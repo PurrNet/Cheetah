@@ -1,0 +1,266 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "aliases-many"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component ACrowd
+{
+    List<int> Counts;
+    int Total = 0;
+}
+
+[Tick]
+system ACrowd_Step(mut ACrowd self)
+{
+    if (self.Counts.count == 0)
+    {
+        self.Counts.Add(1);
+    }
+    int First = self.Counts[0];
+    ACrowd_Ant(1, First);
+    self.Total += First;
+}
+
+void ACrowd_Ant(int Left, int Is) given (mut ACrowd self)
+{
+    if (Left <= 0)
+    {
+        return;
+    }
+    self.Total += Is;
+    ACrowd_Bee(Left - 1, Is);
+    ACrowd_Cat(Left - 1, Is);
+    ACrowd_Dog(Left - 1, Is);
+    ACrowd_Eel(Left - 1, Is);
+    ACrowd_Fox(Left - 1, Is);
+    ACrowd_Gnu(Left - 1, Is);
+    ACrowd_Hen(Left - 1, Is);
+    ACrowd_Ibis(Left - 1, Is);
+    ACrowd_Jay(Left - 1, Is);
+    ACrowd_Kite(Left - 1, Is);
+    ACrowd_Lark(Left - 1, Is);
+}
+
+void ACrowd_Bee(int Left, int Is) given (mut ACrowd self)
+{
+    if (Left <= 0)
+    {
+        return;
+    }
+    self.Total += Is;
+    ACrowd_Ant(Left - 1, Is);
+    ACrowd_Cat(Left - 1, Is);
+    ACrowd_Dog(Left - 1, Is);
+    ACrowd_Eel(Left - 1, Is);
+    ACrowd_Fox(Left - 1, Is);
+    ACrowd_Gnu(Left - 1, Is);
+    ACrowd_Hen(Left - 1, Is);
+    ACrowd_Ibis(Left - 1, Is);
+    ACrowd_Jay(Left - 1, Is);
+    ACrowd_Kite(Left - 1, Is);
+    ACrowd_Lark(Left - 1, Is);
+}
+
+void ACrowd_Cat(int Left, int Is) given (mut ACrowd self)
+{
+    if (Left <= 0)
+    {
+        return;
+    }
+    self.Total += Is;
+    ACrowd_Ant(Left - 1, Is);
+    ACrowd_Bee(Left - 1, Is);
+    ACrowd_Dog(Left - 1, Is);
+    ACrowd_Eel(Left - 1, Is);
+    ACrowd_Fox(Left - 1, Is);
+    ACrowd_Gnu(Left - 1, Is);
+    ACrowd_Hen(Left - 1, Is);
+    ACrowd_Ibis(Left - 1, Is);
+    ACrowd_Jay(Left - 1, Is);
+    ACrowd_Kite(Left - 1, Is);
+    ACrowd_Lark(Left - 1, Is);
+}
+
+void ACrowd_Dog(int Left, int Is) given (mut ACrowd self)
+{
+    if (Left <= 0)
+    {
+        return;
+    }
+    self.Total += Is;
+    ACrowd_Ant(Left - 1, Is);
+    ACrowd_Bee(Left - 1, Is);
+    ACrowd_Cat(Left - 1, Is);
+    ACrowd_Eel(Left - 1, Is);
+    ACrowd_Fox(Left - 1, Is);
+    ACrowd_Gnu(Left - 1, Is);
+    ACrowd_Hen(Left - 1, Is);
+    ACrowd_Ibis(Left - 1, Is);
+    ACrowd_Jay(Left - 1, Is);
+    ACrowd_Kite(Left - 1, Is);
+    ACrowd_Lark(Left - 1, Is);
+}
+
+void ACrowd_Eel(int Left, int Is) given (mut ACrowd self)
+{
+    if (Left <= 0)
+    {
+        return;
+    }
+    self.Total += Is;
+    ACrowd_Ant(Left - 1, Is);
+    ACrowd_Bee(Left - 1, Is);
+    ACrowd_Cat(Left - 1, Is);
+    ACrowd_Dog(Left - 1, Is);
+    ACrowd_Fox(Left - 1, Is);
+    ACrowd_Gnu(Left - 1, Is);
+    ACrowd_Hen(Left - 1, Is);
+    ACrowd_Ibis(Left - 1, Is);
+    ACrowd_Jay(Left - 1, Is);
+    ACrowd_Kite(Left - 1, Is);
+    ACrowd_Lark(Left - 1, Is);
+}
+
+void ACrowd_Fox(int Left, int Is) given (mut ACrowd self)
+{
+    if (Left <= 0)
+    {
+        return;
+    }
+    self.Total += Is;
+    ACrowd_Ant(Left - 1, Is);
+    ACrowd_Bee(Left - 1, Is);
+    ACrowd_Cat(Left - 1, Is);
+    ACrowd_Dog(Left - 1, Is);
+    ACrowd_Eel(Left - 1, Is);
+    ACrowd_Gnu(Left - 1, Is);
+    ACrowd_Hen(Left - 1, Is);
+    ACrowd_Ibis(Left - 1, Is);
+    ACrowd_Jay(Left - 1, Is);
+    ACrowd_Kite(Left - 1, Is);
+    ACrowd_Lark(Left - 1, Is);
+}
+
+void ACrowd_Gnu(int Left, int Is) given (mut ACrowd self)
+{
+    if (Left <= 0)
+    {
+        return;
+    }
+    self.Total += Is;
+    ACrowd_Ant(Left - 1, Is);
+    ACrowd_Bee(Left - 1, Is);
+    ACrowd_Cat(Left - 1, Is);
+    ACrowd_Dog(Left - 1, Is);
+    ACrowd_Eel(Left - 1, Is);
+    ACrowd_Fox(Left - 1, Is);
+    ACrowd_Hen(Left - 1, Is);
+    ACrowd_Ibis(Left - 1, Is);
+    ACrowd_Jay(Left - 1, Is);
+    ACrowd_Kite(Left - 1, Is);
+    ACrowd_Lark(Left - 1, Is);
+}
+
+void ACrowd_Hen(int Left, int Is) given (mut ACrowd self)
+{
+    if (Left <= 0)
+    {
+        return;
+    }
+    self.Total += Is;
+    ACrowd_Ant(Left - 1, Is);
+    ACrowd_Bee(Left - 1, Is);
+    ACrowd_Cat(Left - 1, Is);
+    ACrowd_Dog(Left - 1, Is);
+    ACrowd_Eel(Left - 1, Is);
+    ACrowd_Fox(Left - 1, Is);
+    ACrowd_Gnu(Left - 1, Is);
+    ACrowd_Ibis(Left - 1, Is);
+    ACrowd_Jay(Left - 1, Is);
+    ACrowd_Kite(Left - 1, Is);
+    ACrowd_Lark(Left - 1, Is);
+}
+
+void ACrowd_Ibis(int Left, int Is) given (mut ACrowd self)
+{
+    if (Left <= 0)
+    {
+        return;
+    }
+    self.Total += Is;
+    ACrowd_Ant(Left - 1, Is);
+    ACrowd_Bee(Left - 1, Is);
+    ACrowd_Cat(Left - 1, Is);
+    ACrowd_Dog(Left - 1, Is);
+    ACrowd_Eel(Left - 1, Is);
+    ACrowd_Fox(Left - 1, Is);
+    ACrowd_Gnu(Left - 1, Is);
+    ACrowd_Hen(Left - 1, Is);
+    ACrowd_Jay(Left - 1, Is);
+    ACrowd_Kite(Left - 1, Is);
+    ACrowd_Lark(Left - 1, Is);
+}
+
+void ACrowd_Jay(int Left, int Is) given (mut ACrowd self)
+{
+    if (Left <= 0)
+    {
+        return;
+    }
+    self.Total += Is;
+    ACrowd_Ant(Left - 1, Is);
+    ACrowd_Bee(Left - 1, Is);
+    ACrowd_Cat(Left - 1, Is);
+    ACrowd_Dog(Left - 1, Is);
+    ACrowd_Eel(Left - 1, Is);
+    ACrowd_Fox(Left - 1, Is);
+    ACrowd_Gnu(Left - 1, Is);
+    ACrowd_Hen(Left - 1, Is);
+    ACrowd_Ibis(Left - 1, Is);
+    ACrowd_Kite(Left - 1, Is);
+    ACrowd_Lark(Left - 1, Is);
+}
+
+void ACrowd_Kite(int Left, int Is) given (mut ACrowd self)
+{
+    if (Left <= 0)
+    {
+        return;
+    }
+    self.Total += Is;
+    ACrowd_Ant(Left - 1, Is);
+    ACrowd_Bee(Left - 1, Is);
+    ACrowd_Cat(Left - 1, Is);
+    ACrowd_Dog(Left - 1, Is);
+    ACrowd_Eel(Left - 1, Is);
+    ACrowd_Fox(Left - 1, Is);
+    ACrowd_Gnu(Left - 1, Is);
+    ACrowd_Hen(Left - 1, Is);
+    ACrowd_Ibis(Left - 1, Is);
+    ACrowd_Jay(Left - 1, Is);
+    ACrowd_Lark(Left - 1, Is);
+}
+
+void ACrowd_Lark(int Left, int Is) given (mut ACrowd self)
+{
+    if (Left <= 0)
+    {
+        return;
+    }
+    self.Total += Is;
+    ACrowd_Ant(Left - 1, Is);
+    ACrowd_Bee(Left - 1, Is);
+    ACrowd_Cat(Left - 1, Is);
+    ACrowd_Dog(Left - 1, Is);
+    ACrowd_Eel(Left - 1, Is);
+    ACrowd_Fox(Left - 1, Is);
+    ACrowd_Gnu(Left - 1, Is);
+    ACrowd_Hen(Left - 1, Is);
+    ACrowd_Ibis(Left - 1, Is);
+    ACrowd_Jay(Left - 1, Is);
+    ACrowd_Kite(Left - 1, Is);
+}
+
