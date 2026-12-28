@@ -48,7 +48,7 @@ float3 FTransform_TransformVector(FTransform self, float3 Way)
 
 quaternion FTransform_Mirrored(float3 X, float3 Y, float3 Z, float3 Scale)
 {
-    return UnrealOfAxes(Math.Normalize(X) * Math.Sign(Scale.x), Math.Normalize(Y) * Math.Sign(Scale.y), Math.Normalize(Z) * Math.Sign(Scale.z));
+    return UnrealOfAxes(UnrealSafeNormal(X, 0.00000001) * Math.Sign(Scale.x), UnrealSafeNormal(Y, 0.00000001) * Math.Sign(Scale.y), UnrealSafeNormal(Z, 0.00000001) * Math.Sign(Scale.z));
 }
 
 FTransform FTransform_Op_mul(FTransform self, FTransform Other)
@@ -123,6 +123,7 @@ PlayerID UnrealOwnerOf(World world, Entity e)
     if (world.TryGet<Owner>(e, out var o)) return o.player;
     return default;
 }
+float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least ? float3(0) : Math.Normalize(way); }
 float UnrealUnwindDegrees(float a) { return a >= -180.0 && a <= 180.0 ? a : a - 360.0 * Math.Round(a / 360.0); }
 quaternion UnrealOfAxes(float3 x, float3 y, float3 z) // FQuat(FMatrix), by where its axes go
 {

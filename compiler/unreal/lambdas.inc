@@ -228,6 +228,7 @@ static value call_lambda(lowering *l, const expr *call)
         if (v.type->kind == K_BAD) return lost(l);
         vec_push(given, v);
     }
+    if (!may_bind(l, code, given.items, call)) return lost(l);
     return ask(l, call->a, given.items, given.count, l->line == call ? &t_void : NULL, false);
 }
 

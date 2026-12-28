@@ -1,0 +1,4 @@
+Ifs.cpp:22:14: error: PUE0002: simulated code is under `#if PLATFORM_WINDOWS` of line 21, which two machines of one match may answer differently, and all of them run the same simulated code
+   22 | 	UPROPERTY() int32 Mp = 1;
+      | 	            ^
+      = note: take the line out of the #if, or make it a constant and an if: static constexpr bool bLogs = true; ... if (bLogs) { ... }. What only shows goes in Tick, where an #if is this machine's

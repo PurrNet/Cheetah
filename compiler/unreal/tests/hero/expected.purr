@@ -76,7 +76,7 @@ system ABullet_Fly(mut ABullet self, mut Transform purrPlace, Time purrTime, Wor
     purrPlace.position = purrPlace.position + (Math.Rotate(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), float3(1, 0, 0)) * self.Speed * purrTime.delta);
     if (ATimed_IsOld())
     {
-        self.Speed *= 0.5;
+        self.Speed = float(self.Speed * 0.5d);
     }
 }
 
@@ -282,7 +282,7 @@ bool AHero_IsDown() given (AHero self)
 
 float AHero_Reach(float Scale) given (AHero self)
 {
-    return self.Speed * Scale * 0.1;
+    return float(self.Speed * Scale * 0.1d);
 }
 
 void AHero_Push(float3 By) given (mut Transform purrPlace)

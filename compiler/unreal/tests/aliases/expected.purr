@@ -1,0 +1,76 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "aliases"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+struct FPurse
+{
+    int Gold = 1;
+    int Seen = 0;
+}
+
+component ATwins
+{
+    int Hp = 10;
+    List<int> Ages;
+    Map<int, int> Scores;
+    FPurse Purse;
+}
+
+void FPurse_Take(mut FPurse self, mut int From)
+{
+    From -= 1;
+    self.Seen = self.Gold;
+}
+
+void FPurse_Look(mut FPurse self, mut int Out)
+{
+    Out = 9;
+    Debug.Log($"look {self.Gold}");
+}
+
+void ATwins_Hurt() given (mut ATwins self)
+{
+    self.Hp -= 3;
+}
+
+void ATwins_Sees(mut int Out) given (mut ATwins self)
+{
+    Out = 5;
+    Debug.Log($"sees {self.Hp}");
+}
+
+void ATwins_Heal(int By) given (mut ATwins self)
+{
+    self.Hp += By;
+}
+
+event(Spawned) ATwins_Begin(mut ATwins self)
+{
+    int Kept = self.Hp;
+    Debug.Log($"kept {Kept}");
+    ATwins_Hurt();
+    Debug.Log($"now {self.Hp}");
+    self.Ages.Add(1);
+    self.Ages.Add(2);
+    for (mut int purrAt1 = 0; purrAt1 < self.Ages.count; purrAt1++)
+    {
+        self.Ages[1] = 7;
+        Debug.Log($"age {self.Ages[purrAt1]}");
+    }
+    self.Scores[1] = 1;
+    foreach (var purrPair2 in self.Scores)
+    {
+        self.Scores[purrPair2.key] = 8;
+        Debug.Log($"score {self.Scores[purrPair2.key]}");
+    }
+    ATwins_Sees(self.Hp);
+    ATwins_Heal(self.Hp);
+    FPurse_Look(self.Purse, self.Purse.Gold);
+    FPurse_Take(self.Purse, self.Purse.Gold);
+    Debug.Log($"hp {self.Hp} gold {self.Purse.Gold} seen {self.Purse.Seen}");
+}
+

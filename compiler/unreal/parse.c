@@ -334,6 +334,8 @@ static expr *parse_lambda(parser *p)
     return e;
 }
 
+static expr *parse_unary(parser *p);
+
 static expr *parse_primary(parser *p)
 {
     const tok *t = p->t;
@@ -352,11 +354,11 @@ static expr *parse_primary(parser *p)
         parser ahead = *p;
         ahead.t++;
         const type *cast = try_type(&ahead);
-        if (cast && cast->kind != K_BAD && tok_is(ahead.t, ")") && !cpp_find(p->prog, t[1].s)) {
+        if (cast && cast->kind != K_BAD && tok_is(ahead.t, ")")) {
             p->t = ahead.t + 1;
             expr *e = node(E_CAST, t);
             e->type = cast;
-            e->a = parse_primary(p);
+            e->a = parse_unary(p); // (int32)L.Num() is (int32)(L.Num())
             return e;
         }
         p->t++;
@@ -410,6 +412,12 @@ static expr *parse_primary(parser *p)
         e->a = parse_expr(p);
         need(p, ")");
         return e;
+    }
+    if (tok_is(t, "R") && t[1].kind == T_STRING && !p->failed) {
+        p->failed = true;
+        diag_error(t->at, "PUE0002: simulated code has no raw string, R\"(...)\"");
+        diag_note("write a \\ before each \" and each \\ in it: TEXT(\"say \\\"go\\\"\")");
+        return node(E_NULL, t);
     }
     if (tok_is(t, "new") || tok_is(t, "delete") || tok_is(t, "reinterpret_cast") || tok_is(t, "const_cast") || tok_is(t, "co_yield")) {
         if (!p->failed) {
@@ -497,6 +505,7 @@ static expr *parse_postfix(parser *p)
             }
             expr *member = node(E_MEMBER, p->t);
             member->a = e;
+            member->points = tok_is(p->t - 1, "->") || (e->kind == E_PAREN && e->a->kind == E_UNARY && str_eq_c(e->a->name, "*"));
             p->t++;
             if (tok_is(p->t, "<")) { // World->SpawnActor<AHero>()
                 parser ahead = *p;
@@ -576,7 +585,7 @@ static expr *parse_expr(parser *p)
         e->c = parse_expr(p);
         return e;
     }
-    static const char *const sets[] = {"=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<="};
+    static const char *const sets[] = {"=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="};
     for (size_t i = 0; i < sizeof sets / sizeof *sets; i++) {
         if (!take(p, sets[i])) continue;
         expr *e = node(E_ASSIGN, t);
@@ -651,6 +660,12 @@ static stmt *parse_local(parser *p)
         p->t += 5;
         return s;
     }
+    if (tok_is(p->t, "[") && !p->failed) {
+        p->failed = true;
+        diag_error(p->t->at, "PUE0002: simulated code takes a value apart by [...] only where a for goes through a TMap");
+        diag_note("keep the whole of it, and read its fields: const FSpan Span = Find(); Span.From");
+        return s;
+    }
     if (p->t->kind != T_NAME) {
         fail(p, p->t, "expected a name");
         return s;
@@ -693,12 +708,19 @@ static stmt *parse_local(parser *p)
             p->t++;
             expr *e = node(E_MAKE, name);
             e->type = one->type;
+            e->braces = braces;
             parse_args(p, e, braces ? "}" : ")");
             one->e = e;
         }
         if (!tok_is(p->t, ",") || p->failed) break;
         // int32 A = 0, B = 1; each a local of the type, in the block. AActor* A, B: C++ gives the * to A alone
         if (!p->lines || pointer) {
+            if (!pointer && !p->failed) {
+                p->failed = true;
+                diag_error(p->t->at, "PUE0002: a for of simulated code has one counter of its own");
+                diag_note("declare the other on the line above, and change it at the end of the loop's body, and before each continue");
+                break;
+            }
             fail(p, p->t, "declare one local a line");
             if (pointer) diag_note("in C++ a *, or a &, is the first name's alone: write AActor* A = nullptr; AActor* B = nullptr;");
             break;
@@ -738,11 +760,31 @@ static stmt *parse_block(parser *p)
     return s;
 }
 
+// An expression that ends a statement. A comma after it is C++'s operator, which the match hasn't
+static void no_comma(parser *p)
+{
+    if (!tok_is(p->t, ",") || p->failed) return;
+    p->failed = true;
+    diag_error(p->t->at, "PUE0002: simulated code has no `,` that does one thing after another");
+    diag_note("write each on a line of its own. In a for's step, change one counter there and the other at the end of the loop's body, and before each continue");
+}
+
 static stmt *parse_stmt(parser *p)
 {
+    while (tok_is(p->t, "[") && tok_is(p->t + 1, "[")) p->t = cpp_past(p->t); // [[fallthrough]];, [[maybe_unused]] int32 N
     const tok *t = p->t;
     if (tok_is(t, "{")) return parse_block(p);
     if (take(p, ";")) return new_stmt(S_EMPTY, t);
+    const bool jumps = tok_is(t, "goto") || tok_is(t, "try") || tok_is(t, "throw");
+    if (jumps || ((tok_is(t, "unsigned") || tok_is(t, "signed") || tok_is(t, "short") || tok_is(t, "long")) && t[1].kind == T_NAME)) {
+        if (!p->failed) {
+            diag_error(t->at, jumps ? "PUE0002: simulated code has no `" STR_FMT "`" : "PUE0004: simulated code can't hold a number of the type `" STR_FMT "`", STR_ARG(t->s));
+            diag_note("%s", tok_is(t, "goto") ? "leave a loop by break or by a return: a method of its own can return out of several" : jumps ? "return a bool that says whether it worked, and test that"
+                : "write int32, int64 or uint8");
+        }
+        p->failed = true;
+        return new_stmt(S_EMPTY, t);
+    }
     if (take(p, "if")) {
         stmt *s = new_stmt(S_IF, t);
         take(p, "constexpr");
@@ -774,6 +816,7 @@ static stmt *parse_stmt(parser *p)
         if (!tok_is(p->t, ";")) s->e = parse_expr(p);
         need(p, ";");
         if (!tok_is(p->t, ")")) s->step = parse_expr(p);
+        no_comma(p);
         need(p, ")");
         s->body = parse_stmt(p);
         return s;
@@ -781,6 +824,17 @@ static stmt *parse_stmt(parser *p)
     if (take(p, "while")) {
         stmt *s = new_stmt(S_WHILE, t);
         need(p, "(");
+        if (declares(p)) { // while (int32 Next = Take()): one of its own each round, and the loop ends where it says no
+            stmt *round = new_stmt(S_IF, t);
+            round->init = parse_local(p);
+            need(p, ")");
+            round->body = parse_stmt(p);
+            round->other = new_stmt(S_BREAK, t);
+            s->e = node(E_BOOL, t);
+            s->e->name = str_from("true");
+            s->body = round;
+            return s;
+        }
         s->e = parse_expr(p);
         need(p, ")");
         s->body = parse_stmt(p);
@@ -825,6 +879,7 @@ static stmt *parse_stmt(parser *p)
         p->lines = true;
         s = parse_simple(p);
         p->lines = false;
+        no_comma(p);
     }
     need(p, ";");
     return s;
@@ -841,10 +896,32 @@ static expr *value_of(expr *made)
     }
 }
 
+// Whether one of these is under an #if that isn't the same for the whole match, or that nothing here answers. The match has
+// one code for every machine in it, so that's an error
+static bool under_if(const tok *t, const tok *const end)
+{
+    while (t < end && t->kind != T_EOF && !t->under) t++;
+    if (t >= end || !t->under) return false;
+    const if_line *const c = t->under;
+    if (c->why == COND_UNKNOWN) {
+        diag_error(t->at, "PUE0002: simulated code is under `#" STR_FMT "` of line %d, and nothing in this file says what that is", STR_ARG(c->said), c->at.line);
+        diag_note("make it a constant and an if, which every machine of the match has the same: static constexpr bool bCheats = false; ... if (bCheats) { ... }. Or #define it above, in this file");
+    } else {
+        diag_error(t->at, "PUE0002: simulated code is under `#" STR_FMT "` of line %d, which two %s of one match may answer differently, and all of them run the same simulated code", STR_ARG(c->said),
+            c->at.line, c->why == COND_BUILD ? "builds" : "machines");
+        diag_note("take the line out of the #if, or make it a constant and an if: static constexpr bool bLogs = true; ... if (bLogs) { ... }. What only shows goes in Tick, where an #if is this machine's");
+    }
+    return true;
+}
+
 void cpp_parse_body(program *prog, method *m)
 {
     if (m->parsed) return;
     m->parsed = true;
+    if (under_if(m->sets ? m->sets : m->from, cpp_past(m->from))) {
+        m->body = new_stmt(S_BLOCK, m->from);
+        return;
+    }
     parser p = {.prog = prog, .t = m->from, .code = true};
     m->body = parse_block(&p);
     if (!m->sets) return;
@@ -1439,10 +1516,14 @@ static void parse_decl(program *prog, decl *d)
 {
     parser p = {.prog = prog, .t = d->body};
     if (d->kind == D_ENUM) {
+        under_if(d->body, cpp_past(d->body - 1));
         parse_enum(&p, d);
         return;
     }
     if (d->kind == D_CONST) {
+        const tok *end = d->body;
+        while (end->kind != T_EOF && !tok_is(end, ";")) end = tok_is(end, "{") || tok_is(end, "(") || tok_is(end, "[") ? cpp_past(end) : end + 1;
+        under_if(d->body, end);
         field f = {.name = d->name, .type = try_type(&p), .at = d->at, .constant = true};
         if (!f.type) f.type = simple(K_BAD, d->name);
         while (p.t->kind == T_NAME && tok_is(p.t + 1, "::")) p.t += 2;
@@ -1546,6 +1627,10 @@ static void parse_decl(program *prog, decl *d)
             }
         }
         const tok *end = past_member(t);
+        const bool holds = d->kind == D_STRUCT || (d->simulated && (property || (next.mark && !next.local)));
+        const tok *head = t;
+        while (holds && head < end && !tok_is(head, "(") && !tok_is(head, ";")) head++;
+        if (holds && under_if(t, tok_is(head, "(") ? cpp_past(head) : end)) return;
         const tok *made = t;
         for (const tok *past; d->kind == D_CLASS && (past = past_word(made));) made = past;
         if (d->kind == D_CLASS && made->kind == T_NAME && str_eq(made->s, d->name) && tok_is(made + 1, "(")) { // AHero() { Fill(); }
