@@ -639,12 +639,16 @@ int rtc_tls_receive(rtc_tls *t, const rtc_socket s, void *out, const size_t capa
 
 #else
 
-// OpenSSL, as the system has it: libssl 3, or 1.1 on older systems. Only
-// these functions, looked up once.
+// OpenSSL, as the system has it. Its library's name has its version, and a
+// system has the one it was made with, so each is asked for, the newest first:
+// 4 (Arch, Fedora 45), 3, and 1.1 on older systems. These functions are the
+// same in all three.
 #include <dlfcn.h>
+#include <pthread.h>
+
+static const char *const libraries[] = {"libssl.so.4", "libssl.so.3", "libssl.so.1.1"};
 
 typedef struct ssl_api {
-    bool tried, ok;
     const void *(*TLS_client_method)(void);
     void *(*SSL_CTX_new)(const void *);
     int (*SSL_CTX_set_default_verify_paths)(void *);
@@ -661,7 +665,9 @@ typedef struct ssl_api {
     int (*SSL_get_error)(const void *, int);
 } ssl_api;
 
-static ssl_api api;
+static ssl_api api; // Written once, before `loaded`
+static bool loaded, said;
+static pthread_mutex_t loading = PTHREAD_MUTEX_INITIALIZER; // Rooms and each web request ask on threads of their own
 
 #define SSL_ERROR_WANT_READ 2
 #define SSL_ERROR_WANT_WRITE 3
@@ -670,16 +676,8 @@ static ssl_api api;
 #define SSL_CTRL_SET_TLSEXT_HOSTNAME 55
 #define SSL_MODE_PARTIAL_WRITE_AND_MOVING_BUFFER 3
 
-static bool load(void)
+static bool find(void *lib)
 {
-    if (api.tried) return api.ok;
-    api.tried = true;
-    void *lib = dlopen("libssl.so.3", RTLD_NOW);
-    if (!lib) lib = dlopen("libssl.so.1.1", RTLD_NOW);
-    if (!lib) {
-        fprintf(stderr, "purr: rooms need OpenSSL (libssl) to reach the relay securely, and it isn't here\n");
-        return false;
-    }
 #define FIND(name) *(void **)&api.name = dlsym(lib, #name); if (!api.name) return false
     FIND(TLS_client_method);
     FIND(SSL_CTX_new);
@@ -696,8 +694,28 @@ static bool load(void)
     FIND(SSL_write);
     FIND(SSL_get_error);
 #undef FIND
-    api.ok = true;
     return true;
+}
+
+// Looked for again until it's there: OpenSSL may be installed while an editor
+// runs.
+bool rtc_tls_here(void)
+{
+    pthread_mutex_lock(&loading);
+    for (size_t i = 0; !loaded && i < sizeof libraries / sizeof *libraries; i++) {
+        void *lib = dlopen(libraries[i], RTLD_NOW);
+        if (!lib) continue;
+        loaded = find(lib);
+        if (!loaded) dlclose(lib);
+    }
+    const bool here = loaded, says = !here && !said;
+    said |= says;
+    pthread_mutex_unlock(&loading);
+    if (says) {
+        fprintf(stderr, "purr: online rooms and https:// requests need OpenSSL, and this system has none that loads "
+                        "(libssl.so.4, libssl.so.3 or libssl.so.1.1). Install the system's openssl package\n");
+    }
+    return here;
 }
 
 struct rtc_tls {
@@ -709,7 +727,7 @@ struct rtc_tls {
 
 rtc_tls *rtc_tls_new(const char *host)
 {
-    if (!load()) return NULL;
+    if (!rtc_tls_here()) return NULL;
     rtc_tls *t = calloc(1, sizeof *t);
     if (!t) return NULL;
     t->context = api.SSL_CTX_new(api.TLS_client_method());
@@ -771,4 +789,8 @@ int rtc_tls_receive(rtc_tls *t, const rtc_socket s, void *out, const size_t capa
     return error == SSL_ERROR_WANT_READ || error == SSL_ERROR_WANT_WRITE ? 0 : -1;
 }
 
+#endif
+
+#if defined(_WIN32) || defined(__ANDROID__) || defined(__APPLE__)
+bool rtc_tls_here(void) { return true; } // Part of the system
 #endif

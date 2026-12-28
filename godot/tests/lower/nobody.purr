@@ -1,0 +1,99 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+const int NobodySeats_NOBODY = -1;
+
+component NobodySeats
+{
+    PlayerID seeker;
+    List<PlayerID> seats = [default, default];
+    Map<PlayerID, int> after;
+    int turns = 0;
+}
+
+singleton NobodySeatsStatics
+{
+    PlayerID last;
+}
+
+[Each]
+event(PlayerJoined e) NobodySeats__joined(mut NobodySeats nobodySeats)
+{
+    if (nobodySeats.seeker == default)
+    {
+        nobodySeats.seeker = e.player;
+    }
+    nobodySeats.after[e.player] = NobodySeats_NOBODY;
+}
+
+[Tick]
+system NobodySeats__step(mut NobodySeats nobodySeats, mut NobodySeatsStatics nobodySeatsStatics)
+{
+    nobodySeatsStatics.last = (nobodySeats.turns > 3 ? nobodySeats.seeker : default);
+    if ([default, nobodySeatsStatics.last].Contains(nobodySeats.seeker) || nobodySeats.seats.Contains(default))
+    {
+        nobodySeats.seats[0] = nobodySeats.seeker;
+    }
+    PlayerID matched_28 = NobodySeats_first_of(nobodySeats.seats);
+    if (matched_28 == default)
+    {
+        nobodySeats.turns += 1;
+    }
+    else if (matched_28 == PlayerID(0))
+    {
+        nobodySeats.turns = 0;
+    }
+    if ((nobodySeats.after.Get(nobodySeats.seeker) ?? -1) != -1)
+    {
+        nobodySeats.seats.Add(default);
+    }
+    PlayerID had = Godot.PopBack_PlayerID(nobodySeats.seats);
+    Send(Godot.Views.V0 { self = this, line = 34, a0 = had, a1 = nobodySeats.seeker, a2 = NobodySeats_NOBODY, a3 = nobodySeats.seats });
+}
+
+PlayerID NobodySeats_first_of(List<PlayerID> those)
+{
+    foreach (var one in those)
+    {
+        if (one != default)
+        {
+            return one;
+        }
+    }
+    return default;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// View lambdas sent from simulated code to this machine (Simulated.view / Simulated.view_verified)
+namespace Godot.Views
+{
+    [Shown] event V0 { Entity self; int line; PlayerID a0; PlayerID a1; int a2; List<PlayerID> a3; }
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    PlayerID PopBack_PlayerID(mut List<PlayerID> list)
+    {
+        if (list.count == 0) return default;
+        PlayerID last = list[list.count - 1];
+        list.RemoveAt(list.count - 1);
+        return last;
+    }
+}

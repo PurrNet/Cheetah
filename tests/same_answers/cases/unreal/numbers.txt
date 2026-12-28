@@ -1,0 +1,288 @@
+What a number is in C++: its type by how it's written, and what two of them make
+
+### DoubleLiterals
+Say(0.1 * 3.0);
+Say(0.1f * 3.0f);
+Say(1.0 / 3.0);
+Say((int32)(0.29 * 100));
+Say((int32)(0.29f * 100));
+Say(Size == 0.1 ? 1 : 2);
+Say(-0.1);
+Say(1.5e3 + .5 + 2.);
+const float Tenth = 0.1;
+Say(Tenth == 0.1);
+Say(Tenth == 0.1f);
+Say((double)Tenth);
+
+### DoublePromotions
+const float F = 0.1f;
+const double D = 0.1;
+Say(F * 0.1);
+Say(F + D);
+Say(bArmed ? F : D);
+Say(bArmed ? 1 : 0.5);
+auto A = 0.1;
+Say(A);
+auto B = F * 0.5;
+Say(B / 3);
+Say(-F * 1.1);
+Say(3 / 2 * 0.1);
+
+### DoubleKeptInAFloat
+float Sum = 0;
+for (int32 I = 0; I < 10; I++) Sum += 0.1;
+Say(Sum);
+double Wide = 0;
+for (int32 I = 0; I < 10; I++) Wide += 0.1;
+Say(Wide);
+Size *= 0.3;
+Say(Size);
+Size -= 0.1;
+Say(Size);
+Hp *= 0.5;
+Say(Hp);
+Hp = 100;
+Hp *= 0.29;
+Say(Hp);
+
+### DoubleOverloads
+// class
+int32 Kind(int32 V) { return 1; }
+int32 Kind(float V) { return 2; }
+int32 Kind(double V) { return 3; }
+int32 Kind(bool V) { return 4; }
+int32 Kind(int64 V) { return 5; }
+// run
+Say(Kind(1));
+Say(Kind(1.0));
+Say(Kind(1.0f));
+Say(Kind(Size * 2));
+Say(Kind(Size * 2.0));
+Say(Kind(1LL));
+Say(Kind(3000000000));
+Say(Kind(true));
+Say(Kind(Hp > 0 ? 1 : 2.0));
+Say(Kind(static_cast<uint8>(3)));
+
+### DoubleConstants
+// file
+constexpr double Rate = 0.1;
+constexpr float Slow = 0.1;
+// class
+static constexpr double Third = 1.0 / 3.0;
+static constexpr int32 Steps = 0.29 * 100;
+// run
+Say(Rate * 3);
+Say(Slow * 3.0);
+Say(Third);
+Say(Steps);
+
+### DoubleFMath
+Say(FMath::Sqrt(0.1));
+Say(FMath::Sqrt(0.1f));
+Say(FMath::FloorToInt(16777217.5 + 1.0));
+Say(FMath::RoundToInt(2147483649.5));
+Say(FMath::FloorToInt(Size * 0.3999));
+Say(FMath::CeilToInt(-2.5f));
+Say(FMath::TruncToInt(-2.9));
+Say(FMath::Max(Size, 0.1));
+Say(FMath::Min(Size, 0.1f));
+Say(FMath::Clamp(0.1, 0.0, 1.0));
+Say(FMath::Abs(-0.1));
+Say(FMath::Fmod(5.3, 0.7));
+Say(FMath::Lerp(0.1, 0.7, 0.3));
+
+### Longs
+const int64 A = 5000;
+Say(1LL << 40);
+Say(1000000 * 1000000LL);
+Say(A * 1000000000LL);
+Say(60LL * 60 * 24 * 365 * 1000);
+Say(5000000000);
+Say(-1LL);
+Say(3LL / 2);
+int64 Big = 1l;
+Big <<= 40;
+Say(Big);
+Say(Big >> 3);
+Big >>= 2;
+Say(Big);
+
+### LongsAndFloats
+int64 Big = 5000000001;
+float F = Big;
+Say(F);
+Say(Big * 0.5f);
+Say(Big * 0.5);
+Say(Big > 1.5f);
+Size += Big;
+Say(Size);
+Say(Big / 3.0f);
+Say(bArmed ? Big : 1.0f);
+
+### OctalAndBinary
+// file
+enum class EPart : uint8 { One = 010, Two = 0x10, Three = 0b101 };
+constexpr int32 Mode = 0755;
+// run
+Say(010);
+Say(017 + 1);
+Say(Mode);
+Say(0b1010);
+Say(1'000'000);
+Say((int32)EPart::One);
+Say((int32)EPart::Two);
+Say((int32)EPart::Three);
+Say(0);
+Say(00);
+
+### BadOctal: refused PUE0001
+Say(09);
+
+### MinusMinus
+int32 N = 5;
+const int32 K = 3;
+Say(-(-N));
+Say(- -N);
+Say(-(-K));
+Say(-(-3));
+Say(- - -N);
+Say(N - -N);
+Say(N - (-K));
+Say(-(-Size));
+Say(~~N);
+Say(!!N);
+Say(+ +N);
+Say(N);
+
+### HexPastAnInt
+// class
+int32 N() { return -5; }
+// run
+int64 Mask = 0xFFFFFFFF;
+Say(Mask);
+int32 Bits = 0xFFFFFFFF;
+Say(Bits);
+Say((int32)0x80000000);
+Say((N() & 0xFF000000) != 0);
+Say((int64)(N() & 0xFF000000));
+Say((int32)((N() & 0xFF000000) >> 24));
+Hp = 0x7FFFFFFF;
+Say(Hp);
+Say(0x1FFFFFFFF);
+Say((Mask & 0xF0000000) == 0xF0000000);
+Say(Size * 5u);
+Say(Mask + 0xFFFFFFFF);
+
+### Unsigned: refused PUE0004
+Say(Hp > 5u);
+
+### Unsigned64: refused PUE0004
+Say(Hp & 1ull);
+
+### UnsignedSum: refused PUE0004
+Say(-1 + 0u > 0);
+
+### UnsignedNot: refused PUE0004
+const int64 All = ~0xFFFFFFFF;
+Say(All);
+
+### UnsignedAuto: refused PUE0004
+auto One = 1u;
+Say(One == 1);
+
+### UnsignedMask
+Say((Hp & 1u) != 0);
+Say((Hp & 1u) == 1);
+const int32 Five = 5u;
+Say(Five);
+
+### Casts
+int64 Big = 4294967297LL;
+Say((int32)Big);
+Say((int32)Items.Num() * 2);
+Say((float)Items[0] / 2);
+Say((int32)-2.9f);
+Say((float)-Hp);
+Say((int32)Size + 1);
+Say(int32(Size) + 1);
+Say((uint8)300 + 0);
+Say((bool)Hp);
+Say((int32)!Hp);
+Say((int32)(uint8)-1);
+Say(static_cast<int64>(Hp) << 33);
+
+### EnumCasts
+// file
+enum class EMode : uint8 { Off, On, Both = On + 3, Last };
+enum class EWide : int32 { Off, On };
+// run
+Say((int32)(EMode)300);
+Say((int32)EMode(Hp + 293));
+Say((int32)static_cast<EMode>(Hp));
+Say((int32)EMode::Both);
+Say((int32)EMode::Last);
+Say(int32(EMode::On));
+Say((int32)(EWide)(Hp + 293));
+const uint8 One = 1;
+Say((EMode)One == EMode::On);
+
+### BytePromotions
+uint8 B = 200;
+Say(B + B);
+B += 100;
+Say(B + 0);
+B++;
+Say(+B);
+Say(-B);
+Say(~B);
+Say(B << 4);
+B = B - 100;
+Say(B * 1);
+
+### ChoicesOfTwoTypes
+Say(bArmed ? 5 : true);
+Say(bArmed ? true : 5);
+Say(!bArmed ? true : 5);
+Say(bArmed ? 1 : 2LL);
+Say((bArmed ? 1 : 2.5) / 2);
+
+### Shifts
+int64 Count = 3;
+Say(1 << Count);
+Say((1 << 31) >> 31);
+Say(-16 >> 2);
+Say(Hp << 2 + 1);
+Hp >>= 1;
+Say(Hp);
+Hp <<= 4;
+Say(Hp);
+
+### WordOperators
+Say(bArmed and not (Hp > 9));
+Say(Hp > 9 or bArmed);
+Say(Hp bitand 3);
+Say(compl Hp xor 1);
+
+### Remainders
+Say(FMath::Fmod(1.0, 0.1));
+Say(FMath::Fmod(-7.5, 2.0));
+Say(FMath::Fmod(1e15, 0.3));
+Say(FMath::Fmod(5.0f, 0.0f));
+Say(FMath::Fmod(5.0, 0.0));
+Say(FMath::Fmod(7.5f, -2.0f));
+Say(FMath::Fmod(0.2, 0.5));
+
+### ShortVectors
+const FVector Tiny(0.00005, 0.0, 0.0), Way(3.0, 4.0, 12.0);
+Say(Tiny.GetSafeNormal().X);
+Say(Tiny.GetSafeNormal(0.0).X);
+Say(Tiny.GetSafeNormal2D().X);
+Say(FMath::RoundToInt(Way.GetSafeNormal2D().Y * 1000.0));
+Say(Way.GetSafeNormal(1000.0).X);
+FVector Turned = Tiny;
+if (!Turned.Normalize()) Say(1);
+Turned.Normalize();
+Say(FMath::RoundToInt(Turned.X * 1000000.0));
+Turned = Way;
+if (Turned.Normalize()) Say(FMath::RoundToInt(Turned.Y * 1300.0));

@@ -645,6 +645,9 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 	_data.write = _write_field
 	_data.key = _convert_val
 	_data.read(data.get("data", {}))
+	for sig: String in _data.signals():   # the extension emits every signal but those named here itself, and its values are the match's
+		if not _system_signals.has(sig):
+			_system_signals[sig] = {}
 	_of_csharp = data.get("host", "") == "godot-csharp"
 	_turns = data.get("turns", false)
 	_load_screen(data.get("screen", {}))
@@ -2818,7 +2821,8 @@ func _raise_step(events: Array) -> void:
 			continue
 		if ename.begins_with("Changed<") and _system_signals.has(ename):
 			var target = _slot_node[target_slot] if target_slot >= 0 and target_slot < _slot_node.size() else null
-			_hear_systems(ename, target, [_convert_val(fields.get("old")), _convert_val(fields.get("value"))], predicted, verified)
+			var held := _data.signalled(ename)
+			_hear_systems(ename, target, [_heard_value(held, 0, fields.get("old")), _heard_value(held, 1, fields.get("value"))], predicted, verified)
 		if WORLD_SIGNALS.has(ename):
 			if birth == 0 and lineage == 0:
 				var who := [int(fields.get("player", 0))]
@@ -2947,12 +2951,15 @@ func _dispatch_gd_changed(node: Node, field_name: String, fields: Dictionary, pr
 		if not fn.is_valid():
 			continue
 		var argc := fn.get_argument_count()
+		var script: Script = _class_scripts.get(owner_class, node.get_script())
+		var type: String = _data.held_by(script).get(field_name, "")   # a player's, with the script's own number for nobody
+		var given := func(v) -> Variant: return _data.made(type, v) if type != "" else _convert_val(v)
 		if argc == 0:
 			fn.call()
 		elif argc == 1:
-			fn.call(_convert_val(fields.get("value")))
+			fn.call(given.call(fields.get("value")))
 		else:
-			fn.call(_convert_val(fields.get("old")), _convert_val(fields.get("value")))
+			fn.call(given.call(fields.get("old")), given.call(fields.get("value")))
 
 
 ## The game's C# that is no node's: its handlers of events no entity is named in, its static [ViewCall]s and the
@@ -3032,13 +3039,20 @@ func _convert_val(v):
 	return v
 
 
+# A value of a signal's or a change's, `at` its place there, for this machine's code: `held` is what `_data` makes of them
+func _heard_value(held: Dictionary, at: int, v: Variant) -> Variant:
+	var type: String = held.get(str(at), "")
+	return _data.made(type, v) if type != "" else _convert_val(v)
+
+
 # An event's values as the parameters of `on`'s signal. A handler's `Array[int]` takes no plain Array, and an event's list
 # comes with no type, so it is given the one the signal declares.
 func _signal_args(on: Object, sig: String, fields: Dictionary) -> Array:
 	var args := []
 	var types = null
+	var held := _data.signalled(sig)
 	for v in fields.values():
-		var value = _convert_val(v)
+		var value = _heard_value(held, args.size(), v)
 		if value is Array or value is Dictionary:
 			if types == null:
 				types = _signal_types(on, sig)
@@ -3411,6 +3425,7 @@ func command(node: Node, method: StringName, values: Array = []) -> bool:
 		if enc is Dictionary and enc.has("_purr_err"):
 			return false
 		encoded_values[i] = enc
+	encoded_values = schema.with_nobody(schema.type_at(schema.type_named(cmd_name)), encoded_values)
 	if not simulation.send_command(cmd_name, node.entity.birth, node.entity.lineage, encoded_values):
 		push_error(simulation.last_error())
 		return false

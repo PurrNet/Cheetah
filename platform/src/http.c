@@ -402,7 +402,7 @@ static bool open_request(request *q, proxy *p, bool *plain)
         if (status > 299) return ends(q, PURR_HTTP_BAD_PROXY);
     }
     q->tls = rtc_tls_new(q->host);
-    if (!q->tls) return ends(q, PURR_HTTP_NO_TLS);
+    if (!q->tls) return ends(q, rtc_tls_here() ? PURR_HTTP_NO_TLS : PURR_HTTP_NO_OPENSSL);
     for (;;) {
         const int done = rtc_tls_handshake(q->tls, q->socket);
         if (done < 0) return ends(q, PURR_HTTP_NO_TLS);

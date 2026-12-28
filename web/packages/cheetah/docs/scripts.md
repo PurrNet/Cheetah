@@ -198,6 +198,18 @@ A literal whole number beside an `i32` is an `i32`; `/` of two `i32`s gives a fl
 through `Math.floor`, `Math.ceil`, `Math.round` or `Math.trunc`. For a remainder, give the local an
 integer type. For example, `const gate: i32 = Math.floor(this.age / 120)` lets you use `gate % 2`.
 
+Where the match's numbers aren't JavaScript's, which are all 64-bit floats:
+
+| You write | JavaScript | The match |
+|---|---|---|
+| `i32`s past 2147483647: `big + big` of 2000000000 | `4000000000` | goes round to the other end: `-294967296` |
+| `a % b` and `Math.trunc(a / b)` of `i32`s where `b` is 0 | `NaN`, `Infinity` | `0` |
+| `x + y` of `f32`s 0.1 and 0.2 | `0.30000000000000004` | `0.3`: a 32-bit float keeps about 7 digits |
+| `Math.max(x, y)`, `Math.min(x, y)` where one is `NaN` | `NaN` | the other one |
+
+`this.target?.hp` is `undefined` where there is no target, which the match can't keep or show. Compare it where you
+read it (`if (this.target?.hp === 0)` is false where there is none), or say what it is then: `this.target?.hp ?? 0`.
+
 Math is the match's own, bit for bit the same on every machine. Random numbers are the match's too: see
 [Random numbers](random.md).
 

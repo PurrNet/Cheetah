@@ -6,10 +6,20 @@
 
 typedef enum tok_kind { T_EOF, T_NAME, T_NUMBER, T_STRING, T_CHAR, T_PUNCT } tok_kind;
 
+// An #if whose answer isn't the same for the whole match, or isn't known (lex.c)
+typedef enum cond_why { COND_UNKNOWN, COND_BUILD, COND_MACHINE } cond_why;
+
+typedef struct if_line {
+    str said; // "if PLATFORM_WINDOWS"
+    loc at;
+    cond_why why;
+} if_line;
+
 typedef struct tok {
     tok_kind kind;
     str s; // A string's is what is between its quotes
     loc at;
+    const if_line *under; // The #if it's written under, where both its sides are kept. NULL for none
     bool stood; // Written there for a name of the project's own (cpp_name)
 } tok;
 
@@ -71,6 +81,7 @@ typedef struct expr {
     struct method *code; // A lambda's parameters, what it says it returns and its body. NULL for TLess<>() and TGreater<>(), its name
     bool braces;         // A made value's: T{a}, {a} and not T(a)
     bool placed;         // ...whose type is its place's, with none written: TArray<float> At = {1, 2}
+    bool points;         // A member's: of what a pointer points at, Other->Hp
     bool copies;         // ...and that it keeps a copy of something around it: [=], [Count]
 } expr;
 

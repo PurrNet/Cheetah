@@ -18,7 +18,10 @@ namespace PurrNet.Cheetah.CSharp
 
         string Condition(ExpressionSyntax e) => Expression(e);
 
-        string Expression(ExpressionSyntax e)
+        string Expression(ExpressionSyntax e) => AsOperand(e, Converted(e)); // (Lowerer.Expressions.Binds.cs)
+
+        // An expression as its place's type
+        string Converted(ExpressionSyntax e)
         {
             // What may be missing, read where its test has said it is there (Lowerer.Maybe.cs)
             if (valued.Count > 0 && valued.TryGetValue(e, out string there))
@@ -30,6 +33,10 @@ namespace PurrNet.Cheetah.CSharp
             // C#'s 0 where an enum goes: the enum's value with no member (Lowerer.Flags.cs)
             if (ZeroOfEnum(e, info) is string zero)
                 return zero;
+            if (OwnFormRefused(e, info) is string own) // (Lowerer.Expressions.Own.cs)
+                return own;
+            if (KnownOfUnsigned(e, info) is string known) // (Lowerer.Numbers.cs)
+                return known;
             string text = Unconverted(e);
             // C# widens long to float implicitly. Purr requires the conversion at the operand.
             if (info.Type?.SpecialType == SpecialType.System_Int64 && ConvertedTo(info)?.SpecialType == SpecialType.System_Single)
@@ -209,11 +216,23 @@ namespace PurrNet.Cheetah.CSharp
                 case BinaryExpressionSyntax b when b.OperatorToken.Text == ">>>":
                 case AssignmentExpressionSyntax shift when shift.OperatorToken.Text == ">>>=":
                     return Refused(e, "`>>>` isn't supported in simulated code. For an `int x`, use `(int)(((long)x & 0xffffffffL) >> (n & 31))`.");
+                // `phase - Phase.Play`: how far apart two members of an enum are
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.SubtractExpression) && model.GetTypeInfo(b.Left).Type?.TypeKind == TypeKind.Enum && model.GetTypeInfo(b.Right).Type?.TypeKind == TypeKind.Enum:
+                    return "int(" + Expression(b.Left) + ") - int(" + Expression(b.Right) + ")";
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.AddExpression) && model.GetTypeInfo(b).Type?.SpecialType == SpecialType.System_String && (MissingText(b.Left) ?? MissingText(b.Right)) != null:
+                    return TextPart(b.Left) + " + " + TextPart(b.Right);
+                // `phase + 1`: the member that many further on
+                case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.AddExpression) || b.IsKind(SyntaxKind.SubtractExpression)) && model.GetTypeInfo(b).Type is INamedTypeSymbol { TypeKind: TypeKind.Enum } member:
+                    string number = model.GetTypeInfo(b.Right).Type?.TypeKind == TypeKind.Enum ? "int(" + Expression(b.Right) + ")" : Expression(b.Right);
+                    return TypeName(member, b) + "(" + (model.GetTypeInfo(b.Left).Type?.TypeKind == TypeKind.Enum ? "int(" + Expression(b.Left) + ")" : Expression(b.Left)) + " " + b.OperatorToken.Text + " " + number + ")";
                 case BinaryExpressionSyntax b:
                     return Expression(b.Left) + " " + b.OperatorToken.Text + " " + Expression(b.Right);
                 // `pick++`, `pick += 2` of an `int? pick` (Lowerer.Maybe.cs)
                 case ExpressionSyntax step when StepsMaybe(step, out var stepped):
                     return StepRefused(step, stepped);
+                // `phase++` of an enum, `letter += (char)2` (Lowerer.Numbers.cs)
+                case ExpressionSyntax step when StepOf(step) is string next:
+                    return next;
                 case AssignmentExpressionSyntax a when (a.IsKind(SyntaxKind.AndAssignmentExpression) || a.IsKind(SyntaxKind.OrAssignmentExpression) || a.IsKind(SyntaxKind.ExclusiveOrAssignmentExpression))
                     && FlagsOf(a.Left) is INamedTypeSymbol flags && !TakesBits(flags):
                     return FlagsRefused(a, a.OperatorToken.Text, flags);
@@ -268,11 +287,6 @@ namespace PurrNet.Cheetah.CSharp
                 // `ball.radius++;` (Unity.Physics.Sizes)
                 case ExpressionSyntax one when (one is PrefixUnaryExpressionSyntax || one is PostfixUnaryExpressionSyntax) && code != null && ColliderStep(one) is string grown:
                     return grown;
-                case PrefixUnaryExpressionSyntax pre when (pre.IsKind(SyntaxKind.PreIncrementExpression) || pre.IsKind(SyntaxKind.PreDecrementExpression))
-                    && model.GetTypeInfo(pre.Operand).Type?.SpecialType == SpecialType.System_Char:
-                case PostfixUnaryExpressionSyntax post when (post.IsKind(SyntaxKind.PostIncrementExpression) || post.IsKind(SyntaxKind.PostDecrementExpression))
-                    && model.GetTypeInfo(post.Operand).Type?.SpecialType == SpecialType.System_Char:
-                    return Refused(e, "`++` and `--` don't work on a `char` in simulated code. Use `c = (char)(c + 1)` or `c = (char)(c - 1)`.");
                 case PrefixUnaryExpressionSyntax u when u.IsKind(SyntaxKind.BitwiseNotExpression) && FlagsOf(u.Operand) is INamedTypeSymbol flags && !TakesBits(flags):
                     return FlagsRefused(u, "~", flags);
                 // `-2147483648` is an int in C#, and a long written so in the simulation's code: the lowest int, as
@@ -321,8 +335,8 @@ namespace PurrNet.Cheetah.CSharp
                     return Invocation(call);
                 case BaseObjectCreationExpressionSyntax creation:
                     return Creation(creation);
-                case DefaultExpressionSyntax _:
-                    return "default";
+                case DefaultExpressionSyntax d:
+                    return DefaultOf(d);
                 case ElementAccessExpressionSyntax el when model.GetTypeInfo(el.Expression).Type is INamedTypeSymbol indexed && indexed.TypeKind == TypeKind.Struct && (IsUnity(indexed) || IsMathematics(indexed)):
                     return Refused(el, indexed.Name.Contains("x") && char.IsDigit(indexed.Name[indexed.Name.Length - 1])
                         ? $"`{indexed.Name}[...]` isn't supported in simulated code. Use `.c0` to `.c3` for a column and `.c0.x` for a number."
@@ -423,6 +437,8 @@ namespace PurrNet.Cheetah.CSharp
                     {
                         float f => Fractional(Number(f, true)),
                         double d => Fractional(Number(d, false)) + "d", // Purr's unmarked number is a float: a double says so
+                        uint u => UnsignedLiteral(literal, u),
+                        ulong u => UnsignedLiteral(literal, u),
                         // A long in the int range says so, as C#'s `5L` does (`ticks * 1000000007L` multiplies longs);
                         // past it, Purr's literal is a long by itself
                         long l when l >= int.MinValue && l <= int.MaxValue => literal.Token.Text.TrimEnd('u', 'U', 'l', 'L') + "L",
@@ -679,7 +695,7 @@ namespace PurrNet.Cheetah.CSharp
                 return library;
             // `this.x` in a struct's method is x: Purr's methods see their fields by name.
             if (m.Expression is ThisExpressionSyntax)
-                return m.Name.Identifier.ValueText;
+                return Word(m.Name.Identifier.ValueText);
             switch (symbol)
             {
                 case IFieldSymbol f when f.ContainingType?.TypeKind == TypeKind.Enum:
@@ -764,6 +780,8 @@ namespace PurrNet.Cheetah.CSharp
                 Report(call, "PCS0105", $"`{call.Expression}` is ambiguous or isn't a method.");
                 return "default";
             }
+            if (FieldsComparedRefused(call, method) is string compared) // (Lowerer.Expressions.Own.cs)
+                return compared;
             // `onDeath.AddListener(OnDied)`: a subscription the match keeps (Identity.Events)
             if (Listened(call) is string listened)
                 return listened;
@@ -977,6 +995,8 @@ namespace PurrNet.Cheetah.CSharp
 
         string Argument(ArgumentSyntax a)
         {
+            if (LentRefused(a) is string lent) // (Lowerer.Arrays.Lent.cs)
+                return lent;
             string name = a.NameColon != null ? a.NameColon.Name.Identifier.ValueText + ": " : "";
             if (a.RefKindKeyword.IsKind(SyntaxKind.OutKeyword))
                 return name + "out " + Expression(a.Expression);
@@ -1060,6 +1080,8 @@ namespace PurrNet.Cheetah.CSharp
             if (KeptFamily(type) is Family family && FamilyMade(creation, type, args, family) is string kind)
                 return kind;
             string name = IsIdentity(type) ? ComponentName(type) : TypeName(type, creation);
+            if (type.IsRecord && type.IsValueType) // (said by TypeName)
+                return "default";
             if (args.Count > 0)
             {
                 // A struct's constructor that only sets fields is a function that makes the value (Lowerer.Small.cs)
@@ -1186,14 +1208,28 @@ namespace PurrNet.Cheetah.CSharp
                 Report(cast, "PCS0145", $"Casting to `{to.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}` isn't supported in simulated code. Keep the value's own type.");
                 return held;
             }
-            if (to.SpecialType == SpecialType.System_Char && from?.SpecialType is SpecialType.System_Int64
-                or SpecialType.System_Single or SpecialType.System_Double)
-                return "char(int(" + held + ") & 65535)";
+            // Purr's char holds an int's bits, and C#'s sixteen of them
+            if (to.SpecialType == SpecialType.System_Char && from != null && from.SpecialType != SpecialType.System_Byte && !model.GetConstantValue(cast).HasValue)
+                return "char(" + (from.SpecialType != SpecialType.System_Int32 ? "int(" + held + ")" : Loosest(held) == Binds.Primary ? held : "(" + held + ")") + " & 65535)";
             // To and from an enum where it is not `Sides(n)` and `int(value)` alone (Lowerer.Flags.cs)
             if (EnumCast(cast, from, to, held) is string number)
                 return number;
             return (name ?? TypeName(to, cast)) + "(" + held + ")";
         }
+
+        // A `T?` put into text, read twice: null for a value that is there, and for a `?.` (Lowerer.Maybe.cs)
+        string MissingText(ExpressionSyntax e)
+        {
+            e = Strip(e);
+            if (e is ConditionalAccessExpressionSyntax || !(model.GetTypeInfo(e).Type is INamedTypeSymbol { OriginalDefinition: { SpecialType: SpecialType.System_Nullable_T } }))
+                return null;
+            return IsRepeatable(e) ? OperandText(Expression(e)) : NoPlace(e);
+        }
+
+        string TextPart(ExpressionSyntax e, string none = "") => MissingText(e) is string missing ? "(" + missing + " != null ? $\"{" + missing + "!}\" : " + Quote(none) + ")" : Expression(e);
+
+        // What a log says of a value that is no text, `text` being the value. Unity and Godot have a word for none.
+        string Logged(ExpressionSyntax e, string text) => MissingText(e) == null ? "$\"{" + text + "}\"" : TextPart(e, IsGodotHost ? "<null>" : "Null");
 
         // $"score {s:F2}": Purr's interpolation is C#'s.
         string Interpolated(InterpolatedStringExpressionSyntax text)
@@ -1210,11 +1246,13 @@ namespace PurrNet.Cheetah.CSharp
                     case InterpolationSyntax i:
                         if (i.AlignmentClause != null)
                             Report(i.AlignmentClause, "PCS0147", "Alignment in interpolated strings (`{x,8}`) isn't supported in simulated code. Pad the text yourself.");
-                        result.Append('{').Append(Expression(i.Expression));
+                        // `{best}` of an `int?`: nothing where there is none, as C# says it
+                        string missing = MissingText(i.Expression);
+                        result.Append(missing == null ? "{" + Expression(i.Expression) : "{(" + missing + " != null ? $\"{" + missing + "!");
                         // A format the simulation's text has, the same characters on every machine (Lowerer.Text.cs)
-                        if (i.FormatClause != null && TextFormat(i.FormatClause.FormatStringToken.Text, model.GetTypeInfo(i.Expression).Type, i.FormatClause) is string format && format.Length > 0)
+                        if (i.FormatClause != null && TextFormat(i.FormatClause.FormatStringToken.Text, missing != null ? ((INamedTypeSymbol)model.GetTypeInfo(i.Expression).Type).TypeArguments[0] : model.GetTypeInfo(i.Expression).Type, i.FormatClause) is string format && format.Length > 0)
                             result.Append(':').Append(format);
-                        result.Append('}');
+                        result.Append(missing == null ? "}" : "}\" : \"\")}");
                         break;
                 }
             }
@@ -1298,6 +1336,8 @@ namespace PurrNet.Cheetah.CSharp
             // C# 9's patterns: `> 0 and < 10`, `{ hp: 0 }`, `(0, _)` (Lowerer.Forms.Patterns.cs)
             if (PatternTested(pattern) is string tested)
                 return tested;
+            if (pattern.Pattern is DeclarationPatternSyntax && NamedValue(pattern) is string named) // (Lowerer.Forms.Patterns.cs)
+                return named;
             var value = Expression(pattern.Expression);
             switch (pattern.Pattern)
             {
@@ -1320,6 +1360,8 @@ namespace PurrNet.Cheetah.CSharp
         // (Purr's quaternion has no `==`); everything else is Purr's own `==`.
         string Equality(BinaryExpressionSyntax b)
         {
+            if (SameObjectRefused(b) is string objects) // (Lowerer.Expressions.Own.cs)
+                return objects;
             // `tag == "Enemy"`: whether the entity has the tag (Identity.Tags)
             if (TagCompared(b) is string tagged)
                 return tagged;

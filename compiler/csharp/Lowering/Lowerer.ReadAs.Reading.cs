@@ -120,6 +120,7 @@ namespace PurrNet.Cheetah.CSharp
             Take(dataChangedDirect, basis.dataChangedDirect);
             Take(dataMoved, basis.dataMoved);
             Take(dataSet, basis.dataSet);
+            Take(dataReplaced, basis.dataReplaced);
             Take(dataArguments, basis.dataArguments);
             Take(dataParameters, basis.dataParameters);
             Take(dataEvents, basis.dataEvents);

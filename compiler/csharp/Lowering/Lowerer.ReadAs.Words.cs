@@ -1,6 +1,8 @@
 // A local or a parameter named with one of the simulation language's words (`component`, `parallel`, `@default`), read as
 // one named `component_`: its name says nothing outside its method, so no line the lowering writes of it has to know.
 // What keeps its name (a field, an enum's member) is written `@component` where it is declared or stands alone (Word).
+// So is one with the name of a field its method reads past it (`void Set(int x) { this.x = x; }`): a value's method has
+// no `this` in the simulation's language, where the field is `x` alone.
 
 using System;
 using System.Collections.Generic;
@@ -43,20 +45,32 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
+        // Whether a value's own method reads a field past the parameter or local `node` declares: `this.x`, of an `x`
+        static bool HidesField(SyntaxNode node, string name)
+        {
+            var member = node.FirstAncestorOrSelf<MemberDeclarationSyntax>();
+            // (a constructor only gives its parameters to fields: Lowerer.Small.cs)
+            return member is not ConstructorDeclarationSyntax && member?.Parent is TypeDeclarationSyntax && MayHave(node.SyntaxTree, "this")
+                && member.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Any(m => m.Expression is ThisExpressionSyntax && m.Name.Identifier.ValueText == name);
+        }
+
         static SentMessages WordsAsNames(Reading reading)
         {
             var (compilation, cancel) = (reading.Compilation, reading.Cancel);
             Dictionary<ISymbol, string> named = null;
             Lowerer planner = null;
-            foreach (var tree in reading.InSimulation())
+            foreach (var tree in compilation.SyntaxTrees.Where(tree => !IsShownTree(tree)))
                 foreach (var node in tree.AllOf<ParameterSyntax, VariableDeclaratorSyntax, ForEachStatementSyntax, SingleVariableDesignationSyntax, LocalFunctionStatementSyntax>()
                     .Concat(tree.AllOf<FromClauseSyntax, LetClauseSyntax>()))
                 {
                     string name = LocalName(node).ValueText;
-                    if (name == null || !PurrWords.Words.Contains(name))
+                    if (name == null)
+                        continue;
+                    bool hides = !PurrWords.Words.Contains(name);
+                    if (hides && !HidesField(node, name) || !reading.MayRun(node))
                         continue;
                     planner ??= reading.Planner();
-                    if (!(planner.ModelOf(tree).GetDeclaredSymbol(node) is ISymbol symbol))
+                    if (!(planner.ModelOf(tree).GetDeclaredSymbol(node) is ISymbol symbol) || hides && IsIdentity(symbol.ContainingType))
                         continue;
                     string other = name + "_";
                     for (int n = 2; MayHave(tree, other); n++)

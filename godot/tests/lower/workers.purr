@@ -23,7 +23,7 @@ local worker List<float> Terrain_build_heights(int world_seed, int size)
     {
         for (mut int x = 0; x < size; x++)
         {
-            heights[z * size + x] = Terrain_height_at(x, z, world_seed);
+            heights[Godot.At(z * size + x, heights.count)] = Terrain_height_at(x, z, world_seed);
         }
     }
     return heights;
@@ -82,7 +82,7 @@ local worker List<float> BigTerrain_build_heights(int world_seed, int size)
     {
         for (mut int x = 0; x < size; x++)
         {
-            heights[z * size + x] = BigTerrain_height_at(x, z, world_seed);
+            heights[Godot.At(z * size + x, heights.count)] = BigTerrain_height_at(x, z, world_seed);
         }
     }
     return heights;
@@ -101,3 +101,12 @@ event(EarlySpawned) FillMain(with Main)
 [Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    int At(int index, int count) // An index below 0 counts from the end
+    {
+        return index < 0 ? index + count : index;
+    }
+}

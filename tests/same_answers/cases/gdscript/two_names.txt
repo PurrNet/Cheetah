@@ -1,0 +1,264 @@
+Two names of one array: the same place where that can be, a copy where nobody could tell, refused otherwise.
+
+### alias_local
+var a: Array[int] = [1, 2]
+var b := a
+b.append(3)
+print("alias_local ", a.size(), " ", b.size())
+
+### alias_param
+var a: Array[int] = [1, 2]
+func add(l: Array[int]) -> void:
+	var m := l
+	m.append(5)
+func add2(l: Array[int]) -> void:
+	if l.size() < 5:
+		l.append(1)
+		add2(l)
+func go() -> void:
+	add(a)
+	add2(a)
+	print("alias_param ", a.size())
+
+### alias_dict
+var d: Dictionary[int, int] = {1: 1}
+func go() -> void:
+	var e := d
+	e[2] = 2
+	d.erase(1)
+	print("alias_dict ", d.size(), " ", e.size())
+
+### arr_field_param
+var a: Array[int] = [1, 2]
+func f(l: Array[int]) -> void:
+	a.append(9)
+	l.append(3)
+	a.clear()
+	l.append(4)
+func go() -> void:
+	f(a)
+	print("arr_field_param ", a.size())
+
+### inout_field
+var a := 1
+func f(x: int) -> void:
+	a = 5
+	x += 1
+	a += x
+func go() -> void:
+	f(a)
+	print("inout_field ", a)
+
+### al_ro_live
+var hand: Array[int] = [1, 2]
+func draw_until(cards: Array[int], n: int) -> int:
+	var turns := 0
+	while cards.size() < n and turns < 10:
+		hand.append(0)
+		turns += 1
+	return turns
+func go() -> void:
+	print("al_ro_live ", draw_until(hand, 5), " ", hand)
+
+### al_twice
+var a: Array[int] = [1, 2]
+func mix(x: Array[int], y: Array[int]) -> int:
+	x.append(5)
+	return y.size()
+func go() -> void:
+	print("al_twice ", mix(a, a))
+
+### al_rebuild
+var path: Array[int] = [1, 2, 3]
+func rebuild(from: Array[int]) -> void:
+	path = []
+	for p in from:
+		path.append(p * 2)
+func go() -> void:
+	rebuild(path)
+	print("al_rebuild ", path)
+
+### al_swap
+var now: Array[int] = [1, 2]
+var last: Array[int] = []
+func go() -> void:
+	last = now
+	now = []
+	now.append(7)
+	last.append(9)
+	print("al_swap ", now, last)
+
+### al_copy_ok
+var a: Array[int] = [3, 1, 2]
+func go() -> void:
+	var b := a
+	print("al_copy_ok ", b.size(), b[0])
+	var c := a.duplicate()
+	c.sort()
+	print(a, c)
+
+### al_param_local
+func f(l: Array[int]) -> void:
+	var m := l
+	m.append(4)
+func go() -> void:
+	var q: Array[int] = [1]
+	f(q)
+	var z := q
+	z.append(5)
+	q.append(6)
+	print("al_param_local ", q, z)
+
+### al_shadow
+var a: Array[int] = [1]
+func go() -> void:
+	var b := self.a
+	if b.size() == 1:
+		var a := 5
+		b.append(a)
+	print("al_shadow ", self.a, b)
+
+### al_local_dead
+var a: Array[int] = []
+func go() -> void:
+	var made: Array[int] = [1, 2]
+	made.append(3)
+	a = made
+	a.append(4)
+	print("al_local_dead ", a)
+
+### al_loop_store
+var a: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var row: Array[int] = []
+		row.append(i)
+		a = row
+	a.append(9)
+	print("al_loop_store ", a)
+
+### ch_a
+var a: Array[int] = [1]
+func go() -> void:
+	var b := a
+	var c := b
+	c.append(2)
+	print("ch_a ", a, b, c)
+
+### ch_c
+var a: Array[int] = [1]
+func go() -> void:
+	for i in 3:
+		var b := a
+		print("ch_c ", b)
+		a.append(i)
+
+### ch_d
+var a: Array[int] = [1]
+func ro(l: Array[int]) -> int:
+	a.append(5)
+	return l.size()
+func go() -> void:
+	var b := a
+	print("ch_d ", ro(b), a)
+
+### ch_g
+var a: Array[int] = [1]
+func go() -> void:
+	var b := a
+	if b.size() == 1:
+		a.append(2)
+		print("ch_g ", b)
+	a = []
+	print(a)
+
+### ch_h
+var a: Array[int] = [1]
+func add(l: Array[int]) -> void:
+	l.append(9)
+func go() -> void:
+	var b := a
+	add(b)
+	print("ch_h ", a)
+	a = [1]
+
+### ch_i
+var d: Dictionary[int, int] = {1: 2}
+func go() -> void:
+	var b := d
+	var c := b
+	c[3] = 4
+	print("ch_i ", d, b)
+
+### al_cond: refused PGD0124
+var a: Array[int] = [1]
+var c: Array[int] = [2]
+func go() -> void:
+	var b := a if a.size() > 4 else c
+	b.append(3)
+	print("x ", c)
+
+### al_field: refused PGD0124
+var a: Array[int] = [1]
+var c: Array[int] = [2]
+func go() -> void:
+	a = c
+	a.append(3)
+	print("x ", c)
+
+### al_keep: refused PGD0124
+var a: Array[int] = [1]
+func keep(l: Array[int]) -> void:
+	a = l
+func go() -> void:
+	var q: Array[int] = [1]
+	keep(q)
+	q.append(3)
+	print("x ", a)
+
+### al_given: refused PGD0124
+var a: Array[int] = [1]
+func get_a() -> Array[int]:
+	return a
+func go() -> void:
+	get_a().append(4)
+	print("x ", a)
+
+### al_given_local: refused PGD0124
+var a: Array[int] = [1]
+func get_a() -> Array[int]:
+	return a
+func go() -> void:
+	var b := get_a()
+	b.append(4)
+	print("x ", a)
+
+### ch_e: refused PGD0124
+var a: Array[int] = [1]
+var k: Array[int] = [1]
+func keep(l: Array[int]) -> void:
+	k = l
+func go() -> void:
+	var b := a
+	keep(b)
+	a.append(5)
+	print("ch_e ", k, a)
+
+### ch_f: refused PGD0124
+var a: Array[int] = [1]
+func go() -> void:
+	var b := a
+	var c: Array[int] = []
+	c = b
+	c.append(2)
+	print("ch_f ", a, c)
+
+### data_ref2: refused PGD0124
+class Slot:
+	var n := 0
+var a: Slot = Slot.new()
+var b: Slot = null
+func go() -> void:
+	b = a
+	b.n = 4
+	print("data_ref2 ", a.n)

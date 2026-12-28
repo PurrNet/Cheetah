@@ -28,18 +28,18 @@ public class Pusher : SimulatedIdentity
     [Simulate]
     void Moves()
     {
-        target.transform.Translate(aim); // expect: PCS0903 PCS0938
+        target.transform.Translate(aim, transform); // expect: PCS0903 PCS0938
+        target.transform.Translate(aim);
         target.transform.Translate(aim, Space.World);
         target.transform.Translate(aim, other.transform); // expect: PCS0938
-        target.transform.Translate(aim, transform);
     }
 
     [Simulate]
     void Turns()
     {
-        target.transform.Rotate(0, turn, 0); // expect: PCS0903 PCS0938
+        target.transform.LookAt(transform); // expect: PCS0903 PCS0938
+        target.transform.Rotate(0, turn, 0);
         target.transform.Rotate(aim, Space.World);
-        target.transform.LookAt(transform);
         target.transform.LookAt(other.transform); // expect: PCS0938
         target.transform.LookAt(at, Vector3.up);
     }

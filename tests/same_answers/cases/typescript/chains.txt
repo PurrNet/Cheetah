@@ -1,0 +1,93 @@
+`target?.hp` is undefined where there is no target, which is no 0 and no false, and what is before a `?.` is worked out once.
+
+### ChainCompared
+export class It extends Simulated {
+    out: string[] = []; other: It | null = null; hp: i32 = 0; armed = false; nick = ""; next: It | null = null;
+    asked: i32 = 0;
+    limit(): i32 { this.asked += 1; return 0; }
+    ask() {
+        this.out.push(`${this.other?.hp === 0} ${this.other?.hp !== 0} ${this.other?.armed === false} ${this.other?.armed !== false} ${this.other?.nick === ""} ${0 === this.other?.hp}`);
+        this.out.push(`${this.other?.hp === undefined} ${this.other?.hp !== undefined} ${this.other?.hp == null} ${this.other?.next == null} ${this.other?.next === null} ${this.other?.next !== null}`);
+        this.out.push(`${this.other?.hp === this.next?.hp} ${this.other?.hp !== this.next?.hp} ${this.other?.next?.hp === 0} ${!(this.other?.hp === 0)}`);
+        this.out.push(`${this.other?.hp === this.limit()} ${this.asked}`);
+        if (this.other?.hp) this.out.push("hurt"); else this.out.push("none or 0");
+        if (!this.other?.armed && this.other?.hp !== 3) this.out.push("bare");
+    }
+    @on(Events.Spawned) run() {
+        this.ask();
+        this.other = this;
+        this.ask();
+        this.next = this;
+        this.hp = 3;
+        this.armed = true;
+        this.ask();
+    }
+}
+
+### ChainElse
+export class It extends Simulated {
+    out: string[] = []; other: It | null = null; hp: i32 = 4; size: f32 = 1.5; nick = "bo"; next: It | null = null;
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.other?.hp ?? 9} ${this.other?.size ?? 0.25} ${this.other?.nick ?? "none"} ${(this.other?.next ?? this) === this} ${(this.other?.hp ?? 1) + 1}`);
+        this.other = this;
+        this.out.push(`${this.other?.hp ?? 9} ${this.other?.size ?? 0.25} ${this.other?.nick ?? "none"} ${(this.other?.next ?? this) === this} ${this.other?.next?.hp ?? 7}`);
+    }
+}
+
+### ChainOnce
+export class It extends Simulated {
+    out: string[] = []; other: It | null = null; n: i32 = 0; ok = true; hp: i32 = 5;
+    pick(): It | null { this.n += 1; return this.other; }
+    well(): boolean { return this.hp > 0; }
+    ask() {
+        if (this.pick()?.ok) this.out.push("ok");
+        this.out.push(`${this.n}`);
+        if (this.pick()?.well()) this.out.push("well");
+        this.out.push(`${this.n}`);
+        if (this.pick()?.hp === 5) this.out.push("five");
+        this.out.push(`${this.n}`);
+        const hp = this.pick()?.hp ?? 1;
+        this.out.push(`${hp} ${this.n}`);
+        this.pick()?.well();
+        this.out.push(`${this.n}`);
+        while (this.n < 8 && !this.pick()?.ok) this.n += 1;
+        this.out.push(`${this.n}`);
+    }
+    @on(Events.Spawned) run() {
+        this.ask();
+        this.other = this;
+        this.n = 0;
+        this.ask();
+    }
+}
+
+### ChainShown: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; other: It | null = null; nick = "bo";
+    @on(Events.Spawned) run() { this.out.push(`${this.other?.nick}`); }
+}
+
+### ChainKept: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; other: It | null = null; hp: i32 = 3;
+    @on(Events.Spawned) run() {
+        const hp = this.other?.hp;
+        if (hp === 0) this.out.push("none");
+    }
+}
+
+### ChainBoolKept: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; other: It | null = null; armed = false;
+    @on(Events.Spawned) run() {
+        const armed = this.other?.armed;
+        if (armed === false) this.out.push("bare");
+    }
+}
+
+### ChainOnceEach: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; other: It | null = null; hp: i32 = 3; yes = true;
+    pick(): It | null { this.hp += 1; return this.other; }
+    @on(Events.Spawned) run() { if (this.yes && this.pick()?.hp === 0) this.out.push("none"); }
+}

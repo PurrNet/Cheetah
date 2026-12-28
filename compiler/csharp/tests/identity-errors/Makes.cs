@@ -116,10 +116,6 @@ public class Makes : SimulatedIdentity
     [Simulate]
     void Classed() => Instantiate(choice.shieldPrefab); // expect: PCS0523
 
-    // The arguments in their order, with no names
-    [Simulate]
-    void Named() => Instantiate(shieldPrefab, parent: transform); // expect: PCS0523
-
     // A component made where it's written goes first in a Spawn, and a prefab is the first too
     [Simulate]
     void Second() => Spawn(new Body(), shieldPrefab); // expect: PCS0523

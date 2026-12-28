@@ -201,7 +201,7 @@ system ACounter_Run(ACounter self, ABase self_ABase, mut Transform purrPlace, Ti
         ACounter_Say("roll", Math.Rotate(UnrealRotator(float3(0, 0, 90)), float3(0, 0, 1)));
         ACounter_Say("all", Math.Rotate(UnrealRotator(float3(30, 45, 60)), float3(0, 1, 0)));
         ACounter_Say("cross", Math.Cross(float3(1, 0, 0), float3(0, 1, 0)));
-        ACounter_Say("normal", Math.Normalize(float3(0, 3, 4)));
+        ACounter_Say("normal", UnrealSafeNormal(float3(0, 3, 4), 0.00000001));
         ACounter_Say("mark", purrWorld.LocalToWorld(self.Mark).c3.xyz);
         ACounter_Say("mark's right", Math.Rotate(UnrealRotationOf(purrWorld.LocalToWorld(self.Mark)), float3(0, 1, 0)));
         mut int Total = 0;
@@ -287,6 +287,7 @@ int ACounter_Sum(int From__given, int To)
 }
 
 quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least ? float3(0) : Math.Normalize(way); }
 quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw and roll are x, y and z
 {
     float3 half = turn * 0.008726646;

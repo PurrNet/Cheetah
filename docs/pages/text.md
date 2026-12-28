@@ -128,6 +128,8 @@ They work in `ToString`, in `$"{x:F2}"`, in `string.Format`, `StringBuilder.Appe
 
 Thousands are always parted by `,`. Passing `CultureInfo.InvariantCulture` is allowed and changes nothing. A bool is
 written `true` and `false`, where C#'s text of one is `True` and `False`: text compared with `"True"` is never equal.
+A zero is written `0`, where .NET writes `-0` for the one that `-x` gives, and a big number is written in full:
+`1e20f` is `100000000000000000000`, where .NET writes `1E+20`.
 `AppendLine` adds `"\n"` on every machine.
 
 ## What text can do
@@ -174,7 +176,9 @@ You write it as in GDScript: `str()`, `+` and a `%` format, `"%.2f s" % seconds`
 | `%%` | a `%` | `"%d%%" % 40` is `40%` |
 
 The format is written right before `%`, so its places are known when the game is built. A whole float is written
-without `.0`: `str(3.0)` and `"%s" % 3.0` are `3` in the match, where Godot writes `3.0`.
+without `.0`: `str(3.0)` and `"%s" % 3.0` are `3` in the match, where Godot writes `3.0`. So are a vector's parts and
+an array's floats: `(1, 2.5)`, `[1, 2.5]`. A float is written with the digits 32 bits have, `0.33333334`, and a very small
+one with an exponent: `1E-7`.
 :::
 
 :::godot
@@ -193,6 +197,11 @@ What a `String` can do in the match: `length`, `is_empty`, `contains`, `begins_w
 
 `${x}`, `String(n)`, `n.toString()` and `+` of text write a number with its fewest digits. `x.toFixed(n)` writes `n`
 decimals, up to 9, with `n` written there: `(1.005).toFixed(2)` is `1.01`.
+
+**A half rounds away from zero** in the match, by the digits a 32-bit float shows: `toFixed(1)` of an `f32` of 1.45 is
+`1.5`, where JavaScript writes `1.4`. A very small or very large number has a capital `E`: `5E-8`, where JavaScript
+writes `5e-8`. `trim` takes off spaces, tabs and line ends, and leaves the rarer spaces JavaScript also takes off (a
+no-break space, `\u00a0`).
 
 What a `string` can do in the match: `length`, `includes`, `startsWith`, `endsWith`, `indexOf`, `slice`, `charAt`,
 `replaceAll`, `trim`, `+`, and `<`, `<=`, `>`, `>=` (ordinal, by each character's number in Unicode). Another method
@@ -250,6 +259,8 @@ better an enum.
 | `"%c" % code`, `"%o" % x` | the match writes no character from its number, and no octal | the character in the format; `%d` or `%x` |
 | `"%8v" % v` | a width on a whole vector | each part: `"(%6.2f, %6.2f)" % [v.x, v.y]` |
 | `"%d %d" % hp`, `"%d" % "hp"` | a place with no value, a value with no place, a number's place given text | one value for each place, of its kind |
+| `"%s" % cards` of an array | Godot takes its items as the values, one for each place | `"%s" % [cards]` for the array itself |
+| a control character but `\n`, `\r`, `\t` in text (`PGD0029`) | it isn't the same text everywhere | leave it out |
 :::
 
 :::web
@@ -259,6 +270,7 @@ better an enum.
 | `` `at ${this.position}` `` | a template shows text, numbers and booleans | its parts: `` `at ${p.x}, ${p.y}, ${p.z}` `` |
 | `a.localeCompare(b)` | the order of the machine's language differs between machines | `a < b`, or `names.sort()` |
 | a control character but `\n`, `\r`, `\t` in text | it isn't the same text everywhere | leave it out |
+| `text.replaceAll("-", "[$&]")` | the match can't put what was found in the new text | the text itself, or `$$&` for the characters `$&` |
 :::
 
 :::unreal

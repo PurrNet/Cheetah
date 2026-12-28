@@ -85,13 +85,40 @@ func _process(_delta: float) -> bool:
 	if pack.claimed != [Rect2(1.5, 2, 3, 4), Rect2(5, 6, 7, 8), Rect2(9, 10, 11, 12), Rect2(13, 14, 15, 16)]:
 		return _fail("tick %d: the command was given %s" % [t, pack.claimed])
 	var land: DataLand = current_scene.get_node("Land")
-	if empty < 30 or full < 30 or t < 45 or land._said == "":
+	var wrong := _nobody(current_scene.get_node("Nobody"))
+	if wrong != "":
+		return _fail("tick %d: %s" % [t, wrong])
+	if empty < 30 or full < 30 or t < 45 or land._said == "" or not told:
 		return false
 	if land._said != WORKED:
 		return _fail("the workers' data classes came back as\n  %s\nand not\n  %s" % [land._said, WORKED])
 	print("data classes shown: %d ticks, by %s" % [t, "the extension" if runner._shown_here else "GDScript"])
 	quit(0)
 	return true
+
+
+var told := false   # each kind of this machine's code was handed a player and nobody
+
+
+# What this machine's code reads where the match has nobody: the number the script has for it. What's wrong, "" for nothing
+func _nobody(n: DataNobody) -> String:
+	if n.ticks < 20 or n.someone < 1 or n.holder != 0:
+		return "someone is %d, and holder %d" % [n.someone, n.holder] if n.ticks > 60 else ""
+	var one := n.someone
+	if not n.seeker in [one, -1] or n.seats != ([-1, n.seeker] as Array[int]) or DataNobody.last != n.seeker:
+		return "seeker is %d, seats %s, last %d" % [n.seeker, n.seats, DataNobody.last]
+	var had := one if n.seeker == -1 else -1
+	if n.ticks >= 30 and n.after != ({one: -1, -1: one} as Dictionary[int, int]):
+		return "after is %s" % n.after
+	if n.wrote != "%d %d" % [n.seeker, one]:
+		return "the match wrote \"%s\" for %d and %d" % [n.wrote, n.seeker, one]
+	if n._said.size() >= 4 and (n._said.view != [n.seeker, had, n.seats, n.seeker == -1] or n._said.call != [n.seeker, n.seeker == -1] \
+			or n._said.passed != [n.seeker, had, n.seeker == -1] or n._said.changed != [had, n.seeker, n.seeker == -1]):
+		return "seeker is %d, and this machine's code was handed %s" % [n.seeker, n._said]
+	if n.told > 0 and n.asked != -1 or n.told == 0 and n.ticks > 200:
+		return "a command handed nobody ran %d times, with %d" % [n.told, n.asked]
+	told = n.told > 0 and n._said.size() == 5 and n._said.worker == one
+	return "" if told or n.ticks < 200 else "this machine's code was handed only %s" % n._said
 
 
 func _fail(why: String) -> bool:

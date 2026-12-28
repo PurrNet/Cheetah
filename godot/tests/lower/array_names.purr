@@ -1,0 +1,75 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component ArrayNames
+{
+    List<int> hand = [3, 1, 2];
+    List<int> last;
+    Map<int, int> scores;
+    int total = 0;
+}
+
+[Tick]
+system ArrayNames__tick(mut ArrayNames arrayNames)
+{
+    List<int> seen = arrayNames.hand;
+    arrayNames.total += seen[0];
+    arrayNames.hand.Add(4);
+    arrayNames.total += arrayNames.hand.count;
+    arrayNames.scores[arrayNames.total] = 1;
+    arrayNames.last = arrayNames.hand;
+    arrayNames.hand = [];
+    arrayNames.last.Add(9);
+    ArrayNames_grow(arrayNames.hand);
+    ArrayNames_drain(arrayNames.last, 3);
+    foreach (var card in arrayNames.last)
+    {
+        if (card == 9)
+        {
+            arrayNames.last.Add(arrayNames.total);
+        }
+    }
+}
+
+void ArrayNames_grow(mut List<int> cards)
+{
+    cards.Add(5);
+    cards.Add(6);
+}
+
+void ArrayNames_drain(mut List<int> cards, int down_to) given (mut ArrayNames arrayNames)
+{
+    while (cards.count > down_to)
+    {
+        Godot.PopBack_int(arrayNames.last);
+    }
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    int PopBack_int(mut List<int> list)
+    {
+        if (list.count == 0) return default;
+        int last = list[list.count - 1];
+        list.RemoveAt(list.count - 1);
+        return last;
+    }
+}

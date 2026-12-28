@@ -164,7 +164,7 @@ system Seeker_gives(mut Seeker purrSelf)
 [Tick]
 system Seeker_compared(mut Seeker purrSelf, World purrWorld)
 {
-    if (purrWorld.Get<Health>(purrSelf.target).hp == 0.0)
+    if (purrWorld.Has<Health>(purrSelf.target) && purrWorld.Get<Health>(purrSelf.target).hp == 0.0)
     {
         purrSelf.read = 1.0;
     }
@@ -261,7 +261,7 @@ system Seeker_optional(mut Seeker purrSelf, World purrWorld)
     Health_hurt(1.0) at Maybe(purrSelf.target);
     Health_look() at Maybe(purrSelf.target);
     Health_heal_any(1.0) at Maybe(purrSelf.target);
-    if ((purrWorld.Has<Health>(purrSelf.target) && (Health_lives() at purrSelf.target)))
+    if (purrWorld.Has<Health>(purrSelf.target) && (Health_lives() at purrSelf.target))
     {
         purrSelf.read = 1.0;
     }
@@ -269,7 +269,7 @@ system Seeker_optional(mut Seeker purrSelf, World purrWorld)
     {
         purrSelf.read = 2.0;
     }
-    if ((purrWorld.Has<Health>(purrSelf.target) && purrWorld.Has<Health>(purrWorld.Get<Health>(Maybe(purrSelf.target)).next) && (Health_lives() at purrWorld.Get<Health>(Maybe(purrSelf.target)).next)) && (purrWorld.Has<Health>(purrSelf.spare) && purrWorld.Get<Health>(purrSelf.spare).shut))
+    if (purrWorld.Has<Health>(purrSelf.target) && purrWorld.Has<Health>(purrWorld.Get<Health>(Maybe(purrSelf.target)).next) && (Health_lives() at purrWorld.Get<Health>(Maybe(purrSelf.target)).next) && (purrWorld.Has<Health>(purrSelf.spare) && purrWorld.Get<Health>(purrSelf.spare).shut))
     {
         purrSelf.read = 3.0;
     }

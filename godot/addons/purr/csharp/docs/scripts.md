@@ -256,6 +256,8 @@ public partial class Purse : SimulatedIdentity
 - `List<T>`, arrays, `Dictionary<K, V>` and `HashSet<T>` of those (see [Collections](collections.md)), and LINQ over
   them ([LINQ](linq.md)).
 - Your own structs, kept as values, with their methods (see [Logic that several scripts share](modules.md)).
+  A struct's operators such as `+`, `*`, `<` and `==` work. A conversion, an indexer, `++` and `operator true` of your
+  own are refused (PCS0154): write a method for each, `Fixed.FromInt(3)`.
 - `Action` and `Func`, which hold a method or a lambda of a simulated script (see
   [Generic ones, and callbacks](modules.md#generic-ones-and-callbacks)).
 

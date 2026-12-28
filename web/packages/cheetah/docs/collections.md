@@ -68,6 +68,14 @@ empty array's `pop()` returns `undefined`.
 
 `charAt` past the end of a text gives `""`.
 
+`items[items.length] = x` adds `x`, as `items.push(x)` does. A write further on does nothing, where JavaScript makes the
+list longer and leaves holes in it.
+
+An object you take from a list or a map (`find`, `filter`, `get`, a loop's) or give to a method is a copy in the match,
+where in TypeScript it is the one in the list. Reading it after a line that may have changed that one is an error
+(`PTS0002`): read what you need of it before that line, or look in the list again after it. An `await` is such a line
+where any of your simulated code changes the one in the list, as that may run while the method waits.
+
 **Order.** A map and a set go through their keys in the order they were added, always, on every machine.
 
 **What is in a collection isn't blended between ticks.** A frame sees its latest tick, so a position kept in a list moves in

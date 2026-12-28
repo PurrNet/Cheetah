@@ -354,8 +354,8 @@ namespace PurrNet.Cheetah.CSharp
                 string text = Expression(logged);
                 bool isText = model.GetTypeInfo(logged).Type?.SpecialType == SpecialType.System_String;
                 if (kind.Length == 0)
-                    return "Debug.Log(" + (isText ? text : "$\"{" + text + "}\"") + ")";
-                return "Debug.Log(\"" + kind + "\" + " + (!isText ? "$\"{" + text + "}\"" : logged is InterpolatedStringExpressionSyntax ? text : Operand(logged, text)) + ")";
+                    return "Debug.Log(" + (isText ? text : Logged(logged, text)) + ")";
+                return "Debug.Log(\"" + kind + "\" + " + (!isText ? Logged(logged, text) : logged is InterpolatedStringExpressionSyntax ? text : Operand(logged, text)) + ")";
             }
             if (name == "LogFormat" || name == "LogWarningFormat" || name == "LogErrorFormat")
             {
