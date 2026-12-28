@@ -33,9 +33,20 @@ export default defineConfig({
 | `maxPlayers` | Max players | `16` |
 | `timeout` | Timeout, in whole seconds | `5` |
 | `maxRewind` | Max rewind, in seconds | `0` |
+| `prediction` | How clients keep up. `"rollback"` has little or no input delay: a client guesses others' inputs and runs ticks again when a guess was wrong. `"delay"` never guesses, and delays input until it reaches the host in time. `"owned"` predicts what this player owns (and its children), and shows everything else from the host's confirmed ticks | `"rollback"` |
+| `predictionRange` | With `"rollback"`, how far from this player's entities a client predicts, in world units. Entities farther away show their last confirmed state | everything is predicted |
 | `hostMigration` | Host migration. It works in Player Hosted rooms | `false` |
 | `propagateOwnership` | Propagate ownership | `true` |
 | `authenticator` | Who may join: the module of your `MatchAuthenticator`, like `"./src/auth.ts"`. A dedicated server built with `purr-server` uses the same one | anyone can join |
 | `title` | The game's name | the name in `package.json` |
 
-Clients keep up by rollback: a client guesses others' inputs and runs ticks again when a guess was wrong.
+## Other players overshoot when they stop
+
+A client guesses that another player still holds what they last held, for up to 0.15 seconds. So when they let go, you
+see them go a little too far and ease back. Your own player never does this. To have less of it:
+
+- **Show others from confirmed ticks**: `prediction: "owned"`. They no longer overshoot, and are shown slightly in the
+  past. So is everything else you don't own: a ball you push moves once the host has confirmed it.
+- **Guess less**: mark the movement in your own input with `@dontExtrapolate`
+  ([Input from your own script](input.md#input-from-your-own-script)). Others then stop at once in a guess.
+- **Ease back more softly**: pass `correctionSmoothing: 2` to `Simulation.load`. They still go as far.

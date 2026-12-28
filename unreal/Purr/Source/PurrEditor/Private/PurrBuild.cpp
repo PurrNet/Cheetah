@@ -1514,6 +1514,14 @@ bool FPurrBuildRun::Start(const FString& InPurr, UWorld* InLevel, const FString&
 	{
 		Flags += FString::Printf(TEXT(" --max-rewind %f"), Game.MaxRewind);
 	}
+	if (Game.Prediction != EPurrPrediction::Rollback)
+	{
+		Flags += Game.Prediction == EPurrPrediction::Delay ? TEXT(" --prediction delay") : TEXT(" --prediction owned");
+	}
+	else if (Game.PredictionRange > 0) // The others take no range
+	{
+		Flags += FString::Printf(TEXT(" --prediction-range %f"), Game.PredictionRange);
+	}
 	FString Channels; // Which are kinds of object, as Project Settings > Collision has them
 	for (int32 Channel = 0; FPurrBodies::Objects() >> Channel; Channel++)
 	{
