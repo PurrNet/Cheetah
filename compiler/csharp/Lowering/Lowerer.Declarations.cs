@@ -400,6 +400,7 @@ namespace PurrNet.Cheetah.CSharp
 
         bool WritesOwnFields(SyntaxNode syntax, INamedTypeSymbol owner)
         {
+            owner = owner.OriginalDefinition;
             // (a body of a closed hierarchy's writes the value, of any class of it: Lowerer.Values.Hierarchy.cs)
             if (KeptFamily(owner) is Family family)
                 return FamilyBodyWrites(family, syntax);

@@ -116,8 +116,7 @@ component Truck { }
 
 void Car_Stop(Entity wheel) given (mut Vehicles.Vehicle vehicle, mut World world, Entity self)
 {
-    mut Entity wheel2 = wheel;
-    GodotWheelBrakeByCar(world, wheel2, self, vehicle, 20.0);
+    GodotWheelBrakeByCar(world, wheel, self, vehicle, 20.0);
     Vehicles.SetBrake(vehicle, 1.0);
 }
 

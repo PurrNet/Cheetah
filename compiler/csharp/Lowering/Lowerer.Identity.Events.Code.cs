@@ -80,8 +80,13 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
-        // A place that keeps code, as its symbol: a field or an auto-property of a simulated class or of a class of the
-        // game's data, a local, a parameter of a method of the game's, a method's result. Null for anything else.
+        // A type whose fields may keep code: a simulated class, and a class or a struct of the game's data
+        static bool KeepsCodeFields(INamedTypeSymbol type) =>
+            IsIdentity(type) || IsPlainClass(type)
+            || type.TypeKind == TypeKind.Struct && type.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(type) && !IsMarked(type) && !IsMarker(type);
+
+        // A place that keeps code, as its symbol: a field or an auto-property of a simulated class or of a class or a
+        // struct of the game's data, a local, a parameter of a method of the game's, a method's result. Null for anything else.
         ISymbol CodePlace(ISymbol symbol)
         {
             if (symbol == null || !IsCodeType(TypeHeld(symbol)))
@@ -90,9 +95,9 @@ namespace PurrNet.Cheetah.CSharp
             switch (symbol)
             {
                 case IFieldSymbol field:
-                    return !field.IsStatic && !field.IsConst && (IsIdentity(field.ContainingType) || IsPlainClass(field.ContainingType)) ? field : null;
+                    return !field.IsStatic && !field.IsConst && KeepsCodeFields(field.ContainingType) ? field : null;
                 case IPropertySymbol property:
-                    return !property.IsStatic && IsAutoProperty(property) && (IsIdentity(property.ContainingType) || IsPlainClass(property.ContainingType)) ? property : null;
+                    return !property.IsStatic && IsAutoProperty(property) && KeepsCodeFields(property.ContainingType) ? property : null;
                 case ILocalSymbol local:
                     return local;
                 case IParameterSymbol parameter:

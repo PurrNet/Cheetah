@@ -738,7 +738,8 @@ namespace PurrNet.Cheetah.CSharp
                 if (e is MemberAccessExpressionSyntax access)
                 {
                     // A wrapper property also changes the entity's component, not the parameter itself.
-                    if (model.GetTypeInfo(access.Expression).Type is INamedTypeSymbol type && type.TypeKind == TypeKind.Class && IsComponentType(type))
+                    // Neither does what is written through its object: `at.transform.position += up` in a [Command]'s `GameObject at`.
+                    if (model.GetTypeInfo(access.Expression).Type is INamedTypeSymbol type && type.TypeKind == TypeKind.Class && (IsComponentType(type) || IsEntityObject(type)))
                         return true;
                     e = Strip(access.Expression);
                 }
@@ -840,7 +841,8 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (method.IsStatic)
                 return false;
-            var owner = method.ContainingType;
+            // (`Slot<int>`'s method writes the fields its declaration has, `Slot<T>`'s)
+            var owner = method.ContainingType.OriginalDefinition;
             if (owner.ContainingNamespace?.ToDisplayString() == "System.Collections.Generic")
                 return method.Name is "Add" or "Insert" or "RemoveAt" or "Remove" or "Clear" or "Sort" or "Reverse" or "TryAdd"
                     or "AddRange" or "RemoveAll" or "RemoveRange" or "InsertRange" or "UnionWith" or "ExceptWith" or "IntersectWith" or "RemoveWhere" or "SymmetricExceptWith"

@@ -721,6 +721,9 @@ namespace PurrNet.Cheetah.CSharp
                 removed = code.Aliases.TryGetValue(symbol, out var bound) ? bound.Type : code.Lookups.TryGetValue(symbol, out var lookup) ? lookup.Type : null;
             if (removed != null && IsComponentType(removed))
                 return component(code.Own, removed);
+            // ...and a SimulatedIdentity an entity whose class isn't known, where Unity removes that one component
+            if (IsIdentityBase(model.GetTypeInfo(target).Type))
+                return RefuseAt(call, "PCS0512", $"`{target}` is a SimulatedIdentity, so which component to remove isn't known. To destroy the entity, use `Destroy({target}.gameObject)`.");
             if (IsSelfTransform(target, code) || model.GetTypeInfo(target).Type is INamedTypeSymbol placed && placed.Name == "Transform" && IsEntityObject(placed))
                 return RefuseAt(call, "PCS0512", $"A Transform can't be destroyed. Use `Destroy({(IsSelfTransform(target, code) ? "gameObject" : target + ".gameObject")})` to destroy the entity.");
             return RefuseAt(call, "PCS0510", $"`{Brief(arguments[0].Expression)}` is a {(IsGodotHost ? "Godot" : "Unity")} object, which simulated code can't destroy. {PlainInstead} To destroy the entity, use `Destroy(gameObject)`.");

@@ -127,6 +127,9 @@ var camera_read := false
 var events_scripts: Array = []
 ## Plain scripts with worker calls or possible physics reads, supplied by the build as [{path, text}].
 var plain_scripts: Array = []
+## The project's plain classes that hold nothing of Godot's: the `class_name` of a script outside the match, its path and
+## whether it `holds` classes or static functions others use (outside_classes). The match has none of their code, which is said where simulated code names one.
+var outside := {}
 ## The most values `Simulated.worker(fn, ...)` and `Simulated.start_worker(fn, ...)` hand on after the function
 ## (runtime/simulated.gd)
 const WORKER_VALUES := 8
@@ -1111,7 +1114,39 @@ func is_enum_purr(pt: String) -> bool:
 	return false
 
 
+## The plain classes of the scripts the match doesn't have, by name: those that extend `RefCounted`, `Object` or nothing
+static func outside_classes(scripts: Array) -> Dictionary:
+	var found := {}
+	var called := RegEx.create_from_string(PurrGDParser.CLASS_NAME + "(\\w+)")
+	var extended := RegEx.create_from_string(PurrGDParser.EXTENDS + "(\"[^\"]+\"|\\w+)")
+	var shares := RegEx.create_from_string("(?m)^(?:class|static\\s+func)\\s")
+	for s in scripts:
+		var name := called.search(s.text)
+		var base := extended.search(s.text)
+		if name != null and (base == null or base.get_string(1) in ["RefCounted", "Object"]):
+			found[name.get_string(1)] = {"path": s.path, "holds": shares.search(s.text) != null}
+	return found
+
+
+## What to write where simulated code names a class of a plain script (`Cooldown`, `Array[Modules.Cooldown]`), or "" where
+## it names none
+func outside_said(written: String) -> String:
+	for name: String in outside:
+		var found := RegEx.create_from_string("(?<![.\\w])%s\\b" % name).search(written)
+		if found == null:
+			continue
+		var file: String = outside[name].path.get_file()
+		if outside[name].holds:
+			return "The match can't use `%s`: `%s` isn't a simulated script. Write `extends SimulatedIdentity` at the top of it. It needs no node." % [name, file]
+		return "The match can't use `%s`: `%s` isn't a simulated script. Write it as `class %s:` in one, such as a `modules.gd` that extends `SimulatedIdentity` and is on no node, and name it `Modules.%s`." % [name, file, name, name]
+	return ""
+
+
 func _type_error(line: int, col: int, code: String, what: String, gd_type: String, example: String) -> void:
+	var plain := outside_said(gd_type)
+	if plain != "":
+		_error(line, col, "PGD0123", plain)
+		return
 	var named: Array = _inputs.keys().filter(func(own): return RegEx.create_from_string("\\b%s\\b" % own).search(gd_type) != null)
 	if not named.is_empty():
 		_error(line, col, "PGD0117", "%s can't be `%s`: the player's input is a tick's, so the match doesn't hold it. Take it as a parameter where you need it (`func _step(_delta: float, input: %s) -> void:`) and keep its values." % [what, gd_type, named[0]])
@@ -2387,6 +2422,16 @@ static func _escape_words(e: Variant, held: Dictionary) -> void:
 					_escape_words(part, held)
 
 
+# What a first value makes one of, as the script writes it: `Modules.Cooldown` of `Modules.Cooldown.new()`, or ""
+static func _written_new(e: Dictionary) -> String:
+	if e.k != "call" or e.callee.k != "attr" or e.callee.name != "new":
+		return ""
+	var of: Dictionary = e.callee.obj
+	if of.k == "attr" and of.obj.k == "name":
+		return "%s.%s" % [of.obj.id, of.name]
+	return of.id if of.k == "name" else ""
+
+
 func _field_decl_line(c: Dictionary, f: Dictionary, is_static: bool) -> String:
 	check_name(f)
 	var t := _purr_type(f.type)
@@ -2399,6 +2444,8 @@ func _field_decl_line(c: Dictionary, f: Dictionary, is_static: bool) -> String:
 				_type_error(f.line, f.col, "PGD0005", "`%s`" % f.name, "Array", "var %s: Array[int] = []" % f.name)
 			elif f.value != null and f.value.k == "dictionary":
 				_type_error(f.line, f.col, "PGD0005", "`%s`" % f.name, "Dictionary", "var %s: Dictionary[int, int] = {}" % f.name)
+			elif f.value != null and outside_said(_written_new(f.value)) != "":
+				_error(f.line, f.col, "PGD0123", outside_said(_written_new(f.value)))
 			else:
 				_error(f.line, f.col, "PGD0003", "Give `%s` a type or infer it with `%svar %s := value`." % [f.name, "static " if is_static else "", f.name])
 		elif _resource_in(f.type) != "":

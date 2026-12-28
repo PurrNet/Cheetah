@@ -1,0 +1,16 @@
+Bomb.h:14:12: error: PUE0004: simulated code can't hold TFunctionRef<void()>
+   14 | 	void Step(TFunctionRef<void()> Done)
+      | 	          ^
+      = note: simulated C++ hands no code to a method or a field. Give back what happened, as a bool or an enum, and let the caller act on it: if (Dash.Step()) Land();
+Bomb.h:20:22: error: PUE0004: simulated code can't hold TFunction<void(int32, bool)>
+   20 | 	void Warn(int32 At, TFunction<void(int32, bool)> Told)
+      | 	                    ^
+      = note: simulated C++ hands no code to a method or a field. Give back what happened, as a bool or an enum, and let the caller act on it: if (Dash.Step()) Land();
+Bomb.cpp:5:12: error: PUE0002: a lambda can't go here in simulated code
+    5 | 	Fuse.Step([this]() { Hits++; });
+      | 	          ^
+      = note: keep it in a local and call it (auto IsOld = [&](int32 Age) { return Age > 3; };), hand it to what asks one of each item, or make it a method
+Bomb.cpp:6:15: error: PUE0002: a lambda can't go here in simulated code
+    6 | 	Fuse.Warn(3, [this](int32 At, bool bLast) { Hits += At; });
+      | 	             ^
+      = note: keep it in a local and call it (auto IsOld = [&](int32 Age) { return Age > 3; };), hand it to what asks one of each item, or make it a method

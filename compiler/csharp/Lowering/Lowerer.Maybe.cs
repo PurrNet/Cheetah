@@ -328,7 +328,7 @@ namespace PurrNet.Cheetah.CSharp
                 var maybe = NamedAfter(access);
                 if (maybe == null)
                     return null;
-                return maybe.There == null ? maybe.Read : "(" + maybe.There + " ? " + maybe.Read + " : " + Expression(b.Right) + ")";
+                return maybe.There == null ? maybe.Read : "(" + maybe.There + " ? " + maybe.Read + " : " + Arm(b.Right) + ")";
             }
             if (IsLifted(left))
             {
@@ -350,7 +350,7 @@ namespace PurrNet.Cheetah.CSharp
             if (named.Read != null)
                 return named.Read;
             string entity = ObjectEntity(left) ?? EntityText(left);
-            return named.There == null ? entity : "(" + named.There + " ? " + entity + " : " + (ObjectEntity(b.Right) ?? Expression(b.Right)) + ")";
+            return named.There == null ? entity : "(" + named.There + " ? " + entity + " : " + Arm(b.Right, ObjectEntity(b.Right)) + ")";
         }
 
         // `target ??= other;`: set where the reference names nothing (a `T?`: where it has none). A statement in
