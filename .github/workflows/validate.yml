@@ -80,7 +80,8 @@ env:
   UNREAL_IMAGE: ghcr.io/epicgames/unreal-engine:dev-slim-${{ inputs.unreal }}
 
 concurrency:
-  group: validate-${{ inputs.ref }}
+  # Unreal on the free machines waits only for its own version's: it takes an hour or two and shares nothing
+  group: validate-${{ inputs.ref }}${{ inputs.unreal_machine == 'standard' && format('-unreal-{0}', inputs.unreal) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -328,7 +329,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
-      IMAGE: unityci/editor:ubuntu-${{ needs.plan.outputs.editor }}-base-3
+      IMAGE: unityci/editor:ubuntu-${{ needs.plan.outputs.editor }}-base-4
     steps:
       - name: Room
         run: |
@@ -379,7 +380,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
-      IMAGE: unityci/editor:ubuntu-${{ matrix.image }}-base-3
+      IMAGE: unityci/editor:ubuntu-${{ matrix.image }}-base-4
     steps:
       - name: Room
         run: |
