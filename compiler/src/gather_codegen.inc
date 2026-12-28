@@ -2059,6 +2059,26 @@ static int gather_member(const gather_plan *plan, const stmt *s, int *of)
     return -1;
 }
 
+// The statements of a loop that has no rows, as no entity can be in its query: none of them is written anywhere, and
+// none has to be (gather_missed)
+static void gather_no_rows(gen *g, const stmt *s)
+{
+    if (!s || !g->gather_of) return;
+    const int index = gather_index(g->gather_of, s);
+    if (index >= 0 && index < GATHER_STMTS) g->gather_hit |= UINT64_C(1) << index;
+    int of = -1;
+    const int member = gather_member(g->gather_of, s, &of);
+    if (member >= 0 && of < GATHER_STMTS && member < GATHER_RUN) g->gather_skipped[of] |= UINT64_C(1) << member;
+    for (int i = 0; i < s->stmts.count; i++) gather_no_rows(g, s->stmts.items[i]);
+    for (int i = 0; i < s->cases.count; i++) {
+        for (int k = 0; k < s->cases.items[i].body.count; k++) gather_no_rows(g, s->cases.items[i].body.items[k]);
+    }
+    gather_no_rows(g, s->init);
+    gather_no_rows(g, s->step);
+    gather_no_rows(g, s->then_stmt);
+    gather_no_rows(g, s->else_stmt);
+}
+
 // The number a statement is logged under: a system's own from 1 (0 is a row's end); a function's after every
 // system's, the same whichever system's rows log it
 static uint32_t gather_tag(const gather_plan *plan, const int index)

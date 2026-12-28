@@ -1,0 +1,6 @@
+// expect: 'Menu' is a local scene, but query 'rows' goes through match entities
+// expect: remove the filter, or name a match scene: a scene only has entities of its own side
+scene Main { }
+local scene Menu { }
+component Spin { float speed; }
+view Show(query (Spin spin, with scene Menu) rows) { foreach (var row in rows) Debug.Log($"{row.spin.speed}"); }

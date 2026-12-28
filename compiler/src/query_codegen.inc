@@ -19,7 +19,8 @@ static bool same_borrow_source(const borrow_source a, const borrow_source b)
     // Live sources with the same selection share a specialization. Recorded
     // row sources retain their distinct generated layouts and timing owners.
     return !p->query_rows && !q->query_rows && p->query_local == q->query_local
-        && mask_eq(p->query_need_mask, q->query_need_mask) && mask_eq(p->query_without_mask, q->query_without_mask);
+        && mask_eq(p->query_need_mask, q->query_need_mask) && mask_eq(p->query_without_mask, q->query_without_mask)
+        && same_scenes(&p->query_scenes, &q->query_scenes);
 }
 
 // The code whose own a query that is no function's parameter is: the system, the view or the handler being written,

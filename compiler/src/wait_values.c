@@ -232,10 +232,19 @@ static value_from of_mask(const wait_values *w, const comp_mask mask)
     return v;
 }
 
+// Which entities scene filters take: what's loaded says it, by the component a scene is
+static value_from of_scenes(const wait_values *w, const scene_filters *scenes)
+{
+    value_from v = {.row = w->groups};
+    for (int i = 0; i < scenes->in.count; i++) v = join(v, of_component(w, scenes->in.items[i], false));
+    for (int i = 0; i < scenes->out.count; i++) v = join(v, of_component(w, scenes->out.items[i], false));
+    return v;
+}
+
 // Which rows a query has: the entities there are with what it asks
 static value_from of_query(const wait_values *w, const param *query)
 {
-    value_from v = of_mask(w, mask_or(query->query_need_mask, query->query_without_mask));
+    value_from v = join(of_mask(w, mask_or(query->query_need_mask, query->query_without_mask)), of_scenes(w, &query->query_scenes));
     for (int i = 0; i < query->query.count; i++) {
         const param *part = &query->query.items[i];
         if (part->type.kind == TY_COMPONENT) v = join(v, of_component(w, part->type.decl, false));
@@ -819,7 +828,7 @@ static void start_from(wait_values *w)
         } else if (d->kind == DECL_EVENT && d->watches) put(w, d, of_component(w, d->watches, true)); // A change of the entity's own
         else if (d->kind == DECL_EVENT && d->builtin) put(w, d, unknown_value); // The engine sends it
         else if (d->kind == DECL_SYSTEM && d->extern_system) { // It goes through the rows itself
-            value_from rows = of_mask(w, mask_or(d->need_mask, d->without_mask));
+            value_from rows = join(of_mask(w, mask_or(d->need_mask, d->without_mask)), of_scenes(w, &d->scenes));
             for (int k = 0; k < d->params.count; k++) {
                 if (d->params.items[k].type.kind == TY_COMPONENT) rows = join(rows, of_component(w, d->params.items[k].type.decl, false));
             }

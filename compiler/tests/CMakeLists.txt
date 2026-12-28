@@ -2506,6 +2506,7 @@ purr_e2e_test(scene_loads) # SceneLoads: a scene opened by its number, as each e
 purr_e2e_test(rejoined) # PlayerJoined.rejoined: leaving and returning, a number given away, a saved match, a migration
 purr_e2e_test(scenes_join_again) # Scene.JoinAgain: a restart's scene hears its players join again, from a snapshot too
 purr_e2e_test(scene_filters) # with scene, without scene: systems, views and handlers by an entity's scene
+purr_e2e_test(scene_queries) # ...and in queries: rows gone through by loops, indexes, functions, tasks, views and local handlers
 purr_e2e_test(text_arrays) # Arrays of text, lists and structs that hold them, each element its holder's own
 purr_e2e_test(actions)
 purr_e2e_test(tasks)

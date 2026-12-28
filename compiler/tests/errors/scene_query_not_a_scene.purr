@@ -1,0 +1,5 @@
+// expect: 'Spin' is a component, and 'without scene' needs a scene
+// expect: declare it with 'scene Arena { }', or use the name of a Unity scene that has Purr entities
+component Spin { float speed; }
+system Spinning(query (Spin spin, without scene Spin) rows) { foreach (var row in rows) Debug.Log($"{row.spin.speed}"); }
+scene Main { }

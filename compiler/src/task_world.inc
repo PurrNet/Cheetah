@@ -66,7 +66,7 @@ static bool task_query_arg(const decl *m, const param *want, const expr *arg)
     if (!m->is_async || !want->task_ref || !arg->param) return false;
     const param *given = arg->param;
     if (mask_eq(want->query_need_mask, given->query_need_mask) && mask_eq(want->query_without_mask, given->query_without_mask)
-        && !given->query_local && !given->query_rows && !mask_any(given->query_verified_need) && !mask_any(given->query_verified_without)) {
+        && same_scenes(&want->query_scenes, &given->query_scenes) && !given->query_local && !given->query_rows && !mask_any(given->query_verified_need) && !mask_any(given->query_verified_without)) {
         return false;
     }
     diag_error(arg->at, "'" STR_FMT "' can't take '" STR_FMT "' as its '" STR_FMT "', because they select different "
