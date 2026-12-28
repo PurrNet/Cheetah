@@ -4,7 +4,7 @@
 // It publishes a temporary game to purrnet.dev and uses its relay, so CTest doesn't run it. A network may have five of
 // them, so every run updates the one <work>/link.json remembers, a renderer after the other.
 //
-//   node web/tests/share_live.mjs --work <folder> [--release <version, latest>] [--renderer three,r3f,babylon,pixi,phaser]
+//   node web/tests/share_live.mjs --work <folder> [--release <version, latest>] [--renderer three,r3f,babylon,pixi3d,pixi,phaser]
 //       [--create <a create-purr folder of a checkout, in place of npm's>] [--dev] [--browser <chrome or edge>]
 //
 //   --dev      no publishing: the page of `npm run dev`, which has rooms too
@@ -17,7 +17,7 @@ import { resolveBrowser } from './browser.mjs';
 import { openPage } from './live_page.mjs';
 
 const { values } = parseArgs({ options: { work: { type: 'string' }, release: { type: 'string', default: 'latest' }, create: { type: 'string' },
-    renderer: { type: 'string', default: 'three,r3f,babylon,pixi,phaser' }, dev: { type: 'boolean' }, browser: { type: 'string' } } });
+    renderer: { type: 'string', default: 'three,r3f,babylon,pixi3d,pixi,phaser' }, dev: { type: 'boolean' }, browser: { type: 'string' } } });
 if (!values.work) throw new Error('--work names the folder to make the projects in');
 const work = resolve(values.work), exe = resolveBrowser(values.browser);
 const npm = join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');

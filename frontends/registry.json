@@ -493,6 +493,17 @@
           "label": "@purrnet/pixi's @purrnet/cheetah dependency"
         },
         {
+          "path": "web/packages/pixi3d/package.json",
+          "format": "json-version",
+          "label": "@purrnet/pixi3d"
+        },
+        {
+          "path": "web/packages/pixi3d/package.json",
+          "format": "json-dep",
+          "dependency": "@purrnet/cheetah",
+          "label": "@purrnet/pixi3d's @purrnet/cheetah dependency"
+        },
+        {
           "path": "web/packages/phaser/package.json",
           "format": "json-version",
           "label": "@purrnet/phaser"
@@ -748,7 +759,7 @@
         "demos": {
           "status": "done",
           "tests": ["web/tests/app.mjs", "web/tests/app_renderers.mjs", "web/tests/lower.mjs", "web/tests/arena_demo_check.mjs", "web/tests/pixi.mjs"],
-          "reason": "create-purr's 3D (Three.js, React Three Fiber, Babylon.js) and 2D (PixiJS, Phaser) starters, the playable Three.js 3D Arena demo (web/demos/arena) and the 2D PixiJS demo (web/demos/pixi) are built."
+          "reason": "create-purr's 3D (Three.js, React Three Fiber, Babylon.js, PixiJS 3D) and 2D (PixiJS, Phaser) starters, the playable Three.js 3D Arena demo (web/demos/arena) and the 2D PixiJS demo (web/demos/pixi) are built."
         },
         "release-validate": {
           "status": "done",

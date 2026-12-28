@@ -39,6 +39,7 @@ const renderers = {
     phaser: { npm: 'phaser', clicked: crate },
     r3f: { npm: '@react-three/fiber', clicked: walked, main: 'src/App.tsx', three: true },
     babylon: { npm: '@babylonjs/core', clicked: walked },
+    pixi3d: { npm: '@pixi/3d', clicked: walked, only: true }, // The one version there is (tests/oldest.mjs)
 };
 
 const oldest = args.includes('--oldest'), oldestAt = join(web, 'tests', 'oldest');
@@ -56,8 +57,8 @@ check('a renderer with no template is refused, naming those there are', unknown.
 const none = create(nowhere, '--renderer');
 check('...and so is none', none.status === 1 && !existsSync(nowhere) && none.stderr.includes('--renderer'), none.stderr);
 
-for (const [renderer, { npm, clicked, main = 'src/main.ts', three = false }] of Object.entries(renderers)) {
-    if (option('--renderer') && option('--renderer') !== renderer) continue;
+for (const [renderer, { npm, clicked, main = 'src/main.ts', three = false, only = false }] of Object.entries(renderers)) {
+    if (option('--renderer') && option('--renderer') !== renderer || oldest && only) continue;
     const app = join(out, `app-${renderer}`);
     rmSync(app, { recursive: true, force: true });
     const made = create(app, '--renderer', renderer, '--packages', web);
@@ -90,10 +91,10 @@ for (const [renderer, { npm, clicked, main = 'src/main.ts', three = false }] of 
   const end = (code, line) => { if (over) return; over = true; post('/log', line).then(() => post('/result', String(code))); };
   addEventListener('error', e => end(1, 'FAILED: the page threw ' + (e.error && e.error.stack || e.message)));
   addEventListener('unhandledrejection', e => end(1, 'FAILED: the page threw ' + (e.reason && e.reason.stack || e.reason)));
-  // The 3D game's one model is its runner, which a click on the ground sends there. In Babylon.js's scene it goes by name
+  // The 3D game's one model is its runner, which a click on the ground sends there. In Babylon.js's scene and PixiJS 3D's view it goes by name
   let sim = null, from = null;
   addEventListener('purr:loaded', e => { sim = e.detail; });
-  const runner = () => { const { x, z } = (sim.scene.getMeshByName?.('runner') ?? sim.scene.children[0]).position; return { x, z }; };
+  const runner = () => { const { x, z } = (sim.view?.root.getChildByLabel('runner') ?? sim.scene.getMeshByName?.('runner') ?? sim.scene.children[0]).position; return { x, z }; };
   const walked = () => Math.hypot(runner().x - from.x, runner().z - from.z) > 0.5;
   const wait = setInterval(() => {
     const hud = document.querySelector('#hud')?.textContent ?? '', canvas = document.querySelector('canvas');
