@@ -490,14 +490,15 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	var scene_nodes := []     # described simulated C# nodes in main.tscn
 	var fixed_nodes := []     # described static scenery bodies in main.tscn
 	var joint_nodes := []     # described Joint3D nodes in main.tscn
-	var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
-	if root != null:
-		_read_scene(root, by_path, by_name, shapes, scene_nodes, fixed_nodes, joint_nodes, export_scenes)
-		_check_unresolved_links(packed, scene_nodes)
-		_link_shapes(scene_nodes + fixed_nodes, main_path, true)
-		_link_rays(scene_nodes, main_path)
-		_settle(scene_nodes, fixed_nodes, {}, moves)
-		_build().free_instance(root)
+	PurrBuild.EditorThread.run(func() -> void:
+		var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
+		if root != null:
+			_read_scene(root, by_path, by_name, shapes, scene_nodes, fixed_nodes, joint_nodes, export_scenes)
+			_check_unresolved_links(packed, scene_nodes)
+			_link_shapes(scene_nodes + fixed_nodes, main_path, true)
+			_link_rays(scene_nodes, main_path)
+			_build().free_instance(root))
+	_settle(scene_nodes, fixed_nodes, {}, moves)
 
 	# If main.tscn has no C# simulated nodes (e.g. pure Purr ECS project), leave scene.purr absent and godot.json empty;
 	# unless simulated code changes the scene, which the scenes it changes to are declared for
@@ -537,8 +538,12 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 			level_scenes_read[path] = true
 			progress = true
 			var level := load(path) as PackedScene
-			var level_root := level.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED) if level != null else null
-			if level_root != null:
+			if level == null:
+				continue
+			PurrBuild.EditorThread.run(func() -> void:
+				var level_root := level.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
+				if level_root == null:
+					return
 				var its := {}
 				_collect_exports_from_node(level_root, by_path, by_name, its)
 				var level_nodes := []
@@ -549,7 +554,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 					if not key.begins_with("?") and not export_scenes.has(key):
 						export_scenes[key] = its[key]
 						if its.has("?" + key):
-							export_scenes["?" + key] = its["?" + key]
+							export_scenes["?" + key] = its["?" + key])
 		for key_raw in manifest_scenes:
 			var key := _normalize_scene_key(str(key_raw))
 			var spath: String = export_scenes.get(key, "")
@@ -560,10 +565,11 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 			var sp := load(spath) as PackedScene
 			if sp == null:
 				continue
-			var sroot := sp.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
-			if sroot != null:
-				_collect_exports_from_node(sroot, by_path, by_name, export_scenes)
-				_build().free_instance(sroot)
+			PurrBuild.EditorThread.run(func() -> void:
+				var sroot := sp.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
+				if sroot != null:
+					_collect_exports_from_node(sroot, by_path, by_name, export_scenes)
+					_build().free_instance(sroot))
 
 	for i in manifest_scenes.size():
 		var key := _normalize_scene_key(str(manifest_scenes[i]))
@@ -579,7 +585,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 		if spath == "":
 			# Code instantiates a scene no node gives it: the match would spawn something with nothing to show
 			var field := key.get_slice(".", key.get_slice_count(".") - 1)
-			var empty := _nodes_without(packed, field)
+			var empty: PackedStringArray = PurrBuild.EditorThread.run(_nodes_without.bind(packed, field))
 			var outside := PurrBuild.outside_match(_level_scenes(by_path, by_name), main_path, level_scenes_read.keys(), CHANGE) if empty.is_empty() else ""
 			diagnostics.append({"file": main_path, "line": 0, "col": 0, "severity": "error", "code": "",
 				"message": "Purr: `%s.Instantiate()` has no scene: %s. %s" % [key,
@@ -592,38 +598,39 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 		if spath != "" and ResourceLoader.exists(spath):
 			var sp := load(spath) as PackedScene
 			if sp != null:
-				var sroot := sp.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
-				if sroot != null:
-					var ident := _ident_of(sroot, by_path, by_name)
-					sdesc["class"] = str(ident.get("name", "")) if not ident.is_empty() else sroot.name
-					if sroot is Node2D:
-						sdesc["flat"] = true
-						var sc := sroot.get_script() as Script
-						var sim_map := {sc.resource_path: true} if sc != null and not ident.is_empty() else {}
-						var d2 := PurrBuild2D.describe(sroot, sroot as Node2D, sim_map)
-						sdesc["body"] = d2.get("body", {})
-						sdesc["scale"] = (sroot as Node2D).scale
-					elif sroot is Node3D:
-						sdesc["body"] = _build()._body(sroot)
-						sdesc["scale"] = (sroot as Node3D).scale
-					# A root whose simulated class is a body's (its script's native base is one: SimulatedStaticBody3D, or a
-					# SimulatedRigidBody3D frozen Static) is spawned with its body by the code that makes it
-					# (Lowerer.Godot.Nodes.cs). A plain node's (SimulatedIdentity) is spawned with a Transform, and
-					# GodotCSharp_GiveSceneBodies gives it its body
-					sdesc["typed_body"] = _typed_body(sroot) if not ident.is_empty() else (sdesc.body as Dictionary).get("type", "") != "Static"
-					sdesc["animator_desc"] = PurrBuildAnimator.describe(sroot, spath)
-					_read_scene(sroot, by_path, by_name, shapes, sdesc.nodes, sdesc.fixed, sdesc.joints, export_scenes)
-					_check_unresolved_links(sp, sdesc.nodes)
-					_from_root(sroot, sdesc)
-					_scene_pose(i, sroot)
-					_root_component_links(sroot, sdesc)
-					_link_shapes([{"path": ".", "body": sdesc.body, "flat": sdesc.flat, "chain_comps": sdesc.root.get("chain_comps", []),
-						"components": sdesc.root.get("components", [])}] + sdesc.nodes + sdesc.fixed, spath)
-					_link_rays(sdesc.nodes, spath, sdesc.root.merged({"path": "."}, true))
-					_scene_values["%d @chain" % i] = sdesc.root.get("chain_comps", []).map(func(comp: Dictionary) -> String: return comp["class"])
-					for comp in sdesc.root.get("chain_comps", []):
-						_scene_values["%d %s" % [i, comp["class"]]] = comp.fields
-					_build().free_instance(sroot)
+				PurrBuild.EditorThread.run(func() -> void:
+					var sroot := sp.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
+					if sroot != null:
+						var ident := _ident_of(sroot, by_path, by_name)
+						sdesc["class"] = str(ident.get("name", "")) if not ident.is_empty() else sroot.name
+						if sroot is Node2D:
+							sdesc["flat"] = true
+							var sc := sroot.get_script() as Script
+							var sim_map := {sc.resource_path: true} if sc != null and not ident.is_empty() else {}
+							var d2 := PurrBuild2D.describe(sroot, sroot as Node2D, sim_map)
+							sdesc["body"] = d2.get("body", {})
+							sdesc["scale"] = (sroot as Node2D).scale
+						elif sroot is Node3D:
+							sdesc["body"] = _build()._body(sroot)
+							sdesc["scale"] = (sroot as Node3D).scale
+						# A root whose simulated class is a body's (its script's native base is one: SimulatedStaticBody3D, or a
+						# SimulatedRigidBody3D frozen Static) is spawned with its body by the code that makes it
+						# (Lowerer.Godot.Nodes.cs). A plain node's (SimulatedIdentity) is spawned with a Transform, and
+						# GodotCSharp_GiveSceneBodies gives it its body
+						sdesc["typed_body"] = _typed_body(sroot) if not ident.is_empty() else (sdesc.body as Dictionary).get("type", "") != "Static"
+						sdesc["animator_desc"] = PurrBuildAnimator.describe(sroot, spath)
+						_read_scene(sroot, by_path, by_name, shapes, sdesc.nodes, sdesc.fixed, sdesc.joints, export_scenes)
+						_check_unresolved_links(sp, sdesc.nodes)
+						_from_root(sroot, sdesc)
+						_scene_pose(i, sroot)
+						_root_component_links(sroot, sdesc)
+						_link_shapes([{"path": ".", "body": sdesc.body, "flat": sdesc.flat, "chain_comps": sdesc.root.get("chain_comps", []),
+							"components": sdesc.root.get("components", [])}] + sdesc.nodes + sdesc.fixed, spath)
+						_link_rays(sdesc.nodes, spath, sdesc.root.merged({"path": "."}, true))
+						_scene_values["%d @chain" % i] = sdesc.root.get("chain_comps", []).map(func(comp: Dictionary) -> String: return comp["class"])
+						for comp in sdesc.root.get("chain_comps", []):
+							_scene_values["%d %s" % [i, comp["class"]]] = comp.fields
+						_build().free_instance(sroot))
 		_settle(sdesc.nodes, sdesc.fixed, sdesc.root.merged({"path": ".", "body": sdesc.body, "animator_desc": sdesc.get("animator_desc", {})}, true), moves)
 		var parts := _parts_shown(sdesc.nodes)
 		_bind_contact_bodies(parts, sdesc.fixed, heard_events)
@@ -847,13 +854,14 @@ func _levels_of(game_text: String, main_path: String, export_scenes: Dictionary,
 		var packed := load(path) as PackedScene
 		var lv := {"path": path, "nodes": [], "fixed": [], "joints": []}
 		if packed != null:
-			var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
-			if root != null:
-				_read_scene(root, by_path, by_name, shapes, lv.nodes, lv.fixed, lv.joints, {})
-				_check_unresolved_links(packed, lv.nodes)
-				_link_shapes(lv.nodes + lv.fixed, lv.path, true)
-				_link_rays(lv.nodes, lv.path)
-				_build().free_instance(root)
+			PurrBuild.EditorThread.run(func() -> void:
+				var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
+				if root != null:
+					_read_scene(root, by_path, by_name, shapes, lv.nodes, lv.fixed, lv.joints, {})
+					_check_unresolved_links(packed, lv.nodes)
+					_link_shapes(lv.nodes + lv.fixed, lv.path, true)
+					_link_rays(lv.nodes, lv.path)
+					_build().free_instance(root))
 		# A node's number is the main scene's path's hash there; a level's, its scene's and its path's
 		for n in lv.nodes + lv.fixed:
 			n.id = _node_id("%s::%s" % [path, n.path])

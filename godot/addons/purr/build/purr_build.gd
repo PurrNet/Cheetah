@@ -1,6 +1,6 @@
 ## Builds the project's game: its simulated scripts and main scene lowered to Purr (PurrLower), then purr, which checks
-## it (`purr schedule`, a fraction of a second: as a script is saved) or builds it for the runner (`purr unity`: before
-## Play). Every problem comes back as a diagnostic at a script's own line, what's wrong and what to write instead.
+## it (`purr schedule`, a fraction of a second: as a script or a scene is saved) or builds it for the runner (`purr
+## unity`: before Play). Every problem comes back as a diagnostic at a script's own line, what's wrong and what to write instead.
 @tool
 class_name PurrBuild
 extends RefCounted
@@ -13,6 +13,7 @@ const GAME := "game.purr"
 const Shared = preload("res://addons/purr/build/purr_shared.gd")
 const Said = preload("res://addons/purr/build/purr_said.gd")
 const Wired = preload("res://addons/purr/build/purr_wired.gd")
+const EditorThread = preload("res://addons/purr/build/purr_editor_thread.gd")
 var shared := Shared.new()
 var cs_build: PurrBuildCSharp
 ## Project Settings > Cheetah > Host Migration: a player takes the match over when its host leaves
@@ -198,7 +199,7 @@ func publish_libraries(checked: bool) -> bool:
 	return false
 
 
-## `full`: build the game for the runner (before Play); otherwise only check it (as a script is saved). `release`: an
+## `full`: build the game for the runner (before Play); otherwise only check it (as a script or a scene is saved). `release`: an
 ## export's build, optimized and without DEBUG, into its own folder (RELEASE_OUT), so the editor's Play keeps its own.
 ## `server`: a dedicated server of the match instead, built by purr alone (no Godot), as the program at that path (its
 ## folder holds its .simulation), for `system` ("linux" from any) or this one; Godot games join it with Purr.request(CONNECT, "<address>/0", port)
@@ -867,12 +868,13 @@ func _scene_nodes(path: String, simulated: Dictionary):
 	var packed := load(path) as PackedScene
 	if packed == null:
 		return null
-	var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
-	var out := []
-	_walk(root, root, simulated, out)
-	_record_unresolved_links(packed, out)
-	free_instance(root)
-	return out
+	return EditorThread.run(func() -> Array:
+		var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
+		var out := []
+		_walk(root, root, simulated, out)
+		_record_unresolved_links(packed, out)
+		free_instance(root)
+		return out)
 
 
 ## Frees a scene the build instantiated to read, with the nodes its scripts made as their fields' first values
@@ -937,17 +939,18 @@ func _level_scenes(simulated_in: Callable) -> Array:
 		var packed := load(path) as PackedScene
 		if packed == null:
 			continue
-		var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
-		var simulated: Dictionary = simulated_in.call(root)
-		var script := root.get_script() as Script
-		var plain := script == null or not simulated.has(script.resource_path)
-		var some := []
-		if plain:
-			var said := diagnostics.size()
-			_walk(root, root, simulated, some)
-			diagnostics.resize(said)   # a stray component is said when the level is read for the build, not here too
-		free_instance(root)
-		if plain and some.any(func(n: Dictionary) -> bool: return n.get("class", "") != "" or n.has("spawner") or not n.get("components", []).is_empty()):
+		var some: Array = EditorThread.run(func() -> Array:
+			var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
+			var simulated: Dictionary = simulated_in.call(root)
+			var script := root.get_script() as Script
+			var its := []
+			if script == null or not simulated.has(script.resource_path):
+				var said := diagnostics.size()
+				_walk(root, root, simulated, its)
+				diagnostics.resize(said)   # a stray component is said when the level is read for the build, not here too
+			free_instance(root)
+			return its)
+		if some.any(func(n: Dictionary) -> bool: return n.get("class", "") != "" or n.has("spawner") or not n.get("components", []).is_empty()):
 			out.append(path)
 	return out
 
@@ -1119,6 +1122,10 @@ func _scene_root(path: String, simulated: Dictionary) -> Dictionary:
 	var packed := load(path) as PackedScene if ResourceLoader.exists(path) else null
 	if packed == null:
 		return {}
+	return EditorThread.run(_described_root.bind(packed, path, simulated))
+
+
+func _described_root(packed: PackedScene, path: String, simulated: Dictionary) -> Dictionary:
 	var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
 	if _is_component_node(root, simulated):
 		_stray_component(root, root)

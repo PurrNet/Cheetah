@@ -735,6 +735,8 @@ if(MODE STREQUAL "lower")
     godot("project link" 120 --script res://tests/project_link.gd)
     # C# .tscn scene-tree baking ([Export] overrides + transforms/bodies) and off-thread PurrBuild.invoke_purr
     godot("csharp bake & async build" 120 --script res://tests/csharp_bake.gd)
+    # The bake on a thread of its own, as a save in the editor has it. Last: it has a main scene of its own
+    godot("bake beside the editor" 120 --script res://tests/bake_beside.gd)
 elseif(MODE STREQUAL "docs")
     # The developer pages' GDScript examples (docs/, tools/docs.mjs), each project of them lowered with no problem, and
     # what it becomes checked by purrc

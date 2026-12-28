@@ -148,6 +148,8 @@ func _enter_tree() -> void:
 	EditorInterface.get_script_editor().editor_script_changed.connect(_script_opened)
 	_marks.refresh()
 	_export = PurrExport.new()
+	_export.before = _export_begins
+	_export.after = _export_ends
 	add_export_plugin(_export)
 	_debugger = PurrDebugger.new()
 	_edits = preload("res://addons/purr/build/purr_edits.gd").new(_debugger, _dock.show_note)
@@ -166,7 +168,7 @@ var _play_when_fetched := false
 var _last_waiting := false
 var _watching := false   # a fetch of the addon's purr seen going on, whose end is answered
 var _fetching_shown := -1.0
-enum SavePhase { LIBRARIES, CSHARP, BUILD, SERVER }
+enum SavePhase { LIBRARIES, CSHARP, BAKE, BUILD, SERVER }
 var _phase := SavePhase.LIBRARIES
 var _bg_thread: Thread = null
 var _bg_build: PurrBuild = null
@@ -195,6 +197,7 @@ func _process(_delta: float) -> void:
 	_edits.poll()
 	if not _settled and not _settle():
 		return
+	PurrBuild.EditorThread.serve()
 	if _bg_thread != null and not _bg_thread.is_alive():
 		var result: Variant = _bg_thread.wait_to_finish()
 		_bg_thread = null
@@ -522,11 +525,11 @@ static func _input_map() -> String:
 	return "\n".join(out)
 
 
-# Play and export run a fresh synchronous build. Wait for any subprocess writing
-# the same staging folder first. An editor save never waits for a compiler here.
+# Play and an export build the game on this thread, in the files a check going on writes, so they wait for it to end
+# first. An editor save never waits for a compiler here.
 func _join_bg() -> void:
 	if _bg_thread != null:
-		var said: Variant = _bg_thread.wait_to_finish()
+		var said: Variant = PurrBuild.EditorThread.finish(_bg_thread)
 		if _phase == SavePhase.BUILD and _bg_full and said.code == 0:
 			_built(_bg_build)
 		_bg_thread = null
@@ -534,6 +537,22 @@ func _join_bg() -> void:
 		_bg_plan = {}
 	_bg_queued = false
 	_bg_queued_full = false
+
+
+# An export builds the game on this thread, in the files a check going on writes: the check ends first, and is done again
+# once the export is over
+var _cut_short := false
+
+
+func _export_begins() -> void:
+	_cut_short = _bg_thread != null or _bg_queued
+	_join_bg()
+
+
+func _export_ends() -> void:
+	if _cut_short:
+		_cut_short = false
+		_run_async(EditorInterface.is_playing_scene())
 
 
 func _work(phase: SavePhase, job: Callable) -> void:
@@ -564,8 +583,8 @@ func _run_async(full: bool) -> void:
 		_done(false)
 
 
-# A new save supersedes the pending diagnostics. Only publish checked declarations,
-# and only touch the script cache or instantiate a scene back on the main thread.
+# A new save supersedes the pending diagnostics. Declarations are published here, on the main thread, once checked; the
+# match is worked out on the build's own, which asks this one for the scenes' nodes (EditorThread).
 func _advance(result: Variant) -> void:
 	if _phase == SavePhase.BUILD and _bg_full and result.code == 0:
 		_built(_bg_build)   # superseded or not, a running game can have it
@@ -588,6 +607,13 @@ func _advance(result: Variant) -> void:
 			if not result:
 				_done(false)
 				return
+		SavePhase.BAKE:
+			_bg_plan = result
+			if _bg_plan.ok:
+				_work(SavePhase.BUILD, PurrBuild.invoke_purr.bind(_bg_plan.purr_path, _bg_plan.args))
+			else:
+				_done(false)
+			return
 		SavePhase.BUILD:
 			var ok := _bg_build.finish(result, _bg_plan.lower, _bg_plan.args)
 			if ok and _bg_full and _runs_server():
@@ -599,11 +625,7 @@ func _advance(result: Variant) -> void:
 		SavePhase.SERVER:
 			_done(_bg_build.finish(result, _bg_plan.lower, _bg_build.server_args(_server_program)))
 			return
-	_bg_plan = _bg_build.bake(_bg_full)
-	if _bg_plan.ok:
-		_work(SavePhase.BUILD, PurrBuild.invoke_purr.bind(_bg_plan.purr_path, _bg_plan.args))
-	else:
-		_done(false)
+	_work(SavePhase.BAKE, _bg_build.bake.bind(_bg_full))
 
 
 func _done(ok: bool) -> void:
