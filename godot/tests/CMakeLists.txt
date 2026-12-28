@@ -92,8 +92,8 @@
 #     travel driven from GDScript (export_web.mjs), where the configure names the templates
 #   purr_godot_panel: the editor with no window: a script with a problem saved, its row in the Cheetah panel
 #     double-clicked, the script opened at the line
-set(PURR_GODOT "" CACHE FILEPATH "A Godot 4.4 or later, by its console executable, that the Godot addon's tests run in")
-set(PURR_GODOT_DOTNET "" CACHE FILEPATH "A Godot 4.4+ .NET (Mono) console executable for live Godot C# addon tests (auto-detected when PURR_GODOT has GodotSharp beside it)")
+set(PURR_GODOT "" CACHE FILEPATH "A Godot 4.5 or later, by its console executable, that the Godot addon's tests run in")
+set(PURR_GODOT_DOTNET "" CACHE FILEPATH "A Godot 4.5+ .NET (Mono) console executable for live Godot C# addon tests (auto-detected when PURR_GODOT has GodotSharp beside it)")
 set(PURR_GODOT_TEMPLATES "" CACHE PATH "The export templates of PURR_GODOT's version, unpacked, that the exported players' test exports with")
 if(PURR_GODOT AND NOT PURR_GODOT_DOTNET)
     get_filename_component(_purr_godot_dir "${PURR_GODOT}" DIRECTORY)

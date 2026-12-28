@@ -74,8 +74,10 @@ class _Monitors extends RefCounted:
 		_runner = runner
 
 	func add() -> void:
-		var bytes := Performance.MONITOR_TYPE_MEMORY
-		var quantity := Performance.MONITOR_TYPE_QUANTITY
+		# Before Godot 4.6 a monitor is a plain number, and add_custom_monitor takes no type
+		var typed := ClassDB.class_has_integer_constant(&"Performance", &"MONITOR_TYPE_MEMORY")
+		var bytes := ClassDB.class_get_integer_constant(&"Performance", &"MONITOR_TYPE_MEMORY") if typed else 0
+		var quantity := ClassDB.class_get_integer_constant(&"Performance", &"MONITOR_TYPE_QUANTITY") if typed else 0
 		for entry in [[TICK_MONITOR, quantity], [SYSTEMS_MONITOR, quantity], [AGAIN_MONITOR, quantity],
 				["Purr/Ticks ahead", quantity],
 				["Purr/Ping (ms)", quantity], ["Purr/Resyncs", quantity], ["Purr/Repairs", quantity],
@@ -83,7 +85,10 @@ class _Monitors extends RefCounted:
 			var id: String = entry[0]
 			if Performance.has_custom_monitor(id):   # another runner's
 				continue
-			Performance.add_custom_monitor(id, value.bind(id), [], entry[1])
+			var given := [id, value.bind(id), []]
+			if typed:
+				given.append(entry[1])
+			Performance.callv(&"add_custom_monitor", given)
 			_ids.append(id)
 
 	func remove() -> void:

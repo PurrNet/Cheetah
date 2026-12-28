@@ -164,7 +164,7 @@ func _initialize() -> void:
 	# A 2D blend space, by its triangles
 	var space := AnimationNodeBlendSpace2D.new()
 	for p in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 2)]:
-		space.add_blend_point(plays("walk"), p, -1, "at %s" % p)
+		space.callv("add_blend_point", [plays("walk"), p, -1] + (["at %s" % p] if Engine.get_version_info().hex >= 0x040700 else []))   # A name, from 4.7 on
 	guard = object({"Move": space}, {"walk": animation(1.0)}, {"blend_parameters": {"Move": "x,y"}})
 	d = PurrBuildAnimator.describe(guard)
 	check(d.faults.is_empty(), "a 2D blend space is taken: %s" % str(d.faults))

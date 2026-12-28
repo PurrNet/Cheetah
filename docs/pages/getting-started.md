@@ -12,13 +12,13 @@ Cheetah supports Unity 2022.3 and newer. Unity 7 is in beta, so support for it i
 :::
 
 :::godot
-You need Godot 4.4 or newer. This guide uses GDScript. For .NET, open
+You need Godot 4.5 or newer. This guide uses GDScript. For .NET, open
 [C# setup](https://github.com/PurrNet/Cheetah-Godot/blob/main/addons/purr/csharp/docs/getting-started.md)
 and [C# tests](https://github.com/PurrNet/Cheetah-Godot/blob/main/addons/purr/csharp/docs/testing.md).
 :::
 
 :::godot-csharp
-You need Godot's .NET build, 4.4 or newer, and the .NET SDK 8.0.400 or newer (10 or newer for Godot 4.8).
+You need Godot's .NET build, 4.5 or newer, and the .NET SDK 8.0.400 or newer (10 or newer for Godot 4.8).
 For GDScript, open
 [GDScript setup](https://github.com/PurrNet/Cheetah-Godot/blob/main/addons/purr/docs/getting-started.md)
 and [GDScript tests](https://github.com/PurrNet/Cheetah-Godot/blob/main/addons/purr/docs/testing.md).

@@ -49,6 +49,9 @@ func _process(_delta: float) -> void:
 			# The editor is up when its filesystem has been scanned once
 			if EditorInterface.get_resource_filesystem().is_scanning():
 				return
+			# Godot 4.8's window is 64 by 64 with no display, and what lies past its edge hears no mouse
+			var window := EditorInterface.get_base_control().get_window()
+			window.size = window.size.max(Vector2i(1024, 600))
 			# A text file before the scripts there, opened as a double-click in the FileSystem dock opens it
 			_write(NOTES, "Notes\n")
 			EditorInterface.get_resource_filesystem().update_file(NOTES)
