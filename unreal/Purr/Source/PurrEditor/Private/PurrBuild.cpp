@@ -124,6 +124,8 @@ namespace
 		TSet<const AActor*> Written;
 		TSet<const AActor*> Pointed;               // ...and then pointed at
 		TArray<const AActor*> Ahead;               // Asked for before it was written
+		TArray<const AActor*> Missed;              // ...and not the match's, or not yet
+		bool bAll = false;                         // Each is written as if all were already, those it points at noted in Ahead
 		TArray<const UClass*> Classes;             // Those whose prefabs are asked for
 		bool bPhysics = false;
 		bool bBodies = false; // One of the match's has a body
@@ -140,6 +142,7 @@ namespace
 		TArray<FPurrBodies::FChild> Children;
 		bool bChild = false, bActor = false;       // Whether the UPROPERTY being written names one, and an Actor
 		TArray<FString> Cars;                      // What the level's Actors with either are, a prefab each: PurrWheels0
+		TMap<FString, int32> CarIndex;             // Each of Cars by its text
 		TSet<FString> Ships;                       // The plugin's own components they have, UPurrCharacterMovement
 		TArray<FPurrSaid> Warnings;                // Said once the match has all the level needs
 		TSet<FString> Lives;                       // Classes whose code sets how long one lasts
@@ -546,10 +549,14 @@ namespace
 			}
 			const FString* Name = Other ? Names.Find(Other) : nullptr;
 			bActor |= Name != nullptr;
+			if (Other && !Name)
+			{
+				Missed.Add(Other);
+			}
 			if (Name && !Written.Contains(Other))
 			{
 				Ahead.AddUnique(Other);
-				return FString();
+				return bAll ? *Name : FString();
 			}
 			if (Name)
 			{
@@ -952,7 +959,12 @@ namespace
 				{
 					Car += One.Text + TEXT(" ");
 				}
-				Out += FString::Printf(TEXT("PurrWheels%d, "), Cars.AddUnique(Car));
+				int32& Index = CarIndex.FindOrAdd(Car, INDEX_NONE);
+				if (Index == INDEX_NONE)
+				{
+					Index = Cars.Add(MoveTemp(Car));
+				}
+				Out += FString::Printf(TEXT("PurrWheels%d, "), Index);
 			}
 			for (const FString& One : Has)
 			{
@@ -1478,6 +1490,106 @@ FString Links(FLevelWriter& Writer, const TArray<TPair<const AActor*, FString>>&
 	return Out;
 }
 
+// The level's Actors `All`, and those they bring, each with its Spawn: one that points at another comes after it. Each is
+// written once, however many wait for others
+TArray<TPair<const AActor*, FString>> InOrder(FLevelWriter& Writer, TArray<const AActor*> All)
+{
+	TArray<FString> Texts;
+	TArray<TArray<const AActor*>> At, Missed; // What each points at, and what it does that the match didn't have as it was written
+	const auto Write = [&](int32 i)
+	{
+		Writer.Ahead.Reset();
+		Writer.Missed.Reset();
+		Texts[i] = Writer.Spawn(All[i]);
+		At[i] = Writer.Ahead;
+		Missed[i] = Writer.Missed;
+		All.Append(MoveTemp(Writer.Found)); // Those it was the first to point at
+		Writer.Found.Reset();
+	};
+	Writer.bAll = true;
+	while (Texts.Num() < All.Num())
+	{
+		for (int32 i = Texts.Num(); i < All.Num(); i++)
+		{
+			Texts.AddDefaulted();
+			At.AddDefaulted();
+			Missed.AddDefaulted();
+			Write(i);
+		}
+		for (int32 i = 0; i < Texts.Num(); i++)
+		{
+			if (Missed[i].ContainsByPredicate([&Writer](const AActor* One) { return Writer.Names.Contains(One); }))
+			{
+				Write(i); // Another brought it since
+			}
+		}
+	}
+	Writer.bAll = false;
+
+	const int32 Count = All.Num();
+	TMap<const AActor*, int32> Numbers;
+	Numbers.Reserve(Count);
+	for (int32 i = 0; i < Count; i++)
+	{
+		Numbers.Add(All[i], i);
+	}
+	TArray<TArray<int32>> Waiting; // For each. One that points at itself waits for good
+	TArray<int32> Waits;           // How many each waits for
+	Waiting.SetNum(Count);
+	Waits.SetNumZeroed(Count);
+	TArray<int32> Now, Next; // Heaps: those that wait for none, in this round through the list and the one after it
+	for (int32 i = 0; i < Count; i++)
+	{
+		for (const AActor* Other : At[i])
+		{
+			Waiting[Numbers[Other]].Add(i);
+		}
+		Waits[i] = At[i].Num();
+		if (!Waits[i])
+		{
+			Now.HeapPush(i);
+		}
+	}
+	TArray<TPair<const AActor*, FString>> Out;
+	Out.Reserve(Count);
+	for (int32 First = 0; Out.Num() < Count;)
+	{
+		if (Now.IsEmpty())
+		{
+			Swap(Now, Next);
+		}
+		int32 i = 0;
+		const bool bLoop = Now.IsEmpty();
+		if (bLoop)
+		{
+			while (Writer.Written.Contains(All[First]))
+			{
+				First++;
+			}
+			i = First;
+			Writer.Ahead.Reset();
+			Texts[i] = Writer.Spawn(All[i]);
+			UE_LOG(LogPurr, Error, TEXT("%s points at %s, which points back at it or at itself, and the match can't start with that yet. Leave one of the two empty in the level, and set it in an ON(Spawned) method."),
+				*All[i]->GetActorNameOrLabel(), *Writer.Ahead[0]->GetActorNameOrLabel());
+		}
+		else
+		{
+			Now.HeapPop(i);
+			Writer.Pointed.Append(At[i]);
+		}
+		Writer.Written.Add(All[i]);
+		Out.Emplace(All[i], MoveTemp(Texts[i]));
+		for (const int32 One : Waiting[i])
+		{
+			if (--Waits[One] == 0 && !Writer.Written.Contains(All[One]))
+			{
+				(bLoop || One > i ? Now : Next).HeapPush(One);
+			}
+		}
+	}
+	return Out;
+}
+
 // One level's simulated Actors, spawned as its scene of the match begins
 FString Fill(FLevelWriter& Writer, UWorld* Level, const FString& Head, const TCHAR* First)
 {
@@ -1510,40 +1622,7 @@ FString Fill(FLevelWriter& Writer, UWorld* Level, const FString& Head, const TCH
 		Names.Add(Actor, FString::Printf(TEXT("purrActor%d"), Names.Num()));
 	}
 	FString Out = TEXT("event(EarlySpawned) ") + Head + TEXT("\n{\n") + First;
-	TArray<TPair<const AActor*, FString>> Spawns;
-	// One that points at another comes after it
-	while (Left.Num())
-	{
-		bool bMore = false;
-		for (int32 i = 0; i < Left.Num();)
-		{
-			Writer.Ahead.Reset();
-			const FString Spawn = Writer.Spawn(Left[i]);
-			bMore |= Writer.Found.Num() > 0;
-			Left.Append(MoveTemp(Writer.Found)); // Those it was the first to point at
-			Writer.Found.Reset();
-			// Itself is never there before it
-			if (Writer.Ahead.Num())
-			{
-				i++;
-				continue;
-			}
-			Spawns.Emplace(Left[i], Spawn);
-			Writer.Written.Add(Left[i]);
-			Left.RemoveAt(i);
-			bMore = true;
-		}
-		if (!bMore)
-		{
-			Writer.Ahead.Reset();
-			const FString Spawn = Writer.Spawn(Left[0]);
-			UE_LOG(LogPurr, Error, TEXT("%s points at %s, which points back at it or at itself, and the match can't start with that yet. Leave one of the two empty in the level, and set it in an ON(Spawned) method."),
-				*Left[0]->GetActorNameOrLabel(), *Writer.Ahead[0]->GetActorNameOrLabel());
-			Spawns.Emplace(Left[0], Spawn);
-			Writer.Written.Add(Left[0]);
-			Left.RemoveAt(0);
-		}
-	}
+	const TArray<TPair<const AActor*, FString>> Spawns = InOrder(Writer, MoveTemp(Left));
 	SayTagged(Writer.Tags, Level, Names);
 	const FString Attachments = Links(Writer, Spawns), Joints = Writer.bPhysics ? PurrJoints::Write(Level, Names, Writer.Pointed, Writer.Bodies.bConstraints, Writer.Bodies.Own) : FString();
 	for (const TPair<const AActor*, FString>& Spawn : Spawns)
@@ -1774,8 +1853,14 @@ bool FPurrBuildRun::WriteFiles(const TMap<FString, TArray<uint8>>& Files) const
 	}
 	for (const TPair<FString, TArray<uint8>>& One : Files)
 	{
+		const FString Path = From / One.Key;
+		// Meshes and terrains are named by the 128-bit hash of their bytes, so one already there of the same size needn't be read back
+		if (One.Key.StartsWith(TEXT("meshes/")) && IFileManager::Get().FileSize(*Path) == One.Value.Num())
+		{
+			continue;
+		}
 		TArray<uint8> Had;
-		if (!(FFileHelper::LoadFileToArray(Had, *(From / One.Key), FILEREAD_Silent) && Had == One.Value) && !FFileHelper::SaveArrayToFile(One.Value, *(From / One.Key)))
+		if (!(FFileHelper::LoadFileToArray(Had, *Path, FILEREAD_Silent) && Had == One.Value) && !FFileHelper::SaveArrayToFile(One.Value, *Path))
 		{
 			return false;
 		}

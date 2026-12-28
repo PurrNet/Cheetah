@@ -7,10 +7,7 @@ var scores: Dictionary[int, int] = {}
 var total := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _tick)
-
-
+#@simulate
 func _tick(_delta: float) -> void:
 	var seen := hand   # a second name, and nothing changes either: a copy says the same
 	total += seen[0]

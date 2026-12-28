@@ -7,10 +7,7 @@ var puppet: Marionette
 var near := Vector2.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	near = to_local(Vector2.ZERO) + to_global(near)
 	if puppet != null:

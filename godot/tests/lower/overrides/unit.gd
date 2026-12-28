@@ -8,20 +8,15 @@ var hp := 10
 var moves := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.on(spawned, _begin)
-	Simulated.command(mend).with_sender()
-	Simulated.command(rest).with_ownership()
-
-
 # A command's helper, which Soldier writes again: a Soldier's `mend` runs its own
+#@command @sender
 func mend(sender: int, by: int) -> void:
 	if owner_id == sender:
 		heal(by)
 	moves += 1
 
 
+#@command @with_ownership
 func rest() -> void:
 	heal(1)
 
@@ -51,11 +46,13 @@ func nearest() -> Unit:
 	return target
 
 
+#@simulate
 func _step(_delta: float) -> void:
 	if target != null and target.strength() > 3:
 		target.heal(2)
 
 
+#@on(spawned)
 func _begin() -> void:
 	await settle(true)
 	if target != null:

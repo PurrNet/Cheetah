@@ -46,7 +46,7 @@ func _script(program: Dictionary, turn: int) -> String:
 	var source: String = program.source
 	if not source.contains("func go("):
 		source = "func go() -> void:\n" + "\n".join(Array(source.strip_edges(false).split("\n")).map(func(l: String) -> String: return "\t" + l)) + "\n"
-	return "class_name %s\nextends SimulatedIdentity\nvar same_answers_turn := 0\n%s\nfunc _ready() -> void:\n\tSimulated.on(tick, _same_answers)\nfunc _same_answers(_delta: float) -> void:\n\tsame_answers_turn += 1\n\tif same_answers_turn == %d:\n\t\tprint(\"@@%s\")\n\t\tgo()\n" % [program.name, source, turn, program.name]
+	return "class_name %s\nextends SimulatedIdentity\nvar same_answers_turn := 0\n%s\n#@simulate\nfunc _same_answers(_delta: float) -> void:\n\tsame_answers_turn += 1\n\tif same_answers_turn == %d:\n\t\tprint(\"@@%s\")\n\t\tgo()\n" % [program.name, source, turn, program.name]
 
 
 func _run(list: Array) -> Dictionary:

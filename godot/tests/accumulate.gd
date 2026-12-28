@@ -1,11 +1,11 @@
-## What `Purr.set_input` does with an input's fields that add up between two ticks (`Simulated.accumulate`), with no game: each
+## What `Purr.set_input` does with an input's fields that add up between two ticks (`#@accumulate`), with no game: each
 ## goes to the game once and is 0 in the object set and in what the runner keeps, whatever else the input holds stays, and what
 ## moved while the game was still starting goes to none of its ticks.
 extends SceneTree
 
 # The input, made here so that no build of the project has it
-const AIM := ["class_name Aim", "extends SimulatedInput", "var yaw := 0.0", "var look := Vector2.ZERO", "var steps := 0", "var pushed := Vector3i.ZERO", "var tapped := false",
-	"func _init() -> void:", "	Simulated.accumulate(look)", "	Simulated.accumulate(steps)", "	Simulated.accumulate(pushed)", "	Simulated.accumulate(tapped)",
+const AIM := ["class_name Aim", "extends SimulatedInput", "var yaw := 0.0", "#@accumulate", "var look := Vector2.ZERO", "#@accumulate", "var steps := 0",
+	"#@accumulate", "var pushed := Vector3i.ZERO", "#@accumulate", "var tapped := false",
 	"func move(by: int) -> void:", "	look.x += 0.5 * by", "	steps += by", "	pushed.y -= by", "	tapped = true"]
 const SCHEMA := {"types": [{"name": "Aim", "kind": "input", "fields": [
 	{"name": "yaw"}, {"name": "look", "accumulate": true}, {"name": "steps", "accumulate": true}, {"name": "pushed", "accumulate": true}, {"name": "tapped", "accumulate": true}]}], "inputs": [0]}

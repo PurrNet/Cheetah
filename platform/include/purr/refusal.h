@@ -31,6 +31,9 @@ typedef enum purr_refusal {
     PURR_REFUSED_KIND,       // A request the host doesn't take from another program
     PURR_REFUSED_SINGLE,     // The game is for one player, by its hosting mode
     PURR_REFUSED_SERVED,     // ...or its matches are a dedicated server's, and this machine opens none
+    PURR_REFUSED_ROOM_CODE,  // An open with what is no room's code
+    PURR_REFUSED_OTHER_ROOM, // ...or with another code than the room this machine opens or has open
+    PURR_REFUSED_NETWORK_ROOMS, // ...or with a code on the game's own network, which names its matches itself
     PURR_REFUSED_FULL,       // This machine's player joining the match it runs with nobody on it, which has no place left
 } purr_refusal;
 

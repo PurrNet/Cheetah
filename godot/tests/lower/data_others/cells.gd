@@ -8,8 +8,7 @@ class Cell:
 var grid: Dictionary[Vector2i, Cell] = {}
 var a := Cell.new()
 var b := Cell.new()
-func _ready() -> void:
-	Simulated.on(tick, _step)
+#@simulate
 func _step(_delta: float) -> void:
 	grid[Vector2i(1, 2)] = Cell.new()
 	var c := grid.get(Vector2i(1, 2))

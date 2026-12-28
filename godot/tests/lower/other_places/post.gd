@@ -8,10 +8,6 @@ var seen := 0.0
 var near := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _look)
-
-
 func height() -> float:
 	return global_position.y
 
@@ -24,6 +20,7 @@ func grow(by: Vector3) -> void:
 	scale = by * near
 
 
+#@simulate
 func _look(_delta: float) -> void:
 	seen = height()
 	if next != null:

@@ -121,8 +121,8 @@ input GodotInput
 // the host's for one nobody owns.
 local singleton GodotScreen
 {
-    // get_viewport().get_camera_3d().project_position(get_viewport().get_mouse_position(), 5.0) (player.gd line 33)
+    // get_viewport().get_camera_3d().project_position(get_viewport().get_mouse_position(), 5.0) (player.gd line 29)
     float3 screen0;
-    // get_viewport().get_camera_3d().project_position(get_viewport().get_mouse_position(), 10.0) (player.gd line 46)
+    // get_viewport().get_camera_3d().project_position(get_viewport().get_mouse_position(), 10.0) (player.gd line 43)
     float3 screen1;
 }

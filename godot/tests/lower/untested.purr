@@ -347,7 +347,7 @@ system Seeker__acts(mut Seeker seeker, World world)
 [Tick]
 system Seeker__filters(mut Seeker seeker, World world)
 {
-    foreach (var each in seeker.all.Where(one__249_18) { return world.Exists(one__249_18) && world.Get<Health>(one__249_18).hp > 0.0; })
+    foreach (var each in seeker.all.Where(one__246_18) { return world.Exists(one__246_18) && world.Get<Health>(one__246_18).hp > 0.0; })
     {
         seeker.read += world.Get<Health>(each).hp;
     }

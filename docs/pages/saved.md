@@ -41,12 +41,12 @@ var _high_score := 0                                    # starts with _: this ma
 
 
 func _ready() -> void:
-	Simulated.on(tick, _play)
-	var saved := ConfigFile.new()                       # after the bindings: this machine's code
+	var saved := ConfigFile.new()                       # this machine's code
 	if saved.load(SAVED) == OK:
 		_high_score = saved.get_value("best", "high_score", 0)
 
 
+#@simulate
 func _play(_delta: float) -> void:
 	score += 1
 
@@ -247,8 +247,7 @@ Keep the button on a plain UI node that survives the load.
 
 :::godot
 A `ConfigFile` in `user://` holds what this machine saved. A field whose name starts with `_` is this machine's.
-The body of `_ready` after the `Simulated.*` bindings, `_process` and a function connected with `Simulated.local`
-run on this machine, and the match never reads them. Simulated code that names a `_` field is refused (`PGD0074`):
+`_ready`, `_process` and a function with `@local` above it run on this machine, and the match never reads them. Simulated code that names a `_` field is refused (`PGD0074`):
 move the line to `_process`, or drop the `_`.
 :::
 

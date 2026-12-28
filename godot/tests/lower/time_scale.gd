@@ -18,21 +18,17 @@ var bump_paced := 0.0
 var blinks := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _sample)
-	Simulated.on(body_entered, _bumped)
-	Simulated.command(slow).with_sender()
-	Simulated.command(halve).with_sender()
-
-
+#@command @sender
 func slow(_sender: int, value: float) -> void:
 	Match.time_scale = value
 
 
+#@command @sender
 func halve(_sender: int) -> void:
 	Match.time_scale *= 0.5
 
 
+#@simulate
 func _sample(_delta: float) -> void:
 	step = Match.delta_time
 	fixed_step = Match.fixed_delta_time
@@ -67,6 +63,7 @@ func blink() -> void:
 		blinks += 1
 
 
+#@on(body_entered)
 func _bumped(_other: Node3D) -> void:
 	bump_step = Match.delta_time
 	bump_now = Match.time

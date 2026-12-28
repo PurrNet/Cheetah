@@ -13,17 +13,14 @@ var after: Dictionary[int, int] = {}
 var turns := 0
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _joined)
-	Simulated.on(tick, _step)
-
-
+#@on(Simulated.player_joined)
 func _joined(player: int) -> void:
 	if seeker == NOBODY:
 		seeker = player
 	after[player] = NOBODY
 
 
+#@simulate
 func _step(_delta: float) -> void:
 	last = seeker if turns > 3 else -1
 	if seeker in [NOBODY, last] or -1 in seats:

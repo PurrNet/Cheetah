@@ -71,9 +71,9 @@ void Backpack_made() given (mut Backpack backpack)
         each.reward.gold = i;
         backpack.slots.Add(each);
     }
-    for (mut int slot__at91 = 0; slot__at91 < backpack.slots.count; slot__at91++)
+    for (mut int slot__at88 = 0; slot__at88 < backpack.slots.count; slot__at88++)
     {
-        backpack.said.Add(backpack.slots[slot__at91].item * 100 + backpack.slots[slot__at91].count * 10 + backpack.slots[slot__at91].reward.gold);
+        backpack.said.Add(backpack.slots[slot__at88].item * 100 + backpack.slots[slot__at88].count * 10 + backpack.slots[slot__at88].reward.gold);
     }
     backpack.said.Add(int(backpack.slots[2].kind));
 }
@@ -89,9 +89,9 @@ void Backpack_named() given (mut Backpack backpack)
     backpack.said.Add(backpack.slots[0].reward.gold);
     backpack.said.Add(backpack.slots[0].reward.names.count);
     mut int at = 1;
-    int other__at107_0 = at;
+    int other__at104_0 = at;
     at = 0;
-    backpack.slots[Godot.At(other__at107_0, backpack.slots.count)].count = 6;
+    backpack.slots[Godot.At(other__at104_0, backpack.slots.count)].count = 6;
     backpack.said.Add(backpack.slots[1].count);
     backpack.slots[1].reward.gold = 40;
     backpack.said.Add(backpack.slots[1].reward.gold);
@@ -101,26 +101,26 @@ void Backpack_named() given (mut Backpack backpack)
 
 void Backpack_loops() given (mut Backpack backpack)
 {
-    for (mut int slot__at119 = 0; slot__at119 < backpack.slots.count; slot__at119++)
+    for (mut int slot__at116 = 0; slot__at116 < backpack.slots.count; slot__at116++)
     {
-        if (backpack.slots[slot__at119].item == 5)
+        if (backpack.slots[slot__at116].item == 5)
         {
             continue;
         }
-        backpack.slots[slot__at119].count += 1;
+        backpack.slots[slot__at116].count += 1;
     }
-    for (mut int slot__at123 = 0; slot__at123 < backpack.slots.count; slot__at123++)
+    for (mut int slot__at120 = 0; slot__at120 < backpack.slots.count; slot__at120++)
     {
-        backpack.said.Add(backpack.slots[slot__at123].count);
+        backpack.said.Add(backpack.slots[slot__at120].count);
     }
-    int i__end_125 = backpack.slots.count;
-    for (mut int i = 0; i < i__end_125; i++)
+    int i__end_122 = backpack.slots.count;
+    for (mut int i = 0; i < i__end_122; i++)
     {
-        int slot__at126_0 = i;
-        mut Backpack_Slot out__126_20_0 = backpack.slots[slot__at126_0];
-        Backpack_Slot__take(out__126_20_0, 1);
-        backpack.slots[slot__at126_0] = out__126_20_0;
-        if (backpack.slots[slot__at126_0].item == 8)
+        int slot__at123_0 = i;
+        mut Backpack_Slot out__123_20_0 = backpack.slots[slot__at123_0];
+        Backpack_Slot__take(out__123_20_0, 1);
+        backpack.slots[slot__at123_0] = out__123_20_0;
+        if (backpack.slots[slot__at123_0].item == 8)
         {
             backpack.slots.RemoveAt(i);
             break;
@@ -128,35 +128,35 @@ void Backpack_loops() given (mut Backpack backpack)
     }
     backpack.said.Add(backpack.slots.count);
     backpack.said.Add(backpack.slots[1].count);
-    backpack.said.Add(backpack.slots.FindIndex(one__133_20) { return one__133_20.item == 20; });
+    backpack.said.Add(backpack.slots.FindIndex(one__130_20) { return one__130_20.item == 20; });
 }
 
 void Backpack_methods() given (mut Backpack backpack)
 {
-    mut Backpack_Slot out__137_19_0 = backpack.slots[0];
-    mut int gave__137_23 = Backpack_Slot__take(out__137_19_0, 2);
-    backpack.slots[0] = out__137_19_0;
-    backpack.said.Add(gave__137_23);
+    mut Backpack_Slot out__134_19_0 = backpack.slots[0];
+    mut int gave__134_23 = Backpack_Slot__take(out__134_19_0, 2);
+    backpack.slots[0] = out__134_19_0;
+    backpack.said.Add(gave__134_23);
     backpack.said.Add(backpack.slots[0].count);
-    mut Backpack_Slot out__139_19_0 = backpack.slots[1];
-    mut int gave__139_23 = Backpack_Slot__take(out__139_19_0, 100);
-    backpack.slots[1] = out__139_19_0;
-    backpack.said.Add(gave__139_23);
-    mut bool both__140_25 = Backpack_Slot__is_empty(backpack.slots[1]);
-    if (both__140_25)
+    mut Backpack_Slot out__136_19_0 = backpack.slots[1];
+    mut int gave__136_23 = Backpack_Slot__take(out__136_19_0, 100);
+    backpack.slots[1] = out__136_19_0;
+    backpack.said.Add(gave__136_23);
+    mut bool both__137_25 = Backpack_Slot__is_empty(backpack.slots[1]);
+    if (both__137_25)
     {
-        mut Backpack_Slot out__140_34_0 = backpack.slots[1];
-        mut int gave__140_38 = Backpack_Slot__take(out__140_34_0, 1);
-        backpack.slots[1] = out__140_34_0;
-        both__140_25 = gave__140_38 == 0;
+        mut Backpack_Slot out__137_34_0 = backpack.slots[1];
+        mut int gave__137_38 = Backpack_Slot__take(out__137_34_0, 1);
+        backpack.slots[1] = out__137_34_0;
+        both__137_25 = gave__137_38 == 0;
     }
-    if (both__140_25)
+    if (both__137_25)
     {
         backpack.said.Add(backpack.slots[1].reward.gold);
     }
-    mut Backpack_Slot out__142_7_0 = backpack.slots[1];
-    Backpack_Slot__add_twice(out__142_7_0, 3);
-    backpack.slots[1] = out__142_7_0;
+    mut Backpack_Slot out__139_7_0 = backpack.slots[1];
+    Backpack_Slot__add_twice(out__139_7_0, 3);
+    backpack.slots[1] = out__139_7_0;
     backpack.said.Add(backpack.slots[1].count);
     backpack.said.Add(backpack.slots[1].marks.count);
     mut Backpack_Slot own = Backpack_Slot__new(1, 5);
@@ -173,34 +173,34 @@ void Backpack_none() given (mut Backpack backpack)
     backpack.held = Backpack_Slot__new(4, 4);
     if ((backpack.held != null) && backpack.held!.count == 4)
     {
-        mut Backpack_Slot out__155_8_0 = backpack.held ?? Backpack_Slot { };
-        out__155_8_0.count -= 1;
-        if (backpack.held != null) backpack.held = out__155_8_0;
-        mut Backpack_Slot out__156_8_0 = backpack.held ?? Backpack_Slot { };
-        out__156_8_0.marks.Add(1);
-        if (backpack.held != null) backpack.held = out__156_8_0;
+        mut Backpack_Slot out__152_8_0 = backpack.held ?? Backpack_Slot { };
+        out__152_8_0.count -= 1;
+        if (backpack.held != null) backpack.held = out__152_8_0;
+        mut Backpack_Slot out__153_8_0 = backpack.held ?? Backpack_Slot { };
+        out__153_8_0.marks.Add(1);
+        if (backpack.held != null) backpack.held = out__153_8_0;
     }
     backpack.said.Add(backpack.held!.count + backpack.held!.marks.count);
-    mut Backpack_Slot out__158_14_0 = backpack.held ?? Backpack_Slot { };
-    mut int gave__158_19 = Backpack_Slot__take(out__158_14_0, 1);
-    if (backpack.held != null) backpack.held = out__158_14_0;
-    backpack.said.Add(gave__158_19);
+    mut Backpack_Slot out__155_14_0 = backpack.held ?? Backpack_Slot { };
+    mut int gave__155_19 = Backpack_Slot__take(out__155_14_0, 1);
+    if (backpack.held != null) backpack.held = out__155_14_0;
+    backpack.said.Add(gave__155_19);
     backpack.said.Add(backpack.held!.count);
     backpack.said.Add(((backpack.held!.bonus == null) ? 1 : 0));
-    mut Backpack_Reward given__161_2 = Backpack_Reward { };
-    mut Backpack_Slot out__161_7_1 = backpack.held ?? Backpack_Slot { };
-    out__161_7_1.bonus = given__161_2;
-    if (backpack.held != null) backpack.held = out__161_7_1;
-    mut Backpack_Slot out__162_7_0 = backpack.held ?? Backpack_Slot { };
-    mut Backpack_Reward out__162_13_0 = out__162_7_0.bonus ?? Backpack_Reward { };
-    out__162_13_0.gold += 3;
-    if (out__162_7_0.bonus != null) out__162_7_0.bonus = out__162_13_0;
-    if (backpack.held != null) backpack.held = out__162_7_0;
+    mut Backpack_Reward given__158_2 = Backpack_Reward { };
+    mut Backpack_Slot out__158_7_1 = backpack.held ?? Backpack_Slot { };
+    out__158_7_1.bonus = given__158_2;
+    if (backpack.held != null) backpack.held = out__158_7_1;
+    mut Backpack_Slot out__159_7_0 = backpack.held ?? Backpack_Slot { };
+    mut Backpack_Reward out__159_13_0 = out__159_7_0.bonus ?? Backpack_Reward { };
+    out__159_13_0.gold += 3;
+    if (out__159_7_0.bonus != null) out__159_7_0.bonus = out__159_13_0;
+    if (backpack.held != null) backpack.held = out__159_7_0;
     backpack.said.Add(backpack.held!.bonus!.gold);
     backpack.slots[0].bonus = Backpack_Reward { };
-    mut Backpack_Reward out__165_17_0 = backpack.slots[0].bonus ?? Backpack_Reward { };
-    out__165_17_0.gold = 21;
-    if (backpack.slots[0].bonus != null) backpack.slots[0].bonus = out__165_17_0;
+    mut Backpack_Reward out__162_17_0 = backpack.slots[0].bonus ?? Backpack_Reward { };
+    out__162_17_0.gold = 21;
+    if (backpack.slots[0].bonus != null) backpack.slots[0].bonus = out__162_17_0;
     backpack.said.Add(backpack.slots[0].bonus!.gold);
     backpack.held = default;
     backpack.said.Add(((backpack.held != null) ? 0 : 1));
@@ -217,17 +217,17 @@ void Backpack_mapped() given (mut Backpack backpack)
     {
         backpack.by_id[id__entry.key].count += id__entry.key;
     }
-    foreach (var slot__at180__entry in backpack.by_id)
+    foreach (var slot__at177__entry in backpack.by_id)
     {
-        backpack.by_id[slot__at180__entry.key].count += 100;
+        backpack.by_id[slot__at177__entry.key].count += 100;
     }
     backpack.said.Add(backpack.by_id[3].count);
     backpack.said.Add(backpack.by_id[9].count);
     if ((backpack.by_id.Get(9) != null))
     {
-        mut Backpack_Slot out__186_9_0 = backpack.by_id.Get(9) ?? Backpack_Slot { };
-        out__186_9_0.count = 77;
-        if (backpack.by_id.Has(9)) backpack.by_id[9] = out__186_9_0;
+        mut Backpack_Slot out__183_9_0 = backpack.by_id.Get(9) ?? Backpack_Slot { };
+        out__183_9_0.count = 77;
+        if (backpack.by_id.Has(9)) backpack.by_id[9] = out__183_9_0;
     }
     if ((backpack.by_id.Get(4) == null))
     {
@@ -238,18 +238,18 @@ void Backpack_mapped() given (mut Backpack backpack)
 
 void Backpack_handed() given (mut Backpack backpack)
 {
-    mut Backpack_Slot out__194_13_0 = backpack.slots[0];
-    Backpack_drain(out__194_13_0, 3);
-    backpack.slots[0] = out__194_13_0;
+    mut Backpack_Slot out__191_13_0 = backpack.slots[0];
+    Backpack_drain(out__191_13_0, 3);
+    backpack.slots[0] = out__191_13_0;
     backpack.said.Add(backpack.slots[0].count);
-    mut Backpack_Slot out__196_13_0 = backpack.by_id[3];
-    Backpack_drain(out__196_13_0, 10);
-    backpack.by_id[3] = out__196_13_0;
+    mut Backpack_Slot out__193_13_0 = backpack.by_id[3];
+    Backpack_drain(out__193_13_0, 10);
+    backpack.by_id[3] = out__193_13_0;
     backpack.said.Add(backpack.by_id[3].count);
     backpack.held = Backpack_Slot__new(2, 8);
-    mut Backpack_Slot out__199_8_0 = backpack.held ?? Backpack_Slot { };
-    Backpack_drain(out__199_8_0, 1);
-    if (backpack.held != null) backpack.held = out__199_8_0;
+    mut Backpack_Slot out__196_8_0 = backpack.held ?? Backpack_Slot { };
+    Backpack_drain(out__196_8_0, 1);
+    if (backpack.held != null) backpack.held = out__196_8_0;
     backpack.said.Add(backpack.held!.count);
     Backpack_keep(Backpack_Slot__new(30, 3));
     backpack.said.Add(backpack.slots[backpack.slots.count - 1].item);
@@ -279,9 +279,9 @@ void Backpack_keep(Backpack_Slot slot) given (mut Backpack backpack)
 int Backpack_total(List<Backpack_Slot> of)
 {
     mut int sum = 0;
-    for (mut int slot__at224 = 0; slot__at224 < of.count; slot__at224++)
+    for (mut int slot__at221 = 0; slot__at221 < of.count; slot__at221++)
     {
-        sum += of[slot__at224].count;
+        sum += of[slot__at221].count;
     }
     return sum;
 }

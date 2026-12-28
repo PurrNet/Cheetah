@@ -1,6 +1,6 @@
 ## Builds the project's game: its simulated scripts and main scene lowered to Purr (PurrLower), then purr, which checks
-## it (`purr schedule`, a fraction of a second: as a script is saved) or builds it for the runner (`purr unity`: before
-## Play). Every problem comes back as a diagnostic at a script's own line, what's wrong and what to write instead.
+## it (`purr schedule`, a fraction of a second: as a script or a scene is saved) or builds it for the runner (`purr
+## unity`: before Play). Every problem comes back as a diagnostic at a script's own line, what's wrong and what to write instead.
 @tool
 class_name PurrBuild
 extends RefCounted
@@ -14,6 +14,7 @@ const Shared = preload("res://addons/purr/build/purr_shared.gd")
 const Said = preload("res://addons/purr/build/purr_said.gd")
 const Wired = preload("res://addons/purr/build/purr_wired.gd")
 const ScriptCheck = preload("res://addons/purr/build/purr_script_check.gd")
+const EditorThread = preload("res://addons/purr/build/purr_editor_thread.gd")
 var shared := Shared.new()
 var cs_build: PurrBuildCSharp
 ## Project Settings > Cheetah > Host Migration: a player takes the match over when its host leaves
@@ -31,6 +32,8 @@ const PREDICTION := "cheetah/prediction"
 ## The autoload that runs the game (PurrRunner), and its script
 const AUTOLOAD := "Purr"
 const RUNNER := "res://addons/purr/runtime/purr_runner.gd"
+## Godot's warning of a signal its own script never names (allow_signals)
+const UNUSED_SIGNAL := "debug/gdscript/warnings/unused_signal"
 
 ## {file, line, col, severity ("error", "warning"), code, message, notes: [String]}; file a res:// path where it's
 ## the project's, a path on disk where it's purr's own
@@ -133,8 +136,19 @@ static func add_autoload() -> void:
 	if ProjectSettings.has_setting("autoload/" + AUTOLOAD):
 		return
 	ProjectSettings.set_setting("autoload/" + AUTOLOAD, "*" + RUNNER)
+	allow_signals()
 	if ProjectSettings.save() != OK:
 		push_error("Purr: can't save project.godot, so the game has no Purr autoload to run it. Add `%s=\"*%s\"` under [autoload] in project.godot." % [AUTOLOAD, RUNNER])
+
+
+## Turns off Godot's warning of a signal its own script never names, whether it was on: a node's signals are emitted by the
+## nodes that hit it, and `#@on(damaged)` is a comment to Godot, so it warns of good ones. Once, as the addon sets a project
+## up or updates its scripts: a project that turns it on again keeps it. The caller saves the settings.
+static func allow_signals() -> bool:
+	if int(ProjectSettings.get_setting(UNUSED_SIGNAL, 0)) == 0:
+		return false
+	ProjectSettings.set_setting(UNUSED_SIGNAL, 0)
+	return true
 
 
 func _has_gd(dir: String) -> bool:
@@ -186,7 +200,7 @@ func publish_libraries(checked: bool) -> bool:
 	return false
 
 
-## `full`: build the game for the runner (before Play); otherwise only check it (as a script is saved). `release`: an
+## `full`: build the game for the runner (before Play); otherwise only check it (as a script or a scene is saved). `release`: an
 ## export's build, optimized and without DEBUG, into its own folder (RELEASE_OUT), so the editor's Play keeps its own.
 ## `server`: a dedicated server of the match instead, built by purr alone (no Godot), as the program at that path (its
 ## folder holds its .simulation), for `system` ("linux" from any) or this one; Godot games join it with Purr.request(CONNECT, "<address>/0", port)
@@ -426,9 +440,16 @@ func server_args(server: String, release := false, system := "") -> PackedString
 	return args
 
 
-## Runs purr and waits: {code, messages, output} (purr_said.gd). No scene or editor call: safe on a worker thread.
+## Runs purr and waits: {code, messages, output} (purr_said.gd), and where it worked the `schedule` it wrote
+## (PurrSchedule.read), read here as a big game's takes a moment. No scene or editor call: safe on a worker thread.
 static func invoke_purr(exe: String, args: PackedStringArray) -> Dictionary:
-	return Said.run(exe, args)
+	var res := Said.run(exe, args)
+	if res.code == 0:   # none beside a release or a server
+		var out := args.find("-o")
+		var schedule := PurrSchedule.read(args[out + 1].path_join("schedule.json") if out != -1 else PurrSchedule.FILE)
+		schedule.erase("lines")   # nearly all of it, and the Schedule window's alone
+		res.schedule = schedule
+	return res
 
 
 ## What the game just built was made of, as `purr register` takes it for the file its Consensus matches are watched with:
@@ -458,11 +479,10 @@ func finish(res: Dictionary, lower: PurrLower, args: PackedStringArray) -> bool:
 	if why != "":
 		_general(why)
 	ok = code == 0 and why == ""
-	if code == 0:   # by the schedule this wrote: none beside a release or a server
-		var schedule: String = PurrSchedule.FILE if args[0] == "schedule" else args[args.find("-o") + 1].path_join("schedule.json")
-		hints.append_array(PurrSchedule.hints(schedule))
+	if code == 0:
+		hints.append_array(PurrSchedule.hints(res.schedule))
 		if cs_build != null:
-			PurrSchedule.write_ide(schedule)
+			PurrSchedule.write_ide(res.schedule)
 	if ok and not _debug_inputs.is_empty():
 		ok = _write(INPUTS, JSON.stringify(_debug_inputs))
 	return ok
@@ -543,7 +563,7 @@ func lower_project() -> PurrLower:
 	lower.lower(scripts, scene, actions, title)
 	if not refused.is_empty():   # What Godot refuses is said in its words, and the project's other problems beside it
 		var others := lower.errors.filter(func(e: Dictionary) -> bool:
-			return e.code != "PGD0133" and not refused.any(func(r: Dictionary) -> bool: return r.file == e.file and r.line == e.line))
+			return e.code != "PGD0138" and not refused.any(func(r: Dictionary) -> bool: return r.file == e.file and r.line == e.line))
 		lower.errors.clear()
 		lower.errors.append_array(refused + others)
 	var has_other_errors := false
@@ -594,9 +614,26 @@ func lower_project() -> PurrLower:
 	if FileAccess.file_exists(packages):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(packages))
 	_write(OUT.path_join("godot.json"), JSON.stringify({"scene": PurrLower.main_scene_path(),
-		"nodes": lower.nodes, "scenes": lower.scenes, "levels": _levels_shown(lower.levels), "components": lower.components, "views": lower.views, "system_views": lower.system_views,
+		"nodes": lower.nodes, "scenes": lower.scenes, "levels": _levels_shown(lower.levels), "components": lower.components, "views": lower.views, "system_views": lower.system_views, "here": lower.here,
 		"data": lower.data.shown(lower.nobody), "screen": lower.screen_sampler()}, "  "))
 	return lower
+
+
+## Writes every simulated script's old calls (`Simulated.on(tick, _move)` in `_ready`) as the attributes they are now
+## (`#@simulate` above `func _move`): the text of each it changed, by its path. `open`: the text of those that another
+## program holds, by their paths, which are read from it and left for it to write
+func update_scripts(open := {}) -> Dictionary:
+	var scripts := []
+	_find_scripts("res://", scripts)
+	for script: Dictionary in scripts:
+		script.text = open.get(script.path, script.text)
+	var changed := PurrLower.updated(scripts)
+	for path: String in changed.keys():
+		if not open.has(path) and not _write(path, changed[path]):
+			changed.erase(path)
+	if not changed.is_empty() and allow_signals() and ProjectSettings.save() != OK:
+		_general("Purr: can't save project.godot, so Godot warns of each signal that only other scripts emit. Set %s to Ignore in Project Settings." % UNUSED_SIGNAL)
+	return changed
 
 
 static func _input_actions() -> Dictionary:
@@ -665,13 +702,16 @@ static func write_meshes(files: Dictionary, source: String) -> String:
 	var folder := source.path_join("meshes")
 	if not files.is_empty():
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
+	var there := {}
+	if DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(folder)):
+		for file in DirAccess.get_files_at(folder):
+			there[file] = true
 	for file: String in files:
 		var path := folder.path_join(file)
 		var bytes: PackedByteArray = files[file]
-		var had := FileAccess.open(path, FileAccess.READ)
-		if had != null and had.get_length() == bytes.size():
+		# (its size asked for, not the file opened, which for a level's hundreds of meshes took a second or more on Windows)
+		if there.has(file) and FileAccess.get_size(path) == bytes.size():
 			continue
-		had = null   # Closed, or Windows won't have it written
 		var f := FileAccess.open(path, FileAccess.WRITE)
 		if f == null:
 			return "Purr: can't write %s: %s. Close what has it open, and build again." % [path, error_string(FileAccess.get_open_error())]
@@ -681,10 +721,9 @@ static func write_meshes(files: Dictionary, source: String) -> String:
 		if err != OK:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 			return "Purr: can't write all of %s: %s. Check the disk has room, and build again." % [path, error_string(err)]
-	if DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(folder)):
-		for file in DirAccess.get_files_at(folder):
-			if file.get_extension() in ["mesh", "terrain"] and not files.has(file):
-				DirAccess.remove_absolute(ProjectSettings.globalize_path(folder.path_join(file)))
+	for file: String in there:
+		if file.get_extension() in ["mesh", "terrain"] and not files.has(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(folder.path_join(file)))
 	return ""
 
 
@@ -738,7 +777,7 @@ static func _sort_scripts(all: Array, out: Array, plain: Variant) -> void:
 	for s in all:
 		if simulated.has(s.path):
 			out.append(s)
-		elif plain != null and (s.text.contains("worker") or s.text.contains("native") or PurrLower.has_physics_read(s.text)
+		elif plain != null and (s.text.contains("worker") or s.text.contains("native") or PurrGDAttributes.may_have(s.text) or PurrLower.has_physics_read(s.text)
 				or simulated_names.any(func(name: String) -> bool: return s.text.contains(name))):
 			plain.append(s)
 
@@ -846,12 +885,13 @@ func _scene_nodes(path: String, simulated: Dictionary):
 	var packed := load(path) as PackedScene
 	if packed == null:
 		return null
-	var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
-	var out := []
-	_walk(root, root, simulated, out)
-	_record_unresolved_links(packed, out)
-	free_instance(root)
-	return out
+	return EditorThread.run(func() -> Array:
+		var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
+		var out := []
+		_walk(root, root, simulated, out)
+		_record_unresolved_links(packed, out)
+		free_instance(root)
+		return out)
 
 
 ## Frees a scene the build instantiated to read, with the nodes its scripts made as their fields' first values
@@ -916,17 +956,18 @@ func _level_scenes(simulated_in: Callable) -> Array:
 		var packed := load(path) as PackedScene
 		if packed == null:
 			continue
-		var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
-		var simulated: Dictionary = simulated_in.call(root)
-		var script := root.get_script() as Script
-		var plain := script == null or not simulated.has(script.resource_path)
-		var some := []
-		if plain:
-			var said := diagnostics.size()
-			_walk(root, root, simulated, some)
-			diagnostics.resize(said)   # a stray component is said when the level is read for the build, not here too
-		free_instance(root)
-		if plain and some.any(func(n: Dictionary) -> bool: return n.get("class", "") != "" or n.has("spawner") or not n.get("components", []).is_empty()):
+		var some: Array = EditorThread.run(func() -> Array:
+			var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
+			var simulated: Dictionary = simulated_in.call(root)
+			var script := root.get_script() as Script
+			var its := []
+			if script == null or not simulated.has(script.resource_path):
+				var said := diagnostics.size()
+				_walk(root, root, simulated, its)
+				diagnostics.resize(said)   # a stray component is said when the level is read for the build, not here too
+			free_instance(root)
+			return its)
+		if some.any(func(n: Dictionary) -> bool: return n.get("class", "") != "" or n.has("spawner") or not n.get("components", []).is_empty()):
 			out.append(path)
 	return out
 
@@ -1098,6 +1139,10 @@ func _scene_root(path: String, simulated: Dictionary) -> Dictionary:
 	var packed := load(path) as PackedScene if ResourceLoader.exists(path) else null
 	if packed == null:
 		return {}
+	return EditorThread.run(_described_root.bind(packed, path, simulated))
+
+
+func _described_root(packed: PackedScene, path: String, simulated: Dictionary) -> Dictionary:
 	var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
 	if _is_component_node(root, simulated):
 		_stray_component(root, root)

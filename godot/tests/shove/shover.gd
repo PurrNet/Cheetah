@@ -13,14 +13,7 @@ var facing := Vector3.FORWARD
 var spawn_point := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _control)
-	Simulated.on(tick, _fall)
-	Simulated.on(body_entered, _on_body_entered)
-	Simulated.on(Simulated.player_left, _on_player_left)
-	Simulated.command(get_ready).with_ownership()
-
-
+#@simulate
 func _control(delta: float) -> void:
 	var input := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var way := Vector3(input.x, 0.0, input.y)
@@ -35,6 +28,7 @@ func _control(delta: float) -> void:
 		dash_wait = 1.0
 
 
+#@simulate
 func _fall(_delta: float) -> void:
 	if position.y > -5.0:
 		return
@@ -49,6 +43,7 @@ func go_home() -> void:
 	dash_left = 0.0
 
 
+#@on(body_entered)
 func _on_body_entered(body: Node3D) -> void:
 	if body is Shover and dash_left > 0.0:
 		var other := body as Shover
@@ -59,10 +54,12 @@ func _on_body_entered(body: Node3D) -> void:
 		dash_left = 0.0
 
 
+#@command @with_ownership
 func get_ready() -> void:
 	ready_to_play = true
 
 
+#@on(Simulated.player_left)
 func _on_player_left(player: int) -> void:
 	if owner_id == player:
 		queue_free()

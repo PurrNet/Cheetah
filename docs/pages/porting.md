@@ -186,10 +186,7 @@ var boost := 0.0
 @onready var _label = $Label3D
 
 
-func _ready() -> void:
-	Simulated.on(tick, _tick)
-
-
+#@simulate
 func _tick(delta: float):
 	var input = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	boost = maxf(0.0, boost - delta)
@@ -208,12 +205,12 @@ func collect():
 
 - **The class.** `extends CharacterBody3D` becomes `extends SimulatedCharacterBody3D`, and so on
   ([Which class to extend](scripts.md#which-class-to-extend)). Scripts that extend one another are changed together.
-- **Ticks.** `_physics_process` becomes a function the match runs every tick. So does a `_process` that changes the match.
+- **Ticks.** `_physics_process` becomes a function the match runs every tick, marked `#@simulate`. So does a `_process` that changes the match.
   One that only shows things stays.
 - **The start.** The lines of `_ready` that set the match's fields move to a function that runs as the node comes into the
-  match. The rest of `_ready` stays on this machine.
-- **Signals.** `body_entered.connect(...)` becomes `Simulated.on(body_entered, ...)`, or `Simulated.local` where the
-  function only shows things. The same goes for the script's own signals.
+  match, marked `#@on(spawned)`. The rest of `_ready` stays on this machine.
+- **Signals.** `body_entered.connect(...)` becomes `#@on(body_entered)` above its function, or `#@on(body_entered) @local`
+  where the function only shows things. The same goes for the script's own signals.
 - **Names.** A leading `_` means this machine's. A field or function the match uses loses it, and a node of the scene
   (`@onready var label`) gets one. A name that a text, a scene or another script uses keeps its spelling, and you're told.
 - **What only shows** goes in a `Simulated.view(func(): ...)`, neighbors in one.
@@ -301,11 +298,11 @@ public partial class Runner : SimulatedCharacterBody3D
 :::godot
 | In Godot | In the match |
 |---|---|
-| `_physics_process(delta)` | `Simulated.on(tick, _move)` in `_ready` ([Every tick](scripts.md#every-tick)) |
+| `_physics_process(delta)` | A function marked `#@simulate` ([Every tick](scripts.md#every-tick)) |
 | `_process(delta)` that shows things | Stays. It reads the match, and changes nothing of it |
-| `_ready()` that sets the match's fields | `Simulated.on(spawned, _on_spawned)` ([When it is made](scripts.md#when-it-is-made-and-destroyed)) |
+| `_ready()` that sets the match's fields | A function marked `#@on(spawned)` ([When it is made](scripts.md#when-it-is-made-and-destroyed)) |
 | `_input(event)`, `_unhandled_input(event)` | Read `Input` in a tick. For mouse look, see [Input](input.md) |
-| `body_entered.connect(_hit)` | `Simulated.on(body_entered, _hit)`. A signal connected in the editor's Node dock: disconnect it there |
+| `body_entered.connect(_hit)` | `#@on(body_entered)` above `_hit`. A signal connected in the editor's Node dock: disconnect it there |
 | `$HitBox.body_entered.connect(...)` | A script that extends `SimulatedArea3D` on `HitBox`, which calls its parent's |
 | `scene.instantiate()` | `scene.instantiate() as Enemy`, with everything set before `add_child` ([Spawning](spawning.md)) |
 | `get_tree().get_nodes_in_group("enemies")` | `Simulated.find_all(Enemy)` |

@@ -1,5 +1,5 @@
 ## Where something tracked in the real world is and how it's turned (a headset, a hand, a phone), as a field of your
-## [SimulatedInput]. It's sent in small steps, a tenth of a millimetre unless [method Simulated.precision] says coarser.
+## [SimulatedInput]. It's sent in small steps, a tenth of a millimetre unless [code]#@precision(0.01)[/code] says coarser.
 ## On a bad connection it stays where it was last known, and other players' follow their motion for a moment.
 ## Set it from the tracked node's own `position` and `quaternion`, so it's relative to the play area.
 ##
@@ -11,7 +11,7 @@
 class_name TrackedTransform
 extends RefCounted
 
-## Where it is, to a tenth of a millimetre unless [method Simulated.precision] says coarser.
+## Where it is, to a tenth of a millimetre unless [code]#@precision(0.01)[/code] says coarser.
 var position: Vector3
 
 ## How it's turned, to about a hundredth of a degree.

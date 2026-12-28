@@ -4,10 +4,7 @@ extends SimulatedIdentity
 @onready var anim: PurrAnimator = $PurrAnimator
 
 
-func _ready() -> void:
-	Simulated.on(tick, _tick)
-
-
+#@simulate
 func _tick(_delta: float) -> void:
 	anim.set_ik_position("Hand", 3.0)
 	anim.set_ik_position(3, Vector3.ZERO)

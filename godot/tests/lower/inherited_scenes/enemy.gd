@@ -4,10 +4,7 @@ extends SimulatedIdentity
 @export var health := 3
 
 
-func _ready() -> void:
-	Simulated.on(tick, _grow)
-
-
+#@simulate
 func _grow(_delta: float) -> void:
 	health += strength()
 

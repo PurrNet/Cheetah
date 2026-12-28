@@ -47,6 +47,9 @@ var _authenticator := ""   # The project's, until it's seen going in
 var _built := ""           # Where purr built this export's game, for Consensus rooms to take it (_register)
 var _replay := {}          # ...and what makes the file its matches are watched with (PurrBuild.replay_source)
 var _refused := false      # Whether this Android export is failing (_refuse_android)
+## The editor's (plugin.gd), called before the export builds the game and once it's over
+var before := Callable()
+var after := Callable()
 
 
 func _get_name() -> String:
@@ -71,6 +74,8 @@ func _get_export_options_overrides(platform: EditorExportPlatform) -> Dictionary
 
 
 func _export_begin(features: PackedStringArray, _is_debug: bool, path: String, _flags: int) -> void:
+	if before.is_valid():
+		before.call()
 	_dev = _is_debug
 	_export_path = path
 	_export_platform = platform_of(features)
@@ -180,6 +185,8 @@ func _export_end() -> void:
 	_export_platform = ""
 	_web_script_src = ""
 	_ios_sources_dir = ""
+	if after.is_valid():
+		after.call()
 
 
 # This export's Consensus rooms take it once it's registered with the linked project. A

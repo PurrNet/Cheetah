@@ -9,10 +9,7 @@ var points: PackedVector3Array
 var marks: Array[int]
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	if beats == 0:
 		for i in range(4096):

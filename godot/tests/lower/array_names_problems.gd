@@ -7,10 +7,7 @@ var scores: Dictionary[int, int] = {}
 var best: Dictionary[int, int] = {}
 
 
-func _ready() -> void:
-	Simulated.on(tick, _tick)
-
-
+#@simulate
 func _tick(_delta: float) -> void:
 	last = hand   # two fields for one array
 	hand.append(1)

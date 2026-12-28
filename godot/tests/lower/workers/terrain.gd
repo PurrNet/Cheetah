@@ -14,12 +14,12 @@ var _building := false
 func _ready() -> void:
 	# A worker's priority is this machine's, and no binding: it may stand among them
 	Simulated.worker_priority(build_heights, Simulated.BACKGROUND)
-	Simulated.command(built).with_sender()
 	# ...and of a function a child class writes again and starts, here unstarted (big_terrain.gd)
 	Simulated.worker_priority(roughness, Simulated.URGENT)
 
 
 # What the worker made goes to the match as a command's values
+#@command @sender
 func built(_sender: int, count: int) -> void:
 	cells = count
 

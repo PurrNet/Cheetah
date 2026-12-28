@@ -20,10 +20,7 @@ var hex := ""
 var padded := ""
 
 
-func _ready() -> void:
-	Simulated.on(tick, _write)
-
-
+#@simulate
 func _write(delta: float) -> void:
 	seconds += delta
 	time = "%.2f s" % seconds

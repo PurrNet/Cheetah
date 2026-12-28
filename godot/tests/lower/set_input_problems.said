@@ -1,18 +1,18 @@
 aim.gd:4:8 sends no signals. Declare `fired` on a simulated node
 aim.gd:7:5 `words` can't be `String`: every tick's input is sent
 aim.gd:10:13 `shot` starts at false in every tick that nothing was set for
-aim.gd:11:15 as `Simulated.accumulate(turned)` adds up what's set between two ticks. Make its default `Vector2.ZERO`
+aim.gd:11:15 as `#@accumulate` adds up what's set between two ticks. Make its default `Vector2.ZERO`
 aim.gd:21:1 may read only the input's own fields
-aim.gd:27:2 already has `Simulated.absolute` on line 26
+aim.gd:27:2 already has `#@absolute` on line 26
 aim.gd:28:2 a guess keeps an absolute field and sets a dont_extrapolate one back to its default
 aim.gd:29:2 stays on this machine, so no other machine guesses it
 aim.gd:30:2 Aim has no field `nothing`. Name one of its fields
 aim.gd:31:2 takes one of Aim's fields by its name
-aim.gd:32:2 can't be both `Simulated.absolute` and `Simulated.accumulate`: a guess keeps an absolute field and has an accumulate one at 0
-aim.gd:36:2 `facing` is `Quaternion`. It takes a `bool`, an `int`, a `float` or a vector. Remove it
-aim.gd:38:2 can't be both `Simulated.dont_extrapolate` and `Simulated.accumulate`
-aim.gd:42:2 in Aim's `func _init() -> void:`, which is where it's read, not in `later`
-aim.gd:43:2 `Simulated.dont_predict` is now `Simulated.dont_extrapolate`
+aim.gd:32:2 can't be both `#@absolute` and `#@accumulate`: a guess keeps an absolute field and has an accumulate one at 0
+aim.gd:36:2 `facing` is `Quaternion`. It goes above a `bool`, an `int`, a `float` or a vector. Remove it
+aim.gd:38:2 can't be both `#@dont_extrapolate` and `#@accumulate`
+aim.gd:42:2 is read by nothing. Write `#@dont_extrapolate` on the line above the field instead
+aim.gd:43:2 `Simulated.dont_predict` is now `#@dont_extrapolate`, on the line above the field
 player.gd:4:14 Take it as a parameter where you need it (`func _step(_delta: float, input: Aim) -> void:`)
 player.gd:18:6 which simulated code only reads
 player.gd:19:16 Aim has no field `pitch`. It has `yaw`
@@ -24,6 +24,6 @@ player.gd:30:12 the input is a tick's. Read it in the node's tick
 player.gd:34:12 runs for every node at once, not for a player's node
 player.gd:37:12 send them: `Simulated.send_command(node._turn, [input.yaw])`
 player.gd:41:12 so it can't be kept until later
-player.gd:51:2 goes in the `func _init() -> void:` of the script that extends SimulatedInput (aim.gd, look.gd)
-player.gd:55:12 goes in the `func _init() -> void:` of the script that extends SimulatedInput
-player.gd:56:12 says which of an input's fields adds up what's set between two ticks, and goes in the `func _init() -> void:`
+player.gd:51:2 goes above that field in the script that extends SimulatedInput (aim.gd, look.gd)
+player.gd:55:12 goes above that field in the script that extends SimulatedInput
+player.gd:56:12 says that a field of an input adds up what's set between two ticks, and goes above that field

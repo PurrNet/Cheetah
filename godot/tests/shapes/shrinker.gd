@@ -8,10 +8,7 @@ var wide := 0.0   # as simulated code reads it back
 var ticks := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	ticks += 1
 	if ticks == 60 and delta > 0.0:

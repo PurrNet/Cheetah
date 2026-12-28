@@ -18,10 +18,7 @@ var clear := -1
 var dropped := -1.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	var space := get_world_3d().direct_space_state
 	var far := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(5.0, 6.0, 0.0), Vector3(5.0, -6.0, 0.0)))

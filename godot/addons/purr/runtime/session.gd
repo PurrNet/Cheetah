@@ -11,6 +11,8 @@
 class_name Session
 extends Object
 
+const _Only = preload("res://addons/purr/runtime/simulated_only.gd")
+
 ## Why this machine is no longer in a match, as `disconnected` gives it
 ## (purr_disconnect_reason, which C# has as DisconnectReason)
 enum Reason {
@@ -116,16 +118,18 @@ static func start() -> bool:
 
 
 ## Lets others join this match, and starts one first if this machine is in none. With `port > 0`, also listens on that
-## UDP port.
-static func open(port: int = 0) -> bool:
-	return _ask(PurrRunner.Request.OPEN, "", port)
+## UDP port. `code` is a room code of your own instead of a random one: 6 letters and digits, without I, O, 0 and 1.
+## If another room has it, the room doesn't open and `disconnected` says so.
+##   Session.open(0, "K7QF2M")
+static func open(port: int = 0, code: String = "") -> bool:
+	return _ask(PurrRunner.Request.OPEN, code, port)
 
 
 ## Lets others join this match, like `open`, and returns once they can, with the code in `result.room`.
 ##   var result := await Session.open_async()
 ##   code_label.text = result.room if result.ok else result.message
-static func open_async(port: int = 0) -> _Result:
-	return await _ask_async(PurrRunner.Request.OPEN, "", port)
+static func open_async(port: int = 0, code: String = "") -> _Result:
+	return await _ask_async(PurrRunner.Request.OPEN, code, port)
 
 
 ## Stops new players from joining. Players already in the match stay.
@@ -268,7 +272,7 @@ static func _runner() -> Node:
 static func _signal(called: StringName) -> Signal:
 	var runner := _runner()
 	if runner == null:
-		push_error("Purr: Session.%s isn't there, as %s" % [called, Simulated._no_runner()])
+		push_error("Purr: Session.%s isn't there, as %s" % [called, _Only.no_runner()])
 		return Signal()
 	return Signal(runner, called)
 
@@ -277,7 +281,7 @@ static func _ask_async(kind: int, text := "", number := 0) -> _Result:
 	var result := _Result.new()
 	var runner: Variant = _runner()
 	if runner == null:
-		result.message = "Session can't reach a match, as " + Simulated._no_runner()
+		result.message = "Session can't reach a match, as " + _Only.no_runner()
 		push_error("Purr: " + result.message)
 		return result
 	runner.ask(kind, text, number, result._tell)
@@ -291,6 +295,6 @@ static func _ask_async(kind: int, text := "", number := 0) -> _Result:
 static func _ask(kind: int, text := "", number := 0) -> bool:
 	var runner: Variant = _runner()
 	if runner == null:
-		push_error("Purr: Session can't reach a match, as " + Simulated._no_runner())
+		push_error("Purr: Session can't reach a match, as " + _Only.no_runner())
 		return false
 	return runner.request(kind, text, number)

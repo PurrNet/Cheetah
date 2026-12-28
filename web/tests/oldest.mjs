@@ -12,8 +12,17 @@ import { start } from '../../tools/test_program.mjs';
 const web = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const manifest = path => JSON.parse(readFileSync(join(web, path, 'package.json'), 'utf8'));
 const oldest = manifest('tests/oldest').devDependencies;
+const newest = manifest('.').devDependencies;
 
 for (const folder of readdirSync(join(web, 'packages'))) {
+    if (folder === 'pixi3d') {
+        // It takes PixiJS 3D's one version there is, and the PixiJS that asks for: the other tests are on them. Once there's
+        // a newer one it's here too, in a folder of its own, since its PixiJS isn't the oldest @purrnet/pixi takes
+        for (const [name, takes] of Object.entries(manifest(`packages/${folder}`).peerDependencies)) {
+            assert.equal(takes, `>=${newest[name]}`, `@purrnet/pixi3d takes ${name} ${takes}, and web/package.json has ${newest[name]}: test the older one here`);
+        }
+        continue;
+    }
     for (const [name, takes] of Object.entries(manifest(`packages/${folder}`).peerDependencies ?? {})) {
         if (!['three', 'react'].includes(name) && !['babylon', 'phaser', 'pixi', 'r3f'].includes(folder)) continue; // vite's and TypeScript's
         assert.equal(takes, `>=${oldest[name]}`, `@purrnet/${folder} takes ${name} ${takes}, and tests/oldest has ${oldest[name]}`);

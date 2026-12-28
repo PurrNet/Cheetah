@@ -6,10 +6,7 @@ extends SimulatedIdentity
 var below := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	if $"Under/Ray".is_colliding():
 		below = $"Under/Ray".get_collision_point()

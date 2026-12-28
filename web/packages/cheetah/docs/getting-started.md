@@ -17,8 +17,8 @@ npm run dev
 ```
 
 That makes a Vite project with Three.js and a small game in it, and plays it. To draw with
-something else, end the first line with `-- --renderer r3f` (React Three Fiber) or `-- --renderer babylon`
-(Babylon.js), or for a 2D game `-- --renderer pixi` (PixiJS) or `-- --renderer phaser` (Phaser). This page writes a
+something else, end the first line with `-- --renderer r3f` (React Three Fiber), `-- --renderer babylon`
+(Babylon.js) or `-- --renderer pixi3d` (PixiJS 3D), or for a 2D game `-- --renderer pixi` (PixiJS) or `-- --renderer phaser` (Phaser). This page writes a
 game of its own in its place: delete `src/runner.ts` and `src/controls.ts`, and keep `npm run dev` running. It builds the game each time
 you save, and shows a mistake over the page at its line. To add the game to a Vite project you have, see
 [upgrade.md](upgrade.md).

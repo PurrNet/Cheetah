@@ -1,0 +1,96 @@
+// Scene.Move(entity, scene): Unity's SceneManager.MoveGameObjectToScene. The entity, with what is under it, is in the
+// other scene from the tick's end on: the scene it left takes nothing of it, and the one it is in takes it
+scene Main;
+scene Beside;
+scene Plain;
+
+[SceneContainer] component Container { }
+component Box { }
+component Under { }
+component Loose { }
+
+prefab MainContents
+{
+    entity Crate
+    {
+        Transform { localPosition = float3(3, 0, 0) };
+        Box;
+        entity Lid { Transform { localPosition = float3(0, 1, 0) }; Under; }
+    }
+}
+
+singleton Probe
+{
+    Entity begun;
+    Entity beside;
+    Entity plain;
+    Entity besideContainer;
+    Entity box;
+    Entity under;
+    Entity loose;
+    Entity boxScene;
+    Entity underScene;
+    Entity looseScene;
+    Entity boxParent;
+    Entity underParent;
+    Entity besideParent;
+    float3 at;
+    float3 underAt;
+    int act;
+}
+
+event(EarlySpawned) Begin(with Main, mut Probe probe)
+{
+    probe.begun = this;
+    Spawn(MainContents, Container { }, Transform { localPosition = float3(10, 0, 0) });
+    Spawn(Loose { }); // One with no Transform
+}
+
+event(EarlySpawned) BesideBegins(with Beside, mut Probe probe)
+{
+    probe.besideContainer = Spawn(Container { }, Transform { localPosition = float3(0, 0, 100) });
+}
+
+event(EarlySpawned) FoundBox(with Box, mut Probe probe) { probe.box = this; }
+event(EarlySpawned) FoundUnder(with Under, mut Probe probe) { probe.under = this; }
+event(EarlySpawned) FoundLoose(with Loose, mut Probe probe) { probe.loose = this; }
+
+event Asked { int act; }
+
+event(Asked asked) Act(mut Probe probe)
+{
+    if (asked.act == 1) probe.beside = Scene.Load(Beside);
+    if (asked.act == 2) probe.plain = Scene.Load(Plain);
+    if (asked.act == 3) Scene.Move(probe.box, probe.beside);
+    if (asked.act == 4) Scene.Move(probe.box, probe.plain);
+    if (asked.act == 5) Scene.Move(probe.loose, probe.beside);
+    if (asked.act == 6) Scene.Unload(probe.begun);
+    if (asked.act == 7) Scene.Unload(probe.beside);
+    if (asked.act == 8) Scene.Move(probe.under, probe.beside, "Lid (Crate.cs:4) is under Crate", "Beside isn't loaded"); // Not at the top: said, and stays
+    if (asked.act == 9) Scene.Move(probe.box, probe.under, "Crate is under another", "Crate (Crate.cs:9) asked for a scene that isn't loaded"); // Said, and stays
+    if (asked.act == 10) Scene.Move(probe.beside, probe.begun); // A scene's own entity stays itself
+    if (asked.act == 11) Scene.Move(probe.box, default);
+    if (asked.act == 12) Scene.Keep(probe.box);
+    if (asked.act == 13) { probe.box.Destroy(); Scene.Move(probe.box, probe.beside); }
+}
+
+event Look { }
+
+event(Look look) Looks(mut Probe probe, World world)
+{
+    probe.boxScene = Scene.Of(probe.box);
+    probe.underScene = Scene.Of(probe.under);
+    probe.looseScene = Scene.Of(probe.loose);
+    probe.boxParent = world.Parent(probe.box);
+    probe.underParent = world.Parent(probe.under);
+    probe.besideParent = world.Parent(probe.beside);
+    if (world.Exists(probe.box)) probe.at = world.LocalToWorld(probe.box).c3.xyz;
+    if (world.Exists(probe.under)) probe.underAt = world.LocalToWorld(probe.under).c3.xyz;
+}
+
+system Drive(mut Probe probe)
+{
+    if (probe.act != 0) Send(Asked { act = probe.act });
+    else Send(Look { });
+    probe.act = 0;
+}

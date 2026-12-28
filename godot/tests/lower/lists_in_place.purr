@@ -86,15 +86,15 @@ void ListsInPlace_moods() given (mut ListsInPlace listsInPlace)
 
 void ListsInPlace_reads() given (mut ListsInPlace listsInPlace)
 {
-    mut List<int> list__76_26 = [10, 20, 30];
-    listsInPlace.said.Add(list__76_26[Godot.At(listsInPlace.hp, list__76_26.count)]);
+    mut List<int> list__73_26 = [10, 20, 30];
+    listsInPlace.said.Add(list__73_26[Godot.At(listsInPlace.hp, list__73_26.count)]);
     listsInPlace.said.Add(int([1.0, 2.0][0] / 2 * 10));
     listsInPlace.said.Add(int([listsInPlace.hp, 0.5][1] * 10));
     listsInPlace.said.Add([1, 2, 3].count);
     listsInPlace.said.Add(Godot.Most_int([4, 9, listsInPlace.hp]));
     listsInPlace.said.Add([3, listsInPlace.hp][[3, listsInPlace.hp].count - 1]);
-    List<int> n__in_82 = [listsInPlace.hp, 5];
-    foreach (var n in n__in_82)
+    List<int> n__in_79 = [listsInPlace.hp, 5];
+    foreach (var n in n__in_79)
     {
         listsInPlace.said.Add(n);
     }
@@ -102,8 +102,8 @@ void ListsInPlace_reads() given (mut ListsInPlace listsInPlace)
     {
         listsInPlace.said.Add(n);
     }
-    List<int> n__in_86 = [listsInPlace.hp, 6];
-    foreach (var n in n__in_86)
+    List<int> n__in_83 = [listsInPlace.hp, 6];
+    foreach (var n in n__in_83)
     {
         listsInPlace.said.Add(n);
     }
@@ -113,20 +113,20 @@ void ListsInPlace_order() given (mut ListsInPlace listsInPlace)
 {
     ListsInPlace_add([ListsInPlace_hurt(), 9].Contains(listsInPlace.hp));
     listsInPlace.said.Add(listsInPlace.hp);
-    int left__93_13 = ListsInPlace_hurt();
-    ListsInPlace_add([listsInPlace.hp, 9].Contains(left__93_13));
+    int left__90_13 = ListsInPlace_hurt();
+    ListsInPlace_add([listsInPlace.hp, 9].Contains(left__90_13));
     ListsInPlace_add([5, 6].Contains(ListsInPlace_hurt()));
-    mut int first__95_17 = ListsInPlace_hurt();
-    ListsInPlace_add([listsInPlace.hp, first__95_17].Contains(listsInPlace.hp));
+    mut int first__92_17 = ListsInPlace_hurt();
+    ListsInPlace_add([listsInPlace.hp, first__92_17].Contains(listsInPlace.hp));
     ListsInPlace_add(listsInPlace.speed > 9.0 && [ListsInPlace_hurt()].Contains(listsInPlace.hp));
     listsInPlace.said.Add(listsInPlace.hp);
-    mut bool both__98_18 = listsInPlace.speed > 1.0;
-    if (both__98_18)
+    mut bool both__95_18 = listsInPlace.speed > 1.0;
+    if (both__95_18)
     {
-        int left__98_29 = listsInPlace.hp + 1;
-        both__98_18 = [ListsInPlace_hurt()].Contains(left__98_29);
+        int left__95_29 = listsInPlace.hp + 1;
+        both__95_18 = [ListsInPlace_hurt()].Contains(left__95_29);
     }
-    ListsInPlace_add(both__98_18);
+    ListsInPlace_add(both__95_18);
     listsInPlace.said.Add(listsInPlace.hp);
     if (listsInPlace.speed > 9.0)
     {
@@ -142,8 +142,8 @@ void ListsInPlace_order() given (mut ListsInPlace listsInPlace)
     }
     while (true)
     {
-        int left__106_15 = listsInPlace.hp + 1;
-        if (!([ListsInPlace_hurt()].Contains(left__106_15) && listsInPlace.hp < 11)) break;
+        int left__103_15 = listsInPlace.hp + 1;
+        if (!([ListsInPlace_hurt()].Contains(left__103_15) && listsInPlace.hp < 11)) break;
         listsInPlace.said.Add(listsInPlace.hp);
     }
     listsInPlace.hp = 2;
@@ -156,8 +156,8 @@ void ListsInPlace_ranges() given (mut ListsInPlace listsInPlace)
     ListsInPlace_add((listsInPlace.hp >= 2 && listsInPlace.hp < 4));
     ListsInPlace_add(!((listsInPlace.hp >= 3 && listsInPlace.hp < 5)));
     ListsInPlace_add(!(listsInPlace.hp >= 0 && listsInPlace.hp < 3));
-    mut int ranged__117_6 = int(listsInPlace.mood);
-    ListsInPlace_add((ranged__117_6 >= 3 && ranged__117_6 < 5));
+    mut int ranged__114_6 = int(listsInPlace.mood);
+    ListsInPlace_add((ranged__114_6 >= 3 && ranged__114_6 < 5));
     ListsInPlace_add((listsInPlace.hp >= 0 && listsInPlace.hp < 10 && listsInPlace.hp % 2 == 0));
     ListsInPlace_add((listsInPlace.hp >= 1 && listsInPlace.hp < 10 && (listsInPlace.hp - 1) % 2 == 0));
     ListsInPlace_add((listsInPlace.hp <= 8 && listsInPlace.hp > 0 && (listsInPlace.hp - 8) % -3 == 0));
@@ -165,31 +165,31 @@ void ListsInPlace_ranges() given (mut ListsInPlace listsInPlace)
     ListsInPlace_add((listsInPlace.hp <= 9 && listsInPlace.hp > 0 && (listsInPlace.hp - 9) % -3 == 0));
     ListsInPlace_add((-4 >= -10 && -4 < 0 && (-4 - -10) % 3 == 0));
     ListsInPlace_add((-5 >= -10 && -5 < 0 && (-5 - -10) % 3 == 0));
-    List<int> step__in_125 = [1, 2, 3, -1, -4];
-    foreach (var step in step__in_125)
+    List<int> step__in_122 = [1, 2, 3, -1, -4];
+    foreach (var step in step__in_122)
     {
         ListsInPlace_add(((step > 0 ? listsInPlace.hp >= 1 && listsInPlace.hp < 6 : step < 0 && listsInPlace.hp <= 1 && listsInPlace.hp > 6) && (listsInPlace.hp - 1) % step == 0));
         ListsInPlace_add(((step > 0 ? listsInPlace.hp >= 6 && listsInPlace.hp < 1 : step < 0 && listsInPlace.hp <= 6 && listsInPlace.hp > 1) && (listsInPlace.hp - 6) % step == 0));
     }
     ListsInPlace_add((listsInPlace.hp >= 0 && listsInPlace.hp < (listsInPlace.tags.count + 1)));
-    mut int ranged__129_9 = (listsInPlace.hp & 1);
-    mut int ranged__129_24 = (5 & 3);
-    ListsInPlace_add((ranged__129_9 >= 0 && ranged__129_9 < ranged__129_24));
-    mut int ranged__130_24 = (listsInPlace.speed > 1.0 ? 3 : 9);
-    ListsInPlace_add(((listsInPlace.hp + 1) >= 0 && (listsInPlace.hp + 1) < ranged__130_24));
-    mut int ranged__131_18 = ListsInPlace_hurt();
-    ListsInPlace_add((listsInPlace.hp >= 0 && listsInPlace.hp < ranged__131_18));
-    mut int ranged__132_6 = ListsInPlace_hurt();
-    mut int ranged__132_26 = ListsInPlace_hurt();
-    ListsInPlace_add((ranged__132_6 >= listsInPlace.hp && ranged__132_6 < ranged__132_26));
+    mut int ranged__126_9 = (listsInPlace.hp & 1);
+    mut int ranged__126_24 = (5 & 3);
+    ListsInPlace_add((ranged__126_9 >= 0 && ranged__126_9 < ranged__126_24));
+    mut int ranged__127_24 = (listsInPlace.speed > 1.0 ? 3 : 9);
+    ListsInPlace_add(((listsInPlace.hp + 1) >= 0 && (listsInPlace.hp + 1) < ranged__127_24));
+    mut int ranged__128_18 = ListsInPlace_hurt();
+    ListsInPlace_add((listsInPlace.hp >= 0 && listsInPlace.hp < ranged__128_18));
+    mut int ranged__129_6 = ListsInPlace_hurt();
+    mut int ranged__129_26 = ListsInPlace_hurt();
+    ListsInPlace_add((ranged__129_6 >= listsInPlace.hp && ranged__129_6 < ranged__129_26));
     listsInPlace.said.Add(listsInPlace.hp);
-    mut bool both__134_21 = (listsInPlace.hp >= 0 && listsInPlace.hp < 4);
-    if (both__134_21)
+    mut bool both__131_21 = (listsInPlace.hp >= 0 && listsInPlace.hp < 4);
+    if (both__131_21)
     {
-        mut int ranged__134_37 = ListsInPlace_hurt();
-        both__134_21 = (listsInPlace.hp >= ranged__134_37 && listsInPlace.hp < 9);
+        mut int ranged__131_37 = ListsInPlace_hurt();
+        both__131_21 = (listsInPlace.hp >= ranged__131_37 && listsInPlace.hp < 9);
     }
-    ListsInPlace_add(both__134_21);
+    ListsInPlace_add(both__131_21);
     listsInPlace.said.Add(listsInPlace.hp);
 }
 

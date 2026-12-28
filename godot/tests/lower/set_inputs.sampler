@@ -6,12 +6,12 @@ static func sample(viewport: Viewport, mouse: Vector2, into: PackedFloat32Array)
 	if camera_3d == null:
 		into.fill(0.0)
 		return 1
-	# get_viewport().get_camera_3d().project_position(get_viewport().get_mouse_position(), 5.0) (player.gd line 33)
+	# get_viewport().get_camera_3d().project_position(get_viewport().get_mouse_position(), 5.0) (player.gd line 29)
 	var screen0 = camera_3d.project_position(mouse, 5.0)
 	into[0] = screen0.x
 	into[1] = screen0.y
 	into[2] = screen0.z
-	# get_viewport().get_camera_3d().project_position(get_viewport().get_mouse_position(), 10.0) (player.gd line 46)
+	# get_viewport().get_camera_3d().project_position(get_viewport().get_mouse_position(), 10.0) (player.gd line 43)
 	var screen1 = camera_3d.project_position(mouse, 10.0)
 	into[3] = screen1.x
 	into[4] = screen1.y

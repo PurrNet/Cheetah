@@ -287,6 +287,17 @@ PURR_TEST(unity_scene_loads_declared)
     PURR_REQUIRE(unity_assets_read(assets, NULL, 0, &s));
     declared = text_of(&s, UNITY_SOURCE_PATH);
     PURR_CHECK(declared && strstr(declared, "int LoadedSceneCount(SceneLoads.Scenes scenes)") && strstr(declared, "scenes.loadedAt = time.now;"));
+    PURR_CHECK(declared && !strstr(declared, "SceneContainer"));
+    unity_sources_free(&s);
+
+    // One that moves an object to another scene has each scene's own objects under one the match can tell
+    // (Scene.Move), and the scene's entity by its number
+    write_text(game, "void Move(Entity crate, SceneLoads.Scenes scenes)\n{\n    Scene.Move(crate, UnityEngine.LoadedSceneEntity(scenes, 2));\n}\n");
+    PURR_REQUIRE(unity_assets_read(assets, NULL, 0, &s));
+    declared = text_of(&s, UNITY_SOURCE_PATH);
+    PURR_CHECK(declared && strstr(declared, "    [SceneContainer] component SceneContainer { }\n"));
+    PURR_CHECK(declared && strstr(declared, "Spawn(UnityEngine.SceneContents.Fixture.Level, UnityEngine.SceneContainer { });"));
+    PURR_CHECK(declared && strstr(declared, "        return scenes.loaded[scene];\n"));
     unity_sources_free(&s);
 
     // A game that loads none declares none of it, nor the plain scene

@@ -1,7 +1,7 @@
 # Cheetah Arena for Godot
 
 Your game's GDScript or C# runs as a multiplayer match inside Godot, with the server in charge and your own moves shown
-at once. You need Godot 4.4 or newer.
+at once. You need Godot 4.5 or newer.
 
 ## Try the demo
 

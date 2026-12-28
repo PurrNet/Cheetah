@@ -6,10 +6,7 @@ extends SimulatedIdentity
 var total := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	total = 1 + \
 		2 + \

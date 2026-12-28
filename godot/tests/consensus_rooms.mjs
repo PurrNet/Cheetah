@@ -124,11 +124,14 @@ region="local"
     await until(editor, 'the match goes on', g => g.ticks > said.ticks + 30);
     step('signed out, the room is refused with what to do');
 
-    // Signed in: the editor registers what plays, once, and the game is in its room
+    // Signed in: the editor registers what plays, once, and the game is in its room, of the code it gave
     signIn(account);
-    await tell(at, 'game', { do: 'open' });
+    await tell(at, 'game', { do: 'open', code: 'FRIDAY' });
+    said = await until(editor, 'no code', g => g.notices.join().includes('FRIDAY'));
+    assert.match(said.notices.join('\n'), /Session\.open: "FRIDAY" can't be a room's code\. A code has 6 characters/);
+    await tell(at, 'game', { do: 'open', code: 'frx day' });
     said = await until(editor, 'in its room', g => g.consensus === 2 && g.players === 1);
-    assert(!said.server && said.room.length === 6 && said.problems.length === 0, JSON.stringify(said));
+    assert(!said.server && said.room === 'FRXDAY' && said.problems.length === 0, JSON.stringify(said));
     assert.equal(asked.length, 1);
     assert(asked[0].by === 'account' && asked[0].maxPlayers === 16 && asked[0].build.length === 64, JSON.stringify(asked));
     step('the editor registered the build a room waited for');

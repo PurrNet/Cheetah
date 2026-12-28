@@ -1,16 +1,16 @@
 ## The Cheetah panel, clicked as a developer clicks it, in a real editor with no window (run.cmake, MODE=panel): a
 ## simulated script with a problem is typed into the script editor and saved with its Save (Ctrl+Alt+S), the Purr
 ## plugin checks it and lists the problem, and a double-click on its row, sent as the mouse's events to the editor's
-## window, must open the script in the script editor at the problem's line.
+## window, must open the script in the script editor at the problem's line. A scene saved is checked as a script is.
 @tool
 extends EditorPlugin
 
 const BROKEN := "res://panel_broken.gd"
-const SOURCE := "class_name PanelBroken\nextends SimulatedIdentity\n\nvar ok := 1.0\n\nfunc _ready() -> void:\n\tSimulated.on(tick, _step)\n\nfunc _step(_delta: float) -> void:\n\tok += missing\n\nfunc _process(_delta: float) -> void:\n\tself.ok += 1.0\n"
-const LINE := 13        # local write, PGD0099
+const SOURCE := "class_name PanelBroken\nextends SimulatedIdentity\n\nvar ok := 1.0\n\n#@simulate\nfunc _step(_delta: float) -> void:\n\tok += missing\n\nfunc _process(_delta: float) -> void:\n\tself.ok += 1.0\n"
+const LINE := 11        # local write, PGD0099
 const LIMIT_MS := 60000
 const NOTES := "res://notes.txt"   # its tab comes before the scripts': they're in the order of their names
-const GODOT_LINE := 10  # an unknown name, which is an error of Godot's own too
+const GODOT_LINE := 8   # an unknown name, which is an error of Godot's own too
 const FILE_TIME_MS := 1100   # a file written again after this has another modified time
 const LONG := "res://panel_long.gd"
 const PLAIN := "res://panel_plain.gd"
@@ -200,6 +200,17 @@ func _process(_delta: float) -> void:
 		4:
 			if _find_row(_tree.get_root()) == null:
 				return                               # the check runs purr: wait for its row
+			# So is a scene as it's saved
+			EditorInterface.open_scene_from_path(ProjectSettings.get_setting("application/run/main_scene"))
+			_wait = 5
+			_step = 24
+		24:
+			_tree.clear()
+			EditorInterface.save_scene()
+			_step = 25
+		25:
+			if _find_row(_tree.get_root()) == null:
+				return
 			# Write externally, with no editor notification or manual recheck.
 			_save_library("OldName")
 			_step = 5
@@ -288,7 +299,7 @@ func _process(_delta: float) -> void:
 				return
 			window.get_ok_button().pressed.emit()
 			var text := FileAccess.get_file_as_string(PLAIN)
-			if not text.contains("Simulated.on(tick, _update)") or code.text != text or not _tints.unsaved().is_empty():
+			if not text.contains("#@simulate\nfunc _update(") or code.text != text or not _tints.unsaved().is_empty():
 				_finish("FAIL: Apply should write %s and show it in its open editor, saved. On the disk:\n%s\nIn the editor:\n%s" % [PLAIN, text, code.text])
 				return
 			_profile = _profile_tab()
@@ -358,7 +369,7 @@ func _process(_delta: float) -> void:
 				return
 			_step = 23
 		23:
-			_finish("ok: the Cheetah panel listed %s:%d, a double-click opened the script there with the line tinted, and an InputMap change checked again" % [BROKEN, LINE])
+			_finish("ok: the Cheetah panel listed %s:%d, a double-click opened the script there with the line tinted, and an InputMap change and a saved scene checked again" % [BROKEN, LINE])
 
 
 func _broken_code() -> CodeEdit:

@@ -10,10 +10,7 @@ var face := 0
 var bound := 6
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	unit = randf()
 	raw = randi()

@@ -34,7 +34,7 @@ system Pusher__step(Pusher pusher, mut Transform transform, Time time, mut World
     world.Edit<Godot.Character2D>(pusher.ball, edited) { edited.velocity = float2(0, 0); }
     world.Edit<Godot.Character2D>(pusher.ball, edited) { edited.velocity.x = 1.0; }
     world.Edit<Godot.Character2D>(pusher.ball, edited) { edited.velocity.y -= 9.8 * delta; }
-    { mut var placed_23_18 = transform.position; placed_23_18.y = 1.0; transform.position = placed_23_18; }
+    { mut var placed_20_18 = transform.position; placed_20_18.y = 1.0; transform.position = placed_20_18; }
     transform.localPosition += float3((a + b).x, (a + b).y, 0.0);
 }
 

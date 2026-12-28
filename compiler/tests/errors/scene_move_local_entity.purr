@@ -1,0 +1,4 @@
+// expect: Scene.Move moves an entity of the match to a scene of the match. This machine's own entities and scenes can't be in it
+scene Main { }
+component Marker { }
+view Show() { var marker = local Spawn(Marker); Scene.Move(marker, default); }

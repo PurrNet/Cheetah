@@ -23,26 +23,20 @@ var _asked := 0
 var _said := {}   # what each kind of this machine's code was handed, by its name
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _joined)
-	Simulated.on(tick, _step)
-	Simulated.command(ask).with_sender()
-	Simulated.changed_local("seeker", _on_seeker)
-	Simulated.local(passed, _on_passed)
-	Simulated.view_call(_play)
-
-
+#@on(Simulated.player_joined)
 func _joined(player: int) -> void:
 	someone = player
 	holder = player
 
 
+#@command @sender
 func ask(_sender: int, whom: int) -> void:
 	asked = whom
 	told += 1
 
 
 # Someone for ten ticks, then nobody
+#@simulate
 func _step(_delta: float) -> void:
 	ticks += 1
 	if ticks % 10 != 0 or someone == -1:
@@ -59,14 +53,17 @@ func _step(_delta: float) -> void:
 	Simulated.view(func(): _said.view = [seeker, had, seats, seeker == -1])
 
 
+#@view_call
 func _play(whom: int) -> void:
 	_said.call = [whom, whom == -1]
 
 
+#@on_changed(seeker) @local
 func _on_seeker(was: int, now: int) -> void:
 	_said.changed = [was, now, now == -1]
 
 
+#@on(passed) @local
 func _on_passed(to: int, had: int) -> void:
 	_said.passed = [to, had, to == -1]
 

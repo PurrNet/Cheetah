@@ -8,12 +8,7 @@ var rounds := 0
 var last_winner := -1
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.on(Events.round_over, _round_over)
-	Simulated.on(Events.reset, _reset)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	points += 1
 	if points >= 10:
@@ -21,6 +16,7 @@ func _step(_delta: float) -> void:
 		Events.reset.emit()
 
 
+#@on(Events.round_over)
 func _round_over(winner: int, best: Scorer) -> void:
 	rounds += 1
 	last_winner = winner
@@ -28,5 +24,6 @@ func _round_over(winner: int, best: Scorer) -> void:
 		points = 0
 
 
+#@on(Events.reset)
 func _reset() -> void:
 	points = 0

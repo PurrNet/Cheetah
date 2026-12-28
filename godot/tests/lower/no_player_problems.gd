@@ -6,11 +6,7 @@ var holder := -1
 var marks := 0
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _joined)
-	Simulated.on(tick, _tick)
-
-
+#@on(Simulated.player_joined)
 func _joined(player: PlayerID) -> void:
 	if seeker == 0:
 		seeker = player
@@ -18,6 +14,7 @@ func _joined(player: PlayerID) -> void:
 		holder = player
 
 
+#@simulate
 func _tick(_delta: float) -> void:
 	if seeker == -1:   # 0 and -1 are one in the match
 		marks += 1

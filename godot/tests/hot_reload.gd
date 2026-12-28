@@ -61,7 +61,7 @@ func _process(_delta: float) -> bool:
 			var text := FileAccess.get_file_as_string(MOVER)
 			var f := FileAccess.open(MOVER, FileAccess.WRITE)
 			# A field added: the Mover's component is laid out anew, which the runner reads from the new build's schema
-			f.store_string(text.replace("func _ready", "var boost := 10.0\n\n\nfunc _ready").replace("position.x += delta", "position.x += delta * boost"))
+			f.store_string(text.replace("var turned", "var boost := 10.0\nvar turned").replace("position.x += delta", "position.x += delta * boost"))
 			f.close()
 			var input := FileAccess.get_file_as_string(STEER)
 			f = FileAccess.open(STEER, FileAccess.WRITE)
@@ -89,7 +89,7 @@ func _process(_delta: float) -> bool:
 			striders = _count(runner, "Strider")
 			var build := PurrBuild.new()
 			if not build.run(true):
-				return _finish("FAIL: the build while the game ran failed: " + build.output)
+				return _finish("FAIL: the build while the game ran failed: %s\n%s" % [build.diagnostics, build.output])
 			phase = 1
 		1:
 			if reloaded < 0 or tick < reloaded + 5:

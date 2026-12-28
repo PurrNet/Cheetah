@@ -12,15 +12,12 @@ var wheels := 0
 var placements := 0
 
 
-func _ready() -> void:
-	Simulated.on(spawned, _placed)
-	Simulated.on(tick, _step)
-
-
+#@on(spawned)
 func _placed() -> void:
 	placements += 1
 
 
+#@simulate
 func _step(_delta: float) -> void:
 	ticks += 1
 	guns = 0

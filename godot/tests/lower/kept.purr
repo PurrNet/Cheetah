@@ -25,61 +25,61 @@ system Bench__step(mut Bench bench)
     {
         return;
     }
-    bench.said.Add(Bench_add__38_6(2, 3));
-    bench.said.Add(Bench_grade__40_6(12) * 100 + Bench_grade__40_6(7) * 10 + Bench_grade__40_6(1));
+    bench.said.Add(Bench_add__35_6(2, 3));
+    bench.said.Add(Bench_grade__37_6(12) * 100 + Bench_grade__37_6(7) * 10 + Bench_grade__37_6(1));
     mut int by = 3;
     int scaled__by = by;
     by = 100;
-    bench.said.Add(Bench_scaled__49_6(scaled__by, 5) + by);
+    bench.said.Add(Bench_scaled__46_6(scaled__by, 5) + by);
     mut List<int> seen = [1];
-    Bench_note__54_6(seen, 5);
+    Bench_note__51_6(seen, 5);
     seen.Add(7);
-    Bench_note__54_6(seen, 6);
+    Bench_note__51_6(seen, 6);
     bench.said.Add(seen.count * 1000 + seen[1] * 100 + seen[3] * 10 + bench.count);
     int left = 5;
     int spend__left = left;
-    bench.said.Add(Bench_spend__63_6(spend__left, 2) * 100 + Bench_spend__63_6(spend__left, 1) * 10 + left);
+    bench.said.Add(Bench_spend__60_6(spend__left, 2) * 100 + Bench_spend__60_6(spend__left, 1) * 10 + left);
     int both__scaled__by = scaled__by;
-    bench.said.Add(Bench_both__68_6(both__scaled__by, 4));
+    bench.said.Add(Bench_both__65_6(both__scaled__by, 4));
     int big__by = by;
-    List<int> kept = bench.tags.Where(one__72_19) { return Bench_big__71_6(big__by, one__72_19); };
+    List<int> kept = bench.tags.Where(one__69_19) { return Bench_big__68_6(big__by, one__69_19); };
     bench.said.Add(kept.count * 100 + kept[0] * 10 + kept[1]);
-    bench.said.Add((bench.tags.Any(one__74_24) { return Bench_big__71_6(big__by, one__74_24); } ? 1 : 0));
+    bench.said.Add((bench.tags.Any(one__71_24) { return Bench_big__68_6(big__by, one__71_24); } ? 1 : 0));
     mut List<int> sorted = bench.tags;
-    sorted.Sort(a__77_9, b__77_9) { return Bench_falling__75_6(a__77_9, b__77_9); }
+    sorted.Sort(a__74_9, b__74_9) { return Bench_falling__72_6(a__74_9, b__74_9); }
     bench.said.Add(sorted[0] * 100 + sorted[1] * 10 + sorted[4]);
-    bench.said.Add(bench.tags.Select<int>(one__79_19) { return Bench_scaled__49_6(scaled__by, one__79_19); }[1]);
-    bench.said.Add(bench.tags.Fold<int>(0, sum__80_19, one__80_19) { return Bench_add__38_6(sum__80_19, one__80_19); });
+    bench.said.Add(bench.tags.Select<int>(one__76_19) { return Bench_scaled__46_6(scaled__by, one__76_19); }[1]);
+    bench.said.Add(bench.tags.Fold<int>(0, sum__77_19, one__77_19) { return Bench_add__35_6(sum__77_19, one__77_19); });
     bench.said.Add(Bench_twice(21) + int(Bench_half(9.0) * 10.0));
-    bench.said.Add(bench.tags.Select<int>(one__84_19) { return Bench_twice(one__84_19); }[0]);
+    bench.said.Add(bench.tags.Select<int>(one__81_19) { return Bench_twice(one__81_19); }[0]);
     mut int total = 0;
     for (mut int i = 0; i < 3; i++)
     {
         int shift__i = i;
-        total += Bench_shift__88_7(shift__i, i);
+        total += Bench_shift__85_7(shift__i, i);
     }
     bench.said.Add(total);
     float2 far = float2(3, 4);
     float2 length__far = far;
-    bench.said.Add(int(Bench_length__93_6(length__far, 1.5) * 10.0) + int(Bench_length__93_6(length__far, 0.5) * 10.0));
+    bench.said.Add(int(Bench_length__90_6(length__far, 1.5) * 10.0) + int(Bench_length__90_6(length__far, 0.5) * 10.0));
     string hi = "hey";
     string letters__hi = hi;
-    bench.said.Add(Bench_letters__96_6(letters__hi, 4));
+    bench.said.Add(Bench_letters__93_6(letters__hi, 4));
     bench.tools.Add(Bench_Tool { });
     bench.tools.Add(Bench_Tool { });
-    mut Bench_Tool out__104_28_0 = bench.tools[1];
-    mut int gave__104_18 = Bench_use__101_6(out__104_28_0);
-    bench.tools[1] = out__104_28_0;
-    int before__104_33 = gave__104_18 * 100;
-    mut Bench_Tool out__104_55_3 = bench.tools[1];
-    mut int gave__104_45 = Bench_use__101_6(out__104_55_3);
-    bench.tools[1] = out__104_55_3;
-    bench.said.Add(before__104_33 + gave__104_45 * 10 + bench.tools[1].uses + bench.tools[0].uses);
+    mut Bench_Tool out__101_28_0 = bench.tools[1];
+    mut int gave__101_18 = Bench_use__98_6(out__101_28_0);
+    bench.tools[1] = out__101_28_0;
+    int before__101_33 = gave__101_18 * 100;
+    mut Bench_Tool out__101_55_3 = bench.tools[1];
+    mut int gave__101_45 = Bench_use__98_6(out__101_55_3);
+    bench.tools[1] = out__101_55_3;
+    bench.said.Add(before__101_33 + gave__101_45 * 10 + bench.tools[1].uses + bench.tools[0].uses);
     bench.said.Add(((Bench_Tool__worn(bench.tools[1], 2) ? 1 : 0)) * 10 + ((Bench_Tool__worn(bench.tools[0], 2) ? 1 : 0)));
     int entity = 4;
     int event__entity = entity;
-    bench.said.Add(Bench_event__108_6(event__entity, 3));
-    Bench_nothing__112_6();
+    bench.said.Add(Bench_event__105_6(event__entity, 3));
+    Bench_nothing__109_6();
     bench.said.Add(bench.count);
 }
 
@@ -91,20 +91,20 @@ int Bench_twice(int n)
 float Bench_half(float n)
 {
     float part__n = n;
-    return Bench_part__30_6(part__n, 2.0);
+    return Bench_part__26_6(part__n, 2.0);
 }
 
-float Bench_part__30_6(float n, float by)
+float Bench_part__26_6(float n, float by)
 {
     return n / by;
 }
 
-int Bench_add__38_6(int a, int b)
+int Bench_add__35_6(int a, int b)
 {
     return a + b;
 }
 
-int Bench_grade__40_6(int points)
+int Bench_grade__37_6(int points)
 {
     if (points > 10)
     {
@@ -117,67 +117,67 @@ int Bench_grade__40_6(int points)
     return 0;
 }
 
-int Bench_scaled__49_6(int by, int n)
+int Bench_scaled__46_6(int by, int n)
 {
     return n * by;
 }
 
-void Bench_note__54_6(mut List<int> seen, int n) given (mut Bench bench)
+void Bench_note__51_6(mut List<int> seen, int n) given (mut Bench bench)
 {
     seen.Add(n);
     bench.count += n;
 }
 
-int Bench_spend__63_6(int left__given, int n)
+int Bench_spend__60_6(int left__given, int n)
 {
     mut int left = left__given;
     left -= n;
     return left;
 }
 
-int Bench_both__68_6(int scaled__by, int n)
+int Bench_both__65_6(int scaled__by, int n)
 {
-    return Bench_scaled__49_6(scaled__by, n) + Bench_add__38_6(n, 1);
+    return Bench_scaled__46_6(scaled__by, n) + Bench_add__35_6(n, 1);
 }
 
-bool Bench_big__71_6(int by, int n)
+bool Bench_big__68_6(int by, int n)
 {
     return n > by - 97;
 }
 
-bool Bench_falling__75_6(int a, int b)
+bool Bench_falling__72_6(int a, int b)
 {
     return a > b;
 }
 
-int Bench_shift__88_7(int i, int n)
+int Bench_shift__85_7(int i, int n)
 {
     return n * 10 + i;
 }
 
-float Bench_length__93_6(float2 far, float more)
+float Bench_length__90_6(float2 far, float more)
 {
     return Math.Length(far) + more;
 }
 
-int Bench_letters__96_6(string hi, int times)
+int Bench_letters__93_6(string hi, int times)
 {
     return hi.length * times;
 }
 
-int Bench_use__101_6(mut Bench_Tool tool)
+int Bench_use__98_6(mut Bench_Tool tool)
 {
     tool.uses -= 1;
     return tool.uses;
 }
 
-int Bench_event__108_6(int entity, int @system)
+int Bench_event__105_6(int entity, int @system)
 {
     int @component = entity + @system;
     return @component;
 }
 
-void Bench_nothing__112_6()
+void Bench_nothing__109_6()
 {
 }
 

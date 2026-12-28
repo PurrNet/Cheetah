@@ -6,10 +6,7 @@ extends SimulatedIdentity2D
 var seen := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	rotation = 1.5
 	rotation += delta

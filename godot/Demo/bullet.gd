@@ -10,11 +10,7 @@ var shooter: Player
 var spent := false              # already hit something this tick
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.on(body_entered, _touched)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	position -= basis.z * speed * delta
 	life -= 1
@@ -22,6 +18,7 @@ func _step(delta: float) -> void:
 		queue_free()
 
 
+#@on(body_entered)
 func _touched(body: Node3D) -> void:
 	if spent or body == shooter:
 		return

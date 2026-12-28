@@ -7,10 +7,7 @@ var ball: Ball
 var other: Pusher
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	var a := other.scale
 	var b := ball.velocity

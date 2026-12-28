@@ -8,9 +8,6 @@ func bar_x() -> int:
 	return hp
 
 
-func _ready() -> void:
-	Simulated.on(tick, _tick)
-
-
+#@simulate
 func _tick(_delta: float) -> void:
 	hp = bar_x()

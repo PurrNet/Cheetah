@@ -30,9 +30,21 @@ static func holder(root: Node, node: Node, simulated: Dictionary, pointed: Dicti
 		var fixed := not scenery and (at is StaticBody3D or at is StaticBody2D) and not (at is AnimatableBody3D or at is AnimatableBody2D)
 		if (at is PhysicsBody3D or at is PhysicsBody2D) and not fixed or pointed.has(at) or _simulated(at, simulated, true):
 			return str(root.get_path_to(at))
-		if at is Node3D and at.get_children().any(func(c: Node) -> bool: return _simulated(c, simulated, "component")):
+		if at is Node3D and _has_component(at, simulated):
 			return str(root.get_path_to(at))
 	return ""
+
+
+const HAS_COMPONENT := &"purr_has_component"
+
+
+# Whether a SimulatedComponent is right under a node. Every body under it asks, so it's looked for once and kept on the
+# node, which the build made to read its scene and frees after: with a thousand walls under one node, looking through all
+# of them for each froze the editor for seconds as a simulated script was saved
+static func _has_component(node: Node, simulated: Dictionary) -> bool:
+	if not node.has_meta(HAS_COMPONENT):
+		node.set_meta(HAS_COMPONENT, node.get_children().any(func(c: Node) -> bool: return _simulated(c, simulated, "component")))
+	return node.get_meta(HAS_COMPONENT)
 
 
 static func _simulated(node: Node, simulated: Dictionary, kind: Variant) -> bool:

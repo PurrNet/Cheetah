@@ -187,6 +187,10 @@ namespace Identities.EditorTests
                 StringAssert.DoesNotContain("entity Cart //", Baked("Untitled.unity"), "an object destroyed is gone from the copy");
                 Assert.AreEqual("30", Value(Baked("Untitled.unity"), "Wheel", "Identities.Spinner", "turn"));
 
+                // Another scene closing leaves it, as a level a build opens for what it exports does: that build reads it after
+                EditorSceneManager.CloseScene(EditorSceneManager.OpenScene(MarketScene, OpenSceneMode.Additive), true);
+                FileAssert.Exists(CopyOf("Untitled.unity"), "it's still open, so its copy is there");
+
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 FileAssert.DoesNotExist(CopyOf("Untitled.unity"), "closed, its copy goes");
             }

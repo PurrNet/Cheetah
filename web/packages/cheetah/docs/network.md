@@ -166,6 +166,22 @@ not for a released game.
 
 Give the project's key as the page loads the game: `Simulation.load(game, { projectKey: "..." })`.
 
+### Choose the code
+
+A room gets a random code. Give one of your own to open the room players already know about, for example a tournament's:
+
+```ts
+Session.open({ code: "FRXDAY" });
+```
+
+- A code has 6 characters: letters and digits, without `I`, `O`, `0` or `1`. Capitals don't matter.
+- **Another room can have the code already**: the open fails with `Another room already has the code FRXDAY`. Try another
+  code, or open without one for a random code. A code is free again once its room has closed.
+- **A chosen code is easier to guess than a random one**, and anyone who has it can join. Don't build it from something
+  public, like a player's name. To decide who comes in, use a Player Hosted room and
+  [check who joins](who-joins.md). A Consensus room has no host to run that check.
+- It's for rooms on PurrNet's relay. On your own network, matches have that network's names.
+
 ## Your own network, no relay
 
 Ports and IP addresses are for a local network and for your own servers. To play over the internet, use

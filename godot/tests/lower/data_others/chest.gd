@@ -7,8 +7,7 @@ class Slot:
 		item = id
 var slots: Array[Slot] = []
 var total := 0
-func _ready() -> void:
-	Simulated.on(tick, _step)
+#@simulate
 func _step(_delta: float) -> void:
 	slots.append(Slot.new(1))
 	total = worth(slots[0])

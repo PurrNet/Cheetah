@@ -31,6 +31,7 @@
 #include "purr/platform.h"
 #include "purr/session.h"
 #include "purr/time.h"
+#include "purrlay.h"
 #include "rtc/rtc.h" // Its JSON
 
 #define ASK_SECONDS 10.0f  // A balancer's answer
@@ -100,6 +101,7 @@ typedef struct lay_room {
     // Opened with the code the game asked for (purr_platform_room_want): whoever comes first makes the room, and the
     // others join it. `apart`: that room has another build of the game, and this one is in a room of its build's
     bool meets, apart;
+    bool chosen; // Opened with a code of the game's (purr_consensus_room.opens), which another room may have already
     // `code` is a pass: the player's own way into a match a studio's server made, with their seat and its proof. It's
     // told to nobody but the balancer and the relay. `entered`: the session knows whether another opened the room
     bool pass, entered;
@@ -154,7 +156,7 @@ static struct {
     char balancer[256];
     double until;
 } known;
-// The last named room its player left on purpose, whose name the relay gives back a moment after
+// The last room its player left on purpose, whose name the relay gives back a moment after
 static struct {
     char name[NAME_MOST + 1u], balancer[256], project[128];
     double until;
@@ -601,6 +603,8 @@ static void refused(lay_room *r, const int32_t status)
             snprintf(why, sizeof why, "A room named '%s' is already running. Join it with StartClient() or set another Room Name. "
                                       "A room closes when its last player leaves, or two minutes after the last lost connection.",
                      r->code);
+        } else if (r->chosen) {
+            snprintf(why, sizeof why, ROOM_TAKEN, r->code);
         } else if (r->create) snprintf(why, sizeof why, "PurrLay found no free room code. Try again.");
         else if (unlinked && lay_unlinked()) {
             snprintf(why, sizeof why, "The room %s runs another version of the game. Everyone reloads the page, then opens or "
@@ -699,12 +703,12 @@ static void read_grant(lay_room *r, const int32_t status, const char *text)
         ask_again(r, true, 0.0);
         return;
     }
-    if (status == 409 && r->create && r->named && lay_now() < departed.until && strcmp(departed.name, r->code) == 0
+    if (status == 409 && r->create && (r->named || r->chosen) && lay_now() < departed.until && strcmp(departed.name, r->code) == 0
         && strcmp(departed.balancer, r->balancer) == 0 && strcmp(departed.project, r->project) == 0) {
         ask_again(r, true, FREED_AGAIN); // The room this player just left is still closing
         return;
     }
-    if (status == 409 && r->create && !r->named && ++r->tries < CODE_TRIES) { // Another room has the code
+    if (status == 409 && r->create && !r->named && !r->chosen && ++r->tries < CODE_TRIES) { // Another room has the code
         new_code(r->code);
         ask(r);
         return;
@@ -1064,7 +1068,7 @@ static void close_room(void)
     if (!r) return;
     room = NULL;
     last_seat = seat_of(r);
-    if (r->named && r->left) {
+    if (r->left) {
         memcpy(departed.name, r->code, sizeof departed.name);
         memcpy(departed.balancer, r->balancer, sizeof departed.balancer);
         memcpy(departed.project, r->project, sizeof departed.project);
@@ -1203,8 +1207,10 @@ bool purr_platform_consensus_begin(const purr_consensus_room *want, purr_transpo
             at += n + (at[n] != '\0');
         }
     } else if (r->create) {
-        r->meets = purr_platform_room_wanted(r->code);
-        if (!r->meets) new_code(r->code);
+        r->chosen = want->opens && want->opens[0];
+        r->meets = !r->chosen && purr_platform_room_wanted(r->code);
+        if (r->chosen) snprintf(r->code, sizeof r->code, "%s", want->opens);
+        else if (!r->meets) new_code(r->code);
         if (want->region && want->region[0]) {
             if (!header_safe(want->region) || strlen(want->region) >= sizeof r->regions[0].name) {
                 fail(r, "The region isn't one of PurrLay's. Use a name like france, or leave it empty for the nearest.");

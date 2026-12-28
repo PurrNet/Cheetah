@@ -20,10 +20,7 @@ var stock: Dictionary[String, int] = {"axe": 3, "bow": 1}
 var tier := Tier.IRON
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	if not said.is_empty():
 		return

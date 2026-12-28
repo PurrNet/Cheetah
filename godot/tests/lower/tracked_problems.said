@@ -3,8 +3,8 @@ avatar.gd:6:5 Keep its `position` in a Vector3 and its `rotation` in a Quaternio
 avatar.gd:15:16 It has `position` and `rotation`
 avatar.gd:17:7 Make a new one instead: `TrackedTransform.new(at, turned)`
 avatar.gd:18:34 takes a Vector3 and a Quaternion, not `float`
-avatar.gd:19:12 goes in the `func _init() -> void:` of the script that extends SimulatedInput
+avatar.gd:19:12 goes above that field in the script that extends SimulatedInput
 rig.gd:10:2 takes a number from 0.0001 to 0.1 metres
-rig.gd:12:2 `hand` already has `Simulated.precision` on line 11
+rig.gd:12:2 `hand` already has `#@precision` on line 11
 rig.gd:13:2 says how fine a TrackedTransform is sent, and `yaw` is `float`
-rig.gd:14:2 takes one of Rig's TrackedTransforms by its name and a number of metres
+rig.gd:14:2 takes one of Rig's TrackedTransforms and a number of metres. Write `#@precision(0.01)` above the field instead

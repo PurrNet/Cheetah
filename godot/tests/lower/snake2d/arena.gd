@@ -7,10 +7,7 @@ var nearest := 0.0
 var turned := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	for snake: Snake in Simulated.find_all(Snake):
 		nearest = position.distance_to(snake.position)

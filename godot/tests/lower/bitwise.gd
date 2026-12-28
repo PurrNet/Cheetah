@@ -3,9 +3,7 @@ extends SimulatedIdentity
 
 var seats := 0
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
+#@simulate
 func _step(_delta: float) -> void:
 	for i in range(4):
 		if seats & (1 << i) == 0:

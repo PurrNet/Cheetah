@@ -17,11 +17,7 @@ var opened: Dictionary[int, bool] = {}          # a set: the keys are what it ho
 var total := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _tally)
-	Simulated.command(score).with_sender()
-
-
+#@command @sender
 func score(sender: int) -> void:
 	scores[sender] = scores.get(sender, 0) + 1
 	recent.append(Match.tick)
@@ -30,6 +26,7 @@ func score(sender: int) -> void:
 	opened[scores[sender]] = true
 
 
+#@simulate
 func _tally(_delta: float) -> void:
 	names.sort()                                # "Alpha", "beta", "zeta" on every machine
 	total = 0
@@ -62,14 +59,12 @@ class Slot:
 var slots: Array[Slot] = []
 var held: Slot          # null until something is picked
 
-func _ready() -> void:
-	Simulated.on(spawned, _fill)
-	Simulated.on(tick, _use)
-
+#@on(spawned)
 func _fill() -> void:
 	slots.append(Slot.new(1, 20))
 	slots.append(Slot.new(2))
 
+#@simulate
 func _use(_delta: float) -> void:
 	for slot in slots:
 		if slot.count > 1:
@@ -115,10 +110,7 @@ var weights: Array[int] = [1, 5, 9]
 var total := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	var limit := 4
 	var heavy := func(w: int) -> bool: return w > limit

@@ -2523,6 +2523,7 @@ purr_e2e_test(scenes_fallback)
 purr_e2e_test(scenes_switch) # Scene.Switch, and functions that load, switch and unload
 purr_e2e_test(scenes_switch_local) # ...in local code, where the startup scene only comes back offline
 purr_e2e_test(scene_lifetime) # Unity scene container and read-only PlayerJoined spawner
+purr_e2e_test(scene_move) # Scene.Move: an entity and what is under it go to another scene, as MoveGameObjectToScene
 purr_e2e_test(match_events_each) # [Each]: an event of the whole match heard by each entity of a class, with its scene
 purr_e2e_test(match_events_each_time) # ...beside the loop by hand: the same result, and its time (PURR_EACH_TIME=10000)
 purr_e2e_test(scene_loads) # SceneLoads: a scene opened by its number, as each engine's code asks, and others beside it

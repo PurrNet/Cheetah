@@ -2,10 +2,7 @@ class_name ChunkVault
 extends SimulatedIdentity
 
 
-func _ready() -> void:
-	Simulated.on(Chunks.loading, _fill)
-
-
+#@on(Chunks.loading)
 func _fill(chunk: Chunks.Chunk) -> void:
 	Visibility.set_component(self, ChunkVault, Audience.none)
 	Chunks.attach(self, chunk)

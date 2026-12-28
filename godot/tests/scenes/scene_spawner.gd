@@ -9,15 +9,12 @@ extends SimulatedIdentity
 var command_saw_body := false
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _on_player_joined)
-	Simulated.command(inspect_scene).with_sender()
-
-
+#@command @sender
 func inspect_scene(_sender: int) -> void:
 	command_saw_body = null != body and unassigned == null
 
 
+#@on(Simulated.player_joined)
 func _on_player_joined(player: int) -> void:
 	if body == null or null != unassigned:
 		return

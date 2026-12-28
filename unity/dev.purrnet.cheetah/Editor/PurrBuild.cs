@@ -124,12 +124,15 @@ namespace PurrNet.Cheetah.Editor
                 var whole = compileFailed || PurrCSharp.TakeKept().Length == 0;
                 Changed(false);
                 // Outside Play, start purr now so it compiles in parallel with Unity's 1.5-3 s domain reload
-                // instead of waiting until after the scripts finish loading.
+                // instead of waiting until after the scripts finish loading. Where a scene has to be opened for what it
+                // exports (PurrMeshes), both wait for the load: a tile's script says its collider as its scene opens,
+                // and what's loaded here is still the last compile's.
                 if (!EditorApplication.isPlayingOrWillChangePlaymode && !BuildPipeline.isBuildingPlayer
                     && !compileFailed && !EditorUtility.scriptCompilationFailed
                     && PurrSettings.instance.buildWhileEditing && !Building
                     && whole && PurrCSharp.HasProjectCode
-                    && !PurrToolchain.Coming() && Stale())
+                    && !PurrToolchain.Coming() && Stale()
+                    && !(SessionState.GetBool(AssetsDirtyKey, true) && PurrMeshes.SceneChanged()))
                 {
                     Start(exportAssets: false);
                 }
@@ -896,7 +899,9 @@ namespace PurrNet.Cheetah.Editor
             // The package was updated and its scripts aren't loaded: their load owes the build, with the new version's purr
             if (PurrUpdate.Unloaded != null) return false;
             return SessionState.GetBool(ChangedKey, false) || SessionState.GetString(BuiltKey, "") != Stamp()
-                || (!HasErrors && !File.Exists(Path.Combine(PurrLibrary.BuildFolder, PurrLibrary.LibraryName)));
+                || (!HasErrors && !File.Exists(Path.Combine(PurrLibrary.BuildFolder, PurrLibrary.LibraryName)))
+                // ...and for a tile or its sprite, which no file purr reads has: only its scenes' exports say they changed
+                || (!EditorApplication.isPlaying && SessionState.GetBool(AssetsDirtyKey, false) && PurrMeshes.SceneChanged());
         }
 
         // The C# purr writes of the game, by its files' sizes and times: another after a build is Unity's to import.
@@ -1062,7 +1067,8 @@ namespace PurrNet.Cheetah.Editor
             if (exportAssets || SessionState.GetBool(AssetsDirtyKey, true))
             {
                 PurrMeshes.Export();
-                SessionState.SetBool(AssetsDirtyKey, false);
+                // (no scene is opened in Play: one that has to be is still to export once it ends)
+                SessionState.SetBool(AssetsDirtyKey, EditorApplication.isPlaying && PurrMeshes.SceneChanged());
             }
             var buildFolder = PurrLibrary.BuildFolder;
             Directory.CreateDirectory(buildFolder);

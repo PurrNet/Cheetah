@@ -53,14 +53,11 @@ extends SimulatedIdentity2D
 var steps := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
 func half(x: int) -> int:
 	return x
 
 
+#@simulate
 func _step(_delta: float) -> void:
 	steps += half(1)
 	position += Vector2(1, 0)
@@ -72,15 +69,12 @@ extends SimulatedIdentity2D
 var ticks := 0
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _joined)
-	Simulated.on(tick, _count).before(Ball)
-
-
+#@simulate @before(Ball)
 func _count(_delta: float) -> void:
 	ticks += 1
 
 
+#@on(Simulated.player_joined)
 func _joined(player: int) -> void:
 	var made := ball_scene.instantiate() as Ball
 	made.give_ownership(player)

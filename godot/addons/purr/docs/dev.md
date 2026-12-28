@@ -35,10 +35,7 @@ extends SimulatedIdentity
 var ammo := 6
 
 
-func _ready() -> void:
-	Simulated.command(give_ammo).with_ownership().dev()
-
-
+#@command @with_ownership @dev
 func give_ammo(amount: int) -> void:
 	ammo += amount
 ```

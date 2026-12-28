@@ -16,14 +16,7 @@ var seats: Array[int] = [-1, -1]
 var _label: Label
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _joined)
-	Simulated.on(tick, _step)
-	Simulated.changed_local("holder", _on_holder)
-	Simulated.local(passed, _on_passed)
-	Simulated.view_call(_play)
-
-
+#@on(Simulated.player_joined)
 func _joined(player: int) -> void:
 	holder = player
 	seeker = player
@@ -32,6 +25,7 @@ func _joined(player: int) -> void:
 	seats[0] = player
 
 
+#@simulate
 func _step(_delta: float) -> void:
 	if seeker == 0:   # -1 is this one's
 		seeker = NOBODY
@@ -47,16 +41,19 @@ func _step(_delta: float) -> void:
 			_label.text = "nobody")
 
 
+#@view_call
 func _play(whom: int) -> void:
 	if whom == -1:
 		_label.hide()
 
 
+#@on_changed(holder) @local
 func _on_holder(_was: int, now: int) -> void:
 	if now < 0:
 		_label.hide()
 
 
+#@on(passed) @local
 func _on_passed(to: int) -> void:
 	if -1 != to:
 		_label.show()
