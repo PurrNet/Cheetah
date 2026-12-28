@@ -9,10 +9,7 @@ var ahead := Vector3.ZERO
 var turn := Quaternion.IDENTITY
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	var direction := (transform.basis * Vector3(1, 0, delta)).normalized()
 	ahead = -global_transform.basis.z

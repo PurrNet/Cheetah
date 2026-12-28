@@ -6,10 +6,7 @@ extends SimulatedCharacterBody3D
 var grounded := false
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= 9.8 * delta

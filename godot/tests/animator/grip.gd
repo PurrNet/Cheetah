@@ -7,10 +7,7 @@ var slid := 0
 var seen := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _look)
-
-
+#@simulate
 func _look(_delta: float) -> void:
 	if slides and slid < 10:
 		slid += 1

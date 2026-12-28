@@ -67,6 +67,10 @@ To do it by hand, close Godot, delete `addons/purr` and `addons/purrnet`, and co
 files the new version no longer has stay behind, and a C# project then doesn't compile. Open the project: the addon fetches the new version's
 `purr`. (If you set Purr Path or `PURR_COMMAND`, update it to the matching version or clear it so the addon uses its own.)
 
+## From 0.56 and older
+
+**Godot 4.5** is the oldest version the addon runs on.
+
 ## From 0.55 and older
 
 A match no longer starts by itself as a level loads: it starts when

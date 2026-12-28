@@ -1,0 +1,22 @@
+class_name HeroSystems
+extends SimulatedSystem
+
+
+#@simulate @before(Stages.PHYSICS)
+static func tire(h: Hero, input: Look) -> void:
+	h.hp -= input.steps
+
+
+#@on(Hero.damaged)
+static func hit(amount: int, h: Hero) -> void:
+	h.hp -= amount
+
+
+#@on(Hero.damaged) @local
+static func show(_amount: int, _h: Hero) -> void:
+	pass
+
+
+#@on_changed(hp)
+static func count(now: int, h: Hero) -> void:
+	h.turn = now

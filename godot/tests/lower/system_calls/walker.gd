@@ -6,10 +6,7 @@ extends SimulatedCharacterBody3D
 var tired := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _rest)
-
-
+#@simulate
 func _rest(delta: float) -> void:
 	tired -= delta
 

@@ -12,11 +12,7 @@ var since := 0.0
 var since_at := 0
 
 
-func _ready() -> void:
-	Simulated.on(early_spawned, _setup)
-	Simulated.on(tick, _step)
-
-
+#@on(early_spawned)
 func _setup() -> void:
 	# This node starts in the opening scene and lives for the whole match.
 	if Match.tick > 0:
@@ -26,6 +22,7 @@ func _setup() -> void:
 	reparent(get_tree().root)
 
 
+#@simulate
 func _step(_delta: float) -> void:
 	seen_path = get_tree().current_scene.scene_file_path
 	seen_name = get_tree().current_scene.name

@@ -3178,8 +3178,8 @@ void purr_embed_status_of(const purr_embed *e, purr_embed_status *out)
         memcpy(out->message, purr_run_opening.failure, sizeof out->message);
     } else if (s.server && s.open && purr_platform_room_why()[0]) {
         // It goes on on its port, where nobody has a code to join it by
-        snprintf(out->message, sizeof out->message, "This match has no room code; a new match tries again. %s",
-                 purr_platform_room_why());
+        snprintf(out->message, sizeof out->message, "This match has no room code%s. %s",
+                 purr_run_room_asked[0] ? "" : "; a new match tries again", purr_platform_room_why());
     } else memcpy(out->message, c->message, sizeof out->message);
     out->message[sizeof out->message - 1] = '\0';
 }
@@ -3230,7 +3230,8 @@ uint32_t purr_embed_request(purr_embed *e, const purr_session_request_kind kind,
     if (!why) why = purr_run_try_request(&request, kind == PURR_REQUEST_START && request.text[0] ? purr_run_start : NULL);
     if (!why) return took() ? ask_taken(ask) : 0u;
 #if defined(__wasm__)
-    purr_refusal_text(refused, purr_run_front(), why, &request, purr_run_room); // The page's to say: it has no log to take
+    purr_refusal_text(refused, purr_run_front(), why, &request,
+                      why == PURR_REFUSED_OTHER_ROOM ? purr_run_room_kept : purr_run_room); // The page's to say: it has no log to take
 #else
     purr_run_say_refused(refused, why, &request);
 #endif

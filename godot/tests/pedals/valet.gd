@@ -8,10 +8,7 @@ var ticks := 0
 var seen := 0.0   # the plain car's speed, as this node reads it
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	ticks += 1
 	if ticks == 1:

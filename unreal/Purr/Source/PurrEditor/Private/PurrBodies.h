@@ -187,6 +187,7 @@ private:
 
 	FScenery* Reading = nullptr;
 	TArray<FString> More;
+	TMap<FString, int32> MoreIndex; // Each of More by its text
 	TSet<int32> InLevel, Spawned; // Of More: which the level's Actors have, and which those spawned at a scale do
 	bool bMaking = false;         // The Actor being written is Make's
 	FString Follows;              // What a Part of the Actor being written goes by its scale with

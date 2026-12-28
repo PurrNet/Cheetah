@@ -12,6 +12,11 @@ component Lantern
     bool lit = false;
 }
 
+event(Spawned) Lantern__begin(with Lantern, mut World world)
+{
+    Godot.SetProcessMode(world, this, 3);
+}
+
 [Tick]
 system Lantern__burn(mut Lantern lantern, mut World world, query (with Lantern) everyLantern, without Godot.ProcessOff)
 {
@@ -43,11 +48,6 @@ system Lantern__burn(mut Lantern lantern, mut World world, query (with Lantern) 
             Godot.SetProcessMode(world, one.entity, 0);
         }
     }
-}
-
-event(Spawned) Lantern__begin(with Lantern, mut World world)
-{
-    Godot.SetProcessMode(world, this, 3);
 }
 
 event(EarlySpawned) FillMain(with Main)

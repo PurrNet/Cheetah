@@ -7,9 +7,6 @@ extends SimulatedIdentity
 var opened_at := -1
 
 
-func _ready() -> void:
-	Simulated.on(early_spawned, _setup)
-
-
+#@on(early_spawned)
 func _setup() -> void:
 	opened_at = Match.tick

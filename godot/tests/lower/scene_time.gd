@@ -9,10 +9,7 @@ var wave := 1
 var since := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	since = Match.time_since_level_load
 	wave = 1 + wave_of()

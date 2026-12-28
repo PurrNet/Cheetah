@@ -11,12 +11,7 @@ var transitions: int = 0
 var flags: int = FLAG_OFF
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.changed(state, _on_state_changed)
-	Simulated.changed_local("state", _on_state_local)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	match state:
 		ZoneKind.SAFE:
@@ -34,10 +29,12 @@ func _step(_delta: float) -> void:
 		last_state = rebuilt
 
 
+#@on_changed(state)
 func _on_state_changed(old_val: ZoneKind, new_val: ZoneKind) -> void:
 	if old_val != new_val:
 		transitions += 1
 
 
+#@on_changed(state) @local
 func _on_state_local(_new_val: ZoneKind) -> void:
 	pass

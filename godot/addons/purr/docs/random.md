@@ -23,10 +23,7 @@ var kind := 0
 var bonus := false
 
 
-func _ready() -> void:
-	Simulated.on(tick, _pick)
-
-
+#@simulate
 func _pick(_delta: float) -> void:
 	target = Vector3(randf_range(-arena_half_size, arena_half_size), 0.0, randf_range(-arena_half_size, arena_half_size))
 	kind = randi_range(0, 2)          # 0, 1 or 2: both ends in, as Godot's
@@ -50,10 +47,7 @@ var cell := Vector3i.ZERO
 var look := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _pick)
-
-
+#@simulate
 func _pick(_delta: float) -> void:
 	look = hash(cell) % 6             # 0 to 5
 ```
@@ -66,6 +60,6 @@ numbers instead of a position.
 
 ## What only this machine shows
 
-In this machine's code, a `_process`, a function connected with `Simulated.local(<signal>, fn)` in `_ready` or a View, the same calls are the engine's own: each
+In this machine's code, a `_process`, a function with `#@on(<signal>) @local` above it or a View, the same calls are the engine's own: each
 machine rolls its own numbers. Use them for what only shows, such as a particle's jitter or which of three hit
 sounds plays.

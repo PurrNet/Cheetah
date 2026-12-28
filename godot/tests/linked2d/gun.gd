@@ -14,23 +14,20 @@ var rounds_at_placement := -1
 var linked_at_placement := false
 
 
-func _ready() -> void:
-	Simulated.on(early_spawned, _begin)
-	Simulated.on(spawned, _placed)
-	Simulated.on(tick, _step)
-
-
+#@on(early_spawned)
 func _begin() -> void:
 	beginnings += 1
 	saved_rounds = rounds
 
 
+#@on(spawned)
 func _placed() -> void:
 	placements += 1
 	rounds_at_placement = saved_rounds
 	linked_at_placement = holder != null
 
 
+#@simulate
 func _step(_delta: float) -> void:
 	if holder == null:
 		return

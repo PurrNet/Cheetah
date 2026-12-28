@@ -8,14 +8,11 @@ var entered := 0
 var exited := 0
 
 
-func _ready() -> void:
-	Simulated.on(body_entered, _entered)
-	Simulated.on(body_exited, _exited)
-
-
+#@on(body_entered)
 func _entered(_body: Node2D) -> void:
 	entered += 1
 
 
+#@on(body_exited)
 func _exited(_body: Node2D) -> void:
 	exited += 1

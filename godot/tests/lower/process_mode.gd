@@ -7,15 +7,12 @@ var ticks := 0
 var lit := false
 
 
-func _ready() -> void:
-	Simulated.on(tick, _burn)
-	Simulated.on(spawned, _begin)
-
-
+#@on(spawned)
 func _begin() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 
 
+#@simulate
 func _burn(_delta: float) -> void:
 	ticks += 1
 	lit = can_process() and other.can_process()

@@ -4,7 +4,7 @@
 extends SceneTree
 
 const SPAWNER := "res://addons/purr/runtime/purr_player_spawner_%s.gd"
-const BODY := "class_name %s\nextends %s\n\nvar steps := 0\n\nfunc _ready() -> void:\n\tSimulated.on(tick, _step)\n\nfunc _step(_delta: float) -> void:\n\tsteps += 1\n"
+const BODY := "class_name %s\nextends %s\n\nvar steps := 0\n\n#@simulate\nfunc _step(_delta: float) -> void:\n\tsteps += 1\n"
 
 var failed := 0
 var cases := 0

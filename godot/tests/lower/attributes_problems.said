@@ -1,0 +1,26 @@
+6:2 `#@simulate` goes above a function, and `hp` is a field.
+9:2 `aim` has `#@position` twice. Remove one.
+11:21 An attribute is on a line of its own, above the function or the field it's for.
+13:2 There is no attribute `#@simulated`. Did you mean `#@simulate`?
+17:3 This is a comment, not an attribute. Write `#@simulate`, with one `#` and no space.
+21:3 This is a comment, not an attribute. Write `#@on`, with one `#` and no space.
+25:2 `#@on` needs a signal: `#@on(damaged)`.
+29:2 `#@simulate` takes nothing in brackets. Write `#@simulate`.
+33:2 `#@on` takes one signal: `#@on(damaged)`. For several, write one `@on` each: `#@on(damaged) @on(healed)`.
+37:2 `#@on_changed` takes a field by its name, without quotes: `#@on_changed(hp)`.
+41:6 A function that runs every tick is `#@simulate`. Write that above `_h`.
+45:2 `#@after` says more of what runs `_i`, and nothing does. Write `#@simulate @after(_move)`.
+49:15 `@with_ownership` goes with `#@command`. Write `#@command @with_ownership`.
+53:15 `@verified` on `_k` needs `@local`: `#@on(damaged) @local @verified`.
+57:2 `_l` can't be both `#@command` and `#@simulate`. Give each a function of its own, which may call the same helper.
+61:12 `#@simulate` runs in the match, so `_m` can't be `@local`. To run code every frame on this machine, write it in `_process`.
+65:22 `@after` and `@before` order what the match runs, and `_n` is `@local`. Remove it.
+69:15 `_o` has `#@on(damaged)` twice, and would run twice. Remove one.
+73:2 `_process` is Godot's own, which it runs on this machine. Give `#@simulate` a function of its own, like `func _step(delta: float)`.
+77:12 `after` isn't an attribute. After the first, each starts with `@`: `#@simulate @after(_move)`.
+81:2 `#@on(` has no closing `)`.
+86:2 `_r` has `#@simulate` twice. Remove one.
+91:3 `_s` is in the class `Part`, whose functions and fields take no attributes. Put `#@simulate` above one of the script's own.
+96:3 `#@simulate` is above nothing it can be for. Put it on the line above a function of the script.
+99:2 `#@match_result` goes above a field, and `_t` is a function.
+103:2 `#@absolute` is above nothing it can be for. Put it on the line above a field of the script.

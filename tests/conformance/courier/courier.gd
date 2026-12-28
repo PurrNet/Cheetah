@@ -12,10 +12,7 @@ var spent: int = 0
 var digest: int = 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, Tick)
-
-
+#@simulate
 func Tick(_delta: float) -> void:
 	if age >= 1200:
 		return

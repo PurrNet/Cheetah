@@ -10,6 +10,8 @@ cmake-build-*/
 CMakeUserPresets.json
 .github/node_modules/
 web/node_modules/
+web/tests/oldest/node_modules/
+web/tests/oldest/.out/
 web/tests/**/node_modules/.purr/
 web/packages/*/dist/
 web/packages/*/tsconfig.tsbuildinfo

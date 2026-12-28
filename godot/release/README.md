@@ -1,6 +1,6 @@
 # PurrNet Cheetah for Godot
 
-Add multiplayer prediction and rollback to a Godot 4.4 or newer project. Write the simulation in GDScript or C#.
+Add multiplayer prediction and rollback to a Godot 4.5 or newer project. Write the simulation in GDScript or C#.
 
 **Docs**: [purrnet.dev/docs/cheetah](https://purrnet.dev/docs/cheetah)
 

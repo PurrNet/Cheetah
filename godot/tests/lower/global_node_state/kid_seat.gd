@@ -4,10 +4,7 @@ extends Seat
 var height := 1.0
 
 
-func _ready() -> void:
-	Simulated.on(Events.reset, _on_kid_reset)
-
-
+#@on(Events.reset)
 func _on_kid_reset() -> void:
 	if taken:
 		free_seats += 1

@@ -5,12 +5,18 @@ import { Session, Simulation, type Entity, type Status } from "@purrnet/three";
 import { Vector3 } from "three";
 import type { Mesh as BabylonMesh, Scene as BabylonScene, TransformNode } from "@babylonjs/core";
 import { Simulation as BabylonSimulation } from "@purrnet/babylon";
+import { Model3D, type Scene3DSource, type View3D } from "@pixi/3d";
+import { Simulation as Pixi3DSimulation } from "@purrnet/pixi3d";
+import { Container } from "pixi.js";
 import { Bump, game, Mark, Runner, Tally, type Team } from "./.out/game/game.js";
 
 export async function page(): Promise<void> {
     const scene = new Scene();
     const sim = await Simulation.load(game, { scene });
     Session.open();
+    Session.open({ code: "K7QF2M" });
+    // @ts-expect-error a code is text
+    Session.open({ code: 7777 });
     const sessionRoom: string = Session.room;
     sim.models(Runner, (entity: Entity) => (entity.isOwner ? new Mesh() : new Mesh()));
     const crowd: InstancedMesh = sim.instances(Runner, new BoxGeometry(), new MeshBasicMaterial());
@@ -90,4 +96,14 @@ export async function babylon(scene: BabylonScene, mesh: BabylonMesh, node: Tran
     sim.instances(Runner, () => mesh);
     // @ts-expect-error a singleton has no place
     sim.instances(Tally, mesh);
+}
+
+/** With PixiJS 3D, a match is shown in a view, and its models are 3D nodes. */
+export async function pixi3d(view: View3D, knight: Scene3DSource): Promise<void> {
+    const sim = await Pixi3DSimulation.load(game, { view });
+    sim.models(Runner, () => new Model3D(knight));
+    // @ts-expect-error a 2D container has no place in the view
+    sim.models(Runner, () => new Container());
+    // @ts-expect-error the view shows it, not a scene
+    await Pixi3DSimulation.load(game, { scene: view });
 }

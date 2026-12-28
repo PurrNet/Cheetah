@@ -682,6 +682,14 @@ namespace PurrNet.Cheetah
         public static void Open(int port) => PlainCSharp.Ask(PlainCSharp.Open, "Session.Open", null, port);
 
         /// <summary>
+        /// Lets others join this machine's match with a room code of your own, like <c>Session.Open(code:
+        /// "K7QF2M")</c>. A code has 6 letters and digits, without I, O, 0 and 1. If another room has it, the room
+        /// doesn't open and the player is told to use another code. Codes people choose are easier to guess than random
+        /// ones.
+        /// </summary>
+        public static void Open(string code) => PlainCSharp.Ask(PlainCSharp.Open, "Session.Open", code, PlainCSharp.NoPort);
+
+        /// <summary>
         /// Stops new players from joining this machine's match. Players already in it stay.
         /// </summary>
         public static void Close() => PlainCSharp.Ask(PlainCSharp.Close, "Session.Close");
@@ -728,9 +736,10 @@ namespace PurrNet.Cheetah
         /// <summary>
         /// Lets others join this machine's match, like <c>Open</c>, and returns once they can, with the code in
         /// <c>result.room</c>. From a menu, pass the level as <c>scene</c>: a match starts in it, and it loads in the
-        /// menu's place.
+        /// menu's place. <c>code</c> is a room code of your own, as <c>Open(code)</c> takes it. If another room has it,
+        /// <c>result.message</c> says so.
         /// </summary>
-        public static global::System.Threading.Tasks.Task<SessionResult> OpenAsync(string scene = null) => PlainCSharp.AskAsync(PlainCSharp.Open, "Session.OpenAsync", null, PlainCSharp.NoPort, scene);
+        public static global::System.Threading.Tasks.Task<SessionResult> OpenAsync(string scene = null, string code = null) => PlainCSharp.AskAsync(PlainCSharp.Open, "Session.OpenAsync", code, PlainCSharp.NoPort, scene);
 
         /// <summary>
         /// Lets others join this machine's match, like <c>Open(port)</c>, and returns once they can. A match on a port

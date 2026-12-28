@@ -10,10 +10,7 @@ extends SimulatedIdentity
 var made_of := 0
 
 
-func _ready() -> void:
-	Simulated.on(spawned, _begin)
-
-
+#@on(spawned)
 func _begin() -> void:
 	var under := preload("res://spawn_places.tscn").instantiate() as SpawnPlaces
 	under.position = Vector3(1, 0, 0)

@@ -6,10 +6,7 @@ extends SimulatedAnimatableBody3D
 var tilt := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	if tip:
 		tilt = minf(tilt + 1.2 * delta, 0.12)

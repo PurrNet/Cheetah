@@ -1,4 +1,4 @@
-7:2 without a sender, ownership, .secret() or match binding
-10:28 Simulated.command(no_dev).dev().local()
+7:2 Remove what the match has to do with it: `@sender`, `@with_ownership`, `@secret`, `#@on` or `#@simulate`
+10:28 Write `#@command @dev @local` above `no_dev`
 16:1 number, bool, String or vector
 20:2 send a command

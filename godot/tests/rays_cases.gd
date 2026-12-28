@@ -108,11 +108,11 @@ func _own_place() -> void:
 	var s := _script("extends SimulatedIdentity\n\nvar near := false" + TICKS + "\tposition.y += 1.0\n\tlook()\n\n\nfunc look() -> void:\n\t$Ray.force_raycast_update()\n\tnear = $Ray.is_colliding()\n")
 	_case("a helper looks from where the code put its node", _lower(_root([_node(Node3D.new(), "Gun", s, [_ray("Ray")])]), [s]), ["Godot.UpdateRay(world, physics, ", ", me, transform);"])
 	var body := _script("extends SimulatedRigidBody3D" + TICKS + "\tapply_central_impulse(Vector3.UP)\n")
-	var part := _script("extends SimulatedComponent\n\nvar near := false" + TICKS.replace("(tick", "(Simulated.tick") + "\t$\"../Ray\".force_raycast_update()\n\tnear = $\"../Ray\".is_colliding()\n")
+	var part := _script("extends SimulatedComponent\n\nvar near := false" + TICKS + "\t$\"../Ray\".force_raycast_update()\n\tnear = $\"../Ray\".is_colliding()\n")
 	_case("a component names a ray of the body it's under", _lower(_root([_node(RigidBody3D.new(), "Crate", body,
 		[_shape("Shape", BoxShape3D.new()), _ray("Ray"), _node(Node.new(), "Part", part, [])])]), [body, part]), ["godot_ray_0 = node_1"])
 	var crate := _script("class_name CaseRayed\nextends SimulatedRigidBody3D\n\n@onready var ray: RayCast3D = $Ray\nvar near := false\n")
-	var sys := _script("extends SimulatedSystem\n\nstatic func _ready() -> void:\n\tSimulated.on(Simulated.tick, _run)\n\n\nstatic func _run(_delta: float, crate: CaseRayed) -> void:\n\tcrate.position.y += 1.0\n\tcrate.ray.force_raycast_update()\n\tcrate.near = crate.ray.is_colliding()\n")
+	var sys := _script("extends SimulatedSystem\n\n#@simulate\nstatic func _run(_delta: float, crate: CaseRayed) -> void:\n\tcrate.position.y += 1.0\n\tcrate.ray.force_raycast_update()\n\tcrate.near = crate.ray.is_colliding()\n")
 	_case("a system looks from where it put the body it runs for", _lower(_root([_node(RigidBody3D.new(), "Crate", crate, [_shape("Shape", BoxShape3D.new()), _ray("Ray")])]), [crate, sys]),
 		["Godot.UpdateRay(world, physics, ", ", this, body);"])
 
@@ -124,7 +124,7 @@ func _asked_kind() -> void:
 
 
 func _from_others() -> void:
-	var base := _script("class_name CaseLooker\nextends SimulatedCharacterBody3D\n\nvar near := false\n\nfunc _ready() -> void:\n\tSimulated.on(tick, _run)\n\n\nfunc _run(_delta: float) -> void:\n\tnear = $Ray.is_colliding()\n")
+	var base := _script("class_name CaseLooker\nextends SimulatedCharacterBody3D\n\nvar near := false\n\n#@simulate\nfunc _run(_delta: float) -> void:\n\tnear = $Ray.is_colliding()\n")
 	var s := _script("extends \"%s\"\n\nvar more := 0\n" % base.path)
 	_case("a ray an ancestor's code names", _lower(_body(s, [_ray("Ray")]), [base, s]), ["godot_ray_0 = node_1"])
 
@@ -155,8 +155,8 @@ func _in_views() -> void:
 
 
 func _early() -> void:
-	var s := _script("extends SimulatedCharacterBody3D\n\nfunc _ready() -> void:\n\tSimulated.on(early_spawned, _made)\n\n\nfunc _made() -> void:\n\t$Ray.enabled = false\n")
-	_case("`early_spawned` has no rays yet", _lower(_body(s, [_ray("Ray")]), [s]), [], [":8 PGD0130 The RayCast nodes code asks are made after `early_spawned`"])
+	var s := _script("extends SimulatedCharacterBody3D\n\n#@on(early_spawned)\nfunc _made() -> void:\n\t$Ray.enabled = false\n")
+	_case("`early_spawned` has no rays yet", _lower(_body(s, [_ray("Ray")]), [s]), [], [":5 PGD0130 The RayCast nodes code asks are made after `early_spawned`"])
 
 
 func _moved() -> void:

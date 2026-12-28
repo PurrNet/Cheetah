@@ -204,7 +204,7 @@ see them go a little too far and ease back. Your own player never does this. To 
 :::godot
 - **Show others from confirmed ticks**: set **Prediction** to **Owned**. They no longer overshoot, and are shown slightly
   in the past. So is everything else you don't own: a ball you push moves once the host has confirmed it.
-- **Guess less**: mark the movement in your own input with `Simulated.dont_extrapolate`
+- **Guess less**: mark the movement in your own input with `#@dont_extrapolate`
   ([Input from your own script](input.md#input-from-your-own-script)). Others then stop at once in a guess.
 - **Ease back more softly**: set **Correction Smoothing** to `2`. They still go as far.
 :::

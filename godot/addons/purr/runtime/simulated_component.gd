@@ -6,7 +6,7 @@ class_name SimulatedComponent
 extends Node
 
 ## The entity this component belongs to: {birth, lineage}. Empty until the match creates it.
-var entity: Dictionary = {}
+var entity: Dictionary = preload("res://addons/purr/runtime/simulated_only.gd").entity_of(self)
 ## Whether the entity is still in the match.
 var alive := false
 ## The ID of the player who owns the entity, or 0 for none.

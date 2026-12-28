@@ -28,18 +28,14 @@ var cheers := 0
 var last_cheer := 0
 
 
-func _ready() -> void:
-	Simulated.command(rename).with_ownership()    # Only the player who owns this racer may rename it
-	Simulated.command(claim).with_sender()        # Any player, and the first parameter says who
-	Simulated.command(cheer).with_sender()
-
-
+#@command @with_ownership   # Only the player who owns this racer may rename it
 func rename(new_name: String) -> void:
 	if new_name.length() == 0 or new_name.length() > 16:
 		return
 	display_name = new_name
 
 
+#@command @sender   # Any player, and the first parameter says who
 func claim(sender: int) -> void:
 	if taken:
 		return
@@ -47,6 +43,7 @@ func claim(sender: int) -> void:
 	give_ownership(sender)
 
 
+#@command @sender
 func cheer(sender: int) -> void:
 	cheers += 1
 	last_cheer = sender
@@ -123,7 +120,7 @@ it changed, on the objects they can see. So a card kept in a part only its owner
 that picks it uses that part, and stays between the owner and the server
 ([the card table](visibility.md#audiences-of-several-players)).
 
-This one uses nothing hidden, but what it is called with is private. `.secret()` keeps it on the server, whatever
+This one uses nothing hidden, but what it is called with is private. `@secret` keeps it on the server, whatever
 its code uses:
 
 ```gdscript
@@ -133,10 +130,7 @@ extends SimulatedIdentity
 var reports := 0    # everyone sees how many there were
 
 
-func _ready() -> void:
-	Simulated.command(report).with_sender().secret()    # No other player learns who was reported
-
-
+#@command @sender @secret   # No other player learns who was reported
 func report(sender: int, player: int) -> void:
 	if player != sender:
 		reports += 1
@@ -190,10 +184,7 @@ var last_operator := 0
 var stale_requests := 0
 
 
-func _ready() -> void:
-	Simulated.command(flip).with_sender()
-
-
+#@command @sender
 func flip(sender: int, expected: int) -> void:
 	if expected != revision:
 		stale_requests += 1
@@ -238,8 +229,7 @@ so a delayed click from a previous round can't match a new one.
 
 ## Refused
 
-- `Simulated.command(fn)` with neither `.with_sender()` nor `.with_ownership()`, or written anywhere but at the top of
-  `_ready()` (PGD0097).
-- `@rpc` on a simulated script (PGD0096): register the function with `Simulated.command` instead.
+- `#@command` with neither `@sender` nor `@with_ownership` (PGD0097).
+- `@rpc` on a simulated script (PGD0096): write `#@command` above the function instead.
 - A signal connected in the editor (the Node dock) to a function that changes the match (PGD0099, at the scene). Connect a
-  function that calls `Simulated.send_command`, or, for a touch, write `Simulated.on(body_entered, _entered)`.
+  function that calls `Simulated.send_command`, or, for a touch, write `#@on(body_entered)` above it.

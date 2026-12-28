@@ -57,6 +57,7 @@ const main = key => [
     '    ticks: p?.ticks, speed: p?.speed, here: Probe.here, gone, says, reloads, count, heard, result, first, players: Session.players,',
     '    invite: document.querySelector("#invite output")?.textContent }) }).then(r => r.text());',
     '  if (order === "open") { gone = ""; tell(Session.open()); }',
+    '  else if (order.startsWith("open ")) tell(Session.open({ code: order.slice(5) }));',
     '  else if (order === "leave") Session.leave();',
     '  else if (order === "invite") document.querySelector("#invite button").click();',
     '  else if (order === "go") location.href = "about:blank";',
@@ -134,8 +135,13 @@ try {
     assert.equal(JSON.parse(readFileSync(signedIn, 'utf8')).apiKey, account);
     step('signed out, the room is refused with a link that signs in');
 
-    ana.order = 'open';
+    // With a code of the page's own, once it's one
+    ana.order = 'open FRIDAY';
+    await until('no code', () => ana.now.result?.message.startsWith('PWB0014: Session.open: "FRIDAY" can\'t be a room\'s code.'));
+    assert.ok(!ana.now.result.ok && asked.length === 0);
+    ana.order = 'open frxday';
     await until('ana in the room', () => ana.now.hostless && !ana.now.server && ana.now.here === 1 && ana.now.room); // Its code comes a frame later
+    assert.equal(ana.now.room, 'FRXDAY');
     assert.deepEqual(asked, [{ by: 'account', platform: 'web', projectKey: project, build: asked[0]?.build, maxPlayers: 4 }]);
     assert.match(asked[0].build, /^[0-9a-f]{64}$/);
     await until('its open says how it went', () => ana.now.result);
@@ -143,6 +149,9 @@ try {
     assert.deepEqual(ana.now.heard, ['in with 1', 'in with 1', 'room ' + ana.now.room]);
     const ben = open('ben');
     await until('ben plays', () => ben.now?.ticks > 10);
+    ben.order = 'open FRXDAY';
+    await until('the code is taken', () => ben.now.result?.message.startsWith('Another room already has the code FRXDAY.'));
+    assert.ok(!ben.now.result.ok && ben.now.server && !ben.now.hostless, 'the match goes on');
     ben.order = ana.now.room;
     await until('both in the room', () => ben.now.here === 2 && ana.now.here === 2 && ben.now.room === ana.now.room);
     assert.equal(asked.length, 1);

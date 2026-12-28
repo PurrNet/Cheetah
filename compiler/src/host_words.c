@@ -105,7 +105,7 @@ static const char *const texts[HW_COUNT][COLUMNS] = {
         [DIAG_HOST_UNITY] = "",
         [DIAG_HOST_GODOT_CSHARP] = "",
         [DIAG_HOST_GODOT] = "This changes another node's %s, which keeps %s on one thread. If many nodes do it in a tick, emit a "
-                            "signal of that node instead, and change it in %s's own handler (Simulated.on).",
+                            "signal of that node instead, and change it in %s's own #@on(...) function.",
         [DIAG_HOST_WEB] = "This changes another object's %s, which keeps %s on one thread. If many objects do it in a tick, "
                           "send that object an event instead, and change it in %s's own @on(...) method.",
         [DIAG_HOST_UNREAL] = "This changes another Actor's %s, which keeps %s on one thread. If many Actors do it in a tick, send "

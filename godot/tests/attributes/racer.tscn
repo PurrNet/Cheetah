@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/attributes/champion.gd" id="racer"]
+[ext_resource type="Script" path="res://tests/attributes/tank.gd" id="tank"]
+
+[node name="Racer" type="Node3D" node_paths=PackedStringArray("tank")]
+script = ExtResource("racer")
+tank = NodePath("Tank")
+
+[node name="Tank" type="Node" parent="."]
+script = ExtResource("tank")

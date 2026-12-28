@@ -14,8 +14,8 @@ system Hand2D__step(mut Hand2D hand2D, mut Transform transform, Time time, World
 {
     float delta = time.delta;
     transform.localRotation = quaternion.AxisAngle(float3(0.0, 0.0, 1.0), 1.5);
-    { mut var turned_15_2 = Godot.Angle(transform.localRotation); turned_15_2 += delta; transform.localRotation = quaternion.AxisAngle(float3(0.0, 0.0, 1.0), turned_15_2); }
-    { mut var turned_16_2 = (Godot.Angle(transform.localRotation) * 57.29577951308232); turned_16_2 -= 10.0; transform.localRotation = quaternion.AxisAngle(float3(0.0, 0.0, 1.0), (turned_16_2) * 0.017453292519943295); }
+    { mut var turned_12_2 = Godot.Angle(transform.localRotation); turned_12_2 += delta; transform.localRotation = quaternion.AxisAngle(float3(0.0, 0.0, 1.0), turned_12_2); }
+    { mut var turned_13_2 = (Godot.Angle(transform.localRotation) * 57.29577951308232); turned_13_2 -= 10.0; transform.localRotation = quaternion.AxisAngle(float3(0.0, 0.0, 1.0), (turned_13_2) * 0.017453292519943295); }
     transform.localRotation = Godot.TurnUnder(world.ParentToWorld(this), hand2D.seen);
     hand2D.seen = Godot.Angle(transform.localRotation) + (Godot.Angle(transform.localRotation) * 57.29577951308232) + Godot.GlobalAngle(world.ParentToWorld(this), transform);
 }

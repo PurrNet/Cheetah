@@ -6,7 +6,6 @@ extends SimulatedRigidBody3D
 
 signal damaged(amount: int, from: Player)
 signal scored(points: int)
-@warning_ignore("unused_signal")   # emitted by the arena
 signal restarted
 
 @export var speed := 6.0
@@ -18,19 +17,12 @@ var home := Vector3.ZERO
 var reload := 0                 # ticks until it can fire again
 
 
-func _ready() -> void:
-	Simulated.on(early_spawned, _setup)
-	Simulated.on(tick, _step)
-	Simulated.on(damaged, _hurt)
-	Simulated.on(scored, _add_score)
-	Simulated.on(restarted, _reset)
-	Simulated.local(damaged, _hit)
-
-
+#@on(early_spawned)
 func _setup() -> void:
 	hp = 3
 
 
+#@simulate
 func _step(_delta: float) -> void:
 	var move := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := Vector3(move.x, 0.0, move.y)
@@ -48,6 +40,7 @@ func _step(_delta: float) -> void:
 		reload = 8
 
 
+#@on(damaged)
 func _hurt(amount: int, from: Player) -> void:
 	hp -= amount
 	if hp > 0:
@@ -57,10 +50,12 @@ func _hurt(amount: int, from: Player) -> void:
 	position = home
 
 
+#@on(scored)
 func _add_score(points: int) -> void:
 	score += points
 
 
+#@on(restarted)
 func _reset() -> void:
 	hp = 3
 	score = 0
@@ -71,6 +66,7 @@ func _reset() -> void:
 var _flash := 0.0
 
 
+#@on(damaged) @local
 func _hit(_amount: int, _from: Player) -> void:
 	_flash = 0.25
 

@@ -10,12 +10,11 @@ var _flashes := 0
 
 
 func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.command(buy).with_ownership()
 	_button.pressed.connect(flash)
 	_button.pressed.connect(func(): Simulated.send_command(buy, [half(8)]))
 
 
+#@simulate
 func _step(_delta: float) -> void:
 	gain(half(gold))
 	Simulated.view(func(): flash())
@@ -23,6 +22,7 @@ func _step(_delta: float) -> void:
 	burn()
 
 
+#@command @with_ownership
 func buy(price: int) -> void:
 	gold -= price
 

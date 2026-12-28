@@ -10,10 +10,7 @@ var meets_one := true
 var layer_then := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	ticks += 1
 	if ticks == 30:

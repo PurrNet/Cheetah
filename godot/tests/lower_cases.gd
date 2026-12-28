@@ -4,6 +4,8 @@
 ## <case>.errors is the problems it must have, one `line:col CODE` a line, and a <case>.said beside it what their
 ## sentences hold; a <case>.refused, that it lowers and purrc refuses what it becomes, at the lines whose comments say so
 ## (`# purr: ...`) and no others; a <case>.sampler, the runner's sampler of what it asks of the camera and the screen; a
+## <case>.warned, what it's warned of, as `<case>.errors` has the problems (a case without one has none); a script's
+## <name>.updated, what Update Scripts makes of it, which lowers to the same; a
 ## <case>.answers, what the script itself says when Godot runs it; a <case>.untested, each use of a node purrc sees no
 ## test of (run.cmake asks it, of the Purr and the map left in untested/<case>/). What came out is written to the second
 ## folder given, <case>.actual, to compare or copy over.
@@ -95,6 +97,8 @@ func _initialize() -> void:
 					DirAccess.make_dir_recursive_absolute(asked)
 					_write(asked.path_join("game.purr"), lower.text)
 					_write(asked.path_join("game.purr.map"), PurrLineMap.text(lower.lines, lower.host_names()))
+				failed += _warned(dir.path_join(base + ".warned"), out.path_join(base + ".warned.actual"), file, lower.warnings, case.has("folder"))
+				failed += _updated(dir.path_join(base) if case.has("folder") else dir, out, file, case.scripts, lower.text, actions)
 				failed += _answers(dir.path_join(base + ".answers"), file, case.scripts[0].text)
 				failed += _unnamed(file, lower)
 		elif FileAccess.file_exists(dir.path_join(base + ".refused")):
@@ -132,8 +136,7 @@ func _initialize() -> void:
 			return {"class": "Room", "position": Vector3(4, 5, 6), "rotation": Quaternion(0, 1, 0, 0), "scale": Vector3.ONE}
 		spawn.lower([{"path": "res://room.gd", "text": """class_name Room
 extends SimulatedIdentity%s
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _join)
+#@on(Simulated.player_joined)
 func _join(player: int) -> void:
 	var room := preload("res://room.tscn").instantiate() as Room
 	if player == 1:
@@ -179,15 +182,13 @@ func _join(player: int) -> void:
 	ordered.lower([{"path": "res://skater.gd", "text": """class_name Skater
 extends SimulatedIdentity
 var laps := 0
-func _ready() -> void:
-	Simulated.on(tick, _track)
+#@simulate
 func _track(_delta: float) -> void:
 	laps += 1
 """}, {"path": "res://jammer.gd", "text": """class_name Jammer
 extends Skater
 var points := 0
-func _ready() -> void:
-	Simulated.on(tick, _lap).after(_track)
+#@simulate @after(_track)
 func _lap(_delta: float) -> void:
 	points += laps
 """}], [], actions, "Test")
@@ -207,11 +208,10 @@ func claim(player: int) -> void:
 	give_ownership(player)
 """}, {"path": "res://ropeway.gd", "text": """class_name Ropeway
 extends SimulatedIdentity
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _seat)
-	Simulated.command(restart).with_sender()
+#@command @sender
 func restart(_sender: int) -> void:
 	get_tree().reload_current_scene()
+#@on(Simulated.player_joined)
 func _seat(player: int) -> void:
 	var free: Car = null
 	for car: Car in Simulated.find_all(Car):
@@ -221,8 +221,7 @@ func _seat(player: int) -> void:
 		free.claim(player)
 """}, {"path": "res://depot.gd", "text": """class_name Depot
 extends SimulatedIdentity
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _supply)
+#@on(Simulated.player_joined)
 func _supply(_player: int) -> void:
 	supply()
 func supply() -> void:
@@ -457,7 +456,7 @@ func _inputs() -> int:
 		"pull": {"deadzone": 0.3, "events": [pull]}, "scroll": {"deadzone": 0.5, "events": [wheel]}, "free": {"deadzone": 0.5, "events": []}}
 	var lowered := func(line: String) -> PurrLower:
 		var lower := PurrLower.new()
-		lower.lower([{"path": "res://hero.gd", "text": "class_name Hero\nextends SimulatedIdentity\nvar held := false\nfunc _ready() -> void:\n\tSimulated.on(tick, _step)\n"
+		lower.lower([{"path": "res://hero.gd", "text": "class_name Hero\nextends SimulatedIdentity\nvar held := false\n#@simulate\n"
 			+ "func _step(_delta: float) -> void:\n\theld = %s\n" % line}], [], map, "Test")
 		return lower
 	var failed := 0
@@ -483,6 +482,49 @@ func _inputs() -> int:
 			printerr("FAIL %s should be %s: %s" % [case[0], case[1], said if said != "" else lower.text])
 	if failed == 0:
 		print("ok   an Input Map's events")
+	return failed
+
+
+# What a case that lowers is warned of, each with its line and its sentence
+func _warned(path: String, actual: String, file: String, warnings: Array, folder: bool) -> int:
+	var got := "".join(warnings.map(func(w: Dictionary) -> String:
+		return ("%s:" % w.file.get_file() if folder else "") + "%d:%d %s %s\n" % [w.line, w.col, w.code, w.message]))
+	_write(actual, got)
+	if got == (FileAccess.get_file_as_string(path).replace("\r\n", "\n") if FileAccess.file_exists(path) else ""):
+		return 0
+	printerr("FAIL %s: its warnings differ from %s; what came out is %s:\n%s" % [file, path.get_file(), actual, got])
+	return 1
+
+
+# What Update Scripts makes of a case's old calls: the text beside each script, which has none left and lowers to the same,
+# but for the lines it names
+func _updated(dir: String, out: String, file: String, scripts: Array, was: String, actions: Dictionary) -> int:
+	var failed := 0
+	var now := []
+	var texts := PurrLower.updated(scripts.map(func(s: Dictionary) -> Dictionary: return {"path": s.path, "text": s.text.replace("\r\n", "\n")}))
+	for s: Dictionary in scripts:
+		var text: String = texts.get(s.path, s.text.replace("\r\n", "\n"))
+		now.append({"path": s.path, "text": text})
+		var want: String = dir.path_join(s.path.get_file().get_basename() + ".updated")
+		if text == s.text.replace("\r\n", "\n") and not FileAccess.file_exists(want):
+			continue
+		_write(out.path_join(want.get_file() + ".actual"), text)
+		if not FileAccess.file_exists(want) or FileAccess.get_file_as_string(want).replace("\r\n", "\n") != text:
+			failed += 1
+			printerr("FAIL %s: updated, %s differs from %s; what came out is %s" % [file, s.path.get_file(), want.get_file(), out.path_join(want.get_file() + ".actual")])
+	if now.all(func(s: Dictionary) -> bool: return scripts.any(func(old: Dictionary) -> bool: return old.path == s.path and old.text.replace("\r\n", "\n") == s.text)):
+		return failed
+	var lower := PurrLower.new()
+	lower.lower(now, [], actions, "Test")
+	var lines := RegEx.create_from_string("(?<=_|_at|line |line = )[0-9]+|\\[(After|Before)\\(.*\\)\\]\n")
+	var same := func(text: String) -> Array:
+		var its := Array(lines.sub(text, "", true).split("\n"))
+		its.sort()
+		return its
+	if not lower.errors.is_empty() or not lower.warnings.is_empty() or same.call(lower.text) != same.call(was):
+		_write(out.path_join(file.trim_suffix("/") + ".updated.purr"), lower.text)
+		printerr("FAIL %s: updated, it doesn't lower to the same: %s %s; what came out is %s" % [file, lower.errors, lower.warnings, out.path_join(file.trim_suffix("/") + ".updated.purr")])
+		failed += 1
 	return failed
 
 

@@ -1,0 +1,118 @@
+class_name Hero
+extends SimulatedIdentity
+# What did before the attributes: it lowers as it did, and each call is told as the attribute it is (old_calls.warned).
+# old_calls/hero.updated is what Update Scripts makes of it
+
+signal damaged(amount: int)
+signal healed
+
+var hp := 3
+#@position
+var aim := Vector3.ZERO
+#@rotation
+var turn := 0.0
+#@match_result
+static var winner := 0
+#@match_result
+static var scores: Dictionary[int, int] = {}
+var _flash := 0.0
+
+
+func _ready() -> void:
+	_flash = 1.0
+
+
+#@simulate @after(_aim)   # each tick
+## Moves it.
+func _move(delta: float) -> void:
+	position += aim * delta
+
+
+# Aims before it moves, wherever the two are written
+#@simulate
+func _aim(delta: float, input: Look) -> void:
+	turn += input.yaw * delta
+	aim = Vector3(turn, 0, 0)
+
+
+#@simulate @after(Stages.PHYSICS)
+func _late(_delta: float) -> void:
+	hp += 1
+
+
+#@simulate @before(Stages.TICK)
+func _early(_delta: float) -> void:
+	winner = hp
+
+
+#@on(damaged)
+func _hurt(amount: int) -> void:
+	hp -= amount
+	_play(amount)
+	_play_late()
+
+
+#@on(healed)
+func _hurt_none() -> void:
+	hp = 3
+
+
+#@on(Simulated.player_joined)
+func _join(player: int) -> void:
+	scores[player] = 0
+
+
+#@on_changed(hp)
+func _on_hp(before: int, after: int) -> void:
+	if after < before:
+		healed.emit()
+
+
+#@on(damaged) @local
+func _show(amount: int) -> void:
+	_flash = amount
+
+
+#@on(damaged) @local @verified
+func _confirm(_amount: int) -> void:
+	_flash = 0.0
+
+
+#@on_changed(hp) @local
+func _show_hp(now: int) -> void:
+	_flash = now
+
+
+#@on_changed(hp) @local @verified
+func _confirm_hp(now: int) -> void:
+	_flash = now
+
+
+#@view_call
+func _play(amount: int) -> void:
+	_flash = amount
+
+
+#@view_call @verified
+func _play_late() -> void:
+	_flash = 0.0
+
+
+#@command @with_ownership
+func rename(to: int) -> void:
+	hp = to
+
+
+#@command @sender @secret
+func report(_sender: int, whom: int) -> void:
+	hp = whom
+
+
+#@command @sender @dev
+func cheat(_sender: int) -> void:
+	hp = 100
+
+
+#@command @dev @local
+func zoom(by: float) -> void:
+	_flash = by

@@ -10,10 +10,7 @@ var power := 0.0
 var standing := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	if guard != null:
 		alive = guard.is_alive()

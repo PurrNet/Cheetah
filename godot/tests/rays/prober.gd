@@ -37,10 +37,7 @@ var caught := false            # falling fast, by itself
 var caught_at := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	ticks += 1
 	for ray in others:

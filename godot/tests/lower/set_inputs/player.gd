@@ -10,17 +10,12 @@ var shots := 0
 var target := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _walk)
-	Simulated.on(tick, _shoot)
-	Simulated.on(tick, _look)
-	Simulated.on(hurt, _hurt)
-
-
+#@simulate
 func _walk(delta: float, move: Move) -> void:
 	position += move.along(4.0) * delta
 
 
+#@simulate
 func _shoot(aim: Aim, delta: float, move: Move) -> void:
 	heading = aim.toward(move)
 	lean(move, aim, delta)
@@ -29,11 +24,13 @@ func _shoot(aim: Aim, delta: float, move: Move) -> void:
 
 
 # The camera's fields are in an input of their own
+#@simulate
 func _look(_delta: float, aim: Aim) -> void:
 	target = get_viewport().get_camera_3d().project_position(get_viewport().get_mouse_position(), 5.0)
 	seen(aim)
 
 
+#@on(hurt)
 func _hurt(amount: int, aim: Aim) -> void:
 	shots -= amount + int(aim.yaw)
 

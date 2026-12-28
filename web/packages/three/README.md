@@ -1,6 +1,6 @@
 # `@purrnet/three`
 
-Connects a [`@purrnet/cheetah`](https://www.npmjs.com/package/@purrnet/cheetah) match to a Three.js `Scene`: loads the compiled WebAssembly game, spawns and removes `THREE.Object3D` models as simulated entities come and go, interpolates transforms every frame, and invokes `@view` methods.
+Connects a [`@purrnet/cheetah`](https://www.npmjs.com/package/@purrnet/cheetah) match to a Three.js `Scene` (Three.js 0.170 and newer): loads the compiled WebAssembly game, spawns and removes `THREE.Object3D` models as simulated entities come and go, interpolates transforms every frame, and invokes `@view` methods.
 
 **Docs**: [purrnet.dev/docs/cheetah](https://purrnet.dev/docs/cheetah)
 

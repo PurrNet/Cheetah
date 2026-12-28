@@ -4,9 +4,7 @@ extends SimulatedIdentity
 var value := 0.0
 var index := -2147483648
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
+#@simulate
 func _step(_delta: float) -> void:
 	var root := sqrt(index)
 	var top := max(index, value)

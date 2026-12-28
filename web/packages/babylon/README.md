@@ -1,6 +1,6 @@
 # `@purrnet/babylon`
 
-Shows a [`@purrnet/cheetah`](https://www.npmjs.com/package/@purrnet/cheetah) match with [Babylon.js](https://www.babylonjs.com) 9: a mesh for each simulated entity, moved to where the match has it every frame.
+Shows a [`@purrnet/cheetah`](https://www.npmjs.com/package/@purrnet/cheetah) match with [Babylon.js](https://www.babylonjs.com) 7 (7.30 and newer), 8 or 9: a mesh for each simulated entity, moved to where the match has it every frame.
 
 **Docs**: [purrnet.dev/docs/cheetah](https://purrnet.dev/docs/cheetah)
 

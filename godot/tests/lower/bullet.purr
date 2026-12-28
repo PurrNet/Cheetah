@@ -55,8 +55,8 @@ system Bullet__step(mut Bullet bullet, mut Transform transform, Time time, Devic
     else
     {
     }
-    int matched_46 = bullet.life % 4;
-    if (matched_46 == 0)
+    int matched_42 = bullet.life % 4;
+    if (matched_42 == 0)
     {
         bullet.hits += 1;
     }

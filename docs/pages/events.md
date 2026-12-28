@@ -43,15 +43,12 @@ var hp := 3
 var home := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(spawned, _placed)
-	Simulated.on(hit, _hurt)                       # in the match: every machine agrees on the health
-
-
+#@on(spawned)
 func _placed() -> void:
 	home = position
 
 
+#@on(hit)   # in the match: every machine agrees on the health
 func _hurt(damage: int, _from: Vector3) -> void:
 	hp -= damage
 	if hp > 0:
@@ -164,10 +161,7 @@ extends SimulatedIdentity
 var reach := 1.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _prick)
-
-
+#@simulate
 func _prick(_delta: float) -> void:
 	for player: Player in Simulated.find_all(Player):
 		if player.position.distance_to(position) < reach:
@@ -237,13 +231,13 @@ reads none of it (`@on(Events.Spawned) placed()`).
 :::
 
 :::godot
-A signal declared on a simulated script is one of the match's events. Connect its handlers at the very top of
-`_ready()`; the function takes the signal's values, each typed. Emit it on the node it's sent to:
+A signal declared on a simulated script is one of the match's events. Write `#@on(hit)` on the line above the function
+that handles it, which takes the signal's values, each typed. Emit it on the node it's sent to:
 `player.hit.emit(1, position)`.
 
 A signal of one name is one event of the match, so two unrelated scripts can't both have a signal of one name with
-different parameters: give them different names. A signal only another script emits gets
-`@warning_ignore("unused_signal")` above it, or Godot warns as the game plays.
+different parameters: give them different names. Godot warns of a signal that only other scripts emit, as most of these
+are, so the addon turns that warning off when it sets your project up (`debug/gdscript/warnings/unused_signal`).
 :::
 
 :::unreal
@@ -265,9 +259,7 @@ this machine's.
 ```gdscript godot file=events.gd
 extends SimulatedEvents
 
-@warning_ignore("unused_signal")
 signal round_over(number: int)
-@warning_ignore("unused_signal")
 signal match_restarted
 ```
 :::
@@ -305,11 +297,7 @@ var rounds := 0
 var time_left := 60.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _count)
-	Simulated.on(Events.round_over, _begin)
-
-
+#@simulate
 func _count(delta: float) -> void:
 	time_left -= delta
 	if time_left > 0.0:
@@ -318,6 +306,7 @@ func _count(delta: float) -> void:
 	Events.round_over.emit(rounds + 1)                # to the whole match
 
 
+#@on(Events.round_over)
 func _begin(number: int) -> void:
 	rounds = number
 ```
@@ -401,7 +390,7 @@ public:
 
 :::godot
 A handler of `Simulated.player_joined`, `Simulated.player_left` or a whole match's signal isn't one node's: it runs
-once for every node of the script that connected it, and each time it reads and changes that node as the node's own
+once for every node of the script that has it, and each time it reads and changes that node as the node's own
 handlers do: its fields (its own and those it inherits), its place and turn, its body, its parent. It may also read
 and change other nodes, spawn nodes and give them owners, and free itself.
 
@@ -416,18 +405,15 @@ signal sent_home
 var home := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(Events.match_restarted, _on_match_restarted)
-	Simulated.on(sent_home, _on_sent_home)
-
-
 # For every ball. It may move itself here, but it waits first, so it tells itself
+#@on(Events.match_restarted)
 func _on_match_restarted() -> void:
 	await get_tree().create_timer(1.0).timeout
 	sent_home.emit()
 
 
 # One ball's own handler, a second later
+#@on(sent_home)
 func _on_sent_home() -> void:
 	position = home
 	Simulated.snap(self)
@@ -501,16 +487,15 @@ is refused (`PGC0001`).
 :::godot
 | Signal | When |
 |---|---|
-| `tick(delta)` | Every tick of the match |
 | `early_spawned` | The entity is made, before its first tick |
 | `spawned` | Then, once every `early_spawned` of what was made with it has run |
 | `destroyed` | The entity is destroyed |
-| `shown`, `hidden` | This machine starts showing it (made, or there as it joined) / stops without its destruction (a rollback took it back). `Simulated.local` and `Simulated.verified` only |
+| `shown`, `hidden` | This machine starts showing it (made, or there as it joined) / stops without its destruction (a rollback took it back). With `@local` only |
 | `Simulated.player_joined`, `Simulated.player_left` | A player (the handler's `int`) joined or left. A join's handler may take a second parameter, `rejoined: bool`: whether they [were here before](#a-player-who-comes-back) |
 | `body_entered`, `body_exited` | On an area: a body comes in or goes out (see [Physics](physics.md)) |
 
-`tick` and `early_spawned` are the match's alone: `Simulated.local` or `Simulated.verified` of them is refused
-(`PGD0097`), as is `Simulated.on` of `shown` or `hidden`.
+A tick has a mark of its own, `#@simulate`. `early_spawned` is the match's alone: `#@on(early_spawned) @local` is refused
+(`PGD0097`), as is `#@on(shown)` or `#@on(hidden)` with no `@local`.
 :::
 
 :::web
@@ -585,10 +570,7 @@ extends SimulatedIdentity
 var scores: Dictionary[int, int] = {}
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _joined)
-
-
+#@on(Simulated.player_joined)
 func _joined(player: int, rejoined: bool) -> void:
 	if not rejoined:
 		scores[player] = 0                     # someone new
@@ -740,7 +722,7 @@ the original event. See [Testing](testing.md#continue-from-an-earlier-tick) for 
 :::
 
 :::godot
-A `static var` watched in the match with `Simulated.changed` is the whole match's: its function runs once for every
+A `static var` watched in the match with `#@on_changed(...)` is the whole match's: its function runs once for every
 node of the script, and may do what a handler of a whole match's signal does (To the whole match, above).
 :::
 

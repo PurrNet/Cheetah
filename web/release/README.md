@@ -34,6 +34,7 @@ Then add the package for what draws your game:
 | Three.js | [`@purrnet/three`](packages/three/README.md) |
 | React Three Fiber | [`@purrnet/r3f`](packages/r3f/README.md) |
 | Babylon.js | [`@purrnet/babylon`](packages/babylon/README.md) |
+| PixiJS 3D | [`@purrnet/pixi3d`](packages/pixi3d/README.md) |
 | PixiJS | [`@purrnet/pixi`](packages/pixi/README.md) |
 | Phaser | [`@purrnet/phaser`](packages/phaser/README.md) |
 
@@ -42,7 +43,7 @@ See also the [simulation API](packages/cheetah/README.md) and [Vite options](pac
 ## Start a new project
 
 The [starter](packages/create-purr/README.md) is a small 3D game drawn with Three.js. For another, add
-`-- --renderer` and `r3f`, `babylon`, `pixi` or `phaser` to the first line (the last two are 2D).
+`-- --renderer` and `r3f`, `babylon`, `pixi3d`, `pixi` or `phaser` to the first line (the last two are 2D).
 
 ```sh
 npm create purr my-game

@@ -1,0 +1,19 @@
+8:2 `#@absolute` says what a late player's guessed input does with a field, and goes above that field in the script that extends SimulatedInput.
+10:2 `_mine` is this machine's own, as its name starts with `_`, and `#@position` smooths a field of the match. Remove the underscore, or the `#@position`.
+13:5 Every AttributesMeant has its own `score`, and a match has one result. Make it static: `static var score`.
+17:2 `_twice` has `#@simulate` above it already (line 21), and this would have it twice. Remove this line.
+18:2 `_seen` has `#@on(damaged) @local` above it already (line 26), and this would have it twice. Remove this line.
+31:6 Unknown signal `shot` on AttributesMeant. Declare `signal shot(...)` or choose an existing signal.
+36:14 `#@on_changed` can't watch `health`: AttributesMeant has no such simulated field.
+41:19 `@after(_nothing)` can't find `_nothing`. Use a function of AttributesMeant or a simulated class.
+42:1 `_c` must take the tick length: `func _c(delta: float) -> void:`.
+46:6 `shown` is what this machine shows, and the match doesn't hear it. Write `#@on(shown) @local`.
+51:6 `early_spawned` runs only in the match. On this machine, use `spawned`: `#@on(spawned) @local`.
+56:2 Say who may send `open`: `#@command @with_ownership` for its owner alone, or `#@command @sender` for anyone, whose first parameter is who sent it.
+62:1 `shut` is `#@command @sender`, so its first parameter must be who sent it: `func shut(sender: int, ...) -> void:`.
+66:14 Name a signal of this node (`#@on(damaged)`), of the whole match (`#@on(Simulated.player_joined)`) or of an events autoload (`#@on(Events.round_over)`).
+72:2 `_g` runs both in the match and on this machine (`@local`). Split it into two functions.
+77:1 Nothing runs `_tick`. Write `#@simulate` on the line above it to run it every tick.
+78:2 Change `hp` in a simulated handler or send a command. Views can only read match state.
+81:1 Nothing runs `_on_damaged`. Write `#@on(damaged)` on the line above it.
+82:2 Change `hp` in a simulated handler or send a command. Views can only read match state.

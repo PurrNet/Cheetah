@@ -135,6 +135,20 @@ void purr_refusal_text(char out[PURR_REFUSAL_BYTES], const purr_front front, con
         SAY("%s: this game's matches run on a dedicated server, so this machine opens none. Join the server's with %s, or change "
             "%s to Consensus or Player Hosted.", call, n->connect, n->hosting);
         break;
+    case PURR_REFUSED_ROOM_CODE:
+        SAY("%s: \"%.32s\" can't be a room's code. A code has 6 characters: letters and digits, without I, O, 0 or 1.", call,
+            request->text);
+        break;
+    case PURR_REFUSED_OTHER_ROOM:
+        if (room[0]) SAY("%s: this machine's match has the room %s already, so %s isn't opened. Call %s first to open another.", call,
+                         room, request->text, n->end);
+        else SAY("%s: this machine's match opens a room with a random code already, so %s isn't opened. Call %s first, then open it.",
+                 call, request->text, n->end);
+        break;
+    case PURR_REFUSED_NETWORK_ROOMS:
+        SAY("%s: the game's own network names its matches, so it takes no room code. Set the name where that network is set up, "
+            "and open without a code.", call);
+        break;
     case PURR_REFUSED_FULL:
         SAY("%s: the match this machine runs has no player's place left, so this machine's player can't join it. Try again "
             "once somebody leaves.", call);

@@ -15,10 +15,7 @@ var triangles := 0
 var middle := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(early_spawned, _build)
-
-
+#@on(early_spawned)
 func _build() -> void:
 	var heights: Array[float] = []
 	for z in 9:
@@ -77,4 +74,5 @@ mesh changes, or clear it.
 - `PurrMeshCollider.set_mesh(node, mesh)` sets it on a `StaticBody3D` (`set_triangles(node, vertices, indices)` from
   your own lists), and `PurrMeshCollider.clear(node)` removes it.
 - To spawn pieces of ground, make a scene with a `SimulatedIdentity` root, a `StaticBody3D` child and a
-  `SimulatedComponent` child, and set the mesh from a `SimulatedSystem` registered `.before(Stages.PHYSICS)`.
+  `SimulatedComponent` child, and set the mesh from a `SimulatedSystem` function with `#@simulate @before(Stages.PHYSICS)`
+  above it.

@@ -8,10 +8,7 @@ var most := 3
 var steep := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	move_and_slide()
 	touched.clear()

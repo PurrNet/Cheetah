@@ -1236,7 +1236,7 @@ static bool gather_does(const expr *e, const void *what)
     case 0: return e->call == CALL_SEND;
     case 1: return e->call == CALL_SPAWN || e->call == CALL_LOAD;
     case 2: return e->call == CALL_ADD || e->call == CALL_REMOVE;
-    case 3: return e->call == CALL_DESTROY || e->call == CALL_UNLOAD || e->call == CALL_FINISH || e->call == CALL_JOIN_AGAIN || e->call == CALL_KEEP;
+    case 3: return e->call == CALL_DESTROY || e->call == CALL_UNLOAD || e->call == CALL_FINISH || e->call == CALL_JOIN_AGAIN || e->call == CALL_KEEP || e->call == CALL_MOVE_SCENE;
     case 4: return e->call == CALL_ROLL || e->call == CALL_RANDOM || (m && m->rolls);
     case 5: // In a function it calls, or some way that's neither the log's run's to make nor a plain value
             // (gather_keep_read, gather_plain_read): a machine's own component, a Transform's place among its parents'

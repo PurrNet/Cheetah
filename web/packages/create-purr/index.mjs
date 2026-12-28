@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 const here = fileURLToPath(new URL(".", import.meta.url));
 const own = JSON.parse(readFileSync(join(here, "package.json"), "utf8"));
 
-const three = { dependencies: { three: "^0.187.0" }, devDependencies: { "@types/three": "^0.187.0" } };
+const three = { dependencies: { three: "^0.188.0" }, devDependencies: { "@types/three": "^0.188.0" } };
 /** What each --renderer's project is made of: its templates, our packages for it, and what it takes from npm. */
 const renderers = {
     three: { says: "3D, with Three.js", templates: ["template-three", "template-3d", "template-common"], packages: ["three"], ...three },
@@ -29,6 +29,8 @@ const renderers = {
         dependencies: { "@react-three/fiber": "^9.8.2", react: "^19.3.1", "react-dom": "^19.3.1", ...three.dependencies },
         devDependencies: { "@types/react": "^19.3.4", "@types/react-dom": "^19.3.0", "@vitejs/plugin-react": "^6.4.0", ...three.devDependencies } },
     babylon: { says: "3D, with Babylon.js", templates: ["template-babylon", "template-3d", "template-common"], packages: ["babylon"], dependencies: { "@babylonjs/core": "^9.40.0" } },
+    pixi3d: { says: "3D, with PixiJS 3D", templates: ["template-pixi3d", "template-3d", "template-common"], packages: ["pixi3d"],
+        dependencies: { "@pixi/3d": "^0.2.1", "pixi.js": "^8.24.0" } },
     pixi: { says: "2D, with PixiJS", templates: ["template-pixi", "template-2d", "template-common"], packages: ["pixi"], dependencies: { "pixi.js": "^8.24.0" } },
     phaser: { says: "2D, with Phaser", templates: ["template-phaser", "template-2d", "template-common"], packages: ["phaser"], dependencies: { phaser: "^4.3.0" } },
 };

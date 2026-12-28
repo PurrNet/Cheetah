@@ -7,10 +7,7 @@ extends SimulatedIdentity
 var hp := 10
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	hp -= damage
 

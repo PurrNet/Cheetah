@@ -1,0 +1,17 @@
+{
+  "name": "purrnet-web-oldest",
+  "private": true,
+  "description": "The oldest version of each renderer our packages are for, which web/tests/oldest.mjs tests them on. The newest are web/package.json's.",
+  "devDependencies": {
+    "@babylonjs/core": "7.30.0",
+    "@react-three/fiber": "8.13.0",
+    "@types/react": "18.2.8",
+    "@types/react-dom": "18.2.4",
+    "@types/three": "0.170.0",
+    "phaser": "3.60.0",
+    "pixi.js": "8.0.0",
+    "react": "18.0.0",
+    "react-dom": "18.0.0",
+    "three": "0.170.0"
+  }
+}
