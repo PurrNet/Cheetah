@@ -664,6 +664,7 @@ func _tokens(s: String) -> Array:
 	var indents := [0]
 	var line := 1
 	var line_end := -1   # the last line's "\n": a column is counted from it
+	var path_at := -1   # where the text of a ^"NodePath" starts
 	var i := 0
 	var depth := 0
 	var at_line_start := true
@@ -749,15 +750,19 @@ func _tokens(s: String) -> Array:
 				text = "0" + text
 			out.append({"k": "num", "text": text, "is_float": is_float, "line": line, "col": col, "pos": i, "end": j})
 			i = j
-		elif code == 38 and (codes[i + 1] == 34 or codes[i + 1] == 39):   # &"idle", a StringName: text in the match
+		# &"idle", a StringName, and ^"Hud/Score", a NodePath: text in the match
+		elif (code == 38 or code == 94) and (codes[i + 1] == 34 or codes[i + 1] == 39):
 			i += 1
+			if code == 94:
+				path_at = i
 		elif (code == 34 or code == 39) and codes[i + 1] == code and codes[i + 2] == code:   # """text""", over lines
 			var close := s.find(s.substr(i, 3), i + 3)
 			if close < 0:
 				_error({"line": line, "col": col}, "PGD0035", "This text has no closing `%s`." % s.substr(i, 3))
 				return out + [{"k": "eof", "text": "", "line": line, "col": col, "pos": i, "end": i}]
 			var written := s.substr(i + 3, close - i - 3).replace("\r\n", "\n")
-			out.append({"k": "str", "text": written.c_unescape(), "line": line, "col": col, "pos": i, "end": close + 3})
+			written = written.c_unescape()
+			out.append({"k": "str", "text": str(NodePath(written)) if i == path_at else written, "line": line, "col": col, "pos": i, "end": close + 3})
 			var last_break := s.rfind("\n", close)
 			if last_break > i:
 				line_end = last_break
@@ -796,6 +801,8 @@ func _tokens(s: String) -> Array:
 				j += 1
 			text += s.substr(from, j - from)
 			var end_pos := mini(j + 1, n)
+			if start_pos == path_at:   # as Godot has it: "Hud//Score/" is Hud/Score
+				text = str(NodePath(text))
 			out.append({"k": "str", "text": text, "line": line, "col": col, "pos": start_pos, "end": end_pos})
 			if codes[j] == 10:
 				line_end = j
