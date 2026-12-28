@@ -1,0 +1,134 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "modules"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component ADog
+{
+    FCooldown Bark;
+    List<FCooldown> Tricks;
+    FLeash Leash;
+    int Pulled = 0;
+    int Barks = 0;
+}
+
+component ACat
+{
+    FCooldown Nap;
+    FLeash Leash;
+}
+
+struct FCooldown
+{
+    float Length = 1.0;
+    float Left = 0.0;
+    int Uses = 0;
+}
+
+struct FLeash
+{
+    FCooldown Pull;
+    Entity Last;
+    float3 Home = float3(0);
+    int Pulls = 0;
+}
+
+void FCooldown_Step(mut FCooldown self) given (Time purrTime)
+{
+    if (self.Left > 0.0)
+    {
+        self.Left -= purrTime.delta;
+    }
+}
+
+bool FCooldown_Use(mut FCooldown self)
+{
+    if (self.Left > 0.0)
+    {
+        return false;
+    }
+    self.Left = self.Length;
+    return true;
+}
+
+int FCooldown_Scratch(mut FCooldown self, int Times)
+{
+    self.Uses += Times;
+    return self.Uses;
+}
+
+void FLeash_Step(mut FLeash self, Entity Owner) given (mut World purrWorld)
+{
+    FCooldown_Step(self.Pull);
+    if (!FCooldown_Use(self.Pull))
+    {
+        return;
+    }
+    self.Last = Owner;
+    self.Pulls++;
+    if (self.Pulls == 1)
+    {
+        self.Home = purrWorld.LocalToWorld(Owner).c3.xyz;
+    }
+    float3 purrTo1 = purrWorld.LocalToWorld(Owner).c3.xyz + float3(0, 0, 100);
+    purrWorld.Edit<Transform>(Owner, purrOther) { purrOther.position = purrTo1; }
+    {
+        Entity Dog = (purrWorld.Has<ADog>(Owner) ? Owner : default);
+        if (Dog != default)
+        {
+            purrWorld.Edit<ADog>(Dog, purrOther) { purrOther.Pulled++; }
+        }
+    }
+    if (self.Pulls > 9)
+    {
+        Owner.Destroy();
+    }
+}
+
+[Tick]
+system ADog_Step(mut ADog self)
+{
+    Entity purrMe = this;
+    FCooldown_Step(self.Bark);
+    if (FCooldown_Use(self.Bark))
+    {
+        self.Barks++;
+    }
+    for (mut int purrAt1 = 0; purrAt1 < self.Tricks.count; purrAt1++)
+    {
+        mut FCooldown purrText2 = self.Tricks[purrAt1];
+        FCooldown_Step(purrText2);
+        self.Tricks[purrAt1] = purrText2;
+        mut FCooldown purrText3 = self.Tricks[purrAt1];
+        int purrSaid4 = FCooldown_Scratch(purrText3, 1);
+        self.Tricks[purrAt1] = purrText3;
+        if (purrSaid4 > 3)
+        {
+            mut FCooldown purrText5 = self.Tricks[purrAt1];
+            FCooldown_Use(purrText5);
+            self.Tricks[purrAt1] = purrText5;
+            mut FCooldown purrText6 = self.Tricks[purrAt1];
+            int purrSaid7 = FCooldown_Scratch(purrText6, -3);
+            self.Tricks[purrAt1] = purrText6;
+            mut FCooldown purrText8 = self.Tricks[purrAt1];
+            FCooldown_Scratch(purrText8, purrSaid7);
+            self.Tricks[purrAt1] = purrText8;
+        }
+    }
+    FLeash_Step(self.Leash, purrMe);
+}
+
+[Tick]
+system ACat_Step(mut ACat self)
+{
+    Entity purrMe = this;
+    FCooldown_Step(self.Nap);
+    if (FCooldown_Use(self.Nap))
+    {
+        FLeash_Step(self.Leash, purrMe);
+    }
+}
+

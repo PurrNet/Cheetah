@@ -17,9 +17,10 @@ namespace PurrNet.Cheetah.CSharp
 {
     public sealed partial class Lowerer
     {
-        // Unity's or Godot's objects that stand for an entity
+        // Unity's or Godot's objects that stand for an entity, and SimulatedIdentity itself: any object of the match's,
+        // whichever class it has
         static bool IsEntityObject(ITypeSymbol type) =>
-            type is INamedTypeSymbol named && (named.Name == "Transform" || named.Name == "GameObject") && NamespaceEquals(named.ContainingNamespace, "UnityEngine")
+            IsIdentityBase(type) || type is INamedTypeSymbol named && (named.Name == "Transform" || named.Name == "GameObject") && NamespaceEquals(named.ContainingNamespace, "UnityEngine")
             || IsGodotEntityNode(type);
 
         static bool HoldsEntityObject(ITypeSymbol type) => type switch
@@ -313,6 +314,9 @@ namespace PurrNet.Cheetah.CSharp
                 return false;
             e = Strip(e);
             var type = m.GetTypeInfo(e).Type;
+            // A script of the match's names its entity: `SimulatedIdentity holder = other;`, `= this`
+            if (IsIdentity(type))
+                return true;
             if (!HoldsEntityObject(type))
                 return false;
             // The object the code is in (`gameObject`, `transform`, or `this.` either): an entity only in an identity; a

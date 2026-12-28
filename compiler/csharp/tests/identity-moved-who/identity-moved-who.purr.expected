@@ -133,8 +133,7 @@ Entity Gun_Make() given (mut Gun gun)
 
 void Player_Place(Entity what, float3 where) given (mut World world)
 {
-    mut Entity what2 = what;
-    world.Edit<Transform>(what2, whatTransform)
+    world.Edit<Transform>(what, whatTransform)
     {
         whatTransform.localPosition = where;
     }

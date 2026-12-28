@@ -197,6 +197,8 @@ type Target = ({ kind: "plain"; code: string } | { kind: "edit"; component: stri
     not?: boolean;
     /** A list's element (`items[i]`), or a place in one (`items[i].at.x`), which purr changes one plain field at a time. */
     element?: "is" | "in";
+    /** The function that sets it, `f(purrWorld, entity, value)`, where which component keeps it is known as the match runs (anyPose). */
+    set?: string;
 };
 
 interface Local {
@@ -1603,7 +1605,7 @@ export class Code {
         const code = operator === "=" ? this.coerce(value, target.type, right) : this.operand(value, target.type, right);
         let finalCode = target.asLong && !/^-?\d+$/.test(code) ? `long(${code})` : target.not ? opposite(code) : code;
         if (this.classes.parenting && ts.isPropertyAccessExpression(cleanLeft) && cleanLeft.name.text === "rotation"
-            && (target.kind === "plain" ? target.code === "purrTransform.localRotation" : target.component === "Transform")) {
+            && (target.kind === "plain" ? target.code === "purrTransform.localRotation" : target.component === "Transform" && !target.set)) {
             if (target.kind === "edit" && !/^[\w.]+$/.test(target.entity)) {
                 const once = `purrRotated${++this.temps}`;
                 this.out.line(indent, `var ${once} = ${target.entity};`, node);
@@ -1614,6 +1616,10 @@ export class Code {
         }
         if (target.kind === "plain") {
             this.out.line(indent, `${target.code} ${operator} ${finalCode};`, node);
+            return;
+        }
+        if (target.set) {
+            this.out.line(indent, `${target.set}(purrWorld, ${target.entity}, ${finalCode});`, node);
             return;
         }
         // Another entity's: its component is changed through the World, the value worked out before
@@ -1881,6 +1887,11 @@ export class Code {
             throw this.refuse("PTS0002", node, `Can't set a field of ${object.getText()} (${spoken(entity.type)}). Assign a whole new value.`);
         }
         const of = entity.type.of ?? this.narrowedAny(object);
+        if (!of && (name === "position" || name === "rotation")) {
+            this.needs.world = 2;
+            const type = name === "position" ? VEC3 : QUAT, field = name === "rotation" ? "localRotation" : this.classes.parenting ? "position" : "localPosition";
+            return { kind: "edit", component: "Transform", entity: entity.code, field, type, ...(this.classes.physics ? { set: this.anyPose(name, "Set", node) } : {}) };
+        }
         if (!of) {
             throw this.refuse("PTS0002", node, `Can't set a field of ${object.getText()} (${spoken(entity.type)}). Narrow it with instanceof first.`);
         }
@@ -2066,6 +2077,44 @@ export class Code {
             ? `purrWorld.LocalToWorld(${entity}).c3.xyz` : `purrWorld.Get<Transform>(${entity}).localPosition` };
         const local = `purrWorld.Get<Transform>(${entity}).localRotation`;
         return { type: QUAT, code: this.classes.parenting ? this.rotationChain(entity, true) : local };
+    }
+
+    /**
+     * The function that reads or sets the place of an entity of any class (`owner: Simulated`) in a game with physics:
+     * its Body's where it has one, as a typed reference's is, else its Transform's.
+     */
+    private anyPose(name: "position" | "rotation", does: "Read" | "Set", node: ts.Node): string {
+        const flat = this.classes.physics === 2, parenting = this.classes.parenting;
+        if (flat && name === "rotation") {
+            throw this.refuse("PTS0002", node, `This entity can be any class, and one with a 2D body has an angle, not a rotation. Narrow it first with x instanceof MyClass.`);
+        }
+        const type = name === "position" ? "float3" : "quaternion", fn = `purr${does}${name === "position" ? "Position" : "Rotation"}`;
+        if (does === "Read") {
+            const body = flat ? "float3(body.position.x, body.position.y, 0.0)" : `body.${name}`;
+            this.customSupport.set(fn, [
+                `${type} ${fn}(World world, Entity entity)`,
+                "{",
+                "    Expected(entity);",
+                `    if (world.TryGet<Body>(entity, out var body)) return ${body};`,
+                `    return ${this.otherPose("entity", name).code.replaceAll("purrWorld", "world")};`,
+                "}",
+            ]);
+            return fn;
+        }
+        const own = name === "position" ? "value" : parenting ? `(Math.Inverse(${this.rotationChain("entity").replaceAll("purrWorld", "world")}) * value)` : "value";
+        this.customSupport.set(fn, [
+            `void ${fn}(mut World world, Entity entity, ${type} value)`,
+            "{",
+            "    if (world.Has<Body>(entity))",
+            "    {",
+            `        world.Edit<Body>(entity, body) { body.${name} = ${flat ? "value.xy" : "value"}; }`,
+            "        return;",
+            "    }",
+            ...(own === "value" ? [] : [`    quaternion own = ${own};`]),
+            `    world.Edit<Transform>(entity, at) { at.${name === "rotation" ? "localRotation" : parenting ? "position" : "localPosition"} = ${own === "value" ? "value" : "own"}; }`,
+            "}",
+        ]);
+        return fn;
     }
 
     /**
@@ -3832,10 +3881,13 @@ export class Code {
         case "entity": {
             const cls = value.type.of ?? this.narrowedAny(object);
             if (!cls) {
-                if (name === "alive") {
-                    throw this.refuse("PTS0002", node.name, "alive needs a typed entity reference. Narrow it first with x instanceof MyClass.");
-                }
-                break;
+                // An entity of any class (`owner: Simulated`): what every one has
+                if (name !== "position" && name !== "rotation" && name !== "owner" && name !== "alive") break;
+                this.needs.world = Math.max(this.needs.world, 1) as Access;
+                if (name === "alive") return { code: `purrWorld.Exists(${value.code})`, type: BOOL };
+                if (name === "owner") return { code: `purrWorld.Get<Owner>(${value.code}).player`, type: PLAYER };
+                return this.classes.physics ? { code: `${this.anyPose(name, "Read", node)}(purrWorld, ${value.code})`, type: name === "position" ? VEC3 : QUAT }
+                    : this.otherPose(value.code, name);
             }
             if (name === "position" || name === "rotation") {
                 this.needs.world = Math.max(this.needs.world, 1) as Access;

@@ -491,6 +491,10 @@ func lower_project() -> PurrLower:
 	var lower := PurrLower.new()
 	var all := []
 	_find_scripts("res://", scripts, lower.plain_scripts, all)
+	var ours := {}
+	for script in scripts:
+		ours[script.path] = true
+	lower.outside = PurrLower.outside_classes(all.filter(func(s: Dictionary) -> bool: return not ours.has(s.path)))
 	for script in all:
 		texts[script.path] = script.text
 	var scene := _main_scene(scripts)

@@ -152,7 +152,19 @@
       ],
       "requires": [],
       "methods": [],
-      "commands": [{ "purr": "Fixture.Sign_Press", "method": "Press", "payload": [35, 36] }] }
+      "commands": [{ "purr": "Fixture.Sign_Press", "method": "Press", "payload": [35, 36] }] },
+    { "name": "Fixture.Kit", "class": "Fixture.Kit", "file": "Kits.cs", "line": 24, "transform": false,
+      "fields": [
+        { "name": "bone", "key": "bone", "kind": "state", "serialized": true, "shape": 38 },
+        { "name": "nose", "key": "nose", "kind": "state", "serialized": true, "shape": 39 },
+        { "name": "leash", "key": "leash", "kind": "state", "serialized": true, "shape": 41 },
+        { "name": "near", "key": "near", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "met", "key": "met", "kind": "state", "serialized": true, "shape": 42 },
+        { "name": "bones", "key": "bones", "kind": "state", "serialized": true, "shape": 43 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [{ "purr": "Fixture.Kit_Leashed", "method": "Leashed", "payload": [0] }] }
   ],
   "shapes": [
     { "form": "entity", "type": "Entity" },
@@ -194,7 +206,13 @@
     { "form": "struct", "type": "Fixture.Turn", "fields": [{ "name": "player", "key": "player", "shape": 32 }, { "name": "round", "key": "round", "shape": 2 }] },
     { "form": "char", "type": "char" },
     { "form": "list", "type": "List<char>", "element": 35 },
-    { "form": "struct", "type": "Fixture.Stroke", "fields": [{ "name": "key", "key": "key", "shape": 35 }, { "name": "at", "key": "at", "shape": 2 }] }
+    { "form": "struct", "type": "Fixture.Stroke", "fields": [{ "name": "key", "key": "key", "shape": 35 }, { "name": "at", "key": "at", "shape": 2 }] },
+    { "form": "struct", "type": "Fixture.Slot<int>", "cs": "Fixture.Slot`1", "fields": [{ "name": "value", "key": "value", "shape": 2 }, { "name": "sets", "key": "sets", "shape": 2 }] },
+    { "form": "struct", "type": "Fixture.Slot<float3>", "cs": "Fixture.Slot`1", "fields": [{ "name": "value", "key": "value", "shape": 3 }, { "name": "sets", "key": "sets", "shape": 2 }] },
+    { "form": "struct", "type": "Fixture.Slot<float>", "cs": "Fixture.Slot`1", "fields": [{ "name": "value", "key": "value", "shape": 1 }, { "name": "sets", "key": "sets", "shape": 2 }] },
+    { "form": "struct", "type": "Fixture.Leash", "fields": [{ "name": "last", "key": "last", "shape": 0 }, { "name": "pull", "key": "pull", "shape": 40 }] },
+    { "form": "list", "type": "List<Entity>", "element": 0 },
+    { "form": "list", "type": "List<Fixture.Slot<int>>", "element": 38 }
   ],
   "enums": [
     { "name": "Fixture.Team", "members": ["Red", "Blue", "Green"], "values": [0, 1, 2] },

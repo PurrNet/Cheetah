@@ -133,8 +133,6 @@ namespace PurrNet.Cheetah.CSharp
                         return IsCodeType(named) ? null
                             : InUnity(named) ? $"a `{Describe(named)}`. Use an `Action` instead"
                             : $"a `{Describe(named)}` with a `ref` parameter. Return the value instead";
-                    if (IsIdentityBase(named))
-                        return "a `SimulatedIdentity`. Use the specific class instead";
                     // (a body or a wheel is the entity that has it: Unity.Physics.Kept)
                     if (IsIdentity(named) || IsEntityObject(named) || IsKeptBody(named) || IsCoroutineHandle(named))
                         return null;

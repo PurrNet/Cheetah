@@ -546,6 +546,9 @@ namespace PurrNet.Cheetah.CSharp
             target = Strip(target);
             if (f.Model.GetSymbolInfo(target).Symbol is IPropertySymbol p && p.Name == "gameObject" && IsUnity(p.ContainingType))
                 return SelfEntity(ReceiverOf(target), f);
+            // A GameObject the code keeps (a parameter, a field, a local) names its entity itself
+            if (IsEntityObject(f.Model.GetTypeInfo(target).Type))
+                return false;
             var held = HeldOf(target, f);
             return held == null || held.Kind == Hold.Own || held.Kind == Hold.Lookup;
         }

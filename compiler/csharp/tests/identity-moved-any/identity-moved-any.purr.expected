@@ -40,7 +40,7 @@ system Teleport_Take(Teleport teleport, query (with UnityEngine.Tags.Player) eve
     }
     var player = found;
     if (player == default) return;
-    mut Entity moved = player;
+    Entity moved = player;
     world.Edit<Transform>(moved, movedTransform)
     {
         movedTransform.position = world.LocalToWorld(teleport.exit).c3.xyz;
@@ -50,8 +50,7 @@ system Teleport_Take(Teleport teleport, query (with UnityEngine.Tags.Player) eve
 
 void Shrinker_Half(Entity one) given (mut World world)
 {
-    mut Entity one2 = one;
-    world.Edit<Transform>(one2, oneTransform)
+    world.Edit<Transform>(one, oneTransform)
     {
         oneTransform.localScale = oneTransform.localScale * 0.5;
     }

@@ -650,6 +650,8 @@ static char *type_name(lowering *l, const type *t, const loc at)
     if (t->of && t->of->is_face) NOTE(l, "no simulated class implements it: derive one that does from ASimulatedActor or USimulatedComponent");
     else if (t->name.ptr[t->name.len - 1] == '*' && t->item) NOTE(l, "a pointer is only to what TMap::Find gives, in the method that asked for it. Keep the key or the index, or the value itself");
     else if (str_starts_with_c(t->name, "uint") || str_eq_c(t->name, "int8") || str_eq_c(t->name, "int16")) NOTE(l, "write int32, int64 or uint8");
+    else if (str_starts_with_c(t->name, "TFunction") || str_starts_with_c(t->name, "TUniqueFunction"))
+        NOTE(l, "simulated C++ hands no code to a method or a field. Give back what happened, as a bool or an enum, and let the caller act on it: if (Dash.Step()) Land();");
     else if (str_eq_c(t->name, "FText")) NOTE(l, "write FString, or an enum class for a fixed set of names");
     else if (str_eq_c(t->name, "FRandomStream")) NOTE(l, "write Match::RandRange(0, 9), Match::FRandRange(0, 1) or Match::FRand(), which every machine rolls the same");
     else if (str_eq_c(t->name, "FTimerDelegate")) NOTE(l, "give the timer its method where it's set: GetWorldTimerManager().SetTimer(Handle, this, &AGun::Reloaded, 1.5f)");
@@ -3651,6 +3653,7 @@ static value lower_call(lowering *l, const expr *e)
     if (f->kind == E_NAME) {
         const local *kept = find_local(l, f->name);
         if (kept && kept->lambda) return call_lambda(l, e);
+        if (kept && kept->type->kind == K_BAD) return lost(l); // Its type has been refused: a TFunctionRef<void()> parameter
         if (kept && kept->type->kind == K_STRUCT) { // Heavier(A, B), where it has an operator()
             const value on = lower_name(l, f);
             const methods all = methods_named(l, on.type->of, str_from("operator()"));

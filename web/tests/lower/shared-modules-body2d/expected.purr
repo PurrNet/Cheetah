@@ -1,0 +1,72 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box2D;
+settings
+{
+    title = "shared-modules-body2d";
+}
+
+scene Main { }
+
+component CrateState
+{
+    Lift lift;
+}
+
+component Ghost
+{
+    Lift lift;
+}
+
+component Crate { }
+
+[Tick]
+system CrateState_step(mut CrateState purrSelf)
+{
+    Lift_tick(purrSelf.lift, this);
+}
+
+event(EarlySpawned) CrateState_started(with Main)
+{
+    Spawn(Crate, CrateState, Body { position = float2(0.0, 0.0) }, Box { size = float2(1.0, 1.0) });
+    Spawn(Ghost, Transform { localPosition = float3(0, 0, 0) });
+}
+
+[Tick]
+system Ghost_step(mut Ghost purrSelf)
+{
+    Lift_tick(purrSelf.lift, this);
+}
+
+void Lift_tick(mut Lift purrMe, Entity owner) given (mut World purrWorld)
+{
+    if (purrMe.lifts == 0)
+    {
+        purrMe.from = purrReadPosition(purrWorld, owner);
+    }
+    purrMe.lifts += 1;
+    purrSetPosition(purrWorld, owner, (purrReadPosition(purrWorld, owner) + float3(0.0, 1.0, 0.0)));
+}
+
+float3 purrReadPosition(World world, Entity entity)
+{
+    Expected(entity);
+    if (world.TryGet<Body>(entity, out var body)) return float3(body.position.x, body.position.y, 0.0);
+    return world.Get<Transform>(entity).localPosition;
+}
+
+void purrSetPosition(mut World world, Entity entity, float3 value)
+{
+    if (world.Has<Body>(entity))
+    {
+        world.Edit<Body>(entity, body) { body.position = value.xy; }
+        return;
+    }
+    world.Edit<Transform>(entity, at) { at.localPosition = value; }
+}
+
+struct Lift
+{
+    float3 from;
+    int lifts;
+}
