@@ -854,7 +854,7 @@ void FPurrBodies::Read(AActor* Actor, FScenery& Out)
 	};
 	// An Actor's own Data Layers are asked about whether or not it's loaded
 	const bool bBegins = FPurrWhole::Begins(*Actor);
-	Out.bWhole &= !Actor->IsA<ASimulatedActor>() && !Actor->FindComponentByClass<UPhysicsConstraintComponent>() && bBegins && (!FPurrWhole::InstanceOf(*Actor) || Actor->GetDataLayerAssets().IsEmpty());
+	Out.bWhole &= !Actor->IsA<ASimulatedActor>() && !Own.Contains(Actor) && !Actor->FindComponentByClass<UPhysicsConstraintComponent>() && bBegins && (!FPurrWhole::InstanceOf(*Actor) || Actor->GetDataLayerAssets().IsEmpty());
 	if (FName Level = FPurrWhole::LevelOf(*Actor); !Level.IsNone())
 	{
 		Out.From.Add(Level);
@@ -865,7 +865,7 @@ void FPurrBodies::Read(AActor* Actor, FScenery& Out)
 	{
 		Top = Top->GetAttachParentActor();
 	}
-	if (Top || Actor->IsA<APawn>() || Actor->IsEditorOnly() || !bBegins)
+	if (Top || Own.Contains(Actor) || Actor->IsA<APawn>() || Actor->IsEditorOnly() || !bBegins)
 	{
 		return;
 	}

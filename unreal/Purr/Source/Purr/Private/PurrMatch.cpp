@@ -1632,6 +1632,11 @@ ASimulatedActor* UPurrMatch::GetActor(const FPurrEntity& Entity) const
 	return Mirror ? Mirror->Find(Entity) : nullptr;
 }
 
+FPurrEntity UPurrMatch::GetEntityOf(const AActor* Actor) const
+{
+	return Mirror && Actor ? Mirror->EntityOf(*Actor) : FPurrEntity{};
+}
+
 ASimulatedActor* UPurrMatch::GetActorWith(const FPurrEntity& Entity) const
 {
 	if (ASimulatedActor* Is = GetActor(Entity))

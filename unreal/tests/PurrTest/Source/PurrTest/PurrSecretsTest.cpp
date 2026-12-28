@@ -143,7 +143,7 @@ void CheckSecrets(UGameInstance* Game, UWorld* World, const FString& RoomFile, b
 	Check(Asks(EAsked::DestroyOpen, [&] { return !Left.IsValid(); }), TEXT("a level's Actor that the match destroys is destroyed, and doesn't rest"));
 	const auto Buoy = [&](int32 Chunk)
 	{
-		for (TActorIterator<ABuoy> It(World); It; ++It)
+		for (TActorIterator<AIslet> It(World); It; ++It)
 		{
 			if (It->Chunk.At.X == Chunk) return true;
 		}

@@ -4036,6 +4036,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Actions"), [&] { CheckActions(Match, World); } },
 		{ TEXT("Bodies"), [&] { CheckBodies(Match, World); } },
 		{ TEXT("Attached"), [&] { CheckAttached(Match, World); } },
+		{ TEXT("Plains"), [&] { CheckPlains(Match, World); } },
 		{ TEXT("Traces"), [&] { CheckTraces(Match, World); } },
 		{ TEXT("Rewind"), [&] { CheckRewind(Match, World); } },
 		{ TEXT("Visibility"), [&] { CheckVisibility(Match, World); } },

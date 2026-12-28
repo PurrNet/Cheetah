@@ -72,6 +72,13 @@ Use a **Purr Body** component in place of Simulate Physics for a body the match 
 - **`UPROPERTY` is what makes a field the match's**, as it is what Unreal's own replication sees. Simulated code that reads
   a member without one is refused, with what to write. A `UPROPERTY` of a type the match can't hold (a mesh, a sound, a
   widget) is this machine's.
+- **An Actor set in Details** (`UPROPERTY(EditAnywhere) TObjectPtr<ATargetPoint> Muzzle`, a `TArray` of them, one in a
+  `USTRUCT`) is the match's too. It needs no class of yours: a Target Point, a mesh dragged in or a `BP_Lamp` comes into the
+  match because simulated code reads a `UPROPERTY` set to it, with its place, its tags and its collision. Simulated code
+  moves it, attaches it and destroys it as any other Actor (`Muzzle->GetActorLocation()`). What else its class has is this
+  machine's, and `Cast<ASimulatedActor>` of it is null.
+- **An Actor only `Tick` and other plain code name** stays this machine's, as does one spawned by plain code: a command
+  sent one is refused with an error in the Output Log.
 - **Simulated code has no static variables.** What belongs to the whole match goes on one Actor of the level.
 - `IsOwner()` is this machine's answer, read in `Tick`, an `ON(..., Local)` method and plain C++, and refused in the
   match's code: compare `OwnerId` with a player there (see [Spawning](spawning.md)).
@@ -173,8 +180,8 @@ A method of a member component's is called through it, `Health->Heal(1)`.
 - `FVector`, `FVector2D`, `FRotator`, `FQuat`, `FIntVector`, `FLinearColor` and `FColor`, with their usual methods, and
   `FMath`'s functions. A `FVector` is rounded to 32-bit floats as it's kept in the match.
 - `FPlayerID`, a player of the match (see [Spawning](spawning.md)).
-- Another simulated Actor or component by a pointer (`ASimulatedActor` for an Actor of any class), a class to spawn by
-  `TSubclassOf`, and a data asset (see [Read-only data assets](scriptable-objects.md)).
+- An Actor by a pointer: a simulated class, or `AActor`, `ATargetPoint` and any other for its place, tags and collision
+  ([The match's and this machine's](#the-matchs-and-this-machines)). A simulated component by a pointer, a class to spawn by `TSubclassOf`, and a data asset (see [Read-only data assets](scriptable-objects.md)).
 - `TArray`, `TMap` and `TSet` of those (see [Collections](collections.md)).
 - Your own `USTRUCT()`s, kept as values, with their functions (see [Logic that several scripts share](modules.md)).
 - `FMatchTask`, a method that waits, to stop it or wait for it (see [Coroutines](coroutines.md)).

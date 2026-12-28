@@ -4,6 +4,7 @@
 #include "PurrBody.h"
 #include "PurrChunkViewer.h"
 #include "PurrWheel.h"
+#include "chunks/Islets.h"
 #include "Simulated.h"
 #include "PurrSecretsTest.generated.h"
 
@@ -64,16 +65,6 @@ public:
 	UPROPERTY() TObjectPtr<UPurrWheelComponent> Wheel;
 };
 
-// What the match puts in a chunk: only the player near it has it
-UCLASS()
-class ABuoy : public ASimulatedActor
-{
-	GENERATED_BODY()
-
-public:
-	UPROPERTY() FMatchChunk Chunk;
-};
-
 // A player's, each far from the other's
 UCLASS()
 class ARower : public ASimulatedActor
@@ -113,7 +104,8 @@ public:
 	}
 	ON(ChunkLoading) void Fill(const FChunkLoading& Loading)
 	{
-		ABuoy* Buoy = Match::Spawn<ABuoy>(Loading.Chunk.Center());
+		// Only the player near it has it
+		AIslet* Buoy = Match::Spawn<AIslet>(Loading.Chunk.Center());
 		Buoy->Chunk = Loading.Chunk;
 		Chunks::Attach(Buoy, Loading.Chunk);
 		Buoys++;

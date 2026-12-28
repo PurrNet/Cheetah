@@ -16,6 +16,7 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/PackageName.h"
 #include "PurrAgain.h"
+#include "PurrAttachedTest.h"
 #include "PurrBuild.h"
 #include "PurrDrawing.h"
 #include "PurrMatch.h"
@@ -125,7 +126,7 @@ void CheckNextLevels(UPurrMatch* Match, UWorld* World)
 // A packaged game asks it of the folder it was packaged with: any but Play's is the same
 void CheckStartAgain(UPurrMatch* Match, UWorld* World)
 {
-	AAgain* Its = World->SpawnActor<AAgain>();
+	AFerry* Its = World->SpawnActor<AFerry>();
 	const FString Elsewhere = FPaths::ConvertRelativePathToFull(FPaths::ProjectIntermediateDir() / TEXT("PurrElsewhere"));
 	Check(FPurrBuild::Build(World), TEXT("a level that can start its match again builds"));
 	IFileManager::Get().DeleteDirectory(*Elsewhere, false, true);
@@ -150,7 +151,7 @@ void CheckStartAgain(UPurrMatch* Match, UWorld* World)
 
 void CheckShortcuts(UPurrMatch* Match, UWorld* World)
 {
-	AAgain* Its = World->SpawnActor<AAgain>();
+	AFerry* Its = World->SpawnActor<AFerry>();
 	Stopping = Match;
 	APlayerController* Player = World->SpawnActor<APlayerController>();
 	Player->PlayerInput = NewObject<UEnhancedPlayerInput>(Player);
@@ -240,10 +241,10 @@ bool FPurrRestarted::Update()
 {
 	UWorld* World = GEditor->PlayWorld;
 	UPurrMatch* Match = Playing();
-	AAgain* Again = nullptr;
+	AFerry* Again = nullptr;
 	if (World)
 	{
-		for (TActorIterator<AAgain> It(World); It; ++It) Again = *It;
+		for (TActorIterator<AFerry> It(World); It; ++It) Again = *It;
 	}
 	const bool bThere = Match && Again && Again->Turns > 10 && World != Its->World.Get() && Match->GetTick() > Its->Tick;
 	if (!bThere && FPlatformTime::Seconds() < Its->Until)
@@ -257,7 +258,7 @@ bool FPurrRestarted::Update()
 	Its->World = World;
 	Its->Tick = Match->GetTick();
 	Its->Until = FPlatformTime::Seconds() + 30;
-	Again->SendCommand<&AAgain::Restart>();
+	Again->SendCommand<&AFerry::Restart>();
 	return false;
 }
 
@@ -266,7 +267,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPurrRestartsTest, "Purr.Restarts", EAutomation
 bool FPurrRestartsTest::RunTest(const FString&)
 {
 	UWorld* Level = FAutomationEditorCommonUtils::CreateNewMap();
-	Level->SpawnActor<AAgain>();
+	Level->SpawnActor<AFerry>();
 	if (!TestTrue(TEXT("the level is saved"), UEditorLoadingAndSavingUtils::SaveMap(Level, TEXT("/Game/PurrLevels/Again"))))
 	{
 		return false;
@@ -338,7 +339,7 @@ bool FPurrAsksTest::RunTest(const FString&)
 	UWorld* Level = FAutomationEditorCommonUtils::CreateNewMap();
 	FDrawing Asks(TEXT("BP_AsksThenGoes"), ASimulatedActor::StaticClass());
 	Level->SpawnActor<AActor>(Opener(Asks, *Next));
-	Level->SpawnActor<AAgain>();
+	Level->SpawnActor<AFerry>();
 	Level->SpawnActor<AStopper>();
 	const TSharedRef<FAgain> Its = MakeShared<FAgain>();
 	Plays(Its, TEXT("PurrAgain"));

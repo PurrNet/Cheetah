@@ -534,6 +534,7 @@ namespace Purr
 	/** Whether the match has a type of its own for a struct of Unreal's, as FVector or FRuntimeFloatCurve, and not one of its fields. */
 	PURR_API bool IsMath(const UScriptStruct* Struct);
 	PURR_API void PackActor(FArgument& To, const ASimulatedActor* Actor);
+	PURR_API void PackActor(FArgument& To, const AActor* Actor); // One of the level's that the match has as simulated code points at it
 	PURR_API void PackActor(FArgument& To, const USimulatedComponent* Part);
 	PURR_API void PackActor(FArgument& To, const UPurrWheelComponent* Wheel); // An entity of its own
 	/** A data asset, which the match has as a row: nothing, with an error said, for one it hasn't. */
@@ -642,7 +643,7 @@ namespace Purr
 	PURR_API bool IsSimulated(const UClass* Class);
 	/** Whether the match can have a class's assets, data assets, Data Tables and curves, as values that are the same the whole match. */
 	PURR_API bool IsAsset(const UClass* Class);
-	/** Whether a value of the match's can point at one of a class: a simulated Actor, a simulated component, a wheel, a data asset, a Data Table, a curve. */
+	/** Whether a value of the match's can point at one of a class: an Actor, a simulated component, a wheel, a data asset, a Data Table, a curve. */
 	PURR_API bool IsPointedAt(const UClass* Class);
 	/** The Actor whose entity this is: itself, or a component's owner. Nothing for what the match doesn't have. */
 	PURR_API const ASimulatedActor* ActorOf(const UObject* Object);
@@ -673,6 +674,8 @@ namespace Purr
 	PURR_API bool IsInInstance(const ASimulatedActor& Actor);
 	/** Which of its level's Actors this is, the same in the editor, in Play and in a build. */
 	PURR_API uint64 LevelActorKey(const ASimulatedActor& Actor);
+	/** ...and which one whose class isn't simulated is, by the simulated Actor of its level that points at it. */
+	PURR_API uint64 PlainActorKey(uint64 By, const AActor& Actor);
 
 	/**
 	 * What Session::SetInput does, for a USTRUCT known by its UScriptStruct. In: anything of the game whose match it is. Without

@@ -76,6 +76,9 @@ public:
 	 *  children, and is turned off and on by itself (compiler/unreal/colliders.inc). Filled before Of. */
 	TSet<const UPrimitiveComponent*> Named;
 
+	/** The level's Actors whose class isn't simulated that the match has with their collision, which so is no scenery. */
+	TSet<const AActor*> Own;
+
 	/** Who has the poses an Actor's hit shapes go by, null where the match has none. Each Actor is given to it before Of. */
 	const FPurrAnimBake* Animators = nullptr;
 
