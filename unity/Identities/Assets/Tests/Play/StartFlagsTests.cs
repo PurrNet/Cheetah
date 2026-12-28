@@ -28,7 +28,7 @@ namespace Identities.Tests
         {
             LogAssert.ignoreFailingMessages = false;
             PurrRunner.ForgetEarly(); // One asked for with no runner
-            foreach (var one in Object.FindObjectsByType<PurrRunner>(FindObjectsSortMode.None)) Object.Destroy(one.gameObject);
+            foreach (var one in SceneObjects.All<PurrRunner>()) Object.Destroy(one.gameObject);
             yield return null;
         }
 

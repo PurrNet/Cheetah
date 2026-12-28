@@ -36,6 +36,10 @@ func _step(_delta: float) -> void:
 	if crowd:
 		for other in crowd:
 			seen = other.collider
+	for other in crowd:
+		seen = other["collider"]
+	for other in space.intersect_shape(around):
+		seen = other["collider"]
 	var fall := PhysicsShapeQueryParameters3D.new()
 	fall.shape = BoxShape3D.new()
 	fall.transform = Transform3D(Basis(), position)

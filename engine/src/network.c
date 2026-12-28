@@ -111,6 +111,8 @@ static bool place_of(const purr_network *network, char out[PURR_NETWORK_PLACE_BY
 void purr_network_match_after(purr_network_match *m, purr_session *session, const double now)
 {
     if (!m->on) return;
+    if (m->since > 0.0) m->since += purr_stood_still(m->now, now);
+    m->now = now;
     const purr_network *network = &m->network;
     char code[PURR_ROOM_CODE_LENGTH + 1] = "";
     char key[PURR_ROOM_KEY_LENGTH + 1] = "";

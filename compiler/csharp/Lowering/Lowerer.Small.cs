@@ -254,9 +254,30 @@ namespace PurrNet.Cheetah.CSharp
         string Handed(ExpressionSyntax argument, ITypeSymbol to)
         {
             string text = Operand(argument);
-            var from = model.GetTypeInfo(argument).Type;
-            bool number = to.SpecialType >= SpecialType.System_SByte && to.SpecialType <= SpecialType.System_Double;
-            return !number || from == null || Same(from, to) ? text : TypeName(to, argument) + "(" + text + ")";
+            return AsNumber(text, argument, to) ?? text;
+        }
+
+        // An inlined value (`text`) converted to the numeric type C# gives it where it was declared. Null if it needs no
+        // conversion.
+        string AsNumber(string text, ExpressionSyntax value, ITypeSymbol to)
+        {
+            if (!IsNumber(to))
+                return null;
+            // Purr takes a `default`'s type from where it goes, which an operand doesn't have
+            var bare = Strip(value);
+            if (bare is DefaultExpressionSyntax || bare.IsKind(SyntaxKind.DefaultLiteralExpression))
+                return TypeName(to, value) + "(0)";
+            // Null for a conditional or switch that gets its type from its target (`rich ? someByte : someChar`)
+            var from = model.GetTypeInfo(value).Type;
+            if (from != null)
+            {
+                if (Same(from, to) || !IsNumber(from) && from.SpecialType != SpecialType.System_Char)
+                    return null;
+                // Expression has already converted this one
+                if (from.SpecialType == SpecialType.System_Int64 && to.SpecialType == SpecialType.System_Single)
+                    return null;
+            }
+            return TypeName(to, value) + "(" + text + ")";
         }
 
         // ---- Infinity, kept and asked for ----

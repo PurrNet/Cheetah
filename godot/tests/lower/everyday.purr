@@ -262,6 +262,7 @@ void Everyday_values() given (mut Everyday everyday)
     List<int> row = [40, 41, 42, 43, 44, 45, 46, 47];
     everyday.said.Add(row[int(Everyday_Mode.FLEE)]);
     everyday.said.Add("name".length);
+    everyday.said.Add("Hud/Score".length);
     string lines = "two\nlines";
     everyday.said.Add(lines.length);
 }

@@ -58,6 +58,8 @@ public sealed class RankedPlayer : MonoBehaviour
     static IEnumerator Alone()
     {
         SceneManager.LoadScene(Level);
+        while (Scenes != Level) yield return null;
+        Session.Start();
         while (PurrRunner.current == null || !PurrRunner.current.running || !Bodies.Any(b => b.isOwner)) yield return null;
         Say($"alone in {Scenes}");
     }

@@ -535,6 +535,10 @@ void purr_hosting_destroy(purr_hosting *h)
 void purr_hosting_update(purr_hosting *h, const double now)
 {
     if (!h || !isfinite(now) || now < h->now) return;
+    const double still = purr_stood_still(h->now, now);
+    if (still > 0.0) {
+        for (uint32_t i = 0; i < h->desc.max_connections; i++) h->peers[i].touched += still;
+    }
     h->now = now;
     const purr_transport *t = &h->desc.transport;
     for (uint32_t budget = 0; budget < HOST_BUDGET; budget++) {
@@ -742,6 +746,7 @@ static void client_take(purr_hosting_client *c, const uint8_t kind, purr_reader 
 void purr_hosting_client_update(purr_hosting_client *c, const double now)
 {
     if (!c || !isfinite(now) || now < c->now) return;
+    c->began += purr_stood_still(c->now, now);
     c->now = now;
     host_link *l = c->link;
     const purr_transport *t = &l->transport;

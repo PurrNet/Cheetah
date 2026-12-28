@@ -1,8 +1,8 @@
 // Project Settings > Cheetah > Testing: two games of a project that start at the same moment meet in one match with nothing
 // asked, in a Consensus room, Player Hosted, on Godot's own UDP and on a Dedicated Server that the first of them runs; one
-// that starts once the host left hosts. With the server flag alone a game runs the match with no player of its own. With
-// no flag no match starts until the game asks, and Session.leave() leaves it in none. The balancer and the relays are this
-// machine's.
+// that starts once the host left hosts. With the server flag alone a game runs the match with no player of its own, and
+// joins it as it asks, checked by the project's authenticator where it has one. With no flag no match starts until the
+// game asks, and Session.leave() leaves it in none. The balancer and the relays are this machine's.
 //
 //   node godot/tests/start_flags.mjs --godot <Godot console executable> --addon <the addon> --purr <purr> --work <folder>
 import assert from 'node:assert/strict';
@@ -33,6 +33,21 @@ writeFileSync(join(root, 'main.tscn'), `[gd_scene load_steps=2 format=3]
 
 [node name="Lobby" type="Node3D" parent="."]
 script = ExtResource("1")
+`);
+writeFileSync(join(root, 'door.gd'), `extends MatchAuthenticator
+
+static var word := "open"
+
+
+func get_client_payload() -> String:
+	await (Engine.get_main_loop() as SceneTree).process_frame
+	return "%s %d" % [word, OS.get_process_id()]
+
+
+func validate_client_payload(payload: String) -> AuthenticationResult:
+	await (Engine.get_main_loop() as SceneTree).process_frame
+	var said := payload.split(" ")
+	return AuthenticationResult.accept(said[1]) if said[0] == "open" else AuthenticationResult.deny("Not with %s." % said[0])
 `);
 writeFileSync(join(root, 'udp.tscn'), `[gd_scene load_steps=2 format=3]
 
@@ -81,10 +96,10 @@ const see = who => {
     try { who.seen = JSON.parse(readFileSync(who.at + '.game', 'utf8')); } catch { } // Not yet, or as it is replaced
     return who.seen ?? {};
 };
-const until = (who, what, check, seconds = 40) => eventually(what, () => { const now = see(who); return now.tick > 0 && check(now) && now; },
+const until = (who, what, check, seconds = 40, runs = g => g.tick > 0) => eventually(what, () => { const now = see(who); return runs(now) && check(now) && now; },
     { seconds, sees: () => `${JSON.stringify(see(who))}\n${who.out}`, wrong: () => who.over && `it ended: ${who.out}` });
-async function tell(who, what) {
-    writeFileSync(who.at + '.game.do.tmp', JSON.stringify({ do: what }));
+async function tell(who, what, more = {}) {
+    writeFileSync(who.at + '.game.do.tmp', JSON.stringify({ do: what, ...more }));
     renameSync(who.at + '.game.do.tmp', who.at + '.game.do');
     await eventually(`the game hears ${what}`, () => !existsSync(who.at + '.game.do'), { seconds: 20, every: 10 });
 }
@@ -100,7 +115,7 @@ async function idle(who, what, check) {
     await eventually(what, () => { const now = see(who); return now.frames > 0 && check(now) && now; },
         { seconds: 40, sees: () => `${JSON.stringify(see(who))}\n${who.out}`, wrong: () => who.over && `it ended: ${who.out}` });
     const from = see(who).frames;
-    await eventually(`${what}, still`, () => { const now = see(who); assert(check(now), `${what}: ${JSON.stringify(now)}`); return now.frames > from + 60; }, { seconds: 20 });
+    return await eventually(`${what}, still`, () => { const now = see(who); assert(check(now), `${what}: ${JSON.stringify(now)}`); return now.frames > from + 60 && now; }, { seconds: 20 });
 }
 // Two games that start together are in one match, and which of them hosts, where one does
 async function meet(what, hosted) {
@@ -152,9 +167,44 @@ try {
     write('hosting_mode=0\ntesting/start_server_flags=0');
     const only = play();
     await until(only, 'the one who joins is its only player', g => !g.server && g.players === 1 && g.ticks > 30);
-    await until(server, 'the server shows them', g => g.players === 1 && g.me === 0 && g.ticks > 30);
-    await quit(only, server);
+    const shown = await until(server, 'the server shows them', g => g.players === 1 && g.me === 0 && g.ticks > 30);
     step('Player Hosted: with the server flag alone the match runs with no player of its own');
+    await tell(server, 'own');
+    await until(server, 'the server joined its own match', g => g.me !== 0 && g.players === 2 && g.own === `in ${shown.room}`);
+    await until(server, 'which went on', g => g.server && g.room === shown.room && g.ticks > shown.ticks + 60 && g.problems.length === 0);
+    await until(only, 'with who was in it', g => !g.server && g.players === 2 && g.room === shown.room);
+    write('hosting_mode=0'); // It would host, were it the first here
+    const beside = play();
+    await until(beside, 'the next game on this computer joins it', g => !g.server && g.players === 3 && g.room === shown.room);
+    await quit(beside, only, server);
+    step("the server's own player joins its match, and it hosts on");
+
+    // One that joins another match runs its own no more, so the next game on this computer hosts
+    write('hosting_mode=0\ntesting/start_client_flags=0');
+    const elsewhere = [play()];
+    const hosts = g => g.state === 2 && g.server && g.me === 0 && g.room.length === 6;
+    await idle(elsewhere[0], 'the first hosts', hosts);
+    for (const [what, where] of [['join', 'AAAAAA'], ['connect', 9]]) {
+        await tell(elsewhere.at(-1), what, { port: where });
+        await until(elsewhere.at(-1), `${what}: it runs its match no more`, g => !g.server, 40, g => g.frames);
+        elsewhere.push(play());
+        await idle(elsewhere.at(-1), `${what}: the next one hosts`, hosts);
+    }
+    await quit(...elsewhere);
+    step('a server that joins another match leaves its place to the next');
+
+    write('hosting_mode=0\ntesting/start_client_flags=0\nauthenticator="res://door.gd"');
+    const checks = play();
+    const own = await idle(checks, 'the server that checks who joins has no player', g => g.state === 2 && g.server && g.me === 0 && g.room.length === 6);
+    await tell(checks, 'word', { word: 'sesame' });
+    await until(checks, 'its own player is refused, and it goes on', g => /^\d+ Not with sesame\.$/.test(g.own) && g.server && g.me === 0 && g.room === own.room, 40, g => g.frames);
+    await tell(checks, 'word', { word: 'open' });
+    await until(checks, 'its own player is let in', g => g.own === `in ${own.room}` && g.server && g.me !== 0 && g.players === 1 && g.ticks > 30);
+    write('hosting_mode=0\nauthenticator="res://door.gd"');
+    const guestIn = play();
+    await until(guestIn, 'and so is another game', g => !g.server && g.players === 2 && g.ticks > 30 && g.room === own.room);
+    await quit(guestIn, checks);
+    step("the server's own player is checked by the project's authenticator as it joins");
 
     write('hosting_mode=0');
     let [host, guest] = await meet('Player Hosted', true);

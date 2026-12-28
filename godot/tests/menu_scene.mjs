@@ -9,9 +9,11 @@
 //     spawner makes the player, and nothing is said
 //   uid: the lobby again, the main scene set as the editor's Set as Main Scene saves it, a uid://, and named by its path in
 //     the level's simulated code: the match has it once, by its path
+//   rows: a C# game whose match is only rows, which a plain node shows: the scene has no node of the match, so another copy of
+//     it, which plain code loads, shows the rows as the first did, and nothing is said
 //
 //   node godot/tests/menu_scene.mjs --godot <Godot console executable> --addon <the addon> --purr <purr> --work <folder>
-//     [--case plain,over,lobby,uid] [--csharp]     (--csharp: the page's C# scripts and C# ones of the game's, on a Godot .NET)
+//     [--case plain,over,lobby,uid,rows] [--csharp]     (--csharp: the page's C# scripts and C# ones of the game's, on a Godot .NET)
 
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -21,7 +23,7 @@ import { parseArgs } from "node:util";
 import { run as program } from "../../tools/test_program.mjs";
 
 const { values } = parseArgs({ options: { godot: { type: "string" }, addon: { type: "string" }, work: { type: "string" }, purr: { type: "string" },
-    case: { type: "string", default: "plain,over,lobby,uid" }, csharp: { type: "boolean" } } });
+    case: { type: "string" }, csharp: { type: "boolean" } } });
 const csharp = values.csharp ?? false, said = `godot menu scene${csharp ? " (C#)" : ""}`;
 function fail(message) {
     console.error(`${said}: FAILED: ${message}`);
@@ -206,6 +208,14 @@ func _run() -> void:
 			get_tree().current_scene.get_node("Button").call("Press")
 			await _wait("the level", _is_at.bind("res://arena.tscn"))
 			await _wait("a player in the level", func() -> bool: return _players().size() == 1)
+		"rows":
+			var shows := func() -> bool: return get_tree().current_scene != null and get_tree().current_scene.get("Health") > 5
+			await _wait("the hero shown", shows)
+			var first := get_tree().current_scene.get_instance_id()
+			get_tree().reload_current_scene()
+			await _wait("the hero shown by another copy", func() -> bool: return shows.call() and get_tree().current_scene.get_instance_id() != first)
+			for i in 10:
+				await get_tree().process_frame
 	print("ok: " + _case)
 	get_tree().quit()
 `,
@@ -267,6 +277,40 @@ func _step(_delta: float) -> void:
             "arena.tscn": scene([...level, S.back], node("Arena", "Node3D") + spawner + node("Back", "Node3D", 3, under)),
         };
     },
+    rows: () => ({
+        main: "main.tscn", "main.tscn": scene(["View.cs"], node("Main", "Node3D", 1)), "View.cs": `using Godot;
+using PurrNet.Cheetah;
+
+public partial class View : Node3D
+{
+    public int Health;
+
+    public override void _Process(double delta)
+    {
+        var heroes = Match.FindAll<Hero>();
+        if (heroes.Count > 0) Health = heroes[0].Health;
+    }
+}
+`, "Rows.cs": `using PurrNet.Cheetah;
+
+[assembly: Settings(startScene = typeof(Night))]
+
+public struct Night : IScene { }
+
+public struct Hero : IComponent { public int Health; }
+
+public static class Rows
+{
+    [On<Events.PlayerJoined>]
+    static void Join(Events.PlayerJoined e) => Match.Spawn(new Hero { Health = 5 });
+
+    [Simulate]
+    static void Heal(ref Hero hero) => hero.Health++;
+}
+`,
+        // (Nothing here is another case's)
+        [S.player]: "", [S.spawner]: "", "player.tscn": scene([], node("Player", "Node3D")), "arena.tscn": scene([], node("Arena", "Node3D")),
+    }),
 };
 const warned = "res://arena.tscn was changed to by this machine's code";
 
@@ -277,14 +321,13 @@ async function run(what, seconds, project, args, allowed = "\0", ends = 0) {
     const ended = await program(values.godot, ["--headless", "--path", project, ...args], { what, seconds, env }), { out } = ended;
     if (ended.code !== ends) fail(`${ended.why ?? `${what} ended with 0, not ${ends}`}\n${out.slice(-4000)}`);
     const bad = out.split(/\r?\n/).find((line) => /(ERROR|WARNING): /.test(line) && !line.includes(allowed)
-        && !line.includes("Cannot instantiate C# script") // a Godot .NET says it of a GDScript project
         && !line.includes("Unable to start the timer because it's not inside the scene tree")); // its own editor's (run.cmake)
     if (bad) fail(`${what} said: ${bad}\n${out.slice(-4000)}`);
     console.log(`${said}: ${what} (${ended.seconds.toFixed(1)} s)`);
     return out;
 }
 
-for (const name of values.case.split(",")) {
+for (const name of (values.case ?? `plain,over,lobby,uid${csharp ? ",rows" : ""}`).split(",")) {
     const { main, setting, ...own } = cases[name]();
     const project = join(work, name);
     rmSync(project, { recursive: true, force: true });

@@ -1966,7 +1966,7 @@ func _apply_step(step: Array) -> void:
 				if sc is GDScript:
 					_write_script_static(sc, fname, val)
 				var sdict: Dictionary = csharp_singletons.get(tname, {})
-				sdict[String(fname)] = _convert_val(val)
+				sdict[String(fname)] = val   # as the match has it: C# knows whether its static is an Entity or its node
 				csharp_singletons[tname] = sdict
 		if not csharp_singletons.is_empty():
 			_sync_csharp_statics(csharp_singletons)
@@ -2396,6 +2396,10 @@ func _scene_changed_by_hand() -> void:
 		push_warning("Purr: %s was changed to by this machine's code, and the match doesn't have it, so its simulated nodes (%s) do nothing. The match has the main scene (%s) and the scenes simulated code changes to. Make %s the main scene and show the menu over it, or change to it in simulated code (get_tree().change_scene_to_file)." % [
 			path, ", ".join(names), _built_for, path])
 		return
+	# A game that shows its match itself: one scene, with no node of the match's (looked for: _level_nodes), so this copy
+	# shows all there is
+	if not _level_nodes.is_empty() and _nodes.is_empty() and _scenes.is_empty() and _levels.is_empty():
+		return
 	_hand_changed[path] = true
 	push_warning("Purr: %s was changed to by this machine's code, and it is one of the match's scenes: this copy is this machine's and shows nothing of the match. To change the scene in the match, call get_tree().change_scene_to_file in simulated code, or send a command whose function does." % path)
 
@@ -2818,7 +2822,8 @@ func _csharp() -> Object:
 		_csharp_globals_found = true
 		if ClassDB.class_exists(&"CSharpScript") and ResourceLoader.exists(CSHARP_GLOBALS):
 			var script := load(CSHARP_GLOBALS) as Script
-			if script != null and script.can_instantiate():
+			# A project with no C# of its own: can_instantiate says an error where its assembly has no such class
+			if script != null and script.get_instance_base_type() != &"" and script.can_instantiate():
 				_csharp_globals = script.new()
 				_csharp_batch = _csharp_globals != null and _csharp_globals.has_method(&"_PurrApplyFields")
 				_csharp_hears = _csharp_batch and _csharp_globals.has_method(&"_PurrHear")
@@ -3725,12 +3730,18 @@ func _request(kind: Request, text: String, number: int) -> int:
 	if simulation == null or not simulation.is_running():
 		push_error("Purr: the game isn't running, so this did nothing: %s" % (error if error != "" else "it hasn't started yet"))
 		return 0
+	var here: Dictionary = simulation.status()
 	var asked: int = simulation.request(kind, text, number)
 	if asked == 0:
 		return 0
-	if kind in [Request.START, Request.JOIN, Request.CONNECT, Request.LEAVE, Request.CLOSE, Request.END]:
+	# The match this game runs with no player of its own is one it can join, by its room or by this computer's own address
+	# (purr_run_joins_own): it hosts on, under the room it has. Any other it joins has it leave that one
+	var hosts_on: bool = here.get("server", false) and here.get("open", false) and here.get("player", 0) == 0 and (
+			(kind == Request.JOIN and text.nocasecmp_to(here.get("room", "")) == 0)
+			or (kind == Request.CONNECT and simulation.status().get("server", false)))
+	if kind in [Request.START, Request.JOIN, Request.CONNECT, Request.LEAVE, Request.CLOSE, Request.END] and not hosts_on:
 		PurrStarts.left()
-	if kind == Request.JOIN:
+	if kind == Request.JOIN and not hosts_on:
 		_joined_room = text
 	elif kind == Request.START or kind == Request.CONNECT or kind == Request.LEAVE or kind == Request.END:
 		_joined_room = ""

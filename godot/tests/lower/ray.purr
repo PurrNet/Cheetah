@@ -39,6 +39,16 @@ system Seeker__step(mut Seeker seeker, Box3D.Body body, Box3D.Physics physics)
             seeker.seen = other;
         }
     }
+    foreach (var other in crowd)
+    {
+        seeker.seen = other;
+    }
+    physics.Overlap(Box3D.Capsule { radius = hull_radius, height = hull_height }, body.position, body.rotation, out mut var other__41_21, false);
+    other__41_21.Remove(this);
+    foreach (var other in other__41_21)
+    {
+        seeker.seen = other;
+    }
     bool drop_hit = physics.Cast(Box3D.Box { size = float3(1.0, 1.0, 1.0) }, body.position, quaternion.identity, body.position + float3(0, -1, 0) * 4.0, out var drop_cast, body, false, true);
     float drop_fraction = drop_hit ? drop_cast.fraction : 1.0;
     seeker.ground = drop_fraction * 4.0;

@@ -481,12 +481,13 @@ static void set_got(purr_get *g, const uint64_t got)
     leave();
 }
 
-// False where it was stopped meanwhile.
+// False where it was stopped meanwhile. By the clock: on Windows a rest of 20 ms takes 31.
 static bool linger(purr_get *g, const uint32_t ms)
 {
-    for (uint32_t waited = 0; waited < ms; waited += 20u) {
+    const double ends = rtc_now() + ms * 1e-3;
+    for (double left = ms * 1e-3; left > 0.0; left = ends - rtc_now()) {
         if (stopped(g)) return false;
-        rest(ms - waited < 20u ? ms - waited : 20u);
+        rest(left < 0.02 ? (uint32_t)(left * 1e3) + 1u : 20u);
     }
     return !stopped(g);
 }
@@ -862,14 +863,14 @@ void purr_get_stop(purr_get *g)
     g->stops = true;
     g->over = false;
     leave();
-    for (int waited = 0; waited < 200; waited++) { // A second, which only a name's lookup takes longer than
+    const double ends = rtc_now() + 1.0; // Only a name's lookup takes longer than that
+    for (;;) {
+        const bool late = rtc_now() >= ends;
         enter();
         const bool running = g->running;
-        if (!running || waited == 199) {
-            if (g->phase == PURR_GET_FETCHING) g->phase = PURR_GET_IDLE;
-        }
+        if ((!running || late) && g->phase == PURR_GET_FETCHING) g->phase = PURR_GET_IDLE;
         leave();
-        if (!running) return;
+        if (!running || late) return;
         rest(5);
     }
 }

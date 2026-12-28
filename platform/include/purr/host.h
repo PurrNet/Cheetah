@@ -286,6 +286,9 @@ static uint32_t purr_run_shards;
 static double purr_run_shard_width;
 static purr_session *purr_run_session;
 static double purr_run_now; // Seconds since the program started
+// ...without what this machine stood still for (purr_stood_still): what it waits to hear, from another machine or from
+// whoever checks its player, is counted in these
+static double purr_run_heard_now;
 // The frames' summed seconds
 static double purr_run_frame_now;
 // --latency, --jitter and --loss: this machine's way to a match it joins, as
@@ -1013,7 +1016,7 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
             purr_run_cancel_open();
             purr_run_opening.joins = purr_run_proof_wanted = true;
             purr_run_opening.phase = OPEN_PROVE;
-            purr_run_opening.deadline = purr_run_now + PURR_GATE_SECONDS;
+            purr_run_opening.deadline = purr_run_heard_now + PURR_GATE_SECONDS;
         }
         return PURR_REFUSED_NOT;
     }
@@ -1163,7 +1166,7 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
                 purr_run_cancel_open();
                 purr_run_opening.request = *request;
                 purr_run_opening.phase = purr_run_initializing ? OPEN_INITIAL : OPEN_READY;
-                purr_run_opening.deadline = purr_run_now + PURR_GATE_SECONDS;
+                purr_run_opening.deadline = purr_run_heard_now + PURR_GATE_SECONDS;
             }
             break;
         }
@@ -2407,7 +2410,7 @@ static inline void purr_run_migrate(void)
         return;
     }
     if (purr_run_migrating_since == 0.0) {
-        purr_run_migrating_since = purr_run_now > 0.0 ? purr_run_now : 1e-9;
+        purr_run_migrating_since = purr_run_heard_now > 0.0 ? purr_run_heard_now : 1e-9;
         purr_platform_room_migrate(code, key);
         return;
     }
@@ -2420,7 +2423,7 @@ static inline void purr_run_migrate(void)
         purr_session_join(s, purr_run_conditioned(network), server, purr_run_now);
     } else if (moved == -2) {
         purr_session_fail(s, PURR_DISCONNECT_ENDED); // Its host ended it: the goodbye was lost
-    } else if (moved < 0 || purr_run_now - purr_run_migrating_since > 30.0) {
+    } else if (moved < 0 || purr_run_heard_now - purr_run_migrating_since > 30.0) {
         purr_session_fail(s, PURR_DISCONNECT_TIMED_OUT);
     }
 }
@@ -3022,13 +3025,13 @@ static inline void purr_run_gates(void)
     }
     if (purr_run_opening.joins && !purr_session_watches(purr_run_session)) purr_run_cancel_open(); // The match it was to join is over
     if (purr_run_opening.phase != OPEN_IDLE) {
-        if (purr_run_opening.phase != OPEN_ACCEPTED && purr_run_now >= purr_run_opening.deadline) {
+        if (purr_run_opening.phase != OPEN_ACCEPTED && purr_run_heard_now >= purr_run_opening.deadline) {
             purr_run_deny_open(purr_run_opening.joins ? "Identifying this player took too long. Try again."
                                                       : "Host authentication timed out. Try opening the room again.");
         } else if (purr_run_opening.phase == OPEN_READY &&
                    purr_session_status_of(purr_run_session).client.state == PURR_SESSION_CONNECTED) {
             purr_run_opening.phase = OPEN_PROVE;
-            purr_run_opening.deadline = purr_run_now + PURR_GATE_SECONDS;
+            purr_run_opening.deadline = purr_run_heard_now + PURR_GATE_SECONDS;
             purr_run_proof_wanted = true;
         } else if (purr_run_opening.phase == OPEN_ACCEPTED && purr_run_opening.joins) {
             const char *message;
@@ -3085,7 +3088,10 @@ static inline int purr_run_frame(void *user, const float frame_seconds)
     const float match_seconds = purr_run_travel_seconds(seconds);
     purr_run_frame_now += match_seconds;
     const float update_seconds = purr_run_frame_now > purr_run_now ? (float)(purr_run_frame_now - purr_run_now) : 0.0f;
-    if (purr_run_frame_now > purr_run_now) purr_run_now = purr_run_frame_now;
+    if (purr_run_frame_now > purr_run_now) {
+        purr_run_heard_now += purr_run_frame_now - purr_run_now - purr_stood_still(purr_run_now, purr_run_frame_now);
+        purr_run_now = purr_run_frame_now;
+    }
     if (purr_run_reporting) purr_profile_report_mark(&purr_run_report, PURR_FRAME_INPUT);
     // A script's leave and rejoin, in a run of several players, as the frame's poll had them
     for (purr_players_action action; (action = purr_platform_players_action()) != PURR_PLAYERS_NONE;) {

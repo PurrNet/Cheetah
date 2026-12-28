@@ -404,8 +404,8 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	var pre_name := {}
 	var pre_ext := {}
 	var pre_bound := {}
-	var name_re := RegEx.create_from_string("(?m)^class_name\\s+(\\w+)")
-	var ext_re := RegEx.create_from_string("(?m)^extends\\s+(?:\"([^\"]+)\"|(\\w+))")
+	var name_re := RegEx.create_from_string(PurrGDParser.CLASS_NAME + "(\\w+)")
+	var ext_re := RegEx.create_from_string(PurrGDParser.EXTENDS + "(?:\"([^\"]+)\"|(\\w+))")
 	for s in scripts:
 		var nm := name_re.search(s.text)
 		var cname: String = nm.get_string(1) if nm != null else PurrGDParser._pascal(s.path.get_file().get_basename())

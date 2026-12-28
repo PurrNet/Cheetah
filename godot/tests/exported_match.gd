@@ -1,5 +1,6 @@
 ## Added to a project's copy as its first autoload (export_players.mjs), since an exported player takes no --script:
-## plays the main scene's match with a seed of the test's, and says each tick's world hash from 1 to LAST, then quits.
+## starts the main scene's match with a seed of the test's (with no window its start flags are a server's, which waits for
+## a player), and says each tick's world hash from 1 to LAST, then quits.
 extends Node
 
 const LAST := 120
@@ -10,7 +11,7 @@ var _hashes := PackedStringArray()
 func _enter_tree() -> void:
 	get_tree().node_added.connect(func(node: Node) -> void:
 		if node is PurrRunner:
-			node.arguments = PackedStringArray(["--seed", "7"]))
+			node.arguments = PackedStringArray(["--start", "--seed", "7"]))
 
 
 func _process(_delta: float) -> void:

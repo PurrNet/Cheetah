@@ -34,9 +34,11 @@ namespace PurrNet.Cheetah.CSharp
             // C# widens long to float implicitly. Purr requires the conversion at the operand.
             if (info.Type?.SpecialType == SpecialType.System_Int64 && ConvertedTo(info)?.SpecialType == SpecialType.System_Single)
                 return "float(" + text + ")";
-            // A target-typed choice between byte and char has no common type in Purr.
+            // A target-typed choice between byte and char, `?:` or a switch, has no common type in Purr.
             // Promote the small operands where Roslyn chose a wider numeric result.
-            if (e.Parent is ConditionalExpressionSyntax choice && choice.Condition != e
+            var choice = e.Parent is ConditionalExpressionSyntax either && either.Condition != e ? either
+                : e.Parent is SwitchExpressionArmSyntax arm && arm.Expression == e ? arm.Parent as ExpressionSyntax : null;
+            if (choice != null
                 && info.Type?.SpecialType is SpecialType.System_Byte or SpecialType.System_Char
                 && info.ConvertedType?.SpecialType is SpecialType.System_Int32 or SpecialType.System_Int64 or SpecialType.System_Single or SpecialType.System_Double
                 && model.GetTypeInfo(choice).Type == null)

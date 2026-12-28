@@ -631,6 +631,11 @@ purr_transport purr_gate_transport(purr_gate *g)
 void purr_gate_update(purr_gate *g, const double now)
 {
     if (!g) return;
+    const double still = purr_stood_still(g->now, now);
+    if (still > 0.0) {
+        g->since += still;
+        for (uint32_t i = 0; i < g->count; i++) g->peers[i].began += still, g->peers[i].heard += still;
+    }
     g->now = now;
     g->keys = 0;
     if (!g->carried) return;

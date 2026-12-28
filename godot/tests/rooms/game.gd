@@ -7,6 +7,13 @@ const Files := preload("files.gd")
 var _files := Files.new("game")
 var _said := PackedStringArray()
 var _notices := PackedStringArray()
+var _own := ""   # How the join of its own match went, "" till it's known
+
+
+func _join_own(room: String) -> void:
+	_own = ""
+	var went := await Session.join_async(room)
+	_own = "in %s" % went.room if went.ok else "%d %s" % [went.reason, went.message]
 
 
 func _ready() -> void:
@@ -34,6 +41,13 @@ func _process(_delta: float) -> void:
 			Session.open()
 		"join":
 			Session.join(order.port)
+		"connect":   # A port of this computer's nobody hosts on
+			Session.connect_to("127.0.0.1", order.port)
+		"own":
+			_join_own(runner.status.room)
+		"word":   # What this player says at the door (start_flags.mjs), then joins its own match
+			load("res://door.gd").word = order.word
+			_join_own(runner.status.room)
 		"start":
 			_said.clear()
 			Session.start()
@@ -43,5 +57,5 @@ func _process(_delta: float) -> void:
 			get_tree().quit()
 	var status := runner.status
 	_files.say({"frames": Engine.get_process_frames(), "me": status.player, "tick": runner.packet.tick, "verified": status.verified_tick, "state": status.state, "server": status.server,
-		"consensus": status.consensus, "room": status.room, "reason": status.reason, "problems": _said, "notices": _notices,
+		"consensus": status.consensus, "room": status.room, "reason": status.reason, "problems": _said, "notices": _notices, "own": _own,
 		"ticks": get_tree().current_scene.get_node("Lobby").ticks, "beats": get_tree().current_scene.get_node("Lobby").beats, "players": get_tree().current_scene.get_node("Lobby").players})

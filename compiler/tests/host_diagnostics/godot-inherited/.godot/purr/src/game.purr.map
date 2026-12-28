@@ -1,0 +1,17 @@
+host	godot
+6	scripts/base.gd	1	1
+11	scripts/thing.gd	1	1
+16	scripts/spare.gd	1	1
+21	scripts/Idle.cs	1	1
+27	scripts/base.gd	11	1
+32	scripts/base.gd	11	1
+39	scripts/base.gd	11	1
+46	scripts/base.gd	16	1
+51	scripts/thing.gd	7	1
+57	scripts/base.gd	16	1
+63	scripts/base.gd	20	1
+68	scripts/thing.gd	12	1
+73	scripts/base.gd	20	1
+79	scripts/Idle.cs	6	5
+84	scripts/Idle.cs	6	48
+89		0	0

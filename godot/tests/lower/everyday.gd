@@ -152,6 +152,7 @@ func values() -> void:
 	var row: Array[int] = [40, 41, 42, 43, 44, 45, 46, 47]
 	said.append(row[Mode.FLEE])
 	said.append(&"name".length())
+	said.append(str(^"Hud//Score/").length())
 	var lines := """two
 lines"""
 	said.append(lines.length())

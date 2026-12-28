@@ -633,11 +633,11 @@ func _errors() -> int:
 	return n
 
 
-const SIMULATED_SCRIPT := "(?m)^extends\\s+(SimulatedIdentity|SimulatedIdentity2D|SimulatedComponent|SimulatedSystem|SimulatedInput|SimulatedRigidBody3D|SimulatedVehicleBody3D|SimulatedAnimatableBody3D|SimulatedCharacterBody3D|SimulatedArea3D|SimulatedRigidBody2D|SimulatedAnimatableBody2D|SimulatedCharacterBody2D|SimulatedArea2D)\\b"
+const SIMULATED_SCRIPT := PurrGDParser.EXTENDS + "(SimulatedIdentity|SimulatedIdentity2D|SimulatedComponent|SimulatedSystem|SimulatedInput|SimulatedRigidBody3D|SimulatedVehicleBody3D|SimulatedAnimatableBody3D|SimulatedCharacterBody3D|SimulatedArea3D|SimulatedRigidBody2D|SimulatedAnimatableBody2D|SimulatedCharacterBody2D|SimulatedArea2D)\\b"
 
 
-const EXTENDS := "(?m)^extends\\s+(\\w+|\"[^\"]+\")"
-const CLASS_NAME := "(?m)^class_name\\s+(\\w+)"
+const EXTENDS := PurrGDParser.EXTENDS + "(\\w+|\"[^\"]+\")"
+const CLASS_NAME := PurrGDParser.CLASS_NAME + "(\\w+)"
 
 
 # The project's simulated scripts: every .gd outside addons/ and .godot/ that extends a Simulated base, or a script
@@ -744,8 +744,8 @@ static func is_system_script(script: Script) -> bool:
 static func _simulated_paths(scripts: Array) -> Dictionary:
 	var simulated := {}
 	var names := {}
-	var comp_re := RegEx.create_from_string("(?m)^extends\\s+SimulatedComponent\\b")
-	var sys_re := RegEx.create_from_string("(?m)^extends\\s+SimulatedSystem\\b")
+	var comp_re := RegEx.create_from_string(PurrGDParser.EXTENDS + "SimulatedComponent\\b")
+	var sys_re := RegEx.create_from_string(PurrGDParser.EXTENDS + "SimulatedSystem\\b")
 	var ext_re := RegEx.create_from_string(EXTENDS)
 	var cls_re := RegEx.create_from_string(CLASS_NAME)
 	for s in scripts:
