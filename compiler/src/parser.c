@@ -174,10 +174,27 @@ static bool generic_name(const str name)
 }
 
 // Where a type that starts at the token `i` ahead ends: the token after it,
+// Where an array type's lengths that start at the token `i` ahead end, int[32]'s and int[CAP * 2]'s: the token after
+// the last, `i` for none, or -1 for a '[' nothing closes.
+static int skip_lengths(const parser *p, int i)
+{
+    while (peek_at(p, i)->kind == T_LBRACKET) { // A constant between the brackets
+        int depth = 0;
+        for (;; i++) {
+            const tok_kind k = peek_at(p, i)->kind;
+            if (k == T_LBRACKET) depth++;
+            else if (k == T_RBRACKET && --depth == 0) break;
+            else if (k == T_EOF || k == T_SEMI || k == T_LBRACE || k == T_RBRACE || k == T_ASSIGN) return -1;
+        }
+        i++;
+    }
+    return i;
+}
+
 // or -1 for no type there. A name, maybe qualified, what it takes in <> (whose
-// '>>' is one token), and '?': List<Item>, Map<int, List<int>>, int?. For the
-// lookaheads that tell a declaration from an expression; the type's own
-// parser decides what it means.
+// '>>' is one token), an array's lengths, and '?': List<Item>, List<int[2]>,
+// Map<int, List<int>>, int?. For the lookaheads that tell a declaration from an
+// expression; the type's own parser decides what it means.
 static int skip_type(const parser *p, int i)
 {
     if (peek_at(p, i)->kind != T_IDENT) return -1;
@@ -189,6 +206,11 @@ static int skip_type(const parser *p, int i)
         while (depth > 0) {
             const tok_kind k = peek_at(p, i)->kind;
             if (k == T_LT) depth++;
+            if (k == T_LBRACKET) {
+                i = skip_lengths(p, i);
+                if (i < 0) return -1;
+                continue;
+            }
             else if (k == T_GT) depth--;
             else if (k == T_SHR) depth -= 2;
             else if (k != T_IDENT && k != T_MUT && k != T_DOT && k != T_COMMA && k != T_QUESTION) return -1;
@@ -196,16 +218,8 @@ static int skip_type(const parser *p, int i)
         }
         if (depth < 0) return -1;
     }
-    while (peek_at(p, i)->kind == T_LBRACKET) { // int[32], int[CAP * 2]: a constant between the brackets
-        int depth = 0;
-        for (;; i++) {
-            const tok_kind k = peek_at(p, i)->kind;
-            if (k == T_LBRACKET) depth++;
-            else if (k == T_RBRACKET && --depth == 0) break;
-            else if (k == T_EOF || k == T_SEMI || k == T_LBRACE || k == T_RBRACE || k == T_ASSIGN) return -1;
-        }
-        i++;
-    }
+    i = skip_lengths(p, i);
+    if (i < 0) return -1;
     if (peek_at(p, i)->kind == T_QUESTION) i++;
     return i;
 }
