@@ -684,13 +684,16 @@ static func write_meshes(files: Dictionary, source: String) -> String:
 	var folder := source.path_join("meshes")
 	if not files.is_empty():
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
+	var there := {}
+	if DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(folder)):
+		for file in DirAccess.get_files_at(folder):
+			there[file] = true
 	for file: String in files:
 		var path := folder.path_join(file)
 		var bytes: PackedByteArray = files[file]
-		var had := FileAccess.open(path, FileAccess.READ)
-		if had != null and had.get_length() == bytes.size():
+		# (its size asked for, not the file opened, which for a level's hundreds of meshes took a second or more on Windows)
+		if there.has(file) and FileAccess.get_size(path) == bytes.size():
 			continue
-		had = null   # Closed, or Windows won't have it written
 		var f := FileAccess.open(path, FileAccess.WRITE)
 		if f == null:
 			return "Purr: can't write %s: %s. Close what has it open, and build again." % [path, error_string(FileAccess.get_open_error())]
@@ -700,10 +703,9 @@ static func write_meshes(files: Dictionary, source: String) -> String:
 		if err != OK:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 			return "Purr: can't write all of %s: %s. Check the disk has room, and build again." % [path, error_string(err)]
-	if DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(folder)):
-		for file in DirAccess.get_files_at(folder):
-			if file.get_extension() in ["mesh", "terrain"] and not files.has(file):
-				DirAccess.remove_absolute(ProjectSettings.globalize_path(folder.path_join(file)))
+	for file: String in there:
+		if file.get_extension() in ["mesh", "terrain"] and not files.has(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(folder.path_join(file)))
 	return ""
 
 

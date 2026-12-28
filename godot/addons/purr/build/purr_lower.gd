@@ -141,10 +141,13 @@ const WORKER_VALUES := 8
 var _changed_taps: Dictionary = {} # key -> "[Embed] local event(...) ... { }"
 
 ## What each mesh's faces are as a MeshCollider's fields, and each height map as a HeightFieldCollider's, worked out once
-## however many bodies have it, and the files those name, by file name: a big mesh's bytes or a height map's, which the
-## build puts beside the text (PurrBuild.write_meshes)
+## however many bodies have it ([its fields] or [its fields, the file they name, its bytes]), and those files, by file
+## name: a big mesh's bytes or a height map's, which the build puts beside the text (PurrBuild.write_meshes)
 var mesh_fields := {}
 var mesh_files := {}
+## The last build's `mesh_fields`. A level's meshes are mostly as they were at the save before, and working out each one's
+## again held the editor up
+static var last_mesh_fields := {}
 var _out: PackedStringArray = []
 var _from: Array = []
 var _file := ""
@@ -620,6 +623,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_screen_types()
 	for line in mesh_assets(mesh_files):
 		_emit(line, "", 0)
+	last_mesh_fields = mesh_fields
 	text = PurrLowerLayers.resolve(self, "\n".join(_out) + "\n", {"kept": _helpers_used.has("Layers"), "masked": rays_masked})
 	text = PurrLowerOff.resolve(self, text)
 	lines = _from
@@ -4888,9 +4892,7 @@ func _height_fields(n: Dictionary, takes := false, called := "") -> PackedString
 		var corner := Vector3(-(s.columns - 1) / 2.0, 0.0, -(s.rows - 1) / 2.0) * k
 		var place: Vector3 = at + turn * ((s.offset as Vector3) * scale) + way * corner
 		var map := [s.columns, s.rows, s.heights, mirrored]
-		if not mesh_fields.has(map):
-			mesh_fields[map] = _terrain_fields(s.columns, s.rows, s.heights, mirrored)
-		var f := PackedStringArray([mesh_fields[map]])
+		var f := PackedStringArray([_fields_of(map, _terrain_fields.bind(s.columns, s.rows, s.heights, mirrored))])
 		if not k.is_equal_approx(Vector3.ONE):
 			f.append("scale = " + _float3(k))
 		if s.has("friction"):
@@ -4925,20 +4927,28 @@ static func mesh_assets(files: Dictionary) -> PackedStringArray:
 	return out
 
 
-# The name of a file of the build's by its bytes, which it keeps
-func _file_of(called: String, bytes: PackedByteArray, extension: String) -> String:
+# The fields of a mesh's faces or of a height map, as this build has them, or the last one had, or as `make` works them out
+func _fields_of(map: Variant, make: Callable) -> String:
+	if not mesh_fields.has(map):
+		var made: Array = last_mesh_fields[map] if last_mesh_fields.has(map) else make.call()
+		mesh_fields[map] = made
+		if made.size() > 1:
+			mesh_files[made[1]] = made[2]
+	return mesh_fields[map][0]
+
+
+# The name of a file of the build's, by its bytes
+static func _file_of(called: String, bytes: PackedByteArray) -> String:
 	var hashing := HashingContext.new()
 	hashing.start(HashingContext.HASH_SHA256)
 	hashing.update(bytes)
-	var name := called + "_" + hashing.finish().hex_encode().left(32)
-	mesh_files[name + extension] = bytes
-	return name
+	return called + "_" + hashing.finish().hex_encode().left(32)
 
 
 # A height map as its collider has it: a file, as Unity's export writes a terrain, but
 # saying its squares are cut Godot's way (2). A height that isn't a number is Godot's way to cut a hole: every square it's
 # a corner of is one. `mirrored`: its points the other way along x, so its squares are cut the other way (1).
-func _terrain_fields(columns: int, rows: int, map: PackedFloat32Array, mirrored := false) -> String:
+func _terrain_fields(columns: int, rows: int, map: PackedFloat32Array, mirrored := false) -> Array:
 	var heights := map.duplicate()
 	if mirrored:
 		for i in heights.size():
@@ -4971,7 +4981,8 @@ func _terrain_fields(columns: int, rows: int, map: PackedFloat32Array, mirrored 
 	bytes.append_array(PackedFloat32Array([1, 1, 1]).to_byte_array())
 	bytes.append_array(heights.to_byte_array())
 	bytes.append_array(holes)
-	return "baked = %s, minimumHeight = %s, maximumHeight = %s" % [_file_of("GodotTerrain", bytes, ".terrain"), _float(low), _float(high)]
+	var file := _file_of("GodotTerrain", bytes)
+	return ["baked = %s, minimumHeight = %s, maximumHeight = %s" % [file, _float(low), _float(high)], file + ".terrain", bytes]
 
 
 # A mesh's triangles as its collider has them: written there, or a big one's file, as Unity's export writes one,
@@ -4979,7 +4990,7 @@ func _terrain_fields(columns: int, rows: int, map: PackedFloat32Array, mirrored 
 # Godot's faces are clockwise from the front, Box3D's counterclockwise: each triangle turned over. Godot has three points a
 # triangle, and Box3D takes an edge for an inner one, which nothing catches on, by the points its two triangles share:
 # each place is one point (-0.0 is 0.0's, by the sum)
-func _mesh_fields(faces: PackedVector3Array) -> String:
+func _mesh_fields(faces: PackedVector3Array) -> Array:
 	var places := {}
 	var corners := PackedInt32Array()
 	corners.resize(faces.size() - faces.size() % 3)
@@ -4988,8 +4999,8 @@ func _mesh_fields(faces: PackedVector3Array) -> String:
 		corners[t + 1] = places.get_or_add(faces[t + 2] + Vector3.ZERO, places.size())
 		corners[t + 2] = places.get_or_add(faces[t + 1] + Vector3.ZERO, places.size())
 	if places.size() * 12 + corners.size() * 4 < 4096:   # As the compiler has it (KEPT_LEAST)
-		return "vertices = [%s], indices = [%s]" % [", ".join(places.keys().map(func(p: Vector3) -> String: return _float3(p))),
-			", ".join(Array(corners).map(func(i: int) -> String: return str(i)))]
+		return ["vertices = [%s], indices = [%s]" % [", ".join(places.keys().map(func(p: Vector3) -> String: return _float3(p))),
+			", ".join(Array(corners).map(func(i: int) -> String: return str(i)))]]
 	var points := PackedFloat32Array()   # 32-bit whatever Godot's Vector3 is
 	points.resize(places.size() * 3)
 	var at := 0
@@ -5002,7 +5013,8 @@ func _mesh_fields(faces: PackedVector3Array) -> String:
 	bytes.append_array(PackedInt32Array([1, places.size(), corners.size(), 0]).to_byte_array())
 	bytes.append_array(points.to_byte_array())
 	bytes.append_array(corners.to_byte_array())
-	return "baked = " + _file_of("GodotMesh", bytes, ".mesh")
+	var file := _file_of("GodotMesh", bytes)
+	return ["baked = " + file, file + ".mesh", bytes]
 
 
 # A body's shapes, scaled as the node and the CollisionShape3D are, grouped so that the first group holds one of each
@@ -5027,9 +5039,7 @@ func _shapes(n: Dictionary) -> Array:
 				if not k.is_equal_approx(Vector3.ONE):
 					f.append("scale = " + _float3(k))
 			"Mesh":
-				if not mesh_fields.has(s.faces):
-					mesh_fields[s.faces] = _mesh_fields(s.faces)
-				f.append(mesh_fields[s.faces])
+				f.append(_fields_of(s.faces, _mesh_fields.bind(s.faces)))
 				if not k.is_equal_approx(Vector3.ONE):
 					f.append("scale = " + _float3(k))
 			# A mirrored one, every axis' scale below zero, is as big as one that isn't
