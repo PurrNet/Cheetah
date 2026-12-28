@@ -24,19 +24,20 @@ const replays = at < 0 ? "replays" : args.splice(at, 2)[1];
 const here = args.indexOf("--here");
 if (here >= 0) args.splice(here, 1);
 const [command, which] = args;
-const stop = (code, text) => {
-    console.error(text);
-    process.exit(code);
-};
-
-if (command === "help" || command === "--help") {
-    console.log(usage);
-    process.exit(0);
-}
-if (!["check", "add"].includes(command) || !which || args.length !== 2 || !replays || (command === "add" && here >= 0)) stop(2, usage);
-if (!process.env.PURRNET_SECRET_KEY) stop(2, "Set PURRNET_SECRET_KEY to the project's secret key (sk_), from its API keys page on purrnet.dev.");
+/** Ends the command where it's called. Node ends by itself: process.exit so soon after a request crashes it on Windows. */
+const stop = (code, text) => { throw Object.assign(new Error(text), { exit: code }); };
 
 try {
+    if (command === "help" || command === "--help") console.log(usage);
+    else await run();
+} catch (error) {
+    console.error(error.message);
+    process.exitCode = error.exit ?? 1;
+}
+
+async function run() {
+    if (!["check", "add"].includes(command) || !which || args.length !== 2 || !replays || (command === "add" && here >= 0)) stop(2, usage);
+    if (!process.env.PURRNET_SECRET_KEY) stop(2, "Set PURRNET_SECRET_KEY to the project's secret key (sk_), from its API keys page on purrnet.dev.");
     const site = process.env.PURRNET_SITE;
     const server = new ConsensusServer({ secretKey: process.env.PURRNET_SECRET_KEY, replays, ...(site && { site }) });
     const match = await server.match(which) ?? await server.named(which) ?? (await server.ofRoom(which))[0];
@@ -53,6 +54,4 @@ try {
         const { id, name, build } = match;
         console.log(JSON.stringify({ id, name, build, ...await (here < 0 ? server.check(match) : server.checkHere(match)) }, null, 2));
     }
-} catch (error) {
-    stop(1, error.message);
 }
