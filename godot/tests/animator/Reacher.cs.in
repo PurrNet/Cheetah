@@ -1,0 +1,38 @@
+using Godot;
+using PurrNet.Cheetah;
+
+public partial class Reacher : SimulatedIdentity
+{
+    const int For = 60;
+
+    [Export] public Node3D Palm;
+    public Vector3 Goal = new Vector3(-9.5f, 2.7f, 0f);
+    public Vector3 Elbow = new Vector3(-9.6f, 5f, -0.1f);
+    public Quaternion Grip = new Quaternion(0.5f, 0.5f, 0.5f, 0.5f);
+    public Vector3 Sight = new Vector3(-7f, 4f, 3f);
+    public int Ticks;
+    public Vector3 Felt, After;
+
+    [Simulate]
+    void Aim(PurrAnimator anim)
+    {
+        Ticks++;
+        if (Ticks > For) return;
+        anim.SetIKPosition("RightHand", Goal);
+        anim.SetIKPositionWeight("RightHand", 1f);
+        anim.SetIKRotation("RightHand", Grip);
+        anim.SetIKRotationWeight("RightHand", 1f);
+        anim.SetIKHintPosition("RightHand", Elbow);
+        anim.SetIKHintPositionWeight("RightHand", 1f);
+        anim.SetLookAtPosition(Sight);
+        anim.SetLookAtWeight(1f, 0f, 1f, 0f, 0f);
+    }
+
+    [Simulate, After(nameof(Aim))]
+    void Feel()
+    {
+        if (Palm == null) return;
+        if (Ticks <= For) Felt = Palm.GlobalPosition;
+        else After = Palm.GlobalPosition;
+    }
+}
