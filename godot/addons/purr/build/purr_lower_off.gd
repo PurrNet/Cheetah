@@ -4,7 +4,7 @@
 ## node saved so that the match has nothing of, starts off.
 ## In a game that does none of that the Purr is what it was: what a line may need is a mark in the text till every line is
 ## read, and `resolve` writes them all or none. `ctx` is a PurrLowerCtx and `lower` a PurrLower, neither named, as a cycle of
-## names leaks the scripts at exit
+## names leaks the scripts at exit. What turns them in the match is packages/godot/process.purr, for C# too
 @tool
 class_name PurrLowerOff
 extends RefCounted
@@ -23,8 +23,8 @@ static func moved(node: String) -> String:
 
 ## `text` with its marks written, or taken out where no node of the game is ever disabled
 static func resolve(lower: RefCounted, text: String) -> String:
-	text = text.replace(", " + AWAKE, ", without GodotDisabled" if lower.turns else "")
-	return RegEx.create_from_string("@@moved:(.*?)@@").sub(text, " Godot_Moved($1);" if lower.turns else "", true)
+	text = text.replace(", " + AWAKE, ", without Godot.ProcessOff" if lower.turns else "")
+	return RegEx.create_from_string("@@moved:(.*?)@@").sub(text, " Godot.ProcessMoved($1);" if lower.turns else "", true)
 
 
 # ---------------------------------------------------------------------------
@@ -63,7 +63,7 @@ static func read(ctx: RefCounted, e: Dictionary, o: Array, target := false) -> A
 		return ["", ""]
 	ctx.lower.turns = true
 	ctx.needs.world = maxi(ctx.needs.world, 1)
-	return ["world.Get<GodotProcess>(%s).process_mode" % o[0], "int"]
+	return ["Godot.ProcessModeOf(world, %s)" % o[0], "int"]
 
 
 ## A node's `can_process()`: whether it's on, itself and what it's under. [] for any other method
@@ -77,7 +77,7 @@ static func call_on(ctx: RefCounted, e: Dictionary, o: Array, name: String) -> A
 		return ["", ""]
 	ctx.lower.turns = true
 	ctx.needs.world = maxi(ctx.needs.world, 1)
-	return ["!world.Has<GodotDisabled>(%s)" % o[0], "bool"]
+	return ["!world.Has<Godot.ProcessOff>(%s)" % o[0], "bool"]
 
 
 ## `node.process_mode = Node.PROCESS_MODE_DISABLED`: its line goes in `out`. False, with nothing said, for any other assignment
@@ -124,7 +124,7 @@ static func _put(ctx: RefCounted, at: Dictionary, of: Array, value: Dictionary, 
 	if v == "":
 		return
 	ctx.needs.world = 2
-	out.append({"text": "%sGodot_SetProcessMode(world, %s, %s);" % [pad, of[0], v], "line": line})
+	out.append({"text": "%sGodot.SetProcessMode(world, %s, %s);" % [pad, of[0], v], "line": line})
 
 
 static func _mode(ctx: RefCounted, value: Dictionary) -> String:
@@ -206,14 +206,14 @@ static func components(n: Dictionary, its: Dictionary, shown: bool) -> Array:
 	if shown or its.mode != 0:
 		out.append(process(its.mode))
 	if its.between != 0:
-		out.append("GodotBetween { mode = %d }" % its.between)
+		out.append("Godot.ProcessBetween { mode = %d }" % its.between)
 	if n.get("off", {}).get("stays", false):
-		out.append("GodotStays")
+		out.append("Godot.ProcessStays")
 	return out
 
 
 static func process(mode: int) -> String:
-	return "GodotProcess { process_mode = %d }" % mode if mode != 0 else "GodotProcess"
+	return "Godot.ProcessMode { process_mode = %d }" % mode if mode != 0 else "Godot.ProcessMode"
 
 
 ## Its lines once every node is there: what it's under where the match doesn't have it so already (`parent`: what it has), and
@@ -221,134 +221,7 @@ static func process(mode: int) -> String:
 static func links(name: String, its: Dictionary, parent: String, names: Dictionary) -> Array:
 	var out := []
 	if its.under != "" and its.under != parent and names.has(its.under):
-		out.append("%s.Add(GodotUnder { above = %s });" % [name, names[its.under]])
+		out.append("%s.Add(Godot.ProcessUnder { above = %s });" % [name, names[its.under]])
 	if its.mode != 0 or its.between != 0:
-		out.append("%s.Send(GodotSettle { of = %s });" % [name, name])
+		out.append("%s.Send(Godot.ProcessChanged { of = %s });" % [name, name])
 	return out
-
-
-# ---------------------------------------------------------------------------
-
-## The Purr that turns them, once in a game that has any. `body`: the game's bodies' package, "" for a game with none.
-## `made`: whether a scene code makes has a root saved with a mode of its own. `rays`: whether a scene has a RayCast code asks
-static func glue(body: String, made: bool, rays: bool) -> String:
-	var code := GLUE.replace("\r", "")
-	var off := ("" if body == "" else OFF.replace("Box", body)) + (RAY_OFF if rays else "")
-	var on := ("" if body == "" else ON.replace("Box", body)) + (RAY_ON if rays else "")
-	code = code.replace("@@off@@", off.replace("\r", "")).replace("@@on@@", on.replace("\r", ""))
-	return code + (MADE.replace("\r", "") if made else "")
-
-
-const OFF := """
-        if (world.Has<Box.Body>(node) && !world.Has<GodotStays>(node)) node.Add(Box.Off);"""
-
-const ON := """
-        if (world.Has<Box.Body>(node)) node.Remove(Box.Off);"""
-
-const RAY_OFF := """
-        if (world.Has<Godot.RayCast>(node)) node.Add(Godot.RayOff);"""
-
-const RAY_ON := """
-        if (world.Has<Godot.RayCast>(node)) node.Remove(Godot.RayOff);"""
-
-const MADE := """
-
-// A scene whose root is saved with a mode of its own, made by code
-event(Spawned) Godot_MadeWithMode(GodotProcess process, with GodotScene)
-{
-    if (process.process_mode != 0) this.Send(GodotSettle { of = this });
-}"""
-
-const GLUE := """
-// Nodes turned off and on by their `process_mode` (Node.ProcessMode: 0 Inherit, 1 Pausable, 2 When Paused, 3 Always, 4
-// Disabled). One is off by the nearest mode that isn't Inherit, its own or one above it. A change sends GodotSettle, whose
-// handler works that out for the node and all that's under it once the tick's code has run, in the order it ran
-component GodotProcess { int process_mode; } // As the runner sets it on the node
-[Sparse] component GodotBetween { int mode; } // That of the nearest node above it that the match has nothing of
-[Sparse] component GodotUnder { Entity above; } // What it's under, where the match has no parent for it, as for a body
-[Sparse] component GodotStays { } // Its body is there while it's off, as its Disable Mode says
-[Sparse] component GodotDisabled { }
-event GodotSettle { Entity of; }
-
-void Godot_SetProcessMode(mut World world, Entity node, int mode)
-{
-    bool there = world.Exists(node);
-    if (there && world.Get<GodotProcess>(node).process_mode == mode) return;
-    world.Edit<GodotProcess>(Expected(node, "The node whose `process_mode` is set is null. Assign it in the Inspector, or check that it isn't null first."), its) { its.process_mode = mode; }
-    if (there) node.Send(GodotSettle { of = node });
-}
-
-// A node that has been put under another
-void Godot_Moved(Entity node)
-{
-    node.Remove(GodotBetween);
-    node.Send(GodotSettle { of = node });
-}
-
-Entity Godot_Over(World world, Entity node)
-{
-    var parent = world.Parent(node);
-    if (parent != default) return parent;
-    return world.TryGet<GodotUnder>(node, out var under) ? under.above : default;
-}
-
-// (The steps are counted, as a world from bytes may hold parents that come back on themselves)
-bool Godot_IsOff(World world, Entity node)
-{
-    mut var at = node;
-    for (int steps = 0; at != default && steps < 4096; steps++)
-    {
-        if (world.TryGet<GodotProcess>(at, out var own) && own.process_mode != 0) return own.process_mode == 4;
-        if (world.TryGet<GodotBetween>(at, out var between)) return between.mode == 4;
-        at = Godot_Over(world, at);
-    }
-    return false;
-}
-
-void Godot_Settle(World world, Entity node)
-{
-    if (Godot_IsOff(world, node))
-    {
-        node.Add(GodotDisabled);@@off@@
-    }
-    else
-    {
-        node.Remove(GodotDisabled);@@on@@
-    }
-}
-
-// `from` and every node under it by the match's own parents
-void Godot_SettleAll(World world, Entity from)
-{
-    mut var at = from;
-    for (int steps = 0; steps < 1000000; steps++)
-    {
-        Godot_Settle(world, at);
-        mut var next = world.FirstChild(at);
-        for (int up = 0; next == default && at != from && up < 4096; up++)
-        {
-            next = world.NextSibling(at);
-            if (next == default) at = world.Parent(at);
-        }
-        if (next == default) return;
-        at = next;
-    }
-}
-
-bool Godot_IsUnder(World world, Entity node, Entity above)
-{
-    mut var at = Godot_Over(world, node);
-    for (int steps = 0; at != default && steps < 4096; steps++)
-    {
-        if (at == above) return true;
-        at = Godot_Over(world, at);
-    }
-    return false;
-}
-
-event(GodotSettle settle) Godot_Settled(World world, query (with GodotUnder) others)
-{
-    Godot_SettleAll(world, settle.of);
-    foreach (var other in others)
-        if (Godot_IsUnder(world, other.entity, settle.of)) Godot_SettleAll(world, other.entity);
-}"""

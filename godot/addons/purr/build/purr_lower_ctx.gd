@@ -2027,7 +2027,7 @@ func _spawn_call(s: Dictionary, pad: String, out: Array) -> bool:
 			if named:
 				out.append({"text": "%s%s.SetParent(%s, false);%s" % [pad, sp.ent, parent, PurrLowerOff.moved(sp.ent)], "line": s.line})
 			if sp.get("mode", "") != "":
-				out.append({"text": "%sif (%s >= 0) { %s.Add(GodotProcess { process_mode = %s }); %s.Send(GodotSettle { of = %s }); }" % [pad, sp.mode, sp.ent, sp.mode, sp.ent, sp.ent], "line": s.line})
+				out.append({"text": "%sif (%s >= 0) { %s.Add(Godot.ProcessMode { process_mode = %s }); %s.Send(Godot.ProcessChanged { of = %s }); }" % [pad, sp.mode, sp.ent, sp.mode, sp.ent, sp.ent], "line": s.line})
 			if sp.get("group_var", "") != "":
 				out.append({"text": "%sif (%sed) %s.PatchVisibility(Visibility { group = %s });" % [pad, sp.group_var, sp.ent, sp.group_var], "line": s.line})
 			if sp.viewer != "":

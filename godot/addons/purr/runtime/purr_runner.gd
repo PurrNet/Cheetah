@@ -854,7 +854,7 @@ func _sample_screen(viewport: Viewport, mouse: Vector2) -> void:
 
 func _collect_watched_classes() -> void:
 	_watched_set.clear()
-	_watched_set["GodotProcess"] = true   # each node's `process_mode`, in a game that disables any
+	_watched_set["Godot.ProcessMode"] = true   # each node's `process_mode`, in a game that disables any
 	for i in _nodes.size():
 		var node = _nodes[i]
 		var cls := _classes[i]
