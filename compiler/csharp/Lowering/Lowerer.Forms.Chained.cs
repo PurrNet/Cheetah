@@ -40,10 +40,48 @@ namespace PurrNet.Cheetah.CSharp
                     RefuseAt(outer.Left, "PCS0133", $"`{outer.Left}` depends on `{assigned.Left}`, which this line also assigns. Assign them one at a time.");
                     return true;
                 }
+            var indexes = ChainIndexes(outer, depth); // (the places')
             var kept = ChainWritten(inner, depth);
             ExpressionStatement(e, depth);
             ChainDone(inner, kept);
+            foreach (var index in indexes)
+                chainKept.Remove(index);
             return true;
+        }
+
+        // `lanes[Next()] = last = Next();`: C# works out where each value goes from the left, before the value. The places
+        // are written after it, so what finds them is kept in locals first, where anything could change it.
+        List<ExpressionSyntax> ChainIndexes(AssignmentExpressionSyntax outer, int depth)
+        {
+            var kept = new List<ExpressionSyntax>();
+            var chain = new List<AssignmentExpressionSyntax>();
+            for (var a = outer; a != null; a = ChainedIn(a))
+                chain.Add(a);
+            bool Quiet(AssignmentExpressionSyntax a) => PlaceIndexes(a.Left).All(Calm);
+            if (chain.All(Quiet) && Calm(chain[chain.Count - 1].Right))
+                return kept;
+            foreach (var a in chain)
+                foreach (var index in PlaceIndexes(a.Left))
+                {
+                    // (a local and a constant are what they were, whatever runs)
+                    if (Calm(index) && index.DescendantNodesAndSelf().OfType<SimpleNameSyntax>().All(name => model.GetSymbolInfo(name).Symbol is ILocalSymbol or IParameterSymbol { RefKind: RefKind.None } or IFieldSymbol { IsConst: true }))
+                        continue;
+                    string name = FormLocal(index, "at");
+                    LineOf(depth, index, () => "var " + name + " = " + Expression(index) + ";");
+                    chainKept[index] = name;
+                    kept.Add(index);
+                }
+            return kept;
+        }
+
+        // A line made of `of`, after what working it out has to have on lines before
+        void LineOf(int depth, ExpressionSyntax of, System.Func<string> write)
+        {
+            var before = new List<string>();
+            string line = Once(of, before, write);
+            foreach (var read in before)
+                Line(depth, read);
+            Line(depth, line);
         }
 
         // `int a = b = 0;`
@@ -52,9 +90,12 @@ namespace PurrNet.Cheetah.CSharp
             if (d.Declaration.Variables.Count != 1 || !(d.Declaration.Variables[0].Initializer?.Value is ExpressionSyntax value)
                 || !(AssignmentIn(value) is AssignmentExpressionSyntax inner) || chainRead.ContainsKey(inner))
                 return false;
+            var indexes = ChainIndexes(inner, depth);
             var kept = ChainWritten(inner, depth);
             Statement(d, depth);
             ChainDone(inner, kept);
+            foreach (var index in indexes)
+                chainKept.Remove(index);
             return true;
         }
 
@@ -78,11 +119,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 string kept = FormLocal(last.Right, (LastName(last.Left) ?? "value") + "Next");
                 var type = model.GetTypeInfo(last).Type;
-                var before = new List<string>();
-                string line = Once(last.Right, before, () => (type != null && type.IsValueType ? TypeName(type, last) : "var") + " " + kept + " = " + Expression(last.Right) + ";");
-                foreach (var read in before)
-                    Line(depth, read);
-                Line(depth, line);
+                LineOf(depth, last.Right, () => (type != null && type.IsValueType ? TypeName(type, last) : "var") + " " + kept + " = " + Expression(last.Right) + ";");
                 chainKept[last.Right] = kept;
                 ExpressionStatement(inner, depth);
                 chainRead[inner] = last.Right;

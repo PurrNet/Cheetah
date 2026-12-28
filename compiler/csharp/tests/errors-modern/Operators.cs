@@ -16,7 +16,7 @@ public static class Operators
         v.timer = v.timer % 2f; // expect: PCS0200
         v.bits = v.bits >>> 1; // expect: PCS0200
         v.bits >>>= 2; // expect: PCS0200
-        v.letter++; // expect: PCS0200
-        --v.letter; // expect: PCS0200
+        v.bits = v.letter++; // expect: PCS0133
+        v.bits = 1 + --v.letter; // expect: PCS0133
     }
 }

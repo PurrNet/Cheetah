@@ -80,6 +80,10 @@ namespace PurrNet.Cheetah.CSharp
             RefuseAt(at, "PCS0587",
                     "`isOwner` differs between machines, so simulated code can't read it. Check it in a [View] method, or limit a [Command] to the owner with `[WithOwnership]`.");
 
+        // A component looked up, read once something else may have changed it: as the World has it now. Null for any other
+        string LookedAgain(ISymbol local) =>
+            code.Lookups.TryGetValue(local, out var looked) && looked.Again && !looked.Written ? code.WorldName + ".Get<" + ComponentName(looked.Type) + ">(" + code.Own + ")" : null;
+
         // A name alone that is the code's entity's: a local or a parameter that is one of its components, a field of
         // the identity, `transform`, `entity`. Null for any other name.
         string IdentityName(IdentifierNameSyntax id, ISymbol symbol)
@@ -88,6 +92,8 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (code.Aliases.TryGetValue(symbol, out var bound))
                     return bound.Name;
+                if (LookedAgain(symbol) is string again)
+                    return again;
                 // TryGetComponent's `out` of an interface (or Godot `is Player p` / `is RigidBody3D rb`) is the entity it was asked of
                 if (code.Given.TryGetValue(symbol, out var given) && !testedKept.ContainsKey(symbol) && symbol is ILocalSymbol asked
                     && (IsSimulatedInterface(asked.Type) || IsGodotHost && (IsIdentity(asked.Type) || IsGodotEntityNode(asked.Type))))
@@ -283,9 +289,9 @@ namespace PurrNet.Cheetah.CSharp
                 if (lookup.Refused != null)
                     WriteRefused(lookup);
                 if (lookup.Declarator == null && IsOwnBodyType(p.Type))
-                    return OwnBodyThere(p.Type, lookup.Read || lookup.Written ? p.Variable.Name : null, p.Present, whole);
+                    return OwnBodyThere(p.Type, lookup.Named ? p.Variable.Name : null, p.Present, whole);
                 has = lookup.Declarator != null ? lookup.Has
-                    : lookup.Read || lookup.Written ? code.WorldName + ".TryGet<" + ComponentName(p.Type) + ">(" + code.Own + ", out var " + p.Variable.Name + ")"
+                    : lookup.Named ? code.WorldName + ".TryGet<" + ComponentName(p.Type) + ">(" + code.Own + ", out var " + p.Variable.Name + ")"
                     : code.WorldName + ".Has<" + ComponentName(p.Type) + ">(" + code.Own + ")"; // (what it is called on isn't handed it: Identity.Facts, Reach)
             }
             else
@@ -362,10 +368,10 @@ namespace PurrNet.Cheetah.CSharp
                         NotAFilter(declared.Call, declared.Type);
                         if (IsOwnBodyType(declared.Type))
                         {
-                            Line(depth, "var " + declared.Has + " = " + OwnBodyThere(declared.Type, declared.Read || declared.Written ? local.Name : null, true, whole: true) + ";");
+                            Line(depth, "var " + declared.Has + " = " + OwnBodyThere(declared.Type, declared.Named ? local.Name : null, true, whole: true) + ";");
                             return true;
                         }
-                        Line(depth, "var " + declared.Has + " = " + code.WorldName + (declared.Read || declared.Written
+                        Line(depth, "var " + declared.Has + " = " + code.WorldName + (declared.Named
                             ? ".TryGet<" + ComponentName(declared.Type) + ">(" + code.Own + ", out var " + local.Name + ");"
                             : ".Has<" + ComponentName(declared.Type) + ">(" + code.Own + ");"));
                         return true;
@@ -669,6 +675,9 @@ namespace PurrNet.Cheetah.CSharp
                     looked = ComponentText(held, receiver);
             }
             Reach(original);
+            // (one that may have changed since: the World's, as for another entity)
+            if (looked != null && receiver != null && model.GetSymbolInfo(Strip(receiver)).Symbol is ISymbol local && LookedAgain(local) != null)
+                return CalledAt(Reference(original) + "(" + string.Join(", ", CallArguments(call, method)) + ")", code.Own, call);
             return Called(Reference(original), known, CallArguments(call, method), call, looked);
         }
 
@@ -796,7 +805,7 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     var said = call.ArgumentList.Arguments[0].Expression;
                     string text = Expression(said);
-                    return "Debug.Log(" + (model.GetTypeInfo(said).Type?.SpecialType == SpecialType.System_String ? text : "$\"{" + text + "}\"") + ")";
+                    return "Debug.Log(" + (model.GetTypeInfo(said).Type?.SpecialType == SpecialType.System_String ? text : Logged(said, text)) + ")";
                 }
             }
             if (GamesObject(owner) is INamedTypeSymbol games)

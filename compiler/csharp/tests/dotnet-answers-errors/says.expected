@@ -1,0 +1,18 @@
+# What a message advises: `<ID> <text>`, a diagnostic of that id whose message has the text (compiler/csharp/Cli/Program.cs,
+# CheckErrors). Wrong.cs raises each.
+
+PCS0154 `static Fixed FromInt(int value)`, then `Fixed.FromInt(3)`
+PCS0154 `public int ToInt()`, then `speed.ToInt()`
+PCS0154 `speed = speed.Next();`
+PCS0154 `public int At(int i)`, then `pair.At(1)`
+PCS0154 Make it a `bool` property, and test that: `speed.IsTrue`
+PCS0155 `items == other` asks whether both are the same list object
+PCS0156 `points.Any(one => one.x == other.x)`
+PCS0156 `points.FindIndex(one => one.x == other.x)`
+PCS0157 Make it a method: `public int TakeNext()`
+PCS0158 because `Take` uses `row` itself. Copy it to a local, hand out that, and put it back: `var one = row[0]; Take(ref one); row[0] = one;`
+PCS0158 because the line also uses `row`
+PCS0158 in a call that may not run
+PCS0158 because finding it may change `hp`, which is read first
+PCS0402 Store a copy: `new List<int>(held)`
+PCS0149 because `best = 9` may change `best` before `kept` is read

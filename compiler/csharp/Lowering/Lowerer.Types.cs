@@ -55,6 +55,8 @@ namespace PurrNet.Cheetah.CSharp
             // A tuple is a generic struct of the simulation's (Lowerer.Forms.Tuples.cs)
             if (named.IsTupleType)
                 return TupleType(named, at);
+            if (named.IsRecord && named.IsValueType)
+                return TypeRefused(type, at, $"Declare it as `public struct {named.Name}` with its fields.");
             // ...and SimulatedIdentity itself any entity (Identity.Objects)
             if (IsIdentityBase(named))
                 return "Entity";
@@ -197,7 +199,17 @@ namespace PurrNet.Cheetah.CSharp
             "float2x2", "float3x3", "float4x4", "double2x2", "double3x3", "double4x4",
         };
 
-        string KeyName(ITypeSymbol type, SyntaxNode at) => IsIdentity(type) ? "Entity" : TypeName(type, at);
+        string KeyName(ITypeSymbol type, SyntaxNode at)
+        {
+            if (IsIdentity(type))
+                return "Entity";
+            string name = TypeName(type, at);
+            // What Purr finds a key by: a whole number, an enum, a reference, text
+            if (type.IsValueType && type.TypeKind != TypeKind.Enum && !(type is ITypeParameterSymbol) && !(name is "int" or "long" or "char" or "int2" or "int3" or "int4" or "PlayerID" or "string") && !name.StartsWith("Entity", System.StringComparison.Ordinal))
+                Report(at?.GetLocation() ?? Location.None, "PCS0300", $"A `{type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}` can't be a dictionary's key or in a set in simulated code. "
+                    + "Use an int, long, char, Vector2Int, Vector3Int, enum, string or a reference" + (type.TypeKind == TypeKind.Struct && type.SpecialType == SpecialType.None ? ", made of its fields: `x * 1000 + y`." : "."));
+            return name;
+        }
 
         string Generic(INamedTypeSymbol type, SyntaxNode at) =>
             type.TypeArguments.Length == 0 ? "" : "<" + string.Join(", ", type.TypeArguments.Select(t => TypeName(t, at))) + ">";

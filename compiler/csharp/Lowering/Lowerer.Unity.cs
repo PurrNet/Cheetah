@@ -374,9 +374,9 @@ namespace PurrNet.Cheetah.CSharp
                         var logged = Strip(call.ArgumentList.Arguments[0].Expression);
                         bool isText = model.GetTypeInfo(logged).Type?.SpecialType == SpecialType.System_String;
                         if (name == "Log")
-                            return "Debug.Log(" + (isText ? args[0] : "$\"{" + args[0] + "}\"") + ")";
+                            return "Debug.Log(" + (isText ? args[0] : Logged(logged, args[0])) + ")";
                         // What kind the line is, is said at its start (the text in parentheses where it is a sum or a choice)
-                        return "Debug.Log(\"" + (name == "LogWarning" ? "Warning: " : "Error: ") + "\" + " + (!isText ? "$\"{" + args[0] + "}\"" : logged is InterpolatedStringExpressionSyntax ? args[0] : operand(0)) + ")";
+                        return "Debug.Log(\"" + (name == "LogWarning" ? "Warning: " : "Error: ") + "\" + " + (!isText ? Logged(logged, args[0]) : logged is InterpolatedStringExpressionSyntax ? args[0] : operand(0)) + ")";
                     }
                     break;
                 case "Random":

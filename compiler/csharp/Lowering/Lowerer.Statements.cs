@@ -63,6 +63,9 @@ namespace PurrNet.Cheetah.CSharp
             // and put back (Lowerer.Data.Changed.cs)
             if (DataStatement(s, depth))
                 return;
+            // `Add(ref row[i], 5);` (Lowerer.Arrays.Lent.cs)
+            if (LentStatement(s, depth))
+                return;
             if (code != null && IdentityStatement(s, depth))
                 return;
             // A statement that only changes another entity's component is an Edit of it (Identity.References)
@@ -140,8 +143,10 @@ namespace PurrNet.Cheetah.CSharp
                 case ForStatementSyntax f when ChildrenCounted(f, depth):
                     break;
                 case ForStatementSyntax f:
-                    // Its local is read-only in the body, as Purr's is, but where the body changes it (`list.RemoveAt(i); i--;`)
-                    bool changed = f.Declaration != null && model.GetDeclaredSymbol(f.Declaration.Variables[0]) is ILocalSymbol stepped && AssignedIn(f.Statement, stepped, model);
+                    // Its local is read-only in the body, as Purr's is, but where the body changes it (`list.RemoveAt(i); i--;`),
+                    // or the condition (`i-- > 0`)
+                    bool changed = f.Declaration != null && model.GetDeclaredSymbol(f.Declaration.Variables[0]) is ILocalSymbol stepped
+                        && (AssignedIn(f.Statement, stepped, model) || f.Condition != null && AssignedIn(f.Condition, stepped, model));
                     string init = f.Declaration != null ? Declaration(f.Declaration, allowMut: changed) : string.Join(", ", f.Initializers.Select(Expression));
                     Embedded("for (" + init + "; " + (f.Condition != null ? Condition(f.Condition) : "") + "; " + string.Join(", ", f.Incrementors.Select(Expression)) + ")", f.Statement, depth);
                     break;
@@ -534,15 +539,17 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
 
             // `var items = bag.items;` in C# is bag's own list: Purr names bag.items wherever items is read.
-            if (allowMut && v.Initializer != null && IsShared(type) && IsPlace(v.Initializer.Value))
+            if (allowMut && v.Initializer != null && IsShared(type) && IsLastingPlace(v.Initializer.Value))
             {
                 if (Reassigned(local))
                 {
                     Report(v.Identifier, "PCS0400", $"`{v.Identifier.ValueText}` can't refer to {Describe(v.Initializer.Value)} and also be reassigned later. Use {Describe(v.Initializer.Value)} directly, or copy it: `{CopyOf(type, v.Initializer.Value.ToString())}`.");
                     return null;
                 }
-                borrows[local] = Expression(v.Initializer.Value);
-                return null;
+                if (BorrowOf(v, local, out bool copied) is string place) // (Lowerer.Collections.Shared.cs)
+                    borrows[local] = place;
+                if (!copied)
+                    return null;
             }
             // An array a NonAlloc query fills: the list the query's call fills (Unity.Physics.Buffers)
             if (BufferLocal(v) is string held)
@@ -552,7 +559,7 @@ namespace PurrNet.Cheetah.CSharp
             if (ArrayLocal(d, v, local, allowMut) is string array)
                 return array;
             if (allowMut && v.Initializer != null && d.Parent is LocalDeclarationStatementSyntax && NeverNamed(v, local))
-                return "_ = " + Expression(v.Initializer.Value);
+                return Strip(v.Initializer.Value) is DefaultExpressionSyntax ? null : "_ = " + Expression(v.Initializer.Value);
             // `var pick = c ? xs : ys;` changed after: one of two lists in C# (Lowerer.Collections.Methods.cs)
             if (ChosenCollection(v.Initializer?.Value, local, v))
                 return null;
@@ -564,7 +571,7 @@ namespace PurrNet.Cheetah.CSharp
             // Purr's `[]` takes its type from where it goes, so a `var` holding a new list says its type.
             bool newCollection = v.Initializer != null && (v.Initializer.Value is BaseObjectCreationExpressionSyntax || EveryValue((Strip(v.Initializer.Value) as CastExpressionSyntax)?.Expression, model) != null) && IsShared(type);
             // ...and so does one of an interface, which any class that implements it is (Identity.Interfaces)
-            string typeName = d.Type.IsVar && !newCollection && !IsSimulatedInterface(type) ? "var" : TypeOf(local, type, d.Type);
+            string typeName = d.Type.IsVar && !newCollection && !(v.Initializer?.Value is DefaultExpressionSyntax) && !IsSimulatedInterface(type) ? "var" : TypeOf(local, type, d.Type);
             string text = (mut ? "mut " : "") + typeName + " " + v.Identifier.ValueText;
             if (v.Initializer != null)
                 text += " = " + Expression(v.Initializer.Value);
@@ -588,16 +595,9 @@ namespace PurrNet.Cheetah.CSharp
             if (shared.Count == 0)
                 return;
             var scope = v.Ancestors().OfType<MemberDeclarationSyntax>().First();
-            foreach (var call in scope.Under<InvocationExpressionSyntax>())
-            {
-                if (call.Expression is MemberAccessExpressionSyntax access && access.Expression is MemberAccessExpressionSyntax field
-                    && field.Expression is IdentifierNameSyntax id && Same(model.GetSymbolInfo(id).Symbol, local)
-                    && model.GetSymbolInfo(call).Symbol is IMethodSymbol m && Changes(m))
-                {
-                    var listField = (IFieldSymbol)model.GetSymbolInfo(field).Symbol;
-                    Report(call, "PCS0401", $"`{v.Identifier.ValueText}` is a copy, so this doesn't change {Describe(v.Initializer.Value)}. Change `{v.Initializer.Value}.{field.Name}` directly.");
-                }
-            }
+            foreach (var (node, place, set) in ChangedPlaces(scope))
+                if (!IsHanded(place) && ReachOf(place, set, local) >= 0 && Chain(place).OfType<MemberAccessExpressionSyntax>().LastOrDefault() is MemberAccessExpressionSyntax field && !PutBackNext(node, v, local))
+                    Report(node, "PCS0401", $"`{v.Identifier.ValueText}` is a copy, so this doesn't change {Describe(v.Initializer.Value)}. Change `{v.Initializer.Value}.{field.Name}` directly.");
             // ...and its list handed to a method that changes it (Lowerer.Collections.Methods.cs)
             CopyHanded(v, local, scope);
         }

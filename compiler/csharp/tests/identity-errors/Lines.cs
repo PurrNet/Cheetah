@@ -41,9 +41,6 @@ public class Lines : SimulatedIdentity
     [Simulate]
     void Turns() => rotation.eulerAngles += velocity; // expect: PCS0200
 
-    // SmoothDamp takes its arguments in their order
-    [Simulate]
-    void Named() => far = Mathf.SmoothDamp(far, 1f, ref speed, smoothTime: 0.3f); // expect: PCS0200
 
     // The match's rolls are seeded by the match
     [Simulate]

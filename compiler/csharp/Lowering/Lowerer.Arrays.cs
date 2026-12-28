@@ -209,7 +209,8 @@ namespace PurrNet.Cheetah.CSharp
                     at = at.Parent;
                 bool read = at.Parent is ElementAccessExpressionSyntax element && element.Expression == at
                     || at.Parent is MemberAccessExpressionSyntax member && member.Expression == at && member.Name.Identifier.ValueText == "Length"
-                    || at.Parent is ForEachStatementSyntax each && each.Expression == at;
+                    // (a loop over the fixed array reads a copy of it, which a line of the loop that writes it can tell)
+                    || at.Parent is ForEachStatementSyntax each && each.Expression == at && !Writes(each.Statement).Any(target => Same(model.GetSymbolInfo(Root(target)).Symbol, local));
                 if (!read)
                     return false;
             }

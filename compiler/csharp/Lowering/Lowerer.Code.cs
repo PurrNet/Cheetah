@@ -763,6 +763,10 @@ namespace PurrNet.Cheetah.CSharp
             DataBody(body);
             // A list handed, made where it is handed, to a method that changes it (Lowerer.Collections.Methods.cs)
             CollectionArguments(body);
+            NamedRefused(body);
+            // One list with two names, and what is changed of a copy (Lowerer.Collections.Shared.cs)
+            SharedStores(body);
+            ChangedCopies(body);
             foreach (var target in Writes(body))
             {
                 // A field of an identity is the entity's, wherever the reference to it is kept: the name it is
@@ -774,7 +778,12 @@ namespace PurrNet.Cheetah.CSharp
                     continue;
                 var symbol = model.GetSymbolInfo(Root(target)).Symbol;
                 if (symbol is ILocalSymbol)
+                {
                     mutableLocals.Add(symbol);
+                    // (`var same = xs; same[0] = 1;` writes xs)
+                    if (!(Strip(target) is IdentifierNameSyntax) && RootOf(target) is ILocalSymbol under)
+                        mutableLocals.Add(under);
+                }
                 // One of the game's data classes is changed through its parameter, which is `mut` for it
                 else if (symbol is IParameterSymbol handed && handed.RefKind == RefKind.None && IsDataClass(handed.Type) && (IsHanded(target) || !(Strip(target) is IdentifierNameSyntax)))
                     continue;
@@ -814,7 +823,11 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (call.Expression is MemberAccessExpressionSyntax access && model.GetSymbolInfo(call).Symbol is IMethodSymbol m && Changes(m, access.Expression)
                     && model.GetSymbolInfo(Root(access.Expression)).Symbol is ILocalSymbol local)
+                {
                     mutableLocals.Add(local);
+                    if (RootOf(access.Expression) is ILocalSymbol under)
+                        mutableLocals.Add(under);
+                }
             }
         }
 

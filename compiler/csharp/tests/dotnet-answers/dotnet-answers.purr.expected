@@ -1,0 +1,132 @@
+scene Main { }
+
+component Answers
+{
+    float3 at;
+    Phase phase;
+    int hp;
+    int? best;
+    List<int> row = [default, default, default, default];
+    List<List<int>> rows = [];
+    Entity<Answers> me;
+}
+
+[Tick]
+system Answers_Named(mut Answers answers)
+{
+    answers.at = float3(1.0, 2.0, 3.0);
+    answers.at = (answers.at + (float3(0, 0, 0) - answers.at) * UnityMathfClamp(0.5, 0, 1));
+    answers.at.x = UnityMathfClamp(answers.at.x, 1.0, 5.0);
+    answers.at.y = UnityMathfMoveTowards(answers.at.y, 1.0, 0.1);
+}
+
+[Tick]
+system Answers_Together(mut Answers answers)
+{
+    answers.hp = (answers.hp + 1) * 2 - (answers.hp - (answers.hp - 1));
+    bool ready = (answers.phase == Phase.Play || answers.phase == Phase.End) && answers.hp > 2;
+    if (ready && !(answers.best != null)) answers.best = answers.hp;
+    answers.phase = Phase(int(answers.phase) + 1);
+    answers.phase = Phase(int(answers.phase) + 1);
+    answers.hp += int(answers.phase) - int(Phase.Wait);
+    Debug.Log($"{(answers.best != null ? $"{answers.best!}" : "")} {answers.phase}");
+}
+
+[Tick]
+system Answers_Places(mut Answers answers)
+{
+    mut int i = 0;
+    var firstIndex = i;
+    i++;
+    answers.rows[firstIndex].Add(i);
+    var at2 = Answers_Next();
+    var at3 = Answers_Next();
+    int NextNext = Answers_Next();
+    answers.row[at3] = NextNext;
+    answers.row[at2] = NextNext;
+    {
+        var at4 = i;
+        mut var one = answers.row[at4];
+        Answers_Add(one, 5);
+        answers.row[at4] = one;
+    }
+    {
+        var at5 = Answers_Next();
+        mut var one2 = answers.row[at5];
+        var tested = Answers_Find(i, out one2);
+        answers.row[at5] = one2;
+        if (tested) i = 2;
+    }
+    for (mut int n = 3; n-- > 0; ) answers.hp += n;
+    mut List<int> local = [1, 2, 3];
+    foreach (var n in local)
+    {
+        answers.hp += n;
+        local[2] = 9;
+    }
+}
+
+[Tick]
+system Answers_Itself(mut Answers answers, mut World world)
+{
+    world.Edit<Answers>(answers.me, me)
+    {
+        me.hp -= 1;
+    }
+    if (answers.hp <= 0) answers.phase = Phase.End;
+}
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Answers);
+}
+
+enum Phase
+{
+    Wait,
+    Play,
+    End,
+}
+
+int Answers_Next() given (mut Answers answers)
+{
+    return ++answers.hp;
+}
+
+void Answers_Add(mut int to, int by)
+{
+    to += by;
+}
+
+bool Answers_Find(int n, out int found)
+{
+    found = n * 2;
+    return n > 0;
+}
+
+// Unity's Mathf.Clamp: min first, so a min above max gives min.
+float UnityMathfClamp(float value, float min, float max)
+{
+    if (value < min) return min;
+    if (value > max) return max;
+    return value;
+}
+
+// Unity's Mathf.MoveTowards: current moved toward target by at most maxDelta.
+float UnityMathfMoveTowards(float current, float target, float maxDelta)
+{
+    if (Math.Abs(target - current) <= maxDelta) return target;
+    return current + UnityMathfSign(target - current) * maxDelta;
+}
+
+// Unity's Mathf.Sign: 1 for zero too.
+float UnityMathfSign(float value)
+{
+    return value >= 0 ? 1.0 : -1.0;
+}
+
+// Unity's Vector3.LerpUnclamped, for an `a` that is worked out: once.
+float3 UnityVector3LerpUnclamped(float3 a, float3 b, float t)
+{
+    return a + (b - a) * t;
+}

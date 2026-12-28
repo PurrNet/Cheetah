@@ -89,8 +89,6 @@ namespace PurrNet.Cheetah.CSharp
         string SmoothDamp(InvocationExpressionSyntax call, string type, string name)
         {
             var given = call.ArgumentList.Arguments;
-            if (given.Any(a => a.NameColon != null))
-                return Refused(call, $"`{type}.{name}` can't use argument names in simulated code. Write `{type}.{name}(current, target, ref velocity, smoothTime, maxSpeed, deltaTime)`.");
             var args = given.Select(a => Expression(a.Expression)).ToList();
             if (args.Count < 5)
                 args.Add(LargestFloat);

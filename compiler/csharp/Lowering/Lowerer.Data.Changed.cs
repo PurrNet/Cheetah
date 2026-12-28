@@ -34,6 +34,8 @@ namespace PurrNet.Cheetah.CSharp
         // The fields replaced whole somewhere, or whose list is shifted; and the fields written at all
         readonly HashSet<ISymbol> dataMoved = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
         readonly HashSet<ISymbol> dataSet = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+        // ...and those given another value whole
+        readonly HashSet<ISymbol> dataReplaced = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
 
         // The members a place names, from the last to the first: `a.b[i].c` gives `a.b[i].c`, `a.b[i]`, `a.b`, `a`.
         static IEnumerable<ExpressionSyntax> Chain(ExpressionSyntax e)
@@ -213,6 +215,8 @@ namespace PurrNet.Cheetah.CSharp
                     dataSet.Add(symbol);
                     if (last && whole || element)
                         dataMoved.Add(symbol);
+                    if (last && whole && !(target.Parent is MemberAccessExpressionSyntax) && !IsHanded(target))
+                        dataReplaced.Add(symbol);
                     // What a constructor sets is how the value is made
                     if (!symbol.IsStatic && symbol.ContainingType is INamedTypeSymbol owner && IsDataClass(owner) && !Same(DataKey(owner), making == null ? null : DataKey(making)))
                         dataChangedDirect.Add(DataKey(owner));
@@ -319,6 +323,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             public SyntaxNode Node;
             public readonly List<ISymbol> Whole = new List<ISymbol>();              // Replaced whole, or its list shifted
+            public readonly List<ISymbol> Replaced = new List<ISymbol>();           // Given another value whole
             public readonly List<ISymbol> Grown = new List<ISymbol>();              // A list added to
             public readonly List<ISymbol> Through = new List<ISymbol>();            // The locals the place written is named by
             public readonly List<INamedTypeSymbol> Of = new List<INamedTypeSymbol>();   // The data classes it changes
@@ -354,6 +359,8 @@ namespace PurrNet.Cheetah.CSharp
                     }
                     if (model.GetSymbolInfo(e).Symbol is ISymbol symbol && (symbol is IFieldSymbol || symbol is IPropertySymbol || symbol is ILocalSymbol || symbol is IParameterSymbol))
                     {
+                        if (last && whole && !self)
+                            noted.Replaced.Add(symbol);
                         if (last && whole || element)
                             noted.Whole.Add(symbol);
                         else if (last && self && IsShared(model.GetTypeInfo(e).Type))
@@ -451,6 +458,7 @@ namespace PurrNet.Cheetah.CSharp
                         if (e.Whole.Concat(e.Grown).Any(s => s is IParameterSymbol p && IsShared(p.Type) || s is ILocalSymbol l && IsShared(l.Type) && !(BoundTo(l) is ExpressionSyntax bound && IsMade(bound))))
                             return dataRuns[method] = null;
                         all.Whole.AddRange(e.Whole);
+                        all.Replaced.AddRange(e.Replaced);
                         all.Grown.AddRange(e.Grown);
                         all.Of.AddRange(e.Of);
                     }
@@ -617,12 +625,12 @@ namespace PurrNet.Cheetah.CSharp
         // goes through. Null for a local that holds a value of the code's own, and for any other local.
         ExpressionSyntax DataWrittenThrough(ILocalSymbol local, CachedModel of)
         {
-            if (!IsDataClass(local.Type))
+            if (!IsDataClass(local.Type) && (!IsShared(local.Type) || Reassigned(local, of)))
                 return null;
             var declared = local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
             if (declared is ForEachStatementSyntax loop)
-                return LoopedPlace(loop, of);
-            if (FoundList(local, of) is ExpressionSyntax found)
+                return IsDataClass(local.Type) ? LoopedPlace(loop, of) : null;
+            if (IsDataClass(local.Type) && FoundList(local, of) is ExpressionSyntax found)
                 return found;
             if (!(declared is VariableDeclaratorSyntax v) || v.Initializer == null)
                 return null;
@@ -1329,7 +1337,7 @@ namespace PurrNet.Cheetah.CSharp
         };
 
         // Whether a statement is written with an element taken out: more than a line.
-        bool DataTakes(StatementSyntax s) => AnyKept() && !dataTaking.Contains(s) && TakePlan(TakenIn(s)) != null && !Elsewhere(TakenIn(s));
+        bool DataTakes(StatementSyntax s) => LentIn(s).Count > 0 || AnyKept() && !dataTaking.Contains(s) && TakePlan(TakenIn(s)) != null && !Elsewhere(TakenIn(s));
 
         // What changes another entity's is written in the Edit that changes it, and its element taken out there.
         bool Elsewhere(ExpressionSyntax e) => code != null && IsReferenceWrite(e);
