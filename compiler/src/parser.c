@@ -35,6 +35,7 @@ typedef struct parser {
     // left of it is the next token, before the one at `pos`
     token rest;
     bool has_rest;
+    int deep; // How deep in others what's being read is (deeper)
 } parser;
 
 // The word of the switch a machine's states are told apart by (state_forms.inc): its text's address says a repeated
@@ -173,7 +174,6 @@ static bool generic_name(const str name)
     return str_eq_c(name, "Func") || generic_form_named(name) != NULL;
 }
 
-// Where a type that starts at the token `i` ahead ends: the token after it,
 // Where an array type's lengths that start at the token `i` ahead end, int[32]'s and int[CAP * 2]'s: the token after
 // the last, `i` for none, or -1 for a '[' nothing closes.
 static int skip_lengths(const parser *p, int i)
@@ -191,6 +191,7 @@ static int skip_lengths(const parser *p, int i)
     return i;
 }
 
+// Where a type that starts at the token `i` ahead ends: the token after it,
 // or -1 for no type there. A name, maybe qualified, what it takes in <> (whose
 // '>>' is one token), an array's lengths, and '?': List<Item>, List<int[2]>,
 // Map<int, List<int>>, int?. For the lookaheads that tell a declaration from an
@@ -205,12 +206,12 @@ static int skip_type(const parser *p, int i)
         i++;
         while (depth > 0) {
             const tok_kind k = peek_at(p, i)->kind;
-            if (k == T_LT) depth++;
             if (k == T_LBRACKET) {
                 i = skip_lengths(p, i);
                 if (i < 0) return -1;
                 continue;
             }
+            if (k == T_LT) depth++;
             else if (k == T_GT) depth--;
             else if (k == T_SHR) depth -= 2;
             else if (k != T_IDENT && k != T_MUT && k != T_DOT && k != T_COMMA && k != T_QUESTION) return -1;
@@ -222,6 +223,39 @@ static int skip_type(const parser *p, int i)
     if (i < 0) return -1;
     if (peek_at(p, i)->kind == T_QUESTION) i++;
     return i;
+}
+
+// Everything that goes through code goes as deep as the code is nested, a call or more for each level: the checker,
+// codegen, and clang in the C. Past what their stacks have room for, the build would crash and say nothing. So there's
+// a most, in what a level takes of it: measured with the 10 MB they have (purr_deep_stack), with room to spare in 8 MB.
+enum {
+    DEEP_MOST = 2000,
+    DEEP_VALUE = 100, // ...and past it for a value, so what's too deep for its statements is said of them
+    DEEP_STMT = 2,   // A statement in another: 1,000, each 'else if' in the one before it
+    DEEP_EXPR = 4,   // An expression in another: '?:' and '??' in one another, and (with its operand) a parenthesis
+    DEEP_PREFIX = 4, // ...and a '!' or a '-' of another
+    DEEP_OPERAND = 3 // An operator's operand. Each operator of a sum is as deep as those before it, and takes 1
+};
+
+static void check_deep(parser *p, const int deep, const bool value)
+{
+    if (deep <= DEEP_MOST + (value ? DEEP_VALUE : 0)) return;
+    if (value) {
+        diag_error(peek(p)->at, "this value has too many parts in one another to be built");
+        diag_note("give some of them a name, like 'var part = ...;', and write the value with those");
+    } else {
+        diag_error(peek(p)->at, "this is nested too deep in other code to be built");
+        diag_note("each 'else if' is one deeper than the 'if' before it, and about %d is the most. Use a 'switch', or "
+                  "move a part of it into a function", DEEP_MOST / DEEP_STMT);
+    }
+    longjmp(p->fail, 1);
+}
+
+// `by` deeper from here, until what's read there takes it off again (a syntax error goes to a place that has its own)
+static void deeper(parser *p, const int by)
+{
+    p->deep += by;
+    check_deep(p, p->deep, by != DEEP_STMT);
 }
 
 static expr *parse_expr(parser *p);
@@ -983,7 +1017,26 @@ static expr *parse_postfix(parser *p)
     return e;
 }
 
+static expr *parse_prefixed(parser *p);
+
 static expr *parse_unary(parser *p)
+{
+    deeper(p, DEEP_OPERAND);
+    expr *e = parse_prefixed(p);
+    p->deep -= DEEP_OPERAND;
+    return e;
+}
+
+// What a prefix operator is of: another's, in !!a
+static expr *parse_operand(parser *p)
+{
+    deeper(p, DEEP_PREFIX);
+    expr *e = parse_unary(p);
+    p->deep -= DEEP_PREFIX;
+    return e;
+}
+
+static expr *parse_prefixed(parser *p)
 {
     // (int)value or (Game.Phase)value: unmistakable cast syntax. Do not
     // consume operators that can follow a valid parenthesized expression,
@@ -1020,7 +1073,7 @@ static expr *parse_unary(parser *p)
             longjmp(p->fail, 1);
         }
         expr *e = new_expr(E_TRY, keyword->at);
-        e->lhs = parse_unary(p);
+        e->lhs = parse_operand(p);
         return e;
     }
     // await Load(name): binds like try. A `!` after the call is the awaited
@@ -1028,7 +1081,7 @@ static expr *parse_unary(parser *p)
     if (at(p, T_AWAIT)) {
         const token *keyword = advance(p);
         expr *e = new_expr(E_AWAIT, keyword->at);
-        e->lhs = parse_unary(p);
+        e->lhs = parse_operand(p);
         if (e->lhs->kind != E_DEFAULTED) return e;
         expr *outer = e->lhs;
         while (outer->lhs->kind == E_DEFAULTED) outer = outer->lhs;
@@ -1039,13 +1092,13 @@ static expr *parse_unary(parser *p)
     }
     if (at(p, T_PLUS_PLUS) || at(p, T_MINUS_MINUS)) { // ++i: i goes up by 1, and that's the value
         const token *op = advance(p);
-        return new_step(op, parse_unary(p), false);
+        return new_step(op, parse_operand(p), false);
     }
     if (at(p, T_NOT) || at(p, T_MINUS) || at(p, T_TILDE)) {
         const token *op = advance(p);
         expr *e = new_expr(E_UNARY, op->at);
         e->op = op->kind;
-        e->lhs = parse_unary(p);
+        e->lhs = parse_operand(p);
         return e;
     }
     return parse_postfix(p);
@@ -1110,7 +1163,8 @@ static expr *parse_is(parser *p, expr *lhs)
 static expr *parse_binary(parser *p, const int min_prec)
 {
     expr *lhs = parse_unary(p);
-    for (;;) {
+    for (int operators = 1;; operators++) {
+        check_deep(p, p->deep + operators, true);
         if (at(p, T_SWITCH) && min_prec <= 11) {
             const token *word = advance(p);
             expr *e = new_expr(E_SWITCH, word->at);
@@ -1170,13 +1224,25 @@ static expr *parse_coalesce(parser *p)
     const token *op = advance(p);
     expr *e = new_expr(E_COALESCE, op->at);
     e->lhs = lhs;
+    deeper(p, DEEP_EXPR);
     e->rhs = parse_coalesce(p);
+    p->deep -= DEEP_EXPR;
     return e;
 }
 
 // cond ? a : b binds looser than every binary operator and groups to the
 // right, as in C#: a ? b : c ? d : e is a ? b : (c ? d : e).
+static expr *parse_conditional(parser *p);
+
 static expr *parse_expr(parser *p)
+{
+    deeper(p, DEEP_EXPR);
+    expr *e = parse_conditional(p);
+    p->deep -= DEEP_EXPR;
+    return e;
+}
+
+static expr *parse_conditional(parser *p)
 {
     expr *cond = parse_coalesce(p);
     if (!at(p, T_QUESTION)) return cond;
@@ -1421,11 +1487,13 @@ static void skip_statement(parser *p)
 #define RECOVERING(p, action)                                                  \
     do {                                                                       \
         jmp_buf outer_;                                                        \
+        const int deep_ = (p)->deep;                                           \
         memcpy(outer_, (p)->fail, sizeof outer_);                              \
         if (setjmp((p)->fail) == 0) {                                          \
             action;                                                            \
         } else {                                                               \
             (p)->has_rest = false;                                             \
+            (p)->deep = deep_;                                                 \
             skip_statement(p);                                                 \
         }                                                                      \
         memcpy((p)->fail, outer_, sizeof outer_);                              \
@@ -1620,7 +1688,17 @@ static decl *parse_const(parser *p);
 
 #include "state_forms.inc"
 
+static stmt *parse_one_stmt(parser *p);
+
 static stmt *parse_stmt(parser *p)
+{
+    deeper(p, DEEP_STMT);
+    stmt *s = parse_one_stmt(p);
+    p->deep -= DEEP_STMT;
+    return s;
+}
+
+static stmt *parse_one_stmt(parser *p)
 {
     const token *t = peek(p);
     switch (t->kind) {
@@ -3467,6 +3545,7 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
         if (recover && setjmp(p.fail)) {
             p.pending.count = 0;
             p.has_rest = false;
+            p.deep = 0;
             skip_declaration(&p);
             continue;
         }
