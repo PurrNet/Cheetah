@@ -35,6 +35,9 @@ var turned_off := true
 var looks := 0
 var caught := false            # falling fast, by itself
 var caught_at := Vector2.ZERO
+var asked_past := Vector2.ZERO # by intersect_ray, from inside the floor to the one below
+var asked_within := Vector2.ZERO # ...with hit_from_inside
+var asked_normal := Vector2.ONE
 
 
 func _ready() -> void:
@@ -67,6 +70,17 @@ func _step(_delta: float) -> void:
 		was_off = $Off.is_colliding()
 		$Off.force_raycast_update()
 		forced = $Off.is_colliding()
+		var space := get_world_2d().direct_space_state
+		var query := PhysicsRayQueryParameters2D.create(Vector2(0, 5), Vector2(0, 2000))
+		var past := space.intersect_ray(query)
+		if past:
+			asked_past = past.position
+		var inner := PhysicsRayQueryParameters2D.create(Vector2(0, 5), Vector2(0, 2000))
+		inner.hit_from_inside = true
+		var met := space.intersect_ray(inner)
+		if met:
+			asked_within = met.position
+			asked_normal = met.normal
 	if ticks == 12:
 		if $Side.is_colliding():
 			zone = $Side.get_collision_point()

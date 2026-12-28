@@ -39,7 +39,7 @@ system Rocket__step(mut Rocket rocket, mut Box2D.Body body, Time time, Box2D.Phy
         layers.mask = layers.mask & ~0x2;
         Godot.SetFilter(filter, layers.layer, layers.mask, false);
     }
-    bool down_found = physics.Raycast(body.position, body.position + float2(0, 1) * 200.0, out var down, Box2D.QueryFilter { category = -1, mask = 0x5 });
+    bool down_found = Godot.RayPast(physics, body.position, body.position + float2(0, 1) * 200.0, out var down, default, false, Box2D.QueryFilter { category = -1, mask = 0x5 });
     if (down_found)
     {
         rocket.ground = down.point.y;
@@ -47,7 +47,7 @@ system Rocket__step(mut Rocket rocket, mut Box2D.Body body, Time time, Box2D.Phy
     }
     float2 query_from = body.position;
     float2 query_to = body.position + float2(64.0, 0.0);
-    bool ahead_found = physics.Raycast(query_from, query_to, out var ahead, body, true, Box2D.QueryFilter { category = -1, mask = 0xffffffffL });
+    bool ahead_found = Godot.RayPast(physics, query_from, query_to, out var ahead, body, true, Box2D.QueryFilter { category = -1, mask = 0xffffffffL });
     if (ahead_found && ahead.normal.x < -0.5)
     {
         rocket.seen = ahead.entity;
