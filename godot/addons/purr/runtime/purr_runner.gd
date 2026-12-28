@@ -274,6 +274,7 @@ func _open_match() -> void:
 	# Edits in every editor of a match: the editor's own Play of the project's build
 	if OS.has_feature("editor") and EngineDebugger.is_active() and folder == ProjectSettings.globalize_path(DEFAULT_FOLDER):
 		load("res://addons/purr/build/purr_edits_game.gd").new().follow(self)
+		load("res://addons/purr/build/purr_resume.gd").begin(self)
 	if OS.is_debug_build() and _monitors == null:
 		_monitors = PurrProfile._Monitors.new(self)
 		_monitors.add()

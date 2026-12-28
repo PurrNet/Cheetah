@@ -312,7 +312,7 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then
             for abi in arm64 x86_64; do
               cmake --build --preset android-package-$abi --target purr_godot
-              cp build/android-package-$abi/godot/extension/purr_godot.android.$abi.so build/package/godot/addons/purr/bin/
+              cp build/android-package-$abi/godot/extension/libpurr_godot.android.$abi.so build/package/godot/addons/purr/bin/
             done
           fi
           if [ "$RUNNER_OS" = macOS ]; then

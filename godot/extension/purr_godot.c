@@ -126,6 +126,7 @@ static struct {
     // Nodes placed and written from here (_show_here)
     GDExtensionInterfaceObjectMethodBindPtrcall ptrcall;
     GDExtensionInterfaceObjectGetInstanceFromId object_of;
+    GDExtensionInterfaceGlobalGetSingleton singleton;
     GDExtensionInterfaceClassdbGetMethodBind method_bind;
     GDExtensionPtrConstructor new_transform2;
     GDExtensionMethodBindPtr object_set, node_parent, node3_global, node3_set_global, node3_set_local, node2_global,
@@ -498,6 +499,7 @@ typedef struct purr_simulation {
     purr_embed_session_event told; // What became of the session that session_next() gives next, while has_told
     bool has_told;
     char *error; // What last went wrong, as last_error() says it
+    char lost[PURR_EMBED_CHECKPOINT_LOST]; // What the checkpoint loaded last had and this build couldn't take
 #if PURR_GODOT_GETS
     purr_get *get; // The addon's own purr, in the one of these the editor's PurrToolchain has
 #endif
@@ -642,6 +644,49 @@ static bool load_embed(purr_simulation *self, const char *folder)
     return true;
 }
 #elif defined(__ANDROID__)
+static gd_variant call_named(const gd_variant *on, const char *method, const GDExtensionConstVariantPtr *args,
+                             int64_t count, GDExtensionCallError *error);
+
+// `on`'s `method`, given one text
+static gd_variant call_with_text(const gd_variant *on, const char *method, const char *text, GDExtensionCallError *error)
+{
+    gd_ref s;
+    gd_variant given;
+    make_string(&s, text, strlen(text));
+    gd.from_type[GDEXTENSION_VARIANT_TYPE_STRING](&given, &s);
+    gd.destroy[GDEXTENSION_VARIANT_TYPE_STRING](&s);
+    const GDExtensionConstVariantPtr args[] = {&given};
+    const gd_variant said = call_named(on, method, args, 1, error);
+    gd.variant_destroy(&given);
+    return said;
+}
+
+// Has Java load lib<name>.so, as an app's own code does (System.loadLibrary). Android gives a library the app's Java VM
+// only then (its JNI_OnLoad, platform/src/android.c), and dlopen, by which Godot loads an extension and this file the
+// game, gives none: the game would run, with no TLS to open a room or fetch a page by (platform/src/rtc/tls.c). Godot
+// keeps the VM to itself, so it's asked by its bridge to Java. False when Java couldn't be asked; a library that isn't
+// there or won't load is for dlopen to say, which has the system's words for it.
+static bool load_by_java(const char *name)
+{
+    gd_ref bridge = string_name("JavaClassWrapper");
+    const GDExtensionObjectPtr object = gd.singleton(&bridge);
+    gd.destroy[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&bridge);
+    if (!object) return false;
+    gd_variant wrapper;
+    gd.from_type[GDEXTENSION_VARIANT_TYPE_OBJECT](&wrapper, (GDExtensionTypePtr)&object);
+    GDExtensionCallError error;
+    gd_variant system = call_with_text(&wrapper, "wrap", "java.lang.System", &error);
+    bool asked = error.error == GDEXTENSION_CALL_OK && gd.object_id_of(&system) != 0;
+    if (asked) {
+        gd_variant said = call_with_text(&system, "loadLibrary", name, &error);
+        asked = error.error == GDEXTENSION_CALL_OK;
+        gd.variant_destroy(&said);
+    }
+    gd.variant_destroy(&system);
+    gd.variant_destroy(&wrapper);
+    return asked;
+}
+
 // On Android, purr unity --android builds a single combined libpurr_game.so per ABI containing purr/embed.h's host,
 // the game (purr_host_library), and its embedded asset pack (purr_host_library_pack). Loaded directly by name from
 // the APK's native library directory with nothing copied or written to disk.
@@ -651,6 +696,11 @@ static bool load_embed(purr_simulation *self, const char *folder)
     char why[2048] = "";
     void *library = NULL;
     purr_embed_api api;
+    if (!load_by_java("purr_game")) {
+        say(self, "Purr: Godot's JavaClassWrapper couldn't call System.loadLibrary(\"purr_game\"), which gives the game "
+                  "Android's TLS for online rooms. Export with Godot 4.5 or newer and its own Android templates.");
+        return false;
+    }
     if (!purr_embed_load_named("libpurr_game.so", "Export the Android project again with the Cheetah plugin enabled.", &api,
                                &library, why, sizeof why)) {
         say(self, "Purr: %s", why);
@@ -5066,8 +5116,15 @@ static void m_load_checkpoint(purr_simulation *self, const void *const *args, vo
     const bool ok = running(self, "load_checkpoint()") &&
                     process.api.checkpoint_load_bytes(self->embed, bytes, size <= UINT32_MAX ? (uint32_t)size : 0u, &made);
     if (self->embed && !ok) say(self, "Purr: %s.", made.said);
+    snprintf(self->lost, sizeof self->lost, "%s", ok ? made.lost : "");
     gd.destroy[GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY](&value);
     set_bool(ret, ok);
+}
+
+static void m_checkpoint_lost(purr_simulation *self, const void *const *args, void *ret)
+{
+    (void)args;
+    set_text(ret, self->lost, strlen(self->lost));
 }
 
 static void m_travel_status(purr_simulation *self, const void *const *args, void *ret)
@@ -5824,6 +5881,7 @@ static const method methods[] = {
     {"replay", m_replay, T(BOOL), 1, {T(PACKED_BYTE_ARRAY)}, {"bytes"}},
     {"save_checkpoint", m_save_checkpoint, T(PACKED_BYTE_ARRAY), 0, {0}, {0}},
     {"load_checkpoint", m_load_checkpoint, T(BOOL), 1, {T(PACKED_BYTE_ARRAY)}, {"bytes"}},
+    {"checkpoint_lost", m_checkpoint_lost, T(STRING), 0, {0}, {0}},
     {"travel_status", m_travel_status, T(DICTIONARY), 0, {0}, {0}},
     {"inspect_packet", m_inspect_packet, T(PACKED_BYTE_ARRAY), 0, {0}, {0}},
     {"network_supply", m_network_supply, T(NIL), 2, {T(BOOL), T(INT)}, {"supplied", "datagram"}},
@@ -6226,6 +6284,7 @@ PURR_GODOT_EXPORT GDExtensionBool purr_godot_init(const GDExtensionInterfaceGetP
     GET(ptrcall, "object_method_bind_ptrcall");
     GET(bind_call, "object_method_bind_call");
     GET(object_of, "object_get_instance_from_id");
+    GET(singleton, "global_get_singleton");
     GET(object_id_of, "variant_get_object_instance_id");
     GET(method_bind, "classdb_get_method_bind");
     GET(unregister_class, "classdb_unregister_extension_class");
