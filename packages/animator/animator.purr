@@ -247,6 +247,12 @@ data Controller
     bool stacked; // whether a layer over every bone is in the place of those under it, by its weight: it moves the object
     // for them, and what it hides fires no events. Else each layer fires its own, and the first alone moves the object
     float3 forward = float3(0, 0, 1); // where the object faces: a knee bends that way, an elbow the other, and a head looks
+    // Where the bones' space is in the animated object's, for a host whose skeleton is a node under the object (Godot's
+    // Skeleton3D): an IK goal is given in the object's space and kept in the bones'
+    bool rigged;
+    float3 rigPosition;
+    quaternion rigRotation = quaternion.identity;
+    float3 rigScale = float3(1);
 }
 
 struct ClipEvent
@@ -2562,17 +2568,33 @@ void PutLookAtWeight(mut IK ik, float weight, float bodyWeight, float headWeight
     ik.look.clampWeight = clampWeight;
 }
 
+// A place in the animated object's space, in its bones'; at the bones' own origin where they have no size
+float3 OnRig(Controller c, float3 position)
+{
+    if (!c.rigged) return position;
+    var s = c.rigScale;
+    if (s.x == 0 || s.y == 0 || s.z == 0) return float3(0);
+    return Math.Rotate(Math.Inverse(c.rigRotation), position - c.rigPosition) / s;
+}
+
+// ...and a rotation there
+quaternion TurnOnRig(Controller c, quaternion rotation)
+{
+    if (!c.rigged) return rotation;
+    return Mirrored(c.rigScale, Math.Mul(Math.Inverse(c.rigRotation), rotation));
+}
+
 // The match's goals, Unity's Animator's setters one for one, in a tick: `bone` is a limb's end (IKBone or IKHintBone
 // for a humanoid's HumanLimb or HumanHint; BoneIndex of its path for another rig's), positions and rotations in
 // the object's space. SetLookAtWeight's shorter forms leave Unity's defaults: body 0, head 1, eyes 0, clamp 0.5.
 // SetLookAtHead names the bone that looks on a rig that isn't a humanoid (Unity's looks with a humanoid's head only).
-void SetIKPosition(mut Animated a, Time time, int bone, float3 position) { GoalsOfTick(a.ik, time.tick); PutIKPosition(a.ik, bone, position); }
+void SetIKPosition(mut Animated a, Time time, int bone, float3 position) { GoalsOfTick(a.ik, time.tick); PutIKPosition(a.ik, bone, OnRig(a.controller, position)); }
 void SetIKPositionWeight(mut Animated a, Time time, int bone, float weight) { GoalsOfTick(a.ik, time.tick); PutIKPositionWeight(a.ik, bone, weight); }
-void SetIKRotation(mut Animated a, Time time, int bone, quaternion rotation) { GoalsOfTick(a.ik, time.tick); PutIKRotation(a.ik, bone, rotation); }
+void SetIKRotation(mut Animated a, Time time, int bone, quaternion rotation) { GoalsOfTick(a.ik, time.tick); PutIKRotation(a.ik, bone, TurnOnRig(a.controller, rotation)); }
 void SetIKRotationWeight(mut Animated a, Time time, int bone, float weight) { GoalsOfTick(a.ik, time.tick); PutIKRotationWeight(a.ik, bone, weight); }
-void SetIKHintPosition(mut Animated a, Time time, int bone, float3 hint) { GoalsOfTick(a.ik, time.tick); PutIKHintPosition(a.ik, bone, hint); }
+void SetIKHintPosition(mut Animated a, Time time, int bone, float3 hint) { GoalsOfTick(a.ik, time.tick); PutIKHintPosition(a.ik, bone, OnRig(a.controller, hint)); }
 void SetIKHintPositionWeight(mut Animated a, Time time, int bone, float weight) { GoalsOfTick(a.ik, time.tick); PutIKHintPositionWeight(a.ik, bone, weight); }
-void SetLookAtPosition(mut Animated a, Time time, float3 position) { GoalsOfTick(a.ik, time.tick); a.ik.look.position = position; }
+void SetLookAtPosition(mut Animated a, Time time, float3 position) { GoalsOfTick(a.ik, time.tick); a.ik.look.position = OnRig(a.controller, position); }
 void SetLookAtWeight(mut Animated a, Time time, float weight) { GoalsOfTick(a.ik, time.tick); PutLookAtWeight(a.ik, weight, 0, 1, 0, 0.5); }
 void SetLookAtWeight(mut Animated a, Time time, float weight, float bodyWeight) { GoalsOfTick(a.ik, time.tick); PutLookAtWeight(a.ik, weight, bodyWeight, 1, 0, 0.5); }
 void SetLookAtWeight(mut Animated a, Time time, float weight, float bodyWeight, float headWeight) { GoalsOfTick(a.ik, time.tick); PutLookAtWeight(a.ik, weight, bodyWeight, headWeight, 0, 0.5); }
@@ -2582,13 +2604,13 @@ void SetLookAtHead(mut Animated a, Time time, int bone) { GoalsOfTick(a.ik, time
 
 // This machine's goals, the same setters for a view (or a local handler): Shown puts them on the match's pose for
 // the frame, and lets go of them after
-void SetViewIKPosition(mut Animated a, int bone, float3 position) { PutIKPosition(a.viewIK, bone, position); }
+void SetViewIKPosition(mut Animated a, int bone, float3 position) { PutIKPosition(a.viewIK, bone, OnRig(a.controller, position)); }
 void SetViewIKPositionWeight(mut Animated a, int bone, float weight) { PutIKPositionWeight(a.viewIK, bone, weight); }
-void SetViewIKRotation(mut Animated a, int bone, quaternion rotation) { PutIKRotation(a.viewIK, bone, rotation); }
+void SetViewIKRotation(mut Animated a, int bone, quaternion rotation) { PutIKRotation(a.viewIK, bone, TurnOnRig(a.controller, rotation)); }
 void SetViewIKRotationWeight(mut Animated a, int bone, float weight) { PutIKRotationWeight(a.viewIK, bone, weight); }
-void SetViewIKHintPosition(mut Animated a, int bone, float3 hint) { PutIKHintPosition(a.viewIK, bone, hint); }
+void SetViewIKHintPosition(mut Animated a, int bone, float3 hint) { PutIKHintPosition(a.viewIK, bone, OnRig(a.controller, hint)); }
 void SetViewIKHintPositionWeight(mut Animated a, int bone, float weight) { PutIKHintPositionWeight(a.viewIK, bone, weight); }
-void SetViewLookAtPosition(mut Animated a, float3 position) { a.viewIK.look.position = position; }
+void SetViewLookAtPosition(mut Animated a, float3 position) { a.viewIK.look.position = OnRig(a.controller, position); }
 void SetViewLookAtWeight(mut Animated a, float weight) { PutLookAtWeight(a.viewIK, weight, 0, 1, 0, 0.5); }
 void SetViewLookAtWeight(mut Animated a, float weight, float bodyWeight) { PutLookAtWeight(a.viewIK, weight, bodyWeight, 1, 0, 0.5); }
 void SetViewLookAtWeight(mut Animated a, float weight, float bodyWeight, float headWeight) { PutLookAtWeight(a.viewIK, weight, bodyWeight, headWeight, 0, 0.5); }

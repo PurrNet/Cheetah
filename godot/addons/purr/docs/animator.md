@@ -165,6 +165,50 @@ func _kick(_delta: float) -> void:
 - **`position` and `rotation`** in simulated code are relative to the nearest node above that is in the match: one with a
   simulated script, or one a simulated field is set to.
 
+## Reach for a place
+
+A hand that holds a ledge, a foot that stays on a step, a head that follows a player: give the `PurrAnimator` a place in
+the world, and it turns the bones to get there. The match and every player's screen have the hand in the same place, and so
+does a hitbox on it.
+
+```gdscript
+class_name Climber
+extends SimulatedIdentity
+
+@onready var anim: PurrAnimator = $PurrAnimator
+
+var ledge := Vector3.ZERO
+var elbow := Vector3.ZERO
+var watched := Vector3.ZERO
+
+
+#@simulate
+func _hold(_delta: float) -> void:
+	anim.set_ik_position("RightHand", ledge)
+	anim.set_ik_position_weight("RightHand", 1.0)
+	anim.set_ik_hint_position("RightHand", elbow)   # where the elbow points
+	anim.set_ik_hint_position_weight("RightHand", 1.0)
+	anim.set_look_at_position(watched)
+	anim.set_look_at_weight(1.0)
+```
+
+- **Set it every tick.** A tick with no goal has the animation's pose again.
+- **The weight** is how far the bone goes, from `0`, where the animation has it, to `1`. It starts at `0`, so a place with no
+  weight does nothing. Move it over a few ticks to ease in and out.
+- **Move first, then reach.** In a character that moves in the same method, set the place after the move.
+- **Too far away**, the arm or leg is straight and points there.
+
+- The name is the bone's in the `Skeleton3D`: the end of the limb, a hand or a foot. The two bones above it bend. A name
+  the skeleton doesn't have is an error at your line.
+- `set_ik_rotation` and `set_ik_rotation_weight` turn the hand or foot itself.
+- The head that looks is the bone named `Head`. On a skeleton with another name for it, call
+  `anim.set_look_at_head("skull")` in the same tick.
+- Bones named as Godot's humanoid profile has them (**Skeleton Profile Humanoid**, in the import settings' **Retarget**) let
+  the look turn the spine and the eyes too, by the second and fourth weights of `set_look_at_weight`.
+- For only this machine's screen, add one of Godot's skeleton modifiers, such as `LookAtModifier3D`, under the `Skeleton3D`. It
+  works on the pose the match gives.
+- This is for 3D. In 2D, turn the limb itself ([Move a bone](#move-a-bone)).
+
 ## Bones and time
 
 - **Bones**: the bones of the model are placed from the match's pose every frame, so what a player sees is what the

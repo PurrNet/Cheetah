@@ -101,6 +101,21 @@ static bool numbers(baker *b, const graph_json *is, const char *key, double *out
     return good;
 }
 
+// A controller's own `key`, a vector of `count` numbers, where it has one
+static bool put_vector(baker *b, const graph_json *is, const char *key, const char *type, const int count, sb *out)
+{
+    const graph_json *value = graph_json_get(is, key);
+    double n[4];
+    if (!value || !numbers(b, value, key, n, count)) return false;
+    sb_printf(out, "    %s = %s(", key, type);
+    for (int i = 0; i < count; i++) {
+        if (i) sb_put(out, ", ");
+        bake_put_float(out, n[i]);
+    }
+    sb_put(out, "),\n");
+    return true;
+}
+
 static void write_field(baker *b, const bake_controller *c, const graph_json *is, const field *f, sb *out)
 {
     double n[4];
@@ -340,7 +355,7 @@ static const field bone_fields[] = {
 };
 
 #define CONTROLLER_KEYS "name called at parameters machines layers states motions eases bones human boneHashes goesOn " \
-                        "groups tellsClips stacked forward"
+                        "groups tellsClips stacked forward rigPosition rigRotation rigScale"
 #define CLIP_KEYS "name called file length loop frames tracks trackOf rooted events"
 
 // ---------------------------------------------------------------------------
@@ -744,16 +759,11 @@ void bake_controller_write(baker *b, const bake_controller *c)
     }
     if (bake_flag(b, is, "tellsClips", false)) sb_put(out, "    tellsClips = true,\n");
     if (bake_flag(b, is, "stacked", false)) sb_put(out, "    stacked = true,\n");
-    const graph_json *forward = graph_json_get(is, "forward");
-    double faces[3];
-    if (forward && numbers(b, forward, "forward", faces, 3)) {
-        sb_put(out, "    forward = float3(");
-        for (int i = 0; i < 3; i++) {
-            if (i) sb_put(out, ", ");
-            bake_put_float(out, faces[i]);
-        }
-        sb_put(out, "),\n");
-    }
+    put_vector(b, is, "forward", "float3", 3, out);
+    const bool placed = put_vector(b, is, "rigPosition", "float3", 3, out);
+    const bool turned = put_vector(b, is, "rigRotation", "quaternion", 4, out);
+    const bool sized = put_vector(b, is, "rigScale", "float3", 3, out);
+    if (placed || turned || sized) sb_put(out, "    rigged = true,\n");
     sb_put(out, "}\n\n");
 }
 

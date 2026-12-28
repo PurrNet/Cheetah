@@ -94,6 +94,15 @@ assert.equal(builds.length, 2, swapped);
 assert.ok(builds.every(group => group.packed === 1), 'each build has the pack before its local state is made');
 assert.ok(builds[1].frames.length > 4, 'the new build goes on running');
 
+// Two packs made before the host looks again, as saved files an asset names make them: the number after the one it has
+// is missing, and the newest is loaded all the same.
+rmSync(join(scratch, 'game-2' + extname(library)), { force: true });
+copyFileSync(library, join(scratch, 'game-1' + extname(library)));
+const skipped = run(host, [scratch], { ...process.env, PURR_RELOAD_SKIP_PACK: '1' }, quiet);
+assert.ok(skipped.includes('reload-test: third pack published'), skipped);
+assert.ok(skipped.split('third pack published')[1].includes('reload-test: pack of 9 bytes'), 'the newest pack is loaded past a gap');
+rmSync(join(scratch, 'pack-3'), { force: true });
+
 // A build another purr made, as its tables' sizes say (purr/host.h's PURR_HOST_SHAPE), published while the game runs:
 // the host says so and goes on with the build it has, rather than call through tables laid out otherwise.
 rmSync(join(scratch, 'game-2' + extname(library)), { force: true });
