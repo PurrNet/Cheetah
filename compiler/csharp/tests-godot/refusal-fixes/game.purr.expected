@@ -9,7 +9,7 @@ system Dial_Turn(mut Transform transform, Dial dial, World world)
     float angle = 0.1;
     float delta = 2.0;
     var offset = float2(1, 1);
-    transform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(this))), Godot.Turn(Godot.Angle((dial.target - transform.position.xy))));
+    transform.localRotation = Godot.TurnUnder(world.ParentToWorld(this), Godot.Angle((dial.target - transform.position.xy)));
     transform.localRotation = Godot.Turn(Godot.Angle(transform.localRotation) + (angle));
     transform.localPosition.xy += offset;
     transform.position = Godot.Place(transform.position.xy + (offset));

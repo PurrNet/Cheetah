@@ -370,6 +370,13 @@ typedef struct device_leaf {
 
 #define DEVICE_WORDS 4 // Bits for up to 256 device leaves
 
+// `with scene Arena` and `without scene Arena`: the scenes whose entities code, or one of its queries, takes, and
+// those it doesn't. A row passes by the scene it's in, so neither is one of the row's own components
+typedef struct scene_filters {
+    VEC(struct decl *) in;
+    VEC(struct decl *) out;
+} scene_filters;
+
 typedef struct param {
     // A command's trigger: its payload, which its code reads by its fields' names, as it was written
     // (`command(int slot) PickCard(...)` reads `slot`). It has no name of its own in the code
@@ -446,6 +453,7 @@ typedef struct param {
     VEC(struct param) query; // PARAM_QUERY's read-only bindings and component filters
     comp_mask query_need_mask;
     comp_mask query_without_mask;
+    scene_filters query_scenes; // Its `with scene` and `without scene` filters, which are in neither mask
     bool query_local; // The candidates belong to the local world rather than the match
     const struct decl *query_of; // Its first component, which says whose its entities are; NULL with none
     // A view's query with `verified` bindings or filters, as a view's own
@@ -479,6 +487,23 @@ typedef struct rows_source {
 } rows_source;
 
 static inline bool param_binding(const param *p) { return p->mode == PARAM_READ || p->mode == PARAM_MUT; }
+
+// Whether scene filters have a `with` (or, not `with`, a `without`) of `scene`
+static inline bool asks_scene(const scene_filters *f, const decl *scene, const bool with)
+{
+    const int count = with ? f->in.count : f->out.count;
+    for (int i = 0; i < count; i++) if ((with ? f->in.items[i] : f->out.items[i]) == scene) return true;
+    return false;
+}
+
+// Whether two pieces of code, or two queries, take the entities of the same scenes, in whatever order they say so
+static inline bool same_scenes(const scene_filters *a, const scene_filters *b)
+{
+    if (a->in.count != b->in.count || a->out.count != b->out.count) return false; // (None is there twice)
+    for (int i = 0; i < a->in.count; i++) if (!asks_scene(b, a->in.items[i], true)) return false;
+    for (int i = 0; i < a->out.count; i++) if (!asks_scene(b, a->out.items[i], false)) return false;
+    return true;
+}
 
 // Why a system waits for one that runs before it in the tick (see parallel.c).
 typedef enum conflict_kind {
@@ -1298,9 +1323,7 @@ typedef struct decl {
     bool verified_entities;
     bool takes_verified; // Some parameter of it is `verified`, a singleton's too: it needs a confirmed world to run
     int ownership;       // OWNERSHIP_WITH or OWNERSHIP_WITHOUT: a view's or listener's ownership filter
-    // `with scene`/`without scene` filters: the scenes whose entities it takes, and those it doesn't
-    VEC(struct decl *) in_scenes;
-    VEC(struct decl *) out_scenes;
+    scene_filters scenes; // Its `with scene` and `without scene` filters
     comp_mask query_fields; // Attached local fields reached through queries, including synchronous callees
     comp_mask query_mut_fields; // Query field references that can change a caller's readonly local-field borrow
     VEC(struct decl *) after; // Systems or views that must run first ([After], and [Before] on them)
@@ -2108,6 +2131,16 @@ typedef struct entity_given {
     struct entity_given *next;
 } entity_given;
 
+// What code gives something that holds entities, for which handles can name one a step places (tick_places.inc): `field` of
+// the type `to` (a component, a struct, an event), what is in the list of the local `to` (an S_VAR), or what the function
+// `to` returns. With `under`, `value` is an entity given the parent `under`.
+typedef struct entity_give {
+    const void *to;
+    str field;
+    const struct expr *value, *under;
+    const struct decl *code;
+} entity_give;
+
 // A call, in the own text of code that runs for an entity, of what is above that entity: world.ParentToWorld(this)
 // or world.Parent(this) (check.c, above_call). Where nothing can put the code's entities under a Transform the
 // first is the identity, and is compiled as one (settle_position_roots).
@@ -2360,6 +2393,7 @@ typedef struct program {
     // bytes is refused where a link under a parent that lifts is none of them
     bool above_settled;
     VEC(transform_site) transform_sites; // Every place code reaches an entity's Transform by its handle
+    VEC(entity_give) entity_gives;       // Everything code gives a field, a list or its caller that holds entities
     VEC(above_ask) above_asks; // Every place code asks its World for the matrix of what is above the entity it runs for
     VEC(transform_query) transform_queries; // ...and every query that names Transform
     // Which of the Transforms prefabs offer are kept (transform_kept.inc): how many were offered and how many of

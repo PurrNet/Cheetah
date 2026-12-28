@@ -97,7 +97,7 @@ namespace Yard.Editor
             var body = fighter.AddComponent<PurrRigidbody>();
             body.isKinematic = true;
             fighter.transform.Find("Hips/Hand").gameObject.AddComponent<BoxCollider>().size = new Vector3(0.2f, 0.2f, 0.2f);
-            fighter.AddComponent<Boxer>();
+            fighter.AddComponent<Boxer>().arm.hand = fighter.transform.Find("Hips/Hand");
             PrefabUtility.SaveAsPrefabAsset(fighter, PrefabPath);
             Object.DestroyImmediate(fighter);
 

@@ -193,6 +193,7 @@ static const type *try_type(parser *p)
         int depth = 0;
         const tok *t = p->t;
         for (; t->kind != T_EOF && !tok_is(t, ";") && !tok_is(t, "{") && !tok_is(t, ")"); t++) {
+            if (tok_is(t, "(")) t = cpp_past(t) - 1; // TFunctionRef<void(int32)>
             if (tok_is(t, "<")) depth++;
             if (tok_is(t, ">") && --depth == 0) break;
         }

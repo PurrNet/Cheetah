@@ -72,6 +72,12 @@ func prepare(l: PurrLower, scripts: Array, others: Array) -> bool:
 		lower._file = c.file
 		for d in c.classes:
 			_declare_fields(c, d)
+	for c in scripts:   # ...and every class's fields, as one may start with another's object, wherever that is written
+		lower._file = c.file
+		for d in c.classes:
+			_cls = c.name
+			for f in d.fields:
+				_mark(f, "data:%s_%s.%s" % [c.name, d.name, f.name])
 	_check_holding()
 	for c in scripts + others:
 		lower._file = c.file
@@ -222,7 +228,6 @@ func _declare_fields(c: Dictionary, d: Dictionary) -> void:
 		if f.type == "" and f.value != null:
 			f.type = _made_type(f.value)
 		f.type = _canon(f.type, c.name)
-		_mark(f, "data:%s.%s" % [type, f.name])
 		types[type].fields[f.name] = f
 
 

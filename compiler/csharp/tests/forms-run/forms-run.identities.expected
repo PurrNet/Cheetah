@@ -35,8 +35,8 @@
   ],
   "shapes": [
     { "form": "number", "type": "int" },
-    { "form": "struct", "type": "System.ValueTuple", "cs": "System.ValueTuple`2", "fields": [{ "name": "low", "key": "low", "shape": 0 }, { "name": "high", "key": "high", "shape": 0 }] },
-    { "form": "list", "type": "List<System.ValueTuple>", "element": 1 }
+    { "form": "struct", "type": "System.ValueTuple<int, int>", "cs": "System.ValueTuple`2", "fields": [{ "name": "low", "key": "low", "shape": 0 }, { "name": "high", "key": "high", "shape": 0 }] },
+    { "form": "list", "type": "List<System.ValueTuple<int, int>>", "element": 1 }
   ],
   "enums": [],
   "classes": [

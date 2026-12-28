@@ -180,7 +180,9 @@ namespace WeaverTests
             host.Generation++;
 
             // Found in the running game, then related: what the runtime does as a game starts (PurrIdentities.Find)
-            foreach (var c in new[] { unit, harvester, weapon, aura, crate }) c.Resolve(host, Sim.IdentityWeave.ReadElsewhere, Sim.IdentityWeave.Asked, Sim.IdentityWeave.WrittenTypes);
+            // (not as the fixture's game, whose Kit reads a field typed SimulatedIdentity, asks: for every class)
+            var asked = new HashSet<Type>(Sim.IdentityWeave.Asked.Where(t => t != typeof(Sim.SimulatedIdentity)));
+            foreach (var c in new[] { unit, harvester, weapon, aura, crate }) c.Resolve(host, Sim.IdentityWeave.ReadElsewhere, asked, Sim.IdentityWeave.WrittenTypes);
             Sim.IdentityClass.Relate(Sim.IdentityWeave.All, classes);
             Program.Check(harvester.Above.Length == 1 && harvester.Above[0] == unit && aura.Above.Length == 1 && aura.Above[0] == weapon && unit.Above.Length == 0 && crate.Above.Length == 0,
                 "each class knows the ones above it");

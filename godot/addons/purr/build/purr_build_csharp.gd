@@ -615,13 +615,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	var path_to_index := {}
 	for n in scene_nodes:
 		path_to_index[n.path] = godot_json["nodes"].size()
-		godot_json["nodes"].append({
-			"id": n.id,
-			"path": n.path,
-			"class": n["class"],
-			"scale": _own_scale(n),
-			"parent": -1,
-		})
+		godot_json["nodes"].append(_as_shown(n, -1, {"id": n.id}))
 		for c in n.components:
 			godot_json["components"].append({"path": c.path, "class": c["class"], "owner_id": n.id})
 	for i in scene_nodes.size():
@@ -855,8 +849,7 @@ static func _bind_contact_bodies(shown: Array, fixed: Array, heard: Array) -> vo
 		if n.has("moved") or n.get("scriptless_static", false) and (contacts_2d if n.flat else contacts_3d):
 			n["contact_node"] = shown.size()
 			var up := PurrLowerCarried.up(n)
-			shown.append({"id": n.id, "path": n.path, "class": "", "scale": _own_scale(n),
-				"parent": -1 if up == "" else shown.find_custom(func(s: Dictionary) -> bool: return s.path == up)})
+			shown.append(_as_shown(n, -1 if up == "" else shown.find_custom(func(s: Dictionary) -> bool: return s.path == up), {"id": n.id, "class": ""}))
 
 
 # The shapes of a scene's bodies that simulated code can reach, marked (PurrLowerShape.mark), and each path of
@@ -909,7 +902,7 @@ static func _nodes_shown(nodes: Array) -> Array:
 	for i in nodes.size():
 		index[nodes[i].path] = i
 	return nodes.map(func(n: Dictionary) -> Dictionary:
-		return {"id": n.id, "path": n.path, "class": n["class"], "scale": _own_scale(n), "parent": index.get(PurrLowerCarried.up(n), -1)})
+		return _as_shown(n, index.get(PurrLowerCarried.up(n), -1), {"id": n.id}))
 
 
 # The names of a node's components of the game's own, its classes' and its SimulatedComponent children's
@@ -1040,7 +1033,15 @@ static func _parts_shown(nodes: Array) -> Array:
 	for i in nodes.size():
 		index[nodes[i].path] = i
 	return nodes.map(func(n: Dictionary) -> Dictionary:
-		return {"path": n.path, "class": n["class"], "parent": index.get(PurrLowerCarried.up(n), -1), "scale": _own_scale(n)})
+		return _as_shown(n, index.get(PurrLowerCarried.up(n), -1)))
+
+
+# A node as the runner is given it: `parent` its place among them of what it's under
+static func _as_shown(n: Dictionary, parent: int, its := {}) -> Dictionary:
+	var out := {"path": n.path, "class": n.get("class", ""), "scale": _own_scale(n), "parent": parent}
+	if PurrBuildAnimator.places(n):
+		out["on_bone"] = true
+	return out.merged(its, true)
 
 
 # Whether a node is a SimulatedComponent's: of all the simulated bases, the one that is a plain Node (the others are
@@ -1371,21 +1372,15 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 		if _plays(resolved_scenes[idx]):
 			anim_scenes.append({"index": idx, "desc": resolved_scenes[idx].animator_desc})
 	baked_animators = baked_animators or not anim_scenes.is_empty()
+	# The root of a scene code makes is spawned with what its classes are alone: its animator is given to it here
 	if not anim_scenes.is_empty():
-		out.append("event(EarlySpawned) GodotCSharp_AttachSceneAnimators(GodotScene gs, mut Animator.Animated anim)")
+		out.append("event(EarlySpawned) GodotCSharp_AttachSceneAnimators(GodotScene gs, without Animator.Animated)")
 		out.append("{")
 		for entry in anim_scenes:
-			var ad: Dictionary = entry.desc
 			out.append("    if (gs.scene == %d)" % int(entry.index))
 			out.append("    {")
-			out.append("        anim.controller = Animator.Controller.%s;" % str(ad.purr_name))
-			if bool(ad.get("apply_root_motion", false)):
-				out.append("        anim.applyRootMotion = true;")
-			var spd := float(ad.get("speed", 1.0))
-			if absf(spd - 1.0) > 0.00001:
-				out.append("        anim.speed = %s;" % PurrLower._float(spd))
-			if ad.get("walks", "") != "":
-				out.append("        this.Add(Animator.RootMotionWalks { %s });" % ad.walks)
+			for part in PurrBuildAnimator.components(entry.desc):
+				out.append("        this.Add(%s);" % part)
 			out.append("    }")
 		out.append("}")
 		out.append("")

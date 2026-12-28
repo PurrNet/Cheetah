@@ -106,16 +106,23 @@ namespace PurrNet.Cheetah.CSharp
             if ((property.IsAbstract || property.IsVirtual || property.IsOverride) && OverriddenWhy(property) is string overridden)
                 return overridden;
             var type = property.Type;
-            if (IsIdentity(type))
-                return $"returns {An(Describe(type))}, another entity. Use a field instead: `public {Describe(type)} {Lowered(property.Name)};`";
-            if (HoldsIdentity(type))
+            // One that gives an object, with a `get` alone, is a function as a method that gives one is
+            bool gives = (IsIdentity(type) || IsEntityObject(type) || IsKeptBody(type)) && property.SetMethod == null && property.GetMethod != null;
+            if ((IsIdentity(type) || IsEntityObject(type) || IsKeptBody(type)) && !gives)
+            {
+                // (with a `get` beside its `set`, the `set` is what is in the way)
+                if (property.GetMethod != null)
+                    propertiesReaching.Add(property);
+                return $"returns {An(Describe(type))}, another object";
+            }
+            if (HoldsIdentity(type) && !gives)
                 return $"returns {An(Describe(type))}, which holds references to other entities. Use the field that holds them instead";
-            if (IsUnityOwn(type))
+            if (IsUnityOwn(type) && !gives)
                 return $"returns {An(Describe(type))}, {(IsGodotHost ? "Godot" : "Unity")}'s own object, which simulated code can't use";
             // (One that hands on a collection of the class as it is, `=> items;`, is that field: HandedField)
             if (IsCollectionShaped(type))
                 return $"builds {An(Describe(type))}, which would be a copy in simulated code. Return one of the class's fields (`=> items;`), or use the field directly";
-            if (type.TypeKind == TypeKind.TypeParameter || type.IsReferenceType && type.SpecialType != SpecialType.System_String)
+            if (type.TypeKind == TypeKind.TypeParameter || type.IsReferenceType && !gives && type.SpecialType != SpecialType.System_String)
                 return $"returns {An(Describe(type))}, which would be a copy in simulated code. Use the field it returns instead";
             if (syntax.AccessorList != null && syntax.AccessorList.Accessors.Any(a => !a.IsKind(SyntaxKind.GetAccessorDeclaration) && !a.IsKind(SyntaxKind.SetAccessorDeclaration)))
                 return "has an `init`, which simulated code doesn't support";
@@ -141,13 +148,13 @@ namespace PurrNet.Cheetah.CSharp
                         if (root is ThisExpressionSyntax || (written is IFieldSymbol || written is IPropertySymbol) && !written.IsStatic && IsIdentity(written.ContainingType))
                             return $"changes `{target}` in its `get`, which may only read";
                     }
-                if (first.Why == null && above == null)
+                if (first.Why == null && above == null && !gives)
                     continue;
                 // What a method may reach, a `get` may: with no `set` beside it, it is a function
                 propertiesReaching.Add(property);
                 if (property.SetMethod == null && property.GetMethod != null)
                     propertyFunctions.Add(property);
-                return above ?? first.Why;
+                return above ?? first.Why ?? $"returns {An(Describe(type))}, another object";
             }
             return above;
         }

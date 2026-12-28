@@ -2347,6 +2347,16 @@ void Poses(Animated a, mut List<BonePose> into)
     PoseFinish(out into);
 }
 
+// A turn under what is scaled by `scale`: an axis that's flipped mirrors it, as the engines' own transforms do
+quaternion Mirrored(float3 scale, quaternion turn)
+{
+    if (scale.x >= 0 && scale.y >= 0 && scale.z >= 0) return turn;
+    var way = float3(scale.x < 0 ? -1 : 1, scale.y < 0 ? -1 : 1, scale.z < 0 ? -1 : 1);
+    var side = way * (way.x * way.y * way.z);
+    var q = turn.value;
+    return quaternion(q.x * side.x, q.y * side.y, q.z * side.z, q.w);
+}
+
 // A bone in the animated object's space: its parents' poses on it
 BonePose ModelPose(Animated a, int bone)
 {
@@ -2391,7 +2401,7 @@ BonePose ModelPose(Animated a, int bone)
     {
         var p = locals[k];
         pose.position = p.position + Math.Rotate(p.rotation, p.scale * pose.position);
-        pose.rotation = Math.Mul(p.rotation, pose.rotation);
+        pose.rotation = Math.Mul(p.rotation, Mirrored(p.scale, pose.rotation));
         pose.scale = p.scale * pose.scale;
     }
     return pose;
@@ -2406,7 +2416,7 @@ BonePose ModelPoseOf(Controller c, List<BonePose> local, int bone)
     {
         var p = local[parent];
         pose.position = p.position + Math.Rotate(p.rotation, p.scale * pose.position);
-        pose.rotation = Math.Mul(p.rotation, pose.rotation);
+        pose.rotation = Math.Mul(p.rotation, Mirrored(p.scale, pose.rotation));
         pose.scale = p.scale * pose.scale;
         parent = c.bones[parent].parent;
     }
@@ -2633,7 +2643,7 @@ bool MovedByIK(Controller c, IK ik, int bone)
 BonePose Composed(BonePose parent, BonePose local)
 {
     return BonePose { position = parent.position + Math.Rotate(parent.rotation, parent.scale * local.position),
-        rotation = Math.Mul(parent.rotation, local.rotation), scale = parent.scale * local.scale };
+        rotation = Math.Mul(parent.rotation, Mirrored(parent.scale, local.rotation)), scale = parent.scale * local.scale };
 }
 
 // A bone's parent's rotation in the object's space, the identity for a root
@@ -2643,11 +2653,18 @@ quaternion ParentRotation(List<int> parents, List<BonePose> model, int bone)
     return p >= 0 && p < bone ? model[p].rotation : quaternion.identity;
 }
 
-// A bone's local rotation for a rotation in the object's space under a parent's rotation
-void SetLocalRotation(mut List<BonePose> local, int bone, quaternion parent, quaternion rotation)
+// ...and its scale there, which a turn of the object's leaves as it is
+float3 ParentScale(List<int> parents, List<BonePose> model, int bone)
+{
+    var p = parents[bone];
+    return p >= 0 && p < bone ? model[p].scale : float3(1);
+}
+
+// A bone's local rotation for a rotation in the object's space under a parent's rotation and scale
+void SetLocalRotation(mut List<BonePose> local, int bone, quaternion parent, float3 scale, quaternion rotation)
 {
     mut var l = local[bone];
-    l.rotation = Math.Normalize(Math.Mul(Math.Inverse(parent), rotation));
+    l.rotation = Math.Normalize(Mirrored(scale, Math.Mul(Math.Inverse(parent), rotation)));
     local[bone] = l;
 }
 
@@ -2671,7 +2688,7 @@ void Recompose(List<int> parents, List<BonePose> local, mut List<BonePose> model
 void Turn(List<int> parents, mut List<BonePose> local, mut List<BonePose> model, mut List<bool> moved, List<int> ends, int bone,
     quaternion rotation)
 {
-    SetLocalRotation(local, bone, ParentRotation(parents, model, bone), rotation);
+    SetLocalRotation(local, bone, ParentRotation(parents, model, bone), ParentScale(parents, model, bone), rotation);
     Recompose(parents, local, model, moved, ends, bone);
 }
 
@@ -2761,14 +2778,14 @@ void SolveGoal(Controller c, List<int> parents, IKGoal g, mut List<BonePose> loc
     var endParent = ParentRotation(parents, model, limb.end);
     if (pw > 0)
     {
-        SetLocalRotation(local, limb.upper, ParentRotation(parents, model, limb.upper), Math.Mul(swing, model[limb.upper].rotation));
-        SetLocalRotation(local, limb.lower, ParentRotation(parents, model, limb.lower), Math.Mul(bend, model[limb.lower].rotation));
+        SetLocalRotation(local, limb.upper, ParentRotation(parents, model, limb.upper), ParentScale(parents, model, limb.upper), Math.Mul(swing, model[limb.upper].rotation));
+        SetLocalRotation(local, limb.lower, ParentRotation(parents, model, limb.lower), ParentScale(parents, model, limb.lower), Math.Mul(bend, model[limb.lower].rotation));
     }
     if (rw > 0)
     {
         var turned = Math.Mul(Math.Mul(swing, bend), model[limb.end].rotation);
         var goal = Math.Normalize(g.rotation);
-        SetLocalRotation(local, limb.end, Math.Mul(Math.Mul(swing, bend), endParent), rw >= 1 ? goal : Math.Slerp(turned, goal, rw));
+        SetLocalRotation(local, limb.end, Math.Mul(Math.Mul(swing, bend), endParent), ParentScale(parents, model, limb.end), rw >= 1 ? goal : Math.Slerp(turned, goal, rw));
     }
     Recompose(parents, local, model, moved, ends, pw > 0 ? limb.upper : limb.end);
 }
@@ -2780,7 +2797,7 @@ quaternion RestRotation(Controller c, int bone)
     mut var parent = c.bones[bone].parent;
     for (var depth = 0; depth < 256 && parent >= 0; depth++)
     {
-        rotation = Math.Mul(c.bones[parent].rotation, rotation);
+        rotation = Math.Mul(c.bones[parent].rotation, Mirrored(c.bones[parent].scale, rotation));
         parent = c.bones[parent].parent;
     }
     return rotation;
@@ -2827,7 +2844,7 @@ void Look(Controller c, List<int> parents, LookAt look, mut List<BonePose> local
         {
             var b = LookBody(c, i, head);
             if (b < 0) continue;
-            SetLocalRotation(local, b, ParentRotation(parents, model, b), Math.Mul(turn, model[b].rotation));
+            SetLocalRotation(local, b, ParentRotation(parents, model, b), ParentScale(parents, model, b), Math.Mul(turn, model[b].rotation));
             body = Math.Mul(turn, body);
             if (top < 0 || b < top) top = b;
         }
@@ -2836,7 +2853,7 @@ void Look(Controller c, List<int> parents, LookAt look, mut List<BonePose> local
     if (headWeight > 0)
     {
         var q = Part(quaternion.FromToRotation(Math.Rotate(body, facing), way), headWeight);
-        SetLocalRotation(local, head, Math.Mul(body, ParentRotation(parents, model, head)), Math.Mul(Math.Mul(q, body), model[head].rotation));
+        SetLocalRotation(local, head, Math.Mul(body, ParentRotation(parents, model, head)), ParentScale(parents, model, head), Math.Mul(Math.Mul(q, body), model[head].rotation));
         if (top < 0) top = head;
     }
     if (top >= 0) Recompose(parents, local, model, moved, ends, top);

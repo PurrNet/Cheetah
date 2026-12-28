@@ -131,9 +131,21 @@ if(NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_IOS)
     # purrc reads the device member lists from purr/devices.h so Purr and C agree.
     target_include_directories(purrc_core PUBLIC src "${PROJECT_SOURCE_DIR}/engine/include")
 
+    # The compiler goes into code as deep as it's nested, a long `else if` chain's every branch one deeper, and clang,
+    # which purr has in it, does too. Windows gives a program 1 MB of stack unless it asks for more, an eighth of what
+    # the others do: as much as LLVM's own clang.exe has. Its threads get the same (build_threads.c's have theirs said).
+    function(purr_deep_stack target)
+        if(MINGW)
+            target_link_options(${target} PRIVATE "LINKER:--stack,10000000")
+        elseif(WIN32 AND NOT PURR_SANITIZE) # Those have theirs (cmake/Sanitizers.cmake)
+            target_link_options(${target} PRIVATE "LINKER:/STACK:10000000")
+        endif()
+    endfunction()
+
     add_executable(purrc src/main.c lsp/packages.c)
     target_include_directories(purrc PRIVATE lsp)
     target_link_libraries(purrc PRIVATE purrc_core)
+    purr_deep_stack(purrc)
 
     if(PURR_TOOLS_ONLY)
         return()

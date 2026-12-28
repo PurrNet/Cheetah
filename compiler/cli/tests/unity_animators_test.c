@@ -463,6 +463,49 @@ static const char *const ring[] = {
     NULL,
 };
 
+static const char *const corner[] = {
+    // Doll: a kinematic body of its own on its root bone, and a box on that and on the hand under it. Rag: a dynamic one
+    NODE(60, "Doll", ZERO, 0, "\n  - {fileID: 6101}", HAS(60, 2)) ANIMATOR(60, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "0"),
+    NODE(61, "Root", ZERO, 6001, "\n  - {fileID: 6201}", HAS(61, 2) HAS(61, 3))
+    "--- !u!114 &6103\nMonoBehaviour:\n  m_GameObject: {fileID: 6100}\n  m_Enabled: 1\n"
+    "  m_Script: {fileID: 11500000, guid: " PURR_RIGIDBODY_GUID ", type: 3}\n  m_Mass: 1\n  m_IsKinematic: 1\n"
+    "--- !u!65 &6102\nBoxCollider:\n  m_GameObject: {fileID: 6100}\n  m_Enabled: 1\n  m_IsTrigger: 0\n"
+    "  m_Size: {x: 1, y: 1, z: 1}\n  m_Center: {x: 0, y: 0, z: 0}\n",
+    NODE(62, "Hand", "{x: 0, y: 1, z: 0}", 6101, " []", HAS(62, 2))
+    "--- !u!65 &6202\nBoxCollider:\n  m_GameObject: {fileID: 6200}\n  m_Enabled: 1\n  m_IsTrigger: 0\n"
+    "  m_Size: {x: 1, y: 1, z: 1}\n  m_Center: {x: 0, y: 0, z: 0}\n",
+    NODE(63, "Rag", "{x: 5, y: 0, z: 0}", 0, "\n  - {fileID: 6401}", HAS(63, 2)) ANIMATOR(63, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "0"),
+    NODE(64, "Root", ZERO, 6301, " []", HAS(64, 2) HAS(64, 3))
+    "--- !u!114 &6403\nMonoBehaviour:\n  m_GameObject: {fileID: 6400}\n  m_Enabled: 1\n"
+    "  m_Script: {fileID: 11500000, guid: " PURR_RIGIDBODY_GUID ", type: 3}\n  m_Mass: 1\n  m_IsKinematic: 0\n"
+    "--- !u!65 &6402\nBoxCollider:\n  m_GameObject: {fileID: 6400}\n  m_Enabled: 1\n  m_IsTrigger: 0\n"
+    "  m_Size: {x: 1, y: 1, z: 1}\n  m_Center: {x: 0, y: 0, z: 0}\n",
+    NULL,
+};
+
+// A kinematic body of its own on a bone goes with it, and a collider on a bone under that where the bone is on the body; a
+// dynamic one is where the physics has it, said
+PURR_TEST(unity_animators_bodies_on_bones)
+{
+    make_project(FACTS(GOOD_NAMES, HITBOX ", " STEP ", " WAVE));
+    sys_remove_tree(SCRATCH "/Assets/Arena.unity");
+    sys_remove_tree(SCRATCH "/Assets/Arena.unity.meta");
+    write_scene("Corner.unity", "a41e0000000000000000000000000107", corner);
+    unity_sources s;
+    static char said[32768];
+    unity_assets_set_meshes(false);
+    PURR_CHECK(bake_saying(&s, said, sizeof said, 2));
+    const char *text = text_of(&s, "Assets/Corner.unity");
+    PURR_CHECK(has(text, "Animator.Posed { animated = Doll, above = Doll, bone = 0 };\n"));
+    PURR_CHECK(has(text, "Animator.Posed { animated = Doll, above = Doll.Root, bone = 1, under = 0 };\n"));
+    PURR_CHECK(times(text, "Box3D.AtBone;\n") == 2 && times(text, "Box3D.BoxAt {") == 3 && times(text, "OnBone {") == 0);
+    PURR_CHECK(times(said, "warning:") == 1);
+    PURR_CHECK(has(said, "Root (\"Rag/Root\") has a BoxCollider on the bone \"Root\" of the PurrAnimator on Rag (\"Rag\"), which "
+                         "doesn't follow the bone because its PurrRigidbody (on Root) isn't kinematic, so physics moves it. Turn on "
+                         "its Is Kinematic, or move the PurrRigidbody to the animator's object or one above it"));
+    unity_sources_free(&s);
+}
+
 // A collider on a bone follows the bone's pose on its body each tick, from where the scene has it in the bone's frame;
 // one that can't is said
 PURR_TEST(unity_animators_colliders_follow_bones)
@@ -488,9 +531,10 @@ PURR_TEST(unity_animators_colliders_follow_bones)
     PURR_CHECK(has(said, "Hand (\"Boxer/Root/Hand\") has a BoxCollider on the bone \"Root/Hand\" of the PurrAnimator "
                          "on Boxer (\"Boxer\"), which follows the bone, but the object's SphereCollider doesn't. Only "
                          "the first collider on an object follows a bone. Move the others to child objects of the bone"));
-    PURR_CHECK(has(said, "Root (\"Statue/Root\") has a BoxCollider on the bone \"Root\" of the PurrAnimator on Statue "
-                         "(\"Statue\"), which doesn't follow the bone because it has no PurrRigidbody. Add one to the "
-                         "animator's object (Is Kinematic if only the animation should move it)"));
+    // The statue's, with no body, is a static one that goes with its bone's Transform, as large as that has it
+    PURR_CHECK(lacks(said, "Statue"));
+    PURR_CHECK(has(text, "Animator.Posed { animated = Statue, above = Statue, bone = 0 };\n"));
+    PURR_CHECK(has(text, "        Box3D.BoxAt { size = float3(1, 1, 1) };\n"));
     unity_sources_free(&s);
 
     // Where code sizes objects it finds, each also has what the animator's object and the bone were as it was made
@@ -547,6 +591,65 @@ PURR_TEST(unity_animators_root_motion_on_2d_bodies)
     PURR_CHECK(times(text, "Animator.Animated { controller = Animator.Controller.K_" PAIR ", applyRootMotion = true };") == 4);
     PURR_CHECK(times(text, "Box2D.Body {") == 3 && has(text, "Box2D.Body { type = Box2D.BodyType.Kinematic")
                && has(text, "Box2D.Body { type = Box2D.BodyType.Static"));
+    unity_sources_free(&s);
+}
+
+#define COLLIDER2D(id, k, type, class, more) \
+    "--- !u!" #type " &" #id "0" #k "\n" class ":\n  m_GameObject: {fileID: " #id "00}\n  m_Enabled: 1\n  m_IsTrigger: 1\n" more
+
+static const char *const dojo[] = {
+    // Kicker: an animator on a kinematic 2D body, three colliders on its hand, one of an object on the hand
+    NODE(50, "Kicker", "{x: 2, y: 0, z: 0}", 0, "\n  - {fileID: 5101}", HAS(50, 2) HAS(50, 3))
+    ANIMATOR(50, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "0") BODY2D(50, 1),
+    NODE(51, "Root", ZERO, 5001, "\n  - {fileID: 5201}", ""),
+    NODE(52, "Hand", "{x: 0, y: 1, z: 0}", 5101, "\n  - {fileID: 5301}", HAS(52, 4) HAS(52, 5) HAS(52, 6) HAS(52, 7))
+    BOX2D(52)
+    COLLIDER2D(52, 5, 58, "CircleCollider2D", "  m_Offset: {x: 0.5, y: 0}\n  m_Radius: 0.25\n")
+    COLLIDER2D(52, 6, 70, "CapsuleCollider2D", "  m_Offset: {x: 0, y: 0}\n  m_Size: {x: 0.5, y: 2}\n  m_Direction: 0\n")
+    COLLIDER2D(52, 7, 68, "EdgeCollider2D", "  m_Offset: {x: 0, y: 0}\n  m_EdgeRadius: 0\n  m_Points:\n  - {x: -1, y: 0}\n  - {x: 1, y: 0}\n"),
+    NODE(53, "Blade", "{x: 1, y: 0, z: 0}", 5201, " []", HAS(53, 4)) BOX2D(53),
+    // Statue: no body at all, a circle on its root
+    NODE(54, "Statue", "{x: 5, y: 0, z: 0}", 0, "\n  - {fileID: 5501}", HAS(54, 2)) ANIMATOR(54, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "0"),
+    NODE(55, "Root", ZERO, 5401, " []", HAS(55, 5)) COLLIDER2D(55, 5, 58, "CircleCollider2D", "  m_Offset: {x: 0, y: 0}\n  m_Radius: 0.5\n"),
+    // Doll: a body of its own on its root
+    NODE(56, "Doll", "{x: 9, y: 0, z: 0}", 0, "\n  - {fileID: 5701}", HAS(56, 2)) ANIMATOR(56, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "0"),
+    NODE(57, "Root", ZERO, 5601, " []", HAS(57, 3) HAS(57, 4)) BODY2D(57, 1) BOX2D(57),
+    // Rag: the same, dynamic
+    NODE(58, "Rag", "{x: 13, y: 0, z: 0}", 0, "\n  - {fileID: 5901}", HAS(58, 2)) ANIMATOR(58, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "0"),
+    NODE(59, "Root", ZERO, 5801, " []", HAS(59, 3) HAS(59, 4)) BODY2D(59, 0) BOX2D(59),
+    NULL,
+};
+
+// Every 2D collider on a bone, however many its object has, goes on the body where the bone's Transform has it, from its
+// points on its own object (Box2D.PolygonAt and the like), as one that code moves; and one with no body as scenery does
+PURR_TEST(unity_animators_2d_colliders_follow_bones)
+{
+    make_project(FACTS(GOOD_NAMES, HITBOX ", " STEP ", " WAVE));
+    sys_remove_tree(SCRATCH "/Assets/Arena.unity");
+    sys_remove_tree(SCRATCH "/Assets/Arena.unity.meta");
+    write_scene("Dojo.unity", "a41e0000000000000000000000000106", dojo);
+    unity_sources s;
+    static char said[32768];
+    unity_assets_set_meshes(false);
+    PURR_CHECK(bake_saying(&s, said, sizeof said, 2));
+    const char *text = text_of(&s, "Assets/Dojo.unity");
+    PURR_CHECK(has(text, "            Animator.Posed { animated = Kicker, above = Kicker, bone = 1 };\n"));
+    PURR_CHECK(has(text, "            Box2D.PolygonAt { points = [float2(0.5, -1), float2(0.5, 1), float2(-0.5, 1), float2(-0.5, -1)] };\n"));
+    PURR_CHECK(has(text, "            Box2D.CircleAt { center = float2(0.5, 0), radius = 0.25 };\n"));
+    PURR_CHECK(has(text, "            Box2D.CapsuleAt { a = float2(0, -1), b = float2(0, 1), radius = 0.25 };\n"));
+    PURR_CHECK(has(text, "            Box2D.SegmentAt { a = float2(-1, 0), b = float2(1, 0) };\n"));
+    // The blade's, on an object the hand holds
+    PURR_CHECK(has(text, "                Box2D.PolygonAt {"));
+    PURR_CHECK(has(text, "            Animator.Posed { animated = Statue, above = Statue, bone = 0 };\n"));
+    PURR_CHECK(has(text, "            Box2D.CircleAt { radius = 0.5 };\n"));
+    // A kinematic body of its own goes with the bone, and its colliders are as large as the bone is
+    PURR_CHECK(has(text, "            Animator.Posed { animated = Doll, above = Doll, bone = 0 };\n"));
+    PURR_CHECK(times(text, "Box2D.AtBone;\n") == 2 && times(text, "Animator.Posed {") == 4);
+    // A dynamic one is where its physics has it, said
+    PURR_CHECK(times(said, "warning:") == 1);
+    PURR_CHECK(has(said, "Root (\"Rag/Root\") has a BoxCollider2D on the bone \"Root\" of the PurrAnimator on Rag (\"Rag\"), which "
+                         "doesn't follow the bone because its PurrRigidbody2D (on Root) is Dynamic, so physics moves it. Set its "
+                         "Body Type to Kinematic, or move the PurrRigidbody2D to the animator's object or one above it"));
     unity_sources_free(&s);
 }
 
@@ -685,6 +788,45 @@ PURR_TEST(unity_animators_a_childs_animator_in_a_field)
     PURR_CHECK(lacks(said, "Brawler.cs:8")); // (there is none above it: the code's own test, at run time)
     PURR_CHECK(times(said, "error:") == 3);
     unity_sources_free(&s);
+}
+
+// A bone some field is set to is where the pose has it (Animator.Posed), and so is every bone above it, by which its local
+// place is Unity's; an object on a bone keeps its own place there, under the bone's entity. One with a body of its own is
+// where its physics puts it. The hero's field, set to: the hand (a bone), then the muzzle on it
+PURR_TEST(unity_animators_bones_code_names_are_the_poses)
+{
+#define BONES(model, on_hand) \
+    HERO(20, model, "Hero", "{fileID: 2101}"), \
+    NODE(21, "Body", ZERO, 2001, "\n  - {fileID: 2201}", HAS(21, 2)) ANIMATOR(21, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "0"), \
+    NODE(22, "Root", ZERO, 2101, "\n  - {fileID: 2301}", ""), \
+    NODE(23, "Hand", "{x: 0, y: 1, z: 0}", 2201, "\n  - {fileID: 2401}", "") on_hand, \
+    NODE(24, "Muzzle", "{x: 0, y: 0, z: 2}", 2301, " []", "")
+    static const char *const hand[] = {BONES("2301", ""), NULL}, *const muzzle[] = {BONES("2401", ""), NULL};
+    static const char facts[] =
+        "{\"version\": 1, \"assembly\": \"Game\", \"identities\": [{\"name\": \"Brawler\", \"class\": \"Brawler\", "
+        "\"file\": \"Assets/Brawler.cs\", \"line\": 1, \"fields\": [{\"name\": \"model\", \"key\": \"model\", "
+        "\"kind\": \"state\", \"serialized\": true, \"shape\": 0}], \"requires\": [], \"methods\": [], "
+        "\"commands\": []}], \"shapes\": [{\"form\": \"entity\", \"type\": \"Entity\"}], \"animator\": []}\n";
+    unity_sources s;
+    static char said[32768];
+    hero_scene(facts, hand);
+    unity_assets_set_meshes(false);
+    PURR_CHECK(bake_saying(&s, said, sizeof said, false));
+    const char *text = text_of(&s, "Assets/Heroes.unity");
+    PURR_CHECK(has(text, "model = Hero.Body.Root.Hand"));
+    PURR_CHECK(has(text, "Animator.Posed { animated = Hero.Body, above = Hero.Body, bone = 0 };\n"));
+    PURR_CHECK(has(text, "Animator.Posed { animated = Hero.Body, above = Hero.Body.Root, bone = 1, under = 0 };\n"));
+    PURR_CHECK(times(text, "Animator.Posed {") == 2 && lacks(text, "entity Muzzle"));
+    unity_sources_free(&s);
+
+    hero_scene(facts, muzzle);
+    PURR_CHECK(bake_saying(&s, said, sizeof said, false));
+    text = text_of(&s, "Assets/Heroes.unity");
+    PURR_CHECK(has(text, "model = Hero.Body.Root.Hand.Muzzle"));
+    PURR_CHECK(has(text, "localPosition = float3(0, 0, 2)")); // On the hand, not on the model
+    PURR_CHECK(times(text, "Animator.Posed {") == 2);
+    unity_sources_free(&s);
+#undef BONES
 }
 
 // A class whose code asks its own object for a PurrAnimator, on a root whose model has it: the error names the one there

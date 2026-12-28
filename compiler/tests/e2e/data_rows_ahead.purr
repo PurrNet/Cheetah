@@ -1,0 +1,32 @@
+// Data rows whose values are read from fields, rows and data types declared after them (data_codegen.inc, gen_data_rows)
+
+data Item
+{
+    int price;
+    int half = Item.Shield.weight / 2;
+    int weight;
+    Kind kind;
+    List<int> marks = Kind.Heavy.marks;
+    int mark = Kind.Heavy.marks[1];
+    int count = Kind.Heavy.marks.count;
+    string says = Kind.Heavy.says[0];
+}
+data Item Sword { price = Item.Shield.weight, kind = .Heavy }
+data Item Shield { weight = 7, marks = [9], price = Item.Shield.kind.cost, kind = Kind.Heavy }
+
+data Kind { int cost; List<int> marks; List<string> says; }
+data Kind Heavy { cost = 3, marks = [4, 5, 6], says = ["heavy"] }
+
+singleton Read { string says; }
+
+scene Main { }
+
+event(EarlySpawned) Go(with Main, mut Read read)
+{
+    foreach (var item in [Item.Sword, Item.Shield])
+    {
+        foreach (var value in [item.price, item.half, item.weight, item.marks.count, item.mark, item.count]) read.says += $"{value} ";
+        foreach (var mark in item.marks) read.says += $"{mark} ";
+        read.says += $"{item.says}, ";
+    }
+}

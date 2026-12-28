@@ -86,6 +86,24 @@ const purr_jobs *purr_worker_enter(const purr_jobs *jobs)
 }
 void purr_worker_leave(const purr_jobs *previous) { worker_jobs = previous; }
 
+const void *purr_worker_current(void) { return current_worker; }
+
+void purr_worker_continue(const void *worker, void (*work)(void *), void *context)
+{
+    const worker_item *previous = current_worker;
+    if (previous == worker) { // This copy has the calculation on the thread itself (worker_run)
+        work(context);
+        return;
+    }
+    const uint64_t mark = purr_scratch_mark();
+    current_worker = worker;
+    work(context);
+    current_worker = previous;
+    // (None of this copy's stays with a pool's thread, as worker_run leaves none)
+    if (!mark) purr_scratch_free();
+    else purr_scratch_reset(mark);
+}
+
 static void acquire(purr_workers *w)
 {
     while (__atomic_exchange_n(&w->lock, 1u, __ATOMIC_ACQUIRE)) {

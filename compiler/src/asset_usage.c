@@ -323,6 +323,17 @@ static bool listener_wire_parameter(const param *p)
         && (p->type.kind == TY_EVENT || p->type.kind == TY_COMPONENT || p->type.kind == TY_SINGLETON);
 }
 
+// Which scenes' entities a listener or its query takes: nothing where it names none
+static void listener_wire_scenes(asset_usage *w, const scene_filters *scenes)
+{
+    if (!scenes->in.count && !scenes->out.count) return;
+    ctext(w, "scenes");
+    number(w, scenes->in.count);
+    for (int i = 0; i < scenes->in.count; i++) number(w, scenes->in.items[i]->index);
+    number(w, scenes->out.count);
+    for (int i = 0; i < scenes->out.count; i++) number(w, scenes->out.items[i]->index);
+}
+
 static void listener_wire_parameters(asset_usage *w, const param *items, const int count, const bool query)
 {
     int kept = 0;
@@ -342,6 +353,7 @@ static void listener_wire_parameters(asset_usage *w, const param *items, const i
                 number(w, p->query_need_mask.w[k]);
                 number(w, p->query_without_mask.w[k]);
             }
+            listener_wire_scenes(w, &p->query_scenes);
             listener_wire_parameters(w, p->query.items, p->query.count, true);
         } else value_type(w, p->type);
     }
@@ -369,6 +381,7 @@ static void listener_wire(asset_usage *w)
             number(w, h->need_mask.w[k]);
             number(w, h->without_mask.w[k]);
         }
+        listener_wire_scenes(w, &h->scenes);
         listener_wire_parameters(w, h->params.items, h->params.count, false);
     }
 }

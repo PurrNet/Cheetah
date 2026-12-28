@@ -66,6 +66,11 @@ void purr_workers_free(purr_workers *workers);
 // Safe points in generated CPU code. False outside a local worker; shared by
 // all of a worker's loop helpers. C finishes its current call normally.
 bool purr_worker_cancelled(void);
+// The calculation this thread is on (NULL: none), and `work` run here as a part of it, by the copy of the engine
+// this is (purr/engine.h): the group's copy has the calculation on the thread, and a game in a library of its own
+// has its code see through another whether it was cancelled, and share its loops out as a worker's.
+const void *purr_worker_current(void);
+void purr_worker_continue(const void *worker, void (*work)(void *context), void *context);
 
 // A worker's parallel loops share its provider and private heaps. A loop's
 // captures must contain no references to another thread's scratch area.

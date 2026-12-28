@@ -1664,7 +1664,7 @@ purr_list purr_str_split_char_kept(const purr_str a, const int32_t separator, co
 #define TEXT_WHERE(at) purr_handle_where(at)
 #define TEXT_OFFSET(at) purr_handle_offset(at)
 
-PURR_THREAD_LOCAL purr_heaps *purr_world_heaps[4]; // By a `where`'s world: the scratch area's stays NULL
+PURR_THREAD_LOCAL purr_heaps *purr_world_heaps[PURR_WORLD_HEAPS]; // By a `where`'s world: the scratch area's stays NULL
 
 void purr_text_use(purr_heaps *match_heap, purr_heaps *local_heap)
 {
@@ -1675,6 +1675,16 @@ void purr_text_use(purr_heaps *match_heap, purr_heaps *local_heap)
 void purr_text_use_verified(const purr_heaps *verified_heap)
 {
     purr_world_heaps[PURR_IN_VERIFIED] = (purr_heaps *)(uintptr_t)verified_heap; // Read only (purr_heap_read)
+}
+
+void purr_text_keep(purr_heaps *kept[PURR_WORLD_HEAPS])
+{
+    memcpy(kept, purr_world_heaps, sizeof purr_world_heaps);
+}
+
+void purr_text_put_back(purr_heaps *const kept[PURR_WORLD_HEAPS])
+{
+    memcpy(purr_world_heaps, kept, sizeof purr_world_heaps);
 }
 
 static purr_str view_block(const purr_heap *heap, const uint64_t offset)

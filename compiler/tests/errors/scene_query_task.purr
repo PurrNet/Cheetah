@@ -1,0 +1,11 @@
+// expect: 'Wait2' can't take 'rows' as its 'rows', because they select different entities
+scene Main { }
+scene Arena { }
+component Spin { float speed; }
+singleton Total { float speed; }
+async void Wait2(query (Spin spin) rows, mut Total total)
+{
+    await Wait.Ticks(2);
+    foreach (var row in rows) total.speed += row.spin.speed;
+}
+system Spinning(mut Total total, query (Spin spin, with scene Arena) rows) { Wait2(rows, total); }

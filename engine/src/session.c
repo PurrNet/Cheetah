@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "purr/engine.h"
 #include "purr/page.h"
 #include "purr/sha256.h"
 #include "purr/pack.h"
@@ -2778,7 +2779,9 @@ static void repairs_read_work(void *context, const uint32_t thread)
     repair_reads *rr = context;
     // (The thread's heaps for text, which the reads set to their worlds', are as they were after: a thread of the
     // pool may be in the midst of other work of its own)
-    purr_heaps *const heaps[4] = {purr_world_heaps[0], purr_world_heaps[1], purr_world_heaps[2], purr_world_heaps[3]};
+    const purr_engine *const engine = purr_engine_of(rr->s->game);
+    purr_heaps *heaps[PURR_WORLD_HEAPS];
+    engine->text_keep(heaps);
     for (;;) {
         const uint32_t taken = __atomic_fetch_add(&rr->next, 1u, __ATOMIC_RELAXED);
         if (taken >= rr->count) break;
@@ -2806,7 +2809,7 @@ static void repairs_read_work(void *context, const uint32_t thread)
         }
         __atomic_store_n(&rr->lock, 0u, __ATOMIC_RELEASE);
     }
-    for (uint32_t k = 0; k < 4u; k++) purr_world_heaps[k] = heaps[k];
+    engine->text_put_back(heaps);
 }
 
 // Reads the repairs of `count` players (`starts`, each with its `c` and `tick`) on the pool's threads, as many at once
@@ -2972,9 +2975,10 @@ static void start_snapshot_on(purr_server *s, connection *c, uint64_t *read);
 // starts again as the new one takes over). Anything else asks for it and waits its turn: want_whole(WHOLE_WORLD).
 static void start_snapshot(purr_server *s, connection *c)
 {
-    const purr_jobs *const loops = purr_loops_enter(s->desc.jobs); // A whole projection is read on the pool (client_state)
+    const purr_engine *const engine = purr_engine_of(s->game);
+    const purr_jobs *const loops = engine->loops_enter(s->desc.jobs); // A whole projection is read on the pool (client_state)
     start_snapshot_on(s, c, &s->whole_work);
-    purr_loops_leave(loops);
+    engine->loops_leave(loops);
 }
 
 static void start_snapshot_on(purr_server *s, connection *c, uint64_t *read)
@@ -3074,7 +3078,8 @@ static void send_lacking(purr_server *s, connection *c, const uint8_t *lacks, co
 static void prepare_wanted(purr_server *s)
 {
     if (!s->whole_waiting || s->ended) return;
-    const purr_jobs *const loops = purr_loops_enter(s->desc.jobs); // A whole projection is read on the pool (client_state)
+    const purr_engine *const engine = purr_engine_of(s->game);
+    const purr_jobs *const loops = engine->loops_enter(s->desc.jobs); // A whole projection is read on the pool (client_state)
     while (s->whole_waiting && s->whole_work < WHOLE_UPDATE_MOST) {
         connection *c = NULL;
         for (uint32_t i = 0; i < s->players; i++) {
@@ -3109,7 +3114,7 @@ static void prepare_wanted(purr_server *s)
         }
         free(lacks);
     }
-    purr_loops_leave(loops);
+    engine->loops_leave(loops);
 }
 
 static void stop_upload(connection *c)
@@ -4639,7 +4644,7 @@ static uint32_t dispatch_injected(purr_server *s, purr_writer *w, private_journa
     uint32_t count = 0, answers = 0;
     // What a message asks of the store goes with the coming tick's requests: a match task that came from another
     // shard asks again here what it waits for (shard_world_codegen.inc, purr_shard_take_tasks)
-    if (g->stored) purr_storage_bind(s->world, &s->storage);
+    if (g->stored) purr_engine_of(g)->storage_bind(s->world, &s->storage);
     while (count < s->injected_count) {
         injected *m = &s->injected[count];
         // In the order they came, each kind up to its own number a tick: the store's answers to a game with
@@ -4680,7 +4685,7 @@ static uint32_t dispatch_injected(purr_server *s, purr_writer *w, private_journa
         free(m->data);
         count++;
     }
-    if (g->stored) purr_storage_unbind(s->world);
+    if (g->stored) purr_engine_of(g)->storage_unbind(s->world);
     if (count) {
         memmove(s->injected, s->injected + count, (size_t)(s->injected_count - count) * sizeof *s->injected);
         s->injected_count -= count;
@@ -5342,11 +5347,11 @@ static void tick_run(purr_server *s, ticking *t)
 {
     const purr_game *g = s->game;
     // What the tick asks of the match's store goes beside the world, to be carried out once it has ended
-    if (g->stored) purr_storage_bind(s->world, &s->storage);
+    if (g->stored) purr_engine_of(g)->storage_bind(s->world, &s->storage);
     if (t->journals) g->tick_client_events(s->world, t->jobs, t->journals, t->heard);
     else if (t->heard) g->tick_events(s->world, t->jobs, t->heard);
     else g->tick(s->world, t->jobs);
-    if (g->stored) purr_storage_unbind(s->world);
+    if (g->stored) purr_engine_of(g)->storage_unbind(s->world);
     t->hash = hash_of(g, s->world, t->jobs);
 }
 
@@ -5456,10 +5461,11 @@ static void tick_end(purr_server *s, ticking *t)
             if (c->used && c->greeted && !mirrors(s, c)) recipients[count++] = purr_player_from_index((int32_t)p);
         }
         // (On the tick's threads where the game's check reads its rows in parts: the same hashes either way)
-        const purr_jobs *loops = purr_loops_enter(t->jobs);
+        const purr_engine *const engine = purr_engine_of(g);
+        const purr_jobs *const loops = engine->loops_enter(t->jobs);
         if (g->client_hashes && count) g->client_hashes(s->world, recipients, count, hashes, &t->hash);
         else for (uint32_t i = 0; i < count; i++) hashes[i] = g->client_hash(s->world, recipients[i]);
-        purr_loops_leave(loops);
+        engine->loops_leave(loops);
         if (g->client_came && count) {
             bool *came = malloc(count * sizeof *came);
             if (!came) purr_out_of_memory();
@@ -6379,18 +6385,18 @@ purr_server *purr_server_create(const purr_server_desc *desc, const double now)
         // A match it goes on with: what its tasks waited for from the store was on its way to another server, or one
         // that stopped, and is asked again with the first tick's
         if (g->stored_again) {
-            purr_storage_bind(s->world, &s->storage);
+            purr_engine_of(g)->storage_bind(s->world, &s->storage);
             g->stored_again(s->world);
-            purr_storage_unbind(s->world);
+            purr_engine_of(g)->storage_unbind(s->world);
         }
     } else {
         // What the match's start asks of the store (its EarlySpawned handlers) is the first tick's to carry out, before
         // what that tick asks
-        if (g->stored) purr_storage_bind(s->world, &s->storage);
+        if (g->stored) purr_engine_of(g)->storage_bind(s->world, &s->storage);
         // With a player on this machine, what the start sent is kept for its local handlers (hear_start)
         if (g->start_events && desc->local_first) g->start_events(s->world, dt, desc->start, s->seed, &s->start_heard);
         else g->start(s->world, dt, desc->start, s->seed);
-        if (g->stored) purr_storage_unbind(s->world);
+        if (g->stored) purr_engine_of(g)->storage_unbind(s->world);
     }
     // A resumed world or the startup handlers can already have finished.
     if (g->uses_finish) s->ended = g->ended(s->world);
@@ -6459,7 +6465,7 @@ void purr_server_destroy(purr_server *s)
     free(s->repair_starts);
     free(s->flight);
     purr_profile_free(&s->flight_profile);
-    purr_storage_unbind(s->world);
+    purr_engine_of(s->game)->storage_unbind(s->world);
     // What was asked of the store is still carried out, but what loads and listings would find, which no tick will
     // take: a server that stops cleanly loses no save its ticks made, nor one its start or a preparation asked for
     if (s->held.count) purr_storage_send(&s->stored, &s->held, s->desc.io, false);
@@ -10012,14 +10018,20 @@ static void load_snapshot(purr_client *c)
     if (world && mirror) g->copy_world(world, mirror->world);
     // What it said of its own run, where this may have been made against it
     const own_run *own = repair && c->loaded && c->own.kept && c->own.from == c->verified && c->own.to == tick ? &c->own : NULL;
-    purr_budget_begin(purr_memory_world_most());
+    // One budget for what's read here and what the game's code reads
+    purr_budget budget = {.left = purr_memory_world_most()};
+    const purr_engine *const engine = purr_engine_of(g);
+    purr_budget_use(&budget);
+    engine->budget_use(&budget);
     bool ok = world && (mirror ? !repair : g->client_state
         ? unpack_client_state(g, world, repair && c->loaded ? world_at(c, c->verified) : NULL, own,
             purr_player_from_index(c->player), c->verified, c->snapshot, c->snapshot_size, &destroyed, &destroyed_count, &journal,
             c->taken_world, c->taken_bytes, c->taken_size, &kept_bytes, &kept_size,
             c->repair_candidate, c->repair_candidate_size, &by_changes)
         : g->unpack_delta(world, base, c->snapshot, c->snapshot_size));
-    const bool refused = purr_budget_end() && !ok;
+    engine->budget_use(NULL);
+    purr_budget_use(NULL);
+    const bool refused = budget.refused && !ok;
     for (uint32_t at = 0; ok && repair && at < journal.size;) {
         const purr_heard *heard = (const purr_heard *)(journal.bytes + at);
         at += heard->size;
@@ -14074,9 +14086,9 @@ bool purr_session_rewind(purr_session *s, const void *world)
     // ...but a match task the rewound world has waiting for one is asked for again, with the next tick's: its request
     // is in its frame, and it would wait for ever
     if (g->stored_again) {
-        purr_storage_bind(server->world, &server->storage);
+        purr_engine_of(g)->storage_bind(server->world, &server->storage);
         g->stored_again(server->world);
-        purr_storage_unbind(server->world);
+        purr_engine_of(g)->storage_unbind(server->world);
     }
     if (kept) {
         g->keep_commands(server->world, kept);

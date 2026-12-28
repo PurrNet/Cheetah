@@ -117,25 +117,13 @@ func _simulated(scripts: Array) -> Array:
 		for s in scripts:
 			if s in found:
 				continue
-			var base := _extends(s.text)
-			if base in names:
+			var header := PurrGDParser.read_header(s.text)
+			if header.extends in names:
 				found.append(s)
-				var named := _class_name(s.text)
-				if named != "":
-					names.append(named)
+				if header.name != "":
+					names.append(header.name)
 				grew = true
 	return found
-
-
-# As the build reads them (PurrBuild.EXTENDS, CLASS_NAME): a comment after the name is no part of it
-func _extends(text: String) -> String:
-	var m := RegEx.create_from_string(PurrBuild.EXTENDS).search(text)
-	return m.get_string(1) if m else ""
-
-
-func _class_name(text: String) -> String:
-	var m := RegEx.create_from_string(PurrBuild.CLASS_NAME).search(text)
-	return m.get_string(1) if m else ""
 
 
 # A script's line, said at its page's line

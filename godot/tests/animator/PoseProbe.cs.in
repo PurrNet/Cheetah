@@ -1,12 +1,30 @@
+using Godot;
 using PurrNet.Cheetah;
 
 public partial class PoseProbe : SimulatedIdentity
 {
+    [Export] public Grip Held; // on the bone Root, which goes from 2 to 6 along x
     public bool Playing;
+    public Vector3 Reached;
+    public float Meant, Astray; // Where this tick's pose has it, and how far from there it was ever read
 
     [Simulate]
     void Step(PurrAnimator anim)
     {
         Playing = anim.GetCurrentAnimatorStateInfo(0).IsName("Reach");
+    }
+
+    // It says nothing of the animator: it's after the animator's step by what it reads
+    [Simulate]
+    void Reach()
+    {
+        if (Held != null) Reached = Held.GlobalPosition;
+    }
+
+    [Simulate, After(nameof(Reach))]
+    void Judge(PurrAnimator anim)
+    {
+        Meant = 2f + 4f * Mathf.Min(anim.GetCurrentAnimatorStateInfo(0).normalizedTime, 1f);
+        Astray = Mathf.Max(Astray, Mathf.Abs(Reached.X - Meant));
     }
 }

@@ -1,0 +1,13 @@
+// expect: 'Sum' needs a matching query for its 'rows'
+// expect: pass a query with every component and filter it asks for. Extra ones are fine
+scene Main { }
+scene Arena { }
+component Spin { float speed; }
+singleton Total { float speed; }
+float Sum(query (Spin spin, with scene Arena) rows)
+{
+    mut var sum = 0.0f;
+    foreach (var row in rows) sum += row.spin.speed;
+    return sum;
+}
+system Spinning(mut Total total, query (Spin spin) rows) { total.speed = Sum(rows); }

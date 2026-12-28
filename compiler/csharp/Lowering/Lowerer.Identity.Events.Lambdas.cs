@@ -114,7 +114,7 @@ namespace PurrNet.Cheetah.CSharp
         // A value a component can hold: a number, a bool, an enum, a struct (Unity's vectors, the game's own), text,
         // a simulated object (its entity)
         static bool CanKeep(ITypeSymbol type) =>
-            type.IsValueType && !type.IsRefLikeType || type.SpecialType == SpecialType.System_String || type is INamedTypeSymbol named && IsIdentity(named);
+            type.IsValueType && !type.IsRefLikeType || type.SpecialType == SpecialType.System_String || IsIdentity(type) || IsEntityObject(type);
 
         // A lambda's text, short, for a message
         static string LambdaText(AnonymousFunctionExpressionSyntax lambda) => OneLine(lambda.ToString(), 48);

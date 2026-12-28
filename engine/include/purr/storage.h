@@ -83,7 +83,8 @@ struct purr_storage {
 };
 
 // A server's, around its own run of a tick on `world`: what the tick asks
-// goes into `out`. Unbound, a world's requests go nowhere.
+// goes into `out`. Unbound, a world's requests go nowhere. It's this copy of
+// the engine's: a server calls them through its game's (purr/engine.h).
 void purr_storage_bind(const void *world, purr_storage *out);
 void purr_storage_unbind(const void *world);
 

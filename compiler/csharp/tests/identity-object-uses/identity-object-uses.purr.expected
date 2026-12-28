@@ -94,7 +94,7 @@ Entity Keeper_Nearest() given (Keeper keeper, World world)
 
 void Keeper_Move() given (mut Keeper keeper, mut World world)
 {
-    mut var place = keeper.first;
+    var place = keeper.first;
     world.Edit<Transform>(place, placeTransform)
     {
         placeTransform.position = float3(1, 2, 3);
@@ -118,7 +118,7 @@ void Keeper_Fire() given (Transform transform, Keeper keeper, Entity self)
     }
     else
     {
-        mut var made = Spawn(keeper.shot, Transform { localPosition = transform.position, localRotation = quaternion.identity, localScale = float3(1, 1, 1) * 2 });
+        var made = Spawn(keeper.shot, Transform { localPosition = transform.position, localRotation = quaternion.identity, localScale = float3(1, 1, 1) * 2 });
         Send(UnityDestroyAfter { entity = made, seconds = 1.0 });
     }
 }

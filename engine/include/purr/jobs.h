@@ -515,7 +515,8 @@ void purr_loop_memory_poison(bool on, uint64_t word);
 // this thread. A thread that joins runs the steps as it is: the steps' own
 // code sets up what they read (a view's does, purrc's gen_par_local_use; a
 // loop of code that doesn't tells purr_parallel_for it has no work to share).
-// Gives what was set before, for leave.
+// Gives what was set before, for leave. It's this copy of the engine's: a host
+// calls them through its game's (purr/engine.h).
 const purr_jobs *purr_loops_enter(const purr_jobs *jobs);
 void purr_loops_leave(const purr_jobs *previous);
 

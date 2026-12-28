@@ -1,0 +1,92 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "shared-modules-body";
+}
+
+scene Main { }
+
+component CrateState
+{
+    Lift lift = Lift { turn = quaternion.identity };
+}
+
+component Ghost
+{
+    Lift lift = Lift { turn = quaternion.identity };
+}
+
+component Crate { }
+
+[Tick]
+system CrateState_step(mut CrateState purrSelf)
+{
+    Lift_tick(purrSelf.lift, this);
+}
+
+event(EarlySpawned) CrateState_started(with Main)
+{
+    Spawn(Crate, CrateState, Body { position = float3(0, 0, 0) }, Sphere { radius = 1.0 });
+    Spawn(Ghost, Transform { localPosition = float3(0, 0, 0) });
+}
+
+[Tick]
+system Ghost_step(mut Ghost purrSelf)
+{
+    Lift_tick(purrSelf.lift, this);
+}
+
+void Lift_tick(mut Lift purrMe, Entity owner) given (mut World purrWorld)
+{
+    if (purrMe.lifts == 0)
+    {
+        purrMe.from = purrReadPosition(purrWorld, owner);
+    }
+    purrMe.lifts += 1;
+    purrSetPosition(purrWorld, owner, (purrReadPosition(purrWorld, owner) + float3(0.0, 1.0, 0.0)));
+    purrMe.turn = purrReadRotation(purrWorld, owner);
+    purrSetRotation(purrWorld, owner, purrMe.turn);
+}
+
+float3 purrReadPosition(World world, Entity entity)
+{
+    Expected(entity);
+    if (world.TryGet<Body>(entity, out var body)) return body.position;
+    return world.Get<Transform>(entity).localPosition;
+}
+
+quaternion purrReadRotation(World world, Entity entity)
+{
+    Expected(entity);
+    if (world.TryGet<Body>(entity, out var body)) return body.rotation;
+    return world.Get<Transform>(entity).localRotation;
+}
+
+void purrSetPosition(mut World world, Entity entity, float3 value)
+{
+    if (world.Has<Body>(entity))
+    {
+        world.Edit<Body>(entity, body) { body.position = value; }
+        return;
+    }
+    world.Edit<Transform>(entity, at) { at.localPosition = value; }
+}
+
+void purrSetRotation(mut World world, Entity entity, quaternion value)
+{
+    if (world.Has<Body>(entity))
+    {
+        world.Edit<Body>(entity, body) { body.rotation = value; }
+        return;
+    }
+    world.Edit<Transform>(entity, at) { at.localRotation = value; }
+}
+
+struct Lift
+{
+    float3 from;
+    quaternion turn;
+    int lifts;
+}

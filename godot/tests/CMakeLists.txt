@@ -70,6 +70,8 @@
 #   purr_godot_animator, purr_godot_csharp_animator: a PurrAnimator in the match (animator/): the pose it draws, each packet
 #     read by the extension and by the web's GDScript, and what this machine's own script or plain C# asks of one: reads
 #     answered from what is shown, changes refused (ask.gd, ask_csharp.gd)
+#   purr_godot_animator2d, purr_godot_csharp_animator2d: a 2D rig of Bone2D and other Node2D nodes (animator2d/), with bodies
+#     and simulated nodes on its bones: where the pose has them in the match and on the screen, and what the bake refuses
 #   purr_godot_vehicles, purr_godot_csharp_vehicles: a VehicleBody3D and its VehicleWheel3D nodes (vehicles/) in the
 #     match, held to the same scene on Godot's own (twin_vehicles.gd): off, a turn and the brakes; a car code makes, and a
 #     plain one, in both languages
@@ -244,6 +246,10 @@ if(PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_run} -DMODE=animator "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/animator" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_animator PROPERTIES TIMEOUT 400 LABELS godot)
+    add_test(NAME purr_godot_animator2d
+        COMMAND ${purr_godot_run} -DMODE=animator2d "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/animator2d" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
+    set_tests_properties(purr_godot_animator2d PROPERTIES TIMEOUT 400 LABELS godot)
     add_test(NAME purr_godot_physics2d
         COMMAND ${purr_godot_run} -DMODE=physics2d "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/physics2d" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
@@ -326,6 +332,10 @@ if(PURR_GODOT_DOTNET AND PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_csharp_run} -DMODE=animator_csharp
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/animator_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_csharp_animator PROPERTIES TIMEOUT 450 LABELS "godot;godot-csharp")
+    add_test(NAME purr_godot_csharp_animator2d
+        COMMAND ${purr_godot_csharp_run} -DMODE=animator2d_csharp
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/animator2d_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
+    set_tests_properties(purr_godot_csharp_animator2d PROPERTIES TIMEOUT 450 LABELS "godot;godot-csharp")
     add_test(NAME purr_godot_csharp_linked
         COMMAND ${purr_godot_csharp_run} -DMODE=linked_csharp
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/linked_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")

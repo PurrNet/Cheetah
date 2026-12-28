@@ -66,6 +66,19 @@ static void *thread_main(void *e)
 
 enum { THREADS_MOST = 64 };
 
+#ifndef _WIN32
+// A thread with as much stack as the program's own: codegen goes as deep on one, and what a thread gets unasked is
+// half a megabyte on macOS and less on some Linuxes. (Windows' have what the program's file says: purr_deep_stack.)
+static bool start_thread(pthread_t *thread, void *(*main)(void *), void *context)
+{
+    pthread_attr_t with;
+    if (pthread_attr_init(&with) != 0) return false;
+    const bool started = pthread_attr_setstacksize(&with, 10u << 20) == 0 && pthread_create(thread, &with, main, context) == 0;
+    pthread_attr_destroy(&with);
+    return started;
+}
+#endif
+
 static uint32_t processors(void)
 {
 #ifdef _WIN32
@@ -97,7 +110,7 @@ void build_threads_each(const uint32_t count, const uint32_t most, void (*work)(
         handles[started] = CreateThread(NULL, 0, thread_main, &e, 0, NULL);
         if (!handles[started]) break;
 #else
-        if (pthread_create(&handles[started], NULL, thread_main, &e) != 0) break;
+        if (!start_thread(&handles[started], thread_main, &e)) break;
 #endif
         started++;
     }

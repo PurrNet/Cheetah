@@ -80,6 +80,27 @@ void Expect(mut Results t, bool ok)
     else if (t.firstFailure == 0) t.firstFailure = t.checks;
 }
 
+// Lists of arrays as what's returned, and as locals nothing changes, declared with their type
+struct Halves
+{
+    int[2] first;
+    List<int[2]> Both() { return [first, [3, 4]]; }
+}
+
+List<int[2]> Turned(List<int[2]> pairs)
+{
+    mut List<int[2]> turned = [];
+    foreach (var pair in pairs) turned.Add([pair[1], pair[0]]);
+    return turned;
+}
+
+Map<int, int[CAP / 2]> Named(int name, int[2] pair)
+{
+    mut Map<int, int[2]> named = default;
+    named[name] = pair;
+    return named;
+}
+
 int Total(int[8] cells)
 {
     mut int total = 0;
@@ -129,6 +150,14 @@ system Check(mut Board board, mut Results t, Time time)
     Expect(t, Total(board.cells) == 0);
     Fill(board.cells, 3);
     Expect(t, Total(board.cells) == 24);
+
+    List<int[2]> halves = Turned(Halves { first = [1, 2] }.Both());
+    Expect(t, halves.count == 2 && halves[0][0] == 2 && halves[1][0] == 4 && halves[1][1] == 3);
+    Map<int, int[2]> named = Named(5, halves[1]);
+    Expect(t, named[5][0] == 4 && named.count == 1);
+    int two = halves[0][0];
+    bool between = named.count < halves[1][0] && two > halves[1][1]; // No types here
+    Expect(t, !between);
 
     // In lists and maps: a struct with an array, and arrays as elements and values
     board.buckets.Add(Bucket { head = 1 });

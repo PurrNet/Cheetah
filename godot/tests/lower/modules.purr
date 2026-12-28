@@ -1,0 +1,207 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+struct Dog_Cooldown
+{
+    float length = 1.0;
+    float left = 0.0;
+    int uses = 0;
+}
+
+struct Dog_Leash
+{
+    Dog_Cooldown pull = Dog_Cooldown { };
+    Entity last;
+    float3 home = float3(0, 0, 0);
+    int pulls = 0;
+    Modules_Meter meter = Modules_Meter { value = 2 };
+}
+
+struct Modules_Meter
+{
+    int value = 0;
+}
+
+component Cat
+{
+    Dog_Cooldown nap = Dog_Cooldown { };
+    Dog_Leash leash = Dog_Leash { };
+    Modules_Meter purrs = Modules_Meter { value = 0 };
+}
+
+[Tick]
+system Cat__step(mut Cat cat)
+{
+    Dog_Cooldown__step(cat.nap);
+    Modules_Meter__add(cat.purrs, Modules_twice(1));
+    if (Dog_Cooldown__use(cat.nap))
+    {
+        Dog_Leash__step(cat.leash, this);
+    }
+}
+
+component Dog
+{
+    Dog_Cooldown bark = Dog_Cooldown { };
+    List<Dog_Cooldown> tricks;
+    Map<string, Dog_Cooldown> by_name;
+    Dog_Leash leash = Dog_Leash { };
+    int pulled = 0;
+    int barks = 0;
+    int at = 0;
+}
+
+[Tick]
+system Dog__step(mut Dog dog)
+{
+    Dog_Cooldown__step(dog.bark);
+    if (Dog_Cooldown__use(dog.bark))
+    {
+        dog.barks += 1;
+    }
+    for (mut int trick__at63 = 0; trick__at63 < dog.tricks.count; trick__at63++)
+    {
+        mut Dog_Cooldown out__63_2_0 = dog.tricks[trick__at63];
+        Dog_Cooldown__step(out__63_2_0);
+        dog.tricks[trick__at63] = out__63_2_0;
+        mut Dog_Cooldown out__63_2_0_n2 = dog.tricks[trick__at63];
+        mut int gave__65_12 = Dog_Cooldown__scratch(out__63_2_0_n2, 1);
+        dog.tricks[trick__at63] = out__63_2_0_n2;
+        if (gave__65_12 > 3)
+        {
+            mut Dog_Cooldown out__63_2_0_n3 = dog.tricks[trick__at63];
+            Dog_Cooldown__use(out__63_2_0_n3);
+            dog.tricks[trick__at63] = out__63_2_0_n3;
+            mut Dog_Cooldown out__63_2_1 = dog.tricks[trick__at63];
+            mut int gave__67_24 = Dog_Cooldown__scratch(out__63_2_1, -3);
+            dog.tricks[trick__at63] = out__63_2_1;
+            mut Dog_Cooldown out__63_2_0_n4 = dog.tricks[trick__at63];
+            Dog_Cooldown__scratch(out__63_2_0_n4, gave__67_24);
+            dog.tricks[trick__at63] = out__63_2_0_n4;
+        }
+    }
+    int held__at68_0 = dog.at + 1;
+    mut Dog_Cooldown out__68_20_0 = dog.tricks[held__at68_0];
+    Dog_Cooldown__step(out__68_20_0);
+    dog.tricks[held__at68_0] = out__68_20_0;
+    mut Dog_Cooldown out__68_20_0_n2 = dog.tricks[held__at68_0];
+    Dog_Cooldown__step(out__68_20_0_n2);
+    dog.tricks[held__at68_0] = out__68_20_0_n2;
+    if (dog.by_name.Has("roll"))
+    {
+        mut Dog_Cooldown out__72_34_1 = dog.by_name["roll"];
+        mut int gave__72_43 = Dog_Cooldown__scratch(out__72_34_1, 1);
+        dog.by_name["roll"] = out__72_34_1;
+        mut Dog_Cooldown out__72_10_0 = dog.by_name["roll"];
+        Dog_Cooldown__scratch(out__72_10_0, gave__72_43);
+        dog.by_name["roll"] = out__72_10_0;
+    }
+    Dog_Leash__step(dog.leash, this);
+}
+
+void Dog_Cooldown__step(mut Dog_Cooldown self__) given (Time time)
+{
+    if (self__.left > 0.0)
+    {
+        self__.left -= time.delta;
+    }
+}
+
+bool Dog_Cooldown__use(mut Dog_Cooldown self__)
+{
+    if (self__.left > 0.0)
+    {
+        return false;
+    }
+    self__.left = self__.length;
+    return true;
+}
+
+int Dog_Cooldown__scratch(mut Dog_Cooldown self__, int times)
+{
+    self__.uses += times;
+    return self__.uses;
+}
+
+void Dog_Leash__step(mut Dog_Leash self__, Entity on) given (mut World world, Entity me)
+{
+    Dog_Cooldown__step(self__.pull);
+    if (!Dog_Cooldown__use(self__.pull))
+    {
+        return;
+    }
+    self__.last = on;
+    self__.pulls += 1;
+    if (self__.pulls == 1)
+    {
+        self__.home = Godot.PositionOf(world, on);
+    }
+    { mut var placed_39_6 = Godot.LocalPositionOf(world, on); placed_39_6.y += 1.0; Godot.SetLocalPositionOf(world, on, placed_39_6); }
+    if (world.Has<Dog>(on))
+    {
+        world.Edit<Dog>(on, edited) { edited.pulled += 1; }
+    }
+    if (self__.pulls > 9)
+    {
+        on.Destroy();
+    }
+}
+
+component Modules
+{
+}
+
+int Modules_twice(int of)
+{
+    return of * 2;
+}
+
+Modules_Meter Modules_Meter__new(int first)
+{
+    mut Modules_Meter self__ = Modules_Meter { };
+    self__.value = first;
+    return self__;
+}
+
+void Modules_Meter__add(mut Modules_Meter self__, int by)
+{
+    self__.value += by;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    float3 PositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.Has<Transform>(e)) return world.LocalToWorld(e).c3.xyz;
+        return default;
+    }
+    float3 LocalPositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Transform>(e, out var t)) return t.localPosition;
+        return default;
+    }
+    void SetLocalPositionOf(mut World world, Entity e, float3 v)
+    {
+        world.Edit<Transform>(e, t) { t.localPosition = v; }
+    }
+}

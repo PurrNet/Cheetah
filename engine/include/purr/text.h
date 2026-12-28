@@ -379,13 +379,18 @@ void purr_text_use(purr_heaps *match_heap, purr_heaps *local_heap);
 // The heap of the world the server has confirmed, for a frame's views to read
 // (or NULL): the match's own where there's one world.
 void purr_text_use_verified(const purr_heaps *verified_heap);
+// This thread's heaps as they are, and those put back: around code that sets them to worlds of its own, on a thread
+// that may be in the midst of others'. It's this copy of the engine's (purr/engine.h).
+#define PURR_WORLD_HEAPS 4
+void purr_text_keep(purr_heaps *kept[PURR_WORLD_HEAPS]);
+void purr_text_put_back(purr_heaps *const kept[PURR_WORLD_HEAPS]);
 
 // This thread's: the heaps purr_text_use set, by `where`, the scratch area,
 // as the start of each of its slots (NULL where it has no piece; the table
 // grows as the area does), and the pack's region as purr_pack_use last saw it
 // (NULL for none). They're here for the functions below, which run for every
 // element code reads or writes, so they inline.
-extern PURR_THREAD_LOCAL purr_heaps *purr_world_heaps[4];
+extern PURR_THREAD_LOCAL purr_heaps *purr_world_heaps[PURR_WORLD_HEAPS];
 extern PURR_THREAD_LOCAL char **purr_scratch_slots;
 extern PURR_THREAD_LOCAL char *purr_pack_memory;
 

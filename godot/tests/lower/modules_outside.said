@@ -1,0 +1,3 @@
+dog.gd:5:5 name it `Modules.Cooldown`
+dog.gd:8:5 Write `extends SimulatedIdentity` at the top of it
+dog.gd:17:8 `rules.gd` isn't a simulated script

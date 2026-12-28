@@ -55,6 +55,14 @@ Rigs can share a clip when each has all the paths the clip animates. If a path i
 Avatar, preserve the original hierarchy on import, or update the clip paths. Humanoid muscle animation uses
 Unity's Avatar mapping.
 
+**To put a hitbox on a bone**, add a collider to the bone's object, or to a child of it: `BoxCollider`, `BoxCollider2D` and
+the others. It goes with the animation. It can be a part of the character's `PurrRigidbody` or `PurrRigidbody2D`, or
+have one of its own that is kinematic (**Is Kinematic**, or **Body Type: Kinematic** in 2D). A dynamic one is moved by
+physics and not by the bone, and the build says so.
+
+A 2D character works the same way, with a Generic avatar. The match plays what clips do to Transforms. It doesn't play
+curves that swap sprites.
+
 ## Driving it from simulated code
 
 Set its parameters and read its state in the match, as you would with the engine's own animator:
@@ -205,9 +213,55 @@ while (fighter.swingHits == before && UnityEngine.Time.realtimeSinceStartup < de
 Assert.AreEqual(before + 1, fighter.swingHits);
 ```
 
+## Where a bone is
+
+Read a bone's `Transform` in simulated code as you would any other: drag it into a field. Its `position`, `rotation`,
+`localPosition` and `localEulerAngles` are the pose this tick plays. This works with a Generic and a Humanoid avatar.
+
+```csharp
+using System;
+using UnityEngine;
+using PurrNet.Cheetah;
+
+[Serializable]
+public struct Limb
+{
+    public Transform upper;      // drag the bones in here
+    public Transform muzzle;     // an object under a bone goes with it
+}
+
+public class Shooter : SimulatedIdentity
+{
+    public Limb arm;
+    public Vector3 aimedFrom;
+    public float bend;
+
+    [Simulate]
+    void Aim()
+    {
+        aimedFrom = arm.muzzle.position;
+        bend = arm.upper.localEulerAngles.z;
+    }
+}
+```
+
+What you put under a bone goes with it: `sword.SetParent(hand)`. With a Humanoid avatar,
+`animator.GetBoneTransform(HumanBodyBones.RightHand).position` needs no field.
+
+A method that reads one through a field runs after the animator step by itself, so you never write the order. Three
+things to know:
+
+- A method that also **sets the animator** (a parameter, a trigger) runs before the step, so there a bone is where the
+  last tick had it. Read it in a second method.
+- One that gets the bone by a **raycast or a search** isn't moved after the step. Read the `PurrAnimator` in it too,
+  or order it after a method that does.
+- **The animation places the bone every tick**, so what code writes to its place is gone at the next step. Move an
+  object under the bone instead. One that code gives another parent is off the skeleton, and stays where you put it.
+
 ## Bones and time
 
 - **Bones**: the bones of the model are placed from the match's pose every frame, so what a player sees is what the
   match's hitboxes saw, rollbacks included.
+- **What you read of a bone** in simulated code is this tick's pose ([Where a bone is](#where-a-bone-is)).
 - **Time**: the `PurrAnimator` advances by the match's scaled tick length, so pausing the match (a time scale of `0`)
   freezes animations and clip events on every machine (see [The match clock](time-scale.md)).

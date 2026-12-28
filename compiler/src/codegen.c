@@ -537,6 +537,7 @@ static void gen_gather_types(gen *g, const struct gather_plan *plan);
 static const struct gather_plan *system_gather_plan(const program *prog, const decl *sys);
 static const struct gather_plan *gather_routine_found(const program *prog, const decl *m);
 static bool gather_missed(const struct gather_plan *plan, uint64_t hit, const uint64_t *skipped);
+static void gather_no_rows(gen *g, const stmt *s);
 static bool gather_goes_through(const struct gather_plan *plan, const decl *m);
 static bool gather_goes_plain(const struct gather_plan *plan);
 
@@ -16411,15 +16412,18 @@ static void gen_hierarchy_scenes(gen *g, const bool local)
     sb_put(o, "    if (scene) *scene = to;\n}\n\n");
 }
 
-// `with scene Arena` and `without scene Arena` (decl.in_scenes, out_scenes): whether an entity's scene, the entity a
+// `with scene Arena` and `without scene Arena` (scene_filters): whether an entity's scene, the entity a
 // row keeps in its archetype's column 1, is a loaded Arena, as purr_in_scene_Arena(entities, scene) for each scene
 // some code filters by: its entity alive, and in an archetype that has Arena.
 static bool scene_used(const program *prog, const decl *scene)
 {
     for (int i = 0; i < prog->decls.count; i++) {
         const decl *d = prog->decls.items[i];
-        for (int k = 0; k < d->in_scenes.count; k++) if (d->in_scenes.items[k] == scene) return true;
-        for (int k = 0; k < d->out_scenes.count; k++) if (d->out_scenes.items[k] == scene) return true;
+        if (asks_scene(&d->scenes, scene, true) || asks_scene(&d->scenes, scene, false)) return true;
+        for (int k = 0; k < d->params.count; k++) {
+            const scene_filters *f = &d->params.items[k].query_scenes;
+            if (asks_scene(f, scene, true) || asks_scene(f, scene, false)) return true;
+        }
     }
     return false;
 }
@@ -16541,15 +16545,35 @@ static void gen_scene_filters(gen *g)
     }
 }
 
-// Whether entity `e` (C) of world `w` (C) passes `sys`'s scene filters, as C.
-static void entity_scene_pass(const decl *sys, const char *w, const char *e, sb *out)
+// Whether some scenes' entities are all that code, or a query, takes, or are left out of it.
+static bool asks_scenes(const scene_filters *f)
+{
+    return f->in.count || f->out.count;
+}
+
+// Whether entity `e` (C) of world `w` (C) passes scene filters, as C.
+static void entity_scene_pass(const scene_filters *f, const char *w, const char *e, sb *out)
 {
     bool first = true;
-    for (int i = 0; i < sys->in_scenes.count; i++, first = false) {
-        sb_printf(out, "%spurr_entity_in_scene_%s(%s, %s)", first ? "" : " && ", type_cname(sys->in_scenes.items[i]), w, e);
+    for (int i = 0; i < f->in.count; i++, first = false) {
+        sb_printf(out, "%spurr_entity_in_scene_%s(%s, %s)", first ? "" : " && ", type_cname(f->in.items[i]), w, e);
     }
-    for (int i = 0; i < sys->out_scenes.count; i++, first = false) {
-        sb_printf(out, "%s!purr_entity_in_scene_%s(%s, %s)", first ? "" : " && ", type_cname(sys->out_scenes.items[i]), w, e);
+    for (int i = 0; i < f->out.count; i++, first = false) {
+        sb_printf(out, "%s!purr_entity_in_scene_%s(%s, %s)", first ? "" : " && ", type_cname(f->out.items[i]), w, e);
+    }
+    if (first) sb_put(out, "true");
+}
+
+// ...as `player` (C) has the world, whose scenes can be hidden from them: by the scene's own entity, and the
+// component it is, being among what they have (visibility_codegen.inc).
+static void entity_scene_shown(const scene_filters *f, const char *w, const char *e, const char *player, sb *out)
+{
+    bool first = true;
+    for (int with = 1; with >= 0; with--) {
+        for (int i = 0; i < (with ? f->in.count : f->out.count); i++, first = false) {
+            sb_printf(out, "%s%spurr_visibility_component(%s, purr_visibility_scene(%s, %s), %du, %s)", first ? "" : " && ",
+                      with ? "" : "!", w, w, e, (with ? f->in.items[i] : f->out.items[i])->index, player);
+        }
     }
     if (first) sb_put(out, "true");
 }
@@ -16557,21 +16581,38 @@ static void entity_scene_pass(const decl *sys, const char *w, const char *e, sb 
 // Whether `sys` leaves some of archetype `a`'s rows out by their scene.
 static bool scene_filtered(const gen *g, const decl *sys, const int a)
 {
-    return (sys->in_scenes.count || sys->out_scenes.count) && a >= 0 && arch_scene_column(g, a);
+    return asks_scenes(&sys->scenes) && a >= 0 && arch_scene_column(g, a);
 }
 
-// Whether a row whose scene is `scene` (C) passes `sys`'s scene filters, as C.
-static void scene_pass(const gen *g, const decl *sys, const int a, const char *scene, sb *out)
+// Whether a row of world `w` (C) whose scene is `scene` (C) passes scene filters, as C.
+static void row_scene_pass(const scene_filters *f, const char *w, const char *scene, sb *out)
 {
-    const char *entities = arch_local(g, a) ? "&purr_l->entities" : "&purr_w->entities";
     bool first = true;
-    for (int i = 0; i < sys->in_scenes.count; i++, first = false) {
-        sb_printf(out, "%spurr_in_scene_%s(%s, %s)", first ? "" : " && ", type_cname(sys->in_scenes.items[i]), entities, scene);
+    for (int i = 0; i < f->in.count; i++, first = false) {
+        sb_printf(out, "%spurr_in_scene_%s(&%s->entities, %s)", first ? "" : " && ", type_cname(f->in.items[i]), w, scene);
     }
-    for (int i = 0; i < sys->out_scenes.count; i++, first = false) {
-        sb_printf(out, "%s!purr_in_scene_%s(%s, %s)", first ? "" : " && ", type_cname(sys->out_scenes.items[i]), entities, scene);
+    for (int i = 0; i < f->out.count; i++, first = false) {
+        sb_printf(out, "%s!purr_in_scene_%s(&%s->entities, %s)", first ? "" : " && ", type_cname(f->out.items[i]), w, scene);
     }
     if (first) sb_put(out, "true");
+}
+
+// ...`sys`'s, for a row of archetype `a`. A view of the world the server confirmed alone goes by that world's scenes.
+static void scene_pass(const gen *g, const decl *sys, const int a, const char *scene, sb *out)
+{
+    row_scene_pass(&sys->scenes, arch_local(g, a) ? "purr_l" : sys->is_view && sys->verified_entities ? "purr_verified" : "purr_w",
+                   scene, out);
+}
+
+// In a loop over a query's rows: on to the next one where the scene of this one isn't among those the query takes.
+// Every loop asks it row by row, an index's too, whose rows are those of any scene: which scenes are loaded, and what
+// each entity is in, isn't what the index is made of.
+static void gen_query_scene(gen *g, const param *selection, const char *w, const char *scene)
+{
+    if (!asks_scenes(&selection->query_scenes)) return;
+    sb pass = {0};
+    row_scene_pass(&selection->query_scenes, w, scene, &pass);
+    line(g, &g->c, "if (!(%s)) continue; // Not of the scenes the query takes", pass.data);
 }
 
 #include "hierarchy_codegen.inc"
@@ -17306,9 +17347,9 @@ static void gen_dispatch_prototypes(gen *g)
             if (h->ownership) sb_printf(&when, "%s(!player || %s(purr_has_%s(w, target) && purr_player_equal(purr_get_%s(w, target).%s, *player)))",
                                       when.len ? " && " : "", h->ownership == OWNERSHIP_WITH ? "" : "!", type_cname(prog->owner),
                                       type_cname(prog->owner), field_cname(&prog->owner->fields.items[0]));
-            if (h->in_scenes.count || h->out_scenes.count) {
+            if (asks_scenes(&h->scenes)) {
                 sb_printf(&when, "%s(", when.len ? " && " : "");
-                entity_scene_pass(h, "w", "target", &when);
+                entity_scene_pass(&h->scenes, "w", "target", &when);
                 sb_put(&when, ")");
             }
             sb_put(o, "    ");
@@ -18334,6 +18375,7 @@ static bool same_rows(const param *a, const param *b)
 {
     if (a->local_use != b->local_use) return false;
     if (!mask_eq(a->query_need_mask, b->query_need_mask) || !mask_eq(a->query_without_mask, b->query_without_mask)) return false;
+    if (!same_scenes(&a->query_scenes, &b->query_scenes)) return false;
     for (int i = 0, k = 0;; i++, k++) {
         while (i < a->query.count && !param_binding(&a->query.items[i])) i++;
         while (k < b->query.count && !param_binding(&b->query.items[k])) k++;
@@ -18520,6 +18562,10 @@ static void gen_hear_rows(gen *g)
                 if (mask_has(q->query_need_mask, c)) sb_printf(o, "\n        && purr_visibility_component(w, e, %du, recipient)", c);
                 else if (mask_has(q->query_without_mask, c)) sb_printf(o, "\n        && !purr_visibility_component(w, e, %du, recipient)", c);
             }
+            if (asks_scenes(&q->query_scenes)) {
+                sb_put(o, "\n        && ");
+                entity_scene_shown(&q->query_scenes, "w", "e", "recipient", o);
+            }
             sb_put(o, ";\n}\n\n");
         }
     }
@@ -18583,6 +18629,7 @@ static void gen_hear_rows(gen *g)
                 if (!mask_has(q->query_need_mask, c) && !mask_has(q->query_without_mask, c)) continue;
                 sb_printf(o, "                const uint8_t *pres%d = purr_table_column(t, %s, c, %d);\n", c, columns, arch_presence(g, a, c));
             }
+            if (asks_scenes(&q->query_scenes)) sb_printf(o, "                const purr_entity *scenes = purr_table_column(t, %s, c, 1);\n", columns);
             sb_put(o, "                for (uint32_t i = 0; i < n; i++) {\n"
                       "                    if (purr_row_gone(&ent[i])) continue; // A hole (purr_table_remove)\n");
             if (journals_clients(prog)) {
@@ -18593,6 +18640,12 @@ static void gen_hear_rows(gen *g)
                 const char *ordinary = journals_clients(prog) ? "purr_client_recipient < 0 && " : "";
                 if (mask_has(q->query_need_mask, c)) sb_printf(o, "                    if (%s!pres%d[i]) continue;\n", ordinary, c);
                 else if (mask_has(q->query_without_mask, c)) sb_printf(o, "                    if (%spres%d[i]) continue;\n", ordinary, c);
+            }
+            if (asks_scenes(&q->query_scenes)) {
+                sb pass = {0};
+                row_scene_pass(&q->query_scenes, "w", "scenes[i]", &pass);
+                sb_printf(o, "                    if (%s!(%s)) continue; // Not of the scenes the query takes\n",
+                          journals_clients(prog) ? "purr_client_recipient < 0 && " : "", pass.data);
             }
             sb_printf(o, "                    purr_heard_rows%d *const row = &rows[count++];\n                    row->entity = ent[i];\n", n);
             for (int i = 0; i < q->query.count; i++) {
@@ -18797,9 +18850,9 @@ static void gen_hear(gen *g)
                     if (mask_has(h->need_mask, c)) sb_printf(&when, "%s%s", when.len ? " && " : "", presence_cell(g, "w", a, c, "loc.row", false));
                     else if (mask_has(h->without_mask, c)) sb_printf(&when, "%s!%s", when.len ? " && " : "", presence_cell(g, "w", a, c, "loc.row", false));
                 }
-                if (h->in_scenes.count || h->out_scenes.count) { // ...and in the scenes it takes
+                if (asks_scenes(&h->scenes)) { // ...and in the scenes it takes
                     sb_printf(&when, "%s(", when.len ? " && " : "");
-                    entity_scene_pass(h, "w", "target", &when);
+                    entity_scene_pass(&h->scenes, "w", "target", &when);
                     sb_put(&when, ")");
                 }
                 if (journal) {
@@ -18808,6 +18861,10 @@ static void gen_hear(gen *g)
                         if (!mask_has(h->need_mask, c) && !mask_has(h->without_mask, c)) continue;
                         sb_printf(&projected, "%s%spurr_visibility_component(w, target, %du, purr_player_from_index((uint32_t)purr_client_recipient))",
                                   projected.len ? " && " : "", mask_has(h->without_mask, c) ? "!" : "", c);
+                    }
+                    if (asks_scenes(&h->scenes)) {
+                        if (projected.len) sb_put(&projected, " && ");
+                        entity_scene_shown(&h->scenes, "w", "target", "purr_player_from_index((uint32_t)purr_client_recipient)", &projected);
                     }
                     sb_printf(o, "        if (purr_client_recipient >= 0 ? (%s) : (%s)) handlers |= UINT64_C(1) << %d; // " STR_FMT "\n",
                               projected.len ? projected.data : "true", listener_runs_for(prog, h, a) ? (when.len ? when.data : "true") : "false",
@@ -21991,6 +22048,7 @@ static void gen_query_walk(gen *g, const stmt *s, const char *gather)
     for (int a = 0; a < g->prog->archetypes.count; a++) if (query_admits(g, selection, a)) admitted++;
     if (!admitted) {
         line(g, o, "// No archetype can satisfy this query.");
+        if (!gather) gather_no_rows(g, s->then_stmt);
         g->indent--; line(g, o, "}");
         return;
     }
@@ -22300,7 +22358,10 @@ static void gen_query_walk(gen *g, const stmt *s, const char *gather)
             }
             sb_put(o, "};\n");
         }
-        bool has_sparse_filter = false;
+        const bool by_scene = asks_scenes(&selection->query_scenes);
+        if (by_scene && use_spans && once) line(g, o, "const purr_entity *purr_qscene = purr_table_column(purr_qt, purr_qcs, purr_qc, 1);");
+        else if (by_scene && !once) line(g, o, "const purr_entity *purr_qscene = purr_table_column(purr_qt, %s, purr_qc, 1);", columns);
+        bool some_left_out = by_scene; // A row of the table can be one the query doesn't take
         for (int c = 0; once && use_spans && c < g->prog->components.count; c++) {
             if (!query_asks_rows(g, selection, c)) continue;
             line(g, o, "const uint8_t *purr_qpres%d = purr_query_presence%d[purr_span.archetype] == 0 ? NULL", c, c);
@@ -22309,13 +22370,13 @@ static void gen_query_walk(gen *g, const stmt *s, const char *gather)
         for (int c = 0; !once && c < g->prog->components.count; c++) {
             if (!comp_sparse(g, c) || !arch_stores(g, a, c)) continue;
             if (!mask_has(selection->query_need_mask, c) && !mask_has(selection->query_without_mask, c)) continue;
-            has_sparse_filter = true;
+            some_left_out = true;
             line(g, o, "const uint8_t *purr_qpres%d = purr_table_column(purr_qt, %s, purr_qc, %s);", c, columns,
                  layout_presence(&layouts, a, c));
         }
         for (int mi = 0; mi < qmut_count; mi++) {
             qmuts[mi].hoisted = false;
-            if (!use_spans || has_sparse_filter || !qmuts[mi].unconditional || !qmuts[mi].write_mask
+            if (!use_spans || some_left_out || !qmuts[mi].unconditional || !qmuts[mi].write_mask
                 || !arch_stores(g, a, qmuts[mi].comp->index)) continue;
             const int lanes = comp_lanes(qmuts[mi].comp);
             line(g, o, "if (purr_qfrom < purr_qn && purr_qh->chunk_%s != purr_qc) {", qmuts[mi].id);
@@ -22372,6 +22433,11 @@ static void gen_query_walk(gen *g, const stmt *s, const char *gather)
                 if (mask_has(selection->query_need_mask, c)) line(g, o, "if (!purr_qpres%d[purr_qi]) continue;", c);
                 else if (mask_has(selection->query_without_mask, c)) line(g, o, "if (purr_qpres%d[purr_qi]) continue;", c);
             }
+            if (by_scene && by_key) {
+                line(g, o, "const purr_entity purr_qin = *(const purr_entity *)purr_table_get(purr_arch_table_c(%s, purr_qloc.archetype),", world);
+                line(g, o, "    purr_arches[purr_qloc.archetype].columns, purr_qloc.row, 1);");
+            }
+            gen_query_scene(g, selection, world, by_key ? "purr_qin" : "purr_qscene[purr_qi]");
             if (gather) {
                 line(g, o, "%s %s;", gather, name);
             } else {
@@ -24276,9 +24342,9 @@ static void gen_dispatch_handlers(gen *g, const decl *event, const bool local, s
                     if (mask_has(h->need_mask, c)) sb_printf(o, "if (!%s) break; ", presence_cell(g, world, a, c, "purr_loc.row", false));
                     else if (mask_has(h->without_mask, c)) sb_printf(o, "if (%s) break; ", presence_cell(g, world, a, c, "purr_loc.row", false));
                 }
-                if (h->in_scenes.count || h->out_scenes.count) { // ...in the scenes it takes
+                if (asks_scenes(&h->scenes)) { // ...in the scenes it takes
                     sb pass = {0};
-                    entity_scene_pass(h, world, "purr_target", &pass);
+                    entity_scene_pass(&h->scenes, world, "purr_target", &pass);
                     sb_printf(o, "if (!(%s)) break; ", pass.data);
                 }
                 sb_printf(o, "%spurr_target, %s, ", start.data, local ? "true" : "false");
@@ -29681,6 +29747,7 @@ static void gen_query_fill(gen *g, const decl *sys, const int qi)
             sb_printf(o, "            const uint8_t *purr_pres%d = purr_table_column(purr_t, %s, purr_c, %d);\n", c, columns,
                       arch_presence(g, a, c));
         }
+        if (asks_scenes(&q->query_scenes)) sb_printf(o, "            const purr_entity *purr_scenes = purr_table_column(purr_t, %s, purr_c, 1);\n", columns);
         sb_put(o, "            for (uint32_t purr_i = 0; purr_i < purr_rn; purr_i++) {\n"
                   "                if (purr_row_gone(&purr_ent[purr_i])) continue; // A hole (purr_table_remove)\n");
         const char *pad = "                ";
@@ -29688,6 +29755,11 @@ static void gen_query_fill(gen *g, const decl *sys, const int qi)
             if (!comp_sparse(g, c) || !arch_stores(g, a, c)) continue;
             if (mask_has(q->query_need_mask, c)) sb_printf(o, "%sif (!purr_pres%d[purr_i]) continue;\n", pad, c);
             else if (mask_has(q->query_without_mask, c)) sb_printf(o, "%sif (purr_pres%d[purr_i]) continue;\n", pad, c);
+        }
+        if (asks_scenes(&q->query_scenes)) {
+            sb pass = {0};
+            row_scene_pass(&q->query_scenes, world, "purr_scenes[purr_i]", &pass);
+            sb_printf(o, "%sif (!(%s)) continue; // Not of the scenes the query takes\n", pad, pass.data);
         }
         if (shards) sb_printf(o, "%sif (purr_view_hides(%s, purr_ent[purr_i])) continue; // Another world drawn has it\n", pad, world);
         gen_rows_guard(g, sys, qi, pad);
@@ -36709,12 +36781,13 @@ static void gen_game_api(gen *g)
     vec_push(g->code_at, o->len);
     gen_heap_shape(g);
     gen_collision_room(g);
-    sb_put(o, "const purr_game purr_game_api = {\n");
+    sb_put(o, "#include \"purr/engine.h\"\n\nconst purr_game purr_game_api = {\n");
     sb_put(o, "    .world_tick = purr_game_world_tick,\n");
     if (!g->opts->replay_reactor) sb_printf(o, "    .hash = 0x%016llXull,\n", (unsigned long long)g->game_hash);
     sb_put(o, "    .simulation = purr_game_identity, // In <name>_identity.c alone (write_identity)\n");
     if (!g->opts->replay_reactor)
         sb_put(o, "    .simulation_parts = purr_game_identity_parts,\n    .simulation_names = purr_game_identity_names,\n");
+    sb_put(o, "    .engine = &purr_engine_own,\n");
     sb_put(o, "    .world_size = sizeof(purr_world),\n");
     sb_printf(o, "    .input_size = %s,\n", input ? "sizeof(purr_input)" : "0");
     sb_printf(o, "    .max_input_bytes = %uu,\n", bytes ? bytes : 1u);

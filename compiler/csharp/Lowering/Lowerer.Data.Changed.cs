@@ -957,6 +957,7 @@ namespace PurrNet.Cheetah.CSharp
         // The statements being written with their elements out
         readonly HashSet<SyntaxNode> dataTaking = new HashSet<SyntaxNode>();
         readonly Dictionary<SyntaxNode, HashSet<string>> dataNames = new Dictionary<SyntaxNode, HashSet<string>>();
+        HashSet<string> dataOpen; // ...and those of the statement taken last, which its own block has
 
         // A struct of the game's or one of its data classes: what a list keeps whole.
         static bool IsElementValue(ITypeSymbol type) =>
@@ -1259,6 +1260,7 @@ namespace PurrNet.Cheetah.CSharp
             if (!dataNames.TryGetValue(member, out var kept))
                 dataNames[member] = kept = new HashSet<string>();
             var names = braced ? new HashSet<string>(kept) : kept;
+            dataOpen = names;
             var borrowed = new List<KeyValuePair<ISymbol, string>>();
             var nodes = new List<SyntaxNode>();
             void lend(ILocalSymbol local, string text)
@@ -1377,11 +1379,16 @@ namespace PurrNet.Cheetah.CSharp
                     {
                         Line(depth, "{");
                         var undo = Take(plan, depth + 1, s, true, back);
+                        var names = dataOpen;
                         var first = new List<string>();
                         string value = Once(within, first, () => Expression(within));
                         foreach (var read in first)
                             Line(depth + 1, read);
-                        string name = Unused(s, s is IfStatementSyntax ? "tested" : "given", new HashSet<string>(dataNames[s.Ancestors().OfType<MemberDeclarationSyntax>().First()]));
+                        // What an `if` runs is written in the block these are in, so nothing taken out there has their names
+                        var kept = dataNames[s.Ancestors().OfType<MemberDeclarationSyntax>().First()];
+                        string name = Unused(s, s is IfStatementSyntax ? "tested" : "given", names);
+                        var held = names.Where(n => !kept.Contains(n)).ToList();
+                        kept.UnionWith(held);
                         Line(depth + 1, "var " + name + " = " + value + ";");
                         foreach (var line in back)
                             Line(depth + 1, line);
@@ -1394,6 +1401,7 @@ namespace PurrNet.Cheetah.CSharp
                         finally
                         {
                             dataTaken.Remove(within);
+                            kept.ExceptWith(held);
                         }
                         Line(depth, "}");
                         return true;

@@ -158,6 +158,9 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 			return c
 	if c.name == "":
 		c.name = _pascal(file.get_file().get_basename())
+		if not c.name.is_valid_ascii_identifier():
+			_error({"line": c.extends_line}, "PGD0035", ("This script has no `class_name`, and its file's name, `%s`, can't be one in a simulated script. "
+				+ "Give it a `class_name` with only the letters a to z, digits and `_`, e.g. `class_name Player`.") % file.get_file())
 	c.fields.append_array(_shapes.values())
 	return c
 
@@ -614,12 +617,6 @@ func _scan_misplaced(from: int, to: int) -> void:
 # ---------------------------------------------------------------------------
 # Tokens: an indented line's start says INDENT or DEDENT; brackets join lines
 
-# A script's `class_name` and `extends`, up to the name each gives, for a RegEx: at its top, where only comments, text and
-# annotations stand before them, on a line each or on one (`@abstract class_name Enemy extends SimulatedIdentity`)
-const _TEXT := "(?:\"\"\"[\\s\\S]*?\"\"\"|\'\'\'[\\s\\S]*?\'\'\'|\"(?:[^\"\\\\]|\\\\.)*+\"|\'(?:[^\'\\\\]|\\\\.)*+\')"
-const _BEFORE := "(?:[\\s;]++|#[^\\n]*+|@\\w++(?:[ \\t]*+\\((?:[^()\"\']++|" + _TEXT + ")*+\\))?|" + _TEXT + ")*+"
-const CLASS_NAME := "\\A" + _BEFORE + "(?:extends\\s+(?:\\w++|" + _TEXT + ")(?:\\.\\w++)*+" + _BEFORE + ")?class_name\\s+"
-const EXTENDS := "\\A" + _BEFORE + "(?:class_name\\s+\\w++" + _BEFORE + ")?extends\\s+"
 const KEYWORDS := ["var", "const", "func", "static", "class_name", "extends", "if", "elif", "else", "while", "for",
 	"in", "return", "pass", "break", "continue", "and", "or", "not", "true", "false", "null", "self", "signal",
 	"enum", "class", "match", "await", "is", "as"]
@@ -635,6 +632,15 @@ const _BLANK := 4   # within a line
 const _OP := 8      # an operator's
 
 static var _kinds := _kinds_of_characters()
+static var _keywords := _set_of(KEYWORDS)
+static var _ops := _set_of(OPS)
+
+
+static func _set_of(words: Array) -> Dictionary:
+	var its := {}
+	for word in words:
+		its[word] = true
+	return its
 
 
 static func _kinds_of_characters() -> PackedByteArray:
@@ -654,6 +660,30 @@ static func _kinds_of_characters() -> PackedByteArray:
 	return kinds
 
 
+## What a script's first lines say of it: {name, extends, extends_path}, each "" where they don't. `extends` is the class
+## it names (the first name of `Outer.Inner`), `extends_path` the script's file where it's named by that. Reads no further
+## than the first other declaration, and says nothing of a script it can't read: what comes before that still counts.
+## A name Purr can't have (`Größe`) is read all the same, so the script is found and parse() says what's wrong with it.
+static func read_header(source: String) -> Dictionary:
+	var p := new()
+	p._toks = p._tokens(source, true)
+	var h := {"name": "", "extends": "", "extends_path": ""}
+	while p._peek().k != "eof":
+		var t := p._next()
+		if t.k == "annotation":
+			p._skip_parens()
+		elif p._is(t, "class_name") and h.name == "" and p._peek().k == "ident":
+			h.name = p._next().text
+		elif p._is(t, "extends") and h.extends == "" and h.extends_path == "" and p._peek().k in ["ident", "str"]:
+			var parent := p._next()
+			h["extends" if parent.k == "ident" else "extends_path"] = parent.text
+			while p._accept("."):
+				p._next()
+		elif not t.k in ["newline", "indent", "dedent", "str"] and not p._is(t, ";"):
+			break
+	return h
+
+
 ## A text's tokens, which nobody writes to: `known`'s where it has them, kept there otherwise. A text that can't be read
 ## isn't kept, as each reader says what is wrong with it.
 func read(source: String, known: Dictionary) -> Array:
@@ -665,7 +695,8 @@ func read(source: String, known: Dictionary) -> Array:
 	return toks
 
 
-func _tokens(s: String) -> Array:
+# With `header`, only those before the first declaration that is neither `class_name` nor `extends`
+func _tokens(s: String, header := false) -> Array:
 	var out := []
 	var indents := [0]
 	var line := 1
@@ -679,12 +710,8 @@ func _tokens(s: String) -> Array:
 	var codes := s.to_utf32_buffer().to_int32_array()
 	codes.append(0)   # after the last character, one that is part of nothing
 	codes.append(0)
-	var keywords := {}
-	for word in KEYWORDS:
-		keywords[word] = true
-	var ops := {}
-	for op in OPS:
-		ops[op] = true
+	var keywords := _keywords
+	var ops := _ops
 	while i < n:
 		var code := codes[i]
 		if at_line_start and depth == 0:
@@ -715,11 +742,20 @@ func _tokens(s: String) -> Array:
 				return out + [{"k": "eof", "text": "", "line": line, "col": 1, "pos": n, "end": n}]
 		var kind := kinds[code] if code < 128 else 0
 		var col := i - line_end
-		if kind & _WORD and not kind & _DIGIT:
+		if (kind & _WORD and not kind & _DIGIT) or (code > 127 and _in_name(s[i])):
 			var j := i + 1
 			while codes[j] < 128 and kinds[codes[j]] & _WORD:
 				j += 1
+			if code > 127 or codes[j] > 127:
+				var ascii := j if code < 128 else i
+				while j < n and _in_name(s[j]):
+					j += 1
+				if j > ascii and not header:   # Godot has names like `größe`, and Purr doesn't
+					_error({"line": line, "col": col}, "PGD0035", NOT_ASCII % s.substr(i, j - i))
+					return out + [{"k": "eof", "text": "", "line": line, "col": col, "pos": i, "end": i}]
 			var word := s.substr(i, j - i)
+			if header and depth == 0 and keywords.has(word) and word != "class_name" and word != "extends":
+				break
 			out.append({"k": "kw" if keywords.has(word) else "ident", "text": word, "line": line, "col": col, "pos": i, "end": j})
 			i = j
 		elif kind & _BLANK:
@@ -845,6 +881,14 @@ func _tokens(s: String) -> Array:
 		out.append({"k": "dedent", "text": "", "line": line, "col": 1, "pos": n, "end": n})
 	out.append({"k": "eof", "text": "", "line": line, "col": 1, "pos": n, "end": n})
 	return out
+
+
+const NOT_ASCII := "`%s` can't be a name in a simulated script. Rename it with only the letters a to z, digits and `_`."
+
+
+# Whether a character can be in a name after its first, as Godot has it: `ö` can
+static func _in_name(c: String) -> bool:
+	return ("_" + c).is_valid_unicode_identifier()
 
 
 static func _digit(c: String) -> bool:

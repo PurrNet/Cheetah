@@ -78,10 +78,16 @@ add_test(NAME purr_navigation_calls COMMAND purr_navigation_calls)
 
 # The match's animator: a controller the bake would write, played tick by tick
 purr_add_game(purr_animator SOURCES animator/animator_bridge.c animator/test/game.purr NAME game
-    PACKAGES Animator animator/animator.purr animator/bones.purr animator/root_motion.purr
+    PACKAGES Animator animator/animator.purr animator/bones.purr animator/posed.purr animator/root_motion.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/game_test.c)
 target_include_directories(purr_animator PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purr_animator COMMAND purr_animator)
+# ...and the entities on its bones, where code reads them
+purr_add_game(purr_animator_posed SOURCES animator/animator_bridge.c animator/test/posed.purr NAME posed
+    PACKAGES Animator animator/animator.purr animator/bones.purr animator/posed.purr animator/root_motion.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/posed_test.c)
+target_include_directories(purr_animator_posed PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_animator_posed COMMAND purr_animator_posed)
 
 file(WRITE "${PURR_PACKAGE_ORDER}" [=[
 execute_process(
@@ -1284,12 +1290,13 @@ foreach(dimension 2 3)
     endif()
 endforeach()
 # ...and in a game whose code moves objects with physics on them by their Transforms (box3d/test/unity_moved.purr and
-# box2d's), with what unity.json adds to one besides: its "movedSource" and "partsMovedSource"
+# box2d's), with what unity.json adds to one besides: its "movedSource" and "partsMovedSource"; and its "boneSource", for
+# the animator's (bones_moved, bones_2d)
 foreach(dimension 2 3)
     set(moved_glue "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.moved.purr")
     file(READ "${CMAKE_CURRENT_SOURCE_DIR}/box${dimension}d/unity.json" moved_rules)
     set(moved_text "// From packages/box${dimension}d/unity.json: what a game whose code moves Transforms has besides\n")
-    foreach(moved_key movedSource partsMovedSource)
+    foreach(moved_key movedSource partsMovedSource boneSource)
         string(JSON moved_lines LENGTH "${moved_rules}" ${moved_key})
         math(EXPR moved_last "${moved_lines} - 1")
         foreach(moved_line RANGE ${moved_last})
@@ -1370,7 +1377,7 @@ set_tests_properties(purr_box2d_shapes PROPERTIES TIMEOUT 300)
 
 # The animator with both physics packages beside it: root motion on every type of body, and shapes on bones
 purr_add_game(purr_animator_bodies SOURCES box2d/bridge.c box3d/bridge.c animator/animator_bridge.c animator/test/bodies.purr NAME bodies
-    PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Animator animator/animator.purr animator/bones.purr animator/root_motion.purr
+    PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Animator animator/animator.purr animator/bones.purr animator/posed.purr animator/root_motion.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/bodies_test.c)
 target_include_directories(purr_animator_bodies PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_animator_bodies PRIVATE purr_box2d purr_box3d)
@@ -1378,15 +1385,23 @@ add_test(NAME purr_animator_bodies COMMAND purr_animator_bodies)
 # ...and shapes on the bones of an animator whose object a Unity project's code moves and sizes, with Box3D's glue for one
 purr_add_game(purr_animator_bones_moved SOURCES box3d/bridge.c animator/animator_bridge.c animator/test/bones_moved.purr NAME bones_moved
     PACKAGES Box3D box3d/box3d.purr "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box3D.purr" "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box3D.moved.purr"
-        Animator animator/animator.purr animator/bones.purr
+        Animator animator/animator.purr animator/bones.purr animator/posed.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/bones_moved_test.c)
 target_include_directories(purr_animator_bones_moved PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_animator_bones_moved PRIVATE purr_box3d)
 add_test(NAME purr_animator_bones_moved COMMAND purr_animator_bones_moved)
+# ...and 2D colliders on bones, which Box2D's glue for one moves
+purr_add_game(purr_animator_bones_2d SOURCES box2d/bridge.c animator/animator_bridge.c animator/test/bones_2d.purr NAME bones_2d
+    PACKAGES Box2D box2d/box2d.purr "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box2D.purr" "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box2D.moved.purr"
+        Animator animator/animator.purr animator/bones.purr animator/posed.purr animator/root_motion.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/bones_2d_test.c)
+target_include_directories(purr_animator_bones_2d PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_animator_bones_2d PRIVATE purr_box2d)
+add_test(NAME purr_animator_bones_2d COMMAND purr_animator_bones_2d)
 # ...and shapes whose own size it sets
 purr_add_game(purr_animator_bones_sized SOURCES box3d/bridge.c animator/animator_bridge.c animator/test/bones_sized.purr NAME bones_sized
     PACKAGES Box3D box3d/box3d.purr "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box3D.purr" "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box3D.sized.purr"
-        Animator animator/animator.purr animator/bones.purr
+        Animator animator/animator.purr animator/bones.purr animator/posed.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/bones_sized_test.c)
 target_include_directories(purr_animator_bones_sized PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_animator_bones_sized PRIVATE purr_box3d)

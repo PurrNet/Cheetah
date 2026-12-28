@@ -484,6 +484,10 @@ typedef struct purr_game {
     uint32_t max_players;
     // A sharded game's (settings { shards = true; }): purr/shard.h. NULL for others.
     const struct purr_shard_game *shards;
+    // The copy of the engine the game's code runs on, which is not the host's where the game is a library: what a host
+    // sets for that code to find goes through it (purr/engine.h, purr_engine_of). NULL for a handwritten table, whose
+    // code is in the program itself.
+    const struct purr_engine *engine;
 } purr_game;
 
 // A game's simulation identity: its 32 bytes, or 32 zeros for a table that has none (a handwritten one, which goes
@@ -677,7 +681,7 @@ typedef struct purr_server_desc {
     const struct purr_storage_host *store;
     // With `world`: what the match's start asked of the store where the host
     // ran the start itself, on the world it gives (a sharded world's root,
-    // purr_shards; bound to it with purr_storage_bind as it ran), carried out
+    // purr_shards; bound to it with storage_bind, purr/engine.h, as it ran), carried out
     // with the first tick's requests, before them. The server takes them,
     // leaving it empty. NULL: none.
     struct purr_storage *asked;

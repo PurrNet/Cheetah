@@ -1,0 +1,5 @@
+// expect: match code can't use 'Menu', which is local
+scene Main { }
+local scene Menu { }
+component Spin { float speed; }
+system Spinning(query (Spin spin, with scene Menu) rows) { foreach (var row in rows) Debug.Log($"{row.spin.speed}"); }

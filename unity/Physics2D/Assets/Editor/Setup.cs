@@ -814,6 +814,8 @@ namespace Yard2D.Editor
             DecksSetup2D.Make();
             // The Sizes2D scene, whose code sets its colliders' own sizes (SizesSetup2D.cs)
             SizesSetup2D.Make();
+            // The Swings2D scene, whose colliders are on the bones of what a PurrAnimator plays (SwingsSetup2D.cs)
+            SwingsSetup2D.Make();
         }
     }
 }

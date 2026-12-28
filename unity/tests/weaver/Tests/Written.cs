@@ -284,7 +284,7 @@ namespace WeaverTests
         // isn't there are none of Unity's to require
         static void Stamps(ModuleDefinition game, bool facts)
         {
-            foreach (var name in new[] { "Body", "Launcher", "Tag", "Quiet", "Sourced", "Lamp", "Bell", "Tower", "Seat", "Sign" })
+            foreach (var name in new[] { "Body", "Launcher", "Tag", "Quiet", "Sourced", "Lamp", "Bell", "Tower", "Seat", "Sign", "Kit" })
                 Program.Same(Marks(Class(game, name), "DisallowMultipleComponent").Count, 1, $"[DisallowMultipleComponent] on {name}");
             foreach (var name in new[] { "Watcher", "Rules", "Board" })
             {
@@ -596,12 +596,13 @@ namespace WeaverTests
             if (marks.Count == 1) Program.Same(Convert.ToInt32(marks[0].ConstructorArguments[0].Value), 4, "...before any scene");
             Program.Check(register.IsStatic && !register.IsPublic, "it is static, and not for a game to call");
             var calls = Called(register);
-            Program.Set(calls.Where(c => c.StartsWith("IdentityWeave.Class", StringComparison.Ordinal)), "IdentityWeave.Class<Body>(String) IdentityWeave.Class<Launcher>(String) IdentityWeave.Class<Tag>(String) IdentityWeave.Class<Puck>(String) IdentityWeave.Class<Quiet>(String) IdentityWeave.Class<Sourced>(String) IdentityWeave.Class<Lamp>(String) IdentityWeave.Class<Bell>(String) IdentityWeave.Class<Tower>(String) IdentityWeave.Class<Seat>(String) IdentityWeave.Class<Sign>(String)", "each class is said");
+            Program.Set(calls.Where(c => c.StartsWith("IdentityWeave.Class", StringComparison.Ordinal)), "IdentityWeave.Class<Kit>(String) IdentityWeave.Class<Body>(String) IdentityWeave.Class<Launcher>(String) IdentityWeave.Class<Tag>(String) IdentityWeave.Class<Puck>(String) IdentityWeave.Class<Quiet>(String) IdentityWeave.Class<Sourced>(String) IdentityWeave.Class<Lamp>(String) IdentityWeave.Class<Bell>(String) IdentityWeave.Class<Tower>(String) IdentityWeave.Class<Seat>(String) IdentityWeave.Class<Sign>(String)", "each class is said");
             var texts = Texts(register).ToList();
             Program.Check(texts.Contains(facts ? "Fixture.Calm.Quiet" : "Fixture.Quiet") && !texts.Contains(facts ? "Fixture.Quiet" : "Fixture.Calm.Quiet"), "a class's component is the facts' to name, and the lowering's rule's with none");
             // Launcher's plain code asks for Body and Tag, and Watcher's asks an Entity for them; and Body's reads
-            // fields that refer to Launcher (partner, deep.aim, partners), which is handed over as its entity has it
-            Program.Same(calls.Count(c => c == "IdentityWeave.Asks(Type)"), 3, "each class plain code asks for, or reads a reference to, is said, once");
+            // fields that refer to Launcher (partner, deep.aim, partners), which is handed over as its entity has it;
+            // and Kit's reads one typed SimulatedIdentity, any class's
+            Program.Same(calls.Count(c => c == "IdentityWeave.Asks(Type)"), 4, "each class plain code asks for, or reads a reference to, is said, once");
             Program.Same(calls.Count(c => c == "IdentityWeave.Reads(Type)"), 0, "what the assembly reads of its own classes is in their fills, not said");
             // Body's [Local] fields that can be sent, and that the assembly's plain code writes some
             const string clears = "IdentityWeave.Locals<Body>(String[]) IdentityWeave.Locals<Launcher>(String[]) IdentityWeave.Locals<Tower>(String[]) IdentityWeave.Locals<Seat>(String[]) IdentityWeave.Locals<Sign>(String[])";

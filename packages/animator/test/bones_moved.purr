@@ -18,7 +18,7 @@ data Controller Reacher
 const quaternion AboutY = quaternion(0, 0.70710678, 0, 0.70710678); // a quarter turn, z to x
 
 // The body's object, the animator's under it, and a box, a ball and a hull on the hand
-singleton Rig { Entity body; Entity model; Entity box; Entity ball; Entity hull; }
+singleton Rig { Entity body; Entity model; Entity box; Entity ball; Entity hull; Entity tag; Entity rag; }
 
 event(EarlySpawned) Setup(with Main, mut Rig rig)
 {
@@ -34,6 +34,16 @@ event(EarlySpawned) Setup(with Main, mut Rig rig)
     rig.box.SetParent(rig.model, false);
     rig.ball.SetParent(rig.model, false);
     rig.hull.SetParent(rig.model, false);
+    // Bodies of their own on a bone ("boneSource"): a kinematic one of an object on the hand, and a dynamic one of the hand
+    // itself, which the physics has
+    Entity tagged = Spawn(Transform { localPosition = float3(20, 0, 0) }, Animated { controller = Controller.Reacher });
+    Entity held = Spawn(Transform { localPosition = float3(0, 1, 0) }, Posed { animated = tagged, above = tagged, bone = 1 });
+    held.SetParent(tagged, false);
+    rig.tag = Spawn(Transform { localPosition = float3(0, 0, 0.5) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.AtBone, Box3D.Sphere);
+    rig.tag.SetParent(held, false);
+    Entity limp = Spawn(Transform { localPosition = float3(30, 0, 0) }, Animated { controller = Controller.Reacher });
+    rig.rag = Spawn(Transform { localPosition = float3(0, 1, 0) }, Posed { animated = limp, above = limp, bone = 1 }, Box3D.Body { gravityScale = 0 }, Box3D.AtBone, Box3D.Sphere);
+    rig.rag.SetParent(limp, false);
 }
 
 // Twice the size at tick 10; its own again, up and turned at 20; back, and its body twice the size at 30; none at 40; and

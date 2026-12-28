@@ -209,10 +209,10 @@ size_t purr_memory_figures(char *text, size_t size);
 // A few bytes can stand for much memory (a page of zeros is a byte or two of
 // a delta), and an allocation that finds none ends the program. So a session
 // that loads a world somebody sent it says first how much that may take
-// (purr_budget_begin), and what reads the world asks before it makes anything
+// (purr_budget_use), and what reads the world asks before it makes anything
 // whose size those bytes decide (purr_budget_take), and fails as it does for
 // bytes that aren't a world where there's no more. Pages shared with a base
-// take none. It's the thread's own, and with none begun (a save, a replay, a
+// take none. It's the thread's own, and with none in use (a save, a replay, a
 // tick) every asking is granted.
 
 // The most one world may take on this machine: half its RAM, or 2 GiB where
@@ -221,11 +221,16 @@ size_t purr_memory_figures(char *text, size_t size);
 uint64_t purr_memory_world_most(void);
 // ...another number, for tests; 0 for the machine's again.
 void purr_memory_set_world_most(uint64_t bytes);
-void purr_budget_begin(uint64_t bytes);
-// Whether `bytes` more may be made. Once one asking was refused, all are.
+typedef struct purr_budget {
+    uint64_t left;
+    bool refused; // An asking was: all are from then on
+} purr_budget;
+// The thread's askings go by `budget` from here, until another is in use: NULL for none, which grants every one. Gives
+// what was in use before. The session's reading of a world and the game's take from one budget, though the game may
+// be in a library of its own, with a copy of the engine of its own (purr/engine.h).
+purr_budget *purr_budget_use(purr_budget *budget);
+// Whether `bytes` more may be made.
 bool purr_budget_take(uint64_t bytes);
-// The end of it: whether anything was refused.
-bool purr_budget_end(void);
 
 // Whether this is a run nobody watches: PURR_HIDDEN is set in the environment
 // to anything but nothing or 0, as in the shell of an automated run or a build

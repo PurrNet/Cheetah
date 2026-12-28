@@ -2119,6 +2119,7 @@ static void gen_ix_row_found(gen *g, const ix_query *x, const char *name, const 
                 line(g, o, "if (((const uint8_t *)purr_page_data(purr_xp[%s]))[purr_xri]) continue;", layout_presence(&x->layouts, a, c));
             }
         }
+        gen_query_scene(g, x->selection, x->world, "((const purr_entity *)purr_page_data(purr_xp[1]))[purr_xri]");
         if (entity_read || (any_before && late)) {
             line(g, o, "const purr_entity purr_xe = ((const purr_entity *)purr_page_data(purr_xp[0]))[purr_xri];");
             if (entity_read) line(g, o, "%s.%s = purr_xe;", name, field_cname(&x->row->fields.items[0]));
@@ -2313,6 +2314,7 @@ static void ix_maybe_record_flat(gen *g, const ix_query *x, const ix_direct *d, 
     if (!sys || sys->kind != DECL_SYSTEM || !sys->per_entity || sys->is_handler || sys->is_view || sys->is_local) return;
     if (!rows_alone(sys) || world_reads_own_writes(sys) || sys->extern_system || sys->reaches_extern || sys->starts_tasks) return;
     if (strcmp(x->world, "purr_w") != 0 || d->any_before || d->late || x->q->local_use || fn_slot < 0 || fn_slot >= 64) return;
+    if (asks_scenes(&x->selection->query_scenes)) return; // Each row's scene is asked (gen_ix_row_found)
     ix_flat_slot slot = {0};
     slot.sys = sys;
     slot.fn_slot = fn_slot;
