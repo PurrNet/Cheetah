@@ -639,7 +639,7 @@ int rtc_tls_receive(rtc_tls *t, const rtc_socket s, void *out, const size_t capa
 
 #else
 
-// OpenSSL, as the system has it: libssl 3, or 1.1 on older systems. Only
+// OpenSSL, as the system has it: libssl 4 (Arch, Fedora 45) or 3, or 1.1 on older systems. Only
 // these functions, looked up once.
 #include <dlfcn.h>
 
@@ -674,7 +674,8 @@ static bool load(void)
 {
     if (api.tried) return api.ok;
     api.tried = true;
-    void *lib = dlopen("libssl.so.3", RTLD_NOW);
+    void *lib = dlopen("libssl.so.4", RTLD_NOW);
+    if (!lib) lib = dlopen("libssl.so.3", RTLD_NOW);
     if (!lib) lib = dlopen("libssl.so.1.1", RTLD_NOW);
     if (!lib) {
         fprintf(stderr, "purr: rooms need OpenSSL (libssl) to reach the relay securely, and it isn't here\n");
