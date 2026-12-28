@@ -198,6 +198,49 @@ namespace Yard.EditorTests
             }
         }
 
+        // A scene's file with Windows line endings, as git checks one out on Windows: its colliders of an asset's mesh,
+        // which name none of the file's, took seconds each to pass over, with the editor held up meanwhile
+        [Test]
+        public void AFileWithWindowsLineEndingsIsExportedAtOnce()
+        {
+            const string path = "Assets/Scenes/KeptWindows.unity";
+            var wanted = Path.Combine(Exports, "wanted.txt");
+            var built = File.ReadAllLines(wanted);
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var made = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var cube = made.GetComponent<MeshFilter>().sharedMesh;
+            Object.DestroyImmediate(made);
+            new GameObject("Kept").AddComponent<MeshCollider>().sharedMesh = new Mesh { name = "KeptWindows", vertices = cube.vertices, triangles = cube.triangles };
+            for (var i = 0; i < 4; i++) new GameObject("Asset's " + i).AddComponent<MeshCollider>().sharedMesh = cube;
+            string export = null;
+            try
+            {
+                Assert.IsTrue(EditorSceneManager.SaveScene(scene, path), "the scene is saved");
+                var guid = AssetDatabase.AssetPathToGUID(path);
+                var id = MeshesIn(path)["KeptWindows"];
+                export = Export(guid, id);
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                File.WriteAllText(path, File.ReadAllText(path).Replace("\r\n", "\n").Replace("\n", "\r\n"));
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+                File.WriteAllLines(wanted, new[] { $"{guid} {id}" });
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                Assert.AreEqual(1, PurrMeshes.Export(), "the scene's mesh is exported");
+                Assert.Less(clock.Elapsed.TotalSeconds, 5, "...at once");
+                CollectionAssert.AreEqual(File.ReadAllBytes(Export(Builtin, 10202)), File.ReadAllBytes(export), "as Unity's Cube it was copied from");
+            }
+            finally
+            {
+                File.WriteAllLines(wanted, built);
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                AssetDatabase.DeleteAsset(path);
+                if (export != null)
+                {
+                    File.Delete(export);
+                    File.Delete(Path.ChangeExtension(export, ".txt"));
+                }
+            }
+        }
+
         // A dependency of the scene changed (the prefab it has an instance of), the scene's file not: its meshes are
         // exported again, as the export is of the scene and what it depends on
         [Test]

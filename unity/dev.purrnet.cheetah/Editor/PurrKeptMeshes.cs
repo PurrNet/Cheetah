@@ -98,8 +98,10 @@ namespace PurrNet.Cheetah.Editor
             return exported;
         }
 
-        // A MeshCollider of the file's own and the mesh of the file's its m_Mesh names: `{fileID: N}`, no guid
-        static readonly Regex kept = new Regex(@"--- !u!64 &(-?\d+)\r?\nMeshCollider:(?:\r?\n  .*)*?\r?\n  m_Mesh: \{fileID: (-?\d+)\}", RegexOptions.CultureInvariant);
+        // A MeshCollider of the file's own and the mesh of the file's its m_Mesh names: `{fileID: N}`, no guid. A line's
+        // text takes no '\r' (`.` would): with Windows line endings each line would match two ways, and a collider of an
+        // asset's mesh, which matches none, would be tried in all their combinations, seconds for each
+        static readonly Regex kept = new Regex(@"--- !u!64 &(-?\d+)\r?\nMeshCollider:(?:\r?\n  [^\r\n]*)*?\r?\n  m_Mesh: \{fileID: (-?\d+)\}", RegexOptions.CultureInvariant);
 
         // The meshes of the scene's MeshColliders that are kept in the scene's file, by their fileIDs there: each
         // collider of the scene's own found by its fileID (its GlobalObjectId) and the mesh its document names, as the
