@@ -1,0 +1,5 @@
+// expect: a sharded match can't use Scene.Move, because its scenes are on several shards. Destroy the entity and spawn it in the other scene
+settings { shards = true; reach = 64; }
+scene Main { }
+component Manager { Entity to; }
+event(EarlySpawned) Moved(Manager manager) { Scene.Move(this, manager.to); }

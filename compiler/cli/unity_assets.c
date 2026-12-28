@@ -5861,7 +5861,10 @@ static void scene_loads(text *t, const unity_scene *scenes, const int count, con
             "\n    int LoadedSceneNamed(SceneLoads.Scenes scenes, string name)\n    {\n        var scene = SceneNamed(name);\n"
             "        return SceneLoaded(scenes, scene) ? scene : 0;\n    }\n"
             "\n    int LoadedSceneIndexed(SceneLoads.Scenes scenes, int index)\n    {\n        var scene = BuildScene(index);\n"
-            "        return SceneLoaded(scenes, scene) ? scene : 0;\n    }\n", build_count);
+            "        return SceneLoaded(scenes, scene) ? scene : 0;\n    }\n"
+            "\n    // The scene's own entity, which SceneManager.MoveGameObjectToScene moves an object to; none for one not loaded\n"
+            "    Entity LoadedSceneEntity(SceneLoads.Scenes scenes, int scene)\n    {\n        if (!scenes.loaded.Has(scene)) return default;\n"
+            "        return scenes.loaded[scene];\n    }\n", build_count);
     putf(t, "\n    event(SceneRequest request) SceneAsked(mut SceneLoads.Scenes scenes, Time time)\n    {\n"
             "        mut int scene = 0;\n"
             "        if (request.again) scene = request.index == 0 ? scenes.current : BuildScene(SceneBuildIndex(scenes.current) + request.index);\n"
@@ -5983,6 +5986,8 @@ static char *unity_declarations(const project *p, const unity_scene *scenes, con
     if (count || loads || whole) {
         bool keeps = false;
         for (int i = 0; i < p->component_count; i++) keeps |= p->components[i].keeps != NULL;
+        // (DontDestroyOnLoad and SceneManager.MoveGameObjectToScene take an object out from under its scene's)
+        keeps |= csharp_says(p, (const char *const[]){"Scene.Move(", NULL});
         if (keeps) puts_(&t, "\n    [SceneContainer] component SceneContainer { }\n");
         // Which of the project's scenes the match has loaded is SceneLoads.Scenes', each by its number (scene_number). The
         // machine that runs the match chooses them, with a player in it or without ([HostOnly]), or the player who opened it

@@ -425,6 +425,40 @@ public class Shop : SimulatedIdentity
 ```
 :::
 
+:::unity
+**Moving an object to another scene.** `SceneManager.MoveGameObjectToScene` moves one of the match's objects, with
+everything under it, to another scene the match has loaded. Unloading the scene it left doesn't take it, and unloading
+the one it's in does. Here a crate goes to the shop's floor, and stays there when the scene it came from is unloaded:
+:::
+
+:::unity
+```csharp unity
+using PurrNet;
+using PurrNet.Cheetah;
+using UnityEngine.SceneManagement;
+
+public class Crate : SimulatedIdentity
+{
+    [Command]
+    public void Deliver([Sender] PlayerID sender = default)
+    {
+        var floor = SceneManager.GetSceneByName("ShopFloor");
+        if (floor.isLoaded) SceneManager.MoveGameObjectToScene(gameObject, floor);
+    }
+}
+```
+:::
+
+:::unity
+As in Unity, the object must be at the top of its scene. One under another object stays where it is, and the Console
+says so once: move the object it's under instead, or call `transform.SetParent(null)` on it first. A scene the match hasn't
+loaded is said the same way. The move is done at the end of the tick, so a scene loaded in this tick can be moved to
+from the next one.
+
+If players can join after the scene an object came from is unloaded, make that object a prefab the match
+instantiates, as for [an object kept across loads](#keeping-an-object-across-loads).
+:::
+
 ## Waiting for a load
 
 :::unity
@@ -666,7 +700,7 @@ Each of these is an error that says what to write instead:
   `[On<Events.Spawned>]` as the match loads it, and `[On<Events.Destroyed>]` as it unloads it.
 - **`allowSceneActivation`, `completed`, `isDone` and `progress`**: the match has the scene whole at the end of the tick
   that loads it. Write what follows after `yield return load;`.
-- **`SetActiveScene`, `MoveGameObjectToScene`, `CreateScene` and `MergeScenes`**, and a scene's `GetRootGameObjects()`
+- **`SetActiveScene`, `CreateScene` and `MergeScenes`**, and a scene's `GetRootGameObjects()`
   and `rootCount`: these are Unity's scenes as this machine holds them. Find a scene's objects with `FindAll<T>()`.
 - **`Time.timeSinceLevelLoad`**: write `Match.timeSinceLevelLoad`, as for the rest of `Time`.
 

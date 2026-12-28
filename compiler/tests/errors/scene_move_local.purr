@@ -1,0 +1,4 @@
+// expect: only the simulation can move the match's entities between scenes. Call Scene.Move(entity, scene) in a match system or handler
+scene Main { }
+component Manager { Entity to; }
+view Show(query (Manager manager) managers) { foreach (var each in managers) Scene.Move(each.entity, each.manager.to); }

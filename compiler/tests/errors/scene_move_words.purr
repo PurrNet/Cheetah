@@ -1,0 +1,3 @@
+// expect: Scene.Move's last two arguments are what to say where the entity is under another and where the scene isn't loaded, written as strings
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Scene.Move(this, this, "under", 3); }

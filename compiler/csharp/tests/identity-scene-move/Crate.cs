@@ -1,0 +1,36 @@
+// `SceneManager.MoveGameObjectToScene` in simulated code: the match's object goes to another of its scenes, so the unload
+// of the one it left passes it by. Its own object, another's, and one spawned just before; the scene by name, kept in a
+// local, the active one; from a method and from a helper it calls, each handed the match's scenes.
+
+using PurrNet;
+using PurrNet.Cheetah;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using static PurrNet.Cheetah.Match;
+
+public struct Main : IScene { }
+
+public static class Game
+{
+    [On<Events.EarlySpawned>, With<Main>]
+    static void Setup(Events.EarlySpawned spawned) => Spawn(new Crate());
+}
+
+public class Crate : SimulatedIdentity
+{
+    public Crate other;
+
+    [Command]
+    public void Carry([Sender] PlayerID sender = default)
+    {
+        SceneManager.MoveGameObjectToScene(gameObject, SceneManager.GetSceneByName("Arena"));
+        if (other != null) SceneManager.MoveGameObjectToScene(other.gameObject, SceneManager.GetActiveScene());
+        Bring(other);
+    }
+
+    void Bring(Crate one)
+    {
+        var to = SceneManager.GetActiveScene();
+        if (one != null && to.IsValid()) SceneManager.MoveGameObjectToScene(one.transform.gameObject, to);
+    }
+}

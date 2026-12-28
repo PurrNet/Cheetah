@@ -1500,6 +1500,7 @@ typedef enum builtin_call {
     CALL_SCENE_OF,   // Scene.Of(entity): the scene an entity is in
     CALL_PLAYER_CAMERA, // PlayerCamera.Of(player): the player's camera, from their input in the world (purrc --embed)
     CALL_KEEP,       // Scene.Keep(entity): the entity, with what is under it, leaves its scene (Unity's DontDestroyOnLoad)
+    CALL_MOVE_SCENE, // Scene.Move(entity, scene): the entity, with what is under it, goes to another scene (Unity's MoveGameObjectToScene)
     CALL_SESSION,   // Session.Start, Open, Close, Kick, Ban and the rest: `name` says which; type_decl is Start's scene
     CALL_CLIPBOARD, // Clipboard.Copy(text)
     CALL_QUIT,      // Application.Quit()
@@ -2278,6 +2279,13 @@ typedef struct program {
     // ...and the words each Scene.Keep(entity, "words") gives, said for an entity it can't keep (one under another): the
     // front end's own sentence, in the developer's language. A site's number in its command is its index here plus one
     VEC(str) keep_words;
+    bool moves_scene; // Scene.Move is called (PURR_CMD_MOVE_SCENE)
+    // ...and the two sentences each Scene.Move(entity, scene, "under", "not loaded") gives: for an entity under another,
+    // and for a scene that isn't loaded. A site's number is half its first one's index here, plus one
+    VEC(str) move_words;
+    // Whose entity each Scene.Move moves, its parent's side empty: a scene's container or its own entity, which
+    // are parent_sites once every type is known (link_moves)
+    VEC(parent_site) move_sites;
     decl *preparation_order;
     bool uses_prepared;
     bool uses_givens; // Some function has a `given` clause or is a dispatch, or some call has an `at` (given.inc)

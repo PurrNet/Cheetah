@@ -7929,6 +7929,63 @@ static type check_scene_call(checker *c, expr *e)
         e->call = CALL_KEEP;
         return T_VOID_;
     }
+    // Scene.Move(entity, scene): the entity, with what is under it, is the other scene's, where it is in the world:
+    // Unity's MoveGameObjectToScene. At the tick's end, in its turn, as a SetParent is
+    if (str_eq_c(e->name, "Move")) {
+        for (int i = 0; i < e->args.count; i++) {
+            if (i == 1) check_expr_want(c, e->args.items[i], (type){TY_ENTITY, NULL});
+            else check_expr(c, e->args.items[i]);
+        }
+        if (e->args.count != 2 && e->args.count != 4) {
+            diag_error(e->at, "Scene.Move takes the entity to move and the scene it goes to: Scene.Move(entity, scene)");
+            return T_ERR;
+        }
+        // Scene.Move(entity, scene, "under", "not loaded"): what the match says, once, where the entity is under
+        // another, and where the scene isn't loaded (a front end's sentences)
+        for (int i = 2; i < e->args.count; i++) {
+            if (e->args.items[i]->kind == E_STRING) continue;
+            diag_error(e->args.items[i]->at, "Scene.Move's last two arguments are what to say where the entity is under another and where the scene isn't loaded, written as strings: Scene.Move(entity, scene, \"...\", \"...\")");
+            return T_ERR;
+        }
+        for (int i = 2; i < e->args.count; i++) vec_push(c->prog->move_words, e->args.items[i]->text);
+        for (int i = 0; i < 2; i++) {
+            const type_kind kind = e->args.items[i]->type.kind;
+            if (kind == TY_LOCAL_ENTITY) {
+                diag_error(e->args.items[i]->at, "Scene.Move moves an entity of the match to a scene of the match. This machine's own entities and scenes can't be in it");
+                return T_ERR;
+            }
+            if (kind != TY_ENTITY && kind != TY_ERROR) {
+                diag_error(e->args.items[i]->at, i ? "Scene.Move takes the scene's entity, as Scene.Load gives it: Scene.Move(entity, scene)"
+                                                   : "Scene.Move takes an entity: Scene.Move(entity, scene)");
+                return T_ERR;
+            }
+        }
+        if (refuse_act(c, e->at, "move entities between scenes", "a match system or handler")) return T_ERR;
+        if (e->placement_local || e->object->placement_local || (!inherits(c) && local_code(c))) {
+            diag_error(e->at, "only the simulation can move the match's entities between scenes. Call Scene.Move(entity, scene) in a match system or handler");
+            return T_ERR;
+        }
+        if (c->prog->shards) {
+            diag_error(e->at, "a sharded match can't use Scene.Move, because its scenes are on several shards. Destroy the entity and spawn it in the other scene");
+            return T_ERR;
+        }
+        if (in_async_function(c) && !note_task_side(c, TASK_MATCH, e->at)) return T_ERR;
+        if (inherits(c)) {
+            note_act(c, false, e->at, "moves an entity to another scene", false, false);
+            c->method->acts_turn = "moves an entity to another scene";
+        }
+        // It is a SetParent under the scene's container, or the scene's own entity
+        ensure_hierarchy(c->prog, false);
+        component_placement(c->prog, find_type(c, str_from("Transform"), e->at), false, e->at);
+        parent_site moved = {.at = e->at};
+        entity_reach(c, e->args.items[0], &moved.child_from, &moved.child_spawn, &moved.child_of);
+        vec_push(c->prog->move_sites, moved);
+        note_give(c, NULL, (str){0}, e->args.items[0], e->args.items[1]);
+        record_transform(c, e->args.items[0], false, e->at, "Scene.Move");
+        c->prog->moves_scene = true;
+        e->call = CALL_MOVE_SCENE;
+        return T_VOID_;
+    }
     // Scene.Of(entity): the scene the entity is in, itself for a scene's own entity, null for none or an entity that's
     // gone. A handler's, which runs at the tick's end, where no system moves rows
     if (str_eq_c(e->name, "Of")) {
@@ -7990,7 +8047,7 @@ static type check_scene_call(checker *c, expr *e)
     const bool placed = e->placement_local || (e->object && e->object->placement_local);
     if (!load && !unload) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-        diag_error(e->at, "Scene has no '" STR_FMT "'. It has Load, Switch, Unload, IsPrepared, Finish, JoinAgain, Keep and Of", STR_ARG(e->name));
+        diag_error(e->at, "Scene has no '" STR_FMT "'. It has Load, Switch, Unload, IsPrepared, Finish, JoinAgain, Keep, Move and Of", STR_ARG(e->name));
         if (str_eq_c(e->name, "AddPlayer") || str_eq_c(e->name, "RemovePlayer"))
             diag_note("choose who sees a scene with Visibility.Set(group, audience), using its root's Visibility "
                       "group");
@@ -12696,6 +12753,7 @@ static void check_compare_expr(checker *c, const expr *e)
     case CALL_FINISH: what = "finish the match"; break;
     case CALL_JOIN_AGAIN: what = "make players join again"; break;
     case CALL_KEEP: what = "keep entities across scene loads"; break;
+    case CALL_MOVE_SCENE: what = "move entities between scenes"; break;
     case CALL_SESSION: what = "change the session"; break;
     case CALL_CLIPBOARD: what = "use the clipboard"; break;
     case CALL_QUIT: what = "quit"; break;
@@ -15369,6 +15427,7 @@ static void rows_expr(row_scan *r, const expr *e)
     case CALL_FINISH: ROWS_STAY(r, e->at, "finishes the match"); break;
     case CALL_JOIN_AGAIN: ROWS_STAY(r, e->at, "makes players join again"); break;
     case CALL_KEEP: ROWS_STAY(r, e->at, "keeps an entity across scene loads"); break;
+    case CALL_MOVE_SCENE: ROWS_STAY(r, e->at, "moves an entity to another scene"); break;
     case CALL_SESSION: case CALL_CLIPBOARD: case CALL_QUIT: ROWS_STAY(r, e->at, "calls Session, Clipboard or Quit"); break;
     case CALL_SNAP: ROWS_STAY(r, e->at, "snaps"); break;
     case CALL_VISIBILITY:
@@ -15887,6 +15946,7 @@ static void check_step_expr(checker *c, const expr *e)
     case CALL_FINISH: what = "finish the match"; break;
     case CALL_JOIN_AGAIN: what = "make players join again"; break;
     case CALL_KEEP: what = "keep entities across scene loads"; break;
+    case CALL_MOVE_SCENE: what = "move entities between scenes"; break;
     case CALL_VISIBILITY:
         if (e->visibility_operation & VISIBILITY_STORAGE) what = "use the server's store";
         else if (e->visibility_operation & VISIBILITY_WORLD) what = "change visibility groups";
@@ -17088,7 +17148,7 @@ static bool stands_alone(const expr *e)
     const builtin_call call = called->call;
     return (called->kind == E_METHOD && (call == CALL_ADD || call == CALL_REMOVE || call == CALL_DESTROY || call == CALL_PARENT))
         || (called->kind == E_CALL && call == CALL_SPAWN) || call == CALL_METHOD || call == CALL_FUNCTION
-        || call == CALL_SEND || call == CALL_LOAD || call == CALL_UNLOAD || call == CALL_FINISH || call == CALL_JOIN_AGAIN || call == CALL_KEEP
+        || call == CALL_SEND || call == CALL_LOAD || call == CALL_UNLOAD || call == CALL_FINISH || call == CALL_JOIN_AGAIN || call == CALL_KEEP || call == CALL_MOVE_SCENE
         || call == CALL_ACTION || call == CALL_SESSION || call == CALL_CLIPBOARD || call == CALL_QUIT
         || call == CALL_SNAP || call == CALL_TASK || (call == CALL_TASKS && called->tasks_call == 2)
         || (call == CALL_SKINNED && (skinned_lookup(called->skin_operation)
@@ -22069,7 +22129,7 @@ static bool call_acts(const expr *e)
     if (e->kind != E_CALL && e->kind != E_METHOD) return false;
     if (e->tasks_call == 2) return true; // Task.CancelAll
     switch (e->call) {
-    case CALL_SPAWN: case CALL_LOAD: case CALL_UNLOAD: case CALL_FINISH: case CALL_JOIN_AGAIN: case CALL_KEEP: case CALL_SEND: case CALL_ADD:
+    case CALL_SPAWN: case CALL_LOAD: case CALL_UNLOAD: case CALL_FINISH: case CALL_JOIN_AGAIN: case CALL_KEEP: case CALL_MOVE_SCENE: case CALL_SEND: case CALL_ADD:
     case CALL_REMOVE: case CALL_DESTROY: case CALL_PARENT: case CALL_ACTION: case CALL_SESSION:
     case CALL_CLIPBOARD: case CALL_QUIT: case CALL_SNAP: case CALL_GRID: case CALL_RANDOM: case CALL_ROLL:
     case CALL_TASK:
@@ -23577,6 +23637,21 @@ static int above_site(const program *prog, const int child, const int parent)
     return -1;
 }
 
+// A Scene.Move puts its entity under the scene's container, or under the scene's own entity where it has none: a
+// parent_site for each type of those
+static void link_moves(program *prog)
+{
+    for (int m = 0; m < prog->move_sites.count; m++) {
+        for (int i = 0; i < prog->components.count; i++) {
+            const decl *d = prog->components.items[i];
+            if (d->is_local || (!d->scene_container && !d->is_scene)) continue;
+            parent_site site = prog->move_sites.items[m];
+            site.parent_of = d;
+            vec_push(prog->parent_sites, site);
+        }
+    }
+}
+
 // An entity nested in a prefab is under the one it's nested in, wherever the prefab is spawned or loaded: a
 // parent_site once for each pair of archetypes
 static void link_prefabs(program *prog)
@@ -23687,7 +23762,8 @@ static void derive_owned(const checker *c)
     const int written = prog->parent_sites.count;
     while (diag_error_count() == 0) {
         const int n = prog->archetypes.count;
-        link_prefabs(prog);
+        link_moves(prog);
+    link_prefabs(prog);
         const int sites = prog->parent_sites.count;
         arch_bits *to = arena_alloc(sizeof(arch_bits) * ((size_t)n + 1u));
         arch_bits *children = arena_alloc(sizeof(arch_bits) * ((size_t)sites + 1u)), *parents = arena_alloc(sizeof(arch_bits) * ((size_t)sites + 1u));
@@ -23753,6 +23829,7 @@ static void derive_under(program *prog)
     prog->site_children = prog->site_parents = NULL;
     prog->above_settled = false;
     if (n > MAX_ARCHETYPES) return; // Said already
+    link_moves(prog);
     link_prefabs(prog);
     const int sites = prog->parent_sites.count;
     if (n == 0) return;
