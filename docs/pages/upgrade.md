@@ -198,7 +198,10 @@ the editor has purr write the folder again, Unity compiles it, and your scripts 
 :::
 
 :::godot godot-csharp
-Close Godot, delete `addons/purr` and `addons/purrnet`, and copy the new ones in their place. Copied over the old ones,
+While a newer release is out, the **Cheetah** panel at the bottom of the editor says so. Press **Update**, then **Restart**.
+An addon you keep as a Git clone is left alone.
+
+To do it by hand, close Godot, delete `addons/purr` and `addons/purrnet`, and copy the new ones in their place. Copied over the old ones,
 files the new version no longer has stay behind, and a C# project then doesn't compile. Open the project: the addon fetches the new version's
 `purr`. (If you set Purr Path or `PURR_COMMAND`, update it to the matching version or clear it so the addon uses its own.)
 :::

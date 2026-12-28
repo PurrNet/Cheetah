@@ -20,6 +20,7 @@ func show_note(text: String) -> void:
 ## The PurrNet project's link (addons/purrnet), on top: the autoload that runs the match has no inspector, so this is
 ## where a project links
 const LINK_ROW := "res://addons/purrnet/purrnet_link_row.gd"
+const UPDATE_ROW := "res://addons/purr/build/purr_update_row.gd"
 const NO_LINK := "To link a PurrNet project, which exported games need for Consensus rooms, add the PurrNet addon: copy addons/purrnet from the Cheetah zip into this project's addons folder, then choose Project > Reload Current Project."
 const ADDON_ZIP := "https://github.com/PurrNet/Cheetah-Godot/archive/refs/heads/main.zip"
 
@@ -29,6 +30,12 @@ func add_project_link() -> void:
 	var row: Control = load(LINK_ROW).new() if ResourceLoader.exists(LINK_ROW) else _without_link()
 	add_child(row)
 	move_child(row, 0)
+	if DisplayServer.get_name() == "headless":
+		return   # Nobody is there to press Update
+	var update: Control = load(UPDATE_ROW).new()
+	add_child(update)
+	move_child(update, 0)
+	update.watch()
 
 
 # In the link's place where the project has addons/purr alone: what is missing, and where it is
