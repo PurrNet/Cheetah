@@ -430,12 +430,13 @@ jobs:
             -e PATH=/opt/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
             "$IMAGE" .github/unity-image.sh "${{ matrix.step }}" "${{ matrix.project }}" "${{ matrix.editor }}" "${{ matrix.part }}"
       # The projects compile with no warning of the compiler's, .NET's (SYSLIB) or Unity 7's analyzers (UAC, UAL);
-      # PurrNet's own are PurrNet's, and the projects' scripts may have static fields (UAL0010, UAL0013)
+      # PurrNet's own are PurrNet's, and the projects' scripts may have static fields (UAL0010, UAL0013),
+      # whose lines Unity can write on the end of another
       - name: No warnings
         run: |
           found=$(cat "build/unity-work/${{ matrix.editor }}"/{build,edit,play}.log 2>/dev/null | grep -E 'warning (CS|SYSLIB|UAC|UAL)[0-9]+' \
             | grep -v -E 'dev\.purrnet\.purrnet|PurrNet[\\/]Assets|PurrNet/Assets' \
-            | grep -v -E '(^|[\\/])Assets[\\/][^:]*: warning UAL(0010|0013):' | sort -u || true)
+            | grep -v -E 'Assets[\\/][^:]*: warning UAL(0010|0013):' | sort -u || true)
           if [ -n "$found" ]; then
             echo "$found"
             echo "::error::${{ matrix.project }} compiles with warnings on Unity ${{ matrix.editor }}: fix each at its line, above"
