@@ -7674,7 +7674,8 @@ static type check_session_call(checker *c, expr *e)
     e->call = CALL_SESSION;
     const int least = watch ? 2 : join || connect || kick || ban || unban ? 1 : 0;
     const int most = connect || kick || ban || watch ? 2 : open || kick_all || start ? 1 : least;
-    const char *named = start ? "scene" : join ? "code" : connect ? "address, port" : open ? "port"
+    const bool by_code = open && e->arg_names.count && str_eq_c(e->arg_names.items[0], "code");
+    const char *named = start ? "scene" : join || by_code ? "code" : connect ? "address, port" : open ? "port"
                         : kick || ban ? "player, message" : unban ? "player" : kick_all ? "message" : watch ? "center, size" : "";
     if (!order_named_args(e, named, most - least)) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
@@ -7684,8 +7685,8 @@ static type check_session_call(checker *c, expr *e)
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
         diag_error(e->at, "%s", start     ? "Session.Start takes a scene, or nothing for Main: 'Session.Start(Arena)' "
                                             "or 'Session.Start()'"
-                               : open    ? "Session.Open takes nothing, or a port: 'Session.Open()' or "
-                                           "'Session.Open(7777)'"
+                               : open    ? "Session.Open takes nothing, a port or a room's code: 'Session.Open()', "
+                                           "'Session.Open(7777)' or 'Session.Open(\"K7QF2M\")'"
                                : join    ? "Session.Join takes a room's code: 'Session.Join(\"K7QF2M\")'"
                                : connect ? "Session.Connect takes the server's address, and optionally a port: "
                                            "'Session.Connect(\"192.168.1.5\")' or 'Session.Connect(\"192.168.1.5\", "
@@ -7729,8 +7730,14 @@ static type check_session_call(checker *c, expr *e)
         return T_VOID_;
     }
     if (open && e->args.count == 1) {
+        const expr *arg = e->args.items[0];
         const type t = check_expr(c, e->args.items[0]);
-        if (!type_assignable(T_INT_, t)) diag_error(e->args.items[0]->at, "a port is an int, like 7777");
+        if (t.kind == TY_STRING && arg->kind == E_STRING && !room_code(arg->text)) {
+            diag_error(arg->at, "\"" STR_FMT "\" can't be a room's code. A code has 6 characters: letters and digits, without "
+                       "I, O, 0 or 1", STR_ARG(arg->text));
+        } else if (t.kind != TY_ERROR && t.kind != TY_STRING && !type_assignable(T_INT_, t)) {
+            diag_error(arg->at, "Session.Open takes a port, like 7777, or a room's code as text, like \"K7QF2M\"");
+        }
     }
     if (watch) {
         int axes = 0;

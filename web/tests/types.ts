@@ -14,6 +14,9 @@ export async function page(): Promise<void> {
     const scene = new Scene();
     const sim = await Simulation.load(game, { scene });
     Session.open();
+    Session.open({ code: "K7QF2M" });
+    // @ts-expect-error a code is text
+    Session.open({ code: 7777 });
     const sessionRoom: string = Session.room;
     sim.models(Runner, (entity: Entity) => (entity.isOwner ? new Mesh() : new Mesh()));
     const crowd: InstancedMesh = sim.instances(Runner, new BoxGeometry(), new MeshBasicMaterial());

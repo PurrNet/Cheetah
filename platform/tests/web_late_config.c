@@ -46,6 +46,6 @@ int main(const int argc, char **argv)
               && !strcmp(argv[4], "80"),
           "the program's arguments are the ones the page set before it started it, then its address's");
     purr_platform_open_headless(&(purr_headless_desc){.width = 64, .height = 64});
-    purr_web_room_host();
+    purr_web_room_host("");
     purr_platform_run(frame, NULL);
 }

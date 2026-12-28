@@ -243,8 +243,14 @@ bool purr_platform_resolve(const char *text, uint16_t default_port, purr_address
 // it's set.
 //
 // A room this machine hosts: a transport that takes the players who join it.
-// It picks the room's code itself, so it has one at once.
-bool purr_platform_room_host(purr_transport *out);
+// Its code is `code` as purr_platform_room_read gives it, or with NULL one picked at random, so it has one at once.
+// Another room may have `code` already: this one has none then, and purr_platform_room_why says so.
+bool purr_platform_room_host(const char *code, purr_transport *out);
+// The room this machine hosts again, with another `code`, where it got none or was lost (purr_platform_room_why) and
+// its match goes on. False where it has no such room.
+bool purr_platform_room_host_again(const char *code);
+// `code` as rooms have it, its case and spaces aside: false where it's no code
+bool purr_platform_room_read(const char *code, char out[PURR_ROOM_CODE_LENGTH + 1]);
 // The code the rooms opened from here on have, in the place of one picked at random: machines that agree on it meet
 // with no code passed between them (a Unity runner's test room). "" or NULL for a random one again; false where it's no
 // code. A Player Hosted room of the code that has a host already is waited for a few seconds, as the last
@@ -324,6 +330,7 @@ typedef struct purr_consensus_room {
     // The room to join, NULL to open one of a new code. A pass to a match a studio's server made (purrnet.dev's Consensus
     // API) is one too, which gives the player a seat of their own there: whoever comes with theirs first opens its room
     const char *code;
+    const char *opens; // The code of the one opened, as purr_platform_room_read gives it: "" or NULL for a random one
     const purr_consensus_route *route; // In place of `code` and `region`, NULL for a room of this program's own
     uint8_t simulation[32];
     uint32_t players; // How many it holds: 2 to 64
@@ -368,11 +375,11 @@ void purr_platform_consensus_close(void);
 void purr_platform_consensus_finish(void); // ...and waits for the relay to hear it, for a program that ends
 
 // Takes the players who join a match this machine hosts: on UDP `port` (0 for
-// any), where there's UDP, and in a room, in one transport. False only if
-// there's neither. A hidden run (purr_hidden) takes them from this machine
+// any), where there's UDP, and in a room, in one transport, its code `code`
+// (purr_platform_room_host). False only if there's neither. A hidden run (purr_hidden) takes them from this machine
 // alone: UDP on 127.0.0.1, and a room only on a relay it was given ($PURR_RELAY,
 // purr_platform_set_relay), never on the public one.
-bool purr_platform_host_open(uint16_t port, purr_transport *out);
+bool purr_platform_host_open(const char *code, uint16_t port, purr_transport *out);
 
 // A run of several players (purr_headless_desc.players): how
 // many it has, 0 for any other run, and which of them this process is, from 1.

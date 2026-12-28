@@ -118,16 +118,18 @@ static func start() -> bool:
 
 
 ## Lets others join this match, and starts one first if this machine is in none. With `port > 0`, also listens on that
-## UDP port.
-static func open(port: int = 0) -> bool:
-	return _ask(PurrRunner.Request.OPEN, "", port)
+## UDP port. `code` is a room code of your own instead of a random one: 6 letters and digits, without I, O, 0 and 1.
+## If another room has it, the room doesn't open and `disconnected` says so.
+##   Session.open(0, "K7QF2M")
+static func open(port: int = 0, code: String = "") -> bool:
+	return _ask(PurrRunner.Request.OPEN, code, port)
 
 
 ## Lets others join this match, like `open`, and returns once they can, with the code in `result.room`.
 ##   var result := await Session.open_async()
 ##   code_label.text = result.room if result.ok else result.message
-static func open_async(port: int = 0) -> _Result:
-	return await _ask_async(PurrRunner.Request.OPEN, "", port)
+static func open_async(port: int = 0, code: String = "") -> _Result:
+	return await _ask_async(PurrRunner.Request.OPEN, code, port)
 
 
 ## Stops new players from joining. Players already in the match stay.
