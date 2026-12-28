@@ -21,6 +21,10 @@ account, and rooms work in it.
 | [Installing and upgrading](upgrade.md) | The package and `purr` as a pair, and moving to a new version |
 | [Known limits](limits.md) | The systems a game runs on, and what isn't there yet in your engine |
 
+| Page | What it answers |
+|---|---|
+| [Making your scripts simulated](porting.md) | Moving an ordinary Godot script or game into the match, and what each thing becomes |
+
 ## Simulated code
 
 | Page | What it answers |

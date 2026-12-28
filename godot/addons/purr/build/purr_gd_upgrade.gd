@@ -7,6 +7,7 @@ class_name PurrGDUpgrade
 extends RefCounted
 
 const CODE := "PGD0133"
+const TEMPLATE := "# Called when the node enters the scene tree for the first time."   # Godot's, over the `_ready` it writes
 const EVERY := "Project > Tools > Cheetah: Update Scripts does it in every script."
 
 
@@ -141,7 +142,6 @@ static func _ordered_with(a: Dictionary, b: Dictionary) -> bool:
 ## A script's text with the attributes its old calls are, `old` (old_calls), and without those calls: with a `_ready` or an
 ## `_init` they leave nothing in taken out
 static func rewritten(source: String, old: Array) -> String:
-	var ends := "\r\n" if source.contains("\r\n") else "\n"
 	var lines := source.replace("\r\n", "\n").split("\n")
 	var above := {}   # a line: what goes above it
 	var gone := {}
@@ -160,9 +160,7 @@ static func rewritten(source: String, old: Array) -> String:
 			gone[i] = true
 			i -= 1
 		for m: Dictionary in one.marks:
-			var to: int = m.at - 1
-			while to > 0 and lines[to - 1].begins_with("##"):   # Godot reads a `##` comment right above what it's of
-				to -= 1
+			var to := place(lines, m.at - 1)
 			if not above.has(to):
 				above[to] = PackedStringArray()
 			if m == one.marks[0]:
@@ -170,6 +168,21 @@ static func rewritten(source: String, old: Array) -> String:
 			above[to].append(m.text + note)
 		for line in range(one.line - 1, one.last):
 			gone[line] = true
+	return edited(source, above, gone)
+
+
+## The line a mark goes above, of a function or a field at the line `at`, both counted from 0
+static func place(lines: PackedStringArray, at: int) -> int:
+	while at > 0 and lines[at - 1].begins_with("##"):   # Godot reads a `##` comment right above what it's of
+		at -= 1
+	return at
+
+
+## A script's text without the lines `gone` ({line: true}) and with the marks `above` ({line: them, above it}), the lines
+## counted from 0. A `_ready` or an `_init` that this leaves nothing in goes too
+static func edited(source: String, above: Dictionary, gone: Dictionary) -> String:
+	var ends := "\r\n" if source.contains("\r\n") else "\n"
+	var lines := source.replace("\r\n", "\n").split("\n")
 	var out := PackedStringArray()
 	var at := 0
 	while at < lines.size():
@@ -185,6 +198,8 @@ static func rewritten(source: String, old: Array) -> String:
 				while not kept.is_empty() and kept[0].strip_edges() == "":
 					kept.remove_at(0)
 				if kept.is_empty() or Array(kept).all(func(line: String) -> bool: return line.strip_edges() in ["", "pass"]):
+					if not out.is_empty() and out[-1] == TEMPLATE:
+						out.remove_at(out.size() - 1)
 					var gap := 0   # over it, which the one under it is as wide as at most
 					while gap < out.size() and out[-1 - gap] == "":
 						gap += 1
@@ -198,7 +213,7 @@ static func rewritten(source: String, old: Array) -> String:
 						out.append("")
 					continue
 				if Array(kept).all(func(line: String) -> bool: return line.strip_edges() == "" or line.strip_edges().begins_with("#")):
-					kept.append("\tpass")
+					kept.append(kept[0].substr(0, kept[0].length() - kept[0].strip_edges(true, false).length()) + "pass")
 				out.append(lines[at])
 				out.append_array(kept)
 				at = end

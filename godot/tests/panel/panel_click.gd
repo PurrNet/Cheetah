@@ -13,6 +13,8 @@ const NOTES := "res://notes.txt"   # its tab comes before the scripts': they're 
 const GODOT_LINE := 8   # an unknown name, which is an error of Godot's own too
 const FILE_TIME_MS := 1100   # a file written again after this has another modified time
 const LONG := "res://panel_long.gd"
+const PLAIN := "res://panel_plain.gd"
+const PLAIN_SOURCE := "extends Node3D\n\n\nfunc _process(delta):\n\trotate_y(delta)\n"
 const LONG_LINE := 300
 const SYSTEM_LINES := {"Long_Tick": LONG_LINE, "Other_Tick": 2, "Gone_Tick": 3}   # each profiled system's, in LONG
 
@@ -260,6 +262,34 @@ func _process(_delta: float) -> void:
 			wrong = _profile_shows()
 			if wrong != "":
 				_finish("FAIL: the profiler tab: " + wrong)
+				return
+			# An ordinary script, open in the script editor, made simulated from its window
+			_write(PLAIN, PLAIN_SOURCE)
+			EditorInterface.get_resource_filesystem().update_file(PLAIN)
+			EditorInterface.edit_script(load(PLAIN), 1, 0)
+			_wait = 5
+			_step = 30
+		30:
+			var code := EditorInterface.get_script_editor().get_current_editor().get_base_editor() as CodeEdit
+			var purr := get_tree().root.find_children("*", "EditorPlugin", true, false).filter(func(n: Node) -> bool: return n.has_method("_make_simulated"))[0] as EditorPlugin
+			code.insert_text_at_caret("# typed\n")
+			purr._make_simulated(PackedStringArray([PLAIN]))
+			if purr._port.visible:
+				_finish("FAIL: Make Simulated opened on a script with changes that aren't saved")
+				return
+			code.undo()
+			purr._make_simulated(PackedStringArray([PLAIN]))
+			var window: ConfirmationDialog = purr._port
+			if not window.visible or window.get_ok_button().disabled or not window.changes.get_parsed_text().contains("+ extends SimulatedIdentity"):
+				_finish("FAIL: Make Simulated's window should show the change, and has: %s" % window.changes.get_parsed_text())
+				return
+			if FileAccess.get_file_as_string(PLAIN) != PLAIN_SOURCE:
+				_finish("FAIL: Make Simulated wrote %s before Apply" % PLAIN)
+				return
+			window.get_ok_button().pressed.emit()
+			var text := FileAccess.get_file_as_string(PLAIN)
+			if not text.contains("#@simulate\nfunc _update(") or code.text != text or not _tints.unsaved().is_empty():
+				_finish("FAIL: Apply should write %s and show it in its open editor, saved. On the disk:\n%s\nIn the editor:\n%s" % [PLAIN, text, code.text])
 				return
 			_profile = _profile_tab()
 			_wait = 5

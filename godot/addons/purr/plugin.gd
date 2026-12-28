@@ -6,10 +6,14 @@ extends EditorPlugin
 
 const SETTING := "cheetah/purr_path"
 const CS_SETTING := "cheetah/purr_cs_path"
+const PortWindow = preload("res://addons/purr/build/purr_port_window.gd")
+const PortMenu = preload("res://addons/purr/build/purr_port_menu.gd")
 const OLDEST := 0x040500   # The Godot the addon needs, as purr.gdextension's compatibility_minimum
 
 var _dock: PurrDock
 var _schedule: PurrScheduleWindow
+var _port: PortWindow
+var _port_menus: Array[EditorContextMenuPlugin] = []
 var _tints := PurrLineTints.new()
 var _marks := PurrMarkHelp.new()
 var _checking := false
@@ -129,6 +133,15 @@ func _enter_tree() -> void:
 	_schedule = PurrScheduleWindow.new()
 	EditorInterface.get_base_control().add_child(_schedule)
 	add_tool_menu_item("Cheetah: Schedule...", _schedule.open)
+	_port = PortWindow.new()
+	_port.written.connect(_ported)
+	EditorInterface.get_base_control().add_child(_port)
+	add_tool_menu_item("Cheetah: Make Simulated...", _make_selected_simulated)
+	for slot: EditorContextMenuPlugin.ContextMenuSlot in [EditorContextMenuPlugin.CONTEXT_SLOT_FILESYSTEM, EditorContextMenuPlugin.CONTEXT_SLOT_SCRIPT_EDITOR]:
+		var menu := PortMenu.new()
+		menu.ask = _make_simulated
+		_port_menus.append(menu)
+		add_context_menu_plugin(slot, menu)
 	resource_saved.connect(_saved)
 	_actions = _input_map()
 	ProjectSettings.settings_changed.connect(_settings_changed)
@@ -273,6 +286,13 @@ func _exit_tree() -> void:
 	remove_tool_menu_item("Cheetah: Build Dedicated Server...")
 	remove_tool_menu_item("Cheetah: Discard Saved Match")
 	remove_tool_menu_item("Cheetah: Schedule...")
+	remove_tool_menu_item("Cheetah: Make Simulated...")
+	for menu in _port_menus:
+		remove_context_menu_plugin(menu)
+	_port_menus.clear()
+	if _port:
+		_port.queue_free()
+		_port = null
 	if _schedule:
 		_schedule.queue_free()
 		_schedule = null
@@ -395,6 +415,43 @@ static func _rewrite(code: CodeEdit, text: String) -> void:
 	code.set_caret_line(mini(at[0], code.get_line_count() - 1))
 	code.set_caret_column(mini(at[1], code.get_line(code.get_caret_line()).length()))
 	code.scroll_vertical = at[2]
+
+
+# Project > Tools > Cheetah: Make Simulated...: the scripts and folders selected in the FileSystem dock, or the open script
+func _make_selected_simulated() -> void:
+	var paths := PackedStringArray()
+	for path in EditorInterface.get_selected_paths():
+		if path.get_extension() in ["gd", "cs"]:
+			paths.append(path)
+	var open := EditorInterface.get_script_editor().get_current_script()
+	if paths.is_empty() and open != null:
+		paths.append(open.resource_path)
+	_make_simulated(paths)
+
+
+func _make_simulated(paths: PackedStringArray) -> void:
+	var unsaved := _tints.unsaved()
+	if not unsaved.is_empty():   # What is on the disk is what is ported and written
+		EditorInterface.get_editor_toaster().push_toast("Save your scripts first (File > Save All in the script editor): %s" % ", ".join(unsaved),
+			EditorToaster.SEVERITY_WARNING)
+		return
+	_port.open(paths)
+
+
+# Make Simulated wrote these: the editor goes on with them as they are now, and they're checked as saved scripts are
+func _ported(paths: PackedStringArray) -> void:
+	for path in paths:
+		var script := load(path) as GDScript
+		if script != null:
+			script.source_code = FileAccess.get_file_as_string(path)
+	for path in paths:
+		_tints.reread(path)
+		EditorInterface.get_resource_filesystem().update_file(path)
+	for path in paths:
+		var script := load(path) as GDScript
+		if script != null:
+			script.reload(true)
+	_run_async(false)
 
 
 # A dedicated server of the match, built by purr alone, where the developer picks
