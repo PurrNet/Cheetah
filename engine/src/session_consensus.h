@@ -99,7 +99,6 @@ typedef struct consensus_client {
     uint32_t received[CONSENSUS_PLAYERS], applied[CONSENSUS_PLAYERS];
     uint8_t held[CONSENSUS_PLAYERS][CONSENSUS_INLINE];
     uint8_t sizes[CONSENSUS_PLAYERS];
-    uint64_t unlike; // A bit a seat: whose world input may be another than `held` would give it (consensus_spend)
     // Raw wire bytes of each slot's last accepted input, for compact decisions (same_mask).
     uint8_t prev_wire[CONSENSUS_PLAYERS][CONSENSUS_INLINE];
     uint8_t prev_len[CONSENSUS_PLAYERS];
@@ -669,7 +668,6 @@ static bool consensus_players_of(purr_client *c, const void *world)
             const uint32_t n = g->write_input(c->input, room->held[p], CONSENSUS_INLINE);
             if (!n || n > CONSENSUS_INLINE || n > g->max_input_bytes) return false;
             room->sizes[p] = (uint8_t)n;
-            room->unlike &= ~consensus_bit(p);
         }
     }
     return true;
@@ -1058,7 +1056,6 @@ static bool consensus_spend(purr_client *c, uint32_t player)
     consensus_client *room = c->consensus;
     if (!g->spend_input || !room->sizes[player] || !g->read_input(room->held[player], room->sizes[player], c->input)) return true;
     const bool same = g->spend_input(c->input);
-    if (!same) room->unlike |= consensus_bit(player); // Until one goes to the world
     room->sizes[player] = (uint8_t)g->write_input(c->input, room->held[player], CONSENSUS_INLINE);
     return same;
 }
@@ -1181,7 +1178,6 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
         room->sizes[p] = (uint8_t)size;
         memcpy(room->held[p], whole, size);
         changed |= bit;
-        room->unlike &= ~bit;
     }
     if (room->past) {
         memcpy(room->past_sizes[tick % CONSENSUS_PAST], room->sizes, sizeof room->sizes);

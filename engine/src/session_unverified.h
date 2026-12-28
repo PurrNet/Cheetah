@@ -12,6 +12,7 @@ typedef struct consensus_unverified_tick {
     bool held;      // Whether it is any tick's
     uint64_t came;  // Whose input is there
     uint64_t used;  // Whose this tick was predicted with, the last time it was
+    uint64_t same;  // ...of whom the tick would have had that very input with none given
     uint64_t right; // Whose the closed tick has as they came
     uint8_t sizes[CONSENSUS_PLAYERS];
 } consensus_unverified_tick;
@@ -115,6 +116,21 @@ static const uint8_t *consensus_next_input(purr_client *c, uint32_t *tick, uint3
     return NULL;
 }
 
+// Gives `world` the input of `player` in `c->input`. Whether it has what a tick given none would have come to: only the
+// world can say, as an input goes through the game's Sanitize on its way in, which may make another of the same bytes than
+// is there since the last time, or of what's there already.
+static bool consensus_give_same(purr_client *c, void *world, const uint32_t player)
+{
+    const purr_game *g = c->game;
+    uint8_t *kept = c->scratch, *given = kept + g->input_size;
+    if (g->world_input) g->world_input(world, player, kept);
+    if (g->world_input && g->spend_input) g->spend_input(kept);
+    g->set_input(world, purr_player_from_index((int32_t)player), c->input);
+    if (!g->world_input) return false;
+    g->world_input(world, player, given);
+    return memcmp(kept, given, g->input_size) == 0;
+}
+
 // Gives a world about to run predicted tick `tick` what came of the others' inputs of it, and says whose that is. The
 // ticks after it go on from them, as from any last input.
 static uint64_t consensus_use_unverified(purr_client *c, void *world, const uint32_t tick)
@@ -122,9 +138,10 @@ static uint64_t consensus_use_unverified(purr_client *c, void *world, const uint
     const purr_game *g = c->game;
     consensus_unverified_tick *at = consensus_unverified_at(c->consensus, tick);
     if (!at) return 0;
+    at->same = 0;
     for (uint32_t p = 0; at->came >> p; p++) {
-        if (at->came & consensus_bit(p) && g->read_input(consensus_unverified_bytes(c, tick, p), at->sizes[p], c->input))
-            g->set_input(world, purr_player_from_index((int32_t)p), c->input);
+        if (at->came & consensus_bit(p) && g->read_input(consensus_unverified_bytes(c, tick, p), at->sizes[p], c->input)
+            && consensus_give_same(c, world, p)) at->same |= consensus_bit(p);
         if (p == CONSENSUS_PLAYERS - 1u) break;
     }
     return at->used = at->came;
@@ -208,8 +225,7 @@ static void consensus_ignore_unverified(const purr_client *c, const uint32_t pla
 }
 
 // A tick closed: whose input it has as it came, which is what the tick is run with (`held`) even where the relay held
-// an earlier one that says the same. Where the world may have another than those bytes give it (`unlike`), the tick runs
-// again, and that isn't held against the player
+// an earlier one that says the same
 static void consensus_close_unverified(const purr_client *c, const uint32_t tick)
 {
     const consensus_client *room = c->consensus;
@@ -219,7 +235,7 @@ static void consensus_close_unverified(const purr_client *c, const uint32_t tick
         if (!(at->came & consensus_bit(p))) continue;
         uint8_t *wrong = &room->unverified->wrong[p];
         if (at->sizes[p] == room->sizes[p] && !memcmp(consensus_unverified_bytes(c, tick, p), room->held[p], room->sizes[p])) {
-            at->right |= consensus_bit(p) & ~room->unlike;
+            at->right |= consensus_bit(p);
             if (*wrong) --*wrong;
         } else if ((*wrong += CONSENSUS_WRONG) >= CONSENSUS_WRONG_MOST) {
             consensus_ignore_unverified(c, p, tick);
@@ -227,8 +243,9 @@ static void consensus_close_unverified(const purr_client *c, const uint32_t tick
     }
 }
 
-// Whether the others' inputs of a closed tick, of whom those in `changed` have another than the tick before, are what it
-// was predicted with. Byte by byte: no hash of the room's would catch a prediction kept by mistake.
+// Whether the others' inputs of a closed tick, which gives the world those of whom are in `changed`, are what it was
+// predicted with: byte by byte where it gives one, and where it gives none, one that came to the same as none (the ticks
+// before it stand, so it was given to this very world). No hash of the room's would catch a prediction kept by mistake.
 static bool consensus_as_unverified(const purr_client *c, const uint32_t tick, const purr_player_set *changed)
 {
     const consensus_client *room = c->consensus;
@@ -237,5 +254,5 @@ static bool consensus_as_unverified(const purr_client *c, const uint32_t tick, c
     const consensus_unverified_tick *at = &room->unverified->ticks[tick % CONSENSUS_AHEAD];
     if (at->held && at->tick > tick) return false; // What it ran with is gone
     const uint64_t used = at->held && at->tick == tick ? at->used : 0;
-    return !(others & ~used) && !(used & ~at->right);
+    return !(others & ~(used & at->right)) && !(used & ~others & ~at->same);
 }

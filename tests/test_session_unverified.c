@@ -88,6 +88,23 @@ static void early_set_moving(void *world, purr_player_id player, const void *inp
     w->given |= 1u << purr_player_index(player);
 }
 
+// ...or whose Sanitize moves who said they don't
+static void early_set_stepping(void *world, purr_player_id player, const void *input)
+{
+    early_world *w = world;
+    early_set(world, player, input);
+    uint8_t *in = w->inputs[purr_player_index(player)];
+    if (in[1] == 1) in[2] = 1;
+    w->given |= 1u << purr_player_index(player);
+}
+
+// A Sanitize that makes another input of its own
+static void early_set_doubling(void *world, purr_player_id player, const void *input)
+{
+    early_set(world, player, input);
+    ((early_world *)world)->inputs[purr_player_index(player)][1] *= 2;
+}
+
 static void early_tick_moving(void *world, const purr_jobs *jobs)
 {
     early_world *w = world;
@@ -199,6 +216,9 @@ typedef struct early_room {
     early_world world;                               // The relay's match, which the relay itself doesn't run
     uint64_t hashes[EARLY_LIMIT / 50];               // ...and what each of its ticks came to
     uint32_t reports, wrong, closes;
+    uint64_t reported;                               // Every hash this machine said
+    uint8_t said[2 + 34];                            // A command of player `says` for the relay's next tick: `said_size` bytes
+    uint32_t says, said_size, commands[EARLY_PLAYERS];
 } early_room;
 
 static uint32_t early_roll(early_room *room, const uint32_t sides)
@@ -221,7 +241,9 @@ static void early_send(void *self, purr_address to, const void *data, uint32_t s
     } else if (kind == 0x13) {
         const uint32_t tick = purr_read_u32(&r);
         PURR_CHECK(tick == room->reports);
-        if (purr_read_u64(&r) != room->hashes[room->reports++]) room->wrong++;
+        const uint64_t hash = purr_read_u64(&r);
+        if (hash != room->hashes[room->reports++]) room->wrong++;
+        room->reported = (room->reported ^ hash) * 1099511628211ull;
     }
 }
 
@@ -243,8 +265,10 @@ static void early_close(void *self) { ((early_room *)self)->closes++; }
 
 static void early_sample(void *user, uint32_t tick, void *input)
 {
-    const bool moves = user && ((const early_room *)user)->game.spend_input;
-    const uint8_t held[EARLY_INPUT] = {(uint8_t)(tick / 11u % 3u), (uint8_t)(tick / 29u % 2u), moves && tick % 3u};
+    const early_room *room = user;
+    uint8_t held[EARLY_INPUT] = {(uint8_t)(tick / 11u % 3u), (uint8_t)(tick / 29u % 2u), 0};
+    if (room && room->game.spend_input) held[2] = tick % 3u != 0;
+    if (room && room->game.set_input == early_set_stepping) held[1] = 0; // The others' alone are what's tried
     memcpy(input, held, EARLY_INPUT);
 }
 
@@ -260,7 +284,13 @@ static early_bytes *early_queue(early_room *room, const uint32_t at)
 static struct {
     double guess;         // How long others' inputs are guessed to stay as they are: 0 for as long as a session does
     bool predicts, ends;  // early_predict, early_ended
-    bool moves;           // early_spend
+    enum early_kind {
+        EARLY_PLAIN,
+        EARLY_MOVING,   // early_set_moving
+        EARLY_STEPPING, // early_set_stepping
+        EARLY_DOUBLING, // early_set_doubling
+        EARLY_KINDS
+    } kind;
 } early_with;
 
 static uint64_t early_clock_now;
@@ -272,10 +302,12 @@ static void early_open(early_room *room, const uint32_t dice, const bool deltas,
     if (deltas) room->game.write_input_delta = early_write_delta, room->game.read_input_delta = early_read_delta;
     if (early_with.predicts) room->game.predict_inputs = early_predict;
     if (early_with.ends) room->game.ended = early_ended;
-    if (early_with.moves) {
+    if (early_with.kind == EARLY_MOVING || early_with.kind == EARLY_STEPPING) {
         room->game.spend_input = early_spend, room->game.owe_input = early_owe;
-        room->game.set_input = early_set_moving, room->game.tick = early_tick_moving;
+        room->game.set_input = early_with.kind == EARLY_MOVING ? early_set_moving : early_set_stepping;
+        room->game.tick = early_tick_moving;
     }
+    if (early_with.kind == EARLY_DOUBLING) room->game.set_input = early_set_doubling;
     early_queued_step = 0;
     room->s = purr_session_create(&(purr_session_desc){.game = &room->game, .sample = early_sample, .user = room,
                                                        .now_ns = slow ? early_clock : NULL, .guess_seconds = early_with.guess});
@@ -373,7 +405,15 @@ static void early_close_tick(early_room *room, const uint32_t at, uint32_t late,
         room->have |= 1u << p;
         room->game.set_input(&room->world, purr_player_from_index((int32_t)p), whole);
     }
-    purr_write_u8(&w, 0);
+    purr_write_u8(&w, room->said_size != 0);
+    if (room->said_size) {
+        purr_write_u8(&w, (uint8_t)room->says);
+        purr_write_varint(&w, ++room->commands[room->says]);
+        purr_write_u8(&w, (uint8_t)room->said_size);
+        purr_write_bytes(&w, room->said, room->said_size);
+        room->said_size = 0;
+    }
+    PURR_CHECK(!w.overflow);
     frame->size = w.size;
     for (uint32_t p = 0; p < EARLY_PLAYERS; p++) {
         memcpy(room->past[tick % EARLY_FRAMES][p], room->held[p], EARLY_INPUT);
@@ -390,7 +430,7 @@ typedef struct early_way {
     uint32_t relay_late;       // Out of 100 inputs, how many miss their tick at the relay
     uint32_t uneven;           // The most steps a frame waits for, on top of its own time
     bool deltas, slow, leaves; // Whether inputs go as what differs, frames cost a lot, and players come and go
-    bool moves;                // Whether the game's inputs have movement in them
+    enum early_kind kind;      // What the game does with an input
 } early_way;
 
 typedef struct early_played {
@@ -405,7 +445,7 @@ static early_played early_match(const uint32_t dice, const early_way way)
     const uint32_t far = 5, lead = 12;
     static early_bytes passed[EARLY_PLAYERS][EARLY_FRAMES]; // The others' inputs on their way straight here
     memset(passed, 0, sizeof passed);
-    early_with.moves = way.moves;
+    early_with.kind = way.kind;
     early_open(&room, dice, way.deltas, way.slow);
     early_played played = {0};
     static uint8_t truth[EARLY_FRAMES][EARLY_PLAYERS][EARLY_INPUT];
@@ -414,7 +454,7 @@ static early_played early_match(const uint32_t dice, const early_way way)
         for (uint32_t p = 1; p < EARLY_PLAYERS; p++) {
             const uint32_t tick = step + lead;
             if (!early_roll(&room, 15)) room.now[p][early_roll(&room, EARLY_INPUT)] = (uint8_t)early_roll(&room, 3);
-            if (way.moves) room.now[p][2] = (uint8_t)early_roll(&room, 2);
+            if (way.kind == EARLY_MOVING) room.now[p][2] = (uint8_t)early_roll(&room, 2);
             early_play(&room, p, tick, way.deltas);
             memcpy(truth[tick % EARLY_FRAMES][p], room.now[p], EARLY_INPUT);
             early_bytes *pass = &passed[p][tick % EARLY_FRAMES];
@@ -471,7 +511,7 @@ PURR_TEST(unverified_inputs_never_change_a_closed_tick)
         const early_way way = {
             .peers = i % 5 == 0 ? 100 : 30 + i % 70, .wrong = i % 3 ? i % 40 : 0, .late = i % 4 ? i % 50 : 0,
             .relay_late = i % 7 ? i % 9 : 0, .uneven = i % 6, .deltas = i % 2, .slow = i / 2 % 2, .leaves = i / 4 % 2,
-            .moves = i / 8 % 2,
+            .kind = (enum early_kind)(i / 8 % EARLY_KINDS),
         };
         const early_played played = early_match(i * 7919u + 1u, way);
         PURR_CHECK(played.wrong == 0);
@@ -846,7 +886,7 @@ PURR_TEST(unverified_inputs_that_keep_being_wrong_are_not_taken)
 PURR_TEST(unverified_inputs_after_a_late_one_are_still_taken)
 {
     static early_room room;
-    early_with.moves = true;
+    early_with.kind = EARLY_MOVING;
     early_open(&room, 3, false, false);
     early_run(&room, 50);
     const purr_player_id second = purr_player_from_index(1);
@@ -865,4 +905,53 @@ PURR_TEST(unverified_inputs_after_a_late_one_are_still_taken)
     PURR_CHECK(room.world.inputs[1][1] == 7 && !room.now[1][1]); // As Sanitize left it when they moved
     PURR_CHECK(room.reports == room.closed && !room.wrong);
     purr_session_destroy(room.s);
+}
+
+// The room's next tick, in which player `says` says `said`. With `ahead` the others' inputs come before this machine
+// predicts their ticks at all
+static void early_step(early_room *room, const uint32_t says, const uint8_t *said, const uint32_t size, const bool ahead)
+{
+    const uint32_t t = room->closed;
+    if (size) memcpy(room->said, said, size);
+    room->says = says;
+    room->said_size = size;
+    for (uint32_t p = 1; p < EARLY_PLAYERS; p++) {
+        early_play(room, p, t, false);
+        if (ahead) purr_session_add_unverified_input(room->s, purr_player_from_index((int32_t)p), t + 30u, room->now[p], EARLY_INPUT);
+    }
+    early_close_tick(room, t, 0, 0, false);
+    early_queued_step = t;
+    purr_session_update(room->s, 0.1 + (t + 1u) / 60.0);
+}
+
+// As a room changes build, what's held for a player is what their input came to in the world. One sent after that says
+// the same bytes isn't given to the world again, but one that came ahead was, through a Sanitize that makes another of it.
+PURR_TEST(unverified_inputs_come_to_the_same_after_the_room_changed_build)
+{
+    static const uint8_t next_build[32] = {0x52, 0x78, [31] = 0xA5};
+    static early_room rooms[2];
+    for (uint32_t ahead = 0; ahead < 2; ahead++) {
+        early_room *room = &rooms[ahead];
+        early_with.kind = EARLY_DOUBLING;
+        early_open(room, 3, false, false);
+        for (uint32_t p = 1; p < EARLY_PLAYERS; p++) room->now[p][1] = 1;
+        early_run(room, 50);
+        uint8_t said[34] = {0xff, 0xfe}; // Which build each has ready...
+        memcpy(said + 2, next_build, sizeof next_build);
+        for (uint32_t p = 0; p < EARLY_PLAYERS; p++) early_step(room, p, said, sizeof said, ahead);
+        purr_game next = room->game;
+        next.simulation = next_build;
+        PURR_REQUIRE(purr_session_rebuild(room->s, &next));
+        purr_session_set_game(room->s, &next);
+        for (uint32_t p = 0; p < EARLY_PLAYERS; p++) { // ...and from which tick on their inputs are its
+            const uint8_t from[6] = {0xff, 0xfd, (uint8_t)room->closed};
+            room->now[p][1] = 2; // What the world has, of a 1
+            early_step(room, p, from, sizeof from, ahead);
+        }
+        for (uint32_t i = 0; i < 100; i++) early_step(room, 0, NULL, 0, ahead);
+        PURR_CHECK(room->reports == room->closed && !room->closes);
+        PURR_CHECK(((const early_world *)purr_session_view(room->s).verified)->inputs[1][1] == 2);
+        purr_session_destroy(room->s);
+    }
+    PURR_CHECK(rooms[0].reports == rooms[1].reports && rooms[0].reported == rooms[1].reported);
 }
