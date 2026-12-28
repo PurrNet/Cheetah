@@ -123,6 +123,12 @@ static void number(asset_usage *w, uint64_t n)
     add(w, bytes, count);
 }
 
+static void components(asset_usage *w, const comp_mask set)
+{
+    number(w, (uint64_t)set.words);
+    for (int i = 0; i < set.words; i++) number(w, mask_words(&set)[i]);
+}
+
 static void text(asset_usage *w, const str s)
 {
     if (!w->hash) return;
@@ -349,10 +355,8 @@ static void listener_wire_parameters(asset_usage *w, const param *items, const i
         if (p->type.kind == TY_QUERY) {
             number(w, p->query_rows);
             number(w, p->query_local);
-            for (int k = 0; k < COMP_WORDS; k++) {
-                number(w, p->query_need_mask.w[k]);
-                number(w, p->query_without_mask.w[k]);
-            }
+            components(w, p->query_need_mask);
+            components(w, p->query_without_mask);
             listener_wire_scenes(w, &p->query_scenes);
             listener_wire_parameters(w, p->query.items, p->query.count, true);
         } else value_type(w, p->type);
@@ -377,10 +381,8 @@ static void listener_wire(asset_usage *w)
         queue(w, USAGE_DECL, h->event);
         number(w, h->listens_verified);
         number(w, h->per_entity);
-        for (int k = 0; k < COMP_WORDS; k++) {
-            number(w, h->need_mask.w[k]);
-            number(w, h->without_mask.w[k]);
-        }
+        components(w, h->need_mask);
+        components(w, h->without_mask);
         listener_wire_scenes(w, &h->scenes);
         listener_wire_parameters(w, h->params.items, h->params.count, false);
     }
@@ -758,10 +760,8 @@ bool program_simulation_digests(const program *prog, uint8_t out[32], const bool
     for (int i = 0; i < prog->archetypes.count; i++) {
         if (prog->archetype_local.items[i]) continue;
         number(&w, i);
-        for (int k = 0; k < COMP_WORDS; k++) {
-            number(&w, prog->archetypes.items[i].w[k]);
-            number(&w, prog->possible.items[i].w[k]);
-        }
+        components(&w, prog->archetypes.items[i]);
+        components(&w, prog->possible.items[i]);
         // This is arch_stores in codegen.c: sparse columns remain physical
         // storage even though they are absent from the solid archetype mask.
         // Match the canonical codec's component order and presence-byte shape,

@@ -118,7 +118,7 @@ has the attribute's default, not the Project Settings' value. The game's title i
 For a headless build, set `cheetah/max_players` in `project.godot` before building. For example, to allow eight
 players, put `max_players=8` under `[cheetah]`. The other keys are `cheetah/timeout` (seconds),
 `cheetah/host_migration`, `cheetah/propagate_ownership`, `cheetah/max_rewind` (seconds), `cheetah/prediction` (`0` Rollback, `1` Delay, `2` Owned),
-`cheetah/correction_smoothing`, `cheetah/authenticator` and `cheetah/debug/desync_check`.
+`cheetah/correction_smoothing`, `cheetah/authenticator`, `cheetah/debug/desync_check` and `cheetah/debug/resume_match`.
 :::
 
 :::godot
@@ -135,6 +135,7 @@ players, put `max_players=8` under `[cheetah]`. The other keys are `cheetah/time
 | **Correction Smoothing** | How softly objects move to their right place after a wrong prediction ([Softer or sharper corrections](views.md#make-corrections-softer-or-sharper)). Each machine's own: players can differ in it | `1` |
 | **Authenticator** | Who may join: the script of your `MatchAuthenticator` | anyone can join |
 | **Debug > Desync Check** | Runs each tick again to find what doesn't agree ([the desync check](testing.md#find-what-doesnt-agree-the-desync-check)) | off |
+| **Debug > Resume Match** | The next Play goes on from where you stopped the last one ([go on where you stopped](testing.md#go-on-where-you-stopped)). The editor's Play only | off |
 
 The tick rate is Godot's own, **Physics > Common > Physics Ticks per Second**, and a tick's `delta` is one tick. The
 `Purr` runner's `tick_rate`, in its Inspector, runs the game at another rate (0 keeps the game's). The game's title is
@@ -152,13 +153,14 @@ The tick rate is Godot's own, **Physics > Common > Physics Ticks per Second**, a
 | **Host Migration** | Host migration. It works with **Hosting Mode** at **Player Hosted** | off |
 | **Propagate Ownership** | Propagate ownership, to the Actors attached to it | on |
 | **Max Rewind** | Max rewind, in seconds | `0` |
+| **Prediction** | How clients keep up. **Rollback** has little or no input delay: a client guesses others' inputs and runs ticks again when a guess was wrong. **Delay** never guesses, and delays input until it reaches the host in time. **Owned** predicts the Actors this player owns (and those attached to them), and shows everything else from the host's confirmed ticks | Rollback |
+| **Prediction Range** | With **Rollback**, how far from this player's Actors a client predicts, in centimeters. Actors farther away show their last confirmed state. `0` predicts everything | `0` |
 | **Correction Smoothing** | How softly Actors move to their right place after a wrong prediction ([Softer or sharper corrections](views.md#make-corrections-softer-or-sharper)) | `1` |
 | **Unreal Collision** | Simulated Actors keep Unreal's own collision, beside the match's. Turn it off for a crowd that moves ([Unreal's own collision](physics.md#unreals-own-collision)) | on |
 | **Authenticator** | Who may join: your `UMatchAuthenticator` class | anyone can join |
 | **Desync Check** | Runs each tick again to find what doesn't agree ([the desync check](testing.md#find-what-doesnt-agree-the-desync-check)) | off |
 
-**Correction Smoothing**, **Unreal Collision** and **Desync Check** are each machine's own: players can differ in them. Clients keep up by rollback: a
-client guesses others' inputs and runs ticks again when a guess was wrong.
+**Correction Smoothing**, **Unreal Collision** and **Desync Check** are each machine's own: players can differ in them.
 :::
 
 :::web
@@ -179,20 +181,18 @@ export default defineConfig({
 | `maxPlayers` | Max players | `16` |
 | `timeout` | Timeout, in whole seconds | `5` |
 | `maxRewind` | Max rewind, in seconds | `0` |
+| `prediction` | How clients keep up. `"rollback"` has little or no input delay: a client guesses others' inputs and runs ticks again when a guess was wrong. `"delay"` never guesses, and delays input until it reaches the host in time. `"owned"` predicts what this player owns (and its children), and shows everything else from the host's confirmed ticks | `"rollback"` |
+| `predictionRange` | With `"rollback"`, how far from this player's entities a client predicts, in world units. Entities farther away show their last confirmed state | everything is predicted |
 | `hostMigration` | Host migration. It works in Player Hosted rooms | `false` |
 | `propagateOwnership` | Propagate ownership | `true` |
 | `authenticator` | Who may join: the module of your `MatchAuthenticator`, like `"./src/auth.ts"`. A dedicated server built with `purr-server` uses the same one | anyone can join |
 | `title` | The game's name | the name in `package.json` |
-
-Clients keep up by rollback: a client guesses others' inputs and runs ticks again when a guess was wrong.
 :::
 
-:::unity godot godot-csharp
 ## Other players overshoot when they stop
 
 A client guesses that another player still holds what they last held, for up to 0.15 seconds. So when they let go, you
 see them go a little too far and ease back. Your own player never does this. To have less of it:
-:::
 
 :::unity godot-csharp
 - **Show others from confirmed ticks**: `prediction = Prediction.Owned`. They no longer overshoot, and are shown slightly
@@ -207,4 +207,20 @@ see them go a little too far and ease back. Your own player never does this. To 
 - **Guess less**: mark the movement in your own input with `Simulated.dont_extrapolate`
   ([Input from your own script](input.md#input-from-your-own-script)). Others then stop at once in a guess.
 - **Ease back more softly**: set **Correction Smoothing** to `2`. They still go as far.
+:::
+
+:::unreal
+- **Show others from confirmed ticks**: set **Prediction** to **Owned**. They no longer overshoot, and are shown slightly
+  in the past. So is everything else you don't own: a ball you push moves once the host has confirmed it.
+- **Guess less**: mark the movement in your own input with `DontExtrapolate`
+  ([Input from your own script](input.md#input-from-your-own-script)). Others then stop at once in a guess.
+- **Ease back more softly**: set **Correction Smoothing** to `2`. They still go as far.
+:::
+
+:::web
+- **Show others from confirmed ticks**: `prediction: "owned"`. They no longer overshoot, and are shown slightly in the
+  past. So is everything else you don't own: a ball you push moves once the host has confirmed it.
+- **Guess less**: mark the movement in your own input with `@dontExtrapolate`
+  ([Input from your own script](input.md#input-from-your-own-script)). Others then stop at once in a guess.
+- **Ease back more softly**: pass `correctionSmoothing: 2` to `Simulation.load`. They still go as far.
 :::

@@ -1,90 +1,139 @@
 #pragma once
 
+#include <string.h>
+
 #include "common.h"
 #include "lexer.h"
 #include "skinned_language.h"
 
 // Components and archetypes a game can have. Components are bits of a mask,
 // which spawn sites, filters and archetypes are made of.
-#define MAX_COMPONENTS 256
+#define MAX_COMPONENTS 1024
 #define MAX_ARCHETYPES 1024
-#define COMP_WORDS (MAX_COMPONENTS / 64)
+// Parameters of one system, view, handler or query. Generated functions take up to three each (rows_parameters in
+// codegen.c), and WebAssembly allows a function 1000.
+#define MAX_SYSTEM_PARAMS 320
 #define MAX_RESIDENT_FIELDS 8 // Match singleton fields, matching purr/resident.h's resident kinds
 
+// A set of components: by value, and never changed once made. A game of up to 64 * MASK_NEAR components has its sets in
+// here, and one of more has them in the arena, so what a set costs goes by the game's components, not by the most a game
+// can have. Its last word isn't 0.
+#define MASK_NEAR 3
 typedef struct comp_mask {
-    uint64_t w[COMP_WORDS];
+    int words;
+    union {
+        uint64_t near_words[MASK_NEAR];
+        const uint64_t *far_words; // Past MASK_NEAR
+    };
 } comp_mask;
+
+extern const uint64_t mask_bits[64][MAX_COMPONENTS / 64]; // Each bit in the last word of a row, after words of 0 (types.c)
+
+static inline const uint64_t *mask_words(const comp_mask *m)
+{
+    return m->words <= MASK_NEAR ? m->near_words : m->far_words;
+}
+
+// A set of these words, which are the caller's
+static inline comp_mask mask_of(const uint64_t *w, int words)
+{
+    while (words > 0 && !w[words - 1]) words--;
+    comp_mask m = {.words = words};
+    if (words <= MASK_NEAR) {
+        for (int i = 0; i < words; i++) m.near_words[i] = w[i];
+        return m;
+    }
+    uint64_t *far = arena_alloc(sizeof(uint64_t) * (size_t)words);
+    memcpy(far, w, sizeof(uint64_t) * (size_t)words);
+    m.far_words = far;
+    return m;
+}
 
 static inline comp_mask mask_none(void)
 {
-    return (comp_mask){{0}};
+    return (comp_mask){0};
 }
 
 static inline comp_mask mask_bit(const int i)
 {
-    comp_mask m = {{0}};
-    m.w[i / 64] = (uint64_t)1 << (i % 64);
+    comp_mask m = {.words = i / 64 + 1};
+    if (m.words <= MASK_NEAR) m.near_words[i / 64] = (uint64_t)1 << (i % 64);
+    else m.far_words = &mask_bits[i % 64][MAX_COMPONENTS / 64 - m.words];
     return m;
 }
 
 static inline bool mask_has(const comp_mask m, const int i)
 {
-    return (m.w[i / 64] >> (i % 64)) & 1u;
+    return i / 64 < m.words && (mask_words(&m)[i / 64] >> (i % 64)) & 1u;
 }
 
-static inline comp_mask mask_or(const comp_mask a, const comp_mask b)
+// Whether every bit of a is in b.
+static inline bool mask_subset(const comp_mask a, const comp_mask b)
 {
-    comp_mask m;
-    for (int i = 0; i < COMP_WORDS; i++) m.w[i] = a.w[i] | b.w[i];
-    return m;
-}
-
-static inline comp_mask mask_and(const comp_mask a, const comp_mask b)
-{
-    comp_mask m;
-    for (int i = 0; i < COMP_WORDS; i++) m.w[i] = a.w[i] & b.w[i];
-    return m;
-}
-
-// a without b's bits
-static inline comp_mask mask_andnot(const comp_mask a, const comp_mask b)
-{
-    comp_mask m;
-    for (int i = 0; i < COMP_WORDS; i++) m.w[i] = a.w[i] & ~b.w[i];
-    return m;
+    if (a.words > b.words) return false;
+    const uint64_t *x = mask_words(&a), *y = mask_words(&b);
+    for (int i = 0; i < a.words; i++) {
+        if (x[i] & ~y[i]) return false;
+    }
+    return true;
 }
 
 static inline bool mask_eq(const comp_mask a, const comp_mask b)
 {
-    for (int i = 0; i < COMP_WORDS; i++) {
-        if (a.w[i] != b.w[i]) return false;
+    if (a.words != b.words) return false;
+    const uint64_t *x = mask_words(&a), *y = mask_words(&b);
+    for (int i = 0; i < a.words; i++) {
+        if (x[i] != y[i]) return false;
     }
     return true;
 }
 
 static inline bool mask_any(const comp_mask a)
 {
-    for (int i = 0; i < COMP_WORDS; i++) {
-        if (a.w[i]) return true;
-    }
-    return false;
-}
-
-// Whether every bit of a is in b.
-static inline bool mask_subset(const comp_mask a, const comp_mask b)
-{
-    for (int i = 0; i < COMP_WORDS; i++) {
-        if (a.w[i] & ~b.w[i]) return false;
-    }
-    return true;
+    return a.words > 0;
 }
 
 static inline bool mask_intersects(const comp_mask a, const comp_mask b)
 {
-    for (int i = 0; i < COMP_WORDS; i++) {
-        if (a.w[i] & b.w[i]) return true;
+    const uint64_t *x = mask_words(&a), *y = mask_words(&b);
+    for (int i = 0; i < a.words && i < b.words; i++) {
+        if (x[i] & y[i]) return true;
     }
     return false;
+}
+
+// What these make is a set they were given wherever it's the same, so that adding a set to one over and over, as most
+// code here does, makes nothing new.
+static inline comp_mask mask_or(const comp_mask a, const comp_mask b)
+{
+    if (mask_subset(b, a)) return a;
+    if (mask_subset(a, b)) return b;
+    const uint64_t *x = mask_words(&a), *y = mask_words(&b);
+    const int words = a.words > b.words ? a.words : b.words;
+    uint64_t w[MAX_COMPONENTS / 64];
+    for (int i = 0; i < words; i++) w[i] = (i < a.words ? x[i] : 0) | (i < b.words ? y[i] : 0);
+    return mask_of(w, words);
+}
+
+static inline comp_mask mask_and(const comp_mask a, const comp_mask b)
+{
+    if (mask_subset(a, b)) return a;
+    if (mask_subset(b, a)) return b;
+    const uint64_t *x = mask_words(&a), *y = mask_words(&b);
+    const int words = a.words < b.words ? a.words : b.words;
+    uint64_t w[MAX_COMPONENTS / 64];
+    for (int i = 0; i < words; i++) w[i] = x[i] & y[i];
+    return mask_of(w, words);
+}
+
+// a without b's bits
+static inline comp_mask mask_andnot(const comp_mask a, const comp_mask b)
+{
+    if (!mask_intersects(a, b)) return a;
+    const uint64_t *x = mask_words(&a), *y = mask_words(&b);
+    uint64_t w[MAX_COMPONENTS / 64];
+    for (int i = 0; i < a.words; i++) w[i] = x[i] & ~(i < b.words ? y[i] : 0);
+    return mask_of(w, a.words);
 }
 
 typedef struct decl decl;

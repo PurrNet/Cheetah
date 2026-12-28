@@ -161,10 +161,15 @@ func compile_scripts(purr_cs: String, purr_path: String, out_dir: String, src_di
 	# The archive's purr-cs.dll is compiled ahead for its system, and a `dotnet` of another CPU (an Arm Windows' own,
 	# beside an x64 purr) refuses to load it: that one runs the same as IL
 	var any := purr_cs.get_base_dir().path_join("purr-cs-any/purr-cs.dll")
-	if res.code != 0 and res.output.contains("Could not load file or assembly 'purr-cs") and FileAccess.file_exists(any):
+	if res.code != 0 and _of_another_cpu(res.output) and FileAccess.file_exists(any):
 		args[0] = any
 		res = PurrBuild.Said.run(cmd, args)
 	return _compiler_result(res, cmd)
+
+
+# `dotnet` naming purr-cs itself as what it couldn't load: by its name, and from .NET 10 on by its file's path
+static func _of_another_cpu(said: String) -> bool:
+	return RegEx.create_from_string("Could not load file or assembly '([^\\n]*[\\\\/])?purr-cs(,|\\.dll')").search(said) != null
 
 
 func _compiler_result(res: Dictionary, cmd: String) -> bool:

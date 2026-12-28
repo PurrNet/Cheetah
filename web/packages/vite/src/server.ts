@@ -8,7 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import { authenticatorFile, hasAuthenticator, publishAuthenticator } from "./authenticator.js";
 import { Frontend, writeAssets, writePurr } from "./lower/index.js";
 import { runPurr, saidAt } from "./output.js";
-import { configuredOptions, settingOrigins, simulationSettings } from "./settings.js";
+import { configuredOptions, isRange, PREDICTIONS, settingOrigins, simulationSettings } from "./settings.js";
 import { prepareShared } from "./shared.js";
 import { serverTargets } from "./targets.js";
 import { findPurr } from "./toolchain.js";
@@ -29,6 +29,10 @@ export interface BuildServerOptions {
     readonly timeout?: number;
     /** Seconds of collider history for lag compensation. `0` turns it off. */
     readonly maxRewind?: number;
+    /** How clients keep up: `"rollback"`, `"delay"` or `"owned"`. Default: `"rollback"`. */
+    readonly prediction?: "rollback" | "delay" | "owned";
+    /** With `"rollback"`, how far from their own entities clients predict, in world units. Default: everything. */
+    readonly predictionRange?: number;
     /** Move the match to another player when the host leaves. */
     readonly hostMigration?: boolean;
     /** Give an entity's owner to its children too. Default: true. */
@@ -252,6 +256,12 @@ function validateBuildOptions(options: BuildServerOptions): void {
     }
     if (options.maxRewind !== undefined && (typeof options.maxRewind !== "number" || !Number.isFinite(options.maxRewind) || options.maxRewind < 0)) {
         throw new Error(`purr: maxRewind must be a number of seconds of at least 0, got ${JSON.stringify(options.maxRewind)}`);
+    }
+    if (options.prediction !== undefined && !PREDICTIONS.includes(options.prediction)) {
+        throw new Error(`purr: prediction must be "rollback", "delay" or "owned", got ${JSON.stringify(options.prediction)}`);
+    }
+    if (options.predictionRange !== undefined && !isRange(options.predictionRange)) {
+        throw new Error(`purr: predictionRange must be a number above 0, in world units, got ${JSON.stringify(options.predictionRange)}`);
     }
     if (options.hostMigration !== undefined && typeof options.hostMigration !== "boolean") {
         throw new Error(`purr: hostMigration must be true or false, got ${JSON.stringify(options.hostMigration)}`);

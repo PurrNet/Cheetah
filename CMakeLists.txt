@@ -358,7 +358,7 @@ if(NOT PURR_WEB AND NOT PURR_ANDROID AND NOT CMAKE_CROSSCOMPILING)
         endif()
     endif()
 elseif(PURR_ANDROID OR PURR_LINUX_SYSROOT)
-    add_subdirectory(godot/extension) # Android's GDExtension (purr_godot.android.<abi>.so), and Linux's from another system
+    add_subdirectory(godot/extension) # Android's GDExtension (libpurr_godot.android.<abi>.so), and Linux's from another system
 endif()
 add_subdirectory(unity/tests) # The Unity package's tests: its post-processor outside Unity, and in real editors where the configure names some
 # Each external folder builds under external/<its folder's name> in this tree.

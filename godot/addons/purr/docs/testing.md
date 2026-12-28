@@ -69,7 +69,7 @@ godot --headless --path . --quit-after 60
 
 The last command plays the main scene for 60 frames. The first build waits for `purr` to download.
 
-If Godot 4.7.2 on Windows exits with `0xC0000005` (sometimes reported as 139) on import, build or
+If Godot on Windows (seen with 4.5 and 4.7) exits with `0xC0000005` (sometimes reported as 139) on import, build or
 test, check for scripts that reference each other's types. Godot can crash while unloading scripts
 even when the build log shows only the banner or the import log ends with a completed step.
 For example, a climber may export
@@ -559,6 +559,18 @@ before you save. The setting survives the load, but the history starts over. Che
 new window from `purr.travel().first` through `purr.travel().last` includes 2 before calling
 `purr.show_tick(2)`. Without recording, `last` can stay at zero while the match advances.
 Reacquire the scene nodes before comparing their fields.
+
+## Go on where you stopped
+
+Play starts the match from its start. While you tune one place in the game, turn on **Project Settings > Cheetah >
+Debug > Resume Match**: the next Play goes on from where you stopped the last one, with your code as it is now. The game saves
+its match once a second, so up to a second of it can be missing.
+
+- It starts from the start once you change a scene or a value set in one, and says so in the editor.
+- To start over yourself, choose **Project > Tools > Cheetah: Discard Saved Match**.
+- Only a match of this machine's own is kept, not one that others could join: set **Hosting Mode** to **Single Player**
+  while you use it.
+- If the match starts from a menu, it goes on once you start it there.
 
 ## Recording, replaying and going back in time
 

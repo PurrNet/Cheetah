@@ -32,6 +32,8 @@ typedef struct unreal_game {
     bool host_migration;
     bool owners_alone;   // An Actor's owner isn't given to those attached to it
     float max_rewind;    // Seconds, 0 for none
+    const char *prediction; // How clients keep up, a member of Purr's Prediction. NULL for Rollback, its default
+    float prediction_range; // ...and how far from its player a client predicts, in cm. 0 for everything
     long long objects;   // The collision channels that are kinds of object, a bit each: the rest are for traces
     int own;             // How many of the sources are the project's. The rest are the plugin's simulated classes, which the
     const char *const *asked; // match has where its own code uses one, or a level does, which names it here

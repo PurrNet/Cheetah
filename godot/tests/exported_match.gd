@@ -1,14 +1,19 @@
 ## Added to a project's copy as its first autoload (export_players.mjs), since an exported player takes no --script:
 ## starts the main scene's match with a seed of the test's (with no window its start flags are a server's, which waits for
-## a player), and says each tick's world hash from 1 to LAST, then quits.
+## a player), and says each tick's world hash from 1 to LAST, then quits. On Android it opens a room at a relay of the
+## test's before that, and is stopped by the test, which hears it.
 extends Node
 
 const LAST := 120
 
-var _hashes := PackedStringArray()
-
 
 func _enter_tree() -> void:
+	RenderingServer.render_loop_enabled = false   # Only the match is looked at, and an emulator draws it all on the CPU
+	# A player's input has its screen's size: one for a phone's window and for none, or the matches differ by it
+	var window := get_tree().root
+	window.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
+	window.content_scale_size = Vector2i(640, 360)
 	get_tree().node_added.connect(func(node: Node) -> void:
 		if node is PurrRunner:
 			node.arguments = PackedStringArray(["--start", "--seed", "7"]))
@@ -32,10 +37,15 @@ func _process(_delta: float) -> void:
 	var first := int(runner.travel().first)
 	for tick in range(first, LAST + 1):
 		runner.show_tick(tick)
-		_hashes.append("#tick %d %s" % [tick, runner.travel().hash])
-	print("\n".join(_hashes))
+		print("#tick %d %s" % [tick, runner.travel().hash])   # Each on its own: Android's log cuts a long text short
 	print("#played on %s from %s" % [OS.get_name(), runner.game_folder()])
 	set_process(false)
+	if OS.has_feature("android"):
+		OS.set_environment("PURR_RELAY", "https://127.0.0.1:47801")
+		runner.resume()
+		if not Session.open():
+			_stop("the exported game couldn't open a room: " + runner.error)
+		return
 	get_tree().quit(0)
 
 
