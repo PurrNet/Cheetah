@@ -73,7 +73,8 @@ Keep the project's other dependencies. It installs the newest release. To pin on
 **On first open**, Cheetah writes a language version to `Assets/csc.rsp` and beside each game `.asmdef`
 so Unity can compile generic attributes like `[On<T>]`: `-langversion:11` in Unity 6000.5 and newer, and
 `-langversion:preview` before that, whose compiler has them only as a preview feature. A project that has `preview`
-from an older Unity is moved to `11` when a newer one opens it. If your scripts already use them, the log can repeat
+from an older Unity is moved to `11` when a newer one opens it. If that first open stops on CS0023 errors in
+`com.unity.test-framework`, write `-langversion:11` in `Assets/csc.rsp` yourself and open the project again. If your scripts already use them, the log can repeat
 `CS8652: The feature 'generic attributes' is currently in Preview` and show `Tundra build failed`.
 Unity picks up the new files and recompiles in the same run. Wait for `Tundra build success`.
 Unity 2022.3 does this only in a project that has compiled with Cheetah before. If it stops on CS8652 the first time it
