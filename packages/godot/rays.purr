@@ -63,6 +63,9 @@ component RayCast
     Entity collider;
 }
 
+// On a ray whose node is disabled by `process_mode`: it looks no more by itself, and has what it last met
+[Sparse] component RayOff { }
+
 RayCast RayOf(World world, Entity ray)
 {
     return world.Get<RayCast>(Expected(world.Has<RayCast>(ray) ? ray : default, "This RayCast node is null or was freed. Check that it isn't null before you use it."));
@@ -184,7 +187,7 @@ void LookAlong(World world, Box3D.Physics physics, mut RayCast ray, float3 from,
 }
 
 [FixedStep, After(Box3D.PhysicsStages.Step)]
-system RaysLook(mut World world, Box3D.Physics physics, query (RayCast ray) rays)
+system RaysLook(mut World world, Box3D.Physics physics, query (RayCast ray, without RayOff) rays)
 {
     foreach (var one in rays)
     {
@@ -282,7 +285,7 @@ void LookAlong(World world, Box2D.Physics physics, mut RayCast ray, float2 from,
 }
 
 [FixedStep, After(Box2D.PhysicsStages.Step)]
-system RaysLook(mut World world, Box2D.Physics physics, query (RayCast ray) rays)
+system RaysLook(mut World world, Box2D.Physics physics, query (RayCast ray, without RayOff) rays)
 {
     foreach (var one in rays)
     {

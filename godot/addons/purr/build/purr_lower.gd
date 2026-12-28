@@ -54,6 +54,7 @@ var uses_chunks := false
 var uses_vehicles := false
 var shapes_sized := false   # Whether code moves or resizes a collision shape, or reads where or how large one is (PurrLowerShape)
 var rays_masked := false   # Whether code sets a RayCast's `collision_mask`, which may leave layer 1 out (PurrLowerRay)
+var turns := false          # Whether a node of the match is ever disabled, by code or as its scene is saved (PurrLowerOff)
 ## Whether a scene of the match has a wheel for the runner to show (GodotWheel)
 var wheels_shown := false
 ## What a scene has that does nothing, said beside the errors and stopping nothing: [{file, line, col, code, message}]
@@ -576,6 +577,8 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_settle_sides()
 	_emit_by_class()
 	moves = PurrLowerCarried.moves("\n".join(_out))
+	var made := _scene_info.map(func(info: Dictionary) -> Array: return [info] + info.get("nested", []))
+	turns = turns or PurrLowerOff.any(everywhere) or made.any(PurrLowerOff.any)
 	_scene(scene)
 	_levels()
 	_scenes_code()
@@ -605,7 +608,11 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_screen_types()
 	for line in mesh_assets(mesh_files):
 		_emit(line, "", 0)
+	if turns:
+		_emit(PurrLowerOff.glue(box() if physics else "", _scene_info.any(func(info: Dictionary) -> bool: return info.get("off", {}).get("mode", 0) != 0),
+			"\n".join(_out).contains("Godot.RayCast {")), "", 0)
 	text = PurrLowerLayers.resolve(self, "\n".join(_out) + "\n", {"kept": _helpers_used.has("Layers"), "masked": rays_masked})
+	text = PurrLowerOff.resolve(self, text)
 	lines = _from
 	_check_local_methods(ordered)
 	# Said in the order they are in the scripts, as the panel lists them
@@ -2987,7 +2994,7 @@ func _tick(info: Dictionary, f: Dictionary, binding: Dictionary) -> void:
 		ctx.needs.time = true
 		pre.append("float %s = time.delta;" % f.params[0].name)
 	var attrs := _order_attrs(info, binding)
-	_emit_body(ctx, f, info.file, "\n%ssystem %s(%s)" % [attrs, binding.sys_name, ", ".join(_params(info, ctx.needs, "system") + _withouts(info, f.name))], pre)
+	_emit_body(ctx, f, info.file, "\n%ssystem %s(%s)" % [attrs, binding.sys_name, ", ".join(_params(info, ctx.needs, "system") + _withouts(info, f.name) + [PurrLowerOff.AWAKE])], pre)
 
 
 # `without Boss` for each class that writes this function of `info`'s again (`extends Enemy`, its own tick/handler)
@@ -5097,6 +5104,10 @@ func _scenes_code() -> void:
 			owned.append("Owner { player = owner }")
 			owned.append("GodotScene { scene = %d }" % i)
 			parts.append("GodotScene { scene = %d }" % i)
+			if turns:
+				var its: Array = PurrLowerOff.components(info, {"mode": info.get("off", {}).get("mode", 0), "between": 0}, true)
+				owned.append_array(its)
+				parts.append_array(its)
 			var nest := _nest(i, info, scene_comps)
 			if not scene_comps.is_empty():
 				scenes[i]["components"] = scene_comps
@@ -5111,11 +5122,12 @@ func _scenes_code() -> void:
 			var extra := _parts(info)
 			var again := "Spawn%s(scene, %s, value, owned, owner)" % [cls, "position, rotation" if info.get("body", {}).is_empty() else "at, turn"]
 			# (a body is under nothing, and what is put beside a node at the top of the scene is at the top too)
-			var set_under := "" if not info.get("body", {}).is_empty() else "if (world.Has<Transform>(above)) %s.SetParent(above, false);"
+			var set_under := "" if not info.get("body", {}).is_empty() else "if (world.Has<Transform>(above)) %s.SetParent(above, false);" if not turns \
+				else "if (world.Has<Transform>(above)) { %s.SetParent(above, false); %s.Send(GodotSettle { of = %s }); }"
 			if set_under == "":
 				unders.append("        if (scene == %d) return %s;" % [i, again])
 			elif not nest.any(func(line: String) -> bool: return line.contains("position + ")):
-				unders.append("        if (scene == %d)\n        {\n            var node = %s;\n            %s\n            return node;\n        }" % [i, again, set_under % "node"])
+				unders.append("        if (scene == %d)\n        {\n            var node = %s;\n            %s\n            return node;\n        }" % [i, again, set_under.replace("%s", "node")])
 			if extra.is_empty() and nest.is_empty():
 				spawns.append("        if (scene == %d)\n        {\n            if (owned) return Spawn(%s);\n            return Spawn(%s);\n        }" % [i, ", ".join(owned), ", ".join(parts)])
 				continue
@@ -5132,8 +5144,8 @@ func _scenes_code() -> void:
 				i, ", ".join(owned), "\n".join(mine), ", ".join(parts), "\n".join(theirs)])
 			if unders.is_empty() or not unders[-1].begins_with("        if (scene == %d)" % i):   # what's under it has bodies, in the world
 				unders.append(spawns[-1].replace("value, position, rotation, owned", "value, at, turn, owned") \
-					.replace("                return ownedBody;", "                %s\n                return ownedBody;" % (set_under % "ownedBody")) \
-					.replace("            return body;", "            %s\n            return body;" % (set_under % "body")))
+					.replace("                return ownedBody;", "                %s\n                return ownedBody;" % (set_under.replace("%s", "ownedBody"))) \
+					.replace("            return body;", "            %s\n            return body;" % (set_under.replace("%s", "body"))))
 		_placing = ""
 		if spawns.is_empty():
 			if values.is_empty():   # (what is wrong with its scene is said, where it has one)
