@@ -6,7 +6,7 @@
 //   sim.models(Player, () => new Graphics().circle(0, 0, 24).fill("#f2a33a"));
 //   app.ticker.add(() => sim.frame());
 
-import { Container, Matrix } from "pixi.js";
+import { Container, Point } from "pixi.js";
 import { Simulation as Core, type Entity, type Game, type LoadOptions } from "@purrnet/cheetah";
 import { described, ModelSimulation, PurrError, type PurrPage, type Schema } from "@purrnet/cheetah/binding";
 
@@ -95,12 +95,19 @@ export class Simulation extends ModelSimulation<Container> {
         super.frame();
     }
 
-    private readonly placed = new Matrix();
+    private readonly start = new Point();
+    private readonly along = new Point();
+    private readonly up = new Point();
 
     /** PixiJS has no camera: where the scene is on the canvas says what the player sees. */
     private sceneAsCamera(): void {
         const width = this.element?.clientWidth ?? window.innerWidth, height = this.element?.clientHeight ?? window.innerHeight;
-        const { a, b, c, d, tx, ty } = this.scene.getGlobalTransform(this.placed);
+        // By where three of its points are: PixiJS has no getGlobalTransform before 8.6
+        const { scene, start, along, up } = this;
+        scene.toGlobal({ x: 0, y: 0 }, start);
+        scene.toGlobal({ x: 1, y: 0 }, along);
+        scene.toGlobal({ x: 0, y: 1 }, up);
+        const { x: tx, y: ty } = start, a = along.x - tx, b = along.y - ty, c = up.x - tx, d = up.y - ty;
         const area = (a * d - b * c) * this.pixelsPerUnit;
         if (!width || !height || !area) return;
         const x = width / 2 - tx, y = height / 2 - ty; // The canvas's middle from the scene's (0, 0), in the canvas's pixels
