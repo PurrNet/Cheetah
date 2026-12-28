@@ -26,6 +26,8 @@
 #   purr_godot_menu_scene, purr_godot_csharp_menu_scene: a game that opens in a menu, with the scripts of docs/pages/scenes.md:
 #     the menu over the level, a lobby whose command opens the level, and a menu whose plain script opens it, which the
 #     build and the running game say (menu_scene.mjs)
+#   purr_godot_resume, purr_godot_csharp_resume: Play stopped and pressed again in a real editor goes on with its match, or
+#     starts over and says why (resume.mjs)
 #   purr_godot_docs_shooter: the shooter of docs/pages/shooter.md, imported, built, tested and played by the commands of
 #     docs/pages/testing.md three times over, each process ending with 0 (docs_shooter.mjs)
 #   purr_godot_shove: a whole game written from the addon's pages (shove/), made in an empty project from the install on
@@ -199,6 +201,11 @@ if(PURR_TEST_INSTALLATION)
                 --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
                 --work "${CMAKE_CURRENT_BINARY_DIR}/menu_scene")
         set_tests_properties(purr_godot_menu_scene PROPERTIES TIMEOUT 600 LABELS godot)
+        add_test(NAME purr_godot_resume
+            COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/resume.mjs" --godot "${PURR_GODOT}"
+                --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+                --work "${CMAKE_CURRENT_BINARY_DIR}/resume")
+        set_tests_properties(purr_godot_resume PROPERTIES TIMEOUT 900 LABELS godot)
         add_test(NAME purr_godot_docs_shooter
             COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/docs_shooter.mjs" --godot "${PURR_GODOT}"
                 --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
@@ -338,6 +345,11 @@ if(PURR_GODOT_DOTNET AND PURR_TEST_INSTALLATION)
                 --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
                 --work "${CMAKE_CURRENT_BINARY_DIR}/menu_scene_csharp")
         set_tests_properties(purr_godot_csharp_menu_scene PROPERTIES TIMEOUT 600 LABELS "godot;godot-csharp")
+        add_test(NAME purr_godot_csharp_resume
+            COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/resume.mjs" --csharp --godot "${PURR_GODOT_DOTNET}"
+                --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+                --work "${CMAKE_CURRENT_BINARY_DIR}/resume_csharp")
+        set_tests_properties(purr_godot_csharp_resume PROPERTIES TIMEOUT 900 LABELS "godot;godot-csharp")
     endif()
     add_test(NAME purr_godot_csharp_animator
         COMMAND ${purr_godot_csharp_run} -DMODE=animator_csharp

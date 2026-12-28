@@ -57,7 +57,7 @@ has the attribute's default, not the Project Settings' value. The game's title i
 For a headless build, set `cheetah/max_players` in `project.godot` before building. For example, to allow eight
 players, put `max_players=8` under `[cheetah]`. The other keys are `cheetah/timeout` (seconds),
 `cheetah/host_migration`, `cheetah/propagate_ownership`, `cheetah/max_rewind` (seconds), `cheetah/prediction` (`0` Rollback, `1` Delay, `2` Owned),
-`cheetah/correction_smoothing`, `cheetah/authenticator` and `cheetah/debug/desync_check`.
+`cheetah/correction_smoothing`, `cheetah/authenticator`, `cheetah/debug/desync_check` and `cheetah/debug/resume_match`.
 
 ## Other players overshoot when they stop
 

@@ -12,13 +12,14 @@ func _process(_delta: float) -> void:
 	var runner := get_node("/root/Purr") as PurrRunner
 	if get_tree().current_scene == null:
 		return
-	match _files.order().get("do", ""):
+	var order := _files.order()
+	match order.get("do", ""):
 		"start":
 			Session.start()
 		"open":
 			runner.bind_address = "127.0.0.1"
 			runner.godot_network = true
-			runner.request(PurrRunner.Request.OPEN, "", 45889)
+			runner.request(PurrRunner.Request.OPEN, "", order.port)
 	var counter := get_tree().current_scene.get_node("Counter")
 	var steps := int(_of(counter, "steps"))
 	if _first < 0 and steps > 0:

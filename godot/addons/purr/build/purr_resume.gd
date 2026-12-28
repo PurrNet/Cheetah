@@ -56,16 +56,21 @@ static func begin(runner: PurrRunner) -> void:
 
 
 # What the build put in the match of the scenes, in a few bytes: the blocks of the generated source that place a scene's
-# nodes, with every value set there
+# nodes, with every value set there. A value of zero is as good as none, so a field added to a script changes nothing
 static func _placed() -> String:
+	var zeros := RegEx.create_from_string("(, )?\\b\\w+ = (0|0\\.0|false|float[234]\\(0\\.0(, 0\\.0)*\\)|quaternion\\(0\\.0, 0\\.0, 0\\.0, 1\\.0\\))(?=[, ])")
+	var game := FileAccess.get_file_as_string(PurrBuild.SOURCE.path_join("game.purr"))
 	var text := PackedStringArray()
-	for file: String in ["game.purr", "scene.purr"]:
-		var path := PurrBuild.SOURCE.path_join(file)
-		if FileAccess.file_exists(path):
-			for block in FileAccess.get_file_as_string(path).split("\n}"):
-				if block.contains("GodotSource {") or block.contains("GodotScene {"):
-					text.append(block.substr(block.rfind("\n{")))
-	return "\n".join(text).sha256_text()
+	var scenes := PurrBuild.SOURCE.path_join("scene.purr")
+	if FileAccess.file_exists(scenes):   # C#'s: what the scenes place is a file of its own, and the scenes code spawns are lines of the game's
+		for line in game.split("\n"):
+			if line.contains(PurrBuildCSharp.SCENE_MARK):
+				text.append(line)
+		game = FileAccess.get_file_as_string(scenes)
+	for block in game.split("\n}"):
+		if block.contains("GodotSource { node = ") or block.contains("GodotScene { scene = "):
+			text.append(block.substr(block.rfind("\n{")))
+	return zeros.sub("\n".join(text), "", true).replace("{ , ", "{ ").sha256_text()
 
 
 func _ready() -> void:

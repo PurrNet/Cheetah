@@ -1703,6 +1703,20 @@ If you can't see the button in Unity 6000.3 or newer, right-click the main toolb
 Optimized**.
 :::
 
+:::godot godot-csharp
+## Go on where you stopped
+
+Play starts the match from its start. While you tune one place in the game, turn on **Project Settings > Cheetah >
+Debug > Resume Match**: the next Play goes on from where you stopped the last one, with your code as it is now. The game saves
+its match once a second, so up to a second of it can be missing.
+
+- It starts from the start once you change a scene or a value set in one, and says so in the editor.
+- To start over yourself, choose **Project > Tools > Cheetah: Discard Saved Match**.
+- Only a match of this machine's own is kept, not one that others could join: set **Hosting Mode** to **Single Player**
+  while you use it.
+- If the match starts from a menu, it goes on once you start it there.
+:::
+
 :::unreal
 ## Play at a packaged game's speed
 

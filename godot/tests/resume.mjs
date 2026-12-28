@@ -1,6 +1,7 @@
 // The match goes on in the next Play from where Play was stopped (Project Settings > Cheetah > Debug > Resume Match): a
 // real Godot editor with no window, and the games it plays and ends, as a developer's Play and Stop do.
-//   - stopped, a method changed, played: on from there, the new code in it
+//   - stopped, a method changed and a field added, played: on from there, the new code in it
+//   - a field's type changed: on from there, and told what wasn't kept
 //   - a value set in the scene changed: from the beginning, and why is told
 //   - discarded, or the option off: from the beginning, with nothing told
 //   - a game that starts its match later (a menu): the saved match waits for it
@@ -12,7 +13,7 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { run, start, until } from "../../tools/test_program.mjs";
+import { freePort, run, start, until } from "../../tools/test_program.mjs";
 
 const { values } = parseArgs({ options: { godot: { type: "string" }, addon: { type: "string" }, work: { type: "string" }, purr: { type: "string" },
     csharp: { type: "boolean" } } });
@@ -33,6 +34,7 @@ using PurrNet.Cheetah;
 public partial class Counter : SimulatedIdentity
 {
     [Export] public int Begins = 5;
+    [Export] public PackedScene TokenScene;
     public int Steps;
     public int Mark;
 
@@ -40,6 +42,11 @@ public partial class Counter : SimulatedIdentity
     void Step()
     {
         Steps += 1;
+        if (Steps == 1)
+        {
+            var made = TokenScene.Instantiate<Token>();
+            AddChild(made);
+        }
         Mark = 1;
     }
 }
@@ -47,6 +54,7 @@ public partial class Counter : SimulatedIdentity
 extends SimulatedIdentity
 
 @export var begins := 5
+@export var token_scene: PackedScene
 var steps := 0
 var mark := 0
 
@@ -57,17 +65,43 @@ func _ready() -> void:
 
 func _step(_delta: float) -> void:
 	steps += 1
+	if steps == 1:
+		var made := token_scene.instantiate() as Token
+		add_child(made)
 	mark = 1
+`);
+// ...and a scene it makes, whose script gets a field meanwhile
+const token = join(project, csharp ? "Token.cs" : "token.gd");
+writeFileSync(token, csharp ? `using Godot;
+using PurrNet.Cheetah;
+
+public partial class Token : SimulatedIdentity
+{
+    public int Worth = 3;
+}
+` : `class_name Token
+extends SimulatedIdentity
+
+var worth := 3
+`);
+writeFileSync(join(project, "token.tscn"), `[gd_scene format=3]
+
+[ext_resource type="Script" path="res://${csharp ? "Token.cs" : "token.gd"}" id="1"]
+
+[node name="Token" type="Node3D"]
+script = ExtResource("1")
 `);
 writeFileSync(scene, `[gd_scene format=3]
 
 [ext_resource type="Script" path="res://${csharp ? "Counter.cs" : "counter.gd"}" id="1"]
+[ext_resource type="PackedScene" path="res://token.tscn" id="2"]
 
 [node name="Main" type="Node3D"]
 
 [node name="Counter" type="Node3D" parent="."]
 script = ExtResource("1")
 ${csharp ? "Begins" : "begins"} = 6
+${csharp ? "TokenScene" : "token_scene"} = ExtResource("2")
 `);
 writeFileSync(join(project, "project.godot"), `config_version=5
 
@@ -121,7 +155,7 @@ function see(who) {
     try { seen[who] = JSON.parse(readFileSync(`${at}.${who}`, "utf8")); } catch { /* Not yet, or as it is replaced */ }
     return seen[who] ?? {};
 }
-const wait = (what, check, seconds = 180) => until(what, check, { seconds, every: 20, sees: () => JSON.stringify(seen) + editor.out.slice(-3000), wrong: () => editor.over && "the editor ended by itself" });
+const wait = (what, check, seconds = 180) => until(what, check, { seconds, every: 20, sees: () => JSON.stringify(seen) + editor.out.slice(-3000), wrong: () => (editor.over && "the editor ended by itself") || / error: .*/.exec(editor.out)?.[0] });
 async function tell(who, order) {
     const file = `${at}.${who}.do`;
     writeFileSync(`${file}.tmp`, JSON.stringify(order));
@@ -162,6 +196,7 @@ try {
     let was = await stop();
 
     change(script, csharp ? "Mark = 1;" : "mark = 1", csharp ? "Mark = 2;" : "mark = 2");
+    change(token, csharp ? "public int Worth = 3;" : "var worth := 3", csharp ? "public int Worth = 3;\n    public Vector3 Home;" : "var worth := 3\nvar home := Vector3.ZERO");
     await play();
     f = await counts(was + 100);
     // Stop ends the game at once: the last second may not be saved
@@ -174,7 +209,16 @@ try {
     await play();
     f = await counts();
     check(f.first > was - 120, `the third Play isn't from where the second was stopped (${was})`);
+    was = await stop();
+    change(script, csharp ? "public int Mark;" : "var mark := 0", csharp ? "public Vector3 Mark;" : "var mark := Vector3.ZERO");
+    change(script, csharp ? "Mark = 2;" : "mark = 2", csharp ? "Mark = Vector3.One;" : "mark = Vector3.ONE");
+    await play();
+    f = await counts();
+    check(f.first > was - 120, `a field of another type starts the match over (${was})`);
+    await told("couldn't keep: 1 field");
     await stop();
+    step("a field whose type changed starts at its default, and that is told");
+
     change(scene, "egins = 6", "egins = 7");
     await play();
     f = await counts(100);
@@ -199,7 +243,7 @@ try {
     check(f.first > was - 120, `a match started later isn't from where the last was stopped (${was})`);
     step("a match started from a menu goes on too");
 
-    await tell("game", { do: "open" });
+    await tell("game", { do: "open", port: await freePort() });
     await wait("the match is open", () => see("game").open);
     await new Promise((done) => setTimeout(done, 1500));
     await stop();
@@ -217,7 +261,10 @@ try {
     f = await counts(100);
     check(f.first < 60 && !see("editor").told && !existsSync(saved), "with the option off a match is kept");
     await stop();
-    const bad = editor.out.split(/\r?\n/).find((line) => /(ERROR|WARNING): /.test(line) && !line.includes("Unable to start the timer because it's not inside the scene tree"));
+    // Godot's editor may fail to change its C# for what a build made, and has faults of its own from then on: it can't let go of
+    // what it had (its issue 78513), or (4.7) has a base class of two scripts twice
+    const [sound] = csharp ? editor.out.split(/Failed to unload assemblies|ERROR: System\.ArgumentException: An item with the same key/) : [editor.out];
+    const bad = sound.split(/\r?\n/).find((line) => /(ERROR|WARNING): /.test(line) && !line.includes("Unable to start the timer because it's not inside the scene tree"));
     if (bad) throw new Error(`the editor said: ${bad}`);
     await tell("editor", { do: "quit" });
     console.log(`ok: ${said}`);
