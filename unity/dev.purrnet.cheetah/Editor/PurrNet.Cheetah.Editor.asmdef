@@ -26,6 +26,11 @@
             "define": "PURR_UNITY_PHYSICS2D"
         },
         {
+            "name": "com.unity.modules.tilemap",
+            "expression": "1.0.0",
+            "define": "PURR_UNITY_TILEMAP"
+        },
+        {
             "name": "com.unity.modules.terrain",
             "expression": "1.0.0",
             "define": "PURR_UNITY_TERRAIN"
