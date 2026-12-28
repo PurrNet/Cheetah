@@ -185,9 +185,10 @@ does as it goes belongs in the method that hears it destroyed ([When it is made,
 
 - `number` (a 32-bit float), `i32` for whole numbers, `boolean`, `string` (see [Text](text.md)) and `const enum`s.
 - `Vec2`, `Vec3` and `Quat`, which never change in place: each method gives a new one.
-- `PlayerID`, and another simulated object (`Enemy | null`).
+- `PlayerID`, and another simulated object (`Enemy | null`, or `Simulated | null` for one of any script).
 - `T[]`, `Map<K, V>` and `Set<T>` of those (see [Collections](collections.md)).
-- A small class of your own, with its methods: `brain = new Machine()`. A field of a base class holds any class under
+- A small class of your own, with its methods: `brain = new Machine()` (see
+  [Logic that several scripts share](modules.md)). A field of a base class holds any class under
   it (see [State machines](state-machines.md)).
 
 A literal whole number beside an `i32` is an `i32`; `/` of two `i32`s gives a float, and a float goes into an `i32`

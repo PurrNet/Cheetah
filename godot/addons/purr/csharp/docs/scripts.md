@@ -244,9 +244,12 @@ public partial class Purse : SimulatedIdentity
   In a simulated method you can read an axis such as `Basis.Z`, and turn a direction as the node is with
   `Transform.Basis * direction`. `Quaternion * direction` turns it without the node's scale. A whole `Basis`
   or `Transform` can't be kept in a variable (PCS0510): keep `Quaternion` and `Position`.
-- `PlayerID` (see [Spawning](spawning.md)), and another simulated node.
+- `PlayerID` (see [Spawning](spawning.md)), and another simulated node, `SimulatedIdentity` for one of any script.
 - `List<T>`, arrays, `Dictionary<K, V>` and `HashSet<T>` of those (see [Collections](collections.md)), and LINQ over
   them ([LINQ](linq.md)).
+- Your own structs, kept as values, with their methods (see [Logic that several scripts share](modules.md)).
+- `Action` and `Func`, which hold a method or a lambda of a simulated script (see
+  [Generic ones, and callbacks](modules.md#generic-ones-and-callbacks)).
 
 Math is the match's own, bit for bit the same on every machine. Random numbers are the match's too: see
 [Random numbers](random.md).

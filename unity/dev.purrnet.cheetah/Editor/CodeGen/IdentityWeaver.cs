@@ -73,11 +73,38 @@ namespace PurrNet.Cheetah.CodeGen
             public bool Sent => Wanted && Bit >= 0 && Bit < 64 && Leaves.Count > 0 && !Leaves.Any(l => l.List != null || l.Kind == AsCollection);
         }
 
+        // A field on the way to a value. `Of`: the generic struct it's a field of (Slot<int>), null in any other
+        readonly struct Hop
+        {
+            public readonly FieldDefinition Field;
+            public readonly GenericInstanceType Of;
+
+            public Hop(FieldDefinition field, GenericInstanceType of = null)
+            {
+                Field = field;
+                Of = of;
+            }
+
+            // The field's type, with what its struct is of in place of the struct's own T
+            public TypeReference Type => Concrete(Field.FieldType, Of);
+        }
+
+        static TypeReference Concrete(TypeReference type, GenericInstanceType of)
+        {
+            if (of == null) return type;
+            if (type is GenericParameter own) return own.Type == GenericParameterType.Type ? of.GenericArguments[own.Position] : type;
+            if (type is ArrayType array) return new ArrayType(Concrete(array.ElementType, of), array.Rank);
+            if (!(type is GenericInstanceType generic)) return type;
+            var made = new GenericInstanceType(generic.ElementType);
+            foreach (var argument in generic.GenericArguments) made.GenericArguments.Add(Concrete(argument, of));
+            return made;
+        }
+
         // One value of a field: the field itself, or a field of a struct of the game's own it holds, however deep
         sealed class Leaf
         {
             public State Of;
-            public FieldDefinition[] Path;    // The fields down to it, the class's own first
+            public Hop[] Path;                // The fields down to it, the class's own first
             public string Name;               // In the schema, a struct's by its path: stats.speed
             public int Kind = AsNone;         // AsBytes, AsWhole, AsText, AsReference, AsRow, AsPlayer or AsLetter: a list's, each element's
             public int Size;                  // Its bytes, where they are the same everywhere; -1: asked of the runtime (sizeof)
@@ -265,7 +292,7 @@ namespace PurrNet.Cheetah.CodeGen
                 // game's a row of its data type), and this machine's where it is [Local]
                 foreach (var field in type.Fields)
                 {
-                    if (field.IsStatic || field.IsLiteral || (UnityObject(field.FieldType) && !IsIdentity(field.FieldType) && !IsRow(field.FieldType))) continue;
+                    if (field.IsStatic || field.IsLiteral || (UnityObject(field.FieldType) && !IsReference(field.FieldType) && !IsRow(field.FieldType))) continue;
                     // (The copies the generated part keeps of the fields its kept lines follow are no fields of the game's)
                     if (field.Name.StartsWith(GeneratedPrefix, StringComparison.Ordinal)) continue;
                     var state = new State { Field = field, Name = Named(field), Local = Local(type, field) };
@@ -425,18 +452,18 @@ namespace PurrNet.Cheetah.CodeGen
         // The values of a field plain C# can be shown (state.Leaves), or none and what it lacks
         void Lay(State state)
         {
-            if (!Lay(state, state.Field.FieldType, new List<FieldDefinition> { state.Field }, state.Name, 0)) state.Leaves.Clear();
+            if (!Lay(state, state.Field.FieldType, new List<Hop> { new Hop(state.Field) }, state.Name, 0)) state.Leaves.Clear();
         }
 
         // A value is itself (a number, a bool, a vector, an enum, text, a reference to another entity by its class,
         // an asset of a ScriptableObject of the game's), a collection, or each field of a struct of
         // the game's own, however deep. Where one of a struct's isn't shown, none of the field is: a struct half this
         // frame's would be no value of the match's.
-        bool Lay(State state, TypeReference type, List<FieldDefinition> path, string name, int depth, Leaf within = null)
+        bool Lay(State state, TypeReference type, List<Hop> path, string name, int depth, Leaf within = null)
         {
             var leaf = new Leaf { Of = state, Path = path.ToArray(), Name = name, Type = type, In = within };
             leaf.Kind = Laid(type, out leaf.Size, out leaf.Whole);
-            if (leaf.Kind == AsNone && (IsIdentity(type) || IsBody(type))) leaf.Kind = AsReference;
+            if (leaf.Kind == AsNone && (IsReference(type) || IsBody(type))) leaf.Kind = AsReference;
             if (leaf.Kind == AsNone && IsRow(type)) leaf.Kind = AsRow;
             if (leaf.Kind != AsNone)
             {
@@ -457,7 +484,7 @@ namespace PurrNet.Cheetah.CodeGen
                 state.Lacks = "arrays";
                 return false;
             }
-            if (type is GenericInstanceType generic)
+            if (type is GenericInstanceType generic && !OwnGeneric(type))
             {
                 // Keep the bulk list path for plain elements. Text lists, maps and sets use the
                 // packet codecs that already read the same fields inside a component struct.
@@ -477,15 +504,15 @@ namespace PurrNet.Cheetah.CodeGen
                 var element = generic.GenericArguments[0];
                 if (within != null)
                 {
-                    state.Lacks = "lists inside the structs of a list (" + within.Type.Name + "." + Named(path[path.Count - 1]) + ")";
+                    state.Lacks = "lists inside the structs of a list (" + within.Type.Name + "." + Named(path[path.Count - 1].Field) + ")";
                     return false;
                 }
                 leaf.Kind = Laid(element, out leaf.Size, out leaf.Whole);
-                if (leaf.Kind == AsNone && (IsIdentity(element) || IsBody(element))) leaf.Kind = AsReference;
+                if (leaf.Kind == AsNone && (IsReference(element) || IsBody(element))) leaf.Kind = AsReference;
                 if (leaf.Kind == AsNone && IsRow(element)) leaf.Kind = AsRow;
                 // A list of structs of the game's own: each element's values, found inside the game's element
-                var own = leaf.Kind == AsNone && element.IsValueType && !element.IsGenericParameter && !element.IsGenericInstance ? Resolve(element) : null;
-                if (own != null && !own.IsEnum && !own.HasGenericParameters && Own(own) && depth < 6)
+                var own = leaf.Kind == AsNone && element.IsValueType && !element.IsGenericParameter && (!element.IsGenericInstance || OwnGeneric(element)) ? Resolve(element) : null;
+                if (own != null && !own.IsEnum && Own(own) && depth < 6)
                 {
                     leaf.Kind = AsFields;
                     leaf.Type = element;
@@ -496,7 +523,8 @@ namespace PurrNet.Cheetah.CodeGen
                     {
                         if (field.IsStatic) continue;
                         held = true;
-                        if (!Lay(state, field.FieldType, new List<FieldDefinition> { field }, name + "[]." + Named(field), depth + 1, leaf)) return false;
+                        var hop = new Hop(field, element as GenericInstanceType);
+                        if (!Lay(state, hop.Type, new List<Hop> { hop }, name + "[]." + Named(field), depth + 1, leaf)) return false;
                     }
                     if (!held) state.Lacks = "lists of empty structs (" + element.Name + ")";
                     return held;
@@ -513,7 +541,7 @@ namespace PurrNet.Cheetah.CodeGen
                 return true;
             }
             var found = type.IsValueType && !type.IsGenericParameter ? Resolve(type) : null;
-            if (found == null || found.IsEnum || found.HasGenericParameters || depth >= 6 || !Own(found))
+            if (found == null || found.IsEnum || (found.HasGenericParameters && !OwnGeneric(type)) || depth >= 6 || !Own(found))
             {
                 state.Lacks = type.IsValueType ? "structs that hold more than numbers (" + type.Name + ")" : type.Name + " values";
                 return false;
@@ -523,8 +551,9 @@ namespace PurrNet.Cheetah.CodeGen
             {
                 if (field.IsStatic) continue;
                 any = true;
-                path.Add(field);
-                if (!Lay(state, field.FieldType, path, name + "." + Named(field), depth + 1, within)) return false;
+                var hop = new Hop(field, type as GenericInstanceType);
+                path.Add(hop);
+                if (!Lay(state, hop.Type, path, name + "." + Named(field), depth + 1, within)) return false;
                 path.RemoveAt(path.Count - 1);
             }
             if (!any) state.Lacks = "empty structs (" + type.Name + ")";
@@ -541,6 +570,15 @@ namespace PurrNet.Cheetah.CodeGen
             return from != "Unity.Mathematics" && !from.StartsWith("UnityEngine", StringComparison.Ordinal);
         }
 
+        // ...and a generic one of the game's own, its fields with what it is of (Slot<int>). Not .NET's (int?, a tuple)
+        static bool OwnGeneric(TypeReference type)
+        {
+            if (!(type is GenericInstanceType generic) || !generic.IsValueType) return false;
+            var from = generic.ElementType.Scope?.Name ?? "";
+            return !(generic.ElementType.Namespace ?? "").StartsWith("System", StringComparison.Ordinal) && from != ApiAssembly && !from.StartsWith("Unity.", StringComparison.Ordinal)
+                && !from.StartsWith("UnityEngine", StringComparison.Ordinal);
+        }
+
         // A field of a simulated class as plain code names it: this assembly's, or another assembly's [Local] one,
         // found the first time it is written here. Null for what is no field of the simulation's.
         State StateOf(FieldReference reference)
@@ -551,7 +589,7 @@ namespace PurrNet.Cheetah.CodeGen
             if (states.TryGetValue(field, out var state) || type.Module == module) return state;
             var lowered = elsewhere?.Lowered(type.FullName.Replace('/', '+'), field.Name);
             // (A body only plain code uses is Unity's own component to it, which no facts call a [Local] field)
-            if (Local(type, field) && (IsBody(field.FieldType) ? lowered != null : !UnityObject(field.FieldType) || IsIdentity(field.FieldType) || IsRow(field.FieldType)))
+            if (Local(type, field) && (IsBody(field.FieldType) ? lowered != null : !UnityObject(field.FieldType) || IsReference(field.FieldType) || IsRow(field.FieldType)))
             {
                 state = new State { Field = field, Name = Named(field), Local = true, Bit = LocalBit(field) };
                 Uses(state, lowered);
@@ -600,6 +638,9 @@ namespace PurrNet.Cheetah.CodeGen
             if (!identityByReference.TryGetValue(type, out var known)) identityByReference[type] = known = IdentityByName(type);
             return known;
         }
+
+        // ...or SimulatedIdentity itself: a value of either is an entity, shown as an object of any class that shows it
+        bool IsReference(TypeReference type) => type != null && (type.FullName == Base || IsIdentity(type));
 
         bool IdentityByName(TypeReference type)
         {
@@ -1161,7 +1202,7 @@ namespace PurrNet.Cheetah.CodeGen
                 if (!readElsewhereSeen.Add(declaring.FullName + "::" + name)) return;
                 readElsewhere.Add(new KeyValuePair<TypeReference, string>(declaring, name));
                 var property = type.Properties.FirstOrDefault(p => p.Name == name && p.GetMethod != null && !p.GetMethod.HasParameters);
-                if (property != null && IsIdentity(property.PropertyType) && askedSeen.Add(property.PropertyType.FullName)) asked.Add(module.ImportReference(property.PropertyType));
+                if (property != null && IsReference(property.PropertyType) && askedSeen.Add(property.PropertyType.FullName)) asked.Add(module.ImportReference(property.PropertyType));
                 return;
             }
             if (type.Module != module)
@@ -1174,7 +1215,7 @@ namespace PurrNet.Cheetah.CodeGen
                 var fact = known?.Fields.FirstOrDefault(f => f.Key == fieldName);
                 if (theirs != null && (Unchanged(theirs.FieldType) || (known != null
                     ? fact == null || (fact.Kind != "state" && fact.Kind != "local")
-                    : UnityObject(theirs.FieldType) && !IsIdentity(theirs.FieldType) && !IsRow(theirs.FieldType)))) return;
+                    : UnityObject(theirs.FieldType) && !IsReference(theirs.FieldType) && !IsRow(theirs.FieldType)))) return;
                 var name = Named(new FieldReference(fieldName, module.TypeSystem.Object, declaring));
                 if (!readElsewhereSeen.Add(declaring.FullName + "::" + name)) return;
                 readElsewhere.Add(new KeyValuePair<TypeReference, string>(declaring, name));
@@ -1233,7 +1274,7 @@ namespace PurrNet.Cheetah.CodeGen
                 RefersWithin(array.ElementType, depth + 1);
                 return;
             }
-            if (IsIdentity(type))
+            if (IsReference(type))
             {
                 var named = module.ImportReference(type);
                 if (askedSeen.Add(named.FullName)) asked.Add(named);
@@ -1465,7 +1506,7 @@ namespace PurrNet.Cheetah.CodeGen
         // What holds a value: the object, or the struct in it the value is a field of, by its address
         void Owner(ILProcessor il, VariableDefinition one, Leaf leaf)
         {
-            if (leaf.Path[0].IsStatic)
+            if (leaf.Path[0].Field.IsStatic)
             {
                 StaticOwner(il, leaf); // A static's has no object (IdentityWeaver.Statics.cs)
                 return;
@@ -1484,6 +1525,9 @@ namespace PurrNet.Cheetah.CodeGen
         FieldReference Last(Leaf leaf) => Field(leaf.Path[leaf.Path.Length - 1]);
 
         FieldReference Field(FieldDefinition field) => field.Module == module ? field : module.ImportReference(field);
+
+        FieldReference Field(Hop hop) => hop.Of == null ? Field(hop.Field)
+            : module.ImportReference(new FieldReference(hop.Field.Name, hop.Field.FieldType, module.ImportReference(hop.Of)));
 
         // The variables a fill's lists are stored with, made for the first one
         sealed class ListLocals
@@ -1957,9 +2001,9 @@ namespace PurrNet.Cheetah.CodeGen
                 // An identity's command sends a simulated class (or an interface of them) it takes: the entity its
                 // object shows, as the lowering reads it (Lowerer.Identity.References.cs, UsedAsEntity); a static
                 // command is handed the component, as the match hands a system one
-                if (!of.IsArray && (method.IsStatic || !IsIdentity(of)) && Handed(of)) continue;
+                if (!of.IsArray && (method.IsStatic || !IsReference(of)) && Handed(of)) continue;
                 var value = new State { Argument = parameter, Name = parameter.Name };
-                if (!Lay(value, of, new List<FieldDefinition>(), parameter.Name, 0) || !value.Leaves.All(CommandLeaf))
+                if (!Lay(value, of, new List<Hop>(), parameter.Name, 0) || !value.Leaves.All(CommandLeaf))
                 {
                     value.Leaves.Clear();
                     value.Leaves.Add(new Leaf { Of = value, Name = parameter.Name, Type = of });

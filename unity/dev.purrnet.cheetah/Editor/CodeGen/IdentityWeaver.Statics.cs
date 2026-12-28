@@ -265,9 +265,9 @@ namespace PurrNet.Cheetah.CodeGen
         }
 
         // How a value is loaded and stored where it is: a static itself by its own two instructions
-        static OpCode Loads(Leaf leaf) => leaf.Path.Length == 1 && leaf.Path[0].IsStatic ? OpCodes.Ldsfld : OpCodes.Ldfld;
+        static OpCode Loads(Leaf leaf) => leaf.Path.Length == 1 && leaf.Path[0].Field.IsStatic ? OpCodes.Ldsfld : OpCodes.Ldfld;
 
-        static OpCode Stores(Leaf leaf) => leaf.Path.Length == 1 && leaf.Path[0].IsStatic ? OpCodes.Stsfld : OpCodes.Stfld;
+        static OpCode Stores(Leaf leaf) => leaf.Path.Length == 1 && leaf.Path[0].Field.IsStatic ? OpCodes.Stsfld : OpCodes.Stfld;
 
         // Said as the assembly loads, in its registration: each class's kept statics with their fill, and each static
         // of another assembly's class this one's plain code reads

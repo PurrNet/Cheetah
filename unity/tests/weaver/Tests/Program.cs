@@ -153,7 +153,7 @@ namespace WeaverTests
             var facts = IdentityFacts.Read(Program.Facts, "Weaver.Game");
             Program.Check(facts != null, "the game's facts are read");
             if (facts == null) return;
-            Program.Set(facts.ByClass.Keys, "Fixture.Body Fixture.Launcher Fixture.Tag Fixture.Puck Fixture.Quiet Fixture.Sourced Fixture.Lamp Fixture.Bell Fixture.Tower Fixture.Seat Fixture.Sign", "the classes of the assembly's own file");
+            Program.Set(facts.ByClass.Keys, "Fixture.Body Fixture.Launcher Fixture.Tag Fixture.Puck Fixture.Quiet Fixture.Sourced Fixture.Lamp Fixture.Bell Fixture.Tower Fixture.Seat Fixture.Sign Fixture.Kit", "the classes of the assembly's own file");
             // A component's name is the facts' to say: nothing derives it from the class's
             Program.Same(facts.ByClass["Fixture.Quiet"].Name, "Fixture.Calm.Quiet", "a class's component");
             var body = facts.ByClass["Fixture.Body"];

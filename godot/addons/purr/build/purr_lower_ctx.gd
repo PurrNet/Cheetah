@@ -83,6 +83,7 @@ var _rays := {}          # a hit's local: {line (its cast's), read (whether a fi
 var _ahead: Array = []   # lines the statement being lowered needs written before it: {text, line} (block, _put_ahead)
 var aliases := {}        # a local that names an object of a data class where it is: that place (PurrLowerData)
 var _put_backs := [[]]   # what each call or assignment being lowered took out to change, to put back after it (_taken_out)
+var _names := {}         # the locals named so far for what is taken out or kept ahead: how many asked for each (_named_once)
 var _unread := false     # the call being lowered is a statement: nothing reads what it gives
 var _put := 0            # how many were put back so far: a value read before one is kept ahead of it
 var screen_locals := {}  # a local given the camera, the viewport or what they work out: its value, read where it's used
@@ -608,15 +609,23 @@ func _assign_through(s: Dictionary, pad: String, depth: int, out: Array) -> void
 		out.append_array(block([s.merged({"target": target, "value": value}, true)], depth))
 	var backs: Array = _put_backs.pop_back()
 	backs.reverse()
-	for text in backs:
-		out.append({"text": pad + text, "line": s.line})
+	for taken in backs:
+		out.append({"text": pad + taken.back, "line": s.line})
+
+
+# A local's name nothing else in the function has. The place a loop's variable or another name stands for is where that was
+# declared, so each line that takes it out would name its local alike
+func _named_once(name: String) -> String:
+	var times: int = _names.get(name, 0) + 1
+	_names[name] = times
+	return name if times == 1 else "%s_n%d" % [name, times]
 
 
 # The object at the place `e` in a local of its own, ahead, for what Purr can't do to it where it is; what is being
 # lowered puts it back after (_put_backs). `type` is what it's taken as
 func _taken_out(e: Dictionary, type: String) -> Array:
 	var none := type.ends_with("?")
-	var name := "out__%d_%d_%d" % [e.get("line", 0), e.get("col", 0), _ahead.size()]
+	var name := _named_once("out__%d_%d_%d" % [e.get("line", 0), e.get("col", 0), _ahead.size()])
 	var purr := lower.purr_of_ctx(type)
 	var place := _settled_place(e.e if e.k == "data_some" else e)
 	if place.k == "data_get":
@@ -624,18 +633,20 @@ func _taken_out(e: Dictionary, type: String) -> Array:
 		var key: String = expr(place.index)[0]
 		if map[0] == "" or key == "":
 			return ["", ""]
-		_ahead.append({"text": "mut %s %s = %s.Get(%s)%s;" % [purr, name, map[0], key, "" if none else " ?? %s { }" % purr], "line": e.line})
-		_put_backs.back().append("if (%s.Has(%s)) %s[%s] = %s;" % [map[0], key, map[0], key, name + "!" if none else name])
+		var got := {"text": "mut %s %s = %s.Get(%s)%s;" % [purr, name, map[0], key, "" if none else " ?? %s { }" % purr], "line": e.line}
+		_ahead.append(got)
+		_put_backs.back().append({"take": got, "back": "if (%s.Has(%s)) %s[%s] = %s;" % [map[0], key, map[0], key, name + "!" if none else name]})
 		return [name, type]
 	var from := expr(place, true)
 	if from[0] == "":
 		return ["", ""]
 	var optional: bool = from[1].ends_with("?")
-	_ahead.append({"text": "mut %s %s = %s%s;" % [purr, name, from[0], " ?? %s { }" % purr if optional and not none else ""], "line": e.line})
+	var take := {"text": "mut %s %s = %s%s;" % [purr, name, from[0], " ?? %s { }" % purr if optional and not none else ""], "line": e.line}
+	_ahead.append(take)
 	var back := "%s = %s;" % [from[0], name + "!" if none and not optional else name]
 	if optional and not none:
 		back = "if (%s != null) %s" % [from[0], back]
-	_put_backs.back().append(back)
+	_put_backs.back().append({"take": take, "back": back})
 	return [name, type]
 
 
@@ -660,7 +671,7 @@ func _settled_place(e: Dictionary) -> Dictionary:
 func _kept_before(r: Array, e: Dictionary, from: int, name: String) -> Array:
 	if r[0] == "" or lower.purr_of_ctx(r[1]) == "" or r[0].is_valid_float() or r[0] in ["true", "false"]:
 		return r
-	var kept := "%s__%d_%d" % [name, e.line, e.col]
+	var kept := _named_once("%s__%d_%d" % [name, e.line, e.col])
 	_ahead.insert(from, {"text": "%s %s = %s;" % [lower.purr_of_ctx(r[1]), kept, r[0]], "line": e.line})
 	return [kept, r[1]]
 
@@ -2353,7 +2364,7 @@ func expr(e: Dictionary, target := false) -> Array:
 				var lines_a := _ahead.slice(from, second)
 				var lines_b := _ahead.slice(second)
 				_ahead.resize(from)
-				var one := "one__%d_%d" % [e.line, e.col]
+				var one := _named_once("one__%d_%d" % [e.line, e.col])
 				_ahead.append({"text": "mut %s %s = default;" % [lower.purr_of_ctx(a[1]), one], "line": e.line})
 				_ahead_block("if (%s)" % c[0], lines_a, "%s = %s;" % [one, a[0]], e.line)
 				_ahead_block("else", lines_b, "%s = %s;" % [one, b[0]], e.line)
@@ -2504,7 +2515,7 @@ func _binary(e: Dictionary) -> Array:
 	if not truth and (_put > put or op == "in" and _in_order(e)):
 		l = _kept_before(l, e, from, "left")
 	if truth and _ahead.size() > from:   # what the right side needs ahead runs only where the left lets it
-		var both := "both__%d_%d" % [e.line, e.col]
+		var both := _named_once("both__%d_%d" % [e.line, e.col])
 		var lines := _ahead.slice(from)
 		_ahead.resize(from)
 		_ahead.append({"text": "mut bool %s = %s;" % [both, l[0]], "line": e.line})
@@ -2947,6 +2958,9 @@ func _name(e: Dictionary, target: bool) -> Array:
 		return ["", ""]
 	if id == "mass" and info.get("base", "") == "SimulatedRigidBody2D":
 		err(e, "PGD0018", "SimulatedRigidBody2D uses the Inspector mass, but simulated code can't read it. For force calculations, declare `@export var pod_mass := 1.0` and keep it equal to Mass.")
+		return ["", ""]
+	if lower.outside.has(id):
+		err(e, "PGD0123", lower.outside_said(id), id)
 		return ["", ""]
 	err(e, "PGD0018", "Unknown simulation value `%s`. Declare a field or read local values in a view." % id, id)
 	return ["", ""]
@@ -3715,6 +3729,9 @@ func _attr(e: Dictionary, target: bool) -> Array:
 		var kind := "Vector%d" % mini(name.length(), 4)
 		err(e, "PGD0019", "GDScript has no `.%s` on a %s. Write `%s(%s)` to read it, or set one axis at a time (`%s.%s = ...`)." % [name, o[1], kind, ", ".join(parts), held, name[0]])
 		return ["", ""]
+	if lower.outside.has(o[1]):
+		err(e, "PGD0123", lower.outside_said(o[1]))
+		return ["", ""]
 	err(e, "PGD0019", "`%s` of a %s isn't supported." % [name, o[1]])
 	return ["", ""]
 
@@ -3798,7 +3815,13 @@ func _call(e: Dictionary) -> Array:
 	var backs: Array = _put_backs.pop_back()
 	if backs.is_empty():
 		return r
-	# What it was handed was taken out to be changed: it runs ahead of the line, and then it's put back
+	# What it was handed was taken out to be changed: it runs ahead of the line, and then it's put back. It's taken out once
+	# the arguments are worked out, as they may change it too: `slot.add(slot.add(1))`
+	for taken in backs:
+		for i in _ahead.size():
+			if is_same(_ahead[i], taken.take):
+				_ahead.append(_ahead.pop_at(i))
+				break
 	if r[1] == "void" or unread:
 		if r[0] != "":
 			_ahead.append({"text": (_at_call if r[0] == "(%s)" % _at_call else r[0]) + ";", "line": e.line})
@@ -3806,8 +3829,8 @@ func _call(e: Dictionary) -> Array:
 	elif r[0] != "":
 		r = [_kept_ahead(e, r[0], r[1], "gave"), r[1]]
 	backs.reverse()
-	for text in backs:
-		_ahead.append({"text": text, "line": e.line})
+	for taken in backs:
+		_ahead.append({"text": taken.back, "line": e.line})
 	_put += 1
 	return r
 
@@ -5351,15 +5374,15 @@ func _ahead_block(head: String, lines: Array, last: String, line: int) -> void:
 
 # The elements of the array `r` added to the end of `to`, ahead: `r` is kept first, as it may be `to` itself
 func _join_ahead(e: Dictionary, to: String, type: String, r: Array) -> void:
-	var more := "more__%d_%d" % [e.line, e.col]
-	var part := "part__%d_%d" % [e.line, e.col]
+	var more := _named_once("more__%d_%d" % [e.line, e.col])
+	var part := _named_once("part__%d_%d" % [e.line, e.col])
 	_ahead.append({"text": "%s %s = %s;" % [lower.purr_of_ctx(type), more, r[0]], "line": e.line})
 	_ahead.append({"text": "foreach (var %s in %s) %s.Add(%s);" % [part, more, to, part], "line": e.line})
 
 
 # `text` in a local written before the line that asks, and its name
 func _kept_ahead(e: Dictionary, text: String, type: String, name: String) -> String:
-	var kept := "%s__%d_%d" % [name, e.line, e.col]
+	var kept := _named_once("%s__%d_%d" % [name, e.line, e.col])
 	_ahead.append({"text": "mut %s %s = %s;" % [lower.purr_of_ctx(type), kept, text], "line": e.line})
 	return kept
 

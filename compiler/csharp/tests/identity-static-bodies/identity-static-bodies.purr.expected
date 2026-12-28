@@ -38,13 +38,12 @@ event(EarlySpawned) Game_Setup(with Main)
 
 void Beacon_SendBack(Entity who) given (mut World world, BeaconStatics beaconStatics)
 {
-    mut Entity who2 = who;
     float3 at = world.Has<Beacon>(beaconStatics.last) ? world.LocalToWorld(beaconStatics.last).c3.xyz : float3(0, 0, 0);
-    world.Edit<Transform>(who2, whoTransform)
+    world.Edit<Transform>(who, whoTransform)
     {
         whoTransform.position = at + float3(0, 1, 0);
     }
-    Entity<Box2D.Body> body = UnityRigidbody2DOn(world, who2);
+    Entity<Box2D.Body> body = UnityRigidbody2DOn(world, who);
     world.Edit<Box2D.Body>(Maybe(body), rigidbody2D)
     {
         rigidbody2D.velocity = float2(0, 0);

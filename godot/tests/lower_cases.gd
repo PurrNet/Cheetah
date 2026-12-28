@@ -50,13 +50,17 @@ func _initialize() -> void:
 		# A script that extends SimulatedEvents is the events autoload named for its file (events.gd: Events), and one
 		# that extends Node is a plain script of the project, which the build hands the lowering apart (workers/hud.gd)
 		var simulated := []
+		var plain := []   # those that extend RefCounted or nothing: classes of the project's own, none of them the match's
 		for s in case.scripts:
 			if s.text.contains("\nextends SimulatedEvents") or s.text.begins_with("extends SimulatedEvents"):
 				lower.events_scripts.append({"path": s.path, "text": s.text, "autoload": s.path.get_file().get_basename().to_pascal_case()})
 			elif s.text.begins_with("extends Node\n") or s.text.begins_with("extends Node\r\n"):
 				lower.plain_scripts.append(s)
+			elif not PurrLower.outside_classes([s]).is_empty():
+				plain.append(s)
 			else:
 				simulated.append(s)
+		lower.outside = PurrLower.outside_classes(plain)
 		lower.lower(simulated, [], actions, "Test")
 		var got_errors := PackedStringArray()
 		for e in lower.errors:

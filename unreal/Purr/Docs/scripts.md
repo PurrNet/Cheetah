@@ -173,10 +173,10 @@ A method of a member component's is called through it, `Health->Heal(1)`.
 - `FVector`, `FVector2D`, `FRotator`, `FQuat`, `FIntVector`, `FLinearColor` and `FColor`, with their usual methods, and
   `FMath`'s functions. A `FVector` is rounded to 32-bit floats as it's kept in the match.
 - `FPlayerID`, a player of the match (see [Spawning](spawning.md)).
-- Another simulated Actor or component by a pointer, a class to spawn by `TSubclassOf`, and a data asset (see
-  [Read-only data assets](scriptable-objects.md)).
+- Another simulated Actor or component by a pointer (`ASimulatedActor` for an Actor of any class), a class to spawn by
+  `TSubclassOf`, and a data asset (see [Read-only data assets](scriptable-objects.md)).
 - `TArray`, `TMap` and `TSet` of those (see [Collections](collections.md)).
-- Your own `USTRUCT()`s, kept as values.
+- Your own `USTRUCT()`s, kept as values, with their functions (see [Logic that several scripts share](modules.md)).
 - `FMatchTask`, a method that waits, to stop it or wait for it (see [Coroutines](coroutines.md)).
 
 Math is the match's own, bit for bit the same on every machine. Random numbers are the match's too: see

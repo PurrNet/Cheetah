@@ -12,7 +12,7 @@ namespace PurrNet.Cheetah.CodeGen
         // inaccessible field here rather than emitting a field load the runtime would reject.
         bool CommandLeaf(Leaf leaf) =>
             leaf.Kind != AsCollection && !(leaf.Kind == AsText && leaf.In != null) &&
-            leaf.Path.All(field => field.IsPublic || (field.Module == module && (field.IsAssembly || field.IsFamilyOrAssembly)));
+            leaf.Path.All(hop => hop.Field.IsPublic || (hop.Field.Module == module && (hop.Field.IsAssembly || hop.Field.IsFamilyOrAssembly)));
 
         static void CommandPlace(ILProcessor il, VariableDefinition at, int k)
         {
@@ -90,7 +90,7 @@ namespace PurrNet.Cheetah.CodeGen
 
         void CommandList(MethodBody body, ILProcessor il, VariableDefinition command, VariableDefinition at, Leaf leaf, int k)
         {
-            var actual = leaf.Path.Length == 0 ? leaf.Of.Argument.ParameterType : Last(leaf).FieldType;
+            var actual = leaf.Path.Length == 0 ? leaf.Of.Argument.ParameterType : leaf.Path[leaf.Path.Length - 1].Type;
             var list = Variable(body, module.ImportReference(actual));
             var generic = list.VariableType as GenericInstanceType;
             var int32 = module.TypeSystem.Int32;

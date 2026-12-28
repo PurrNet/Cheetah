@@ -55,6 +55,9 @@ namespace PurrNet.Cheetah.CSharp
             // A tuple is a generic struct of the simulation's (Lowerer.Forms.Tuples.cs)
             if (named.IsTupleType)
                 return TupleType(named, at);
+            // ...and SimulatedIdentity itself any entity (Identity.Objects)
+            if (IsIdentityBase(named))
+                return "Entity";
             // A value of an identity's type names an entity: a reference (the component itself is named where code
             // is handed one: ComponentName)
             if (IsIdentity(named))
