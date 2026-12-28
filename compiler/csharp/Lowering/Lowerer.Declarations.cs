@@ -507,7 +507,7 @@ namespace PurrNet.Cheetah.CSharp
         string PassedAttributes(ISymbol symbol, string fieldKind = null)
         {
             var list = new List<string>();
-            foreach (var a in symbol.GetAttributes())
+            foreach (var a in WithOrder(symbol))
             {
                 if (a.AttributeClass == null || !IsApiSpace(a.AttributeClass.ContainingNamespace) || Spelling.Contains(a.AttributeClass.Name))
                     continue;
@@ -531,6 +531,8 @@ namespace PurrNet.Cheetah.CSharp
                     continue;
                 }
                 var args = a.ConstructorArguments.Select((v, i) => AttributeArgument(name, i, v, a, symbol)).Where(s => s != null).ToList();
+                if (args.Count == 0 && name is "Before" or "After")
+                    continue; // A method no entity runs (abstract, with no override): there's nothing to be on a side of
                 list.Add(args.Count == 0 ? name : name + "(" + string.Join(", ", args) + ")");
             }
             // A native view that comes after a plain one: the native pass Unity's runner asks for (Identity.Passes)
@@ -544,8 +546,9 @@ namespace PurrNet.Cheetah.CSharp
         {
             if ((attribute == "Before" || attribute == "After") && value.Value is string declaration)
             {
-                // nameof(Ball.Move) names a class's method, which is `Ball_Move` in Purr, in its own namespace
-                string name(IMethodSymbol m) => on == null || SpaceOf(m).Length == 0 || SpaceOf(m) == SpaceOf(on) ? PurrName(m) : QualifiedMethod(m);
+                // nameof(Ball.Move) names a class's method, which is `Ball_Move` in Purr, in its own namespace, and with it
+                // what runs in its place for the classes under it
+                string name(IMethodSymbol m) => on == null ? PurrName(m) : RunsOf(m, on) is { Count: > 0 } runs ? string.Join(", ", runs) : null;
                 var written = (data?.ApplicationSyntaxReference?.GetSyntax() as AttributeSyntax)?.ArgumentList?.Arguments.ElementAtOrDefault(index)?.Expression;
                 if (written is InvocationExpressionSyntax nameof && nameof.ArgumentList.Arguments.Count == 1)
                 {
@@ -554,8 +557,12 @@ namespace PurrNet.Cheetah.CSharp
                     if (method != null && BesideItsClass(method))
                         return name(method);
                 }
-                // "Move" is the class's own method where it has one, as `nameof(Move)` is; any other text is Purr's name
-                return on?.ContainingType?.GetMembers(declaration).OfType<IMethodSymbol>().FirstOrDefault(BesideItsClass) is IMethodSymbol own ? name(own) : declaration;
+                // "Move" is the class's own method where it or a class above it has one, as `nameof(Move)` is; any other
+                // text is Purr's name
+                for (var of = on?.ContainingType; of != null; of = of.BaseType)
+                    if (of.GetMembers(declaration).OfType<IMethodSymbol>().FirstOrDefault(BesideItsClass) is IMethodSymbol own)
+                        return name(own);
+                return declaration;
             }
             if (attribute == "Stage" && index == 1 && value.Value is int offset && offset == 0)
                 return null;
