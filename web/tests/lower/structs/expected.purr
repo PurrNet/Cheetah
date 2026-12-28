@@ -77,7 +77,7 @@ system Board_tick(Aim aim, mut Board purrSelf, mut BoardStatics purrBoardStatics
     {
         purrSelf.cells = Board_line(2);
     }
-    purrSelf.cells.Sort(a, b) { return a.x - b.x < 0; }
+    purrSelf.cells.Sort(a, b) { return a.x < b.x; }
     foreach (var cell in purrSelf.cells)
     {
         purrSelf.total += cell.x + cell.y;

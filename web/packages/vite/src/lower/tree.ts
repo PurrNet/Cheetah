@@ -4,7 +4,7 @@
 // method is compiled once for each such set, and a call through a reference tests the entity's class deepest first.
 
 import ts from "@typescript/typescript6";
-import type { SimClass, SimField, SimMethod, SimStruct } from "./model.js";
+import type { FunctionNames, SimClass, SimField, SimMethod, SimStruct } from "./model.js";
 
 /**
  * A method's body compiled for a set of classes, named by the highest of them (`view`): the method's own name for its
@@ -57,7 +57,7 @@ export class Tree {
     private readonly callsOf = new Map<SimMethod, { names: string[]; supers: SimMethod[] }>();
     private readonly signatures = new Map<string, string>();
 
-    constructor(all: readonly SimClass[]) {
+    constructor(all: readonly SimClass[], private readonly functions: FunctionNames) {
         for (const cls of all) {
             if (!cls.base) continue;
             const list = this.children.get(cls.base) ?? [];
@@ -200,7 +200,8 @@ export class Tree {
     variant(m: SimMethod, view: SimClass, form: "function" | "base"): Variant {
         const at = this.canonical(m, view);
         const tail = at === m.owner ? "" : `_${at.name}`;
-        const purr = form === "base" ? `${m.purr}${tail}_base` : `${m.purr}${tail}`;
+        const wanted = `${m.purr}${tail}${form === "base" ? "_base" : ""}`;
+        const purr = wanted === m.purr ? wanted : this.functions.of(wanted, `${m.purr} of ${at.name}, ${form}`);
         return { method: m, view: at, form, key: `${purr}|${form}`, purr };
     }
 
@@ -235,7 +236,7 @@ export class Tree {
                 }
             };
             go(root);
-            return { root, purr: root === e.owner ? e.purr : `${root.name}_${e.name}`, without,
+            return { root, purr: root === e.owner ? e.purr : this.functions.of(`${root.name}_${e.name}`, `${e.purr} system of ${root.name}`), without,
                      written: members.some(m => !m.isAbstract) };
         });
     }
@@ -263,7 +264,7 @@ export class Tree {
             .map(({ r }) => ({ cls: r.cls, variant: r.variant }));
         let said = `${name}_any`; // (A method of theirs may have the name)
         while (this.subtree(on).some(c => this.method(said, c))) said += '_';
-        const purr = `${on.name}_${said}`;
+        const purr = this.functions.of(`${on.name}_${said}`, `any ${on.name}.${name}`);
         return { any: { on, name, key: purr, purr, cases } };
     }
 }

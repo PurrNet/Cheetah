@@ -250,7 +250,7 @@ export class Frontend {
         };
         for (const file of withClasses) addTypeScriptErrors(file);
         const said = classes.problems.length;
-        const tree = new Tree(classes.all), helpers = new Helpers(checker, classes, tree, sources);
+        const tree = new Tree(classes.all, classes.functions), helpers = new Helpers(checker, classes, tree, sources);
         const writer = new Writer(checker, classes, tree, helpers, problems, settings);
         const out = writer.write();
         problems.push(...helpers.problems());
@@ -723,7 +723,7 @@ class Writer {
         out.line(0, `/// What the page hears for ${cls.name}.${method.name}`, method.node.name);
         out.line(0, "[Embed]", method.node.name);
         out.line(0, `local event(${method.verified ? "verified " : ""}${method.event} heard) ` +
-            `PurrHeard_${cls.name}_${method.name}(${method.isStatic
+            `PurrHeard_${method.purr}(${method.isStatic
                 ? method.event === "PlayerJoined" || method.event === "PlayerLeft" || method.changedField?.isStatic ? ""
                 : method.params.filter(p => p.component).map(p => `with ${asked(p)}`).join(", ")
                 : `with ${cls.name}`}) { }`, method.node.name);
@@ -1090,7 +1090,7 @@ class Writer {
             started: plain => this.started(plain, this.startsOf(plain)) ?? `${plain.struct.name} { }`,
             starts: plain => this.startLines(plain),
             make: plain => {
-                const purr = `${plain.cls.name}_constructor`, by = maker(plain)!;
+                const purr = this.classes.functions.of(`${plain.cls.name}_constructor`, `new ${plain.cls.name}`), by = maker(plain)!;
                 called?.push(this.tree.variant(by.maker!, by.cls, "function"));
                 if (writing && !this.written.has(purr)) this.pending.push({ key: purr, making: plain });
                 return purr;
@@ -1100,9 +1100,7 @@ class Writer {
                 const key = `${picked.method.purr}|${picked.cases.map(c => `${c.variant.purr}:${c.kinds.join(",")}`).join("|")}`;
                 let known = this.picking.get(key);
                 if (!known) {
-                    let purr = `${picked.method.purr}_any`; // (Another set of classes, or a method of theirs, may have the name)
-                    while ([...this.picking.values()].some(p => p.key === purr) || [...picked.struct.family!.members.values()].some(m => m.cls.methods.some(x => x.purr === purr))) purr += "_";
-                    this.picking.set(key, known = { key: purr, picked });
+                    this.picking.set(key, known = { key: this.classes.functions.of(`${picked.method.purr}_any`, `any ${key}`), picked }); // (Another set of classes, or a method of theirs, may have the name)
                 }
                 if (writing && !this.written.has(known.key)) this.pending.push(known);
                 return known.key;

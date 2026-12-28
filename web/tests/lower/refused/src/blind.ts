@@ -6,7 +6,7 @@ export class Kart extends Simulated {
     speed = 1;
 
     @simulate drive() {
-        const bar = Math.floor((this.lap - 1) / 4);
+        const bar = Math.floor(this.speed / 4);
         this.lap = (this.lap + bar) % 3; // expect: PTS0002 includes: const index: i32 = Math.floor(x)
         this.speed = this.speed % 3; // expect: PTS0002 includes: Math.trunc(a / b)
         this.respawn();

@@ -343,6 +343,178 @@ export class Helpers {
         return null;
     }
 
+    /** How far in what `kept` holds the change `n` is: 1 for one of itself (a push, an element replaced), 2 for one in an element. 0: it's none, or gives it another whole. */
+    private changedIn(n: ts.Node, kept: ts.Symbol): number {
+        const place = this.classes.changed(n, name => CHANGES.has(name));
+        if (!place) return 0;
+        let deep = ts.isCallExpression(n) ? 1 : 0; // A method's own object is changed in place
+        for (let at: ts.Expression = place; ;) {
+            const symbol = ts.isPropertyAccessExpression(at) ? this.checker.getSymbolAtLocation(at.name) : ts.isIdentifier(at) ? this.checker.getSymbolAtLocation(at) : undefined;
+            if (symbol && symbol === kept) return deep;
+            if (ts.isParenthesizedExpression(at) || ts.isNonNullExpression(at) || ts.isAsExpression(at)) at = at.expression;
+            else if (ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at)) [at, deep] = [at.expression, deep + 1];
+            else if (ts.isCallExpression(at) && ts.isPropertyAccessExpression(at.expression)) [at, deep] = [at.expression.expression, deep + 1]; // this.cells.get(3)!.hp = 1
+            else {
+                // for (const brain of this.brains) brain.tick();
+                const list = symbol?.valueDeclaration?.parent.parent;
+                if (!list || !ts.isForOfStatement(list)) return 0;
+                [at, deep] = [list.expression, deep + 1];
+            }
+        }
+    }
+
+    /** Whether running `method` may change what `kept` holds, at least this deep in it (changedIn), or give it another whole (0). */
+    private reachesIn(method: ts.Node, kept: ts.Symbol, least: number): boolean {
+        const seen = new Set<ts.Node>(), next: ts.Node[] = [method];
+        let found = false;
+        const visit = (n: ts.Node): void => {
+            found ||= least ? this.changedIn(n, kept) >= least : this.gives(n, kept);
+            if (!found) ts.forEachChild(n, visit);
+        };
+        for (let at = next.pop(); at && !found; at = next.pop()) {
+            if (seen.has(at)) continue;
+            seen.add(at);
+            visit(at);
+            next.push(...this.calledBy(at));
+        }
+        return found;
+    }
+
+    /** Whether `n` is `kept = ...`. */
+    private gives(n: ts.Node, kept: ts.Symbol): boolean {
+        if (!ts.isBinaryExpression(n) || n.operatorToken.kind !== ts.SyntaxKind.EqualsToken) return false;
+        const left = n.left;
+        return this.checker.getSymbolAtLocation(ts.isPropertyAccessExpression(left) ? left.name : left) === kept;
+    }
+
+    private readonly changing = new Map<ts.Symbol, { readonly at: ts.Node; readonly deep: number }[]>();
+
+    /**
+     * What changes the field `kept` while a method waits, as any of the game's code may run then: at least this deep in it
+     * (changedIn), or giving it another whole (0). A method's own variables are changed by no other code.
+     */
+    whileWaiting(kept: ts.Symbol, least: number, counts = (_: ts.Node, deep: number) => deep >= least): ts.Node | null {
+        if (!(kept.flags & ts.SymbolFlags.Property)) return null;
+        let all = this.changing.get(kept);
+        if (!all) {
+            this.changing.set(kept, all = []);
+            const into = all;
+            const visit = (n: ts.Node): void => {
+                const place = this.gives(n, kept) ? null : this.classes.changed(n, () => false); // this.gold += 1
+                const itself = !!place && ts.isPropertyAccessExpression(place) && !ts.isCallExpression(n) && this.checker.getSymbolAtLocation(place.name) === kept;
+                const deep = itself || this.gives(n, kept) ? 0 : this.changedIn(n, kept) || -1;
+                if (deep >= 0 && !this.setsUp(n)) into.push({ at: n, deep });
+                ts.forEachChild(n, visit);
+            };
+            for (const file of this.sources) if (file.text.includes(kept.name)) visit(file);
+        }
+        return all.find(c => (least > 0) === (c.deep > 0) && counts(c.at, c.deep))?.at ?? null;
+    }
+
+    /** Whether `n` fills a field of its own object as that spawns, before any method of it could wait: `@on(Events.Spawned) fill() { this.items.push(1); }`. */
+    private setsUp(n: ts.Node): boolean {
+        let around: ts.Node = n;
+        while (around.parent && !ts.isFunctionLike(around)) around = around.parent;
+        const own = this.byNode.get(around);
+        if (!own || own.kind !== "on" || own.isStatic || own.owner.base) return false;
+        const first = own.owner.methods.find(m => !m.isStatic && (m.event === "EarlySpawned" || m.event === "Spawned"));
+        if (own !== first || !n.getText().startsWith("this.")) return false;
+        const { plain, named } = this.body(own);
+        let before = [...plain, ...named].every(c => c.node.pos > n.end);
+        const visit = (c: ts.Node): void => {
+            if (ts.isAwaitExpression(c) && c.pos < n.pos) before = false;
+            ts.forEachChild(c, visit);
+        };
+        visit(around);
+        // (In a loop, what comes after it comes before it too)
+        for (let at = n; at !== around; at = at.parent) if (ts.isIterationStatement(at, false) && named.some(c => c.node.pos >= at.pos && c.node.end <= at.end)) return false;
+        return before;
+    }
+
+    /**
+     * What in `root` changes what `kept` holds (reachesIn), itself, by what it calls, or by a wait, while which other code
+     * does. No `kept` is one that the caller changes: every wait.
+     */
+    changesIn(root: ts.Node, kept: ts.Symbol | null, least: number): ts.Node[] {
+        const found: ts.Node[] = [], waited = !kept || !!this.whileWaiting(kept, least);
+        const visit = (n: ts.Node): void => {
+            if (ts.isAwaitExpression(n) ? waited : kept && (least ? this.changedIn(n, kept) >= least : this.gives(n, kept))) found.push(n);
+            ts.forEachChild(n, visit);
+        };
+        visit(root);
+        if (!kept) return found;
+        const { plain, named } = this.read(root, root), called = (n: ts.Node) => ts.isCallExpression(n.parent.parent) && n.parent.parent.expression === n.parent ? n.parent.parent : n;
+        for (const p of plain) if (this.reachesIn(p.to, kept, least)) found.push(called(p.node));
+        for (const n of named) if (n.to.kind === "helper" && !n.value && this.family(n.to).some(m => this.reachesIn(m.node, kept, least))) found.push(called(n.node));
+        return found.sort((a, b) => a.pos - b.pos);
+    }
+
+    /**
+     * Where `name`, a copy the match has of what `kept` holds, is read in `root` once that may have changed: TypeScript's
+     * is the one that changed. `least`: 2 where it's an element of it, 1 where it's the whole.
+     */
+    staleAfter(name: ts.Symbol, root: ts.Node, kept: ts.Symbol | null, least: number): { readonly use: ts.Node; readonly by: ts.Node } | null {
+        const uses: ts.Node[] = [];
+        const visit = (n: ts.Node): void => {
+            // (How many a list of them has is the same in the copy)
+            if (ts.isIdentifier(n) && n.parent !== name.valueDeclaration && this.checker.getSymbolAtLocation(n) === name && !onlyAsked(n)
+                && !(least === 2 && ts.isPropertyAccessExpression(n.parent) && n.parent.name.text === "length")) uses.push(n);
+            ts.forEachChild(n, visit);
+        };
+        visit(root);
+        if (!uses.length) return null;
+        const made = name.valueDeclaration!;
+        for (const by of this.changesIn(root, kept, least)) {
+            if (ts.isVariableDeclaration(made) && by.pos < made.end && by.end >= made.pos) continue;
+            // One before it's made has no part in it
+            if (made.pos > by.end) continue;
+            const use = runsAfter(by, root, uses);
+            if (use) return { use, by };
+        }
+        return null;
+    }
+
+    /** ...of the parameter `at` of `method`, given what `kept` holds, of what it takes from it, and of those it hands it on to. */
+    staleParameter(method: ts.Node, at: number, kept: ts.Symbol | null, least: number, seen = new Set<ts.Node>()): { readonly use: ts.Node; readonly by: ts.Node } | null {
+        const { parameters, body } = method as ts.MethodDeclaration, p = parameters[at], symbol = p && this.checker.getSymbolAtLocation(p.name);
+        if (!symbol || !body || seen.has(p)) return null;
+        seen.add(p);
+        const here = this.staleAfter(symbol, body, kept, least);
+        if (here) return here;
+        let found: { readonly use: ts.Node; readonly by: ts.Node } | null = null;
+        const visit = (n: ts.Node): void => {
+            if (found) return;
+            const taken = this.takenFrom(n, symbol);
+            if (taken) found = this.staleAfter(taken.name, taken.root, kept, 2);
+            if (found) return;
+            if (ts.isIdentifier(n) && this.checker.getSymbolAtLocation(n) === symbol) {
+                const on = this.goes(n);
+                if (on && on !== true) for (const o of on) found ??= this.staleParameter(o.to, o.at, kept, least, seen);
+            }
+            ts.forEachChild(n, visit);
+        };
+        visit(body);
+        return found;
+    }
+
+    /** The variable `n` makes of an object that the list or the Map `from` has, and where it's there: `const cell = cells.find(...)!`, `for (const cell of cells)`. */
+    private takenFrom(n: ts.Node, from: ts.Symbol): { readonly name: ts.Symbol; readonly root: ts.Node } | null {
+        if (!ts.isVariableDeclaration(n) || !ts.isIdentifier(n.name)) return null;
+        const loop = ts.isForOfStatement(n.parent.parent) ? n.parent.parent : null;
+        let e = loop ? loop.expression : n.initializer;
+        while (e && (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e) || ts.isAsExpression(e)
+            || ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && ["find", "get", "filter", "slice", "values"].includes(e.expression.name.text))) {
+            e = ts.isCallExpression(e) ? (e.expression as ts.PropertyAccessExpression).expression : e.expression;
+        }
+        if (!e || !ts.isIdentifier(e) || this.checker.getSymbolAtLocation(e) !== from) return null;
+        const type = this.checker.getTypeAtLocation(n.name), of = this.checker.isArrayType(type) ? this.checker.getTypeArguments(type as ts.TypeReference)[0]! : type;
+        const name = this.classes.structOfType(of) && this.checker.getSymbolAtLocation(n.name);
+        if (!name) return null;
+        let root: ts.Node = loop ? loop.statement : n;
+        while (!loop && !ts.isBlock(root) && !ts.isCaseBlock(root) && !ts.isFunctionLike(root)) root = root.parent;
+        return { name, root };
+    }
+
     private readonly refound = new Map<ts.Node, boolean>();
 
     /**

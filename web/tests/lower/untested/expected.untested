@@ -11,7 +11,6 @@ src/seeker.ts:68: Seeker.places: 'this.target' may have no Health here. If so, t
 src/seeker.ts:69: Seeker.turns: 'this.target' may have no Health here. If so, this read gives zeros and logs an error once. Test it first: if (!this.target?.alive) return;
 src/seeker.ts:70: Seeker.moves: 'this.target' may have no Health here. If so, this change does nothing and logs an error once. Test it first: if (!this.target?.alive) return;
 src/seeker.ts:73: Seeker.kept: 'now' may have no Health here. If so, this read gives zeros and logs an error once. Test it first: if (!now?.alive) return;
-src/seeker.ts:76: Seeker.compared: 'this.target' may have no Health here. If so, this read gives zeros and logs an error once. Test it first: if (!this.target?.alive) return;
 src/seeker.ts:77: Seeker.destroys: 'this.target' may have no Health here. If so, this destroys nothing and logs an error once. Test it first: if (!this.target?.alive) return;
 src/seeker.ts:79: Seeker.hangs: 'this.target' may have no Health here. If so, this change does nothing and logs an error once. Test it first: if (!this.target?.alive) return;
 src/seeker.ts:80: Seeker.hangs: 'this.spare' may have no Health here. If so, this gives it no parent and logs an error once. Test it first: if (!this.spare?.alive) return;

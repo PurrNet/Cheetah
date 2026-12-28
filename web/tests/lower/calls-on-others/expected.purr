@@ -105,7 +105,8 @@ async void Chest_rot(int by) given (mut Chest purrSelf)
 
 async int Chest_count(int by) given (Chest purrSelf)
 {
-    return purrSelf.gold + (await Crate_count(by));
+    var purrWas1 = purrSelf.gold;
+    return purrWas1 + (await Crate_count(by));
 }
 
 int Safe_wear(int _by) given (Safe purrSelf)
@@ -128,7 +129,8 @@ async void Mover_run() given (mut Mover purrSelf, World purrWorld)
     purrSelf.x = (await Crate_count_any(3) at purrSelf.crate);
     Crate_rot_any(1) at purrSelf.crate;
     Crate_settle_any() at purrSelf.crate;
-    purrSelf.x += (await Crate_count_any(1) at purrSelf.crate);
+    var purrWas1 = purrSelf.x;
+    purrSelf.x = purrWas1 + (await Crate_count_any(1) at purrSelf.crate);
     await Crate_settle_any() at Mover_pick();
 }
 
