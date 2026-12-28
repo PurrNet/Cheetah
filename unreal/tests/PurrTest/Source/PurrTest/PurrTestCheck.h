@@ -34,6 +34,9 @@ void CheckTimers(class UPurrMatch* Match, class UWorld* World);
 /** Actors the match attaches to others, attached in Unreal too. */
 void CheckAttached(class UPurrMatch* Match, class UWorld* World);
 
+/** Actors of the level whose class isn't simulated, that a simulated one points at. */
+void CheckPlains(class UPurrMatch* Match, class UWorld* World);
+
 /** What a character and a radial force push in the match, held to Unreal's own character. */
 void CheckForces(class UPurrMatch* Match, class UWorld* World);
 void CheckMotors(class UPurrMatch* Match, class UWorld* World);
