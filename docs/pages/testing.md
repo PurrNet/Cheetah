@@ -309,7 +309,7 @@ godot --headless --path . --quit-after 60
 
 The last command plays the main scene for 60 frames. The first build waits for `purr` to download.
 
-If Godot 4.7.2 on Windows exits with `0xC0000005` (sometimes reported as 139) on import, build or
+If Godot on Windows (seen with 4.5 and 4.7) exits with `0xC0000005` (sometimes reported as 139) on import, build or
 test, check for scripts that reference each other's types. Godot can crash while unloading scripts
 even when the build log shows only the banner or the import log ends with a completed step.
 For example, a climber may export

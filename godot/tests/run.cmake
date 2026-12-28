@@ -86,6 +86,12 @@ function(godot what limit)
     if(MODE MATCHES "^(animator(_csharp)?|readers_csharp)$" AND said MATCHES "(ERROR|WARNING): ")
         message(FATAL_ERROR "${what}: this rig must build and play without errors or warnings")
     endif()
+    # Godot 4.5 can crash on Windows once it has ended, unloading scripts that name each other's types (docs/pages/testing.md):
+    # let be where the test said it passed and Godot then said it still held scripts
+    if(code STREQUAL "Access violation" AND "${out}${err}" MATCHES "Godot Engine v4\\.5\\..*\nok: .*resources still in use at exit")
+        message("--- ${what}: Godot 4.5 crashed as it unloaded the test's scripts")
+        set(code 0)
+    endif()
     if(NOT code EQUAL 0)
         message(FATAL_ERROR "${what} failed (${code}): its output is above")
     endif()
