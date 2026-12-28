@@ -208,7 +208,8 @@ static void consensus_ignore_unverified(const purr_client *c, const uint32_t pla
 }
 
 // A tick closed: whose input it has as it came, which is what the tick is run with (`held`) even where the relay held
-// an earlier one that says the same
+// an earlier one that says the same. Where the world may have another than those bytes give it (`unlike`), the tick runs
+// again, and that isn't held against the player
 static void consensus_close_unverified(const purr_client *c, const uint32_t tick)
 {
     const consensus_client *room = c->consensus;
@@ -218,7 +219,7 @@ static void consensus_close_unverified(const purr_client *c, const uint32_t tick
         if (!(at->came & consensus_bit(p))) continue;
         uint8_t *wrong = &room->unverified->wrong[p];
         if (at->sizes[p] == room->sizes[p] && !memcmp(consensus_unverified_bytes(c, tick, p), room->held[p], room->sizes[p])) {
-            at->right |= consensus_bit(p);
+            at->right |= consensus_bit(p) & ~room->unlike;
             if (*wrong) --*wrong;
         } else if ((*wrong += CONSENSUS_WRONG) >= CONSENSUS_WRONG_MOST) {
             consensus_ignore_unverified(c, p, tick);
