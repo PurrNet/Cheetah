@@ -139,6 +139,13 @@ static bool consensus_has_unverified(const purr_client *c)
     return c->consensus && c->consensus->unverified;
 }
 
+// The first predicted tick with news to run again for: a tick that closed meanwhile counts from the verified one
+static uint32_t consensus_pending(const purr_client *c)
+{
+    const uint32_t from = c->consensus->unverified->from;
+    return from < c->verified ? c->verified : from;
+}
+
 // The first predicted tick to run again for what came: UINT32_MAX for none, or none yet. Whoever sends them chooses when
 // they come, so ticks run again for them once a tick at most, and as seldom as for the closed ticks on a machine that
 // can't afford more. What waits goes with any other run (`runs`).
@@ -146,7 +153,7 @@ static uint32_t consensus_predict_from(purr_client *c, const bool runs)
 {
     if (!consensus_has_unverified(c)) return UINT32_MAX;
     struct consensus_unverified *unverified = c->consensus->unverified;
-    const uint32_t from = unverified->from < c->verified ? c->verified : unverified->from;
+    const uint32_t from = consensus_pending(c);
     if (from >= c->ahead) {
         unverified->from = UINT32_MAX;
         return UINT32_MAX;
@@ -161,7 +168,7 @@ static void consensus_predicted(purr_client *c, const uint32_t from)
 {
     if (!consensus_has_unverified(c)) return;
     struct consensus_unverified *unverified = c->consensus->unverified;
-    if (unverified->from == UINT32_MAX || from > unverified->from) return;
+    if (unverified->from == UINT32_MAX || from > consensus_pending(c)) return;
     unverified->from = UINT32_MAX;
     unverified->ran_at = c->now;
 }

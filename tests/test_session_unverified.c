@@ -706,6 +706,30 @@ PURR_TEST(unverified_inputs_run_ticks_again_once_a_tick)
     purr_session_destroy(room.s);
 }
 
+// The tick an input came for closes before its ticks ran again: they run once for it, and the frames after have nothing to do
+PURR_TEST(unverified_inputs_of_a_tick_that_closed_meanwhile_run_once)
+{
+    for (uint32_t right = 0; right < 2; right++) {
+        static early_room room;
+        early_begin(&room, 50);
+        purr_session_update(room.s, 0.1 + 55 / 60.0);
+        PURR_REQUIRE(purr_session_status_of(room.s).client.predicted_tick > 54);
+        const uint8_t input[EARLY_INPUT] = {1, 2, 3};
+        PURR_CHECK(purr_session_add_unverified_input(room.s, purr_player_from_index(1), 50, input, EARLY_INPUT));
+        if (right) memcpy(room.now[1], input, EARLY_INPUT);
+        for (uint32_t p = 1; p < EARLY_PLAYERS; p++) early_play(&room, p, 50, false);
+        early_close_tick(&room, 55, 0, 0, false);
+        early_queued_step = 55;
+        purr_session_update(room.s, 0.1 + 56 / 60.0);
+        PURR_CHECK(room.reports == 51 && !room.wrong);
+        PURR_CHECK(((const early_world *)purr_session_world(room.s))->inputs[1][2] == (right ? 3 : 0));
+        const uint32_t again = purr_session_status_of(room.s).client.again_ticks;
+        for (uint32_t step = 57; step < 64; step++) purr_session_update(room.s, 0.1 + step / 60.0);
+        PURR_CHECK(purr_session_status_of(room.s).client.again_ticks == again);
+        purr_session_destroy(room.s);
+    }
+}
+
 // Whose inputs contradict the closed ticks again and again isn't heard for a while, and everyone else is
 PURR_TEST(unverified_inputs_that_keep_being_wrong_are_not_taken)
 {

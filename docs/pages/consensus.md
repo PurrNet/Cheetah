@@ -279,45 +279,83 @@ A game that asks for more hears which limit it met when it opens a room.
 
 Another player's input reaches you once the relay has closed its tick. Until then your page guesses it. If your pages also
 have a faster way to each other, such as a WebRTC data channel, send your inputs over it too, and hand over what arrives.
-The page then predicts with the real input:
+The page then predicts with the real input.
+
+First, let the room say whose connection is whose. Each WebRTC connection proves that it has a certificate, and the
+certificate's fingerprint is in its offer or answer. So each player gives theirs in the match, where only they can:
+
+```ts web file=peer.ts project=unverified
+import { command, Events, on, Simulated, withOwnership } from "@purrnet/cheetah";
+
+// One for each player, for as long as they're in the room
+export class Peer extends Simulated {
+    fingerprint = "";
+
+    @on(Events.PlayerJoined) static joined(e: Events.PlayerJoined) { Peer.spawn({ owner: e.player }); }
+
+    @on(Events.PlayerLeft) static left(e: Events.PlayerLeft) {
+        for (const peer of Peer.findAll()) if (peer.owner === e.player) peer.destroy();
+    }
+
+    @command @withOwnership connectsWith(fingerprint: string) { this.fingerprint = fingerprint; }
+}
+```
+
+The page then uses a channel only while the room says that it's that player's:
 
 ```ts web file=main.ts project=unverified
 import { type PlayerID, Session, Simulation } from "@purrnet/cheetah";
 import { game } from "./game/game.js";
+import { Peer } from "./peer.js";
 
 const sim = await Simulation.load(game);
-const channels = new Map<PlayerID, RTCDataChannel>();   // one to each other player, which your own code opens
+interface Link { player: PlayerID; fingerprint: string; channel: RTCDataChannel }
+const links = new Set<Link>();
+
+// Make each of this page's connections with it: new RTCPeerConnection({ certificates: [certificate] })
+export const certificate = await RTCPeerConnection.generateCertificate({ name: "ECDSA", namedCurve: "P-256" } as EcKeyGenParams);
+
+// "" for one that names none, or more than one: it could prove either
+function fingerprintOf(description: RTCSessionDescription | null) {
+    const named = new Set((description?.sdp.match(/^a=fingerprint:.*$/gim) ?? []).map(line => line.trim().toLowerCase()));
+    return named.size === 1 ? [...named][0]! : "";
+}
+
+const isTheirs = ({ player, fingerprint }: Link) =>
+    sim.entities(Peer).some(peer => peer.owner === player && peer.fingerprint === fingerprint);
+
+function drop(link: Link) {
+    links.delete(link);
+    link.channel.onmessage = link.channel.onclose = null;
+    link.channel.close();
+}
+
+Session.onPlayerLeft(player => { for (const link of [...links]) if (link.player === player) drop(link); });
+Session.onDisconnected(() => { for (const link of [...links]) drop(link); });
+Session.onConnected(() => { for (const link of [...links]) drop(link); });      // another room, joined from the last one
 
 sim.onInput(({ tick, input }) => {                      // each of your inputs, as it's sent to the room
     const message = new Uint8Array(4 + input.length);
     new DataView(message.buffer).setUint32(0, tick);
     message.set(input, 4);
-    for (const channel of channels.values()) if (channel.readyState === "open") channel.send(message);
+    for (const link of links) if (link.channel.readyState === "open" && isTheirs(link)) link.channel.send(message);
 });
 
-function drop(player: PlayerID) {
-    const channel = channels.get(player);
-    if (!channel) return;
-    channels.delete(player);
-    channel.onmessage = channel.onclose = null;
-    channel.close();
-}
-
-Session.onPlayerLeft(drop);                             // the next to join may get the same PlayerID
-Session.onDisconnected(() => { for (const player of [...channels.keys()]) drop(player); });
-
-// `room` and `player` are what your own code made sure of: whose channel this is, and in which room
-export function connected(room: string, player: PlayerID, channel: RTCDataChannel) {
-    if (room !== Session.room || !Session.players.includes(player)) return channel.close();
-    drop(player);
+// Call it once both descriptions of `connection` are set, with the player it's said to be to
+export function connected(player: PlayerID, connection: RTCPeerConnection, channel: RTCDataChannel) {
+    const link = { player, fingerprint: fingerprintOf(connection.remoteDescription), channel };
+    const closed = channel.readyState === "closing" || channel.readyState === "closed";
+    if (!Session.room || player === sim.status.player || !link.fingerprint || closed) return channel.close();
+    sim.entities(Peer).find(peer => peer.isOwner)?.connectsWith(fingerprintOf(connection.localDescription));
+    links.add(link);
     channel.binaryType = "arraybuffer";
-    channel.onclose = () => drop(player);
+    channel.onclose = () => drop(link);
     channel.onmessage = ({ data }: MessageEvent<unknown>) => {
         if (!(data instanceof ArrayBuffer) || data.byteLength < 5 || data.byteLength > 258) return;   // a tick, and 1 to 254 bytes
+        if (!isTheirs(link)) return;
         const tick = new DataView(data).getUint32(0);
         sim.addUnverifiedInput({ player, tick, input: new Uint8Array(data, 4) });
     };
-    channels.set(player, channel);
 }
 ```
 
@@ -327,11 +365,10 @@ does: the page corrects itself once the tick closes. So the channel needs neithe
 - `addUnverifiedInput` returns false for an input it doesn't use, for example because its tick has closed already. That's
   normal and needs no handling.
 - A player whose inputs keep differing from the closed ticks isn't listened to for the next 300 ticks.
-- Make sure whose connection it is before you use it, so that nobody can send inputs in another player's name. Don't
-  believe a `PlayerID` the other side names: take it from what the room says, such as a command in which each player gives
-  the fingerprint of their connection.
-- A channel belongs to one player in one room. A `PlayerID` is a seat, which goes to someone else once its player leaves, and
-  ticks start over in the next room. Close the channel when either ends, as above.
+- Make sure whose connection it is each time you use it, as above, so that nobody can send inputs in another player's name.
+  Don't believe a `PlayerID` the other side names.
+- `Session.onPlayerLeft` alone isn't enough. A `PlayerID` is a seat, and when someone else takes it between two frames, the
+  page hears of neither. Joining another room from this one calls `Session.onConnected`, and not `Session.onDisconnected`.
 - The others get your input before its tick closes, so a changed game could react to it in the same tick. Don't send
   inputs this way in a game where that matters.
 - A direct connection shows the players each other's IP address.
