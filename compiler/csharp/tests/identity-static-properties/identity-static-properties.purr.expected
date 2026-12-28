@@ -40,6 +40,23 @@ component Stall
 {
     int price = 7;
     int sold;
+    float share;
+    float picked;
+    float none;
+    float half;
+    long cents;
+}
+
+[Tick]
+system Stall_Share(mut Stall stall, BankStatics bankStatics)
+{
+    stall.share = float(bankStatics.Money) / 2 + float(bankStatics.Mark) / 2 + float(bankStatics.Money > 5 ? int(bankStatics.Coins) : int(bankStatics.Mark)) / 2;
+    stall.cents = long(bankStatics.Money * 100);
+    stall.picked = float(bankStatics.Money switch { 0 => int(bankStatics.Coins), _ => int(bankStatics.Mark) });
+    stall.none = float(int(0)) + float(0);
+    mut var left = float(bankStatics.Money);
+    left = 0.5;
+    stall.half = left;
 }
 
 [Tick]
@@ -66,4 +83,6 @@ int Stall_Spare() given (Stall stall, BankStatics bankStatics)
 singleton BankStatics
 {
     int Money = 20;
+    byte Coins = 3;
+    char Mark = '!';
 }

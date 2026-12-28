@@ -645,6 +645,9 @@ namespace PurrNet.Cheetah.CSharp
             try
             {
                 string text = Expression(value);
+                // Inlining drops the property's declared type: without this, `X / 2` with `static float X => 9` divides ints
+                if (AsNumber(text, value, property.Type) is string number)
+                    return number;
                 var bare = Strip(value);
                 return bare is LiteralExpressionSyntax || bare is IdentifierNameSyntax || bare is MemberAccessExpressionSyntax || bare is InvocationExpressionSyntax || bare is ElementAccessExpressionSyntax
                     ? text : "(" + text + ")";
