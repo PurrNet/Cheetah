@@ -106,7 +106,7 @@ const env = { PURR: resolve(values.purr), PURR_TOOLCHAINS: join(work, "toolchain
 /** Runs Godot in the project, and says how it ended if that isn't well. */
 async function run(what, seconds, args, wants = "") {
     const { out, why, seconds: took } = await program(values.godot, ["--headless", "--path", project, ...args], { what, seconds, env });
-    const bad = out.split(/\r?\n/).find((line) => /(ERROR|WARNING): /.test(line) && !line.includes("Cannot instantiate C# script")
+    const bad = out.split(/\r?\n/).find((line) => /(ERROR|WARNING): /.test(line)
         && !line.includes("Unable to start the timer because it's not inside the scene tree") // a Godot .NET's own (menu_scene.mjs)
         && !/editor_settings-[\d.]+\.tres/.test(line)); // every editor's one file of settings, as another editor writes it
     const wrong = why ?? (bad ? `${what} said: ${bad}` : !out.includes(wants) ? `${what} didn't say ${wants}` : "");

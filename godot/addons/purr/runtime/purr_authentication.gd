@@ -54,7 +54,8 @@ func start(of: Object) -> void:
 			push_error(why)
 	elif ClassDB.class_exists(&"CSharpScript") and ResourceLoader.exists(CSHARP):
 		var script := load(CSHARP) as Script
-		if script != null and script.can_instantiate():
+		# (A project with no C# of its own has no such class, and can_instantiate would say an error of it)
+		if script != null and script.get_instance_base_type() != &"" and script.can_instantiate():
 			var found: Object = script.new()
 			if bool(found.call(&"Named")):
 				_csharp = found

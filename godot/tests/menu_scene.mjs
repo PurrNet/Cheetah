@@ -277,7 +277,6 @@ async function run(what, seconds, project, args, allowed = "\0", ends = 0) {
     const ended = await program(values.godot, ["--headless", "--path", project, ...args], { what, seconds, env }), { out } = ended;
     if (ended.code !== ends) fail(`${ended.why ?? `${what} ended with 0, not ${ends}`}\n${out.slice(-4000)}`);
     const bad = out.split(/\r?\n/).find((line) => /(ERROR|WARNING): /.test(line) && !line.includes(allowed)
-        && !line.includes("Cannot instantiate C# script") // a Godot .NET says it of a GDScript project
         && !line.includes("Unable to start the timer because it's not inside the scene tree")); // its own editor's (run.cmake)
     if (bad) fail(`${what} said: ${bad}\n${out.slice(-4000)}`);
     console.log(`${said}: ${what} (${ended.seconds.toFixed(1)} s)`);

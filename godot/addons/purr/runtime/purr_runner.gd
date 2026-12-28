@@ -2750,7 +2750,8 @@ func _csharp() -> Object:
 		_csharp_globals_found = true
 		if ClassDB.class_exists(&"CSharpScript") and ResourceLoader.exists(CSHARP_GLOBALS):
 			var script := load(CSHARP_GLOBALS) as Script
-			if script != null and script.can_instantiate():
+			# A project with no C# of its own: can_instantiate says an error where its assembly has no such class
+			if script != null and script.get_instance_base_type() != &"" and script.can_instantiate():
 				_csharp_globals = script.new()
 				_csharp_batch = _csharp_globals != null and _csharp_globals.has_method(&"_PurrApplyFields")
 				_csharp_hears = _csharp_batch and _csharp_globals.has_method(&"_PurrHear")
