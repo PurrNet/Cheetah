@@ -114,6 +114,12 @@ namespace PurrNet.Cheetah.Editor
             var options = context.BuildPlayerOptions;
             var kind = KindOf(options.target);
             Refuse(options.target, kind);
+            var slow = SlowWebBuild(kind, EditorUserBuildSettings.GetPlatformSettings("WebGL", "CodeOptimization"));
+            if (slow != null && !SessionState.GetBool(SlowSaid, false))
+            {
+                SessionState.SetBool(SlowSaid, true);
+                Debug.Log(slow);
+            }
             PurrToolchain.Wait(); // The package's own purr, where it is still being fetched: the build waits for it
             var purr = PurrSettings.Find(out var where);
             if (purr == null) throw new BuildFailedException("Purr: " + where);
@@ -150,6 +156,14 @@ namespace PurrNet.Cheetah.Editor
                 scenes = scenes.Length > 0 ? scenes : EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray() };
             LastSeconds = watch.Elapsed.TotalSeconds;
         }
+
+        const string SlowSaid = "PurrNet.Cheetah.SlowWebBuildSaid"; // Once an editor session
+
+        // What a web build whose Code Optimization has link-time optimization says as it starts, or null. It's for a
+        // release, and a developer who shares a test with others waits for it each time
+        internal static string SlowWebBuild(Kind kind, string optimization) =>
+            kind != Kind.Web || optimization == null || !optimization.EndsWith("LTO", StringComparison.Ordinal) ? null
+            : "Purr: this web build uses link-time optimization, which can add 20 minutes or more. While you test, set Code Optimization to Shorter Build Time in the Web build profile (Build Settings before Unity 6), and change it back for a release.";
 
         // What can't be built here, said before anything is: a player without the game's
         // library for its system and CPU starts, and has no match
