@@ -1,6 +1,6 @@
 // Project Settings' start flags, in each Hosting Mode, with no code called or typed: Play in this editor starts, opens, hosts
 // or joins what they say, or nothing, and a second game of the project in a process of its own, as Play's Standalone Game is,
-// comes into its match
+// comes into its match. One that hosts with no player then joins the match it hosts
 
 #include "Editor.h"
 #include "Engine/GameInstance.h"
@@ -27,6 +27,9 @@ namespace
 		int32 Servers = 0, Clients = 0;
 		TFunction<bool(const FPurrStatus&)> Comes; // Empty: it stays in no match
 		int32 Players = 0;                         // With a Standalone Game beside it. 0 for none
+		bool bJoinsOwn = false;                    // ...and once that one's in, so does this one's player
+		bool bJoins = false;
+		TOptional<FPurrSessionResult> Joined;      // How that went
 		double Until = 0, Since = 0;
 		FProcHandle Second;
 		bool bAsked = false;
@@ -96,12 +99,28 @@ bool FPurrMet::Update()
 		}
 		return !Its->bAsked;
 	}
-	const bool bBoth = Is.State == EPurrSessionState::Connected && Is.Players.Num() == Its->Players;
+	const bool bBoth = Is.State == EPurrSessionState::Connected && Is.Players.Num() == Its->Players && (!Its->bJoins || Its->Joined.IsSet());
 	if (!bBoth && !bLate)
 	{
 		return false;
 	}
-	Test->TestTrue(TEXT("and a Standalone Game is in its match, with nothing typed: ") + Now, bBoth);
+	if (!Its->bJoins)
+	{
+		Test->TestTrue(TEXT("and a Standalone Game is in its match, with nothing typed: ") + Now, bBoth);
+		if (bBoth && Its->bJoinsOwn)
+		{
+			Its->bJoins = true;
+			Its->Players++;
+			Its->Until = Time + 30;
+			Match->ConnectTo(TEXT("127.0.0.1"), 7777, FPurrSessionDone::CreateLambda([Its = Its](const FPurrSessionResult& Went) { Its->Joined = Went; }));
+			return false;
+		}
+	}
+	else
+	{
+		Test->TestTrue(TEXT("this one's player is in it too, and is told so, and it hosts on: ") + Now + (Its->Joined.IsSet() ? Its->Joined->Message : TEXT(" with no answer")),
+			bBoth && Its->Joined->bOk && Is.bServer && Is.bOpen && Is.Player);
+	}
 	FPlatformProcess::TerminateProc(Its->Second, true);
 	FPlatformProcess::CloseProc(Its->Second);
 	return true;
@@ -136,7 +155,7 @@ bool FPurrStartFlagsTest::RunTest(const FString&)
 		{ TEXT("Single Player, either flag starts a match of its own"), EMode::SinglePlayer, 0, Editor, Alone1 },
 		{ TEXT("in a Consensus game either opens the test room"), EMode::Consensus, Editor, Standalone, Room, 2 },
 		{ TEXT("Player Hosted, both host and play"), EMode::PlayerHosted, Editor, Both, [](const FPurrStatus& Is) { return Is.bServer && Is.bOpen && Is.Player && Is.Players.Num() == 1; }, 2 },
-		{ TEXT("the server flag alone hosts with no player"), EMode::PlayerHosted, Editor, Standalone, [](const FPurrStatus& Is) { return Is.bServer && Is.bOpen && !Is.Player && Is.Players.IsEmpty(); }, 1 },
+		{ TEXT("the server flag alone hosts with no player"), EMode::PlayerHosted, Editor, Standalone, [](const FPurrStatus& Is) { return Is.bServer && Is.bOpen && !Is.Player && Is.Players.IsEmpty(); }, 1, true },
 		{ TEXT("Dedicated Server, the project's own server runs beside Play, which joins it"), EMode::DedicatedServer, Editor, Both, [](const FPurrStatus& Is) { return !Is.bServer && Is.Player && Is.Players.Num() == 1; }, 2 },
 	};
 	for (const FMeeting& One : All)
