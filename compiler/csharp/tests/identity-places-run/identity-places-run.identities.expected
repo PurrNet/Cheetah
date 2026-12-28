@@ -59,6 +59,24 @@
       "movesTransform": true,
       "methods": [{ "purr": "Orbiter_Orbit", "method": "Orbit", "kind": "simulate", "line": 11 }],
       "commands": [] },
+    { "name": "Paired", "class": "Paired", "file": "Paired.cs", "line": 4, "transform": false,
+      "fields": [],
+      "requires": [],
+      "movesTransform": true,
+      "scalesTransform": true,
+      "methods": [],
+      "commands": [] },
+    { "name": "Pairer", "class": "Pairer", "file": "Pairer.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "one", "key": "one", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "other", "key": "other", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "done", "key": "done", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "left", "key": "left", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "size", "key": "size", "kind": "state", "serialized": true, "shape": 4 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Pairer_Pair", "method": "Pair", "kind": "simulate", "line": 12 }, { "purr": "Pairer_Look", "method": "Look", "kind": "simulate", "line": 23 }],
+      "commands": [] },
     { "name": "Placer", "class": "Placer", "file": "Placer.cs", "line": 4, "transform": true,
       "fields": [],
       "requires": [],
@@ -68,7 +86,7 @@
     { "name": "Probe", "class": "Probe", "file": "Probe.cs", "line": 5, "transform": true,
       "fields": [
         { "name": "place", "key": "place", "kind": "state", "serialized": true, "shape": 4 },
-        { "name": "facing", "key": "facing", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "facing", "key": "facing", "kind": "state", "serialized": true, "shape": 6 },
         { "name": "forward", "key": "forward", "kind": "state", "serialized": true, "shape": 4 },
         { "name": "right", "key": "right", "kind": "state", "serialized": true, "shape": 4 },
         { "name": "up", "key": "up", "kind": "state", "serialized": true, "shape": 4 },
@@ -77,7 +95,7 @@
         { "name": "back", "key": "back", "kind": "state", "serialized": true, "shape": 4 },
         { "name": "direction", "key": "direction", "kind": "state", "serialized": true, "shape": 4 },
         { "name": "vector", "key": "vector", "kind": "state", "serialized": true, "shape": 4 },
-        { "name": "matrix", "key": "matrix", "kind": "state", "serialized": true, "shape": 6 }
+        { "name": "matrix", "key": "matrix", "kind": "state", "serialized": true, "shape": 7 }
       ],
       "requires": [],
       "movesTransform": true,
@@ -128,14 +146,14 @@
       "fields": [
         { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "place", "key": "place", "kind": "state", "serialized": true, "shape": 4 },
-        { "name": "facing", "key": "facing", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "facing", "key": "facing", "kind": "state", "serialized": true, "shape": 6 },
         { "name": "forward", "key": "forward", "kind": "state", "serialized": true, "shape": 4 },
         { "name": "right", "key": "right", "kind": "state", "serialized": true, "shape": 4 },
         { "name": "scale", "key": "scale", "kind": "state", "serialized": true, "shape": 4 },
         { "name": "point", "key": "point", "kind": "state", "serialized": true, "shape": 4 },
         { "name": "back", "key": "back", "kind": "state", "serialized": true, "shape": 4 },
         { "name": "direction", "key": "direction", "kind": "state", "serialized": true, "shape": 4 },
-        { "name": "matrix", "key": "matrix", "kind": "state", "serialized": true, "shape": 6 }
+        { "name": "matrix", "key": "matrix", "kind": "state", "serialized": true, "shape": 7 }
       ],
       "requires": [],
       "methods": [{ "purr": "Watcher_Watch", "method": "Watch", "kind": "simulate", "line": 19 }],
@@ -147,6 +165,7 @@
     { "form": "number", "type": "int" },
     { "form": "bool", "type": "bool" },
     { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "entity", "type": "Entity", "of": "Paired" },
     { "form": "quaternion", "type": "quaternion", "cs": "UnityEngine.Quaternion" },
     { "form": "literal", "type": "float4x4", "cs": "UnityEngine.Matrix4x4" }
   ],

@@ -284,7 +284,7 @@ static class GodotBridgeTest
         Check(Views.Calls == 0, "a static body view ran for a different script");
         body._PurrDispatchViews(false);
         Check(Views.Frames == 2 && Views.Calls == 1 && Views.Last == body, "static [View] must select its body once");
-        body.IsOwner = true;
+        body._PurrSetEntity(202L, 9L, true, 1L, true);
         body._PurrDispatchViews(false);
         Check(Views.Calls == 1, "static [View] ignored ownership");
         int bodySub = 0;

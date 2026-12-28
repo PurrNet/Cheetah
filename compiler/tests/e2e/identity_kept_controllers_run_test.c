@@ -92,6 +92,31 @@ PURR_TEST(identity_kept_controllers_run_moved_and_set_from_another_object)
     purr_world_free(&w);
 }
 
+// The second walker's size, set by the Fitter from its own size and from what a second name of it reads
+static bool sized(purr_world *w, const char *when, const float height, const float radius, const float center)
+{
+    const Box3D_Capsule size = purr_get_Box3D_Capsule(w, walker(w, 1));
+    printf("    %s: %.4f tall, %.4f wide, its center at %.4f\n", when, (double)size.height, (double)size.radius, (double)size.offset.y);
+    return near(size.height, height, 1e-5f) && near(size.radius, radius, 1e-5f) && near(size.offset.y, center, 1e-5f);
+}
+
+PURR_TEST(identity_kept_controllers_run_sized_from_its_size)
+{
+    purr_world w = {0};
+    purr_world_init(&w, 1.0f / 50.0f);
+    ticks(&w, 28);
+    PURR_CHECK(sized(&w, "before", 2, 0.5f, 1));
+    ticks(&w, 3);
+    PURR_CHECK(sized(&w, "no shorter than wide", 1, 0.5f, 0.25f));
+    ticks(&w, 2);
+    PURR_CHECK(sized(&w, "its center by its height", 1.5f, 0.5f, 1.5f));
+    ticks(&w, 2);
+    PURR_CHECK(sized(&w, "its width by its height", 1.25f, 0.25f, 1.5f));
+    ticks(&w, 2);
+    PURR_CHECK(sized(&w, "shorter by a quarter", 1, 0.25f, 1.5f));
+    purr_world_free(&w);
+}
+
 PURR_TEST(identity_kept_controllers_run_snapshot_replay)
 {
     enum { TICKS = 40 };

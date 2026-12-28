@@ -102,6 +102,62 @@ system Commander_Find(mut Commander commander, query (with Box3D.CharacterContro
     if (world.Exists(commander.unitys)) UnityControllerMoveOf(world, physics, commander.unitys, world.Get<Box3D.CharacterController>(commander.unitys).enabled, float3(0, 0, -1) * time.delta, time.delta);
 }
 
+component Fitter
+{
+    Entity<Box3D.CharacterController> body;
+    Entity<Box3D.CharacterController> same;
+}
+
+[Tick]
+system Fitter_Fit(Fitter fitter, Time time, mut World world)
+{
+    if (!world.Has<Box3D.CharacterController>(fitter.body) || !world.Has<Box3D.CharacterController>(fitter.same)) return;
+    if (time.tick == 30) Fitter_SetHeight(0.5);
+    if (time.tick == 32)
+    {
+        var bodyCharacter = world.Get<Box3D.CharacterController>(fitter.body);
+        world.Edit<Box3D.Capsule>(fitter.body, capsule)
+        {
+            capsule.height = (1.5) * Math.Abs(bodyCharacter.scale.y);
+        }
+        var bodyCharacter2 = world.Get<Box3D.CharacterController>(fitter.body);
+        var sameCharacter = world.Get<Box3D.CharacterController>(fitter.same);
+        var sameCapsule = world.Get<Box3D.Capsule>(fitter.same);
+        world.Edit<Box3D.Capsule>(fitter.body, capsule)
+        {
+            capsule.offset = (float3(0, 1, 0) * UnityControllerUnscaled(sameCapsule.height, Math.Abs(sameCharacter.scale.y))) * bodyCharacter2.scale;
+        }
+    }
+    if (time.tick == 34)
+    {
+        var bodyCharacter3 = world.Get<Box3D.CharacterController>(fitter.body);
+        world.Edit<Box3D.Capsule>(fitter.body, capsule)
+        {
+            capsule.height = (1.25) * Math.Abs(bodyCharacter3.scale.y);
+        }
+        var bodyCharacter4 = world.Get<Box3D.CharacterController>(fitter.body);
+        var hasSame = world.Has<Box3D.CharacterController>(fitter.same);
+        var sameCharacter2 = world.Get<Box3D.CharacterController>(fitter.same);
+        var sameCapsule2 = world.Get<Box3D.Capsule>(fitter.same);
+        world.Edit<Box3D.Capsule>(fitter.body, capsule)
+        {
+            capsule.radius = ((hasSame ? UnityControllerUnscaled(sameCapsule2.height, Math.Abs(sameCharacter2.scale.y)) * 0.2 : 0)) * UnityControllerAcross(bodyCharacter4.scale);
+        }
+    }
+    if (time.tick == 36)
+    {
+        var bodyCharacter5 = world.Get<Box3D.CharacterController>(fitter.body);
+        world.Edit<Box3D.Capsule>(fitter.body, capsule)
+        {
+            if (UnityControllerUnscaled(capsule.height, Math.Abs(bodyCharacter5.scale.y)) > 1)
+            {
+                capsule.height = (Math.Max(UnityControllerUnscaled(capsule.height, Math.Abs(bodyCharacter5.scale.y)) - 0.25, 0.5)) * Math.Abs(bodyCharacter5.scale.y);
+                capsule.radius = (Math.Min(UnityControllerUnscaled(capsule.radius, UnityControllerAcross(bodyCharacter5.scale)), UnityControllerUnscaled(capsule.height, Math.Abs(bodyCharacter5.scale.y)) * 0.5)) * UnityControllerAcross(bodyCharacter5.scale);
+            }
+        }
+    }
+}
+
 scene Main { }
 
 event(EarlySpawned) Rules_Setup(with Main)
@@ -111,6 +167,8 @@ event(EarlySpawned) Rules_Setup(with Main)
     var second = Rules_Walker(1);
     var third = Rules_Walker(2);
     Spawn(Commander { walker = Entity<Box3D.CharacterController>(first), second = second, unitys = Entity<Box3D.CharacterController>(third) }, Transform { localPosition = float3(0, 5, 0), localRotation = quaternion.identity, localScale = float3(1, 1, 1) });
+    var sized = Entity<Box3D.CharacterController>(second);
+    Spawn(Fitter { body = sized, same = sized });
 }
 
 component Walker
@@ -121,6 +179,18 @@ component Walker
 bool Commander_Standing(Entity<Box3D.CharacterController> c) given (World world)
 {
     return world.TryGet<Box3D.CharacterController>(c, out var purrCharacterController) && ((purrCharacterController.collisionFlags & 4) != 0);
+}
+
+void Fitter_SetHeight(float height) given (Fitter fitter, mut World world)
+{
+    mut var center = UnityControllerCenter(world.Get<Box3D.Capsule>(fitter.body).offset, world.Get<Box3D.CharacterController>(fitter.body).scale);
+    center.y = height * 0.5;
+    var bodyCharacter = world.Get<Box3D.CharacterController>(fitter.body);
+    world.Edit<Box3D.Capsule>(fitter.body, capsule)
+    {
+        capsule.height = (Math.Max(height, UnityControllerUnscaled(capsule.radius, UnityControllerAcross(bodyCharacter.scale)) * 2.0)) * Math.Abs(bodyCharacter.scale.y);
+        capsule.offset = (center) * bodyCharacter.scale;
+    }
 }
 
 Entity<Walker> Rules_Walker(int lane)

@@ -122,3 +122,19 @@ PURR_TEST(identity_weight2d_run_anothers_weight)
     PURR_CHECK(near("its spin for a turn of 1", purr_get_Box2D_Body(&world, weighed).spin, 2, 1e-5f));
     purr_world_free(&world);
 }
+
+// Its mass set from its mass, inside a call, and its inertia and its damping from what the line before set, read by a
+// second name of the same body
+PURR_TEST(identity_weight2d_run_anothers_weight_from_itself)
+{
+    start();
+    heavy_to(8);
+    PURR_CHECK(purr_get_Weigher2D(&world, find_Weigher2D()).ticks >= 7);
+    const purr_entity weighed = find_weighed();
+    PURR_REQUIRE(purr_has_Box2D_Weight(&world, weighed));
+    const Box2D_Weight weight = purr_get_Box2D_Weight(&world, weighed);
+    PURR_CHECK(near("its mass, halved", weight.mass, 3, 0));
+    PURR_CHECK(near("its inertia, its mass", weight.inertia, 3, 0));
+    PURR_CHECK(near("its damping, its gravity", purr_get_Box2D_Body(&world, weighed).linearDamping, 0.5f, 0));
+    purr_world_free(&world);
+}

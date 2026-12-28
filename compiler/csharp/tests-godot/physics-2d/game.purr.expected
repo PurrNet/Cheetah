@@ -74,6 +74,16 @@ system Kicker2D_Kick(mut Box2D.Body body, Kicker2D kicker2D, Time time, mut Worl
     }
 }
 
+[Tick]
+system Kicker2D_Nudge(Kicker2D kicker2D, mut World world)
+{
+    if (!world.Has<Crate2D>(kicker2D.Crate)) return;
+    world.Edit<Box2D.Body>(kicker2D.Crate, purrEd) { purrEd.velocity = purrEd.velocity * 0.5; }
+    world.Edit<Box2D.Body>(kicker2D.Crate, purrEd) { purrEd.spin = purrEd.spin * 0.5; }
+    world.Edit<Box2D.Body>(kicker2D.Crate, purrEd) { purrEd.position = purrEd.position + float2(0, -1); }
+    world.Edit<Box2D.Body>(kicker2D.Crate, purrEd) { purrEd.angle = purrEd.angle * 0.5; }
+}
+
 component Prober2D
 {
     float Clear = 1.0;
