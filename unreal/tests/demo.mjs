@@ -10,7 +10,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { createConsensus } from "../../platform/tests/consensus_local.mjs";
-import { building, editorProgram, run } from "./program.mjs";
+import { building, editorProgram, run, withoutZen } from "./program.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = new Map();
@@ -53,7 +53,7 @@ if (await run("Unreal's build", windows ? join(scripts, "Build.bat") : join(scri
     `-Project=${uproject}`, ...building, "-NoHotReload", "-WaitMutex"], log, 1800)) fail("the demo builds", log, linesOf(log).filter((l) => /error|warning|Result/i.test(l)));
 console.log("ok   the demo builds");
 const editor = editorProgram(engine, system);
-const quiet = ["-unattended", "-nosound", "-nosplash", "-DDC=InstalledNoZenLocalFallback", "-NoZenAutoLaunch", "-notraceserver", "-stdout", "-FullStdOutLogOutput"];
+const quiet = ["-unattended", "-nosound", "-nosplash", ...withoutZen(engine), "-notraceserver", "-stdout", "-FullStdOutLogOutput"];
 if (args.get("--level")) {
     rmSync(join(project, level), { force: true }); // Unreal saves no level over one it hasn't loaded
     log = join(work, "demo-level.log");
