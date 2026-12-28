@@ -1,4 +1,4 @@
-ticks_placed: 10 systems each tick, 6 stages deep; 9 can run alongside others.
+ticks_placed: 16 systems each tick, 10 stages deep; 13 can run alongside others.
 A system starts once everything it runs after is done.
 
 stage 1  Chases  (per entity)
@@ -8,7 +8,7 @@ stage 1  Chases  (per entity)
 stage 1  Sights  (per entity)
          writes Gun
          reads any entity's Transform, through World
-         alongside Chases, Drives, Both, Play
+         alongside Chases, Drives, Both
 stage 1  Both  (per entity)
          reads Grip
          writes Animated
@@ -19,60 +19,146 @@ stage 2  Drives  (per entity)
          reads Chaser
          writes Animated
          after Chases: it writes Chaser.speed, which this reads
-         alongside Sights, Both
+         alongside Sights, Both, Kicks, Bows
+stage 2  Kicks  (per entity)
+         reads Flash
+         writes Transform
+         after Chases: it reads Transform.localPosition, which this writes
+         after Sights: it reads Transform.localPosition, which this writes
+         after Both: it reads Transform.localPosition, which this writes
+         alongside Drives
 
-stage 3  Play  (per entity)
+stage 3  Bows  (per entity)
+         reads Grip
+         writes Animated
+         writes any entity's Transform, through World
+         on one thread: it edits Transform through its World, on any entity, and Transform is one of the engine's (ticks_placed.purr:111)
+         after Chases: it reads Transform, which this writes (and through Kicks)
+         after Sights: it reads Transform, which this writes (and through Kicks)
+         after Both: both write Animated; it reads Transform, which this writes (and through Kicks)
+         after Kicks: both write Transform.localPosition: through an 'Entity<Animated>' this would write none it writes
+         alongside Drives
+
+stage 4  Play  (per entity)
          writes Animated
          after Drives: both write Animated
-         after Both: both write Animated
-         alongside Sights
+         after Both: both write Animated (and through Bows)
+         after Bows: both write Animated
+         alongside nothing
 
-stage 4  Place  (per entity)
+stage 5  Place  (per entity)
          reads Posed
          writes Transform
          reads any entity's Animated, through World
          after Chases: it reads Transform.localPosition, which this writes (and through Drives)
-         after Sights: it reads Transform.localPosition, which this writes
+         after Sights: it reads Transform.localPosition, which this writes (and through Bows)
          after Drives: it writes Animated, which this reads (and through Play)
-         after Both: it reads Transform.localPosition, which this writes; it writes Animated, which this reads (and through Play)
+         after Both: it reads Transform.localPosition, which this writes; it writes Animated, which this reads (and through Bows)
+         after Bows: both write Transform.localPosition; it writes Animated, which this reads (and through Play)
          after Play: it writes Animated, which this reads
          alongside nothing
 
-stage 5  Reaches  (per entity)
+stage 6  Reaches  (per entity)
          writes Arms
          reads any entity's Transform, through World
          after Drives: the stage order requires this to run after Drives (and through Play)
-         after Both: the stage order requires this to run after Both (and through Play)
+         after Both: the stage order requires this to run after Both (and through Kicks)
+         after Kicks: it writes Transform.localPosition, which this reads (and through Bows)
+         after Bows: it writes Transform, which this reads (and through Play)
          after Play: the stage order requires this to run after Play (and through Place)
          after Place: it writes Transform.localPosition, which this reads
-         alongside Fires, Flashes
-stage 5  Fires  (per entity)
+         alongside Fires, Flashes, Aims
+stage 6  Fires  (per entity)
          writes Gun
          reads any entity's Transform, through World
-         after Sights: both write Gun.seen (and through Place)
+         after Sights: both write Gun.seen (and through Kicks)
          after Drives: the stage order requires this to run after Drives (and through Play)
-         after Both: the stage order requires this to run after Both (and through Play)
+         after Both: the stage order requires this to run after Both (and through Kicks)
+         after Kicks: it writes Transform.localPosition, which this reads (and through Bows)
+         after Bows: it writes Transform, which this reads (and through Play)
          after Play: the stage order requires this to run after Play (and through Place)
          after Place: it writes Transform.localPosition, which this reads
-         alongside Reaches, Touches, Flashes
-stage 5  Flashes  (per entity)
+         alongside Reaches, Touches, Flashes, Aims
+stage 6  Flashes  (per entity)
          writes Flash
          reads any entity's Transform, through World
          after Drives: the stage order requires this to run after Drives (and through Play)
-         after Both: the stage order requires this to run after Both (and through Play)
+         after Both: the stage order requires this to run after Both (and through Kicks)
+         after Kicks: it reads Flash, which this writes; it writes Transform.localPosition, which this reads (and through Bows)
+         after Bows: it writes Transform, which this reads (and through Play)
          after Play: the stage order requires this to run after Play (and through Place)
          after Place: it writes Transform.localPosition, which this reads
-         alongside Reaches, Touches, Fires
+         alongside Reaches, Touches, Fires, Aims
+stage 6  Aims  (per entity)
+         writes Chaser
+         after Chases: both write Chaser.speed (and through Drives)
+         after Drives: it reads Chaser.speed, which this writes (and through Play)
+         after Both: the stage order requires this to run after Both (and through Bows)
+         after Bows: the stage order requires this to run after Bows (and through Play)
+         after Play: the stage order requires this to run after Play (and through Place)
+         after Place: the stage order requires this to run after Place
+         alongside Reaches, Touches, Fires, Flashes, Bends, Curls
 
-stage 6  Touches  (per entity)
+stage 7  Touches  (per entity)
          writes Arms
          reads any entity's Transform, through World
          after Drives: the stage order requires this to run after Drives (and through Play)
-         after Both: the stage order requires this to run after Both (and through Play)
+         after Both: the stage order requires this to run after Both (and through Kicks)
+         after Kicks: it writes Transform.localPosition, which this reads (and through Bows)
+         after Bows: it writes Transform, which this reads (and through Play)
          after Play: the stage order requires this to run after Play (and through Place)
          after Place: it writes Transform.localPosition, which this reads (and through Reaches)
          after Reaches: both write Arms.seen
-         alongside Fires, Flashes
+         alongside Fires, Flashes, Aims
+
+stage 8  Bends  (per entity)
+         reads Arms
+         writes any entity's Transform, through World
+         on one thread: it edits Transform through its World, on any entity, and Transform is one of the engine's (ticks_placed.purr:92)
+         after Chases: it reads Transform, which this writes (and through Drives)
+         after Sights: it reads Transform, which this writes (and through Kicks)
+         after Drives: the stage order requires this to run after Drives (and through Play)
+         after Both: it reads Transform, which this writes (and through Kicks)
+         after Kicks: both write Transform.localPosition (and through Bows)
+         after Bows: both write Transform (and through Play)
+         after Play: the stage order requires this to run after Play (and through Place)
+         after Place: both write Transform.localPosition (and through Reaches)
+         after Reaches: it reads Transform, which this writes (and through Touches)
+         after Touches: it reads Transform, which this writes
+         after Fires: it reads Transform, which this writes
+         after Flashes: it reads Transform, which this writes
+         alongside Aims
+
+stage 9  Curls  (per entity)
+         reads Knuckle
+         writes Transform
+         after Chases: it reads Transform.localPosition, which this writes (and through Drives)
+         after Sights: it reads Transform.localPosition, which this writes (and through Bows)
+         after Drives: the stage order requires this to run after Drives (and through Play)
+         after Both: it reads Transform.localPosition, which this writes (and through Bows)
+         after Bows: both write Transform.localPosition (and through Play)
+         after Play: the stage order requires this to run after Play (and through Place)
+         after Place: the stage order requires this to run after Place (and through Reaches)
+         after Reaches: it reads Transform.localPosition, which this writes (and through Touches)
+         after Touches: it reads Transform.localPosition, which this writes (and through Bends)
+         after Fires: it reads Transform.localPosition, which this writes (and through Bends)
+         after Flashes: it reads Transform.localPosition, which this writes (and through Bends)
+         after Bends: both write Transform.localPosition: through an 'Entity<Animated>' it would write none this writes
+         alongside Aims
+
+stage 10 Take  (per entity)
+         reads Posed, Transform
+         writes any entity's Animated, through World
+         on one thread: it edits Animated through its World, on any entity, and that is most of what its entities do (ticks_placed.purr:55)
+         after Drives: both write Animated (and through Play)
+         after Both: both write Animated (and through Bows)
+         after Bows: both write Animated; it writes Transform.localPosition, which this reads (and through Play)
+         after Play: both write Animated (and through Place)
+         after Place: it reads Animated, which this writes (and through Bends)
+         after Bends: it writes Transform.localPosition, which this reads (and through Curls)
+         after Curls: it writes Transform.localPosition, which this reads
+         after Aims: the stage order requires this to run after Aims
+         alongside nothing
 
 Event handlers, at the end of the tick, as their events are sent:
          EarlySpawned: Setup

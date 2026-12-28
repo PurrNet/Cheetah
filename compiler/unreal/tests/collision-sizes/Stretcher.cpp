@@ -94,9 +94,11 @@ void ADucker::Step()
 	if (Ticks == 20 && Other) Halve(Other->Deck);
 	if (Ticks == 20) Halve(nullptr);
 	if (Ticks == 22 && Other)
+	{
 		for (UPrimitiveComponent* One : Other->All)
 			if (UBoxComponent* Box = Cast<UBoxComponent>(One)) { UE_LOG(LogTemp, Display, TEXT("of all it has, a box of %.0f"), Box->GetUnscaledBoxExtent().X); }
 			else if (Cast<USphereComponent>(One)) { UE_LOG(LogTemp, Display, TEXT("of all it has, a ball")); }
+	}
 }
 
 AHatchway::AHatchway()

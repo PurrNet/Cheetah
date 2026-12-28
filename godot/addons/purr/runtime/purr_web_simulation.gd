@@ -600,7 +600,7 @@ static func _is_watched_singleton(tname: String) -> bool:
 
 
 # What a read is for, and which place the first of the bodies and Transform an entity has is given in view_step
-enum { SCENE, SOURCE, PART, SCENE_OF, BODY_3D, BODY_2D, TRANSFORM, WHEEL, POSE, FIELDS, STATICS }
+enum { SCENE, SOURCE, PART, SCENE_OF, BODY_3D, BODY_2D, TRANSFORM, WHEEL, KEPT, POSE, FIELDS, STATICS }
 const _PLACE := {BODY_3D: 10, BODY_2D: 12, TRANSFORM: 14, WHEEL: 25}
 const _READ := 56    # sizeof(purr_step_read), and what the program's step is made of (purr/embed_shown.h)
 const _STEP := 64
@@ -661,6 +661,7 @@ func _follow() -> int:
 	reads.append_array(_read_of(BODY_2D, "Box2D.Body", false, [], [&"position", &"angle"], 1))
 	reads.append_array(_read_of(TRANSFORM, "Transform", false, [], [&"localPosition", &"localRotation", &"localScale"], 1))
 	reads.append_array(_read_of(WHEEL, "GodotWheel", true, [], [&"position", &"rotation"]))
+	reads.append_array(_read_of(KEPT, "Animator.Kept"))
 	reads.append_array(_read_of(POSE, "Animator.Animated", true))
 	for tname in _watched_names:
 		reads.append_array(_read_of(FIELDS, tname))
@@ -697,10 +698,10 @@ func _node_slot(slot: int) -> int:
 	return -1 if _held.get(slot, true) else slot
 
 
-# As the extension's (its m_view_step says what each of the 27 is): what changed since the last one
+# As the extension's (its m_view_step says what each of the 29 is): what changed since the last one
 func view_step() -> Array:
 	var out: Array = []
-	out.resize(27)
+	out.resize(29)
 	out[0] = _running and not _failed
 	_asked = null
 	_asked_ids.clear()
@@ -788,6 +789,18 @@ func view_step() -> Array:
 				if count > 0:
 					out[_PLACE[read[0]]] = step.slice(slots_at, masks).to_int32_array()
 					out[_PLACE[read[0]] + 1] = step.slice(values, values + count * stride).to_float32_array()
+			KEPT:   # (more fields than a read of parts has)
+				if count > 0:
+					var its := {}
+					for f: Dictionary in read[2]:
+						its[f.name] = int(f.offset)
+					var kept := PackedByteArray()
+					for i in count:
+						for f: Array in [["center", 12], ["axis", 16], ["size", 12], ["moved", 4]]:
+							var from: int = values + i * stride + its[f[0]]
+							kept.append_array(step.slice(from, from + f[1]))
+					out[27] = step.slice(slots_at, masks).to_int32_array()
+					out[28] = kept.to_float32_array()
 			POSE:
 				for i in count:
 					_pose(step, values + i * stride, read[2], pkt, step.decode_u32(slots_at + i * 4), poses)

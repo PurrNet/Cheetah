@@ -1,0 +1,16 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// dozer.gd in C#: disables its own node, and goes on when another sets it back
+public partial class RigDozer : SimulatedIdentity
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 30)
+            ProcessMode = ProcessModeEnum.Disabled;
+    }
+}

@@ -1123,6 +1123,9 @@ static func describe(root: Node, node: Node, simulated: Dictionary, pointed := {
 		d["ray"] = PurrLowerRay.describe(root, node)
 		if pointed[node] == "":
 			d.ray["asked"] = true
+	for one: Dictionary in [d] + d.get("more", []):   # (a TileMapLayer's other layers)
+		if not one.is_empty() and not no_script(node):
+			one["off"] = PurrLowerOff.describe(root, node)
 	var script := node.get_script() as Script
 	if script == null or not no_script(node):
 		return d

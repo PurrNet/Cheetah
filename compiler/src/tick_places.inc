@@ -1,8 +1,10 @@
-// Part of check.c: the ticks that read where an entity is that a step places (tick_order.inc runs them after it).
+// Part of check.c: the ticks that read or move an entity a step places (tick_order.inc runs them after it).
 //
-// A component a step only gives, `[After(AnimatorStages.Step)] component Posed`, with no [Before], says the step gives
-// its entity's Transform too: an entity on a bone is where the pose has it. So is what's under that entity. A tick that
-// reads a Transform that can be such an entity's runs after the step, as one that reads the component does.
+// A component a step only gives, `[After(AnimatorStages.Step)] component Posed`, with no [Before] that step, says the step
+// gives its entity's Transform too: an entity on a bone is where the pose has it. So is what's under that entity. A tick
+// that reads a Transform that can be such an entity's runs after the step, as one that reads the component does. So does
+// one that moves such an entity, which the step would put back: and it runs before the first step the component is
+// [Before] that it can (AnimatorStages.Taken), which takes where code put it.
 //
 // Which entities are such is what the prefabs' text and the code's Spawns say. Whose Transform a piece of code reads is
 // followed back to where the handle comes from (placed_value), and is one of theirs where that's
@@ -35,6 +37,7 @@ typedef struct placed_reads {
     VEC(const void *) seen;      // The locals and parameters a handle came through
     VEC(const decl *) code;      // What reads one's Transform, then what calls that
     bool reading;                // A handle is followed for its reads: whose text it comes from goes to `code`
+    bool own;                    // Only what the step itself places counts, not what's under it
 } placed_reads;
 
 // The components that say a step places their entity
@@ -43,16 +46,15 @@ static comp_mask placing_components(const program *prog)
     comp_mask places = mask_none();
     for (int i = 0; i < prog->components.count; i++) {
         const decl *d = prog->components.items[i];
-        bool gives = false, takes = false;
+        bool gives = false;
         for (int a = 0; a < d->attributes.count; a++) {
             const attribute *attr = &d->attributes.items[a];
             for (int k = 0; k < attr->args.count; k++) {
-                if (!attr->args.items[k].enum_member) continue;
-                gives |= str_eq_c(attr->name, "After");
-                takes |= str_eq_c(attr->name, "Before");
+                const enum_member *member = attr->args.items[k].enum_member;
+                gives |= member && str_eq_c(attr->name, "After") && !names_member(d, "Before", member);
             }
         }
-        if (gives && !takes) places = mask_or(places, mask_bit(i));
+        if (gives) places = mask_or(places, mask_bit(i));
     }
     return places;
 }
@@ -130,6 +132,7 @@ static bool placed_admitted(const placed_reads *r, const comp_mask need, const c
 {
     for (int i = 0; i < r->entities.count; i++) {
         const placed_entity *e = &r->entities.items[i];
+        if (r->own && !mask_intersects(e->own, r->places)) continue;
         const kept_reach reach = kept_reach_of(r->prog, e->own, r->transform, e->made, e->root, false, r->sparse);
         if (kept_admits(need, without, &reach, r->sparse)) return true;
     }
@@ -271,9 +274,23 @@ static void placed_follow(placed_reads *r)
     }
 }
 
-// Whether each system reads the Transform of an entity a step places, itself or through what it calls: NULL where the
-// game has none
-static bool *ticks_reading_placed(const checker *c)
+// Marks the systems among `r->code` and what calls it
+static void placed_mark(placed_reads *r, uint8_t *does, const uint8_t what)
+{
+    for (int i = 0; i < r->code.count; i++) { // (which grows as it goes)
+        for (int k = 0; k < r->c->calls.count; k++) {
+            if (r->c->calls.items[k].to == r->code.items[i]) placed_read_by(r, r->c->calls.items[k].from);
+        }
+    }
+    for (int i = 0; i < r->prog->systems.count; i++) {
+        for (int k = 0; k < r->code.count; k++) if (r->code.items[k] == r->prog->systems.items[i]) does[i] |= what;
+    }
+    r->code.count = 0;
+}
+
+// What each system does with the Transform of an entity a step places, itself or through what it calls: PLACED_READ,
+// PLACED_MOVED or both. NULL where the game has none
+static uint8_t *ticks_using_placed(const checker *c)
 {
     const program *prog = c->prog;
     placed_reads r = {.c = c, .prog = prog, .transform = kept_transform(prog, false), .places = placing_components(prog), .sparse = mask_none()};
@@ -284,7 +301,9 @@ static bool *ticks_reading_placed(const checker *c)
     placed_collect(&r);
     placed_follow(&r);
     if (!r.entities.count) return NULL;
-    // Its own, taken as a parameter. (One it only changes, its code moves: where it is from there is the code's)
+    uint8_t *does = arena_alloc((size_t)(prog->systems.count ? prog->systems.count : 1));
+    memset(does, 0, (size_t)prog->systems.count);
+    // Its own, taken as a parameter
     for (int i = 0; i < prog->systems.count; i++) {
         const decl *d = prog->systems.items[i];
         for (int k = 0; d->tick && k < d->params.count; k++) {
@@ -303,15 +322,24 @@ static bool *ticks_reading_placed(const checker *c)
         r.seen.count = 0;
         if (!site->local && !site->anyone) placed_value(&r, site->entity, site->code);
     }
-    for (int i = 0; i < r.code.count; i++) { // (which grows as it goes)
-        for (int k = 0; k < c->calls.count; k++) {
-            if (c->calls.items[k].to == r.code.items[i]) placed_read_by(&r, c->calls.items[k].from);
+    placed_mark(&r, does, PLACED_READ);
+
+    // Moved: its own where the step places that very entity (one under a bone is where its code has it on the bone,
+    // whenever), and any it reaches by a handle
+    for (int i = 0; i < prog->transform_sites.count; i++) {
+        const transform_site *site = &prog->transform_sites.items[i];
+        r.seen.count = 0;
+        if (site->writes && !site->local && !site->anyone) placed_value(&r, site->entity, site->code);
+    }
+    r.own = true;
+    for (int i = 0; i < prog->systems.count; i++) {
+        const decl *d = prog->systems.items[i];
+        for (int k = 0; d->tick && k < d->params.count; k++) {
+            const param *p = &d->params.items[k];
+            if (!param_binding(p) || p->type.kind != TY_COMPONENT || p->type.decl != r.transform || p->mode != PARAM_MUT) continue;
+            if (placed_admitted(&r, d->need_mask, d->without_mask)) placed_read_by(&r, d);
         }
     }
-    bool *reads = arena_alloc(sizeof(bool) * (size_t)(prog->systems.count ? prog->systems.count : 1));
-    for (int i = 0; i < prog->systems.count; i++) {
-        reads[i] = false;
-        for (int k = 0; k < r.code.count && !reads[i]; k++) reads[i] = r.code.items[k] == prog->systems.items[i];
-    }
-    return reads;
+    placed_mark(&r, does, PLACED_MOVED);
+    return does;
 }

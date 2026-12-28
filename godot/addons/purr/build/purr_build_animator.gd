@@ -596,7 +596,8 @@ static func on_bone(root: Node, body: Node, carrier: Node = null) -> Dictionary:
 
 ## The bone a node with no body goes with, by the BoneAttachment3D it's under: {animator (as above), above (the path of the
 ## node its entity is under: the nearest simulated one, `parent`, or the animator's), on (Animator.Posed's fields but
-## `animated` and `above`)}. {} for one under none, or under a simulated node that is on the bone itself
+## `animated` and `above`), kept (Animator.Kept's, "" for a node that is the bone)}. {} for one under none, or
+## under a simulated node that is on the bone itself
 static func posed(root: Node, node: Node, parent: String) -> Dictionary:
 	var up: Node = root.get_node_or_null(parent) if parent != "" else null
 	if node is Node2D:
@@ -607,8 +608,8 @@ static func posed(root: Node, node: Node, parent: String) -> Dictionary:
 	var object: Node3D = on.object
 	var above: Node3D = up if up is Node3D and (up == object or object.is_ancestor_of(up)) else object
 	var model := _in_scene(root, above).affine_inverse() * _in_scene(root, on.skeleton)
-	return {"animator": str(root.get_path_to(object)), "above": str(root.get_path_to(above)), "on": "bone = %d, %s, center = %s, axis = %s, size = %s" % [
-		on.bone, _fmt_model(model), _fmt_vector(on.held.origin), _fmt_turn(on.held.basis.get_rotation_quaternion().normalized()), _fmt_vector(on.held.basis.get_scale())]}
+	return {"animator": str(root.get_path_to(object)), "above": str(root.get_path_to(above)), "on": "bone = %d, %s" % [on.bone, _fmt_model(model)],
+		"kept": "" if node is BoneAttachment3D else "center = %s, axis = %s, size = %s" % [_fmt_vector(on.held.origin), _fmt_turn(on.held.basis.get_rotation_quaternion().normalized()), _fmt_vector(on.held.basis.get_scale())]}
 
 
 ## Whether what the runner shows of a described node is the pose's to place: a 2D one on a bone, which its own parents have in
@@ -638,7 +639,8 @@ static func _posed_2d(root: Node, node: Node2D, up: Node) -> Dictionary:
 	var held: Transform2D = on.held
 	var size := held.get_scale()
 	return {"animator": str(root.get_path_to(on.object)), "above": str(root.get_path_to(up if under >= 0 else on.object)),
-		"on": "bone = %d, under = %d, center = %s, axis = %s, size = %s" % [on.bone, under, _fmt_vector(Vector3(held.origin.x, held.origin.y, 0.0)),
+		"on": "bone = %d, under = %d" % [on.bone, under],
+		"kept": "" if on.at.has(node) else "center = %s, axis = %s, size = %s" % [_fmt_vector(Vector3(held.origin.x, held.origin.y, 0.0)),
 			_fmt_turn(Quaternion(Vector3.BACK, held.get_rotation())), _fmt_vector(Vector3(size.x, size.y, 1.0))]}
 
 

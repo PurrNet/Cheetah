@@ -342,7 +342,7 @@ func block(stmts: Array, depth: int) -> Array:
 				if _through(s.target):
 					_assign_through(s, pad, depth, out)
 					continue
-				if _query_assign(s) or _shape_assign(s, pad, out) or PurrLowerVehicle.assign(self, s, pad, out) or PurrLowerShape.assign(self, s, pad, out) or PurrLowerRay.assign(self, s, pad, out) or _layer_assign(s, pad, out) or _match_assign(s, pad, out) or PurrLowerRects.assign(self, s, pad, out):
+				if _query_assign(s) or _shape_assign(s, pad, out) or PurrLowerOff.assign(self, s, pad, out) or PurrLowerVehicle.assign(self, s, pad, out) or PurrLowerShape.assign(self, s, pad, out) or PurrLowerRay.assign(self, s, pad, out) or _layer_assign(s, pad, out) or _match_assign(s, pad, out) or PurrLowerRects.assign(self, s, pad, out):
 					continue
 				var spawned := _spawn_assign(s, pad, out)
 				if spawned or _pixel_kept(s):
@@ -397,7 +397,7 @@ func block(stmts: Array, depth: int) -> Array:
 					continue
 				out.append({"text": "%s%s %s %s;" % [pad, t[0], s.op, _kept_as(v, t[1]) if s.op == "=" else _number(v)[0]], "line": s.line})
 			"expr":
-				if _spawn_call(s, pad, out) or _layer_call(s, pad, out) or PurrLowerShape.stated(self, s, pad, out):
+				if _spawn_call(s, pad, out) or _layer_call(s, pad, out) or PurrLowerOff.stated(self, s, pad, out) or PurrLowerShape.stated(self, s, pad, out):
 					continue
 				_unread = s.e.k == "call"
 				var r := expr(s.e)
@@ -405,7 +405,8 @@ func block(stmts: Array, depth: int) -> Array:
 				if r[0] != "":
 					var stated: String = _at_call if r[0] == "(%s)" % _at_call else r[0]
 					var semi := "" if stated.ends_with("}") else ";"
-					out.append({"text": "%s%s%s" % [pad, stated, semi], "line": s.line})
+					var put := stated.rfind(".SetParent(") if s.e.k == "call" else -1
+					out.append({"text": "%s%s%s%s" % [pad, stated, semi, PurrLowerOff.moved(stated.substr(0, put)) if put > 0 else ""], "line": s.line})
 			"await":
 				_reparented_keep.clear()
 				if _is_worker_start(s.e):
@@ -1838,6 +1839,9 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 				"quaternion" when not flat: sets_rotation = true
 				"rotation", "global_rotation" when flat: sets_rotation = true
 				"rotation", "rotation_degrees" when not flat: sets_rotation = true
+				"process_mode":
+					sp.mode = "%s__mode" % s.name
+					sp.needs_ent = true
 				_: sp.fields = true
 		elif r.k == "expr" and r.e.k == "call" and r.e.callee.k == "attr" and r.e.callee.obj.k == "name" \
 				and r.e.callee.obj.id == s.name and r.e.callee.name == "give_ownership":
@@ -1856,6 +1860,8 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 	if sp.owner != "":   # set where the lines give it, in a branch or a loop too: owned as they run
 		out.append({"text": "%smut PlayerID %s = default;" % [pad, sp.owner], "line": s.line})
 		out.append({"text": "%smut bool %s__owned = false;" % [pad, s.name], "line": s.line})
+	if sp.get("mode", "") != "":
+		out.append({"text": "%smut int %s = -1;" % [pad, sp.mode], "line": s.line})
 	if sp.get("group_var", "") != "":
 		out.append({"text": "%smut VisibilityGroup %s = default;" % [pad, sp.group_var], "line": s.line})
 		out.append({"text": "%smut bool %sed = false;" % [pad, sp.group_var], "line": s.line})
@@ -1911,6 +1917,9 @@ func _spawn_assign(s: Dictionary, pad: String, out: Array) -> bool:
 	var sp: Dictionary = _spawns[t.obj.id]
 	if sp.done:
 		err(s, "PGD0065", "Set the fields of `%s` before adding it to the scene." % t.obj.id)
+		return true
+	if t.name == "process_mode":
+		PurrLowerOff.made(self, s, sp, pad, out)
 		return true
 	var v := expr(s.value)
 	var name: String = t.name
@@ -2016,7 +2025,9 @@ func _spawn_call(s: Dictionary, pad: String, out: Array) -> bool:
 		if sp.needs_ent or named:
 			out.append({"text": "%svar %s = %s;" % [pad, sp.ent, spawn_call], "line": s.line})
 			if named:
-				out.append({"text": "%s%s.SetParent(%s, false);" % [pad, sp.ent, parent], "line": s.line})
+				out.append({"text": "%s%s.SetParent(%s, false);%s" % [pad, sp.ent, parent, PurrLowerOff.moved(sp.ent)], "line": s.line})
+			if sp.get("mode", "") != "":
+				out.append({"text": "%sif (%s >= 0) { %s.Add(Godot.ProcessMode { process_mode = %s }); %s.Send(Godot.ProcessChanged { of = %s }); }" % [pad, sp.mode, sp.ent, sp.mode, sp.ent, sp.ent], "line": s.line})
 			if sp.get("group_var", "") != "":
 				out.append({"text": "%sif (%sed) %s.PatchVisibility(Visibility { group = %s });" % [pad, sp.group_var, sp.ent, sp.group_var], "line": s.line})
 			if sp.viewer != "":
@@ -2930,6 +2941,11 @@ func _name(e: Dictionary, target: bool) -> Array:
 		needs.world = maxi(needs.world, 1)
 		lower._helpers_used["OwnerOf"] = true
 		return ["Godot.OwnerOf(world, %s)" % me(), "PlayerID"]
+	if id == "process_mode" and not info.is_empty():
+		return PurrLowerOff.read(self, e, [me(), "Entity:" + info.get("name", "")], target)
+	var mode := PurrLowerOff.constant(self, e)
+	if not mode.is_empty():
+		return mode
 	if id == "is_owner" and not info.is_empty():
 		err(e, "PGD0100", "Read `is_owner` in a view. Compare `owner_id` in simulated code.", id)
 		return ["", ""]
@@ -3374,6 +3390,9 @@ func _attr(e: Dictionary, target: bool) -> Array:
 	if obj.k == "name" and (str(locals.get(obj.id, "")).begins_with("Input:") or (obj.id == "self" and input_self != "")):
 		var held := _name(obj, false)
 		return _input_field(e, held[1].trim_prefix("Input:"), held[0], name, target) if held[0] != "" else held
+	var mode := PurrLowerOff.constant(self, e)
+	if not mode.is_empty():
+		return mode
 	# Which scene the match has: get_tree().current_scene's path and name
 	if obj.k == "attr" and obj.name == "current_scene" and is_get_tree(obj.obj):
 		return _scene_read(e, name, target)
@@ -3599,6 +3618,8 @@ func _attr(e: Dictionary, target: bool) -> Array:
 		if name == "is_owner" or name == "mine":
 			err(e, "PGD0100", "Read `%s` in a view. Compare `owner_id` in simulated code." % name, name)
 			return ["", ""]
+		if name == "process_mode":
+			return PurrLowerOff.read(self, e, [obj.id + ".entity", "Entity:" + cls], target)
 		var row_place := _other_place(e, obj.id + ".entity", name, target, _flat_node("Entity:" + cls))
 		if not row_place.is_empty():
 			return row_place
@@ -3701,6 +3722,8 @@ func _attr(e: Dictionary, target: bool) -> Array:
 		var of_ray := PurrLowerRay.read(self, e, o, name)
 		if not of_ray.is_empty():
 			return of_ray
+		if name == "process_mode":
+			return PurrLowerOff.read(self, e, o, target)
 		if lower._signals.get(name, {}).has("world"):
 			err(e, "PGD0083", "`%s` is a signal of %s. Emit it with `%s.%s.emit(...)`." % [name, lower._signals[name].world, lower._signals[name].world, name])
 			return ["", ""]
@@ -4315,6 +4338,9 @@ func _called(e: Dictionary) -> Array:
 		var of_ray := PurrLowerRay.call_on(self, e, o, name)
 		if not of_ray.is_empty():
 			return of_ray
+		var turned := PurrLowerOff.call_on(self, e, o, name)
+		if not turned.is_empty():
+			return turned
 		if name in ["to_global", "to_local"]:
 			return _frame_call(e, name, callee.obj, o[0])
 		if (MOVES_2D if lower.flat else MOVES_3D).has(name) and not lower._classes.get(o[1].substr(7), {}).get("chain", []).any(func(c): return lower._classes[c].funcs.any(func(f): return f.name == name)):
@@ -4813,6 +4839,9 @@ func _own_call(e: Dictionary, name: String) -> Array:
 	var moved := _move_call(e, name)
 	if not moved.is_empty():
 		return moved
+	var turned := PurrLowerOff.call_on(self, e, [me(), "Entity:" + info.get("name", "")], name) if name == "can_process" and not info.is_empty() else []
+	if not turned.is_empty():
+		return turned
 	if name == "test_move" and PurrLower.BASES.get(info.get("base", ""), "") in ["Dynamic", "Kinematic", "Character"] \
 			or name == "move_and_collide" and PurrLower.BASES.get(info.get("base", ""), "") in ["Dynamic", "Kinematic"]:
 		return _test_call(e, name)
@@ -6448,6 +6477,8 @@ static func _mangle_type(pt: String) -> String:
 
 func _sys_param_attr(e: Dictionary, pid: String, name: String, target: bool) -> Array:
 	var sp: Dictionary = sys_params[pid]
+	if name == "process_mode":
+		return PurrLowerOff.read(self, e, [me(), "Entity:" + sp.cls if sp.cls != "" else "Entity"], target)
 	if name == "owner_id":
 		if target:
 			err(e, "PGD0100", "`owner_id` is read-only. Call `give_ownership(player)` or `remove_ownership()`.")

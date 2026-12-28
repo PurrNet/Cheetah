@@ -9,7 +9,7 @@ public:
 	static inline const TStateMachine<BP_Chest_5a6b7c8d, EE_Element_0a1b2c3d> Glow = TStateMachine(&ThisClass::Now).State(EE_Element_0a1b2c3d::NewEnumerator3, nullptr, &ThisClass::Glow_Lit);
 	void Glow_Lit()
 	{
-		UE_LOG(LogTemp, Display, TEXT("%lld: lit"), Match::Tick());
+		UE_LOG(LogTemp, Display, TEXT("%d: lit"), Match::Tick());
 	}
 	SIMULATE() void SimulatedTick()
 	{

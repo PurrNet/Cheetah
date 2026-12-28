@@ -1,0 +1,96 @@
+// Bones code moves after the animator's step (packages/animator/posed.purr), as a Unity script's arm.localRotation does: what
+// is under one, the shapes on them and what a machine shows go with it for the tick, and the next step plays over it
+// (bones_set_test.c).
+
+using Animator;
+
+scene Main;
+
+asset List<byte> ReachSamples = "clips/Reach.clip"; // The hand up 1 and out 1, turned a quarter, twice its size
+
+data Clip Reach { length = 0.25, loop = true, rate = 4, frames = 2, tracks = 1, trackOf = [-1, -1, 0], samples = ReachSamples }
+data Controller Reacher
+{
+    layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { motion = 0 }], motions = [MotionNode { clip = Clip.Reach }],
+    bones = [Bone { }, Bone { parent = 0, position = float3(0, 2, 0) }, Bone { parent = 1, position = float3(0, 1, 0) }], boneNames = ["Root", "Arm", "Hand"]
+}
+
+const quaternion AboutY = quaternion(0, 0.70710678, 0, 0.70710678); // a quarter turn, z to x
+
+// What a script's fields hold, and what it does this tick
+component Arms { Entity arm; Entity finger; Entity gun; int does; float3 fingerAt; float3 gunAt; float3 handAt; int set; }
+singleton Rig { Entity body; Entity box; Entity ball; Entity tag; }
+
+// The body is the animator's object. The arm is an entity, a finger is one on the hand under it, and a gun is a node kept a
+// meter above the hand, as Godot's under a BoneAttachment3D. A box is on the hand, a ball on the root
+event(EarlySpawned) Setup(with Main, mut Rig rig)
+{
+    rig.body = Spawn(Transform { localPosition = float3(7, 0, 0) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Sphere, Animated { controller = Controller.Reacher }, Arms);
+    Entity arm = Spawn(Transform, Posed { animated = rig.body, above = rig.body, bone = 1 });
+    arm.SetParent(rig.body, false);
+    Entity finger = Spawn(Transform, Posed { animated = rig.body, above = arm, bone = 2, under = 1 });
+    finger.SetParent(arm, false);
+    Entity gun = Spawn(Transform, Posed { animated = rig.body, above = rig.body, bone = 2 }, Kept { center = float3(0, 1, 0) });
+    gun.SetParent(rig.body, false);
+    rig.body.Send(Given { arm = arm, finger = finger, gun = gun });
+    rig.box = Spawn(Transform, Box3D.Part { of = rig.body }, Box3D.Box, OnBone { animated = rig.body, bone = 2, size = float3(1) });
+    rig.ball = Spawn(Transform, Box3D.Part { of = rig.body }, Box3D.Sphere, OnBone { animated = rig.body, bone = 0, shape = BoneShape.Sphere, size = float3(1) });
+    // A kinematic body of its own on the finger
+    rig.tag = Spawn(Transform, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.AtBone, Box3D.Sphere);
+    rig.tag.SetParent(finger, false);
+}
+
+event Given { Entity arm; Entity finger; Entity gun; }
+event(Given e) Give(mut Arms arms) { arms.arm = e.arm; arms.finger = e.finger; arms.gun = e.gun; }
+
+[Tick(First)]
+system Plan(mut Arms arms, Time time) { arms.does = time.tick / 10; }
+
+// 1: turned, with no order said
+[Tick]
+system Turn(Arms arms, mut World world)
+{
+    if (arms.does == 1) world.Edit<Transform>(arms.arm, arm) { arm.localRotation = AboutY; }
+}
+
+// 2: raised, by one that says it's after the step, and before Turn, which has nothing to do
+[Tick, After(AnimatorStages.Step), Before(Turn)]
+system Raise(Arms arms, mut World world)
+{
+    if (arms.does == 2) world.Edit<Transform>(arms.arm, arm) { arm.localPosition.y += 1; }
+}
+
+// 3: turned after the physics
+[Tick, After(Box3D.PhysicsStages.Step)]
+system TurnLate(Arms arms, mut World world)
+{
+    if (arms.does == 3) world.Edit<Transform>(arms.arm, arm) { arm.localRotation = AboutY; }
+}
+
+// 4: once, the gun is moved on the hand by a tick that sets the animator too, which is before the step
+[Tick]
+system Recoil(Arms arms, mut Animated animated, mut World world, Time time)
+{
+    animated.speed = 0;
+    if (time.tick == 41) world.Edit<Transform>(arms.gun, gun) { gun.localPosition += float3(0, 0, 1); }
+}
+
+[Tick]
+system See(mut Arms arms, World world)
+{
+    arms.fingerAt = world.LocalToWorld(arms.finger).c3.xyz;
+    arms.gunAt = world.LocalToWorld(arms.gun).c3.xyz;
+}
+
+// ...and by the package's own function, as the tick ends
+[After(AnimatorStages.Late)]
+system Work(mut Arms arms, Animated animated)
+{
+    arms.handAt = ModelPose(animated, 2).position;
+    arms.set = animated.set.count;
+}
+
+local singleton Shows { float3 hand; }
+
+[After(Shown)]
+view Look(Animated animated, mut Shows shows) { shows.hand = ModelPoseOf(animated.controller, animated.pose, 2).position; }

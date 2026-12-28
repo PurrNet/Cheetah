@@ -13,7 +13,7 @@
 ##   static func _hit(other: Node3D, crate: Crate) -> void:
 ##       ...
 ##
-## Order handlers with `.before(...)` or `.after(...)` and a function, a class, `Stages.TICK` or `Stages.PHYSICS`.
+## Order handlers with `.before(...)` or `.after(...)` and a function, a class, `Stages.TICK`, `Stages.ANIMATION` or `Stages.PHYSICS`.
 ## `Simulated.local` and `Simulated.verified` take the same selector. Signal values come before components.
 ## `static func _process(delta: float, crate: Crate)` runs on this machine for each matching node every frame.
 ## Other static functions are helpers.

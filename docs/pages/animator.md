@@ -610,15 +610,101 @@ things to know:
   last tick had it. Read it in a second method.
 - One that gets the bone by a **raycast or a search** isn't moved after the step. Read the {{purr-animator}} in it too,
   or order it after a method that does.
-- **The animation places the bone every tick**, so what code writes to its place is gone at the next step. Move an
-  object under the bone instead. One that code gives another parent is off the skeleton, and stays where you put it.
+- **The animation places the bone every tick.** To move it yourself, see [Move a bone](#move-a-bone). An object that
+  code gives another parent is off the skeleton, and stays where you put it.
+:::
+
+:::unity godot godot-csharp
+### Move a bone
+:::
+
+:::unity
+Set the bone's `Transform` in a method that runs after the animation. The bones and hitboxes under it go with it, in the
+match and on every player's screen:
+
+```csharp unity
+using UnityEngine;
+using PurrNet.Cheetah;
+
+public class Recoil : SimulatedIdentity
+{
+    public Transform upperArm;   // drag the bone in here
+    public float kick;           // degrees
+
+    [Simulate, After(Stages.Animation)]
+    void Kick()
+    {
+        upperArm.localRotation *= Quaternion.Euler(0f, 0f, kick);
+    }
+}
+```
+:::
+
+:::godot godot-csharp
+Set a field to the bone's `BoneAttachment3D`, and turn or move that in a function that runs after the animation. In 2D, set
+it to the limb: a `Bone2D` or a `Node2D`. Neither needs a script. The bones and hitboxes under it go with it, in the match
+and on every player's screen:
+
+```gdscript godot
+class_name Recoil
+extends SimulatedIdentity
+
+@export var upper_arm: Node3D   # the bone's BoneAttachment3D
+@export var kick := 0.0   # radians
+
+
+func _ready() -> void:
+	Simulated.on(tick, _kick).after(Stages.ANIMATION)
+
+
+func _kick(_delta: float) -> void:
+	if upper_arm != null:
+		upper_arm.quaternion = upper_arm.quaternion * Quaternion(Vector3.BACK, kick)
+```
+
+```csharp godot-csharp
+using Godot;
+using PurrNet.Cheetah;
+
+public partial class Recoil : SimulatedIdentity
+{
+    [Export] public Node3D UpperArm;   // the bone's BoneAttachment3D
+    [Export] public float Kick;        // radians
+
+    [Simulate, After(Stages.Animation)]
+    void Turn()
+    {
+        if (UpperArm != null) UpperArm.Quaternion = UpperArm.Quaternion * new Quaternion(Vector3.Back, Kick);
+    }
+}
+```
+:::
+
+:::unity godot godot-csharp
+- **Set it every tick.** Each tick starts from the animation again, so `+=` never adds up, and a bone you stop setting
+  goes back.
+- **Set the animator in another method.** One that does both runs before the animation, which then places the bone over
+  what you set.
+:::
+
+:::unity
+- **An object under a bone** that isn't a bone itself, such as a sword, stays where your code puts it on the bone.
+- **`animator.GetBoneTransform(...)`** is for reading. In the tick you move a bone, it has the animation's place until the
+  physics step has run. A field has yours at once.
+:::
+
+:::godot godot-csharp
+- **A node under the `BoneAttachment3D` or the limb**, such as a sword, isn't the bone: it stays where your code puts it on the bone, so you set it
+  once.
+- **`position` and `rotation`** in simulated code are relative to the nearest node above that is in the match: one with a
+  simulated script, or one a simulated field is set to.
 :::
 
 ## Bones and time
 
 - **Bones**: the bones of the model are placed from the match's pose every frame, so what a player sees is what the
   match's hitboxes saw, rollbacks included.
-- **What you read of a bone** in simulated code is this tick's pose ([Where a bone is](#where-a-bone-is)).
+- **What you read of a bone** in simulated code is this tick's pose, with what your code moved ([Where a bone is](#where-a-bone-is)).
 - **Time**: the {{purr-animator}} advances by the match's scaled tick length, so pausing the match (a time scale of `0`)
   freezes animations and clip events on every machine (see [The match clock](time-scale.md)).
 

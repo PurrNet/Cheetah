@@ -1,4 +1,5 @@
 // One of Unreal's programs, run for a test with a log and a time limit, where it's ended with what it started. Its exit code.
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { run as program } from "../../tools/test_program.mjs";
@@ -7,6 +8,13 @@ import { run as program } from "../../tools/test_program.mjs";
 export function editorProgram(engine, system) {
     const name = system === "Linux" ? "UnrealEditor" : system === "Win64" ? "UnrealEditor-Cmd.exe" : "UnrealEditor-Cmd";
     return join(engine, "Binaries", system, name);
+}
+
+// An editor's cache without Zen, Epic's cache server, which Windows' firewall asks about. Unreal 5.9 has no such cache: there
+// Zen starts as it does for a developer, as an editor told not to start it has nowhere to write and ends
+export function withoutZen(engine) {
+    const graph = "InstalledNoZenLocalFallback";
+    return new RegExp(`^${graph}=`, "m").test(readFileSync(join(engine, "Config", "BaseEngine.ini"), "utf8")) ? [`-DDC=${graph}`, "-NoZenAutoLaunch"] : [];
 }
 
 // What every build of Unreal's is told. Its log is what it prints, and run gives it a file of its own in -NoLog's place:

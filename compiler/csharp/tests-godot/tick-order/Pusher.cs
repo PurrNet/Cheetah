@@ -22,6 +22,7 @@ public partial class Pusher : SimulatedRigidBody3D
 {
     public bool Ready;
     public float Seen;
+    public int Turns;
 
     [Simulate]
     void Aim() => Ready = true;
@@ -46,4 +47,8 @@ public partial class Pusher : SimulatedRigidBody3D
 
     [Simulate]
     void Steady() => ApplyCentralImpulse(Vector3.Down);
+
+    // The animation's side is the game's own to say; with no animator in it, it's no order at all
+    [Simulate, After(Stages.Animation)]
+    void Aimed() => Turns++;
 }

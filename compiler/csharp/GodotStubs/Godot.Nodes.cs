@@ -336,6 +336,10 @@ namespace Godot
         }
         public StringName Name { get; set; }
         public string SceneFilePath { get; set; }
+        public enum ProcessModeEnum : long { Inherit = 0, Pausable = 1, WhenPaused = 2, Always = 3, Disabled = 4 }
+        public new class PropertyName : GodotObject.PropertyName { public static readonly StringName ProcessMode = "process_mode"; }
+        public ProcessModeEnum ProcessMode { get; set; }
+        public bool CanProcess() => true;
         public Node Owner { get; set; }
 
         public virtual void _Ready() { }

@@ -13,9 +13,15 @@ namespace Animator;
 // reads what it played, [After(AnimatorStages.Step)]. A [Tick] system, which a
 // front end writes of a developer's method, needs neither: Animated says both,
 // so one that changes it is before the step and one that only reads it after.
+//
+// Taken and Late take what code did to a bone after the step into the pose (posed.purr): Taken before the physics' step,
+// Late at the tick's end. A tick that moves a bone, or says it's after the step, runs before the first of them it can
+// (compiler/src/tick_order.inc).
 enum AnimatorStages
 {
-    Step
+    Step,
+    Taken,
+    Late
 }
 
 // ---------------------------------------------------------------- the baked controller
@@ -341,6 +347,13 @@ struct BonePose
     float3 scale = float3(1);
 }
 
+// A bone code put somewhere after this tick's step, by its Transform: its pose under its parent, whatever plays
+struct BoneSet
+{
+    int bone;
+    BonePose pose;
+}
+
 struct StateInfo
 {
     int state = -1;
@@ -387,6 +400,7 @@ component Animated
     float3 rootPosition; // how far root motion moved this tick, in the object's space
     quaternion rootRotation = quaternion.identity;
     IK ik; // the match's goals: LocalPose, ModelPose and Poses are the pose with them solved
+    List<BoneSet> set; // this tick's bones code moved, over all of it, IK too (posed.purr)
     // Goals only this machine's view puts on the match's pose (Shown), set by local code; never the match's
     local IK viewIK;
     // What this machine shows, worked out each frame from what plays by the view Shown, never the match's: each
@@ -2003,6 +2017,7 @@ system Advance(mut Animated a, Time time)
 {
     // The last tick's goals go as this tick's step starts; this tick's, set before it, stay
     if (a.ik.tick != time.tick && (a.ik.goals.count > 0 || a.ik.look.weight != 0)) ClearIK(a.ik);
+    if (a.set.count > 0) a.set.Clear(); // ...and so do the bones code moved after the last one
     Step(a, time.delta); // By the match's time scale
 }
 
@@ -2031,6 +2046,9 @@ extern void PoseLayerEnd(float w);
 [NativeName("animator_pose_solve_ik")]
 extern void PoseSolveIK(List<IKGoal> goals, int goalCount, in LookAt look, List<int> human, int humanCount, float3 forward);
 
+[NativeName("animator_pose_set")]
+extern void PoseSet(List<BoneSet> sets, int count);
+
 [NativeName("animator_pose_finish")]
 extern void PoseFinish(out List<BonePose> into);
 
@@ -2040,7 +2058,8 @@ extern void SolveIKList(List<Bone> bones, int boneCount, List<IKGoal> goals, int
 
 [NativeName("animator_pose_cache_find")]
 extern bool PoseCacheFind(Controller controller, List<float> values, int valueCount, List<float> weights, int weightCount,
-    List<LayerPlay> layers, int layerCount, List<Under> under, int underCount, List<IKGoal> goals, int goalCount, in LookAt look);
+    List<LayerPlay> layers, int layerCount, List<Under> under, int underCount, List<IKGoal> goals, int goalCount, in LookAt look,
+    List<BoneSet> sets, int setCount);
 
 [NativeName("animator_pose_cache_store")]
 extern void PoseCacheStore();
@@ -2274,19 +2293,25 @@ BonePose Layered(BonePose below, BonePose p, float w, LayerBlending blending)
     return pose;
 }
 
-// A bone's local pose, every layer on the one below, then the match's IK
+// Has the pose `a` plays in C's cache
+void CachePose(Animated a)
+{
+    if (PoseCacheFind(a.controller, a.values, a.values.count, a.weights, a.weights.count, a.layers, a.layers.count,
+        a.under, a.under.count, a.ik.goals, a.ik.goals.count, a.ik.look, a.set, a.set.count)) return;
+    BuildPose(a);
+    PoseCacheStore();
+}
+
+// A bone's local pose, every layer on the one below, then the match's IK, then where code put it
 BonePose LocalPose(Animated a, int bone)
 {
     var c = a.controller;
     if (bone < 0 || bone >= c.bones.count) return BonePose { };
+    for (var i = 0; i < a.set.count; i++)
+        if (a.set[i].bone == bone) return a.set[i].pose;
     if (TurnsOnMesh(a) || (IKActive(a.ik) && MovedByIK(c, a.ik, bone)))
     {
-        if (!PoseCacheFind(c, a.values, a.values.count, a.weights, a.weights.count, a.layers, a.layers.count,
-            a.under, a.under.count, a.ik.goals, a.ik.goals.count, a.ik.look))
-        {
-            BuildPose(a);
-            PoseCacheStore();
-        }
+        CachePose(a);
         return PoseCacheLocal(bone);
     }
     mut var p = Playing { };
@@ -2314,7 +2339,7 @@ void PoseLayer(Controller c, Layer layer, List<Leaf> leaves, LayerBlending blend
     PoseLayerEnd(w);
 }
 
-// Builds every bone's local pose (and solves match IK if active) into the C workspace
+// Builds every bone's local pose into the C workspace: what plays, the match's IK if active, and the bones code moved
 void BuildPose(Animated a)
 {
     var c = a.controller;
@@ -2333,6 +2358,7 @@ void BuildPose(Animated a)
         PoseLayer(c, layer, p.addedOnMesh, LayerBlending.AdditiveOnMesh, w * p.addsOnMesh);
     }
     if (IKActive(a.ik)) PoseSolveIK(a.ik.goals, a.ik.goals.count, a.ik.look, c.human, c.human.count, c.forward);
+    if (a.set.count > 0) PoseSet(a.set, a.set.count);
 }
 
 // Every bone's local pose, each as LocalPose has it, a layer's clips sampled and blended in C
@@ -2362,14 +2388,9 @@ BonePose ModelPose(Animated a, int bone)
 {
     var c = a.controller;
     if (bone < 0 || bone >= c.bones.count) return BonePose { };
-    if (IKActive(a.ik) || TurnsOnMesh(a))
+    if (a.set.count > 0 || IKActive(a.ik) || TurnsOnMesh(a))
     {
-        if (!PoseCacheFind(c, a.values, a.values.count, a.weights, a.weights.count, a.layers, a.layers.count,
-            a.under, a.under.count, a.ik.goals, a.ik.goals.count, a.ik.look))
-        {
-            BuildPose(a);
-            PoseCacheStore();
-        }
+        CachePose(a);
         return PoseCacheModel(bone);
     }
     // Collect the bone and its ancestors once so each active layer computes LayerLeaves once instead of per ancestor

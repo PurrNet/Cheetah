@@ -13,7 +13,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFil
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { building, editorProgram, run } from "./program.mjs";
+import { building, editorProgram, run, withoutZen } from "./program.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = new Map();
@@ -33,7 +33,7 @@ const plugin = join(project, "Plugins", "Purr"), scripts = join(engine, "Build",
 const env = { PURR: undefined };
 if (args.get("--purr")) env.PURR = resolve(args.get("--purr"));
 else env.PURR_TOOLCHAINS = join(work, "toolchains");
-const quiet = ["-DDC=InstalledNoZenLocalFallback", "-NoZenAutoLaunch", "-notraceserver"];
+const quiet = [...withoutZen(engine), "-notraceserver"];
 const windowless = ["-unattended", "-nosound", "-nosplash", "-nullrhi", "-NoShaderCompile", "-stdout", "-FullStdOutLogOutput", ...quiet];
 // A whole editor or a game draws nothing here and still needs its default material, which these compile
 const whole = ["-RenderOffScreen", ...windowless.filter((word) => word !== "-NoShaderCompile")];

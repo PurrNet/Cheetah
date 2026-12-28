@@ -104,6 +104,7 @@ they share.
 | [State machines](state-machines.md) | Different code depending on what an object is doing |
 | [Long work on another thread](workers.md) | A worker and its result, with or without a match |
 | [Call a native function](native-functions.md) | A buffer of values worked on in native code |
+| [Turning objects off](active.md) | `process_mode` set in simulated code: nodes under it, physics, nodes saved off, a pool |
 :::
 
 :::unity godot-csharp

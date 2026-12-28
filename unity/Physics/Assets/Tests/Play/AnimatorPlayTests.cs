@@ -133,6 +133,26 @@ namespace Yard.Tests
             Assert.AreEqual(0.5f, boxer.handInWorld.x, 1e-4f, $"in the world: {At(boxer.handInWorld)}");
         }
 
+        // A bone code moves after the animation is moved for the match and for the screen: two meters over Idle's place, each
+        // tick from where the animation has it, so it never adds up
+        [UnityTest]
+        public IEnumerator ABoneMovedAfterTheAnimationTakesItsHitboxAndIsShownThere()
+        {
+            Assert.IsTrue(runner.SendCommand("Yard.Boxer_Raise", IdOf(fighter), new object[] { 2f }));
+            yield return Until(() => boxer.raised > 5, 10, "the fighter to raise its hand");
+            var frames = 0;
+            while (boxer.raised < 60)
+            {
+                yield return null;
+                frames++;
+                Assert.That(hand.localPosition.y, Is.InRange(1.99f, 3.01f), $"the hand on screen is two meters over Idle's: {At(hand.localPosition)}");
+                Assert.That(boxer.raisedTo.y, Is.InRange(2.99f, 4.01f), $"...and in the match, the hips a meter up: {At(boxer.raisedTo)}");
+            }
+            Debug.Log($"[measured] animator: the hand raised in {boxer.raised} ticks, its box there in {boxer.metRaised}, {frames} frames");
+            Assert.AreEqual(boxer.raised, boxer.metRaised, "ticks in which the hand's box was where the hand was put");
+            Assert.AreEqual(0.5f, hand.localPosition.x, 1e-4f, "the rest of its place is the animation's");
+        }
+
         // Punch, a command, sets the trigger: Move goes to Jab at once, the class sees its state is Jab, the Jab's event
         // at its half is heard by the game's own handler with its Float and String, the hand's BoxCollider goes out
         // with the hand's bone into the ray beside the fighter, and the Jab's exit time takes it back to Move

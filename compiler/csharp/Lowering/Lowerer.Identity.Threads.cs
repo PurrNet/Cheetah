@@ -33,6 +33,10 @@ namespace PurrNet.Cheetah.CSharp
         // game decides it, so it is said where the schedule's reason for the method begins with these words.
         void ReportThread(SyntaxNode at, string id, string message, string asks = null)
         {
+            // What moves another entity after the animation moves a bone, for this tick: an event would come after the step had
+            // placed it again, and the bone has no script to hear it
+            if (id == "PCS0903" && code.Method != null && HasStageOrder(code.Method, "After", 2))
+                return;
             // Said once where one read is two (a Rigidbody2D's mass reads its body and its Weight: Unity.Physics2D.Weight)
             var location = at.GetLocation();
             var said = diagnostics.FirstOrDefault(d => d.Id == id && d.Message == message && d.Location != null && d.Location.SourceTree == location.SourceTree

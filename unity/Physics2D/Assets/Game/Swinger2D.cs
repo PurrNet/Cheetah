@@ -1,3 +1,4 @@
+using PurrNet;
 using PurrNet.Cheetah;
 using UnityEngine;
 
@@ -14,13 +15,28 @@ namespace Yard2D
         public int beyond; // ...was 0.3 further out,
         public int left; // ...and was still at the rest while the arm was over 30 degrees from it
         public int bent; // How many ticks the arm was that far
-        public float astray; // How many degrees the arm's turn was ever off its state's time
+        public float astray; // How many degrees the arm's turn was ever off its state's time, and Twist's
         public Vector2 fistAt;
         public float turn;
+
+        public float bend; // How many degrees further Twist turns the arm, each tick anew
 
         PurrAnimator anim;
 
         void Awake() => anim = GetComponent<PurrAnimator>();
+
+        [Command]
+        public void Bend(float by, [Sender] PlayerID sender = default)
+        {
+            bend = by;
+        }
+
+        // Turns the bone, after the animation has: the fist at its end goes along, and its collider
+        [Simulate, After(Stages.Animation)]
+        void Twist()
+        {
+            if (bend != 0) arm.localRotation *= Quaternion.Euler(0, 0, bend);
+        }
 
         [Simulate, After(Stages.Physics)]
         void Look()
@@ -40,7 +56,7 @@ namespace Yard2D
             // Swing turns the arm 90 degrees in a second, round and round; a loop's last sample is on its way back
             var time = anim.GetCurrentAnimatorStateInfo(0).normalizedTime;
             time -= Mathf.Floor(time);
-            if (time > 0.05f && time < 0.95f) astray = Mathf.Max(astray, Mathf.Abs(turn - time * 90));
+            if (time > 0.05f && time < 0.95f) astray = Mathf.Max(astray, Mathf.Abs(turn - bend - time * 90));
         }
     }
 }
