@@ -73,6 +73,9 @@ public partial class Aiming : Node
                 return $"shot {i}'s entity has {shot.Kind}, and its row {shots[i].Kind}";
             if (entity.HasComponent<Badge>() || entity.GetComponent<Guard>() != null) return "a shot is no guard";
         }
+        if (!Maker.FirstShot.TryGetComponent(out Shot first) || first.Kind != 1) return "the static Entity isn't the first shot's";
+        if (Maker.MadeOf != guard.Entity || Maker.MadeGuard != guard) return "the statics of the guard made name another";
+        if (Maker.Kept.Count != 2 || Maker.Kept[0] != Maker.FirstShot || Maker.Kept[1] != guard.Entity) return "the static list has other entities";
         if (!guard.TryGetComponent(out Badge badge) || badge.Title != "guard 5" || badge.Of != guard.Entity || badge.Rank != 5)
             return $"the guard's badge says {badge.Title}, {badge.Rank}";
         if (guard.Entity.GetComponent<Badge>().Rank != 5) return "the guard's entity has another badge";

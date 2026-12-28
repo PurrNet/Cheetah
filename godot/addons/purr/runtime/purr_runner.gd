@@ -1928,7 +1928,7 @@ func _apply_step(step: Array) -> void:
 				if sc is GDScript:
 					_write_script_static(sc, fname, val)
 				var sdict: Dictionary = csharp_singletons.get(tname, {})
-				sdict[String(fname)] = _convert_val(val)
+				sdict[String(fname)] = val   # as the match has it: C# knows whether its static is an Entity or its node
 				csharp_singletons[tname] = sdict
 		if not csharp_singletons.is_empty():
 			_sync_csharp_statics(csharp_singletons)

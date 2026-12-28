@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Godot;
 using PurrNet.Cheetah;
 
@@ -29,6 +30,11 @@ public partial class Maker : SimulatedIdentity
     public int Ticks;
     public static int TrimBelow;
     public static int NextShotKind;
+    // What plain C# reads of a static that names an entity (Aiming.CheckReads): one with no node, and one's node
+    public static Entity FirstShot;
+    public static Entity MadeOf;
+    public static Guard MadeGuard;
+    public static List<Entity> Kept = new List<Entity>();
 
     [Command]
     public void SpawnShots(int count, [Sender] PlayerID sender = default)
@@ -106,7 +112,7 @@ public partial class Maker : SimulatedIdentity
         }
         if (Ticks != 3)
             return;
-        Match.Spawn(new Shot { Kind = 1, Position = new Vector3(1, 2, 3) });
+        FirstShot = Match.Spawn(new Shot { Kind = 1, Position = new Vector3(1, 2, 3) });
         Match.Spawn(new Shot { Kind = 2, Position = new Vector3(4, 5, 6) });
         var kit = KitScene.Instantiate<Kit>();
         kit.Position = new Vector3(0, 0, 100);
@@ -118,6 +124,10 @@ public partial class Maker : SimulatedIdentity
         AddSibling(made);
         var guard = GuardScene.Instantiate<Guard>();
         AddSibling(guard);
+        MadeOf = guard.Entity;
+        MadeGuard = guard;
+        Kept.Add(FirstShot);
+        Kept.Add(guard.Entity);
         var hut = HutScene.Instantiate<Hut>();
         hut.Position = new Vector3(0, 0, -100);
         AddSibling(hut);

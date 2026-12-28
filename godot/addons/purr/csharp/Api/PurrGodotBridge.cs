@@ -1747,14 +1747,14 @@ namespace PurrNet.Cheetah
                     if (sinfo.Fields.TryGetValue(fname, out var fi))
                     {
                         if (typeof(Resource).IsAssignableFrom(fi.FieldType)) continue;
-                        object converted = FromVariant(fkv.Value, fi.FieldType);
+                        object converted = FromVariant(fkv.Value, fi.FieldType, Presentation.Shown);
                         if (converted == null ? !fi.FieldType.IsValueType : fi.FieldType.IsInstanceOfType(converted))
                             fi.SetValue(null, converted);
                     }
                     else if (sinfo.Props.TryGetValue(fname, out var pi))
                     {
                         if (typeof(Resource).IsAssignableFrom(pi.PropertyType)) continue;
-                        object converted = FromVariant(fkv.Value, pi.PropertyType);
+                        object converted = FromVariant(fkv.Value, pi.PropertyType, Presentation.Shown);
                         if (converted == null ? !pi.PropertyType.IsValueType : pi.PropertyType.IsInstanceOfType(converted))
                             pi.SetValue(null, converted);
                     }
