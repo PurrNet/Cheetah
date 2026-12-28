@@ -2,7 +2,7 @@
 
 # Turning objects off
 
-Set a node's `process_mode` in your simulated code, as you would in Godot. The node goes off on every machine: it stays,
+Set a node's `process_mode` (`ProcessMode` in C#) in your simulated code, as you would in Godot. The node goes off on every machine: it stays,
 with every value it has, and its simulated code doesn't run until it is on again. The mode is the match's: it is rolled
 back and replayed with the match, like any field.
 
@@ -31,14 +31,14 @@ run. Have another node do it.
 
 While a node is off:
 
-- its ticks don't run, and neither do those of the nodes under it. One under it with `PROCESS_MODE_ALWAYS` keeps
-  running, as in Godot;
-- its signals and commands still arrive, other nodes can still call its functions and read its fields, and
-  `Simulated.find_all` still finds it;
+- its ticks don't run, and neither do those of the nodes under it. One under it set to Always keeps running,
+  as in Godot;
+- its events and commands still arrive, other nodes can still call its functions and read its fields, and
+  `Simulated.find_all` (`FindAll` in C#) still finds it;
 - it is still drawn, as in Godot. To hide it, set `visible` in a [view](views.md).
 
-**It takes effect at the end of the tick.** `process_mode` reads as what you set at once, while `can_process()` changes
-in the next tick.
+**It takes effect at the end of the tick.** `process_mode` reads as what you set at once, while `can_process()`
+(`CanProcess()` in C#) changes in the next tick.
 
 If only this machine should see something go, use `visible` in a view and leave `process_mode` alone. Setting
 `process_mode` in a view or in plain code turns the node off on that machine only.
@@ -107,6 +107,6 @@ func _step(_delta: float) -> void:
 
 ## What isn't carried
 
-- `PROCESS_MODE_WHEN_PAUSED` is refused (PGD0131): pausing the tree doesn't pause the match.
-- A `SimulatedComponent` has no `process_mode` of its own: set it on the node it is under (PGD0131).
+- `PROCESS_MODE_WHEN_PAUSED` is refused (PGD0131; PGC0014 in C#): pausing the tree doesn't pause the match.
+- A `SimulatedComponent` has no `process_mode` of its own: set it on the node it is under (PGD0131; PGC0014 in C#).
 - A physics body your code adds under a node that is off isn't turned off with it. Set the body's own `process_mode`.

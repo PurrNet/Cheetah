@@ -1,0 +1,14 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// tally.gd in C#: counts beside a counter, and stops with it, as its node is under the counter's
+public partial class RigTally : SimulatedComponent
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+    }
+}

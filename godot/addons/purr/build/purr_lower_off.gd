@@ -27,6 +27,61 @@ static func resolve(lower: RefCounted, text: String) -> String:
 	return RegEx.create_from_string("@@moved:(.*?)@@").sub(text, " Godot.ProcessMoved($1);" if lower.turns else "", true)
 
 
+## Whether a C# game's Purr turns nodes off and on, or asks whether one is
+static func asked(text: String) -> bool:
+	return text.contains("Godot.ProcessMode") or text.contains("Godot.SetProcessMode(") or text.contains("Godot.ProcessOff")
+
+
+## A C# game's Purr, where a node of the game is ever disabled, with what `resolve` writes in a GDScript one's: the ticks of
+## its nodes, whose classes are `classes`, leave out those that are off, and one put under another is looked at again. Every
+## line stays where it is, for the line map
+static func into(text: String, classes: Array) -> String:
+	var ours := {}
+	for name: String in classes:
+		ours[name.get_slice(".", name.get_slice_count(".") - 1)] = true
+	var queries := RegEx.create_from_string("query \\([^)]*\\)")
+	var lines := text.split("\n")
+	var ticks := false
+	for i in lines.size():
+		var line := lines[i].strip_edges()
+		if line.begins_with("["):
+			ticks = ticks or line == "[Tick]"
+			continue
+		if ticks and line.begins_with("system ") and line.ends_with(")"):
+			for given in queries.sub(line.get_slice("(", 0) + ", " + line.substr(line.find("(") + 1).trim_suffix(")"), "", true).split(", ").slice(1):
+				var words := given.split(" ")
+				var type := words[1] if words[0] in ["mut", "with"] and words.size() > 1 else words[0]
+				if ours.has(type.get_slice(".", type.get_slice_count(".") - 1)):
+					var end := lines[i].rfind(")")
+					lines[i] = lines[i].substr(0, end) + ", without Godot.ProcessOff" + lines[i].substr(end)
+					break
+		ticks = false
+		var at := lines[i].find(".SetParent(")
+		var end := lines[i].rfind(");")
+		if at > 0 and end > at:
+			var from := _receiver(lines[i], at)
+			var node := lines[i].substr(from, at - from)
+			lines[i] = "%s{ %s Godot.ProcessMoved(%s); }%s" % [lines[i].substr(0, from), lines[i].substr(from, end + 2 - from), node, lines[i].substr(end + 2)]
+	return "\n".join(lines)
+
+
+# Where what stands before the dot at `at` begins: names, dots, and what is in brackets
+static func _receiver(line: String, at: int) -> int:
+	var deep := 0
+	while at > 0:
+		var c := line[at - 1]
+		if c in ")]>":
+			deep += 1
+		elif c in "([<":
+			if deep == 0:
+				break
+			deep -= 1
+		elif deep == 0 and not (c == "." or c == "_" or c.is_valid_identifier() or c.is_valid_int()):
+			break
+		at -= 1
+	return at
+
+
 # ---------------------------------------------------------------------------
 # What a line reads and sets
 

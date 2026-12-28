@@ -480,9 +480,10 @@ if(MODE MATCHES "^(shapes|carried|pointed|rays|disabled)(2d)?(_csharp)?$")
         endforeach()
         foreach(path IN LISTS scenes)
             file(READ "${path}" scene)
-            foreach(field IN ITEMS Deck Crate Hull Wall Slab Cart Crib Tall Step Muzzle Tip Spots Spot Zone Rail Ledge Turret Down Others Ground Area Sight Drone)   # as C# spells them
+            foreach(field IN ITEMS Deck Crate Hull Wall Slab Cart Crib Tall Step Muzzle Tip Spots Spot Zone Rail Ledge Turret Down Others Ground Area Sight Drone
+                    Counter Above Mover Saved Dozer Door Ball Eye Watch Guard Sleeper Pooled)   # as C# spells them
                 string(TOLOWER "${field}" name)
-                if(NOT field MATCHES "Crate|Cart|Crib|Tall|Turret|Drone")   # (a scene, not a node's path)
+                if(NOT field MATCHES "Crate|Cart|Crib|Tall|Turret|Drone|Guard|Sleeper|Pooled")   # (a scene, not a node's path)
                     string(REGEX REPLACE "(node_paths=[^\n]*)\"${name}\"" "\\1\"${field}\"" scene "${scene}")
                 endif()
                 string(REPLACE "\n${name} = " "\n${field} = " scene "${scene}")

@@ -1,0 +1,64 @@
+scene Main { }
+
+component Lantern
+{
+    Entity<Lantern> Other;
+    Entity Crate;
+    int Ticks;
+    bool Lit;
+}
+
+event(EarlySpawned) Lantern_Setup(with Main)
+{
+    Spawn(Lantern);
+}
+
+[Tick]
+system Lantern_Burn(mut Lantern lantern, query (with Lantern) everyLantern, mut World world)
+{
+    lantern.Ticks++;
+    lantern.Lit = !world.Has<Godot.ProcessOff>(this) && !world.Has<Godot.ProcessOff>(lantern.Other);
+    if (Godot.ProcessModeOf(world, lantern.Other) == 4)
+    {
+        Godot.SetProcessMode(world, lantern.Other, 0);
+    }
+    Godot.SetProcessMode(world, lantern.Other, lantern.Ticks > 9 ? 4 : 0);
+    Godot.SetProcessMode(world, lantern.Crate, 4);
+    if (lantern.Ticks == 20)
+    {
+        Godot.SetProcessMode(world, this, 4);
+        lantern.Other.SetParent(this);
+    }
+    if (lantern.Ticks == 30)
+    {
+        Entity<Lantern> made = Spawn(GodotScene0_Lantern(), Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = this }, Godot.ProcessMode { process_mode = 4 });
+        made.SetParent(this, false);
+    }
+    foreach (var one in everyLantern)
+    {
+        var was = Godot.ProcessModeOf(world, one.entity);
+        if (was == 4) Lantern_Wake(one.entity);
+    }
+}
+
+event(Spawned) Lantern_Begin(mut World world, with Lantern)
+{
+    Godot.SetProcessMode(world, this, 3);
+}
+
+void Lantern_Wake(Entity<Lantern> one) given (mut World world)
+{
+    Godot.SetProcessMode(world, one, 3);
+}
+
+Lantern GodotScene0_Lantern() { return Lantern { }; } // @scene 0 Lantern
+
+float3 GodotScene0__position() { return default; } // @scene 0 @position float3
+
+quaternion GodotScene0__rotation() { return quaternion.identity; } // @scene 0 @rotation quaternion
+
+// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
+component GodotScene { int scene; }
+
+// What the root of a scene code made was added under, for the bodies made with it, whose place is the world's
+component GodotUnder { Entity node; }
