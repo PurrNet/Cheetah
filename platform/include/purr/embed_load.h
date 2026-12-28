@@ -23,9 +23,9 @@
     X(checkpoint_go) X(checkpoint_save_bytes) X(checkpoint_load_bytes) X(background) X(profile) X(profile_window) \
     X(profile_clear) X(profile_of) X(desync_check) X(correction_smoothing) X(network_supply) X(tick_rate) X(timeout) \
     X(network_says_lost) X(consensus_room) X(consensus_roster) X(consensus_registers) X(consensus_unregistered) \
-    X(consensus_registered) X(consensus_refusal) X(network_of) X(network_address) X(network_peer) X(network_failed) \
-    X(network_place) X(network_self) X(network_in) X(network_out) X(authenticates) X(proof_wanted) X(prove) \
-    X(prove_failed) X(check_next) X(check_answer)
+    X(consensus_registered) X(consensus_refusal) X(input_next) X(unverified_input) X(network_of) X(network_address) \
+    X(network_peer) X(network_failed) X(network_place) X(network_self) X(network_in) X(network_out) X(authenticates) \
+    X(proof_wanted) X(prove) X(prove_failed) X(check_next) X(check_answer)
 // ...the ones whose name is a word of C's: X(field, name)
 #define PURR_EMBED_API_NAMED(X) X(go_on, continue)
 // ...and the ones a player's build may lack, NULL there

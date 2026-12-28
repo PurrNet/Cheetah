@@ -22,6 +22,12 @@ export async function page(): Promise<void> {
     // @ts-expect-error a singleton has no place
     sim.instances(Tally, new BoxGeometry(), new MeshBasicMaterial());
     sim.frame();
+    const stop: () => void = sim.onInput(({ tick, input }) => {
+        const taken: boolean = sim.addUnverifiedInput({ player: Session.players[0]!, tick, input });
+        // @ts-expect-error: whose it is has to be said
+        if (!taken) sim.addUnverifiedInput({ tick, input });
+    });
+    stop();
     const status: Status = sim.status;
     const room: string = status.room;
     const team: Team = "Red";

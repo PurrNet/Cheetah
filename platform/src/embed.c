@@ -2891,6 +2891,17 @@ const uint8_t *purr_embed_input_kept(purr_embed *e, uint32_t *size)
     return kept;
 }
 
+const uint8_t *purr_embed_input_next(purr_embed *e, uint32_t *tick, uint32_t *size)
+{
+    *tick = *size = 0u;
+    return e == &the_embed && running ? purr_session_next_input(purr_run_session, tick, size) : NULL;
+}
+
+bool purr_embed_unverified_input(purr_embed *e, const uint32_t player, const uint32_t tick, const uint8_t *input, const uint32_t size)
+{
+    return e == &the_embed && running && purr_session_add_unverified_input(purr_run_session, (purr_player_id){player}, tick, input, size);
+}
+
 bool purr_embed_input_again(purr_embed *e, const uint8_t *bytes, const uint32_t size)
 {
     input_block b;

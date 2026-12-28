@@ -278,6 +278,18 @@ static bool over(const char *name, const char *value, const bool began, const pu
     if (strcmp(name, "hold") == 0) return holding = true;
     if (strcmp(name, "release") == 0) return !(holding = false);
     if (strcmp(name, "held") == 0) return held >= atoi(value);
+    if (strcmp(name, "hands") == 0) { // Its own inputs handed back to it as the other of two players', till `value` were taken
+        static int taken;
+        if (began) taken = 0;
+        uint32_t tick, size;
+        for (const uint8_t *input; (input = purr_embed_input_next(embed, &tick, &size));) {
+            if (purr_embed_unverified_input(embed, s->player, tick, input, size)) printf("FAIL: its own input is taken\n");
+            if (!purr_embed_unverified_input(embed, 3u - s->player, tick, input, size)) continue;
+            taken++;
+            if (purr_embed_unverified_input(embed, 3u - s->player, tick, input, size)) printf("FAIL: an input is taken twice\n");
+        }
+        return taken >= atoi(value);
+    }
     if (strcmp(name, "reloaded") == 0) return reloaded;
     if (strcmp(name, "bump") == 0) return (to_bump = 1) != 0;
     if (strcmp(name, "bumps") == 0) return bumps == atoi(value);

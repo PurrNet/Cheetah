@@ -67,7 +67,7 @@ const NAMES = {
 };
 
 // Unity's: those it never calls, and those its editor alone does
-const UNITY_NEVER = ["view_more", "view_passes", "carry", "carried", "input_kept", "input_again", "work_again"];
+const UNITY_NEVER = ["view_more", "view_passes", "carry", "carried", "input_kept", "input_again", "input_next", "unverified_input", "work_again"];
 const UNITY_EDITOR = /^(consensus_(registers|unregistered|registered|refusal)|edits_(next|take))$/;
 
 // ---------------------------------------------------------------------------

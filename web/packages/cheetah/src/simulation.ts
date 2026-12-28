@@ -154,6 +154,20 @@ export interface HotReloadDetail {
     readonly revision?: number;
 }
 
+/** One of this player's own inputs, as `sim.onInput` gives it. */
+export interface SentInput {
+    /** The tick it's for. */
+    readonly tick: number;
+    /** The input's bytes, for `sim.addUnverifiedInput` on the other players' machines. Yours to keep. */
+    readonly input: Uint8Array;
+}
+
+/** Another player's input, for `sim.addUnverifiedInput`: what `sim.onInput` gave on their machine. */
+export interface UnverifiedInput extends SentInput {
+    /** Whose it is. Know it from the connection it came by, not from what the message says. */
+    readonly player: PlayerID;
+}
+
 /** The session as of the last frame. */
 export interface Status {
     /** In no match, waiting for one, or playing. */
@@ -591,6 +605,7 @@ export class Simulation implements SimulatedHost {
     private goesOn = false;
     private readonly awaited = new Map<number, (result: SessionResult) => void>();
     private invited: ((result: SessionResult) => void)[] = [];
+    private readonly inputHearers = new Set<(sent: SentInput) => void>();
     private framedAt = 0;
     private driver: ReturnType<typeof setInterval> | undefined;
 
@@ -1092,6 +1107,50 @@ export class Simulation implements SimulatedHost {
         }
     }
 
+    /**
+     * Calls `listener` with each of this player's inputs, once it's sent to a Consensus room, so the page can also send it
+     * straight to the other players, over WebRTC for example. Give what arrives there to `addUnverifiedInput`. Returns a
+     * function that stops it. In any other match there are none.
+     *
+     *     sim.onInput(({ tick, input }) => sendToOthers(tick, input));
+     */
+    onInput(listener: (sent: SentInput) => void): () => void {
+        this.check();
+        if (typeof listener !== "function") {
+            throw new PurrError("PWB0010", `sim.onInput needs a function that takes an input, not ${described(listener)}`);
+        }
+        const hearer = (sent: SentInput) => listener(sent); // One listener given twice hears twice, and each stops by itself
+        this.inputHearers.add(hearer);
+        return () => { this.inputHearers.delete(hearer); };
+    }
+
+    /**
+     * Hands over another player's input before the Consensus room has closed its tick, however it got here. This page then
+     * predicts that tick with it instead of a guess. The closed tick still decides, so a wrong input is corrected as a
+     * wrong guess is. Returns false if it isn't used: this page is in no Consensus room or has no such other player in it,
+     * the tick has closed or is too far ahead, one came for that tick before, or its bytes aren't an input of this game.
+     */
+    addUnverifiedInput(unverified: UnverifiedInput): boolean {
+        this.check();
+        const { player, tick, input } = unverified ?? {};
+        if (typeof player !== "number" || typeof tick !== "number" || !(input instanceof Uint8Array)) {
+            throw new PurrError("PWB0010", "sim.addUnverifiedInput needs { player, tick, input }: two numbers, and the bytes " +
+                `sim.onInput gave as a Uint8Array, not ${described(input instanceof Uint8Array ? unverified : input)}`);
+        }
+        // The numbers may be another machine's word: one that can't be right is an input that isn't used
+        const fits = (n: number) => Number.isInteger(n) && n >= 0 && n <= 0xffffffff;
+        return fits(player) && fits(tick) && !!this.page.host.ask("unverified_input", player, tick, input);
+    }
+
+    /** This player's inputs that were sent since the last frame, for the page to pass on. */
+    private hearInputs(): void {
+        while (this.inputHearers.size && !this.closed) {
+            const next = this.page.host.inputNext();
+            if (!next) return;
+            tell(this.inputHearers, { tick: next.tick, input: next.bytes.slice() });
+        }
+    }
+
     /** The named camera, as its world matrix was last worked out (as Three.js does to draw it). */
     private askNamedCamera(camera: { readonly matrixWorld: { readonly elements: ArrayLike<number> }; readonly projectionMatrixInverse: { readonly elements: ArrayLike<number> } }): void {
         const a = camera.matrixWorld.elements, b = camera.projectionMatrixInverse.elements;
@@ -1252,6 +1311,7 @@ export class Simulation implements SimulatedHost {
         this.placeFrame(this.packet); // Before the handlers, which find the model of what the event is of
         this.hear();
         this.hearSession();
+        this.hearInputs();
         for (const show of this.staticViews) {
             this.atHand(); // What the page ran before it may have sent a command
             show();

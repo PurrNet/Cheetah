@@ -85,6 +85,7 @@ typedef struct consensus_client {
     uint32_t piece_bytes;
     uint64_t active, seen; // A bit a seat
     uint32_t sent, uploaded;
+    uint32_t passed; // The next of this machine's inputs that purr_session_next_input gives
     uint32_t received[CONSENSUS_PLAYERS], applied[CONSENSUS_PLAYERS];
     uint8_t held[CONSENSUS_PLAYERS][CONSENSUS_INLINE];
     uint8_t sizes[CONSENSUS_PLAYERS];
@@ -155,7 +156,10 @@ typedef struct consensus_client {
     uint8_t offer[32];
     uint32_t offered, offered_as; // In which interval it was last said, from 1, and its number among the commands
     consensus_row row;
+    struct consensus_unverified *unverified; // Others' inputs ahead of their closed ticks (session_unverified.h): NULL until one comes
 } consensus_client;
+
+static void consensus_forget_unverified(consensus_client *room);
 
 static uint32_t consensus_limit(const purr_client *c)
 {
@@ -269,6 +273,7 @@ static void consensus_run(purr_client *c, const purr_game *g)
         ? purr_alloc_zeroed((size_t)CONSENSUS_PAST * room->seats, g->max_input_bytes) : NULL;
     memset(room->past_sizes, 0, sizeof room->past_sizes);
     room->last_delta_offset = 0;
+    consensus_forget_unverified(room);
 }
 
 // What the closed ticks said of builds goes: at a checkpoint, and as a joining player starts over
@@ -982,6 +987,8 @@ static uint32_t consensus_input_of(purr_client *c, uint32_t tick, uint32_t playe
     return whole && consensus_input(c, out, whole) ? whole : 0;
 }
 
+#include "session_unverified.h"
+
 // This machine's input of a tick, as short as it can be said: what differs from its last one everybody has, or whole
 static void consensus_send_input(purr_client *c, uint32_t tick, const uint8_t *input, uint32_t n)
 {
@@ -1070,6 +1077,7 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
         if (kind == 0 && !joined) first = slot;
         if (kind == 0) joined |= bit;
         room->active ^= bit;
+        consensus_drop_unverified(room, slot, tick);
         room->sizes[slot] = 0;
         room->prev_len[slot] = 0;
         room->ready &= ~bit;
@@ -1147,6 +1155,7 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
         memcpy(room->past_sizes[tick % CONSENSUS_PAST], room->sizes, sizeof room->sizes);
         for (uint32_t p = 0; p < room->players; p++) memcpy(consensus_past(c, tick, p), room->held[p], room->sizes[p]);
     }
+    consensus_close_unverified(c, tick);
     // A bit a seat, seven to a byte, as read_players reads them
     if (changed) purr_write_varint64(&w, changed);
     if (late) purr_write_varint64(&w, late);

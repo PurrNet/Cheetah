@@ -5405,11 +5405,11 @@ static const char *const embed_exports[] = {
     "purr_embed_desync_check", "purr_embed_correction_smoothing", "purr_embed_network_supply",
     "purr_embed_tick_rate", "purr_embed_timeout", "purr_embed_network_says_lost", "purr_embed_consensus_room",
     "purr_embed_consensus_roster", "purr_embed_consensus_registers", "purr_embed_consensus_unregistered",
-    "purr_embed_consensus_registered", "purr_embed_consensus_refusal", "purr_embed_network_of",
-    "purr_embed_network_address", "purr_embed_network_peer", "purr_embed_network_failed",
-    "purr_embed_network_place", "purr_embed_network_self", "purr_embed_network_in", "purr_embed_network_out",
-    "purr_embed_authenticates", "purr_embed_proof_wanted", "purr_embed_prove", "purr_embed_prove_failed",
-    "purr_embed_check_next", "purr_embed_check_answer",
+    "purr_embed_consensus_registered", "purr_embed_consensus_refusal", "purr_embed_input_next",
+    "purr_embed_unverified_input", "purr_embed_network_of", "purr_embed_network_address", "purr_embed_network_peer",
+    "purr_embed_network_failed", "purr_embed_network_place", "purr_embed_network_self", "purr_embed_network_in",
+    "purr_embed_network_out", "purr_embed_authenticates", "purr_embed_proof_wanted", "purr_embed_prove",
+    "purr_embed_prove_failed", "purr_embed_check_next", "purr_embed_check_answer",
     // </embed_api>
     NULL};
 
@@ -6749,6 +6749,16 @@ static const char page_exports[] =
     "PURR_PAGE_EXPORT(purr_page_host_command) int purr_page_host_command(uint32_t type, const void *value, uint32_t size)\n"
     "{\n"
     "    return purr_embed_host_command(page_embed, type, value, size);\n"
+    "}\n"
+    "\n"
+    "// This player's inputs as a Consensus room was sent them, and another's from the page (purr_embed_input_next)\n"
+    "static uint32_t page_sent_tick, page_sent_size;\n"
+    "PURR_PAGE_EXPORT(purr_page_input_next) const uint8_t *purr_page_input_next(void) { return purr_embed_input_next(page_embed, &page_sent_tick, &page_sent_size); }\n"
+    "PURR_PAGE_EXPORT(purr_page_input_next_tick) uint32_t purr_page_input_next_tick(void) { return page_sent_tick; }\n"
+    "PURR_PAGE_EXPORT(purr_page_input_next_size) uint32_t purr_page_input_next_size(void) { return page_sent_size; }\n"
+    "PURR_PAGE_EXPORT(purr_page_unverified_input) int purr_page_unverified_input(uint32_t player, uint32_t tick, const uint8_t *input, uint32_t size)\n"
+    "{\n"
+    "    return purr_embed_unverified_input(page_embed, player, tick, input, size);\n"
     "}\n"
     "\n";
 

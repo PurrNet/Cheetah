@@ -23,7 +23,7 @@ typedef struct purr_embed purr_embed;
 
 // What another language binds against: a change to anything here that it lays
 // out or calls changes the number, and purr_embed_abi says it.
-#define PURR_EMBED_ABI 66u
+#define PURR_EMBED_ABI 67u
 uint32_t purr_embed_abi(void);
 
 typedef struct purr_embed_desc {
@@ -1010,6 +1010,16 @@ bool purr_embed_consensus_unregistered(purr_embed *e, uint8_t simulation[32], ui
 void purr_embed_consensus_registered(purr_embed *e, const char *why);
 // Why this build's matches can't be Consensus ones, in a sentence that says what to change; NULL for one whose can.
 const char *purr_embed_consensus_refusal(const purr_embed *e);
+
+// This machine's own inputs in a Consensus room, for a program with a faster way to the others than the relay: each as it
+// was sent, one a call, the first tick first. Ask after each frame until NULL, for no more. The bytes are valid until the
+// next frame. Inputs of ticks that closed already are left out.
+const uint8_t *purr_embed_input_next(purr_embed *e, uint32_t *tick, uint32_t *size);
+// ...and what theirs gave, here: `player`'s input of a tick that hasn't closed yet, `player` a purr_player_id's id. This
+// machine predicts with it from its next frame on, in the place of a guess. The closed ticks decide the match with or
+// without it, so a wrong one costs a rollback and nothing else; the program vouches for whose it is. False where it isn't
+// taken (purr_session_add_unverified_input).
+bool purr_embed_unverified_input(purr_embed *e, uint32_t player, uint32_t tick, const uint8_t *input, uint32_t size);
 
 void purr_embed_network_of(const purr_embed *e, purr_embed_network *out);
 

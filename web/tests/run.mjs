@@ -88,6 +88,7 @@ run("a class's workers on the page (tests/workers.mjs)", process.execPath, [join
 run('struct & match value reads on the page (tests/struct_read_bench.mjs)', process.execPath, [join(web, 'tests', 'struct_read_bench.mjs')], { alone: true });
 if (browser) run('Shared Play between Vite servers', process.execPath, [join(web, 'tests', 'shared_play.mjs'), resolve(purr), browser]);
 if (browser) run('Consensus rooms of a page (tests/consensus.mjs)', process.execPath, [join(web, 'tests', 'consensus.mjs'), resolve(purr), browser]);
+if (browser) run("others' inputs handed over before their ticks close (tests/unverified_inputs.mjs)", process.execPath, [join(web, 'tests', 'unverified_inputs.mjs'), resolve(purr), browser]);
 run('dedicated server build & run (tests/dedicated_server.mjs)', process.execPath, [
     join(web, 'tests', 'dedicated_server.mjs'), '--purr', resolve(purr),
 ]);

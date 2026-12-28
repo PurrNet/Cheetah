@@ -31,6 +31,7 @@ export interface PageCalls {
     proof_wanted: [];
     // </embed_api>
     input_again: [input: Uint8Array];
+    unverified_input: [player: number, tick: number, input: Uint8Array];
     request: [kind: number, text: string | 0, number: number];
     replay: [recording: Uint8Array];
     checkpoint_load: [checkpoint: Uint8Array];
@@ -110,6 +111,8 @@ export interface PageHost {
     checkProof(): Uint8Array | null;
     /** The input set last, as this program has it, for the next one's `input_again`. */
     inputKept(): Uint8Array | null;
+    /** The next of this player's inputs a Consensus room was sent (purr_embed_input_next): null for no more. */
+    inputNext(): { readonly tick: number; readonly bytes: Uint8Array } | null;
     carry(): Uint8Array | null;
     /** The next line for the dev server's `purr edits`, as UTF-8. */
     editsNext(): Uint8Array | null;

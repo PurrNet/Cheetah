@@ -1392,6 +1392,18 @@ void purr_session_fail_message(purr_session *s, purr_disconnect_reason reason, c
 // browser that froze the page): the match goes on from where it stopped.
 void purr_session_update(purr_session *s, double now);
 bool purr_session_send_command(purr_session *s, const uint8_t *data, uint32_t size);
+// Another player's input of a tick that hasn't closed yet, in a Consensus room: what purr_session_next_input gave on their
+// machine, however it got here. This machine predicts that tick with it, and the ticks after go on from it as from any
+// last input. The closed ticks decide the match with or without it, so a wrong one costs a rollback and nothing else.
+// Whoever calls this vouches for whose it is.
+// False if it wasn't taken: outside a Consensus match that runs, for this machine's own player or one who isn't there, for
+// a tick that closed already or is further ahead than the relay takes inputs for (68 ticks), for bytes that aren't an
+// input of the game's, or if one came for that tick before.
+bool purr_session_add_unverified_input(purr_session *s, purr_player_id player, uint32_t tick, const uint8_t *data, uint32_t size);
+// This machine's own inputs, as purr_session_update sent them to a Consensus room's relay, one a call and the first tick
+// first: each whole, `size` bytes, and good until the next purr_session_update. NULL for no more. Those of ticks that closed
+// before this asked are left out, so a program that asks late, or never, misses nothing it could use.
+const uint8_t *purr_session_next_input(purr_session *s, uint32_t *tick, uint32_t *size);
 // Subscribe, or unsubscribe with NULL. Only subscribed, connected players
 // receive data. The subscription follows this session across matches/migration.
 // The server relays to the other subscribed players, never back to the sender.

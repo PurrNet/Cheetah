@@ -8753,11 +8753,21 @@ static const uint8_t *own_input(const purr_client *c, const uint32_t tick, uint3
     return c->inputs + (size_t)slot * c->game->max_input_bytes;
 }
 
+// Others' inputs in a Consensus room that came before their ticks closed (session_unverified.h)
+static uint64_t consensus_use_unverified(purr_client *c, void *world, const uint32_t tick);
+static uint64_t consensus_guessed(const purr_client *c, const uint32_t tick);
+static bool consensus_has_unverified(const purr_client *c);
+static void consensus_let_go(purr_client *c, const uint64_t kept);
+static uint32_t consensus_predict_from(purr_client *c);
+static void consensus_predicted(purr_client *c, const uint32_t from);
+static bool consensus_as_unverified(const purr_client *c, const uint32_t tick, const purr_player_set *changed);
+
 // Whether a tick went as it was predicted: no one joined or left, no one
-// else's input changed, and this machine's arrived in time, as it was sent (and
-// the server's, when that's this machine's too). A tick it sampled no input
-// for was predicted with the one before kept, which is what the server ran it
-// with: that it says the tick had no input of this machine's is as predicted.
+// else's input is another than it was predicted with, and this machine's
+// arrived in time, as it was sent (and the server's, when that's this
+// machine's too). A tick it sampled no input for was predicted with the one
+// before kept, which is what the server ran it with: that it says the tick had
+// no input of this machine's is as predicted.
 static bool as_predicted(const purr_client *c, const pending_frame *f)
 {
     purr_reader r = {f->data, f->size, 0, false};
@@ -8773,10 +8783,10 @@ static bool as_predicted(const purr_client *c, const pending_frame *f)
     purr_player_set mine = none;
     purr_players_add(&mine, (uint32_t)c->player);
     if (c->server_input_mine) purr_players_add(&mine, c->players);
-    if (players_beyond(&mask, &mine)) return false;
+    if (c->consensus ? !consensus_as_unverified(c, f->tick, &mask) : players_beyond(&mask, &mine)) return false;
     uint32_t own_size = 0;
     const uint8_t *own = own_input(c, f->tick, &own_size);
-    if (!own) return !purr_players_any(&mask);
+    if (!own) return !players_meet(&mask, &mine);
     if (players_meet(&late, &mine)) return false; // The one it sampled came too late
     const purr_game *g = c->game;
     // A held input has no bytes in this frame. Without a world reader
@@ -8816,6 +8826,7 @@ static bool as_predicted(const purr_client *c, const pending_frame *f)
         const uint32_t size = purr_read_varint(&r);
         const uint8_t *bytes = purr_read_bytes(&r, size);
         if (!bytes) return false;
+        if (!purr_players_has(&mine, slot)) continue; // Compared above
         if (!deltas) {
             if (size != own_size || memcmp(bytes, own, size) != 0) return false;
             continue;
@@ -9433,7 +9444,9 @@ static double rerun_first_cost(const purr_client *c)
 // on long enough: from there the others are taken to have let go
 // (purr_game.let_go_inputs), so what a player was doing is only carried that
 // far past what's known, however far ahead this machine runs. The ticks after
-// start from this one's world, where they've let go already.
+// start from this one's world, where they've let go already. In a Consensus
+// room some of the others' inputs may be known before their ticks close: those
+// are used, and a guess counts from a player's last one.
 static void run_predicted_in(purr_client *c, void *world, const uint32_t tick, const bool rewrite)
 {
     const purr_game *g = c->game;
@@ -9446,17 +9459,24 @@ static void run_predicted_in(purr_client *c, void *world, const uint32_t tick, c
         c->far_from = tick;
         c->far_since = c->verified;
     }
+    const uint64_t known = c->consensus ? consensus_use_unverified(c, world, tick) : 0u;
     if (g->predict_inputs) {
         purr_player_set mine = {0};
         purr_players_add(&mine, (uint32_t)c->player);
+        mine.bits[0] |= known;
         if (c->server_input_mine || c->consensus) purr_players_add(&mine, c->players);
         if (g->predict_inputs(world, &mine) && c->input_guessed == UINT32_MAX) c->input_guessed = tick;
     }
-    if (g->let_go_inputs && (c->let_go == UINT32_MAX || g->predict_inputs) && tick - c->verified >= c->guess) {
+    if (g->let_go_inputs && (c->let_go == UINT32_MAX || g->predict_inputs || consensus_has_unverified(c)) && tick - c->verified >= c->guess) {
+        const uint64_t kept = consensus_has_unverified(c) ? consensus_guessed(c, tick) : 0u;
         purr_player_set mine = {0};
         purr_players_add(&mine, (uint32_t)c->player);
+        mine.bits[0] |= kept;
         if (c->server_input_mine || c->consensus) purr_players_add(&mine, c->players);
-        if (g->let_go_inputs(world, &mine) && c->let_go == UINT32_MAX) c->let_go = tick;
+        if (g->let_go_inputs(world, &mine) && c->let_go == UINT32_MAX) {
+            c->let_go = tick;
+            consensus_let_go(c, kept);
+        }
     }
     uint32_t size = 0;
     const uint8_t *own = g->set_input ? own_input(c, tick, &size) : NULL;
@@ -9550,7 +9570,9 @@ static void predict_from(purr_client *c, uint32_t from)
     }
     if (c->input_guessed < c->verified || c->input_guessed >= from) c->input_guessed = UINT32_MAX;
     if (c->far_from < c->verified || c->far_from >= from) c->far_from = UINT32_MAX;
-    c->let_go = UINT32_MAX; // Where the others let go is found again, from the tick confirmed now
+    // Where the others let go is found again, from the tick confirmed now
+    if (c->let_go < c->verified || c->let_go >= from) c->let_go = UINT32_MAX;
+    consensus_predicted(c, from);
     // What the rollback costs is measured tick by tick for the input delay to
     // go by (note_tick_cost): its first tick apart from the rest
     c->rerunning = c->desc.now_ns != NULL;
@@ -9565,8 +9587,9 @@ static void predict_from(purr_client *c, uint32_t from)
     // stepping them in place on one owned world (refs == 1) avoids per-tick page COW copies and keeps pages hot.
     const purr_game *g = c->game;
     uint32_t remaining = from;
+    // One range of skipped snapshots is kept: a run from after an earlier one leaves that as it is
     const bool try_in_place = c->miss_streak >= 2u && c->ahead > from + 2u
-        && !g->predict_far && !g->client_state;
+        && !(c->skipped_from < c->skipped_to && c->skipped_from <= from) && !g->predict_far && !g->client_state;
     uint32_t keep_from = c->ahead > 0u ? c->ahead - 1u : 0u;
     if (try_in_place && c->desc.correct_views && c->presented) {
         const uint32_t earliest = c->presented_previous && c->presented_tick > 0u
@@ -9629,9 +9652,11 @@ static void predict_again(purr_client *c)
 static void keep_guessing(purr_client *c)
 {
     if (c->input_guessed < c->verified || c->input_guessed >= c->ahead) c->input_guessed = UINT32_MAX;
-    if (c->let_go == UINT32_MAX) return;
     if (c->let_go >= c->ahead || c->let_go < c->verified) c->let_go = UINT32_MAX; // No tick it has was run that way
-    else if (c->let_go - c->verified < c->guess) predict_from(c, c->let_go);
+    // What came of others' inputs has ticks run again too, and both are one run of them
+    uint32_t from = consensus_predict_from(c);
+    if (c->let_go < from && c->let_go - c->verified < c->guess) from = c->let_go;
+    if (from != UINT32_MAX) predict_from(c, from);
 }
 
 static int64_t input_clock(const purr_client *c)
@@ -11445,6 +11470,7 @@ void purr_client_destroy(purr_client *c)
         free(c->consensus->first.data);
         free(c->consensus->pieces);
         free(c->consensus->past);
+        free(c->consensus->unverified);
         free(c->consensus);
     }
     free(c);
@@ -13002,6 +13028,19 @@ static double until_next(const double start, const uint32_t rate, const double n
 bool purr_session_send_command(purr_session *s, const uint8_t *data, const uint32_t size)
 {
     return s && purr_client_send_command(s->client, data, size);
+}
+
+bool purr_session_add_unverified_input(purr_session *s, const purr_player_id player, const uint32_t tick, const uint8_t *data,
+                                       const uint32_t size)
+{
+    const int32_t p = purr_player_index(player);
+    return s && s->client && s->client->consensus && data && p >= 0
+        && consensus_hear_unverified(s->client, (uint32_t)p, tick, data, size);
+}
+
+const uint8_t *purr_session_next_input(purr_session *s, uint32_t *tick, uint32_t *size)
+{
+    return s && s->client && s->client->consensus ? consensus_next_input(s->client, tick, size) : NULL;
 }
 
 bool purr_session_send_host_command(purr_session *s, const uint8_t *data, const uint32_t size)

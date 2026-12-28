@@ -604,6 +604,14 @@
                 return at ? given(x, at, x.purr_page_input_kept_size()) : null;
             },
 
+            // The next of this player's inputs a Consensus room was sent, and its tick: null for no more
+            // (purr_embed_input_next). Another's goes in by `ask('unverified_input', player, tick, bytes)`
+            inputNext() {
+                const x = program();
+                const at = x && x.purr_page_input_next && x.purr_page_input_next();
+                return at ? { tick: x.purr_page_input_next_tick() >>> 0, bytes: given(x, at, x.purr_page_input_next_size()) } : null;
+            },
+
             // A dev server's page alone has these in its program: a match that goes on in the page's next build, the
             // next line its editors share edits by (UTF-8), and a build its project doesn't know yet
             carry() {

@@ -274,6 +274,49 @@ If the file can't be sent, a warning says why, and your build is still made. Bui
 
 A game that asks for more hears which limit it met when it opens a room.
 
+:::web
+## Get others' inputs sooner
+
+Another player's input reaches you once the relay has closed its tick. Until then your page guesses it. If your pages also
+have a faster way to each other, such as a WebRTC data channel, send your inputs over it too, and hand over what arrives.
+The page then predicts with the real input:
+
+```ts web file=main.ts project=unverified
+import { type PlayerID, Simulation } from "@purrnet/cheetah";
+import { game } from "./game/game.js";
+
+const sim = await Simulation.load(game);
+const channels = new Map<PlayerID, RTCDataChannel>();   // one to each other player, which your own code opens
+
+sim.onInput(({ tick, input }) => {                      // each of your inputs, as it's sent to the room
+    const message = new Uint8Array(4 + input.length);
+    new DataView(message.buffer).setUint32(0, tick);
+    message.set(input, 4);
+    for (const channel of channels.values()) if (channel.readyState === "open") channel.send(message);
+});
+
+export function connected(player: PlayerID, channel: RTCDataChannel) {
+    channel.binaryType = "arraybuffer";
+    channel.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
+        if (data.byteLength < 4) return;
+        const tick = new DataView(data).getUint32(0);
+        sim.addUnverifiedInput({ player, tick, input: new Uint8Array(data, 4) });
+    };
+    channels.set(player, channel);
+}
+```
+
+The room's closed ticks still decide the match. An input that is wrong, late or never arrives costs what a wrong guess
+does: the page corrects itself once the tick closes. So the channel needs neither order nor resends.
+
+- `addUnverifiedInput` returns false for an input it doesn't use, for example because its tick has closed already. That's
+  normal and needs no handling.
+- Take `player` from the connection, not from the message, so that nobody can send inputs in another player's name.
+- The others get your input before its tick closes, so a changed game could react to it in the same tick. Don't send
+  inputs this way in a game where that matters.
+- A direct connection shows the players each other's IP address.
+:::
+
 :::unity godot godot-csharp unreal
 ## Change the code while you play
 
