@@ -1,7 +1,7 @@
 ## The Cheetah panel, clicked as a developer clicks it, in a real editor with no window (run.cmake, MODE=panel): a
 ## simulated script with a problem is typed into the script editor and saved with its Save (Ctrl+Alt+S), the Purr
 ## plugin checks it and lists the problem, and a double-click on its row, sent as the mouse's events to the editor's
-## window, must open the script in the script editor at the problem's line.
+## window, must open the script in the script editor at the problem's line. A scene saved is checked as a script is.
 @tool
 extends EditorPlugin
 
@@ -200,6 +200,17 @@ func _process(_delta: float) -> void:
 		4:
 			if _find_row(_tree.get_root()) == null:
 				return                               # the check runs purr: wait for its row
+			# So is a scene as it's saved
+			EditorInterface.open_scene_from_path(ProjectSettings.get_setting("application/run/main_scene"))
+			_wait = 5
+			_step = 24
+		24:
+			_tree.clear()
+			EditorInterface.save_scene()
+			_step = 25
+		25:
+			if _find_row(_tree.get_root()) == null:
+				return
 			# Write externally, with no editor notification or manual recheck.
 			_save_library("OldName")
 			_step = 5
@@ -358,7 +369,7 @@ func _process(_delta: float) -> void:
 				return
 			_step = 23
 		23:
-			_finish("ok: the Cheetah panel listed %s:%d, a double-click opened the script there with the line tinted, and an InputMap change checked again" % [BROKEN, LINE])
+			_finish("ok: the Cheetah panel listed %s:%d, a double-click opened the script there with the line tinted, and an InputMap change and a saved scene checked again" % [BROKEN, LINE])
 
 
 func _broken_code() -> CodeEdit:

@@ -1,6 +1,6 @@
 ## The editor's side of Purr: builds the game before Play (a problem stops Play, and is listed at its script's line),
-## checks the simulated scripts as each is saved, and runs the game through an autoload, PurrRunner, so a scene needs
-## nothing added.
+## checks the match as a simulated script or a scene is saved, and runs the game through an autoload, PurrRunner, so a
+## scene needs nothing added.
 @tool
 extends EditorPlugin
 
@@ -143,6 +143,7 @@ func _enter_tree() -> void:
 		_port_menus.append(menu)
 		add_context_menu_plugin(slot, menu)
 	resource_saved.connect(_saved)
+	scene_saved.connect(_scene_saved)
 	_actions = _input_map()
 	ProjectSettings.settings_changed.connect(_settings_changed)
 	EditorInterface.get_script_editor().editor_script_changed.connect(_script_opened)
@@ -254,6 +255,7 @@ func _settle() -> bool:
 	if _quiet_frames < SETTLED_FRAMES or Time.get_ticks_msec() - _quiet_since < SETTLED_MS:
 		return false
 	_settled = true
+	_run_queued()   # what was saved meanwhile
 	_dock.add_project_link()
 	if PurrBuild.named_purr()[0] == "":
 		var own: PurrToolchain = PurrToolchain.the()
@@ -271,6 +273,7 @@ func _exit_tree() -> void:
 	_join_bg()
 	PurrToolchain.the().stop()
 	resource_saved.disconnect(_saved)
+	scene_saved.disconnect(_scene_saved)
 	ProjectSettings.settings_changed.disconnect(_settings_changed)
 	EditorInterface.get_script_editor().editor_script_changed.disconnect(_script_opened)
 	_tints.clear()
@@ -484,8 +487,7 @@ func _build_server() -> void:
 
 
 # A saved simulated script is checked (purr schedule: no native build), and the dock shows what's wrong at once; while
-# the game plays it's built, and the running game swaps the new build in (hot reload). A saved scene is checked too,
-# as the match is baked from the main scene and the scenes code instantiates.
+# the game plays it's built, and the running game swaps the new build in (hot reload).
 func _saved(resource: Resource) -> void:
 	if _checking:
 		return
@@ -493,11 +495,16 @@ func _saved(resource: Resource) -> void:
 		var source: String = (resource as GDScript).source_code
 		if not PurrBuild.is_simulated_base(PurrGDParser.read_header(source).extends) and not PurrBuild.is_simulated(resource as GDScript):
 			return
-	elif resource is Script and resource.resource_path.ends_with(".cs"):
-		pass
-	elif not (resource is PackedScene):
+	elif not (resource is Script and resource.resource_path.ends_with(".cs")):
 		return
 	_run_async(EditorInterface.is_playing_scene())
+
+
+# A saved scene is checked too: the match is baked from the main scene and those code instantiates, and any of them may
+# connect a signal to the match's code. Godot says a scene is saved here, and never as a resource (_saved)
+func _scene_saved(_path: String) -> void:
+	if not _checking:
+		_run_async(EditorInterface.is_playing_scene())
 
 
 # The InputMap changed (Project Settings > Input Map): the actions the match reads are written from it, so check again
@@ -565,7 +572,7 @@ func _work(phase: SavePhase, job: Callable) -> void:
 
 
 func _run_async(full: bool) -> void:
-	if _bg_thread != null:
+	if _bg_thread != null or not _settled:
 		_bg_queued = true
 		_bg_queued_full = _bg_queued_full or full
 		return
@@ -633,10 +640,15 @@ func _done(ok: bool) -> void:
 		_present_result(_bg_build, _bg_full, ok)
 	_bg_build = null
 	_bg_plan = {}
+	_bg_queued_full = _bg_queued_full or _bg_full
+	_run_queued()
+
+
+func _run_queued() -> void:
+	var full := _bg_queued_full
+	_bg_queued_full = false
 	if _bg_queued:
-		var full := _bg_queued_full or _bg_full
 		_bg_queued = false
-		_bg_queued_full = false
 		_run_async(full)
 
 
