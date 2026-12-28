@@ -92,7 +92,7 @@ namespace PurrNet.Cheetah.CSharp
                 return "Entity";
             if (IsGodotCollision(type))
                 return "Godot." + (type.Name == "KinematicCollision3D" ? "Collision3D" : "Collision2D");
-            if (type.Name == "Key" || type.Name == "MouseButton")
+            if (type.Name == "Key" || type.Name == "MouseButton" || IsGodotProcessEnum(type))
                 return "int";
             if (type.Name == "PackedScene")
                 return "int";
@@ -189,6 +189,8 @@ namespace PurrNet.Cheetah.CSharp
             if (type == "Array" && IsGodotCollections(symbol.ContainingType) && !symbol.IsStatic && name == "Count")
                 return receiver() + ".count";
 
+            if (symbol is IFieldSymbol mode && GodotProcessConstant(m, mode) is string turned)
+                return turned;
             if (type == "Key" || type == "MouseButton")
             {
                 if (symbol is IFieldSymbol f && f.HasConstantValue)

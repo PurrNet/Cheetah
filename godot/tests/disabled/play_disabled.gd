@@ -88,11 +88,17 @@ func _flat() -> void:
 	_y(120, "Ball", 200.0, 490.0, "on again, it falls")
 
 
+# A script's variable, by its name in GDScript or in C#
+static func _of(node: Node, field: String) -> Variant:
+	var held: Variant = node.get(field)
+	return node.get(field.to_pascal_case()) if held == null else held
+
+
 # How many ticks a node's code ran in. `@Name`: a node code made or moved, by its class
 func _ran(tick: int, path: String, low: int, high: int, why: String) -> void:
 	checks.append([tick, "%s: %s's ticks %d to %d" % [why, path, low, high],
-		func(scene: Node) -> bool: return _at(scene, path) != null and _at(scene, path).ticks >= low and _at(scene, path).ticks <= high,
-		func(scene: Node) -> String: return str(_at(scene, path).ticks) if _at(scene, path) != null else "no such node"])
+		func(scene: Node) -> bool: return _at(scene, path) != null and _of(_at(scene, path), "ticks") >= low and _of(_at(scene, path), "ticks") <= high,
+		func(scene: Node) -> String: return str(_of(_at(scene, path), "ticks")) if _at(scene, path) != null else "no such node"])
 
 
 func _mode(tick: int, path: String, mode: int) -> void:
@@ -101,8 +107,8 @@ func _mode(tick: int, path: String, mode: int) -> void:
 
 
 func _said(tick: int, name: String, value: Variant) -> void:
-	checks.append([tick, "Switch's %s %s" % [name, value], func(scene: Node) -> bool: return scene.get_node("Switch").get(name) == value,
-		func(scene: Node) -> String: return str(scene.get_node("Switch").get(name))])
+	checks.append([tick, "Switch's %s %s" % [name, value], func(scene: Node) -> bool: return _of(scene.get_node("Switch"), name) == value,
+		func(scene: Node) -> String: return str(_of(scene.get_node("Switch"), name))])
 
 
 func _y(tick: int, path: String, low: float, high: float, why: String) -> void:

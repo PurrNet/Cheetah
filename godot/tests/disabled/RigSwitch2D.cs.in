@@ -1,0 +1,29 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// switch2d.gd in C#: sets the `ProcessMode` of the rig's other nodes
+public partial class RigSwitch2D : SimulatedIdentity2D
+{
+    [Export] public RigCounter2D Above;
+    [Export] public RigidBody2D Ball;
+    [Export] public RayCast2D Eye;
+    public int Ticks;
+    public bool EyeSees;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        EyeSees = Eye.IsColliding();
+        if (Ticks == 30)
+        {
+            Above.ProcessMode = ProcessModeEnum.Disabled;
+            Ball.ProcessMode = ProcessModeEnum.Disabled;
+        }
+        if (Ticks == 90)
+        {
+            Above.ProcessMode = ProcessModeEnum.Inherit;
+            Ball.ProcessMode = ProcessModeEnum.Inherit;
+        }
+    }
+}
