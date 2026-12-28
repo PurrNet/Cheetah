@@ -597,6 +597,7 @@ static bool ask(purr_get *g, const uint64_t have, bool *again, char *why)
         says_unreachable(why, WHY, g->url, "the proxy that https_proxy, http_proxy or all_proxy names refused it, or isn't an http one");
         break;
     case PURR_HTTP_NO_TLS: says_no_tls(why, WHY, g->url); break;
+    case PURR_HTTP_NO_OPENSSL: says_no_openssl(why, WHY, g->url); break;
     case PURR_HTTP_STOPPED:
     case PURR_HTTP_LEFT: break; // Said where it left
     }

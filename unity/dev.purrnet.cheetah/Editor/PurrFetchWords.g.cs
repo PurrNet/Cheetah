@@ -52,6 +52,9 @@ namespace PurrNet.Cheetah.Editor
         internal static string NoTls(string url) =>
             $"{url} has no secure connection this system trusts. Check this machine's date and certificates";
 
+        internal static string NoOpenssl(string url) =>
+            $"{url} needs OpenSSL for its secure connection, and this system has none that loads (libssl.so.4, libssl.so.3 or libssl.so.1.1). Install the system's openssl package";
+
         internal static string Insecure(string url, string to) =>
             $"{url} redirects to {to}, which isn't https";
 
