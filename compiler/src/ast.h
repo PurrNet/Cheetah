@@ -6,7 +6,7 @@
 
 // Components and archetypes a game can have. Components are bits of a mask,
 // which spawn sites, filters and archetypes are made of.
-#define MAX_COMPONENTS 256
+#define MAX_COMPONENTS 320
 #define MAX_ARCHETYPES 1024
 #define COMP_WORDS (MAX_COMPONENTS / 64)
 #define MAX_RESIDENT_FIELDS 8 // Match singleton fields, matching purr/resident.h's resident kinds

@@ -1,4 +1,4 @@
-// expect: too many components; the limit is 256 for now
+// expect: too many components; the limit is 320 for now
 // The game's own are within the limit; the one purr adds is past it, and had a set of them read past its end
 settings { predictionRange = 40; }
 component C0 { int value; }
@@ -255,6 +255,70 @@ component C250 { int value; }
 component C251 { int value; }
 component C252 { int value; }
 component C253 { int value; }
+component C254 { int value; }
+component C255 { int value; }
+component C256 { int value; }
+component C257 { int value; }
+component C258 { int value; }
+component C259 { int value; }
+component C260 { int value; }
+component C261 { int value; }
+component C262 { int value; }
+component C263 { int value; }
+component C264 { int value; }
+component C265 { int value; }
+component C266 { int value; }
+component C267 { int value; }
+component C268 { int value; }
+component C269 { int value; }
+component C270 { int value; }
+component C271 { int value; }
+component C272 { int value; }
+component C273 { int value; }
+component C274 { int value; }
+component C275 { int value; }
+component C276 { int value; }
+component C277 { int value; }
+component C278 { int value; }
+component C279 { int value; }
+component C280 { int value; }
+component C281 { int value; }
+component C282 { int value; }
+component C283 { int value; }
+component C284 { int value; }
+component C285 { int value; }
+component C286 { int value; }
+component C287 { int value; }
+component C288 { int value; }
+component C289 { int value; }
+component C290 { int value; }
+component C291 { int value; }
+component C292 { int value; }
+component C293 { int value; }
+component C294 { int value; }
+component C295 { int value; }
+component C296 { int value; }
+component C297 { int value; }
+component C298 { int value; }
+component C299 { int value; }
+component C300 { int value; }
+component C301 { int value; }
+component C302 { int value; }
+component C303 { int value; }
+component C304 { int value; }
+component C305 { int value; }
+component C306 { int value; }
+component C307 { int value; }
+component C308 { int value; }
+component C309 { int value; }
+component C310 { int value; }
+component C311 { int value; }
+component C312 { int value; }
+component C313 { int value; }
+component C314 { int value; }
+component C315 { int value; }
+component C316 { int value; }
+component C317 { int value; }
 scene Main { }
 system Count(mut C0 c, without C1, without Far)
 {
