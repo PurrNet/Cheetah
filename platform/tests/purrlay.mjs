@@ -129,6 +129,22 @@ await test('a wanted code whose room has a host says so', { takenJoins: 100 }, a
     await within(host.line(/another player hosts the room ABC234/), 20, 'the answer');
 });
 
+// A code the game gives its room (Session.Open(code: "ABC234"))
+await test("a host with a code of the game's own has it", {}, async purrlay => {
+    const code = await meet({ PURR_RELAY: purrlay.url, PURR_TEST_CODE: 'ABC234' });
+    if (code !== 'ABC234') throw new Error(`the room's code is ${code}`);
+});
+
+for (const [when, options] of [['has a host', { takenJoins: 100 }], ['another opens at the same time', { takenAllocations: 100 }]]) {
+    await test(`a code of the game's own that ${when} says so`, options, async purrlay => {
+        const host = player(['host'], 'host', { PURR_RELAY: purrlay.url, PURR_TEST_CODE: 'ABC234' });
+        players.push(host);
+        await within(host.line(/Another room already has the code ABC234/), 10, 'the answer');
+        const codes = new Set(purrlay.asked.filter(a => a.headers.name).map(a => a.headers.name));
+        if (codes.size !== 1) throw new Error(`the codes tried: ${[...codes].join(', ')}`);
+    });
+}
+
 await test('a project key PurrLay refuses says so', { projects: {} }, async purrlay => {
     const host = player(['host'], 'host', { PURR_RELAY: purrlay.url, PURR_PROJECT_KEY: 'pk_nobodys' });
     players.push(host);

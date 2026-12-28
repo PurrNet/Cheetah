@@ -367,7 +367,7 @@ PURR_TEST(udp_a_hidden_host_stays_on_this_machine)
     purr_transport host = {0}, near = {0}, open = {0};
     uint16_t port = 47310, open_port = 47360;
     PURR_REQUIRE(purr_platform_udp_open_local(0, &near));
-    while (port < 47350 && !purr_platform_host_open(port, &host)) port++;
+    while (port < 47350 && !purr_platform_host_open(NULL, port, &host)) port++;
     PURR_REQUIRE(port < 47350);
     PURR_CHECK(host.receive == near.receive); // UDP's own, with no room beside it
     purr_address here = {0};

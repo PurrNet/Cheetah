@@ -2461,8 +2461,13 @@ export const Session: {
      *
      *     const result = await Session.open();
      *     label.textContent = result.ok ? result.room : result.message;
+     *
+     * `code` is a room code of your own instead of a random one: 6 letters and digits, without I, O, 0 and 1. If another
+     * room has it, `message` says so.
+     *
+     *     const result = await Session.open({ code: "K7QF2M" });
      */
-    open(): Promise<SessionResult>;
+    open(options?: { code?: string }): Promise<SessionResult>;
     /**
      * Joins a match by `code`: its `Session.room`, or the pass your own server made for this player. To know how it went,
      * await it. A join that fails gives a result with `ok` false and why in `message`, and `onDisconnected` hears it too.
@@ -2523,8 +2528,12 @@ export const Session: {
      */
     onDisconnected(listener: (gone: Disconnected) => void): () => void;
 } = Object.freeze({
-    open(): Promise<SessionResult> {
-        return activeSimulation("Session.open()").ask(SessionRequest.Open, "Session.open()");
+    open(options: { code?: string } = {}): Promise<SessionResult> {
+        const sim = activeSimulation("Session.open()"), code = options?.code;
+        if (code != null && typeof code !== "string") {
+            throw new PurrError("PWB0010", `Session.open takes the room's code as text, like { code: "K7QF2M" }, not ${described(code)}`);
+        }
+        return sim.ask(SessionRequest.Open, "Session.open()", code || null);
     },
     join(code: string): Promise<SessionResult> {
         const sim = activeSimulation("Session.join(...)");

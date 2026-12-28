@@ -363,7 +363,7 @@ Session.onDisconnected(({ reason, message }) => {
 
 | Member | What it does |
 |---|---|
-| `open()` | Lets others join this machine's match. The code appears in `Session.room` and `sim.status.room`. Await it to know how it went |
+| `open()` | Lets others join this machine's match. The code appears in `Session.room` and `sim.status.room`. Await it to know how it went. `open({ code: "FRXDAY" })` asks for a code of your own: 6 letters and digits, without I, O, 0 and 1 |
 | `join(code)` | Joins a match by its host's code (letters and digits; a dedicated server's is `server/match`). Await it to know how it went |
 | `leave()` | Leaves the current match |
 | `start()` | Starts a new match on this machine (after leaving one) |

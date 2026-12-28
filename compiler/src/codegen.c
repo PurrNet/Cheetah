@@ -9720,6 +9720,13 @@ static void gen_session_call(gen *g, const expr *e)
         return;
     }
     const bool open = str_eq_c(e->name, "Open");
+    if (open && e->args.count == 1 && e->args.items[0]->type.kind == TY_STRING) {
+        indent(g, o);
+        sb_put(o, "purr_request_room(purr_l, ");
+        gen_c_text(g, o, e->args.items[0]);
+        sb_put(o, ");\n");
+        return;
+    }
     if (open || str_eq_c(e->name, "Close")) {
         indent(g, o);
         sb_printf(o, "purr_l->purr_request_open = (purr_session_request){.kind = %s",
@@ -15505,6 +15512,12 @@ static void gen_session_helpers(gen *g)
     sb_put(o, "    size_t n = strlen(address);\n");
     sb_put(o, "    if (n >= sizeof l->purr_request.text) n = sizeof l->purr_request.text - 1u;\n");
     sb_put(o, "    memcpy(l->purr_request.text, address, n);\n}\n\n");
+    sb_put(o, "// Session.Open(code): the room's code, cut short the same way.\n");
+    sb_put(o, "PURR_HELPER void purr_request_room(purr_local *l, const char *code)\n{\n");
+    sb_put(o, "    l->purr_request_open = (purr_session_request){.kind = PURR_REQUEST_OPEN, .port = PURR_PORT_UNSAID};\n");
+    sb_put(o, "    size_t n = strlen(code);\n");
+    sb_put(o, "    if (n >= sizeof l->purr_request_open.text) n = sizeof l->purr_request_open.text - 1u;\n");
+    sb_put(o, "    memcpy(l->purr_request_open.text, code, n);\n}\n\n");
     sb_put(o, "// Session.Kick(player, message), Session.KickAll(message), Session.Ban(player,\n");
     sb_put(o, "// message) and Session.Unban(player), in order, up to as many each frame as the\n");
     sb_put(o, "// game takes players. The message is cut where a character starts.\n");

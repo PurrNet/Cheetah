@@ -2831,10 +2831,12 @@ typedef struct method_form {
     const char *doc;
 } method_form;
 
-// "Start, Open and Close": the names of the calls in `forms`.
-static void put_names(sb *out, const method_form *forms, const size_t count)
+// "Start, Open and Close": the names of the calls in `forms`, one with several forms once.
+static void put_names(sb *out, const method_form *forms, size_t count)
 {
+    while (count > 1 && strcmp(forms[count - 1].name, forms[count - 2].name) == 0) count--;
     for (size_t i = 0; i < count; i++) {
+        if (i && strcmp(forms[i].name, forms[i - 1].name) == 0) continue;
         sb_printf(out, "%s%s", i == 0 ? "" : i + 1 == count ? " and " : ", ", forms[i].name);
     }
 }
@@ -2927,6 +2929,9 @@ static const method_form session_calls[] = {
     {"Open", "Session.Open(int port = 7777)",
      "Lets others join the match this machine runs, with the room code in `Session.room`, and on `port` (7777 by "
      "default) except on the web."},
+    {"Open", "Session.Open(string code)",
+     "Lets others join the match this machine runs, with a room code of the game's own: 6 letters and digits, without "
+     "I, O, 0 and 1."},
     {"Close", "Session.Close()", "Stops new players from joining the match this machine runs. Players already in it "
                                  "stay."},
     {"Kick", "Session.Kick(PlayerID player, string message = \"\")",

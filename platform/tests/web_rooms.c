@@ -431,7 +431,7 @@ int main(const int argc, char **argv)
     purr_address server;
     if (host) {
         purr_web_eval("window.hostStart = performance.now()");
-        if (!purr_platform_room_host(&network)) return fail("no room to host");
+        if (!purr_platform_room_host(NULL, &network)) return fail("no room to host");
         purr_web_eval("checkHostOpen()");
         purr_session_start(session, NULL, now);
         purr_session_open(session, network);

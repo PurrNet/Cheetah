@@ -1,0 +1,6 @@
+// expect: Session.Open takes a port, like 7777, or a room's code as text, like "K7QF2M"
+local scene Main { }
+view Menu()
+{
+    Session.Open(code: 1.5);
+}

@@ -71,6 +71,7 @@ static void nap(void)
 #define JOIN_SECONDS 10.0        // A room its host is still opening: asked for again until then
 #define KEEP_ALIVE 10.0          // A host quiet this long tells the relay it's there
 #define WANTED_SECONDS 8.0       // A room of the code this host wants, which may be its last run's: waited for until then
+#define CHOSEN_SECONDS 2.0       // ...and one of a code it chose, which this player may have just closed
 #define CODE_TRIES 5             // Codes tried before a host gives up on finding a free one
 #define MOVE_SECONDS 20.0        // A match changing hands: the room's new host, to come to the relay
 #define REOPEN_SECONDS 3.0       // A host that lost the relay: between one try to have its room again and the next...
@@ -121,6 +122,7 @@ typedef struct lay_room {
     double ask_again; // A join whose room isn't there yet: when to ask again
     int tries;
     bool wanted; // The code is the one the game asked for (purr_platform_room_want): no other will do
+    bool chosen; // ...or the one it opened this room with (purr_platform_room_host), whose player waits for an answer
     region regions[REGIONS_MOST];
     int region_count;
     int region; // The one picked
@@ -165,6 +167,13 @@ static void fail(lay_room *r, const char *why)
     if (r->moving && r->moved == 0) r->moved = -1;
     snprintf(r->why, sizeof r->why, "%s", why);
     fprintf(stderr, "purr: %s\n", why);
+}
+
+static void taken(lay_room *r)
+{
+    char why[160];
+    snprintf(why, sizeof why, ROOM_TAKEN, r->code);
+    fail(r, why);
 }
 
 // Header values go into a request as they are: only what a name or key holds.
@@ -406,8 +415,10 @@ static void advance(lay_room *r)
         if (!answer(r->ask, &status, &text)) return;
         r->ask = 0;
         if (status == 200 && r->wanted) {
-            if (now - r->opened < WANTED_SECONDS) {
+            if (now - r->opened < (r->chosen ? CHOSEN_SECONDS : WANTED_SECONDS)) {
                 r->ask_again = now + 1.0;
+            } else if (r->chosen) {
+                taken(r);
             } else {
                 char why[256];
                 snprintf(why, sizeof why, "another player hosts the room %s. Players on this computer can still join this match. To play over the internet too, join theirs or end it", r->code);
@@ -431,6 +442,8 @@ static void advance(lay_room *r)
         if (!answer(r->ask, &status, &text)) return;
         r->ask = 0;
         if (status != 200 && r->reopening && !for_good(status)) reopen(r); // (One that's there still is claimed)
+        else if (r->chosen && status != 200 && (status == 409 || strstr(text, "lready exists") || strstr(text, "lready registered")))
+            taken(r); // Another opened it since /join knew of none
         else if (status != 200) refused(r, "opening a room", status, text);
         else if (!read_room(r, text)) fail(r, "PurrLay's balancer opened a room but didn't say where its relay is");
         else {
@@ -656,8 +669,10 @@ static uint32_t open_room(const bool hosting, const char *balancer, const char *
         }
     }
     if (hosting) {
-        r->wanted = purr_platform_room_wanted(r->code);
-        if (!r->wanted) new_code(r->code);
+        r->chosen = code != NULL;
+        r->wanted = r->chosen || purr_platform_room_wanted(r->code);
+        if (r->chosen) snprintf(r->code, sizeof r->code, "%s", code);
+        else if (!r->wanted) new_code(r->code);
         r->ask = ask_balancer(r, "/servers", false, false);
         r->stage = SERVERS;
     } else {
@@ -683,9 +698,9 @@ static uint32_t open_room(const bool hosting, const char *balancer, const char *
     return r->number;
 }
 
-uint32_t purrlay_host(const char *balancer, const char *project_key)
+uint32_t purrlay_host(const char *balancer, const char *project_key, const char *code)
 {
-    return open_room(true, balancer, project_key, NULL);
+    return open_room(true, balancer, project_key, code);
 }
 
 uint32_t purrlay_join(const char *balancer, const char *project_key, const char *code)

@@ -1,0 +1,6 @@
+// expect: "7777" can't be a room's code. A code has 6 characters
+local scene Main { }
+view Menu()
+{
+    Session.Open("7777");
+}

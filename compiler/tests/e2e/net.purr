@@ -72,6 +72,7 @@ local singleton Menu
 {
     bool play;
     bool host;  // Start and Open, in one frame
+    bool own;   // Open, with a code of its own
     bool close;
     bool kick;
     bool ban;
@@ -109,6 +110,11 @@ view Start(mut Menu menu, Session session)
         Session.Open(); // For the match this machine is in now, which Start leaves
         Session.Start(Arena { size = 4 });
         Session.Open(7000);
+    }
+    if (menu.own)
+    {
+        menu.own = false;
+        Session.Open(code: "FRXDAY");
     }
     if (menu.close)
     {

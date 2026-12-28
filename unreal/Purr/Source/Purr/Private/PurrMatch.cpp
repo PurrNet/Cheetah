@@ -1854,9 +1854,9 @@ bool UPurrMatch::AskUnder(FAsked Asked)
 	return true;
 }
 
-bool UPurrMatch::Open(int32 Port)
+bool UPurrMatch::Open(int32 Port, const FString& Code)
 {
-	return Ask(PURR_UNREAL_OPEN, FString(), Port);
+	return Ask(PURR_UNREAL_OPEN, Code.TrimStartAndEnd(), Port);
 }
 
 bool UPurrMatch::Close()
@@ -1874,14 +1874,14 @@ bool UPurrMatch::ConnectTo(const FString& Address, int32 Port)
 	return Ask(PURR_UNREAL_CONNECT, Address.TrimStartAndEnd(), Port);
 }
 
-void UPurrMatch::Open(FPurrSessionDone Done, int32 Port)
+void UPurrMatch::Open(FPurrSessionDone Done, int32 Port, const FString& Code)
 {
-	Ask(FAsked{ PURR_UNREAL_OPEN, FString(), Port, MoveTemp(Done) });
+	Ask(FAsked{ PURR_UNREAL_OPEN, Code.TrimStartAndEnd(), Port, MoveTemp(Done) });
 }
 
-void UPurrMatch::Open(const FString& Level, FPurrSessionDone Done, int32 Port)
+void UPurrMatch::Open(const FString& Level, FPurrSessionDone Done, int32 Port, const FString& Code)
 {
-	Ask(FAsked{ PURR_UNREAL_OPEN, FString(), Port, MoveTemp(Done), Level });
+	Ask(FAsked{ PURR_UNREAL_OPEN, Code.TrimStartAndEnd(), Port, MoveTemp(Done), Level });
 }
 
 void UPurrMatch::Join(const FString& Code, FPurrSessionDone Done)
