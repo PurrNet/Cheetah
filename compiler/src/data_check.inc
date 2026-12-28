@@ -214,6 +214,108 @@ static void data_check_rows(checker *c)
     }
 }
 
+// A row's value can be another's (`price = Item.Shield.weight`), read as code reads it, so one that comes back to itself
+// would be read for ever. Each field of each row is gone through once, into those its value reads.
+typedef struct data_cycles {
+    program *prog;
+    uint8_t **state; // Of each data type, by row and field: 1 while its value is gone through, 2 after
+} data_cycles;
+
+static void data_cycle_values(data_cycles *c, const expr *e);
+static void data_cycle_field(data_cycles *c, const decl *d, int row, const field *f, const expr *from);
+
+static const expr *data_row_value(const decl *d, const int row, const field *f)
+{
+    const data_row *r = d->data_rows.items[row];
+    for (int i = 0; i < r->value->inits.count; i++) {
+        if (r->value->inits.items[i].field == f) return r->value->inits.items[i].value;
+    }
+    return f->default_value;
+}
+
+// Which row `e`, a value of a data type, is: a row's name, a constant's, or a field's of a row that is one. -1 for none
+static int data_row_of(data_cycles *c, const expr *e)
+{
+    if (!e || !is_data_value(e->type)) return -1;
+    if (e->bind == BIND_CONST && e->constant) return data_row_of(c, e->constant->value);
+    if (e->kind != E_MEMBER) return -1;
+    const decl *d = e->type.decl;
+    if (!e->data_field) return e->enum_member && e->type_decl == d ? (int)(e->enum_member - d->members.items) - 1 : -1;
+    const int row = data_row_of(c, e->object);
+    if (row < 0) return -1;
+    data_cycle_field(c, e->object->type.decl, row, e->data_field, e);
+    // (One that's still being gone through is the cycle that was said)
+    int type = 0;
+    while (c->prog->data_types.items[type] != e->object->type.decl) type++;
+    const decl *of = e->object->type.decl;
+    const int at = row * of->data_shape->fields.count + (int)(e->data_field - of->data_shape->fields.items);
+    return c->state[type][at] == 2u ? data_row_of(c, data_row_value(of, row, e->data_field)) : -1;
+}
+
+static void data_cycle_field(data_cycles *c, const decl *d, const int row, const field *f, const expr *from)
+{
+    int type = 0;
+    while (type < c->prog->data_types.count && c->prog->data_types.items[type] != d) type++;
+    if (type == c->prog->data_types.count) return;
+    uint8_t *state = &c->state[type][row * d->data_shape->fields.count + (int)(f - d->data_shape->fields.items)];
+    if (*state == 2u) return;
+    if (*state == 1u) {
+        diag_error(from->at, "'" STR_FMT "." STR_FMT "." STR_FMT "' depends on its own value", STR_ARG(d->name),
+                   STR_ARG(d->data_rows.items[row]->name), STR_ARG(f->name));
+        diag_note("remove the reference back to it");
+        return;
+    }
+    *state = 1u;
+    data_cycle_values(c, data_row_value(d, row, f));
+    *state = 2u;
+}
+
+static void data_cycle_values(data_cycles *c, const expr *e)
+{
+    if (!e) return;
+    if (e->bind == BIND_CONST && e->constant) {
+        data_cycle_values(c, e->constant->value);
+        return;
+    }
+    if (e->kind == E_MEMBER && e->data_field) {
+        const int row = data_row_of(c, e->object);
+        if (row >= 0) data_cycle_field(c, e->object->type.decl, row, e->data_field, e);
+        return;
+    }
+    // A written list's count is read with none of its values (gen_data_list_readers)
+    const expr *list = e->kind == E_MEMBER ? e->object : NULL;
+    if (list && list->kind == E_MEMBER && list->data_field && list->type.kind == TY_LIST) {
+        const int row = data_row_of(c, list->object);
+        const expr *value = row >= 0 ? data_row_value(list->object->type.decl, row, list->data_field) : NULL;
+        if (!value || value->kind == E_LIST) return;
+    }
+    data_cycle_values(c, e->object);
+    data_cycle_values(c, e->lhs);
+    data_cycle_values(c, e->rhs);
+    data_cycle_values(c, e->cond);
+    for (int i = 0; i < e->args.count; i++) data_cycle_values(c, e->args.items[i]);
+    for (int i = 0; i < e->inits.count; i++) data_cycle_values(c, e->inits.items[i].value);
+}
+
+static void data_check_cycles(checker *c)
+{
+    program *prog = c->prog;
+    if (!prog->data_types.count || diag_error_count()) return; // (A value with an error can be bound to nothing)
+    data_cycles cycles = {prog, arena_alloc((size_t)prog->data_types.count * sizeof *cycles.state)};
+    for (int i = 0; i < prog->data_types.count; i++) {
+        const decl *d = prog->data_types.items[i];
+        const size_t size = (size_t)d->data_rows.count * (size_t)d->data_shape->fields.count;
+        cycles.state[i] = arena_alloc(size ? size : 1u);
+        memset(cycles.state[i], 0, size);
+    }
+    for (int i = 0; i < prog->data_types.count; i++) {
+        const decl *d = prog->data_types.items[i];
+        for (int row = 0; row < d->data_rows.count; row++) {
+            for (int k = 0; k < d->data_shape->fields.count; k++) data_cycle_field(&cycles, d, row, &d->data_shape->fields.items[k], NULL);
+        }
+    }
+}
+
 // item.maxStack: the field of the row `item` names (expr.data_field), constant.
 static type check_data_read(checker *c, expr *e, const type obj)
 {

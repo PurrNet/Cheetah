@@ -196,6 +196,7 @@ target_compile_definitions(purrc_e2e_data_rows_twin PRIVATE DATA_ROWS_HASH=${PUR
 add_test(NAME purrc_e2e_data_rows_twin COMMAND purrc_e2e_data_rows_twin)
 # A row's list of plain values read element by element, with no list made
 purr_e2e_test(data_row_lists)
+purr_e2e_test(data_rows_ahead)
 # A flags enum: an input's and a command's value is any of its members together, held to the bits they have
 purr_e2e_test(flags)
 purr_e2e_test(properties)

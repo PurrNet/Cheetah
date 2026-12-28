@@ -1,0 +1,6 @@
+// expect: 3:30: error: 'Item.Sword.price' depends on its own value
+data Item { int price; }
+const int TWICE = Item.Sword.price * 2;
+data Item Sword { price = TWICE }
+
+scene Main { }

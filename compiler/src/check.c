@@ -203,6 +203,7 @@ static bool is_data_value(type t);
 static void data_collect(checker *c);
 static void data_resolve_shapes(checker *c);
 static void data_check_rows(checker *c);
+static void data_check_cycles(checker *c);
 static type check_data_read(checker *c, expr *e, type obj);
 static bool data_write_refused(const expr *target);
 static type data_conversion_refused(checker *c, expr *e, const decl *d);
@@ -27710,6 +27711,7 @@ bool check(program *prog)
         check_local_part(&c, prog->local_parts.items[i]);
     }
     data_check_rows(&c);
+    data_check_cycles(&c);
     write_givens(&c); // Before any signature: what each function is given of its caller, as the parameters it is
     diag_memory("before prefab checking");
     // Every signature first, so bodies can call any method or function.

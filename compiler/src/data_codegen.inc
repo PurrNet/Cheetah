@@ -327,6 +327,30 @@ static bool data_list_is_static_const(const expr *items, const type element)
 static const expr *data_list_value(const data_row *row, const field *f);
 static void gen_data_list_readers(gen *g, sb *o, const decl *d, const field *f, bool has_span);
 
+// How each of a field's readers starts, as it's declared and as it's written: the value; and a list's elements where
+// they are in the program, how many it has, and one of them.
+static void put_data_value_head(sb *o, const decl *d, const field *f)
+{
+    sb_printf(o, "PURR_HELPER %s %s(const %s row)", c_type(f->type), data_reader(d, f), type_cname(d));
+}
+
+static void put_data_span_head(sb *o, const decl *d, const field *f)
+{
+    sb_printf(o, "PURR_HELPER const %s *%s_span(const %s row, int32_t *count)", c_type(list_elem(f->type.decl)), data_reader(d, f),
+              type_cname(d));
+}
+
+static void put_data_count_head(sb *o, const decl *d, const field *f)
+{
+    sb_printf(o, "PURR_HELPER int32_t %s_count(const %s row)", data_reader(d, f), type_cname(d));
+}
+
+static void put_data_at_head(sb *o, const decl *d, const field *f)
+{
+    sb_printf(o, "PURR_HELPER %s %s_at(const %s row, const int32_t i)", elem_vtype(list_elem(f->type.decl)), data_reader(d, f),
+              type_cname(d));
+}
+
 static bool data_field_has_span(const decl *d, const field *f)
 {
     if (!d || !f || !d->data_rows.count) return false;
@@ -346,6 +370,26 @@ static void gen_data_rows(gen *g)
 {
     const program *prog = g->prog;
     sb *o = &g->c;
+    // Every one is declared first: a row's value can read a field of any row, itself, of its type's or another's
+    if (prog->data_types.count) sb_put(o, "// The readers of every data type's fields\n");
+    for (int i = 0; i < prog->data_types.count; i++) {
+        const decl *d = prog->data_types.items[i];
+        for (int k = 0; k < d->data_shape->fields.count; k++) {
+            const field *f = &d->data_shape->fields.items[k];
+            if (data_field_has_span(d, f)) {
+                put_data_span_head(o, d, f);
+                sb_put(o, ";\n");
+            }
+            put_data_value_head(o, d, f);
+            sb_put(o, ";\n");
+            if (f->type.kind != TY_LIST) continue;
+            put_data_count_head(o, d, f);
+            sb_put(o, ";\n");
+            put_data_at_head(o, d, f);
+            sb_put(o, ";\n");
+        }
+    }
+    if (prog->data_types.count) sb_put(o, "\n");
     for (int i = 0; i < prog->data_types.count; i++) {
         const decl *d = prog->data_types.items[i];
         const decl *shape = d->data_shape;
@@ -364,7 +408,8 @@ static void gen_data_rows(gen *g)
                     const expr *value = data_list_value(d->data_rows.items[r], f);
                     if (value && value->kind == E_LIST && value->args.count) any_items = true;
                 }
-                sb_printf(o, "PURR_HELPER const %s *%s_span(const %s row, int32_t *count)\n{\n", ec, reader, type_cname(d));
+                put_data_span_head(o, d, f);
+                sb_put(o, "\n{\n");
                 if (any_items) {
                     sb_put(o, "    switch (row) {\n");
                     for (int r = 0; r < d->data_rows.count; r++) {
@@ -384,7 +429,8 @@ static void gen_data_rows(gen *g)
                 }
                 sb_put(o, "    *count = 0;\n    return NULL;\n}\n");
             }
-            sb_printf(o, "PURR_HELPER %s %s(const %s row)\n{\n", c_type(f->type), reader, type_cname(d));
+            put_data_value_head(o, d, f);
+            sb_put(o, "\n{\n");
             if (!d->data_rows.count) {
                 sb_put(o, "    (void)row;\n    return ");
                 gen_default(g, o, f->type);
@@ -478,7 +524,8 @@ static void gen_data_list_readers(gen *g, sb *o, const decl *d, const field *f, 
     const char *reader = data_reader(d, f);
     const type element = list_elem(f->type.decl);
     const char *ec = elem_vtype(element);
-    sb_printf(o, "PURR_HELPER int32_t %s_count(const %s row)\n{\n    switch (row) {\n", reader, type_cname(d));
+    put_data_count_head(o, d, f);
+    sb_put(o, "\n{\n    switch (row) {\n");
     for (int r = 0; r < d->data_rows.count; r++) {
         const data_row *row = d->data_rows.items[r];
         const expr *value = data_list_value(row, f);
@@ -490,14 +537,13 @@ static void gen_data_list_readers(gen *g, sb *o, const decl *d, const field *f, 
     }
     sb_put(o, "    default: return 0;\n    }\n}\n");
     if (has_span) {
-        sb_printf(o, "PURR_HELPER %s %s_at(const %s row, const int32_t i)\n{\n"
-                     "    int32_t count;\n    const %s *items = %s_span(row, &count);\n"
-                     "    return (uint32_t)i < (uint32_t)count ? items[i] : (%s){0};\n}\n",
-                  ec, reader, type_cname(d), ec, reader, ec);
+        put_data_at_head(o, d, f);
+        sb_printf(o, "\n{\n    int32_t count;\n    const %s *items = %s_span(row, &count);\n"
+                     "    return (uint32_t)i < (uint32_t)count ? items[i] : (%s){0};\n}\n", ec, reader, ec);
         return;
     }
-    sb_printf(o, "PURR_HELPER %s %s_at(const %s row, const int32_t i)\n{\n%s    switch (row) {\n", ec, reader, type_cname(d),
-              d->data_rows.count ? "" : "    (void)i;\n");
+    put_data_at_head(o, d, f);
+    sb_printf(o, "\n{\n%s    switch (row) {\n", d->data_rows.count ? "" : "    (void)i;\n");
     for (int r = 0; r < d->data_rows.count; r++) {
         const data_row *row = d->data_rows.items[r];
         const expr *value = data_list_value(row, f);
