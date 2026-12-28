@@ -3741,8 +3741,32 @@ func _check_view_call(cls: String, tokens: Array, at: int, names: Dictionary, in
 	if change.is_empty():
 		return
 	var sent: bool = _classes[run[0]].cmd_names.has(t.text)
+	if sent and next in [",", ")"] and _handed_to_own(tokens, at):
+		return   # a function of the project's sends it, `send_later(thing.add, [1])`
 	_error(t.line, t.col, "PGD0099", "`%s` %s (%s), and this code is this machine's. %s" % [t.text, change.does, sides.where(change, _file),
 		"Send it: `Simulated.send_command(%s, [...])`." % t.text if sent else "Call it from a simulated handler, or send a command that does."])
+
+
+# Whether the name at `at` is an argument of a function the project itself has, and not of one of Godot's, which would run
+# it: `pressed.connect(refill)`, `tween.tween_callback(refill)`
+func _handed_to_own(tokens: Array, at: int) -> bool:
+	var depth := 0
+	var i := at - 1
+	while i > 0 and not (depth == 0 and tokens[i].k == "op" and tokens[i].text in ["(", "[", "{"]):
+		if tokens[i].k in ["newline", "indent", "dedent"]:
+			return false
+		if tokens[i].k == "op":
+			depth += int(tokens[i].text in [")", "]", "}"]) - int(tokens[i].text in ["(", "[", "{"])
+		i -= 1
+	if i <= 0 or tokens[i].text != "(" or tokens[i - 1].k != "ident":
+		return false
+	var called: String = tokens[i - 1].text
+	for j in range(1, tokens.size()):
+		if tokens[j].text == called and tokens[j - 1].k == "kw" and tokens[j - 1].text == "func":
+			return true
+	var declared := RegEx.create_from_string("(?m)^[ \\t]*(static[ \\t]+)?func[ \\t]+%s[ \\t]*\\(" % called)
+	return _classes.values().any(func(one: Dictionary) -> bool: return one.funcs.any(func(f: Dictionary) -> bool: return f.name == called)) \
+		or plain_scripts.any(func(script: Dictionary) -> bool: return declared.search(script.text) != null)
 
 
 # Walk back from an assignment, skipping subscripts. Require a statement boundary so a declaration, a parameter
