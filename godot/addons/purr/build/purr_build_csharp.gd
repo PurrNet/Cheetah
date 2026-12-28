@@ -257,6 +257,7 @@ func _write_out(path: String, text: String) -> bool:
 
 
 const SCENE_MARK := " // @scene "
+const SPAWN_MARK := " // @spawn "
 
 # What the Inspector sets on the root of each scene code makes: "<scene's index> <class>" -> its fields, as Purr
 var _scene_values := {}
@@ -272,10 +273,13 @@ func _scene_pose(index: int, root: Node) -> void:
 # A C# game's text with what each scene's root has in the Inspector where code makes one. Lowerer.Godot.Nodes.cs writes
 # `Bullet GodotScene1_Bullet() { return Bullet { }; } // @scene 1 Bullet`, a line this writes whole, again and again.
 static func with_scene_values(text: String, values: Dictionary) -> String:
-	if not text.contains(SCENE_MARK):
+	if not text.contains(SCENE_MARK) and not text.contains(SPAWN_MARK):
 		return text
 	var lines := text.split("\n")
 	for i in lines.size():
+		if lines[i].contains(SPAWN_MARK):
+			lines[i] = _as_whole(lines[i], values)
+			continue
 		var at := lines[i].find(SCENE_MARK)
 		if at < 0:
 			continue
@@ -291,6 +295,20 @@ static func with_scene_values(text: String, values: Dictionary) -> String:
 		lines[i] = "%s GodotScene%s_%s() { return %s; }%s%s" % [made[1], made[0], made[1].replace(".", "_"),
 			_component(made[1], values.get(of, {})), SCENE_MARK, of]
 	return "\n".join(lines)
+
+
+# A spawn `as Enemy` of a scene whose root is a Ghost, which extends Enemy: the Ghost's own component goes on it too, as the
+# scene has it. The mark goes, so that a line is given them once
+static func _as_whole(line: String, values: Dictionary) -> String:
+	var at := line.find(SPAWN_MARK)
+	var made := line.substr(at + SPAWN_MARK.length()).strip_edges().split(" ")
+	var chain: Array = values.get(made[0] + " @chain", [])
+	var own := chain.find(made[1])
+	var more := ""
+	for c: String in chain.slice(own + 1) if own >= 0 else []:
+		more += _component(c, values.get(made[0] + " " + c, {})) + ", "
+	var scene := "GodotScene { scene = %s }" % made[0]
+	return line.substr(0, at).replace(scene, more + scene)
 
 
 static func _component(name: String, fields: Dictionary) -> String:
@@ -602,6 +620,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 					_link_shapes([{"path": ".", "body": sdesc.body, "flat": sdesc.flat, "chain_comps": sdesc.root.get("chain_comps", []),
 						"components": sdesc.root.get("components", [])}] + sdesc.nodes + sdesc.fixed, spath)
 					_link_rays(sdesc.nodes, spath, sdesc.root.merged({"path": "."}, true))
+					_scene_values["%d @chain" % i] = sdesc.root.get("chain_comps", []).map(func(comp: Dictionary) -> String: return comp["class"])
 					for comp in sdesc.root.get("chain_comps", []):
 						_scene_values["%d %s" % [i, comp["class"]]] = comp.fields
 					_build().free_instance(sroot)

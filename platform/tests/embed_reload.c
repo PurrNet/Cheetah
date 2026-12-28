@@ -286,7 +286,7 @@ static bool begin(const char *root, const char *name, const char *library, int a
     make_folder(root);
     snprintf(folder, sizeof folder, "%s/%s", root, name);
     make_folder(folder);
-    for (unsigned build = 1; build <= 16; build++) { // What a run before this one left, of another purr by now
+    for (unsigned build = 1; build <= 40; build++) { // What a run before this one left, of another purr by now
         char path[2304];
         snprintf(path, sizeof path, "%s/game-%u" LIBRARY_SUFFIX, folder, build);
         remove(path);
@@ -919,6 +919,34 @@ static void stays(const char *root, const char *game, const char *again, const c
     end();
 }
 
+// Two builds made before the embed looks again (a program at a breakpoint): purr takes the older ones away after each, so
+// the number after the one that runs is missing. The newest is taken, and later ones too.
+static void missed(const char *root, const char *game, const char *again)
+{
+    printf("missed\n");
+    char *argv[] = {program, (char *)"--start"};
+    if (!begin(root, "missed", game, 2, argv)) {
+        CHECK(!"the embed started from the folder's build");
+        return;
+    }
+    run(0.2);
+    char gone[2304];
+    snprintf(gone, sizeof gone, "%s/game-1" LIBRARY_SUFFIX, folder);
+    remove(gone);
+    CHECK(publish(again, 3));
+    RUN_UNTIL(2.0, bench.reloaded == 1u);
+    CHECK(bench.reloaded == 1u);
+    snprintf(gone, sizeof gone, "%s/game-3" LIBRARY_SUFFIX, folder);
+    remove(gone);
+    CHECK(publish(game, 40)); // However many were missed
+    RUN_UNTIL(2.0, bench.reloaded == 2u);
+    CHECK(bench.reloaded == 2u);
+    CHECK(publish(again, 12)); // An older one isn't gone back to
+    run(0.5);
+    CHECK(bench.reloaded == 2u && bench.over == 0u && bench.problems == 0u);
+    end();
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 5) {
@@ -930,6 +958,7 @@ int main(int argc, char **argv)
     shared(argv[1], argv[2]);
     prompt_check(argv[1], argv[2], argv[3]);
     held_back(argv[1], argv[2], argv[3]);
+    missed(argv[1], argv[2], argv[3]);
     described(argv[1], argv[2], argv[3], argv[4]);
     taken(argv[1], argv[2], argv[3]);
     given(argv[1], argv[2], argv[3], argv[4]);

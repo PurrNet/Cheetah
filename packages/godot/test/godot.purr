@@ -180,6 +180,83 @@ system PushWalls(mut Pusher pusher, mut Box3D.Body body, mut Godot.Character3D c
     pushed.apart.Add(apart + (first.contacts[0].entity == first.entity && Math.Distance(first.contacts[0].point, first.point) < 0.001 ? 0 : 100));
 }
 
+// Put against a wall, or a few millimeters into it, and then walked away from it or along it (godot_test.c)
+enum Way { Slide, Float, Collide }
+
+component Leaver { int index; Way way; float3 graze; float3 walk; float3 from; int step; }
+
+singleton Left { List<float3> gone; } // How far each got in a second
+
+const float WallFace = 2000.0;
+
+event(EarlySpawned) AgainstWalls(with Main, mut Left left)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(WallFace - 0.5, 0, 0) }, Box3D.Box { size = float3(1, 8, 1000) });
+    List<float> into = [0.004, 0.02, -0.003]; // The last isn't in it: it grazes it, which takes it in
+    mut int index = 0;
+    for (int way = 0; way < 3; way++)
+        for (int shape = 0; shape < 3; shape++)
+            for (int i = 0; i < 6; i++)
+            {
+                bool grazes = i % 3 == 2;
+                Spawn(Leaver { index = index, way = way == 0 ? Way.Slide : way == 1 ? Way.Float : Way.Collide,
+                        graze = grazes ? float3(-0.46, 0, 5.98) : float3(0, 0, 0), walk = i < 3 ? float3(4, 0, 0) : float3(0, 0, 4) },
+                    Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(WallFace + 0.5 - into[i % 3], 0, index * 8 - 220) },
+                    Box3D.CollisionFilter { category = 2, mask = -1 },
+                    Godot.Character3D { shape = shape, size = float3(1, 2, 1), floating = way == 1, meets = 1 });
+                left.gone.Add(default);
+                index += 1;
+            }
+}
+
+[Before(Box3D.PhysicsStages.Step)]
+system Leave(mut Leaver leaver, mut Box3D.Body body, mut Godot.Character3D character, Box3D.Physics physics, mut Left left, Time time)
+{
+    leaver.step += 1;
+    if (leaver.step <= 2) return; // (No query finds a body before its first step)
+    if (leaver.step == 4) leaver.from = body.position;
+    if (leaver.step == 64) left.gone[leaver.index] = body.position - leaver.from;
+    if (leaver.step >= 64) return;
+    character.velocity = leaver.step == 3 ? leaver.graze : leaver.walk;
+    if (leaver.way == Way.Collide) Godot.MoveAndCollide(physics, body, character, character.velocity * time.dt, time.dt);
+    else Godot.MoveAndSlide(physics, body, character, time.dt);
+}
+
+// In a room 10 m a side with a wall askew in its middle, each this way and that for as long as the test runs
+component Wanderer { int index; int step; float heading; }
+
+singleton Room { int gone; } // How often one was out of it, or in the wall askew
+
+const float RoomX = 3000.0;
+const float Askew = 0.6;
+
+event(EarlySpawned) MakeRoom(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(RoomX, -0.5, 0) }, Box3D.Box { size = float3(20, 1, 20) });
+    for (int i = 0; i < 4; i++)
+        Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(RoomX + (i == 0 ? 5.5 : i == 1 ? -5.5 : 0.0), 2, i == 2 ? 5.5 : i == 3 ? -5.5 : 0.0) },
+            Box3D.Box { size = i < 2 ? float3(1, 4, 12) : float3(12, 4, 1) });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(RoomX, 2, 0), rotation = quaternion.AxisAngle(float3(0, 1, 0), Askew) },
+        Box3D.Box { size = float3(1, 4, 5) });
+    for (int i = 0; i < 48; i++)
+        Spawn(Wanderer { index = i, heading = i * 2.4 }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(RoomX + (i % 2 == 0 ? 3.5 : -3.5), 1.05, i % 7 - 3.0) },
+            Box3D.CollisionFilter { category = 2, mask = -1 }, Godot.Character3D { shape = i % 3, size = float3(1, 2, 1), radius = i % 3 == 1 ? 1.0 : 0.5, meets = 1 });
+}
+
+[Before(Box3D.PhysicsStages.Step)]
+system Wander(mut Wanderer wanderer, mut Box3D.Body body, mut Godot.Character3D character, Box3D.Physics physics, mut Room room, Time time)
+{
+    wanderer.step += 1;
+    if (wanderer.step <= 2) return;
+    if ((wanderer.step + wanderer.index) % 23 == 0) wanderer.heading += 1.0 + wanderer.index * 0.37;
+    float3 before = body.position;
+    character.velocity = float3(Math.Cos(wanderer.heading) * 5.0, character.velocity.y - 9.8 * time.dt, Math.Sin(wanderer.heading) * 5.0);
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+    float3 at = before - float3(RoomX, 0, 0);
+    float3 beside = Math.Rotate(quaternion.AxisAngle(float3(0, 1, 0), -Askew), at);
+    if (Math.Abs(at.x) > 5.0 || Math.Abs(at.z) > 5.0 || at.y < 0.5 || Math.Abs(beside.x) < 0.45 && Math.Abs(beside.z) < 2.45) room.gone += 1;
+}
+
 event(EarlySpawned) SetUp(with Main)
 {
     Box2D.UseLengthUnits(100.0);

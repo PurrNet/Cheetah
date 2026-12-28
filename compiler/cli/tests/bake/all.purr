@@ -48,6 +48,10 @@ data Animator.Controller K_guard
     tellsClips = true,
     stacked = true,
     forward = float3(0, 0, -1),
+    rigPosition = float3(0, 0.5, 0),
+    rigRotation = quaternion(0, 1, 0, 0),
+    rigScale = float3(0.5, 0.5, 0.5),
+    rigged = true,
 }
 
 // Each event a clip passed in this tick's step, and those of the states entered and left in it, sent to its animator's entity as the game's event of its name

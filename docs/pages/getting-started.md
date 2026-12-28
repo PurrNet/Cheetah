@@ -1021,6 +1021,9 @@ free PurrNet project in a packaged game: [Link your PurrNet project](link-projec
 
 ## Next steps
 
+:::godot godot-csharp
+- [Making your scripts simulated](porting.md): bring a game you already have.
+:::
 :::unity
 - **Existing scripts**: select them in the Project window, then right-click > **PurrNet Cheetah > Make
   Simulated...**. It shows every change before it writes anything, and lists what it left for you

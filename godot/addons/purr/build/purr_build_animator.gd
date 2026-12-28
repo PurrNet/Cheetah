@@ -51,10 +51,12 @@ static func describe(node: Node, node_key := "") -> Dictionary:
 		for t in trig_val:
 			triggers[str(t).strip_edges()] = true
 
+	var skeleton: Skeleton3D = null if node is Node2D else _find_skeleton(node)
+	var rig := _rig_of(node as Node3D, skeleton) if skeleton != null else {}
 	var raw_id := node_key if node_key != "" else name_
 	if tree.tree_root.resource_path != "":
 		raw_id = tree.tree_root.resource_path.get_file().get_basename()
-	d["id"] = _sanitize_ident(raw_id) + "_" + str(_hash31(raw_id + "|" + name_))
+	d["id"] = _sanitize_ident(raw_id) + "_" + str(_hash31(raw_id + "|" + name_ + ("" if rig.is_empty() else str(rig))))
 	d["purr_name"] = "K_" + d.id
 	d["player"] = player
 	d["blend"] = _blend_parameters(_read_prop(purr_anim, "blend_parameters", "BlendParameters", {}))
@@ -65,11 +67,9 @@ static func describe(node: Node, node_key := "") -> Dictionary:
 	d["flat"] = node is Node2D
 	d["object"] = node
 	d["bone_of"] = {}
-	var skeleton: Skeleton3D = null
 	if d.flat:
 		_rig_2d(d, node as Node2D, sm)
 	else:
-		skeleton = _find_skeleton(node)
 		d["bones"] = _extract_skeleton(skeleton)
 		for i: int in d.bones.size():
 			d.bone_of[d.bones[i].name] = i
@@ -141,6 +141,9 @@ static func describe(node: Node, node_key := "") -> Dictionary:
 	d.controller = {"name": d.purr_name, "called": "%s's AnimationTree" % name_, "at": d.at, "parameters": d.parameters.values(),
 		"layers": [{"name": "Base", "anys": anys}], "machines": [{"defaultState": default_state}], "states": states,
 		"motions": d.motions, "bones": d.bones}
+	d.controller.merge(rig)
+	if skeleton != null:
+		d.controller.merge(_human_of(d.bones, skeleton))
 	return d
 
 
@@ -355,6 +358,62 @@ static func _find_skeleton(node: Node) -> Skeleton3D:
 		if found != null:
 			return found
 	return null
+
+
+# Where the skeleton is under the animator's node, which the match's IK goals are put in the bones' space by: a
+# controller's rigPosition, rigRotation and rigScale, {} where they're one place
+static func _rig_of(node: Node3D, skeleton: Skeleton3D) -> Dictionary:
+	var at := Transform3D.IDENTITY
+	var up: Node = skeleton
+	while up != node and up != null:
+		if up is Node3D:
+			at = (up as Node3D).transform * at
+		up = up.get_parent()
+	if node is CollisionObject3D:   # (on_bone has a node with a body so too: it has no size in the match)
+		at = Transform3D(Basis.from_scale(_size_of(null, node)), Vector3.ZERO) * at
+	if at.is_equal_approx(Transform3D.IDENTITY):
+		return {}
+	var turn := at.basis.get_rotation_quaternion().normalized()
+	var size := at.basis.get_scale()
+	return {"rigPosition": [at.origin.x, at.origin.y, at.origin.z], "rigRotation": [turn.x, turn.y, turn.z, turn.w], "rigScale": [size.x, size.y, size.z]}
+
+
+# Unity's HumanBodyBones, which packages/animator has a humanoid's bones by, as Godot's SkeletonProfileHumanoid names them
+const HUMAN: Array[String] = ["Hips", "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot", "Spine", "Chest",
+	"Neck", "Head", "LeftShoulder", "RightShoulder", "LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm", "LeftHand", "RightHand",
+	"LeftToes", "RightToes", "LeftEye", "RightEye"]
+const UPPER_CHEST := 54
+
+
+# A humanoid's bones for the match's IK, by the names a retargeted model has, and where it faces, from its left and its
+# right: a controller's `human` and `forward`. {} for a skeleton with none of the names
+static func _human_of(bones: Array, skeleton: Skeleton3D) -> Dictionary:
+	var row_of := {}
+	for i in bones.size():
+		row_of[bones[i].name] = i
+	if not HUMAN.any(func(name: String) -> bool: return row_of.has(name)):
+		return {}
+	var human := []
+	human.resize(UPPER_CHEST + 1)
+	human.fill(-1)
+	for i in HUMAN.size():
+		human[i] = row_of.get(HUMAN[i], -1)
+	human[UPPER_CHEST] = row_of.get("UpperChest", -1)
+	var is_ := {"human": human}
+	for part: String in ["UpperLeg", "UpperArm", "Shoulder", "Eye"]:
+		if not row_of.has("Left" + part) or not row_of.has("Right" + part):
+			continue
+		var across := _at_rest(skeleton, "Left" + part) - _at_rest(skeleton, "Right" + part)
+		var up := _at_rest(skeleton, "Head") - _at_rest(skeleton, "Hips") if row_of.has("Head") and row_of.has("Hips") else Vector3.UP
+		var faces := across.cross(up).normalized()
+		if faces != Vector3.ZERO:
+			is_["forward"] = [faces.x, faces.y, faces.z]
+			break
+	return is_
+
+
+static func _at_rest(skeleton: Skeleton3D, bone: String) -> Vector3:
+	return skeleton.get_bone_global_rest(skeleton.find_bone(bone)).origin
 
 
 # The skeleton's bones at rest, each after its parent

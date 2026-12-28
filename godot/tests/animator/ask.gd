@@ -88,10 +88,11 @@ func change(anim: PurrAnimator) -> void:
 		anim.set_float("Speed", 9.0)
 		anim.speed = 9.0
 		anim.play("Walk")
-	check(heard.errors.size() == 3, "each change is said once: %s" % [heard.errors])
+		anim.set_ik_position("Hand", Vector3.ONE)
+	check(heard.errors.size() == 4, "each change is said once: %s" % [heard.errors])
 	for i in heard.errors.size():
-		var what: String = ["call set_float", "set speed", "call play"][i]
-		check(heard.errors[i].contains("can't %s on Asked's PurrAnimator" % what) and heard.errors[i].contains("send a command"), heard.errors[i])
+		var what: String = ["call set_float", "set speed", "call play", "call set_ik_position"][i]
+		check(heard.errors[i].contains("can't %s on Asked's PurrAnimator" % what) and heard.errors[i].contains("send a command" if i < 3 else "skeleton modifier"), heard.errors[i])
 	check(anim.speed == 0.5 and anim.get_float("Speed") == 2.5, "what was refused changed nothing")
 
 

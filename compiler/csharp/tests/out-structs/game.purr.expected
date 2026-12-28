@@ -1,0 +1,73 @@
+scene Main { }
+
+component Hero
+{
+    int Xp;
+    List<int> Taken;
+}
+
+singleton Bags
+{
+    int Counted;
+    Map<int, Bag> ByPlayer;
+}
+
+event(EarlySpawned) Heroes_Begin(mut Bags bags, with Main)
+{
+    Spawn(Hero { Taken = [7] });
+    bags.ByPlayer[1] = Bag { Items = [5] };
+}
+
+[Tick]
+system Heroes_Teach(query (with Hero) heroes, mut World world)
+{
+    foreach (var row in heroes)
+    {
+        if (world.TryGet<Hero>(row.entity, out mut var hero))
+        {
+            hero.Xp += 1;
+            world.Set<Hero>(row.entity, hero);
+        }
+    }
+}
+
+[Tick]
+system Heroes_Take(query (with Hero) heroes, mut World world)
+{
+    foreach (var row in heroes)
+    {
+        if (world.TryGet<Hero>(row.entity, out mut var hero))
+        {
+            hero.Taken.Add(hero.Xp);
+            hero.Taken[0] += 1;
+            world.Set<Hero>(row.entity, hero);
+        }
+    }
+}
+
+[Tick]
+system Heroes_Swap(mut Bags bags)
+{
+    if (bags.ByPlayer.TryGet(1, out mut var bag))
+    {
+        bag.Uses += 1;
+        bag.Items = [bag.Uses];
+        bags.ByPlayer[1] = bag;
+    }
+}
+
+[Tick]
+system Heroes_Count(mut Bags bags)
+{
+    if (bags.ByPlayer.TryGet(1, out mut Bag bag))
+    {
+        bag.Uses += 10;
+        bags.Counted = bag.Uses + bag.Items.count;
+    }
+}
+
+struct Bag
+{
+    int Uses;
+    List<int> Items;
+}

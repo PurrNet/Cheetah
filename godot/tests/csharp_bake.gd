@@ -45,6 +45,7 @@ func _initialize() -> void:
 	_speeds_3d()
 	_settings_3d()
 	_scene_pose()
+	_spawned_whole()
 	_text_lines()
 	_assembly_named()
 	_static_physics()
@@ -970,6 +971,18 @@ float GodotScene1__rotation() { return default; } // @scene 1 @rotation float"""
 		fitted.contains("return float2(-4.0, 3.0);") and fitted.contains("return 0.5;"), fitted)
 	parent.free()
 	tile.free()
+
+
+# A scene made `as` a class its root's extends: the line gets the rest of what the root is, once, and a line that makes the
+# root's own class, or a scene whose root is that very class, is as it was
+func _spawned_whole() -> void:
+	var values := {"0 @chain": ["Game.Enemy", "Game.Ghost"], "0 Game.Ghost": {"Fades": "4"}, "1 @chain": ["Game.Enemy"]}
+	var line := "    Spawn(GodotScene%d_Game_Enemy(), GodotScene { scene = %d });"
+	var text := "%s // @spawn 0 Game.Enemy\n%s // @spawn 1 Game.Enemy\n%s" % [line % [0, 0], line % [1, 1], line % [0, 0]]
+	var fitted := PurrBuildCSharp.with_scene_values(text, values)
+	_check("a scene made as its root's base class has its root's own component too",
+		fitted == "    Spawn(GodotScene0_Game_Enemy(), Game.Ghost { Fades = 4 }, GodotScene { scene = 0 });\n%s\n%s" % [line % [1, 1], line % [0, 0]], fitted)
+	_check("and once", PurrBuildCSharp.with_scene_values(fitted, values) == fitted, fitted)
 
 
 # Inspector text of several lines is written as Purr text takes it (as a GDScript game's: PurrLower._escape_str)
