@@ -44,7 +44,7 @@ Wrong.cpp:12:10: error: PUE0007: a collision component has no SetHiddenInGame in
 Wrong.cpp:13:10: error: PUE0007: a collision component has no ComponentTags in simulated code
    13 | 	Shield->ComponentTags.Add(TEXT("Open"));
       | 	        ^
-      = note: it has SetCollisionEnabled and GetCollisionEnabled, SetRelativeLocation, and its size: SetBoxExtent, SetSphereRadius, SetCapsuleSize. What the Actor meets and how it moves is its Purr Body's: Body->AddImpulse(...). What it shows is changed in Tick or in an ON(..., Local) method
+      = note: it has SetCollisionEnabled and GetCollisionEnabled, GetComponentLocation and SetRelativeLocation, and its size: SetBoxExtent, SetSphereRadius, SetCapsuleSize. What the Actor meets and how it moves is its Purr Body's: Body->AddImpulse(...). What it shows is changed in Tick or in an ON(..., Local) method
 Wrong.cpp:15:8: error: PUE0007: a UPurrBodyComponent has no SetCollisionEnabled
    15 | 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
       | 	      ^

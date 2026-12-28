@@ -103,7 +103,7 @@ system AStretcher_Step(mut AStretcher self, mut Transform purrPlace, mut World p
     {
         UnrealSizeTall(purrWorld, self.Pill, 10);
         UnrealSizeRound(purrWorld, self.Pill, 30);
-        UnrealPlace(purrWorld, self.Ball, float3(0, 0, 150));
+        UnrealPutAt(purrWorld, self.Ball, float3(0, 0, 150));
     }
     if (self.Ticks == 8)
     {
@@ -121,7 +121,7 @@ system AStretcher_Step(mut AStretcher self, mut Transform purrPlace, mut World p
     {
         UnrealSizeBox(purrWorld, self.Deck, float3(200, 200, -5));
         UnrealSizePill(purrWorld, self.Pill, 20, 60);
-        UnrealPlaceBy(purrWorld, self.Ball, float3(0, 0, -50));
+        UnrealAddAt(purrWorld, self.Ball, float3(0, 0, -50));
     }
     if (self.Ticks == 14)
     {
@@ -153,7 +153,7 @@ void AStretcher_Say(string When) given (mut AStretcher self, World purrWorld)
     Radius = purrSize1.x;
     Half = purrSize1.z;
     Debug.Log($"{When}: {AStretcher_Top(0):F0} at 0, {AStretcher_Top(100):F0} at 100, {AStretcher_Top(190):F0} at 190, {AStretcher_Top(380):F0} at 380");
-    Debug.Log($"{When}, deck {UnrealText(UnrealSizeOf(purrWorld, self.Deck))} is {UnrealText(UnrealSizeOf(purrWorld, self.Deck) * UnrealGrown(purrWorld, self.Deck))}, ball {double(UnrealSizeOf(purrWorld, self.Ball).x):F0} is {double(UnrealSizeOf(purrWorld, self.Ball).x * UnrealShapeScale(UnrealGrown(purrWorld, self.Ball))):F0} at {UnrealText(UnrealPlaceOf(purrWorld, self.Ball))}, pill {double(UnrealSizeOf(purrWorld, self.Pill).x):F0} {double(UnrealSizeOf(purrWorld, self.Pill).z):F0} is {double(Radius):F0} {double(Half):F0}");
+    Debug.Log($"{When}, deck {UnrealText(UnrealSizeOf(purrWorld, self.Deck))} is {UnrealText(UnrealSizeOf(purrWorld, self.Deck) * UnrealGrown(purrWorld, self.Deck))}, ball {double(UnrealSizeOf(purrWorld, self.Ball).x):F0} is {double(UnrealSizeOf(purrWorld, self.Ball).x * UnrealShapeScale(UnrealGrown(purrWorld, self.Ball))):F0} at {UnrealText(UnrealPlaceOf(purrWorld, self.Ball).at)}, pill {double(UnrealSizeOf(purrWorld, self.Pill).x):F0} {double(UnrealSizeOf(purrWorld, self.Pill).z):F0} is {double(Radius):F0} {double(Half):F0}");
 }
 
 [Tick]
@@ -212,7 +212,7 @@ void ADucker_Halve(Entity Box) given (mut World purrWorld)
 event(EarlySpawned) AHatchway_Begins(AHatchway self, mut World purrWorld)
 {
     UnrealSizeBox(purrWorld, self.Lid, float3(50, 50, 40));
-    UnrealPlace(purrWorld, self.Lid, float3(300, 0, 0));
+    UnrealPutAt(purrWorld, self.Lid, float3(300, 0, 0));
 }
 
 [Tick]
@@ -230,6 +230,169 @@ system AHatchway_Step(mut AHatchway self, Transform purrPlace, Box3D.Physics pur
     }
     bool bThere = UnrealTrace(purrPhysics, purrWorld, At, At - float3(0, 0, 900), default, Box3D.QueryFilter { category = 8 }, true, out Hit);
     Debug.Log($"a lid is {(bThere ? 1 : 0)} at 300, {double(Hit.Location.z - purrPlace.position.z):F0} up, and {(UnrealTrace(purrPhysics, purrWorld, Was, Was - float3(0, 0, 900), default, Box3D.QueryFilter { category = 8 }, true, out Other) ? 1 : 0)} at 100");
+}
+
+// A component of an Actor's the code names, on an entity of its own that is its Actor's child: `Which` of its Actor's it is, and
+// its place on the one it's attached to, none for its Actor's root. `Kept` says why its place isn't code's to set: 1 it's the
+// root itself, 2 it carries what stays where it is.
+component USceneComponent { long Which; Entity On; float3 At; quaternion Turn = quaternion.identity; float3 Scale = float3(1, 1, 1); int Kept; }
+
+struct UnrealSpot { float3 at; quaternion turn = quaternion.identity; float3 scale = float3(1, 1, 1); }
+
+// One's place on the Actor, whose own scale isn't in it
+UnrealSpot UnrealOnActor(World world, Entity e)
+{
+    var its = world.Get<USceneComponent>(e);
+    mut var on = UnrealSpot { at = its.At, turn = its.Turn, scale = its.Scale };
+    mut Entity up = its.On;
+    while (world.TryGet<USceneComponent>(up, out var above))
+    {
+        on.at = above.At + Math.Rotate(above.Turn, above.Scale * on.at);
+        on.turn = Math.Mul(above.Turn, on.turn);
+        on.scale = above.Scale * on.scale;
+        up = above.On;
+    }
+    return on;
+}
+
+// ...and in the level
+UnrealSpot UnrealSpotOf(World world, Entity e, UnrealStands self)
+{
+    _ = world.Get<USceneComponent>(Expected(e, "A component's place was asked for by a pointer to no component of the match's. Check that the UPROPERTY it's from holds one of the Actor's own, in Details or in its constructor."));
+    var by = UnrealStandsAt(world, world.Parent(e), self);
+    var on = UnrealOnActor(world, e);
+    return UnrealSpot { at = by.at + Math.Rotate(by.turn, by.scale * on.at), turn = Math.Normalize(Math.Mul(by.turn, on.turn)), scale = by.scale * on.scale };
+}
+
+Entity UnrealPlaced(World world, Entity e) { return world.TryGet<USceneComponent>(e, out var its) && its.Kept == 1 ? default : e; }
+
+// ...and on what it's attached to
+UnrealSpot UnrealPlaceOf(World world, Entity e)
+{
+    var its = world.Get<USceneComponent>(Expected(UnrealPlaced(world, e), "Where a component is on what it's attached to was asked of one that has no such place in the match: a null one, or its Actor's root (GetActorLocation says where that is)."));
+    return UnrealSpot { at = its.At, turn = its.Turn, scale = its.Scale };
+}
+
+Entity UnrealMovable(World world, Entity e) { return world.TryGet<USceneComponent>(e, out var its) && its.Kept != 0 ? default : e; }
+
+bool UnrealIsPlace(float3 v) { return Math.Abs(v.x) < 1000000000 && Math.Abs(v.y) < 1000000000 && Math.Abs(v.z) < 1000000000; } // And no number is not
+
+void UnrealPutOn(mut World world, Entity e, UnrealSpot to)
+{
+    var was = world.Get<USceneComponent>(Expected(UnrealMovable(world, e), "A component was moved that the match can't move: a null one, its Actor's root (SetActorLocation and SetActorRotation move that), or one that is or carries a Skeletal Mesh that a Purr Animator plays or that has collision on its bones, a Purr Wheel or a Physics Constraint, which stay where they are on the Actor."));
+    if (!UnrealIsPlace(to.at) || !UnrealIsPlace(to.scale) || !UnrealIsPlace(to.turn.value.xyz) || !(Math.Abs(to.turn.value.w) < 1000000000)) return;
+    if (was.At == to.at && was.Turn.value == to.turn.value && was.Scale == to.scale) return;
+    world.Edit<USceneComponent>(e, now)
+    {
+        now.At = to.at;
+        now.Turn = to.turn;
+        now.Scale = to.scale;
+    }
+    UnrealCarry(world, e);
+}
+
+UnrealSpot UnrealWas(World world, Entity e)
+{
+    return world.TryGet<USceneComponent>(e, out var its) ? UnrealSpot { at = its.At, turn = its.Turn, scale = its.Scale } : UnrealSpot { };
+}
+
+// What it's attached to, in the level
+UnrealSpot UnrealAbove(World world, Entity e, UnrealStands self)
+{
+    if (world.TryGet<USceneComponent>(e, out var its) && its.On != default) return UnrealSpotOf(world, its.On, self);
+    var by = UnrealStandsAt(world, world.Parent(e), self);
+    return UnrealSpot { at = by.at, turn = by.turn, scale = by.scale };
+}
+
+float3 UnrealBy(float3 a, float3 b) { return float3(b.x == 0 ? 0 : a.x / b.x, b.y == 0 ? 0 : a.y / b.y, b.z == 0 ? 0 : a.z / b.z); }
+
+void UnrealPutAt(mut World world, Entity e, float3 at) { var was = UnrealWas(world, e); UnrealPutOn(world, e, UnrealSpot { at = at, turn = was.turn, scale = was.scale }); }
+void UnrealPutTurn(mut World world, Entity e, quaternion turn) { var was = UnrealWas(world, e); UnrealPutOn(world, e, UnrealSpot { at = was.at, turn = Math.Normalize(turn), scale = was.scale }); }
+void UnrealPutScale(mut World world, Entity e, float3 scale) { var was = UnrealWas(world, e); UnrealPutOn(world, e, UnrealSpot { at = was.at, turn = was.turn, scale = scale }); }
+void UnrealAddAt(mut World world, Entity e, float3 by) { UnrealPutAt(world, e, UnrealWas(world, e).at + by); }
+void UnrealAddTurn(mut World world, Entity e, quaternion by) { UnrealPutTurn(world, e, Math.Mul(by, UnrealWas(world, e).turn)); }
+void UnrealAddLocalAt(mut World world, Entity e, float3 by) { var was = UnrealWas(world, e); UnrealPutAt(world, e, was.at + Math.Rotate(was.turn, by)); }
+void UnrealAddLocalTurn(mut World world, Entity e, quaternion by) { UnrealPutTurn(world, e, Math.Mul(UnrealWas(world, e).turn, by)); }
+
+void UnrealPutWorldAt(mut World world, Entity e, UnrealStands self, float3 at)
+{
+    var above = UnrealAbove(world, e, self);
+    UnrealPutAt(world, e, UnrealBy(Math.Rotate(Math.Inverse(above.turn), at - above.at), above.scale));
+}
+
+void UnrealPutWorldTurn(mut World world, Entity e, UnrealStands self, quaternion turn) { UnrealPutTurn(world, e, Math.Mul(Math.Inverse(UnrealAbove(world, e, self).turn), turn)); }
+void UnrealPutWorldScale(mut World world, Entity e, UnrealStands self, float3 scale) { UnrealPutScale(world, e, UnrealBy(scale, UnrealAbove(world, e, self).scale)); }
+void UnrealAddWorldAt(mut World world, Entity e, UnrealStands self, float3 by) { UnrealPutWorldAt(world, e, self, UnrealSpotOf(world, e, self).at + by); }
+void UnrealAddWorldTurn(mut World world, Entity e, UnrealStands self, quaternion by) { UnrealPutWorldTurn(world, e, self, Math.Mul(by, UnrealSpotOf(world, e, self).turn)); }
+
+// Its shapes, and those of what's attached to it, go where it does: each is put by its rest place on its component (UnrealPiece),
+// so however often one moves nothing drifts
+void UnrealCarry(mut World world, Entity e)
+{
+    Entity on = world.Parent(e);
+    for (var one = world.FirstChild(on); one != default; one = world.NextSibling(one))
+    {
+        if (!world.TryGet<UPrimitiveComponent>(one, out var its) || !world.Has<USceneComponent>(one)) continue;
+        mut Entity up = one;
+        while (up != e && world.TryGet<USceneComponent>(up, out var above)) up = above.On;
+        if (up != e) continue;
+        var spot = UnrealOnActor(world, one);
+        UnrealCarryShape(world, on, on, its.Which, spot);
+        if (!world.TryGet<UnrealShapes>(on, out var more)) continue;
+        foreach (var shape in more.all) UnrealCarryShape(world, shape, on, its.Which, spot);
+    }
+}
+
+void UnrealCarryShape(mut World world, Entity shape, Entity actor, long which, UnrealSpot on)
+{
+    if (!world.TryGet<UnrealPiece>(shape, out var piece) || piece.Which != which) return;
+    float3 whole = world.TryGet<Box3D.FollowsScale>(shape, out var follows) ? follows.scale : float3(1, 1, 1);
+    float3 at = whole * on.at + Math.Rotate(on.turn, whole * on.scale * piece.at);
+    quaternion turn = Math.Normalize(Math.Mul(on.turn, piece.turn));
+    float3 was = piece.scale;
+    float3 now = Box3D.Scalable(on.scale);
+    if (world.Has<Box3D.Box>(shape)) world.Edit<Box3D.Box>(shape, box)
+    {
+        if (now != was) Box3D.SizeBox(box, now, was);
+        box.offset = at;
+        box.rotation = turn;
+    }
+    if (world.Has<Box3D.Sphere>(shape)) world.Edit<Box3D.Sphere>(shape, ball)
+    {
+        if (now != was) Box3D.SizeSphere(ball, now, was, true);
+        ball.offset = at;
+    }
+    if (world.Has<Box3D.Capsule>(shape)) world.Edit<Box3D.Capsule>(shape, pill)
+    {
+        pill.rotation = piece.turn; // Sized along its component's axes
+        if (now != was) Box3D.SizeCapsule(pill, now, was);
+        pill.offset = at;
+        pill.rotation = turn;
+    }
+    if (world.Has<Box3D.HullCollider>(shape)) world.Edit<Box3D.HullCollider>(shape, hull)
+    {
+        if (now != was) hull.moveScale = hull.moveScale * now / was;
+        hull.moveOffset = at;
+        hull.moveRotation = turn;
+    }
+    if (world.Has<Box3D.MeshCollider>(shape)) world.Edit<Box3D.MeshCollider>(shape, mesh)
+    {
+        if (now != was) mesh.scale = mesh.scale * now / was;
+        mesh.offset = at / mesh.moveScale;
+        mesh.rotation = turn;
+    }
+    if (now != was) world.Edit<UnrealPiece>(shape, its) { its.scale = now; }
+}
+
+// Where an Actor stands: the one whose method asks, as that has left it so far
+struct UnrealStands { Entity who; float3 at; quaternion turn = quaternion.identity; float3 scale = float3(1, 1, 1); }
+
+UnrealStands UnrealStandsAt(World world, Entity e, UnrealStands self)
+{
+    if (e != default && e == self.who) return self;
+    if (!world.Has<Transform>(e)) return UnrealStands { };
+    float4x4 on = world.LocalToWorld(e);
+    return UnrealStands { who = e, at = on.c3.xyz, turn = UnrealRotationOf(on), scale = float3(Math.Length(on.c0.xyz), Math.Length(on.c1.xyz), Math.Length(on.c2.xyz)) };
 }
 
 event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
@@ -378,11 +541,12 @@ bool UnrealSizeCapsule(Box3D.Physics physics, mut World world, Entity e, Transfo
 
 // A collision component the code names, on an entity of its own that is its Actor's child: `Which` of its Actor's it is, and
 // its ECollisionEnabled: 1 that queries ask of it, and 2 that it stops what it blocks
-// ...with how big it is (a box's half sides, a sphere's radius in x, a capsule's in x and half its height in z) and where on what it's attached to
-component UPrimitiveComponent { long Which; int Enabled = 3; float3 Size; float3 At; }
+// ...with how big it is: a box's half sides, a sphere's radius in x, a capsule's in x and half its height in z
+component UPrimitiveComponent { long Which; int Enabled = 3; float3 Size; }
 
 // On each of its shapes: whose it is, how it is now, and how it answers and what it weighs with all of it on
-component UnrealPiece { long Which; int enabled = 3; long mask; float density; }
+// ...and where on it: its place and its turn there, at a scale of 1, and the scale on its Actor it was sized by
+component UnrealPiece { long Which; int enabled = 3; long mask; float density; float3 at; quaternion turn = quaternion.identity; float3 scale = float3(1, 1, 1); }
 
 void UnrealSwitch(mut World world, Entity shape, bool off, float density)
 {
@@ -444,26 +608,24 @@ event(EarlySpawned) UnrealFitPart(UnrealPiece its, Box3D.Part part, mut World wo
 {
     for (var e = world.FirstChild(part.of); e != default; e = world.NextSibling(e))
     {
-        if (!world.TryGet<UPrimitiveComponent>(e, out var now)) continue;
-        if (now.Which == its.Which) UnrealSetPiece(world, this, its.Which, now.Enabled);
-        UnrealFitNew(world, this, e, now);
+        if (!world.TryGet<UPrimitiveComponent>(e, out var now) || now.Which != its.Which) continue;
+        UnrealSetPiece(world, this, its.Which, now.Enabled);
+        if (world.TryGet<UnrealSized>(e, out var how) && how.kind != 0) UnrealFitSize(world, this, now.Which, how.kind, now.Size, UnrealGrownThen(world, e, how), how.scale);
+        if (world.Has<USceneComponent>(e)) UnrealCarryShape(world, this, part.of, now.Which, UnrealOnActor(world, e));
     }
 }
 
-// What a component's size and place make its shapes with: what it is (1 a box, 2 a sphere, 3 a capsule, 0 any other), its
-// own scale in the level, its Actor's then and where it was on it, and what it's attached to: that one's scale, and its turn
-// on the Actor. `root`: it's what the Actor's place is of. `under`: those attached to it, which go where it does
+// What a component's size makes its shapes with: what it is (1 a box, 2 a sphere, 3 a capsule, 0 any other), its own scale in
+// the level as it was made, and its Actor's then
 component UnrealSized
 {
     int kind;
     float3 grown = float3(1, 1, 1);
     float3 scale = float3(1, 1, 1);
-    float3 at;
-    float3 above = float3(1, 1, 1);
-    quaternion turned = quaternion.identity;
-    bool root;
-    List<long> under;
 }
+
+// The scale it would have at the one its Actor was made at
+float3 UnrealGrownThen(World world, Entity e, UnrealSized how) { return world.Has<USceneComponent>(e) ? how.scale * UnrealOnActor(world, e).scale : how.grown; }
 
 Entity UnrealSizedAs(World world, Entity e, int kind) { return world.TryGet<UnrealSized>(e, out var how) && how.kind == kind ? e : default; }
 
@@ -476,8 +638,8 @@ float3 UnrealSizeOf(World world, Entity e)
 float3 UnrealGrown(World world, Entity e)
 {
     if (!world.TryGet<UnrealSized>(e, out var how)) return float3(1, 1, 1);
-    if (world.TryGet<Box3D.FollowsScale>(world.Parent(e), out var follows)) return how.grown * follows.scale / how.scale;
-    return how.grown;
+    if (world.TryGet<Box3D.FollowsScale>(world.Parent(e), out var follows)) return UnrealGrownThen(world, e, how) * follows.scale / how.scale;
+    return UnrealGrownThen(world, e, how);
 }
 
 // A sphere's: its shortest axis', as Unreal's GetShapeScale
@@ -505,9 +667,10 @@ void UnrealSize(mut World world, Entity e, float3 size)
     if (!UnrealIsSize(size.x) || !UnrealIsSize(size.y) || !UnrealIsSize(size.z) || was.Size == size || !world.TryGet<UnrealSized>(e, out var how)) return;
     world.Edit<UPrimitiveComponent>(e, now) { now.Size = size; }
     Entity on = world.Parent(e);
-    UnrealFitSize(world, on, was.Which, how.kind, size, how.grown, how.scale);
+    float3 grown = UnrealGrownThen(world, e, how);
+    UnrealFitSize(world, on, was.Which, how.kind, size, grown, how.scale);
     if (!world.TryGet<UnrealShapes>(on, out var more)) return;
-    foreach (var shape in more.all) UnrealFitSize(world, shape, was.Which, how.kind, size, how.grown, how.scale);
+    foreach (var shape in more.all) UnrealFitSize(world, shape, was.Which, how.kind, size, grown, how.scale);
 }
 
 void UnrealSizeBox(mut World world, Entity e, float3 extent) { UnrealSize(world, e, extent); }
@@ -548,48 +711,6 @@ void UnrealFitSize(mut World world, Entity shape, long which, int kind, float3 s
         Box3D.SizeCapsule(pill, now, scale);
         pill.offset = at;
     }
-}
-
-// Its shapes, and those of what's attached to it, moved by what is `by` on its Actor as that was in the level
-void UnrealMoveShape(mut World world, Entity shape, long which, UnrealSized how, float3 by)
-{
-    if (!world.TryGet<UnrealPiece>(shape, out var piece) || (piece.Which != which && !how.under.Contains(piece.Which))) return;
-    float3 to = world.TryGet<Box3D.FollowsScale>(shape, out var follows) ? by * follows.scale / how.scale : by;
-    if (world.Has<Box3D.Box>(shape)) world.Edit<Box3D.Box>(shape, box) { box.offset = box.offset + to; }
-    if (world.Has<Box3D.Sphere>(shape)) world.Edit<Box3D.Sphere>(shape, ball) { ball.offset = ball.offset + to; }
-    if (world.Has<Box3D.Capsule>(shape)) world.Edit<Box3D.Capsule>(shape, pill) { pill.offset = pill.offset + to; }
-    if (world.Has<Box3D.HullCollider>(shape)) world.Edit<Box3D.HullCollider>(shape, hull) { hull.moveOffset = hull.moveOffset + to; }
-    if (world.Has<Box3D.MeshCollider>(shape)) world.Edit<Box3D.MeshCollider>(shape, mesh) { mesh.offset = mesh.offset + to / mesh.moveScale; }
-}
-
-Entity UnrealPlaced(World world, Entity e) { return world.TryGet<UnrealSized>(e, out var how) && !how.root ? e : default; }
-
-float3 UnrealPlaceOf(World world, Entity e)
-{
-    return world.Get<UPrimitiveComponent>(Expected(UnrealPlaced(world, e), "GetRelativeLocation was asked of a component that has no place on its Actor in the match: a null one, its Actor's root (GetActorLocation says where that is), or a Skeletal Mesh, whose pose says where its bones are.")).At;
-}
-
-void UnrealPlace(mut World world, Entity e, float3 at)
-{
-    var was = world.Get<UPrimitiveComponent>(Expected(UnrealPlaced(world, e), "SetRelativeLocation was called on a component that has no place on its Actor in the match: a null one, its Actor's root (SetActorLocation moves that), or a Skeletal Mesh, whose pose says where its bones are."));
-    if (!UnrealIsSize(at.x) || !UnrealIsSize(at.y) || !UnrealIsSize(at.z) || was.At == at) return;
-    var how = world.Get<UnrealSized>(e);
-    float3 by = Math.Rotate(how.turned, (at - was.At) * how.above);
-    world.Edit<UPrimitiveComponent>(e, now) { now.At = at; }
-    Entity on = world.Parent(e);
-    UnrealMoveShape(world, on, was.Which, how, by);
-    if (!world.TryGet<UnrealShapes>(on, out var more)) return;
-    foreach (var shape in more.all) UnrealMoveShape(world, shape, was.Which, how, by);
-}
-
-void UnrealPlaceBy(mut World world, Entity e, float3 by) { UnrealPlace(world, e, UnrealPlaceOf(world, e) + by); }
-
-// A Part that just spawned, by the size and the place its component was given before it was there
-void UnrealFitNew(mut World world, Entity shape, Entity e, UPrimitiveComponent now)
-{
-    if (!world.TryGet<UnrealSized>(e, out var how)) return;
-    if (how.kind != 0) UnrealFitSize(world, shape, now.Which, how.kind, now.Size, how.grown, how.scale);
-    if (now.At != how.at) UnrealMoveShape(world, shape, now.Which, how, Math.Rotate(how.turned, (now.At - how.at) * how.above));
 }
 
 // How tall Match::SetCapsuleHalfHeight made an Actor's own capsule

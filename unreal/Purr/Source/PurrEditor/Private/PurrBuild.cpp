@@ -62,12 +62,11 @@ namespace
 	// A type's UPROPERTYs the match holds, by the names Purr has for them
 	using FHeld = TMap<FString, TMap<FString, FString>>;
 
-	// Whether a UPROPERTY's type has a pointer in it to a component that is a child of its Actor's entity: a wheel, a
-	// constraint, or a collision component, where simulated code names the UPROPERTY
+	// Whether a UPROPERTY's type has a pointer in it to a component with a place, which is a child of its Actor's entity where
+	// simulated code names the UPROPERTY
 	bool HoldsChildren(const FProperty* Type)
 	{
-		if (const FObjectPropertyBase* Object = CastField<FObjectPropertyBase>(Type)) return Object->PropertyClass->IsChildOf(UPurrWheelComponent::StaticClass()) || Object->PropertyClass->IsChildOf(UPhysicsConstraintComponent::StaticClass())
-			|| Object->PropertyClass->IsChildOf(UPrimitiveComponent::StaticClass());
+		if (const FObjectPropertyBase* Object = CastField<FObjectPropertyBase>(Type)) return Object->PropertyClass->IsChildOf(USceneComponent::StaticClass());
 		if (const FArrayProperty* Array = CastField<FArrayProperty>(Type)) return HoldsChildren(Array->Inner);
 		if (const FSetProperty* Set = CastField<FSetProperty>(Type)) return HoldsChildren(Set->ElementProp);
 		if (const FMapProperty* Map = CastField<FMapProperty>(Type)) return HoldsChildren(Map->KeyProp) || HoldsChildren(Map->ValueProp);
@@ -84,13 +83,19 @@ namespace
 		return false;
 	}
 
-	// The collision components of `Of` that a value of `Type` holds
-	void Colliders(const FProperty* Type, const void* At, const AActor* Of, TSet<const UPrimitiveComponent*>& Out)
+	// Whether a UPROPERTY's class is one of those the match has as more than a place
+	bool IsJoined(const UClass* Class)
+	{
+		return Class->IsChildOf(UPurrWheelComponent::StaticClass()) || Class->IsChildOf(UPhysicsConstraintComponent::StaticClass());
+	}
+
+	// Asks for the components of `Of` that a value of `Type` holds
+	void Colliders(const FProperty* Type, const void* At, const AActor* Of, FPurrBodies& Out)
 	{
 		if (const FObjectPropertyBase* Object = CastField<FObjectPropertyBase>(Type))
 		{
-			const UPrimitiveComponent* Is = Cast<UPrimitiveComponent>(Object->GetObjectPropertyValue(At));
-			if (Is && Is->GetOwner() == Of) Out.Add(Is);
+			const USceneComponent* Is = IsJoined(Object->PropertyClass) ? nullptr : Cast<USceneComponent>(Object->GetObjectPropertyValue(At));
+			if (Is && Is->GetOwner() == Of) Out.Ask(Is, Object->PropertyClass);
 		}
 		else if (const FArrayProperty* Array = CastField<FArrayProperty>(Type))
 		{
@@ -187,8 +192,7 @@ namespace
 				if (bPhysics && Moves(*Actor))
 				{
 					const TGuardValue<bool> Apart(Bodies.bConstraints, false); // One on it is the level's (PurrJoints::Write)
-					Bodies.Named.Reset();
-					Bodies.NameUnder();
+					Bodies.AskNone();
 					Out.Parts = Bodies.Of(Actor, Out.Children);
 					Out.Children.Reset();
 				}
@@ -206,20 +210,26 @@ namespace
 			{
 				Ships.Add(Animator);
 			}
-			if (bPhysics)
+			if (bPhysics || Bodies.bPlaces)
 			{
-				Bodies.Named.Reset();
+				Bodies.AskNone();
 				for (const FProperty* One : Colliding(Actor->GetClass()))
 				{
-					Colliders(One, One->ContainerPtrToValuePtr<void>(Actor), Actor, Bodies.Named);
+					Colliders(One, One->ContainerPtrToValuePtr<void>(Actor), Actor, Bodies);
 				}
 				Actor->ForEachComponent<USimulatedComponent>(false, [this, Actor](const USimulatedComponent* Part)
 				{
 					for (const FProperty* One : Colliding(Part->GetClass()))
 					{
-						Colliders(One, One->ContainerPtrToValuePtr<void>(Part), Actor, Bodies.Named);
+						Colliders(One, One->ContainerPtrToValuePtr<void>(Part), Actor, Bodies);
 					}
 				});
+				Says(Actor);
+				if (!bPhysics)
+				{
+					Bodies.Placed(Actor, Out.Children);
+					return Out;
+				}
 				Bodies.NameUnder();
 				const TArray<FString> Has = Bodies.Of(Actor, Out.Children);
 				if (Out.Parts.Num() && Has.Num())
@@ -232,7 +242,23 @@ namespace
 			return Out;
 		}
 
-		// A class's UPROPERTYs of collision components that simulated code names, which it turns off and on
+		// Those of the level's Actors on one that simulated code may move, which are the Actor's in the match
+		void Says(const AActor* Actor) const
+		{
+			TArray<AActor*> On;
+			Actor->GetAttachedActors(On);
+			for (const AActor* One : On)
+			{
+				const USceneComponent* Root = One->GetRootComponent();
+				if (const USceneComponent* By = Names.Contains(One) && Root && !FPurrBodies::Simulates(One) ? Bodies.Shifted(Actor, Root->GetAttachParent()) : nullptr)
+				{
+					UE_LOG(LogPurr, Warning, TEXT("%s is attached to %s's %s, which simulated code may move, and in the match an Actor is attached to another's root: it goes where %s does and not where %s does. Make it a component of %s, or have simulated code put it where %s is."),
+						*One->GetActorNameOrLabel(), *Actor->GetActorNameOrLabel(), *By->GetName(), *Actor->GetActorNameOrLabel(), *By->GetName(), *Actor->GetActorNameOrLabel(), *By->GetName());
+				}
+			}
+		}
+
+		// A class's UPROPERTYs of components that simulated code names
 		const TArray<const FProperty*>& Colliding(const UClass* Class)
 		{
 			if (const TArray<const FProperty*>* Had = NamedOf.Find(Class))
@@ -706,16 +732,18 @@ namespace
 		// Empty where the match has no such wheel or constraint, which was said
 		FString ChildName(const USceneComponent* Child, const FProperty* In)
 		{
-			const FPurrBodies::FChild* Its = Children.FindByPredicate([Child](const FPurrBodies::FChild& One) { return One.Is == Child; });
+			const FObjectPropertyBase* Object = CastField<FObjectPropertyBase>(In);
+			const bool bPlace = !Object || !IsJoined(Object->PropertyClass);
+			const FPurrBodies::FChild* Its = Children.FindByPredicate([Child, bPlace](const FPurrBodies::FChild& One) { return One.Is == Child && One.bPlace == bPlace; });
 			if (Its)
 			{
 				bChild = true;
 				return Its->Name;
 			}
 			const AActor* Car = Child->GetOwner();
-			if (Writing && Car && Car != Writing && Child->IsA<UPrimitiveComponent>())
+			if (Writing && Car && Car != Writing && bPlace)
 			{
-				UE_LOG(LogPurr, Error, TEXT("%s's %s holds %s, a collision component of %s, and an Actor of the match holds only its own. %s"), *Writing->GetActorNameOrLabel(), *In->GetName(), *Child->GetName(),
+				UE_LOG(LogPurr, Error, TEXT("%s's %s holds %s, a component of %s, and an Actor of the match holds only its own. %s"), *Writing->GetActorNameOrLabel(), *In->GetName(), *Child->GetName(),
 					*Car->GetActorNameOrLabel(), Car->IsA<ASimulatedActor>() ? TEXT("Hold that Actor instead, and have simulated code name its component, as Door->Shield.")
 					: TEXT("Put the component on this Actor, or on one whose class derives from ASimulatedActor."));
 			}
@@ -1247,6 +1275,9 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 	Writer.bScales = Bodies.bScales = Fields.Contains(TEXT("scales"));
 	Bodies.bResizes = Fields.Contains(TEXT("resizes"));
 	Bodies.bSizes = Fields.Contains(TEXT("sizes"));
+	Bodies.bSwitches = Fields.Contains(TEXT("switches"));
+	Bodies.bPlaces = Fields.Contains(TEXT("places"));
+	Bodies.bShifts = Fields.Contains(TEXT("shifts"));
 	FString Out = TEXT("// Generated from a level's simulated Actors by the Cheetah plugin. Do not edit: edit the level.\n"
 		"component PurrLevelActor { long Which; }\n");
 	// A match can begin in another of its levels (UPurrMatch::SayOpening): this one's Actors aren't in that one

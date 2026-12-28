@@ -365,6 +365,7 @@ void FPurrMirror::Replaced(const TMap<UObject*, UObject*>& By)
 	for (FTrackedSwitch& Switch : Switches)
 	{
 		Change(Switch.Car);
+		Switch.Component = nullptr;
 		Switch.Show();
 	}
 }
@@ -450,7 +451,7 @@ void FPurrMirror::Learn(const purr_unreal_api& InApi, purr_unreal_match* InMatch
 		}
 	}
 	LearnWheels();
-	LearnSwitches();
+	LearnSwitches(Lines);
 	LearnPlains(Lines);
 	Animators.Learn(InApi, InMatch, Lines);
 	LearnCommands(Lines);
@@ -468,9 +469,13 @@ void FPurrMirror::Learn(const purr_unreal_api& InApi, purr_unreal_match* InMatch
 		Shows.Add({ WheelType, true, false });
 	}
 	SwitchClass = uint32(Shows.Num()); // ...but for these, which are the last
+	if (PlaceType != PURR_UNREAL_NONE)
+	{
+		Shows.Add({ PlaceType, false, false });
+	}
 	if (SwitchType != PURR_UNREAL_NONE)
 	{
-		Shows.Add({ SwitchType, false, false });
+		Shows.Add({ SwitchType, PlaceType != PURR_UNREAL_NONE, false }); // One that says where it is is that alone
 	}
 	PlainClass = uint32(Shows.Num()); // ...and these
 	if (PlainType != PURR_UNREAL_NONE)
@@ -626,22 +631,29 @@ void FPurrMirror::LearnWheels()
 	Add(MarkSteps, MarkType, "Size", STRUCT_OFFSET(Purr::FWheelState, Size), sizeof(Purr::FWheelState::Size));
 }
 
-void FPurrMirror::LearnSwitches()
+void FPurrMirror::LearnSwitches(TConstArrayView<FString> Lines)
 {
 	SwitchType = Api->type(Match, "UPrimitiveComponent");
-	SwitchSize = SwitchAt = {};
+	SwitchSize = {};
 	if (SwitchType != PURR_UNREAL_NONE && !(Api->field(Match, SwitchType, "Which", &SwitchWhich) && Api->field(Match, SwitchType, "Enabled", &SwitchEnabled)
 		&& SwitchWhich.size == sizeof(uint64) && SwitchEnabled.size == sizeof(int32)))
 	{
 		SwitchType = PURR_UNREAL_NONE;
 	}
-	if (SwitchType != PURR_UNREAL_NONE && !(Api->field(Match, SwitchType, "Size", &SwitchSize) && Api->field(Match, SwitchType, "At", &SwitchAt) && SwitchSize.size == sizeof(FVector3f) && SwitchAt.size == sizeof(FVector3f)))
+	if (SwitchType != PURR_UNREAL_NONE && !(Api->field(Match, SwitchType, "Size", &SwitchSize) && SwitchSize.size == sizeof(FVector3f)))
 	{
-		SwitchSize = SwitchAt = {};
+		SwitchSize = {};
 		if (!GetDefault<UPurrSettings>()->bUnrealCollision)
 		{
 			SwitchType = PURR_UNREAL_NONE; // With nothing to show
 		}
+	}
+	PlaceType = Lines.Contains(TEXT("shifts")) ? Api->type(Match, "USceneComponent") : PURR_UNREAL_NONE;
+	if (PlaceType != PURR_UNREAL_NONE && !(Api->field(Match, PlaceType, "Which", &PlaceWhich) && Api->field(Match, PlaceType, "At", &PlaceAt) && Api->field(Match, PlaceType, "Turn", &PlaceTurn)
+		&& Api->field(Match, PlaceType, "Scale", &PlaceScale) && Api->field(Match, PlaceType, "Kept", &PlaceKept) && PlaceWhich.size == sizeof(uint64) && PlaceAt.size == sizeof(FVector3f)
+		&& PlaceTurn.size == sizeof(FQuat4f) && PlaceScale.size == sizeof(FVector3f) && PlaceKept.size == sizeof(int32)))
+	{
+		PlaceType = PURR_UNREAL_NONE;
 	}
 }
 
@@ -654,48 +666,75 @@ void FPurrMirror::ReadSwitch(FTrackedSwitch& To, const uint8* From) const
 	if (SwitchSize.size)
 	{
 		FMemory::Memcpy(&To.Size.Emplace(), From + SwitchSize.offset, sizeof(FVector3f));
-		FVector3f At;
-		FMemory::Memcpy(&At, From + SwitchAt.offset, sizeof At);
-		To.bMoves |= !To.At || *To.At != At;
-		To.At = At;
 	}
 }
 
-// This machine's traces and its own physics meet what the match does
+void FPurrMirror::ReadPlace(FTrackedSwitch& To, const uint8* From) const
+{
+	int32 Kept = 0;
+	FMemory::Memcpy(&Kept, From + PlaceKept.offset, sizeof Kept);
+	if (Kept)
+	{
+		return; // Its Actor's place is the root's, and what code can't move is this machine's to show
+	}
+	FVector3f At, Scale;
+	FQuat4f Turn;
+	FMemory::Memcpy(&At, From + PlaceAt.offset, sizeof At);
+	FMemory::Memcpy(&Turn, From + PlaceTurn.offset, sizeof Turn);
+	FMemory::Memcpy(&Scale, From + PlaceScale.offset, sizeof Scale);
+	const FTransform3f Now(Turn, At, Scale);
+	To.bMoves |= !To.At || !To.At->Equals(Now, 0);
+	To.At = Now;
+}
+
+// This machine's traces and its own physics meet what the match does, and what it shows is where the match has it
 bool FPurrMirror::FTrackedSwitch::Show()
 {
 	const ASimulatedActor* On = Car.Get();
-	if (!On || (Enabled < 0 && !Size))
+	if (!On || (Enabled < 0 && !Size && !At))
 	{
 		return true;
 	}
-	TInlineComponentArray<UPrimitiveComponent*> Its(On);
-	UPrimitiveComponent** One = Its.FindByPredicate([this](const UPrimitiveComponent* Is) { return Purr::ComponentKey(*Is) == Which; });
-	if (One && Enabled >= 0 && (*One)->BodyInstance.GetCollisionEnabled(false) != Enabled)
+	USceneComponent* One = Component.Get();
+	if (!One || One->GetOwner() != On)
 	{
-		(*One)->SetCollisionEnabled(ECollisionEnabled::Type(Enabled));
+		TInlineComponentArray<USceneComponent*> Its(On);
+		USceneComponent** Is = Its.FindByPredicate([this](const USceneComponent* Any) { return Purr::ComponentKey(*Any) == Which; });
+		if (!Is)
+		{
+			return false;
+		}
+		Component = One = *Is;
 	}
-	if (One && Size)
+	UPrimitiveComponent* Meets = Cast<UPrimitiveComponent>(One);
+	if (Meets && Enabled >= 0 && Meets->BodyInstance.GetCollisionEnabled(false) != Enabled)
 	{
-		if (UBoxComponent* Box = Cast<UBoxComponent>(*One); Box && FVector3f(Box->GetUnscaledBoxExtent()) != *Size)
+		Meets->SetCollisionEnabled(ECollisionEnabled::Type(Enabled));
+	}
+	if (Size)
+	{
+		if (UBoxComponent* Box = Cast<UBoxComponent>(One); Box && FVector3f(Box->GetUnscaledBoxExtent()) != *Size)
 		{
 			Box->SetBoxExtent(FVector(*Size));
 		}
-		else if (USphereComponent* Ball = Cast<USphereComponent>(*One); Ball && Ball->GetUnscaledSphereRadius() != Size->X)
+		else if (USphereComponent* Ball = Cast<USphereComponent>(One); Ball && Ball->GetUnscaledSphereRadius() != Size->X)
 		{
 			Ball->SetSphereRadius(Size->X);
 		}
-		else if (UCapsuleComponent* Pill = Cast<UCapsuleComponent>(*One); Pill && (Pill->GetUnscaledCapsuleRadius() != Size->X || Pill->GetUnscaledCapsuleHalfHeight() != Size->Z))
+		else if (UCapsuleComponent* Pill = Cast<UCapsuleComponent>(One); Pill && (Pill->GetUnscaledCapsuleRadius() != Size->X || Pill->GetUnscaledCapsuleHalfHeight() != Size->Z))
 		{
 			Pill->SetCapsuleSize(Size->X, Size->Z);
 		}
-		if (bMoves && *One != On->GetRootComponent() && FVector3f((*One)->GetRelativeLocation()) != *At) // Its Actor's place is the root's
-		{
-			(*One)->SetRelativeLocation(FVector(*At));
-		}
-		bMoves = false;
 	}
-	return One != nullptr;
+	if (At && bMoves && One != On->GetRootComponent())
+	{
+		if (const FTransform To(*At); !One->GetRelativeTransform().Equals(To, 1e-5)) // Where it has it already, nothing is told
+		{
+			One->SetRelativeTransform(To);
+		}
+	}
+	bMoves = false;
+	return true;
 }
 
 void FPurrMirror::ReadWheel(Purr::FWheelState& To, const uint8* From, const TArray<FWheelStep>& Steps)
@@ -742,11 +781,11 @@ void FPurrMirror::Point(const TArray<FLate>& At)
 
 namespace
 {
-	// A pointer to a Physics Constraint or a collision component of the Actor's own, or some: simulated code changes none of them, so what this
+	// A pointer to a component of the Actor's own but a wheel, or some: simulated code changes none of them, so what this
 	// machine's Actor has is right
 	bool HoldsConstraints(const FProperty* Type)
 	{
-		if (const FObjectPropertyBase* Object = CastField<FObjectPropertyBase>(Type)) return Object->PropertyClass->IsChildOf(UPhysicsConstraintComponent::StaticClass()) || Object->PropertyClass->IsChildOf(UPrimitiveComponent::StaticClass());
+		if (const FObjectPropertyBase* Object = CastField<FObjectPropertyBase>(Type)) return Object->PropertyClass->IsChildOf(USceneComponent::StaticClass()) && !Object->PropertyClass->IsChildOf(UPurrWheelComponent::StaticClass());
 		if (const FArrayProperty* Array = CastField<FArrayProperty>(Type)) return HoldsConstraints(Array->Inner);
 		if (const FSetProperty* Set = CastField<FSetProperty>(Type)) return HoldsConstraints(Set->ElementProp);
 		const FMapProperty* Map = CastField<FMapProperty>(Type);
@@ -1900,8 +1939,8 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 		SlotOf.Add(Key, Slot);
 		Api->hold(InMatch, Slot);
 	};
-	uint32 NextSwitch = 0;
-	const auto Follow = [&](uint32 Slot) // The same, of a collision component that is turned off and on
+	uint32 NextSwitch = 0, NextPlace = 0;
+	const auto Follow = [&](uint32 Slot) // The same, of a component that is moved, or turned off and on
 	{
 		const purr_unreal_shown& One = Frame.shown[Slot];
 		purr_unreal_entity Entity = {}, Parent = {};
@@ -1914,16 +1953,22 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 			return;
 		}
 		purr_unreal_rows Rows;
-		const uint8* Value = Its.Actor.IsValid() && Api->rows(Match, SwitchType, &Rows) ? ValueAt(Rows, One.row, NextSwitch) : nullptr;
-		if (!Value)
+		const uint8* Place = Its.Actor.IsValid() && PlaceType != PURR_UNREAL_NONE && Api->rows(Match, PlaceType, &Rows) ? ValueAt(Rows, One.row, NextPlace) : nullptr;
+		const uint8* Value = Its.Actor.IsValid() && SwitchType != PURR_UNREAL_NONE && Api->rows(Match, SwitchType, &Rows) ? ValueAt(Rows, One.row, NextSwitch) : nullptr;
+		if (!Value && !Place)
 		{
 			if (bHeld) Switches[Slot].Car = nullptr;
 			return; // Its Actor is on its way, with its level, or isn't shown to this machine
 		}
 		FTrackedSwitch Is;
 		Is.Car = Its.Actor;
-		FMemory::Memcpy(&Is.Which, Value + SwitchWhich.offset, sizeof Is.Which);
-		ReadSwitch(Is, Value);
+		FMemory::Memcpy(&Is.Which, Place ? Place + PlaceWhich.offset : Value + SwitchWhich.offset, sizeof Is.Which);
+		if (!Is.Which)
+		{
+			return; // A socket another is on, which nothing shows
+		}
+		if (Place) ReadPlace(Is, Place);
+		if (Value) ReadSwitch(Is, Value);
 		if (!bHeld)
 		{
 			if (Slots.Num() <= int32(Slot)) Slots.SetNum(int32(Slot) + 1);
@@ -1947,7 +1992,7 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 				Moved.Add(Frame.came[i]);
 			}
 		}
-		else if (SwitchType != PURR_UNREAL_NONE && Class == SwitchClass)
+		else if ((SwitchType != PURR_UNREAL_NONE || PlaceType != PURR_UNREAL_NONE) && Class == SwitchClass)
 		{
 			Follow(Frame.came[i]);
 		}
@@ -2000,18 +2045,23 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 	};
 	Roll(MarkType, MarkSteps);
 	Roll(WheelType, WheelSteps);
-	if (Switches.Num() && SwitchType != PURR_UNREAL_NONE)
+	TSet<uint32> Shown; // Once each, whichever of the two changed
+	for (const uint32 Type : { PlaceType, SwitchType })
 	{
 		purr_unreal_values Rows = {};
-		Api->values(InMatch, SwitchType, &Rows);
+		if (Switches.Num() && Type != PURR_UNREAL_NONE) Api->values(InMatch, Type, &Rows);
 		for (uint32 k = 0; k < Rows.count; k++)
 		{
 			FTrackedSwitch& Its = Switches[Rows.slots[k]];
-			ReadSwitch(Its, Rows.values[k]);
-			if (!Its.Show())
-			{
-				Api->again(InMatch, Rows.slots[k]);
-			}
+			Type == PlaceType ? ReadPlace(Its, Rows.values[k]) : ReadSwitch(Its, Rows.values[k]);
+			Shown.Add(Rows.slots[k]);
+		}
+	}
+	for (const uint32 Slot : Shown)
+	{
+		if (!Switches[Slot].Show())
+		{
+			Api->again(InMatch, Slot);
 		}
 	}
 

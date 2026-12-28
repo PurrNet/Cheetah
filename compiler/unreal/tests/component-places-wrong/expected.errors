@@ -1,0 +1,66 @@
+Wrong.h:14:42: error: PUE0004: FKept can't keep Where: a component is named by the class that has it
+   14 | 	UPROPERTY() TObjectPtr<USceneComponent> Where;
+      | 	                                        ^
+      = note: write UPROPERTY() USceneComponent* Where; in the ASimulatedActor, and keep that Actor here
+Wrong.cpp:5:49: error: PUE0005: SetRelativeLocation doesn't sweep in the match, so it goes through what's in the way: write false here
+    5 | 	Muzzle->SetRelativeLocation(FVector(0, 0, 50), true);
+      | 	                                               ^
+      = note: to stop at it, ask the match first: FHitResult Hit; if (!Match::LineTrace(Hit, GetActorLocation(), To, this)) ... A UPurrCharacterMovement slides along it, as Match::MoveCapsule does
+Wrong.cpp:6:10: error: PUE0005: it takes 1 to 4 values, not 0
+    6 | 	Muzzle->SetRelativeLocation();
+      | 	        ^
+Wrong.cpp:7:30: error: PUE0005: this is float, and FQuat goes here
+    7 | 	Muzzle->SetRelativeRotation(50.0f);
+      | 	                            ^
+Wrong.cpp:8:10: error: PUE0007: a component has no GetComponentLocatoin in simulated code: the match has where it is
+    8 | 	Muzzle->GetComponentLocatoin();
+      | 	        ^
+      = note: did you mean 'GetComponentLocation'?
+Wrong.cpp:9:10: error: PUE0007: a component has no SetCollisionEnabled in simulated code: the match has where it is
+    9 | 	Muzzle->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+      | 	        ^
+      = note: a USceneComponent meets nothing in the match. Give a UPROPERTY of a collision component its own class: UPROPERTY() UBoxComponent* Shield;
+Wrong.cpp:10:10: error: PUE0007: a component has no AttachToComponent in simulated code: the match has where it is
+   10 | 	Muzzle->AttachToComponent(Eye, FAttachmentTransformRules::KeepRelativeTransform);
+      | 	        ^
+      = note: a component stays on the one it's made on: move it there with SetWorldLocationAndRotation, or attach an Actor with AttachToActor
+Wrong.cpp:11:10: error: PUE0007: a component has no GetSocketLocation in simulated code: the match has where it is
+   11 | 	Muzzle->GetSocketLocation(TEXT("Tip"));
+      | 	        ^
+      = note: name the component that is there and ask for its GetComponentLocation(). A bone's place is the Purr Animator's: Animator->GetSocketLocation(TEXT("hand_r"))
+Wrong.cpp:12:9: error: PUE0007: a component has no SetIntensity in simulated code: the match has where it is
+   12 | 	Light->SetIntensity(50);
+      | 	       ^
+      = note: it has GetComponentLocation, GetComponentRotation, GetForwardVector, SetRelativeLocation, SetRelativeRotation, SetWorldLocation and the rest that say where it is. What it shows is changed in Tick or in an ON(..., Local) method
+Wrong.cpp:13:7: error: PUE0007: a component has no FieldOfView in simulated code: the match has where it is
+   13 | 	Eye->FieldOfView = 90;
+      | 	     ^
+      = note: it has GetComponentLocation, GetComponentRotation, GetForwardVector, SetRelativeLocation, SetRelativeRotation, SetWorldLocation and the rest that say where it is. What it shows is changed in Tick or in an ON(..., Local) method
+Wrong.cpp:14:2: error: PUE0006: a UPROPERTY of a component is the one its class or Details gives it, and simulated code can't make it another
+   14 | 	Muzzle = Eye;
+      | 	^
+      = note: keep it in a local: USceneComponent* Which = bLeft ? Left : Right;, or a bool that says which
+Wrong.cpp:15:29: error: PUE0005: a collision component is only that in simulated code, whatever class it's of, so there's nothing to Cast
+   15 | 	UBoxComponent* const Its = Cast<UBoxComponent>(Muzzle);
+      | 	                           ^
+      = note: name the component itself in a UPROPERTY of the class that has it, UPROPERTY() UBoxComponent* Shield;, and write Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+Wrong.cpp:16:22: error: PUE0005: a USceneComponent* isn't a AWrong*
+   16 | 	AWrong* const Who = Muzzle;
+      | 	                    ^
+      = note: a component is no Actor: Shield->GetOwner() is the Actor it's on, and GetOwner<AWrong>() that as one, or nullptr
+Wrong.cpp:17:2: error: PUE0002: the match knows a component, a UCameraComponent, by the UPROPERTY that names it, and can't look for one
+   17 | 	FindComponentByClass<UCameraComponent>();
+      | 	^
+      = note: name the component itself in a UPROPERTY of the class that has it, UPROPERTY() USceneComponent* Muzzle;, and write Muzzle->GetComponentLocation()
+Wrong.h:28:2: error: PUE0003: Tell doesn't say who may send it
+   28 | 	COMMAND() void Tell(USceneComponent* Which);
+      | 	^
+      = note: write COMMAND(WithOwnership) for the Actor's owner alone, or COMMAND(WithSender) void Tell(FPlayerID Sender, ...) and check Sender before acting
+Wrong.h:28:22: error: PUE0003: a COMMAND can't be sent a component, which its Actor names
+   28 | 	COMMAND() void Tell(USceneComponent* Which);
+      | 	                    ^
+      = note: send the Actor, or which of them is meant, and have it take its own: a UPROPERTY of the class's, as Door->Shield
+Wrong.h:29:2: error: PUE0014: Muzzle is a component of the Actor's, and stays the same one
+   29 | 	ON_CHANGED(Muzzle) void Moved() {}
+      | 	^
+      = note: read the component in a SIMULATE method, and keep what you compare in a UPROPERTY

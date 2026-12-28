@@ -4104,6 +4104,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Constraints"), [&] { CheckConstraints(Match, World); } },
 		{ TEXT("Colliders"), [&] { CheckColliders(Match, World); } },
 		{ TEXT("Sizes"), [&] { CheckSizes(Match, World); } },
+		{ TEXT("Places"), [&] { CheckPlaces(Match, World); } },
 		{ TEXT("Columns"), [&] { CheckColumns(Match, World); } },
 		{ TEXT("Shared"), [&] { CheckShared(Match, World); } },
 		{ TEXT("Tags"), [&] { CheckTags(Match, World); } },

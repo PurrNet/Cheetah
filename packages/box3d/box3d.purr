@@ -3702,6 +3702,7 @@ void FollowScaleTo(mut World world, Entity entity, mut FollowsScale follows)
         {
             hull.scale = hull.scale * by;
             hull.offset = hull.offset * by;
+            hull.moveOffset = hull.moveOffset * by; // What code moved on the body, as far off as it's larger
         }
     }
     if (world.Has<MeshCollider>(entity)) world.Edit<MeshCollider>(entity, mesh)

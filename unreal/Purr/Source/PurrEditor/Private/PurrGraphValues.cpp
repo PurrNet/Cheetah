@@ -161,7 +161,7 @@ FString FPurrGraphWriter::TypeName(const FEdGraphPinType& Type)
 		{
 			Is = TEXT("UPhysicsConstraintComponent*");
 		}
-		else if (Class && Class->IsChildOf(UPrimitiveComponent::StaticClass()) && Kind == S::PC_Object)
+		else if (Class && Class->IsChildOf(USceneComponent::StaticClass()) && Kind == S::PC_Object)
 		{
 			Is = FString(FPurrBodies::TypeOf(Class)) + TEXT("*");
 		}
@@ -460,9 +460,9 @@ FString FPurrGraphWriter::Variable(const UEdGraphNode* Node)
 	}
 	const UEdGraphPin* Whose = Past(Node->FindPin(S::PN_Self, EGPD_Input));
 	const UClass* Aims = Whose ? Cast<UClass>(Whose->PinType.PinSubCategoryObject.Get()) : nullptr;
-	if (Cast<UK2Node_VariableGet>(Node) && Aims && Aims->IsChildOf(UPrimitiveComponent::StaticClass())) // Get Relative Location and the like, of a collision component
+	if (Cast<UK2Node_VariableGet>(Node) && Aims && Aims->IsChildOf(USceneComponent::StaticClass())) // Get Relative Location and the like
 	{
-		static const TMap<FName, const TCHAR*> Asks = { { "RelativeLocation", TEXT("GetRelativeLocation()") }, { "BoxExtent", TEXT("GetUnscaledBoxExtent()") }, { "SphereRadius", TEXT("GetUnscaledSphereRadius()") },
+		static const TMap<FName, const TCHAR*> Asks = { { "RelativeLocation", TEXT("GetRelativeLocation()") }, { "RelativeRotation", TEXT("GetRelativeRotation()") }, { "RelativeScale3D", TEXT("GetRelativeScale3D()") }, { "BoxExtent", TEXT("GetUnscaledBoxExtent()") }, { "SphereRadius", TEXT("GetUnscaledSphereRadius()") },
 			{ "CapsuleRadius", TEXT("GetUnscaledCapsuleRadius()") }, { "CapsuleHalfHeight", TEXT("GetUnscaledCapsuleHalfHeight()") } };
 		if (const TCHAR* const* Ask = Asks.Find(Is->GetVarName())) return On(Node) + *Ask;
 	}
@@ -893,9 +893,9 @@ FString FPurrGraphWriter::Call(const UK2Node_CallFunction* Node)
 		const UClass* Class = Pin && Pin->LinkedTo.IsEmpty() ? Cast<UClass>(Pin->DefaultObject) : nullptr;
 		const UClass* const Ours[] = { UPurrBodyComponent::StaticClass(), UPurrAnimatorComponent::StaticClass(), UPurrWheelComponent::StaticClass(), UPhysicsConstraintComponent::StaticClass() };
 		const UClass* const* Is = !Class ? nullptr : Algo::FindByPredicate(Ours, [Class, &Ours](const UClass* One) { return Class == One || (One != Ours[2] && One != Ours[3] && Class->IsChildOf(One)); });
-		if (Class && Class->IsChildOf(UPrimitiveComponent::StaticClass()))
+		if (Class && !Is && Class->IsChildOf(USceneComponent::StaticClass()))
 		{
-			return Fail(Node, FString::Printf(TEXT("The match knows a collision component by its name, not its class. Drag the %s itself from the Components panel into the graph, and wire that."), *Class->GetDisplayNameText().ToString()));
+			return Fail(Node, FString::Printf(TEXT("The match knows a component with a place by its name, not its class. Drag the %s itself from the Components panel into the graph, and wire that."), *Class->GetDisplayNameText().ToString()));
 		}
 		if (!Is && !Purr::IsSimulated(Class))
 		{
@@ -965,11 +965,42 @@ FString FPurrGraphWriter::Call(const UK2Node_CallFunction* Node)
 		}
 		return Which + Name.ToString() + TEXT("(") + Takes + TEXT(")");
 	}
-	if (Of == USceneComponent::StaticClass() && Aims && Aims->IsChildOf(UPrimitiveComponent::StaticClass())) // ...and where it is on its Actor
+	if (Of == USceneComponent::StaticClass() && Aims && Aims->IsChildOf(USceneComponent::StaticClass())) // ...and where it is (compiler/unreal/scenes.inc)
 	{
-		if (Name == TEXT("K2_SetRelativeLocation")) return On(Node) + TEXT("SetRelativeLocation(") + In(Node, TEXT("NewLocation")) + TEXT(")");
-		if (Name == TEXT("K2_AddRelativeLocation")) return On(Node) + TEXT("AddRelativeLocation(") + In(Node, TEXT("DeltaLocation")) + TEXT(")");
-		return Fail(Node, FString::Printf(TEXT("The match moves a collision component on its Actor by Set Relative Location and Add Relative Location, and has no %s for one."), *Node->GetNodeTitle(ENodeTitleType::ListView).ToString()));
+		static const TSet<FName> Places = { "K2_GetComponentLocation", "K2_GetComponentRotation", "K2_GetComponentToWorld", "K2_GetComponentScale", "GetForwardVector", "GetRightVector", "GetUpVector", "GetRelativeTransform",
+			"K2_SetRelativeLocation", "K2_SetRelativeRotation", "K2_SetRelativeLocationAndRotation", "K2_SetRelativeTransform", "SetRelativeScale3D", "K2_AddRelativeLocation", "K2_AddRelativeRotation", "K2_AddLocalOffset",
+			"K2_AddLocalRotation", "K2_AddWorldOffset", "K2_AddWorldRotation", "K2_SetWorldLocation", "K2_SetWorldRotation", "K2_SetWorldLocationAndRotation", "K2_SetWorldTransform", "SetWorldScale3D" };
+		if (Places.Contains(Name))
+		{
+			TArray<FString> Takes;
+			bool bJumps = false;
+			const UEdGraphPin* Sweeps = nullptr;
+			for (TFieldIterator<FProperty> It(Function); It && It->HasAnyPropertyFlags(CPF_Parm); ++It)
+			{
+				const UEdGraphPin* Pin = Node->FindPin(It->GetFName());
+				if (!Pin || It->HasAnyPropertyFlags(CPF_ReturnParm)) continue;
+				if (Pin->PinName == TEXT("bSweep")) Sweeps = Pin;
+				else if (Pin->PinName == TEXT("bTeleport")) bJumps = Past(Pin) || Pin->DefaultValue.ToBool();
+				else if (Pin->PinName != TEXT("SweepHitResult")) Takes.Add(In(Pin));
+			}
+			const UEdGraphPin* Jump = bJumps ? Node->FindPin(TEXT("bTeleport")) : nullptr;
+			if (Jump && Past(Jump))
+			{
+				return Fail(Node, TEXT("Tick 'Teleport' on the node or leave it empty, with no wire to it: the match's build reads it. For one of two, branch to a node for each."));
+			}
+			if (Sweeps && (Past(Sweeps) || Sweeps->DefaultValue.ToBool()))
+			{
+				return Fail(Node, TEXT("The match moves a component with no sweep. Untick 'Sweep', and where something may be in its way, trace there first with Line Trace By Channel or Sphere Trace By Channel."));
+			}
+			if (Jump)
+			{
+				Takes.Append({ TEXT("false"), TEXT("nullptr"), TEXT("ETeleportType::TeleportPhysics") });
+			}
+			const FString Is = Name == TEXT("K2_GetComponentToWorld") ? TEXT("GetComponentTransform") : Name.ToString().Replace(TEXT("K2_"), TEXT(""));
+			return On(Node) + Is + TEXT("(") + FString::Join(Takes, TEXT(", ")) + TEXT(")");
+		}
+		return Fail(Node, FString::Printf(TEXT("The match has where a component is, by Get World Location, Get World Rotation, Get Forward Vector, Set Relative Location, Set Relative Rotation, Set World Location and the rest that say its place, and no %s. What a component shows is this machine's: change it in Event Tick or a Local event."),
+			*Node->GetNodeTitle(ENodeTitleType::ListView).ToString()));
 	}
 	if (Of == UPrimitiveComponent::StaticClass()) // One collision component turned off and on (compiler/unreal/colliders.inc)
 	{
@@ -977,7 +1008,7 @@ FString FPurrGraphWriter::Call(const UK2Node_CallFunction* Node)
 			{ "K2_IsQueryCollisionEnabled", TEXT("IsQueryCollisionEnabled()") }, { "K2_IsPhysicsCollisionEnabled", TEXT("IsPhysicsCollisionEnabled()") } };
 		if (Name == TEXT("SetCollisionEnabled")) return On(Node) + TEXT("SetCollisionEnabled(") + In(Node, TEXT("NewType")) + TEXT(")");
 		if (const TCHAR* const* Ask = Asks.Find(Name)) return On(Node) + *Ask;
-		return Fail(Node, FString::Printf(TEXT("The match has a component's Set Collision Enabled, Get Collision Enabled and Set Relative Location, and the size of a Box, a Sphere and a Capsule Collision, like Set Box Extent, and no %s. What the Actor meets and how it moves is its Purr Body's: use that node of the Body's. What a component shows is this machine's: change it in Event Tick or a Local event."),
+		return Fail(Node, FString::Printf(TEXT("The match has a component's Set Collision Enabled and Get Collision Enabled, where it is, like Get World Location and Set Relative Location, and the size of a Box, a Sphere and a Capsule Collision, like Set Box Extent, and no %s. What the Actor meets and how it moves is its Purr Body's: use that node of the Body's. What a component shows is this machine's: change it in Event Tick or a Local event."),
 			*Node->GetNodeTitle(ENodeTitleType::ListView).ToString()));
 	}
 	const TCHAR* Sign = bLibrary ? Purr::OperatorOf(Name.ToString()) : nullptr;

@@ -847,7 +847,7 @@ FString FPurrBlueprints::Text(const FWritten& Class, FNodes& Nodes) const
 			{
 				Put(FString::Printf(TEXT("	UPROPERTY() UPhysicsConstraintComponent* %s;"), *Purr::CodeName(Node->GetVariableName().ToString())));
 			}
-			else if (Node->ComponentClass && Node->ComponentClass->IsChildOf(UPrimitiveComponent::StaticClass())) // In the match where a graph turns its collision off or on, or sizes it
+			else if (Node->ComponentClass && Node->ComponentClass->IsChildOf(USceneComponent::StaticClass())) // In the match where a graph asks where it is, moves it, or turns its collision off or on
 			{
 				Put(FString::Printf(TEXT("	UPROPERTY() %s* %s;"), FPurrBodies::TypeOf(Node->ComponentClass), *Purr::CodeName(Node->GetVariableName().ToString())));
 			}

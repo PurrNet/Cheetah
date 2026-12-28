@@ -231,7 +231,7 @@ typedef struct field {
     const tok *replicated; // Its UPROPERTY's Replicated or ReplicatedUsing, NULL for neither
     const char *purr; // Its name in the Purr, of one of decl.purr's, NULL for its own
     bool timed;       // An FTimerHandle the match's code names: one it doesn't is this machine's own
-    bool asked;       // A collision component's, or a plain Actor's (type.plain), the match's code names: one it doesn't is this machine's own (colliders.inc, plain.inc)
+    bool asked;       // A component's of Unreal's, or a plain Actor's (type.plain), the match's code names: one it doesn't is this machine's own (scenes.inc, plain.inc)
     bool any_timer;   // An FTimerHandle that may name a timer that isn't its own entity's (timers.inc)
 } field;
 
@@ -268,7 +268,8 @@ typedef struct decl {
     bool wheel;      // UPurrWheelComponent, which simulated code points at: an entity of its own, a part of its Actor's body
     bool constraint; // UPhysicsConstraintComponent, one too (constraints.inc)
     bool collider;   // A collision component of Unreal's, or one that derives from one, and one too (colliders.inc)
-    bool apart;      // Any of the three
+    bool scene;      // A component of Unreal's that only has a place, or one that derives from one, and one too (scenes.inc)
+    bool apart;      // Any of the four
     unsigned hides; // What Visibility sets of it (visibility.inc)
     unsigned shown; // ...and of an Actor of it, whole
     bool hidden;    // ...or of a class it shares its fields with

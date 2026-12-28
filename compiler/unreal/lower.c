@@ -198,11 +198,15 @@ typedef struct lowering {
     decl *wheel;  // UPurrWheelComponent
     decl *constraint; // UPhysicsConstraintComponent
     decl *collider;   // UPrimitiveComponent
+    decl *scene;      // USceneComponent
+    bool places;      // The code asks where a component is (scenes.inc)
+    bool shifts;      // ...or says it
+    bool switches;    // ...and whether a collision component meets anything, or how big it is
     bool physics; // The match has bodies
     bool scales; // ...and a class is spawned at a scale code gives it (put_wheels_rescale)
     bool resizes; // ...or one in the match is given one: SetActorScale3D, or what it's attached to
     bool plains; // Its code reads a UPROPERTY that may hold an Actor of a class that isn't simulated (plain.inc)
-    bool sizes; // ...and one's collision components are given a size or a place (colliders.inc)
+    bool sizes; // ...and one's collision components are asked for their size, or given one (colliders.inc)
     float gravity;
     level_names levels; // What OpenLevel names, the 1st level is 1: the level Play opened, `level`, is 0
     const char *level;
@@ -410,6 +414,11 @@ static bool derives(const program *prog, const decl *d, const char *root);
 static bool holds_collider(const type *t);
 static void use_colliders(lowering *l);
 static void asks_collider(lowering *l, const field *f);
+static bool is_scene(const type *t); // scenes.inc
+static bool holds_placed(const type *t);
+static void use_scenes(lowering *l);
+static bool only_shown(lowering *l, const expr *on, loc at, str n);
+static const char *placed_kind(const type *t);
 static decl *every_actor(const lowering *l); // finds.inc
 static bool holds_plain(const type *t); // plain.inc
 static void asks(lowering *l, const field *f);
@@ -741,7 +750,7 @@ static char *exists(lowering *l, const value v)
     if (v.fresh || v.type->kind == K_CLASS || v.type->kind == K_ASSET) return text("%s != default", wrap(v));
     if (v.type->of) use(l, v.type->of);
     if (holds_constraint(v.type)) use_constraints(l);
-    if (is_collider(v.type)) use_colliders(l);
+    if (is_scene(v.type)) use_scenes(l);
     l->physics |= is_wheel(v.type);
     return v.type->of ? text("%s.Has<" STR_FMT ">(%s)", world(l, false), STR_ARG(v.type->of->name), v.s) : text("%s != default", wrap(v));
 }
@@ -807,8 +816,9 @@ static char *as(lowering *l, const value v, const type *to, const loc at)
             SAY(l, at, "PUE0005: a " STR_FMT "* isn't a " STR_FMT "*", STR_ARG(from->of->name), STR_ARG(to->of->name));
             if (from->of->wheel) NOTE(l, "a wheel is no Actor: Wheel->GetOwner() is the Actor it's on, and GetOwner<" STR_FMT ">() that as one, or nullptr", STR_ARG(to->of->name));
             else if (from->of->constraint) NOTE(l, "a constraint is no Actor: Hinge->GetOwner() is the Actor it's on, and GetOwner<" STR_FMT ">() that as one, or nullptr", STR_ARG(to->of->name));
-            else if (from->of->collider) NOTE(l, "a component is no Actor: Shield->GetOwner() is the Actor it's on, and GetOwner<" STR_FMT ">() that as one, or nullptr", STR_ARG(to->of->name));
-            else if (to->of->collider) NOTE(l, "name the Actor's component, as Door->Shield");
+            else if (from->of->scene && to->of->collider) NOTE(l, "give the UPROPERTY that names the component its own class: UPROPERTY() UBoxComponent* Shield;");
+            else if (from->of->collider || from->of->scene) NOTE(l, "a component is no Actor: Shield->GetOwner() is the Actor it's on, and GetOwner<" STR_FMT ">() that as one, or nullptr", STR_ARG(to->of->name));
+            else if (to->of->collider || to->of->scene) NOTE(l, "name the Actor's component, as Door->Shield");
             else if (to->of->wheel) NOTE(l, "name the Actor's wheel, as Car->FrontLeft, or take its first: Car->FindComponentByClass<UPurrWheelComponent>()");
             else if (to->of->constraint) NOTE(l, "name the Actor's constraint, as Door->Hinge");
             else if (from->of->face && !to->of->component) NOTE(l, "write Cast<" STR_FMT ">(...), which is nullptr where it's another class", STR_ARG(to->of->name));
@@ -863,7 +873,7 @@ static char *as(lowering *l, const value v, const type *to, const loc at)
 static bool unheld(const type *t)
 {
     if (is_input(t)) return true; // This machine's, which fills and sends it
-    if (t->kind == K_OBJECT && t->of && (t->of->constraint || t->of->collider)) return !t->of->used; // Which a game whose code uses none has no need of
+    if (t->kind == K_OBJECT && t->of && (t->of->constraint || t->of->collider || t->of->scene)) return !t->of->used; // Which a game whose code uses none has no need of
     if (t->kind == K_MAP) return !keys(t->key) || unheld(t->item);
     if (t->kind == K_SET) return !keys(t->item);
     return t->kind == K_LIST ? unheld(t->item) : t->kind == K_PAIR || t->kind == K_BAD || t->kind == K_BODY || t->kind == K_ANIMATOR || t->kind == K_TIMERS || t->kind == K_AUTO || t->kind == K_VOID;
@@ -1025,13 +1035,14 @@ static const char *placed(const lowering *l, const char *line); // places.inc
 
 // `&` first: a line only of a match where something is attached, `|`: only of one where nothing is. `+` and `-` the same
 // of one whose capsules push, `^` of one whose code turns collision components off and on, `%` of one whose code
-// sizes one, `~` of one with animators
+// sizes one, `~` of one with animators, `@` of one that gives an Actor or a component another scale, `!` of one that doesn't,
+// and `#` of one with bodies
 static void put_lines(lowering *l, const char *const *lines, const size_t count)
 {
     for (size_t i = 0; i < count; i++) {
         const char *line = lines[i];
         bool has = true;
-        for (; *line && strchr("&|+-^~%", *line); line++) {
+        for (; *line && strchr("&|+-^~%@!#", *line); line++) {
             switch (*line) {
             case '&': has &= l->attaches; break;
             case '|': has &= !l->attaches; break;
@@ -1039,6 +1050,9 @@ static void put_lines(lowering *l, const char *const *lines, const size_t count)
             case '-': has &= !l->uses_shoves; break;
             case '^': has &= l->collider->used; break;
             case '%': has &= l->sizes; break;
+            case '@': has &= l->resizes; break;
+            case '!': has &= !l->resizes; break;
+            case '#': has &= l->physics; break;
             default: has &= l->animator; break;
             }
         }
@@ -1595,6 +1609,7 @@ static value entry_value(const lowering *l, const entry *of)
 static void say_wheel_member(lowering *l, loc at, str n);
 static void say_no_constraint(lowering *l, loc at, str n);
 static void say_no_collider(lowering *l, loc at, str n);
+static void say_no_scene(lowering *l, loc at, const type *t, str n);
 
 static bool too_early(lowering *l, const value v, const loc at)
 {
@@ -1713,6 +1728,7 @@ static value lower_member(lowering *l, const expr *e)
     }
     if (is_apart(t)) {
         if (is_collider(t)) say_no_collider(l, e->at, n);
+        else if (is_scene(t)) say_no_scene(l, e->at, t, n);
         else say_no_constraint(l, e->at, n);
         return lost(l);
     }
@@ -2018,6 +2034,11 @@ static bool apart_own(lowering *l, const loc at, const str name, const decl *d)
         NOTE(l, "%s", collider_named);
         return false;
     }
+    if (d->scene) {
+        SAY(l, at, "PUE0002: the match knows a component, a " STR_FMT ", by the UPROPERTY that names it, and can't look for one", STR_ARG(name));
+        NOTE(l, "name the component itself in a UPROPERTY of the class that has it, UPROPERTY() USceneComponent* Muzzle;, and write Muzzle->GetComponentLocation()");
+        return false;
+    }
     const char *const is = d->wheel ? "UPurrWheelComponent" : "UPhysicsConstraintComponent";
     if (str_eq_c(name, is)) return true;
     SAY(l, at, "PUE0002: a " STR_FMT " is a %s in the match, which can't tell it from the others", STR_ARG(name), is);
@@ -2130,6 +2151,7 @@ static value wheel_call(lowering *l, const expr *call, const str n, const value 
 }
 
 #include "constraints.inc"
+#include "scenes.inc"
 #include "colliders.inc"
 #include "plain.inc"
 
@@ -2954,7 +2976,7 @@ static method *view_call_of(method *m)
 
 static bool view_call_carries(const type *t)
 {
-    if (holds_constraint(t) || holds_collider(t)) return false; // Its Actor is, whose UPROPERTY it is
+    if (holds_constraint(t) || holds_placed(t)) return false; // Its Actor is, whose UPROPERTY it is
     return number(t) || t->kind == K_BOOL || t->kind == K_STRING || vector(t) || t->kind == K_QUAT || t->kind == K_TURN
         || t->kind == K_PLAYER || t->kind == K_ENUM || t->kind == K_OBJECT || t->kind == K_ASSET || (t->kind == K_STRUCT && !holds_more(t) && !is_input(t));
 }
@@ -3682,6 +3704,7 @@ static value lower_call(lowering *l, const expr *e)
         value rooted;
         if (tags_call(l, e, &rooted)) return rooted;
         if (root_call(l, e, f, &rooted)) return rooted;
+        if (only_shown(l, f->a, e->at, n)) return lost(l);
         const bool had = l->captures;
         l->captures |= writes_twice(n) || (l->line != e && str_eq_c(n, "Add")) || may_refer(l, n) || (found_by_more(f->a) && moves_on(l, e)); // It writes where its map is more than once
         value on = is_find_all(f->a) ? every_one(l, f->a) : lower_expr(l, f->a);
@@ -3769,6 +3792,7 @@ static value lower_call(lowering *l, const expr *e)
             if (too_early(l, on, e->at)) return lost(l);
             if (is_wheel(t)) return wheel_call(l, e, n, on);
             if (is_collider(t)) return collider_call(l, e, n, on);
+            if (is_scene(t)) return scene_call(l, e, n, on);
             if (is_apart(t)) return constraint_call(l, e, n, on);
             decl *const of = own && l->m && t->of->face ? l->m->owner : t->of; // This Actor by an interface it implements
             use(l, of);
@@ -3855,6 +3879,11 @@ static value lower_call(lowering *l, const expr *e)
             SAY(l, e->at, "PUE0005: a collision component is only that in simulated code, whatever class it's of, so there's nothing to Cast");
             if (is_collider(v.type)) NOTE(l, "use it as it is, or Cast it to a UBoxComponent, a USphereComponent or a UCapsuleComponent for its size. The Actor it's on is Shield->GetOwner(), and GetOwner<AShip>() that as one, or nullptr");
             else NOTE(l, "%s", collider_named);
+            return lost(l);
+        }
+        if (is_scene(v.type) || (e->type->of && e->type->of->scene)) {
+            SAY(l, e->at, "PUE0005: a component is only where it is in simulated code, whatever class it's of, so there's nothing to Cast");
+            NOTE(l, "name it in a UPROPERTY of its own class, UPROPERTY() UBoxComponent* Shield;, or use it as it is. The Actor it's on is Muzzle->GetOwner(), and GetOwner<AShip>() that as one, or nullptr");
             return lost(l);
         }
         if (is_apart(v.type)) {
@@ -5796,8 +5825,8 @@ static void lower_run(lowering *l, method *m, const run_for *one)
                 add_local(l, p->name, lost(l).type); // Said once
                 continue;
             }
-            if (holds_collider(p->type)) {
-                SAY(l, p->at, "PUE0003: a COMMAND can't be sent a collision component, which its Actor names");
+            if (holds_placed(p->type)) {
+                SAY(l, p->at, "PUE0003: a COMMAND can't be sent a %s, which its Actor names", placed_kind(p->type));
                 NOTE(l, "send the Actor, or which of them is meant, and have it take its own: a UPROPERTY of the class's, as Door->Shield");
                 lose(l, p->at);
                 add_local(l, p->name, lost(l).type); // Said once
@@ -5969,9 +5998,9 @@ static void put_members(lowering *l, const decl *d)
             lose(l, f->at);
             return;
         }
-        if (d->kind == D_STRUCT && holds_collider(f->type)) {
-            SAY(l, f->at, "PUE0004: " STR_FMT " can't keep " STR_FMT ": a collision component is named by the class that has it", STR_ARG(d->name), STR_ARG(f->name));
-            NOTE(l, "write UPROPERTY() UPrimitiveComponent* " STR_FMT "; in the ASimulatedActor, and keep that Actor here", STR_ARG(f->name));
+        if (d->kind == D_STRUCT && holds_placed(f->type)) {
+            SAY(l, f->at, "PUE0004: " STR_FMT " can't keep " STR_FMT ": a %s is named by the class that has it", STR_ARG(d->name), STR_ARG(f->name), placed_kind(f->type));
+            NOTE(l, "write UPROPERTY() U%sComponent* " STR_FMT "; in the ASimulatedActor, and keep that Actor here", holds_collider(f->type) ? "Primitive" : "Scene", STR_ARG(f->name));
             lose(l, f->at);
             return;
         }
@@ -6441,7 +6470,7 @@ static void put_physics(lowering *l)
     if (l->said) sb_put(&l->held, "physics\n");
     // So each class's bodies say their scale, or every Actor's do (PurrBuild.cpp)
     if (l->said && (l->scales || l->resizes)) sb_put(&l->held, l->resizes ? "resizes\n" : "scales\n");
-    if (l->said && l->sizes) sb_put(&l->held, "sizes\n"); // ...and each collision component code names its size and its place
+    if (l->said && l->sizes) sb_put(&l->held, "sizes\n"); // ...and each collision component code names its size
     if (l->said && l->asks_kinds) sb_put(&l->held, "kinds\n"); // ...and what is only asked for, which kinds of object it blocks
     if (l->said && l->asks_past && !l->sets_rewind) sb_put(&l->held, "rewinds\n"); // ...and it warns where none keeps its past
     put(l, (loc){0}, "event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)");
@@ -7059,6 +7088,7 @@ static void pass(lowering *l, const unreal_game *game)
                 sb_printf(&l->held, "command\t" STR_FMT "\t" STR_FMT "\t%s\n", STR_ARG(d->name), STR_ARG(d->methods.items[k]->name), d->methods.items[k]->with_sender ? "Sender" : "Nobody");
     }
     put_any_methods(l);
+    put_scenes(l);
     put_physics(l);
     put_cars(l);
     put_chunks(l);
@@ -7546,6 +7576,15 @@ static void check_shown(const lowering *l, method *m)
                 if (in->used) check_shown_constraint(m, name);
                 break;
             }
+            if (in->scene) { // One its Tick moves is seen where the match hasn't it
+                const struct placing *const p = tok_is(next, "(") ? placing_of(name->s) : NULL;
+                if (!p && tok_is(next, "(")) showed(name->at, name->s, false, NULL);
+                if (in->used && p && p->how == TAKES && !probed(name->at, "where a component is")) {
+                    diag_error(name->at, "PUE0006: " STR_FMT " moves a component on this machine alone, and " STR_FMT " is this machine's: the match asks where that component is, and has it where it was", STR_ARG(name->s), STR_ARG(m->name));
+                    say_where(m, "it", ". To move only what's seen, attach another component to this one and move that");
+                }
+                break;
+            }
             if (in->collider) {
                 bool known = !tok_is(next, "(") || sizes_one(name->s) || !collider_shows(name->s);
                 for (size_t i = 0; i < sizeof collider_calls / sizeof *collider_calls; i++) known |= str_eq_c(name->s, collider_calls[i]);
@@ -7807,8 +7846,9 @@ static void say_marked_apart(const decl *d)
     const tok *const end = cpp_past(d->body - 1);
     for (const tok *t = d->body; t < end; t = tok_is(t, "{") ? cpp_past(t) : t + 1) {
         if ((!tok_is(t, "SIMULATE") && !tok_is(t, "ON") && !tok_is(t, "COMMAND") && !tok_is(t, "VIEW_CALL")) || !tok_is(t + 1, "(")) continue;
-        diag_error(t->at, "PUE0003: " STR_FMT " is a %s, which has no code of its own in the match: " STR_FMT " is for a method of its Actor's", STR_ARG(d->name), d->wheel ? "wheel" : d->constraint ? "Physics Constraint" : "collision component", STR_ARG(t->s));
+        diag_error(t->at, "PUE0003: " STR_FMT " is a %s, which has no code of its own in the match: " STR_FMT " is for a method of its Actor's", STR_ARG(d->name), d->wheel ? "wheel" : d->constraint ? "Physics Constraint" : d->scene ? "component of Unreal's" : "collision component", STR_ARG(t->s));
         if (d->wheel) diag_note("write it in the ASimulatedActor that has the wheel, or in a USimulatedComponent beside it, and call the wheel there: FrontLeft->SetSteerAngle(30)");
+        else if (d->scene) diag_note("write it in the ASimulatedActor that has it, or in a USimulatedComponent beside it, and name the component there: Muzzle->GetComponentLocation(). One with code of the match's derives from USimulatedComponent");
         else if (d->collider) diag_note("write it in the ASimulatedActor that has it, or in a USimulatedComponent beside it, and name the component there: Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision)");
         else diag_note("write it in the ASimulatedActor that has the constraint, or in a USimulatedComponent beside it, and call the constraint there: Hinge->BreakConstraint()");
     }
@@ -7840,6 +7880,13 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
         vec_push(l.prog.decls, one);
         if (!i) l.collider = one;
     }
+    for (size_t i = 0; i < sizeof scene_names / sizeof *scene_names; i++) {
+        decl *const one = NEW(decl);
+        *one = (decl){.kind = D_CLASS, .name = str_from(scene_names[i]), .parsed = true, .scene = true, .apart = true};
+        vec_push(l.prog.decls, one);
+        if (!i) l.scene = one;
+    }
+    l.collider->parent = l.scene; // A pointer to a component takes one
     char *const headers[] = {text("%s%s%s%s", transform_fields, transform_ways, transform_sums, matrix_types), text("%s%s%s", matrix_makers, math_library(), collision_types), text("%s%s%s%s%s%s%s", color_fields, color_ways, color_turns, byte_colors, color_gamma, color_linear, color_power), text("%s%s%s%s%s", curve_types, curve_at, curve_kinds, timeline_types, table_types), mesh_types, chunk_types, text("%s%s%s", tracked_types, animator_types, animator_poses), declared};
     for (size_t i = 0; i < sizeof headers / sizeof *headers; i++) {
         l.prog.names_purr = i > 3; // The methods of a transform's, a curve's and a Timeline's are lowered, and what the others have is purr's
@@ -7869,7 +7916,8 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
         d->wheel = d == l.wheel || (d->kind == D_CLASS && derives(&l.prog, d, "UPurrWheelComponent"));
         d->constraint = d == l.constraint || (d->kind == D_CLASS && derives(&l.prog, d, "UPhysicsConstraintComponent"));
         for (size_t k = 0; !d->collider && d->kind == D_CLASS && k < sizeof collider_names / sizeof *collider_names; k++) d->collider = derives(&l.prog, d, collider_names[k]);
-        d->apart = d->wheel || d->constraint || d->collider;
+        for (size_t k = 0; !d->scene && !d->wheel && !d->constraint && !d->collider && d->kind == D_CLASS && k < sizeof scene_names / sizeof *scene_names; k++) d->scene = derives(&l.prog, d, scene_names[k]);
+        d->apart = d->wheel || d->constraint || d->collider || d->scene;
         d->is_event = d->kind == D_STRUCT && derives(&l.prog, d, "FMatchEvent");
         for (int k = 1; d->kind == D_STRUCT && k < d->bases.count; k++) // One made in the editor that a graph sends is a table's row too
             d->is_event |= str_eq_c(d->bases.items[k], "FMatchEvent");

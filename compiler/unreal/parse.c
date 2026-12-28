@@ -116,7 +116,7 @@ static type *pointer(const parser *p, const type *at)
     type *t = NEW(type);
     *t = *at;
     t->of = d;
-    if (d && d->apart) t->of = cpp_find(p->prog, str_from(d->wheel ? "UPurrWheelComponent" : d->constraint ? "UPhysicsConstraintComponent" : "UPrimitiveComponent"));
+    if (d && d->apart) t->of = cpp_find(p->prog, str_from(d->wheel ? "UPurrWheelComponent" : d->constraint ? "UPhysicsConstraintComponent" : d->scene ? "USceneComponent" : "UPrimitiveComponent"));
     if (d && d->rows) t->of = d->rows; // A row of a Data Table's
     t->plain = names_actors(at->name) && !(d && !str_eq_c(at->name, "AActor") && (d->simulated || d->apart || d->face));
     if (t->plain && !p->code) { // One of the match's where its code reads the UPROPERTY (plain.inc)
@@ -1164,7 +1164,7 @@ static bool only_unreals(program *prog, const type *t, const int inside)
 {
     if (t->kind == K_LIST || t->kind == K_SET) return only_unreals(prog, t->item, inside);
     if (t->kind == K_MAP) return only_unreals(prog, t->key, inside) || only_unreals(prog, t->item, inside);
-    if (t->kind != K_STRUCT || t->of->purr) return t->kind == K_BAD || t->plain || (t->kind == K_OBJECT && t->of && t->of->collider) || t->kind == K_BODY || t->kind == K_ANIMATOR || t->kind == K_TIMERS;
+    if (t->kind != K_STRUCT || t->of->purr) return t->kind == K_BAD || t->plain || (t->kind == K_OBJECT && t->of && (t->of->collider || t->of->scene)) || t->kind == K_BODY || t->kind == K_ANIMATOR || t->kind == K_TIMERS;
     if (inside == 16) return false;
     cpp_parse_decl(prog, t->of);
     for (int i = 0; i < t->of->fields.count; i++)

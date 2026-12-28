@@ -48,6 +48,9 @@ void CheckConstraints(class UPurrMatch* Match, class UWorld* World);
 void CheckColliders(class UPurrMatch* Match, class UWorld* World);
 void CheckSizes(class UPurrMatch* Match, class UWorld* World);
 
+/** Where an Actor's components are, asked and said by C++ and by a graph, and what this machine shows of it. */
+void CheckPlaces(class UPurrMatch* Match, class UWorld* World);
+
 void CheckColumns(class UPurrMatch* Match, class UWorld* World);
 
 /** Colors kept, sent, commanded and shown, and Blueprint's nodes of them. */

@@ -77,6 +77,10 @@ Use a **Purr Body** component in place of Simulate Physics for a body the match 
   match because simulated code reads a `UPROPERTY` set to it, with its place, its tags and its collision. Simulated code
   moves it, attaches it and destroys it as any other Actor (`Muzzle->GetActorLocation()`). What else its class has is this
   machine's, and `Cast<ASimulatedActor>` of it is null.
+- **An Actor's own component** (`UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> Muzzle`, an arrow, a camera, a mesh)
+  is in the match with its place where simulated code names it: `Muzzle->GetComponentLocation()`, or `Door->Muzzle` from
+  another Actor. Simulated code moves it too, and what collides on it moves along
+  ([A part that moves](physics.md#a-part-that-moves)). What it shows is this machine's.
 - **An Actor only `Tick` and other plain code name** stays this machine's, as does one spawned by plain code: a command
   sent one is refused with an error in the Output Log.
 - **Simulated code has no static variables.** What belongs to the whole match goes on one Actor of the level.
