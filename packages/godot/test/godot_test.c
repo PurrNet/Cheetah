@@ -162,6 +162,35 @@ PURR_TEST(godot_a_slide_lists_every_shape_it_touches)
     purr_world_free(&w);
 }
 
+// One that starts in a wall walks away from it, and along it, as fast as it says: which way it walks isn't the way in
+PURR_TEST(godot_a_character_in_a_wall_walks_out_of_it)
+{
+    static const char *const ways[] = {"move_and_slide", "floating", "move_and_collide"}, *const shapes[] = {"box", "sphere", "capsule"};
+    static const char *const starts[] = {"4 mm in", "20 mm in", "after a graze"};
+    purr_world_init(&w, 1.0f / 60.0f);
+    for (int i = 0; i < 66; i++) purr_world_tick(&w);
+    PURR_REQUIRE(purr_list_count(w.Left.gone) == 54);
+    for (int i = 0; i < 54; i++) {
+        const purr_float3 gone = *(const purr_float3 *)purr_list_at(w.Left.gone, i, sizeof(purr_float3));
+        const bool along = i % 6 >= 3;
+        const float far = along ? gone.z : gone.x, aside = along ? gone.x : 0.0f;
+        const bool right = far > 3.95f && far < 4.1f && aside > -0.001f && aside < 0.04f;
+        if (!right) printf("    %s, a %s %s, %s it: went %g m of 4, and %g aside\n", ways[i / 18], shapes[i / 6 % 3], starts[i % 3],
+                           along ? "along" : "away from", (double)far, (double)aside);
+        PURR_CHECK(right);
+    }
+    purr_world_free(&w);
+}
+
+PURR_TEST(godot_characters_that_wander_a_minute_go_through_no_wall)
+{
+    purr_world_init(&w, 1.0f / 60.0f);
+    for (int i = 0; i < 3600; i++) purr_world_tick(&w);
+    if (w.Room.gone) printf("    one was in a wall or through it %d times\n", w.Room.gone);
+    PURR_CHECK(w.Room.gone == 0);
+    purr_world_free(&w);
+}
+
 PURR_TEST(godot_and_godotsharp_differ_where_they_do)
 {
     purr_world_init(&w, 1.0f / 60.0f);
