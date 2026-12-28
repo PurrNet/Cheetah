@@ -22,6 +22,9 @@ namespace PurrNet.Cheetah.Editor
         [Tooltip("PurrLay region for new Consensus rooms, such as france. Leave empty for the region that answers first.")]
         public string region = "";
 
+        [Tooltip("Send anonymous usage data from the editor and from builds of the game: versions, the kind of connection and how many players a match has.")]
+        public bool telemetry = true;
+
         /// <summary>Who runs the matches of runners that set no Hosting Mode of their own: Consensus unless another was picked.</summary>
         public PurrHostingMode Hosting
         {
