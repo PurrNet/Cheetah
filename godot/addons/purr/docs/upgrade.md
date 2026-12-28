@@ -69,7 +69,8 @@ func _on_damaged(amount: int) -> void:
 func buy(item: int) -> void:
 ```
 
-- **The old calls still work.** Each one is a warning (`PGD0133`) that gives the new line and where it goes.
+- **Write new scripts with these [attributes](scripts.md#attributes).** The old calls are obsolete. They still work, and each
+  one is a warning (`PGD0133`) that gives the new line and where it goes.
 - **To change them all at once**, open **Project > Tools > Cheetah: Update Scripts**. It moves every call of the project's
   scripts to its function or field and leaves the rest of the file as it is. Commit your project first, so you can look
   through what it changed.

@@ -575,6 +575,16 @@ tick's length, `delta`.
 
 `@after(...)` and `@before(...)` order what the match runs. Above a field go `#@position` and `#@rotation`
 ([Smoothing](views.md)), `#@match_result` ([The result](match-result.md)) and those of an [input](input.md).
+
+Write every simulated script with attributes. They replace the calls that scripts made in `_ready`, like
+`Simulated.on(tick, _move)`. Those calls are obsolete: they still work, and each is a warning with the attribute to write
+instead. **Project > Tools > Cheetah: Update Scripts** changes them all ([From 0.56 and older](upgrade.md#from-056-and-older)).
+
+Two things are still calls in `_ready`:
+
+- **What a plain script hears**, as a HUD or a camera has no attributes: `Simulated.local(target.hit, _flash)`
+  ([Events](events.md#on-this-machine)). So is its console command ([Run a command on this machine](dev.md#run-a-command-on-this-machine)).
+- **A function of the script it extends**, run for this class alone: `Simulated.on(damaged, _flinch)`.
 :::
 
 ## When it is made, and destroyed
