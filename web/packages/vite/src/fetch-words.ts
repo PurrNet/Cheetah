@@ -40,6 +40,8 @@ export const says = {
         `can't reach ${url} (${why})`,
     noTls: (url: string): string =>
         `${url} has no secure connection this system trusts. Check this machine's date and certificates`,
+    noOpenssl: (url: string): string =>
+        `${url} needs OpenSSL for its secure connection, and this system has none that loads (libssl.so.4, libssl.so.3 or libssl.so.1.1). Install the system's openssl package`,
     insecure: (url: string, to: string): string =>
         `${url} redirects to ${to}, which isn't https`,
     nowhere: (url: string, status: number): string =>

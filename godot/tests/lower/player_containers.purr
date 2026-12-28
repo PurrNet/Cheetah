@@ -62,7 +62,7 @@ command() Board_score(PlayerID sender, mut Board board, mut BoardStatics boardSt
     int idx = board.seen.IndexOf(sender);
     if (idx >= 0)
     {
-        board.seen[idx] = sender;
+        board.seen[Godot.At(idx, board.seen.count)] = sender;
     }
     board.teams[1] = sender;
     board.rivals[sender] = sender;
@@ -168,6 +168,10 @@ event(EarlySpawned) FillMain(with Main)
 // What the scripts call of Godot's nodes, on another entity
 namespace Godot
 {
+    int At(int index, int count) // An index below 0 counts from the end
+    {
+        return index < 0 ? index + count : index;
+    }
     List<PlayerID> MapKeys_PlayerID_int(Map<PlayerID, int> map)
     {
         mut List<PlayerID> out = [];

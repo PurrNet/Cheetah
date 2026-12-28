@@ -1,0 +1,375 @@
+One thing by two names: a T& or a const T& and what it's made of, in a local, a loop, an argument and what a function gives
+
+### ConstRefOfAField
+const int32& Kept = Hp;
+Hp = 5;
+Say(Kept);
+Hp += Kept;
+Say(Kept + Hp);
+
+### ConstRefBefore
+const int32& Kept = Hp;
+Say(Kept);
+Hp = 9;
+Say(Hp);
+
+### ConstRefOfALocal
+int32 Here = 3;
+const int32& Kept = Here;
+for (int32 I = 0; I < 3; I++) { Say(Kept); Here *= 2; }
+
+### ConstRefOfAnItem
+// file
+USTRUCT()
+struct FItem { GENERATED_BODY() UPROPERTY() int32 Count = 0; };
+// class
+UPROPERTY() TArray<FItem> Slots;
+UPROPERTY() int32 At = 0;
+void More(int32 I) { Slots[I].Count += 10; }
+// run
+FItem One; One.Count = 1; Slots.Add(One); One.Count = 2; Slots.Add(One);
+const FItem& First = Slots[At];
+const int32& Count = First.Count;
+At = 1;
+Slots[0].Count = 7;
+Say(First.Count);
+More(0);
+Say(First.Count);
+Say(Count);
+More(1);
+Say(First.Count);
+
+### ConstRefOfAnArray
+// class
+UPROPERTY() TArray<int32> Ages;
+// run
+Ages.Add(1);
+const TArray<int32>& All = Ages;
+Ages.Add(2);
+Say(All.Num());
+Ages[0] = 4;
+Say(All[0]);
+
+### ConstRefByAMethod
+// class
+void Hurt() { Hp -= 3; }
+void Deep() { Hurt(); }
+// run
+const int32& Now = Hp;
+Deep();
+Say(Now);
+
+### ConstRefByALambda
+const int32& Now = Hp;
+auto Hurt = [&]() { Hp -= 3; };
+Hurt();
+Say(Now);
+auto Show = [&]() { Say(Now); };
+Hp = 50;
+Show();
+
+### ConstRefByARef
+int32& Same = Hp;
+const int32& Now = Hp;
+Same = 12;
+Say(Now);
+const int32& Again = Same;
+Hp = 13;
+Say(Again);
+
+### ConstRefOfAnother
+// file
+USTRUCT()
+struct FBag { GENERATED_BODY() UPROPERTY() int32 Hp = 1; };
+// run
+FBag Bag;
+const int32& Now = Bag.Hp;
+Hp = 30;
+Say(Now);
+Bag.Hp = 4;
+Say(Now);
+
+### ConstRefOfASum
+const int32& Now = Hp + 1;
+Hp = 30;
+Say(Now);
+const double& Wide = Hp;
+Hp = 31;
+Say(Wide);
+
+### ConstRefHidden
+const int32& Now = Hp;
+{ int32 Hp = 40; Hp += 1; Say(Hp); }
+Say(Now);
+
+### ConstRefOfEither: refused PUE0005
+// class
+UPROPERTY() int32 Mp = 4;
+// run
+const int32& Now = Hp > 3 ? Hp : Mp;
+Mp = 8; Hp = 9;
+Say(Now);
+
+### ConstRefOfEitherKept
+// class
+UPROPERTY() int32 Mp = 4;
+// run
+const int32& Now = Hp > 3 ? Hp : Mp;
+Say(Now);
+Mp = 8;
+Say(Mp);
+
+### RefOfEither: refused PUE0005
+// class
+UPROPERTY() int32 Mp = 4;
+// run
+int32& Now = Hp > 3 ? Hp : Mp;
+Now = 8;
+Say(Hp + Mp);
+
+### ConstRefOfAPair
+// class
+UPROPERTY() TMap<int32, int32> Ages;
+// run
+Ages.Add(1, 10); Ages.Add(2, 20);
+const int32& One = Ages[1];
+Ages[1] = 11;
+Say(One);
+for (const auto& Pair : Ages) { Ages[Pair.Key] = 5; Say(Pair.Value); }
+for (auto& Pair : Ages) { Pair.Value += 1; Ages[Pair.Key] += 1; Say(Pair.Value); }
+
+### EachConstRef
+// file
+USTRUCT()
+struct FItem { GENERATED_BODY() UPROPERTY() int32 Count = 0; };
+// class
+UPROPERTY() TArray<FItem> Slots;
+void Grow() { for (FItem& One : Slots) One.Count++; }
+// run
+FItem One; One.Count = 1; Slots.Add(One); Slots.Add(One);
+for (const FItem& Each : Slots) { Grow(); Say(Each.Count); }
+for (FItem Each : Slots) { Grow(); Say(Each.Count); }
+for (FItem& Each : Slots) { Grow(); Say(Each.Count); }
+for (FItem& Each : Slots) { const int32& Count = Each.Count; Slots[1].Count = 90; Say(Count); }
+
+### ArgumentRead: refused PUE0005
+// class
+void Heal(const int32& By) { Hp += By; Hp += By; }
+// run
+Heal(Hp);
+Say(Hp);
+
+### ArgumentReadBefore
+// class
+void Heal(const int32& By) { Hp += By; }
+// run
+Heal(Hp);
+Say(Hp);
+
+### ArgumentByValue
+// class
+void Heal(int32 By) { Hp += By; Hp += By; }
+// run
+Heal(Hp);
+Say(Hp);
+
+### ArgumentOfAnother
+// class
+UPROPERTY() int32 Mp = 4;
+void Heal(const int32& By) { Hp += By; Hp += By; }
+// run
+Heal(Mp); Heal(Hp + 1); Heal(3);
+Say(Hp);
+
+### ArgumentReadDeep: refused PUE0005
+// class
+void Hurt() { Hp -= 1; }
+void Show(const int32& Now) { Say(Now); }
+void Both(const int32& Now) { Hurt(); Show(Now); }
+// run
+Both(Hp);
+
+### ArgumentItself: refused PUE0005
+// file
+USTRUCT()
+struct FBag
+{
+	GENERATED_BODY()
+	UPROPERTY() int32 Gold = 1;
+	UPROPERTY() int32 Gems = 2;
+	void Merge(const FBag& Other) { Gold += Other.Gold; Gems += Other.Gold; }
+};
+// run
+FBag Bag;
+Bag.Merge(Bag);
+Say(Bag.Gems);
+
+### ArgumentNotItself
+// file
+USTRUCT()
+struct FBag
+{
+	GENERATED_BODY()
+	UPROPERTY() int32 Gold = 1;
+	UPROPERTY() int32 Gems = 2;
+	void Merge(const FBag& Other) { Gold += Other.Gold; Gems += Other.Gold; }
+};
+// class
+UPROPERTY() TArray<FBag> Bags;
+// run
+FBag Bag, More;
+Bag.Merge(More);
+Say(Bag.Gems);
+Bags.Add(Bag); Bags.Add(More);
+Bags[0].Merge(Bags[1]);
+Say(Bags[0].Gems);
+
+### ArgumentIntoAnother: refused PUE0005
+// class
+void Take(int32& To, const int32& From) { To += From; To += From; }
+// run
+Take(Hp, Hp);
+Say(Hp);
+
+### WritesAField
+// class
+void Sees(int32& Out) { Out = 9; Say(Hp); Hp = 11; Say(Out); }
+void Reads(int32& Out) { Out = 19; Say(Hp); }
+void ReadsDeep(int32& Out) { Out = 29; Show(); Reads(Out); Show(); }
+void Show() { Say(Hp); }
+// run
+Sees(Hp);
+Reads(Hp);
+ReadsDeep(Hp);
+Say(Hp);
+
+### WritesOwnField
+// file
+USTRUCT()
+struct FBag
+{
+	GENERATED_BODY()
+	UPROPERTY() int32 Gold = 1;
+	UPROPERTY() int32 Seen = 0;
+	int32 Reads(int32& Out) const { Out = 9; return Gold; }
+	void Both(int32& Out) { Out = 5; Seen = Gold; }
+};
+// run
+FBag Bag;
+Say(Bag.Reads(Bag.Gold));
+Bag.Both(Bag.Gold);
+Say(Bag.Seen);
+
+### WritesTwice
+// class
+void Both(int32& A, int32& B) { A = 5; Say(B); B = 7; Say(A); }
+// run
+Both(Hp, Hp);
+int32 Here = 1;
+Both(Here, Here);
+Say(Here);
+
+### WritesAnItemTwice: refused PUE0005
+// class
+UPROPERTY() TArray<int32> Ages;
+void Both(int32& A, int32& B) { A = 5; Say(B); B = 7; Say(A); }
+// run
+Ages.Add(1);
+Both(Ages[0], Ages[0]);
+
+### WritesAnItem
+// class
+UPROPERTY() TArray<int32> Ages;
+void Both(int32& A, int32& B) { A += 5; Say(B); B += 7; Say(A); }
+// run
+Ages.Add(1); Ages.Add(2);
+Both(Ages[0], Ages[1]);
+Swap(Ages[0], Ages[1]);
+Say(Ages[0]); Say(Ages[1]);
+
+### WritesAnItemSeen: refused PUE0005
+// class
+UPROPERTY() TArray<int32> Ages;
+void Set(int32& A) { A = 5; Say(Ages[0]); }
+// run
+Ages.Add(1);
+Set(Ages[0]);
+
+### GivesAPlace
+// class
+UPROPERTY() TArray<int32> Ages;
+UPROPERTY() int32 At = 0;
+int32& Age(int32 I) { return Ages[I]; }
+int32& Now() { return Ages[At]; }
+// run
+Ages.Add(1); Ages.Add(2);
+int32& First = Age(At);
+int32& Same = Now();
+At = 1;
+First = 10; Same += 5;
+Say(Ages[0]); Say(Ages[1]);
+Now() = 3;
+Say(Ages[1]);
+const int32& Seen = Now();
+Ages[1] = 4;
+Say(Seen);
+
+### GivesACopy: refused PUE0005
+// class
+UPROPERTY() int32 Mp = 4;
+const int32& Least() { if (Hp < Mp) return Hp; return Mp; }
+// run
+const int32& Now = Least();
+Hp = 1; Mp = 1;
+Say(Now);
+
+### GivesACopyKept
+// class
+UPROPERTY() int32 Mp = 4;
+const int32& Least() { if (Hp < Mp) return Hp; return Mp; }
+// run
+const int32& Now = Least();
+Say(Now);
+Hp = 1; Mp = 1;
+Say(Least());
+
+### LambdaArgument: refused PUE0005
+// class
+UPROPERTY() TArray<int32> Ages;
+// run
+Ages.Add(1);
+int32 At = 0;
+auto Show = [&](const int32& Age) { Ages[0] = 5; Say(Age); };
+Show(Ages[At]);
+
+### LambdaArguments
+// class
+UPROPERTY() TArray<int32> Ages;
+// run
+Ages.Add(1);
+auto Show = [&](const int32& Age) { Hp = 5; Say(Age); };
+Show(Hp); Show(Ages[0]); Show(Hp + 1);
+auto Own = [&](int32 Age) { Age += 2; Say(Age); };
+Own(Hp);
+Say(Hp);
+auto Put = [&](int32& Age) { Age += 2; Say(Hp); };
+Put(Hp); Put(Ages[0]);
+Say(Ages[0]);
+
+### ParameterHidesAField
+// class
+void Set(int32 Hp) { this->Hp = Hp; Say(this->Hp + Hp); }
+// run
+Set(12);
+int32 Hp = 3;
+this->Hp += Hp;
+Say(this->Hp);
+Say(Hp);
+
+### RefOfALoop
+// class
+UPROPERTY() TArray<int32> Ages;
+// run
+Ages.Add(1); Ages.Add(2);
+for (int32& Age : Ages) { Ages[0] += 1; Say(Age); }
+for (const int32 Age : Ages) { Ages[1] += 1; Say(Age); }

@@ -36,6 +36,11 @@ has no minus sign: `-0.001` with two decimals is `0.00`.
 `${x}`, `String(n)`, `n.toString()` and `+` of text write a number with its fewest digits. `x.toFixed(n)` writes `n`
 decimals, up to 9, with `n` written there: `(1.005).toFixed(2)` is `1.01`.
 
+**A half rounds away from zero** in the match, by the digits a 32-bit float shows: `toFixed(1)` of an `f32` of 1.45 is
+`1.5`, where JavaScript writes `1.4`. A very small or very large number has a capital `E`: `5E-8`, where JavaScript
+writes `5e-8`. `trim` takes off spaces, tabs and line ends, and leaves the rarer spaces JavaScript also takes off (a
+no-break space, `\u00a0`).
+
 What a `string` can do in the match: `length`, `includes`, `startsWith`, `endsWith`, `indexOf`, `slice`, `charAt`,
 `replaceAll`, `trim`, `+`, and `<`, `<=`, `>`, `>=` (ordinal, by each character's number in Unicode). Another method
 (`toUpperCase`, `split`, `padStart`) is refused (`PTS0002`): call it in a `@view`.
@@ -48,6 +53,7 @@ What a `string` can do in the match: `length`, `includes`, `startsWith`, `endsWi
 | `` `at ${this.position}` `` | a template shows text, numbers and booleans | its parts: `` `at ${p.x}, ${p.y}, ${p.z}` `` |
 | `a.localeCompare(b)` | the order of the machine's language differs between machines | `a < b`, or `names.sort()` |
 | a control character but `\n`, `\r`, `\t` in text | it isn't the same text everywhere | leave it out |
+| `text.replaceAll("-", "[$&]")` | the match can't put what was found in the new text | the text itself, or `$$&` for the characters `$&` |
 
 Every message names the line and says what to write.
 

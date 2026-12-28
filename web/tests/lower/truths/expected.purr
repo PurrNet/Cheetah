@@ -48,7 +48,7 @@ system Seeker_step(mut Seeker purrSelf, World purrWorld)
     }
     if ((purrSelf.hp != 0 || int(purrSelf.mood) != 0) && int(purrSelf.mood) == 0)
     {
-        purrSelf.hp = (purrSelf.hp - 1) != 0 ? 2 : 0;
+        purrSelf.hp = purrSelf.hp - 1 != 0 ? 2 : 0;
     }
     bool calm = purrSelf.hp == 0 || !purrWorld.Exists(foe);
     if (calm)

@@ -220,6 +220,8 @@ public class Purse : SimulatedIdentity
   [Collections](collections.md)), and LINQ over them ([LINQ](linq.md)).
 - Your own structs and plain classes, kept as values, with their methods (see
   [Logic that several scripts share](modules.md)).
+  A struct's operators such as `+`, `*`, `<` and `==` work. A conversion, an indexer, `++` and `operator true` of your
+  own are refused (PCS0154): write a method for each, `Fixed.FromInt(3)`.
 - `Action` and `Func` (see [Events](events.md)).
 
 These are types the simulation can use. Plain C# sees only an array field's starting value.

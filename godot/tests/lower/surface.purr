@@ -198,8 +198,17 @@ namespace Godot
     }
     int ToInt(string s)
     {
-        if (int.TryParse(s.Trim(), out var n)) return n;
-        return 0;
+        mut int whole = 0;
+        mut int sign = 1;
+        for (mut int i = 0; i < s.length; i++)
+        {
+            string one = s.Substring(i, 1);
+            int digit = "0123456789".IndexOf(one);
+            if (one == ".") break;
+            if (digit >= 0) whole = whole * 10 + digit;
+            else if (whole == 0 && one == "-") sign = -sign;
+        }
+        return whole * sign;
     }
     int PopBack_int(mut List<int> list)
     {

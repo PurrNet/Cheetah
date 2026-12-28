@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://tests/data/pack.gd" id="pack"]
 [ext_resource type="Script" path="res://tests/data/land.gd" id="land"]
+[ext_resource type="Script" path="res://tests/data/nobody.gd" id="nobody"]
 
 [node name="World" type="Node3D"]
 
@@ -10,3 +11,6 @@ script = ExtResource("pack")
 
 [node name="Land" type="Node3D" parent="."]
 script = ExtResource("land")
+
+[node name="Nobody" type="Node3D" parent="."]
+script = ExtResource("nobody")

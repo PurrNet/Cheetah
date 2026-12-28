@@ -31,9 +31,6 @@ public class Moves : SimulatedIdentity
         if ((transform.parent = null) == null) velocity.x = 0; // expect: PCS0528
     }
 
-    [Simulate]
-    void Named2() => transform.SetParent(parent: null, worldPositionStays: false); // expect: PCS0515
-
     // A direction is set whole
     [Simulate]
     void Whole() => transform.forward += velocity; // expect: PCS0515
@@ -48,9 +45,6 @@ public class Moves : SimulatedIdentity
 
     [Simulate]
     void Angle() => transform.localEulerAngles += velocity; // expect: PCS0515
-
-    [Simulate]
-    void Names() => transform.Translate(translation: velocity, relativeTo: Space.World); // expect: PCS0515
 
     static readonly Space Chosen = Space.World;
 

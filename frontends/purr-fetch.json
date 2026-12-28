@@ -52,6 +52,7 @@
     "address": "{url} isn't an http or https address",
     "unreachable": "can't reach {url} ({why})",
     "no_tls": "{url} has no secure connection this system trusts. Check this machine's date and certificates",
+    "no_openssl": "{url} needs OpenSSL for its secure connection, and this system has none that loads (libssl.so.4, libssl.so.3 or libssl.so.1.1). Install the system's openssl package",
     "insecure": "{url} redirects to {to}, which isn't https",
     "nowhere": "{url} redirects ({status}) without an address",
     "round": "{url} redirects too many times",

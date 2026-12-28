@@ -845,6 +845,36 @@ func read(source: String, known: Dictionary) -> Array:
 	return toks
 
 
+# Whether the character at `at` has a `\` of its own before it
+static func _escaped(s: String, at: int) -> bool:
+	var slashes := 0
+	while at - slashes > 0 and s[at - slashes - 1] == "\\":
+		slashes += 1
+	return slashes % 2 == 1
+
+
+# A text's `\n`, `\"` and `\u00e9` as what they stand for
+static func _unescaped(s: String) -> String:
+	if not "\\" in s:
+		return s
+	var out := ""
+	var i := 0
+	while i < s.length():
+		if s[i] != "\\" or i + 1 >= s.length():
+			out += s[i]
+			i += 1
+			continue
+		var c := s[i + 1]
+		i += 2
+		if c == "u" or c == "U":
+			var digits := 4 if c == "u" else 6
+			out += String.chr(s.substr(i, digits).hex_to_int())
+			i += digits
+		elif c != "\n":   # (a `\` at a line's end joins it to the next)
+			out += {"n": "\n", "t": "\t", "r": "\r", "a": String.chr(7), "b": String.chr(8), "f": String.chr(12), "v": String.chr(11)}.get(c, c)
+	return out
+
+
 # With `header`, only those before the first declaration that is neither `class_name` nor `extends`
 func _tokens(s: String, header := false) -> Array:
 	var out := []
@@ -892,7 +922,21 @@ func _tokens(s: String, header := false) -> Array:
 				return out + [{"k": "eof", "text": "", "line": line, "col": 1, "pos": n, "end": n}]
 		var kind := kinds[code] if code < 128 else 0
 		var col := i - line_end
-		if (kind & _WORD and not kind & _DIGIT) or (code > 127 and _in_name(s[i])):
+		if code == 114 and (codes[i + 1] == 34 or codes[i + 1] == 39):   # r"C:\dir": every `\` as it stands
+			var quote := s.substr(i + 1, 3) if codes[i + 2] == codes[i + 1] and codes[i + 3] == codes[i + 1] else s[i + 1]
+			var close := i + 1 + quote.length()
+			while close < n and s.substr(close, quote.length()) != quote and (quote.length() == 3 or codes[close] != 10):
+				close += 2 if codes[close] == 92 else 1
+			if s.substr(close, quote.length()) != quote:
+				_error({"line": line, "col": col}, "PGD0035", "This text has no closing `%s`." % quote)
+				return out + [{"k": "eof", "text": "", "line": line, "col": col, "pos": i, "end": i}]
+			var written := s.substr(i + 1 + quote.length(), close - i - 1 - quote.length()).replace("\r\n", "\n")
+			out.append({"k": "str", "text": written, "line": line, "col": col, "pos": i, "end": close + quote.length()})
+			line += written.count("\n")
+			if "\n" in written:
+				line_end = s.rfind("\n", close)
+			i = close + quote.length()
+		elif (kind & _WORD and not kind & _DIGIT) or (code > 127 and _in_name(s[i])):
 			var j := i + 1
 			while codes[j] < 128 and kinds[codes[j]] & _WORD:
 				j += 1
@@ -949,16 +993,19 @@ func _tokens(s: String, header := false) -> Array:
 				path_at = i
 		elif (code == 34 or code == 39) and codes[i + 1] == code and codes[i + 2] == code:   # """text""", over lines
 			var close := s.find(s.substr(i, 3), i + 3)
+			while close > 0 and _escaped(s, close):
+				close = s.find(s.substr(i, 3), close + 1)
 			if close < 0:
 				_error({"line": line, "col": col}, "PGD0035", "This text has no closing `%s`." % s.substr(i, 3))
 				return out + [{"k": "eof", "text": "", "line": line, "col": col, "pos": i, "end": i}]
 			var written := s.substr(i + 3, close - i - 3).replace("\r\n", "\n")
-			written = written.c_unescape()
+			var breaks := written.count("\n")
+			written = _unescaped(written)
 			out.append({"k": "str", "text": str(NodePath(written)) if i == path_at else written, "line": line, "col": col, "pos": i, "end": close + 3})
 			var last_break := s.rfind("\n", close)
 			if last_break > i:
 				line_end = last_break
-			line += written.count("\n")
+			line += breaks
 			i = close + 3
 		elif kind & _OP:
 			var found := s[i]
@@ -976,22 +1023,13 @@ func _tokens(s: String, header := false) -> Array:
 		elif code == 34 or code == 39:   # " '
 			var start_pos := i
 			var j := i + 1
-			var from := j   # what is taken as it stands, up to the next `\`
-			var text := ""
 			while j < n and codes[j] != code and codes[j] != 10:
 				if codes[j] == 92 and j + 1 < n:
-					text += s.substr(from, j - from)
 					j += 1
-					match codes[j]:
-						110: text += "\n"
-						114: text += "\r"
-						116: text += "\t"
-						_: text += s[j]
 					if codes[j] == 10:
 						line_end = j
-					from = j + 1
 				j += 1
-			text += s.substr(from, j - from)
+			var text := _unescaped(s.substr(start_pos + 1, j - start_pos - 1))
 			var end_pos := mini(j + 1, n)
 			if start_pos == path_at:   # as Godot has it: "Hud//Score/" is Hud/Score
 				text = str(NodePath(text))
@@ -1140,6 +1178,9 @@ func _var_decl(class_level := false) -> Dictionary:
 		return v
 	if class_level and _is(_peek(), ":=") and _nodes_of(v, 1):
 		return v
+	if _is(_peek(), ":") and _is(_toks[_i + 1], "="):   # `var x: = 3`
+		_i += 1
+		_toks[_i] = _toks[_i].merged({"text": ":="}, true)
 	if _accept(":="):
 		v.value = _expr()
 		v["inferred"] = true
@@ -1518,6 +1559,11 @@ func _suite() -> Array:
 # Statements
 
 func _statement() -> Dictionary:
+	while _peek().k == "annotation" and _peek().text.begins_with("@warning_ignore"):   # what Godot is told of a line
+		_i += 1
+		_skip_parens()
+		while _peek().k == "newline":
+			_i += 1
 	var t: Dictionary = _peek()
 	if _is(t, "pass") or _is(t, "break") or _is(t, "continue"):
 		_i += 1
@@ -1573,22 +1619,13 @@ func _statement() -> Dictionary:
 		return _match()
 	var e := _expr()
 	var op: Dictionary = _peek()
-	if op.k == "op" and op.text in ["=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="]:
+	if op.k == "op" and op.text in ["=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=", "**="]:
 		_i += 1
 		var value := _expr()
 		_end_line()
 		if not (e.k in ["name", "attr", "index"]):
 			_error(op, "PGD0042", "Only a field, a local or one of their members can be assigned.")
 		return {"k": "assign", "target": e, "op": op.text, "value": value, "line": t.line, "col": t.col}
-	if _is(op, "**="):
-		_i += 1
-		var by := _expr()
-		_end_line()
-		if not (e.k in ["name", "attr", "index"]):
-			_error(op, "PGD0042", "Only a field, a local or one of their members can be assigned.")
-		var power := {"k": "binary", "op": "**", "l": e.duplicate(true), "r": {"k": "paren", "e": by, "line": op.line, "col": op.col},
-			"line": op.line, "col": op.col}
-		return {"k": "assign", "target": e, "op": "=", "value": power, "line": t.line, "col": t.col}
 	_end_line()
 	return {"k": "expr", "e": e, "line": t.line, "col": t.col}
 
@@ -1645,59 +1682,44 @@ func _match() -> Dictionary:
 
 
 # ---------------------------------------------------------------------------
-# Expressions, by GDScript's precedence: `a if c else b`, or, and, not, comparisons, bits, shifts, + -, * / %,
-# unary, **, then calls, members and subscripts
+# Expressions, by GDScript's precedence
 
-func _expr() -> Dictionary:
-	var a := _or()
-	if _is(_peek(), "if"):
-		var t: Dictionary = _next()
-		var c := _or()
-		_expect("else")
-		var b := _expr()
-		return {"k": "ternary", "cond": c, "a": a, "b": b, "line": t.line, "col": t.col}
-	return a
+# How strongly each operator between two values holds them, in the order of Godot's own parser
+# (GDScriptParser::Precedence): each is worked out from the left, `**` too, and `as` and a choice take all before them
+enum { AS, CHOICE, OR, AND, NOT, IN, COMPARISON, BIT_OR, BIT_XOR, BIT_AND, SHIFT, SUM, PRODUCT, SIGN, BIT_NOT, POWER, IS }
+const STRENGTH := {"as": AS, "if": CHOICE, "or": OR, "||": OR, "and": AND, "&&": AND, "in": IN, "not": IN,
+	"==": COMPARISON, "!=": COMPARISON, "<": COMPARISON, ">": COMPARISON, "<=": COMPARISON, ">=": COMPARISON,
+	"|": BIT_OR, "^": BIT_XOR, "&": BIT_AND, "<<": SHIFT, ">>": SHIFT, "+": SUM, "-": SUM,
+	"*": PRODUCT, "/": PRODUCT, "%": PRODUCT, "**": POWER, "is": IS}
+const BEFORE := {"not": NOT, "!": NOT, "-": SIGN, "+": SIGN, "~": BIT_NOT}   # the operators before one value
 
 
-func _binary_left(next: Callable, ops: Array) -> Dictionary:
-	var l: Dictionary = next.call()
-	while (_peek().k == "op" or _peek().k == "kw") and _peek().text in ops:
-		var t: Dictionary = _next()
-		var r: Dictionary = next.call()
-		l = {"k": "binary", "op": t.text, "l": l, "r": r, "line": t.line, "col": t.col}
-	return l
-
-
-func _or() -> Dictionary:
-	return _binary_left(_and, ["or", "||"])
-
-
-func _and() -> Dictionary:
-	return _binary_left(_not, ["and", "&&"])
-
-
-func _not() -> Dictionary:
-	if _is(_peek(), "not") or _is(_peek(), "!"):
-		var t: Dictionary = _next()
-		return {"k": "unary", "op": "!", "e": _not(), "line": t.line, "col": t.col}
-	return _compare()
-
-
-func _compare() -> Dictionary:
-	var l := _bit_or()
-	while true:
+# An expression of operators that hold as strongly as `least`, or stronger
+func _expr(least := AS) -> Dictionary:
+	var l := _prefixed()
+	while errors.is_empty():
 		var t: Dictionary = _peek()
-		if _is(t, "not") and _is(_peek(1), "in"):   # `x not in list`: `not (x in list)`
-			_i += 2
-			l = _negated({"k": "binary", "op": "in", "l": l, "r": _bit_or(), "line": t.line, "col": t.col})
-		elif _is(t, "is") and _is(_peek(1), "not"):   # `body is not Player`
-			_i += 2
-			l = _negated({"k": "binary", "op": "is", "l": l, "r": _bit_or(), "line": t.line, "col": t.col})
-		elif (t.k == "op" or t.k == "kw") and t.text in ["==", "!=", "<", ">", "<=", ">=", "in", "is", "as"]:
-			_i += 1
-			l = {"k": "binary", "op": t.text, "l": l, "r": _bit_or(), "line": t.line, "col": t.col}
-		else:
+		if not (t.k == "op" or t.k == "kw") or STRENGTH.get(t.text, -1) < least:
 			return l
+		_i += 1
+		var at := {"line": t.line, "col": t.col}
+		match t.text:
+			"if":
+				var c := _expr(CHOICE)
+				_expect("else")
+				l = {"k": "ternary", "cond": c, "a": l, "b": _expr(CHOICE)}.merged(at)
+			"as":
+				l = {"k": "binary", "op": "as", "l": l, "r": _type_named()}.merged(at)
+			"is":
+				var is_not := _accept("not")   # `body is not Player`
+				l = {"k": "binary", "op": "is", "l": l, "r": _type_named()}.merged(at)
+				if is_not:
+					l = _negated(l)
+			"not":   # `x not in list`: `not (x in list)`
+				_expect("in")
+				l = _negated({"k": "binary", "op": "in", "l": l, "r": _expr(IN + 1)}.merged(at))
+			_:
+				l = {"k": "binary", "op": t.text, "l": l, "r": _expr(STRENGTH[t.text] + 1)}.merged(at)
 	return l
 
 
@@ -1705,47 +1727,46 @@ static func _negated(e: Dictionary) -> Dictionary:
 	return {"k": "unary", "op": "!", "e": {"k": "paren", "e": e, "line": e.line, "col": e.col}, "line": e.line, "col": e.col}
 
 
-func _bit_or() -> Dictionary:
-	return _binary_left(_bit_xor, ["|"])
+# A value, with the operators before it
+func _prefixed() -> Dictionary:
+	var t: Dictionary = _peek()
+	if not (t.k == "op" or t.k == "kw") or not BEFORE.has(t.text):
+		return _postfix()
+	_i += 1
+	if t.text in ["not", "!"]:
+		return {"k": "unary", "op": "!", "e": _expr(NOT), "line": t.line, "col": t.col}
+	# `-2` is one number to Godot, so `-2 ** 2` is 4, and `- 2 ** 2` and `-x ** 2` are the power's
+	var number: Dictionary = _peek()
+	if t.text == "-" and number.k == "num" and number.pos == t.end:
+		var written := _postfix()
+		var first := written
+		while not first.k == "num" and first.has("obj" if first.k != "call" else "callee"):
+			first = first.obj if first.k != "call" else first.callee
+		if first.k == "num":
+			first.text = "-" + first.text
+			first.line = t.line
+			first.col = t.col
+		return written
+	var e := _expr(BEFORE[t.text])
+	if e.k == "num" and t.text == "-" and not e.text.begins_with("-"):
+		e.text = "-" + e.text
+		return e
+	return {"k": "unary", "op": t.text, "e": e, "line": t.line, "col": t.col}
 
 
-func _bit_xor() -> Dictionary:
-	return _binary_left(_bit_and, ["^"])
-
-
-func _bit_and() -> Dictionary:
-	return _binary_left(_shift, ["&"])
-
-
-func _shift() -> Dictionary:
-	return _binary_left(_sum, ["<<", ">>"])
-
-
-func _sum() -> Dictionary:
-	return _binary_left(_product, ["+", "-"])
-
-
-func _product() -> Dictionary:
-	return _binary_left(_unary, ["*", "/", "%"])
-
-
-func _unary() -> Dictionary:
-	if _is(_peek(), "-") or _is(_peek(), "+") or _is(_peek(), "~"):
-		var t: Dictionary = _next()
-		var e := _unary()
-		if e.k == "num" and t.text == "-" and not e.text.begins_with("-"):
-			e.text = "-" + e.text
-			return e
-		return {"k": "unary", "op": t.text, "e": e, "line": t.line, "col": t.col}
-	return _power()
-
-
-func _power() -> Dictionary:
-	var base := _postfix()
-	if _is(_peek(), "**"):
-		var t: Dictionary = _next()
-		return {"k": "binary", "op": "**", "l": base, "r": _unary(), "line": t.line, "col": t.col}
-	return base
+# The type after `as` and `is`, as a name: `Player`, `Backpack.Slot`, `int`
+func _type_named() -> Dictionary:
+	var t: Dictionary = _peek()
+	if t.k != "ident":
+		return _postfix()
+	var type := _type_written()
+	var made := {"k": "name", "id": type, "line": t.line, "col": t.col}
+	if "." in type and not "[" in type:   # as an expression has it
+		var names := type.split(".")
+		made = {"k": "name", "id": names[0], "line": t.line, "col": t.col}
+		for name in names.slice(1):
+			made = {"k": "attr", "obj": made, "name": name, "line": t.line, "col": t.col}
+	return made
 
 
 func _postfix() -> Dictionary:

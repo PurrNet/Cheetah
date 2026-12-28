@@ -362,7 +362,7 @@ float3 UPurrCharacterMovement_NextVelocity(float3 Now, float3 Acceleration, floa
     }
     else
     {
-        Next = Now - (Now - Math.Normalize(Acceleration) * Speed) * Math.Min(Delta * Friction, 1.0);
+        Next = Now - (Now - UnrealSafeNormal(Acceleration, 0.00000001) * Speed) * Math.Min(Delta * Friction, 1.0);
     }
     if (!(Acceleration == default))
     {
@@ -384,13 +384,13 @@ void UPurrCharacterMovement_Push(bool bBody, float3 Speed) given (mut UPurrChara
         self.bPushing = false;
         return;
     }
-    UnrealPushBeside(purrPhysics, purrWorld, purrMe, purrPlace, Math.Normalize(Speed), self.bPushing, self.InitialPushForceFactor, self.PushForceFactor, self.bPushForceScaledToMass, self.bPushForceUsingZOffset, self.PushForcePointZOffsetFactor, purrTime.delta);
+    UnrealPushBeside(purrPhysics, purrWorld, purrMe, purrPlace, UnrealSafeNormal(Speed, 0.00000001), self.bPushing, self.InitialPushForceFactor, self.PushForceFactor, self.bPushForceScaledToMass, self.bPushForceUsingZOffset, self.PushForcePointZOffsetFactor, purrTime.delta);
     self.bPushing = true;
 }
 
 float3 UPurrCharacterMovement_AcrossPlane() given (UPurrCharacterMovement self)
 {
-    return self.bConstrainToPlane ? Math.Normalize(float3(self.PlaneConstraintNormal.x, self.PlaneConstraintNormal.y, 0)) : float3(0, 0, 0);
+    return self.bConstrainToPlane ? UnrealSafeNormal(float3(self.PlaneConstraintNormal.x, self.PlaneConstraintNormal.y, 0), 0.00000001) : float3(0, 0, 0);
 }
 
 event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
@@ -542,6 +542,7 @@ bool UnrealSizeCapsule(Box3D.Physics physics, mut World world, Entity e, Transfo
 }
 
 quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least ? float3(0) : Math.Normalize(way); }
 quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw and roll are x, y and z
 {
     float3 half = turn * 0.008726646;

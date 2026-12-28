@@ -1,0 +1,136 @@
+TypeScript has one object wherever it is named, and the match a copy in each place: where that shows it is refused, and where it can't it isn't.
+
+### FindThenChange: refused PTS0002
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; cells: ItCell[] = [{ hp: 3 }];
+    @on(Events.Spawned) run() {
+        const cell = this.cells.find(c => c.hp === 3)!;
+        this.cells[0]!.hp = 9;
+        this.out.push(`${cell.hp}`);
+    }
+}
+
+### GetThenChange: refused PTS0002
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; cells: Map<i32, ItCell> = new Map();
+    hurt() { this.cells.get(1)!.hp -= 1; }
+    @on(Events.Spawned) run() {
+        this.cells.set(1, { hp: 3 });
+        const cell = this.cells.get(1)!;
+        this.hurt();
+        this.out.push(`${cell.hp}`);
+    }
+}
+
+### FilterThenChange: refused PTS0002
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; cells: ItCell[] = [{ hp: 3 }];
+    @on(Events.Spawned) run() {
+        const low = this.cells.filter(c => c.hp < 5);
+        this.cells[0]!.hp = 9;
+        this.out.push(`${low[0]!.hp}`);
+    }
+}
+
+### LoopThenChange: refused PTS0002
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; cells: ItCell[] = [{ hp: 3 }];
+    @on(Events.Spawned) run() {
+        for (const cell of this.cells) {
+            this.cells[0]!.hp = 9;
+            this.out.push(`${cell.hp}`);
+        }
+    }
+}
+
+### GivenThenChange: refused PTS0002
+class ItBrain { n: i32 = 1; }
+export class It extends Simulated {
+    out: string[] = []; brain: ItBrain = new ItBrain();
+    go(brain: ItBrain) {
+        this.brain.n = 5;
+        this.out.push(`${brain.n}`);
+    }
+    @on(Events.Spawned) run() { this.go(this.brain); }
+}
+
+### GivenListThenChange: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [1];
+    count(l: i32[]) { this.out.push(`${l.length}`); }
+    more(l: i32[]) { this.l.push(2); this.count(l); }
+    @on(Events.Spawned) run() { this.more(this.l); }
+}
+
+### ReadBeforeChange
+type ItCell = { hp: i32; at: i32 };
+class ItBrain { n: i32 = 1; }
+export class It extends Simulated {
+    out: string[] = []; cells: ItCell[] = [{ hp: 3, at: 0 }, { hp: 4, at: 1 }]; brain: ItBrain = new ItBrain(); byId: Map<i32, ItCell> = new Map();
+    go(brain: ItBrain, l: ItCell[]): i32 {
+        const n = brain.n + l.length;
+        this.brain.n = 5;
+        this.cells[0]!.hp += 1;
+        return n;
+    }
+    @on(Events.Spawned) run() {
+        const cell = this.cells.find(c => c.hp === 4)!;
+        const was = cell.hp;
+        this.cells[cell.at]!.hp = 9;
+        this.out.push(`${was} ${this.cells[1]!.hp} ${this.go(this.brain, this.cells)} ${this.brain.n} ${this.cells[0]!.hp}`);
+        this.byId.set(3, { hp: 6, at: 2 });
+        const held = this.byId.get(3)!;
+        this.byId.set(4, { hp: 1, at: held.at });
+        this.byId.delete(3);
+        this.cells.push({ hp: held.hp, at: 5 });
+        this.out.push(`${held.hp} ${held.at} ${this.byId.size} ${this.cells.length}`);
+        for (const c of this.cells) {
+            this.out.push(`${c.hp}`);
+            this.cells[0]!.hp = 1;
+        }
+    }
+}
+
+### LoopGivenAnother
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [1, 2, 3, 4]; m: Map<i32, i32> = new Map(); s: Set<i32> = new Set();
+    drop(n: i32) { this.l = this.l.filter(y => y !== n); }
+    @on(Events.Spawned) run() {
+        for (const x of this.l) {
+            this.l = this.l.filter(y => y !== x);
+            this.out.push(`${x} ${this.l.length}`);
+        }
+        this.l = [5, 6, 7];
+        for (const x of this.l) {
+            this.drop(x);
+            this.out.push(`${x} ${this.l.length}`);
+        }
+        this.m.set(1, 10);
+        this.m.set(2, 20);
+        for (const [k, v] of this.m) {
+            this.m = new Map();
+            this.out.push(`${k} ${v} ${this.m.size}`);
+        }
+        this.s.add(3);
+        this.s.add(4);
+        for (const k of this.s) {
+            this.s = new Set();
+            this.out.push(`${k} ${this.s.size}`);
+        }
+    }
+}
+
+### LoopGrows
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [1, 2];
+    @on(Events.Spawned) run() {
+        for (const x of this.l) {
+            if (this.l.length < 5) this.l.push(x * 10);
+            this.out.push(`${x}`);
+        }
+    }
+}

@@ -2,26 +2,39 @@
 // static ones of a class the match hasn't, and a USTRUCT's methods, constructors and operators. Each is a function of the
 // Purr's. One that gives a T& and is one `return` is read where it's called, so what it names can be changed there.
 
+// How far a value is from what a parameter takes, as C++ ranks the ways there: it is one, a small number made an int32 or a
+// float a double, any other way of C++'s own, a pointer made a bool, and last what a type's own code does
+enum { EXACT = 0, PROMOTED = 10, CONVERTED = 20, POINTS = 30, MADE = 40, UNKNOWN = 45 };
+
+// Whether a text is C++'s own, a const TCHAR* as TEXT("Red") is, which C++ makes an FString only where nothing nearer goes
+static bool bare_text(const value v)
+{
+    const str n = v.type->name;
+    return v.type->kind == K_STRING && (is_literal(v) || (n.len && n.ptr[n.len - 1] == '*'));
+}
+
 // How far `from` is from what `to` takes, -1 where it can't be one: which of several of a name a call is of
 static int fits(const value v, const expr *e, const type *to)
 {
     const type *from = v.type;
-    if (e && e->kind == E_MAKE && !e->type) return to->kind == K_STRUCT || to->kind == K_LIST || to->kind == K_MAP || to->kind == K_SET || vector(to) || to->kind == K_QUAT || to->kind == K_TURN ? 1 : 2;
-    if (from->kind == K_BAD || to->kind == K_BAD || to->kind == K_AUTO) return 4;
+    if (e && e->kind == E_MAKE && !e->type) return to->kind == K_STRUCT || to->kind == K_LIST || to->kind == K_MAP || to->kind == K_SET || vector(to) || to->kind == K_QUAT || to->kind == K_TURN ? CONVERTED : POINTS;
+    if (from->kind == K_BAD || to->kind == K_BAD || to->kind == K_AUTO) return UNKNOWN;
+    if (bare_text(v)) return to->kind == K_BOOL ? POINTS : to->kind != K_STRING ? -1 : to->name.len && to->name.ptr[to->name.len - 1] == '*' ? EXACT : MADE;
+    if (from->kind == K_STRING && to->kind == K_STRING && is_fname(from) != is_fname(to)) return MADE;
     if ((from->kind == K_OBJECT && to->kind == K_OBJECT) || (from->kind == K_ASSET && to->kind == K_ASSET)) {
         int far = 0;
         for (const decl *d = from->of; d; d = d->parent, far++)
-            if (d == to->of) return far;
-        return to->of && to->of->face && is_a(from->of, to->of) ? far : -1;
+            if (d == to->of) return far ? CONVERTED + (far < 9 ? far : 9) : EXACT;
+        return to->of && to->of->face && is_a(from->of, to->of) ? CONVERTED + 9 : -1;
     }
-    if (same(from, to)) return 0;
-    if (number(from) && number(to)) return to->kind > from->kind ? 1 : 2;
-    if ((number(from) || from->kind == K_CHAR || from->kind == K_BOOL) && (number(to) || to->kind == K_CHAR || to->kind == K_BOOL)) return 3;
-    if (from->kind == K_NULL && (to->kind == K_OBJECT || to->kind == K_CLASS || to->kind == K_ASSET || to->kind == K_PLAYER)) return 1;
-    if (from->kind == K_TURN && to->kind == K_QUAT) return 1;
-    if (from->kind == K_CLASS && to->kind == K_CLASS) return is_a(from->of, to->of) ? 1 : -1;
-    if (to->kind == K_BOOL && (from->kind == K_OBJECT || from->kind == K_FOUND || from->kind == K_CLASS || from->kind == K_ASSET)) return 3;
-    if (from->kind == K_STRUCT && to->kind == K_STRUCT) return is_a(from->of, to->of) ? 1 : -1;
+    if (same(from, to)) return EXACT;
+    if ((number(from) || from->kind == K_BOOL) && (number(to) || to->kind == K_BOOL))
+        return (from->kind < K_INT && to->kind == K_INT) || (from->kind == K_FLOAT && to->kind == K_DOUBLE) ? PROMOTED : CONVERTED;
+    if (from->kind == K_NULL && (to->kind == K_OBJECT || to->kind == K_CLASS || to->kind == K_ASSET || to->kind == K_PLAYER)) return CONVERTED;
+    if (from->kind == K_TURN && to->kind == K_QUAT) return MADE;
+    if (from->kind == K_CLASS && to->kind == K_CLASS) return is_a(from->of, to->of) ? CONVERTED : -1;
+    if (to->kind == K_BOOL && (from->kind == K_OBJECT || from->kind == K_FOUND || from->kind == K_CLASS || from->kind == K_ASSET)) return POINTS;
+    if (from->kind == K_STRUCT && to->kind == K_STRUCT) return is_a(from->of, to->of) ? CONVERTED : -1;
     return -1;
 }
 
@@ -33,7 +46,7 @@ static int fits_made(lowering *l, const value v, const expr *e, const type *to)
     const int far = fits(v, e, to);
     if (far >= 0 || (v.type->kind != K_STRUCT && to->kind != K_STRUCT)) return far;
     const bool turns = v.type->kind == K_STRUCT && !v.type->of->purr && methods_named(l, v.type->of, str_from(text("operator " STR_FMT, STR_ARG(to->name)))).count;
-    return turns || made_by(l, v, to) ? 8 : -1;
+    return turns || made_by(l, v, to) ? MADE : -1;
 }
 
 // What `e` is, with nothing of it written
@@ -457,6 +470,7 @@ static value called(lowering *l, const expr *call, const methods *all, const val
         const methods over = overriders(l, m, self->type->of);
         if (over.count) return any_assets(l, call, m, &over, self, &given, &from);
     }
+    if (!may_alias(l, m, m->is_static ? NULL : self, call->a && call->a->kind == E_MEMBER ? call->a->a : NULL, given.items, from.items, given.count)) return lost(l);
     return run_function(l, call->at, l->line == call, m, m->is_static ? NULL : self, given.items, from.items);
 }
 
@@ -569,7 +583,9 @@ static bool own_operator(lowering *l, const expr *e, const value a, const value 
         return true;
     }
     const bool member = best->params.count == 1;
-    *gives = run_function(l, e->at, false, best, member ? &a : NULL, member ? &b : (const value[]){a, b}, member ? (const expr *const[]){e->b} : (const expr *const[]){e->a, e->b});
+    const value both[] = {a, b};
+    const expr *const from[] = {e->a, e->b};
+    *gives = may_alias(l, best, member ? &a : NULL, e->a, both + member, from + member, 2 - member) ? run_function(l, e->at, false, best, member ? &a : NULL, both + member, from + member) : lost(l);
     return true;
 }
 

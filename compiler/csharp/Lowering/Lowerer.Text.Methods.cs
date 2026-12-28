@@ -95,8 +95,6 @@ namespace PurrNet.Cheetah.CSharp
         {
             var args = call.ArgumentList.Arguments;
             string name = method.Name;
-            if (args.Any(a => a.NameColon != null))
-                return Refused(call, $"`string.{name}` can't take named arguments in simulated code. Pass them in order.");
             string given(int i) => Expression(args[i].Expression);
             ITypeSymbol typeOf(int i) => model.GetTypeInfo(args[i].Expression).Type;
             // A character or a text, as text

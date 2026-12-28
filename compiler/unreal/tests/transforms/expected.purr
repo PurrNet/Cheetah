@@ -264,7 +264,7 @@ float3 FTransform_GetUnitAxis(FTransform self, EAxis Which)
 
 quaternion FTransform_Mirrored(float3 X, float3 Y, float3 Z, float3 Scale)
 {
-    return UnrealOfAxes(Math.Normalize(X) * Math.Sign(Scale.x), Math.Normalize(Y) * Math.Sign(Scale.y), Math.Normalize(Z) * Math.Sign(Scale.z));
+    return UnrealOfAxes(UnrealSafeNormal(X, 0.00000001) * Math.Sign(Scale.x), UnrealSafeNormal(Y, 0.00000001) * Math.Sign(Scale.y), UnrealSafeNormal(Z, 0.00000001) * Math.Sign(Scale.z));
 }
 
 FTransform FTransform_Op_mul(FTransform self, FTransform Other)
@@ -380,7 +380,7 @@ float3 FMatrix_GetScaledAxis(FMatrix self, EAxis Which)
 
 float3 FMatrix_GetUnitAxis(FMatrix self, EAxis Which)
 {
-    return Math.Normalize(FMatrix_GetScaledAxis(self, Which));
+    return UnrealSafeNormal(FMatrix_GetScaledAxis(self, Which), 0.00000001);
 }
 
 float3 FMatrix_GetOrigin(FMatrix self)
@@ -447,8 +447,8 @@ float3 FRotationMatrix_Beside(float3 A, float3 B)
 
 FMatrix FRotationMatrix_MakeFromX(float3 XAxis)
 {
-    float3 A = Math.Normalize(XAxis);
-    float3 B = Math.Normalize(Math.Cross(FRotationMatrix_NotAlong(A), A));
+    float3 A = UnrealSafeNormal(XAxis, 0.00000001);
+    float3 B = UnrealSafeNormal(Math.Cross(FRotationMatrix_NotAlong(A), A), 0.00000001);
     float3 purrGiven1 = Math.Cross(A, B);
     float3 purrGiven2 = float3(0);
     return FMatrix { AxisX = A, AxisY = B, AxisZ = purrGiven1, Origin = purrGiven2 };
@@ -456,8 +456,8 @@ FMatrix FRotationMatrix_MakeFromX(float3 XAxis)
 
 FMatrix FRotationMatrix_MakeFromY(float3 YAxis)
 {
-    float3 A = Math.Normalize(YAxis);
-    float3 B = Math.Normalize(Math.Cross(FRotationMatrix_NotAlong(A), A));
+    float3 A = UnrealSafeNormal(YAxis, 0.00000001);
+    float3 B = UnrealSafeNormal(Math.Cross(FRotationMatrix_NotAlong(A), A), 0.00000001);
     float3 purrGiven1 = Math.Cross(A, B);
     float3 purrGiven2 = float3(0);
     return FMatrix { AxisX = purrGiven1, AxisY = A, AxisZ = B, Origin = purrGiven2 };
@@ -465,8 +465,8 @@ FMatrix FRotationMatrix_MakeFromY(float3 YAxis)
 
 FMatrix FRotationMatrix_MakeFromZ(float3 ZAxis)
 {
-    float3 A = Math.Normalize(ZAxis);
-    float3 B = Math.Normalize(Math.Cross(FRotationMatrix_NotAlong(A), A));
+    float3 A = UnrealSafeNormal(ZAxis, 0.00000001);
+    float3 B = UnrealSafeNormal(Math.Cross(FRotationMatrix_NotAlong(A), A), 0.00000001);
     float3 purrGiven1 = Math.Cross(A, B);
     float3 purrGiven2 = float3(0);
     return FMatrix { AxisX = B, AxisY = purrGiven1, AxisZ = A, Origin = purrGiven2 };
@@ -474,9 +474,9 @@ FMatrix FRotationMatrix_MakeFromZ(float3 ZAxis)
 
 FMatrix FRotationMatrix_MakeFromXY(float3 XAxis, float3 YAxis)
 {
-    float3 A = Math.Normalize(XAxis);
-    float3 B = FRotationMatrix_Beside(A, Math.Normalize(YAxis));
-    float3 Third = Math.Normalize(Math.Cross(A, B));
+    float3 A = UnrealSafeNormal(XAxis, 0.00000001);
+    float3 B = FRotationMatrix_Beside(A, UnrealSafeNormal(YAxis, 0.00000001));
+    float3 Third = UnrealSafeNormal(Math.Cross(A, B), 0.00000001);
     float3 purrGiven1 = Math.Cross(Third, A);
     float3 purrGiven2 = float3(0);
     return FMatrix { AxisX = A, AxisY = purrGiven1, AxisZ = Third, Origin = purrGiven2 };
@@ -484,9 +484,9 @@ FMatrix FRotationMatrix_MakeFromXY(float3 XAxis, float3 YAxis)
 
 FMatrix FRotationMatrix_MakeFromXZ(float3 XAxis, float3 ZAxis)
 {
-    float3 A = Math.Normalize(XAxis);
-    float3 B = FRotationMatrix_Beside(A, Math.Normalize(ZAxis));
-    float3 Third = Math.Normalize(Math.Cross(B, A));
+    float3 A = UnrealSafeNormal(XAxis, 0.00000001);
+    float3 B = FRotationMatrix_Beside(A, UnrealSafeNormal(ZAxis, 0.00000001));
+    float3 Third = UnrealSafeNormal(Math.Cross(B, A), 0.00000001);
     float3 purrGiven1 = Math.Cross(A, Third);
     float3 purrGiven2 = float3(0);
     return FMatrix { AxisX = A, AxisY = Third, AxisZ = purrGiven1, Origin = purrGiven2 };
@@ -494,9 +494,9 @@ FMatrix FRotationMatrix_MakeFromXZ(float3 XAxis, float3 ZAxis)
 
 FMatrix FRotationMatrix_MakeFromYX(float3 YAxis, float3 XAxis)
 {
-    float3 A = Math.Normalize(YAxis);
-    float3 B = FRotationMatrix_Beside(A, Math.Normalize(XAxis));
-    float3 Third = Math.Normalize(Math.Cross(B, A));
+    float3 A = UnrealSafeNormal(YAxis, 0.00000001);
+    float3 B = FRotationMatrix_Beside(A, UnrealSafeNormal(XAxis, 0.00000001));
+    float3 Third = UnrealSafeNormal(Math.Cross(B, A), 0.00000001);
     float3 purrGiven1 = Math.Cross(A, Third);
     float3 purrGiven2 = float3(0);
     return FMatrix { AxisX = purrGiven1, AxisY = A, AxisZ = Third, Origin = purrGiven2 };
@@ -504,9 +504,9 @@ FMatrix FRotationMatrix_MakeFromYX(float3 YAxis, float3 XAxis)
 
 FMatrix FRotationMatrix_MakeFromYZ(float3 YAxis, float3 ZAxis)
 {
-    float3 A = Math.Normalize(YAxis);
-    float3 B = FRotationMatrix_Beside(A, Math.Normalize(ZAxis));
-    float3 Third = Math.Normalize(Math.Cross(A, B));
+    float3 A = UnrealSafeNormal(YAxis, 0.00000001);
+    float3 B = FRotationMatrix_Beside(A, UnrealSafeNormal(ZAxis, 0.00000001));
+    float3 Third = UnrealSafeNormal(Math.Cross(A, B), 0.00000001);
     float3 purrGiven1 = Math.Cross(Third, A);
     float3 purrGiven2 = float3(0);
     return FMatrix { AxisX = Third, AxisY = A, AxisZ = purrGiven1, Origin = purrGiven2 };
@@ -514,9 +514,9 @@ FMatrix FRotationMatrix_MakeFromYZ(float3 YAxis, float3 ZAxis)
 
 FMatrix FRotationMatrix_MakeFromZX(float3 ZAxis, float3 XAxis)
 {
-    float3 A = Math.Normalize(ZAxis);
-    float3 B = FRotationMatrix_Beside(A, Math.Normalize(XAxis));
-    float3 Third = Math.Normalize(Math.Cross(A, B));
+    float3 A = UnrealSafeNormal(ZAxis, 0.00000001);
+    float3 B = FRotationMatrix_Beside(A, UnrealSafeNormal(XAxis, 0.00000001));
+    float3 Third = UnrealSafeNormal(Math.Cross(A, B), 0.00000001);
     float3 purrGiven1 = Math.Cross(Third, A);
     float3 purrGiven2 = float3(0);
     return FMatrix { AxisX = purrGiven1, AxisY = Third, AxisZ = A, Origin = purrGiven2 };
@@ -524,9 +524,9 @@ FMatrix FRotationMatrix_MakeFromZX(float3 ZAxis, float3 XAxis)
 
 FMatrix FRotationMatrix_MakeFromZY(float3 ZAxis, float3 YAxis)
 {
-    float3 A = Math.Normalize(ZAxis);
-    float3 B = FRotationMatrix_Beside(A, Math.Normalize(YAxis));
-    float3 Third = Math.Normalize(Math.Cross(B, A));
+    float3 A = UnrealSafeNormal(ZAxis, 0.00000001);
+    float3 B = FRotationMatrix_Beside(A, UnrealSafeNormal(YAxis, 0.00000001));
+    float3 Third = UnrealSafeNormal(Math.Cross(B, A), 0.00000001);
     float3 purrGiven1 = Math.Cross(A, Third);
     float3 purrGiven2 = float3(0);
     return FMatrix { AxisX = Third, AxisY = purrGiven1, AxisZ = A, Origin = purrGiven2 };
@@ -539,7 +539,7 @@ float3 FRotationMatrix_GetScaledAxis(FRotationMatrix self, EAxis Which)
 
 float3 FRotationMatrix_GetUnitAxis(FRotationMatrix self, EAxis Which)
 {
-    return Math.Normalize(FRotationMatrix_GetScaledAxis(self, Which));
+    return UnrealSafeNormal(FRotationMatrix_GetScaledAxis(self, Which), 0.00000001);
 }
 
 quaternion FRotationMatrix_ToQuat(FRotationMatrix self)
@@ -726,16 +726,16 @@ float3 UKismetMathLibrary_MakeRotFromZY(float3 Z, float3 Y)
 
 float3 UKismetMathLibrary_MakeRotationFromAxes(float3 Forward, float3 Right, float3 Up)
 {
-    float3 purrGiven1 = Math.Normalize(Forward);
-    float3 purrGiven2 = Math.Normalize(Right);
-    float3 purrGiven3 = Math.Normalize(Up);
+    float3 purrGiven1 = UnrealSafeNormal(Forward, 0.00000001);
+    float3 purrGiven2 = UnrealSafeNormal(Right, 0.00000001);
+    float3 purrGiven3 = UnrealSafeNormal(Up, 0.00000001);
     float3 purrGiven4 = float3(0);
     return FMatrix_Rotator(FMatrix { AxisX = purrGiven1, AxisY = purrGiven2, AxisZ = purrGiven3, Origin = purrGiven4 });
 }
 
 float3 UKismetMathLibrary_RotatorFromAxisAndAngle(float3 Axis, float Angle)
 {
-    return UnrealDegrees(quaternion.AxisAngle(Math.Normalize(Axis), Math.Radians(Angle)));
+    return UnrealDegrees(quaternion.AxisAngle(UnrealSafeNormal(Axis, 0.00000001), Math.Radians(Angle)));
 }
 
 float3 UKismetMathLibrary_FindRelativeLookAtRotation(FTransform StartTransform, float3 TargetLocation)
@@ -745,7 +745,7 @@ float3 UKismetMathLibrary_FindRelativeLookAtRotation(FTransform StartTransform, 
 
 float3 UKismetMathLibrary_GetDirectionUnitVector(float3 From, float3 To)
 {
-    return Math.Normalize((To - From));
+    return UnrealSafeNormal((To - From), 0.00000001);
 }
 
 event(Spawned) AHeavyLoad_Begin(mut AHeavyLoad self, Transform purrPlace, World purrWorld)
@@ -961,14 +961,16 @@ void AGantry_Turned()
     AGantry_Say("dot", Math.Dot(Tilt.value, Up.value));
     AGantry_Say("part", Tilt.value.x + Tilt.value.w);
     mut float3 Way = float3(3, 0, 4);
-    Way = Math.Normalize(Way);
-    if ((Way != default))
+    bool purrLong1 = Math.LengthSq(Way) > 0.00000001;
+    Way = purrLong1 ? Math.Normalize(Way) : Way;
+    if (purrLong1)
     {
         AGantry_Say__2("way", Way);
     }
     mut float3 None = float3(0, 0, 0);
-    None = Math.Normalize(None);
-    AGantry_Say__6("no way", (None != default));
+    bool purrLong2 = Math.LengthSq(None) > 0.00000001;
+    None = purrLong2 ? Math.Normalize(None) : None;
+    AGantry_Say__6("no way", purrLong2);
     mut float3 Over = float3(0, 270, -190);
     Over = UnrealNormalized(Over);
     AGantry_Say__3("over", Over);
@@ -1085,7 +1087,8 @@ float AGantry_Flat(float Number)
 
 quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
 float UnrealSquare(float x) { return x * x; }
-float UnrealFmod(float x, float y) { return float(double(x) - double(y) * Math.Trunc(double(x) / double(y))); }
+float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least ? float3(0) : Math.Normalize(way); }
+float UnrealFmod(float x, float y) { return Math.Abs(y) <= 0.00000001 ? 0.0 : float(double(x) - double(y) * Math.Trunc(double(x) / double(y))); }
 bool UnrealIsNearlyEqual(float a, float b, float by) { return Math.Abs(a - b) <= by; }
 float UnrealUnwindDegrees(float a) { return a >= -180.0 && a <= 180.0 ? a : a - 360.0 * Math.Round(a / 360.0); }
 float UnrealClampAxis(float a)

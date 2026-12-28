@@ -129,7 +129,7 @@ namespace PurrNet.Cheetah.CSharp
             header.Append(kind).Append(' ').Append(symbol.Name).Append(TypeParameters(symbol.TypeParameters, syntax));
             // C# asks for Equals and GetHashCode beside an `==` operator; Purr's `==` is the operator alone.
             var members = parts.SelectMany(part => part.Members).Where(m => m is MethodDeclarationSyntax method && !IsObjectOverride(ModelOf(m).GetDeclaredSymbol(method)) && !IsNumbered(ModelOf(m).GetDeclaredSymbol(method))
-                || m is OperatorDeclarationSyntax || (m is PropertyDeclarationSyntax p && ModelOf(m).GetDeclaredSymbol(p) is IPropertySymbol own && !own.IsStatic && !IsAutoProperty(own) && !IsNumbered(own))).ToList();
+                || m is OperatorDeclarationSyntax op && !IsOwnForm(op) || (m is PropertyDeclarationSyntax p && ModelOf(m).GetDeclaredSymbol(p) is IPropertySymbol own && !own.IsStatic && !IsAutoProperty(own) && !IsNumbered(own))).ToList();
             if (fields.Count == 0 && autoProperties.Count == 0 && members.Count == 0 && !ScreenFieldsIn(symbol, kind))
             {
                 Line(0, header + " { }");
@@ -160,8 +160,8 @@ namespace PurrNet.Cheetah.CSharp
                     case MethodDeclarationSyntax method:
                         Method(method, symbol, kind);
                         break;
-                    case OperatorDeclarationSyntax op:
-                        Operator(op);
+                    case OperatorDeclarationSyntax does:
+                        Operator(does);
                         break;
                     case PropertyDeclarationSyntax property:
                         Property(property);
@@ -386,6 +386,8 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var accessor in syntax.AccessorList?.Accessors ?? default)
             {
                 Begin(accessor, "method");
+                if (accessor.IsKind(SyntaxKind.GetAccessorDeclaration) && symbol.ContainingType.TypeKind == TypeKind.Struct && WritesOwnFields(accessor, symbol.ContainingType))
+                    Report(accessor, "PCS0157", $"Reading `{symbol.Name}` changes `{symbol.ContainingType.Name}`, which a `get` can't in simulated code. Make it a method: `public {symbol.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)} Take{symbol.Name}()`.");
                 Line(2, accessor.Keyword.Text);
                 Line(2, "{");
                 if (accessor.ExpressionBody != null)

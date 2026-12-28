@@ -977,6 +977,7 @@ namespace PurrNet.Cheetah.CSharp
                 case Hold.Own:
                     return held.Bound?.Name ?? "default";
                 case Hold.Lookup:
+                    return LookedAgain(held.Variable) ?? held.Variable.Name;
                 case Hold.Edited:
                     return held.Variable.Name;
                 case Hold.Row:

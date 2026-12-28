@@ -20,8 +20,6 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
             string name = method.Name, said = method.ContainingType.Name + "." + name;
             var args = call.ArgumentList.Arguments;
-            if (args.Any(a => a.NameColon != null))
-                return Refused(call, $"`{said}` can't take named arguments in simulated code. Pass them in order.");
             // Each as the parameter's own type: an int handed to `Math.Sqrt(double)` is a double in C#
             var values = args.Select((a, i) =>
             {

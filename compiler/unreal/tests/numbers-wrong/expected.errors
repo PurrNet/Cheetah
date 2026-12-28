@@ -1,0 +1,24 @@
+Numbers.cpp:18:13: error: PUE0004: this is a uint32 in C++, as 5u and 0x80000000 are, and what is worked out with one never goes below 0: simulated code has no such type
+   18 | 		Hp = Hp - 5u;
+      | 		          ^
+      = note: write a number with no u: 5. Past 0x7FFFFFFF, write (int32)0x80000000 for the int32 with those bits, and 0x80000000LL for the number itself, an int64
+Numbers.cpp:19:13: error: PUE0004: this is a uint32 in C++, as 5u and 0x80000000 are, and what is worked out with one never goes below 0: simulated code has no such type
+   19 | 		Hp = -1 < 5u ? 1 : 0;
+      | 		          ^
+      = note: write a number with no u: 5. Past 0x7FFFFFFF, write (int32)0x80000000 for the int32 with those bits, and 0x80000000LL for the number itself, an int64
+Numbers.cpp:20:8: error: PUE0004: this is a uint32 in C++, as 5u and 0x80000000 are, and what is worked out with one never goes below 0: simulated code has no such type
+   20 | 		Hp = ~0u;
+      | 		     ^
+      = note: write a number with no u: 5. Past 0x7FFFFFFF, write (int32)0x80000000 for the int32 with those bits, and 0x80000000LL for the number itself, an int64
+Numbers.cpp:21:9: error: PUE0004: 5ull is a uint64, and simulated code has none: in C++ what is worked out with one never goes below 0
+   21 | 		Far = 5ull;
+      | 		      ^
+      = note: write it as an int64: 5LL
+Numbers.cpp:22:9: error: PUE0004: 0xFFFFFFFFFFFFFFFF is past what an int64 holds, and simulated code has no uint64
+   22 | 		Far = 0xFFFFFFFFFFFFFFFF;
+      | 		      ^
+      = note: write it as the int64 with the same bits, or keep it as two int32
+Numbers.cpp:23:15: error: PUE0004: this is a uint32 in C++, as 5u and 0x80000000 are, and what is worked out with one never goes below 0: simulated code has no such type
+   23 | 		auto Kept = 0xFF000000;
+      | 		            ^
+      = note: write a number with no u: 5. Past 0x7FFFFFFF, write (int32)0x80000000 for the int32 with those bits, and 0x80000000LL for the number itself, an int64

@@ -170,3 +170,21 @@ int Turn(Entity<Shop> to) given (mut Hand hand) { hand.shop = to; return 1; }
     Say(Buy(Turn(default)) at hand.shop); // 3: the shop it was, before the call took it away
     Say(hand.shop == default ? 1 : 0); // 1
 }
+
+// What a statement at a Maybe is of is worked out once, also where the call only reads and so the entity is asked for first
+singleton Asked { int times; int told; }
+void Tells() given (Shop shop, mut Asked asked) { asked.told += shop.stock > -1000 ? 1 : 0; }
+Entity Asks(Entity of) given (mut Asked asked) { asked.times++; return of; }
+
+[Tick, After(Holds)] system Asking(Finder finder)
+{
+    if (Ticks() != 3) return;
+    Entity<Shop> there = Last() at finder.deep;
+    Tells() at Maybe(Asks(there));
+    Tells() at Maybe(Asks(default));
+    Buy(0) at Maybe(Asks(there));
+}
+[Tick, After(Asking)] system Asks_said(Asked asked)
+{
+    if (Ticks() == 3) Say(asked.times * 10 + asked.told); // 31
+}

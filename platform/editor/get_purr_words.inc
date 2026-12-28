@@ -100,6 +100,12 @@ static inline void says_no_tls(char *out, const size_t size, const char *url)
              url);
 }
 
+static inline void says_no_openssl(char *out, const size_t size, const char *url)
+{
+    snprintf(out, size, "%s needs OpenSSL for its secure connection, and this system has none that loads (libssl.so.4, libssl.so.3 or libssl.so.1.1). Install the system's openssl package",
+             url);
+}
+
 static inline void says_insecure(char *out, const size_t size, const char *url, const char *to)
 {
     snprintf(out, size, "%s redirects to %s, which isn't https",

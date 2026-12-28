@@ -31,7 +31,9 @@ system AChaser_Chase(mut AChaser self, mut Transform place, Time time, mut World
     }
     self.Nearest = best;
     if (best == default) return;
-    place.position = here + Math.Normalize(there - here) * self.Speed * time.dt;
+    float3 way = there - here;
+    // GetSafeNormal's own rule: nothing for a way this short
+    if (Math.LengthSq(way) >= 0.00000001) place.position = here + Math.Normalize(way) * self.Speed * time.dt;
     if (least < 10000)
     {
         world.Edit<ATarget>(best, target) { if (target.Hp > 0) { target.Hp -= 1; target.Hits++; } }

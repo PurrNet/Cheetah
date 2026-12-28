@@ -139,9 +139,9 @@ bool UKismetMathLibrary_IsPointInBoxWithTransform(float3 Point, FTransform BoxWo
 
 void UKismetMathLibrary_GetAzimuthAndElevation(float3 InDirection, FTransform ReferenceFrame, mut float Azimuth, mut float Elevation)
 {
-    float3 Way = Math.Normalize(InDirection);
+    float3 Way = UnrealSafeNormal(InDirection, 0.00000001);
     float3 Up = FTransform_GetUnitAxis(ReferenceFrame, EAxis.Z);
-    float3 Flat = Math.Normalize((Way - Up * Math.Dot(Way, Up)));
+    float3 Flat = UnrealSafeNormal((Way - Up * Math.Dot(Way, Up)), 0.00000001);
     Azimuth = Math.Degrees(UnrealAcos(Math.Dot(Flat, FTransform_GetUnitAxis(ReferenceFrame, EAxis.X)))) * ((Math.Dot(Flat, FTransform_GetUnitAxis(ReferenceFrame, EAxis.Y)) < 0) ? -1.0 : 1.0);
     Elevation = Math.Degrees(UnrealAsin(Math.Dot(Way, Up)));
 }
@@ -173,7 +173,7 @@ float3 UKismetMathLibrary_ProjectVectorOnToVector(float3 V, float3 Target)
 
 double UKismetMathLibrary_Sqrt(double A)
 {
-    return (A >= 0) ? Math.Sqrt(float(A)) : 0;
+    return (A >= 0) ? Math.Sqrt(A) : 0;
 }
 
 float3 UKismetMathLibrary_NegateRotator(float3 A)
@@ -203,12 +203,12 @@ double UKismetMathLibrary_SafeDivide(double A, double B)
 
 double UKismetMathLibrary_GenericPercent_FloatFloat(double A, double B)
 {
-    return (B != 0) ? UnrealFmod(float(A), float(B)) : 0;
+    return (B != 0) ? UnrealFmodOfDouble(A, B) : 0;
 }
 
 double UKismetMathLibrary_Hypotenuse(double Width, double Height)
 {
-    return Math.Sqrt(float(Width * Width + Height * Height));
+    return Math.Sqrt(Width * Width + Height * Height);
 }
 
 double UKismetMathLibrary_Log(double A, double Base)
@@ -265,37 +265,37 @@ int UKismetMathLibrary_Wrap(int Value, int Min, int Max)
 
 double UKismetMathLibrary_DegSin(double A)
 {
-    return Math.Sin(Math.Radians(float(A)));
+    return Math.Sin(Math.Radians(A));
 }
 
 double UKismetMathLibrary_DegCos(double A)
 {
-    return Math.Cos(Math.Radians(float(A)));
+    return Math.Cos(Math.Radians(A));
 }
 
 double UKismetMathLibrary_DegTan(double A)
 {
-    return Math.Tan(Math.Radians(float(A)));
+    return Math.Tan(Math.Radians(A));
 }
 
 double UKismetMathLibrary_DegAsin(double A)
 {
-    return Math.Degrees(UnrealAsin(float(A)));
+    return Math.Degrees(UnrealAsinOfDouble(A));
 }
 
 double UKismetMathLibrary_DegAcos(double A)
 {
-    return Math.Degrees(UnrealAcos(float(A)));
+    return Math.Degrees(UnrealAcosOfDouble(A));
 }
 
 double UKismetMathLibrary_DegAtan(double A)
 {
-    return Math.Degrees(Math.Atan(float(A)));
+    return Math.Degrees(Math.Atan(A));
 }
 
 double UKismetMathLibrary_DegAtan2(double Y, double X)
 {
-    return Math.Degrees(Math.Atan2(float(Y), float(X)));
+    return Math.Degrees(Math.Atan2(Y, X));
 }
 
 bool UKismetMathLibrary_InRange_FloatFloat(double Value, double Min, double Max, bool InclusiveMin, bool InclusiveMax)
@@ -560,7 +560,7 @@ bool UKismetMathLibrary_PointsAreCoplanar(List<float3> Points, float Tolerance)
     {
         return true;
     }
-    float3 Normal = Math.Normalize(Math.Cross(Points[2] - Points[0], Points[1] - Points[0]));
+    float3 Normal = UnrealSafeNormal(Math.Cross(Points[2] - Points[0], Points[1] - Points[0]), 0.00000001);
     for (mut int i = 3; i < Points.count; i++)
     {
         if (Math.Abs(Math.Dot((Points[i] - Points[0]), Normal)) > Tolerance)
@@ -578,7 +578,7 @@ float3 UKismetMathLibrary_CreateVectorFromYawPitch(float Yaw, float Pitch, float
 
 void UKismetMathLibrary_GetYawPitchFromVector(float3 InVec, mut float Yaw, mut float Pitch)
 {
-    float3 Way = UnrealToward(Math.Normalize(InVec));
+    float3 Way = UnrealToward(UnrealSafeNormal(InVec, 0.00000001));
     Yaw = Way.y;
     Pitch = Way.x;
 }
@@ -608,12 +608,12 @@ float3 UKismetMathLibrary_LessLess_VectorRotator(float3 A, float3 B)
 
 float3 UKismetMathLibrary_RotateAngleAxis(float3 InVect, float AngleDeg, float3 Axis)
 {
-    return UnrealTurnedAbout(InVect, Math.Radians(AngleDeg), Math.Normalize(Axis));
+    return UnrealTurnedAbout(InVect, Math.Radians(AngleDeg), UnrealSafeNormal(Axis, 0.00000001));
 }
 
 float3 UKismetMathLibrary_FindClosestPointOnLine(float3 Point, float3 LineOrigin, float3 LineDirection)
 {
-    float3 Along = Math.Normalize(LineDirection);
+    float3 Along = UnrealSafeNormal(LineDirection, 0.00000001);
     return LineOrigin + Along * Math.Dot((Point - LineOrigin), Along);
 }
 
@@ -675,13 +675,13 @@ void UKismetMathLibrary_FindNearestPointsOnLineSegments(float3 Segment1Start, fl
     float3 S1 = Segment1End - Segment1Start;
     float3 S2 = Segment2End - Segment2Start;
     float3 S3 = Segment1Start - Segment2Start;
-    if ((Math.Normalize(S1) == default))
+    if ((UnrealSafeNormal(S1, 0.00000001) == default))
     {
         Segment1Point = Segment1Start;
-        Segment2Point = (Math.Normalize(S2) == default) ? Segment2Start : UnrealOnSegment(Segment1Start, Segment2Start, Segment2End);
+        Segment2Point = (UnrealSafeNormal(S2, 0.00000001) == default) ? Segment2Start : UnrealOnSegment(Segment1Start, Segment2Start, Segment2End);
         return;
     }
-    if ((Math.Normalize(S2) == default))
+    if ((UnrealSafeNormal(S2, 0.00000001) == default))
     {
         Segment1Point = UnrealOnSegment(Segment2Start, Segment1Start, Segment1End);
         Segment2Point = Segment2Start;
@@ -693,7 +693,7 @@ void UKismetMathLibrary_FindNearestPointsOnLineSegments(float3 Segment1Start, fl
     float Dot22 = Math.Dot(S2, S2);
     float Dot23 = Math.Dot(S2, S3);
     float D = Dot11 * Dot22 - Dot12 * Dot12;
-    bool bParallel = (Math.LengthSq(Math.Cross(Math.Normalize(S1), Math.Normalize(S2))) < 0.0001) || (D < 0.0001);
+    bool bParallel = (Math.LengthSq(Math.Cross(UnrealSafeNormal(S1, 0.00000001), UnrealSafeNormal(S2, 0.00000001))) < 0.0001) || (D < 0.0001);
     mut float N1 = bParallel ? 0.0 : Dot12 * Dot23 - Dot22 * Dot13;
     mut float D1 = bParallel ? 1.0 : D;
     mut float N2 = bParallel ? Dot23 : Dot11 * Dot23 - Dot12 * Dot13;
@@ -741,7 +741,7 @@ void UKismetMathLibrary_FindNearestPointsOnLineSegments(float3 Segment1Start, fl
 void UKismetMathLibrary_ToDirectionAndLength2D(float2 A, mut float2 OutDir, mut double OutLength)
 {
     OutLength = Math.Length(A);
-    OutDir = Math.Normalize(A);
+    OutDir = UnrealSafeNormal2D(A, 0.00000001);
 }
 
 int2 UKismetMathLibrary_Convert1DTo2D(int Index1D, int XSize)
@@ -990,7 +990,7 @@ void AAbacus_Vectors()
     AAbacus_Say__2("flattened", UnrealProjection(V));
     AAbacus_Say("heading", UnrealHeading(V));
     AAbacus_Say("alike", Math.Dot(Math.Normalize((V).xy), Math.Normalize((float3(1, 1, 5)).xy)));
-    AAbacus_Say__3("sphere", UnrealSpherical(Math.Normalize(V)));
+    AAbacus_Say__3("sphere", UnrealSpherical(UnrealSafeNormal(V, 0.00000001)));
     AAbacus_Say__8("even", UnrealUniform(float3(2, 2, 2), 0.0001));
     AAbacus_Say__8("uneven", UnrealUniform(V, 0.0001));
     AAbacus_Say__8("unit", (Math.Abs(1.0 - Math.LengthSq(float3(0, 1, 0))) < 0.0001));
@@ -1181,7 +1181,24 @@ float AAbacus_Flat(float Number)
 float UnrealSquare(float x) { return x * x; }
 int UnrealSquareOfInt(int x) { return x * x; }
 float UnrealRound(float x) { return Math.Floor(x + 0.5); } // A half up: Math.Round takes it to the even one
-float UnrealFmod(float x, float y) { return float(double(x) - double(y) * Math.Trunc(double(x) / double(y))); }
+double UnrealFmodOfDouble(double x, double y)
+{
+    double by = Math.Abs(y);
+    if (!(by > 0.00000001d) || !(Math.Abs(x) <= 1.7e308d)) return 0.0d;
+    mut double left = Math.Abs(x);
+    mut double part = by;
+    while (part <= left * 0.5d) part *= 2.0d;
+    for (; part >= by; part *= 0.5d)
+    {
+        if (left >= part) left -= part;
+    }
+    return x < 0.0d ? -left : left;
+}
+float2 UnrealSafeNormal2D(float2 way, float least) { return Math.LengthSq(way) < least ? float2(0) : Math.Normalize(way); }
+float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least ? float3(0) : Math.Normalize(way); }
+double UnrealAcosOfDouble(double x) { return Math.Acos(x < -1.0d ? -1.0d : x < 1.0d ? x : 1.0d); }
+double UnrealAsinOfDouble(double x) { return Math.Asin(x < -1.0d ? -1.0d : x < 1.0d ? x : 1.0d); }
+float UnrealFmod(float x, float y) { return Math.Abs(y) <= 0.00000001 ? 0.0 : float(double(x) - double(y) * Math.Trunc(double(x) / double(y))); }
 float UnrealGridSnap(float x, float grid) { return grid == 0.0 ? x : Math.Floor((x + grid * 0.5) / grid) * grid; }
 float UnrealUnwindDegrees(float a) { return a >= -180.0 && a <= 180.0 ? a : a - 360.0 * Math.Round(a / 360.0); }
 float UnrealClampAxis(float a)

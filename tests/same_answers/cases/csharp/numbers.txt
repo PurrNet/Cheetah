@@ -1,0 +1,153 @@
+### CheckedInside
+public class It
+{
+    static int Same(int a) => a;
+    void Run()
+    {
+        int a = Same(2), b = Same(3);
+        Say($"{checked(a + b) * 4} {unchecked(a + b) * 4} {-checked(a - b)}");
+        Say($"{(a + b) * 4 - (a - (b - 1))} {-(a - b)} {~(a | b) & 7}");
+        Say($"{(a > b ? 1 : 2) + 10} {(a > b ? 1 : 2) * (b > a ? 3 : 4)}");
+        Say($"{(long)(a + b) * 1000000000} {(int)(a * 1.75f)} {a << b - 1} {(a << b) - 1}");
+    }
+}
+
+### UnsignedMasks
+public class It
+{
+    static long Long(long v) => v;
+    void Run()
+    {
+        Say($"{Long(-1) & 0xFFFFFFFF} {Long(-1) & 0xFFFFFFFFu} {Long(-1) & 4294967295}");
+        Say($"{Long(1) << 40 | 0x80000000} {Long(-5) + 3000000000}");
+        int i = unchecked((int)0xDEADBEEF);
+        Say($"{i} {i >> 4} {(i ^ 0x7FFFFFFF)}");
+    }
+}
+
+### UnsignedKept: refused PCS0300
+public class It
+{
+    void Run()
+    {
+        uint seed = 4000000000;
+        Say($"{seed / 2}");
+    }
+}
+
+### CharOfNumbers
+public class It
+{
+    static int Same(int a) => a;
+    void Run()
+    {
+        char c = 'a';
+        c++;
+        c += (char)2;
+        Say($"{c} {(int)c} {c + 1} {(char)(c + 1)}");
+        Say($"{(int)(char)Same(65601)} {(int)(char)Same(-1)}");
+        c--;
+        Say($"{c} {c - 'a'} {(c > 'b' ? 1 : 0)}");
+    }
+}
+
+### EnumSteps
+public enum ItPhase { Wait, Play, End }
+public class It
+{
+    public ItPhase phase;
+    void Run()
+    {
+        phase++;
+        Say($"{(int)phase}");
+        phase += 1;
+        Say($"{(int)phase} {(phase == ItPhase.End ? 1 : 0)}");
+        phase--;
+        phase -= 1;
+        Say($"{(int)phase} {phase - ItPhase.End} {(int)(phase + 2)}");
+    }
+}
+
+### EnumStepRead: refused PCS0133
+public enum ItPhase { Wait, Play, End }
+public class It
+{
+    public ItPhase phase;
+    void Run() { var was = phase++; Say($"{(int)was}"); }
+}
+
+### Defaults
+public struct ItPair { public int a; public float b; }
+public class It
+{
+    static int Same(int a = default, float b = default, bool c = default) => a + (c ? 1 : 0) + (int)b;
+    void Run()
+    {
+        var pair = default(ItPair);
+        long n = default;
+        Say($"{default(int) + 1} {default(float) + 0.5f} {Same()} {pair.a + pair.b} {n}");
+        Say($"{(default(bool) ? 1 : 2)}");
+    }
+}
+
+### Division
+public class It
+{
+    static int Same(int a) => a;
+    void Run()
+    {
+        int a = Same(-7);
+        Say($"{a / 2} {a % 2} {a >> 1} {a / 2f} {(a + 1) / 2 * 2} {7 / 2 * 2f}");
+        long big = 3000000000;
+        Say($"{(int)big} {(int)(big / 1000)} {big * a}");
+    }
+}
+
+### Interpolated
+public class It
+{
+    static int Same(int a) => a;
+    void Run()
+    {
+        int a = Same(5);
+        float f = 0.1f + 0.2f;
+        double d = 0.1 + 0.2;
+        Say($"{f} {d} {f * 10} {1f / 3} {1.0 / 3}");
+        Say($"{a:00} {f:0.00} {(a > 3 ? "big" : "small")} {'x'}{"y"}{a}");
+        string s = "n" + a + 1 + (a + 1) + 'c';
+        Say($"{s} {a + 1 + "n"}");
+    }
+}
+
+### BoolText: differs, text.md
+public class It
+{
+    void Run() { bool on = true; Say($"{on}"); }
+}
+
+### HalfWay
+public class It
+{
+    void Run() { Say($"{System.Math.Round(2.5f)} {System.Math.Round(-3.5)} {System.Math.Floor(-0.5)}"); }
+}
+
+### Wraps
+public class It
+{
+    static long Long(long a) => a;
+    static int Same(int a) => a;
+    void Run()
+    {
+        int a = Same(2000000000);
+        long b = a;
+        byte c = (byte)Same(300);
+        Say($"{a + a} {b + a} {(long)a * 2} {c} {a * 2L} {(int)(b * 3)} {(byte)(c + 250)}");
+        c += 250;
+        c++;
+        Say($"{c} {c / 2} {~c} {-c} {c << 4}");
+        Say($"{int.MaxValue + Same(1)} {int.MinValue} {Long(-7) % 3} {1 << Same(33)} {Long(1) << 33} {Same(-1) >> 28}");
+        a <<= 1;
+        b >>= 3;
+        Say($"{a} {b} {Same(5) ^ 3 | 8 & 12}");
+    }
+}

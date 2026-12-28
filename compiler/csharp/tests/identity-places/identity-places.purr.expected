@@ -135,16 +135,13 @@ system Pusher_Moves(Transform transform, Pusher pusher, mut World world)
 {
     world.Edit<Transform>(pusher.target, targetTransform)
     {
+        targetTransform.position += Math.Rotate(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation), pusher.aim);
         targetTransform.position += Math.Rotate(Math.Mul(UnityRotationOf(world.ParentToWorld(pusher.target)), targetTransform.localRotation), pusher.aim);
         targetTransform.position += pusher.aim;
     }
     world.Edit<Transform>(pusher.target, targetTransform)
     {
         targetTransform.position += Math.Rotate(Math.Mul(UnityRotationOf(world.ParentToWorld(pusher.other)), world.Get<Transform>(pusher.other).localRotation), pusher.aim);
-    }
-    world.Edit<Transform>(pusher.target, targetTransform)
-    {
-        targetTransform.position += Math.Rotate(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation), pusher.aim);
     }
 }
 
@@ -153,9 +150,9 @@ system Pusher_Turns(Transform transform, Pusher pusher, mut World world)
 {
     world.Edit<Transform>(pusher.target, targetTransform)
     {
+        targetTransform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(pusher.target))), quaternion.LookRotation(transform.position - targetTransform.position, float3(0, 1, 0)));
         targetTransform.localRotation = Math.Mul(targetTransform.localRotation, quaternion.Euler(float3(0, pusher.turn, 0) * 0.017453292));
         targetTransform.localRotation = UnityTurned(world.ParentToWorld(pusher.target), targetTransform.localRotation, quaternion.Euler(pusher.aim * 0.017453292));
-        targetTransform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(pusher.target))), quaternion.LookRotation(transform.position - targetTransform.position, float3(0, 1, 0)));
     }
     world.Edit<Transform>(pusher.target, targetTransform)
     {

@@ -229,7 +229,7 @@ namespace PurrNet.Cheetah.CSharp
             if (IsBuilder(owner))
                 return BuilderCall(call, method, target);
             if (name == "ToString" && args.Count == 0 && receiver != null)
-                return "$\"{" + target() + "}\"";
+                return MissingText(receiver) != null ? TextPart(receiver) : "$\"{" + target() + "}\"";
             // `x.ToString("F1")`: the simulation's own format, the same characters on every machine (Lowerer.Text.cs)
             if (receiver != null && FormattedNumber(call, method, target) is string formatted)
                 return formatted;

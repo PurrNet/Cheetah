@@ -109,7 +109,7 @@ func _process(_delta: float) -> void:
 				return
 			_tree = dock.find_children("", "Tree", true, false)[0] as Tree
 			_row = _find_row(_tree.get_root())
-			if _row == null or _find_row(_tree.get_root(), GODOT_LINE, "PGD0018") == null:
+			if _row == null or _find_row(_tree.get_root(), GODOT_LINE, "PGD0134") == null:
 				return                               # the check runs purr: wait for its row
 			make_bottom_panel_item_visible(dock)
 			_wait = 10

@@ -13,7 +13,7 @@ import {
 import { Families, isNull, type Declared, type Runs } from "./families.js";
 import {
     ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BEHAVIOR_STATUS, BODY_TYPE, BOOL, CAR_DRIVE, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, NAV_PATH_STATUS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID,
-    articled, CARRIED, docOf, problemAt, purrType, purrWord, sameType, schemaName, spoken,
+    articled, CARRIED, docOf, FunctionNames, problemAt, purrType, purrWord, sameType, schemaName, spoken,
     holdsText, holdsWheel, WHEEL,
     type MethodKind, type PType, type Problem, type SimTreeNode, type SimClass, type SimEntity, type SimEntitySlot, type SimPlain, type SimStruct,
     type SimField, type SimMethod, type SimParam,
@@ -203,9 +203,13 @@ export class Classes {
     /** The class each class under another extends, by its declaration, until every class is found. */
     private readonly above = new Map<SimClass, ts.ClassDeclaration>();
 
+    /** What each method is as a function of Purr's. */
+    readonly functions: FunctionNames;
+
     /** `files`: those with simulated code. `sources`: every file of the project's own, which may name a collider. */
     constructor(private readonly checker: ts.TypeChecker, private readonly files: readonly ts.SourceFile[], readonly shared: Shared,
                 private readonly sources: readonly ts.SourceFile[] = files) {
+        this.functions = new FunctionNames(this.all);
         this.families = new Families(checker, symbol => this.gamesNode(symbol), () => this.byNode.keys(), sources);
         for (const file of files) this.scanLocalCommands(file);
         // The classes first, so a field or defineEntity may name one declared after it
@@ -605,7 +609,7 @@ export class Classes {
             plain.maker = {
                 name: "constructor", node: maker as unknown as ts.MethodDeclaration, owner: cls, kind: "helper", isStatic: false, event: null, eventOf: null,
                 verified: false, withOwnership: false, isAsync: false, params, sender: null, returns: group ? VOID : { k: "struct", of: struct },
-                doc: docOf(maker), purr: `${name}_constructor${group ? "_run" : ""}`, after: [], before: [], isAbstract: false, ...group ? { inits: plain } : { makes: struct },
+                doc: docOf(maker), purr: this.functions.of(`${name}_constructor${group ? "_run" : ""}`, `${name}.constructor`), after: [], before: [], isAbstract: false, ...group ? { inits: plain } : { makes: struct },
             };
         }
         if (!group && !struct.fields.length && !struct.broken) refuse("PTS0001", node.name!, `${name} has no fields. What the match keeps needs one, like state = 0.`);
@@ -2201,7 +2205,7 @@ export class Classes {
         const read = at >= 0 ? cls.methods.splice(at, 1)[0]! : {
             name, node, owner: cls, kind: "helper" as const, isStatic: (flags & ts.ModifierFlags.Static) !== 0, event: null, eventOf: null,
             verified: false, withOwnership: false, isAsync: (flags & ts.ModifierFlags.Async) !== 0, params: [], sender: null, returns: VOID,
-            doc: docOf(node), purr: `${cls.name}_${name}`, after: [], before: [], isAbstract: (flags & ts.ModifierFlags.Abstract) !== 0,
+            doc: docOf(node), purr: this.functions.method(cls, name, (flags & ts.ModifierFlags.Static) !== 0), after: [], before: [], isAbstract: (flags & ts.ModifierFlags.Abstract) !== 0,
         };
         cls.methods.push({ ...read, signature });
     }
@@ -2514,7 +2518,7 @@ export class Classes {
             }
             cls.methods.push({ name, node, owner: cls, kind, isStatic, event, eventOf, verified, withOwnership: false, isAsync,
                                params: [], sender: null,
-                               returns: VOID, doc: docOf(node), purr: `${cls.name}_${name}`, after: [], before: [],
+                               returns: VOID, doc: docOf(node), purr: this.functions.method(cls, name, isStatic), after: [], before: [],
                                isAbstract: false });
             return;
         }
@@ -2540,7 +2544,7 @@ export class Classes {
                 cls.methods.push({
                     name, node, owner: cls, kind, isStatic, event, eventOf, changedField, verified, withOwnership: false, isAsync,
                     params: [], sender: null,
-                    returns: VOID, doc: docOf(node), purr: `${cls.name}_${name}`, after: [], before: [],
+                    returns: VOID, doc: docOf(node), purr: this.functions.method(cls, name, isStatic), after: [], before: [],
                     isAbstract: false,
                 });
                 return;
@@ -2559,7 +2563,7 @@ export class Classes {
             }
             cls.methods.push({ name, node, owner: cls, kind, isStatic, event, eventOf, verified, withOwnership: false, isAsync,
                                params: [], sender: null,
-                               returns: VOID, doc: docOf(node), purr: `${cls.name}_${name}`, after: [], before: [],
+                               returns: VOID, doc: docOf(node), purr: this.functions.method(cls, name, isStatic), after: [], before: [],
                                isAbstract: false });
             return;
         }
@@ -2875,7 +2879,7 @@ export class Classes {
             ...(eventChunk ? { eventChunk: true } : {}),
             ...(changedField ? { changedField } : {}),
             verified, withOwnership, dev: !!dev, secret: !!secret, isAsync, params, sender, returns, doc: docOf(node),
-            purr: `${cls.name}_${name}`, after: [], before: [], isAbstract,
+            purr: this.functions.method(cls, name, isStatic), after: [], before: [], isAbstract,
             ...(priority !== "normal" ? { priority } : {}),
         };
         cls.methods.push(method);
@@ -2893,7 +2897,7 @@ export class Classes {
             const leaves: SimMethod[] = [];
             const root = this.treeNode(node.initializer, cls, leaves);
             if (!root) continue;
-            cls.behaviorTrees.push({ owner: cls, name, node, place: `purrTree_${name}`, run: `${cls.name}_${name}_Run`, root, leaves, used: false });
+            cls.behaviorTrees.push({ owner: cls, name, node, place: `purrTree_${name}`, run: this.functions.of(`${cls.name}_${name}_Run`, `${cls.name}.${name}.run`), root, leaves, used: false });
             this.formMethods(cls, name, new Set(leaves));
         }
     }

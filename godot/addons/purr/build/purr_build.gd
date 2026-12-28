@@ -13,6 +13,7 @@ const GAME := "game.purr"
 const Shared = preload("res://addons/purr/build/purr_shared.gd")
 const Said = preload("res://addons/purr/build/purr_said.gd")
 const Wired = preload("res://addons/purr/build/purr_wired.gd")
+const ScriptCheck = preload("res://addons/purr/build/purr_script_check.gd")
 const EditorThread = preload("res://addons/purr/build/purr_editor_thread.gd")
 var shared := Shared.new()
 var cs_build: PurrBuildCSharp
@@ -530,6 +531,10 @@ func lower_project() -> PurrLower:
 	var lower := PurrLower.new()
 	var all := []
 	_find_scripts("res://", scripts, lower.plain_scripts, all)
+	var read := {}
+	for s in scripts + lower.plain_scripts:
+		read[s.path] = true
+	lower.other_scripts = all.filter(func(s: Dictionary) -> bool: return not read.has(s.path))
 	var ours := {}
 	for script in scripts:
 		ours[script.path] = true
@@ -554,7 +559,13 @@ func lower_project() -> PurrLower:
 	if not _debug_inputs.is_empty():
 		for script in scripts + lower.events_scripts:
 			_debug_inputs[script.path] = script.text.sha256_text()
+	var refused := ScriptCheck.problems(scripts + lower.events_scripts, all)
 	lower.lower(scripts, scene, actions, title)
+	if not refused.is_empty():   # What Godot refuses is said in its words, and the project's other problems beside it
+		var others := lower.errors.filter(func(e: Dictionary) -> bool:
+			return e.code != "PGD0138" and not refused.any(func(r: Dictionary) -> bool: return r.file == e.file and r.line == e.line))
+		lower.errors.clear()
+		lower.errors.append_array(refused + others)
 	var has_other_errors := false
 	for e in lower.errors:
 		if e.code != "PGD0063":
@@ -604,7 +615,7 @@ func lower_project() -> PurrLower:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(packages))
 	_write(OUT.path_join("godot.json"), JSON.stringify({"scene": PurrLower.main_scene_path(),
 		"nodes": lower.nodes, "scenes": lower.scenes, "levels": _levels_shown(lower.levels), "components": lower.components, "views": lower.views, "system_views": lower.system_views, "here": lower.here,
-		"data": lower.data.shown(), "screen": lower.screen_sampler()}, "  "))
+		"data": lower.data.shown(lower.nobody), "screen": lower.screen_sampler()}, "  "))
 	return lower
 
 

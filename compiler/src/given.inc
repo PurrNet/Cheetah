@@ -1623,7 +1623,9 @@ static stmt *given_statement_at(given_walk *w, stmt *s, expr *call, given_code *
     stmt *before = NULL;
     const expr *mark = given_marked(given_in(call)->entity);
     expr **entity = mark ? &((expr *)mark)->args.items[0] : &given_of(call)->entity;
-    if ((!given_plain(*entity) && !given_once(*entity, to)) || given_moves(call, *entity)) { // Worked out once
+    // Worked out once. (A Maybe's may be asked for before the call, below, so it is read twice)
+    const bool twice = (mark && given_is_maybe(mark) && s->kind == S_EXPR) || !given_once(*entity, to);
+    if ((!given_plain(*entity) && twice) || given_moves(call, *entity)) {
         before = given_new_stmt(S_VAR, (*entity)->at);
         before->name = given_name(w->code, "purrAt");
         before->name_at = (*entity)->at;

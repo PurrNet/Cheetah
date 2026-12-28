@@ -667,7 +667,9 @@ size_t rtc_peer_receive(rtc_peer *p, void *out, size_t capacity);
 
 typedef struct rtc_tls rtc_tls;
 
-// NULL if the system has no TLS for us.
+// Whether the system has TLS for us: a Linux without OpenSSL doesn't.
+bool rtc_tls_here(void);
+// NULL if it hasn't, or won't start one.
 rtc_tls *rtc_tls_new(const char *host);
 // Over a connected TCP socket: 1 once it's done, 0 while it's going, -1 if
 // it failed (a certificate that isn't the host's, or isn't trusted, too).

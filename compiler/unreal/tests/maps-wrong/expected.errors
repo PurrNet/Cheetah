@@ -48,12 +48,14 @@ Wrong.cpp:17:13: error: PUE0005: Union takes a TSet of what this one holds
 Wrong.cpp:18:11: error: PUE0005: there's no TSet<int32> == TSet<int32> in simulated code
    18 | 	if (Seen == Seen) Numbers.Empty();
       | 	         ^
-Wrong.cpp:19:39: error: PUE0005: this can't be changed
+Wrong.cpp:19:39: error: PUE0005: Pair is const, or a copy of what the map has: its value can't be changed by it
    19 | 	for (const auto& Pair : Scores) Pair.Value = 1;
       | 	                                     ^
-Wrong.cpp:20:33: error: PUE0005: this can't be changed
+      = note: write for (auto& Pair : ...) to change the map's own, or keep the value in a local and change that
+Wrong.cpp:20:33: error: PUE0005: a map's key stays as it is
    20 | 	for (auto& Pair : Scores) Pair.Key = TEXT("b");
       | 	                               ^
+      = note: remove it, and add the value by its new key, after the loop
 Wrong.cpp:21:28: error: PUE0005: for (auto& [Key, Value] : ...) goes through a TMap
    21 | 	for (auto& [Key, Value] : Numbers) Value = 1;
       | 	                          ^

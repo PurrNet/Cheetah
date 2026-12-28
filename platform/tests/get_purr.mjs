@@ -4,13 +4,16 @@
 //   node platform/tests/get_purr.mjs <purr_get_tests>            the cases
 //   node platform/tests/get_purr.mjs <purr_get_tests> --speed    how long a release's archive takes, beside curl and tar
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { createServer as createTls } from "node:tls";
 import { currentHost, executableName, holdLock, makeDeterministicFiller, makeZip, startFetchFaultServer } from "../../tools/fetch_conformance.mjs";
 import { run, serve, start, until } from "../../tools/test_program.mjs";
+import { selfSigned } from "./relay_udp.mjs";
 
 const program = resolve(process.argv[2]);
 const temporary = mkdtempSync(join(tmpdir(), "purr-get-"));
@@ -51,7 +54,8 @@ function fetch(at, { name = "good.zip", root = machine(), options = [], env = {}
         what: "the fetch", env: { ...noProxy, PURR_RELEASES: `${base}${at}/v{version}/{name}`, PURR_TOOLCHAINS: root, ...env },
     });
     const ended = one.ended.then(({ out }) => {
-        const [phase, got, command, url, ...words] = out.replace(/\r/g, "").split("\n");
+        // What the platform says on stderr comes first
+        const [phase, got, command, url, ...words] = out.replace(/\r/g, "").replace(/^(purr: .*\n)+/, "").split("\n");
         return { phase, got: Number(got), command, url, words: words.join("\n").trim(), root, left: left(root) };
     });
     return Object.assign(ended, { stop: one.stop });
@@ -231,6 +235,37 @@ const cases = {
         refused(await fetch("", { base: server.baseUrl.replace("http:", "https:") }), "has no secure connection this system trusts");
         refused(await fetch("", { base: "ftp://127.0.0.1" }), "isn't an http or https address");
         refused(await fetch("", { base: "http://0.0.0.0:1" }), "can't reach http://0.0.0.0:1/");
+    },
+    // Linux has OpenSSL by a name with its version (platform/src/rtc/tls.c), so one system stands in for each: a folder of
+    // its own libssl by one of the names and nothing that loads by the others, which the system looks in first
+    async "OpenSSL by each name a Linux has it by, and none"() {
+        if (process.platform !== "linux") return;
+        const names = ["libssl.so.4", "libssl.so.3", "libssl.so.1.1"];
+        const own = (await run("ldconfig", ["-p"], { env: { PATH: `${process.env.PATH}:/sbin:/usr/sbin` } })).out.split("\n")
+            .map((line) => line.trim().match(/^(libssl\.so\.(?:4|3|1\.1)) \(.*(?:x86-64|AArch64).*\) => (\S+)$/)).find(Boolean)?.[2];
+        assert.ok(own, "this test needs the system's OpenSSL (libssl)");
+        const having = (name) => {
+            const folder = join(temporary, `openssl-${made++}`);
+            mkdirSync(folder);
+            for (const other of names) other === name ? symlinkSync(own, join(folder, other)) : writeFileSync(join(folder, other), "no library");
+            return folder;
+        };
+        const { key, cert } = selfSigned(2048, "localhost");
+        const trusted = join(temporary, "trusted.pem");
+        writeFileSync(trusted, cert);
+        const secure = createTls({ key, cert }, (from) => {
+            const to = connect(new URL(server.baseUrl).port, "127.0.0.1");
+            for (const [end, other] of [[from, to], [to, from]]) end.on("error", () => other.destroy()).on("close", () => other.destroy());
+            from.pipe(to).pipe(from);
+        }).on("tlsClientError", () => {});
+        await new Promise((done) => secure.listen(0, "127.0.0.1", done));
+        const base = `https://localhost:${secure.address().port}`;
+        for (const name of names) isPurr(await fetch("", { base, env: { SSL_CERT_FILE: trusted, LD_LIBRARY_PATH: having(name) } }));
+        refused(await fetch("", { base, env: { SSL_CERT_FILE: join(temporary, "none.pem") } }), "has no secure connection this system trusts");
+        const without = await fetch("", { base, env: { SSL_CERT_FILE: trusted, LD_LIBRARY_PATH: having("none of them") } });
+        refused(without, "needs OpenSSL for its secure connection", "Install the system's openssl package");
+        assert.ok(!without.words.includes("times)"), `there's nothing to ask again for: ${without.words}`);
+        secure.close();
     },
     async "releases with no purr for it"() {
         const none = await fetch("/never", { release: '{"source":"https://example.invalid/","archives":[]}' });

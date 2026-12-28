@@ -24,12 +24,14 @@ const der = (tag, ...parts) => {
 };
 const SHA256_WITH_RSA = der(0x30, Buffer.from('06092a864886f70d01010b0500', 'hex'));
 
-export function selfSigned(bits = 2048) {
+// `host`: the name it's for, where a client looks (its subjectAltName: OpenSSL 4 doesn't take the subject's own name)
+export function selfSigned(bits = 2048, host = '') {
     const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: bits });
     const name = der(0x30, der(0x31, der(0x30, Buffer.from('0603550403', 'hex'), der(0x0c, Buffer.from('purrlay-udp')))));
     const time = year => der(0x17, Buffer.from(`${year}0101000000Z`));
+    const names = host ? [der(0xa3, der(0x30, der(0x30, Buffer.from('0603551d11', 'hex'), der(0x04, der(0x30, der(0x82, Buffer.from(host)))))))] : [];
     const signed = der(0x30, der(0xa0, Buffer.from([2, 1, 2])), der(0x02, Buffer.from([1])), SHA256_WITH_RSA, name,
-        der(0x30, time(25), time(45)), name, publicKey.export({ type: 'spki', format: 'der' }));
+        der(0x30, time(25), time(45)), name, publicKey.export({ type: 'spki', format: 'der' }), ...names);
     const cert = der(0x30, signed, SHA256_WITH_RSA, der(0x03, Buffer.from([0]), sign('sha256', signed, privateKey)));
     return { privateKey, der: cert, pin: createHash('sha256').update(cert).digest('hex'),
         key: privateKey.export({ type: 'pkcs8', format: 'pem' }),
