@@ -55,6 +55,11 @@ on:
         default: '4'
         type: choice
         options: ['1', '2', '3', '4', '6']
+      unreal:
+        description: The Unreal Engine unreal-linux runs in
+        default: '5.8'
+        type: choice
+        options: ['5.8', '5.9']
       tests:
         description: Only the tests whose names match this regular expression (ctest -R); empty for all
         default: ''
@@ -66,7 +71,8 @@ permissions:
 env:
   PURR_HIDDEN: '1'
   PURR_EXTERNAL_DIRS: ''
-  UNREAL_IMAGE: ghcr.io/epicgames/unreal-engine:dev-slim-5.8
+  UNREAL_VERSION: ${{ inputs.unreal }}
+  UNREAL_IMAGE: ghcr.io/epicgames/unreal-engine:dev-slim-${{ inputs.unreal }}
 
 concurrency:
   group: validate-${{ inputs.ref }}
@@ -948,7 +954,7 @@ jobs:
 
   # Manual only. The runner group allows this workflow on dev in Cheetah alone.
   unreal-linux:
-    name: Unreal Linux (${{ needs.plan.outputs.unreal_linux }})
+    name: Unreal ${{ inputs.unreal }} Linux (${{ needs.plan.outputs.unreal_linux }})
     needs: plan
     if: github.ref == 'refs/heads/dev' && inputs.ref == 'dev' && contains(fromJSON('["smoke","editor"]'), needs.plan.outputs.unreal_linux)
     runs-on:
@@ -983,7 +989,7 @@ jobs:
             --tmpfs /src/unreal/native/tests/game/.purr:exec,mode=1777 \
             --tmpfs /src/unreal/native/tests/batches/.purr:exec,mode=1777 \
             --tmpfs /src/unreal/native/tests/drift/.purr:exec,mode=1777 \
-            -v "$node_dir:/opt/node:ro" -e PURR_HIDDEN -e PURR_EXTERNAL_DIRS \
+            -v "$node_dir:/opt/node:ro" -e PURR_HIDDEN -e PURR_EXTERNAL_DIRS -e UNREAL_VERSION \
             "$image" .github/unreal-image.sh "$MODE"
       - name: Unreal Linux logs
         if: failure()
