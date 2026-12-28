@@ -7,6 +7,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerInput.h"
+#include "EnhancedActionKeyMapping.h"
 #include "EnhancedPlayerInput.h"
 #include "InputAction.h"
 #include "InputCoreTypes.h"
