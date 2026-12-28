@@ -2643,8 +2643,6 @@ func _other_assign(s: Dictionary, pad: String, out: Array) -> bool:
 				return true
 			var value: String = v[0]
 			lower._helpers_used["Set" + place] = true
-			if place == "GlobalAngleOf2D":
-				lower._helpers_used["TurnBack"] = true
 			needs.world = 2
 			if part != "":
 				lower._helpers_used[place] = true
@@ -3071,10 +3069,15 @@ const ANGLES := {"rotation": [false, false], "rotation_degrees": [false, true], 
 # The angles of a node whose own rotation is the quaternion `q`, read: about x, y and z in Godot's order (its z alone
 # for a 2D node). `in_world`: `q` is under parents of its own, which `id` may want undone.
 func _angles(id: String, q: String, in_world: bool, flat: bool) -> Array:
-	if ANGLES[id][0] and not in_world:
-		q = "(Math.Inverse(%s) * %s)" % [_turn_back(), q]
 	var text: String
-	if flat:
+	if ANGLES[id][0] and not in_world:
+		if flat:
+			text = "Godot.GlobalAngle(%s, transform)" % _parents_2d()
+		else:
+			q = "(Math.Inverse(%s) * %s)" % [_turn_back(), q]
+	if text != "":
+		pass
+	elif flat:
 		text = "Godot.Angle(%s)" % [q]
 	else:
 		text = "Godot.Euler(%s)" % [q]
@@ -3151,7 +3154,7 @@ func _angles_assign(s: Dictionary, pad: String, out: Array) -> bool:
 		value = "(%s) * 0.017453292519943295" % value
 	var turn := "quaternion.AxisAngle(float3(0.0, 0.0, 1.0), %s)" % value if flat else "quaternion.Euler(%s)" % value
 	if ANGLES[id][0] and not in_world:
-		turn = "%s * %s" % [_turn_back(), turn]
+		turn = "Godot.TurnUnder(%s, %s)" % [_parents_2d(), value] if flat else "%s * %s" % [_turn_back(), turn]
 	if other != "":
 		var sets := "SetGlobalRotationOf" if ANGLES[id][0] else "SetRotationOf"
 		lower._helpers_used[sets] = true
@@ -4372,6 +4375,12 @@ const MOVES_3D := {"translate": ["offset"], "translate_object_local": ["offset"]
 const MOVES_2D := {"translate": ["offset"], "global_translate": ["offset"], "rotate": ["angle"], "look_at": ["point"]}
 
 
+# Where this 2D node's parents have it, which its angle in the world is told by (a flipped one's, too)
+func _parents_2d() -> String:
+	needs.world = maxi(needs.world, 1)
+	return "world.ParentToWorld(%s)" % me()
+
+
 # What a rotation in the world is multiplied by, to be this node's own under its parents
 func _turn_back() -> String:
 	lower._helpers_used["TurnBack"] = true
@@ -4425,7 +4434,7 @@ func _move_call(e: Dictionary, name: String) -> Array:
 		needs.xf = 2
 		if name == "rotate":
 			return ["transform.localRotation = Math.Normalize(quaternion.AxisAngle(float3(0.0, 0.0, 1.0), %s) * transform.localRotation)" % a[0], "void"]
-		return ["transform.localRotation = %s * quaternion.AxisAngle(float3(0.0, 0.0, 1.0), Math.Atan2((%s - transform.position.xy).y, (%s - transform.position.xy).x))" % [_turn_back(), a[0], a[0]], "void"]
+		return ["transform.localRotation = Godot.TurnUnder(%s, Math.Atan2((%s - transform.position.xy).y, (%s - transform.position.xy).x))" % [_parents_2d(), a[0], a[0]], "void"]
 	var q := _transform("quaternion", e, true)
 	if q[0] == "":
 		return ["", ""]

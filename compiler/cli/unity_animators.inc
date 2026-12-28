@@ -776,11 +776,13 @@ static void animator_bone(emitter *e, const node *n, const owned *o, const physi
         puts_(&why, "which doesn't follow the bone. Use a BoxCollider, SphereCollider, CapsuleCollider or Convex "
                     "MeshCollider");
     } else if (!body) {
-        puts_(&why, "which doesn't follow the bone because it has no PurrRigidbody. Add one to the animator's object (Is "
-                    "Kinematic if only the animation should move it)");
+        // Its static body goes with the bone's Transform (scenery_on_bone)
     } else if (!above) {
-        putf(&why, "which doesn't follow the bone because its PurrRigidbody (on %s) is under the animator's object. Move "
-                   "the PurrRigidbody to the animator's object or one above it", body->name);
+        // Its body goes with the bone's Transform (body_at_bone), and it on the body where the bones between have it
+        // (part_at): a dynamic one is where the physics puts it
+        if (physics_number(physics_owned(body, PHYSICS_RIGIDBODY), "m_IsKinematic", 0) == 0)
+            putf(&why, "which doesn't follow the bone because its PurrRigidbody (on %s) isn't kinematic, so physics moves it. Turn "
+                       "on its Is Kinematic, or move the PurrRigidbody to the animator's object or one above it", body->name);
     } else {
         follows = true;
         if (others) {

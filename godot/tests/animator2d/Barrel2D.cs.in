@@ -1,0 +1,15 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// barrel.gd in C#: under a node on a bone, moved there by its own code, with a body on it
+public partial class Barrel2D : SimulatedIdentity2D
+{
+    public int Ticks;
+
+    [Simulate]
+    void Slide()
+    {
+        Ticks++;
+        if (Ticks == 30) Position = new Vector2(10, 0);
+    }
+}

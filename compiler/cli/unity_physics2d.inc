@@ -312,6 +312,7 @@ static double physics2d_polygon_area(double points[][2], const int count, const 
 
 // A 2D collider `o` of `n`'s (of `kind`) as a Box2D shape on the body whose frame is `b`
 static bool physics2d_goes(const node *n);
+static bool physics2d_sizes(const node *n);
 
 static physics2d_shape physics2d_shape_of(const node *n, const owned *o, const physics_kind kind, const physics2d_frame *b)
 {
@@ -372,7 +373,7 @@ static physics2d_shape physics2d_shape_of(const node *n, const owned *o, const p
         const double across = horizontal ? h : w, along = horizontal ? w : h;
         sh.radius = across / 2;
         double half = along / 2 - sh.radius;
-        const bool stays = resizes(n) || physics2d_codes(n, kind); // (sized again later, it's a capsule from the start, of no length till a scale makes it longer)
+        const bool stays = physics2d_sizes(n) || physics2d_codes(n, kind); // (sized again later, it's a capsule from the start, of no length till a scale makes it longer)
         if (stays && !(half > 1e-6 * along)) half = 0;
         if (!stays && !(half > 1e-6 * along)) {
             sh.form = PHYSICS2D_CIRCLE; // As Unity makes one no longer than it's wide
@@ -1627,10 +1628,27 @@ static void physics2d_shape_put(emitter *e, const physics2d_shape *sh, const phy
     free(values.s);
 }
 
-// Whether code may move `n` on the body it's a part of (part_moves), or size it
+// Whether the 2D colliders of `n` are on a bone of a PurrAnimator's, on the Rigidbody2D of its object or one above it: the
+// bone's Transform is the pose's (Animator.Posed), so each goes on the body where its object does, as one that code moves
+static bool physics2d_on_bone(const node *n)
+{
+    const node *a, *b;
+    const owned *ao;
+    anim_pair *x;
+    int bone;
+    return anim_follows(n, physics2d_body(n), &a, &ao, &x, &bone, &b);
+}
+
+// Whether code may size `n`, or a clip the bone it's on
+static bool physics2d_sizes(const node *n)
+{
+    return resizes(n) || physics2d_on_bone(n);
+}
+
+// ...or either may move it on the body it's a part of (part_moves)
 static bool physics2d_goes(const node *n)
 {
-    return part_moves(n, physics2d_body(n)) || resizes(n);
+    return part_moves(n, physics2d_body(n)) || physics2d_sizes(n);
 }
 
 // Beside a shape of the collider `o`, where it is on `n`'s own object: the point of it each point of the shape is, in the
@@ -1639,7 +1657,7 @@ static bool physics2d_goes(const node *n)
 static bool physics2d_points_at(const node *n, const owned *o, const physics2d_shape *sh, double points[][2], int *count, double *radius)
 {
     part_map to;
-    const bool sized = resizes(n);
+    const bool sized = physics2d_sizes(n);
     const node *body = physics2d_body(n) ? physics2d_body(n) : n;
     if (!physics2d_goes(n) || !part_mapped(n, body, &to)) return false;
     // The body's axes are its angle's alone (physics2d_frame_of), and its object's may be turned about x and y too
@@ -1789,7 +1807,7 @@ static void physics2d_one_way(emitter *e, const node *n, const owned *platform, 
     if (values.n) putf(&e->out, "Box2D.OneWay { %s };\n", values.s);
     else puts_(&e->out, "Box2D.OneWay;\n");
     free(values.s);
-    if (!part_moves(n, physics2d_body(n))) return;
+    if (!part_moves(n, physics2d_body(n)) && !physics2d_on_bone(n)) return;
     e->p->parts_moved_2d = true; // Its up turns with its object on the body (unity_moved.inc)
     const double turn = remainder(physics2d_frame_of(n).angle - physics2d_frame_for(n).angle, 2 * pi);
     text was = {0};
@@ -1838,11 +1856,11 @@ static void physics2d_joints_write(emitter *e, node *n, int depth);
 static void physics2d_joints_unsaid(const emitter *e, const node *n);
 
 // Whether a collider of `body`'s, its object's or one's under it with no Rigidbody2D of its own, may be sized by code
-// (resizes, codes_size_2d), or with `spawned` is one at all, which the object may be spawned at another scale with
+// or a clip (physics2d_sizes, codes_size_2d), or with `spawned` is one at all, which the object may be spawned at another scale with
 static bool physics2d_sized_on(const node *n, const node *body, const bool spawned)
 {
     if (n != body && physics2d_rigidbody(n)) return false;
-    if (physics2d_shaped(n) && (spawned || resizes(n) || codes_size_2d(n))) return true;
+    if (physics2d_shaped(n) && (spawned || physics2d_sizes(n) || codes_size_2d(n))) return true;
     for (int i = 0; i < n->child_count; i++) {
         if (physics2d_sized_on(n->children[i], body, spawned)) return true;
     }
@@ -1939,7 +1957,7 @@ static void physics2d_write(emitter *e, node *n, const int depth)
         indent(&e->out, depth);
         if (values.n) putf(&e->out, "Box2D.Body { %s };\n", values.s);
         else puts_(&e->out, "Box2D.Body;\n");
-        body_left_at(e, n, "Box2D", depth); // Under another's object, which code may move (unity_moved.inc)
+        if (!body_at_bone(e, n, "Box2D", depth)) body_left_at(e, n, "Box2D", depth); // Under another's object, which code may move (unity_moved.inc)
         // Its object's own, which a Static one is told from scenery's by where any code asks (Box2D.OwnBody)
         if (e->p->asks_bodies_2d && (type == 2 || e->p->sets_body_type_2d)) {
             indent(&e->out, depth);
@@ -2073,9 +2091,46 @@ static void physics2d_exported_unsaid(const emitter *e, const node *n)
     }
 }
 
+// A 2D collider on a bone that stays where the scene has it: one on a dynamic body under the animator's object, which the
+// physics places, or one merged into the composite of a body the bone moves on, whose shapes are its own object's
+static void physics2d_bone_unsaid(const emitter *e, const node *n)
+{
+    const node *a, *b, *body = physics2d_body(n);
+    const owned *ao;
+    anim_pair *x;
+    int bone;
+    if (!body || !anim_bone_of(n, &a, &ao, &x, &bone, &b)) return;
+    const bool follows = !bone_carries(n, body) || physics_number(physics2d_rigidbody(body), "m_BodyType", 0) != 0;
+    bool fixed = false; // Whether the bone is the body's own, or above it: the collider goes nowhere on it
+    for (const node *at = body; at && !fixed; at = at->parent) fixed = at == b;
+    for (int k = PHYSICS_BOX_2D; k <= PHYSICS_EDGE_2D; k++) {
+        const owned **all;
+        const int count = physics_colliders(n, (physics_kind)k, &all);
+        for (int i = 0; i < count; i++) {
+            const owned *o = all[i];
+            const bool merged = !fixed && physics2d_merged(n, o);
+            if ((follows && !merged) || !physics_said_here(e, o)) continue;
+            if (physics_number(o, "m_Enabled", 1) == 0 && !physics2d_switchable(n)) continue;
+            char *animator = object_said(e, a);
+            text what = {0}, why = {0};
+            putf(&what, "a %s on the bone \"%s\" of the PurrAnimator on %s", physics_keys[k], str_to_cstr(x->is->bones.items[bone]), animator);
+            if (merged) puts_(&why, "which doesn't follow the bone because it's merged into a CompositeCollider2D. Set its Composite "
+                                    "Operation to None (before Unity 6, turn off Used By Composite)");
+            else putf(&why, "which doesn't follow the bone because its PurrRigidbody2D (on %s) is Dynamic, so physics moves it. Set its "
+                            "Body Type to Kinematic, or move the PurrRigidbody2D to the animator's object or one above it", body->name);
+            physics_warn(e, n, what.s, why.s);
+            free(animator);
+            free(what.s);
+            free(why.s);
+        }
+        free((void *)all);
+    }
+}
+
 static void physics2d_unsaid(const emitter *e, const node *n)
 {
     char what[192];
+    physics2d_bone_unsaid(e, n);
     physics2d_joints_unsaid(e, n); // Its joints (unity_joints2d.inc)
     physics2d_exported_unsaid(e, n); // Its tilemap's and composite's shapes
     const owned *flat = physics_owned(n, PHYSICS_2D);

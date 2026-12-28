@@ -1,0 +1,20 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// maker.gd in C#: makes another puncher, turned
+public partial class Maker2D : SimulatedIdentity2D
+{
+    [Export] public PackedScene Puncher;
+    public int Ticks;
+
+    [Simulate]
+    void Make()
+    {
+        Ticks++;
+        if (Ticks != 5) return;
+        var made = Puncher.Instantiate<Puncher2D>();
+        made.Position = new Vector2(600, 200);
+        made.Rotation = Mathf.Pi / 2f;
+        AddSibling(made);
+    }
+}

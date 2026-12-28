@@ -349,6 +349,23 @@ float Angle(quaternion turn) // A 2D node's rotation, from its turn about z
     return Math.Atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z));
 }
 
+// A 2D node's rotation in the world, its parents' place there and its own Transform: where its x axis points, as Godot's
+// `global_rotation` has it, which is how it tells a node that's flipped or under one that is
+float GlobalAngle(float4x4 above, Transform own)
+{
+    var x = own.localRotation * float3(own.localScale.x < 0.0 ? -1.0 : 1.0, 0.0, 0.0);
+    return Math.Atan2(above.c0.y * x.x + above.c1.y * x.y, above.c0.x * x.x + above.c1.x * x.y);
+}
+
+// ...and the turn under those parents of one whose rotation in the world is to be `angle`
+quaternion TurnUnder(float4x4 above, float angle)
+{
+    float x = Math.Cos(angle);
+    float y = Math.Sin(angle);
+    float way = above.c0.x * above.c1.y < above.c0.y * above.c1.x ? -1.0 : 1.0;
+    return Turn(Math.Atan2((above.c0.x * y - above.c0.y * x) * way, (above.c1.y * x - above.c1.x * y) * way));
+}
+
 quaternion Turn(float angle) // A 2D node's turn about z
 {
     return quaternion.AxisAngle(float3(0.0, 0.0, 1.0), angle);

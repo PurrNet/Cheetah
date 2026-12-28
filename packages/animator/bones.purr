@@ -2,13 +2,15 @@
 // its own that does. It's put there after each step of the animator and before the physics', so what the tick hits is
 // the pose it played.
 //
-// In games that have Box3D too.
+// In games that have Box3D or Box2D too. A 2D shape on a body goes by Box2D's own (box2d/unity.json's parts code moves);
+// here is a whole 2D body.
 
-#if PACKAGE_BOX3D
 namespace Animator;
 
+#if PACKAGE_BOX3D || PACKAGE_BOX2D
+
 // What of its entity follows the bone: one of its shapes, or its whole body, where a host's colliders are bodies of
-// their own (Godot's under a BoneAttachment3D). A HullCollider beside another shape follows with it
+// their own (Godot's under a BoneAttachment3D, or in 2D under a node the animation moves). A HullCollider beside another shape follows with it
 enum BoneShape { Box, Sphere, Capsule, Hull, Body }
 
 // `at`, `turn` and `scale` are the animator's object on the body the shape is on. `center` and `axis` are the shape in
@@ -29,6 +31,36 @@ component OnBone
     float3 size;
     float3 rest = float3(1);
 }
+#endif
+
+#if PACKAGE_BOX2D
+// A whole 2D body: `axis` turns its x axis to where it points in the bone's frame. Told by where that axis goes, as
+// Godot tells a flipped node's turn, for a limb that's flipped is common in 2D
+[After(AnimatorStages.Step), Before(Box2D.PhysicsStages.Step)]
+system FollowBonesBody2D(OnBone on, mut Box2D.Body body, World world)
+{
+    if (on.shape != BoneShape.Body || !world.TryGet<Animated>(on.animated, out var a)) return;
+    var pose = ModelPose(a, on.bone);
+    var at = on.at + Math.Rotate(on.turn, on.scale * (pose.position + Math.Rotate(pose.rotation, pose.scale * on.center)));
+    mut var way = Math.Rotate(on.turn, on.scale * Math.Rotate(pose.rotation, pose.scale * Math.Rotate(on.axis, float3(1, 0, 0))));
+    if (world.TryGet<Box2D.Body>(on.animated, out var under))
+    {
+        var x = float2(Math.Cos(under.angle), Math.Sin(under.angle));
+        var y = float2(-x.y, x.x);
+        body.position = under.position + x * at.x + y * at.y;
+        way = float3(x * way.x + y * way.y, 0);
+    }
+    else
+    {
+        var place = world.LocalToWorld(on.animated);
+        body.position = Math.Transform(place, at).xy;
+        way = place.c0.xyz * way.x + place.c1.xyz * way.y;
+    }
+    if (way.x != 0 || way.y != 0) body.angle = Math.Atan2(way.y, way.x); // (one of no size keeps how it was turned)
+}
+#endif
+
+#if PACKAGE_BOX3D
 
 // How much a bone's scale grows a shape along each of the shape's own axes (`axis`, its turn in the bone's frame)
 float3 BoneGrown(float3 grow, quaternion axis)
@@ -38,16 +70,19 @@ float3 BoneGrown(float3 grow, quaternion axis)
         Math.Length(grow * Math.Rotate(axis, float3(0, 0, 1))));
 }
 
+// How the bone is turned on the body, under an animator's object that may be flipped
+quaternion BoneFrame(OnBone on, BonePose pose) { return Math.Mul(on.turn, Mirrored(on.scale, pose.rotation)); }
+
 // The shape's center on its body
 float3 BonePlaced(OnBone on, BonePose pose)
 {
-    return on.at + Math.Rotate(on.turn, on.scale * pose.position) + Math.Rotate(Math.Mul(on.turn, pose.rotation), pose.scale / on.rest * on.center);
+    return on.at + Math.Rotate(on.turn, on.scale * pose.position) + Math.Rotate(BoneFrame(on, pose), pose.scale / on.rest * on.center);
 }
 
 // ...and its turn there
 quaternion BoneTurned(OnBone on, BonePose pose)
 {
-    return Math.Normalize(Math.Mul(Math.Mul(on.turn, pose.rotation), on.axis));
+    return Math.Normalize(Math.Mul(BoneFrame(on, pose), Mirrored(pose.scale / on.rest, on.axis)));
 }
 
 [After(AnimatorStages.Step), Before(Box3D.PhysicsStages.Step)]
@@ -89,7 +124,7 @@ system FollowBonesHull(OnBone on, mut Box3D.HullCollider shape, World world)
     if (on.shape == BoneShape.Body || !world.TryGet<Animated>(on.animated, out var a)) return;
     var pose = ModelPose(a, on.bone);
     shape.moveOffset = on.at + Math.Rotate(on.turn, on.scale * pose.position);
-    shape.moveRotation = Math.Normalize(Math.Mul(on.turn, pose.rotation));
+    shape.moveRotation = Math.Normalize(BoneFrame(on, pose));
     shape.moveScale = pose.scale / on.rest;
 }
 

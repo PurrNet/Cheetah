@@ -104,6 +104,22 @@ PURR_TEST(root_motion_walks_a_character_up_to_a_wall)
     PURR_CHECK(body(34).position.z > 2.5f); // the wall's on a layer it doesn't meet
 }
 
+// A body that is its own place beside a Transform that follows it is moved as one with none, and its Transform is there too
+PURR_TEST(root_motion_moves_a_body_its_transform_follows)
+{
+    start(1);
+    const purr_float3 walked = body(37).position, still = body(38).position, own = body(22).position;
+    const Box2D_Body flat_one = flat(45);
+    for (int i = 0; i < 16; i++) purr_world_tick(&w);
+    PURR_CHECK(near(body(37).position.x - walked.x, 1) && near(body(37).position.z, 0)); // The way the body faces, a meter in a second
+    PURR_CHECK(at(place(37), body(37).position.x, body(37).position.y, body(37).position.z));
+    PURR_CHECK(near(purr_get_Transform(&w, of(37)).localRotation.value.y, 0.70710678f));
+    PURR_CHECK(near(body(38).position.z - still.z, 1) && near(place(38).z, body(38).position.z));
+    PURR_CHECK(at(body(39).velocity, 0, 0, 1));
+    PURR_CHECK(!near(body(22).position.x, own.x)); // (with no Transform, as before)
+    PURR_CHECK(near(flat(45).angle - flat_one.angle, 1.5707964f) && near(place(45).x, flat(45).position.x) && flat(45).position.x > flat_one.position.x);
+}
+
 // One with no filter passes by a wall that leaves out layer 1, as its Move does, also while it lets bodies through and after
 PURR_TEST(root_motion_meets_the_same_after_bodies_were_let_through)
 {

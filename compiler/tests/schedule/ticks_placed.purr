@@ -1,0 +1,80 @@
+// Where a game's ticks go against a step that places entities (compiler/src/tick_places.inc): an entity on a bone is where
+// the animator's step has it, so a tick that reads where one is, or one under it, runs after the step; and one that reads
+// where any other is stays where it's written, however alike the code is.
+
+enum AnimatorStages { Step }
+
+[Before(AnimatorStages.Step), After(AnimatorStages.Step)]
+component Animated { float speed; }
+[After(AnimatorStages.Step)]
+component Posed { Entity animated; }
+
+struct Limb { Entity bone; float length; }
+component Arms { Limb left; List<Entity> tips; float3 seen; }
+component Gun { Entity muzzle; Entity aim; float3 seen; }
+component Chaser { Entity target; float speed; }
+component Grip { Entity hand; }
+component Flash { float3 at; }
+
+prefab Hero
+{
+    Transform;
+    Arms { left = Limb { bone = Model.Hand }, tips = [Model.Hand.Finger] };
+    Gun { muzzle = Model.Hand.Muzzle, aim = Sight };
+    entity Model
+    {
+        Transform; Animated; Grip { hand = Model.Hand };
+        entity Hand
+        {
+            Transform; Posed { animated = Model };
+            entity Finger { Transform; Posed { animated = Model }; }
+            entity Muzzle { Transform; Flash; }
+        }
+    }
+    entity Sight { Transform; }
+}
+prefab Wolf { Transform; Animated; Chaser { target = Den }; entity Den { Transform; } }
+
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Hero); Spawn(Wolf); }
+
+[Stage(AnimatorStages.Step)]
+system Play(mut Animated animated) { animated.speed *= 0.5; }
+
+[Stage(AnimatorStages.Step)]
+system Place(Posed posed, mut Transform transform, World world)
+{
+    if (world.TryGet<Animated>(posed.animated, out var a)) transform.localPosition.x = a.speed;
+}
+
+float3 PlaceOf(World world, Entity e) { return world.LocalToWorld(e).c3.xyz; }
+
+// Before the step: what they read is on no bone, and what they work out the next one gives the animator this tick
+[Tick]
+system Chases(mut Chaser chaser, World world) { chaser.speed = PlaceOf(world, chaser.target).x; }
+
+[Tick]
+system Sights(mut Gun gun, World world) { gun.seen = PlaceOf(world, gun.aim); }
+
+// After it: the field of a struct a component holds is set to a bone...
+[Tick]
+system Reaches(mut Arms arms, World world) { arms.seen = world.Get<Transform>(arms.left.bone).localPosition; }
+
+// ...one of a list's is...
+[Tick]
+system Touches(mut Arms arms, World world) { foreach (var tip in arms.tips) arms.seen += PlaceOf(world, tip); }
+
+// ...what's named is under one, read by a function...
+[Tick]
+system Fires(mut Gun gun, World world) { gun.seen = PlaceOf(world, gun.muzzle); }
+
+// ...the code's own entity is
+[Tick]
+system Flashes(mut Flash flash, World world) { flash.at = PlaceOf(world, this); }
+
+[Tick]
+system Drives(Chaser chaser, mut Animated animated) { animated.speed = chaser.speed; }
+
+// It sets the animator too, so it's before the step and reads the last tick's
+[Tick]
+system Both(mut Animated animated, Grip grip, World world) { animated.speed = PlaceOf(world, grip.hand).y; }

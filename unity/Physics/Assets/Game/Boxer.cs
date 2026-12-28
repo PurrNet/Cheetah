@@ -25,6 +25,10 @@ namespace Yard
         public int struck; // How many ticks the ray beside it met something
         public Vector3 struckAt; // Where it first did
         public Vector3 moved; // The root's motion this tick, in the world
+        public Arm arm; // Its hand's bone, set in the Inspector: read as any Transform is
+        public Vector3 handAt, handAngles, handInWorld; // Where it's read to be, on its parent and in the world
+        public int felt; // How many ticks of Move the hand was where Move's time has it,
+        public float astray; // ...and how far off it ever was
 
         PurrAnimator anim;
 
@@ -56,6 +60,16 @@ namespace Yard
             }
         }
 
+        // Reads the bone's own Transform and says nothing of the animator: after the step too, as that's what moves it
+        [Simulate]
+        void Feel()
+        {
+            if (arm.hand == null) return;
+            handAt = arm.hand.localPosition;
+            handAngles = arm.hand.localEulerAngles;
+            handInWorld = arm.hand.position;
+        }
+
         // Reads: after the step, what this tick played
         [Simulate]
         void Watch()
@@ -66,6 +80,13 @@ namespace Yard
             {
                 jabs += 1;
                 jabTime = state.normalizedTime;
+            }
+            // Idle's hand is as high as its loop's time, in seconds; the last sample of a loop is on its way back down
+            var looped = state.normalizedTime - Mathf.Floor(state.normalizedTime);
+            if (arm.hand != null && speed == 0 && !jabbing && !anim.IsInTransition(0) && looped > 0.02f && looped < 0.98f)
+            {
+                felt += 1;
+                astray = Mathf.Max(astray, Mathf.Abs(handAt.y - looped));
             }
             moved = anim.deltaPosition;
             // A ray down 0.9 m out along its x from its middle, from 1.5 m up to half a meter: the hand's box meets it
@@ -88,6 +109,13 @@ namespace Yard
             bone = e.bone;
             heardAt = jabTime;
         }
+    }
+
+    // What a rig's script holds of a limb
+    [System.Serializable]
+    public struct Arm
+    {
+        public Transform hand;
     }
 
     // What a clip's event whose Function is HitboxOn sends: its String the bone, its Float the radius

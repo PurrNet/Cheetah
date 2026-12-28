@@ -1,0 +1,74 @@
+// Entities on bones: an object of the match that is a bone of an Animated's, or that a host keeps on one, whose Transform
+// is where this tick's step has the bone. So what code reads of it, of what's under it and of what it puts under it (a
+// muzzle, a sword given to a hand) is the pose the match plays, the one a hitbox and the screen have.
+
+namespace Animator;
+
+// Beside the Transform of an entity on a bone. [After] and no [Before]: the step gives it, and with it the entity's place,
+// so a tick that reads where such an entity is, or one under it, runs after the step (compiler/src/tick_order.inc).
+//
+// `above` is the entity it was put under: the animator's (`under` -1), or one on a bone nearer the root (`under`, that
+// bone). Code that gives it another parent has taken it off the skeleton, and it's left where that puts it.
+// `at`, `turn` and `scale` are the bones' model on `above`, and `center`, `axis` and `size` the entity in the bone's frame:
+// none where the entity is the bone itself, as Unity's objects are.
+[After(AnimatorStages.Step)]
+component Posed
+{
+    Entity animated;
+    Entity above;
+    int bone;
+    int under = -1;
+    float3 at;
+    quaternion turn = quaternion.identity;
+    float3 scale = float3(1);
+    float3 center;
+    quaternion axis = quaternion.identity;
+    float3 size = float3(1);
+}
+
+// A pose placed on another, each axis' scale by itself, as ModelPose puts a bone's on its parent's
+BonePose PoseOn(BonePose on, BonePose pose)
+{
+    return BonePose { position = on.position + Math.Rotate(on.rotation, on.scale * pose.position),
+        rotation = Math.Mul(on.rotation, Mirrored(on.scale, pose.rotation)), scale = on.scale * pose.scale };
+}
+
+// A bone's pose in the frame of a bone above it, or in the animated object's space for -1
+BonePose PoseUnder(Animated a, int bone, int under)
+{
+    if (under < 0) return ModelPose(a, bone);
+    mut var pose = LocalPose(a, bone);
+    mut var up = a.controller.bones[bone].parent;
+    for (var depth = 0; depth < 256 && up >= 0 && up != under; depth++)
+    {
+        pose = PoseOn(LocalPose(a, up), pose);
+        up = a.controller.bones[up].parent;
+    }
+    return pose;
+}
+
+// The step's last part: root motion has moved the animator's object by then. Before the physics', which takes the place of
+// a collider on a bone from its Transform: Unity's 2D ones, and one of either physics with no body
+[Stage(AnimatorStages.Step, 3)]
+#if PACKAGE_BOX3D
+[Before(Box3D.PhysicsStages.Step)]
+#endif
+#if PACKAGE_BOX2D
+[Before(Box2D.PhysicsStages.Step)]
+#endif
+system PlacePosed(Posed on, mut Transform transform, World world)
+{
+    if (!world.TryGet<Animated>(on.animated, out var a) || world.Parent(this) != on.above) return;
+#if PACKAGE_BOX3D
+    if (world.TryGet<Box3D.Body>(this, out var body) && body.type == Box3D.BodyType.Dynamic) return; // (the physics')
+#endif
+#if PACKAGE_BOX2D
+    if (world.TryGet<Box2D.Body>(this, out var flat) && flat.type == Box2D.BodyType.Dynamic) return;
+#endif
+    if (on.bone < 0 || on.bone >= a.controller.bones.count) return;
+    var pose = PoseOn(PoseOn(BonePose { position = on.at, rotation = on.turn, scale = on.scale }, PoseUnder(a, on.bone, on.under)),
+        BonePose { position = on.center, rotation = on.axis, scale = on.size });
+    transform.localPosition = pose.position;
+    transform.localRotation = Math.Normalize(pose.rotation);
+    transform.localScale = pose.scale;
+}

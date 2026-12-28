@@ -1,0 +1,83 @@
+ticks_placed_code: 11 systems each tick, 5 stages deep; 11 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Sights  (per entity)
+         writes Gun
+         reads any entity's Transform, through World
+         alongside Copies, Drives, Play
+stage 1  Copies  (per entity)
+         reads Gun
+         writes Holster
+         alongside Sights, Drives, Play, Place, Fires, Asks, Cuts, Swings
+stage 1  Drives  (per entity)
+         reads Chaser
+         writes Animated
+         alongside Sights, Copies
+
+stage 2  Play  (per entity)
+         writes Animated
+         after Drives: both write Animated
+         alongside Sights, Copies
+
+stage 3  Place  (per entity)
+         reads Posed
+         writes Transform
+         reads any entity's Animated, through World
+         after Sights: it reads Transform.localPosition, which this writes
+         after Drives: it writes Animated, which this reads (and through Play)
+         after Play: it writes Animated, which this reads
+         alongside Copies
+
+stage 4  Fires  (per entity)
+         writes Gun
+         reads any entity's Transform, through World
+         after Sights: both write Gun.seen (and through Place)
+         after Drives: the stage order requires this to run after Drives (and through Play)
+         after Play: the stage order requires this to run after Play (and through Place)
+         after Place: it writes Transform.localPosition, which this reads
+         alongside Copies, Draws, Counts, Cuts, Swings
+stage 4  Draws  (per entity)
+         writes Holster
+         reads any entity's Transform, through World
+         after Copies: it writes Holster.copied, which this reads
+         after Drives: the stage order requires this to run after Drives (and through Play)
+         after Play: the stage order requires this to run after Play (and through Place)
+         after Place: it writes Transform.localPosition, which this reads
+         alongside Fires, Asks, Cuts, Swings
+stage 4  Cuts  (per entity)
+         writes Sword
+         reads any entity's Transform, through World
+         after Drives: the stage order requires this to run after Drives (and through Play)
+         after Play: the stage order requires this to run after Play (and through Place)
+         after Place: it writes Transform.localPosition, which this reads
+         alongside Copies, Fires, Asks, Draws, Counts, Swings
+stage 4  Swings  (per entity)
+         writes Knight
+         reads any entity's Transform, through World
+         after Drives: the stage order requires this to run after Drives (and through Play)
+         after Play: the stage order requires this to run after Play (and through Place)
+         after Place: it writes Transform.localPosition, which this reads
+         alongside Copies, Fires, Asks, Draws, Counts, Cuts
+
+stage 5  Asks  (per entity)
+         writes Gun
+         reads any entity's Transform, through World
+         after Sights: both write Gun.seen (and through Place)
+         after Drives: the stage order requires this to run after Drives (and through Play)
+         after Play: the stage order requires this to run after Play (and through Place)
+         after Place: it writes Transform.localPosition, which this reads (and through Fires)
+         after Fires: both write Gun.seen
+         alongside Copies, Draws, Counts, Cuts, Swings
+stage 5  Counts  (per entity)
+         writes Holster
+         reads any entity's Transform, through World
+         after Copies: it writes Holster.tips, which this reads (and through Draws)
+         after Drives: the stage order requires this to run after Drives (and through Play)
+         after Play: the stage order requires this to run after Play (and through Place)
+         after Place: it writes Transform.localPosition, which this reads (and through Draws)
+         after Draws: both write Holster.seen
+         alongside Fires, Asks, Cuts, Swings
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Fill
+         SetGun: LinkGun

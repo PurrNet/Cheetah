@@ -120,6 +120,19 @@ namespace Yard.Tests
             Assert.AreEqual(Vector3.zero, fighter.transform.position, "Idle has no root motion: the fighter stays where it is");
         }
 
+        // The class's own field of the hand's Transform, read in a [Simulate] method that says nothing of the animator: the
+        // pose this tick played, not the scene's rest nor the last tick's (which would be a tick's rise, 0.03, away)
+        [UnityTest]
+        public IEnumerator ABonesTransformIsThisTicksPoseInSimulatedCode()
+        {
+            yield return Until(() => boxer.felt > 40, 10, "the fighter to have read its hand in Move");
+            Debug.Log($"[measured] animator: the hand read in {boxer.felt} ticks, at most {boxer.astray:F5} from the pose of the tick");
+            Assert.Less(boxer.astray, 2e-3f, $"the hand is where the tick's pose has it: {At(boxer.handAt)}");
+            Assert.AreEqual(0.5f, boxer.handAt.x, 1e-4f, $"on the hips, half a meter along x: {At(boxer.handAt)}");
+            Assert.AreEqual(90f, boxer.handAngles.z, 0.01f, $"turned as its rest is: {At(boxer.handAngles)}");
+            Assert.AreEqual(0.5f, boxer.handInWorld.x, 1e-4f, $"in the world: {At(boxer.handInWorld)}");
+        }
+
         // Punch, a command, sets the trigger: Move goes to Jab at once, the class sees its state is Jab, the Jab's event
         // at its half is heard by the game's own handler with its Float and String, the hand's BoxCollider goes out
         // with the hand's bone into the ray beside the fighter, and the Jab's exit time takes it back to Move

@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://tests/animator2d/puncher.tscn" id="puncher"]
+[ext_resource type="Script" path="res://tests/animator2d/maker.gd" id="maker"]
+
+[node name="World" type="Node2D"]
+
+[node name="Puncher" parent="." instance=ExtResource("puncher")]
+position = Vector2(100, 50)
+
+[node name="Maker" type="Node2D" parent="."]
+script = ExtResource("maker")
+puncher = ExtResource("puncher")

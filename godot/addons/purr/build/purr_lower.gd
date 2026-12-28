@@ -4180,6 +4180,8 @@ func _joint(j: Dictionary, bodies: Dictionary, scene := "") -> PackedStringArray
 ## A shown node's entry in godot.json, with a body's scale where it has one: the runner places the node with it, as
 ## Godot's physics writes a RigidBody3D's transform back with none. One that grows with the node above it has its node's own
 static func _scaled(entry: Dictionary, n: Dictionary) -> Dictionary:
+	if PurrBuildAnimator.places(n):
+		entry["on_bone"] = true
 	if n.has("grows"):
 		return entry
 	if n.get("flat", false):
@@ -5313,7 +5315,7 @@ func _godot_helpers() -> void:
 	var sets_2d := {"SetPositionOf2D": ["float2", "position", "", "t.position = float3(v.x, v.y, t.position.z);"],
 		"SetLocalPositionOf2D": ["float2", "position", "", "t.localPosition = float3(v.x, v.y, t.localPosition.z);"],
 		"SetAngleOf2D": ["float", "angle", "", "t.localRotation = quaternion.AxisAngle(float3(0.0, 0.0, 1.0), v);"],
-		"SetGlobalAngleOf2D": ["float", "angle", "        quaternion back = Godot.TurnBack(world, e);\n", "t.localRotation = back * quaternion.AxisAngle(float3(0.0, 0.0, 1.0), v);"]}
+		"SetGlobalAngleOf2D": ["float", "angle", "        quaternion turn = Godot.TurnUnder(world.ParentToWorld(e), v);\n", "t.localRotation = turn;"]}
 	for name in sets_2d:
 		if _helpers_used.has(name):
 			var w: Array = sets_2d[name]

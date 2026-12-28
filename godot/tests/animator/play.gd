@@ -134,6 +134,23 @@ func _process(_delta: float) -> bool:
 						printerr("FAIL: %s is at %s, its body %s, and its bone has it at %s" % [held[0], node.global_position, its, tip * held[1]])
 						quit(1)
 						return false
+				# ...and so did plain nodes on bones, as the match's own code read them: where each tick's pose had them
+				var actor := current_scene.get_node("Actor")
+				var astray := float(actor.get("astray") if "astray" in actor else actor.get("Astray"))
+				var reached: Vector3 = actor.get("reached") if "reached" in actor else actor.get("Reached")
+				var muzzle := legs.get_node("Hand/Muzzle") as Node3D
+				var out := tip * Vector3(0, 0, 0.5)
+				var aimed: Vector3 = walker.get("aimed") if "aimed" in walker else walker.get("Aimed")
+				var seen: Vector3 = muzzle.get("seen") if "seen" in muzzle else muzzle.get("Seen")
+				if astray > 0.001 or absf(reached.x - 6.0) > 0.001:
+					printerr("FAIL: the match read its Grip at %s, and up to %f from the tick's pose" % [reached, astray])
+					quit(1)
+					return false
+				for at: Vector3 in [aimed, seen, muzzle.global_position]:
+					if at.distance_to(out) > 0.01:
+						printerr("FAIL: the Muzzle is read at %s by the walker and %s by itself, and shown at %s: its bone has it at %s" % [aimed, seen, muzzle.global_position, out])
+						quit(1)
+						return false
 				print("passed: %d intermediate poses and final pose, and a character its animation walked 4 m with a body on its bone" % sampled)
 				web.free()
 				quit(0)

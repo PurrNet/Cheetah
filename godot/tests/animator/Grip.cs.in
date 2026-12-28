@@ -1,0 +1,13 @@
+using Godot;
+using PurrNet.Cheetah;
+
+public partial class Grip : SimulatedIdentity
+{
+    public Vector3 Seen;
+
+    [Simulate]
+    void Look()
+    {
+        Seen = GlobalPosition;
+    }
+}

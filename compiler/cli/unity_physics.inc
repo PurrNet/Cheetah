@@ -145,10 +145,12 @@ static void part_sizes(emitter *e, const owned *o, physics_kind kind, bool follo
 static bool resizes(const node *n);
 static bool moved_by_code(const node *n, bool scale);
 static bool bone_goes(const node *n);
+static bool physics2d_on_bone(const node *n);
 static bool scenery_moves(const node *n);
 static void character_resizes(emitter *e, const node *n, int depth);
 static void wheel_resizes(emitter *e, const node *n, const node *body, int depth);
 static void body_left_at(emitter *e, const node *n, const char *package, int depth);
+static bool body_at_bone(emitter *e, const node *n, const char *package, int depth);
 
 // Where `component` is among its GameObject's in the Inspector (the document's m_Component), or -1
 static int physics_place(const yaml_document *game_object, const int64_t component)
@@ -901,7 +903,8 @@ static bool physics_hears(const node *n, const unsigned touches)
 // The package's glue as the game has it: `glue` (its own, with what the time scale adds), and its "partsSource" where
 // a part of that package's hears touches (physics_hears), its "movedSource" where the code moves objects by their
 // Transforms, its "partsMovedSource" where a collider may go on its body or be sized (unity_moved.inc), its
-// "partsOffsetSource" where code sets such a one's Offset, and its "partsSizedSource" where code sets one's own size. A game with none has the glue it always had, byte for byte
+// "partsOffsetSource" where code sets such a one's Offset, its "partsSizedSource" where code sets one's own size, and its
+// "boneSource" where a body is on an animated bone (body_at_bone). A game with none has the glue it always had, byte for byte
 static char *parts_glue(const project *p, const unity_glue *g, char *glue)
 {
     if (!g->package) return glue;
@@ -914,10 +917,11 @@ static char *parts_glue(const project *p, const unity_glue *g, char *glue)
     const char *parts_moved = (three ? p->parts_moved_3d : strcmp(lower, "box2d") == 0 && p->parts_moved_2d) ? g->parts_moved : NULL;
     const char *offset = !three && p->parts_offset_2d ? g->parts_offset : NULL;
     const char *own_size = parts_moved && (three ? p->parts_sized_3d : p->parts_sized_2d) ? g->parts_sized : NULL;
-    if (!hears && !switched && !moved && !parts_moved) return glue;
+    const char *bone = (three ? p->bone_bodies_3d : strcmp(lower, "box2d") == 0 && p->bone_bodies_2d) ? g->bone : NULL;
+    if (!hears && !switched && !moved && !parts_moved && !bone) return glue;
     text t = {0};
-    putf(&t, "%s%s%s%s%s%s%s", glue, hears ? hears : "", switched ? switched : "", moved ? moved : "", parts_moved ? parts_moved : "",
-         parts_moved && offset ? offset : "", own_size ? own_size : "");
+    putf(&t, "%s%s%s%s%s%s%s%s", glue, hears ? hears : "", switched ? switched : "", moved ? moved : "", parts_moved ? parts_moved : "",
+         parts_moved && offset ? offset : "", own_size ? own_size : "", bone ? bone : "");
     free(glue);
     return t.s;
 }
@@ -925,10 +929,10 @@ static char *parts_glue(const project *p, const unity_glue *g, char *glue)
 // An entity's shapes were sized by its object's scale (physics_shape): in a game whose code sets a Transform's scale,
 // what it was is kept for the package to size them again by the scale the entity is spawned at (Box3D.MadeAt). Not on
 // a scene's object, which is never spawned, and not on one with no Transform (physics_no_transform); nor on one sized in
-// every step, its first among them (unity_moved.inc), itself or with the animator's object whose bone it's on
+// every step, its first among them (unity_moved.inc), itself or with the animator's object or the bone it's on
 static void made_at(emitter *e, const node *n, const char *package, const int depth)
 {
-    if (!scales_set || e->scene || resizes(n) || bone_goes(n)) return;
+    if (!scales_set || e->scene || resizes(n) || bone_goes(n) || physics2d_on_bone(n)) return;
     const physics_frame f = physics_frame_of(n);
     double s[3];
     physics_lossy(n, &f, s);
@@ -1751,7 +1755,7 @@ static void physics_write(emitter *e, node *n, const int depth)
         }
         indent(&e->out, depth);
         putf(&e->out, "Box3D.Body { %s };\n", values.s);
-        body_left_at(e, n, "Box3D", depth); // Under another's object, which code may move (unity_moved.inc)
+        if (!body_at_bone(e, n, "Box3D", depth)) body_left_at(e, n, "Box3D", depth); // Under another's object, which code may move (unity_moved.inc)
         active_body(e, n, depth, "Box3D"); // Out of the physics where its object is off (unity_active.inc)
         const owned *car = purr_extra_owned(n, &car_component);
         if (car) physics_car_write(e, car, depth);

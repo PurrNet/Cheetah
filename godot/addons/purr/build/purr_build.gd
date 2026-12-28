@@ -1066,6 +1066,7 @@ static func _describe(root: Node, node: Node, simulated: Dictionary) -> Dictiona
 			var anim2 := PurrBuildAnimator.describe(node, str(root.get_path_to(node)))
 			if not anim2.is_empty():
 				d2["animator"] = anim2
+			_on_rig_2d(root, node as Node2D, d2)
 		return d2
 	if not (node is Node3D):
 		return {}
@@ -1088,13 +1089,18 @@ static func _describe(root: Node, node: Node, simulated: Dictionary) -> Dictiona
 	var spawner := PurrLowerSpawner.is_spawner(node)
 	if cls == "" and comps.is_empty() and body.get("type", "") in ["", "Area"] and not spawner:
 		return {}
-	var bone := PurrBuildAnimator.on_bone(root, node)
+	var carrier := PurrLowerCarried.above(root, node, simulated, body)
+	var bone := PurrBuildAnimator.on_bone(root, node, root.get_node_or_null(carrier) if carrier != "" else null)
 	if not bone.is_empty() and body.type == "Static":   # It moves, so what it touches is to feel it
 		body.type = "Kinematic"
 	var t := _world_of(root, node as Node3D)
 	# A simulated node under another, itself not a body: its entity is the other's child, and moves with it (under a
 	# body too, whose Transform follows the body: PurrLower._scene)
 	var parent := simulated_above(root, node, simulated) if (cls != "" or spawner) and body.is_empty() else ""
+	# ...or it's on a bone the match plays, by a BoneAttachment3D: its entity is where the tick's pose has it
+	var posed := PurrBuildAnimator.posed(root, node, parent) if body.is_empty() else {}
+	if not posed.is_empty():
+		parent = posed.above
 	var d := {"path": str(root.get_path_to(node)), "class": cls, "fields": fields, "parent": parent, "position": t.origin,
 		"rotation": t.basis.get_rotation_quaternion(), "scale": t.basis.get_scale(), "body": body, "links": links(root, fields)}
 	if not comps.is_empty():
@@ -1103,12 +1109,33 @@ static func _describe(root: Node, node: Node, simulated: Dictionary) -> Dictiona
 		d["spawner"] = PurrLowerSpawner.describe(node, t, func(n: Node3D) -> Transform3D: return _world_of(root, n))
 	if not bone.is_empty():
 		d["bone"] = bone
+	elif not posed.is_empty():
+		d["posed"] = posed
 	else:
-		d["carried"] = PurrLowerCarried.above(root, node, simulated, body)
+		d["carried"] = carrier
 	var anim3 := PurrBuildAnimator.describe(node, str(root.get_path_to(node)))
 	if not anim3.is_empty():
 		d["animator"] = anim3
 	return d
+
+
+# A 2D node on a bone the match plays: a body goes with it, and moves; a simulated node's entity is where the tick's pose has it
+static func _on_rig_2d(root: Node, node: Node2D, d: Dictionary) -> void:
+	if d.body.is_empty():
+		var posed := PurrBuildAnimator.posed(root, node, d.parent)
+		if not posed.is_empty():
+			d.parent = posed.above
+			d["posed"] = posed
+			d.erase("carried")
+		return
+	var bone := PurrBuildAnimator.on_bone(root, node, root.get_node_or_null(d.carried) if d.get("carried", "") != "" else null)
+	if bone.is_empty():
+		return
+	for its: Dictionary in [d] + d.get("more", []):   # (a TileMapLayer's other layers)
+		its["bone"] = bone
+		its.erase("carried")
+		if its.body.type == "Static":   # It moves, so what it touches is to feel it
+			its.body.type = "Kinematic"
 
 
 ## The path of the nearest simulated node above `node`, "" for none

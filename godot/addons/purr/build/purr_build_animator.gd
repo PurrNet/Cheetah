@@ -18,7 +18,8 @@ const BLEND_PARAMETERS := "the PurrAnimator's Blend Parameters"
 
 
 ## What the match plays for `node`: {purr_name, apply_root_motion, speed, controller (its JSON), clips ([its JSON and
-## `bytes`]), walks (a character's, as Animator.RootMotionWalks has it), faults ([codes, message]), at (the scene's file)}.
+## `bytes`]), walks (a character's, as Animator.RootMotionWalks has it), own_place (whether it's
+## a body, which a Transform beside it follows), faults ([codes, message]), at (the scene's file)}.
 ## {} for a node with no PurrAnimator, whose AnimationTree is this machine's own
 static func describe(node: Node, node_key := "") -> Dictionary:
 	if node == null:
@@ -61,15 +62,23 @@ static func describe(node: Node, node_key := "") -> Dictionary:
 	d["motions"] = []
 	d["clip_of"] = {}      # animation: its clip's row
 	d["node"] = name_
-	var skeleton := _find_skeleton(node)
-	var bones := _extract_skeleton(skeleton)
-	d["bones"] = bones
+	d["flat"] = node is Node2D
+	d["object"] = node
 	d["bone_of"] = {}
-	for i in bones.size():
-		d.bone_of[bones[i].name] = i
-	d["root"] = _root_motion(d, node, tree, skeleton)
+	var skeleton: Skeleton3D = null
+	if d.flat:
+		_rig_2d(d, node as Node2D, sm)
+	else:
+		skeleton = _find_skeleton(node)
+		d["bones"] = _extract_skeleton(skeleton)
+		for i: int in d.bones.size():
+			d.bone_of[d.bones[i].name] = i
+	d["root"] = {} if d.flat else _root_motion(d, node, tree, skeleton)
 	d["walks"] = _walks(node)
-	if d.apply_root_motion and d.root.is_empty() and tree.root_motion_track.is_empty():
+	d["own_place"] = node is CollisionObject3D or node is CollisionObject2D
+	if d.apply_root_motion and d.flat:   # (Godot takes root motion from 3D tracks alone)
+		d.faults.append([UNPLAYED, "`%s` has Apply Root Motion on, and Godot has root motion for 3D alone. Turn it off, and move `%s` in simulated code." % [name_, name_]])
+	elif d.apply_root_motion and d.root.is_empty() and tree.root_motion_track.is_empty():
 		d.faults.append([UNPLAYED, ("`%s` has Apply Root Motion on, and its AnimationTree has no Root Motion Track, so nothing would move it. " + \
 			"Choose the root bone's track in the AnimationTree's Root Motion > Track, or turn Apply Root Motion off.") % name_])
 
@@ -131,14 +140,19 @@ static func describe(node: Node, node_key := "") -> Dictionary:
 			p.kind = "Trigger"
 	d.controller = {"name": d.purr_name, "called": "%s's AnimationTree" % name_, "at": d.at, "parameters": d.parameters.values(),
 		"layers": [{"name": "Base", "anys": anys}], "machines": [{"defaultState": default_state}], "states": states,
-		"motions": d.motions, "bones": bones}
+		"motions": d.motions, "bones": d.bones}
 	return d
 
 
 ## The `Animator.Animated { ... }` component of a node with what `describe` said of it, or of none
 static func component_expr(desc: Dictionary) -> String:
+	return ", ".join(components(desc))
+
+
+## ...each by itself: it, and what its root motion goes by
+static func components(desc: Dictionary) -> PackedStringArray:
 	if desc.get("purr_name", "") == "":
-		return "Animator.Animated"
+		return ["Animator.Animated"]
 	var parts := PackedStringArray()
 	parts.append("controller = Animator.Controller.%s" % str(desc.purr_name))
 	if bool(desc.get("apply_root_motion", false)):
@@ -147,7 +161,12 @@ static func component_expr(desc: Dictionary) -> String:
 	if absf(spd - 1.0) > 0.00001:
 		parts.append("speed = %s" % _fmt_float(spd))
 	var walks: String = desc.get("walks", "")
-	return "Animator.Animated { %s }" % ", ".join(parts) + (", Animator.RootMotionWalks { %s }" % walks if walks != "" else "")
+	var out := PackedStringArray(["Animator.Animated { %s }" % ", ".join(parts)])
+	if walks != "":
+		out.append("Animator.RootMotionWalks { %s }" % walks)
+	if desc.get("own_place", false):
+		out.append("Animator.RootMovesBody")
+	return out
 
 
 ## Writes what purr bakes beside `source`'s game.purr: animators.purrbake, and the clips' samples in clips/. `players` are
@@ -321,7 +340,7 @@ static func _bake_clip(d: Dictionary, anim: Animation, anim_name: String) -> Str
 	var row := "C_%s_%s_%d" % [d.id, _sanitize_ident(anim_name), d.clips.size()]
 	var length := maxf(float(anim.length), 0.001)
 	var clip := {"name": row, "called": anim_name, "length": length, "loop": anim.loop_mode != Animation.LOOP_NONE, "events": _extract_clip_events(anim)}
-	clip.merge(_sample_clip(anim, length, d.bones, d.bone_of, d.root))
+	clip.merge(_sample_clip(anim, length, d.bones, _moves_2d(d, anim, anim_name) if d.flat else _moves_3d(anim, d.bones, d.bone_of, d.root), d.root))
 	if clip.has("bytes"):
 		clip["file"] = "clips/%s.clip" % row
 	d.clips.append(clip)
@@ -428,17 +447,247 @@ static func _walks(node: Node) -> String:
 	return ", ".join(fields)
 
 
-## The bone a body goes with, by the BoneAttachment3D it's under: {animator (the path of the node whose PurrAnimator plays
-## that bone), on (Animator.OnBone's fields but `animated`)}. {} for a body under none, or one of a skeleton the match
+# What a 2D rig has for bones, as Godot has two kinds: every Bone2D under the animator's object, and every other Node2D the
+# played animations place (a limb that's a Sprite2D), each with the Node2Ds above it up to the object. Named by their
+# paths from it, as the runner finds them. Into `d`: bones, bone_of ({node: its place among them})
+static func _rig_2d(d: Dictionary, object: Node2D, sm: AnimationNodeStateMachine) -> void:
+	d["bones"] = []
+	d["base"] = d.player.get_node_or_null(d.player.root_node) as Node if d.player != null else null
+	var moved := {}
+	for anim: Animation in _played(sm, d.player):
+		for t in anim.get_track_count():
+			var node := _placed_by(anim, t, d.base)
+			if node != null and _off_rig(object, node) == "":
+				moved[node] = true
+	_add_bones_2d(d, object, object, moved, -1)
+
+
+static func _add_bones_2d(d: Dictionary, object: Node2D, node: Node2D, moved: Dictionary, parent: int) -> void:
+	for child in node.get_children():
+		if not child is Node2D or (child as Node2D).top_level or not (child is Bone2D or moved.has(child) or _any_under(child, moved)):
+			continue
+		var n := child as Node2D
+		if n.skew != 0.0:
+			_fault_once(d, "`%s`, which the animations of `%s` move, has a Skew, and the match has none. Set its Transform > Skew to 0, and turn or scale it instead." % [
+				object.get_path_to(n), d.node])
+		d.bone_of[n] = d.bones.size()
+		d.bones.append({"name": str(object.get_path_to(n)), "parent": parent, "position": [n.position.x, n.position.y, 0.0],
+			"rotation": [0.0, 0.0, sin(n.rotation * 0.5), cos(n.rotation * 0.5)], "scale": [n.scale.x, n.scale.y, 1.0]})
+		_add_bones_2d(d, object, n, moved, d.bones.size() - 1)
+
+
+static func _any_under(node: Node, moved: Dictionary) -> bool:
+	return node.get_children().any(func(c: Node) -> bool: return c is Node2D and not (c as Node2D).top_level and (c is Bone2D or moved.has(c) or _any_under(c, moved)))
+
+
+# The animations its states play, as _bake_motion takes them
+static func _played(sm: AnimationNodeStateMachine, player: AnimationPlayer) -> Array:
+	var out := []
+	if sm == null:
+		return out
+	for sname in _collect_state_names(sm):
+		_add_played(out, sm.get_node(sname), sname, player)
+	return out
+
+
+static func _add_played(out: Array, node: AnimationNode, sname: String, player: AnimationPlayer) -> void:
+	if node is AnimationNodeBlendSpace1D or node is AnimationNodeBlendSpace2D:
+		for i: int in node.call("get_blend_point_count"):
+			_add_played(out, node.call("get_blend_point_node", i), "%s_%d" % [sname, i], player)
+	elif node is AnimationNodeAnimation:
+		var name_ := str((node as AnimationNodeAnimation).animation)
+		var anim := _lookup_animation(player, name_ if name_ != "" else sname)
+		if anim != null and not anim in out:
+			out.append(anim)
+
+
+const PLACES_2D := ["position", "rotation", "rotation_degrees", "scale", "skew", "transform", "global_position", "global_rotation",
+	"global_rotation_degrees", "global_scale", "global_skew", "global_transform"]
+
+
+# The Node2D a track of an animation places, null for a track of anything else
+static func _placed_by(anim: Animation, t: int, base: Node) -> Node2D:
+	var path := anim.track_get_path(t)
+	if base == null or not anim.track_is_enabled(t) or not anim.track_get_type(t) in [Animation.TYPE_VALUE, Animation.TYPE_BEZIER] \
+			or path.get_subname_count() == 0 or not str(path.get_subname(0)) in PLACES_2D:
+		return null
+	return base.get_node_or_null(NodePath(str(path.get_concatenated_names()))) as Node2D
+
+
+# Why a node an animation places is none of the rig's, "" where it is one
+static func _off_rig(object: Node2D, node: Node2D) -> String:
+	if node == object:
+		return "is what the match places itself. Move a node under it instead, or move it in simulated code"
+	if not object.is_ancestor_of(node):
+		return "isn't under it. Put it there, or take its tracks out"
+	var at: Node = node
+	while at != object:
+		if not at is Node2D:
+			return "is under `%s`, a %s, which breaks its place off from what's above it. Make that a Node2D" % [object.get_path_to(at), at.get_class()]
+		if (at as Node2D).top_level:
+			return "%s Top Level on, which breaks its place off from what's above it. Turn it off" % ("has" if at == node else "is under `%s`, which has" % object.get_path_to(at))
+		at = at.get_parent()
+	return ""
+
+
+static func _fault_once(d: Dictionary, said: String) -> void:
+	if not d.faults.any(func(f: Array) -> bool: return f[1] == said):
+		d.faults.append([UNPLAYED, said])
+
+
+# The bones an animation moves in 2D: {bone: how it's placed at a time (_moves_3d)}, from its tracks of a node's position,
+# rotation and scale, whole or an axis at a time
+static func _moves_2d(d: Dictionary, anim: Animation, anim_name: String) -> Dictionary:
+	var by := {}   # bone: {what it sets: its track}
+	for t in anim.get_track_count():
+		var node := _placed_by(anim, t, d.base)
+		if node == null:
+			continue
+		var path := anim.track_get_path(t)
+		var what := str(path.get_concatenated_subnames())
+		var why := "" if d.bone_of.has(node) else _off_rig(d.object, node)
+		if why == "" and (what.begins_with("skew") or what.begins_with("transform") or what.begins_with("global")):
+			why = "has no `%s` in the match. Key its `position`, `rotation` and `scale` instead" % what
+		if why != "":
+			_fault_once(d, "The animation `%s` of `%s` moves `%s`, which %s." % [anim_name, d.node, path, why])
+			continue
+		by.get_or_add(d.bone_of[node], {})[what] = t
+	var out := {}
+	for bi: int in by:
+		var tracks: Dictionary = by[bi]
+		var rest: Dictionary = d.bones[bi]
+		var turned := 2.0 * atan2(rest.rotation[2], rest.rotation[3])
+		out[bi] = func(time: float) -> Array:
+			var at: Vector2 = _value(anim, tracks, "position", time, Vector2(rest.position[0], rest.position[1]))
+			var size: Vector2 = _value(anim, tracks, "scale", time, Vector2(rest.scale[0], rest.scale[1]))
+			var angle: float = _value(anim, tracks, "rotation", time, deg_to_rad(_value(anim, tracks, "rotation_degrees", time, rad_to_deg(turned))))
+			return [Vector3(at.x, at.y, 0.0), Quaternion(0.0, 0.0, sin(angle * 0.5), cos(angle * 0.5)), Vector3(size.x, size.y, 1.0)]
+	return out
+
+
+# What an animation's tracks have a node's property at, `rest` where none has it
+static func _value(anim: Animation, tracks: Dictionary, what: String, time: float, rest: Variant) -> Variant:
+	var out: Variant = rest
+	if tracks.has(what):
+		out = anim.bezier_track_interpolate(tracks[what], time) if anim.track_get_type(tracks[what]) == Animation.TYPE_BEZIER else anim.value_track_interpolate(tracks[what], time)
+	if rest is Vector2:
+		for axis: String in ["x", "y"]:
+			if tracks.has(what + ":" + axis):
+				out[axis] = _value(anim, tracks, what + ":" + axis, time, 0.0)
+	return out
+
+
+## The bone a body goes with, by the BoneAttachment3D it's under, or in 2D by the nearest bone it is or is under: {animator (the
+## path of the node whose PurrAnimator plays that bone), on (Animator.OnBone's fields but `animated`)}. `carrier`: what carries it
+## (PurrLowerCarried.above), which has it where that's nearer. {} for a body under none, or one of a skeleton the match
 ## doesn't play
-static func on_bone(root: Node, body: Node) -> Dictionary:
-	if not body is CollisionObject3D:
+static func on_bone(root: Node, body: Node, carrier: Node = null) -> Dictionary:
+	if body is Node2D:
+		return _on_bone_2d(root, body as Node2D, carrier)
+	var on := _held_by(root, body, carrier) if body is CollisionObject3D else {}
+	if on.is_empty():
+		return {}
+	var model: Transform3D = on.model
+	if on.object is CollisionObject3D:   # an object with a body has no size in the match
+		model = Transform3D(Basis.from_scale(_size_of(root, on.object)), Vector3.ZERO) * model
+	return {"animator": str(root.get_path_to(on.object)), "on": "bone = %d, shape = Animator.BoneShape.Body, %s, center = %s, axis = %s" % [
+		on.bone, _fmt_model(model), _fmt_vector(on.held.origin), _fmt_turn(on.held.basis.get_rotation_quaternion().normalized())]}
+
+
+## The bone a node with no body goes with, by the BoneAttachment3D it's under: {animator (as above), above (the path of the
+## node its entity is under: the nearest simulated one, `parent`, or the animator's), on (Animator.Posed's fields but
+## `animated` and `above`)}. {} for one under none, or under a simulated node that is on the bone itself
+static func posed(root: Node, node: Node, parent: String) -> Dictionary:
+	var up: Node = root.get_node_or_null(parent) if parent != "" else null
+	if node is Node2D:
+		return _posed_2d(root, node as Node2D, up)
+	var on := _held_by(root, node, up)
+	if on.is_empty():
+		return {}
+	var object: Node3D = on.object
+	var above: Node3D = up if up is Node3D and (up == object or object.is_ancestor_of(up)) else object
+	var model := _in_scene(root, above).affine_inverse() * _in_scene(root, on.skeleton)
+	return {"animator": str(root.get_path_to(object)), "above": str(root.get_path_to(above)), "on": "bone = %d, %s, center = %s, axis = %s, size = %s" % [
+		on.bone, _fmt_model(model), _fmt_vector(on.held.origin), _fmt_turn(on.held.basis.get_rotation_quaternion().normalized()), _fmt_vector(on.held.basis.get_scale())]}
+
+
+## Whether what the runner shows of a described node is the pose's to place: a 2D one on a bone, which its own parents have in
+## place as the bones move (in 3D that's told by its BoneAttachment3D), or a body carried by one (PurrLowerCarried.settle)
+static func places(n: Dictionary) -> bool:
+	return n.get("flat", false) and (n.has("bone") or n.has("posed") or n.get("rigid", false))
+
+
+static func _on_bone_2d(root: Node, body: Node2D, carrier: Node) -> Dictionary:
+	var on := _held_by_2d(root, body, carrier)
+	if on.is_empty():
+		return {}
+	var held: Transform2D = on.held
+	# An object with a body has no size in the match
+	var size: Vector2 = PurrBuild2D.place_of(root, on.object).scale if on.object is CollisionObject2D else Vector2.ONE
+	return {"animator": str(root.get_path_to(on.object)), "on": "bone = %d, shape = Animator.BoneShape.Body, scale = %s, center = %s, axis = %s" % [
+		on.bone, _fmt_vector(Vector3(size.x, size.y, 1.0)), _fmt_vector(Vector3(held.origin.x, held.origin.y, 0.0)), _fmt_turn(Quaternion(Vector3.BACK, held.get_rotation()))]}
+
+
+# ...where every Node2D between a bone and the animator's object is a bone too: `up`, the simulated node it's under, is one or
+# is the object
+static func _posed_2d(root: Node, node: Node2D, up: Node) -> Dictionary:
+	var on := _held_by_2d(root, node, up)
+	if on.is_empty():
+		return {}
+	var under: int = on.at.get(up, -1)
+	var held: Transform2D = on.held
+	var size := held.get_scale()
+	return {"animator": str(root.get_path_to(on.object)), "above": str(root.get_path_to(up if under >= 0 else on.object)),
+		"on": "bone = %d, under = %d, center = %s, axis = %s, size = %s" % [on.bone, under, _fmt_vector(Vector3(held.origin.x, held.origin.y, 0.0)),
+			_fmt_turn(Quaternion(Vector3.BACK, held.get_rotation())), _fmt_vector(Vector3(size.x, size.y, 1.0))]}
+
+
+# The 2D bone a node is or is held on: {object (whose PurrAnimator plays it), at ({bone's node: its number}), bone, held (the
+# node in the bone's frame)}. {} with none, or where `under`, a node above it, is as near
+static func _held_by_2d(root: Node, node: Node2D, under: Node) -> Dictionary:
+	var object: Node = node if node != root else null
+	while object != null and object != root:
+		object = object.get_parent()
+		var purr_anim := _find_purr_animator(object) if object is Node2D else null
+		if purr_anim == null:
+			continue
+		var tree := _find_animation_tree(object, purr_anim)
+		var d := {"player": _find_animation_player(object, tree), "bone_of": {}, "faults": [], "node": ""}
+		_rig_2d(d, object as Node2D, _find_state_machine(tree.tree_root) if tree != null else null)
+		var held := Transform2D.IDENTITY
+		var at: Node = node
+		while at != object and at is Node2D and at != under:
+			if d.bone_of.has(at):
+				return {"object": object, "at": d.bone_of, "bone": d.bone_of[at], "held": held}
+			if (at as Node2D).top_level:
+				return {}
+			held = (at as Node2D).transform * held
+			at = at.get_parent()
+		if at != object:
+			return {}
+	return {}
+
+
+static func _in_scene(root: Node, node: Node3D) -> Transform3D:
+	var t := node.transform
+	var at := node.get_parent() if node != root else null
+	while at is Node3D:
+		t = (at as Node3D).transform * t
+		at = at.get_parent() if at != root else null
+	return t
+
+
+# The bone a node is held on: {object (whose PurrAnimator plays it), skeleton, model (the skeleton on the object), bone, held
+# (the node in the bone's frame)}. {} with none, or where `under`, a node above it, is nearer than the BoneAttachment3D
+static func _held_by(root: Node, body: Node, under: Node) -> Dictionary:
+	if not body is Node3D or (body as Node3D).top_level:
 		return {}
 	var held := (body as Node3D).transform
 	var at := body.get_parent() if body != root else null
 	while at != null and not at is BoneAttachment3D:
-		if at is Node3D:
-			held = (at as Node3D).transform * held
+		if at == under or not at is Node3D or (at as Node3D).top_level:   # (Godot's own chain of places is broken there)
+			return {}
+		held = (at as Node3D).transform * held
 		at = at.get_parent() if at != root else null
 	var attached := at as BoneAttachment3D
 	if attached == null or attached.get_override_pose():   # (which moves its bone, not the other way)
@@ -461,13 +710,12 @@ static func on_bone(root: Node, body: Node) -> Dictionary:
 			bone = i
 	if bone < 0:
 		return {}
-	if object is CollisionObject3D:   # an object with a body has no size in the match
-		model = Transform3D(Basis.from_scale(_size_of(root, object as Node3D)), Vector3.ZERO) * model
-	var turn := model.basis.get_rotation_quaternion().normalized()
-	var axis := held.basis.get_rotation_quaternion().normalized()
-	var size := model.basis.get_scale()
-	return {"animator": str(root.get_path_to(object)), "on": ("bone = %d, shape = Animator.BoneShape.Body, at = %s, turn = %s, scale = %s, center = %s, axis = %s" % [
-		bone, _fmt_vector(model.origin), _fmt_turn(turn), _fmt_vector(size), _fmt_vector(held.origin), _fmt_turn(axis)])}
+	return {"object": object, "skeleton": skeleton, "model": model, "bone": bone, "held": held}
+
+
+static func _fmt_model(model: Transform3D) -> String:
+	return "at = %s, turn = %s, scale = %s" % [_fmt_vector(model.origin), _fmt_turn(model.basis.get_rotation_quaternion().normalized()),
+		_fmt_vector(model.basis.get_scale())]
 
 
 static func _size_of(root: Node, node: Node3D) -> Vector3:
@@ -488,27 +736,42 @@ static func _fmt_turn(q: Quaternion) -> String:
 	return "quaternion(%s, %s, %s, %s)" % [_fmt_float(q.x), _fmt_float(q.y), _fmt_float(q.z), _fmt_float(q.w)]
 
 
-# {frames, tracks, trackOf, rooted, bytes}: the poses of the bones the animation moves and how far its root motion goes
-# from its start, evenly spaced from its start to its end, 60 a second or more. {} where it moves nothing
-static func _sample_clip(anim: Animation, length: float, bones: Array, bone_of: Dictionary, root: Dictionary) -> Dictionary:
-	var tracks := {Animation.TYPE_POSITION_3D: {}, Animation.TYPE_ROTATION_3D: {}, Animation.TYPE_SCALE_3D: {}}   # type: {bone: track}
-	var goes := {}   # the root motion's, type: track
+# The bones an animation moves in 3D: {bone: how it's placed at a time, a Callable that gives [position, rotation, scale]}, as it
+# rests where no track says. The root motion's track moves no bone
+static func _moves_3d(anim: Animation, bones: Array, bone_of: Dictionary, root: Dictionary) -> Dictionary:
+	var by := {}   # bone: {type: track}
 	for t in anim.get_track_count():
 		var path := anim.track_get_path(t)
-		if not root.is_empty() and path == root.path and tracks.has(anim.track_get_type(t)):
-			if anim.track_get_type(t) != Animation.TYPE_SCALE_3D:
-				goes[anim.track_get_type(t)] = t
-		elif tracks.has(anim.track_get_type(t)) and path.get_subname_count() > 0 and bone_of.has(str(path.get_subname(0))):
-			tracks[anim.track_get_type(t)][bone_of[str(path.get_subname(0))]] = t
-	var positions: Dictionary = tracks[Animation.TYPE_POSITION_3D]
-	var rotations: Dictionary = tracks[Animation.TYPE_ROTATION_3D]
-	var scales: Dictionary = tracks[Animation.TYPE_SCALE_3D]
+		var type := anim.track_get_type(t)
+		if type in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D, Animation.TYPE_SCALE_3D] and path.get_subname_count() > 0 \
+				and bone_of.has(str(path.get_subname(0))) and (root.is_empty() or path != root.path):
+			by.get_or_add(bone_of[str(path.get_subname(0))], {})[type] = t
+	var out := {}
+	for bi: int in by:
+		var tracks: Dictionary = by[bi]
+		var rest: Dictionary = bones[bi]
+		out[bi] = func(time: float) -> Array:
+			return [anim.position_track_interpolate(tracks[Animation.TYPE_POSITION_3D], time) if tracks.has(Animation.TYPE_POSITION_3D) \
+					else Vector3(rest.position[0], rest.position[1], rest.position[2]),
+				anim.rotation_track_interpolate(tracks[Animation.TYPE_ROTATION_3D], time).normalized() if tracks.has(Animation.TYPE_ROTATION_3D) \
+					else Quaternion(rest.rotation[0], rest.rotation[1], rest.rotation[2], rest.rotation[3]),
+				anim.scale_track_interpolate(tracks[Animation.TYPE_SCALE_3D], time) if tracks.has(Animation.TYPE_SCALE_3D) \
+					else Vector3(rest.scale[0], rest.scale[1], rest.scale[2])]
+	return out
+
+
+# {frames, tracks, trackOf, rooted, bytes}: the poses of the bones the animation moves and how far its root motion goes
+# from its start, evenly spaced from its start to its end, 60 a second or more. {} where it moves nothing
+static func _sample_clip(anim: Animation, length: float, bones: Array, moves: Dictionary, root: Dictionary) -> Dictionary:
+	var goes := {}   # the root motion's, type: track
+	for t in anim.get_track_count():
+		if not root.is_empty() and anim.track_get_path(t) == root.path and anim.track_get_type(t) in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D]:
+			goes[anim.track_get_type(t)] = t
 	var track_of := []
 	var moved := []
 	for bi in bones.size():
-		var moves := positions.has(bi) or rotations.has(bi) or scales.has(bi)
-		track_of.append(moved.size() if moves else -1)
-		if moves:
+		track_of.append(moved.size() if moves.has(bi) else -1)
+		if moves.has(bi):
 			moved.append(bi)
 	if moved.is_empty() and goes.is_empty():
 		return {}
@@ -521,11 +784,10 @@ static func _sample_clip(anim: Animation, length: float, bones: Array, bone_of: 
 	for f in frames:
 		var tm := length * f / (frames - 1)
 		for bi: int in moved:
-			var rest: Dictionary = bones[bi]
-			var p := anim.position_track_interpolate(positions[bi], tm) if positions.has(bi) else Vector3(rest.position[0], rest.position[1], rest.position[2])
-			var r := anim.rotation_track_interpolate(rotations[bi], tm).normalized() if rotations.has(bi) else \
-				Quaternion(rest.rotation[0], rest.rotation[1], rest.rotation[2], rest.rotation[3])
-			var s := anim.scale_track_interpolate(scales[bi], tm) if scales.has(bi) else Vector3(rest.scale[0], rest.scale[1], rest.scale[2])
+			var pose: Array = moves[bi].call(tm)
+			var p: Vector3 = pose[0]
+			var r: Quaternion = pose[1]
+			var s: Vector3 = pose[2]
 			samples[o] = p.x
 			samples[o + 1] = p.y
 			samples[o + 2] = p.z

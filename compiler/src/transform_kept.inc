@@ -399,6 +399,7 @@ static void kept_decide(const program *prog, const kept_flow *f, prefab_entity *
                         const bool root, const bool local, const comp_mask sparse)
 {
     const prefab_instance *p = made->prefab;
+    const comp_mask placing = placing_components(prog);
     for (int i = 0; root && i < p->overrides.count; i++) {
         if (!is_transform(prog, p->overrides.items[i]->type_decl)) continue;
         pe->kept = KEPT_GIVEN;
@@ -406,7 +407,7 @@ static void kept_decide(const program *prog, const kept_flow *f, prefab_entity *
     }
     for (int i = 0; i < prog->decls.count; i++) {
         const decl *d = prog->decls.items[i];
-        if (d->kind != DECL_SYSTEM) continue;
+        if (d->kind != DECL_SYSTEM || mask_intersects(d->need_mask, placing)) continue; // (what places it reads it for nobody)
         const comp_mask need = mask_or(d->need_mask, d->verified_need), without = mask_or(d->without_mask, d->verified_without);
         if (!mask_has(mask_or(need, without), t->index) || !kept_admits(need, without, r, sparse)) continue;
         pe->kept = KEPT_FILTER;

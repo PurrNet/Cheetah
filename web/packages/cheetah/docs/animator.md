@@ -108,9 +108,15 @@ must continue independently of the animation, schedule it by match tick.
 A state's `events` each name a `MatchEvent` class and a `time` in seconds into the state. Its `@on` methods on that
 entity run when the match crosses that time. An event can also carry a `float`, an `int` and a `string`.
 
+## Where a bone is
+
+Simulated code reads the animator's states, and not its bones. Give the state's time to what depends on the pose: a hit
+that lands at a part of the swing.
+
 ## Bones and time
 
 - **Bones**: the bones of the model are placed from the match's pose every frame, so what a player sees is what the
   match's hitboxes saw, rollbacks included.
+- **What you read of a bone** in simulated code is this tick's pose ([Where a bone is](#where-a-bone-is)).
 - **Time**: the `PurrAnimator` advances by the match's scaled tick length, so pausing the match (a time scale of `0`)
   freezes animations and clip events on every machine (see [The match clock](time-scale.md)).

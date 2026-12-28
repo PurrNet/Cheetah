@@ -113,7 +113,8 @@ typedef struct unity_glue {
     char *moved;       // ...its "movedSource", in a game whose code moves objects by their Transforms, or NULL
     char *parts_moved; // ...its "partsMovedSource", where a collider may go on its body or be sized, or NULL
     char *parts_offset; // ...its "partsOffsetSource", where code sets such a one's Offset too, or NULL
-    char *parts_sized; // ...and its "partsSizedSource", where code sets a collider's own size, or NULL
+    char *parts_sized; // ...its "partsSizedSource", where code sets a collider's own size, or NULL
+    char *bone; // ...and its "boneSource", where a body is on an animated bone, or NULL
 } unity_glue;
 
 typedef struct unity_mappings {

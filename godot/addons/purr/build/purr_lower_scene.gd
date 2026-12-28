@@ -41,6 +41,8 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 			above[over] = true
 		if n.has("bone"):
 			linked[n.bone.animator] = true
+		if n.has("posed"):
+			linked[n.posed.animator] = true
 	for n: Dictionary in nodes + ([root.node] if under else []):
 		if not n.has("joint"):
 			for path: String in says.fields.call(n):
@@ -110,12 +112,18 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 		if goes:
 			parts.append_array(["GodotCarried"] + PurrLowerCarried.sized(lower, n))
 		lower.carried = lower.carried or goes or takes
+		if goes:   # (its Transform is its place, which its body goes to)
+			var plays: Variant = n.get("animator_desc", n.get("animator"))
+			if plays is Dictionary:
+				plays["own_place"] = false
 		parts.append_array(says.values.call(n))
 		if n.has("spawner"):
 			parts.append(PurrLowerSpawner.component(lower, n.spawner))
 		var on_bone: bool = n.has("bone") and names.has(n.bone.animator)   # (above it in the scene, so spawned before)
 		if on_bone:
 			parts.append("Animator.OnBone { animated = %s, %s }" % [names[n.bone.animator], n.bone.on])
+		if n.has("posed") and names.has(n.posed.animator) and names.has(n.posed.above):
+			parts.append("Animator.Posed { animated = %s, above = %s, %s }" % [names[n.posed.animator], names[n.posed.above], n.posed.on])
 		var shown_by: String = says.node_of.call(n)
 		if shown_by != "":
 			parts.append(shown_by)

@@ -78,11 +78,33 @@ static bool part_on_bone(const node *n)
     return anim_bone_of(n, &a, &ao, &x, &bone, &b);
 }
 
+static const node *physics2d_body(const node *n);
+
+// Whether `n` is scenery on a bone, a collider with no body on it or above it: its static body goes where the bone's
+// Transform does (Animator.Posed, StaticAtTransform), as Unity's collider goes with its GameObject
+static bool scenery_on_bone(const node *n)
+{
+    return part_on_bone(n) && !physics_body(n) && !physics2d_body(n) && !physics_owned(n, PHYSICS_CONTROLLER);
+}
+
+// Whether `body`, which a collider of `n`'s on a bone is on, is under the animator's object: on a bone itself, or under one
+// (body_at_bone), with maybe other bones between it and the collider
+static bool bone_carries(const node *n, const node *body)
+{
+    const node *a, *b;
+    const owned *ao;
+    anim_pair *x;
+    int bone;
+    return body && anim_bone_of(n, &a, &ao, &x, &bone, &b) && !anim_follows(n, body, &a, &ao, &x, &bone, &b);
+}
+
 // Whether an object's scale in the world may change once the match has it: code sizes it, or one above it; or gives an
-// object a parent, whose scale it then has too, and sizes some object. (One code can't name, it gives none)
+// object a parent, whose scale it then has too, and sizes some object (one code can't name, it gives none); or it's
+// scenery on a bone, or on a body that is, which clips may size
 static bool resizes(const node *n)
 {
-    if (!moves.scales_any || part_on_bone(n)) return false;
+    if (part_on_bone(n)) return scenery_on_bone(n) || bone_carries(n, physics_body(n)) || bone_carries(n, physics2d_body(n));
+    if (!moves.scales_any) return false;
     bool named = false;
     for (const node *at = n; at; at = at->parent) {
         if (moved_by_code(at, true)) return true;
@@ -96,7 +118,8 @@ static bool resizes(const node *n)
 // size one of them or one above, which its place on the body goes by. The body's own place moves nothing on it
 static bool part_moves(const node *n, const node *body)
 {
-    if (!body || body == n || part_on_bone(n)) return false;
+    if (!body || body == n) return false;
+    if (part_on_bone(n)) return bone_carries(n, body);
     for (const node *at = n; at && at != body; at = at->parent) {
         if (moved_by_code(at, false)) return true;
     }
@@ -396,4 +419,16 @@ static void body_left_at(emitter *e, const node *n, const char *package, const i
     }
     indent(&e->out, depth);
     putf(&e->out, "%s.LeftAt;\n", package);
+}
+
+// Whether a body is on a bone of a PurrAnimator's above it, or under one: it goes with its Transform while it's kinematic
+// (the package's AtBone), and needs no LeftAt to tell its own object's move
+static bool body_at_bone(emitter *e, const node *n, const char *package, const int depth)
+{
+    if (!part_on_bone(n)) return false;
+    if (strcmp(package, "Box3D") == 0) e->p->bone_bodies_3d = true;
+    else e->p->bone_bodies_2d = true;
+    indent(&e->out, depth);
+    putf(&e->out, "%s.AtBone;\n", package);
+    return true;
 }

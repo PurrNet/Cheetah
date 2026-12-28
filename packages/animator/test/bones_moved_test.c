@@ -1,6 +1,7 @@
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "bones_moved.h"
 #include "purr/pack.h"
@@ -50,6 +51,8 @@ PURR_TEST(shapes_on_bones_go_with_the_animators_object)
     purr_world_init(&w, 1.0f / 16.0f);
     // The hand is at (0, 1, 1) in the model, turned a quarter, twice its size: the box half a meter on along its z
     go(0);
+    const Transform first = purr_get_Transform(&w, w.Rig.tag);
+    PURR_CHECK(is("the tag is held at", first.localPosition, 0, 0, 0.5f));
     box_is(1, 1, 1, 2, 4, 6);
     ball_is(0, 1, 1, 0.25f);
     hull_is(0, 1, 1, 2, 2, 2);
@@ -80,5 +83,12 @@ PURR_TEST(shapes_on_bones_go_with_the_animators_object)
         purr_world_tick(&w);
         PURR_CHECK(purr_get_Box3D_HullCollider(&w, w.Rig.hull).off);
     }
+    // Bodies of their own: a kinematic one goes with the hand, its Transform on it as it was to the bit; a dynamic one is where
+    // the physics has it, and its Transform too
+    const Box3D_Body tag = purr_get_Box3D_Body(&w, w.Rig.tag);
+    const Transform held = purr_get_Transform(&w, w.Rig.tag), limp = purr_get_Transform(&w, w.Rig.rag);
+    PURR_CHECK(is("the tag's body is at", tag.position, 21, 1, 1) && fabsf(fabsf(tag.rotation.value.y) - 0.70710678f) < 1e-3f);
+    PURR_CHECK(memcmp(&held, &first, sizeof held) == 0);
+    PURR_CHECK(is("the rag's body is at", purr_get_Box3D_Body(&w, w.Rig.rag).position, 30, 1, 0) && is("...its Transform", limp.localPosition, 0, 1, 0));
     purr_world_free(&w);
 }

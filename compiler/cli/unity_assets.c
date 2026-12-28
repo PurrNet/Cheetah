@@ -328,6 +328,7 @@ typedef struct project {
     bool parts_moved_3d, parts_moved_2d; // A collider that code may move on its body, or size: its "partsMovedSource" (unity_moved.inc)
     bool parts_offset_2d;                // ...one in 2D whose Offset code may set: its "partsOffsetSource" too
     bool parts_sized_3d, parts_sized_2d; // ...and one whose own size code may set (codes_size): its "partsSizedSource" too
+    bool bone_bodies_3d, bone_bodies_2d; // A body on an animated bone, or under one (body_at_bone): its "boneSource"
     bool parts_switch_3d; // ...one in 3D whose collider code may make a trigger, or solid: its "partsSwitchedSource" too
     struct input_names *input; // The Input Manager's names the code reads and what it reads them by (unity_input.inc)
     struct action_limits *action_limits; // ...and the Input System's actions whose values it reads (unity_actions.inc)
@@ -2062,6 +2063,9 @@ struct node {
     bool referenced; // A simulated field, or a listener the simulation calls, is set to it (unity_referenced.inc)
     bool rect; // Its Transform is a RectTransform, which its canvas's layout places
     bool placed; // ...one of those that are set to it asks its place (unity_referenced.inc, referenced_unplaced)
+    const node *posed_by; // The object of the PurrAnimator it's a bone of, or NULL (unity_posed.inc)
+    int posed_bone;       // ...which bone
+    bool carries_posed;   // ...and an entity that is no bone is on it: it's an entity too
     bool leads; // ...or to an object under it, both off where nothing turns objects off: in the match, off (in_match)
     authored *components;
     int component_count, component_capacity;
@@ -5325,11 +5329,14 @@ static bool entity_itself(const node *n)
 
 // An entity's GameObject: one in the match that is an entity by itself (entity_itself), by being under one whose code asks
 // what is under it (unity_children.inc), by being on a path the code finds objects by (unity_names.inc), or by being
-// saved off with an entity under it (unity_active.inc).
+// saved off with an entity under it (unity_active.inc), or by being the bone of a PurrAnimator's that one is on
+// (unity_posed.inc).
 static bool emitted_entity(const node *n)
 {
-    return (entity_itself(n) || children_entity(n) || named_entity(n) || active_between(n)) && in_match(n);
+    return (entity_itself(n) || children_entity(n) || named_entity(n) || active_between(n) || n->carries_posed) && in_match(n);
 }
+
+#include "unity_posed.inc"
 
 static void name_children(node *n);
 static void write_entity(emitter *e, node *n, trs placement, const int depth, const bool transform);
@@ -5506,6 +5513,8 @@ static void write_entity(emitter *e, node *n, const trs placement, const int dep
     physics_write(e, n, depth); // Unity's own Rigidbody and colliders (unity_physics.inc)
     physics2d_write(e, n, depth); // ...and its 2D ones (unity_physics2d.inc)
     animator_write(e, n, depth); // ...and the package's PurrAnimator (unity_animators.inc)
+    // ...and the bone it is of one (unity_posed.inc)
+    if (transform && !physics_transformless(e, n) && !referenced_unplaced(n)) posed_write(e, n, depth);
     const owned *mc = purr_extra_owned(n, &mesh_collider_component);
     if (mc && physics_number(mc, "m_Enabled", 1) != 0) {
         if (!physics_entity(n) && !has_component(n, "Box3D.Body")) {
@@ -5628,6 +5637,9 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
                           text *map)
 {
     referenced_mark(p, a, roots, count); // (held_any and held_root are this asset's until the end)
+    for (int i = 0; i < count; i++) {
+        if (roots[i] == held_root || in_match(roots[i])) posed_marks(roots[i]);
+    }
     warn_tagged(p, a, roots, count);
     emitter e = {p, a, NULL, {0}, number, {0}, 0, NULL, NULL, scene, false};
     puts_(&e.nodes, "");
