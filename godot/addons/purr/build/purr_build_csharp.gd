@@ -198,6 +198,7 @@ func bake(out_dir: String, src_dir: String) -> bool:
 	var game_text := FileAccess.get_file_as_string(game_purr) if FileAccess.file_exists(game_purr) else ""
 	_scene_values.clear()
 	_level_text = ""
+	_turns = false
 	_src_dir = src_dir
 	_node_ids.clear()
 	_ids_taken.clear()
@@ -210,6 +211,9 @@ func bake(out_dir: String, src_dir: String) -> bool:
 		if not _write_out(scene_purr, "scene Main { }\n"):
 			return false
 	var fitted := with_scene_values(_level_text if _level_text != "" else game_text, _scene_values)
+	if _turns:
+		godot_json["turns"] = true
+		fitted = PurrLowerOff.into(fitted, manifest.identities.identities.map(func(ident: Dictionary) -> String: return str(ident.name)))
 	if fitted != game_text:
 		if not _write_out(game_purr, fitted):
 			return false
@@ -691,6 +695,9 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	if problem != "":
 		diagnostics.append({"file": "", "line": 0, "col": 0, "severity": "error", "code": "", "message": problem, "notes": []})
 
+	_turns = PurrLowerOff.asked(game_text) or PurrLowerOff.any(scene_nodes + fixed_nodes) \
+		or resolved_scenes.any(func(s: Dictionary) -> bool: return PurrLowerOff.any([s.root] + s.nodes + s.fixed)) \
+		or levels.any(func(l: Dictionary) -> bool: return PurrLowerOff.any(l.nodes + l.fixed))
 	# Emit scene.purr beside game.purr.
 	var before_emit := _errors()
 	var scene_purr := _emit_scene_purr(game_text, scene_nodes, fixed_nodes, joint_nodes, resolved_scenes, heard_events, phys_mode, levels, spawned)
@@ -1396,6 +1403,9 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 		out.append("")
 		out.append_array(_give_bodies(made, dim))
 
+	if _turns:
+		out.append_array(_scene_modes(resolved_scenes))
+
 	# The nodes under the root of a scene code makes
 	var nested := false
 	for idx in resolved_scenes.size():
@@ -1563,6 +1573,7 @@ static func _writer() -> PurrLower:
 	lower.mesh_fields = _mesh_fields
 	lower.mesh_files = _mesh_files
 	lower.shapes_sized = _shapes_sized
+	lower.turns = _turns
 	return lower
 
 
@@ -1698,7 +1709,7 @@ func _spawn_parts(idx: int, s: Dictionary) -> PackedStringArray:
 	# set (Lowerer.Godot.Nodes.cs spawns the root with its own classes')
 	var root_comps := _all_chain_comps({"components": s.root.get("components", [])})
 	var at_root := {"path": ".", "body": s.body, "flat": s.flat, "scale": s.get("scale", Vector2.ONE if s.flat else Vector3.ONE), "class": s.get("class", ""), "chain_comps": s.root.get("chain_comps", []),
-		"components": s.root.get("components", [])}
+		"components": s.root.get("components", []), "off": s.root.get("off", {})}
 	if s.nodes.is_empty() and s.fixed.is_empty() and s.joints.is_empty() and linked.is_empty() and root_comps.is_empty() and not PurrLowerShape.any(at_root):
 		return PackedStringArray()
 	var flat: bool = s.flat
@@ -1770,6 +1781,17 @@ func _spawn_parts(idx: int, s: Dictionary) -> PackedStringArray:
 		"event(EarlySpawned) GodotCSharp_SpawnScene%d(GodotScene gs, %s%s)" % [idx, holds, "".join(params)],
 		"{", "    if (gs.scene != %d) return;" % idx])
 	return head + place + PackedStringArray(Array(out).map(func(line: String) -> String: return "    " + line)) + PackedStringArray(["}", ""])
+
+
+# The `ProcessMode` of the root of each scene code makes, as the scene has it: one the code set before it was added stays
+static func _scene_modes(scenes: Array) -> PackedStringArray:
+	var out := PackedStringArray(["event(EarlySpawned) GodotCSharp_SceneModes(GodotScene gs, World world)", "{"])
+	for i in scenes.size():
+		var its: Array = PurrLowerOff.components(scenes[i].root, {"mode": scenes[i].root.get("off", {}).get("mode", 0), "between": 0}, true)
+		out.append("    if (gs.scene == %d%s) this.Add(%s);" % [i, " && !world.Has<Godot.ProcessMode>(this)", its[0]])
+		for more: String in its.slice(1):
+			out.append("    if (gs.scene == %d) this.Add(%s);" % [i, more])
+	return out + PackedStringArray(["}", ""]) if not scenes.is_empty() else PackedStringArray()
 
 
 # The line that says where the root of a made scene is in the world, by its Transform `at` and what it was added under
@@ -1948,6 +1970,7 @@ static func _field_float(v: float) -> String:
 	return s
 
 
+static var _turns := false   # Whether a node of the match is ever disabled, by code or as its scene is saved (PurrLowerOff)
 static var _shapes_sized := false   # Whether the game's code moves or resizes a collision shape
 var _links := PurrLower.new()   # Whose link events a build's scenes send (_link_lines)
 var _link_types := {}           # What the game's components hold nodes as (_node_field_types)

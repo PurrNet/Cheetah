@@ -783,6 +783,9 @@ namespace PurrNet.Cheetah
             }
         };
 
+        // Nor is any other node with no script, such as a RigidBody3D: it's shown its `ProcessMode` alone
+        static readonly NodeDispatchInfo Plain = new NodeDispatchInfo { Setters = { ["process_mode"] = TurnNode } };
+
         static bool IsShape(Node node) => node is CollisionShape3D or CollisionShape2D or CollisionPolygon2D;
 
         static void SwitchShape(Node node, Variant value, Presentation presentation)
@@ -818,11 +821,15 @@ namespace PurrNet.Cheetah
             }
         };
 
+        // `Node.ProcessMode`, which the match has as a component of the node (packages/godot/process.purr)
+        static void TurnNode(Node node, Variant value, Presentation presentation) => node.ProcessMode = (Node.ProcessModeEnum)value.AsInt32();
+
         static Setter BindSetter(NodeDispatchInfo info, string name)
         {
             info.Fields.TryGetValue(name, out var field);
             info.Props.TryGetValue(name, out var prop);
             Type type = field?.FieldType ?? prop?.PropertyType;
+            if (type == null && name == "process_mode") return TurnNode;
             if (type == null || typeof(Resource).IsAssignableFrom(type)) return Ignore;
             if (RuntimeFeature.IsDynamicCodeSupported && field?.IsInitOnly != true)
             {
@@ -980,7 +987,7 @@ namespace PurrNet.Cheetah
                         cnodes[i] = compNodes[i].AsGodotObject() as Node;
                 }
 
-                var nodeInfo = node is ISimulatedNode ? InfoFor(node.GetType()) : IsShape(node) ? Shape : null;
+                var nodeInfo = node is ISimulatedNode ? InfoFor(node.GetType()) : IsShape(node) ? Shape : Plain;
                 ulong ub = unchecked((ulong)birth);
                 ulong ul = unchecked((ulong)lineage);
                 Slots[slot] = new SlotEntry

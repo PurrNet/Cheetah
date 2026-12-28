@@ -119,6 +119,8 @@ namespace PurrNet.Cheetah.CSharp
                 return enabled;
             if (GodotNodeName(id, symbol) is string godotName)
                 return godotName;
+            if (GodotProcessRead(id, symbol) is string turned)
+                return turned;
             if (IsUnityObject(owner))
             {
                 if (symbol.Name == "transform" && id.Parent is ForEachStatementSyntax over && over.Expression == id)

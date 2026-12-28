@@ -608,9 +608,6 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_screen_types()
 	for line in mesh_assets(mesh_files):
 		_emit(line, "", 0)
-	if turns:
-		_emit(PurrLowerOff.glue(box() if physics else "", _scene_info.any(func(info: Dictionary) -> bool: return info.get("off", {}).get("mode", 0) != 0),
-			"\n".join(_out).contains("Godot.RayCast {")), "", 0)
 	text = PurrLowerLayers.resolve(self, "\n".join(_out) + "\n", {"kept": _helpers_used.has("Layers"), "masked": rays_masked})
 	text = PurrLowerOff.resolve(self, text)
 	lines = _from
@@ -5128,7 +5125,7 @@ func _scenes_code() -> void:
 			var again := "Spawn%s(scene, %s, value, owned, owner)" % [cls, "position, rotation" if info.get("body", {}).is_empty() else "at, turn"]
 			# (a body is under nothing, and what is put beside a node at the top of the scene is at the top too)
 			var set_under := "" if not info.get("body", {}).is_empty() else "if (world.Has<Transform>(above)) %s.SetParent(above, false);" if not turns \
-				else "if (world.Has<Transform>(above)) { %s.SetParent(above, false); %s.Send(GodotSettle { of = %s }); }"
+				else "if (world.Has<Transform>(above)) { %s.SetParent(above, false); %s.Send(Godot.ProcessChanged { of = %s }); }"
 			if set_under == "":
 				unders.append("        if (scene == %d) return %s;" % [i, again])
 			elif not nest.any(func(line: String) -> bool: return line.contains("position + ")):

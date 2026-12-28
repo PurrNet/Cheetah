@@ -1,0 +1,75 @@
+using Godot;
+using PurrNet.Cheetah;
+using static PurrNet.Cheetah.Match;
+
+// switch.gd in C#: sets the `ProcessMode` of the rig's other nodes
+public partial class RigSwitch : SimulatedIdentity
+{
+    [Export] public RigCounter Counter;
+    [Export] public RigCounter Above;
+    [Export] public RigCounter Mover;
+    [Export] public RigCounter Saved;
+    [Export] public RigDozer Dozer;
+    [Export] public RigDoor Door;
+    [Export] public RigidBody3D Ball;
+    [Export] public RayCast3D Eye;
+    [Export] public RayCast3D Watch;
+    [Export] public PackedScene Guard;
+    [Export] public PackedScene Sleeper;
+    [Export] public PackedScene Pooled;
+    public int Ticks;
+    public int ReadBack = -1;
+    public bool Could;
+    public bool CouldAfter = true;
+    public bool EyeSees, WatchSees;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        EyeSees = Eye.IsColliding();
+        WatchSees = Watch.IsColliding();
+        if (Ticks == 30)
+        {
+            Counter.ProcessMode = Node.ProcessModeEnum.Disabled;
+            ReadBack = Counter.ProcessMode == ProcessModeEnum.Disabled ? 4 : 0;
+            Could = Counter.CanProcess();
+            Above.ProcessMode = ProcessModeEnum.Disabled;
+            Door.ProcessMode = ProcessModeEnum.Disabled;
+            Ball.SetDeferred(Node.PropertyName.ProcessMode, (int)ProcessModeEnum.Disabled);
+        }
+        if (Ticks == 31)
+            CouldAfter = Counter.CanProcess();
+        if (Ticks == 40)
+            Mover.Reparent(Above);
+        if (Ticks == 50)
+        {
+            var under = Guard.Instantiate<RigGuard>();
+            Above.AddChild(under);
+            var asleep = Sleeper.Instantiate<RigSleeper>();
+            GetParent().AddChild(asleep);
+            var waiting = Pooled.Instantiate<RigPooled>();
+            waiting.ProcessMode = ProcessModeEnum.Disabled;
+            GetParent().AddChild(waiting);
+        }
+        if (Ticks == 60)
+        {
+            Counter.ProcessMode = ProcessModeEnum.Inherit;
+            Saved.ProcessMode = ProcessModeEnum.Inherit;
+            Dozer.ProcessMode = Ticks < 10 ? ProcessModeEnum.Disabled : ProcessModeEnum.Inherit;
+            Ball.ProcessMode = ProcessModeEnum.Inherit;
+        }
+        if (Ticks == 70)
+            Mover.Reparent(this);
+        if (Ticks == 90)
+        {
+            Above.ProcessMode = ProcessModeEnum.Inherit;
+            Door.ProcessMode = ProcessModeEnum.Inherit;
+            foreach (var one in FindAll<RigSleeper>())
+                one.ProcessMode = ProcessModeEnum.Inherit;
+            foreach (var one in FindAll<RigPooled>())
+                if (one.ProcessMode == ProcessModeEnum.Disabled)
+                    one.ProcessMode = ProcessModeEnum.Inherit;
+        }
+    }
+}

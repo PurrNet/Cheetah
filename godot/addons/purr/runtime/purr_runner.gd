@@ -434,6 +434,7 @@ var _gd_view_slots := {}
 var _non_cs_slot := {}
 var _cs_has_leaving := false
 var _of_csharp := false   # The game's simulated code is C#
+var _turns := false        # ...and disables nodes of the match, or has some saved Disabled (PurrLowerOff)
 var _csharp_batch := false
 var _csharp_hears := false   # ...and takes a frame's events whole (_PurrHear)
 # What Simulated.find_all found, kept until a node enters, leaves or moves in the tree, or the match gives or takes one:
@@ -639,6 +640,7 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 	_data.key = _convert_val
 	_data.read(data.get("data", {}))
 	_of_csharp = data.get("host", "") == "godot-csharp"
+	_turns = data.get("turns", false)
 	_load_screen(data.get("screen", {}))
 	_collect_watched_classes()
 
@@ -854,7 +856,7 @@ func _sample_screen(viewport: Viewport, mouse: Vector2) -> void:
 
 func _collect_watched_classes() -> void:
 	_watched_set.clear()
-	_watched_set["GodotProcess"] = true   # each node's `process_mode`, in a game that disables any
+	_watched_set["Godot.ProcessMode"] = true   # each node's `process_mode`, in a game that disables any
 	for i in _nodes.size():
 		var node = _nodes[i]
 		var cls := _classes[i]
@@ -1356,8 +1358,8 @@ func _bind_script(s: int, node: Node) -> void:
 			var child: Node = _slot_components[s][c]
 			components.append(String(c))
 			components.append(0 if child.has_method(&"_PurrSetField") else child.get_instance_id())
-	# A collision shape's fields are its Shape's too, which _show_shape knows
-	var apart := node.has_method(&"_PurrSetField") or node is CollisionShape3D or node is CollisionShape2D
+	# A collision shape's fields are its Shape's too, which _show_shape knows; a plain node's come with the C# nodes' (_register_views)
+	var apart := node.has_method(&"_PurrSetField") or (_of_csharp and _turns and node.get_script() == null) or node is CollisionShape3D or node is CollisionShape2D
 	simulation._bind_script(s, 0 if apart else node.get_instance_id(), components)
 
 
@@ -1365,8 +1367,9 @@ func _bind_script(s: int, node: Node) -> void:
 # Keep the original per-node path for GDScript and for hosts without the C# helper.
 func _register_views(s: int, node: Node, birth: int, lineage: int) -> void:
 	var script := node.get_script() as Script
-	# A collision shape code can reach has no script, and its `disabled` comes with the C# nodes' fields
-	var has_cs := _is_cs_script(script) or (_of_csharp and (node is CollisionShape3D or node is CollisionShape2D or node is CollisionPolygon2D))
+	# A collision shape code can reach has no script, and its `disabled` comes with the C# nodes' fields. So does the
+	# `process_mode` of any node, where the match turns them
+	var has_cs := _is_cs_script(script) or (_of_csharp and script == null and (_turns or node is CollisionShape3D or node is CollisionShape2D or node is CollisionPolygon2D))
 	var has_gd := script != null and not has_cs
 	var has_views := node.has_method(&"_PurrDispatchViews")
 	var comps = _slot_comp_nodes[s]

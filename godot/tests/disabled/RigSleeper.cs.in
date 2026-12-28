@@ -1,0 +1,14 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// sleeper.gd in C#: its scene is saved disabled, so what code makes of it is off till code sets it on
+public partial class RigSleeper : SimulatedIdentity
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+    }
+}
