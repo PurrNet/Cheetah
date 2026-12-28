@@ -477,6 +477,13 @@ func block(stmts: Array, depth: int) -> Array:
 				if _emitting():
 					needs.local_sites[s.name] = s
 				var it := PurrLowerLists.written(s.iter)
+				# `for r in space.intersect_shape(query):`: the hits in a local of their own, which the loop goes through
+				if it.k == "call" and it.callee.k == "attr" and it.callee.name == "intersect_shape":
+					var hits := "%s__%d_%d" % [s.name, it.line, it.col]
+					_shape_var({"name": hits, "value": it, "line": s.line}, pad, out, [])
+					if not locals.has(hits):   # (said)
+						continue
+					it = {"k": "name", "id": hits, "line": it.line, "col": it.col}
 				var ranged := PurrLowerLists.is_range(it)
 				if ranged and (it.args.is_empty() or it.args.size() > 3):
 					err(it, "PGD0009", PurrLowerLists.RANGE_TAKES)
@@ -1097,6 +1104,14 @@ static func _shape_kind(e) -> String:
 		return ""
 	return {"SphereShape3D": "Sphere", "BoxShape3D": "Box", "CapsuleShape3D": "Capsule", "CircleShape2D": "Circle",
 		"RectangleShape2D": "Rectangle", "CapsuleShape2D": "Capsule2D"}.get(e.callee.obj.id, "")
+
+
+# `r.collider`, `r["collider"]`: what a shape overlapped
+func _shape_hit_field(e: Dictionary, hit: String, name: String, target: bool) -> Array:
+	if name != "collider" or target:
+		err(e, "PGD0089", "A shape query result's `%s` isn't supported. Use `collider`." % name)
+		return ["", ""]
+	return [hit, "Entity"]
 
 
 # A shape's components as Box3D has them (Box2D's for a 2D one), of a shape local or one made in place
@@ -2357,6 +2372,8 @@ func expr(e: Dictionary, target := false) -> Array:
 		"index":
 			if e.obj.k == "name" and locals.get(e.obj.id, "") == "Ray" and e.index.k == "str" and not target:
 				return _ray_field(e, e.obj.id, e.index.text)
+			if e.obj.k == "name" and locals.get(e.obj.id, "") == "ShapeHit" and e.index.k == "str":   # `r["collider"]`
+				return _shape_hit_field(e, e.obj.id, e.index.text, target)
 			# cast_motion's [safe, unsafe] fractions, one in the match
 			if e.obj.k == "name" and locals.get(e.obj.id, "") == "Motion" and e.index.k == "num" and not e.index.is_float and not target:
 				return ["%s_fraction" % e.obj.id, "float"]
@@ -3544,10 +3561,7 @@ func _attr(e: Dictionary, target: bool) -> Array:
 		return _ray_field(e, obj.id, name)
 	# What a shape overlapped, `for r in hits: r.collider`: the entity itself
 	if obj.k == "name" and locals.get(obj.id, "") == "ShapeHit":
-		if name != "collider" or target:
-			err(e, "PGD0089", "A shape query result's `%s` isn't supported. Use `collider`." % name)
-			return ["", ""]
-		return [obj.id, "Entity"]
+		return _shape_hit_field(e, obj.id, name, target)
 	# A node found by Simulated.find_all: its fields read, its signals emitted
 	if obj.k == "name" and str(locals.get(obj.id, "")).begins_with("Row:"):
 		var cls: String = locals[obj.id].substr(4)
