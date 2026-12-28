@@ -439,9 +439,16 @@ func server_args(server: String, release := false, system := "") -> PackedString
 	return args
 
 
-## Runs purr and waits: {code, messages, output} (purr_said.gd). No scene or editor call: safe on a worker thread.
+## Runs purr and waits: {code, messages, output} (purr_said.gd), and where it worked the `schedule` it wrote
+## (PurrSchedule.read), read here as a big game's takes a moment. No scene or editor call: safe on a worker thread.
 static func invoke_purr(exe: String, args: PackedStringArray) -> Dictionary:
-	return Said.run(exe, args)
+	var res := Said.run(exe, args)
+	if res.code == 0:   # none beside a release or a server
+		var out := args.find("-o")
+		var schedule := PurrSchedule.read(args[out + 1].path_join("schedule.json") if out != -1 else PurrSchedule.FILE)
+		schedule.erase("lines")   # nearly all of it, and the Schedule window's alone
+		res.schedule = schedule
+	return res
 
 
 ## What the game just built was made of, as `purr register` takes it for the file its Consensus matches are watched with:
@@ -471,11 +478,10 @@ func finish(res: Dictionary, lower: PurrLower, args: PackedStringArray) -> bool:
 	if why != "":
 		_general(why)
 	ok = code == 0 and why == ""
-	if code == 0:   # by the schedule this wrote: none beside a release or a server
-		var schedule: String = PurrSchedule.FILE if args[0] == "schedule" else args[args.find("-o") + 1].path_join("schedule.json")
-		hints.append_array(PurrSchedule.hints(schedule))
+	if code == 0:
+		hints.append_array(PurrSchedule.hints(res.schedule))
 		if cs_build != null:
-			PurrSchedule.write_ide(schedule)
+			PurrSchedule.write_ide(res.schedule)
 	if ok and not _debug_inputs.is_empty():
 		ok = _write(INPUTS, JSON.stringify(_debug_inputs))
 	return ok
