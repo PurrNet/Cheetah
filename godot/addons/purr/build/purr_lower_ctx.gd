@@ -4202,22 +4202,6 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			lower.uses_chunks = true
 			needs.chunks_streaming = 2 if target else maxi(needs.chunks_streaming, 1)
 			return ["chunksStreaming." + name, "float" if name == "size" else "int"]
-	if obj.k == "name" and obj.id == "BehaviorStatus" and not locals.has("BehaviorStatus"):
-		var bmap := {"RUNNING": "Running", "SUCCESS": "Success", "FAILURE": "Failure"}
-		if bmap.has(name):
-			return ["BehaviorTrees.Status." + bmap[name], "BehaviorStatus"]
-	if obj.k == "attr" and obj.obj.k == "name" and obj.obj.id == "BehaviorTree" and obj.name == "Status":
-		var bmap := {"RUNNING": "Running", "SUCCESS": "Success", "FAILURE": "Failure"}
-		if bmap.has(name):
-			return ["BehaviorTrees.Status." + bmap[name], "BehaviorStatus"]
-	if obj.k == "attr" and not lower.shared_types.is_empty():
-		var enum_type := _dotted(obj)
-		if lower.shared_types.has(enum_type) and name in lower.shared_types[enum_type].members:
-			return [enum_type + "." + name, enum_type]
-	if obj.k == "attr" and obj.obj.k == "name" and obj.obj.id == "Navigation" and obj.name == "PathStatus":
-		var nmap := {"COMPLETE": "Complete", "PARTIAL": "Partial", "INVALID": "Invalid"}
-		if nmap.has(name):
-			return ["Navigation.PathStatus." + nmap[name], "Navigation.PathStatus"]
 	# An events autoload's signal (`Events.round_over`, the script extends SimulatedEvents): the whole match's
 	if obj.k == "name" and not locals.has(obj.id) and lower._autoloads.has(obj.id):
 		if lower._signals.get(name, {}).get("world", "") == obj.id:
@@ -4249,18 +4233,18 @@ func _attr(e: Dictionary, target: bool) -> Array:
 				return ["", ""]
 			var einfo: Dictionary = lower._enums[ek]
 			if einfo.members.has(name):
-				return ["%s.%s" % [einfo.purr, name], "Enum:" + ek]
+				return ["%s.%s" % [einfo.purr, PurrLower.member_of(einfo, name)], "Enum:" + ek]
 			err(e, "PGD0022", "Enum `%s` has no member `%s`." % [obj.id, name])
 			return ["", ""]
-	if obj.k == "attr" and obj.obj.k == "name" and not locals.has(obj.obj.id):
-		var qek := "%s.%s" % [obj.obj.id, obj.name]
+	if obj.k == "attr":
+		var qek := _dotted(obj)   # (a shared package's has a namespace before it: `Combat.Rules.Zone`)
 		if lower._enums.has(qek):
 			if target:
 				err(e, "PGD0031", "`%s.%s` is an enum value and can't be set." % [qek, name])
 				return ["", ""]
 			var einfo: Dictionary = lower._enums[qek]
 			if einfo.members.has(name):
-				return ["%s.%s" % [einfo.purr, name], "Enum:" + qek]
+				return ["%s.%s" % [einfo.purr, PurrLower.member_of(einfo, name)], "Enum:" + qek]
 			err(e, "PGD0022", "Enum `%s` has no member `%s`." % [qek, name])
 			return ["", ""]
 	# Another script's const or simulated static var, `Target.SWAY` / `Coin.collected`
@@ -6270,9 +6254,7 @@ func _emit_signal(e: Dictionary, target: String, sig: String, args: Array) -> Ar
 func _enum_of(obj: Dictionary) -> String:
 	if obj.k == "name" and not locals.has(obj.id):
 		return lower.resolve_enum(obj.id, _ctx_cls())
-	if obj.k == "attr" and obj.obj.k == "name" and not locals.has(obj.obj.id) and lower._enums.has("%s.%s" % [obj.obj.id, obj.name]):
-		return "%s.%s" % [obj.obj.id, obj.name]
-	return ""
+	return _dotted(obj) if obj.k == "attr" and lower._enums.has(_dotted(obj)) else ""
 
 
 # `Mode.size()`, `Mode.keys()`, `Mode.values()` and `Mode.find_key(mode)`: its members, in the order they're written
@@ -6291,7 +6273,8 @@ func _enum_call(e: Dictionary, of: String, name: String) -> Array:
 				names.append("\"%s\"" % m)
 			return [_kept_ahead(e, "[%s]" % ", ".join(names), "Array[String]", "names"), "Array[String]"]
 	var v := expr(e.args[0])
-	return ["$\"{%s}\"" % (v[0] if v[1].begins_with("Enum:") else "%s(%s)" % [purr, v[0]]), "String"] if v[0] != "" else v
+	var said := "$\"{%s}\"" % (v[0] if v[1].begins_with("Enum:") else "%s(%s)" % [purr, v[0]])
+	return [said + ".ToUpper()" if lower._enums[of].has("own") else said, "String"] if v[0] != "" else v
 
 
 # GDScript's own functions the match hasn't, and what to write there
@@ -7619,7 +7602,7 @@ func _nav_mesh_method(e: Dictionary, recv: String, name: String, args: Array) ->
 			if corners[0] == "":
 				return ["", ""]
 			var mask: String = args[3][0] if args.size() == 4 else "-1"
-			return ["%s.FindPath(%s, %s, %s, %s)" % [recv, args[0][0], args[1][0], mask, corners[0]], "Navigation.PathStatus"]
+			return ["%s.FindPath(%s, %s, %s, %s)" % [recv, args[0][0], args[1][0], mask, corners[0]], "Enum:Navigation.PathStatus"]
 		"raycast":
 			if args.size() < 2 or args.size() > 3:
 				err(e, "PGD0022", "`Navigation.NavMesh.raycast(from, to[, mask])` takes 2 or 3 arguments.")
@@ -7823,7 +7806,7 @@ func _behavior_tree_call(e: Dictionary, bt_key: String, name: String) -> Array:
 		return ["", ""]
 	if name == "reset":
 		return [place + ".Reset()", "void"]
-	return [_form_run(bti), "BehaviorStatus"]
+	return [_form_run(bti), "Enum:BehaviorTree.Status"]
 
 
 # `tree.reset(other)`: that node's place in the tree, through the World

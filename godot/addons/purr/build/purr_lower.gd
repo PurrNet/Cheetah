@@ -157,7 +157,7 @@ var shared_helpers := {}
 var _classes := {}       # name: {name, file, line, base, fields, local_fields, statics, local_statics, signals, funcs, consts, enums, parent, chain, overridden, copies, bindings, commands, bound_sim, bound_local, cmd_names}
 var _systems := {}       # SimulatedSystem name: {name, file, line, consts, enums, signals, funcs, bindings, bound_sim, called_helpers}
 var _inputs := {}        # the player's inputs by name, each script that extends SimulatedInput: {name, file, line, fields, funcs, consts, enums, taken (a simulated function has it as a parameter), called (its functions simulated code calls)}; {} for none
-var _enums := {}         # "<Class>.<Enum>": {purr, owner, name, members: {name: int}, order: [{name, value}], file, line}
+var _enums := {}         # "<Class>.<Enum>": {purr, owner, name, members: {name: int}, order: [{name, value}], file, line}; OWN_ENUMS', and a shared package's by its type's name: {purr, members}
 var _cur_class := ""
 var _signals := {}       # name: {params, file, line}, and `world`: the events autoload's name, for one of the match's
 var _autoloads := {}     # an events autoload's name: true
@@ -475,7 +475,10 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_changed_taps.clear()
 	sides = PurrLowerSides.new()
 	nobody = PurrLowerNobody.new()
-	_enums.clear()
+	_enums = OWN_ENUMS.duplicate()
+	for type in shared_types:
+		if not shared_types[type].members.is_empty():
+			_enums[type] = {"purr": type, "members": shared_types[type].members}
 	_cur_class = ""
 	_action_map = actions
 	scripts = PurrLowerVehicle.with_pedals(scripts, scene, pedals_finder)
@@ -1151,7 +1154,20 @@ func _emit_enums(ordered: Array, system_scripts: Array) -> void:
 			_emit("enum %s { %s }" % [info.purr, ", ".join(items)], c.file, en.line)
 
 
+## The match's own enums, as `_enums` has a script's: Purr has a member `COMPLETE` as `Complete`
+const OWN_ENUMS := {
+	"Navigation.PathStatus": {"purr": "Navigation.PathStatus", "members": {"COMPLETE": 0, "PARTIAL": 1, "INVALID": 2}, "own": true},
+	"BehaviorTree.Status": {"purr": "BehaviorTrees.Status", "members": {"RUNNING": 0, "SUCCESS": 1, "FAILURE": 2}, "own": true},
+}
+
+
+static func member_of(info: Dictionary, name: String) -> String:
+	return name.to_pascal_case() if info.has("own") else name
+
+
 func resolve_enum(t: String, ctx_cls := "") -> String:
+	if t == "BehaviorStatus":
+		return "BehaviorTree.Status"
 	if _enums.has(t):
 		return t
 	var cls := ctx_cls if ctx_cls != "" else _cur_class
@@ -1168,8 +1184,6 @@ func resolve_enum(t: String, ctx_cls := "") -> String:
 
 
 func is_enum_purr(pt: String) -> bool:
-	if shared_types.has(pt):
-		return not shared_types[pt].members.is_empty()
 	for info in _enums.values():
 		if info.purr == pt:
 			return true
@@ -1279,8 +1293,6 @@ func _purr_type(t: String, ctx_cls := "") -> String:
 		return "Geometry.Bounds"
 	if t == "Navigation.NavMesh":
 		return "Navigation.NavMesh"
-	if t == "Navigation.PathStatus":
-		return "Navigation.PathStatus"
 	if t == "Navigation.Hit":
 		return "Godot.NavHit"
 	if t == "Navigation.NearestPoint":
@@ -1288,8 +1300,6 @@ func _purr_type(t: String, ctx_cls := "") -> String:
 	if t == "Chunks.Chunk":
 		uses_chunks = true
 		return "Chunks.Chunk"
-	if t == "BehaviorTree.Status" or t == "BehaviorStatus":
-		return "BehaviorTrees.Status"
 	if t == "PurrAnimatorStateInfo":
 		uses_animator = true
 		return "Animator.StateInfo"
@@ -1328,7 +1338,7 @@ func _purr_type(t: String, ctx_cls := "") -> String:
 ## The lowering's own type of a GDScript type: TYPES' names, "Entity:<Class>" or "Entity", "PackedScene",
 ## "Enum:<Class>.<Enum>", "Array[<ctx>]", "Dictionary[<ctx>, <ctx>]"
 func _ctx_type(t: String, ctx_cls := "") -> String:
-	if shared_types.has(t):
+	if shared_types.has(t) and not _enums.has(t):
 		return t
 	if TYPES.has(t) or t == "PackedScene" or t == "PlayerID" or t == "Audience" or t == "VisibilityGroup" or t == "PlayerCamera" or t == "TrackedTransform":
 		return t
@@ -1337,13 +1347,11 @@ func _ctx_type(t: String, ctx_cls := "") -> String:
 		return "Enum:" + ek
 	if t == "Geometry.Mesh" or t == "Geometry.MeshData" or t == "Geometry.Bounds":
 		return "Geometry.Mesh" if t == "Geometry.MeshData" else t
-	if t == "Navigation.NavMesh" or t == "Navigation.PathStatus" or t == "Navigation.Hit" or t == "Navigation.NearestPoint":
+	if t == "Navigation.NavMesh" or t == "Navigation.Hit" or t == "Navigation.NearestPoint":
 		return t
 	if t == "Chunks.Chunk":
 		uses_chunks = true
 		return t
-	if t == "BehaviorTree.Status" or t == "BehaviorStatus":
-		return "BehaviorStatus"
 	if t == "PurrAnimatorStateInfo" or t == "PurrAnimatorTransitionInfo":
 		uses_animator = true
 		return t
@@ -1385,7 +1393,7 @@ func purr_of_ctx(t: String) -> String:
 		return _enums[ek].purr if _enums.has(ek) else ""
 	if t == "Geometry.Mesh" or t == "Geometry.MeshData" or t == "Geometry.Bounds":
 		return "Geometry.Mesh" if t == "Geometry.MeshData" else t
-	if t == "Navigation.NavMesh" or t == "Navigation.PathStatus":
+	if t == "Navigation.NavMesh":
 		return t
 	if t == "Navigation.Hit":
 		return "Godot.NavHit"
@@ -1394,8 +1402,6 @@ func purr_of_ctx(t: String) -> String:
 	if t == "Chunks.Chunk":
 		uses_chunks = true
 		return t
-	if t == "BehaviorStatus" or t == "BehaviorTree.Status":
-		return "BehaviorTrees.Status"
 	if t == "PurrAnimatorStateInfo":
 		uses_animator = true
 		return "Animator.StateInfo"
