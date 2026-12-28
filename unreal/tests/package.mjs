@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import { publisher, startPackagesSite } from "../../tools/packages_site.mjs";
 import { start, until } from "../../tools/test_program.mjs";
-import { building, editorProgram, run } from "./program.mjs";
+import { building, editorProgram, run, withoutZen } from "./program.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = new Map();
@@ -37,7 +37,7 @@ copy(library, join(plugin, "Native", system, basename(library)));
 const site = await startPackagesSite("unreal"), registered = site.builds.asked;
 const env = { PURR: purr, PURRNET_API: site.api, PURRNET_CONFIG: join(work, "pack-account"), PURR_CONSENSUS_PUBLISHER_TOKEN: publisher };
 const scripts = join(engine, "Build", "BatchFiles");
-const quiet = ["-DDC=InstalledNoZenLocalFallback", "-NoZenAutoLaunch", "-notraceserver"];
+const quiet = [...withoutZen(engine), "-notraceserver"];
 async function step(what, command, words, name, seconds) {
     const log = join(work, name);
     const code = await run(what, command, words, log, seconds, env);

@@ -60,7 +60,7 @@ void ASwordsman::Watch()
 void ASwordsman::Stepped(const FFootstep& Step)
 {
 	Steps++;
-	UE_LOG(LogTemp, Display, TEXT("%lld: its %s foot, %.1f, is step %d"), Match::Tick(), *Step.Foot, Step.Loudness, Steps);
+	UE_LOG(LogTemp, Display, TEXT("%d: its %s foot, %.1f, is step %d"), Match::Tick(), *Step.Foot, Step.Loudness, Steps);
 }
 
 void AOnlooker::Guard()

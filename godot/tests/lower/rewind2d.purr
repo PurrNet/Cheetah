@@ -21,7 +21,7 @@ system Archer__step(mut Archer archer, mut Box2D.Body body, Box2D.Physics physic
     {
         return;
     }
-    bool shot_found = space.Raycast(body.position, body.position + float2(1, 0) * 200.0, out var shot);
+    bool shot_found = Godot.RayPast(space, body.position, body.position + float2(1, 0) * 200.0, out var shot, default, false);
     if (shot_found)
     {
         archer.hit_y = shot.point.y;

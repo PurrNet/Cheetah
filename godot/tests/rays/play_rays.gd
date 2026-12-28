@@ -51,7 +51,8 @@ func _process(_delta: float) -> bool:
 	var prober := scene.get_node("Prober")
 	var want := {"fell": Vector2(0, 0), "fell_normal": Vector2(0, -1), "stale": Vector2(0, 0), "moved": Vector2(200, -20),
 			"kept": Vector2(200, -20), "through": Vector2(0, 0), "own": Vector2(0, -25), "far": Vector2(55, -20), "near": Vector2(25, -20),
-			"side": Vector2(-25, -20), "zone": Vector2(-45, -20), "caught_at": Vector2(200, -20), "within_normal": Vector2.ZERO} if flat else {
+			"side": Vector2(-25, -20), "zone": Vector2(-45, -20), "caught_at": Vector2(200, -20), "within_normal": Vector2.ZERO,
+			"asked_past": Vector2(0, 1000), "asked_within": Vector2(0, 5), "asked_normal": Vector2.ZERO} if flat else {
 		"fell": Vector3(0, 0, 0), "fell_normal": Vector3(0, 1, 0), "stale": Vector3(0, 0, 0), "moved": Vector3(20, 2, 0),
 			"kept": Vector3(20, 2, 0), "through": Vector3(0, 0, 0), "own": Vector3(0, 2.5, 0), "far": Vector3(0, 2, -5.5), "near": Vector3(0, 2, -2.5),
 			"side": Vector3(-2.5, 2, 0), "zone": Vector3(-4.5, 2, 0), "caught_at": Vector3(20, 2, 0), "within_normal": Vector3.ZERO}

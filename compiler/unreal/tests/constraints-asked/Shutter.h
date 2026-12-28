@@ -12,7 +12,7 @@ class AShutter : public ASimulatedActor // Its Blueprint has a Physics Constrain
 public:
 	SIMULATE() void Swing()
 	{
-		if (Match::Tick() % 30 == 0) UE_LOG(LogTemp, Display, TEXT("hangs at %d"), FMath::RoundToInt(GetActorLocation().Z / 10));
+		if (Match::Tick() % 30 == 0) UE_LOG(LogTemp, Display, TEXT("hangs at %d"), FMath::RoundToInt32(GetActorLocation().Z / 10));
 	}
 };
 

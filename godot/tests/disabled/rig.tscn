@@ -1,0 +1,138 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/disabled/switch.gd" id="switch"]
+[ext_resource type="Script" path="res://tests/disabled/counter.gd" id="counter"]
+[ext_resource type="Script" path="res://tests/disabled/tally.gd" id="tally"]
+[ext_resource type="Script" path="res://tests/disabled/dozer.gd" id="dozer"]
+[ext_resource type="Script" path="res://tests/disabled/door.gd" id="door"]
+[ext_resource type="PackedScene" path="res://tests/disabled/guard.tscn" id="guard"]
+[ext_resource type="PackedScene" path="res://tests/disabled/sleeper.tscn" id="sleeper"]
+[ext_resource type="PackedScene" path="res://tests/disabled/pooled.tscn" id="pooled"]
+
+[sub_resource type="BoxShape3D" id="floor"]
+size = Vector3(100, 2, 100)
+
+[sub_resource type="BoxShape3D" id="panel"]
+size = Vector3(4, 0.5, 4)
+
+[sub_resource type="SphereShape3D" id="ball"]
+radius = 0.5
+
+[node name="Rig" type="Node3D"]
+
+[node name="Floor" type="StaticBody3D" parent="."]
+
+[node name="Shape" type="CollisionShape3D" parent="Floor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 0)
+shape = SubResource("floor")
+
+[node name="Switch" type="Node3D" parent="." node_paths=PackedStringArray("counter", "above", "mover", "saved", "dozer", "door", "ball", "eye", "watch")]
+script = ExtResource("switch")
+counter = NodePath("../Counter")
+above = NodePath("../Above")
+mover = NodePath("../Mover")
+saved = NodePath("../Saved")
+dozer = NodePath("../Dozer")
+door = NodePath("../Door")
+ball = NodePath("../Ball")
+eye = NodePath("../Above/Eye")
+watch = NodePath("../Watch")
+guard = ExtResource("guard")
+sleeper = ExtResource("sleeper")
+pooled = ExtResource("pooled")
+
+[node name="Counter" type="Node3D" parent="."]
+script = ExtResource("counter")
+
+[node name="Tally" type="Node" parent="Counter"]
+script = ExtResource("tally")
+
+[node name="Above" type="Node3D" parent="."]
+script = ExtResource("counter")
+
+[node name="Under" type="Node3D" parent="Above"]
+script = ExtResource("counter")
+
+[node name="Always" type="Node3D" parent="Above"]
+process_mode = 3
+script = ExtResource("counter")
+
+[node name="Eye" type="RayCast3D" parent="Above"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 4.75, 0)
+target_position = Vector3(6, 0, 0)
+
+[node name="Watch" type="RayCast3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 4.75, 0)
+target_position = Vector3(6, 0, 0)
+
+[node name="Mover" type="Node3D" parent="."]
+script = ExtResource("counter")
+
+[node name="Saved" type="Node3D" parent="."]
+process_mode = 4
+script = ExtResource("counter")
+
+[node name="Plain" type="Node3D" parent="."]
+process_mode = 4
+
+[node name="Kept" type="Node3D" parent="Plain"]
+script = ExtResource("counter")
+
+[node name="Dozer" type="Node3D" parent="."]
+script = ExtResource("dozer")
+
+[node name="Door" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 0)
+script = ExtResource("door")
+
+[node name="Panel" type="StaticBody3D" parent="Door"]
+
+[node name="Shape" type="CollisionShape3D" parent="Door/Panel"]
+shape = SubResource("panel")
+
+[node name="DoorBall" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.75, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="DoorBall"]
+shape = SubResource("ball")
+
+[node name="SavedDoor" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 4, 0)
+process_mode = 4
+
+[node name="Panel" type="StaticBody3D" parent="SavedDoor"]
+
+[node name="Shape" type="CollisionShape3D" parent="SavedDoor/Panel"]
+shape = SubResource("panel")
+
+[node name="SavedDoorBall" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 4.75, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="SavedDoorBall"]
+shape = SubResource("ball")
+
+[node name="ShelfBall" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 9, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="ShelfBall"]
+shape = SubResource("ball")
+
+[node name="Ball" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 20, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Ball"]
+shape = SubResource("ball")
+
+[node name="Stays" type="StaticBody3D" parent="."]
+process_mode = 4
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30, 4, 0)
+disable_mode = 2
+
+[node name="Shape" type="CollisionShape3D" parent="Stays"]
+shape = SubResource("panel")
+
+[node name="StaysBall" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30, 4.75, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="StaysBall"]
+shape = SubResource("ball")
