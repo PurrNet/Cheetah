@@ -16,7 +16,7 @@ namespace PurrNet.Cheetah.Unity
     public sealed unsafe partial class PurrLibrary
     {
         // PURR_EMBED_ABI: a library that says otherwise was built by another purr
-        public const uint Abi = 67;
+        public const uint Abi = 68;
 
         // The calls that take and give plain values, passed on as they are
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -62,6 +62,7 @@ namespace PurrNet.Cheetah.Unity
         [DllImport("__Internal")] static extern void PurrWebNetworkSelf(uint number);
         [DllImport("__Internal")] static extern int PurrWebProofWanted();
 #else
+        public byte FrameReady(IntPtr embed, byte wait) => purr_embed_frame_ready(embed, wait);
         public void PlayerCamera(IntPtr embed, double x, double y, double z, double pitch, double yaw, double roll, float fieldOfView, float aspect, float nearClip, float farClip, float halfHeight, byte orthographic) => purr_embed_player_camera(embed, x, y, z, pitch, yaw, roll, fieldOfView, aspect, nearClip, farClip, halfHeight, orthographic);
         public byte ViewAgain(IntPtr embed) => purr_embed_view_again(embed);
         public byte ViewPass(IntPtr embed, uint pass) => purr_embed_view_pass(embed, pass);
@@ -95,6 +96,8 @@ namespace PurrNet.Cheetah.Unity
         [DllImport("__Internal")] static extern IntPtr purr_embed_create(PurrEmbedDesc* desc);
         [DllImport("__Internal")] static extern void purr_embed_destroy(IntPtr embed);
         [DllImport("__Internal")] static extern double purr_embed_frame(IntPtr embed, float seconds, PurrEmbedInput* input, float width, float height);
+        [DllImport("__Internal")] static extern byte purr_embed_frame_begin(IntPtr embed, float seconds, PurrEmbedInput* input, float width, float height);
+        [DllImport("__Internal")] static extern byte purr_embed_frame_ready(IntPtr embed, byte wait);
         [DllImport("__Internal")] static extern void purr_embed_player_camera(IntPtr embed, double x, double y, double z, double pitch, double yaw, double roll, float fieldOfView, float aspect, float nearClip, float farClip, float halfHeight, byte orthographic);
         [DllImport("__Internal")] static extern void purr_embed_status_of(IntPtr embed, PurrEmbedStatus* @out);
         [DllImport("__Internal")] static extern byte* purr_embed_view(IntPtr embed, uint* size);
@@ -187,6 +190,8 @@ namespace PurrNet.Cheetah.Unity
         delegate* unmanaged[Cdecl]<PurrEmbedDesc*, IntPtr> purr_embed_create;
         delegate* unmanaged[Cdecl]<IntPtr, void> purr_embed_destroy;
         delegate* unmanaged[Cdecl]<IntPtr, float, PurrEmbedInput*, float, float, double> purr_embed_frame;
+        delegate* unmanaged[Cdecl]<IntPtr, float, PurrEmbedInput*, float, float, byte> purr_embed_frame_begin;
+        delegate* unmanaged[Cdecl]<IntPtr, byte, byte> purr_embed_frame_ready;
         delegate* unmanaged[Cdecl]<IntPtr, double, double, double, double, double, double, float, float, float, float, float, byte, void> purr_embed_player_camera;
         delegate* unmanaged[Cdecl]<IntPtr, PurrEmbedStatus*, void> purr_embed_status_of;
         delegate* unmanaged[Cdecl]<IntPtr, uint*, byte*> purr_embed_view;
@@ -283,6 +288,8 @@ namespace PurrNet.Cheetah.Unity
             purr_embed_create = (delegate* unmanaged[Cdecl]<PurrEmbedDesc*, IntPtr>)Find("purr_embed_create", ref lacks);
             purr_embed_destroy = (delegate* unmanaged[Cdecl]<IntPtr, void>)Find("purr_embed_destroy", ref lacks);
             purr_embed_frame = (delegate* unmanaged[Cdecl]<IntPtr, float, PurrEmbedInput*, float, float, double>)Find("purr_embed_frame", ref lacks);
+            purr_embed_frame_begin = (delegate* unmanaged[Cdecl]<IntPtr, float, PurrEmbedInput*, float, float, byte>)Find("purr_embed_frame_begin", ref lacks);
+            purr_embed_frame_ready = (delegate* unmanaged[Cdecl]<IntPtr, byte, byte>)Find("purr_embed_frame_ready", ref lacks);
             purr_embed_player_camera = (delegate* unmanaged[Cdecl]<IntPtr, double, double, double, double, double, double, float, float, float, float, float, byte, void>)Find("purr_embed_player_camera", ref lacks);
             purr_embed_status_of = (delegate* unmanaged[Cdecl]<IntPtr, PurrEmbedStatus*, void>)Find("purr_embed_status_of", ref lacks);
             purr_embed_view = (delegate* unmanaged[Cdecl]<IntPtr, uint*, byte*>)Find("purr_embed_view", ref lacks);

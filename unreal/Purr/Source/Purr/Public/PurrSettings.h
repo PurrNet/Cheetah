@@ -91,6 +91,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Match", meta = (ClampMin = "0", UIMin = "0", UIMax = "4"))
 	float CorrectionSmoothing = 1;
 
+	/** Runs the simulation on its own thread, so a slow tick doesn't hold up the frame. What you see is one frame later, or more while ticks are slow. UPurrMatch::SetSeparateThread changes it while playing. */
+	UPROPERTY(Config, EditAnywhere, Category = "Match")
+	bool bSeparateThread = false;
+
 	/** Keeps Unreal's own collision on simulated Actors, beside the match's. Off, many of them cost Unreal far less to move, and your own line traces, overlaps and clicks don't hit them: the match's still do. A component can turn its own back on from BeginPlay, as a ragdoll does. */
 	UPROPERTY(Config, EditAnywhere, Category = "Match")
 	bool bUnrealCollision = true;

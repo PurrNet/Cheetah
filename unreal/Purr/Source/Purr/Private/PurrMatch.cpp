@@ -397,6 +397,16 @@ float UPurrMatch::GetCorrectionSmoothing() const
 	return CorrectionSmoothing.Get(GetDefault<UPurrSettings>()->CorrectionSmoothing);
 }
 
+void UPurrMatch::SetSeparateThread(bool bOn)
+{
+	SeparateThread = bOn;
+}
+
+bool UPurrMatch::GetSeparateThread() const
+{
+	return SeparateThread.Get(GetDefault<UPurrSettings>()->bSeparateThread);
+}
+
 void UPurrMatch::SetDesyncCheck(bool bOn)
 {
 #if !UE_BUILD_SHIPPING
@@ -545,6 +555,8 @@ void UPurrMatch::Stop()
 		Given.Reset(); // They may point at that match's Actors
 	}
 	Match = nullptr;
+	bStepping = false;
+	Owed = 0;
 	Opening.Reset();
 	Authenticator = nullptr;
 	Mirror.Reset();
@@ -897,6 +909,34 @@ void UPurrMatch::Advance(float DeltaSeconds)
 		WaitEarly(DeltaSeconds);
 		return;
 	}
+	Owed += DeltaSeconds;
+	if (bStepping)
+	{
+		constexpr float BehindMost = 0.1f; // Seconds: a match farther behind is waited for
+		const purr_unreal_ready Ready = Native().frame_ready(Match, !GetSeparateThread() || Owed > BehindMost);
+		if (Ready == PURR_UNREAL_RUNNING)
+		{
+			const APlayerController* Player = InputOf.Get();
+			if (!Player && GetGameInstance())
+			{
+				Player = GetGameInstance()->GetFirstLocalPlayerController();
+			}
+			bool bDevices = true;
+#if !UE_BUILD_SHIPPING
+			const UGameViewportClient* Client = GetGameInstance() ? GetGameInstance()->GetGameViewportClient() : nullptr;
+			bDevices = !Client || !Client->ViewportConsole || !Client->ViewportConsole->ConsoleActive();
+#endif
+			Input->Miss(Player, GetTickableGameObjectWorld(), bDevices);
+			return;
+		}
+		bStepping = false;
+		++ViewFrame;
+		ShowFrame(Ready == PURR_UNREAL_SHOWN, 0);
+		if (!Match) // A handler stopped it
+		{
+			return;
+		}
+	}
 	FollowServer();
 	if (Early.IsSet() && !IsTravelling()) // With this level's match, before its first frame
 	{
@@ -953,7 +993,22 @@ void UPurrMatch::Advance(float DeltaSeconds)
 	}
 	const bool bTimed = bProfiling; // No clock is read otherwise
 	const double Began = bTimed ? FPlatformTime::Seconds() : 0;
-	const bool bRead = Api.frame(Match, DeltaSeconds, float(Screen.X), float(Screen.Y), &Devices);
+	const float Seconds = Owed;
+	Owed = 0;
+	if (GetSeparateThread() && Api.frame_begin(Match, Seconds, float(Screen.X), float(Screen.Y), &Devices))
+	{
+		bStepping = true;
+		Input->Begun();
+		return;
+	}
+	const bool bRead = Api.frame(Match, Seconds, float(Screen.X), float(Screen.Y), &Devices);
+	ShowFrame(bRead, Began);
+}
+
+void UPurrMatch::ShowFrame(bool bRead, double Began)
+{
+	const purr_unreal_api& Api = Native();
+	const bool bTimed = bProfiled && Began > 0; // One on its own thread takes none of this one's
 	const double Shows = bTimed ? FPlatformTime::Seconds() : 0;
 #if !UE_BUILD_SHIPPING
 	// A live edit can add, rename or remove commands. Keep Unreal's completion list in sync.

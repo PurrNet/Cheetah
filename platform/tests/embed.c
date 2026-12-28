@@ -268,10 +268,10 @@ PURR_TEST(embed_profile_measures_systems_and_views)
     PURR_CHECK(on.rollbacks == 0u && strcmp(on.rolled, "Rollbacks: none") == 0); // This machine hosts: it guesses nothing
     const profile_row *count = profile_row_named(&on, "Count", false);
     PURR_CHECK(count != NULL && strcmp(count->words[4], "1.00") == 0); // Once a tick
-    PURR_CHECK(strstr(count->file, "embed.purr") != NULL && count->line == 158u && count->column > 0u);
+    PURR_CHECK(strstr(count->file, "embed.purr") != NULL && count->line == 162u && count->column > 0u);
     const profile_row *show = profile_row_named(&on, "Show", true);
     PURR_CHECK(show != NULL && strcmp(show->words[4], "1.00") == 0); // Once a frame
-    PURR_CHECK(strstr(show->file, "embed.purr") != NULL && show->line == 186u);
+    PURR_CHECK(strstr(show->file, "embed.purr") != NULL && show->line == 190u);
 
     // Off, what was measured stays, however long the match goes on
     purr_embed_profile(e, false);
@@ -1943,7 +1943,7 @@ PURR_TEST(embed_log_is_the_other_programs)
     const Bump value = {.by = 7};
     PURR_CHECK(purr_embed_command(e, purr_game_layout.type_count, 0, 0, &value, sizeof value));
     frames(e, 10, NULL);
-    PURR_CHECK(said_at(PURR_EMBED_LOG_GAME, PURR_EMBED_LINE, "bumped by 7", "embed.purr", 173)); // With where embed.purr says it
+    PURR_CHECK(said_at(PURR_EMBED_LOG_GAME, PURR_EMBED_LINE, "bumped by 7", "embed.purr", 177)); // With where embed.purr says it
     PURR_CHECK(!purr_embed_log_next(e, &(purr_embed_said){0})); // Said once
     frames(e, 3, NULL);
     PURR_CHECK(!said(PURR_EMBED_LOG_GAME, "bumped by 7"));
@@ -1951,7 +1951,7 @@ PURR_TEST(embed_log_is_the_other_programs)
     const Bump more = {.by = 4};
     PURR_CHECK(purr_embed_command(e, purr_game_layout.type_count, 0, 0, &more, sizeof more));
     frames(e, 10, NULL);
-    PURR_CHECK(said_at(PURR_EMBED_LOG_GAME_ERROR, PURR_EMBED_ERROR, "nobody names no Counter", "embed.purr", 369));
+    PURR_CHECK(said_at(PURR_EMBED_LOG_GAME_ERROR, PURR_EMBED_ERROR, "nobody names no Counter", "embed.purr", 373));
     frames(e, 5, NULL);
     PURR_CHECK(!said(PURR_EMBED_LOG_GAME_ERROR, "nobody names no Counter"));
     purr_embed_destroy(e);

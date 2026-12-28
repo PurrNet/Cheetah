@@ -18,6 +18,8 @@ namespace Identities.Tests
         {
             PurrIdentities.RunnerForOpenScenes();
             var runner = Object.FindAnyObjectByType<PurrRunner>();
+            // PURR_SEPARATE_THREAD=1 runs these tests with the simulation on its own thread
+            if (runner != null && System.Environment.GetEnvironmentVariable("PURR_SEPARATE_THREAD") == "1") runner.separateThread = true;
             if (runner != null) runner.Request(PurrRequest.Start);
         }
     }

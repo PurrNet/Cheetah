@@ -19,7 +19,7 @@ the one every player uses.
 For a headless build, set `cheetah/max_players` in `project.godot` before building. For example, to allow eight
 players, put `max_players=8` under `[cheetah]`. The other keys are `cheetah/timeout` (seconds),
 `cheetah/host_migration`, `cheetah/propagate_ownership`, `cheetah/max_rewind` (seconds), `cheetah/prediction` (`0` Rollback, `1` Delay, `2` Owned),
-`cheetah/correction_smoothing`, `cheetah/authenticator`, `cheetah/debug/desync_check` and `cheetah/debug/resume_match`.
+`cheetah/correction_smoothing`, `cheetah/separate_thread`, `cheetah/authenticator`, `cheetah/debug/desync_check` and `cheetah/debug/resume_match`.
 
 **Project Settings > Cheetah** (**Debug > Desync Check** shows with **Advanced Settings** on):
 
@@ -32,6 +32,7 @@ players, put `max_players=8` under `[cheetah]`. The other keys are `cheetah/time
 | **Max Rewind** | Max rewind, in seconds | `0` |
 | **Prediction** | How clients keep up. **Rollback** has little or no input delay: a client guesses others' inputs and runs ticks again when a guess was wrong. **Delay** never guesses, and delays input until it reaches the host in time. **Owned** predicts what this player owns (and its children), and shows everything else from the host's confirmed ticks | Rollback |
 | **Correction Smoothing** | How softly objects move to their right place after a wrong prediction ([Softer or sharper corrections](views.md#make-corrections-softer-or-sharper)). Each machine's own: players can differ in it | `1` |
+| **Separate Thread** | Runs the simulation on its own thread ([Run the simulation on its own thread](#run-the-simulation-on-its-own-thread)). Each machine's own | off |
 | **Authenticator** | Who may join: the script of your `MatchAuthenticator` | anyone can join |
 | **Debug > Desync Check** | Runs each tick again to find what doesn't agree ([the desync check](testing.md#find-what-doesnt-agree-the-desync-check)) | off |
 | **Debug > Resume Match** | The next Play goes on from where you stopped the last one ([go on where you stopped](testing.md#go-on-where-you-stopped)). The editor's Play only | off |
@@ -50,3 +51,25 @@ see them go a little too far and ease back. Your own player never does this. To 
 - **Guess less**: mark the movement in your own input with `Simulated.dont_extrapolate`
   ([Input from your own script](input.md#input-from-your-own-script)). Others then stop at once in a guess.
 - **Ease back more softly**: set **Correction Smoothing** to `2`. They still go as far.
+
+## Run the simulation on its own thread
+
+A tick that takes long holds up the frame it runs in. That shows most on a client, which runs several ticks again when a
+guess was wrong. With a **separate thread**, your game keeps drawing while the simulation works.
+
+It is off by default, as it has a cost: everything you see is one frame later, your own input included, and later still
+while ticks are slow. Turn it on if the profiler shows frames held up by the simulation. A game whose ticks are short
+gains nothing from it. Each player can have their own setting.
+
+```gdscript
+extends CheckButton
+
+func _ready() -> void:
+	toggled.connect(func(on: bool) -> void: Purr.separate_thread = on)
+```
+
+The value it starts with is **Project Settings > Cheetah > Separate Thread**. It does nothing in a web build.
+
+Your own scripts work as before. A command you send while a tick runs goes out right after it. Most other calls on the
+session wait for that tick, so call them only when something happens, and not every frame. A component your code reads for
+the first time can take a frame more to have its values.

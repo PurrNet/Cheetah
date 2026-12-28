@@ -188,6 +188,7 @@ public partial class CSharpTestHelper : Node
     public byte[] InspectPacket() => Session.InspectPacket();
     public void SetCorrectionSmoothing(float scale) => Session.CorrectionSmoothing = scale;
     public float GetCorrectionSmoothing() => Session.CorrectionSmoothing;
+    public void SetSeparateThread(bool on) => Session.SeparateThread = on;
     public void SetDesyncCheck(bool on) => Session.SetDesyncCheck(on);
     public byte[] SaveCheckpoint() => Session.SaveCheckpoint();
     public bool LoadCheckpoint(byte[] bytes) => Session.LoadCheckpoint(bytes);

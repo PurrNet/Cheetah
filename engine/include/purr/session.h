@@ -1461,7 +1461,8 @@ float purr_session_ease_seconds(const purr_session *s);
 void purr_session_keep_differences(purr_session *s, bool on);
 bool purr_session_difference_of(purr_session *s, purr_client_difference *out);
 // Whether the match this machine runs has its ticks beside the frame from now
-// on (purr_session_desc.alongside), as a new build's settings may say.
+// on (purr_session_desc.alongside), as a new build's settings may say. Turned
+// off, the tick that runs beside this frame has ended when it returns.
 void purr_session_set_alongside(purr_session *s, bool alongside);
 // What the last tick that ran beside the frame took on its thread, in
 // nanoseconds, and how many have ended: for a host that says where a frame's

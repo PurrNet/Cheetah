@@ -208,6 +208,22 @@ if(NOT PURR_WEB)
     set_tests_properties(purr_platform_embed PROPERTIES TIMEOUT 60)
 endif()
 
+# Its frames on a thread beside the program's (purr_embed_frame_begin), which a page has none of
+if(NOT PURR_WEB)
+    purr_add_game(purr_platform_embed_beside SOURCES tests/embed.purr tests/embed.tprefab NAME game EMBED
+        HOST tests/embed_beside.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+    # ...and in a game whose ticks run beside its views (ticksAlongsideViews)
+    purr_add_game(purr_platform_embed_beside_views SOURCES tests/embed.purr tests/embed.tprefab NAME game EMBED DEFINES ALONGSIDE
+        HOST tests/embed_beside.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+    foreach(beside purr_platform_embed_beside purr_platform_embed_beside_views)
+        target_include_directories(${beside} PRIVATE "${PROJECT_SOURCE_DIR}/tests" src)
+        target_link_libraries(${beside} PRIVATE purr_platform)
+        add_test(NAME ${beside} COMMAND ${beside})
+        set_tests_properties(${beside} PROPERTIES TIMEOUT 120)
+        purr_threads_test(${beside})
+    endforeach()
+endif()
+
 # The desync check: a match whose C reads something besides its world, found when its ticks are run again
 purr_add_game(purr_platform_embed_desync SOURCES tests/embed_desync.purr NAME game EMBED
     HOST tests/embed_desync.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")

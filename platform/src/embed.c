@@ -112,6 +112,46 @@ static char *library_home, *library_aside;
 void (*purr_console_reset)(bool closing);
 static const purr_host_game *schema_of; // The build `schema` describes: none once it goes: another can load there
 
+// A frame on the pool's leading thread (purr_embed_frame_begin). While it goes, everything in this file is that
+// thread's: the program's own calls wait for it (`here`), but the few that answer from what's kept in this.
+typedef struct beside_command {
+    uint32_t type, size;
+    uint64_t birth, lineage;
+    uint8_t *value;
+} beside_command;
+
+static struct {
+    bool going;         // Begun, and frame_ready hasn't said it's done. The program's thread alone reads and writes it
+    atomic_bool done;   // ...the frame has returned
+    const purr_jobs *jobs;
+    purr_embed_input input;
+    bool has_input;
+    float seconds, width, height;
+    purr_embed_status status; // As the frame began
+    beside_command *commands; // Sent meanwhile, in order
+    uint32_t command_count, command_capacity;
+    // What the program reads of the packet, `packet` being written over in place: a copy (`at`), and the one the next
+    // frame's is copied to, on that frame's thread
+    struct { uint8_t *bytes; uint32_t size, capacity; } packets[2];
+    uint32_t at;
+    bool on;            // The last frame was begun so: the program is given copies
+    bool reads_copy;    // ...as what it was last given is, and not `packet`'s own bytes
+    bool fresh, copied; // `packet` was written since the one at `at`; and the other is a copy of it already
+} beside;
+static _Thread_local bool on_beside; // This thread runs the frame
+
+static void beside_land(void);
+static void beside_keep(uint32_t type, uint64_t birth, uint64_t lineage, const void *value, uint32_t size);
+static void beside_free(void);
+
+// Whether `e` is the running match's, for a call from the program: a frame begun beside it is waited for first
+static bool here(const purr_embed *e)
+{
+    if (e != &the_embed) return false;
+    if (!on_beside && beside.going) beside_land();
+    return running;
+}
+
 // Time travel (purr/embed.h): the match's ticks kept and recorded, and what the frames show of them
 static struct {
     float keep_seconds;          // 0: nothing kept
@@ -361,7 +401,7 @@ const char *purr_embed_built_by(void)
 void purr_embed_reload_check(purr_embed *e)
 {
 #if !defined(__wasm__)
-    if (e == &the_embed && running && from_library) reload.since_check = 0.1f;
+    if (here(e) && from_library) reload.since_check = 0.1f;
 #else
     (void)e;
 #endif
@@ -386,7 +426,7 @@ static const char not_running[] = "the game isn't running.";
 
 const char *purr_embed_refused(const purr_embed *e)
 {
-    (void)e;
+    (void)here(e); // The frame's own calls write it too
     return refused;
 }
 
@@ -770,18 +810,18 @@ static void network_fail(const purr_disconnect_reason reason, const char *messag
 
 void purr_embed_network_supply(purr_embed *e, const bool supplied, const uint32_t datagram)
 {
-    if (e != &the_embed || !running) return;
+    if (!here(e)) return;
     network_supply(supplied, datagram);
 }
 
 void purr_embed_network_says_lost(purr_embed *e, const bool says)
 {
-    if (e == &the_embed && running) network.says_lost = says && network.supplied;
+    if (here(e)) network.says_lost = says && network.supplied;
 }
 
 void purr_embed_timeout(purr_embed *e, const uint32_t seconds)
 {
-    if (e != &the_embed || !running) return;
+    if (!here(e)) return;
     purr_run_settings.timeout = !seconds ? 0u : seconds < PURR_TIMEOUT_LEAST ? PURR_TIMEOUT_LEAST
                               : seconds > PURR_TIMEOUT_MOST ? PURR_TIMEOUT_MOST : seconds;
     if (purr_run_session) purr_session_set_timeout(purr_run_session, purr_run_settings.timeout);
@@ -789,19 +829,19 @@ void purr_embed_timeout(purr_embed *e, const uint32_t seconds)
 
 void purr_embed_tick_rate(purr_embed *e, const uint32_t rate)
 {
-    if (e != &the_embed || !running) return;
+    if (!here(e)) return;
     purr_run_settings.tick_rate = rate <= PURR_TICK_RATE_MOST ? (int)rate : (int)PURR_TICK_RATE_MOST;
     if (purr_run_session) purr_session_set_tick_rate(purr_run_session, (uint32_t)purr_run_settings.tick_rate);
 }
 
 void purr_embed_consensus_registers(purr_embed *e, const bool registers)
 {
-    if (e == &the_embed && running) purr_run_registers = registers;
+    if (here(e)) purr_run_registers = registers;
 }
 
 bool purr_embed_consensus_unregistered(purr_embed *e, uint8_t simulation[32], uint32_t *players)
 {
-    if (e != &the_embed || !running || !purr_run_game || (purr_run_consensus_room == CONSENSUS_OUT && !network.carried)) return false;
+    if (!here(e) || !purr_run_game || (purr_run_consensus_room == CONSENSUS_OUT && !network.carried)) return false;
     if (purr_platform_consensus_state() != PURR_CONSENSUS_UNREGISTERED) return false;
     memcpy(simulation, purr_game_simulation(purr_run_game->game), 32);
     if (players) *players = purr_game_players(purr_run_game->game);
@@ -810,18 +850,18 @@ bool purr_embed_consensus_unregistered(purr_embed *e, uint8_t simulation[32], ui
 
 void purr_embed_consensus_registered(purr_embed *e, const char *why)
 {
-    if (e == &the_embed && running) purr_platform_consensus_registered(why);
+    if (here(e)) purr_platform_consensus_registered(why);
 }
 
 const char *purr_embed_consensus_refusal(const purr_embed *e)
 {
-    return e == &the_embed && running && purr_run_game ? purr_run_consensus_refusal() : NULL;
+    return here(e) && purr_run_game ? purr_run_consensus_refusal() : NULL;
 }
 
 void purr_embed_network_of(const purr_embed *e, purr_embed_network *out)
 {
     *out = (purr_embed_network){0};
-    if (e != &the_embed || !running) return;
+    if (!here(e)) return;
     out->ask = network.ask;
     out->serial = network.serial;
     out->port = network.port;
@@ -846,7 +886,7 @@ static bool next_line(const char **text, char *out, const size_t size)
 
 bool purr_embed_consensus_room(purr_embed *e, const uint32_t serial, const char *route, const uint32_t port, const bool create)
 {
-    if (e != &the_embed || !running || !purr_run_game || !route || serial != network.serial || network.carried
+    if (!here(e) || !purr_run_game || !route || serial != network.serial || network.carried
         || network.ask != PURR_EMBED_NETWORK_JOIN || !purr_run_supplied_consensus || port > UINT16_MAX) return false;
     char name[80], balancer[256], project[160];
     if (!next_line(&route, name, sizeof name) || !next_line(&route, balancer, sizeof balancer)
@@ -877,19 +917,19 @@ bool purr_embed_consensus_room(purr_embed *e, const uint32_t serial, const char 
 
 uint32_t purr_embed_consensus_roster(purr_embed *e, uint64_t players[2])
 {
-    if (e != &the_embed || !running || !network.carried || !purr_platform_consensus_roster(&players[0], &players[1])) return 0u;
+    if (!here(e) || !network.carried || !purr_platform_consensus_roster(&players[0], &players[1])) return 0u;
     return (uint32_t)purr_platform_consensus_way();
 }
 
 void purr_embed_network_address(purr_embed *e, const uint32_t serial, const char *text)
 {
-    if (e != &the_embed || !running || serial != network.serial || network.ask == PURR_EMBED_NETWORK_IDLE) return;
+    if (!here(e) || serial != network.serial || network.ask == PURR_EMBED_NETWORK_IDLE) return;
     network_text(network.address, sizeof network.address, text); // Cut to what an address is where it's read
 }
 
 bool purr_embed_network_peer(purr_embed *e, const uint32_t serial, const uint32_t peer, const bool connected)
 {
-    if (e != &the_embed || !running || !purr_run_session || serial != network.serial) return false;
+    if (!here(e) || !purr_run_session || serial != network.serial) return false;
     if (network.ask == PURR_EMBED_NETWORK_HOST) {
         if (connected) return true; // Nobody yet: a player is whoever a first datagram comes from
         return purr_session_lost(purr_run_session,
@@ -903,7 +943,7 @@ bool purr_embed_network_peer(purr_embed *e, const uint32_t serial, const uint32_
 
 bool purr_embed_network_failed(purr_embed *e, const uint32_t serial, const uint32_t reason, const char *message)
 {
-    if (e != &the_embed || !running || !purr_run_session || serial != network.serial
+    if (!here(e) || !purr_run_session || serial != network.serial
         || network.ask == PURR_EMBED_NETWORK_IDLE) return false;
     const purr_disconnect_reason why = reason <= PURR_DISCONNECT_DENIED ? (purr_disconnect_reason)reason : PURR_DISCONNECT_FAILED;
     // A host that went or stopped answering, in a match that changes hands: it waits to, and nothing ends here
@@ -914,7 +954,7 @@ bool purr_embed_network_failed(purr_embed *e, const uint32_t serial, const uint3
 
 bool purr_embed_network_place(purr_embed *e, const uint32_t serial, const uint32_t peer, const char *where)
 {
-    if (e != &the_embed || !running || !purr_run_session || serial != network.serial
+    if (!here(e) || !purr_run_session || serial != network.serial
         || network.ask != PURR_EMBED_NETWORK_HOST || network.moving) return false;
     if (!where || !where[0]) { // Nobody: the match ends with its host
         network.successor = 0u;
@@ -935,13 +975,14 @@ bool purr_embed_network_place(purr_embed *e, const uint32_t serial, const uint32
 void purr_embed_network_self(purr_embed *e, const uint32_t number)
 {
     if (e != &the_embed) return;
+    const bool plays = here(e); // Before a match too: the next one's
     network_self = number;
-    if (running && purr_run_session) purr_session_number(purr_run_session, number);
+    if (plays && purr_run_session) purr_session_number(purr_run_session, number);
 }
 
 uint32_t purr_embed_network_in(purr_embed *e, const uint32_t serial, const uint8_t *records, const uint32_t size)
 {
-    if (e != &the_embed || !running || !records || serial != network.serial || network.ask == PURR_EMBED_NETWORK_IDLE) return 0u;
+    if (!here(e) || !records || serial != network.serial || network.ask == PURR_EMBED_NETWORK_IDLE) return 0u;
     if (network.in_read == network.in_size) network.in_size = network.in_read = 0u;
     // The records that are whole: a size that runs past the batch ends it
     uint32_t whole = 0u, count = 0u;
@@ -962,7 +1003,7 @@ uint32_t purr_embed_network_in(purr_embed *e, const uint32_t serial, const uint8
 const uint8_t *purr_embed_network_out(purr_embed *e, uint32_t *size)
 {
     if (size) *size = 0u;
-    if (e != &the_embed || !running || network.out_given || !network.out_size) return NULL;
+    if (!here(e) || network.out_given || !network.out_size) return NULL;
     network.out_given = true;
     if (size) *size = network.out_size;
     return network.out;
@@ -1249,7 +1290,7 @@ void purr_embed_player_camera(purr_embed *e, const double x, const double y, con
                               const double yaw, const double roll, const float field_of_view, const float aspect,
                               const float near_clip, const float far_clip, const float half_height, const bool orthographic)
 {
-    if (e != &the_embed || !running) return;
+    if (!here(e)) return;
     purr_camera_send(&camera_sent, &(purr_camera_now){.x = x, .y = y, .z = z, .pitch = pitch, .yaw = yaw, .roll = roll,
                                                       .field_of_view = field_of_view, .aspect = aspect, .near_clip = near_clip,
                                                       .far_clip = far_clip, .half_height = half_height,
@@ -1472,7 +1513,7 @@ void purr_embed_destroy(purr_embed *e)
         free(e);
         return;
     }
-    if (e != &the_embed || !running) return;
+    if (!here(e)) return;
     // What time travel kept, with the code of the build that made it
     drop_travel_local();
     session_tells_end();
@@ -1542,6 +1583,7 @@ void purr_embed_destroy(purr_embed *e)
     purr_run_pack_size = 0;
     purr_run_game = NULL;
     purr_packet_free(&packet);
+    beside_free();
     purr_packet_free(&local_read);
     work_free(e);
     purr_packet_free(&inspected);
@@ -1568,6 +1610,28 @@ static void packet_wanted(const bool again)
     packet.shown_local_prefabs = said && shown_prefab_count ? shown_prefab_bits : NULL;
     packet.shown_local_prefab_count = said ? shown_prefab_count : 0u;
     packet.again = again;
+    beside.fresh = true;
+    beside.copied = false;
+}
+
+static void beside_copy(void)
+{
+    const uint32_t to = 1u - beside.at;
+    if (beside.packets[to].capacity < packet.size) {
+        free(beside.packets[to].bytes);
+        beside.packets[to].bytes = purr_alloc(packet.capacity);
+        beside.packets[to].capacity = packet.capacity;
+    }
+    if (packet.size) memcpy(beside.packets[to].bytes, packet.bytes, packet.size);
+    beside.packets[to].size = packet.size;
+    beside.copied = true;
+}
+
+static void beside_free(void)
+{
+    for (uint32_t i = 0; i < 2u; i++) free(beside.packets[i].bytes);
+    free(beside.commands);
+    memset(&beside, 0, sizeof beside);
 }
 
 // A sharded match's other shards this machine follows, handed to the game as a frame's are: for the packet written
@@ -1952,7 +2016,7 @@ static void difference_frame(void)
 
 void purr_embed_desync_check(purr_embed *e, const bool on)
 {
-    if (e != &the_embed || !running || on == desync_on) return;
+    if (!here(e) || on == desync_on) return;
     const bool paused = travel.paused;
     drop_live(); // Made again at the next frame, recorded from there
     travel.paused = paused && travel.keep_seconds > 0.0f;
@@ -1962,7 +2026,7 @@ void purr_embed_desync_check(purr_embed *e, const bool on)
 
 void purr_embed_correction_smoothing(purr_embed *e, const float scale)
 {
-    if (e != &the_embed || !running) return;
+    if (!here(e)) return;
     if (!(scale >= 0.0f) || !purr_is_finite_f(scale)) {
         problem("purr: correction smoothing can't be %g, so it stays %g. Set a number from 0: 1 follows the connection, 2 "
                 "is twice as soft, and 0 shows corrections at once", (double)scale, (double)purr_run_smoothing);
@@ -2157,7 +2221,8 @@ static void measure_rates(const float dt)
 
 double purr_embed_frame(purr_embed *e, const float seconds, const purr_embed_input *input, const float width, const float height)
 {
-    if (e != &the_embed || !running) return 0.0;
+    if (!here(e)) return 0.0;
+    if (!on_beside) beside.on = purr_run_beside = false;
     // The session's clock is the frames' sum: a length that's none (NaN too) adds nothing
     const float dt = seconds >= 0.0f && seconds <= 3600.0f ? seconds : 0.0f;
     measure_rates(dt);
@@ -2242,10 +2307,96 @@ double purr_embed_frame(purr_embed *e, const float seconds, const purr_embed_inp
     return purr_session_until_tick(purr_run_session);
 }
 
+#if !defined(__wasm__)
+static void beside_frame(void *unused)
+{
+    (void)unused;
+    on_beside = true;
+    purr_embed_frame(&the_embed, beside.seconds, beside.has_input ? &beside.input : NULL, beside.width, beside.height);
+    if (beside.fresh && !beside.copied) beside_copy();
+    on_beside = false;
+    atomic_store_explicit(&beside.done, true, memory_order_release);
+}
+#endif
+
+bool purr_embed_frame_begin(purr_embed *e, const float seconds, const purr_embed_input *input, const float width, const float height)
+{
+#if defined(__wasm__)
+    (void)e; (void)seconds; (void)input; (void)width; (void)height;
+    return false; // A page's thread can't wait for another
+#else
+    if (!here(e)) return false;
+    const purr_jobs *const jobs = purr_platform_jobs();
+    if (!jobs || !jobs->lead || !jobs->led) return false;
+    // A tick beside the frame before (ticksAlongsideViews) ends here, on the thread that began it
+    if (purr_run_session) purr_session_set_alongside(purr_run_session, false);
+    purr_embed_status_of(e, &beside.status);
+    if (!beside.reads_copy && packet.size) {
+        // What the program was last given is `packet`'s own: it keeps those bytes, and `packet` goes on in others
+        free(beside.packets[beside.at].bytes);
+        beside.packets[beside.at].bytes = packet.bytes;
+        beside.packets[beside.at].size = packet.size;
+        beside.packets[beside.at].capacity = packet.capacity;
+        packet.bytes = purr_alloc(packet.capacity);
+        memcpy(packet.bytes, beside.packets[beside.at].bytes, packet.size);
+        beside.reads_copy = true;
+        beside.fresh = beside.copied = false;
+    }
+    beside.seconds = seconds;
+    beside.width = width;
+    beside.height = height;
+    beside.has_input = input != NULL;
+    if (input) beside.input = *input;
+    beside.jobs = jobs;
+    atomic_store_explicit(&beside.done, false, memory_order_relaxed);
+    beside.on = beside.going = purr_run_beside = true;
+    if (jobs->lead(jobs->self, beside_frame, NULL)) return true;
+    beside.on = beside.going = purr_run_beside = false; // The system gave the pool no thread for it
+    return false;
+#endif
+}
+
+bool purr_embed_frame_ready(purr_embed *e, const bool wait)
+{
+    if (e != &the_embed || !beside.going) return true;
+    if (!wait && !atomic_load_explicit(&beside.done, memory_order_acquire)) return false;
+    beside_land();
+    return true;
+}
+
+// Waits for the frame begun beside the program, and sends the commands kept since
+static void beside_land(void)
+{
+    beside.jobs->led(beside.jobs->self);
+    beside.going = false;
+    const uint32_t count = beside.command_count;
+    beside.command_count = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        beside_command *c = &beside.commands[i];
+        if (!purr_embed_command(&the_embed, c->type, c->birth, c->lineage, c->value, c->size)) {
+            problem("purr: a command sent while the match ran its frame did nothing: %s", refused);
+        }
+        free(c->value);
+    }
+}
+
+static void beside_keep(const uint32_t type, const uint64_t birth, const uint64_t lineage, const void *value, const uint32_t size)
+{
+    if (beside.command_count == beside.command_capacity) {
+        const uint32_t capacity = beside.command_capacity ? beside.command_capacity * 2u : 16u;
+        beside.commands = purr_realloc(beside.commands, beside.command_capacity * sizeof *beside.commands,
+                                       capacity * sizeof *beside.commands);
+        beside.command_capacity = capacity;
+    }
+    beside_command *c = &beside.commands[beside.command_count++];
+    *c = (beside_command){.type = type, .size = size, .birth = birth, .lineage = lineage, .value = purr_alloc(size ? size : 1u)};
+    if (size) memcpy(c->value, value, size);
+}
+
 void purr_embed_travel_of(const purr_embed *e, purr_embed_travel *out)
 {
     *out = (purr_embed_travel){0};
-    if (e != &the_embed || !running || !purr_run_game) return;
+    if (!here(e) || !purr_run_game) return;
     snprintf(out->why, sizeof out->why, "%s", travel_why(true));
     snprintf(out->refused, sizeof out->refused, "%s", travel.refused);
     out->tick_rate = travel_rate();
@@ -2348,7 +2499,7 @@ static void travel_words(const bool note)
 const char *purr_embed_words(purr_embed *e, const purr_embed_words_kind kind)
 {
     words[0] = '\0';
-    if (e != &the_embed || !running || !purr_run_game) return words;
+    if (!here(e) || !purr_run_game) return words;
     if (kind == PURR_WORDS_SESSION) session_words();
     else travel_words(kind == PURR_WORDS_TRAVEL_NOTE);
     return words;
@@ -2356,7 +2507,7 @@ const char *purr_embed_words(purr_embed *e, const purr_embed_words_kind kind)
 
 void purr_embed_travel_keep(purr_embed *e, const float seconds)
 {
-    if (e != &the_embed || !running) return;
+    if (!here(e)) return;
     const float keep = seconds > 0.0f && seconds <= 3600.0f ? seconds : 0.0f;
     if (keep == travel.keep_seconds) return;
     const bool paused = travel.paused;
@@ -2372,7 +2523,7 @@ void purr_embed_travel_keep(purr_embed *e, const float seconds)
 
 bool purr_embed_pause(purr_embed *e, const bool paused)
 {
-    if (e != &the_embed || !running || !purr_run_game) return false;
+    if (!here(e) || !purr_run_game) return false;
     if (travel.replay) {
         if (!paused && travel.replay_shown >= purr_timeline_last(travel.replay)) {
             travel.replay_shown = purr_timeline_first(travel.replay); // Played to its end: again from its start
@@ -2399,7 +2550,7 @@ bool purr_embed_pause(purr_embed *e, const bool paused)
 
 bool purr_embed_step(purr_embed *e)
 {
-    if (e != &the_embed || !running || !purr_run_game) return false;
+    if (!here(e) || !purr_run_game) return false;
     if (travel.replay) {
         travel.playing = false;
         if (travel.replay_shown >= purr_timeline_last(travel.replay)
@@ -2420,7 +2571,7 @@ bool purr_embed_step(purr_embed *e)
 
 bool purr_embed_continue(purr_embed *e)
 {
-    if (e != &the_embed || !running || !purr_run_game || travel.replay || !travel.paused || !travel.live) return false;
+    if (!here(e) || !purr_run_game || travel.replay || !travel.paused || !travel.live) return false;
     last_view = VIEW_NONE; // The match's world is another from here
     const uint32_t last = purr_timeline_last(travel.live);
     const uint32_t tick = travel.shown < last ? travel.shown : last;
@@ -2434,7 +2585,7 @@ bool purr_embed_continue(purr_embed *e)
 bool purr_embed_match_field(purr_embed *e, const uint32_t type, const uint32_t offset, const uint64_t birth,
                             const uint64_t lineage, const void *value, const uint32_t size)
 {
-    if (e != &the_embed || !running || !purr_run_game || !purr_run_session) return refuse(not_running);
+    if (!here(e) || !purr_run_game || !purr_run_session) return refuse(not_running);
     static const char not_its[] = "the match has no such field now, or it can't hold that value.";
     const purr_embed_game *embed = purr_run_game->embed;
     const purr_game *game = purr_run_game->game;
@@ -2480,7 +2631,7 @@ bool purr_embed_match_field(purr_embed *e, const uint32_t type, const uint32_t o
 
 bool purr_embed_show(purr_embed *e, const uint32_t tick)
 {
-    if (e != &the_embed || !running || !purr_run_game) return false;
+    if (!here(e) || !purr_run_game) return false;
     if (travel.replay) {
         if (!purr_timeline_world(travel.replay, tick)) return false;
         travel.replay_shown = tick;
@@ -2499,7 +2650,7 @@ bool purr_embed_show(purr_embed *e, const uint32_t tick)
 const uint8_t *purr_embed_recording(purr_embed *e, uint32_t *size)
 {
     if (size) *size = 0;
-    if (e != &the_embed || !running || !size || !travel.live) return NULL;
+    if (!here(e) || !size || !travel.live) return NULL;
     free(travel.saved);
     travel.saved = purr_timeline_save(travel.live, travel_rate(), own_player(), size);
     return travel.saved;
@@ -2508,7 +2659,7 @@ const uint8_t *purr_embed_recording(purr_embed *e, uint32_t *size)
 bool purr_embed_replay(purr_embed *e, const uint8_t *data, const uint32_t size)
 {
     travel.refused[0] = '\0';
-    if (e != &the_embed || !running || !purr_run_game) return false;
+    if (!here(e) || !purr_run_game) return false;
     travel_follow();
     // A match this machine is in pauses while the recording shows, which only one it runs, closed, can
     const bool in_match = purr_run_session && purr_session_status_of(purr_run_session).client.state != PURR_SESSION_OFFLINE;
@@ -2544,7 +2695,7 @@ bool purr_embed_replay(purr_embed *e, const uint8_t *data, const uint32_t size)
 
 void purr_embed_replay_end(purr_embed *e)
 {
-    if (e != &the_embed || !running) return;
+    if (!here(e)) return;
     drop_replay();
 }
 
@@ -2642,7 +2793,7 @@ static purr_embed_checkpoint *checkpoint_out(purr_embed_checkpoint *out)
 bool purr_embed_checkpoint_save(purr_embed *e, const char *folder, const char *name, purr_embed_checkpoint *out)
 {
     out = checkpoint_out(out);
-    if (e != &the_embed || !running || !purr_run_game || !folder || !name) return checkpoint_said(out, "no game is running");
+    if (!here(e) || !purr_run_game || !folder || !name) return checkpoint_said(out, "no game is running");
 #if defined(__wasm__)
     return checkpoint_said(out, "%s isn't saved: a web page can't write files", name);
 #else
@@ -2662,7 +2813,7 @@ bool purr_embed_checkpoint_save(purr_embed *e, const char *folder, const char *n
 bool purr_embed_checkpoint_go(purr_embed *e, const char *folder, const char *name, purr_embed_checkpoint *out)
 {
     out = checkpoint_out(out);
-    if (e != &the_embed || !running || !purr_run_game || !folder || !name) return checkpoint_said(out, "no game is running");
+    if (!here(e) || !purr_run_game || !folder || !name) return checkpoint_said(out, "no game is running");
 #if defined(__wasm__)
     return checkpoint_said(out, "%s didn't load: a web page can't read files", name);
 #else
@@ -2683,7 +2834,7 @@ const uint8_t *purr_embed_checkpoint_save_bytes(purr_embed *e, uint32_t *size, p
 {
     if (size) *size = 0;
     out = checkpoint_out(out);
-    if (e != &the_embed || !running || !purr_run_game) {
+    if (!here(e) || !purr_run_game) {
         checkpoint_said(out, "no game is running");
         return NULL;
     }
@@ -2699,7 +2850,7 @@ const uint8_t *purr_embed_checkpoint_save_bytes(purr_embed *e, uint32_t *size, p
 bool purr_embed_checkpoint_load_bytes(purr_embed *e, const uint8_t *bytes, const uint32_t size, purr_embed_checkpoint *out)
 {
     out = checkpoint_out(out);
-    if (e != &the_embed || !running || !purr_run_game) return checkpoint_said(out, "no game is running");
+    if (!here(e) || !purr_run_game) return checkpoint_said(out, "no game is running");
     if (!bytes || !size) return checkpoint_said(out, "the checkpoint is empty");
     // purr_checkpoint_unpack reads the layout in place and needs 8-byte alignment
     void *copy = malloc(size);
@@ -2750,7 +2901,7 @@ static bool shares(void)
 
 const char *purr_embed_edits_next(purr_embed *e)
 {
-    if (e != &the_embed || !running) return NULL;
+    if (!here(e)) return NULL;
     if (!share_begun) {
         share_begun = shares();
         return share_begun ? "begin" : NULL;
@@ -2779,7 +2930,7 @@ const char *purr_embed_edits_next(purr_embed *e)
 
 bool purr_embed_edits_take(purr_embed *e, const char *line)
 {
-    if (e != &the_embed || !running) return false;
+    if (!here(e)) return false;
     if (strncmp(line, "share\t", 6) == 0) {
         const char *machine = line + 6, *answer = strchr(machine, '\t');
         if (!answer) return false;
@@ -2810,7 +2961,7 @@ bool purr_embed_edits_take(purr_embed *e, const char *line)
 const uint8_t *purr_embed_carry(purr_embed *e, uint32_t *size)
 {
     *size = 0;
-    if (e != &the_embed || !running || !purr_run_session || purr_run_supplied_network) return NULL;
+    if (!here(e) || !purr_run_session || purr_run_supplied_network) return NULL;
     char code[PURR_ROOM_CODE_LENGTH + 1u] = "";
     purr_platform_room_code(code, sizeof code);
     const uint32_t room = purr_session_carry(purr_run_session, NULL, 0);
@@ -2825,7 +2976,7 @@ const uint8_t *purr_embed_carry(purr_embed *e, uint32_t *size)
 
 bool purr_embed_carried(purr_embed *e, const uint8_t *bytes, const uint32_t size)
 {
-    if (e != &the_embed || !running || !purr_run_game || !bytes || size <= CARRY_HEAD || bytes[CARRY_HEAD - 1u]) return false;
+    if (!here(e) || !purr_run_game || !bytes || size <= CARRY_HEAD || bytes[CARRY_HEAD - 1u]) return false;
     if (!purr_session_carried(purr_run_session, bytes + CARRY_HEAD, size - CARRY_HEAD)) return false;
     // This program may have stood ready long before the match came to it, while other machines built theirs
     purr_platform_begin_again();
@@ -2849,7 +3000,7 @@ const uint8_t *purr_embed_input_kept(purr_embed *e, uint32_t *size)
     free(kept);
     kept = NULL;
     *size = 0u;
-    if (e != &the_embed || !running) return NULL;
+    if (!here(e)) return NULL;
     kept = pack_input(size);
     return kept;
 }
@@ -2857,7 +3008,7 @@ const uint8_t *purr_embed_input_kept(purr_embed *e, uint32_t *size)
 bool purr_embed_input_again(purr_embed *e, const uint8_t *bytes, const uint32_t size)
 {
     input_block b;
-    if (e != &the_embed || !running || !bytes || size < sizeof b) return false;
+    if (!here(e) || !bytes || size < sizeof b) return false;
     memcpy(&b, bytes, sizeof b);
     if (b.layout != sizeof b || b.layout_size > size - b.layout || b.values % 8u || b.values < b.layout + b.layout_size
         || b.values > size || !b.count || b.count > (size - b.values) / sizeof(input_value)) return false;
@@ -2877,7 +3028,11 @@ bool purr_embed_input_again(purr_embed *e, const uint8_t *bytes, const uint32_t 
 const uint8_t *purr_embed_view(const purr_embed *e, uint32_t *size)
 {
     if (size) *size = 0;
-    if (e != &the_embed || !running || !packet.size) return NULL;
+    if (e == &the_embed && beside.going && !on_beside) { // The one it has, as it is
+        if (size) *size = beside.packets[beside.at].size;
+        return beside.packets[beside.at].size ? beside.packets[beside.at].bytes : NULL;
+    }
+    if (!here(e) || !packet.size) return NULL;
     const uint32_t unheard = view_taken();
     if (unheard) {
         char text[512];
@@ -2888,14 +3043,24 @@ const uint8_t *purr_embed_view(const purr_embed *e, uint32_t *size)
                  (unsigned)unheard, PURR_HEARD_KEPT, PURR_HEARD_KEPT_BYTES >> 20);
         notice(text);
     }
-    if (size) *size = packet.size;
-    return packet.bytes;
+    beside.reads_copy = beside.on;
+    if (!beside.on) {
+        if (size) *size = packet.size;
+        return packet.bytes;
+    }
+    if (beside.fresh) {
+        if (!beside.copied) beside_copy(); // Written again since the frame, on this thread
+        beside.at = 1u - beside.at;
+        beside.fresh = beside.copied = false;
+    }
+    if (size) *size = beside.packets[beside.at].size;
+    return beside.packets[beside.at].bytes;
 }
 
 void purr_embed_view_want(purr_embed *e, const uint64_t *bits, uint32_t types, const uint64_t *local, const uint64_t *prefabs,
                           uint32_t prefab_count)
 {
-    if (e != &the_embed || !running) return;
+    if (!here(e)) return;
     packet.pass_size = 0; // A new selection may change any component section.
     if (!bits || !types || !purr_run_game) {
         wanted_types = 0u;
@@ -2919,7 +3084,7 @@ void purr_embed_view_want(purr_embed *e, const uint64_t *bits, uint32_t types, c
 
 bool purr_embed_view_again(purr_embed *e)
 {
-    if (e != &the_embed || !running || !purr_run_game) return false;
+    if (!here(e) || !purr_run_game) return false;
     const purr_embed_game *embed = purr_run_game->embed;
     if (!embed || !embed->view) return false;
     switch (last_view) {
@@ -2945,14 +3110,14 @@ bool purr_embed_view_again(purr_embed *e)
 
 void purr_embed_hear_again(purr_embed *e, const uint32_t *events, const uint32_t count)
 {
-    const purr_embed_game *embed = e == &the_embed && running && purr_run_game ? purr_run_game->embed : NULL;
+    const purr_embed_game *embed = here(e) && purr_run_game ? purr_run_game->embed : NULL;
     if (embed && embed->hear_again && events) embed->hear_again(events, count);
 }
 
 const uint8_t *purr_embed_inspect(purr_embed *e, uint32_t *size)
 {
     if (size) *size = 0;
-    if (e != &the_embed || !running || !purr_run_game) return NULL;
+    if (!here(e) || !purr_run_game) return NULL;
     const purr_embed_game *embed = purr_run_game->embed;
     if (!embed || !embed->view) return NULL;
     // Every type, and every local entity a component or a prefab shows; the frame's packet and its events left alone
@@ -3029,14 +3194,14 @@ bool purr_console_hash(purr_embed *e, uint64_t *hash)
 {
     purr_view_worlds view;
     void *local;
-    if (e != &the_embed || !running || !purr_run_game || !last_frame_worlds(&view, &local) || !view.current) return false;
+    if (!here(e) || !purr_run_game || !last_frame_worlds(&view, &local) || !view.current) return false;
     *hash = purr_run_game->game->hash_world(view.current);
     return true;
 }
 
 bool purr_embed_view_pass(purr_embed *e, const uint32_t pass)
 {
-    if (e != &the_embed || !running || !purr_run_game) return false;
+    if (!here(e) || !purr_run_game) return false;
     const purr_embed_game *embed = purr_run_game->embed;
     if (!embed || !embed->pass || pass < 1u || pass > embed->pass_count) return false;
     purr_view_worlds view;
@@ -3058,7 +3223,7 @@ bool purr_embed_view_pass(purr_embed *e, const uint32_t pass)
 const uint8_t *purr_embed_view_more(purr_embed *e, const uint64_t *bits, const uint32_t types, uint32_t *size)
 {
     if (size) *size = 0;
-    if (e != &the_embed || !running || !purr_run_game || !bits || !types) return NULL;
+    if (!here(e) || !purr_run_game || !bits || !types) return NULL;
     const purr_embed_game *embed = purr_run_game->embed;
     if (!embed || !embed->view) return NULL;
     purr_view_worlds view;
@@ -3088,7 +3253,7 @@ const uint8_t *purr_embed_view_more(purr_embed *e, const uint64_t *bits, const u
 const uint8_t *purr_embed_view_verified(purr_embed *e, uint32_t *size)
 {
     if (size) *size = 0;
-    if (e != &the_embed || !running || !purr_run_game) return NULL;
+    if (!here(e) || !purr_run_game) return NULL;
     const purr_embed_game *embed = purr_run_game->embed;
     if (!embed || !embed->view) return NULL;
     purr_view_worlds view;
@@ -3115,13 +3280,13 @@ const uint8_t *purr_embed_view_verified(purr_embed *e, uint32_t *size)
 
 uint32_t purr_embed_view_passes(const purr_embed *e)
 {
-    if (e != &the_embed || !running || !purr_run_game || !purr_run_game->embed) return 0u;
+    if (!here(e) || !purr_run_game || !purr_run_game->embed) return 0u;
     return purr_run_game->embed->pass_count;
 }
 
 bool purr_embed_late_views(purr_embed *e, const purr_entity *entities, const uint32_t entity_count, const bool rebuild)
 {
-    if (e != &the_embed || !running || !purr_run_game || (entity_count && !entities)) return false;
+    if (!here(e) || !purr_run_game || (entity_count && !entities)) return false;
     const purr_embed_game *embed = purr_run_game->embed;
     if (!embed || !embed->late) return false;
     purr_view_worlds view;
@@ -3138,7 +3303,11 @@ bool purr_embed_late_views(purr_embed *e, const purr_entity *entities, const uin
 void purr_embed_status_of(const purr_embed *e, purr_embed_status *out)
 {
     *out = (purr_embed_status){0};
-    if (e != &the_embed || !running || !purr_run_session) return;
+    if (e == &the_embed && beside.going && !on_beside) {
+        *out = beside.status;
+        return;
+    }
+    if (!here(e) || !purr_run_session) return;
     const purr_session_status s = purr_session_status_of(purr_run_session);
     const purr_client_status *c = &s.client;
     const uint32_t match = purr_session_data_generation(purr_run_session);
@@ -3215,7 +3384,7 @@ static purr_refusal request_refusal(const purr_session_request *request)
 
 uint32_t purr_embed_request(purr_embed *e, const purr_session_request_kind kind, const char *text, const uint32_t number)
 {
-    if (e != &the_embed || !running || !purr_run_game) return refuse(not_running);
+    if (!here(e) || !purr_run_game) return refuse(not_running);
     // A start held back comes first, but for what goes in its place or opens it: no match is started to be left
     if (kind != PURR_REQUEST_OPEN && kind != PURR_REQUEST_JOIN && kind != PURR_REQUEST_CONNECT) purr_run_release_start();
     last_view = VIEW_NONE; // A match may end or start with it
@@ -3239,7 +3408,7 @@ uint32_t purr_embed_request(purr_embed *e, const purr_session_request_kind kind,
 
 bool purr_embed_opening(purr_embed *e, const uint32_t type, const void *value, const uint32_t size)
 {
-    if (e != &the_embed || !running || !purr_run_game) return refuse(not_running);
+    if (!here(e) || !purr_run_game) return refuse(not_running);
     if (!purr_run_held) return refuse("no start is waiting for what it opens with.");
     static const char not_its[] = "the game running has no such command, its values aren't laid out as it has them, or the start is "
                                   "full. Build the game again, or open the match with less.";
@@ -3266,7 +3435,7 @@ static const uint8_t *host_command(const uint32_t type, const void *value, const
 
 bool purr_embed_host_command(purr_embed *e, const uint32_t type, const void *value, const uint32_t size)
 {
-    if (e != &the_embed || !running || !purr_run_game || !purr_run_session) return refuse(not_running);
+    if (!here(e) || !purr_run_game || !purr_run_session) return refuse(not_running);
     if (!purr_session_status_of(purr_run_session).server) {
         return refuse("another machine runs the match this one is in, or it's in none. Only the machine that runs a match can send it.");
     }
@@ -3282,7 +3451,7 @@ bool purr_embed_host_command(purr_embed *e, const uint32_t type, const void *val
 
 uint32_t purr_embed_opening_take(purr_embed *e, uint8_t *out, const uint32_t room)
 {
-    if (e != &the_embed || !running || !purr_run_game || !purr_run_held) return 0;
+    if (!here(e) || !purr_run_game || !purr_run_held) return 0;
     const uint32_t at = purr_run_held_start ? purr_run_game->game->start_opening : 0u;
     uint32_t size = 0;
     if (at) memcpy(&size, (const uint8_t *)purr_run_kept_start + at, sizeof size);
@@ -3308,7 +3477,11 @@ static bool holds_start(const void *start)
 bool purr_embed_command(purr_embed *e, const uint32_t type, const uint64_t target_birth, const uint64_t target_lineage,
                         const void *value, const uint32_t size)
 {
-    if (e != &the_embed || !running || !purr_run_game || !purr_run_session) return refuse(not_running);
+    if (e == &the_embed && beside.going && !on_beside && value && beside.status.state == PURR_SESSION_CONNECTED) {
+        beside_keep(type, target_birth, target_lineage, value, size);
+        return true;
+    }
+    if (!here(e) || !purr_run_game || !purr_run_session) return refuse(not_running);
     const purr_embed_game *embed = purr_run_game->embed;
     // The session's own word: the local state's is the last frame's, and a request may have left the match since
     const purr_session_status now = purr_session_status_of(purr_run_session);
@@ -3384,7 +3557,7 @@ static void remember_given(const uint32_t type, const uint32_t offset, const uin
 bool purr_embed_local_object(purr_embed *e, const uint32_t type, const uint32_t offset, const uint64_t birth,
                              const uint64_t lineage, const uint32_t object)
 {
-    if (e != &the_embed || !running || !purr_run_game || !purr_run_local) return refuse(not_running);
+    if (!here(e) || !purr_run_game || !purr_run_local) return refuse(not_running);
     const purr_embed_game *embed = purr_run_game->embed;
     if (!embed || !embed->set_local || type > INT32_MAX) return refuse_local(birth);
     const uint64_t value = object; // As the field holds it: the object's number, and nothing else
@@ -3401,7 +3574,7 @@ bool purr_embed_local_object(purr_embed *e, const uint32_t type, const uint32_t 
 bool purr_embed_local_value(purr_embed *e, const uint32_t type, const uint64_t birth, const uint64_t lineage, const void *value,
                             const uint32_t size)
 {
-    if (e != &the_embed || !running || !purr_run_game || !purr_run_local) return refuse(not_running);
+    if (!here(e) || !purr_run_game || !purr_run_local) return refuse(not_running);
     const purr_embed_game *embed = purr_run_game->embed;
     if (!embed || !embed->write_local || !value || type > INT32_MAX) return refuse_local(birth);
     if (local_entity_type(embed, type)) {
@@ -3421,7 +3594,7 @@ bool purr_embed_local_value(purr_embed *e, const uint32_t type, const uint64_t b
 bool purr_embed_local_field(purr_embed *e, const uint32_t type, const uint32_t offset, const uint64_t birth,
                             const uint64_t lineage, const void *value, const uint32_t size)
 {
-    if (e != &the_embed || !running || !purr_run_game || !purr_run_local) return refuse(not_running);
+    if (!here(e) || !purr_run_game || !purr_run_local) return refuse(not_running);
     const purr_embed_game *embed = purr_run_game->embed;
     if (!embed || !embed->write_local_field || !value || type > INT32_MAX) return refuse_local(birth);
     if (local_entity_type(embed, type)) {
@@ -3437,7 +3610,7 @@ const uint8_t *purr_embed_read_local_field(purr_embed *e, const uint32_t type, c
                                            const uint64_t lineage, uint32_t *size)
 {
     if (size) *size = 0;
-    if (e != &the_embed || !running || !purr_run_game || type > INT32_MAX) return NULL;
+    if (!here(e) || !purr_run_game || type > INT32_MAX) return NULL;
     const purr_embed_game *embed = purr_run_game->embed;
     const void *local = packet_local();
     if (!embed || !embed->read_local_field || !local) return NULL;
@@ -3472,7 +3645,7 @@ static const char work_other[] = "the game was built again while it ran, and the
 
 static bool work_live(const purr_embed *e)
 {
-    return e == &the_embed ? running : e && e->game;
+    return e == &the_embed ? here(e) : e && e->game;
 }
 
 static const purr_host_game *work_game(const purr_embed *e)
@@ -3747,7 +3920,7 @@ void purr_embed_work_priority(purr_embed *e, const uint64_t work, const uint32_t
 
 void purr_embed_background(purr_embed *e, const bool background)
 {
-    if (e != &the_embed || !running || !background || !purr_run_game) return;
+    if (!here(e) || !background || !purr_run_game) return;
 #if defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE)
     // The phone did this, not the player, who may be back: a consensus room keeps the seat's two minutes
     if (purr_run_session) purr_session_away(purr_run_session);
@@ -3761,7 +3934,7 @@ void purr_embed_background(purr_embed *e, const bool background)
 
 void purr_embed_profile(purr_embed *e, const bool on)
 {
-    if (e != &the_embed || !running) return;
+    if (!here(e)) return;
     purr_run_profiling = on;
     if (!on) purr_profile_window_hold(&profile_window);
 }
@@ -3769,19 +3942,19 @@ void purr_embed_profile(purr_embed *e, const bool on)
 const uint8_t *purr_embed_profile_window(purr_embed *e, const float seconds, uint32_t *size)
 {
     if (size) *size = 0u;
-    if (e != &the_embed || !running) return NULL;
+    if (!here(e)) return NULL;
     return purr_profile_window_of(&profile_window, &purr_run_profile, seconds, size);
 }
 
 void purr_embed_profile_clear(purr_embed *e)
 {
-    if (e == &the_embed && running) purr_profile_window_clear(&profile_window);
+    if (here(e)) purr_profile_window_clear(&profile_window);
 }
 
 void purr_embed_profile_of(const purr_embed *e, purr_embed_profile_totals *out)
 {
     *out = (purr_embed_profile_totals){0};
-    if (e != &the_embed || !running) return;
+    if (!here(e)) return;
     const purr_profile *p = &purr_run_profile;
     out->ticks = p->ticks;
     out->ticks_again = p->ticks_again;
@@ -3814,7 +3987,7 @@ const char *purr_embed_schema(const purr_embed *e, uint32_t *size)
         return e->schema;
     }
     if (size) *size = 0;
-    if (e != &the_embed || !running || !purr_run_game) return NULL;
+    if (!here(e) || !purr_run_game) return NULL;
     if (schema_of != purr_run_game) make_schema(); // A new build came in
     if (size) *size = schema_size;
     return schema;
@@ -3824,19 +3997,19 @@ void purr_embed_authenticates(purr_embed *e, const uint8_t who)
 {
     _Static_assert((int)PURR_EMBED_WHO_CHECKED == (int)PURR_RUN_CHECKED && (int)PURR_EMBED_WHO_NETWORK == (int)PURR_RUN_NETWORK,
                   "the embed's and the host's are the same");
-    if (e == &the_embed && running && who <= PURR_EMBED_WHO_NETWORK) purr_run_who = (purr_run_knows)who;
+    if (here(e) && who <= PURR_EMBED_WHO_NETWORK) purr_run_who = (purr_run_knows)who;
 }
 
 bool purr_embed_proof_wanted(purr_embed *e)
 {
-    const bool wanted = e == &the_embed && running && purr_run_proof_wanted;
+    const bool wanted = here(e) && purr_run_proof_wanted;
     if (wanted) purr_run_proof_wanted = false;
     return wanted;
 }
 
 void purr_embed_prove(purr_embed *e, const uint8_t *proof, const uint32_t size)
 {
-    if (e != &the_embed || !running) return;
+    if (!here(e)) return;
     if (purr_run_opening.phase == OPEN_PROVE && !purr_run_proof_wanted) {
         if (size > PURR_PROOF_BYTES || (size && !proof)) {
             purr_run_deny_open(purr_run_opening.joins ? "The login data is over 4,096 bytes. Send a shorter token instead."
@@ -3852,7 +4025,7 @@ void purr_embed_prove(purr_embed *e, const uint8_t *proof, const uint32_t size)
 
 void purr_embed_prove_failed(purr_embed *e, const char *message)
 {
-    if (e != &the_embed || !running) return;
+    if (!here(e)) return;
     if (!message) message = "This machine couldn't identify its player. Try again.";
     if (purr_run_opening.phase == OPEN_PROVE && !purr_run_proof_wanted) purr_run_deny_open(message);
     else purr_gate_fail(purr_run_join_gate, message);
@@ -3862,7 +4035,7 @@ bool purr_embed_check_next(purr_embed *e, purr_embed_check *out)
 {
     *out = (purr_embed_check){0};
     purr_gate_check check;
-    if (e != &the_embed || !running) return false;
+    if (!here(e)) return false;
     if (purr_run_opening.phase == OPEN_CHECK) {
         // Keep local answers distinct from guest checks, including on 32-bit page bridges.
         static uint32_t purr_run_open_serial;
@@ -3880,7 +4053,7 @@ bool purr_embed_check_next(purr_embed *e, purr_embed_check *out)
 
 bool purr_embed_check_answer(purr_embed *e, const uint64_t id, const uint8_t *account, const uint32_t size, const char *message)
 {
-    if (e != &the_embed || !running) return false;
+    if (!here(e)) return false;
     if (!account && !message) message = "The host couldn't check this player. Try again."; // Its check broke
     if (purr_run_opening.phase == OPEN_SENT && id == purr_run_opening.id) {
         if (!account || !size) purr_run_deny_open(message);

@@ -887,6 +887,16 @@ static bool running(purr_simulation *self, const char *what)
     return false;
 }
 
+// What a frame reads once: its scroll, movement, presses, text and touches
+static void input_read(purr_embed_input *in)
+{
+    in->wheel_x = in->wheel_y = in->moved_x = in->moved_y = 0;
+    memset(in->keys_pressed, 0, sizeof in->keys_pressed);
+    in->mouse_pressed = in->gamepad_pressed = 0;
+    in->text_count = 0;
+    in->touch_count = 0;
+}
+
 static void m_frame(purr_simulation *self, const void *const *args, void *ret)
 {
     if (!running(self, "frame()")) {
@@ -897,14 +907,30 @@ static void m_frame(purr_simulation *self, const void *const *args, void *ret)
     const double width = variant_float(args[1]), height = variant_float(args[2]);
     lose_packet(self);
     const double next = process.api.frame(self->embed, (float)seconds, &self->input, (float)width, (float)height);
-    // What a frame read once: this frame's scroll, movement, presses, text and touches
-    purr_embed_input *in = &self->input;
-    in->wheel_x = in->wheel_y = in->moved_x = in->moved_y = 0;
-    memset(in->keys_pressed, 0, sizeof in->keys_pressed);
-    in->mouse_pressed = in->gamepad_pressed = 0;
-    in->text_count = 0;
-    in->touch_count = 0;
+    input_read(&self->input);
     set_float(ret, next);
+}
+
+// frame() on the simulation's own thread (purr_embed_frame_begin). What's read of the match stays the last frame's until
+// frame_ready says it ended. False where there's no thread for it: call frame() then
+static void m_frame_begin(purr_simulation *self, const void *const *args, void *ret)
+{
+    if (!running(self, "frame_begin()")) {
+        set_bool(ret, false);
+        return;
+    }
+    const bool begun = process.api.frame_begin(self->embed, (float)variant_float(args[0]), &self->input,
+                                               (float)variant_float(args[1]), (float)variant_float(args[2]));
+    if (begun) input_read(&self->input);
+    set_bool(ret, begun);
+}
+
+// Whether the frame that frame_begin started has ended; `wait`: once it has
+static void m_frame_ready(purr_simulation *self, const void *const *args, void *ret)
+{
+    const bool ready = !self->embed || process.api.frame_ready(self->embed, variant_bool(args[0]));
+    if (ready) lose_packet(self);
+    set_bool(ret, ready);
 }
 
 static void m_status(purr_simulation *self, const void *const *args, void *ret)
@@ -5797,6 +5823,8 @@ static const method methods[] = {
     {"is_running", m_is_running, T(BOOL), 0, {0}, {0}},
     {"last_error", m_last_error, T(STRING), 0, {0}, {0}},
     {"frame", m_frame, T(FLOAT), 3, {T(FLOAT), T(FLOAT), T(FLOAT)}, {"seconds", "width", "height"}},
+    {"frame_begin", m_frame_begin, T(BOOL), 3, {T(FLOAT), T(FLOAT), T(FLOAT)}, {"seconds", "width", "height"}},
+    {"frame_ready", m_frame_ready, T(BOOL), 1, {T(BOOL)}, {"wait"}},
     {"status", m_status, T(DICTIONARY), 0, {0}, {0}},
     {"view", m_view, T(PACKED_BYTE_ARRAY), 0, {0}, {0}},
     {"_page_follow", m_page_follow, T(BOOL), 2, {T(STRING), T(PACKED_BYTE_ARRAY)}, {"schema", "reads"}},

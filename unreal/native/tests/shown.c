@@ -345,12 +345,29 @@ static bool update(const int frame)
     return same;
 }
 
+static bool beside; // Each frame on the simulation's own thread (frame_begin), as a game with Separate Thread on has them
+
+static bool frame_of(void)
+{
+    if (!beside) return api->frame(m, 1.0f / 60.0f, 1280, 720, NULL);
+    const uint32_t had = api->entity_count(m);
+    uint64_t birth = 0, lineage = 0;
+    purr_unreal_entity first = {0};
+    if (had) api->entity(m, 0, &first);
+    birth = first.birth, lineage = first.lineage;
+    if (!api->frame_begin(m, 1.0f / 60.0f, 1280, 720, NULL)) return printf("     no thread for a frame\n"), false;
+    // What is read before it is shown is the last one's, however far it is
+    const bool same = api->entity_count(m) == had && (!had || api->find(m, birth, lineage) != PURR_UNREAL_NONE);
+    const bool ran = api->frame_ready(m, true) == PURR_UNREAL_SHOWN;
+    return (same || (printf("     the frame before changed while the next one ran\n"), false)) && ran;
+}
+
 static bool frames(const int count, uint32_t *most)
 {
     static int frame;
     if (most) *most = 0;
     for (int i = 0; i < count; i++) {
-        if (!api->frame(m, 1.0f / 60.0f, 1280, 720, NULL)) return printf("     %s\n", api->last_error(m)), false;
+        if (!frame_of()) return printf("     %s\n", api->last_error(m)), false;
         if (!update(++frame)) return false;
         if (most && said > *most) *most = said;
     }
@@ -389,7 +406,8 @@ static uint32_t due(void)
 
 int main(const int argc, char **argv)
 {
-    api = argc == 4 ? load_bridge(argv[1]) : NULL;
+    beside = argc == 5;
+    api = argc == 4 || beside ? load_bridge(argv[1]) : NULL;
     if (!api) return 2;
     char why[1024] = "";
     m = api->open(argv[2], "", PURR_UNREAL_PLAYER, "", "", why, sizeof why);
@@ -449,7 +467,7 @@ int main(const int argc, char **argv)
     uint32_t kept = 0;
     bool swapped = false;
     for (int i = 0; i < 600 && !swapped; i++) {
-        if (!api->frame(m, 1.0f / 60.0f, 1280, 720, NULL)) break;
+        if (!frame_of()) break;
         swapped = api->build(m) != build;
         if (!swapped && !update(-i)) break;
         if (!swapped) kept = held();

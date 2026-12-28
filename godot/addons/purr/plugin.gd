@@ -90,6 +90,11 @@ func _enter_tree() -> void:
 	ProjectSettings.set_initial_value(PurrRunner.CORRECTION_SMOOTHING_SETTING, 1.0)
 	ProjectSettings.set_as_basic(PurrRunner.CORRECTION_SMOOTHING_SETTING, true)
 	ProjectSettings.add_property_info({"name": PurrRunner.CORRECTION_SMOOTHING_SETTING, "type": TYPE_FLOAT, "hint": PROPERTY_HINT_RANGE, "hint_string": "0.0,4.0,0.05,or_greater"})
+	if not ProjectSettings.has_setting(PurrRunner.SEPARATE_THREAD_SETTING):
+		ProjectSettings.set_setting(PurrRunner.SEPARATE_THREAD_SETTING, false)
+	ProjectSettings.set_initial_value(PurrRunner.SEPARATE_THREAD_SETTING, false)
+	ProjectSettings.set_as_basic(PurrRunner.SEPARATE_THREAD_SETTING, true)
+	ProjectSettings.add_property_info({"name": PurrRunner.SEPARATE_THREAD_SETTING, "type": TYPE_BOOL})
 	# The games that start a match by themselves: with none ticked, one starts once the game calls Session
 	for flags: Array in [[PurrStarts.SERVER_SETTING, PurrStarts.SERVER_DEFAULT], [PurrStarts.CLIENT_SETTING, PurrStarts.CLIENT_DEFAULT]]:
 		if not ProjectSettings.has_setting(flags[0]):
