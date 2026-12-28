@@ -72,6 +72,8 @@ func _write(node: Node) -> void:
 		file.store_line("%s %s" % [node.get_path(), var_to_str(node.transform)])
 	elif node is Node2D:
 		file.store_line("%s %s" % [node.get_path(), var_to_str(node.transform)])
+	if node is Node3D or node is Node2D:
+		file.store_line("  process_mode = %d" % node.process_mode)
 	if node is CollisionShape3D or node is CollisionShape2D or node is CollisionPolygon2D:
 		file.store_line("  disabled = %s" % node.disabled)
 	if node.has_method(&"take_heard"):
