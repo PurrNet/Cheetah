@@ -519,13 +519,7 @@ func lower_project() -> PurrLower:
 	var scene := _main_scene(scripts)
 	lower.shared_types = shared.types
 	lower.shared_helpers = shared.helpers
-	var actions := {}
-	for p in ProjectSettings.get_property_list():
-		var name: String = p.name
-		if name.begins_with("input/"):
-			var v = ProjectSettings.get_setting(name)
-			if typeof(v) == TYPE_DICTIONARY and v.has("events"):
-				actions[name.substr(6)] = v   # {deadzone, events}
+	var actions := _input_actions()
 	var title: String = ProjectSettings.get_setting("application/config/name", "Game")
 	var simulated := _simulated_paths(scripts)
 	lower.scene_reader = func(path: String) -> Dictionary: return _scene_root(path, simulated)
@@ -535,15 +529,7 @@ func lower_project() -> PurrLower:
 	var simulated_in := func(_root: Node) -> Dictionary: return simulated
 	lower.levels_finder = func() -> Array: return _level_scenes(simulated_in)
 	lower.pedals_finder = _scenes_have_pedals
-	lower.gravity = gravity_3d()
-	lower.gravity_2d = (ProjectSettings.get_setting("physics/2d/default_gravity_vector", Vector2.DOWN) as Vector2) * \
-		float(ProjectSettings.get_setting("physics/2d/default_gravity", 980.0))
-	lower.host_migration = ProjectSettings.get_setting(PurrBuild.HOST_MIGRATION, false)
-	lower.propagate_ownership = ProjectSettings.get_setting(PurrBuild.PROPAGATE_OWNERSHIP, true)
-	lower.max_players = maxi(int(ProjectSettings.get_setting(PurrBuild.MAX_PLAYERS, PurrLower.DEFAULT_MAX_PLAYERS)), 1)
-	lower.timeout = int(ProjectSettings.get_setting(PurrBuild.TIMEOUT, PurrLower.DEFAULT_TIMEOUT))
-	lower.max_rewind = float(ProjectSettings.get_setting(PurrBuild.MAX_REWIND, 0.0))
-	lower.prediction = int(ProjectSettings.get_setting(PurrBuild.PREDICTION, 0))
+	_project_settings(lower)
 	lower.events_scripts = _events_scripts(all)
 	if not _debug_inputs.is_empty():
 		for script in scripts + lower.events_scripts:
@@ -599,6 +585,53 @@ func lower_project() -> PurrLower:
 	_write(OUT.path_join("godot.json"), JSON.stringify({"scene": PurrLower.main_scene_path(),
 		"nodes": lower.nodes, "scenes": lower.scenes, "levels": _levels_shown(lower.levels), "components": lower.components, "views": lower.views, "system_views": lower.system_views,
 		"data": lower.data.shown(), "screen": lower.screen_sampler()}, "  "))
+	return lower
+
+
+static func _input_actions() -> Dictionary:
+	var actions := {}
+	for p in ProjectSettings.get_property_list():
+		var name: String = p.name
+		if name.begins_with("input/"):
+			var v = ProjectSettings.get_setting(name)
+			if typeof(v) == TYPE_DICTIONARY and v.has("events"):
+				actions[name.substr(6)] = v   # {deadzone, events}
+	return actions
+
+
+static func _project_settings(lower: PurrLower) -> void:
+	lower.gravity = gravity_3d()
+	lower.gravity_2d = (ProjectSettings.get_setting("physics/2d/default_gravity_vector", Vector2.DOWN) as Vector2) * \
+		float(ProjectSettings.get_setting("physics/2d/default_gravity", 980.0))
+	lower.host_migration = ProjectSettings.get_setting(PurrBuild.HOST_MIGRATION, false)
+	lower.propagate_ownership = ProjectSettings.get_setting(PurrBuild.PROPAGATE_OWNERSHIP, true)
+	lower.max_players = maxi(int(ProjectSettings.get_setting(PurrBuild.MAX_PLAYERS, PurrLower.DEFAULT_MAX_PLAYERS)), 1)
+	lower.timeout = int(ProjectSettings.get_setting(PurrBuild.TIMEOUT, PurrLower.DEFAULT_TIMEOUT))
+	lower.max_rewind = float(ProjectSettings.get_setting(PurrBuild.MAX_REWIND, 0.0))
+	lower.prediction = int(ProjectSettings.get_setting(PurrBuild.PREDICTION, 0))
+
+
+## The project's scripts lowered as `texts` (path: text) has them, for Make Simulated (purr_port.gd): what is wrong with
+## them is in its `errors`. Nothing is written, and no scene is made: a scene code spawns has the class of its root's script.
+func lower_texts(given: Dictionary) -> PurrLower:
+	var lower := PurrLower.new()
+	var all := []
+	for path: String in given:
+		all.append({"path": path, "text": given[path], "header": PurrGDParser.read_header(given[path])})
+	var scripts := []
+	_sort_scripts(all, scripts, lower.plain_scripts)
+	var classes := {}
+	for s in scripts:
+		classes[s.path] = s.header.name if s.header.name != "" else PurrGDParser._pascal(s.path.get_file().get_basename())
+	lower.outside = PurrLower.outside_classes(all.filter(func(s: Dictionary) -> bool: return not classes.has(s.path)))
+	lower.scene_reader = func(path: String) -> Dictionary:
+		var packed := load(path) as PackedScene if ResourceLoader.exists(path) else null
+		var root: String = Wired.script_of(packed.get_state(), ^".") if packed != null else ""
+		return {"class": classes[root], "scale": Vector3.ONE} if classes.has(root) else {}
+	lower.level_reader = func(path: String): return [] if ResourceLoader.exists(path) else null
+	_project_settings(lower)
+	lower.events_scripts = _events_scripts(all)
+	lower.lower(scripts, [], _input_actions(), "Game")
 	return lower
 
 
@@ -672,6 +705,10 @@ static func _parent_path(header: Dictionary, names: Dictionary) -> String:
 # `all` is given every script, as read, with its PurrGDParser.read_header.
 func _find_scripts(dir: String, out: Array, plain = null, all := []) -> void:
 	_gd_files(dir, all)
+	_sort_scripts(all, out, plain)
+
+
+static func _sort_scripts(all: Array, out: Array, plain: Variant) -> void:
 	var simulated := {}   # path: true
 	var names := {}       # class name: path
 	for s in all:
