@@ -59,9 +59,9 @@ char *asset_path_join(const char *folder, const char *relative, const size_t len
         if (out[i] == '\\') out[i] = '/';
     }
     if (at == 0 || out[at - 1] != '/') out[at++] = '/';
-    const size_t root = at; // Nothing goes above the folder's own root, "D:/" or "/"
-    size_t top = 0;
-    while (top < root && !(out[top] == '/' && (top == 0 || out[top - 1] == ':'))) top++;
+    const size_t start = at;
+    size_t top = 0; // Nothing goes above the folder's own root, "D:/" or "/": its '/'
+    while (top < start && !(out[top] == '/' && (top == 0 || out[top - 1] == ':'))) top++;
     for (size_t i = 0; i < len;) {
         size_t end = i;
         while (end < len && !is_sep(relative[end])) end++;
@@ -80,7 +80,7 @@ char *asset_path_join(const char *folder, const char *relative, const size_t len
         }
         i = end + 1;
     }
-    if (at > root && out[at - 1] == '/' && len > 0 && !is_sep(relative[len - 1])) at--; // A file, not a folder
+    if (at > top + 1 && out[at - 1] == '/' && len > 0 && !is_sep(relative[len - 1])) at--; // A file, not a folder
     out[at] = '\0';
     return out;
 }
