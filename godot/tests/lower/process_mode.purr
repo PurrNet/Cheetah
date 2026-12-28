@@ -13,20 +13,20 @@ component Lantern
 }
 
 [Tick]
-system Lantern__burn(mut Lantern lantern, mut World world, query (with Lantern) everyLantern, without GodotDisabled)
+system Lantern__burn(mut Lantern lantern, mut World world, query (with Lantern) everyLantern, without Godot.ProcessOff)
 {
     lantern.ticks += 1;
-    lantern.lit = !world.Has<GodotDisabled>(this) && !world.Has<GodotDisabled>(lantern.other);
-    if (world.Get<GodotProcess>(lantern.other).process_mode == 4)
+    lantern.lit = !world.Has<Godot.ProcessOff>(this) && !world.Has<Godot.ProcessOff>(lantern.other);
+    if (Godot.ProcessModeOf(world, lantern.other) == 4)
     {
-        Godot_SetProcessMode(world, lantern.other, 0);
+        Godot.SetProcessMode(world, lantern.other, 0);
     }
-    Godot_SetProcessMode(world, lantern.other, (lantern.ticks > 9 ? 4 : 0));
-    Godot_SetProcessMode(world, lantern.crate, 4);
+    Godot.SetProcessMode(world, lantern.other, (lantern.ticks > 9 ? 4 : 0));
+    Godot.SetProcessMode(world, lantern.crate, 4);
     if (lantern.ticks == 20)
     {
-        Godot_SetProcessMode(world, this, 4);
-        lantern.other.SetParent(this); Godot_Moved(lantern.other);
+        Godot.SetProcessMode(world, this, 4);
+        lantern.other.SetParent(this); Godot.ProcessMoved(lantern.other);
     }
     if (lantern.ticks == 30)
     {
@@ -34,20 +34,20 @@ system Lantern__burn(mut Lantern lantern, mut World world, query (with Lantern) 
         mut int made__mode = -1;
         made__mode = 4;
         var made__ent = Godot.Scenes.SpawnLanternUnder(world, this, 0, made__position, made__rotation, made, false, default);
-        if (made__mode >= 0) { made__ent.Add(GodotProcess { process_mode = made__mode }); made__ent.Send(GodotSettle { of = made__ent }); }
+        if (made__mode >= 0) { made__ent.Add(Godot.ProcessMode { process_mode = made__mode }); made__ent.Send(Godot.ProcessChanged { of = made__ent }); }
     }
     foreach (var one in everyLantern)
     {
-        if (world.Get<GodotProcess>(one.entity).process_mode == 4)
+        if (Godot.ProcessModeOf(world, one.entity) == 4)
         {
-            Godot_SetProcessMode(world, one.entity, 0);
+            Godot.SetProcessMode(world, one.entity, 0);
         }
     }
 }
 
 event(Spawned) Lantern__begin(with Lantern, mut World world)
 {
-    Godot_SetProcessMode(world, this, 3);
+    Godot.SetProcessMode(world, this, 3);
 }
 
 event(EarlySpawned) FillMain(with Main)
@@ -73,8 +73,8 @@ namespace Godot.Scenes
     {
         if (scene == 0)
         {
-            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, Owner { player = owner }, GodotScene { scene = 0 }, GodotProcess);
-            return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 }, GodotProcess);
+            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, Owner { player = owner }, GodotScene { scene = 0 }, Godot.ProcessMode);
+            return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 }, Godot.ProcessMode);
         }
         Debug.Log($"Purr: no scene with a Lantern at its root is number {scene}: set the PackedScene in the Inspector");
         return default;
@@ -85,7 +85,7 @@ namespace Godot.Scenes
         if (scene == 0)
         {
             var node = SpawnLantern(scene, position, rotation, value, owned, owner);
-            if (world.Has<Transform>(above)) { node.SetParent(above, false); node.Send(GodotSettle { of = node }); }
+            if (world.Has<Transform>(above)) { node.SetParent(above, false); node.Send(Godot.ProcessChanged { of = node }); }
             return node;
         }
         return SpawnLantern(scene, position, rotation, value, owned, owner);
@@ -105,96 +105,3 @@ namespace Godot.Scenes
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(Hidden heard) PurrEmbed_Hidden_GodotScene(with GodotScene) { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
-
-// Nodes turned off and on by their `process_mode` (Node.ProcessMode: 0 Inherit, 1 Pausable, 2 When Paused, 3 Always, 4
-// Disabled). One is off by the nearest mode that isn't Inherit, its own or one above it. A change sends GodotSettle, whose
-// handler works that out for the node and all that's under it once the tick's code has run, in the order it ran
-component GodotProcess { int process_mode; } // As the runner sets it on the node
-[Sparse] component GodotBetween { int mode; } // That of the nearest node above it that the match has nothing of
-[Sparse] component GodotUnder { Entity above; } // What it's under, where the match has no parent for it, as for a body
-[Sparse] component GodotStays { } // Its body is there while it's off, as its Disable Mode says
-[Sparse] component GodotDisabled { }
-event GodotSettle { Entity of; }
-
-void Godot_SetProcessMode(mut World world, Entity node, int mode)
-{
-    bool there = world.Exists(node);
-    if (there && world.Get<GodotProcess>(node).process_mode == mode) return;
-    world.Edit<GodotProcess>(Expected(node, "The node whose `process_mode` is set is null. Assign it in the Inspector, or check that it isn't null first."), its) { its.process_mode = mode; }
-    if (there) node.Send(GodotSettle { of = node });
-}
-
-// A node that has been put under another
-void Godot_Moved(Entity node)
-{
-    node.Remove(GodotBetween);
-    node.Send(GodotSettle { of = node });
-}
-
-Entity Godot_Over(World world, Entity node)
-{
-    var parent = world.Parent(node);
-    if (parent != default) return parent;
-    return world.TryGet<GodotUnder>(node, out var under) ? under.above : default;
-}
-
-// (The steps are counted, as a world from bytes may hold parents that come back on themselves)
-bool Godot_IsOff(World world, Entity node)
-{
-    mut var at = node;
-    for (int steps = 0; at != default && steps < 4096; steps++)
-    {
-        if (world.TryGet<GodotProcess>(at, out var own) && own.process_mode != 0) return own.process_mode == 4;
-        if (world.TryGet<GodotBetween>(at, out var between)) return between.mode == 4;
-        at = Godot_Over(world, at);
-    }
-    return false;
-}
-
-void Godot_Settle(World world, Entity node)
-{
-    if (Godot_IsOff(world, node))
-    {
-        node.Add(GodotDisabled);
-    }
-    else
-    {
-        node.Remove(GodotDisabled);
-    }
-}
-
-// `from` and every node under it by the match's own parents
-void Godot_SettleAll(World world, Entity from)
-{
-    mut var at = from;
-    for (int steps = 0; steps < 1000000; steps++)
-    {
-        Godot_Settle(world, at);
-        mut var next = world.FirstChild(at);
-        for (int up = 0; next == default && at != from && up < 4096; up++)
-        {
-            next = world.NextSibling(at);
-            if (next == default) at = world.Parent(at);
-        }
-        if (next == default) return;
-        at = next;
-    }
-}
-
-bool Godot_IsUnder(World world, Entity node, Entity above)
-{
-    mut var at = Godot_Over(world, node);
-    for (int steps = 0; at != default && steps < 4096; steps++)
-    {
-        if (at == above) return true;
-        at = Godot_Over(world, at);
-    }
-    return false;
-}
-
-event(GodotSettle settle) Godot_Settled(World world, query (with GodotUnder) others)
-{
-    Godot_SettleAll(world, settle.of);
-    foreach (var other in others)
-        if (Godot_IsUnder(world, other.entity, settle.of)) Godot_SettleAll(world, other.entity);
-}

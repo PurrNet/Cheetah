@@ -1,0 +1,14 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// pooled.gd in C#: made disabled by the code that makes it, as a pool's are
+public partial class RigPooled : SimulatedIdentity
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+    }
+}

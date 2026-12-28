@@ -132,7 +132,7 @@ void CheckTags(UPurrMatch* Match, UWorld* World)
 	{
 		if (Foe->Number == 9) Summoned = *Foe;
 	}
-	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      tick %lld: 1 [%s], 2 [%s], 3 [%s], 9 [%s], the torch [%s], the drawn [%s]"), Match->GetTick(), *Shows(Foes[0]), *Shows(Foes[1]), *Shows(Foes[2]),
+	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      tick %d: 1 [%s], 2 [%s], 3 [%s], 9 [%s], the torch [%s], the drawn [%s]"), Match->GetTick(), *Shows(Foes[0]), *Shows(Foes[1]), *Shows(Foes[2]),
 		Summoned ? *Shows(Summoned) : TEXT("not there"), *Shows(Torch), *Shows(Drawn));
 	Check(Foes[1]->Burned == 3 && Foes[2]->Burned == 3 && Shows(Foes[0]) == TEXT("Boss") && Shows(Foes[1]) == TEXT("Boss, Glows") && Shows(Foes[2]) == TEXT("BOSS") && Shows(Torch) == TEXT("Boss"),
 		TEXT("a tag the match gives or takes is its Actor's in Unreal, beside this machine's own"));

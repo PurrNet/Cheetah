@@ -1,0 +1,14 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// door.gd in C#: a door that nothing moves, with a StaticBody3D under it that goes off with it
+public partial class RigDoor : SimulatedIdentity
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+    }
+}

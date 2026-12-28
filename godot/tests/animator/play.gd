@@ -35,7 +35,7 @@ func check_web(runner: PurrRunner, t: float) -> bool:
 		web._schema = runner.schema
 	web.raw = runner.simulation.view()
 	var step := web.view_step()
-	if step.size() != 27 or step[24] or step[21] == null or step[21].size() != 6:
+	if step.size() != 29 or step[24] or step[21] == null or step[21].size() != 6:
 		return false
 	var at: int = 0 if step[21][1][0] == "Root" else 3
 	var names: Array = step[21][at + 1]
@@ -139,7 +139,7 @@ func _process(_delta: float) -> bool:
 				var astray := float(actor.get("astray") if "astray" in actor else actor.get("Astray"))
 				var reached: Vector3 = actor.get("reached") if "reached" in actor else actor.get("Reached")
 				var muzzle := legs.get_node("Hand/Muzzle") as Node3D
-				var out := tip * Vector3(0, 0, 0.5)
+				var out := tip * Vector3(1, 0, 0.5)   # half a meter in front, and slid a meter by its own code
 				var aimed: Vector3 = walker.get("aimed") if "aimed" in walker else walker.get("Aimed")
 				var seen: Vector3 = muzzle.get("seen") if "seen" in muzzle else muzzle.get("Seen")
 				if astray > 0.001 or absf(reached.x - 6.0) > 0.001:
@@ -148,12 +148,21 @@ func _process(_delta: float) -> bool:
 					return false
 				for at: Vector3 in [aimed, seen, muzzle.global_position]:
 					if at.distance_to(out) > 0.01:
-						printerr("FAIL: the Muzzle is read at %s by the walker and %s by itself, and shown at %s: its bone has it at %s" % [aimed, seen, muzzle.global_position, out])
+						printerr("FAIL: the Muzzle is read at %s by the walker and %s by itself, and shown at %s: its bone, and the meter it slid, have it at %s" % [aimed, seen, muzzle.global_position, out])
 						quit(1)
 						return false
+				# ...and a bone code turns takes the body on it along
+				var pole := walker.global_transform * Transform3D(Basis(Vector3(0, 0, 1), 0.5), Vector3(0, 2, 0))
+				var pennant := legs.get_node("Mast/Pennant") as Node3D
+				var flown := body_of(runner, pennant)
+				if not legs.get_bone_pose_rotation(2).is_equal_approx(Quaternion(Vector3(0, 0, 1), 0.5)) or flown.is_empty() \
+						or flown.position.distance_to(pole * Vector3(1, 0, 0)) > 0.01 or pennant.global_position.distance_to(pole * Vector3(1, 0, 0)) > 0.01:
+					printerr("FAIL: the bone code turned is shown at %s, with a body at %s, shown at %s, which it has at %s" % [legs.get_bone_pose_rotation(2), flown.get("position"), pennant.global_position, pole * Vector3(1, 0, 0)])
+					quit(1)
+					return false
 				# ...and markers with no script, which fields are set to
 				var on_point := tip * Vector3(0, 0.25, 0.5)
-				for its: Array in [["pointed", "Hand/Point", out], ["deepest", "Hand/Point/Deep", on_point], ["handed", "../../Actor/Rig/Holds", rig.global_transform * rig.get_bone_global_pose(0).origin]]:
+				for its: Array in [["pointed", "Hand/Point", tip * Vector3(0, 0, 0.5)], ["deepest", "Hand/Point/Deep", on_point], ["handed", "../../Actor/Rig/Holds", rig.global_transform * rig.get_bone_global_pose(0).origin]]:
 					var read: Vector3 = walker.get(its[0]) if its[0] in walker else walker.get(str(its[0]).to_pascal_case())
 					var there := (legs.get_node(its[1]) as Node3D).global_position
 					if read.distance_to(its[2]) > 0.01 or there.distance_to(its[2]) > 0.01:

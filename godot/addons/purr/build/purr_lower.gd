@@ -608,9 +608,6 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_screen_types()
 	for line in mesh_assets(mesh_files):
 		_emit(line, "", 0)
-	if turns:
-		_emit(PurrLowerOff.glue(box() if physics else "", _scene_info.any(func(info: Dictionary) -> bool: return info.get("off", {}).get("mode", 0) != 0),
-			"\n".join(_out).contains("Godot.RayCast {")), "", 0)
 	text = PurrLowerLayers.resolve(self, "\n".join(_out) + "\n", {"kept": _helpers_used.has("Layers"), "masked": rays_masked})
 	text = PurrLowerOff.resolve(self, text)
 	lines = _from
@@ -2210,10 +2207,10 @@ func _parse_order_chain(info: Dictionary, resolved: Dictionary, fn_name: String,
 			_error(ch.line, ch.col, "PGD0098", "`Simulated.on(...)` takes `.after(...)` or `.before(...)`, not `.%s(...)`." % ch.name)
 			continue
 		if ch.args.size() != 1:
-			_error(ch.line, ch.col, "PGD0098", "`.%s(...)` needs one function of this script, simulated class, `Stages.TICK` or `Stages.PHYSICS`." % ch.name)
+			_error(ch.line, ch.col, "PGD0098", "`.%s(...)` needs one function of this script, simulated class, `Stages.TICK`, `Stages.ANIMATION` or `Stages.PHYSICS`." % ch.name)
 			continue
 		var arg: Dictionary = ch.args[0]
-		if arg.k == "attr" and arg.obj.k == "name" and arg.obj.id == "Stages" and arg.name in ["TICK", "PHYSICS"]:
+		if arg.k == "attr" and arg.obj.k == "name" and arg.obj.id == "Stages" and arg.name in ["TICK", "ANIMATION", "PHYSICS"]:
 			if resolved.kind != "tick":
 				_error(arg.line, arg.col, "PGD0098", "`.%s(Stages.%s)` only orders `tick` handlers, not `%s`." % [ch.name, arg.name, resolved.sig_name])
 				continue
@@ -2241,7 +2238,7 @@ func _parse_order_chain(info: Dictionary, resolved: Dictionary, fn_name: String,
 			else:
 				_error(arg.line, arg.col, "PGD0098", "`.%s(%s)` can't find `%s`. Use a function of %s or a simulated class." % [ch.name, target, target, info.name])
 		else:
-			_error(arg.line, arg.col, "PGD0098", "`.%s(...)` needs a function of this script, a simulated class, `Stages.TICK` or `Stages.PHYSICS`." % ch.name)
+			_error(arg.line, arg.col, "PGD0098", "`.%s(...)` needs a function of this script, a simulated class, `Stages.TICK`, `Stages.ANIMATION` or `Stages.PHYSICS`." % ch.name)
 	return out
 
 
@@ -2919,12 +2916,15 @@ func _order_attrs(info: Dictionary, binding: Dictionary) -> String:
 	var afters := []
 	var is_tick: bool = binding.kind == "tick"
 	var place := ""
+	var animation := ""
 	for o in binding.order:
 		var list := befores if o.dir == "before" else afters
 		if o.kind == "stage":
 			if o.target == "PHYSICS":
 				if physics:
 					list.append("%s.PhysicsStages.Step" % box())
+			elif o.target == "ANIMATION":
+				animation += "[%s(Animator.AnimatorStages.Step)]\n" % ("Before" if o.dir == "before" else "After")
 			elif o.target == "TICK":
 				place = "(First)" if o.dir == "before" else "(Last)"
 		elif o.kind == "func":
@@ -2958,6 +2958,8 @@ func _order_attrs(info: Dictionary, binding: Dictionary) -> String:
 	var attrs := "[Tick%s]\n" % place if is_tick else ""
 	for line in _order_lines(befores, afters):
 		attrs += line + "\n"
+	if animation != "":   # where the build has the animator: a name outside the #if would bring it into every game
+		attrs += "#if PACKAGE_ANIMATOR\n%s#endif\n" % animation
 	return attrs
 
 
@@ -5123,7 +5125,7 @@ func _scenes_code() -> void:
 			var again := "Spawn%s(scene, %s, value, owned, owner)" % [cls, "position, rotation" if info.get("body", {}).is_empty() else "at, turn"]
 			# (a body is under nothing, and what is put beside a node at the top of the scene is at the top too)
 			var set_under := "" if not info.get("body", {}).is_empty() else "if (world.Has<Transform>(above)) %s.SetParent(above, false);" if not turns \
-				else "if (world.Has<Transform>(above)) { %s.SetParent(above, false); %s.Send(GodotSettle { of = %s }); }"
+				else "if (world.Has<Transform>(above)) { %s.SetParent(above, false); %s.Send(Godot.ProcessChanged { of = %s }); }"
 			if set_under == "":
 				unders.append("        if (scene == %d) return %s;" % [i, again])
 			elif not nest.any(func(line: String) -> bool: return line.contains("position + ")):

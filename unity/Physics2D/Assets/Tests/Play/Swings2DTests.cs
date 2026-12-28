@@ -45,14 +45,36 @@ namespace Yard2D.Tests
         [UnityTest]
         public IEnumerator ABodyOnABoneGoesWithIt() => Swung("Armed");
 
-        static IEnumerator Swung(string name)
+        // ...and where code turns the arm after the animation has, they go with that, in the match and on the screen
+        [UnityTest]
+        public IEnumerator ABodysColliderGoesWithTheBoneCodeTurns() => Swung("Boxer", 60);
+
+        [UnityTest]
+        public IEnumerator AColliderWithNoBodyGoesWithTheBoneCodeTurns() => Swung("Turned", 60);
+
+        [UnityTest]
+        public IEnumerator ABodyOnABoneGoesWithTheBoneCodeTurns() => Swung("Armed", 60);
+
+        IEnumerator Swung(string name, float bend = 0)
         {
             var figure = GameObject.Find(name).GetComponent<Swinger2D>();
             var started = Time.realtimeSinceStartup;
+            if (bend != 0)
+            {
+                while (!(figure.TryGetComponent<PurrEntity>(out var view) && view.showing))
+                {
+                    if (Time.realtimeSinceStartup - started > 20) Assert.Fail($"Waited 20 seconds for {name} to be shown");
+                    yield return null;
+                }
+                Assert.IsTrue(runner.SendCommand("Yard2D.Swinger2D_Bend", figure.GetComponent<PurrEntity>().entity.id, new object[] { bend }));
+                while (figure.bend == 0) yield return null;
+                yield return new WaitForSeconds(0.3f); // (frames of the ticks before it)
+            }
             while (figure.ticks < 90)
             {
                 if (Time.realtimeSinceStartup - started > 20) Assert.Fail($"Waited 20 seconds for {name}'s ticks: {figure.ticks}");
                 yield return null;
+                if (bend != 0) Assert.That(figure.arm.localEulerAngles.z, Is.InRange(bend - 0.1f, bend + 90.1f), "the arm on screen is as far on as code turned it");
             }
             var (ticks, met, beyond, left, bent) = (figure.ticks, figure.met, figure.beyond, figure.left, figure.bent);
             Debug.Log($"[measured] {name}: in {ticks} ticks its fist was met {met}, further out {beyond}, at its rest {left} of {bent}; the arm at most {figure.astray:F4} degrees off");

@@ -7,6 +7,7 @@ public partial class Kicker : SimulatedIdentity
 {
     [Export] public Ball Other;
     [Export] public Ball Second;
+    [Export] public Kicker Twin;
     public int Ticks;
 
     [On<Events.EarlySpawned>, With<Main>]
@@ -58,5 +59,14 @@ public partial class Kicker : SimulatedIdentity
         foreach (var ball in FindAll<Ball>()) { ball.Kick(); ball.Stop(); }
         foreach (var ball in FindAll<Ball>()) ball.Kick();
         foreach (var ball in FindAll<Ball>()) ball.Count();
+    }
+
+    // Another's angles, turned from where they are
+    [Simulate]
+    void Spin()
+    {
+        if (Twin == null) return;
+        Twin.Rotation += new Vector3(0f, 0.5f, 0f);
+        if (Other.Alive) Other.Rotation -= new Vector3(0f, 0.5f, 0f);
     }
 }

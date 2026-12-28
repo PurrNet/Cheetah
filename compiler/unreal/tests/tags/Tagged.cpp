@@ -5,7 +5,7 @@
 
 void AFoe::Made()
 {
-	if (ActorHasTag(TEXT("Summoned"))) UE_LOG(LogTemp, Display, TEXT("%lld: %d is summoned, a boss %d"), Match::Tick(), Number, IsBoss());
+	if (ActorHasTag(TEXT("Summoned"))) UE_LOG(LogTemp, Display, TEXT("%d: %d is summoned, a boss %d"), Match::Tick(), Number, IsBoss());
 }
 
 void AFoe::Burn()
@@ -14,7 +14,7 @@ void AFoe::Burn()
 	Burned++;
 	if (Burned < 3) return;
 	Tags.Remove(ATorch::Burning);
-	UE_LOG(LogTemp, Display, TEXT("%lld: %d is out, on fire %d"), Match::Tick(), Number, ActorHasTag(ATorch::Burning));
+	UE_LOG(LogTemp, Display, TEXT("%d: %d is out, on fire %d"), Match::Tick(), Number, ActorHasTag(ATorch::Burning));
 }
 
 void AFoe::Join(FPlayerID Sender, FName Side)
@@ -33,7 +33,7 @@ void ATorch::Count(const TCHAR* When)
 	UGameplayStatics::GetAllActorsWithTag(GetWorld(), TEXT("Boss"), Bosses);
 	UGameplayStatics::GetAllActorsWithTag(this, Burning, Burnt);
 	UGameplayStatics::GetAllActorsOfClassWithTag(this, AFoeBig::StaticClass(), TEXT("boss"), Big);
-	UE_LOG(LogTemp, Display, TEXT("%lld: %s: %d foes, %d bosses, %d burn, %d big ones"), Match::Tick(), When, Foes.Num(), Bosses.Num(), Burnt.Num(), Big.Num());
+	UE_LOG(LogTemp, Display, TEXT("%d: %s: %d foes, %d bosses, %d burn, %d big ones"), Match::Tick(), When, Foes.Num(), Bosses.Num(), Burnt.Num(), Big.Num());
 }
 
 void ATorch::Work()

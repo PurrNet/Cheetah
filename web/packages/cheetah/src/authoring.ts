@@ -605,6 +605,8 @@ export namespace Stages {
     export const Tick = Object.freeze({}) as Stage;
     /** The physics step. `@before(Stages.Physics)` runs before it and `@after(Stages.Physics)` after. */
     export const Physics = Object.freeze({}) as Stage;
+    /** The animators' step, before the physics. `@after(Stages.Animation)` runs once this tick's animation has played. */
+    export const Animation = Object.freeze({}) as Stage;
 }
 
 /**

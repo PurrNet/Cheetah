@@ -648,7 +648,7 @@ namespace PurrNet.Cheetah.CSharp
             if (a == null)
                 return "default";
             if (IsWritten(m))
-                return RefuseAt(m, "PCS0533", "A `PurrAnimator`'s bones are read-only. Play another state or set a blend tree parameter.");
+                return RefuseAt(m, "PCS0533", "A bone you get from `GetBoneTransform` is read-only. To move a bone, drag its `Transform` into a field and set that.");
             var bone = call.ArgumentList.Arguments.FirstOrDefault()?.Expression;
             if (bone == null)
                 return "default";

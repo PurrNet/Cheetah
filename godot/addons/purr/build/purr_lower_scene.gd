@@ -142,6 +142,8 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 			parts.append("Animator.OnBone { animated = %s, %s }" % [names[n.bone.animator], n.bone.on])
 		if n.has("posed") and names.has(n.posed.animator) and names.has(n.posed.above):
 			parts.append("Animator.Posed { animated = %s, above = %s, %s }" % [names[n.posed.animator], names[n.posed.above], n.posed.on])
+			if n.posed.kept != "":
+				parts.append("Animator.Kept { %s }" % n.posed.kept)
 		var shown_by: String = says.node_of.call(n)
 		if shown_by != "":
 			parts.append(shown_by)
@@ -188,7 +190,7 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 		if names.has(path):
 			out.append_array(PurrLowerOff.links(names[path], turned[path], parent_of.call(by[path]), names))
 	if under and root.node.get("off", {}).get("mode", 0) != 0 and not turned.is_empty():   # (its own is before these)
-		out.append("%s.Send(GodotSettle { of = %s });" % [root.name, root.name])
+		out.append("%s.Send(Godot.ProcessChanged { of = %s });" % [root.name, root.name])
 	for j: Dictionary in nodes:
 		if j.has("joint"):
 			out.append_array(says.joint.call(j, bodies))

@@ -103,17 +103,25 @@ namespace PurrNet.Cheetah.CSharp
                         Line(0, "[" + dir + "(" + string.Join(", ", targets) + ")]");
                         continue;
                     }
-                    // `[Before(Stages.Tick)]` / `[After(Stages.Tick)]` / `[Before(Stages.Physics)]` / `[After(Stages.Physics)]`
+                    // `[Before(Stages.Tick)]`, `[After(Stages.Physics)]`, `[After(Stages.Animation)]`...
                     if (a.AttributeClass.Arity == 0 && a.ConstructorArguments.Length == 1 && IsPurr(a.ConstructorArguments[0].Type, "Stages") && a.ConstructorArguments[0].Value is int stage)
                     {
                         if (kind != "system")
                         {
-                            string stageName = stage == 0 ? "Stages.Tick" : "Stages.Physics";
+                            string stageName = stage == 0 ? "Stages.Tick" : stage == 1 ? "Stages.Physics" : "Stages.Animation";
                             Report(syntax.Identifier, "PCS0519", $"`[{dir}({stageName})]` only works on [Simulate] methods, and `{method.Name}` is {Attributed(kind)}. Remove it.");
                             continue;
                         }
                         if (stage == 1 && PhysicsStageTargets() is string physics) // (Stages.Tick is [Tick]'s, TickLine)
                             Line(0, "[" + dir + "(" + physics + ")]");
+                        // Where the build has the animator: a name outside the #if would bring it into every game
+                        // (compiler/lsp/packages.c, names_in), and with none there's nothing to be on a side of
+                        if (stage == 2)
+                        {
+                            Line(0, "#if PACKAGE_ANIMATOR");
+                            Line(0, "[" + dir + "(Animator.AnimatorStages.Step)]");
+                            Line(0, "#endif");
+                        }
                     }
                 }
             }

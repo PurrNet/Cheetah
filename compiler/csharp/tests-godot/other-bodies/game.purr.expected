@@ -16,13 +16,14 @@ component Kicker
 {
     Entity<Ball> Other;
     Entity<Ball> Second;
+    Entity<Kicker> Twin;
     int Ticks;
 }
 
 event(EarlySpawned) Kicker_Setup(with Main)
 {
     Spawn(Ball, Box3D.Body, Godot.Layers { layer = 1, mask = 1 }, Box3D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
-    Spawn(Kicker);
+    Spawn(Kicker, Transform);
     Spawn(Pusher);
     Spawn(Runner, Walker, Box3D.Body, Godot.Character3D, Godot.Layers { layer = 1, mask = 1 }, Box3D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
     Spawn(Sitter, Walker, Box3D.Body, Godot.Character3D, Godot.Layers { layer = 1, mask = 1 }, Box3D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
@@ -94,6 +95,17 @@ system Kicker_Rows(query (Ball ball) everyBall, mut World world, with Kicker)
     foreach (var ball in everyBall)
     {
         Ball_Count() at ball.entity;
+    }
+}
+
+[Tick]
+system Kicker_Spin(Kicker kicker, mut World world)
+{
+    if (!world.Has<Kicker>(kicker.Twin)) return;
+    world.Edit<Transform>(kicker.Twin, purrEd) { purrEd.localRotation = quaternion.Euler(Godot.Euler(purrEd.localRotation) + (float3(0.0, 0.5, 0.0))); }
+    if (world.Has<Ball>(kicker.Other))
+    {
+        world.Edit<Box3D.Body>(kicker.Other, purrEd) { purrEd.rotation = quaternion.Euler(Godot.Euler(purrEd.rotation) - (float3(0.0, 0.5, 0.0))); }
     }
 }
 

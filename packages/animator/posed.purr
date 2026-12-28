@@ -1,17 +1,22 @@
 // Entities on bones: an object of the match that is a bone of an Animated's, or that a host keeps on one, whose Transform
 // is where this tick's step has the bone. So what code reads of it, of what's under it and of what it puts under it (a
 // muzzle, a sword given to a hand) is the pose the match plays, the one a hitbox and the screen have.
+//
+// And the other way: a bone code moves after the step is where that puts it for the rest of the tick, in all that asks for
+// the pose (Animated.set): what is under it, the shapes on bones, IK's readers and the screen. The next step plays over it.
 
 namespace Animator;
 
-// Beside the Transform of an entity on a bone. [After] and no [Before]: the step gives it, and with it the entity's place,
-// so a tick that reads where such an entity is, or one under it, runs after the step (compiler/src/tick_order.inc).
+// Beside the Transform of an entity on a bone. [After] a step it's not [Before]: that step gives it, and with it the entity's
+// place, so a tick that reads where such an entity is, or one under it, runs after the step (compiler/src/tick_order.inc).
+// [Before] others: those take it, so a tick that moves such an entity runs before the first of them it can.
 //
 // `above` is the entity it was put under: the animator's (`under` -1), or one on a bone nearer the root (`under`, that
 // bone). Code that gives it another parent has taken it off the skeleton, and it's left where that puts it.
-// `at`, `turn` and `scale` are the bones' model on `above`, and `center`, `axis` and `size` the entity in the bone's frame:
-// none where the entity is the bone itself, as Unity's objects are.
-[After(AnimatorStages.Step)]
+// `at`, `turn` and `scale` are the bones' model on `above`. The entity is the bone itself, as Unity's objects are, but for
+// one that is Kept on it.
+// `put` where the step placed it, at `placed`: what its Transform has beside that, code did.
+[After(AnimatorStages.Step), Before(AnimatorStages.Taken, AnimatorStages.Late)]
 component Posed
 {
     Entity animated;
@@ -21,9 +26,19 @@ component Posed
     float3 at;
     quaternion turn = quaternion.identity;
     float3 scale = float3(1);
+    bool put;
+    BonePose placed;
+}
+
+// Beside Posed, on an entity that isn't the bone but goes with it, as a Godot node under a BoneAttachment3D: where it is in
+// the bone's frame. Code that moves it moves it there, where it stays, and moves no bone. `moved` is 1 once code has: its
+// engine has it in place until then
+component Kept
+{
     float3 center;
     quaternion axis = quaternion.identity;
     float3 size = float3(1);
+    float moved;
 }
 
 // A pose placed on another, each axis' scale by itself, as ModelPose puts a bone's on its parent's
@@ -47,6 +62,70 @@ BonePose PoseUnder(Animated a, int bone, int under)
     return pose;
 }
 
+float Shared(float size, float by) { return by == 0 ? 0 : size / by; }
+
+float3 Shared(float3 size, float3 by) { return float3(Shared(size.x, by.x), Shared(size.y, by.y), Shared(size.z, by.z)); }
+
+// ...and back: what, on `on`, is at `pose`
+BonePose PoseFrom(BonePose on, BonePose pose)
+{
+    var back = Math.Inverse(on.rotation);
+    return BonePose { position = Shared(Math.Rotate(back, pose.position - on.position), on.scale),
+        rotation = Math.Normalize(Mirrored(on.scale, Math.Mul(back, pose.rotation))), scale = Shared(pose.scale, on.scale) };
+}
+
+BonePose PoseOf(Transform t) { return BonePose { position = t.localPosition, rotation = t.localRotation, scale = t.localScale }; }
+
+// What code did to a bone, or to what is kept on one, since the step placed it, `a`'s pose being the one it was placed by
+void TakePosed(Entity self, mut Posed on, Transform transform, mut World world)
+{
+    if (!on.put || (transform.localPosition == on.placed.position && transform.localRotation.value == on.placed.rotation.value
+        && transform.localScale == on.placed.scale)) return;
+    if (!world.TryGet<Animated>(on.animated, out var a) || world.Parent(self) != on.above) return;
+    if (on.bone < 0 || on.bone >= a.controller.bones.count) return;
+    on.placed = PoseOf(transform);
+    var model = BonePose { position = on.at, rotation = on.turn, scale = on.scale };
+    if (world.Has<Kept>(self))
+    {
+        var held = PoseFrom(PoseOn(model, PoseUnder(a, on.bone, on.under)), on.placed);
+        world.Set<Kept>(self, Kept { center = held.position, axis = held.rotation, size = held.scale, moved = 1 });
+        return;
+    }
+    var parent = a.controller.bones[on.bone].parent;
+    var above = parent < 0 || parent == on.under ? model : PoseOn(model, PoseUnder(a, parent, on.under));
+    var set = BoneSet { bone = on.bone, pose = PoseFrom(above, on.placed) };
+    world.Edit<Animated>(on.animated, animated)
+    {
+        for (var i = animated.set.count - 1; i >= 0; i--)
+            if (animated.set[i].bone == set.bone) animated.set.RemoveAt(i);
+        animated.set.Add(set);
+    }
+}
+
+// What code moved on its bone before this tick's step, from where the last one had it
+[Stage(AnimatorStages.Step, 0)]
+system TakeKept(mut Posed on, Transform transform, mut World world, with Kept) { TakePosed(this, on, transform, world); }
+
+// ...and what it did after this tick's
+[Stage(AnimatorStages.Taken, 1)]
+#if PACKAGE_BOX3D
+[Before(Box3D.PhysicsStages.Step)]
+#endif
+#if PACKAGE_BOX2D
+[Before(Box2D.PhysicsStages.Step)]
+#endif
+system TakeMoved(mut Posed on, Transform transform, mut World world) { TakePosed(this, on, transform, world); }
+
+// ...or after the physics' step, or that did itself, to a body on a bone
+[Stage(AnimatorStages.Late, 1)]
+#if PACKAGE_BOX3D
+[After(Box3D.PhysicsStages.Step)]
+#endif
+#if PACKAGE_BOX2D
+[After(Box2D.PhysicsStages.Step)]
+#endif
+system TakeMovedLate(mut Posed on, Transform transform, mut World world) { TakePosed(this, on, transform, world); }
+
 // The step's last part: root motion has moved the animator's object by then. Before the physics', which takes the place of
 // a collider on a bone from its Transform: Unity's 2D ones, and one of either physics with no body
 [Stage(AnimatorStages.Step, 3)]
@@ -56,8 +135,9 @@ BonePose PoseUnder(Animated a, int bone, int under)
 #if PACKAGE_BOX2D
 [Before(Box2D.PhysicsStages.Step)]
 #endif
-system PlacePosed(Posed on, mut Transform transform, World world)
+system PlacePosed(mut Posed on, mut Transform transform, World world)
 {
+    on.put = false;
     if (!world.TryGet<Animated>(on.animated, out var a) || world.Parent(this) != on.above) return;
 #if PACKAGE_BOX3D
     if (world.TryGet<Box3D.Body>(this, out var body) && body.type == Box3D.BodyType.Dynamic) return; // (the physics')
@@ -66,9 +146,11 @@ system PlacePosed(Posed on, mut Transform transform, World world)
     if (world.TryGet<Box2D.Body>(this, out var flat) && flat.type == Box2D.BodyType.Dynamic) return;
 #endif
     if (on.bone < 0 || on.bone >= a.controller.bones.count) return;
-    var pose = PoseOn(PoseOn(BonePose { position = on.at, rotation = on.turn, scale = on.scale }, PoseUnder(a, on.bone, on.under)),
-        BonePose { position = on.center, rotation = on.axis, scale = on.size });
+    mut var pose = PoseOn(BonePose { position = on.at, rotation = on.turn, scale = on.scale }, PoseUnder(a, on.bone, on.under));
+    if (world.TryGet<Kept>(this, out var kept)) pose = PoseOn(pose, BonePose { position = kept.center, rotation = kept.axis, scale = kept.size });
     transform.localPosition = pose.position;
     transform.localRotation = Math.Normalize(pose.rotation);
     transform.localScale = pose.scale;
+    on.put = true;
+    on.placed = PoseOf(transform);
 }

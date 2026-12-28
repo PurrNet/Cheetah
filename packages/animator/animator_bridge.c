@@ -38,6 +38,12 @@ typedef struct bone_pose {
 } bone_pose;
 _Static_assert(sizeof(bone_pose) == 40, "bone_pose ABI changed");
 
+typedef struct bone_set {
+    int32_t bone;
+    bone_pose pose;
+} bone_set;
+_Static_assert(sizeof(bone_set) == 44, "bone_set ABI changed");
+
 typedef struct bone_rest {
     int32_t parent;
     purr_float3 position;
@@ -704,6 +710,15 @@ void animator_pose_layer_end(const float w)
     }
 }
 
+// The bones code moved, over what plays and its IK
+void animator_pose_set(const bone_set *sets, const int32_t count)
+{
+    ensure_pose_ready();
+    for (int32_t i = 0; sets && i < count; i++) {
+        if (sets[i].bone >= 0 && sets[i].bone < ws.count) ws.pose[sets[i].bone] = sets[i].pose;
+    }
+}
+
 void animator_pose_finish(purr_list_out *out)
 {
     const int32_t count = ws.count;
@@ -1177,19 +1192,22 @@ static uint32_t pc_tick_clock(void)
 
 bool animator_pose_cache_find(const int32_t controller, const float *values, const int32_t value_count,
     const float *weights, const int32_t weight_count, const layer_play *layers, const int32_t layer_count,
-    const under_play *under, const int32_t under_count, const ik_goal *goals, const int32_t goal_count, const look_at *look)
+    const under_play *under, const int32_t under_count, const ik_goal *goals, const int32_t goal_count, const look_at *look,
+    const bone_set *sets, const int32_t set_count)
 {
     const int32_t vc = values && value_count > 0 ? value_count : 0;
     const int32_t wc = weights && weight_count > 0 ? weight_count : 0;
     const int32_t lc = layers && layer_count > 0 ? layer_count : 0;
     const int32_t uc = under && under_count > 0 ? under_count : 0;
     const int32_t gc = goals && goal_count > 0 ? goal_count : 0;
-    const uint32_t total = (uint32_t)(6 * sizeof(int32_t) + sizeof(look_at)
+    const int32_t sc = sets && set_count > 0 ? set_count : 0;
+    const uint32_t total = (uint32_t)(7 * sizeof(int32_t) + sizeof(look_at)
         + (size_t)vc * sizeof(float) + (size_t)wc * sizeof(float)
-        + (size_t)lc * sizeof(layer_key) + (size_t)uc * sizeof(under_play) + (size_t)gc * sizeof(ik_goal));
+        + (size_t)lc * sizeof(layer_key) + (size_t)uc * sizeof(under_play) + (size_t)gc * sizeof(ik_goal)
+        + (size_t)sc * sizeof(bone_set));
     uint8_t *buf = pc_key_room(total);
     uint8_t *out = buf;
-    const int32_t hdr[6] = {controller, vc, wc, lc, uc, gc};
+    const int32_t hdr[7] = {controller, vc, wc, lc, uc, gc, sc};
     memcpy(out, hdr, sizeof hdr); out += sizeof hdr;
     if (look) memcpy(out, look, sizeof(look_at));
     else memset(out, 0, sizeof(look_at));
@@ -1207,7 +1225,8 @@ bool animator_pose_cache_find(const int32_t controller, const float *values, con
         out += sizeof lk;
     }
     if (uc) { memcpy(out, under, (size_t)uc * sizeof(under_play)); out += (size_t)uc * sizeof(under_play); }
-    if (gc) memcpy(out, goals, (size_t)gc * sizeof(ik_goal));
+    if (gc) { memcpy(out, goals, (size_t)gc * sizeof(ik_goal)); out += (size_t)gc * sizeof(ik_goal); }
+    if (sc) memcpy(out, sets, (size_t)sc * sizeof(bone_set));
 
     const uint64_t hash = hash_key(buf, total);
     const int32_t last = pc.last_slot;

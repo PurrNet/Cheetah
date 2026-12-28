@@ -63,7 +63,7 @@ AGazer::AGazer()
 
 static FString Near(const FVector& At)
 {
-	return FString::Printf(TEXT("%d %d %d"), FMath::RoundToInt(At.X), FMath::RoundToInt(At.Y), FMath::RoundToInt(At.Z));
+	return FString::Printf(TEXT("%d %d %d"), FMath::RoundToInt32(At.X), FMath::RoundToInt32(At.Y), FMath::RoundToInt32(At.Z));
 }
 
 void AHatch::Swing()

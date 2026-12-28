@@ -104,12 +104,14 @@ public:
 	SIMULATE(Before = Stages::Tick) void Prep() { }        // before every other SIMULATE method
 	SIMULATE(After = Stages::Tick) void Clamp() { }        // after every other SIMULATE method
 	SIMULATE(After = Stages::Physics) void Land() { }      // after the physics step
+	SIMULATE(After = Stages::Animation) void Aim() { }     // after the animator step, before the physics
 };
 ```
 
 A tick that changes a body or queries physics runs before the physics step. A tick that sets its animator runs
 before the animator step. One that only reads its animator, or [where a bone is](animator.md#where-a-bone-is), runs after
-it. Ordering ticks against each other
+it. One that [moves a bone](animator.md#move-a-bone) runs after it too, and before the physics step.
+Ordering ticks against each other
 keeps those defaults unless the order puts a tick on the other side of a step. One set to
 run after every other tick runs after those that follow the physics step too. If it changes a body, it still
 runs before that step, and skips the ticks after it.
