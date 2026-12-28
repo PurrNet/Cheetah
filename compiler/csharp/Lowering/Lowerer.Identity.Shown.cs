@@ -1352,6 +1352,9 @@ namespace PurrNet.Cheetah.CSharp
                     return SavedAdvice(set, moved);
                 if (part is MemberAccessExpressionSyntax access && m.GetSymbolInfo(access).Symbol is ISymbol member && OnlyUnitys(member))
                     return Sentence($"`{member.Name}` {GameObjectRefused[member.Name]}{HandedUnitysWords(access.Expression, m)}"); // (Identity.Active.Handed)
+                // The place of a node this machine shows (`mesh.GlobalPosition`): a field of the plain type has it (Godot.Math)
+                if (part is MemberAccessExpressionSyntax at && GodotPlaceAdvice(at, m) is string its)
+                    return its;
                 if (!(part.Parent is MemberAccessExpressionSyntax through && through.Name == part) && GamesObject(m.GetTypeInfo(part).Type) is INamedTypeSymbol games && !IsIdentity(games))
                     return GamesObjectAdvice(games);
                 // A class of the game's that is no data the simulation can keep: why it is none (Lowerer.Data.cs)

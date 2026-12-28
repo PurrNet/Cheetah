@@ -1250,13 +1250,13 @@ namespace PurrNet.Cheetah.CSharp
             input.Append("input " + ScreenInputName + "\n{\n");
             foreach (var field in screenFields)
                 input.Append("    " + field.Reads + "[Absolute] " + field.Purr + " " + field.Name + ";\n");
-            foreach (var field in actionFields)
-                input.Append("    " + ActionInput(field) + "\n");
+            foreach (var line in actionFields.SelectMany(ActionInput))
+                input.Append("    " + line + "\n");
             input.Append("\n    Sample(" + ScreenSources("screen", "actions") + ")\n    {\n");
             foreach (var field in screenFields)
                 input.Append("        " + field.Name + " = screen." + field.Name + ";\n");
-            foreach (var field in actionFields)
-                input.Append("        " + ActionSample(field, "actions") + "\n");
+            foreach (var line in actionFields.SelectMany(field => ActionSample(field, "actions")))
+                input.Append("        " + line + "\n");
             input.Append("    }\n}\n");
             helpers[ScreenInputName] = input.ToString();
         }
@@ -1295,8 +1295,8 @@ namespace PurrNet.Cheetah.CSharp
                 Line(1, field.Reads + "[Absolute] " + field.Purr + " " + field.Name + ";");
             if (actionFields.Count > 0)
                 Line(1, "// The Input System's actions the code reads (" + ActionSingleton + ")");
-            foreach (var field in actionFields)
-                Line(1, ActionInput(field));
+            foreach (var line in actionFields.SelectMany(ActionInput))
+                Line(1, line);
             if (hasSample)
                 return;
             output.Append('\n');
@@ -1304,8 +1304,8 @@ namespace PurrNet.Cheetah.CSharp
             Line(1, "{");
             foreach (var field in screenFields)
                 Line(2, field.Name + " = purrScreen." + field.Name + ";");
-            foreach (var field in actionFields)
-                Line(2, ActionSample(field, "purrActions"));
+            foreach (var line in actionFields.SelectMany(field => ActionSample(field, "purrActions")))
+                Line(2, line);
             Line(1, "}");
         }
 
@@ -1329,8 +1329,8 @@ namespace PurrNet.Cheetah.CSharp
             var copies = new StringBuilder();
             foreach (var field in screenFields)
                 copies.Append("        " + field.Name + " = purrScreen." + field.Name + ";\n");
-            foreach (var field in actionFields)
-                copies.Append("        " + ActionSample(field, "purrActions") + "\n");
+            foreach (var line in actionFields.SelectMany(field => ActionSample(field, "purrActions")))
+                copies.Append("        " + line + "\n");
             WriteOver(after, 0, copies.ToString());
         }
 

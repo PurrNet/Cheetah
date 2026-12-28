@@ -67,19 +67,23 @@ namespace PurrNet.Cheetah.Unity
                         playerPlaces.Add(place);
                         SessionPlayers.Add(PlayerOf(place));
                     }
+                    CountMatch();
                     Connected?.Invoke();
                     break;
                 case PurrEmbedSessionKind.Disconnected:
                     NoPlayers();
+                    matchCounted = false;
                     Disconnected?.Invoke((PurrDisconnect)number, text);
                     break;
                 case PurrEmbedSessionKind.Room:
+                    CountMatch();
                     RoomChanged?.Invoke(text);
                     break;
                 case PurrEmbedSessionKind.Joined:
                     var came = PlayerOf(number);
                     playerPlaces.Add(number);
                     SessionPlayers.Add(came);
+                    CountMatch();
                     PlayerJoined?.Invoke(came);
                     break;
                 case PurrEmbedSessionKind.Left:
@@ -98,6 +102,18 @@ namespace PurrNet.Cheetah.Unity
                     break;
                 }
             }
+        }
+
+        bool matchCounted; // The match this machine is in was (PurrTelemetry)
+
+        // Once a match, from when it has a room or others in it
+        void CountMatch()
+        {
+            if (matchCounted) return;
+            var transport = PurrTelemetry.TransportOf(networkNow, statusNow.consensus, statusNow.server != 0, SessionPlayers.Count, room);
+            if (transport == null) return;
+            matchCounted = true;
+            PurrTelemetry.SendConnection(transport, SessionPlayers.Count);
         }
 
         void NoPlayers()

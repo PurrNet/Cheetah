@@ -94,6 +94,7 @@ typedef struct purr_view_field {
     uint32_t size;         // Field size in bytes
     uint32_t element_size; // List element byte size (0 for non-lists)
     const purr_view_shape *shape; // Never NULL, and of the field's size
+    bool accumulate;       // An input's: each set adds to it until a tick takes it ([Accumulate])
 } purr_view_field;
 
 typedef struct purr_view_type {

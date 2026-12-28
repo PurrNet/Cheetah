@@ -109,17 +109,17 @@ A **Call Method** track key that names one of your script's signals emits it in 
 
 ## Where a bone is
 
-Put a simulated node under a `BoneAttachment3D` of the `Skeleton3D`. In simulated code its global position and rotation
-are where this tick's pose has the bone. Its script can be an empty one that extends `SimulatedIdentity`.
+Put a `Marker3D` under a `BoneAttachment3D` of the `Skeleton3D`, and set a field to it. It needs no script. In simulated
+code its global position and rotation are where this tick's pose has the bone.
 
-In 2D, put it under the limb, a `Bone2D` or a `Node2D`, and extend `SimulatedIdentity2D`. The limb itself can have the
-script too.
+In 2D, put a `Marker2D` under the limb, a `Bone2D` or a `Node2D`. The field can be set to the limb itself too, as a
+`Node2D`.
 
 ```gdscript
 class_name Shooter
 extends SimulatedIdentity
 
-@export var muzzle: SimulatedIdentity   # under the hand's BoneAttachment3D
+@export var muzzle: Marker3D   # under the hand's BoneAttachment3D
 var aimed_from := Vector3.ZERO
 
 
@@ -144,15 +144,16 @@ things to know:
 
 ### Move a bone
 
-In 2D, give the limb a script and set its place in a function that runs after the animation. The limbs and hitboxes under
-it go with it, in the match and on every player's screen:
+Set a field to the bone's `BoneAttachment3D`, and turn or move that in a function that runs after the animation. In 2D, set
+it to the limb: a `Bone2D` or a `Node2D`. Neither needs a script. The bones and hitboxes under it go with it, in the match
+and on every player's screen:
 
 ```gdscript
 class_name Recoil
-extends SimulatedIdentity2D
+extends SimulatedIdentity
 
-@export var upper_arm: Limb   # the limb, with its own script
-@export var kick := 0.0
+@export var upper_arm: Node3D   # the bone's BoneAttachment3D
+@export var kick := 0.0   # radians
 
 
 func _ready() -> void:
@@ -161,14 +162,7 @@ func _ready() -> void:
 
 func _kick(_delta: float) -> void:
 	if upper_arm != null:
-		upper_arm.rotation += kick
-```
-
-The limb's script can be an empty one:
-
-```gdscript
-class_name Limb
-extends SimulatedIdentity2D
+		upper_arm.quaternion = upper_arm.quaternion * Quaternion(Vector3.BACK, kick)
 ```
 
 - **Set it every tick.** Each tick starts from the animation again, so `+=` never adds up, and a bone you stop setting
@@ -176,11 +170,10 @@ extends SimulatedIdentity2D
 - **Set the animator in another method.** One that does both runs before the animation, which then places the bone over
   what you set.
 
-- **A node held on a bone**, such as a sword, isn't the bone: it stays where your code puts it on the bone, so you set it
+- **A node under the `BoneAttachment3D` or the limb**, such as a sword, isn't the bone: it stays where your code puts it on the bone, so you set it
   once.
-- **In 3D** you can move what is under a `BoneAttachment3D`, and not a `Skeleton3D`'s own bone.
-- **`position` and `rotation`** in simulated code are relative to the nearest node above that has a simulated script. Give
-  the limbs above one a script too if you need its place on them.
+- **`position` and `rotation`** in simulated code are relative to the nearest node above that is in the match: one with a
+  simulated script, or one a simulated field is set to.
 
 ## Bones and time
 

@@ -1088,6 +1088,14 @@ static void put_shapes(json *j, const purr_embed_game *embed)
     put(j, "]", 1);
 }
 
+static bool field_accumulates(const purr_embed_game *embed, const int32_t type, const uint32_t field)
+{
+    for (uint32_t i = 0; embed && i < embed->accumulate_count; i++) {
+        if (embed->accumulates[i].type == type && (uint32_t)embed->accumulates[i].field == field) return true;
+    }
+    return false;
+}
+
 // `field`: how many fields the types before it have, and then it too
 static void put_type(json *j, const purr_embed_game *embed, const purr_layout_type *t, const int32_t index, const char *kind,
                      const int32_t local, const bool scene, const int32_t of, uint32_t *field)
@@ -1119,9 +1127,11 @@ static void put_type(json *j, const purr_embed_game *embed, const purr_layout_ty
         put_string(j, f->name);
         put(j, ",\"type\":", 8);
         put_string(j, f->type);
-        putf(j, ",\"kind\":\"%s\",\"dim\":%u,\"ref\":%d,\"offset\":%u,\"size\":%u,\"element\":%u,\"shape\":%d}", s ? shape_words[s->kind].field : "plain",
+        putf(j, ",\"kind\":\"%s\",\"dim\":%u,\"ref\":%d,\"offset\":%u,\"size\":%u,\"element\":%u,\"shape\":%d", s ? shape_words[s->kind].field : "plain",
              (unsigned)f->dim, (int)(item ? (item->kind == PURR_SHAPE_STRUCT || item->kind == PURR_SHAPE_OPTIONAL ? item->ref : -1) : s ? s->ref : f->decl),
              (unsigned)f->offset, (unsigned)f->size, (unsigned)(item ? item->size : 0u), s ? (int)shape : -1);
+        if (field_accumulates(embed, index, i)) put(j, ",\"accumulate\":true", 18);
+        put(j, "}", 1);
     }
     put(j, "]}", 2);
 }

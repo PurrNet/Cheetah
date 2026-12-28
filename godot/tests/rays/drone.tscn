@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/rays/drone.gd" id="drone"]
+
+[node name="Drone" type="Node3D"]
+script = ExtResource("drone")
+
+[node name="Under" type="Node3D" parent="."]
+
+[node name="Ray" type="RayCast3D" parent="Under"]
+target_position = Vector3(0, -5, 0)

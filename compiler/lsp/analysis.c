@@ -4353,7 +4353,7 @@ static void describe(const occurrence *o, sb *out)
         } else if (o->call == CALL_NONE && str_eq_c(o->name, "Extrapolate")) {
             code_block(out, "Extrapolate()");
             sb_put(out, "\n\nAdjusts the previous input when a client guesses a future tick. [DontExtrapolate] fields "
-                        "start at their defaults. It only reads the input's fields. Real samples don't change, and "
+                        "start at their defaults, and [Accumulate] fields at 0 or false. It only reads the input's fields. Real samples don't change, and "
                         "guesses never count as button presses.");
         } else if (o->call == CALL_NONE && str_eq_c(o->name, "Sanitize")) {
             code_block(out, "Sanitize()");
@@ -4446,6 +4446,8 @@ static void describe(const occurrence *o, sb *out)
                                          "input, after repairing NaN and before Sanitize."},
             {"Min", "[Min(x)]", "Keeps this input field at least x, before Sanitize runs."},
             {"Max", "[Max(x)]", "Keeps this input field at most x, before Sanitize runs."},
+            {"Accumulate", "[Accumulate]", "Adds up what's set in this input field until a tick takes it, like how far the mouse moved. A "
+                                           "bool is true if any was. That one tick has it: a tick with no new input, and a guessed one, has 0 or false."},
             {"DontExtrapolate", "[DontExtrapolate]", "Resets this input field to its declared default on guessed ticks, before Extrapolate runs."},
             {"Absolute", "[Absolute]", "An absolute value, like an aim or a pointer position. When a machine guesses "
                                        "another player's input, other fields return to their defaults after a while, "
@@ -10404,6 +10406,8 @@ void analysis_completion(const int line, const int character, jbuf *out)
                  "Clamp($1)");
             item(&c, "Min", CK_FUNCTION, "[Min(x)]", "Keeps the field at least x, before Sanitize runs.", "Min($1)");
             item(&c, "Max", CK_FUNCTION, "[Max(x)]", "Keeps the field at most x, before Sanitize runs.", "Max($1)");
+            item(&c, "Accumulate", CK_FUNCTION, "[Accumulate]",
+                 "Adds up what's set in an input field until one tick takes it, like how far the mouse moved.", "Accumulate");
             item(&c, "DontExtrapolate", CK_FUNCTION, "[DontExtrapolate]",
                  "Resets an input field to its declared default on guessed ticks, before Extrapolate runs.", "DontExtrapolate");
             item(&c, "Absolute", CK_FUNCTION, "[Absolute]",

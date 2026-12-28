@@ -1,0 +1,71 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/pointed/gun2d.gd" id="gun"]
+[ext_resource type="Script" path="res://tests/pointed/pusher2d.gd" id="pusher"]
+[ext_resource type="PackedScene" path="res://tests/pointed/turret2d.tscn" id="turret"]
+
+[sub_resource type="RectangleShape2D" id="box"]
+size = Vector2(10, 10)
+
+[sub_resource type="RectangleShape2D" id="wide"]
+size = Vector2(60, 10)
+
+[sub_resource type="RectangleShape2D" id="room"]
+size = Vector2(40, 40)
+
+[node name="Rig" type="Node2D"]
+
+[node name="Gun" type="Node2D" parent="." node_paths=PackedStringArray("muzzle", "tip", "spots", "zone")]
+script = ExtResource("gun")
+muzzle = NodePath("Muzzle")
+tip = NodePath("../Rail/Between/Tip")
+spots = [NodePath("../Crate/Lid"), null, NodePath("../Ledge/Mark")]
+zone = NodePath("../Zone")
+
+[node name="Muzzle" type="Marker2D" parent="Gun"]
+position = Vector2(20, 0)
+
+[node name="Rail" type="Node2D" parent="."]
+position = Vector2(100, 0)
+
+[node name="Between" type="Node2D" parent="Rail"]
+position = Vector2(10, 0)
+
+[node name="Tip" type="Marker2D" parent="Rail/Between"]
+position = Vector2(0, 10)
+
+[node name="Ledge" type="StaticBody2D" parent="."]
+position = Vector2(400, 0)
+
+[node name="Shape" type="CollisionShape2D" parent="Ledge"]
+shape = SubResource("box")
+
+[node name="Mark" type="Marker2D" parent="Ledge"]
+position = Vector2(0, 20)
+
+[node name="Pusher" type="Node2D" parent="." node_paths=PackedStringArray("rail", "ledge")]
+script = ExtResource("pusher")
+rail = NodePath("../Rail")
+ledge = NodePath("../Ledge")
+turret = ExtResource("turret")
+
+[node name="Ground" type="StaticBody2D" parent="."]
+position = Vector2(200, 0)
+
+[node name="Shape" type="CollisionShape2D" parent="Ground"]
+shape = SubResource("wide")
+
+[node name="Crate" type="RigidBody2D" parent="."]
+position = Vector2(200, -50)
+
+[node name="Shape" type="CollisionShape2D" parent="Crate"]
+shape = SubResource("box")
+
+[node name="Lid" type="Marker2D" parent="Crate"]
+position = Vector2(0, -20)
+
+[node name="Zone" type="Area2D" parent="."]
+position = Vector2(200, -30)
+
+[node name="Shape" type="CollisionShape2D" parent="Zone"]
+shape = SubResource("room")

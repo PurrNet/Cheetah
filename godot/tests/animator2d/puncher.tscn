@@ -88,12 +88,13 @@ radius = 5.0
 [sub_resource type="RectangleShape2D" id="plate"]
 size = Vector2(6, 40)
 
-[node name="Puncher" type="Node2D" node_paths=PackedStringArray("muzzle", "hat", "leg", "sight")]
+[node name="Puncher" type="Node2D" node_paths=PackedStringArray("muzzle", "hat", "leg", "sight", "point")]
 script = ExtResource("puncher")
 muzzle = NodePath("Rig/Hip/Arm/Muzzle")
 hat = NodePath("Hat")
 leg = NodePath("Rig/Leg")
 sight = NodePath("Rig/Leg/Sight")
+point = NodePath("Rig/Hip/Arm/Point")
 
 [node name="PurrAnimator" type="Node" parent="."]
 script = ExtResource("animator")
@@ -122,6 +123,9 @@ length = 40.0
 [node name="Muzzle" type="Node2D" parent="Rig/Hip/Arm"]
 position = Vector2(40, 0)
 script = ExtResource("tip")
+
+[node name="Point" type="Marker2D" parent="Rig/Hip/Arm"]
+position = Vector2(40, 0)
 
 [node name="Barrel" type="Node2D" parent="Rig/Hip/Arm/Muzzle"]
 script = ExtResource("barrel")

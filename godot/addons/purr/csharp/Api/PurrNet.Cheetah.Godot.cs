@@ -369,8 +369,10 @@ namespace PurrNet.Cheetah
         /// <summary>
         /// Sets this player's input: the struct your simulated code reads as <c>in Aim aim</c>. The last value set is what
         /// every tick sends, so set it each frame, in <c>_Process</c>. A bool that was true in any frame since the last tick
-        /// is true in the next one, so a short press is never lost. Set before the match runs, it is kept and used once it
-        /// starts. Returns false, with the reason in the Output panel, if <typeparamref name="T"/> isn't this game's input.
+        /// is true in the next one, so a short press is never lost. An <c>[Accumulate]</c> field is added to what was set of
+        /// it since the last tick, so give it this frame's alone. Set before the match runs, the input is kept and used once
+        /// it starts, with nothing in its <c>[Accumulate]</c> fields. Returns false, with the reason in the Output panel, if
+        /// <typeparamref name="T"/> isn't this game's input.
         /// </summary>
         public static bool SetInput<T>(T input) where T : struct, IInput => PurrGodotBridge.SetInput(input);
 

@@ -18,7 +18,7 @@ if (( EUID == 0 )); then
     if [[ $1 == smoke ]]; then useradd -m ue4; fi
     chown ue4 build
     exec sudo -H -u ue4 env PATH="/opt/node/bin:/opt/cmake/bin:$PATH" LLVM_ROOT="$LLVM_ROOT" \
-        PURR_HIDDEN=1 PURR_EXTERNAL_DIRS= PURR_UNREAL_COMPILERS=4 \
+        PURR_HIDDEN=1 PURR_EXTERNAL_DIRS= PURR_UNREAL_COMPILERS=4 UNREAL_VERSION="${UNREAL_VERSION:-5.8}" \
         bash .github/unreal-image.sh "$1"
 fi
 
@@ -26,8 +26,9 @@ git config --global --add safe.directory "$PWD"
 if [[ -n $engine ]]; then
     # A missing engine must never turn a requested editor run into just the native tests.
     node -e 'const {MajorVersion, MinorVersion} = JSON.parse(require("fs").readFileSync(process.argv[1]));
-        if (MajorVersion !== 5 || MinorVersion !== 8) throw Error("Expected Unreal Engine 5.8");' \
-        "$engine/Engine/Build/Build.version"
+        const found = `${MajorVersion}.${MinorVersion}`, wanted = process.argv[2];
+        if (found !== wanted) throw Error(`Expected Unreal Engine ${wanted}, found ${found}`);' \
+        "$engine/Engine/Build/Build.version" "$UNREAL_VERSION"
 fi
 
 purr="$PWD/build/unreal-purr"

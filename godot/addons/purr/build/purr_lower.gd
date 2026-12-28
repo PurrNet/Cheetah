@@ -53,6 +53,7 @@ var uses_chunks := false
 ## Whether the game has cars (`VehicleBody3D`): packages/vehicles
 var uses_vehicles := false
 var shapes_sized := false   # Whether code moves or resizes a collision shape, or reads where or how large one is (PurrLowerShape)
+var rays_masked := false   # Whether code sets a RayCast's `collision_mask`, which may leave layer 1 out (PurrLowerRay)
 ## Whether a scene of the match has a wheel for the runner to show (GodotWheel)
 var wheels_shown := false
 ## What a scene has that does nothing, said beside the errors and stopping nothing: [{file, line, col, code, message}]
@@ -95,7 +96,7 @@ var gravity := Vector3(0.0, -9.8, 0.0)
 var gravity_2d := Vector2(0.0, 980.0)
 ## Whether the game's physics is 2D (Box2D's): its bodies are Godot's 2D ones. A game is one or the other.
 var flat := false
-## Whether every simulated node with a place is a 2D one, which a game with no body in it is told by
+## Whether a node of no known class is a 2D one: in a game of 2D physics, or one with no physics whose nodes are all 2D
 var flat_places := false
 ## Whether a player takes the match over when its host leaves (Project Settings > Cheetah > Host Migration)
 var host_migration := false
@@ -604,7 +605,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_screen_types()
 	for line in mesh_assets(mesh_files):
 		_emit(line, "", 0)
-	text = PurrLowerLayers.resolve(self, "\n".join(_out) + "\n", {"kept": _helpers_used.has("Layers")})
+	text = PurrLowerLayers.resolve(self, "\n".join(_out) + "\n", {"kept": _helpers_used.has("Layers"), "masked": rays_masked})
 	lines = _from
 	_check_local_methods(ordered)
 	# Said in the order they are in the scripts, as the panel lists them
@@ -652,7 +653,7 @@ func _dimensions(scene: Array, system_scripts: Array = []) -> void:
 			deep_at = deep_at if deep_at != "" else "the main scene's %s" % n.path
 	flat = flat_at != ""
 	var bases := _classes.values().map(func(c: Dictionary) -> String: return c.base)
-	flat_places = deep_at == "" and "SimulatedIdentity2D" in bases and not "SimulatedIdentity" in bases
+	flat_places = flat or (deep_at == "" and "SimulatedIdentity2D" in bases and not "SimulatedIdentity" in bases)
 	if flat_at != "" and deep_at != "":
 		_file = _scene_file()
 		_error(0, 0, "PGD0091", "Choose one physics dimension per match. Found 2D at %s and 3D at %s." % [flat_at, deep_at])
@@ -772,7 +773,7 @@ const MAP_KEY_PURR := ["int", "string", "int2", "int3", "PlayerID", "Entity"]
 const NODE_TYPES := ["Node", "Node3D", "SimulatedIdentity", "SimulatedIdentity2D", "SimulatedRigidBody3D", "SimulatedAnimatableBody3D",
 	"SimulatedVehicleBody3D", "VehicleBody3D", "VehicleWheel3D", "CollisionShape3D", "CollisionShape2D", "CollisionPolygon2D", "CollisionShape",
 	"SimulatedCharacterBody3D", "SimulatedArea3D", "PhysicsBody3D", "RigidBody3D", "CollisionObject3D", "Area3D", "StaticBody3D", "AnimatableBody3D", "CharacterBody3D",
-	"Node2D", "SimulatedRigidBody2D", "SimulatedAnimatableBody2D", "SimulatedCharacterBody2D", "SimulatedArea2D",
+	"RayCast3D", "RayCast2D", "RayCast", "Marker3D", "Marker2D", "Node2D", "SimulatedRigidBody2D", "SimulatedAnimatableBody2D", "SimulatedCharacterBody2D", "SimulatedArea2D",
 	"PhysicsBody2D", "RigidBody2D", "CollisionObject2D", "Area2D", "StaticBody2D", "AnimatableBody2D", "CharacterBody2D"]
 
 
@@ -1157,10 +1158,25 @@ func _type_error(line: int, col: int, code: String, what: String, gd_type: Strin
 				_error(line, col, code, "%s can't use `%s` as a Dictionary key. Use int, String, Vector2i, Vector3i, an enum or a simulated node." % [what, g[1]])
 				return
 		_error(line, col, code, "%s can't have type `%s` in the match. Write `%s`." % [what, gd_type, example])
+	elif _placed_in(gd_type) != "":
+		var its := _placed_in(gd_type)
+		_error(line, col, code, "%s can't have type `%s` in the match, which has a node's place and nothing else of it. Write `%s` for its place, or start its name with `_` to use the %s on this machine." % [
+			what, gd_type, gd_type.replace(its, "Node3D" if ClassDB.is_parent_class(its, "Node3D") else "Node2D"), its])
 	elif _resource_in(gd_type) != "":
 		_error(line, col, code, "%s can't have type `%s`: the match can't read a Resource. Export each value it needs instead, such as `@export var hp := 100`, or read the Resource from `_process` or a view." % [what, gd_type])
 	else:
 		_error(line, col, code, "%s needs a supported simulation type. Try `%s`." % [what, example])
+
+
+## The class of Godot's own nodes with a place that a type is or has in it (`MeshInstance3D`, `Array[Sprite2D]`), or "". Not
+## a camera, which is where this machine's player looks from, a joint or what a headset tracks
+static func _placed_in(gd_type: String) -> String:
+	for word in RegEx.create_from_string("\\w+").search_all(gd_type):
+		var its := word.get_string()
+		if ClassDB.class_exists(its) and (ClassDB.is_parent_class(its, "Node3D") or ClassDB.is_parent_class(its, "Node2D")) \
+				and not ["Camera3D", "Camera2D", "Joint3D", "Joint2D", "XRNode3D"].any(func(no: String) -> bool: return ClassDB.is_parent_class(its, no)):
+			return its
+	return ""
 
 
 ## The Resource a type is or has in it (`ItemData`, `Array[ItemData]`): the project's class or Godot's own, or "". (A
@@ -1274,8 +1290,8 @@ func _ctx_type(t: String, ctx_cls := "") -> String:
 		return "Entity:" + t
 	if t == "SimulatedVehicleBody3D":
 		return PurrLowerVehicle.CAR
-	if t in ["VehicleBody3D", "VehicleWheel3D"] or t in PurrLowerShape.TYPES or PurrLowerShape.SHAPES.has(t):
-		return "Entity:" + t   # Whose members simulated code has with no class of the game's (PurrLowerVehicle, PurrLowerShape)
+	if t in ["VehicleBody3D", "VehicleWheel3D"] or t in PurrLowerShape.TYPES or PurrLowerShape.SHAPES.has(t) or t in PurrLowerRay.TYPES:
+		return "Entity:" + t   # Whose members simulated code has with no class of the game's (PurrLowerVehicle, PurrLowerShape, PurrLowerRay)
 	if t in NODE_TYPES:
 		return "Entity"
 	if t == ("KinematicCollision2D" if flat else "KinematicCollision3D"):
@@ -2306,7 +2322,8 @@ func _signal_events() -> void:
 
 # These names cross the scene and event boundary unchanged. Diagnose them at the declaration.
 func check_name(at: Dictionary) -> void:
-	if at.name.begins_with("purr_") or (at.name.begins_with(PurrGDParser.SHAPE_FIELD) and not at.has("shapes")):
+	if at.name.begins_with("purr_") or (at.name.begins_with(PurrGDParser.SHAPE_FIELD) and not at.has("shapes")) \
+			or (at.name.begins_with(PurrGDParser.RAY_FIELD) and not at.has("rays")):
 		_error(at.line, at.col, "PGD0102", "`%s` is reserved in simulated code. Rename it, for example to `my_%s`." % [at.name, at.name])
 
 
@@ -3030,7 +3047,9 @@ func _check_early() -> void:
 				var use: Dictionary = _made_uses[of]
 				var at: Dictionary = use if of == key else came[of]
 				_file = handler[2]
-				if use.shape:
+				if use.ray:
+					_error(at.line, at.col, "PGD0130", "The RayCast nodes code asks are made after `early_spawned`, so `%s` would have none of them. Bind it with `Simulated.on(spawned, %s)`, which runs before the first tick." % [handler[1], handler[1]])
+				elif use.shape:
 					_error(at.line, at.col, "PGD0121", "The collision shapes code reaches are made after `early_spawned`, so `%s` would have none of them. Bind it with `Simulated.on(spawned, %s)`, which runs before the first tick, or tick `Disabled` in the Inspector." % [handler[1], handler[1]])
 				else:
 					_error(at.line, at.col, "PGD0118", "A car's wheels are made after `early_spawned`, so `%s` would have none of them. Bind it with `Simulated.on(spawned, %s)`, which runs once the whole car is there, before its first tick." % [handler[1], handler[1]])
@@ -3442,7 +3461,7 @@ func _check_local_methods(classes: Array) -> void:
 			for e in f.get("scene_changes", []):
 				_error(e.line, e.col, "PGD0112", "`%s` in `%s` would change the scene on this machine alone, and the match would go on in the old one. Change it in simulated code (a function `Simulated.on` runs), or send a command whose function changes it: `Simulated.send_command(node.restart, [])`." % [e.name, f.name])
 	for s in plain_scripts:
-		if s.text.contains("Simulated.absolute") or s.text.contains("Simulated.dont_extrapolate") or s.text.contains("Simulated." + OLD_GUESS_MARK):
+		if GUESS_MARKS.keys().any(func(mark: String) -> bool: return s.text.contains("Simulated." + mark)) or s.text.contains("Simulated." + OLD_GUESS_MARK):
 			_file = s.path
 			var marks := PurrGDParser.new()
 			_misplaced_guess_marks(marks.read(s.text, _tokens))
@@ -3498,13 +3517,15 @@ const _CONTACT_READS := ["is_on_floor", "is_on_wall", "is_on_ceiling", "is_on_fl
 	"is_on_wall_only", "is_on_ceiling_only", "get_floor_normal", "get_wall_normal", "get_platform_velocity"]
 const _WHEEL_READS := ["is_in_contact", "get_skidinfo", "get_rpm", "get_contact_body", "get_contact_point", "get_contact_normal"]
 const _CAR_READS := ["engine_force", "steering", "brake"]
+const _RAY_READS := ["is_colliding", "get_collision_point", "get_collision_normal", "get_collider"]
 
 
 # Follow only named, typed receivers. A native CharacterBody or an unknown Variant may be ordinary Godot physics.
 func _check_physics_read(cls: String, tokens: Array, at: int, names: Dictionary, inner: Dictionary) -> void:
 	var t: Dictionary = tokens[at]
 	var wheel: bool = t.text in _WHEEL_READS
-	var contact: bool = wheel or t.text in _CONTACT_READS
+	var ray: bool = t.text in _RAY_READS
+	var contact: bool = wheel or ray or t.text in _CONTACT_READS
 	if at + 1 >= tokens.size() or (contact and tokens[at + 1].text != "("):
 		return
 	var end := at + 1
@@ -3533,10 +3554,15 @@ func _check_physics_read(cls: String, tokens: Array, at: int, names: Dictionary,
 		var owner := declaring(cls, table, field)
 		if owner == "":
 			return
-		held = cls
+		held = cls if not ray or table == "fields" else ""   # (a `_` field's ray is this machine's)
 		cls = _classes[owner][table][field].type
 		first += 2
 	var base: String = _classes[cls].base if _classes.has(cls) else cls
+	if ray:
+		if cls in PurrLowerRay.TYPES and held != "":   # One no simulated node holds is this machine's own
+			_error(t.line, t.col, "PGD0115", "`%s` asks Godot's own RayCast here, which meets this machine's copies. Save what the match's met in a simulated field in the tick (`sample = %s.%s()`) and read that field here." % [
+				t.text, tokens[at - 2].text, t.text])
+		return
 	if wheel or (cls == "VehicleWheel3D" and t.text in _CAR_READS):
 		if cls != "VehicleWheel3D" or held == "":   # A wheel no simulated node holds may be a plain car's
 			return
@@ -3610,7 +3636,7 @@ func _check_view_access(cls: String, tokens: Array, called_local := false, heard
 						break
 		elif _found_changes == null and not called_local and t.k == "ident" and sides.names.has(t.text):
 			_check_view_call(cls, tokens, i - 1, names, inner)
-		elif _found_changes == null and t.k == "ident" and (t.text in _CONTACT_READS or t.text in _WHEEL_READS or t.text in _CAR_READS or t.text in ["velocity", "linear_velocity", "angular_velocity"]):
+		elif _found_changes == null and t.k == "ident" and (t.text in _CONTACT_READS or t.text in _WHEEL_READS or t.text in _CAR_READS or t.text in _RAY_READS or t.text in ["velocity", "linear_velocity", "angular_velocity"]):
 			_check_physics_read(cls, tokens, i - 1, names, inner)
 		elif not called_local and cls != "" and t.k == "op" and (t.text in _ctx_script._VIEW_ASSIGN_OPS or t.text == "**="):
 			_check_view_target(cls, tokens, i - 2, names, inner)
@@ -3779,7 +3805,7 @@ func _view_state(cls: String, path: PackedStringArray, names: Dictionary, inner:
 			# how it looks
 			if PurrLowerShape.SHAPES.has(base):
 				return j > start and PurrLowerShape.SIZES.has(field)
-			return base in NODE_TYPES and j > start and (placed or (base in PurrLowerShape.TYPES and field in ["disabled", "shape"]) or (base == "VehicleWheel3D" and \
+			return base in NODE_TYPES and j > start and (placed or (base in PurrLowerShape.TYPES and field in ["disabled", "shape"]) or (base in PurrLowerRay.TYPES and PurrLowerRay.SETTINGS.has(field)) or (base == "VehicleWheel3D" and \
 				[PurrLowerVehicle.SAID, PurrLowerVehicle.TAKES, PurrLowerVehicle.SETTINGS].any(func(names: Dictionary) -> bool: return names.has(field))))
 		if field == "owner_id" or (base != "SimulatedComponent" and placed):
 			return true
@@ -3981,6 +4007,7 @@ func _scene(scene: Array, level := 0) -> void:
 	var scene_file: String = levels[level].path if level > 0 else _scene_file()
 	PurrLowerVehicle.link(self, scene, scene_file)
 	PurrLowerShape.link(self, scene, scene_file, true)
+	PurrLowerRay.link(self, scene, scene_file)
 	PurrLowerCarried.settle(scene, {}, moves, _classes_on, _linked)
 	for n in scene:
 		_keeps_nested(n, scene_file)
@@ -4125,7 +4152,7 @@ func _links(n: Dictionary, names: Dictionary, scene := "") -> Array:
 				var missing := paths.filter(func(p): return p != "" and not names.has(p))
 				if not missing.is_empty():
 					_file = scene if scene != "" else _scene_file()
-					_error(0, 0, "PGD0106", "`%s` of %s is set to %s, which isn't in the match. Use a node with a simulated script or a physics body, or name the field `_%s` to keep it on this machine." % [name, holder.get("path", scene), missing[0], name])
+					_error(0, 0, "PGD0106", "`%s` of %s is set to %s, which has no place in the match. Use a Node3D or a Node2D, such as a Marker3D, or name the field `_%s` to keep it on this machine." % [name, holder.get("path", scene), missing[0], name])
 					_file = ""
 					continue
 				var held := paths.map(func(p): return names[p] if p != "" else "default")
@@ -4229,6 +4256,8 @@ func _joint(j: Dictionary, bodies: Dictionary, scene := "") -> PackedStringArray
 static func _scaled(entry: Dictionary, n: Dictionary) -> Dictionary:
 	if PurrBuildAnimator.places(n):
 		entry["on_bone"] = true
+	if n.has("pointed"):
+		entry["placed"] = true
 	if n.has("grows"):
 		return entry
 	if n.get("flat", false):
@@ -4259,8 +4288,8 @@ func _place(n: Dictionary, position: String, rotation: String) -> Array:
 func _place_3d(n: Dictionary, position: String, rotation: String) -> Array:
 	var body: Dictionary = n.get("body", {})
 	if body.is_empty():
-		# No class of its own: a plain Node3D is an entity only where it carries components
-		if n.get("class", "") == "" and n.get("components", []).is_empty() and not n.has("spawner"):
+		# No class of its own: a plain Node3D is an entity only where it carries components, or a field is set to it
+		if n.get("class", "") == "" and n.get("components", []).is_empty() and not n.has("spawner") and not n.has("pointed"):
 			return []
 		return ["Transform { localPosition = %s, localRotation = %s, localScale = %s }" % [position, rotation, _float3(n.scale)]]
 	var settings := body_settings_3d(body)
@@ -4501,7 +4530,7 @@ static func body_settings_2d(body: Dictionary) -> Array:
 func _place_2d(n: Dictionary, position: String, angle: String) -> Array:
 	var body: Dictionary = n.get("body", {})
 	if body.is_empty():
-		if n.get("class", "") == "" and not n.has("spawner"):
+		if n.get("class", "") == "" and not n.has("spawner") and not n.has("pointed"):
 			return []
 		var p2: Vector2 = n.get("position", Vector2.ZERO)
 		var sc2: Vector2 = n.get("scale", Vector2.ONE)
@@ -5042,6 +5071,7 @@ func _scenes_code() -> void:
 			_placing = scenes[i].path
 			PurrLowerVehicle.link(self, [info] + info.get("nested", []), scenes[i].path)
 			PurrLowerShape.link(self, [info] + info.get("nested", []), scenes[i].path)
+			PurrLowerRay.link(self, info.get("nested", []), scenes[i].path, info)
 			PurrLowerCarried.settle(info.get("nested", []), info.merged({"path": "."}, true), moves, _classes_on, _linked)
 			_on_a_body(info, scenes[i].path)
 			_check_unresolved_links(info, scenes[i].path)
@@ -5591,9 +5621,14 @@ func _declare_input(c: Dictionary) -> void:
 			_guess_mark(c, fn, m)
 
 
-# `Simulated.absolute(at)` and `Simulated.dont_extrapolate(jump)` in a function's tokens: {mark, name (the field it names,
-# "" for anything but a plain name), line, col}
-const GUESS_MARKS := {"absolute": "Absolute", "dont_extrapolate": "DontExtrapolate"}
+# `Simulated.absolute(at)`, `Simulated.dont_extrapolate(jump)` and `Simulated.accumulate(look)` in a function's tokens:
+# {mark, name (the field it names, "" for anything but a plain name), line, col}
+const GUESS_MARKS := {"absolute": "Absolute", "dont_extrapolate": "DontExtrapolate", "accumulate": "Accumulate"}
+# What each says of a guess, for a field given two of them
+const GUESS_MEANS := {"Absolute": "keeps an absolute field", "DontExtrapolate": "sets a dont_extrapolate one back to its default", "Accumulate": "has an accumulate one at 0"}
+# What adds up, and where it starts from
+const ACCUMULATES := {"bool": "false", "int": "0", "float": "0.0", "Vector2": "Vector2.ZERO", "Vector2i": "Vector2i.ZERO", "Vector3": "Vector3.ZERO",
+	"Vector3i": "Vector3i.ZERO", "Vector4": "Vector4.ZERO", "Vector4i": "Vector4i.ZERO"}
 const PRECISION := "precision" # `Simulated.precision(left_foot, 0.01)`, read as they are, with `value`: "" for no plain number
 const OLD_GUESS_MARK := "dont_predict" # dont_extrapolate's old name, refused with the new one
 
@@ -5654,17 +5689,43 @@ func _guess_mark(c: Dictionary, fn: Dictionary, m: Dictionary) -> void:
 		if f.guess == GUESS_MARKS[m.mark]:
 			_error(m.line, m.col, "PGD0117", "`%s` already has `%s` on line %d. Remove this one." % [m.name, call, f.guess_line])
 		else:
-			_error(m.line, m.col, "PGD0117", "`%s` can't be both `Simulated.absolute` and `Simulated.dont_extrapolate`: a guess keeps an absolute field and sets a dont_extrapolate one back to its default. Keep one." % m.name)
+			var both := GUESS_MARKS.keys().filter(func(mark): return GUESS_MARKS[mark] in [f.guess, GUESS_MARKS[m.mark]])
+			_error(m.line, m.col, "PGD0117", "`%s` can't be both `Simulated.%s` and `Simulated.%s`: a guess %s and %s. Keep one." % [m.name, both[0], both[1], GUESS_MEANS[GUESS_MARKS[both[0]]], GUESS_MEANS[GUESS_MARKS[both[1]]]])
 		return
 	f.guess = GUESS_MARKS[m.mark]
 	f.guess_line = m.line
+	f.guess_col = m.col
 
 
 func _renamed_guess_mark(m: Dictionary) -> void:
 	_error(m.line, m.col, "PGD0117", "`Simulated.dont_predict` is now `Simulated.dont_extrapolate`. Rename it here.")
 
 
-# `Simulated.absolute` or `dont_extrapolate` anywhere but the input's `_init`, which would do nothing there
+# `Simulated.accumulate(look)` adds up what's set between two ticks, so the field is numbers, and starts from none
+func _check_accumulates(f: Dictionary) -> void:
+	if not ACCUMULATES.has(f.type):
+		_error(f.guess_line, f.get("guess_col", 1), "PGD0117", "`Simulated.accumulate(%s)` adds up what was set of a field between two ticks, and `%s` is `%s`. It takes a `bool`, an `int`, a `float` or a vector. Remove it." % [f.name, f.name, f.type])
+	elif f.value != null and not _is_zero(f.value):
+		_error(f.value.get("line", f.line), f.value.get("col", f.col), "PGD0117", "`%s` starts at %s in every tick that nothing was set for, as `Simulated.accumulate(%s)` adds up what's set between two ticks. Make its default `%s`." % [f.name, "false" if f.type == "bool" else "0", f.name, ACCUMULATES[f.type]])
+
+
+# Whether a field's default is zero, however it's written: `false`, `0`, `0.0`, `-0.0`, `Vector2.ZERO`, `Vector2()`, `Vector2(0, 0)`
+func _is_zero(e: Dictionary) -> bool:
+	match e.k:
+		"bool": return not e.value
+		"num": return e.text.replace("_", "").to_float() == 0.0
+		"unary": return _is_zero(e.e)
+		"attr": return e.name == "ZERO"
+		"call": return e.args.all(func(arg): return _is_zero(arg))
+	return false
+
+
+static func _goes_in_init(mark: String) -> String:
+	return "`Simulated.%s(field)` says %s, and goes in the `func _init() -> void:` of the script that extends SimulatedInput" % [mark,
+		"which of an input's fields adds up what's set between two ticks" if mark == "accumulate" else "what a late player's guessed input does with one of its fields"]
+
+
+# `Simulated.absolute`, `dont_extrapolate` or `accumulate` anywhere but the input's `_init`, which would do nothing there
 func _misplaced_guess_marks(tokens: Array) -> void:
 	for m in guess_marks(tokens):
 		if m.mark == OLD_GUESS_MARK:
@@ -5673,8 +5734,7 @@ func _misplaced_guess_marks(tokens: Array) -> void:
 		if m.mark == PRECISION:
 			_error(m.line, m.col, "PGD0117", "`Simulated.precision(field, 0.001)` says how fine an input's TrackedTransform is sent, and goes in the `func _init() -> void:` of the script that extends SimulatedInput.")
 			continue
-		_error(m.line, m.col, "PGD0117", "`Simulated.%s(field)` says what a late player's guessed input does with one of its fields, and goes in the `func _init() -> void:` of the script that extends SimulatedInput%s." % [
-			m.mark, "" if _inputs.is_empty() else " (%s)" % ", ".join(_inputs.values().map(func(own): return own.file.get_file()))])
+		_error(m.line, m.col, "PGD0117", "%s%s." % [_goes_in_init(m.mark), "" if _inputs.is_empty() else " (%s)" % ", ".join(_inputs.values().map(func(own): return own.file.get_file()))])
 
 
 # Whether a function of the match takes each input: one nothing reads isn't sent
@@ -5696,6 +5756,8 @@ func _input_taken(scripts: Array) -> void:
 				_error(f.line, f.col, "PGD0003", "Give `%s` a type or infer it with `var %s := value`." % [f.name, f.name])
 			elif kind == "" or kind == "string" or kind == "Audience" or kind.contains("<") or kind.contains("."):
 				_error(f.line, f.col, "PGD0117", "`%s` can't be `%s`: every tick's input is sent, so it holds only numbers, bools, vectors, a Quaternion, a Color, enums and nodes of the match. Send anything longer with `Simulated.send_command`." % [f.name, f.type])
+			elif f.get("guess", "") == "Accumulate":
+				_check_accumulates(f)
 	_file = ""
 
 

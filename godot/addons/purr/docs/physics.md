@@ -217,6 +217,50 @@ pass this body, `collide_with_areas = true` to meet areas, and `hit_from_inside 
 there, with a normal of zero. A concave shape's and a height map's faces are met from both sides, as Godot's
 `hit_back_faces` default has it.
 
+### A `RayCast3D` node
+
+Put a `RayCast3D` under your simulated object and ask it in simulated code, as you would in Godot: by an exported field,
+a list of them, or its path.
+
+```gdscript
+class_name Diver
+extends SimulatedCharacterBody3D
+
+@export var ground_ray: RayCast3D
+
+var grounded := false
+var ground_at := Vector3.ZERO
+
+
+func _ready() -> void:
+	Simulated.on(tick, _step)
+
+
+func _step(delta: float) -> void:
+	velocity += get_gravity() * delta
+	move_and_slide()
+	ground_ray.force_raycast_update()
+	grounded = ground_ray.is_colliding()
+	if grounded:
+		ground_at = ground_ray.get_collision_point()
+```
+
+An enabled ray looks by itself after each tick's physics. To look from where the object is now, call
+`force_raycast_update()` (`ForceRaycastUpdate()` in C#): it works on a ray that isn't enabled too. The ray goes from the
+object's place in the match, not from where the smoothed object is drawn. For something that falls fast, make the ray
+longer than the fall of one tick.
+
+| In a script | |
+|---|---|
+| `is_colliding()`, `get_collision_point()`, `get_collision_normal()`, `get_collider()` | What it met when it last looked |
+| `enabled`, `target_position`, `collision_mask`, `exclude_parent`, `collide_with_areas`, `collide_with_bodies`, `hit_from_inside` | Read and set, in the Inspector or in simulated code |
+
+`add_exception()` and the rest aren't part of the match (PGD0130; PGC0013 in C#): to pass a body by, give it a layer the
+ray's `collision_mask` leaves out. An `Area3D` is met only where it's in the match: one with a simulated script, or one your
+simulated code uses. `ShapeCast3D` isn't carried: ask `intersect_shape` or `cast_motion`.
+
+### Queries with a whole shape
+
 For a whole shape, make a `BoxShape3D`, `SphereShape3D` or `CapsuleShape3D` in the function, give it to a
 `PhysicsShapeQueryParameters3D` with its `transform` (`global_transform`, or `Transform3D(Basis(), at)`), and ask
 `intersect_shape` (what it overlaps: a list whose items' `collider` is the node) or, with a `motion`, `cast_motion`
@@ -433,8 +477,8 @@ func _entered(body: Node3D) -> void:
 A `SimulatedRigidBody3D` or `SimulatedArea3D` hears touches by its signals, connected with `Simulated.on` in `_ready`: `body_entered(body)` as
 another body starts touching it (or comes into the area), `body_exited(body)` as it stops. `Simulated.local` and
 `Simulated.verified` connect what only shows the touch ([Views and local code](views.md)). An `Area3D` meets a body
-where its own mask has the body's layer; its **Monitorable** isn't read, and an `Area3D` with no script isn't in the
-match (nothing would hear it).
+where its own mask has the body's layer; its **Monitorable** isn't read, and an `Area3D` with no script is in the
+match only where a simulated field is set to it (nothing else would hear it).
 
 A `SimulatedCharacterBody3D` is kinematic. When it walks into a `StaticBody3D`, neither body
 is dynamic, so the pair produces no solid contact event. Check `is_on_wall()` after

@@ -22,28 +22,34 @@ component AAce
 local singleton UnrealActions
 {
     float3 APilot_MoveAction;
+    [Gather] float3 APilot_MoveAction_moved;
     bool APilot_JumpAction_held;
     float3 Asset_IA_Lift_81b5b076;
+    [Gather] float3 Asset_IA_Lift_81b5b076_moved;
 }
 
 input UnrealInput
 {
     [Clamp(-UnrealActionLimits.APilot_MoveAction, UnrealActionLimits.APilot_MoveAction)] float3 APilot_MoveAction;
+    [Clamp(-UnrealActionLimits.APilot_MoveAction, UnrealActionLimits.APilot_MoveAction)] [Accumulate] float3 APilot_MoveAction_moved;
     bool APilot_JumpAction_held;
     [Clamp(-UnrealActionLimits.Asset_IA_Lift_81b5b076, UnrealActionLimits.Asset_IA_Lift_81b5b076)] float3 Asset_IA_Lift_81b5b076;
+    [Clamp(-UnrealActionLimits.Asset_IA_Lift_81b5b076, UnrealActionLimits.Asset_IA_Lift_81b5b076)] [Accumulate] float3 Asset_IA_Lift_81b5b076_moved;
 
     Sample(UnrealActions actions)
     {
         APilot_MoveAction = actions.APilot_MoveAction;
+        APilot_MoveAction_moved = actions.APilot_MoveAction_moved;
         APilot_JumpAction_held = actions.APilot_JumpAction_held;
         Asset_IA_Lift_81b5b076 = actions.Asset_IA_Lift_81b5b076;
+        Asset_IA_Lift_81b5b076_moved = actions.Asset_IA_Lift_81b5b076_moved;
     }
 }
 
 [Tick]
 system APilot_Fly(mut APilot self, Time purrTime, Devices purrDevices, UnrealInput purrInput, with Owner)
 {
-    float2 Move = purrInput.APilot_MoveAction.xy;
+    float2 Move = Math.Clamp(purrInput.APilot_MoveAction + purrInput.APilot_MoveAction_moved, -UnrealActionLimits.APilot_MoveAction, UnrealActionLimits.APilot_MoveAction).xy;
     self.Went += float3(Move.x, Move.y, 0) * purrTime.delta;
     if (purrInput.APilot_JumpAction_held.down)
     {
@@ -58,8 +64,8 @@ system APilot_Fly(mut APilot self, Time purrTime, Devices purrDevices, UnrealInp
 
 void APilot_Climb() given (mut APilot self, UnrealInput purrInput)
 {
-    self.Lift += purrInput.Asset_IA_Lift_81b5b076.x;
-    self.Went += purrInput.APilot_MoveAction;
+    self.Lift += Math.Clamp(purrInput.Asset_IA_Lift_81b5b076 + purrInput.Asset_IA_Lift_81b5b076_moved, -UnrealActionLimits.Asset_IA_Lift_81b5b076, UnrealActionLimits.Asset_IA_Lift_81b5b076).x;
+    self.Went += Math.Clamp(purrInput.APilot_MoveAction + purrInput.APilot_MoveAction_moved, -UnrealActionLimits.APilot_MoveAction, UnrealActionLimits.APilot_MoveAction);
 }
 
 [Tick]

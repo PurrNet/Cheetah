@@ -22,7 +22,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace PurrNet.Cheetah.CSharp
 {
-    // What is read of an action. Those that happen in a tick are true in one tick, and never guessed again.
+    // What is read of an action. Those that happen in a tick are true in one tick: a tick whose input is late has them
+    // false, and a later input has what it missed.
     internal enum ActionKind { Held, InProgress, Started, Performed, Canceled, Completed, Active, Value, Told }
 
     // An action the simulation's code reads: how Unity's side finds it, the lines of a method that returns it
@@ -45,10 +46,12 @@ namespace PurrNet.Cheetah.CSharp
         public ActionFound Of;
         public string Written, Where;
         public string Reads;      // Its [Reads]: Written, told apart from the others'
+        public string ReadsMoved; // ...and that of its movement, where it Moves
         public string Limit;      // The constant its value is held to (Identity.ActionLimits), null for none
 
         public bool Happens => Kind is ActionKind.Started or ActionKind.Performed or ActionKind.Canceled or ActionKind.Completed;
-        // A mouse's movement is added up between ticks, apart from the value a stick has
+        // A mouse's movement is added up between ticks, apart from the value a stick has: a field of its own, in one tick
+        // and never again, where the stick's is held
         public bool Moves => Kind is ActionKind.Value or ActionKind.Told && Purr is "float" or "float2";
     }
 
@@ -474,7 +477,12 @@ namespace PurrNet.Cheetah.CSharp
                     Name = "action" + actionFields.Count.ToString(CultureInfo.InvariantCulture), Purr = purr, Kind = read.Kind, Of = of, Written = ReadSaid(read, at), Where = PlaceSaid(at), Reads = Reads(ReadSaid(read, at), PlaceSaid(at)),
                     Limit = read.Type == null ? null : ActionLimitOf(read, m, at),
                 });
-            return InputHere + "." + field.Name + read.Edge;
+            if (!field.Moves)
+                return InputHere + "." + field.Name + read.Edge;
+            field.ReadsMoved ??= Reads(field.Written + ", what it moved", field.Where);
+            // Where it is and what it moved, together within what its bindings can say
+            string whole = InputHere + "." + field.Name + " + " + InputHere + "." + field.Name + "Moved";
+            return field.Limit == null ? "(" + whole + ")" : "Math.Clamp(" + whole + ", -" + ActionMost(field) + ", " + ActionMost(field) + ")";
         }
 
         // An action read inside what is asked of the camera (`Camera.main.ScreenPointToRay(point.ReadValue<Vector2>())`):
@@ -520,12 +528,21 @@ namespace PurrNet.Cheetah.CSharp
             helpers[ActionSingleton] = text.Append("}\n").ToString();
         }
 
-        // Its field in the input. One that happens is in the tick it happened in alone, and a guess never repeats it; the
-        // others are let go of as a key or a stick is
-        static string ActionInput(ActionField field) => field.Reads + ActionBound(field) + (field.Happens || field.Kind == ActionKind.Told ? "[DontExtrapolate] " : "") + field.Purr + " " + field.Name + ";";
+        // Its fields in the input. What happens and what moves is in one tick, whatever comes late, and a guess never repeats
+        // it; the others are let go of as a key or a stick is
+        static IEnumerable<string> ActionInput(ActionField field)
+        {
+            yield return field.Reads + ActionBound(field) + (field.Happens ? "[Accumulate] " : field.Kind == ActionKind.Told ? "[DontExtrapolate] " : "") + field.Purr + " " + field.Name + ";";
+            if (field.Moves)
+                yield return field.ReadsMoved + ActionBound(field) + "[Accumulate] " + field.Purr + " " + field.Name + "Moved;";
+        }
 
-        static string ActionSample(ActionField field, string from) => field.Name + " = " + from + "." + field.Name
-            + (field.Happens ? " > 0" : field.Moves ? " + " + from + "." + field.Name + "Moved" : "") + ";";
+        static IEnumerable<string> ActionSample(ActionField field, string from)
+        {
+            yield return field.Name + " = " + from + "." + field.Name + (field.Happens ? " > 0" : "") + ";";
+            if (field.Moves)
+                yield return field.Name + "Moved = " + from + "." + field.Name + "Moved;";
+        }
 
         // What a method the Input System calls on this machine is instead: a handler of an action's event is subscribed in
         // simulated code, and a message of a PlayerInput's (`OnMove(InputValue value)`) reads the action itself

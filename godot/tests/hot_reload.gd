@@ -8,6 +8,8 @@ const MOVER := "res://tests/probe/mover.gd"
 const STEER := "res://tests/probe/steer.gd"
 var phase := 0
 var given := false
+var steer: Steer     # set each frame from tick 10 to 20 with one more nudge, and never again
+var nudges := 0
 var before := {}     # {tick, x} when the build started, and the speed until then
 var reloaded := -1   # the tick the runner heard the reload at
 var after := {}
@@ -33,13 +35,21 @@ func _process(_delta: float) -> bool:
 		0:
 			if Engine.get_process_frames() < 3 or not given:
 				# Set once, and every tick's from then on, in the next build too, which lays the input out anew
-				var steer := Steer.new()
+				steer = Steer.new()
 				steer.turn = 2.5
 				var sway := Sway.new()
 				sway.by = 1.5
 				given = runner.set_input(steer) and runner.set_input(sway)
+			if tick >= 10 and tick < 20:
+				steer.nudge += 1
+				steer.nudge += 1
+				nudges += 2
+				if not runner.set_input(steer) or steer.nudge != 0:
+					return _finish("FAIL: Purr.set_input should take what adds up of the input, which still has a nudge of %d" % steer.nudge)
 			if tick < 30:
 				return false
+			if nudges == 0 or mover.nudged != nudges:
+				return _finish("FAIL: %d nudges were set, two a frame, and the Mover has %d: each should be in one tick" % [nudges, mover.nudged])
 			if mover.turned != 2.5:
 				return _finish("FAIL: Purr.set_input's turn of 2.5 should be the Mover's, which has %s" % mover.turned)
 			if mover.swayed != 1.5:
@@ -92,6 +102,8 @@ func _process(_delta: float) -> bool:
 			var speed: float = (mover.global_position.x - after.x) / (tick - after.tick)
 			if mover.turned != 2.5:
 				return _finish("FAIL: the input set before the reload should be the new build's too: turn 2.5, and the Mover has %s" % mover.turned)
+			if mover.nudged != nudges:
+				return _finish("FAIL: the %d nudges set before the reload shouldn't be the new build's again, and the Mover has %d" % [nudges, mover.nudged])
 			if mover.swayed != 1.5:
 				return _finish("FAIL: and so should the other one: 1.5, and the Mover has %s" % mover.swayed)
 			if reloaded < before.tick:

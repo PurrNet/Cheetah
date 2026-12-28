@@ -469,6 +469,11 @@ typedef struct purr_embed_named {
     int32_t type; // The layout's type
 } purr_embed_named;
 
+// A field of a layout's type, by its place among the type's
+typedef struct purr_embed_field {
+    int32_t type, field;
+} purr_embed_field;
+
 // A local worker another program starts (`[Embed] local worker`): its name, and the schema's types of its inputs (a
 // value of its parameters side by side, by their names) and of its result (a value of one field, `value`). -1 for a
 // worker that takes nothing, and for one that returns nothing.
@@ -638,6 +643,11 @@ typedef struct purr_embed_game {
     // The layout's input is then a type of the compiler's, with a field of each. NULL, and 0, for a game with none.
     uint32_t input_count;
     const int32_t *inputs;
+    // Those of their fields that are movement ([Accumulate]; the schema's "accumulate"): write_local adds one to what was
+    // set of it since the last Sample, which takes it all, so whoever keeps an input to set it again keeps none of it.
+    // NULL, and 0, for a game with none.
+    uint32_t accumulate_count;
+    const purr_embed_field *accumulates;
     // Adds who is in the match in `world` to `out`: the PurrEmbedPlayers every game built for another program has
     void (*players)(const void *world, purr_player_set *out);
 } purr_embed_game;

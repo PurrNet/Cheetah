@@ -2962,6 +2962,15 @@ purr_add_game(purrc_e2e_leave_input_hidden SOURCES e2e/leave_input.purr NAME gam
 target_include_directories(purrc_e2e_leave_input_hidden PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_compile_definitions(purrc_e2e_leave_input_hidden PRIVATE HIDDEN)
 add_test(NAME purrc_e2e_leave_input_hidden COMMAND purrc_e2e_leave_input_hidden)
+purr_e2e_test(accumulate) # [Accumulate] fields and the devices' movement: one tick's, and none lost to a late input
+foreach(variant HIDDEN SANITIZED) # ...in a game that hides state, and one whose Sanitize goes by the movement
+    string(TOLOWER "purrc_e2e_accumulate_${variant}" target)
+    purr_add_game(${target} SOURCES e2e/accumulate.purr NAME game DEFINES ${variant}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/accumulate_test.c)
+    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(${target} PRIVATE ${variant})
+    add_test(NAME ${target} COMMAND ${target})
+endforeach()
 purr_e2e_test(predict) # Per-tick custom guesses and immediate action resets
 purr_e2e_test(predict_near SOURCES e2e/predict_near.purr e2e/predict_near_c.c) # predictionRange: predicted ticks leave out what's far from the player, which ticks once confirmed
 purr_add_game(purrc_e2e_predict_near_split SPLIT_CODE SOURCES e2e/predict_near.purr e2e/predict_near_c.c NAME game

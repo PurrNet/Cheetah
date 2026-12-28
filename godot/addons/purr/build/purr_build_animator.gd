@@ -609,7 +609,7 @@ static func posed(root: Node, node: Node, parent: String) -> Dictionary:
 	var above: Node3D = up if up is Node3D and (up == object or object.is_ancestor_of(up)) else object
 	var model := _in_scene(root, above).affine_inverse() * _in_scene(root, on.skeleton)
 	return {"animator": str(root.get_path_to(object)), "above": str(root.get_path_to(above)), "on": "bone = %d, %s" % [on.bone, _fmt_model(model)],
-		"kept": "center = %s, axis = %s, size = %s" % [_fmt_vector(on.held.origin), _fmt_turn(on.held.basis.get_rotation_quaternion().normalized()), _fmt_vector(on.held.basis.get_scale())]}
+		"kept": "" if node is BoneAttachment3D else "center = %s, axis = %s, size = %s" % [_fmt_vector(on.held.origin), _fmt_turn(on.held.basis.get_rotation_quaternion().normalized()), _fmt_vector(on.held.basis.get_scale())]}
 
 
 ## Whether what the runner shows of a described node is the pose's to place: a 2D one on a bone, which its own parents have in
@@ -684,8 +684,9 @@ static func _in_scene(root: Node, node: Node3D) -> Transform3D:
 static func _held_by(root: Node, body: Node, under: Node) -> Dictionary:
 	if not body is Node3D or (body as Node3D).top_level:
 		return {}
-	var held := (body as Node3D).transform
-	var at := body.get_parent() if body != root else null
+	var itself := body is BoneAttachment3D   # which is where its bone is
+	var held := Transform3D.IDENTITY if itself else (body as Node3D).transform
+	var at: Node = body if itself else body.get_parent() if body != root else null
 	while at != null and not at is BoneAttachment3D:
 		if at == under or not at is Node3D or (at as Node3D).top_level:   # (Godot's own chain of places is broken there)
 			return {}
@@ -693,6 +694,8 @@ static func _held_by(root: Node, body: Node, under: Node) -> Dictionary:
 		at = at.get_parent() if at != root else null
 	var attached := at as BoneAttachment3D
 	if attached == null or attached.get_override_pose():   # (which moves its bone, not the other way)
+		return {}
+	if attached == under and not itself and not body is CollisionObject3D:   # its entity is on the bone, and the node's goes with that
 		return {}
 	var skeleton := attached.get_node_or_null(attached.get_external_skeleton()) as Skeleton3D if attached.get_use_external_skeleton() else attached.get_parent() as Skeleton3D
 	if skeleton == null:

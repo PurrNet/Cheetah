@@ -69,8 +69,10 @@ using PurrNet.Cheetah.Unity;
 
 public struct Aim : IInput
 {
-    [Absolute] public Vector3 at;      // kept while a late player's input is guessed
+    [Absolute] public Vector3 at;       // kept while a late player's input is guessed
     [DontExtrapolate] public bool fire; // let go at once
+    [Accumulate] public Vector2 kick;   // added up until a tick takes it
+    [Accumulate] public bool reload;    // true in one tick
 }
 
 public class Cursor : MonoBehaviour
@@ -79,6 +81,8 @@ public class Cursor : MonoBehaviour
     {
         at = Camera.main.ScreenToWorldPoint(Input.mousePosition),
         fire = Input.GetMouseButton(0),
+        kick = new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y")), // this frame's
+        reload = Input.GetKeyDown(KeyCode.R),
     });
 }
 
@@ -93,6 +97,7 @@ public class Turret : SimulatedIdentity
     {
         target = aim.at;
         if (aim.fire) shots++;
+        if (aim.reload) shots = 0;
     }
 }
 

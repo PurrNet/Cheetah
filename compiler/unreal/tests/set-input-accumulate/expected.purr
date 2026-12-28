@@ -1,0 +1,28 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "set-input-accumulate"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component ARod
+{
+    float Line = 0;
+}
+
+input FReel
+{
+    [Accumulate] float Turn = 1;
+    [Accumulate] bool bTap = false;
+}
+
+[Tick]
+system ARod_Wind(mut ARod self, FReel purrInput)
+{
+    if (purrInput.bTap)
+    {
+        self.Line += purrInput.Turn;
+    }
+}
+

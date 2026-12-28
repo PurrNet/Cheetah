@@ -13,6 +13,10 @@ var fire := false
 var slot := 2
 var stance := Stance.STAND
 var target: Player = null
+var recoil := Vector2.ZERO
+var steps := 0
+var reload := false
+var pushed: Vector3
 var _speed := 0.003
 
 
@@ -38,3 +42,7 @@ func turn(event: InputEventMouseMotion) -> void:
 func _init() -> void:
 	Simulated.absolute(target)
 	Simulated.dont_extrapolate(fire)
+	Simulated.accumulate(recoil)
+	Simulated.accumulate(steps)
+	Simulated.accumulate(reload)
+	Simulated.accumulate(pushed)

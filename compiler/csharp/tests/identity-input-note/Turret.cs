@@ -14,5 +14,6 @@ public class Turret : SimulatedIdentity
     {
         target = aim.at;
         if (aim.fire) shots++;
+        if (aim.reload) shots = 0;
     }
 }

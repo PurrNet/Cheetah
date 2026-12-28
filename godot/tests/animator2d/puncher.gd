@@ -9,6 +9,8 @@ extends SimulatedIdentity2D
 @export var hat: Tip2D   # a bone itself: a Node2D the animation moves
 @export var leg: Tip2D   # a limb the animation turns, and _bend turns further
 @export var sight: Tip2D   # held on the bone Leg, and slid out along it by _bend
+@export var point: Marker2D   # with no script, where the muzzle is
+var pointed := Vector2.ZERO
 var ticks := 0
 var meant := Vector2.ZERO   # where this tick's pose has the muzzle
 var reached := Vector2.ZERO
@@ -29,6 +31,7 @@ func _reach(_delta: float) -> void:
 	reached = muzzle.global_position
 	facing = muzzle.global_rotation
 	topped = hat.global_position
+	pointed = point.global_position
 
 
 func _judge(_delta: float) -> void:

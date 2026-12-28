@@ -121,6 +121,9 @@ Rays and shape queries are 3D's ([Queries](physics.md)) with 2D's names: `get_wo
 radius 10, a rectangle 20 by 20, a capsule of radius 10 and height 30. A 2D ray meets what it starts in, its
 own body too.
 
+A `RayCast2D` node under your object works as [a `RayCast3D` does](physics.md#a-raycast3d-node). It passes by the body it's
+right under and what it starts in, unless you turn `exclude_parent` off or `hit_from_inside` on.
+
 `test_move(from, motion)` and `move_and_collide(motion, true)` (`TestMove`, `MoveAndCollide(motion, testOnly: true)`
 in C#) say what a `SimulatedRigidBody2D` or `SimulatedCharacterBody2D` would meet, and move nothing
 ([What a body would meet](physics.md#what-a-body-would-meet)).
@@ -159,8 +162,8 @@ public partial class Pickup : SimulatedArea2D
 A body or an area hears `[On<Events.Touched2D>]` and `[On<Events.Parted2D>]`: `t.Other` is the node it touched (a
 `Node2D`), `t.Trigger` whether an area's. `[On<Events.Hit2D>]` is for two bodies that meet faster than 100 pixels a
 second, as in 3D: `h.Other`, `h.Point`, `h.Speed`, and `h.Normal`, which in 2D is the way from this body to the other.
-An `Area2D` with no script isn't in the match; a simulated one's **Monitoring** and **Monitorable** are off in Godot,
-which the match does the work of.
+An `Area2D` with no script is in the match only where a simulated field is set to it; a simulated one's **Monitoring**
+and **Monitorable** are off in Godot, which the match does the work of.
 
 ## A character
 

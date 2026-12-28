@@ -958,6 +958,15 @@ static void CheckMachines(UPurrMatch* Match, UWorld* World)
 	Actor->Destroy();
 }
 
+// Unreal lets a struct of this name map a key with no local player, which a commandlet hasn't
+struct FInputTestHelper
+{
+	static void Map(UEnhancedPlayerInput& Input, const FEnhancedActionKeyMapping& Mapping)
+	{
+		Input.AddMapping(Mapping);
+	}
+};
+
 // Enhanced Input's actions: a C++ class's by the property its Blueprint sets, and a graph's by the asset on its node
 static void CheckActions(UPurrMatch* Match, UWorld* World)
 {
@@ -1084,6 +1093,22 @@ static void CheckActions(UPurrMatch* Match, UWorld* World)
 	const FVector Gone = Pilot->Went - Rest;
 	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      went %s before and %s held"), *FString::SanitizeFloat(Before), *Gone.ToString());
 	Check(FMath::IsNearlyEqual(Gone.X, 10 * (1 + 1 / 60.0), 0.01) && FMath::IsNearlyEqual(Gone.Y, -10 * (1 + 1 / 60.0), 0.01), TEXT("a client that says 1000 of a stick goes as one that says 1, and both parts at 1 stay so"));
+
+	// The mouse says how far it went since the last frame: a tick has all its frames', and the next none of them
+	FInputTestHelper::Map(*Input, FEnhancedActionKeyMapping(Lift, EKeys::MouseY));
+	Frames(8, 1 / 60.0f, 0, FVector2D::ZeroVector);
+	const float Still = Pilot->Lift;
+	float Said = 0;
+	for (int32 Frame = 0; Frame < 32; Frame++)
+	{
+		Input->InputKey(FInputKeyEventArgs(nullptr, INPUTDEVICEID_NONE, EKeys::MouseY, 2.0f, 1 / 480.0f, 1, 0));
+		Input->ProcessInputStack({}, 1 / 480.0f, false);
+		Said += Input->GetActionValue(Lift).Get<float>();
+		Match->Advance(1 / 480.0f); // A tick is eight frames of these
+	}
+	Frames(20, 1 / 60.0f, 0, FVector2D::ZeroVector);
+	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      the mouse said %f, the match has %f"), Said, Pilot->Lift - Still);
+	Check(Said > 1 && FMath::IsNearlyEqual(Pilot->Lift - Still, Said, 0.01f), TEXT("an action of the mouse has what it moved in all of a tick's frames, once"));
 	Match->Stop();
 	Keys->UnmapAll();
 	Match->UseInputOf(nullptr);

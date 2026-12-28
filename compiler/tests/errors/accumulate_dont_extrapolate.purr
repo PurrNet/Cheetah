@@ -1,0 +1,3 @@
+// expect: a field can't have both [Accumulate] and [DontExtrapolate]
+input I { [Accumulate, DontExtrapolate] float2 look; }
+scene Main { }

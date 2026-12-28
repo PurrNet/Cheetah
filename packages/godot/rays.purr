@@ -1,0 +1,260 @@
+// RayCast3D and RayCast2D nodes that simulated code asks, for both of Godot's languages: what one is set to, and what it met
+// when it last looked. One that's enabled looks after every step of the physics, and any looks at once by UpdateRay
+// (`force_raycast_update`). Its entity is under what its node is under, and its Transform is its place
+// Code may ask for these before any scene of the game has a ray it reaches
+#if PACKAGE_NAMED_RayCast || PACKAGE_NAMED_RayOf || PACKAGE_NAMED_ColliderOf || PACKAGE_NAMED_EnableRay || PACKAGE_NAMED_UpdateRay
+#define RAYS_ASKED
+#endif
+namespace Godot;
+
+#if RAYS_ASKED && (PACKAGE_BOX3D || PACKAGE_BOX2D)
+
+component RayCast
+{
+    bool enabled = true;
+#if PACKAGE_BOX3D
+    float3 target = float3(0, -1, 0); // Where it ends, in its own frame
+    float3 point; // Of the last thing it met: they stay as they were while it meets nothing, as Godot's do
+    float3 normal;
+#else
+    float2 target = float2(0, 50);
+    float2 point;
+    float2 normal;
+#endif
+    long mask = 1;
+    bool areas;
+    bool bodies = true;
+    bool inside; // hit_from_inside: it meets what it starts in
+    bool excludeParent = true;
+    Entity parent; // The body its node is right under, which excludeParent passes by
+    bool met;
+    Entity collider;
+}
+
+RayCast RayOf(World world, Entity ray)
+{
+    return world.Get<RayCast>(Expected(world.Has<RayCast>(ray) ? ray : default, "This RayCast node is null or was freed. Check that it isn't null before you use it."));
+}
+
+// get_collider: none once what it met is gone
+Entity ColliderOf(World world, Entity ray)
+{
+    Entity met = RayOf(world, ray).collider;
+    return world.Exists(met) ? met : default;
+}
+
+void EnableRay(mut World world, Entity ray, bool on)
+{
+    world.Edit<RayCast>(ray, its)
+    {
+        its.enabled = on;
+        if (!on) its.met = false; // As Godot's own does
+    }
+}
+
+// The ray's two ends in the world: up through what it's under to the nearest body, whose place is its Body's (its Transform
+// is told after the step). `self` is what the code runs for, whose place it has as `held`, with what it did to it that the
+// World doesn't have yet: a body's in the world where `body`, or its Transform
+#if PACKAGE_BOX3D
+void RayEnds(World world, Entity ray, float3 target, Entity self, Transform held, bool body, out float3 from, out float3 to)
+{
+    from = float3(0, 0, 0);
+    // Godot looks just past where one with no length is
+    to = target == float3(0, 0, 0) ? float3(0, 0.01, 0) : target;
+    mut Entity up = ray;
+    while (up != default && world.TryGet<Transform>(up, out var t))
+    {
+        mut Transform place = t;
+        mut bool ends = false;
+        if (up == self)
+        {
+            place = held;
+            if (body) place.localScale = t.localScale;
+            ends = body;
+        }
+        else if (world.TryGet<Box3D.Body>(up, out var its))
+        {
+            place.localPosition = its.position;
+            place.localRotation = its.rotation;
+            ends = true;
+        }
+        from = place.localPosition + place.localRotation * (place.localScale * from);
+        to = place.localPosition + place.localRotation * (place.localScale * to);
+        if (ends) return;
+        up = world.Parent(up);
+    }
+}
+
+void UpdateRay(mut World world, Box3D.Physics physics, Entity ray, Entity self, Transform held, bool body)
+{
+    mut RayCast its = RayOf(world, ray);
+    RayEnds(world, ray, its.target, self, held, body, out var from, out var to);
+    LookAlong(world, physics, its, from, to);
+    world.Edit<RayCast>(ray, kept) { kept = its; }
+}
+
+void UpdateRay(mut World world, Box3D.Physics physics, Entity ray, Entity self, Transform held)
+{
+    UpdateRay(world, physics, ray, self, held, false);
+}
+
+void UpdateRay(mut World world, Box3D.Physics physics, Entity ray, Entity self, Box3D.Body held)
+{
+    UpdateRay(world, physics, ray, self, Transform { localPosition = held.position, localRotation = held.rotation }, true);
+}
+
+void UpdateRay(mut World world, Box3D.Physics physics, Entity ray)
+{
+    UpdateRay(world, physics, ray, default, Transform { }, false);
+}
+
+void LookAlong(World world, Box3D.Physics physics, mut RayCast ray, float3 from, float3 to)
+{
+    mut Box3D.Body passed = default;
+    if (ray.excludeParent && world.TryGet<Box3D.Body>(ray.parent, out var above)) passed = above;
+    var filter = Box3D.QueryFilter { category = -1, mask = ray.mask };
+    mut Box3D.RayHit hit = default;
+    ray.met = false;
+    if (ray.bodies)
+    {
+        if (ray.inside) ray.met = physics.Cast(Box3D.Sphere { radius = 0.0 }, from, quaternion.identity, to, out hit, passed, ray.areas, true, filter);
+        else ray.met = physics.Raycast(from, to, out hit, passed, ray.areas, filter);
+    }
+    else if (ray.areas)
+    {
+        // Areas alone: the first that's met with them and not without
+        mut List<Box3D.RayHit> all = [];
+        mut List<Box3D.RayHit> solid = [];
+        if (ray.inside)
+        {
+            physics.CastAll(Box3D.Sphere { radius = 0.0 }, from, quaternion.identity, to, out all, passed, true, filter);
+            physics.CastAll(Box3D.Sphere { radius = 0.0 }, from, quaternion.identity, to, out solid, passed, false, filter);
+        }
+        else
+        {
+            physics.RaycastAll(from, to, out all, passed, true, filter);
+            physics.RaycastAll(from, to, out solid, passed, false, filter);
+        }
+        foreach (var one in all)
+        {
+            mut bool body = false;
+            foreach (var other in solid) body = body || other.part == one.part;
+            if (body) continue;
+            hit = one;
+            ray.met = true;
+            break;
+        }
+    }
+    ray.collider = ray.met ? hit.entity : default;
+    if (!ray.met) return;
+    ray.point = hit.point;
+    ray.normal = hit.normal;
+}
+
+[FixedStep, After(Box3D.PhysicsStages.Step)]
+system RaysLook(mut World world, Box3D.Physics physics, query (RayCast ray) rays)
+{
+    foreach (var one in rays)
+    {
+        if (one.ray.enabled) UpdateRay(world, physics, one.entity);
+    }
+}
+#else
+void RayEnds(World world, Entity ray, float2 target, Entity self, Transform held, bool body, out float2 from, out float2 to)
+{
+    from = float2(0, 0);
+    to = target == float2(0, 0) ? float2(0, 0.01) : target;
+    mut Entity up = ray;
+    while (up != default && world.TryGet<Transform>(up, out var t))
+    {
+        mut Transform place = t;
+        mut bool ends = false;
+        if (up == self)
+        {
+            place = held;
+            if (body) place.localScale = t.localScale;
+            ends = body;
+        }
+        else if (world.TryGet<Box2D.Body>(up, out var its))
+        {
+            place = PlaceOfBody(its);
+            place.localScale = t.localScale;
+            ends = true;
+        }
+        from = (place.localPosition + place.localRotation * (place.localScale * float3(from.x, from.y, 0))).xy;
+        to = (place.localPosition + place.localRotation * (place.localScale * float3(to.x, to.y, 0))).xy;
+        if (ends) return;
+        up = world.Parent(up);
+    }
+}
+
+Transform PlaceOfBody(Box2D.Body body)
+{
+    return Transform { localPosition = float3(body.position.x, body.position.y, 0), localRotation = quaternion.AxisAngle(float3(0, 0, 1), body.angle) };
+}
+
+void UpdateRay(mut World world, Box2D.Physics physics, Entity ray, Entity self, Transform held, bool body)
+{
+    mut RayCast its = RayOf(world, ray);
+    RayEnds(world, ray, its.target, self, held, body, out var from, out var to);
+    LookAlong(world, physics, its, from, to);
+    world.Edit<RayCast>(ray, kept) { kept = its; }
+}
+
+void UpdateRay(mut World world, Box2D.Physics physics, Entity ray, Entity self, Transform held)
+{
+    UpdateRay(world, physics, ray, self, held, false);
+}
+
+void UpdateRay(mut World world, Box2D.Physics physics, Entity ray, Entity self, Box2D.Body held)
+{
+    UpdateRay(world, physics, ray, self, PlaceOfBody(held), true);
+}
+
+void UpdateRay(mut World world, Box2D.Physics physics, Entity ray)
+{
+    UpdateRay(world, physics, ray, default, Transform { }, false);
+}
+
+void LookAlong(World world, Box2D.Physics physics, mut RayCast ray, float2 from, float2 to)
+{
+    mut Box2D.Body passed = default;
+    if (ray.excludeParent && world.TryGet<Box2D.Body>(ray.parent, out var above)) passed = above;
+    var filter = Box2D.QueryFilter { category = -1, mask = ray.mask };
+    mut Box2D.RayHit hit = default;
+    ray.met = ray.bodies && physics.Raycast(from, to, out hit, passed, ray.areas, filter);
+    // Box2D's ray meets what it starts in, with no normal
+    if (!ray.bodies && ray.areas || ray.met && !ray.inside && hit.normal == float2(0, 0))
+    {
+        mut List<Box2D.RayHit> all = [];
+        mut List<Box2D.RayHit> solid = [];
+        physics.RaycastAll(from, to, out all, passed, ray.areas, filter);
+        // Areas alone: the first that's met with them and not without
+        if (!ray.bodies) physics.RaycastAll(from, to, out solid, passed, false, filter);
+        ray.met = false;
+        foreach (var one in all)
+        {
+            mut bool body = !ray.inside && one.normal == float2(0, 0);
+            foreach (var other in solid) body = body || other.part == one.part;
+            if (body) continue;
+            hit = one;
+            ray.met = true;
+            break;
+        }
+    }
+    ray.collider = ray.met ? hit.entity : default;
+    if (!ray.met) return;
+    ray.point = hit.point;
+    ray.normal = hit.normal;
+}
+
+[FixedStep, After(Box2D.PhysicsStages.Step)]
+system RaysLook(mut World world, Box2D.Physics physics, query (RayCast ray) rays)
+{
+    foreach (var one in rays)
+    {
+        if (one.ray.enabled) UpdateRay(world, physics, one.entity);
+    }
+}
+#endif
+#endif

@@ -106,11 +106,11 @@ run at that frame on every machine.
 
 ## Where a bone is
 
-Put a simulated node under a `BoneAttachment3D` of the `Skeleton3D`. In simulated code its global position and rotation
-are where this tick's pose has the bone. Its script can be an empty one that extends `SimulatedIdentity`.
+Put a `Marker3D` under a `BoneAttachment3D` of the `Skeleton3D`, and set a field to it. It needs no script. In simulated
+code its global position and rotation are where this tick's pose has the bone.
 
-In 2D, put it under the limb, a `Bone2D` or a `Node2D`, and extend `SimulatedIdentity2D`. The limb itself can have the
-script too.
+In 2D, put a `Marker2D` under the limb, a `Bone2D` or a `Node2D`. The field can be set to the limb itself too, as a
+`Node2D`.
 
 ```csharp
 using Godot;
@@ -118,24 +118,14 @@ using PurrNet.Cheetah;
 
 public partial class Shooter : SimulatedIdentity
 {
-    [Export] public Muzzle GunTip;   // under the hand's BoneAttachment3D
+    [Export] public Marker3D Muzzle;   // under the hand's BoneAttachment3D
     public Vector3 AimedFrom;
 
     [Simulate]
     void Aim()
     {
-        if (GunTip != null) AimedFrom = GunTip.GlobalPosition;
+        if (Muzzle != null) AimedFrom = Muzzle.GlobalPosition;
     }
-}
-```
-
-The node under the bone has its own script, `Muzzle.cs`:
-
-```csharp
-using PurrNet.Cheetah;
-
-public partial class Muzzle : SimulatedIdentity
-{
 }
 ```
 
@@ -151,33 +141,24 @@ things to know:
 
 ### Move a bone
 
-In 2D, give the limb a script and set its place in a function that runs after the animation. The limbs and hitboxes under
-it go with it, in the match and on every player's screen:
+Set a field to the bone's `BoneAttachment3D`, and turn or move that in a function that runs after the animation. In 2D, set
+it to the limb: a `Bone2D` or a `Node2D`. Neither needs a script. The bones and hitboxes under it go with it, in the match
+and on every player's screen:
 
 ```csharp
 using Godot;
 using PurrNet.Cheetah;
 
-public partial class Recoil : SimulatedIdentity2D
+public partial class Recoil : SimulatedIdentity
 {
-    [Export] public Limb UpperArm;   // the limb, with its own script
-    [Export] public float Kick;
+    [Export] public Node3D UpperArm;   // the bone's BoneAttachment3D
+    [Export] public float Kick;        // radians
 
     [Simulate, After(Stages.Animation)]
     void Turn()
     {
-        if (UpperArm != null) UpperArm.Rotation += Kick;
+        if (UpperArm != null) UpperArm.Quaternion = UpperArm.Quaternion * new Quaternion(Vector3.Back, Kick);
     }
-}
-```
-
-The limb's script can be an empty one:
-
-```csharp
-using PurrNet.Cheetah;
-
-public partial class Limb : SimulatedIdentity2D
-{
 }
 ```
 
@@ -186,11 +167,10 @@ public partial class Limb : SimulatedIdentity2D
 - **Set the animator in another method.** One that does both runs before the animation, which then places the bone over
   what you set.
 
-- **A node held on a bone**, such as a sword, isn't the bone: it stays where your code puts it on the bone, so you set it
+- **A node under the `BoneAttachment3D` or the limb**, such as a sword, isn't the bone: it stays where your code puts it on the bone, so you set it
   once.
-- **In 3D** you can move what is under a `BoneAttachment3D`, and not a `Skeleton3D`'s own bone.
-- **`position` and `rotation`** in simulated code are relative to the nearest node above that has a simulated script. Give
-  the limbs above one a script too if you need its place on them.
+- **`position` and `rotation`** in simulated code are relative to the nearest node above that is in the match: one with a
+  simulated script, or one a simulated field is set to.
 
 ## Bones and time
 

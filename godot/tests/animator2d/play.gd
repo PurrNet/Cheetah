@@ -51,6 +51,9 @@ func ended(runner: PurrRunner, puncher: Node2D) -> String:
 	var out := arm * Vector2(40, 0)
 	if of(puncher, "reached").distance_to(out) > 0.05 or absf(angle_difference(of(puncher, "facing"), arm.get_rotation())) > 0.001:
 		return "the match read the muzzle at %s turned %f, and it's at %s turned %f" % [of(puncher, "reached"), of(puncher, "facing"), out, arm.get_rotation()]
+	var point := puncher.get_node("Rig/Hip/Arm/Point") as Node2D
+	if of(puncher, "pointed").distance_to(out) > 0.05 or point.global_position.distance_to(out) > 0.05:
+		return "the match read the marker with no script at %s, drawn at %s, and it's at %s" % [of(puncher, "pointed"), point.global_position, out]
 	if of(puncher, "topped").distance_to(base * Vector2(0, -80)) > 0.05 or not (puncher.get_node("Hat") as Node2D).scale.is_equal_approx(Vector2(2, 3)):
 		return "the match read the hat at %s, drawn at a scale of %s" % [of(puncher, "topped"), (puncher.get_node("Hat") as Node2D).scale]
 	if of(puncher, "stood").distance_to(leg * Vector2(30, 0)) > 0.05:

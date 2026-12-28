@@ -1,0 +1,5 @@
+Reel.cs(11): [Accumulate] works on bool, int, long, float, double and their vectors, not Stance
+Reel.cs(12): an [Accumulate] field starts at 0, so 'turn' can't have another default
+Reel.cs(13): a field can't have both [Accumulate] and [Absolute]
+Reel.cs(14): a field can't have both [Accumulate] and [DontExtrapolate]
+Reel.cs(21): [Accumulate] can only go on an input's own fields

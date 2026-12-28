@@ -93,6 +93,9 @@ struct FMatchEvent
  *
  * Each UPROPERTY is sent each tick: numbers, bool, enums, vectors, rotators, players, pointers to simulated Actors and structs
  * of those. A member without one stays on this machine.
+ *
+ * What happened since the last frame, such as how far the mouse moved or a tap, is a UPROPERTY(meta = (Accumulate)): each
+ * Session::SetInput adds to it, the next tick takes the sum, and the tick after that has zero. So give only this frame's.
  */
 USTRUCT()
 struct FMatchInput
@@ -1325,7 +1328,8 @@ namespace Session
 	/**
 	 * What this machine's player does, from now until the next call: a USTRUCT of yours that derives from FMatchInput. Every tick
 	 * sends the last one set, and one set before the match starts is its first. A bool set true is seen by a tick even if it's
-	 * false again before one runs. Simulated methods take it: SIMULATE(WithOwner) void Move(const FAim& In).
+	 * false again before one runs. A member with meta = (Accumulate) is added up instead, and is in one tick. Simulated methods
+	 * take it: SIMULATE(WithOwner) void Move(const FAim& In).
 	 */
 	template <typename T>
 	bool SetInput(const T& What)
