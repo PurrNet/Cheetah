@@ -7,6 +7,7 @@ const Files := preload("files.gd")
 
 var _files := Files.new("editor")
 var _purr: Node   # the Cheetah plugin
+var _playing := false   # In a Play's build, during which a Godot .NET runs frames of the editor: no order is taken in them
 var _stopped := ""   # what the debugger stopped the game at: a script's error, which the game itself doesn't print then
 
 
@@ -23,11 +24,14 @@ func _process(_delta: float) -> void:
 				_purr = node
 		return
 	var dialog: AcceptDialog = _purr._edits._dialog
-	var order := _files.order()
+	var order := {} if _playing else _files.order()
 	match order.get("do", ""):
 		"play":
-			EditorInterface.play_main_scene()
 			_stopped = ""
+			_say(dialog)   # ...before the build: the last Play's stop isn't this one's
+			_playing = true
+			EditorInterface.play_main_scene()
+			_playing = false
 			# A check begins between the build and the game's start, as a changed setting starts one
 			_purr._run_async(false)
 		"save":
@@ -42,6 +46,10 @@ func _process(_delta: float) -> void:
 		"quit":
 			EditorInterface.stop_playing_scene()
 			get_tree().quit()
+	_say(dialog)
+
+
+func _say(dialog: AcceptDialog) -> void:
 	_files.say({
 		"ready": not EditorInterface.get_resource_filesystem().is_scanning() and _purr._bg_thread == null,
 		"playing": EditorInterface.is_playing_scene(),

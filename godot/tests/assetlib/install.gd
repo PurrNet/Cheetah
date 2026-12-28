@@ -50,7 +50,7 @@ func _install() -> void:
 		return
 	if not installer.visible or installer.get_ok_button().disabled:
 		return _fail("Godot's Install window didn't open on the zip")
-	var ticks := installer.find_children("*", "CheckBox", true, false).filter(func(c: Node) -> bool: return (c as CheckBox).text == "Ignore Asset Root")
+	var ticks := installer.find_children("*", "CheckBox", true, false).filter(func(c: Node) -> bool: return (c as CheckBox).text.to_lower() == "ignore asset root")   # (Godot 4.5 has it in small letters)
 	if ticks.size() != 1:
 		return _fail("Godot's Install window has no Ignore Asset Root, which the README says to tick: it has %s" % [
 			installer.find_children("*", "CheckBox", true, false).map(func(c: Node) -> String: return (c as CheckBox).text)])
