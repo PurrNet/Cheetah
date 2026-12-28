@@ -25,6 +25,6 @@
     "@purrnet/cheetah": "0.0.0"
   },
   "peerDependencies": {
-    "@babylonjs/core": ">=9.0.0"
+    "@babylonjs/core": ">=7.30.0"
   }
 }

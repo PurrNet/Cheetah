@@ -1124,6 +1124,7 @@ jobs:
       - name: Test web packages
         run: |
           (cd web && npm ci)
+          npm ci --prefix web/tests/oldest
           node web/tests/run.mjs --purr "$PURR_BIN" --part ${{ matrix.part }}/3
       # (They need the packages built)
       - name: Installs and measures
