@@ -342,7 +342,7 @@ func block(stmts: Array, depth: int) -> Array:
 				if _through(s.target):
 					_assign_through(s, pad, depth, out)
 					continue
-				if _query_assign(s) or _shape_assign(s, pad, out) or PurrLowerVehicle.assign(self, s, pad, out) or PurrLowerShape.assign(self, s, pad, out) or _layer_assign(s, pad, out) or _match_assign(s, pad, out) or PurrLowerRects.assign(self, s, pad, out):
+				if _query_assign(s) or _shape_assign(s, pad, out) or PurrLowerVehicle.assign(self, s, pad, out) or PurrLowerShape.assign(self, s, pad, out) or PurrLowerRay.assign(self, s, pad, out) or _layer_assign(s, pad, out) or _match_assign(s, pad, out) or PurrLowerRects.assign(self, s, pad, out):
 					continue
 				var spawned := _spawn_assign(s, pad, out)
 				if spawned or _pixel_kept(s):
@@ -2781,7 +2781,7 @@ func _is_as(e: Dictionary, op: String) -> Array:
 		if l[1] == "Instance" or l[1].begins_with("Instance:"):
 			return [l[0], "Instance:" + cls]
 		if l[1].begins_with("Entity"):
-			return [l[0], "Entity:" + cls if lower._classes.has(cls) or cls in ["VehicleBody3D", "VehicleWheel3D"] or cls in PurrLowerShape.TYPES else "Entity"]
+			return [l[0], "Entity:" + cls if lower._classes.has(cls) or cls in ["VehicleBody3D", "VehicleWheel3D"] or cls in PurrLowerShape.TYPES or cls in PurrLowerRay.TYPES else "Entity"]
 		return l
 	if not l[1].begins_with("Entity"):
 		if l[1] != "":
@@ -2792,6 +2792,9 @@ func _is_as(e: Dictionary, op: String) -> Array:
 		return ["world.Has<%s>(%s)" % [cls, l[0]], "bool"]
 	if cls in PurrLowerShape.TYPES:
 		return ["world.Has<Godot.CollisionShape>(%s)" % l[0], "bool"]
+	if cls in PurrLowerRay.TYPES and cls.ends_with("2D") == lower.flat:
+		lower.physics = true
+		return ["world.Has<Godot.RayCast>(%s)" % l[0], "bool"]
 	if cls in PurrLower.NODE_TYPES and cls.ends_with("D") and cls.ends_with("2D") != lower.flat_places:
 		return ["false", "bool"]
 	if cls == "VehicleWheel3D":
@@ -2966,13 +2969,14 @@ func _name(e: Dictionary, target: bool) -> Array:
 	return ["", ""]
 
 
-# A field that holds a wheel or a collision shape is used here first
+# A field that holds a wheel, a collision shape or a RayCast is used here first
 func _made_after(field: Dictionary, e: Dictionary) -> void:
 	var shape := PurrLowerShape.holds(field.type)
-	if not shape and not field.type in PurrLowerVehicle.WHEEL_TYPES:
+	var ray := PurrLowerRay.holds(field.type)
+	if not shape and not ray and not field.type in PurrLowerVehicle.WHEEL_TYPES:
 		return
 	if not firsts.has("wheels"):
-		firsts["wheels"] = {"line": e.get("line", 0), "col": e.get("col", 1), "shape": shape}
+		firsts["wheels"] = {"line": e.get("line", 0), "col": e.get("col", 1), "shape": shape, "ray": ray}
 
 
 # The node's own place: its Transform, or its body's for a physics body
@@ -3692,6 +3696,9 @@ func _attr(e: Dictionary, target: bool) -> Array:
 		var of_shape := PurrLowerShape.read(self, e, o, name)
 		if not of_shape.is_empty():
 			return of_shape
+		var of_ray := PurrLowerRay.read(self, e, o, name)
+		if not of_ray.is_empty():
+			return of_ray
 		if lower._signals.get(name, {}).has("world"):
 			err(e, "PGD0083", "`%s` is a signal of %s. Emit it with `%s.%s.emit(...)`." % [name, lower._signals[name].world, lower._signals[name].world, name])
 			return ["", ""]
@@ -4303,6 +4310,9 @@ func _called(e: Dictionary) -> Array:
 		var of_shape := PurrLowerShape.call_on(self, e, o, name)
 		if not of_shape.is_empty():
 			return of_shape
+		var of_ray := PurrLowerRay.call_on(self, e, o, name)
+		if not of_ray.is_empty():
+			return of_ray
 		if name in ["to_global", "to_local"]:
 			return _frame_call(e, name, callee.obj, o[0])
 		if (MOVES_2D if lower.flat else MOVES_3D).has(name) and not lower._classes.get(o[1].substr(7), {}).get("chain", []).any(func(c): return lower._classes[c].funcs.any(func(f): return f.name == name)):

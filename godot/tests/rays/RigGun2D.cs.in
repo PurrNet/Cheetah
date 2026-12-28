@@ -1,0 +1,26 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// gun2d.gd in C#: turns, and looks along the ray on its scaled mount in the same tick
+public partial class RigGun2D : SimulatedIdentity2D
+{
+    [Export] public RayCast2D Sight;
+    [Export] public PackedScene Drone;
+    public int Ticks;
+    public Vector2 Seen;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 20)
+        {
+            Rotation = Mathf.Pi / 2;
+            Sight.ForceRaycastUpdate();
+            Seen = Sight.GetCollisionPoint();
+            var made = Drone.Instantiate<RigDrone2D>();
+            made.Position = new Vector2(0, 980);
+            GetParent().AddChild(made);
+        }
+    }
+}

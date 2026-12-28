@@ -18,6 +18,7 @@ var _view_calls := {}    # function names registered with Simulated.view_call / 
 var _misplaced: Array = []
 var _car := false        # The script is a car's (SimulatedVehicleBody3D): what `$` is told there is about its wheels
 var _shapes := {}        # path: the field made for a collision shape written where it's used (`$Door.disabled = true`)
+var _rays := {}          # ...and for a RayCast (`$Ground.is_colliding()`)
 var _nodeless := false   # Reading a static function, which has no node for `$` to start from
 
 
@@ -35,6 +36,7 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 	_view_calls = {}
 	_misplaced = []
 	_shapes = {}
+	_rays = {}
 	_nodeless = false
 	var c := {"file": file, "name": "", "extends": "", "extends_path": "", "extends_line": 1, "line": 1,
 		"fields": [], "statics": [], "funcs": [], "signals": [], "consts": [], "enums": [], "classes": [],
@@ -161,7 +163,7 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 		if not c.name.is_valid_ascii_identifier():
 			_error({"line": c.extends_line}, "PGD0035", ("This script has no `class_name`, and its file's name, `%s`, can't be one in a simulated script. "
 				+ "Give it a `class_name` with only the letters a to z, digits and `_`, e.g. `class_name Player`.") % file.get_file())
-	c.fields.append_array(_shapes.values())
+	c.fields.append_array(_shapes.values() + _rays.values())
 	return c
 
 
@@ -996,7 +998,7 @@ func _var_decl(class_level := false) -> Dictionary:
 	else:
 		if _accept(":"):
 			v.type = _type()
-		if class_level and (v.type in WHEEL_TYPES or v.type in SHAPE_TYPES or PurrLowerShape.SHAPES.has(v.type)) and _is(_peek(), "=") and _nodes_of(v, 1):
+		if class_level and (v.type in WHEEL_TYPES or v.type in SHAPE_TYPES or v.type in RAY_TYPES or PurrLowerShape.SHAPES.has(v.type)) and _is(_peek(), "=") and _nodes_of(v, 1):
 			return v
 		# A class-level PurrAnimator field (`@onready var anim: PurrAnimator = $PurrAnimator`) binds this entity's
 		# Animator.Animated component; skip its scene-tree node initializer so `$PurrAnimator` isn't parsed as match code.
@@ -1072,13 +1074,21 @@ const SHAPE_TYPES := ["CollisionShape3D", "CollisionShape2D", "CollisionPolygon2
 	"Array[CollisionShape2D]", "Array[CollisionPolygon2D]"]
 ## The name of the field made for a collision shape that code names where it uses it, with its number in the script after
 const SHAPE_FIELD := "godot_shape_"
+const RAY_NODES := ["RayCast3D", "RayCast2D"]
+const RAY_TYPES := ["RayCast3D", "RayCast2D", "Array[RayCast3D]", "Array[RayCast2D]"]
+## ...and for a RayCast
+const RAY_FIELD := "godot_ray_"
+## What only a RayCast has, of what code reads, sets or calls
+const RAY_MEMBERS := ["force_raycast_update", "is_colliding", "get_collision_point", "get_collision_normal", "get_collider",
+	"target_position", "exclude_parent", "collide_with_areas", "collide_with_bodies", "hit_from_inside", "hit_back_faces",
+	"add_exception", "remove_exception", "clear_exceptions", "get_collider_shape", "get_collision_face_index"]
 
 
-# A field that holds a car's wheel or a collision shape, or several, by where their nodes are: `@onready var front_left:
-# VehicleWheel3D = $FrontLeft`, `[$FrontLeft, $FrontRight]`, `%FrontLeft`, `get_node("FrontLeft")`, each with
-# `as VehicleWheel3D` or not; a PurrCar likewise. The paths go in the field's `wheels`, `cars` or `shapes`, for the build to find in each scene
-# (PurrLowerVehicle.link, PurrLowerShape.link), and the line is read whole; false, with nothing read, for any other
-# value. The value starts `ahead` tokens on
+# A field that holds a car's wheel, a collision shape or a RayCast, or several, by where their nodes are: `@onready var
+# front_left: VehicleWheel3D = $FrontLeft`, `[$FrontLeft, $FrontRight]`, `%FrontLeft`, `get_node("FrontLeft")`, each with
+# `as VehicleWheel3D` or not; a PurrCar likewise. The paths go in the field's `wheels`, `cars`, `rays` or `shapes`, for the
+# build to find in each scene (PurrLowerVehicle.link, PurrLowerRay.link, PurrLowerShape.link), and the line is read whole;
+# false, with nothing read, for any other value. The value starts `ahead` tokens on
 func _nodes_of(v: Dictionary, ahead: int) -> bool:
 	var from := _i
 	_i += ahead
@@ -1099,7 +1109,7 @@ func _nodes_of(v: Dictionary, ahead: int) -> bool:
 				_i = from
 				return false
 		if _accept("as"):
-			if type == "" and (_peek().text in ["VehicleWheel3D", PurrLowerVehicle.PEDALS] or _peek().text in SHAPE_NODES or PurrLowerShape.SHAPES.has(_peek().text)):
+			if type == "" and (_peek().text in ["VehicleWheel3D", PurrLowerVehicle.PEDALS] or _peek().text in SHAPE_NODES or _peek().text in RAY_NODES or PurrLowerShape.SHAPES.has(_peek().text)):
 				type = _peek().text
 			_i += 1
 		if not many or not _accept(","):
@@ -1109,20 +1119,29 @@ func _nodes_of(v: Dictionary, ahead: int) -> bool:
 		return false
 	if v.type == "":
 		v.type = "Array[%s]" % type if many else type
-	v["wheels" if type == "VehicleWheel3D" else "cars" if type == PurrLowerVehicle.PEDALS else "shapes"] = paths
+	v["wheels" if type == "VehicleWheel3D" else "cars" if type == PurrLowerVehicle.PEDALS else "rays" if type in RAY_NODES else "shapes"] = paths
 	_end_line()
 	return true
 
 
 # A collision shape named where it's used, `$CollisionShape3D.disabled` or `($Door as CollisionShape3D).disabled`, at
-# the token `at`: as the field made for its path, which holds it as one the script declares would. {} with nothing read
-# for any other node, whose type only its scene has
+# the token `at`: as the field made for its path, which holds it as one the script declares would, and a RayCast named
+# there likewise, `$RayCast3D.is_colliding()`. {} with nothing read for any other node, whose type only its scene has
 func _shape_here(at: int) -> Dictionary:
 	var back := _i
 	_i = at
 	var t: Dictionary = _peek()
 	var path := _node_path()
 	var member: String = _peek(1).text if _is(_peek(), ".") and _peek(1).k == "ident" else ""
+	# What others have too (`enabled`, `position`) is a ray's where the node is named for one (`$Ray`, `$FloorRay`,
+	# `$ray_left`), or the script asks the same node what only a ray has
+	if path != "" and not _nodeless and (member in RAY_MEMBERS or (_is(_peek(), "as") and _peek(1).text in RAY_NODES)
+			or RegEx.create_from_string("Ray(?![a-z])|(^|_)ray(_|\\d|$)|(?i)raycast").search(path.get_file()) != null or RegEx.create_from_string(
+				"[$%]\"?" + path.trim_prefix("%").replace(".", "\\.") + "\"?\\s*(\\.\\s*(" + "|".join(RAY_MEMBERS) + ")\\b|as\\s+RayCast)").search(_source) != null):
+		if not _rays.has(path):
+			_rays[path] = {"k": "var", "name": "%s%d" % [RAY_FIELD, _rays.size()], "type": "RayCast", "value": null,
+				"line": t.line, "col": t.col, "export": false, "rays": [path]}
+		return {"k": "name", "id": _rays[path].name, "line": t.line, "col": t.col}
 	# Any node has a `position`: that of one named for a shape, or that the script has another use of as one, is a shape's
 	var used: bool = member in ["disabled", "set_deferred", "shape"] or (member == "position" and (_shapes.has(path)
 		or path.get_file().contains("Shape") or path.get_file().contains("Collision")
@@ -1650,7 +1669,7 @@ func _primary() -> Dictionary:
 					_error(t, "PGD0046", "Unexpected `%`.")
 					return {"k": "bool", "value": false, "line": t.line, "col": t.col}
 			if t.text == "$":
-				_error(t, "PGD0035", ("`$` isn't supported here. Name a wheel with a field of the script and its type: `@onready var front_left: VehicleWheel3D = $FrontLeft`. For another simulated node" if _car else "`$` isn't supported here. For a collision shape, write `$CollisionShape3D.disabled` or give it a field with its type: `@onready var door: CollisionShape3D = $Door`. For another simulated node") + ", assign an `@export` field in the Inspector or use `Simulated.find_all(Class)`. Access scene-only nodes in `_process`.")
+				_error(t, "PGD0035", ("`$` isn't supported here. Name a wheel with a field of the script and its type: `@onready var front_left: VehicleWheel3D = $FrontLeft`. For another simulated node" if _car else "`$` isn't supported here. For a collision shape, write `$CollisionShape3D.disabled` or give it a field with its type: `@onready var door: CollisionShape3D = $Door`, as for a ray: `@onready var ground: RayCast3D = $Ground`. For another simulated node") + ", assign an `@export` field in the Inspector or use `Simulated.find_all(Class)`. Access scene-only nodes in `_process`.")
 				return {"k": "bool", "value": false, "line": t.line, "col": t.col}
 			if t.text == "(":
 				var e := _expr()

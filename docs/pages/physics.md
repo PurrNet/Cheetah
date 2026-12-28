@@ -1317,6 +1317,72 @@ Use `hit["position"].AsVector3()` for the point, `hit["normal"].AsVector3()` for
 `hit["collider"].As<Node3D>()` for the node.
 :::
 
+:::godot godot-csharp
+### A `RayCast3D` node
+
+Put a `RayCast3D` under your simulated object and ask it in simulated code, as you would in Godot: by an exported field,
+a list of them, or its path.
+
+```gdscript godot file=diver.gd
+class_name Diver
+extends SimulatedCharacterBody3D
+
+@export var ground_ray: RayCast3D
+
+var grounded := false
+var ground_at := Vector3.ZERO
+
+
+func _ready() -> void:
+	Simulated.on(tick, _step)
+
+
+func _step(delta: float) -> void:
+	velocity += get_gravity() * delta
+	move_and_slide()
+	ground_ray.force_raycast_update()
+	grounded = ground_ray.is_colliding()
+	if grounded:
+		ground_at = ground_ray.get_collision_point()
+```
+
+```csharp godot-csharp file=Diver.cs
+public partial class Diver : SimulatedCharacterBody3D
+{
+    [Export] public RayCast3D GroundRay;
+    public bool Grounded;
+    public Vector3 GroundAt;
+
+    [Simulate]
+    void Step()
+    {
+        Velocity += GetGravity() * Match.DeltaTime;
+        MoveAndSlide();
+        GroundRay.ForceRaycastUpdate();
+        Grounded = GroundRay.IsColliding();
+        if (Grounded)
+            GroundAt = GroundRay.GetCollisionPoint();
+    }
+}
+```
+
+An enabled ray looks by itself after each tick's physics. To look from where the object is now, call
+`force_raycast_update()` (`ForceRaycastUpdate()` in C#): it works on a ray that isn't enabled too. The ray goes from the
+object's place in the match, not from where the smoothed object is drawn. For something that falls fast, make the ray
+longer than the fall of one tick.
+
+| In a script | |
+|---|---|
+| `is_colliding()`, `get_collision_point()`, `get_collision_normal()`, `get_collider()` | What it met when it last looked |
+| `enabled`, `target_position`, `collision_mask`, `exclude_parent`, `collide_with_areas`, `collide_with_bodies`, `hit_from_inside` | Read and set, in the Inspector or in simulated code |
+
+`add_exception()` and the rest aren't part of the match (PGD0130; PGC0013 in C#): to pass a body by, give it a layer the
+ray's `collision_mask` leaves out. An `Area3D` is met only where it's in the match: one with a simulated script, or one your
+simulated code uses. `ShapeCast3D` isn't carried: ask `intersect_shape` or `cast_motion`.
+
+### Queries with a whole shape
+:::
+
 :::godot
 For a whole shape, make a `BoxShape3D`, `SphereShape3D` or `CapsuleShape3D` in the function, give it to a
 `PhysicsShapeQueryParameters3D` with its `transform` (`global_transform`, or `Transform3D(Basis(), at)`), and ask
