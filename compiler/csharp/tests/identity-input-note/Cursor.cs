@@ -9,5 +9,7 @@ public class Cursor : MonoBehaviour
     {
         at = Camera.main.ScreenToWorldPoint(Input.mousePosition),
         fire = Input.GetMouseButton(0),
+        kick = new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y")), // this frame's
+        reload = Input.GetKeyDown(KeyCode.R),
     });
 }

@@ -834,7 +834,22 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         static IEnumerable<AttributeData> Attributes(ISymbol symbol, string name) =>
-            symbol.GetAttributes().Where(a => IsAttributeNamed(a.AttributeClass, name));
+            WithOrder(symbol).Where(a => IsAttributeNamed(a.AttributeClass, name));
+
+        // A symbol's own attributes, and an override's that orders nothing itself with the order of the method it
+        // replaces: it runs where that one would
+        static IEnumerable<AttributeData> WithOrder(ISymbol symbol)
+        {
+            static bool order(AttributeData a) => IsAttributeNamed(a.AttributeClass, "Before") || IsAttributeNamed(a.AttributeClass, "After");
+            var own = symbol.GetAttributes();
+            for (var m = symbol as IMethodSymbol; m != null; m = m.OverriddenMethod)
+            {
+                var said = m.GetAttributes().Where(order).ToList();
+                if (said.Count > 0)
+                    return Same(m, symbol) ? own : own.Concat(said);
+            }
+            return own;
+        }
 
         static bool Has(ISymbol symbol, string name) => Attribute(symbol, name) != null;
 

@@ -74,6 +74,26 @@ function linked() {
     rmSync(links, { force: true });
     return text.split("\n\n").filter(link => link.trim()).map(link => link.split("\n").filter(line => line));
 }
+// As much of a shared library as purr reads: an ELF file for this CPU, with the note that says it's Android's
+function androidLibrary(arch) {
+    const file = Buffer.alloc(64 + 56 + 24);
+    file.write("\x7fELF\x02\x01\x01", "latin1");
+    file.writeUInt16LE(3, 16); // A shared one
+    file.writeUInt16LE({ aarch64: 183, x86_64: 62 }[arch], 18);
+    file.writeUInt32LE(64, 32); // Its one segment's header, and its size
+    file.writeUInt16LE(56, 54);
+    file.writeUInt16LE(1, 56);
+    file.writeUInt32LE(4, 64); // ...a note's
+    file.writeUInt32LE(120, 64 + 8);
+    file.writeUInt32LE(24, 64 + 32);
+    file.writeUInt32LE(4, 64 + 48);
+    file.writeUInt32LE(8, 120);
+    file.writeUInt32LE(4, 124);
+    file.writeUInt32LE(1, 128);
+    file.write("Android", 132, "latin1");
+    file.writeUInt32LE(29, 140);
+    return file;
+}
 function find(folder, name, found = []) {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
         if (entry.isDirectory()) find(join(folder, entry.name), name, found);
@@ -159,6 +179,23 @@ try {
     const incbin = /\.incbin \\"([^"\\]+)\\"/.exec(readFileSync(withPack, "utf8"));
     assert(incbin, `the pack is assembled into the library:\n${readFileSync(withPack, "utf8")}`);
     assert(!incbin[1].includes("\\") && readFileSync(incbin[1]).includes("the rules of the game"), `...from the build's pack: ${incbin[1]}`);
+
+    // A link of more than Windows' command line holds (32,767 characters), as an engine's objects are in a project deep
+    // in folders, is given in a file: with all of it, and nothing left beside the libraries, which go in the app
+    const long = join(root, "long"), longOut = join(root, "long out");
+    put(join(long, "game.purr"), readFileSync(join(game, "game.purr")));
+    const names = Array.from({ length: 240 }, (_, index) => `libthe_name_of_a_library_as_long_as_the_path_of_an_object_${index}.so`);
+    for (const [abi, arch] of abis) for (const name of names) put(join(long, abi, name), androidLibrary(arch));
+    const filled = await run(["unity", long, "--android", "-o", longOut]);
+    assert.equal(filled.code, 0, filled.said);
+    const longs = linked().filter(link => link.includes("-shared"));
+    assert.equal(longs.length, abis.length, filled.said);
+    for (const [index, [abi]] of abis.entries()) {
+        const length = longs[index].join(" ").length;
+        assert(length > 32767, `${abi}: the link is longer than a command line: ${length}`);
+        for (const name of names) assert(longs[index].includes(`-l:${name}`), `${abi}: ${name} is linked`);
+        assert.deepEqual(readdirSync(join(longOut, "android", abi)).sort(), ["libpurr_game.so", ...names].sort());
+    }
 
     // An installation with no platform layer for one of Android's CPUs says so, and what to do
     rmSync(platform("x86_64"));

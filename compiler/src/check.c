@@ -3812,6 +3812,7 @@ static void record_transform(const checker *c, const expr *entity, const bool lo
 {
     transform_site s = {.entity = entity, .code = reading_code(c), .local = local, .anyone = !entity, .at = at, .what = what};
     if (entity) s.of = expected_of(c, entity->type, at);
+    s.writes = str_eq_c(str_from(what), "world.Set<Transform>") || str_eq_c(str_from(what), "world.Edit<Transform>");
     vec_push(c->prog->transform_sites, s);
 }
 
@@ -7673,7 +7674,8 @@ static type check_session_call(checker *c, expr *e)
     e->call = CALL_SESSION;
     const int least = watch ? 2 : join || connect || kick || ban || unban ? 1 : 0;
     const int most = connect || kick || ban || watch ? 2 : open || kick_all || start ? 1 : least;
-    const char *named = start ? "scene" : join ? "code" : connect ? "address, port" : open ? "port"
+    const bool by_code = open && e->arg_names.count && str_eq_c(e->arg_names.items[0], "code");
+    const char *named = start ? "scene" : join || by_code ? "code" : connect ? "address, port" : open ? "port"
                         : kick || ban ? "player, message" : unban ? "player" : kick_all ? "message" : watch ? "center, size" : "";
     if (!order_named_args(e, named, most - least)) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
@@ -7683,8 +7685,8 @@ static type check_session_call(checker *c, expr *e)
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
         diag_error(e->at, "%s", start     ? "Session.Start takes a scene, or nothing for Main: 'Session.Start(Arena)' "
                                             "or 'Session.Start()'"
-                               : open    ? "Session.Open takes nothing, or a port: 'Session.Open()' or "
-                                           "'Session.Open(7777)'"
+                               : open    ? "Session.Open takes nothing, a port or a room's code: 'Session.Open()', "
+                                           "'Session.Open(7777)' or 'Session.Open(\"K7QF2M\")'"
                                : join    ? "Session.Join takes a room's code: 'Session.Join(\"K7QF2M\")'"
                                : connect ? "Session.Connect takes the server's address, and optionally a port: "
                                            "'Session.Connect(\"192.168.1.5\")' or 'Session.Connect(\"192.168.1.5\", "
@@ -7728,8 +7730,14 @@ static type check_session_call(checker *c, expr *e)
         return T_VOID_;
     }
     if (open && e->args.count == 1) {
+        const expr *arg = e->args.items[0];
         const type t = check_expr(c, e->args.items[0]);
-        if (!type_assignable(T_INT_, t)) diag_error(e->args.items[0]->at, "a port is an int, like 7777");
+        if (t.kind == TY_STRING && arg->kind == E_STRING && !room_code(arg->text)) {
+            diag_error(arg->at, "\"" STR_FMT "\" can't be a room's code. A code has 6 characters: letters and digits, without "
+                       "I, O, 0 or 1", STR_ARG(arg->text));
+        } else if (t.kind != TY_ERROR && t.kind != TY_STRING && !type_assignable(T_INT_, t)) {
+            diag_error(arg->at, "Session.Open takes a port, like 7777, or a room's code as text, like \"K7QF2M\"");
+        }
     }
     if (watch) {
         int axes = 0;
@@ -7928,6 +7936,63 @@ static type check_scene_call(checker *c, expr *e)
         e->call = CALL_KEEP;
         return T_VOID_;
     }
+    // Scene.Move(entity, scene): the entity, with what is under it, is the other scene's, where it is in the world:
+    // Unity's MoveGameObjectToScene. At the tick's end, in its turn, as a SetParent is
+    if (str_eq_c(e->name, "Move")) {
+        for (int i = 0; i < e->args.count; i++) {
+            if (i == 1) check_expr_want(c, e->args.items[i], (type){TY_ENTITY, NULL});
+            else check_expr(c, e->args.items[i]);
+        }
+        if (e->args.count != 2 && e->args.count != 4) {
+            diag_error(e->at, "Scene.Move takes the entity to move and the scene it goes to: Scene.Move(entity, scene)");
+            return T_ERR;
+        }
+        // Scene.Move(entity, scene, "under", "not loaded"): what the match says, once, where the entity is under
+        // another, and where the scene isn't loaded (a front end's sentences)
+        for (int i = 2; i < e->args.count; i++) {
+            if (e->args.items[i]->kind == E_STRING) continue;
+            diag_error(e->args.items[i]->at, "Scene.Move's last two arguments are what to say where the entity is under another and where the scene isn't loaded, written as strings: Scene.Move(entity, scene, \"...\", \"...\")");
+            return T_ERR;
+        }
+        for (int i = 2; i < e->args.count; i++) vec_push(c->prog->move_words, e->args.items[i]->text);
+        for (int i = 0; i < 2; i++) {
+            const type_kind kind = e->args.items[i]->type.kind;
+            if (kind == TY_LOCAL_ENTITY) {
+                diag_error(e->args.items[i]->at, "Scene.Move moves an entity of the match to a scene of the match. This machine's own entities and scenes can't be in it");
+                return T_ERR;
+            }
+            if (kind != TY_ENTITY && kind != TY_ERROR) {
+                diag_error(e->args.items[i]->at, i ? "Scene.Move takes the scene's entity, as Scene.Load gives it: Scene.Move(entity, scene)"
+                                                   : "Scene.Move takes an entity: Scene.Move(entity, scene)");
+                return T_ERR;
+            }
+        }
+        if (refuse_act(c, e->at, "move entities between scenes", "a match system or handler")) return T_ERR;
+        if (e->placement_local || e->object->placement_local || (!inherits(c) && local_code(c))) {
+            diag_error(e->at, "only the simulation can move the match's entities between scenes. Call Scene.Move(entity, scene) in a match system or handler");
+            return T_ERR;
+        }
+        if (c->prog->shards) {
+            diag_error(e->at, "a sharded match can't use Scene.Move, because its scenes are on several shards. Destroy the entity and spawn it in the other scene");
+            return T_ERR;
+        }
+        if (in_async_function(c) && !note_task_side(c, TASK_MATCH, e->at)) return T_ERR;
+        if (inherits(c)) {
+            note_act(c, false, e->at, "moves an entity to another scene", false, false);
+            c->method->acts_turn = "moves an entity to another scene";
+        }
+        // It is a SetParent under the scene's container, or the scene's own entity
+        ensure_hierarchy(c->prog, false);
+        component_placement(c->prog, find_type(c, str_from("Transform"), e->at), false, e->at);
+        parent_site moved = {.at = e->at};
+        entity_reach(c, e->args.items[0], &moved.child_from, &moved.child_spawn, &moved.child_of);
+        vec_push(c->prog->move_sites, moved);
+        note_give(c, NULL, (str){0}, e->args.items[0], e->args.items[1]);
+        record_transform(c, e->args.items[0], false, e->at, "Scene.Move");
+        c->prog->moves_scene = true;
+        e->call = CALL_MOVE_SCENE;
+        return T_VOID_;
+    }
     // Scene.Of(entity): the scene the entity is in, itself for a scene's own entity, null for none or an entity that's
     // gone. A handler's, which runs at the tick's end, where no system moves rows
     if (str_eq_c(e->name, "Of")) {
@@ -7989,7 +8054,7 @@ static type check_scene_call(checker *c, expr *e)
     const bool placed = e->placement_local || (e->object && e->object->placement_local);
     if (!load && !unload) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-        diag_error(e->at, "Scene has no '" STR_FMT "'. It has Load, Switch, Unload, IsPrepared, Finish, JoinAgain, Keep and Of", STR_ARG(e->name));
+        diag_error(e->at, "Scene has no '" STR_FMT "'. It has Load, Switch, Unload, IsPrepared, Finish, JoinAgain, Keep, Move and Of", STR_ARG(e->name));
         if (str_eq_c(e->name, "AddPlayer") || str_eq_c(e->name, "RemovePlayer"))
             diag_note("choose who sees a scene with Visibility.Set(group, audience), using its root's Visibility "
                       "group");
@@ -12695,6 +12760,7 @@ static void check_compare_expr(checker *c, const expr *e)
     case CALL_FINISH: what = "finish the match"; break;
     case CALL_JOIN_AGAIN: what = "make players join again"; break;
     case CALL_KEEP: what = "keep entities across scene loads"; break;
+    case CALL_MOVE_SCENE: what = "move entities between scenes"; break;
     case CALL_SESSION: what = "change the session"; break;
     case CALL_CLIPBOARD: what = "use the clipboard"; break;
     case CALL_QUIT: what = "quit"; break;
@@ -15368,6 +15434,7 @@ static void rows_expr(row_scan *r, const expr *e)
     case CALL_FINISH: ROWS_STAY(r, e->at, "finishes the match"); break;
     case CALL_JOIN_AGAIN: ROWS_STAY(r, e->at, "makes players join again"); break;
     case CALL_KEEP: ROWS_STAY(r, e->at, "keeps an entity across scene loads"); break;
+    case CALL_MOVE_SCENE: ROWS_STAY(r, e->at, "moves an entity to another scene"); break;
     case CALL_SESSION: case CALL_CLIPBOARD: case CALL_QUIT: ROWS_STAY(r, e->at, "calls Session, Clipboard or Quit"); break;
     case CALL_SNAP: ROWS_STAY(r, e->at, "snaps"); break;
     case CALL_VISIBILITY:
@@ -15886,6 +15953,7 @@ static void check_step_expr(checker *c, const expr *e)
     case CALL_FINISH: what = "finish the match"; break;
     case CALL_JOIN_AGAIN: what = "make players join again"; break;
     case CALL_KEEP: what = "keep entities across scene loads"; break;
+    case CALL_MOVE_SCENE: what = "move entities between scenes"; break;
     case CALL_VISIBILITY:
         if (e->visibility_operation & VISIBILITY_STORAGE) what = "use the server's store";
         else if (e->visibility_operation & VISIBILITY_WORLD) what = "change visibility groups";
@@ -17087,7 +17155,7 @@ static bool stands_alone(const expr *e)
     const builtin_call call = called->call;
     return (called->kind == E_METHOD && (call == CALL_ADD || call == CALL_REMOVE || call == CALL_DESTROY || call == CALL_PARENT))
         || (called->kind == E_CALL && call == CALL_SPAWN) || call == CALL_METHOD || call == CALL_FUNCTION
-        || call == CALL_SEND || call == CALL_LOAD || call == CALL_UNLOAD || call == CALL_FINISH || call == CALL_JOIN_AGAIN || call == CALL_KEEP
+        || call == CALL_SEND || call == CALL_LOAD || call == CALL_UNLOAD || call == CALL_FINISH || call == CALL_JOIN_AGAIN || call == CALL_KEEP || call == CALL_MOVE_SCENE
         || call == CALL_ACTION || call == CALL_SESSION || call == CALL_CLIPBOARD || call == CALL_QUIT
         || call == CALL_SNAP || call == CALL_TASK || (call == CALL_TASKS && called->tasks_call == 2)
         || (call == CALL_SKINNED && (skinned_lookup(called->skin_operation)
@@ -18925,6 +18993,86 @@ static void check_dont_extrapolate_attribute(const decl *d, const field *f, cons
     }
 }
 
+// A constant's number: false for what isn't one, or not known here
+static bool number_value(const expr *e, double *out)
+{
+    if (!e) return false;
+    if (e->kind == E_INT) return *out = (double)e->int_value, true;
+    if (e->kind == E_FLOAT) return *out = strtod(str_to_cstr(e->text), NULL), true;
+    if (e->kind == E_UNARY && e->op == T_MINUS && number_value(e->lhs, out)) return *out = -*out, true;
+    if ((e->kind == E_NAME || e->kind == E_MEMBER) && e->bind == BIND_CONST) return number_value(e->constant->value, out);
+    return false;
+}
+
+// Whether a constant number or vector is zero, in all its parts, or a bool false
+static bool zero_value(const expr *e)
+{
+    double number;
+    if (e->kind == E_BOOL) return !e->bool_value;
+    if (number_value(e, &number)) return number == 0.0;
+    if (e->kind == E_DEFAULT) return true;
+    if ((e->kind == E_NAME || e->kind == E_MEMBER) && e->bind == BIND_CONST) return zero_value(e->constant->value);
+    if (e->kind != E_CALL || e->call != CALL_CONSTRUCT) return false;
+    for (int i = 0; i < e->args.count; i++) {
+        if (!zero_value(e->args.items[i])) return false;
+    }
+    return true;
+}
+
+// Whether a bound keeps a value from being zero: a `low` one over it, or a high one under it, in any part
+static bool bound_leaves_out_zero(const expr *e, const bool low)
+{
+    double number;
+    if (number_value(e, &number)) return low ? number > 0.0 : number < 0.0;
+    for (int i = 0; e->kind == E_CALL && e->call == CALL_CONSTRUCT && i < e->args.count; i++) {
+        if (bound_leaves_out_zero(e->args.items[i], low)) return true;
+    }
+    return false;
+}
+
+// [Accumulate] on an input's field: what happened since the last input, like how far a mouse moved or that a button was
+// pressed. What's set adds up until a tick takes it, a bool true once any was, and is that tick's alone: a tick with no
+// new input has 0 or false, not the last again (purr_game.spend_input). So that's what it starts from, and what its
+// bounds have to allow.
+static void check_accumulate_attribute(const decl *d, const field *f, const attribute *a)
+{
+    if (a->values.count || a->args.count) {
+        diag_error(a->at, "[Accumulate] takes no arguments: '[Accumulate] float2 look;'");
+        return;
+    }
+    if (d->kind != DECL_INPUT) {
+        diag_error(a->at, "[Accumulate] can only go on an input's own fields");
+        diag_note("it adds up what's set in a field until a tick takes it, like how far the mouse moved");
+        return;
+    }
+    for (int i = 0; i < f->attributes.count; i++) {
+        const attribute *other = &f->attributes.items[i];
+        if (other == a) continue;
+        if (str_eq_c(other->name, "Absolute")) {
+            diag_error(a->at, "a field can't have both [Accumulate] and [Absolute]");
+            diag_note("[Accumulate] is for what happened, like how far something moved, which one tick takes, and [Absolute] for where it is, which stays");
+            return;
+        }
+        if (str_eq_c(other->name, "DontExtrapolate")) {
+            diag_error(a->at, "a field can't have both [Accumulate] and [DontExtrapolate]");
+            diag_note("a guessed input has %s in an [Accumulate] field already: remove [DontExtrapolate]", f->type.kind == TY_BOOL ? "false" : "0");
+            return;
+        }
+        if (other < a && str_eq_c(other->name, "Accumulate")) {
+            diag_error(a->at, "field '" STR_FMT "' already has [Accumulate]", STR_ARG(f->name));
+            return;
+        }
+    }
+    if (f->type.kind == TY_ERROR) return;
+    const char *none = f->type.kind == TY_BOOL ? "false" : "0";
+    if (f->type.kind != TY_BOOL && (f->type.kind == TY_BYTE || (!type_is_numeric(f->type) && f->type.kind != TY_LONG))) {
+        diag_error(a->at, "[Accumulate] works on bool, int, long, float, double and their vectors, not %s", type_name(f->type));
+    } else if (f->default_value && !zero_value(f->default_value)) {
+        diag_error(f->default_value->at, "an [Accumulate] field starts at %s, so '" STR_FMT "' can't have another default", none, STR_ARG(f->name));
+        diag_note("remove the default: a tick with no new input has %s in it", none);
+    }
+}
+
 // What a frontend calls an input's field that it made for the game's code: [Reads("jump.performed")] bool action0
 const attribute *input_reads(const field *f)
 {
@@ -18997,7 +19145,8 @@ static void check_gather_attribute(const decl *d, field *f, const attribute *a)
 }
 
 // [Clamp(lo, hi)], [Min(x)] and [Max(x)] on input and struct fields: the engine applies them to every input before Sanitize, the fields of structs in it
-// included; elsewhere a struct field's bounds only describe it. And [Snap] (see check_snap), and [Absolute] (see check_absolute_attribute).
+// included; elsewhere a struct field's bounds only describe it. And [Snap] (see check_snap), [Absolute] (see check_absolute_attribute)
+// and [Accumulate] (see check_accumulate_attribute).
 // A [Position] vector of a match component says where its entity is, for
 // which shard owns it in a sharded game
 static void note_position(checker *c, const decl *d, const field *f, const attribute *a)
@@ -19022,6 +19171,7 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
     bool has_min = false;
     bool has_max = false;
     bool has_snap = false;
+    bool accumulates = false;
     for (int i = 0; i < f->attributes.count; i++) has_snap |= str_eq_c(f->attributes.items[i].name, "Snap");
     for (int i = 0; i < f->attributes.count; i++) {
         attribute *a = &f->attributes.items[i];
@@ -19126,6 +19276,11 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
             check_dont_extrapolate_attribute(d, f, a);
             continue;
         }
+        if (str_eq_c(a->name, "Accumulate")) {
+            check_accumulate_attribute(d, f, a);
+            accumulates = true;
+            continue;
+        }
         if (str_eq_c(a->name, "Reads")) {
             check_reads_attribute(d, f, a);
             continue;
@@ -19157,6 +19312,7 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
             suggest_consider_c(&s, "Min");
             suggest_consider_c(&s, "Max");
             suggest_consider_c(&s, "Absolute");
+            suggest_consider_c(&s, "Accumulate");
             suggest_consider_c(&s, "Precision");
             suggest_consider_c(&s, "Reads");
             suggest_consider_c(&s, "Gather");
@@ -19201,6 +19357,16 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
             continue;
         }
         for (int k = 0; k < a->values.count; k++) check_bound(c, f, a->values.items[k]);
+    }
+    for (int i = 0; accumulates && i < f->attributes.count; i++) {
+        const attribute *a = &f->attributes.items[i];
+        const bool clamp = str_eq_c(a->name, "Clamp"), min = str_eq_c(a->name, "Min"), max = str_eq_c(a->name, "Max");
+        if ((!clamp && !min && !max) || a->values.count != (clamp ? 2 : 1)) continue;
+        if (!(clamp || min ? bound_leaves_out_zero(a->values.items[0], true) : false)
+            && !(clamp || max ? bound_leaves_out_zero(a->values.items[clamp ? 1 : 0], false) : false)) continue;
+        diag_error(a->at, "the [" STR_FMT "] of '" STR_FMT "' leaves out 0, which an [Accumulate] field has in a tick with no new input",
+                   STR_ARG(a->name), STR_ARG(f->name));
+        diag_note("make its bounds allow 0, like [Clamp(-30, 30)]");
     }
 }
 
@@ -21429,6 +21595,10 @@ static void check_entity_query(const checker *c, decl *sys, param *query)
             vec_push(sys->world_uses, u);
         }
     }
+    if (query->query.count > MAX_SYSTEM_PARAMS) {
+        diag_error(query->at, "a query can take at most %d components, and this one takes %d", MAX_SYSTEM_PARAMS, query->query.count);
+        diag_note("leave out the ones its code doesn't use, or split it in two");
+    }
     if (mask_intersects(query->query_need_mask, query->query_without_mask)) {
         diag_error(query->at, "a query both requires and excludes the same component");
     }
@@ -21776,6 +21946,12 @@ static void check_params(const checker *c, decl *sys)
         break;
     }
 
+    if (sys->params.count > MAX_SYSTEM_PARAMS) {
+        const char *what = sys->is_view ? "view" : sys->is_handler ? "handler" : "system";
+        diag_error(sys->at, "a %s can have at most %d parameters, and '" STR_FMT "' has %d", what, MAX_SYSTEM_PARAMS, STR_ARG(sys->name),
+                   sys->params.count);
+        diag_note("split it in two");
+    }
     if (sys->ownership == OWNERSHIP_WITH && mask_has(sys->without_mask, prog->owner->index)) {
         diag_error(sys->at, "%s '" STR_FMT "' never runs: it has both 'with ownership' and 'without Owner'",
                    sys->is_view ? "view" : "handler", STR_ARG(sys->name));
@@ -21960,7 +22136,7 @@ static bool call_acts(const expr *e)
     if (e->kind != E_CALL && e->kind != E_METHOD) return false;
     if (e->tasks_call == 2) return true; // Task.CancelAll
     switch (e->call) {
-    case CALL_SPAWN: case CALL_LOAD: case CALL_UNLOAD: case CALL_FINISH: case CALL_JOIN_AGAIN: case CALL_KEEP: case CALL_SEND: case CALL_ADD:
+    case CALL_SPAWN: case CALL_LOAD: case CALL_UNLOAD: case CALL_FINISH: case CALL_JOIN_AGAIN: case CALL_KEEP: case CALL_MOVE_SCENE: case CALL_SEND: case CALL_ADD:
     case CALL_REMOVE: case CALL_DESTROY: case CALL_PARENT: case CALL_ACTION: case CALL_SESSION:
     case CALL_CLIPBOARD: case CALL_QUIT: case CALL_SNAP: case CALL_GRID: case CALL_RANDOM: case CALL_ROLL:
     case CALL_TASK:
@@ -23468,6 +23644,21 @@ static int above_site(const program *prog, const int child, const int parent)
     return -1;
 }
 
+// A Scene.Move puts its entity under the scene's container, or under the scene's own entity where it has none: a
+// parent_site for each type of those
+static void link_moves(program *prog)
+{
+    for (int m = 0; m < prog->move_sites.count; m++) {
+        for (int i = 0; i < prog->components.count; i++) {
+            const decl *d = prog->components.items[i];
+            if (d->is_local || (!d->scene_container && !d->is_scene)) continue;
+            parent_site site = prog->move_sites.items[m];
+            site.parent_of = d;
+            vec_push(prog->parent_sites, site);
+        }
+    }
+}
+
 // An entity nested in a prefab is under the one it's nested in, wherever the prefab is spawned or loaded: a
 // parent_site once for each pair of archetypes
 static void link_prefabs(program *prog)
@@ -23578,7 +23769,8 @@ static void derive_owned(const checker *c)
     const int written = prog->parent_sites.count;
     while (diag_error_count() == 0) {
         const int n = prog->archetypes.count;
-        link_prefabs(prog);
+        link_moves(prog);
+    link_prefabs(prog);
         const int sites = prog->parent_sites.count;
         arch_bits *to = arena_alloc(sizeof(arch_bits) * ((size_t)n + 1u));
         arch_bits *children = arena_alloc(sizeof(arch_bits) * ((size_t)sites + 1u)), *parents = arena_alloc(sizeof(arch_bits) * ((size_t)sites + 1u));
@@ -23644,6 +23836,7 @@ static void derive_under(program *prog)
     prog->site_children = prog->site_parents = NULL;
     prog->above_settled = false;
     if (n > MAX_ARCHETYPES) return; // Said already
+    link_moves(prog);
     link_prefabs(prog);
     const int sites = prog->parent_sites.count;
     if (n == 0) return;
@@ -25499,7 +25692,9 @@ static void order_phases(decl **list, const int n)
 }
 
 static comp_mask placing_components(const program *prog); // tick_places.inc
-static bool *ticks_reading_placed(const checker *c);
+// What a system does with the Transform of an entity a step places: any of these
+enum { PLACED_READ = 1, PLACED_MOVED = 2 };
+static uint8_t *ticks_using_placed(const checker *c);
 #include "tick_order.inc"
 
 static bool calls(const decl *from, const decl *target, const decl **seen, int *seen_count, const decl **through)

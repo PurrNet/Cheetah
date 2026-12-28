@@ -1,0 +1,306 @@
+res://coin.gd
+  line 1
+  extends Pickup
+  
+- var value = 5
++ var value := 5
+  
+  func _ready():
+  	super()
++ 
++ 
++ #@on(spawned)
++ func _on_spawned() -> void:
+  	value = 10
+  
+- func _process(delta):
++ func _update(delta: float):
+  	super(delta)
+  	position.y += sin(delta)
+
+res://door.gd   It is in one line of classes with gate.gd, and those are simulated together.
+  line 1
+  class_name Door
+- extends Area3D
++ extends SimulatedArea3D
+  
+  signal opened
+  
+- var open = false
+- 
+- 
+- # Called when the node enters the scene tree for the first time.
+- func _ready():
+-     # Walking in opens it
+-     body_entered.connect(_on_walked_in)
++ var open := false
+  
+  
++ # Walking in opens it
++ #@on(body_entered)
+  ## Opens it for good
+  func _on_walked_in(_body):
+
+res://gate.gd
+  line 1
+  extends Door
+  
+- var wide = 2.0
++ var wide := 2.0
+  
+  
+- func _ready(): opened.connect(_ring)
++ func _ready():
++ 	Simulated.local(opened, _ring)
+  
+
+res://pickup.gd   It is in one line of classes with coin.gd, and those are simulated together.
+  line 1
+- class_name Pickup extends Area3D
++ class_name Pickup extends SimulatedArea3D
+  
+  signal picked(by)
+  line 5
+  var taken := false
+  
+- func _ready():
+- 	body_entered.connect(_on_body_entered)
+- 
+- func _process(delta):
++ #@simulate
++ func _update(delta: float):
+  	rotate_y(delta * spin)
+- 	$Glow.light_energy = 1.0 + sin(Time.get_ticks_msec() * 0.01)
++ 	Simulated.view(func(): $Glow.light_energy = 1.0 + sin(Time.get_ticks_msec() * 0.01))
+  
++ #@on(body_entered)
+  func _on_body_entered(body):
+  	if taken:
+  line 16
+  	taken = true
+  	picked.emit(body)
+- 	_give(body)
+- 	$Sound.play()
+- 	hide()
++ 	give(body)
++ 	Simulated.view(func():
++ 		$Sound.play()
++ 		hide())
+  
+- func _give(body):
++ func give(body: Node3D):
+  	body.score += 1
+  
+
+res://player.gd
+  line 1
+  class_name Player
+- extends CharacterBody3D
++ extends SimulatedCharacterBody3D
+  
+  signal died
+  
+- @export var speed = 5.0
++ @export var speed := 5.0
+  @export var bullet_scene: PackedScene
+  @export var hit_sound: AudioStream
+- var hp = 3
+- var _cooldown := 0.0
+- @onready var anim: AnimationPlayer = $AnimationPlayer
+- @onready var muzzle: Marker3D = $Muzzle
+- @onready var label = $Label3D
++ var hp := 3
++ var cooldown := 0.0
++ @onready var _anim: AnimationPlayer = $AnimationPlayer
++ @onready var _muzzle: Marker3D = $Muzzle
++ @onready var _label = $Label3D
+  
+  
+  line 17
+  	add_to_group("players")
+  	$Area3D.body_entered.connect(_on_area_body_entered)
+- 	died.connect(_on_died)
++ 
++ 
++ #@on(spawned)
++ func _on_spawned() -> void:
+  	hp = 5
+- 	label.text = str(hp)
++ 	Simulated.view(func(): _label.text = str(hp))
+  
+  
+- func _physics_process(delta):
++ #@simulate
++ func _tick(delta: float):
+  	var dir = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+  	velocity.x = dir.x * speed
+  line 34
+  	if Input.is_action_just_pressed("ui_accept") and is_on_floor():
+  		velocity.y = 4.5
+- 		anim.play("jump")
+- 	_cooldown -= delta
++ 		Simulated.view(func(): _anim.play("jump"))
++ 	cooldown -= delta
+  	move_and_slide()
+- 	if Input.is_action_pressed("ui_select") and _cooldown <= 0.0:
+- 		_shoot()
++ 	if Input.is_action_pressed("ui_select") and cooldown <= 0.0:
++ 		shoot()
+  
+  
+- func _shoot():
+- 	_cooldown = 0.3
++ func shoot():
++ 	cooldown = 0.3
+  	var bullet = bullet_scene.instantiate()
+- 	bullet.global_position = muzzle.global_position
++ 	bullet.global_position = _muzzle.global_position
+  	get_parent().add_child(bullet)
+  
+  
+- func take_damage(amount):
++ func take_damage(amount: int):
+  	hp -= amount
+- 	label.text = str(hp)
++ 	Simulated.view(func(): _label.text = str(hp))
+  	print("hit")
+  	if hp <= 0:
+  line 62
+  
+  
++ #@on(died) @local
+  func _on_died():
+  	$AnimationPlayer.play("die")
+
+res://trap.gd
+  line 1
+- extends Area3D
++ extends SimulatedArea3D
+  
+  var _sprung = false
+  
+  
++ #@on(body_entered) @local
+  func _on_body_entered(_body):
+  	if not _sprung:
+
+Check these:
+  res://coin.gd:10  What `_ready` set of the match is in `_on_spawned` now, which the match runs once everything made with the node is there.
+  res://coin.gd:13  `_process` changed the match, so it is `_update` now and runs every tick, not every frame.
+  res://pickup.gd:8  `_process` changed the match, so it is `_update` now and runs every tick, not every frame.
+  res://pickup.gd:23  `_give` is `give` now: the match calls it, and a `_` keeps a function on this machine.
+  res://player.gd:10  `_cooldown` is `cooldown` now: the match uses it, and a `_` keeps a field on this machine.
+  res://player.gd:22  What `_ready` set of the match is in `_on_spawned` now, which the match runs once everything made with the node is there.
+  res://player.gd:43  `_shoot` is `shoot` now: the match calls it, and a `_` keeps a function on this machine.
+
+Left for you:
+  res://pickup.gd:3  Signal `picked` parameter `by` needs a supported simulation type. Try `by: int`.
+  res://pickup.gd:24  Can't read `score` without the node's class. Write `(node as Target).score` or type the variable (`var t: Target`).
+  res://player.gd:8  `hit_sound` is an AudioStream, which this machine shows. Name it `_hit_sound` here and where it's used, and set it again in the Inspector.
+  res://player.gd:45  Type the scene root, e.g. `var bullet := scene.instantiate() as Enemy`.
+  res://player.gd:61  `take_damage` changes `hp` (line 51), and this code is this machine's. Call it from a simulated handler, or send a command that does.
+  res://trap.gd:7  trap.tscn connects `body_entered` to `_on_body_entered` in the editor's Node dock too. Disconnect it there: `#@on(body_entered)` above it has it run now.
+
+
+res://enemy.gd
+  line 1
+- extends CharacterBody2D
++ extends SimulatedCharacterBody2D
+  
+  enum State { IDLE, CHASE }
+  
+  # How far it sees
+- @export var sight = 200.0
++ @export var sight := 200.0
+  @export var health_bar: ProgressBar
+- var state = State.IDLE
++ var state := State.IDLE
+  var target
+- var health = 100
++ var health := 100
+  var speed: float = 80.0
+  var _flash_time = 0.0
+  var _hits := 0
+  
+- @onready var sprite = $Sprite2D
+- @onready var start_position = position
++ @onready var _sprite = $Sprite2D
++ var start_position := Vector2.ZERO
+  
+  
+  func _ready() -> void:
+  	randomize()
++ 	_sprite.play("idle")
++ 	$HitBox.area_entered.connect(_on_hit_box_area_entered)
++ 
++ 
++ #@on(spawned)
++ func _on_spawned() -> void:
++ 	start_position = position
+  	# Each one starts a bit different
+  	var extra = randf_range(-10.0, 10.0)
+  	speed += extra
+- 	sprite.play("idle")
+- 	$HitBox.area_entered.connect(_on_hit_box_area_entered)
+  
+  
+  func _process(delta: float) -> void:
+  	_flash_time = max(0.0, _flash_time - delta)
+- 	sprite.modulate = Color.RED if _flash_time > 0.0 else Color.WHITE
++ 	_sprite.modulate = Color.RED if _flash_time > 0.0 else Color.WHITE
+  
+  
+- func _physics_process(delta: float) -> void:
++ #@simulate
++ func _tick(delta: float) -> void:
+  	match state:
+  		State.IDLE:
+- 			_look()
++ 			look()
+  		State.CHASE:
+  			var direction = (target.global_position - global_position).normalized()
+  			velocity = direction * speed
+- 			sprite.flip_h = direction.x < 0
++ 			Simulated.view(func(): _sprite.flip_h = direction.x < 0)
+  			move_and_slide()
+  	if position.distance_to(start_position) > 1000.0:
+  line 50
+  
+  
+- func _look():
++ func look():
+  	for body in get_tree().get_nodes_in_group("players"):
+  		if global_position.distance_to(body.global_position) < sight:
+  line 58
+  
+  
+- func hurt(damage = 10):
++ func hurt(damage: int = 10):
+  	health -= damage
+- 	_hits += 1
+- 	_flash_time = 0.2
+- 	var tween = create_tween()
+- 	tween.tween_property(sprite, "scale", Vector2(1.2, 1.2), 0.1)
+- 	tween.tween_property(sprite, "scale", Vector2.ONE, 0.1)
++ 	Simulated.view(func():
++ 		_hits += 1
++ 		_flash_time = 0.2
++ 		var tween = create_tween()
++ 		tween.tween_property(_sprite, "scale", Vector2(1.2, 1.2), 0.1)
++ 		tween.tween_property(_sprite, "scale", Vector2.ONE, 0.1))
+  	if health <= 0:
+- 		$DeathSound.play()
++ 		Simulated.view(func(): $DeathSound.play())
+  		await get_tree().create_timer(0.5).timeout
+  		queue_free()
+
+Check these:
+  res://enemy.gd:26  What `_ready` set of the match is in `_on_spawned` now, which the match runs once everything made with the node is there.
+  res://enemy.gd:52  `_look` is `look` now: the match calls it, and a `_` keeps a function on this machine.
+
+Left for you:
+  res://enemy.gd:7  `health_bar` is a ProgressBar, which this machine shows. Name it `_health_bar` here and where it's used, and set it again in the Inspector.
+  res://enemy.gd:9  Give `target` a type or infer it with `var target := value`.
+  res://enemy.gd:53  The match has no groups. Find the nodes by their class: `Simulated.find_all(Enemy)`.
+  res://enemy.gd:75  `hurt` changes `health` (line 61), and this code is this machine's. Call it from a simulated handler, or send a command that does.
+

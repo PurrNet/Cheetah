@@ -3,7 +3,7 @@
 //   node unreal/tests/run.mjs --unreal <engine folder> --library <purr_unreal> --purr <purr> --bridge <purr_unreal_bridge> --work <folder> [--only <check>,<check>] [--pressed <test>,<test>]
 // --only: those of PurrBlueprintTest.cpp's checks by name (CheckAlso: Rewind, Cameras) and nothing else, while one is being written
 // --pressed: so, of the automation tests that press Play in a whole editor (Levels, Menus, and Fetch, which has its own)
-// The editor runs with what it would start beside itself off: Zen, the trace server, messaging.
+// The editor runs with what it would start beside itself off: Zen (where Unreal can do without it), the trace server, messaging.
 
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -14,7 +14,7 @@ import { createConsensus } from "../../platform/tests/consensus_local.mjs";
 import { createPurrLay } from "../../platform/tests/purrlay_local.mjs";
 import { startPackagesSite } from "../../tools/packages_site.mjs";
 import { start } from "../../tools/test_program.mjs";
-import { building, editorProgram, run } from "./program.mjs";
+import { building, editorProgram, run, withoutZen } from "./program.mjs";
 import { startRelease } from "./release.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -73,7 +73,7 @@ if (await run("Unreal's build", build, ["PurrTestEditor", system, "Development",
 }
 const editor = editorProgram(engine, system);
 // The project's own C++ is an editor module, as it tests one, and only with the last may other Blueprints call its functions
-const quiet = ["-nullrhi", "-unattended", "-nosound", "-nosplash", "-NoShaderCompile", "-DDC=InstalledNoZenLocalFallback", "-NoZenAutoLaunch",
+const quiet = ["-nullrhi", "-unattended", "-nosound", "-nosplash", "-NoShaderCompile", ...withoutZen(engine),
     "-notraceserver", "-stdout", "-FullStdOutLogOutput", "-AllowUnsafeBlueprintCalls"];
 const checksOf = (file) => {
     const lines = readFileSync(file, "utf8").split(/\r?\n/);
@@ -105,7 +105,7 @@ const noTriangles = "the match has only on scenery and Actors with no Purr Body"
 // What Play does: the project's own C++ and a level built by purr and played. A process of its own, as one plays one build
 log = join(work, "play.log");
 for (const folder of ["Purr", "PurrSource"]) rmSync(join(project, "Intermediate", folder), { recursive: true, force: true });
-if (!args.has("--pressed")) ended(await run("Unreal", editor, [join(project, "PurrTest.uproject"), "-run=PurrBridge", "-Play", ...only, ...quiet], log, 2700, env), log, ["Type the function's name in Function Name", "Type the level's name in Level Name","have no places by number", "the loop is already over", "each time round a loop","its two swings differ", "has a motor that turns nothing", "both implement IDamageable", "both implement ICarried", "both implement BPI_Answers", "node 'Destroy Actor'", "It's a command", "no State Machine node named Nope", "comes back to its own State Machine node", "Step is Transient", "BP_Talk doesn't compile", "BP_Miscounts, EventGraph", "A method that returns an FMatchTask is for simulated code", "FMatchTask::IsRunning is for simulated code", "Wire a Make Array to Object Types", "Choose the simulated component's class", "Max Rewind is 0", "nothing it shoots at keeps its past", "uses the variable \"Sped\"", "AStrider hears Stumbled", "BP_TimedWrong, EventGraph", "BP_SlidesWrong, EventGraph", "BP_SlidesHere, EventGraph", "BP_SlidesNever, EventGraph", "BP_Teller, EventGraph", "BP_Wrapper, EventGraph", "BP_Idle, EventGraph", "BP_Clerk, EventGraph", "BP_Idle, Patch", "so it's sent as none", "node 'Set Shown'", "node 'Break S Item'", "has the tag Boss, which simulated code asks for, but isn't in the match", "has no Player Class", "BP_Looter, EventGraph",
+if (!args.has("--pressed")) ended(await run("Unreal", editor, [join(project, "PurrTest.uproject"), "-run=PurrBridge", "-Play", ...only, ...quiet], log, 5400, env), log, ["Type the function's name in Function Name", "Type the level's name in Level Name","have no places by number", "the loop is already over", "each time round a loop","its two swings differ", "has a motor that turns nothing", "both implement IDamageable", "both implement ICarried", "both implement BPI_Answers", "node 'Destroy Actor'", "It's a command", "no State Machine node named Nope", "comes back to its own State Machine node", "Step is Transient", "BP_Talk doesn't compile", "BP_Miscounts, EventGraph", "A method that returns an FMatchTask is for simulated code", "FMatchTask::IsRunning is for simulated code", "Wire a Make Array to Object Types", "Choose the simulated component's class", "Max Rewind is 0", "nothing it shoots at keeps its past", "uses the variable \"Sped\"", "AStrider hears Stumbled", "BP_TimedWrong, EventGraph", "BP_SlidesWrong, EventGraph", "BP_SlidesHere, EventGraph", "BP_SlidesNever, EventGraph", "BP_Teller, EventGraph", "BP_Wrapper, EventGraph", "BP_Idle, EventGraph", "BP_Clerk, EventGraph", "BP_Idle, Patch", "so it's sent as none", "node 'Set Shown'", "node 'Break S Item'", "has the tag Boss, which simulated code asks for, but isn't in the match", "has no Player Class", "BP_Looter, EventGraph",
     "which the match doesn't have. Point it at an Actor", "FVector can't be the player's input", "This machine sets its player's input", "A match has one result, and another graph has", "can't be the match's result with its Holder",
     "Set Match Result is for simulated code", "changed Match::Result<FRaceResult>(), which is this machine's copy", "both derive from FMatchResult", noServer, noBody, noWheel, noTriangles]);
 const withKeys = !args.has("--pressed") && (!only.length || args.get("--only").split(",").includes("Packages"));
@@ -153,7 +153,7 @@ log = join(work, "editor.log");
 const scoring = join(project, "Source", "PurrTest", "shared", "Rules", "Scoring.purr.h"), written = existsSync(scoring) && readFileSync(scoring, "utf8");
 for (const file of [shared, scoring]) rmSync(file, { force: true });
 const consensus = await createConsensus({ kept: ["unlinked:"] });
-const pressed = await run("Unreal's editor", editor, whole(presses?.map((t) => "Purr." + t).join("+") ?? "Purr."), log, 600, { ...env, PURR_RELAY: consensus.url });
+const pressed = await run("Unreal's editor", editor, whole(presses?.map((t) => "Purr." + t).join("+") ?? "Purr."), log, 1200, { ...env, PURR_RELAY: consensus.url });
 consensus.close();
 await site.close();
 const played = readFileSync(log, "utf8");

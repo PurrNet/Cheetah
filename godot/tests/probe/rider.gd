@@ -7,10 +7,7 @@ var seen_x := 0.0
 var mover_x := 0.0      # the Mover's place, read as another node's (a find_all row's: the Mover, not a FastMover)
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	seen_x = global_position.x
 	for m: Mover in Simulated.find_all(Mover):

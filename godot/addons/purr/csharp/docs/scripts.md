@@ -68,6 +68,12 @@ because the body has it: the build says so, and which class to extend.
   machine's: the match never holds it. A field of a simulated script's type (`[Export] public Door Other;`, `Door[]`),
   of a physics body's (`RigidBody3D`) or of a [car](cars.md)'s wheel's (`VehicleWheel3D[]`) is the match's: it names that
   node.
+- **A `Marker3D` or a `Node3D` needs no script** (`[Export] public Marker3D Muzzle;`, then `Muzzle.GlobalPosition`): where
+  simulated code reads the field, the node it's set to comes into the match for its place. It goes with the simulated node
+  or body it's under, and one that code moves is shown there. For another kind of node, such as a `MeshInstance3D`, make
+  the field a `Node3D`. One on a bone goes with the animation where the match plays it, by a `PurrAnimator`
+  ([Where a bone is](animator.md#where-a-bone-is)). What any other `AnimationPlayer` moves can't be such a node, and the
+  build says so (PGD0106).
 - `IsOwner` is this machine's answer, refused in the match's code (PCS0587): compare `OwnerId` with a player there.
 
 ### Wiring a node in a text scene
@@ -138,12 +144,14 @@ public partial class Wolf : SimulatedIdentity
     [Simulate, Before(Stages.Tick)] void Prep() { }      // before every other tick method
     [Simulate, After(Stages.Tick)] void Clamp() { }      // after every other tick method
     [Simulate, After(Stages.Physics)] void Land() { }    // after the physics step
+    [Simulate, After(Stages.Animation)] void Aim() { }   // after the animator step, before the physics
 }
 ```
 
 A tick that changes a body or queries physics runs before the physics step. A tick that sets its animator runs
 before the animator step. One that only reads its animator, or [where a bone is](animator.md#where-a-bone-is), runs after
-it. Ordering ticks against each other
+it. One that [moves a bone](animator.md#move-a-bone) runs after it too, and before the physics step.
+Ordering ticks against each other
 keeps those defaults unless the order puts a tick on the other side of a step. One set to
 run after every other tick runs after those that follow the physics step too. If it changes a body, it still
 runs before that step, and skips the ticks after it.

@@ -333,7 +333,7 @@ namespace PurrNet.Cheetah.CSharp
             "SetCollisionLayerValue", "SetCollisionMaskValue", "GetCollisionLayerValue", "GetCollisionMaskValue",
             "GetWorld3D", "GetWorld2D", "DirectSpaceState", "IntersectRay", "IntersectShape", "IntersectPoint",
             "CastMotion", "AddSibling", "AddChild", "ToSignal", "GetTree", "CreateTimer",
-            "SetMultiplayerAuthority", "Instantiate",
+            "SetMultiplayerAuthority", "Instantiate", "ProcessMode", "CanProcess",
             "AsVector3", "AsVector2", "AsGodotObject", "As", "ContainsKey", "Count",
             "Shape", "Transform", "Origin", "Radius", "Size", "Height", "Identity",
             "CollideWithAreas", "CollideWithBodies", "From", "To", "Motion",
@@ -445,8 +445,8 @@ namespace PurrNet.Cheetah.CSharp
             // The match's animator, what it gives (a bone) and a name's hash: the lowering's (Unity.Animator)
             if (AnimatorReached(e, symbol, m))
                 return Wants.Nothing;
-            // `CollisionShape3D.PropertyName.Disabled`, which SetDeferred is given (Godot.Shapes)
-            if (symbol?.ContainingType is { Name: "PropertyName" } names && IsGodotShape(names.ContainingType))
+            // `CollisionShape3D.PropertyName.Disabled`, which SetDeferred is given (Godot.Shapes), and `Node.PropertyName.ProcessMode`
+            if (symbol?.ContainingType is { Name: "PropertyName" } names && (IsGodotShape(names.ContainingType) || symbol.Name == "ProcessMode" && IsGodot(names.ContainingType)))
                 return Wants.Nothing;
             if (symbol != null && symbol.IsStatic && (symbol is IMethodSymbol || symbol is IPropertySymbol || symbol is IFieldSymbol) && symbol.ContainingType is INamedTypeSymbol owner)
             {
@@ -1352,6 +1352,9 @@ namespace PurrNet.Cheetah.CSharp
                     return SavedAdvice(set, moved);
                 if (part is MemberAccessExpressionSyntax access && m.GetSymbolInfo(access).Symbol is ISymbol member && OnlyUnitys(member))
                     return Sentence($"`{member.Name}` {GameObjectRefused[member.Name]}{HandedUnitysWords(access.Expression, m)}"); // (Identity.Active.Handed)
+                // The place of a node this machine shows (`mesh.GlobalPosition`): a field of the plain type has it (Godot.Math)
+                if (part is MemberAccessExpressionSyntax at && GodotPlaceAdvice(at, m) is string its)
+                    return its;
                 if (!(part.Parent is MemberAccessExpressionSyntax through && through.Name == part) && GamesObject(m.GetTypeInfo(part).Type) is INamedTypeSymbol games && !IsIdentity(games))
                     return GamesObjectAdvice(games);
                 // A class of the game's that is no data the simulation can keep: why it is none (Lowerer.Data.cs)

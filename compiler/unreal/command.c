@@ -12,6 +12,7 @@
 static const char usage[] = "usage: purr unreal <Source folder>... -o <folder> [--title <name>] [--level <the open level's name>] [--physics] [--attached] [--animator] [--life-spans] [--centered] [--gravity <cm/s2>]\n"
                             "                   [--library <folder>] [--library-class <name>]...\n"
                             "                   [--tick-rate <1 to 1000>] [--max-players <1 to 65536>] [--timeout <2 to 3600>] [--host-migration] [--owners-alone] [--max-rewind <seconds>]\n"
+                            "                   [--prediction <rollback, delay or owned>] [--prediction-range <cm>]\n"
                             "                   [--object-channels <number>,<number>...] [--project <the .uproject's folder>]\n"
                             "       purr unreal --shared <the .uproject's folder>\n";
 
@@ -163,6 +164,22 @@ int purr_unreal(const int argc, char **argv)
             game.max_rewind = strtof(argv[++i], &end);
             if (end == argv[i] || *end || !(game.max_rewind >= 0 && game.max_rewind < 1e6f)) {
                 say_error("--max-rewind takes seconds, 0 or more, not '%s'", argv[i]);
+                return 2;
+            }
+        } else if (strcmp(argv[i], "--prediction") == 0 && i + 1 < argc) {
+            const char *said = argv[++i];
+            if (strcmp(said, "rollback") == 0) game.prediction = NULL;
+            else if (strcmp(said, "delay") == 0) game.prediction = "Delay";
+            else if (strcmp(said, "owned") == 0) game.prediction = "Owned";
+            else {
+                say_error("--prediction takes rollback, delay or owned, not '%s'", said);
+                return 2;
+            }
+        } else if (strcmp(argv[i], "--prediction-range") == 0 && i + 1 < argc) {
+            char *end;
+            game.prediction_range = strtof(argv[++i], &end);
+            if (end == argv[i] || *end || !(game.prediction_range >= 0 && game.prediction_range < 1e30f)) {
+                say_error("--prediction-range takes centimeters, 0 or more, not '%s'", argv[i]);
                 return 2;
             }
         }

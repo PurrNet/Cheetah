@@ -3,8 +3,7 @@ extends SimulatedIdentity
 @export var chest: Chest
 var mine: Array[Chest.Slot] = []
 var hand: Chest.Slot
-func _ready() -> void:
-	Simulated.on(tick, _step)
+#@simulate
 func _step(_delta: float) -> void:
 	if chest == null:
 		return

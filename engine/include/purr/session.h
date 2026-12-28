@@ -355,6 +355,16 @@ typedef struct purr_game {
     // server's (the slot after the last player's: purr_game_players). What
     // ticks' inputs go as deltas from.
     void (*world_input)(const void *world, uint32_t slot, void *input);
+    // What the game reads of an input as movement, which adds up between two inputs and goes into one tick: its
+    // [Accumulate] fields, and the mouse's, the scroll wheel's, the pointer's and the fingers' movement. A tick takes
+    // it out of the input of a slot it was given none for, whose other fields stay as they were, so a tick whose input
+    // came too late doesn't turn a player again by what they moved before. spend_input does the same to `input`. False:
+    // an input equal to what's left still has to be given to the world, as the game's Sanitize saw the movement and may
+    // have changed other fields by it. NULL: the game reads no movement, and a tick keeps an input as it was.
+    bool (*spend_input)(void *input);
+    // Adds the movement in `missed` to `input`'s: what a client whose input came too late for its tick does with the
+    // next one it samples, so no movement is lost and none counts twice. NULL with spend_input.
+    void (*owe_input)(const void *missed, void *input);
     // What a client's guess comes to once it has gone on long enough
     // (purr_client_desc.guess_seconds): every slot's input but `keep`'s as if
     // its player had let go, each field back to its default but those the

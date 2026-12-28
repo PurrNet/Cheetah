@@ -18,6 +18,10 @@ joining. Then read [Simulated scripts](scripts.md).
 | [Installing and upgrading](upgrade.md) | The package and `purr` as a pair, and moving to a new version |
 | [Known limits](limits.md) | The systems a game runs on, and what isn't there yet in your engine |
 
+| Page | What it answers |
+|---|---|
+| [Making your scripts simulated](porting.md) | Moving an ordinary Godot script or game into the match, and what each thing becomes |
+
 ## Simulated code
 
 | Page | What it answers |
@@ -43,6 +47,7 @@ joining. Then read [Simulated scripts](scripts.md).
 | [State machines](state-machines.md) | Different code depending on what an object is doing |
 | [Long work on another thread](workers.md) | A worker and its result, with or without a match |
 | [Call a native function](native-functions.md) | A buffer of values worked on in native code |
+| [Turning objects off](active.md) | `process_mode` set in simulated code: nodes under it, physics, nodes saved off, a pool |
 
 | Page | What it answers |
 |---|---|

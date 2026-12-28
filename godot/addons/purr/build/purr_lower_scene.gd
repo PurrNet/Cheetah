@@ -36,6 +36,8 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 			continue
 		if n.has("wheel"):
 			joined[n.wheel.car] = true
+		if n.has("ray"):
+			joined[n.ray.parent] = true
 		var over := PurrLowerCarried.up(n)
 		if over != "":
 			above[over] = true
@@ -48,6 +50,20 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 			for path: String in says.fields.call(n):
 				linked[n.path] = true
 				linked[path] = true
+	# In a game that disables nodes, what each is under for that (PurrLowerOff): each it takes a line to say of has a name
+	var turned: Dictionary = PurrLowerOff.placed(nodes, under) if lower.turns else {}
+	var parent_of := func(n: Dictionary) -> String:
+		var up := PurrLowerCarried.up(n)
+		return "." if up == "" and under and n.get("body", {}).is_empty() else up
+	for n: Dictionary in nodes:
+		var its: Dictionary = turned.get(n.path, {})
+		if its.is_empty():
+			continue
+		if its.mode != 0 or its.between != 0:
+			linked[n.path] = true
+		if its.under != "" and its.under != parent_of.call(n):
+			linked[n.path] = true
+			linked[its.under] = true
 	var names := {}    # path: its entity's variable
 	var bodies := {}   # path: {name (its entity's variable), node}
 	var out := PackedStringArray()
@@ -98,7 +114,7 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 			if not has_body:
 				parts = lower._place(from, from_at, from_turn)
 		# Its height maps, a body each, which go with this one where it goes anywhere
-		var takes: bool = (goes or n.has("moved")) and not under and n.body.shapes.any(func(s: Dictionary) -> bool: return s.kind == "HeightField")
+		var takes: bool = (goes or n.has("moved") or has_body and turned.has(n.path) and linked.has(n.path)) and not under and n.body.shapes.any(func(s: Dictionary) -> bool: return s.kind == "HeightField")
 		if not flat and not under:   # (one under a made root is refused: PurrLower._shapes_held)
 			var heights: PackedStringArray = lower._height_fields(n, takes, "heights_%d" % k)
 			for i in heights.size() if takes else 0:
@@ -119,14 +135,20 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 		parts.append_array(says.values.call(n))
 		if n.has("spawner"):
 			parts.append(PurrLowerSpawner.component(lower, n.spawner))
+		if n.has("ray"):
+			parts.append(PurrLowerRay.component(lower, n.ray, names))
 		var on_bone: bool = n.has("bone") and names.has(n.bone.animator)   # (above it in the scene, so spawned before)
 		if on_bone:
 			parts.append("Animator.OnBone { animated = %s, %s }" % [names[n.bone.animator], n.bone.on])
 		if n.has("posed") and names.has(n.posed.animator) and names.has(n.posed.above):
 			parts.append("Animator.Posed { animated = %s, above = %s, %s }" % [names[n.posed.animator], names[n.posed.above], n.posed.on])
+			if n.posed.kept != "":
+				parts.append("Animator.Kept { %s }" % n.posed.kept)
 		var shown_by: String = says.node_of.call(n)
 		if shown_by != "":
 			parts.append(shown_by)
+		if turned.has(n.path):
+			parts.append_array(PurrLowerOff.components(n, turned[n.path], shown_by.begins_with("GodotSource") or shown_by.begins_with("GodotPart") and not lower._still(n)))
 		var beside: Array = lower._parts(n)
 		var shaped := PurrLowerShape.any(n)
 		var up: String = names.get(n.get("parent", ""), root.get("name", ""))
@@ -164,6 +186,11 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 	for n: Dictionary in ([root.node] if under else []) + nodes:
 		if not n.has("joint") and names.has(n.path):
 			out.append_array(says.links.call(n, names))
+	for path: String in turned:
+		if names.has(path):
+			out.append_array(PurrLowerOff.links(names[path], turned[path], parent_of.call(by[path]), names))
+	if under and root.node.get("off", {}).get("mode", 0) != 0 and not turned.is_empty():   # (its own is before these)
+		out.append("%s.Send(Godot.ProcessChanged { of = %s });" % [root.name, root.name])
 	for j: Dictionary in nodes:
 		if j.has("joint"):
 			out.append_array(says.joint.call(j, bodies))

@@ -1,0 +1,24 @@
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Crate);
+}
+
+component Crate
+{
+    Entity<Crate> other;
+}
+
+command() Crate_Carry(Crate crate, PlayerID sender, World world, SceneLoads.Scenes loadedScenes)
+{
+    Scene.Move(this, UnityEngine.LoadedSceneEntity(loadedScenes, UnityEngine.LoadedSceneNamed(loadedScenes, "Arena")), "Crate (Crate.cs:26) moves an object with `SceneManager.MoveGameObjectToScene`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene goes to another, so this one stays where it is. Move the object at the top that it's under instead, or call `transform.SetParent(null)` on this one first.", "Crate (Crate.cs:26) moves an object with `SceneManager.MoveGameObjectToScene`, but the match hasn't loaded the scene it goes to, so the object stays in its own. Load the scene first, with `SceneManager.LoadScene(..., LoadSceneMode.Additive)`: the match has it from the end of that tick.");
+    if (world.Has<Crate>(crate.other)) Scene.Move(crate.other, UnityEngine.LoadedSceneEntity(loadedScenes, UnityEngine.ActiveScene(loadedScenes)), "Crate (Crate.cs:27) moves an object with `SceneManager.MoveGameObjectToScene`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene goes to another, so this one stays where it is. Move the object at the top that it's under instead, or call `transform.SetParent(null)` on this one first.", "Crate (Crate.cs:27) moves an object with `SceneManager.MoveGameObjectToScene`, but the match hasn't loaded the scene it goes to, so the object stays in its own. Load the scene first, with `SceneManager.LoadScene(..., LoadSceneMode.Additive)`: the match has it from the end of that tick.");
+    Crate_Bring(crate.other);
+}
+
+void Crate_Bring(Entity<Crate> one) given (World world, SceneLoads.Scenes loadedScenes)
+{
+    var to = UnityEngine.ActiveScene(loadedScenes);
+    if (world.Has<Crate>(one) && UnityEngine.SceneLoaded(loadedScenes, to)) Scene.Move(one, UnityEngine.LoadedSceneEntity(loadedScenes, to), "Crate (Crate.cs:34) moves an object with `SceneManager.MoveGameObjectToScene`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene goes to another, so this one stays where it is. Move the object at the top that it's under instead, or call `transform.SetParent(null)` on this one first.", "Crate (Crate.cs:34) moves an object with `SceneManager.MoveGameObjectToScene`, but the match hasn't loaded the scene it goes to, so the object stays in its own. Load the scene first, with `SceneManager.LoadScene(..., LoadSceneMode.Additive)`: the match has it from the end of that tick.");
+}

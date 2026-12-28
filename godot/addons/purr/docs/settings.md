@@ -19,7 +19,7 @@ the one every player uses.
 For a headless build, set `cheetah/max_players` in `project.godot` before building. For example, to allow eight
 players, put `max_players=8` under `[cheetah]`. The other keys are `cheetah/timeout` (seconds),
 `cheetah/host_migration`, `cheetah/propagate_ownership`, `cheetah/max_rewind` (seconds), `cheetah/prediction` (`0` Rollback, `1` Delay, `2` Owned),
-`cheetah/correction_smoothing`, `cheetah/authenticator` and `cheetah/debug/desync_check`.
+`cheetah/correction_smoothing`, `cheetah/authenticator`, `cheetah/debug/desync_check` and `cheetah/debug/resume_match`.
 
 **Project Settings > Cheetah** (**Debug > Desync Check** shows with **Advanced Settings** on):
 
@@ -34,6 +34,7 @@ players, put `max_players=8` under `[cheetah]`. The other keys are `cheetah/time
 | **Correction Smoothing** | How softly objects move to their right place after a wrong prediction ([Softer or sharper corrections](views.md#make-corrections-softer-or-sharper)). Each machine's own: players can differ in it | `1` |
 | **Authenticator** | Who may join: the script of your `MatchAuthenticator` | anyone can join |
 | **Debug > Desync Check** | Runs each tick again to find what doesn't agree ([the desync check](testing.md#find-what-doesnt-agree-the-desync-check)) | off |
+| **Debug > Resume Match** | The next Play goes on from where you stopped the last one ([go on where you stopped](testing.md#go-on-where-you-stopped)). The editor's Play only | off |
 
 The tick rate is Godot's own, **Physics > Common > Physics Ticks per Second**, and a tick's `delta` is one tick. The
 `Purr` runner's `tick_rate`, in its Inspector, runs the game at another rate (0 keeps the game's). The game's title is
@@ -46,6 +47,6 @@ see them go a little too far and ease back. Your own player never does this. To 
 
 - **Show others from confirmed ticks**: set **Prediction** to **Owned**. They no longer overshoot, and are shown slightly
   in the past. So is everything else you don't own: a ball you push moves once the host has confirmed it.
-- **Guess less**: mark the movement in your own input with `Simulated.dont_extrapolate`
+- **Guess less**: mark the movement in your own input with `#@dont_extrapolate`
   ([Input from your own script](input.md#input-from-your-own-script)). Others then stop at once in a guess.
 - **Ease back more softly**: set **Correction Smoothing** to `2`. They still go as far.

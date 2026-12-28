@@ -1,0 +1,22 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>A match drawn by PixiJS 3D, with a 2D HUD over it</title>
+<!-- The packages as a bundler would resolve them: web/'s own node_modules and the packages' dist (routes.mjs) -->
+<script type="importmap">
+{
+  "imports": {
+    "@pixi/3d": "/node_modules/@pixi/3d/dist/pixijs-3d.min.mjs",
+    "pixi.js": "/node_modules/pixi.js/dist/pixi.mjs",
+    "@purrnet/cheetah": "/packages/cheetah/dist/index.js",
+    "@purrnet/cheetah/binding": "/packages/cheetah/dist/binding.js",
+    "@purrnet/pixi3d": "/packages/pixi3d/dist/index.js"
+  }
+}
+</script>
+</head>
+<body>
+<script type="module" src="/tests/pixi3d_draw.js"></script>
+</body>
+</html>

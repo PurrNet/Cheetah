@@ -417,6 +417,13 @@ int purr_consensus_hand_tick(purr_consensus_hand *hand, uint64_t *hash)
         hand_says(hand, "This build refused the tick.");
         return -1;
     }
+    // What a seat's input has of movement is the tick's just run, and not the next one's again
+    const purr_game *g = c->game;
+    for (uint32_t p = 0; g->spend_input && step == 1 && p < room->players; p++) {
+        if (!(hand->taken & ~hand->gone & consensus_bit(p))) continue;
+        g->spend_input(hand->inputs + (size_t)p * g->input_size);
+        if (!hand_pack(hand, p)) return -1;
+    }
     hand->failed = false;
     purr_sha256_add(&hand->rows, hand->row, hand->row_size);
     return step == 1;

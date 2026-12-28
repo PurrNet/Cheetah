@@ -19,19 +19,36 @@ namespace PurrNet.Cheetah.CSharp
             Attributes(method, direction).Any(a => a.AttributeClass.Arity == 0 && a.ConstructorArguments.Length == 1
                 && IsPurr(a.ConstructorArguments[0].Type, "Stages") && a.ConstructorArguments[0].Value is int v && v == stage);
 
-        // `[Simulate]` methods of one specific `SimulatedIdentity` class `target`
-        List<string> ClassSimulateTargets(INamedTypeSymbol target, string here)
+        // What an order that names `method` waits for, by its names in Purr where `from` is: the method, once a class
+        // region it runs in, and each override of it, which runs in its place for the classes under it. Never `from` itself
+        List<string> RunsOf(IMethodSymbol method, ISymbol from)
+        {
+            method = method.OriginalDefinition;
+            var runs = new List<IMethodSymbol> { method };
+            if (Inherits && Overridable(method) && IsIdentity(method.ContainingType))
+                runs.AddRange(Overriders(method, method.ContainingType).Select(c => Declared(c, Slot(method))));
+            var names = new List<string>();
+            foreach (var m in runs)
+            {
+                if (m.IsAbstract || Same(m, from.OriginalDefinition))
+                    continue;
+                string space = SpaceOf(m), of = space.Length == 0 || space == SpaceOf(from) ? "" : space + ".";
+                names.AddRange((Regions(m) is List<ClassRegion> regions ? regions.Select(r => ViewNameFor(m, r.Root)) : new[] { PurrName(m) }).Select(n => of + n));
+            }
+            return names.Distinct().ToList();
+        }
+
+        // `[Simulate]` methods of one specific `SimulatedIdentity` class `target`, which `from` is ordered against
+        List<string> ClassSimulateTargets(INamedTypeSymbol target, IMethodSymbol from)
         {
             var names = new List<string>();
             if (identitiesRefused.Contains(target))
                 return names;
             foreach (var m in target.GetMembers().OfType<IMethodSymbol>())
             {
-                if (m.IsStatic || m.IsAbstract || !Has(m, "Simulate") || Entries.Count(k => Has(m, k)) != 1)
+                if (m.IsStatic || !Has(m, "Simulate") || Entries.Count(k => Has(m, k)) != 1)
                     continue;
-                string space = SpaceOf(m);
-                string of = space.Length == 0 || space == here ? "" : space + ".";
-                names.AddRange((Regions(m) is List<ClassRegion> regions ? regions.Select(r => ViewNameFor(m, r.Root)) : new[] { PurrName(m) }).Select(n => of + n));
+                names.AddRange(RunsOf(m, from));
             }
             return names.Distinct().ToList();
         }
@@ -94,7 +111,7 @@ namespace PurrNet.Cheetah.CSharp
                             Report(syntax.Identifier, "PCS0519", $"`[{dir}<{target.Name}>]` can't order `{target.Name}` against itself. Name the method: `[{dir}(nameof(OtherMethod))]`.");
                             continue;
                         }
-                        var targets = ClassSimulateTargets(target, here);
+                        var targets = ClassSimulateTargets(target, method);
                         if (targets.Count == 0)
                         {
                             Report(syntax.Identifier, "PCS0519", $"`[{dir}<{target.Name}>]` has no effect, because `{target.Name}` has no [Simulate] methods. Remove it.");
@@ -103,17 +120,25 @@ namespace PurrNet.Cheetah.CSharp
                         Line(0, "[" + dir + "(" + string.Join(", ", targets) + ")]");
                         continue;
                     }
-                    // `[Before(Stages.Tick)]` / `[After(Stages.Tick)]` / `[Before(Stages.Physics)]` / `[After(Stages.Physics)]`
+                    // `[Before(Stages.Tick)]`, `[After(Stages.Physics)]`, `[After(Stages.Animation)]`...
                     if (a.AttributeClass.Arity == 0 && a.ConstructorArguments.Length == 1 && IsPurr(a.ConstructorArguments[0].Type, "Stages") && a.ConstructorArguments[0].Value is int stage)
                     {
                         if (kind != "system")
                         {
-                            string stageName = stage == 0 ? "Stages.Tick" : "Stages.Physics";
+                            string stageName = stage == 0 ? "Stages.Tick" : stage == 1 ? "Stages.Physics" : "Stages.Animation";
                             Report(syntax.Identifier, "PCS0519", $"`[{dir}({stageName})]` only works on [Simulate] methods, and `{method.Name}` is {Attributed(kind)}. Remove it.");
                             continue;
                         }
                         if (stage == 1 && PhysicsStageTargets() is string physics) // (Stages.Tick is [Tick]'s, TickLine)
                             Line(0, "[" + dir + "(" + physics + ")]");
+                        // Where the build has the animator: a name outside the #if would bring it into every game
+                        // (compiler/lsp/packages.c, names_in), and with none there's nothing to be on a side of
+                        if (stage == 2)
+                        {
+                            Line(0, "#if PACKAGE_ANIMATOR");
+                            Line(0, "[" + dir + "(Animator.AnimatorStages.Step)]");
+                            Line(0, "#endif");
+                        }
                     }
                 }
             }

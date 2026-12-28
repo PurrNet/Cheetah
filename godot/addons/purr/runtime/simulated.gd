@@ -1,10 +1,15 @@
-## Connects match code and this machine's code to simulated nodes.
-##   Simulated.on(tick, _move)                            # runs every tick (chain .after(...) / .before(...))
-##   Simulated.on(damaged, _hurt)                         # handles a signal in the match
-##   Simulated.local(damaged, _flash)                     # handles it on this machine, as predicted
-##   Simulated.verified(damaged, _score)                  # handles it on this machine, once the server confirms it
-##   Simulated.command(rename).with_ownership()           # declares a command (.with_sender() / .with_ownership())
+## What simulated code and this machine's code call of the match. What runs a function is said in a comment on the line
+## above it, in a simulated script:
+##   #@simulate                                           # runs every tick (add @after(_aim) / @before(_aim) for an order)
+##   #@on(damaged)                                        # handles a signal in the match
+##   #@on(damaged) @local                                 # handles it on this machine, as predicted
+##   #@on(damaged) @local @verified                       # handles it on this machine, once the server confirms it
+##   #@on_changed(hp)                                     # runs when a field changes (with @local and @verified too)
+##   #@command @with_ownership                            # a command its owner sends (@sender: anyone, and it is told who)
+## These are calls, in any script:
 ##   Simulated.send_command(arena.rename, [3])            # sends a command from this machine
+##   Simulated.local(player.damaged, _flash)              # hears a node's signal from a script that isn't simulated
+##   Simulated.verified(player.damaged, _score)           # ...once the server confirms it
 ##   Simulated.view(func(): ...)                          # runs once on this machine after the tick
 ##   Simulated.view_verified(func(): ...)                 # runs once the server confirms the tick
 ##   Simulated.native(Terrain.scale, heights)            # synchronous, without a running match
@@ -19,6 +24,7 @@ const _Only = preload("res://addons/purr/runtime/simulated_only.gd")
 
 
 ## Orders a handler: the result of `Simulated.on(...)`.
+## @deprecated: Write `@after(...)` or `@before(...)` after the function's `#@simulate`.
 class _Order:
 	extends RefCounted
 
@@ -72,16 +78,22 @@ class _Command:
 		loop.set_meta(&"_purr_local_revision", int(loop.get_meta(&"_purr_local_revision", 0)) + 1)
 
 
+static func _forget_command(fn: Callable) -> void:
+	var loop := Engine.get_main_loop()
+	var commands: Array = loop.get_meta(&"_purr_local_commands", [])
+	commands.erase(fn)
+	loop.set_meta(&"_purr_local_commands", commands)
+	loop.set_meta(&"_purr_local_revision", int(loop.get_meta(&"_purr_local_revision", 0)) + 1)
 
 
-## The tick signal for `SimulatedSystem` scripts. Connect it in `static func _ready()` with
-## `Simulated.on(Simulated.tick, fn)`.
+## The tick, for `Simulated.on(Simulated.tick, fn)` in a `SimulatedSystem` script.
+## @deprecated: Write `#@simulate` on the line above the function.
 static var tick: Signal:
 	get:
 		return Signal(_World.hub(), &"tick")
-## Emitted when a player joins or leaves. Connect them with `Simulated.on` in the match, or `Simulated.local` /
-## `Simulated.verified` on this machine, e.g. `Simulated.on(Simulated.player_joined, _join)`. A handler of a join takes
-## the player, and may take whether they were in this match before: `func _join(player: int, rejoined: bool)`.
+## Emitted when a player joins or leaves. Write `#@on(Simulated.player_joined)` above a function that handles it in the
+## match, and `#@on(Simulated.player_joined) @local` above one for this machine. A handler of a join takes the player, and
+## may take whether they were in this match before: `func _join(player: int, rejoined: bool)`.
 static var player_joined: Signal:
 	get:
 		return Signal(_World.hub(), &"player_joined")
@@ -90,40 +102,51 @@ static var player_left: Signal:
 		return Signal(_World.hub(), &"player_left")
 
 
-## Smooths prediction corrections of a float or vector field in views. Call it at the top of `_ready()`.
+## Smooths prediction corrections of a float or vector field in views.
+## @deprecated: Write `#@position` on the line above the field.
 static func position(_field: Variant) -> void:
 	pass
 
 
-## In the `_init` of the script that extends SimulatedInput: while another player's input is late and guessed, the
-## guess keeps this field as it was last, however long it goes on. For where something is or which one (an aim, a
-## weapon chosen): `Simulated.absolute(target)`. The build reads it.
+## In a script that extends SimulatedInput: while another player's input is late and guessed, the guess keeps this field
+## as it was last, however long it goes on. For where something is or which one (an aim, a weapon chosen).
+## @deprecated: Write `#@absolute` on the line above the field.
 static func absolute(_field: Variant) -> void:
 	pass
 
 
-## In the `_init` of the script that extends SimulatedInput: while another player's input is late and guessed, the
-## guess has this field at its default from the first tick, so a jump isn't held down for others:
-## `Simulated.dont_extrapolate(jump)`. The build reads it.
+## In a script that extends SimulatedInput: while another player's input is late and guessed, the guess has this field at
+## its default from the first tick, so a jump isn't held down for others.
+## @deprecated: Write `#@dont_extrapolate` on the line above the field.
 static func dont_extrapolate(_field: Variant) -> void:
 	pass
 
 
-## In the `_init` of the script that extends SimulatedInput: how fine a TrackedTransform is sent, in metres, from
-## 0.0001 (a tenth of a millimetre, which it is without this) to 0.1: `Simulated.precision(left_foot, 0.01)`. Its
-## rotation is coarser with it, down to about a third of a degree. The build reads it.
+## In a script that extends SimulatedInput: this field adds up. What each `Purr.set_input` gives of it is added until a
+## tick takes it all, and the tick after it starts from 0 again. For how far something moved since the last frame, like
+## recoil or the steps of the mouse wheel: `aim.steps += 1` as it happens. A bool is true in the next tick if it was true
+## in any, and false in the one after it. `Purr.set_input(aim)` puts the field of `aim` back to 0, or to false.
+## @deprecated: Write `#@accumulate` on the line above the field.
+static func accumulate(_field: Variant) -> void:
+	pass
+
+
+## In a script that extends SimulatedInput: how fine a TrackedTransform is sent, in metres, from 0.0001 (a tenth of a
+## millimetre, which it is without this) to 0.1. Its rotation is coarser with it, down to about a third of a degree.
+## @deprecated: Write `#@precision(0.01)` on the line above the field.
 static func precision(_field: TrackedTransform, _metres: float) -> void:
 	pass
 
 
-## Smooths corrections of a Quaternion or an angle in radians along the shortest turn. Call it at the top of `_ready()`.
+## Smooths corrections of a Quaternion or an angle in radians along the shortest turn.
+## @deprecated: Write `#@rotation` on the line above the field.
 static func rotation(_field: Variant) -> void:
 	pass
 
 
-## What the match came to: static variables of this script, named at the top of `_ready()` in one call for the whole
-## game, like `Simulated.match_result(winner, scores)`. Simulated code sets them in any tick. A finished match's result
-## is what they were when it ended, `{"winner": ..., "scores": {...}}`, and a replay reads the same one back.
+## What the match came to: static variables of one script of the game, which simulated code sets in any tick. A finished
+## match's result is what they were when it ended, `{"winner": ..., "scores": {...}}`, and a replay reads the same one back.
+## @deprecated: Write `#@match_result` on the line above each static variable.
 static func match_result(_value: Variant, ..._more: Array) -> void:
 	pass
 
@@ -134,20 +157,21 @@ static func snap(_target: Variant) -> void:
 	_Only.say("Simulated.snap")
 
 
-## Runs a function in the match when a simulated field changes. Call it at the top of `_ready()`.
+## Runs a function in the match when a simulated field changes.
 ## The function takes `()`, `(new_value)` or `(old_value, new_value)`.
+## @deprecated: Write `#@on_changed(heat)` on the line above the function.
 static func changed(_field: Variant, _fn: Callable) -> _Order:
 	return _Order.new()
 
 
 ## Runs a function on this machine when a simulated field changes, as predicted.
-## Pass the field's name: `Simulated.changed_local("heat", _on_heat_local)`.
+## @deprecated: Write `#@on_changed(heat) @local` on the line above the function.
 static func changed_local(field_name: String, fn: Callable) -> void:
 	_register_changed(field_name, fn, false)
 
 
 ## Runs a function on this machine when a simulated field changes, once the server confirms it.
-## Pass the field's name: `Simulated.changed_verified("heat", _on_heat_verified)`.
+## @deprecated: Write `#@on_changed(heat) @local @verified` on the line above the function.
 static func changed_verified(field_name: String, fn: Callable) -> void:
 	_register_changed(field_name, fn, true)
 
@@ -166,34 +190,14 @@ static func _register_changed(field_name: String, fn: Callable, want_verified: b
 	owner.set_meta(&"_purr_changed", handlers)
 
 
-## Runs a function in the match when a signal is emitted. Call it at the top of `_ready()`.
-## Static systems select a node's signal with `func(p: Probe): return p.poked`.
+## Runs a function in the match, every tick or when a signal is emitted.
+## @deprecated: Write `#@simulate` (for `tick`) or `#@on(damaged)` on the line above the function.
 static func on(_sig: Variant, _fn: Callable) -> _Order:
-	_look()
 	return _Order.new()
 
 
-# Said once, by the first simulated script of a game with no Purr autoload: nothing would run its code. (Once is kept by
-# the main loop: a static var read here would tie this script to itself and leak it at exit)
-static func _look() -> void:
-	var tree := Engine.get_main_loop() as SceneTree
-	if tree == null or Engine.is_editor_hint() or tree.root.has_node(^"Purr") or tree.has_meta(&"_purr_looked"):
-		return
-	tree.set_meta(&"_purr_looked", true)
-	push_error("Purr: this game's simulated scripts don't run, as " + _no_runner())
-
-
-# Why the project has no Purr autoload, and what to do: said by everything that needs it
-static func _no_runner() -> String:
-	var plugins: PackedStringArray = ProjectSettings.get_setting("editor_plugins/enabled", PackedStringArray())
-	if not plugins.has("res://addons/purr/plugin.cfg"):
-		return "the plugin is off. Turn on PurrNet Cheetah in Project > Project Settings > Plugins."
-	return ("the project has no Purr autoload, which the plugin adds when the editor opens the project and a build adds " +
-		"when it runs. Build the game (Project > Tools > Cheetah: Build, or `PurrBuild.new().run(true)` in a script), " +
-		"or add `Purr=\"*res://addons/purr/runtime/purr_runner.gd\"` under [autoload] in project.godot.")
-
-
-## Runs a function on this machine when a match signal is emitted, as predicted.
+## Runs a function on this machine when a match signal is emitted, as predicted: for a script that isn't simulated, like a
+## HUD that hears a player's signal. In a simulated script, write `#@on(damaged) @local` on the line above the function.
 static func local(source: Variant, fn: Callable) -> void:
 	if source is Callable:
 		return # Static selectors are bound by the runner.
@@ -204,9 +208,17 @@ static func local(source: Variant, fn: Callable) -> void:
 	if sig.get_object() == null or sig.get_name() == &"":
 		push_error("Purr: Simulated.local needs a signal and a function: `Simulated.local(damaged, _flash)`.")
 		return
+	_hear(sig, fn, false)
+
+
+# Connects a function to a match signal, or to the copy of it that is emitted once the server confirms it: what was
+# connected
+static func _hear(sig: Signal, fn: Callable, confirmed: bool) -> Array:
+	var on := Signal(_World.verified_of(sig.get_object(), sig.get_name()), sig.get_name()) if confirmed else sig
 	fn = _fitted(sig, fn)
-	if not sig.is_connected(fn):
-		sig.connect(fn)
+	if not on.is_connected(fn):
+		on.connect(fn)
+	return [on, fn]
 
 
 # A handler of player_joined that takes the player alone is called with that alone
@@ -214,7 +226,8 @@ static func _fitted(sig: Signal, fn: Callable) -> Callable:
 	return fn.unbind(1) if sig.get_name() == &"player_joined" and sig.get_object() == _World.hub() and fn.get_argument_count() == 1 else fn
 
 
-## Runs a function on this machine when a match signal is emitted, once the server confirms it.
+## Runs a function on this machine when a match signal is emitted, once the server confirms it: for a script that isn't
+## simulated. In a simulated script, write `#@on(damaged) @local @verified` on the line above the function.
 static func verified(source: Variant, fn: Callable) -> void:
 	if source is Callable:
 		return # Static selectors are bound by the runner.
@@ -222,18 +235,15 @@ static func verified(source: Variant, fn: Callable) -> void:
 		push_error("Purr: pass a signal to Simulated.verified, e.g. `Simulated.verified(damaged, _flash)`.")
 		return
 	var sig: Signal = source
-	var owner := sig.get_object()
-	if owner == null or sig.get_name() == &"":
+	if sig.get_object() == null or sig.get_name() == &"":
 		push_error("Purr: Simulated.verified needs a signal and a function: `Simulated.verified(damaged, _score)`.")
 		return
-	var copy := Signal(_World.verified_of(owner, sig.get_name()), sig.get_name())
-	fn = _fitted(sig, fn)
-	if not copy.is_connected(fn):
-		copy.connect(fn)
+	_hear(sig, fn, true)
 
 
-## Declare a match command at the top of `_ready()` with `.with_sender()` or `.with_ownership()`.
-## Use `Simulated.command(fn).dev().local()` to call a typed method from this machineÃ¢â‚¬â„¢s console.
+## `Simulated.command(fn).dev().local()` lets this machine's console call a typed method of a script that isn't simulated.
+## In a simulated script, write `#@command @with_ownership`, `#@command @sender` or `#@command @dev @local` on the line
+## above the function.
 static func command(fn: Callable) -> _Command:
 	var entry := _Command.new()
 	entry.fn = fn
@@ -250,7 +260,7 @@ static func send_command(fn: Callable, values: Array = []) -> bool:
 	var tree := Engine.get_main_loop() as SceneTree
 	var runner := tree.root.get_node_or_null("Purr") if tree else null
 	if runner == null:
-		push_error("Purr: Simulated.send_command can't send, as " + _no_runner())
+		push_error("Purr: Simulated.send_command can't send, as " + _Only.no_runner())
 		return false
 	return runner.command(fn.get_object() as Node, fn.get_method(), values)
 
@@ -483,13 +493,15 @@ static func view_verified(_fn: Callable) -> void:
 	_Only.say("Simulated.view_verified")
 
 
-## Declares a view call at the top of `_ready()`: a local function (`_play_hit`) that simulated code calls. The call is
-## sent with the tick, and each machine runs the function once after it, with the values it was handed.
+## Declares a view call: a local function (`_play_hit`) that simulated code calls. The call is sent with the tick, and each
+## machine runs the function once after it, with the values it was handed.
+## @deprecated: Write `#@view_call` on the line above the function.
 static func view_call(_fn: Callable) -> void:
 	pass
 
 
 ## A view call that waits until the server confirms the tick.
+## @deprecated: Write `#@view_call @verified` on the line above the function.
 static func view_call_verified(_fn: Callable) -> void:
 	pass
 

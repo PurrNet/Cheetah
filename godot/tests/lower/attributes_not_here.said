@@ -1,0 +1,6 @@
+look.gd:4:2 `#@position` is for a node's field, and Look is the player's input. Its fields take `#@absolute`, `#@dont_extrapolate`, `#@accumulate` and `#@precision(0.01)`.
+look.gd:6:2 Look is the player's input, which the match only reads. Write `#@simulate` in the node's script, whose function takes the input as a parameter.
+rules.gd:4:6 A SimulatedSystem has no node, so a signal comes with its class: `#@on(Hero.damaged)`.
+rules.gd:8:11 Unknown signal `gone` on Hero. Declare `signal gone(...)` or choose an existing signal.
+rules.gd:13:1 Make `c` a `static func`. Rules extends SimulatedSystem.
+rules.gd:16:2 Move this command to a `SimulatedIdentity` or physics body script. Rules is a `SimulatedSystem`.

@@ -65,10 +65,7 @@ class_name Lobby
 extends SimulatedIdentity
 
 
-func _ready() -> void:
-	Simulated.command(play).with_sender()
-
-
+#@command @sender
 func play(_sender: int) -> void:
 	get_tree().change_scene_to_file("res://arena.tscn")
 ```
@@ -81,7 +78,7 @@ A restart loads the level again, as the engine does: every object of the scene i
 what was spawned in it goes, and each player joins the new scene, whose spawner gives them a body. The whole of it,
 and the next level: [Restarting, the next level, and scenes beside each other](scene-loads.md).
 
-`get_tree().reload_current_scene()` in a command's function or any function `Simulated.on` runs.
+`get_tree().reload_current_scene()` in a `#@command` or any simulated function.
 
 A round that puts only some objects back can still do it in place: an event every object hears, and each one puts
 itself back.
@@ -90,21 +87,17 @@ itself back.
 class_name Crate
 extends SimulatedIdentity
 
-@warning_ignore("unused_signal")
 signal restarted
 
 var home := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(early_spawned, _setup)
-	Simulated.on(restarted, _again)
-
-
+#@on(early_spawned)
 func _setup() -> void:
 	home = position
 
 
+#@on(restarted)
 func _again() -> void:
 	position = home
 	Simulated.snap(self)   # shown there at once
@@ -130,11 +123,7 @@ extends SimulatedIdentity
 var held: Crate
 
 
-func _ready() -> void:
-	Simulated.command(take).with_ownership()
-	Simulated.command(drop).with_ownership()
-
-
+#@command @with_ownership
 func take(crate: Crate) -> void:
 	if crate == null or held != null:
 		return
@@ -143,6 +132,7 @@ func take(crate: Crate) -> void:
 	crate.position = Vector3(0.0, 1.0, 1.0)   # ...here
 
 
+#@command @with_ownership
 func drop() -> void:
 	if held == null:
 		return

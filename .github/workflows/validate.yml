@@ -16,8 +16,8 @@
 # Nothing is pushed or released.
 #
 # Extra suites run only when they are named, whichever systems are asked for: `players`, what the engines themselves
-# export for Linux, run (Unity's player and Godot's); `mac`, universal games made on Apple silicon and played on
-# both CPUs; `android`, the tests that pin a simulation's bits in an emulator;
+# export for Linux, run (Unity's player and Godot's), and Godot's for Android; `mac`, universal games made on Apple
+# silicon and played on both CPUs; `android`, the tests that pin a simulation's bits in an emulator;
 # `ios`, the same in a simulator on a Mac, `unreal-editor` on a dedicated Windows machine, and `unreal-linux`
 # or `unreal-linux-smoke` on a larger GitHub-hosted runner.
 #
@@ -55,6 +55,16 @@ on:
         default: '4'
         type: choice
         options: ['1', '2', '3', '4', '6']
+      unreal:
+        description: The Unreal Engine unreal-linux runs in
+        default: '5.8'
+        type: choice
+        options: ['5.8', '5.9']
+      unreal_machine:
+        description: Where unreal-linux runs, one larger machine (paid) or three standard ones (free)
+        default: larger
+        type: choice
+        options: [larger, standard]
       tests:
         description: Only the tests whose names match this regular expression (ctest -R); empty for all
         default: ''
@@ -66,10 +76,12 @@ permissions:
 env:
   PURR_HIDDEN: '1'
   PURR_EXTERNAL_DIRS: ''
-  UNREAL_IMAGE: ghcr.io/epicgames/unreal-engine:dev-slim-5.8
+  UNREAL_VERSION: ${{ inputs.unreal }}
+  UNREAL_IMAGE: ghcr.io/epicgames/unreal-engine:dev-slim-${{ inputs.unreal }}
 
 concurrency:
-  group: validate-${{ inputs.ref }}
+  # Unreal on the free machines waits only for its own version's: it takes an hour or two and shares nothing
+  group: validate-${{ inputs.ref }}${{ inputs.unreal_machine == 'standard' && format('-unreal-{0}', inputs.unreal) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -317,7 +329,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
-      IMAGE: unityci/editor:ubuntu-${{ needs.plan.outputs.editor }}-base-3
+      IMAGE: unityci/editor:ubuntu-${{ needs.plan.outputs.editor }}-base-4
     steps:
       - name: Room
         run: |
@@ -368,7 +380,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
-      IMAGE: unityci/editor:ubuntu-${{ matrix.image }}-base-3
+      IMAGE: unityci/editor:ubuntu-${{ matrix.image }}-base-4
     steps:
       - name: Room
         run: |
@@ -418,12 +430,13 @@ jobs:
             -e PATH=/opt/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
             "$IMAGE" .github/unity-image.sh "${{ matrix.step }}" "${{ matrix.project }}" "${{ matrix.editor }}" "${{ matrix.part }}"
       # The projects compile with no warning of the compiler's, .NET's (SYSLIB) or Unity 7's analyzers (UAC, UAL);
-      # PurrNet's own are PurrNet's, and the projects' scripts may have static fields (UAL0010, UAL0013)
+      # PurrNet's own are PurrNet's, and the projects' scripts may have static fields (UAL0010, UAL0013),
+      # whose lines Unity can write on the end of another
       - name: No warnings
         run: |
           found=$(cat "build/unity-work/${{ matrix.editor }}"/{build,edit,play}.log 2>/dev/null | grep -E 'warning (CS|SYSLIB|UAC|UAL)[0-9]+' \
             | grep -v -E 'dev\.purrnet\.purrnet|PurrNet[\\/]Assets|PurrNet/Assets' \
-            | grep -v -E '(^|[\\/])Assets[\\/][^:]*: warning UAL(0010|0013):' | sort -u || true)
+            | grep -v -E 'Assets[\\/][^:]*: warning UAL(0010|0013):' | sort -u || true)
           if [ -n "$found" ]; then
             echo "$found"
             echo "::error::${{ matrix.project }} compiles with warnings on Unity ${{ matrix.editor }}: fix each at its line, above"
@@ -461,13 +474,14 @@ jobs:
             build/unity-work/${{ matrix.editor }}/*-results.xml
           if-no-files-found: ignore
           retention-days: 7
-  # What Godot exports for Linux, run, and the exports purr has no game for refused (godot/tests/export_players.mjs)
+  # What Godot exports for Linux and Android, both run, and the exports purr has no game for refused
+  # (godot/tests/export_players.mjs)
   godot-player:
-    name: Godot's Linux player
+    name: Godot's Linux and Android players
     needs: plan
     if: needs.plan.outputs.players == 'yes'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       GODOT_VERSION: 4.7.2
       CMAKE_C_COMPILER_LAUNCHER: ccache
@@ -500,7 +514,7 @@ jobs:
           path: build/ccache
           key: ccache-godot-player-${{ hashFiles('cmake/LLVM.cmake') }}-${{ needs.plan.outputs.sha }}
           restore-keys: ccache-godot-player-${{ hashFiles('cmake/LLVM.cmake') }}-
-      # The templates' archive has every system's: the two Linux asks for are taken
+      # The templates' archive has every system's: the three this asks for are taken
       - name: Godot
         run: |
           from="https://github.com/godotengine/godot/releases/download/$GODOT_VERSION-stable/Godot_v$GODOT_VERSION-stable"
@@ -509,7 +523,8 @@ jobs:
           curl -fsSL -o godot.zip "${from}_linux.x86_64.zip"
           curl -fsSL -o templates.tpz "${from}_export_templates.tpz"
           unzip -q godot.zip
-          unzip -q templates.tpz 'templates/linux_release.x86_64' 'templates/windows_release_x86_64.exe'
+          unzip -q templates.tpz 'templates/linux_release.x86_64' 'templates/windows_release_x86_64.exe' \
+            'templates/android_release.apk'
           rm godot.zip templates.tpz
       - name: Build
         run: |
@@ -519,11 +534,19 @@ jobs:
           cmake --preset linux-release
           cmake --build --preset linux-release --target purr_platform purr_godot_addon
           cmake --install build/linux-release --prefix "$RUNNER_TEMP/purr" --component purr_linux
+          for abi in arm64 x86_64; do
+            cmake --preset android-package-$abi
+            cmake --build --preset android-package-$abi --target purr_platform purr_godot
+            cmake --install build/android-package-$abi --prefix "$RUNNER_TEMP/purr" --component purr
+          done
+      - name: The emulator
+        run: bash .github/android-emulator.sh
       - name: Export and play
         run: |
           node godot/tests/export_players.mjs --godot "$RUNNER_TEMP/godot/Godot_v$GODOT_VERSION-stable_linux.x86_64" \
             --addon build/linux-release/godot/addons/purr --purr "$RUNNER_TEMP/purr/bin/purr" \
-            --templates "$RUNNER_TEMP/godot/templates" --work "$RUNNER_TEMP/exports"
+            --templates "$RUNNER_TEMP/godot/templates" --work "$RUNNER_TEMP/exports" \
+            --android-sdk "$ANDROID_HOME" --java "$JAVA_HOME_17_X64" --device emulator-5554
 
   # A simulation's bits on Android's C library and compiler runtime, in the emulator GitHub's Linux machines can run
   # (KVM): cmake/cpu_tests.cmake's tests, through adb (cmake/run_android.mjs)
@@ -565,37 +588,7 @@ jobs:
           key: ccache-android-${{ hashFiles('cmake/LLVM.cmake') }}-${{ needs.plan.outputs.sha }}
           restore-keys: ccache-android-${{ hashFiles('cmake/LLVM.cmake') }}-
       - name: The emulator
-        run: |
-          # Keep the SDK. Leave room for its system image, the fresh AVD and the native build.
-          sudo rm -rf /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          image='system-images;android-34;google_apis;x86_64'
-          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
-          { yes 2>/dev/null || :; } | "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
-          # Current command-line tools and the emulator can use different default AVD directories.
-          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
-          mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$tools/avdmanager" create avd -n purr -k "$image"
-          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx purr
-          # Only the native test binaries and their fixtures are pushed to this device.
-          config="$ANDROID_AVD_HOME/purr.avd/config.ini"
-          sed -i '/^disk\.dataPartition\.size[[:space:]]*=/d' "$config"
-          echo 'disk.dataPartition.size=2048M' >> "$config"
-          adb="$ANDROID_HOME/platform-tools/adb"
-          "$adb" start-server
-          nohup "$ANDROID_HOME/emulator/emulator" -avd purr -no-window -no-audio -no-boot-anim -no-snapshot \
-            -no-metrics -gpu swiftshader_indirect > emulator.log 2>&1 &
-          emulator_pid=$!
-          deadline=$((SECONDS + 600))
-          until [ "$(timeout 10 "$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
-            if ! kill -0 "$emulator_pid" 2>/dev/null || (( SECONDS >= deadline )); then
-              tail -50 emulator.log
-              exit 1
-            fi
-            sleep 2
-          done
+        run: bash .github/android-emulator.sh
       - name: Build
         run: |
           cmake --preset android-release
@@ -784,7 +777,7 @@ jobs:
   # Godot and Unreal's engine-independent tests share the Windows toolchain and installed purr: Unreal's and Godot's in
   # shards (Godot's one test at a time in each: some share ports and folders) and every front end compared, side by side.
   windows-frontends:
-    name: Windows frontend tests (${{ matrix.part }}${{ matrix.shard && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }})
+    name: Windows frontend tests (${{ matrix.part }}${{ matrix.godot && format(' {0}', matrix.godot) || '' }}${{ matrix.shard && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }})
     needs: plan
     if: needs.plan.outputs.godot == 'yes' || needs.plan.outputs.unreal == 'yes'
     strategy:
@@ -793,7 +786,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 120
     env:
-      GODOT_VERSION: 4.7.2
+      GODOT_VERSION: ${{ matrix.godot }}
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
       CCACHE_DIR: ${{ github.workspace }}/build/ccache
@@ -816,7 +809,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         if: matrix.part != 'unreal'
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: |
+            8.0.x
+            ${{ matrix.dotnet }}
       - name: LLVM version
         run: |
           version=$(sed -nE 's/^set\(PURR_LLVM_VERSION ([0-9.]+)\).*/\1/p' cmake/LLVM.cmake)
@@ -948,15 +943,25 @@ jobs:
 
   # Manual only. The runner group allows this workflow on dev in Cheetah alone.
   unreal-linux:
-    name: Unreal Linux (${{ needs.plan.outputs.unreal_linux }})
+    name: Unreal ${{ inputs.unreal }} Linux (${{ matrix.part }})
     needs: plan
     if: github.ref == 'refs/heads/dev' && inputs.ref == 'dev' && contains(fromJSON('["smoke","editor"]'), needs.plan.outputs.unreal_linux)
-    runs-on:
-      group: Cheetah Unreal
-    timeout-minutes: ${{ needs.plan.outputs.unreal_linux == 'smoke' && 20 || 120 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.unreal_linux == 'smoke' && '["smoke"]' || inputs.unreal_machine == 'standard' && '["smoke","editor","demo","package"]' || '["all"]') }}
+    runs-on: ${{ fromJSON(inputs.unreal_machine == 'standard' && '"ubuntu-24.04"' || '{"group":"Cheetah Unreal"}') }}
+    timeout-minutes: ${{ needs.plan.outputs.unreal_linux == 'smoke' && 60 || inputs.unreal_machine == 'standard' && 180 || 120 }}
     env:
-      MODE: ${{ needs.plan.outputs.unreal_linux }}
+      MODE: ${{ matrix.part == 'smoke' && 'smoke' || needs.plan.outputs.unreal_linux }}
+      PART: ${{ matrix.part }}
     steps:
+      # Epic's image takes about 55 GB, and more while it is unpacked
+      - name: Room
+        if: env.MODE == 'editor' && inputs.unreal_machine == 'standard'
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.sha }}
@@ -976,20 +981,21 @@ jobs:
           if [ "$MODE" = editor ]; then image=$UNREAL_IMAGE; fi
           df -h /
           # purr caches compiled objects beside each game. Keep the fixtures themselves read-only.
-          mkdir -p build unreal/native/tests/{game,batches,drift}/.purr
+          mkdir -p build unreal/native/tests/{game,batches,result,drift}/.purr
           node_dir=$(dirname "$(dirname "$(command -v node)")")
           docker run --rm --init --shm-size=2g --user root --entrypoint bash \
             -v "$GITHUB_WORKSPACE:/src:ro" -v "$GITHUB_WORKSPACE/build:/src/build" -w /src \
             --tmpfs /src/unreal/native/tests/game/.purr:exec,mode=1777 \
             --tmpfs /src/unreal/native/tests/batches/.purr:exec,mode=1777 \
+            --tmpfs /src/unreal/native/tests/result/.purr:exec,mode=1777 \
             --tmpfs /src/unreal/native/tests/drift/.purr:exec,mode=1777 \
-            -v "$node_dir:/opt/node:ro" -e PURR_HIDDEN -e PURR_EXTERNAL_DIRS \
-            "$image" .github/unreal-image.sh "$MODE"
+            -v "$node_dir:/opt/node:ro" -e PURR_HIDDEN -e PURR_EXTERNAL_DIRS -e UNREAL_VERSION \
+            "$image" .github/unreal-image.sh "$MODE" "$PART"
       - name: Unreal Linux logs
         if: failure()
         uses: actions/upload-artifact@v6
         with:
-          name: log-unreal-linux
+          name: log-unreal-linux-${{ matrix.part }}
           path: |
             build/release/Testing/Temporary/LastTest*.log
             build/release/unreal/*.log
@@ -1120,6 +1126,7 @@ jobs:
       - name: Test web packages
         run: |
           (cd web && npm ci)
+          npm ci --prefix web/tests/oldest
           node web/tests/run.mjs --purr "$PURR_BIN" --part ${{ matrix.part }}/3
       # (They need the packages built)
       - name: Installs and measures

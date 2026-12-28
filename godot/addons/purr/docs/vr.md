@@ -62,24 +62,21 @@ class_name VrAvatar
 extends SimulatedIdentity
 
 @export var speed := 2.0
+#@position
 var head_at := Vector3.ZERO                             # the match's
+#@position
 var left_at := Vector3.ZERO
+#@position
 var right_at := Vector3.ZERO
+#@rotation
 var head_turn := Quaternion.IDENTITY
+#@rotation
 var left_turn := Quaternion.IDENTITY
+#@rotation
 var right_turn := Quaternion.IDENTITY
 
 
-func _ready() -> void:
-	Simulated.position(head_at)
-	Simulated.position(left_at)
-	Simulated.position(right_at)
-	Simulated.rotation(head_turn)
-	Simulated.rotation(left_turn)
-	Simulated.rotation(right_turn)
-	Simulated.on(tick, _follow)
-
-
+#@simulate
 func _follow(delta: float, input: VrInput) -> void:     # the owner's, on every machine
 	quaternion = quaternion * Quaternion(Vector3.UP, -input.turn * PI * 0.5 * delta)
 	var walk := quaternion * input.head.rotation * Vector3(input.stick.x, 0.0, -input.stick.y)
@@ -95,9 +92,9 @@ func _follow(delta: float, input: VrInput) -> void:     # the owner's, on every 
 
 
 func _process(_delta: float) -> void:                   # this machine, every frame
-	var head := $Head as Node3D                         # three children, the models other players see
-	var left_hand := $LeftHand as Node3D
-	var right_hand := $RightHand as Node3D
+	var head: Node3D = $Head                               # three children, the models other players see
+	var left_hand: Node3D = $LeftHand
+	var right_hand: Node3D = $RightHand
 	head.visible = not is_owner
 	left_hand.visible = not is_owner
 	right_hand.visible = not is_owner
@@ -136,11 +133,8 @@ match's, tested against `leftHand` and `rightHand` in simulated code, so everyon
 class_name BodyInput
 extends SimulatedInput
 
+#@precision(0.001)   # a millimetre
 var hips := TrackedTransform.new()
-
-
-func _init() -> void:
-	Simulated.precision(hips, 0.001)                    # a millimetre
 ```
 
 ## What to know

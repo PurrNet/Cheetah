@@ -273,8 +273,13 @@ namespace PurrNet.Cheetah
         public static bool ConnectTo(string address, int port = 7777) => PurrGodotBridge.SessionRequest(3, address, port);
         /// <summary>Leaves this match. This machine is then in none, until <c>Start</c>, <c>Open</c> or a join.</summary>
         public static bool Leave() => PurrGodotBridge.SessionRequest(4);
-        /// <summary>Lets others join this match, and starts one first if this machine is in none.</summary>
-        public static bool Open(int port = 0) => PurrGodotBridge.SessionRequest(5, "", port);
+        /// <summary>
+        /// Lets others join this match, and starts one first if this machine is in none. <c>code</c> is a room code of your
+        /// own instead of a random one: 6 letters and digits, without I, O, 0 and 1. If another room has it, the room doesn't
+        /// open and <c>Disconnected</c> says so.
+        /// <code>Session.Open(code: "K7QF2M");</code>
+        /// </summary>
+        public static bool Open(int port = 0, string code = "") => PurrGodotBridge.SessionRequest(5, code, port);
         public static bool Close() => PurrGodotBridge.SessionRequest(6);
         public static bool Kick(PlayerID player, string message = "") => PurrGodotBridge.SessionRequest(7, message, (int)player.Id);
         public static bool KickAll(string message = "") => PurrGodotBridge.SessionRequest(8, message);
@@ -293,7 +298,7 @@ namespace PurrNet.Cheetah
         /// <summary>
         /// Lets others join this match, like <c>Open</c>, and returns once they can, with the code in <c>Room</c>.
         /// </summary>
-        public static Task<SessionResult> OpenAsync(int port = 0) => PurrGodotBridge.SessionRequestAsync(5, "", port);
+        public static Task<SessionResult> OpenAsync(int port = 0, string code = "") => PurrGodotBridge.SessionRequestAsync(5, code, port);
 
         /// <summary>
         /// Connects directly to a match, like <c>ConnectTo</c>, and tells you how it went, like <c>JoinAsync</c>.
@@ -369,8 +374,10 @@ namespace PurrNet.Cheetah
         /// <summary>
         /// Sets this player's input: the struct your simulated code reads as <c>in Aim aim</c>. The last value set is what
         /// every tick sends, so set it each frame, in <c>_Process</c>. A bool that was true in any frame since the last tick
-        /// is true in the next one, so a short press is never lost. Set before the match runs, it is kept and used once it
-        /// starts. Returns false, with the reason in the Output panel, if <typeparamref name="T"/> isn't this game's input.
+        /// is true in the next one, so a short press is never lost. An <c>[Accumulate]</c> field is added to what was set of
+        /// it since the last tick, so give it this frame's alone. Set before the match runs, the input is kept and used once
+        /// it starts, with nothing in its <c>[Accumulate]</c> fields. Returns false, with the reason in the Output panel, if
+        /// <typeparamref name="T"/> isn't this game's input.
         /// </summary>
         public static bool SetInput<T>(T input) where T : struct, IInput => PurrGodotBridge.SetInput(input);
 

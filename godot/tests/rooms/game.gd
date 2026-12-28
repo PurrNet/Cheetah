@@ -38,7 +38,8 @@ func _process(_delta: float) -> void:
 	match order.get("do", ""):
 		"open":
 			_said.clear()
-			Session.open()
+			_notices.clear()
+			Session.open(0, order.get("code", ""))
 		"join":
 			Session.join(order.port)
 		"connect":   # A port of this computer's nobody hosts on

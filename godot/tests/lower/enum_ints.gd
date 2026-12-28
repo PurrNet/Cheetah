@@ -14,10 +14,7 @@ var table: Dictionary[int, int] = {}
 var other: MoodCounter
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	var a: int = Mood.CHASE
 	var b := 1

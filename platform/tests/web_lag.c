@@ -245,7 +245,7 @@ static int frame(void *user, const float seconds)
         network.close(network.self);
         page_set("net.real", NETWORK);
         page_set("Purr.lag", 200);
-        if (!purr_platform_room_host(&network)) {
+        if (!purr_platform_room_host(NULL, &network)) {
             printf("FAIL: no room to host\n");
             return 1;
         }

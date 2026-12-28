@@ -6,10 +6,7 @@ extends SimulatedRigidBody2D
 var other: Door
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	other.position = Vector2(1.0, 2.0)
 	other.global_position += Vector2.RIGHT * delta

@@ -179,7 +179,7 @@ Simulated code can't add or remove a single joint between existing bodies, retar
 
 For a joint that breaks, or that welds two bodies, add a `PurrJoint3D` child to the joint and set its **Break Force**
 (newtons), **Break Torque** (newton meters) or **Fixed** (the joint made fully rigid). The bodies in **Node A** and
-**Node B** both hear the break, in GDScript by `Simulated.on(joint_broke, fn)` (`fn(other, force, torque)`, on a
+**Node B** both hear the break, in GDScript by `#@on(joint_broke)` (its function takes `other, force, torque`, on a
 `SimulatedRigidBody3D` or `SimulatedAnimatableBody3D`), in C# by `[On<Events.JointBroke>]` (`e.Joint`, `e.Other`,
 `e.Force`, `e.Torque`). `other` is the body on the joint's other side.
 For a breakable joint anchored to the world, leave A empty.
@@ -221,6 +221,47 @@ there, with a normal of zero. A concave shape's and a height map's faces are met
 In simulated C#, check `hit.Count > 0` before reading the result of `space.IntersectRay(query)`.
 Use `hit["position"].AsVector3()` for the point, `hit["normal"].AsVector3()` for the normal and
 `hit["collider"].As<Node3D>()` for the node.
+
+### A `RayCast3D` node
+
+Put a `RayCast3D` under your simulated object and ask it in simulated code, as you would in Godot: by an exported field,
+a list of them, or its path.
+
+```csharp
+public partial class Diver : SimulatedCharacterBody3D
+{
+    [Export] public RayCast3D GroundRay;
+    public bool Grounded;
+    public Vector3 GroundAt;
+
+    [Simulate]
+    void Step()
+    {
+        Velocity += GetGravity() * Match.DeltaTime;
+        MoveAndSlide();
+        GroundRay.ForceRaycastUpdate();
+        Grounded = GroundRay.IsColliding();
+        if (Grounded)
+            GroundAt = GroundRay.GetCollisionPoint();
+    }
+}
+```
+
+An enabled ray looks by itself after each tick's physics. To look from where the object is now, call
+`force_raycast_update()` (`ForceRaycastUpdate()` in C#): it works on a ray that isn't enabled too. The ray goes from the
+object's place in the match, not from where the smoothed object is drawn. For something that falls fast, make the ray
+longer than the fall of one tick.
+
+| In a script | |
+|---|---|
+| `is_colliding()`, `get_collision_point()`, `get_collision_normal()`, `get_collider()` | What it met when it last looked |
+| `enabled`, `target_position`, `collision_mask`, `exclude_parent`, `collide_with_areas`, `collide_with_bodies`, `hit_from_inside` | Read and set, in the Inspector or in simulated code |
+
+`add_exception()` and the rest aren't part of the match (PGD0130; PGC0013 in C#): to pass a body by, give it a layer the
+ray's `collision_mask` leaves out. An `Area3D` is met only where it's in the match: one with a simulated script, or one your
+simulated code uses. `ShapeCast3D` isn't carried: ask `intersect_shape` or `cast_motion`.
+
+### Queries with a whole shape
 
 In C# the same is `GetWorld3D().DirectSpaceState`, `PhysicsRayQueryParameters3D.Create`, `IntersectRay` (a
 dictionary: `hit.Count > 0` where it met something), and for a whole shape `IntersectShape` (what it overlaps: an array
@@ -487,7 +528,8 @@ In `[On<Events.Parted>, Local]` and `[On<Events.Parted>, Local, Verified]`, chec
 the area can still hear `Parted` after the projectile is gone.
 
 An `Area3D` meets a body where its own mask has the body's layer; its
-**Monitorable** isn't read, and an `Area3D` with no script isn't in the match (nothing would hear it).
+**Monitorable** isn't read, and an `Area3D` with no script is in the match
+only where a simulated field is set to it (nothing else would hear it).
 
 ## A character
 

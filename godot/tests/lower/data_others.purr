@@ -75,17 +75,17 @@ component BigBag
 system BigBag__step(mut BigBag bigBag, mut BaseBag baseBag)
 {
     BaseBag_add(3);
-    mut BaseBag_Item out__8_7_0 = baseBag.items[0];
-    BaseBag_Item__tag(out__8_7_0, "old");
-    baseBag.items[0] = out__8_7_0;
+    mut BaseBag_Item out__7_7_0 = baseBag.items[0];
+    BaseBag_Item__tag(out__7_7_0, "old");
+    baseBag.items[0] = out__7_7_0;
     baseBag.items[baseBag.items.count - 1].id += 1;
     baseBag.items[0].id += 1;
     baseBag.items[0].id = baseBag.items[0].id + baseBag.items[baseBag.items.count - 1].id;
     bigBag.last = BaseBag_Item { };
-    mut int given__14_2 = baseBag.items[0].id;
-    mut BaseBag_Item out__14_7_1 = bigBag.last ?? BaseBag_Item { };
-    out__14_7_1.id = given__14_2;
-    if (bigBag.last != null) bigBag.last = out__14_7_1;
+    mut int given__13_2 = baseBag.items[0].id;
+    mut BaseBag_Item out__13_7_1 = bigBag.last ?? BaseBag_Item { };
+    out__13_7_1.id = given__13_2;
+    if (bigBag.last != null) bigBag.last = out__13_7_1;
     while (baseBag.items.count > 4)
     {
         BaseBag_Item gone = Godot.PopFront_BaseBag_Item(baseBag.items);
@@ -94,17 +94,17 @@ system BigBag__step(mut BigBag bigBag, mut BaseBag baseBag)
             bigBag.last = gone;
         }
     }
-    baseBag.items.Sort(a__19_8, b__19_8) { return a__19_8.id < b__19_8.id; }
-    int many = baseBag.items.Where(one__20_20) { return one__20_20.id > 2; }.count;
+    baseBag.items.Sort(a__18_8, b__18_8) { return a__18_8.id < b__18_8.id; }
+    int many = baseBag.items.Where(one__19_20) { return one__19_20.id > 2; }.count;
     mut int sum = 0;
     for (mut int i = 0; i < baseBag.items.count; i++)
     {
         sum += baseBag.items[i].id;
     }
-    mut int given__24_2 = sum + many;
-    mut BaseBag_Item out__24_7_1 = bigBag.last ?? BaseBag_Item { };
-    out__24_7_1.id = given__24_2;
-    if (bigBag.last != null) bigBag.last = out__24_7_1;
+    mut int given__23_2 = sum + many;
+    mut BaseBag_Item out__23_7_1 = bigBag.last ?? BaseBag_Item { };
+    out__23_7_1.id = given__23_2;
+    if (bigBag.last != null) bigBag.last = out__23_7_1;
 }
 
 component Buyer
@@ -123,11 +123,11 @@ system Buyer__step(mut Buyer buyer, mut World world)
     }
     if (world.Get<Chest>(buyer.chest).slots.count > 0)
     {
-        mut List<Chest_Slot> list__12_25 = world.Get<Chest>(buyer.chest).slots;
-        int top = list__12_25[list__12_25.count - 1].count;
-        for (mut int s__at13 = 0; s__at13 < world.Get<Chest>(buyer.chest).slots.count; s__at13++)
+        mut List<Chest_Slot> list__11_25 = world.Get<Chest>(buyer.chest).slots;
+        int top = list__11_25[list__11_25.count - 1].count;
+        for (mut int s__at12 = 0; s__at12 < world.Get<Chest>(buyer.chest).slots.count; s__at12++)
         {
-            { var given0 = world.Get<Chest>(buyer.chest).slots[s__at13].count; world.Edit<Chest>(buyer.chest, edited) { edited.total += given0; } }
+            { var given0 = world.Get<Chest>(buyer.chest).slots[s__at12].count; world.Edit<Chest>(buyer.chest, edited) { edited.total += given0; } }
         }
         world.Edit<Chest>(buyer.chest, edited) { edited.total += top; }
     }
@@ -136,41 +136,41 @@ system Buyer__step(mut Buyer buyer, mut World world)
     made.count = 4;
     Chest_put(made) at buyer.chest;
     buyer.mine.Add(Chest_Slot__new(8));
-    mut Chest_Slot? one__21_14 = default;
+    mut Chest_Slot? one__20_14 = default;
     if ((buyer.mine.count == 0))
     {
-        one__21_14 = default;
+        one__20_14 = default;
     }
     else
     {
-        one__21_14 = Godot.PopFront_Chest_Slot(buyer.mine);
+        one__20_14 = Godot.PopFront_Chest_Slot(buyer.mine);
     }
-    buyer.hand = one__21_14;
+    buyer.hand = one__20_14;
     if ((buyer.hand != null) && buyer.hand!.count > 1)
     {
-        mut Chest_Slot out__23_8_0 = buyer.hand ?? Chest_Slot { };
-        out__23_8_0.count -= 1;
-        if (buyer.hand != null) buyer.hand = out__23_8_0;
+        mut Chest_Slot out__22_8_0 = buyer.hand ?? Chest_Slot { };
+        out__22_8_0.count -= 1;
+        if (buyer.hand != null) buyer.hand = out__22_8_0;
     }
     if ((buyer.hand != null))
     {
-        mut Chest_Slot? out__25_8_0 = buyer.hand;
-        Buyer_give(out__25_8_0, 3);
-        buyer.hand = out__25_8_0;
+        mut Chest_Slot? out__24_8_0 = buyer.hand;
+        Buyer_give(out__24_8_0, 3);
+        buyer.hand = out__24_8_0;
     }
     int n = ((buyer.hand != null) ? buyer.hand!.count : 0);
-    mut Chest_Slot? one__27_38 = default;
+    mut Chest_Slot? one__26_38 = default;
     if ((buyer.hand != null))
     {
-        one__27_38 = buyer.hand;
+        one__26_38 = buyer.hand;
     }
     else
     {
-        one__27_38 = Chest_Slot__new(1);
+        one__26_38 = Chest_Slot__new(1);
     }
-    { var given0 = n + (Chest_worth(one__27_38!) at buyer.chest); world.Edit<Chest>(buyer.chest, edited) { edited.total += given0; } }
-    mut Chest_Slot? handed__28_7 = default;
-    Buyer_give(handed__28_7, 2);
+    { var given0 = n + (Chest_worth(one__26_38!) at buyer.chest); world.Edit<Chest>(buyer.chest, edited) { edited.total += given0; } }
+    mut Chest_Slot? handed__27_7 = default;
+    Buyer_give(handed__27_7, 2);
 }
 
 void Buyer_give(mut Chest_Slot? to, int amount)
@@ -179,10 +179,10 @@ void Buyer_give(mut Chest_Slot? to, int amount)
     {
         return;
     }
-    mut int given__32_2 = amount;
-    mut Chest_Slot out__32_5_1 = to ?? Chest_Slot { };
-    out__32_5_1.count += given__32_2;
-    if (to != null) to = out__32_5_1;
+    mut int given__31_2 = amount;
+    mut Chest_Slot out__31_5_1 = to ?? Chest_Slot { };
+    out__31_5_1.count += given__31_2;
+    if (to != null) to = out__31_5_1;
 }
 
 component Cells
@@ -196,20 +196,20 @@ component Cells
 system Cells__step(mut Cells cells)
 {
     cells.grid[int2(1, 2)] = Cells_Cell { };
-    int2 c__at15_0 = int2(1, 2);
-    if ((cells.grid.Get(c__at15_0) != null))
+    int2 c__at14_0 = int2(1, 2);
+    if ((cells.grid.Get(c__at14_0) != null))
     {
-        mut Cells_Cell out__17_5_0 = cells.grid.Get(c__at15_0) ?? Cells_Cell { };
-        out__17_5_0.n += 1;
-        if (cells.grid.Has(c__at15_0)) cells.grid[c__at15_0] = out__17_5_0;
+        mut Cells_Cell out__16_5_0 = cells.grid.Get(c__at14_0) ?? Cells_Cell { };
+        out__16_5_0.n += 1;
+        if (cells.grid.Has(c__at14_0)) cells.grid[c__at14_0] = out__16_5_0;
     }
     foreach (var k__entry in cells.grid)
     {
         cells.grid[k__entry.key].n += 1;
     }
-    foreach (var v__at20__entry in cells.grid)
+    foreach (var v__at19__entry in cells.grid)
     {
-        cells.grid[v__at20__entry.key].n += 1;
+        cells.grid[v__at19__entry.key].n += 1;
     }
     if (cells.grid.Has(int2(1, 2)))
     {
@@ -218,8 +218,8 @@ system Cells__step(mut Cells cells)
     int x = (cells.a.n > cells.b.n ? cells.a.n : cells.b.n);
     int y = x;
     cells.a.n += y;
-    int matched_27 = cells.grid[int2(1, 2)].n;
-    if (matched_27 == 1)
+    int matched_26 = cells.grid[int2(1, 2)].n;
+    if (matched_26 == 1)
     {
         cells.a.n = 2;
     }
@@ -294,8 +294,8 @@ local worker Land_Piece Land_build(Land_Order from__given, List<int> _some)
 {
     mut Land_Order from = from__given;
     mut Land_Piece made = Land_Piece { };
-    int i__end_44 = from.size * from.size;
-    for (mut int i = 0; i < i__end_44; i++)
+    int i__end_41 = from.size * from.size;
+    for (mut int i = 0; i < i__end_41; i++)
     {
         mut Land_Tile t = Land_Tile { };
         t.height = i + from.seed_from;
@@ -333,9 +333,9 @@ local worker Land_Tile? Land_highest(List<Land_Tile> tiles__given)
 local worker List<Land_Tile> Land_raised(List<Land_Tile> tiles__given, Land_Tile by)
 {
     mut List<Land_Tile> tiles = tiles__given;
-    for (mut int t__at68 = 0; t__at68 < tiles.count; t__at68++)
+    for (mut int t__at65 = 0; t__at65 < tiles.count; t__at65++)
     {
-        tiles[t__at68].height += by.height;
+        tiles[t__at65].height += by.height;
     }
     return tiles;
 }
@@ -379,9 +379,9 @@ void Troop_hurt(int at, int by) given (mut Troop troop)
 [Tick]
 system War_step(mut Troop troop)
 {
-    for (mut int u__at6 = 0; u__at6 < troop.units.count; u__at6++)
+    for (mut int u__at5 = 0; u__at5 < troop.units.count; u__at5++)
     {
-        troop.units[u__at6].hp -= 1;
+        troop.units[u__at5].hp -= 1;
     }
     for (mut int i = troop.units.count - 1; i > -1; i += -1)
     {
@@ -392,10 +392,10 @@ system War_step(mut Troop troop)
     }
     if (troop.units.count > 0)
     {
-        mut Troop_Unit out__12_18_0 = troop.units[0];
-        War_hit(out__12_18_0, 2);
-        troop.units[0] = out__12_18_0;
-        Send(Godot.Views.V0 { self = this, line = 14, a0 = troop.units[0], a1 = troop.units });
+        mut Troop_Unit out__11_18_0 = troop.units[0];
+        War_hit(out__11_18_0, 2);
+        troop.units[0] = out__11_18_0;
+        Send(Godot.Views.V0 { self = this, line = 13, a0 = troop.units[0], a1 = troop.units });
     }
 }
 

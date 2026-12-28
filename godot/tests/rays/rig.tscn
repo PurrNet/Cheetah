@@ -1,0 +1,110 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/rays/prober.gd" id="prober"]
+[ext_resource type="Script" path="res://tests/rays/gun.gd" id="gun"]
+[ext_resource type="PackedScene" path="res://tests/rays/drone.tscn" id="drone"]
+
+[sub_resource type="BoxShape3D" id="box"]
+size = Vector3(1, 1, 1)
+
+[sub_resource type="BoxShape3D" id="wide"]
+size = Vector3(4, 1, 4)
+
+[node name="Rig" type="Node3D"]
+
+[node name="Prober" type="CharacterBody3D" parent="." node_paths=PackedStringArray("down", "others", "ground", "area")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)
+script = ExtResource("prober")
+down = NodePath("Down")
+ground = NodePath("../FloorA")
+area = NodePath("../Zone")
+others = [NodePath("Down"), null, NodePath("Masked")]
+
+[node name="Shape" type="CollisionShape3D" parent="Prober"]
+shape = SubResource("box")
+
+[node name="Down" type="RayCast3D" parent="Prober"]
+target_position = Vector3(0, -5, 0)
+
+[node name="Through" type="RayCast3D" parent="Prober"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 0)
+target_position = Vector3(0, -10, 0)
+
+[node name="Masked" type="RayCast3D" parent="Prober"]
+target_position = Vector3(0, 0, -10)
+collision_mask = 2
+
+[node name="Side" type="RayCast3D" parent="Prober"]
+target_position = Vector3(-10, 0, 0)
+
+[node name="Inside" type="RayCast3D" parent="Prober"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -2.5, 0)
+target_position = Vector3(0, 0, 1)
+
+[node name="Off" type="RayCast3D" parent="Prober"]
+enabled = false
+target_position = Vector3(0, -5, 0)
+
+[node name="Unused" type="RayCast3D" parent="Prober"]
+
+[node name="FloorA" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="FloorA"]
+shape = SubResource("wide")
+
+[node name="FloorB" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 1.5, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="FloorB"]
+shape = SubResource("wide")
+
+[node name="FloorC" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 60)
+
+[node name="Shape" type="CollisionShape3D" parent="FloorC"]
+shape = SubResource("wide")
+
+[node name="WallNear" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -3)
+
+[node name="Shape" type="CollisionShape3D" parent="WallNear"]
+shape = SubResource("box")
+
+[node name="WallFar" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -6)
+collision_layer = 2
+
+[node name="Shape" type="CollisionShape3D" parent="WallFar"]
+shape = SubResource("box")
+
+[node name="Crate" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 2, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Crate"]
+shape = SubResource("box")
+
+[node name="Zone" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 2, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Zone"]
+shape = SubResource("box")
+
+[node name="Target" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 1, 8)
+
+[node name="Shape" type="CollisionShape3D" parent="Target"]
+shape = SubResource("box")
+
+[node name="Gun" type="Node3D" parent="." node_paths=PackedStringArray("sight")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 10)
+script = ExtResource("gun")
+sight = NodePath("Mount/Sight")
+drone = ExtResource("drone")
+
+[node name="Mount" type="Node3D" parent="Gun"]
+transform = Transform3D(2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0)
+
+[node name="Sight" type="RayCast3D" parent="Gun/Mount"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
+target_position = Vector3(0, 0, -5)

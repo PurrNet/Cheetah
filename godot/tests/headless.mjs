@@ -7,6 +7,7 @@
 //
 //   node godot/tests/headless.mjs --godot <Godot console executable> --addon <the addon> --purr <purr> --work <folder>
 
+import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -52,14 +53,11 @@ extends SimulatedIdentity2D
 var steps := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
 func half(x: int) -> int:
 	return x
 
 
+#@simulate
 func _step(_delta: float) -> void:
 	steps += half(1)
 	position += Vector2(1, 0)
@@ -71,15 +69,12 @@ extends SimulatedIdentity2D
 var ticks := 0
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _joined)
-	Simulated.on(tick, _count).before(Ball)
-
-
+#@simulate @before(Ball)
 func _count(_delta: float) -> void:
 	ticks += 1
 
 
+#@on(Simulated.player_joined)
 func _joined(player: int) -> void:
 	var made := ball_scene.instantiate() as Ball
 	made.give_ownership(player)
@@ -223,6 +218,36 @@ func _run() -> void:
 	print("ok: bound")
 	quit()
 `,
+    // Files changed by another program (git, a text editor) while Godot has what they were, as an editor open meanwhile has:
+    // the scene itself, and one it only names
+    "outside.gd": `extends SceneTree
+
+
+func _initialize() -> void:
+	var main: PackedScene = load("res://main.tscn")   # ...held, with all it names
+	for change: Array in [["main.tscn", "[node name=\\"Spawner\\" type=\\"Node2D\\" parent=\\".\\"]\\n", "position = Vector2(41, 7)\\n", "41.0, 7.0"],
+			["ball.tscn", "[node name=\\"Ball\\" type=\\"Node2D\\"]\\n", "scale = Vector2(3, 5)\\n", "3.0, 5.0"]]:
+		var path: String = "res://" + change[0]
+		var was := FileAccess.get_file_as_string(path)
+		_write(path, was.replace(change[1], change[1] + change[2]))
+		var built := PurrBuild.new().run(true)
+		_write(path, was)
+		if not built or not FileAccess.get_file_as_string(PurrBuild.SOURCE + "/game.purr").contains(change[3]):
+			printerr("FAIL: the game is built of the %s Godot had, not of the file" % change[0])
+			quit(1)
+			return
+	if not PurrBuild.new().run(true) or main == null:
+		quit(1)
+		return
+	print("ok: built of the files")
+	quit()
+
+
+func _write(path: String, text: String) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+`,
     // A test that forgets the main scene
     "forgets.gd": `extends SceneTree
 
@@ -274,7 +299,11 @@ const before = written();
 await run("rebuild then quit", 600, project, ["--script", "res://build_game.gd"], { says: ["ok: no match during shutdown"] });
 if (written().join() !== before.join()) fail("a build of an unchanged project wrote its Purr again");
 await run("rebuild then continue", 600, project, ["--script", "res://build_game.gd", "--", "continue"], { says: ["ok: running after build"] });
+await run("scenes changed outside Godot", 600, project, ["--script", "res://outside.gd"], { says: ["ok: built of the files"] });
 await run("a test that adds the main scene: its nodes are the match's", 60, project, ["--script", "res://test.gd"], { says: ["ok: bound"] });
+// The test is ended as it waits for the match. Godot before 4.6 doesn't free what waits then, and says so
+const [, minor] = /^4\.(\d+)/.exec(spawnSync(values.godot, ["--version"], { encoding: "utf8", windowsHide: true }).stdout) ?? [];
+const waits = Number(minor) < 6 ? ["ObjectDB instances leaked at exit", "resources still in use at exit"] : [];
 // A plain test can change independently. Same-size edits to baked inputs must stop the process.
 writeFileSync(join(project, "test.gd"), files["test.gd"] + "# another assertion could go here\n");
 await run("edited test", 60, project, ["--script", "res://test.gd"], { says: ["ok: bound"] });
@@ -287,7 +316,7 @@ for (const [file, edit] of [
     const stale = `stale simulation (res://${file})`;
     writeFileSync(join(project, file), edit);
     const output = await run(`edited ${file}`, 60, project, ["--script", "res://test.gd"],
-        { code: 1, says: [stale, "Rebuild with tests/build_game.gd"], allowed: [stale, "push_error"] });
+        { code: 1, says: [stale, "Rebuild with tests/build_game.gd"], allowed: [stale, "push_error", ...waits] });
     if (output.includes("ok: bound")) fail("opened a stale match");
     writeFileSync(join(project, file), files[file]);
 }

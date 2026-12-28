@@ -18,6 +18,7 @@ var workers: Array = []   # [{name, inputs, result}]: the types of what a worker
 var inputs: Array = []    # the places of the player's inputs, each of which a script may set
 var _workers := {}        # name: the worker's place
 var _index := {}   # name: the type's place
+var _accumulates := {}   # an input's name: its fields that add up between two ticks
 var _owners := {}  # a local-fields type's place: the name of the type whose local fields they are
 
 
@@ -42,6 +43,7 @@ static func parse(text: String) -> PurrSchema:
 
 func _index_types() -> void:
 	_index = {}
+	_accumulates = {}
 	_owners = {}
 	for i in types.size():
 		var t: Dictionary = types[i]
@@ -66,6 +68,17 @@ func input_named(name: String) -> int:
 		if type_at(place).get("name", "") == name:
 			return place
 	return -1
+
+
+## The fields of the input named `name` that add up between two ticks (`#@accumulate`), by their names
+func accumulates(name: String) -> PackedStringArray:
+	if not _accumulates.has(name):
+		var out := PackedStringArray()
+		for f: Dictionary in type_at(input_named(name)).get("fields", []):
+			if f.get("accumulate", false):
+				out.append(f.name)
+		_accumulates[name] = out
+	return _accumulates[name]
 
 
 ## The place of the worker named `name`, -1 for none

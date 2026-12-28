@@ -76,18 +76,18 @@ input GodotInput
 // the host's for one nobody owns.
 local singleton GodotScreen
 {
-    // cam.project_ray_normal(mouse) (screen.gd line 23)
+    // cam.project_ray_normal(mouse) (screen.gd line 20)
     float3 screen0;
-    // from (screen.gd line 24)
+    // from (screen.gd line 21)
     float3 screen1;
-    // cam.project_position(mouse, 10.0) (screen.gd line 25)
+    // cam.project_position(mouse, 10.0) (screen.gd line 22)
     float3 screen2;
-    // mouse.x / get_viewport().get_visible_rect().size.x (screen.gd line 26)
+    // mouse.x / get_viewport().get_visible_rect().size.x (screen.gd line 23)
     float screen3;
-    // cam.project_position(mouse, 10.0).y > 0.0 (screen.gd line 27)
+    // cam.project_position(mouse, 10.0).y > 0.0 (screen.gd line 24)
     bool screen4;
-    // cam.is_position_behind(Vector3(0.0, 0.0, 5.0)) (screen.gd line 29)
+    // cam.is_position_behind(Vector3(0.0, 0.0, 5.0)) (screen.gd line 26)
     bool screen5;
-    // get_viewport().get_camera_3d().project_ray_origin(get_viewport().get_mouse_position()).y (screen.gd line 34)
+    // get_viewport().get_camera_3d().project_ray_origin(get_viewport().get_mouse_position()).y (screen.gd line 31)
     float screen6;
 }

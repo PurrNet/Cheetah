@@ -31,6 +31,8 @@ public:
 	static bool Any(const UClass* Class);
 	/** Whether physics alone moves it in the match, so that it's attached to nothing there, as in Unreal. */
 	static bool Simulates(const AActor* Actor);
+	/** Whether any of its components has collision that something can meet. */
+	static bool HasMet(const AActor& Actor);
 	/** The channels that are kinds of object, a bit each: Unreal's six and the project's own, and not those only a trace asks on. */
 	static int64 Objects();
 
@@ -75,6 +77,9 @@ public:
 	/** Of the Actor asked for next, the collision components its UPROPERTYs hold that simulated code names: each is one of its
 	 *  children, and is turned off and on by itself (compiler/unreal/colliders.inc). Filled before Of. */
 	TSet<const UPrimitiveComponent*> Named;
+
+	/** The level's Actors whose class isn't simulated that the match has with their collision, which so is no scenery. */
+	TSet<const AActor*> Own;
 
 	/** Who has the poses an Actor's hit shapes go by, null where the match has none. Each Actor is given to it before Of. */
 	const FPurrAnimBake* Animators = nullptr;
@@ -157,6 +162,7 @@ private:
 
 	FScenery* Reading = nullptr;
 	TArray<FString> More;
+	TMap<FString, int32> MoreIndex; // Each of More by its text
 	TSet<int32> InLevel, Spawned; // Of More: which the level's Actors have, and which those spawned at a scale do
 	bool bMaking = false;         // The Actor being written is Make's
 	FString Follows;              // What a Part of the Actor being written goes by its scale with

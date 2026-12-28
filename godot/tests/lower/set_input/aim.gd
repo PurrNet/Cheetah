@@ -9,10 +9,20 @@ const REACH := 12.0
 var pitch: float
 var move := Vector2.ZERO
 var zoom := 1.5
+#@dont_extrapolate
 var fire := false
 var slot := 2
 var stance := Stance.STAND
+#@absolute
 var target: Player = null
+#@accumulate
+var recoil := Vector2.ZERO
+#@accumulate
+var steps := 0
+#@accumulate
+var reload := false
+#@accumulate
+var pushed: Vector3
 var _speed := 0.003
 
 
@@ -33,8 +43,3 @@ func crouched() -> bool:
 func turn(event: InputEventMouseMotion) -> void:
 	yaw -= event.relative.x * _speed
 	$Nothing.call_deferred(&"x")
-
-
-func _init() -> void:
-	Simulated.absolute(target)
-	Simulated.dont_extrapolate(fire)

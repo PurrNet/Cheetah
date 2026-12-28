@@ -12,7 +12,7 @@ export type { Command, Component, Entity, Game, GameFile, Rotation, Singleton, V
 export { Quat, Vec2, Vec3 } from "./math.js";
 export type { f32, i32 } from "./math.js";
 export {
-    absolute, after, before, command, defineEntity, dontExtrapolate, Events, Input, local, Match, MatchEvent, matchResult, noPlayer, on, onChanged, position, precision, rotation, simulate, Simulated, Stages,
+    absolute, accumulate, after, before, command, defineEntity, dontExtrapolate, Events, Input, local, Match, MatchEvent, matchResult, noPlayer, on, onChanged, position, precision, rotation, simulate, Simulated, Stages,
     dev, verified, view, View, viewCall, withOwnership, secret, native, worker, Workers, PlayerCamera,
 } from "./authoring.js";
 export type {

@@ -26,6 +26,7 @@ component Turret
 {
     Entity<Post> Other;
     Entity<Shell> Aim;
+    Entity Muzzle;
     float Seen;
     float2 From;
 }
@@ -58,6 +59,7 @@ system Turret_Look(mut Turret turret, World world)
         turret.Seen += Godot.Angle(world.Get<Transform>(turret.Other).localRotation) + Godot.GlobalAngle(world.ParentToWorld(turret.Other), world.Get<Transform>(turret.Other));
     }
     if (world.Has<Shell>(turret.Aim)) turret.Seen += world.Get<Box2D.Body>(turret.Aim).angle;
+    if (world.Exists(turret.Muzzle)) turret.From = world.LocalToWorld(turret.Muzzle).c3.xy;
 }
 
 event(PlayerJoined) Turret_Turn(query (with Turret) everyTurret, query (with Shell) everyShell, mut World world)
@@ -69,6 +71,7 @@ event(PlayerJoined) Turret_Turn(query (with Turret) everyTurret, query (with She
         world.Edit<Transform>(turret.entity, purrEd) { purrEd.localPosition = Godot.Place(float2(purrEd.localPosition.xy.x, 4.0)); }
         world.Edit<Transform>(turret.entity, purrEd) { purrEd.position = Godot.Place(purrEd.position.xy + (float2(0, -1))); }
         world.Edit<Transform>(turret.entity, purrEd) { purrEd.localRotation = Godot.Turn(1.0); }
+        world.Edit<Transform>(turret.entity, purrEd) { purrEd.localRotation = Godot.Turn(Godot.Angle(purrEd.localRotation) + (0.25)); }
     }
     foreach (var shell in everyShell)
     {

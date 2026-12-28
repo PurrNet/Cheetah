@@ -13,6 +13,7 @@ public partial class Turret : SimulatedIdentity2D
     [Export] public PackedScene MarkScene;
     [Export] public Post Other;
     [Export] public Shell Aim;
+    [Export] public Marker2D Muzzle;
     public float Seen;
     public Vector2 From;
 
@@ -45,6 +46,8 @@ public partial class Turret : SimulatedIdentity2D
         }
         if (Aim != null)
             Seen += Aim.Rotation;
+        if (Muzzle != null)
+            From = Muzzle.GlobalPosition;
     }
 
     [On<Events.PlayerJoined>]
@@ -57,6 +60,7 @@ public partial class Turret : SimulatedIdentity2D
             turret.Position = new Vector2(turret.Position.X, 4f);
             turret.GlobalPosition += Vector2.Up;
             turret.Rotation = 1f;
+            turret.Rotation += 0.25f;
         }
         foreach (var shell in FindAll<Shell>())
             shell.Rotation = 0f;

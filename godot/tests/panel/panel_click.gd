@@ -1,18 +1,20 @@
 ## The Cheetah panel, clicked as a developer clicks it, in a real editor with no window (run.cmake, MODE=panel): a
 ## simulated script with a problem is typed into the script editor and saved with its Save (Ctrl+Alt+S), the Purr
 ## plugin checks it and lists the problem, and a double-click on its row, sent as the mouse's events to the editor's
-## window, must open the script in the script editor at the problem's line.
+## window, must open the script in the script editor at the problem's line. A scene saved is checked as a script is.
 @tool
 extends EditorPlugin
 
 const BROKEN := "res://panel_broken.gd"
-const SOURCE := "class_name PanelBroken\nextends SimulatedIdentity\n\nvar ok := 1.0\n\nfunc _ready() -> void:\n\tSimulated.on(tick, _step)\n\nfunc _step(_delta: float) -> void:\n\tok += missing\n\nfunc _process(_delta: float) -> void:\n\tself.ok += 1.0\n"
-const LINE := 13        # local write, PGD0099
+const SOURCE := "class_name PanelBroken\nextends SimulatedIdentity\n\nvar ok := 1.0\n\n#@simulate\nfunc _step(_delta: float) -> void:\n\tok += missing\n\nfunc _process(_delta: float) -> void:\n\tself.ok += 1.0\n"
+const LINE := 11        # local write, PGD0099
 const LIMIT_MS := 60000
 const NOTES := "res://notes.txt"   # its tab comes before the scripts': they're in the order of their names
-const GODOT_LINE := 10  # an unknown name, which is an error of Godot's own too
+const GODOT_LINE := 8   # an unknown name, which is an error of Godot's own too
 const FILE_TIME_MS := 1100   # a file written again after this has another modified time
 const LONG := "res://panel_long.gd"
+const PLAIN := "res://panel_plain.gd"
+const PLAIN_SOURCE := "extends Node3D\n\n\nfunc _process(delta):\n\trotate_y(delta)\n"
 const LONG_LINE := 300
 const SYSTEM_LINES := {"Long_Tick": LONG_LINE, "Other_Tick": 2, "Gone_Tick": 3}   # each profiled system's, in LONG
 
@@ -49,6 +51,9 @@ func _process(_delta: float) -> void:
 			# The editor is up when its filesystem has been scanned once
 			if EditorInterface.get_resource_filesystem().is_scanning():
 				return
+			# Godot 4.8's window is 64 by 64 with no display, and what lies past its edge hears no mouse
+			var window := EditorInterface.get_base_control().get_window()
+			window.size = window.size.max(Vector2i(1024, 600))
 			# A text file before the scripts there, opened as a double-click in the FileSystem dock opens it
 			_write(NOTES, "Notes\n")
 			EditorInterface.get_resource_filesystem().update_file(NOTES)
@@ -104,7 +109,7 @@ func _process(_delta: float) -> void:
 				return
 			_tree = dock.find_children("", "Tree", true, false)[0] as Tree
 			_row = _find_row(_tree.get_root())
-			if _row == null or _find_row(_tree.get_root(), 10, "PGD0018") == null:
+			if _row == null or _find_row(_tree.get_root(), GODOT_LINE, "PGD0018") == null:
 				return                               # the check runs purr: wait for its row
 			make_bottom_panel_item_visible(dock)
 			_wait = 10
@@ -195,6 +200,17 @@ func _process(_delta: float) -> void:
 		4:
 			if _find_row(_tree.get_root()) == null:
 				return                               # the check runs purr: wait for its row
+			# So is a scene as it's saved
+			EditorInterface.open_scene_from_path(ProjectSettings.get_setting("application/run/main_scene"))
+			_wait = 5
+			_step = 24
+		24:
+			_tree.clear()
+			EditorInterface.save_scene()
+			_step = 25
+		25:
+			if _find_row(_tree.get_root()) == null:
+				return
 			# Write externally, with no editor notification or manual recheck.
 			_save_library("OldName")
 			_step = 5
@@ -257,6 +273,34 @@ func _process(_delta: float) -> void:
 			wrong = _profile_shows()
 			if wrong != "":
 				_finish("FAIL: the profiler tab: " + wrong)
+				return
+			# An ordinary script, open in the script editor, made simulated from its window
+			_write(PLAIN, PLAIN_SOURCE)
+			EditorInterface.get_resource_filesystem().update_file(PLAIN)
+			EditorInterface.edit_script(load(PLAIN), 1, 0)
+			_wait = 5
+			_step = 30
+		30:
+			var code := EditorInterface.get_script_editor().get_current_editor().get_base_editor() as CodeEdit
+			var purr := get_tree().root.find_children("*", "EditorPlugin", true, false).filter(func(n: Node) -> bool: return n.has_method("_make_simulated"))[0] as EditorPlugin
+			code.insert_text_at_caret("# typed\n")
+			purr._make_simulated(PackedStringArray([PLAIN]))
+			if purr._port.visible:
+				_finish("FAIL: Make Simulated opened on a script with changes that aren't saved")
+				return
+			code.undo()
+			purr._make_simulated(PackedStringArray([PLAIN]))
+			var window: ConfirmationDialog = purr._port
+			if not window.visible or window.get_ok_button().disabled or not window.changes.get_parsed_text().contains("+ extends SimulatedIdentity"):
+				_finish("FAIL: Make Simulated's window should show the change, and has: %s" % window.changes.get_parsed_text())
+				return
+			if FileAccess.get_file_as_string(PLAIN) != PLAIN_SOURCE:
+				_finish("FAIL: Make Simulated wrote %s before Apply" % PLAIN)
+				return
+			window.get_ok_button().pressed.emit()
+			var text := FileAccess.get_file_as_string(PLAIN)
+			if not text.contains("#@simulate\nfunc _update(") or code.text != text or not _tints.unsaved().is_empty():
+				_finish("FAIL: Apply should write %s and show it in its open editor, saved. On the disk:\n%s\nIn the editor:\n%s" % [PLAIN, text, code.text])
 				return
 			_profile = _profile_tab()
 			_wait = 5
@@ -325,7 +369,7 @@ func _process(_delta: float) -> void:
 				return
 			_step = 23
 		23:
-			_finish("ok: the Cheetah panel listed %s:%d, a double-click opened the script there with the line tinted, and an InputMap change checked again" % [BROKEN, LINE])
+			_finish("ok: the Cheetah panel listed %s:%d, a double-click opened the script there with the line tinted, and an InputMap change and a saved scene checked again" % [BROKEN, LINE])
 
 
 func _broken_code() -> CodeEdit:

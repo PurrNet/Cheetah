@@ -1078,7 +1078,7 @@ int purr_serve(const purr_serve_desc *desc)
     // A hidden run (a test) listens on this machine alone: no port opens to the network, and the firewall asks nothing
     if (!(udp_only ? (here || purr_hidden() ? purr_platform_udp_open_local((uint16_t)port, &host.transport)
                                             : purr_platform_udp_open((uint16_t)port, &host.transport))
-                   : purr_platform_host_open((uint16_t)port, &host.transport))) {
+                   : purr_platform_host_open(NULL, (uint16_t)port, &host.transport))) {
         fprintf(stderr, "purr: cannot listen on server port %u\n", (unsigned)port);
         purr_pack_unload();
         return 1;

@@ -15,6 +15,7 @@ component Pusher
 {
     bool Ready;
     float Seen;
+    int Turns;
 }
 
 [Tick]
@@ -62,4 +63,13 @@ system Pusher_Watch(Box3D.Body body, mut Pusher pusher)
 system Pusher_Steady(mut Box3D.Body body, with Pusher)
 {
     body.impulse += float3(0, -1, 0);
+}
+
+[Tick]
+#if PACKAGE_ANIMATOR
+[After(Animator.AnimatorStages.Step)]
+#endif
+system Pusher_Aimed(mut Pusher pusher)
+{
+    pusher.Turns++;
 }

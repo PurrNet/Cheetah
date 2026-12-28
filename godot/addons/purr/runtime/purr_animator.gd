@@ -57,10 +57,14 @@ func _shown() -> _Shown:
 
 
 # Whether the match has this animator, so that a change by this machine's code is left undone, and said
-func _kept(change: String) -> bool:
+func _kept(change: String, instead := "Change it in simulated code (a function with #@simulate, #@on(...) or "
+		+ "#@command above it), and send a command to ask for it from here.") -> bool:
 	var shown := _shown()
-	return shown != null and shown.kept(self, change, "Change it in simulated code (a function given to Simulated.on or "
-		+ "Simulated.command), and send a command to ask for it from here.")
+	return shown != null and shown.kept(self, change, instead)
+
+
+const OWN_IK := "Set it every tick in simulated code (a function with #@simulate above it). For IK that only this machine shows, " \
+	+ "add a skeleton modifier, like LookAtModifier3D, under the Skeleton3D."
 
 
 static func _hash_of(name_or_hash: Variant) -> int:
@@ -239,3 +243,53 @@ func cross_fade_in_fixed_time(_state: Variant, _duration: float, _layer := -1, _
 
 func rebind() -> void:
 	_kept("call rebind")
+
+
+# The match's IK, for this tick: set it every tick it should hold. A skeleton modifier under the Skeleton3D is the way for
+# IK that only this machine shows
+
+## Has the match put a bone at a place in the world, by turning it and the two bones above it: a hand or a foot, by its
+## name in the `Skeleton3D`. Give it a weight too, with `set_ik_position_weight`.
+func set_ik_position(_bone: String, _position: Vector3) -> void:
+	_kept("call set_ik_position", OWN_IK)
+
+
+## How far the bone goes to its place, from 0 (where the animation has it) to 1.
+func set_ik_position_weight(_bone: String, _weight: float) -> void:
+	_kept("call set_ik_position_weight", OWN_IK)
+
+
+## Turns the bone to a rotation in the world. Give it a weight too, with `set_ik_rotation_weight`.
+func set_ik_rotation(_bone: String, _rotation: Quaternion) -> void:
+	_kept("call set_ik_rotation", OWN_IK)
+
+
+## How far the bone turns to its rotation, from 0 (as the animation has it) to 1.
+func set_ik_rotation_weight(_bone: String, _weight: float) -> void:
+	_kept("call set_ik_rotation_weight", OWN_IK)
+
+
+## Where in the world the limb's elbow or knee points. `bone` is the limb's end, as in `set_ik_position`.
+func set_ik_hint_position(_bone: String, _position: Vector3) -> void:
+	_kept("call set_ik_hint_position", OWN_IK)
+
+
+## How far the elbow or knee turns to its hint, from 0 to 1.
+func set_ik_hint_position_weight(_bone: String, _weight: float) -> void:
+	_kept("call set_ik_hint_position_weight", OWN_IK)
+
+
+## Has the head look at a place in the world. Give it a weight too, with `set_look_at_weight`.
+func set_look_at_position(_position: Vector3) -> void:
+	_kept("call set_look_at_position", OWN_IK)
+
+
+## How far the head turns to look, and how much of it the body, the head and the eyes take, each from 0 to 1.
+## `clamp_weight` is how much of a half turn it never makes.
+func set_look_at_weight(_weight: float, _body_weight := 0.0, _head_weight := 1.0, _eyes_weight := 0.0, _clamp_weight := 0.5) -> void:
+	_kept("call set_look_at_weight", OWN_IK)
+
+
+## The bone that looks, on a skeleton whose head isn't named `Head`. It looks along its skeleton's +Z.
+func set_look_at_head(_bone: String) -> void:
+	_kept("call set_look_at_head", OWN_IK)

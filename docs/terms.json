@@ -1,4 +1,11 @@
 {
+  "accumulate": {
+    "unity": "`[Accumulate]`",
+    "godot": "`#@accumulate`",
+    "godot-csharp": "`[Accumulate]`",
+    "web": "`@accumulate`",
+    "unreal": "`Accumulate`"
+  },
   "simulated-class": {
     "unity": "class that derives from `SimulatedIdentity`",
     "godot": "script that extends `SimulatedIdentity` (or one of the simulated bodies)",
@@ -43,14 +50,14 @@
   },
   "local-handler": {
     "unity": "method marked `[On<T>, Local]`",
-    "godot": "function connected with `Simulated.local(<signal>, fn)` in `_ready`",
+    "godot": "function with `#@on(<signal>) @local` above it",
     "godot-csharp": "method marked `[On<T>, Local]`",
     "web": "method marked `@on(T) @local`",
     "unreal": "method marked `ON(Event, Local)`"
   },
   "verified-handler": {
     "unity": "method marked `[On<T>, Local, Verified]`",
-    "godot": "function connected with `Simulated.verified(<signal>, fn)` in `_ready`",
+    "godot": "function with `#@on(<signal>) @local @verified` above it",
     "godot-csharp": "method marked `[On<T>, Local, Verified]`",
     "web": "method marked `@on(T) @local @verified`",
     "unreal": "method marked `ON(Event, Local, Verified)`"
@@ -78,7 +85,7 @@
   },
   "secret-mark": {
     "unity": "`[Secret]`",
-    "godot": "`.secret()`",
+    "godot": "`@secret`",
     "godot-csharp": "`[Secret]`",
     "web": "`@secret`",
     "unreal": "`Secret`"
@@ -106,7 +113,7 @@
   },
   "tick-method": {
     "unity": "`[Simulate]` method",
-    "godot": "function connected with `Simulated.on(tick, fn)` in `_ready`",
+    "godot": "function with `#@simulate` above it",
     "godot-csharp": "`[Simulate]` method",
     "web": "`@simulate` method",
     "unreal": "`SIMULATE()` method"
@@ -127,14 +134,14 @@
   },
   "view-call": {
     "unity": "method marked `[ViewCall]`",
-    "godot": "function registered with `Simulated.view_call(fn)` in `_ready`",
+    "godot": "function with `#@view_call` above it",
     "godot-csharp": "method marked `[ViewCall]`",
     "web": "method marked `@viewCall`",
     "unreal": "method marked `VIEW_CALL()`"
   },
   "view-call-verified": {
     "unity": "`[ViewCall, Verified]`",
-    "godot": "`Simulated.view_call_verified(fn)`",
+    "godot": "`#@view_call @verified`",
     "godot-csharp": "`[ViewCall, Verified]`",
     "web": "`@viewCall({ verified: true })`",
     "unreal": "`VIEW_CALL(Verified)`"

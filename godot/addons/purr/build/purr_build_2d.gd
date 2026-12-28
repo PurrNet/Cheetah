@@ -9,7 +9,7 @@ extends RefCounted
 
 ## {path, class, fields, parent, flat: true, position (Vector2), angle, scale (Vector2), body ({} for none)}; a Joint2D's
 ## {path, class, joint}; {} for a node the match hasn't. A TileMapLayer's physics layers after its first are in `more`.
-static func describe(root: Node, node: Node2D, simulated: Dictionary) -> Dictionary:
+static func describe(root: Node, node: Node2D, simulated: Dictionary, pointed := {}) -> Dictionary:
 	if node is Joint2D:
 		return _joint(root, node as Joint2D)
 	var script := node.get_script() as Script
@@ -25,12 +25,12 @@ static func describe(root: Node, node: Node2D, simulated: Dictionary) -> Diction
 	var put := place_of(root, node)
 	var d := {"path": str(root.get_path_to(node)), "class": cls, "fields": fields, "links": _build().links(root, fields), "parent": "", "flat": true,
 		"position": put.position, "angle": put.angle, "scale": put.scale}
-	if node is TileMapLayer:
-		var layers := _tiles(root, node as TileMapLayer)
-		if layers.is_empty():
-			return {}
+	var layers := _tiles(root, node as TileMapLayer) if node is TileMapLayer else []
+	if node is TileMapLayer and layers.is_empty() and not pointed.has(node):
+		return {}
+	if not layers.is_empty():
 		d["body"] = layers[0]
-		d["carried"] = PurrLowerCarried.above(root, node, simulated, layers[0])
+		d["carried"] = PurrLowerCarried.above(root, node, simulated, layers[0], pointed)
 		var more := []
 		for i in range(1, layers.size()):
 			var m := d.duplicate()
@@ -41,14 +41,19 @@ static func describe(root: Node, node: Node2D, simulated: Dictionary) -> Diction
 		return d
 	var body := _body(root, node)
 	var spawner := PurrLowerSpawner.is_spawner(node)
-	if cls == "" and body.get("type", "") in ["", "Area"] and not spawner:
+	var bare: bool = cls == "" and body.get("type", "") in ["", "Area"] and not spawner
+	if bare and not pointed.has(node):
 		return {}
 	d["body"] = body
-	d["carried"] = PurrLowerCarried.above(root, node, simulated, body)
+	d["carried"] = PurrLowerCarried.above(root, node, simulated, body, pointed)
+	if bare and body.is_empty():
+		d["pointed"] = true
+	if not body.is_empty():
+		d["above"] = _build().above_in_match(root, node, simulated, pointed)
 	if spawner:
 		d["spawner"] = PurrLowerSpawner.describe(node, world_of(root, node), func(n: Node2D) -> Transform2D: return world_of(root, n))
-	if (cls != "" or spawner) and body.is_empty():
-		d["parent"] = _build().simulated_above(root, node, simulated)
+	if (cls != "" or spawner or pointed.has(node)) and body.is_empty():
+		d["parent"] = _build().above_in_match(root, node, simulated, pointed)
 	return d
 
 

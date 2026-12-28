@@ -68,6 +68,22 @@ member of the project.
 
 **Unlink** forgets the project here. It stays on purrnet.dev.
 
+### From a script or a command line
+
+`PurrProjectLink`, in `PurrNet.Cheetah.Editor`, does the same from an editor script:
+
+```csharp unity fragment
+PurrProjectLink.Use("pk_pub_...");                  // Links a project you have
+string key = await PurrProjectLink.CreateAsync();   // Makes a free one and links it
+```
+
+`CreateAsync` needs an editor that is signed in, and returns the project already linked if there is one. If it can't, its
+exception says why. With the editor closed, one command does either (leave out `-quit`: it ends by itself):
+
+`Unity -batchmode -projectPath <project> -executeMethod PurrNet.Cheetah.Editor.PurrProjectLink.Batch -purrProject pk_pub_...`
+
+Without `-purrProject` it makes a free project.
+
 **With a NetworkManager and PurrTransport**, link it in the transport's Inspector instead: **Install PurrServices & link**,
 or **Tools > PurrNet > PurrServices** once that's installed.
 :::

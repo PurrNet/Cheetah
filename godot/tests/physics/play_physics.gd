@@ -293,6 +293,13 @@ func _process(_delta: float) -> bool:
 	return false
 
 
+# A node's angle in the world. Godot 4.5's own global_rotation reads it wrong under a scaled node, as the Angler is
+func _world_angle(node: Node3D) -> Vector3:
+	if Engine.get_version_info().hex >= 0x040600:
+		return node.global_rotation
+	return node.global_basis.orthonormalized().get_euler()
+
+
 # A node's `rotation`, each way it is set and read: as Godot's own Node3D has it after the same lines (angler.gd)
 func _angles(failures: PackedStringArray, angler: Node3D) -> void:
 	var twin := Node3D.new()
@@ -310,20 +317,20 @@ func _angles(failures: PackedStringArray, angler: Node3D) -> void:
 	twin.rotation = Vector3(0.4, -2.0, 1.2)
 	twin.rotation_degrees.y = 30.0
 	under.global_rotation = Vector3(0.2, 1.1, -0.4)
-	under.global_rotation_degrees.y += 10.0
-	var under_seen := under.global_rotation
+	under.global_rotation = _world_angle(under) + Vector3(0, deg_to_rad(10.0), 0)
+	var under_seen := _world_angle(under)
 	twin.position = Vector3(50, 300, 0)
 	under.position = Vector3(0, 5, 0)
 	var axes := [-under.global_transform.basis.z, under.global_basis * Vector3(1, 2, 3), under.global_transform * Vector3(1, 2, 3), under.transform.basis * Vector3(1, 2, 3), -under.basis.z,
 		twin.global_transform.basis.x, twin.transform.basis * Vector3(1, 2, 3), twin.global_transform * Vector3(1, 2, 3)]
 	var turned := under.global_basis.get_rotation_quaternion()
 	twin.rotation.x += 0.1
-	twin.global_rotation.y += 0.2
+	twin.global_rotation = _world_angle(twin) + Vector3(0, 0.2, 0)
 	twin.rotation_degrees += Vector3(0.0, 0.0, 5.0)
 	var hooked := angler.get_node("Hooked") as Node3D
 	# The Angler sets its child's rotation in the world, two ticks later
-	if angler.hooked_seen.distance_to(under.global_rotation) > 0.002:
-		failures.append("the Angler should read the Hooked's angle in the world as %s: it read %s" % [under.global_rotation, angler.hooked_seen])
+	if angler.hooked_seen.distance_to(_world_angle(under)) > 0.002:
+		failures.append("the Angler should read the Hooked's angle in the world as %s: it read %s" % [_world_angle(under), angler.hooked_seen])
 	under.global_rotation = Vector3(0.3, 0.7, 0.1)
 	if angler.seen.distance_to(seen) > 0.001 or angler.degrees.distance_to(degrees) > 0.05:
 		failures.append("the Angler should read its angles as Godot's %s, %s degrees: it read %s, %s" % [seen, degrees, angler.seen, angler.degrees])

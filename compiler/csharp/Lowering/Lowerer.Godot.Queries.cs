@@ -739,21 +739,21 @@ namespace PurrNet.Cheetah.CSharp
             string ignore = GodotQuerySetting(query, "Exclude", call) == "self" ? "body" : "default";
             string filter = $"{box}.QueryFilter {{ category = -1, mask = {query.Name}_mask }}";
             // HitFromInside: a point's cast, which meets what it starts in, there, with no normal (Godot's is zero too).
-            // Box2D's casts all meet what they start in
+            // Box2D's own ray meets it so: without HitFromInside, Godot.RayPast passes it by
             bool inside = GodotQuerySetting(query, "HitFromInside", call) == "true";
-            string cast(string met) => inside
-                ? $".Cast({(query.Flat ? "Box2D.Circle" : "Box3D.Sphere")} {{ radius = 0.0 }}, {query.Name}_from, {(query.Flat ? "0.0" : "quaternion.identity")}, {query.Name}_to, {met}, {ignore}, {query.Name}_areas{(query.Flat ? "" : ", true")}, {filter});"
-                : $".Raycast({query.Name}_from, {query.Name}_to, {met}, {ignore}, {query.Name}_areas, {filter});";
+            string cast(string world, string met) => inside && !query.Flat
+                ? $"{world}.Cast(Box3D.Sphere {{ radius = 0.0 }}, {query.Name}_from, quaternion.identity, {query.Name}_to, {met}, {ignore}, {query.Name}_areas, true, {filter});"
+                : $"{(query.Flat && !inside ? $"Godot.RayPast({world}, " : world + ".Raycast(")}{query.Name}_from, {query.Name}_to, {met}, {ignore}, {query.Name}_areas, {filter});";
             From(at);
             if (rewinds == true)
             {
                 Line(depth, $"mut bool {hit}_found = false;");
                 if (read) Line(depth, $"mut {box}.RayHit {hit} = default;");
                 string then = GodotRewound(physics, depth);
-                Line(depth + 1, $"{hit}_found = {then}{cast(read ? "out " + hit : "out _")}");
+                Line(depth + 1, $"{hit}_found = {cast(then, read ? "out " + hit : "out _")}");
             }
             else
-                Line(depth, $"bool {hit}_found = {physics}{cast(read ? "out var " + hit : "out _")}");
+                Line(depth, $"bool {hit}_found = {cast(physics, read ? "out var " + hit : "out _")}");
         }
 
         // The `if` that rewinds the world to its owner's view time, and what the bodies as they were then are called in it.

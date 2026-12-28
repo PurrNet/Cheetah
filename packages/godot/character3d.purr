@@ -230,13 +230,88 @@ bool Cast(Box3D.Physics physics, Box3D.Body body, Character3D character, float3 
     return physics.Cast(Box3D.Box { size = character.size, offset = character.offset }, from, body.rotation, from + motion, out hit, body, false, true, filter);
 }
 
+const float OutShare3D = 0.5; // Of the way out, in one tick: the other goes too where that's a character
+
+// It starts in what it met, or nearer than a cast stops at: no normal says which way is out
+bool StartsIn(Box3D.RayHit hit)
+{
+    return Math.LengthSq(hit.normal) < 0.5;
+}
+
+// The shortest way out of all it starts in, to the gap it keeps: its shape is made smaller, and cast to each side from
+// where it is, which meets what is there with a normal. Zero where it's in too deep for that
+float3 WayOut(Box3D.Physics physics, Box3D.Body body, Character3D character, float3 at)
+{
+    mut var inner = character;
+    float least = character.shape == 0 ? Math.Min(character.size.x, Math.Min(character.size.y, character.size.z)) * 0.5 : character.radius;
+    float shrink = Math.Min(least * 0.5, 0.25);
+    inner.radius -= shrink;
+    inner.height -= shrink * 2.0;
+    inner.size -= float3(shrink, shrink, shrink) * 2.0;
+    // Where a cast that ends beside something leaves it: a rounded shape's stops 5 mm inside, and a box's as far before
+    float stops = character.shape == 0 ? 0.005 : -0.005;
+    float keeps = stops + Skin(character);
+    float reach = (shrink + Math.Abs(keeps) + 0.005) * 2.0; // Twice, for what stands askew
+    mut float3 low = default;
+    mut float3 high = default;
+    for (int i = 0; i < 6; i++)
+    {
+        float side = i % 2 == 0 ? reach : -reach;
+        float3 way = Math.Rotate(body.rotation, float3(i / 2 == 0 ? side : 0.0, i / 2 == 1 ? side : 0.0, i / 2 == 2 ? side : 0.0));
+        if (!Cast(physics, body, inner, at, way, out var hit) || StartsIn(hit)) continue;
+        float missing = keeps - (stops - shrink - Math.Dot(way, hit.normal) * hit.fraction);
+        if (missing <= 0.0) continue;
+        low = Math.Min(low, hit.normal * missing);
+        high = Math.Max(high, hit.normal * missing);
+    }
+    return low + high;
+}
+
+// As Cast, but on past what it starts in where `motion` takes it no further in. Where it does, the normal is the way out
+bool CastOut(Box3D.Physics physics, Box3D.Body body, Character3D character, float3 from, float3 motion, out Box3D.RayHit hit)
+{
+    if (!Cast(physics, body, character, from, motion, out hit)) return false;
+    if (!StartsIn(hit)) return true;
+    float3 way = WayOut(physics, body, character, from);
+    if (Math.LengthSq(way) < 0.0000000001) return true;
+    float3 n = Math.Normalize(way);
+    if (Math.Dot(n, motion) < -0.000001)
+    {
+        hit.normal = n;
+        return true;
+    }
+    CastAll(physics, body, character, from, motion, out var hits);
+    foreach (var each in hits)
+    {
+        if (StartsIn(each)) continue;
+        hit = each;
+        return true;
+    }
+    hit = default;
+    return false;
+}
+
+// Out of what it starts in by a share of the way, as far as nothing else is in it
+float3 GoOut(Box3D.Physics physics, Box3D.Body body, Character3D character, float3 at)
+{
+    float3 way = WayOut(physics, body, character, at) * OutShare3D;
+    float length = Math.Length(way);
+    if (length < 0.00001) return default;
+    CastAll(physics, body, character, at, way, out var hits);
+    foreach (var each in hits)
+    {
+        if (!StartsIn(each)) return way * Math.Max(0.0, each.fraction - Skin(character) / length);
+    }
+    return way;
+}
+
 #if PACKAGE_NAMED_MoveAndCollide || PACKAGE_NAMED_TestMove || PACKAGE_NAMED_TestAndCollide
 // What stops it on its way from `from` by `motion`, and how far it goes, of `most` shapes at once
 Collision3D Meeting(Box3D.Physics physics, Box3D.Body body, Character3D character, float3 from, float3 motion, int most)
 {
     mut Collision3D met = default;
     if (Math.LengthSq(motion) < 0.0000000001) return met;
-    if (Cast(physics, body, character, from, motion, out var hit))
+    if (CastOut(physics, body, character, from, motion, out var hit))
     {
         float3 n = Math.LengthSq(hit.normal) < 0.5 ? -Math.Normalize(motion) : hit.normal;
         if (Math.Dot(n, motion) < 0.0)
@@ -301,14 +376,15 @@ bool MoveFloating(Box3D.Physics physics, mut Box3D.Body body, mut Character3D ch
     {
         float length = Math.Length(motion);
         if (length < 0.00001) break;
-        if (!Cast(physics, body, character, at, motion, out var hit))
+        if (i == 0 && Cast(physics, body, character, at, motion, out var first) && StartsIn(first)) at += GoOut(physics, body, character, at);
+        if (!CastOut(physics, body, character, at, motion, out var hit))
         {
             Moved(character, motion);
             at += motion;
             break;
         }
         collided = true;
-        // It starts touching something: back the way it came, as nothing says which way out is
+        // It starts deep in something: back the way it came, as nothing says which way out is
         bool touching = Math.LengthSq(hit.normal) < 0.5;
         float3 n = touching ? motion / -length : hit.normal;
         // As far as leaves the gap it keeps, or out to it: what's left of the move is slid, so the gap costs no speed
@@ -355,6 +431,7 @@ bool MoveAndSlide(Box3D.Physics physics, mut Box3D.Body body, mut Character3D ch
     character.wallNormal = default;
     mut bool collided = false;
     mut bool recovered = false;
+    mut bool freed = false; // It's been moved out of what it started in
     mut float3 at = MoveStart(body, character);
     mut float3 motion = character.velocity * dt;
     float gap = Math.Max(character.margin, 0.002);
@@ -363,14 +440,13 @@ bool MoveAndSlide(Box3D.Physics physics, mut Box3D.Body body, mut Character3D ch
     for (mut int i = 0; i < character.slides; i++)
     {
         if (Math.LengthSq(motion) < 0.000001) break;
-        if (!Cast(physics, body, character, at, motion, out var hit))
+        if (!Cast(physics, body, character, at, motion, out mut var hit))
         {
             Moved(character, motion);
             at += motion;
             break;
         }
-        collided = true;
-        if (Math.LengthSq(hit.normal) < 0.5)
+        if (StartsIn(hit))
         {
             if (!recovered && character.snap > 0.0 && Math.Dot(motion, character.up) <= 0.0)
             {
@@ -387,10 +463,24 @@ bool MoveAndSlide(Box3D.Physics physics, mut Box3D.Body body, mut Character3D ch
                     && Math.LengthSq(support.normal) >= 0.5 && Math.Dot(support.normal, character.up) >= floorCos)
                 {
                     recovered = true;
+                    collided = true;
                     at += rise * (1.0 - support.fraction) + character.up * gap;
                     continue;
                 }
             }
+            if (!freed) at += GoOut(physics, body, character, at);
+            freed = true;
+            if (!CastOut(physics, body, character, at, motion, out hit))
+            {
+                Moved(character, motion);
+                at += motion;
+                break;
+            }
+        }
+        collided = true;
+        // Too deep in something to say which way is out: back the way it came
+        if (StartsIn(hit))
+        {
             float3 hMotion = motion - character.up * Math.Dot(motion, character.up);
             if (Math.LengthSq(hMotion) > 0.000001)
             {

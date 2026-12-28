@@ -16,10 +16,7 @@ var mood := Mood.CHASE
 var tags: Array[int] = [5, 6]
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	if not said.is_empty():
 		return

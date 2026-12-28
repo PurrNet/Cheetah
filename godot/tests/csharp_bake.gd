@@ -45,6 +45,7 @@ func _initialize() -> void:
 	_speeds_3d()
 	_settings_3d()
 	_scene_pose()
+	_spawned_whole()
 	_text_lines()
 	_assembly_named()
 	_static_physics()
@@ -972,6 +973,18 @@ float GodotScene1__rotation() { return default; } // @scene 1 @rotation float"""
 	tile.free()
 
 
+# A scene made `as` a class its root's extends: the line gets the rest of what the root is, once, and a line that makes the
+# root's own class, or a scene whose root is that very class, is as it was
+func _spawned_whole() -> void:
+	var values := {"0 @chain": ["Game.Enemy", "Game.Ghost"], "0 Game.Ghost": {"Fades": "4"}, "1 @chain": ["Game.Enemy"]}
+	var line := "    Spawn(GodotScene%d_Game_Enemy(), GodotScene { scene = %d });"
+	var text := "%s // @spawn 0 Game.Enemy\n%s // @spawn 1 Game.Enemy\n%s" % [line % [0, 0], line % [1, 1], line % [0, 0]]
+	var fitted := PurrBuildCSharp.with_scene_values(text, values)
+	_check("a scene made as its root's base class has its root's own component too",
+		fitted == "    Spawn(GodotScene0_Game_Enemy(), Game.Ghost { Fades = 4 }, GodotScene { scene = 0 });\n%s\n%s" % [line % [1, 1], line % [0, 0]], fitted)
+	_check("and once", PurrBuildCSharp.with_scene_values(fitted, values) == fitted, fitted)
+
+
 # Inspector text of several lines is written as Purr text takes it (as a GDScript game's: PurrLower._escape_str)
 func _text_lines() -> void:
 	var lit := PurrBuildCSharp._purr_literal("Hello,\n\tworld\r", -1)
@@ -1232,6 +1245,8 @@ func _plain_places() -> void:
 	root.free()
 
 
+# What a C# class's fields are set to: a plain node is in the match where a field of its simulated code is, and one with no
+# place is refused
 func _exported_parents() -> void:
 	for flat in [false, true]:
 		var base := "Node2D" if flat else "Node3D"
@@ -1239,7 +1254,7 @@ func _exported_parents() -> void:
 		root.scene_file_path = "res://quay.tscn"
 		var controller: Node = ClassDB.instantiate(base)
 		controller.name = "Controller"
-		controller.set_script(_script("res://Lift.cs", "extends %s\nvar Parent: Node\nvar Targets: Array\n" % base))
+		controller.set_script(_script("res://Lift.cs", "extends %s\nvar Parent: Node\nvar Targets: Array\nvar Shown: Node\n" % base))
 		root.add_child(controller)
 		var parent: Node = ClassDB.instantiate(base)
 		parent.name = "LiftBRoot"
@@ -1247,9 +1262,13 @@ func _exported_parents() -> void:
 		var deck: Node = AnimatableBody2D.new() if flat else AnimatableBody3D.new()
 		deck.name = "Deck"
 		parent.add_child(deck)
+		var music := Node.new()
+		music.name = "Music"
+		root.add_child(music)
 		var by_path := {"res://lift.cs": {"name": "Lift", "fields": [
-			{"name": "Parent", "kind": "state"}, {"name": "Targets", "kind": "state"}]}}
-		for target in [parent, deck]:
+			{"name": "Parent", "kind": "state"}, {"name": "Targets", "kind": "state"}, {"name": "Shown", "kind": "plain"}]}}
+		controller.set("Shown", parent)
+		for target in [parent, deck, music]:
 			controller.set("Parent", target)
 			controller.set("Targets", [deck, null, target])
 			var bake := PurrBuildCSharp.new()
@@ -1257,14 +1276,18 @@ func _exported_parents() -> void:
 			bake._read_scene(root, by_path, {}, [], nodes, [], [], {})
 			var code := bake._emit_scene_purr("", nodes, [], [], [], [], "2d" if flat else "3d")
 			var errors := str(bake.diagnostics)
-			if target == parent:
+			if target == music:
 				_check("unbound %s exports name the fields, node and fix" % base, bake.diagnostics.size() == 2
 					and bake.diagnostics[0].file == root.scene_file_path and bake.diagnostics[0].severity == "error"
 					and errors.contains("Lift.Parent") and errors.contains("Lift.Targets[2]")
-					and errors.contains("LiftBRoot") and errors.contains("SimulatedIdentity"), errors)
+					and errors.contains("Music") and errors.contains("Marker3D"), errors)
+			elif target == parent:
+				_check("a plain %s a field is set to is in the match, and what's under it with it" % base, bake.diagnostics.is_empty()
+					and code.contains("Parent = node_1") and code.contains("Targets = [body_2, default, node_1]"), errors + code)
 			else:
 				_check("a scriptless deck under a plain %s binds" % base, bake.diagnostics.is_empty()
-					and code.contains("Parent = node_1") and code.contains("Targets = [node_1, default, node_1]"), errors + code)
+					and code.contains("Parent = node_1") and code.contains("Targets = [node_1, default, node_1]")
+					and not nodes.any(func(n: Dictionary) -> bool: return n.path == "LiftBRoot"), errors + code)
 		root.free()
 
 

@@ -220,7 +220,7 @@ static int play(const bool host, const char *code)
     purr_transport network;
     purr_address server;
     if (host) {
-        if (!purr_platform_host_open(0, &network)) return printf("FAIL: no room to host\n"), 1;
+        if (!purr_platform_host_open(getenv("PURR_TEST_CODE"), 0, &network)) return printf("FAIL: no room to host\n"), 1;
         purr_session_start(session, NULL, 0.0);
         purr_session_open(session, network);
     } else {
@@ -317,7 +317,7 @@ static int handover(const bool host, const char *code, const int number)
     purr_transport network;
     purr_address server;
     if (host) {
-        if (!purr_platform_host_open(0, &network)) return printf("FAIL: no room to host\n"), 1;
+        if (!purr_platform_host_open(NULL, 0, &network)) return printf("FAIL: no room to host\n"), 1;
         purr_session_start(session, NULL, 0.0);
         purr_session_open(session, network);
     } else {
@@ -383,7 +383,7 @@ static int end_host(const bool early)
     migrating.host_migration = true;
     purr_session *session = purr_session_create(&(purr_session_desc){.game = &migrating, .tick_rate = 60, .sample = sample});
     purr_transport network;
-    if (!purr_platform_host_open(0, &network)) return printf("FAIL: no room to host\n"), 1;
+    if (!purr_platform_host_open(NULL, 0, &network)) return printf("FAIL: no room to host\n"), 1;
     purr_session_start(session, NULL, 0.0);
     purr_session_open(session, network);
     const double begin = clock_seconds();
@@ -440,7 +440,7 @@ static int echo(const bool host, const char *code)
 {
     purr_transport t;
     purr_address other = {0};
-    if (host ? !purr_platform_room_host(&t) : !purr_platform_room_join(code, &t, &other)) {
+    if (host ? !purr_platform_room_host(NULL, &t) : !purr_platform_room_join(code, &t, &other)) {
         return printf("FAIL: no room\n"), 1;
     }
     const double begin = clock_seconds();
@@ -520,7 +520,7 @@ static int no_relay(void)
     }
     if (!port) return printf("FAIL: no free UDP port\n"), 1;
     purr_transport network;
-    if (!purr_platform_host_open(port, &network)) return printf("FAIL: can't host on port %u\n", (unsigned)port), 1;
+    if (!purr_platform_host_open(NULL, port, &network)) return printf("FAIL: can't host on port %u\n", (unsigned)port), 1;
     purr_session *host = purr_session_create(&(purr_session_desc){.game = &game, .tick_rate = 60, .sample = sample});
     purr_session *player = purr_session_create(&(purr_session_desc){.game = &game, .tick_rate = 60, .sample = sample});
     purr_session_start(host, NULL, 0.0);

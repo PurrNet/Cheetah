@@ -7,12 +7,7 @@ extends SimulatedAnimatableBody2D
 var joined := 0
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _player_joined)
-	Simulated.on(Simulated.player_left, _player_left)
-	Simulated.command(restart).with_sender()
-
-
+#@on(Simulated.player_joined)
 func _player_joined(player: int) -> void:
 	for theirs: Player in Simulated.find_all(Player):
 		if theirs.owner_id == player:
@@ -28,12 +23,14 @@ func _player_joined(player: int) -> void:
 	joined += 1
 
 
+#@on(Simulated.player_left)
 func _player_left(player: int) -> void:
 	for body: Player in Simulated.find_all(Player):
 		if body.owner_id == player:
 			body.queue_free()
 
 
+#@command @sender
 func restart(_sender: int) -> void:
 	for body: Player in Simulated.find_all(Player):
 		body.restarted.emit()

@@ -15,6 +15,7 @@ class AKart : public ASimulatedActor
 	GENERATED_BODY()
 public:
 	UPROPERTY(meta = (Absolute)) float Lap = 0;
+	UPROPERTY(meta = (Accumulate)) float Fuel = 0;
 	UPROPERTY() float Speed = 0;
 	SIMULATE() void Drive(const FSteer& In) { Speed = In.Wheel + Lap; }
 };

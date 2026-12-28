@@ -1,0 +1,104 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+// The scripts' signals: a signal emitted on a node is an event the match sends to its entity, an events autoload's
+// to the whole match
+namespace Godot.Signals
+{
+    event hit { int amount; }
+}
+
+component Marshal
+{
+    int seen = 0;
+}
+
+[Tick]
+[After(Racer__shoot, Racer__turn, Racer__aim, Champion__shoot, Champion__aim, Champion__turn)]
+system Marshal__watch(mut Marshal marshal)
+{
+    marshal.seen += 1;
+}
+
+component Racer
+{
+    int steps = 0;
+    int turns = 0;
+}
+
+[Tick]
+[After(Racer__turn, Champion__turn)]
+system Racer__shoot(mut Racer racer, without Champion)
+{
+    racer.steps = racer.turns;
+}
+
+[Tick]
+system Racer__turn(mut Racer racer, without Champion)
+{
+    racer.turns += 1;
+}
+
+[Tick]
+[After(Racer__shoot, Champion__shoot)]
+system Racer__aim(mut Racer racer, without Champion)
+{
+    racer.steps += 1;
+}
+
+[After(Racer__hurt, Champion__hurt)]
+event(Godot.Signals.hit e) Racer__limp(mut Racer racer)
+{
+    racer.steps -= 1;
+}
+
+event(Godot.Signals.hit e) Racer__hurt(mut Racer racer, without Champion)
+{
+    racer.turns -= e.amount;
+}
+
+component Champion
+{
+}
+
+[Tick]
+[After(Champion__turn)]
+system Champion__shoot(with Champion, mut Racer racer)
+{
+    racer.steps = racer.turns * 2;
+}
+
+[Tick]
+[Before(Champion__turn)]
+system Champion__aim(with Champion, mut Racer racer)
+{
+    racer.steps += 2;
+}
+
+event(Godot.Signals.hit e) Champion__hurt(with Champion, mut Racer racer)
+{
+    racer.turns -= e.amount * 2;
+}
+
+[Tick]
+system Champion__turn(with Champion, mut Racer racer)
+{
+    racer.turns += 2;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

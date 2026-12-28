@@ -2523,6 +2523,7 @@ purr_e2e_test(scenes_fallback)
 purr_e2e_test(scenes_switch) # Scene.Switch, and functions that load, switch and unload
 purr_e2e_test(scenes_switch_local) # ...in local code, where the startup scene only comes back offline
 purr_e2e_test(scene_lifetime) # Unity scene container and read-only PlayerJoined spawner
+purr_e2e_test(scene_move) # Scene.Move: an entity and what is under it go to another scene, as MoveGameObjectToScene
 purr_e2e_test(match_events_each) # [Each]: an event of the whole match heard by each entity of a class, with its scene
 purr_e2e_test(match_events_each_time) # ...beside the loop by hand: the same result, and its time (PURR_EACH_TIME=10000)
 purr_e2e_test(scene_loads) # SceneLoads: a scene opened by its number, as each engine's code asks, and others beside it
@@ -2962,6 +2963,25 @@ purr_add_game(purrc_e2e_leave_input_hidden SOURCES e2e/leave_input.purr NAME gam
 target_include_directories(purrc_e2e_leave_input_hidden PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_compile_definitions(purrc_e2e_leave_input_hidden PRIVATE HIDDEN)
 add_test(NAME purrc_e2e_leave_input_hidden COMMAND purrc_e2e_leave_input_hidden)
+purr_e2e_test(many_components) # Nearly the most components a game can have, and more singletons than fit in a byte
+purr_add_game(purrc_e2e_many_components_hidden SOURCES e2e/many_components.purr NAME game DEFINES HIDDEN # ...each sent its own part
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/many_components_test.c)
+target_include_directories(purrc_e2e_many_components_hidden PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_compile_definitions(purrc_e2e_many_components_hidden PRIVATE HIDDEN)
+add_test(NAME purrc_e2e_many_components_hidden COMMAND purrc_e2e_many_components_hidden)
+# Their C is long, and what they check is the same without -O2
+foreach(game many_components many_components_hidden)
+    set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_${game}/game.c" APPEND PROPERTY COMPILE_OPTIONS -O0)
+endforeach()
+purr_e2e_test(accumulate) # [Accumulate] fields and the devices' movement: one tick's, and none lost to a late input
+foreach(variant HIDDEN SANITIZED) # ...in a game that hides state, and one whose Sanitize goes by the movement
+    string(TOLOWER "purrc_e2e_accumulate_${variant}" target)
+    purr_add_game(${target} SOURCES e2e/accumulate.purr NAME game DEFINES ${variant}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/accumulate_test.c)
+    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(${target} PRIVATE ${variant})
+    add_test(NAME ${target} COMMAND ${target})
+endforeach()
 purr_e2e_test(predict) # Per-tick custom guesses and immediate action resets
 purr_e2e_test(predict_near SOURCES e2e/predict_near.purr e2e/predict_near_c.c) # predictionRange: predicted ticks leave out what's far from the player, which ticks once confirmed
 purr_add_game(purrc_e2e_predict_near_split SPLIT_CODE SOURCES e2e/predict_near.purr e2e/predict_near_c.c NAME game
@@ -3358,7 +3378,7 @@ if(NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_IOS AND CMAKE_GENERATOR MATCHE
 endif()
 
 # Restrict lane parameters and sparse presence/fallback columns together must
-# fit WebAssembly's declaration limit, even for a game at the component limit.
+# fit WebAssembly's declaration limit, even for a system of the most parameters.
 if(PURR_NODE)
     set(PURR_ROWS_PARAMETER_ARGS "${PURRC_PATH}" "${CMAKE_CURRENT_BINARY_DIR}/rows-parameters" "${PROJECT_SOURCE_DIR}")
     if(PURR_WEB)

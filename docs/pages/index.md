@@ -59,6 +59,13 @@ they share.
 |---|---|
 | [Making your scripts simulated](porting.md) | **Make Simulated** (or `purr port`): a `MonoBehaviour` changed into a simulated class |
 | [What the simulation takes of an object](hints.md) | The **S** on a simulated component's header and the dot in the Hierarchy |
+| [Telemetry](telemetry.md) | The anonymous usage data Cheetah sends, and how to turn it off |
+:::
+
+:::godot godot-csharp
+| Page | What it answers |
+|---|---|
+| [Making your scripts simulated](porting.md) | Moving an ordinary Godot script or game into the match, and what each thing becomes |
 :::
 
 ## Simulated code
@@ -103,6 +110,7 @@ they share.
 | [State machines](state-machines.md) | Different code depending on what an object is doing |
 | [Long work on another thread](workers.md) | A worker and its result, with or without a match |
 | [Call a native function](native-functions.md) | A buffer of values worked on in native code |
+| [Turning objects off](active.md) | `process_mode` set in simulated code: nodes under it, physics, nodes saved off, a pool |
 :::
 
 :::unity godot-csharp

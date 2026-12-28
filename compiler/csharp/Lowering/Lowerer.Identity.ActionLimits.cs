@@ -291,9 +291,10 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (field.Limit == null)
                 return "";
-            string most = ActionLimitSpace + "." + field.Limit + (field.Purr == "int" ? "_whole" : "");
-            return "[Clamp(-" + most + ", " + most + ")] ";
+            return "[Clamp(-" + ActionMost(field) + ", " + ActionMost(field) + ")] ";
         }
+
+        static string ActionMost(ActionField field) => ActionLimitSpace + "." + field.Limit + (field.Purr == "int" ? "_whole" : "");
 
         // The constants where the C# is a folder's, which has no project and no bindings: no limit. A Unity project's build
         // writes them from its .inputactions (compiler/cli/unity_actions.inc)

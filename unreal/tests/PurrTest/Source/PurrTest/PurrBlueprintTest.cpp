@@ -126,6 +126,7 @@
 #include "Tests/AutomationEditorCommon.h"
 #include "set-input/Aimer.h"
 #include "shared/Fighter.h"
+#include "hero/Hero.h"
 
 namespace
 {
@@ -958,6 +959,15 @@ static void CheckMachines(UPurrMatch* Match, UWorld* World)
 	Actor->Destroy();
 }
 
+// Unreal lets a struct of this name map a key with no local player, which a commandlet hasn't
+struct FInputTestHelper
+{
+	static void Map(UEnhancedPlayerInput& Input, const FEnhancedActionKeyMapping& Mapping)
+	{
+		Input.AddMapping(Mapping);
+	}
+};
+
 // Enhanced Input's actions: a C++ class's by the property its Blueprint sets, and a graph's by the asset on its node
 static void CheckActions(UPurrMatch* Match, UWorld* World)
 {
@@ -1084,6 +1094,22 @@ static void CheckActions(UPurrMatch* Match, UWorld* World)
 	const FVector Gone = Pilot->Went - Rest;
 	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      went %s before and %s held"), *FString::SanitizeFloat(Before), *Gone.ToString());
 	Check(FMath::IsNearlyEqual(Gone.X, 10 * (1 + 1 / 60.0), 0.01) && FMath::IsNearlyEqual(Gone.Y, -10 * (1 + 1 / 60.0), 0.01), TEXT("a client that says 1000 of a stick goes as one that says 1, and both parts at 1 stay so"));
+
+	// The mouse says how far it went since the last frame: a tick has all its frames', and the next none of them
+	FInputTestHelper::Map(*Input, FEnhancedActionKeyMapping(Lift, EKeys::MouseY));
+	Frames(8, 1 / 60.0f, 0, FVector2D::ZeroVector);
+	const float Still = Pilot->Lift;
+	float Said = 0;
+	for (int32 Frame = 0; Frame < 32; Frame++)
+	{
+		Input->InputKey(FInputKeyEventArgs(nullptr, INPUTDEVICEID_NONE, EKeys::MouseY, 2.0f, 1 / 480.0f, 1, 0));
+		Input->ProcessInputStack({}, 1 / 480.0f, false);
+		Said += Input->GetActionValue(Lift).Get<float>();
+		Match->Advance(1 / 480.0f); // A tick is eight frames of these
+	}
+	Frames(20, 1 / 60.0f, 0, FVector2D::ZeroVector);
+	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      the mouse said %f, the match has %f"), Said, Pilot->Lift - Still);
+	Check(Said > 1 && FMath::IsNearlyEqual(Pilot->Lift - Still, Said, 0.01f), TEXT("an action of the mouse has what it moved in all of a tick's frames, once"));
 	Match->Stop();
 	Keys->UnmapAll();
 	Match->UseInputOf(nullptr);
@@ -4019,9 +4045,64 @@ static void CheckIcons()
 	Check(FPaths::FileExists(IPluginManager::Get().FindPlugin(TEXT("Purr"))->GetBaseDir() / TEXT("Resources/Icon128.png")), TEXT("and the plugin in the Plugins window"));
 }
 
+// Many simulated Actors pointing at one another in a chain: ordering their Spawns stays linear
+static void CheckLargeLevel(UWorld* World)
+{
+	constexpr int32 Count = 600;
+	TArray<AHero*> Heroes;
+	Heroes.Reserve(Count);
+	for (int32 i = 0; i < Count; i++)
+	{
+		Heroes.Add(World->SpawnActor<AHero>(FVector(i * 100.0, 0, 0), FRotator::ZeroRotator));
+	}
+	for (int32 i = 0; i + 1 < Count; i++)
+	{
+		Heroes[i]->Rival = Heroes[i + 1];
+	}
+	AHero* Alone = World->SpawnActor<AHero>(FVector(0, 500.0, 0), FRotator::ZeroRotator);
+	const TArray<FString> Fields = { TEXT("AHero\tRival\tRival") };
+	const double Began = FPlatformTime::Seconds();
+	const FPurrLevelText Text = FPurrBuild::LevelText(World, Fields);
+	const double TookMs = (FPlatformTime::Seconds() - Began) * 1000.0;
+	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      %d chained simulated Actors lowered in %.1f ms"), Count, TookMs);
+	TArray<FString> Lines;
+	Text.Purr.ParseIntoArrayLines(Lines);
+	TSet<FString> Seen;
+	int32 Refs = 0;
+	bool bOrdered = true;
+	for (const FString& Line : Lines)
+	{
+		if (int32 Ref = Line.Find(TEXT("Rival = ")); Ref != INDEX_NONE)
+		{
+			const int32 Start = Ref + 8;
+			int32 End = Start;
+			while (End < Line.Len() && (FChar::IsAlnum(Line[End]) || Line[End] == '_')) End++;
+			const FString Target = Line.Mid(Start, End - Start);
+			bOrdered &= Seen.Contains(Target);
+			Refs++;
+		}
+		if (Line.TrimStart().StartsWith(TEXT("Entity ")))
+		{
+			FString Rest = Line.TrimStart().Mid(7), Name;
+			if (Rest.Split(TEXT(" = "), &Name, nullptr))
+			{
+				Seen.Add(Name);
+			}
+		}
+	}
+	Check(Text.bGood && Refs == Count - 1 && bOrdered && TookMs < 500.0,
+		TEXT("a chain of 600 simulated Actors referencing one another is ordered before what points at it, and fast"));
+	Alone->Destroy();
+	for (AHero* One : Heroes)
+	{
+		One->Destroy();
+	}
+}
+
 static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, const FString& Only)
 {
 	const TPair<const TCHAR*, TFunction<void()>> All[] = {
+		{ TEXT("LargeLevel"), [&] { CheckLargeLevel(World); } },
 		{ TEXT("Icons"), [&] { CheckIcons(); } },
 		{ TEXT("Math"), [&] { CheckMath(Match, World); } },
 		{ TEXT("Maps"), [&] { CheckMaps(Match, World); } },
@@ -4036,6 +4117,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Actions"), [&] { CheckActions(Match, World); } },
 		{ TEXT("Bodies"), [&] { CheckBodies(Match, World); } },
 		{ TEXT("Attached"), [&] { CheckAttached(Match, World); } },
+		{ TEXT("Plains"), [&] { CheckPlains(Match, World); } },
 		{ TEXT("Traces"), [&] { CheckTraces(Match, World); } },
 		{ TEXT("Rewind"), [&] { CheckRewind(Match, World); } },
 		{ TEXT("Visibility"), [&] { CheckVisibility(Match, World); } },

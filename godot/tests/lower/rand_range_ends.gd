@@ -20,10 +20,7 @@ var lo := 3
 var hi := 1
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	for i in 64:
 		var high := randi_range(2147483646, 2147483647)

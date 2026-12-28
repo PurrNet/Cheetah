@@ -187,6 +187,11 @@ static void say_log(void)
 static bool over(const char *name, const char *value, const bool began, const purr_embed_status *s)
 {
     if (strcmp(name, "open") == 0) return purr_embed_request(embed, PURR_REQUEST_OPEN, NULL, PURR_PORT_UNSAID);
+    if (strcmp(name, "open-as") == 0) { // A room of a code the game gives; what refuses it is said
+        const bool asked = purr_embed_request(embed, PURR_REQUEST_OPEN, value, PURR_PORT_UNSAID);
+        printf("asked %d: %s\n", asked, asked ? "" : purr_embed_refused(embed));
+        return true;
+    }
     if (strcmp(name, "openport") == 0) return purr_embed_request(embed, PURR_REQUEST_OPEN, NULL, (uint32_t)atoi(value));
     if (strcmp(name, "join") == 0) return purr_embed_request(embed, PURR_REQUEST_JOIN, value, 0);
     // As Unity's NetworkManager has them (--network 1200 --consensus): `route:<balancer>|<key>|<region>|...`, and then a

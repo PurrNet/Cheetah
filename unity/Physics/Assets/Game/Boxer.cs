@@ -30,6 +30,10 @@ namespace Yard
         public int felt; // How many ticks of Move the hand was where Move's time has it,
         public float astray; // ...and how far off it ever was
 
+        public float raise; // How far over the animation's place Lift puts the hand, each tick anew
+        public int raised, metRaised; // How many ticks it did, and in how many the hand's box was there
+        public Vector3 raisedTo;
+
         PurrAnimator anim;
 
         void Awake() => anim = GetComponent<PurrAnimator>();
@@ -44,6 +48,12 @@ namespace Yard
         public void Punch([Sender] PlayerID sender = default)
         {
             punch = true;
+        }
+
+        [Command]
+        public void Raise(float by, [Sender] PlayerID sender = default)
+        {
+            raise = by;
         }
 
         // Sets: before the animator's step, so this tick plays what it sets
@@ -97,6 +107,22 @@ namespace Yard
                 if (struck == 0) struckAt = hit.point;
                 struck += 1;
             }
+        }
+
+        // Moves the bone, after the animation has placed it: its box and what the screen shows go there with it
+        [Simulate, After(Stages.Animation), After(nameof(Watch))]
+        void Lift()
+        {
+            if (raise == 0 || arm.hand == null) return;
+            arm.hand.localPosition += Vector3.up * raise;
+            raisedTo = arm.hand.position;
+            raised += 1;
+        }
+
+        [Simulate, After(Stages.Physics)]
+        void Meet()
+        {
+            if (raise != 0 && arm.hand != null && Physics.OverlapSphere(raisedTo, 0.01f).Length > 0) metRaised += 1;
         }
 
         // The Jab clip's event, its Function "HitboxOn": its Float and String are the struct's fields

@@ -63,7 +63,7 @@ func _init() -> void:
 			printerr("FAIL: `%s` is %s, not %s" % [SCRIPTS[file].replace("\n", " / "), kind, KINDS.get(file)])
 	# A class that extends one written on one line has its functions: what the base calls is the class's own
 	var lower := PurrLower.new()
-	lower.lower([{"path": "res://enemy.gd", "text": "class_name Enemy extends SimulatedIdentity\n\nvar hp := 1\n\nfunc _ready() -> void:\n\tSimulated.on(tick, _step)\n\nfunc _step(_delta: float) -> void:\n\thp += 1\n"},
+	lower.lower([{"path": "res://enemy.gd", "text": "class_name Enemy extends SimulatedIdentity\n\nvar hp := 1\n\n#@simulate\nfunc _step(_delta: float) -> void:\n\thp += 1\n"},
 		{"path": "res://ghost.gd", "text": "class_name Ghost extends Enemy\n\nfunc _step(_delta: float) -> void:\n\thp += 2\n"}], [], {}, "Test")
 	if not lower.errors.is_empty() or not "enemy.hp += 2" in lower.text:
 		wrong += 1

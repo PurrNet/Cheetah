@@ -355,6 +355,15 @@ export function absolute(_member: undefined, _context: ClassFieldDecoratorContex
 export function dontExtrapolate(_member: undefined, _context: ClassFieldDecoratorContext): void {}
 
 /**
+ * On an input's field: each `sim.setInput` adds to it, and the next tick takes the whole sum. For what happened rather
+ * than how something is: how far the mouse moved, `@accumulate look = Vec2.zero`, or a tap, `@accumulate jump = false`,
+ * which is true if any was. After `setInput` the field is zero (or false) in your object, so add to it in your event
+ * handlers and never reset it. A tick whose input is late has zero, and a later one has what it missed, so each is in
+ * one tick.
+ */
+export function accumulate(_member: undefined, _context: ClassFieldDecoratorContext): void {}
+
+/**
  * On an input's `TrackedTransform`: how finely its place is sent, in metres from 0.0001 (what it has without this) to
  * 0.1. Coarser takes less to send, and its turn is rounded more too: `@precision(0.001) leftHand: TrackedTransform = ...`.
  */
@@ -596,6 +605,8 @@ export namespace Stages {
     export const Tick = Object.freeze({}) as Stage;
     /** The physics step. `@before(Stages.Physics)` runs before it and `@after(Stages.Physics)` after. */
     export const Physics = Object.freeze({}) as Stage;
+    /** The animators' step, before the physics. `@after(Stages.Animation)` runs once this tick's animation has played. */
+    export const Animation = Object.freeze({}) as Stage;
 }
 
 /**

@@ -50,20 +50,20 @@ static func places(file := FILE) -> Dictionary:
 	return out
 
 
-## What the schedule keeps on one thread for a line of a script, as PurrBuild has it (`hints`)
-static func hints(file := FILE) -> Array[Dictionary]:
+## What the schedule read as `made` keeps on one thread for a line of a script, as PurrBuild has it (`hints`)
+static func hints(made: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for hint: Dictionary in read(file).get("hints", []):
+	for hint: Dictionary in made.get("hints", []):
 		if hint.asked:   # the others the compile of the C# said already
 			out.append({"file": path(hint), "line": int(hint.get("line", 0)), "col": int(hint.get("column", 1)), "severity": "hint",
 				"code": hint.id, "message": hint.message, "notes": []})
 	return out
 
 
-## Writes the C# analyzer's file from the schedule, as Unity's package does (Editor/PurrIde.cs): a line a system with what
-## keeps it on one thread, and one a use of a reference nothing tested, as purr wrote it. Left alone where it says the same
-static func write_ide(file := FILE) -> void:
-	var made := read(file)
+## Writes the C# analyzer's file from the schedule read as `made`, as Unity's package does (Editor/PurrIde.cs): a line a
+## system with what keeps it on one thread, and one a use of a reference nothing tested, as purr wrote it. Left alone
+## where it says the same
+static func write_ide(made: Dictionary) -> void:
 	if made.is_empty():
 		return
 	var text := ""

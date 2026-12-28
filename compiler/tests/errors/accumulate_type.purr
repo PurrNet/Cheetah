@@ -1,0 +1,3 @@
+// expect: [Accumulate] works on bool, int, long, float, double and their vectors, not quaternion
+input I { [Accumulate] quaternion turn; }
+scene Main { }

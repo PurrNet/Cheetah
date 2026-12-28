@@ -221,6 +221,41 @@ test('a room asked for that has another build is left to it, and this build meet
     await Promise.all([a.done(), b.done()]);
 });
 
+// A code the game gives its room (Session.Open(code: "FRXDAY")): the room has it, or doesn't open
+const taken = /^told: asked \d+: Denied: Another room already has the code FRXDAY/;
+test("a room opened with a code of the game's own has it, and one more with that code is told it is taken", {}, async (lay, player) => {
+    const a = player('opener', mode, ['ticks:10', 'open-as: frx day ', 'in', 'players:2', 'players:1', 'leave']);
+    check((await a.line(/^room (\w{6})/))[1] === 'FRXDAY', 'another room');
+    const c = player('again', mode, ['ticks:10', 'open-as:FRXDAY', 'gone', 'solo', 'open-as:FRXDAZ', 'in', 'leave']);
+    await c.line(taken);
+    check((await c.line(/^room (\w{6})/))[1] === 'FRXDAZ', 'not the next code asked for');
+    await c.done();
+    const b = player('joiner', mode, ['join:FRXDAY', 'in', 'players:2', 'wait:300', 'leave']);
+    await Promise.all([a.done(), b.done()]);
+});
+test('of two that open one code at once, one has the room and the other hears it is taken', {}, async (lay, player) => {
+    const steps = ['ticks:10', 'open-as:FRXDAY', 'wait:4000', 'leave'];
+    const both = [player('one', mode, steps), player('two', mode, steps)];
+    await Promise.all(both.map(p => p.done()));
+    const has = both.filter(p => p.lines.some(l => /^told: asked \d+: ok FRXDAY$/.test(l)));
+    check(has.length === 1 && both.some(p => p !== has[0] && p.lines.some(l => taken.test(l))), `${has.length} have the room`);
+});
+test('a code left a moment ago opens again', {}, async (lay, player) => {
+    const a = player('opener', mode, ['ticks:10', 'open-as:FRXDAY', 'in', 'leave', 'open-as:FRXDAY', 'in', 'leave']);
+    await a.done();
+    check(a.lines.filter(l => l.startsWith('room FRXDAY')).length === 2, a.lines.join('; '));
+});
+test('what is no code opens nothing, and an open room keeps its code', {}, async (lay, player) => {
+    const a = player('opener', mode, ['ticks:10', 'open-as:FRIDAY', 'open-as:FRXDA', 'open-as:FRXDAYS', 'open-as:FRXDAY',
+        'open-as:ABC234', 'open-as:frxday', 'in', 'open-as:ABC234', 'leave']);
+    await a.done();
+    const asked = a.lines.filter(l => l.startsWith('asked '));
+    for (const at of [0, 1, 2]) check(/^asked 0: .*can't be a room's code.*6 characters/.test(asked[at]), asked[at]);
+    check(asked[3] === 'asked 1: ' && /^asked 0: .*FRXDAY/.test(asked[4]) && asked[5] === 'asked 1: ' && /^asked 0: .*FRXDAY/.test(asked[6]),
+        asked.join('; '));
+    check(lay.asked.filter(x => x.path === '/consensus/allocate').every(x => x.headers.name === 'FRXDAY'), 'another code was asked for');
+});
+
 test('a build is registered by a program that can, the match going on until then', { registered: [] }, async (lay, player) => {
     const a = player('editor', mode, ['registers', 'ticks:30', 'open', 'opening', 'wait:300', 'register', 'gone', 'ticks:60', 'open',
         'register', 'in', 'leave']);

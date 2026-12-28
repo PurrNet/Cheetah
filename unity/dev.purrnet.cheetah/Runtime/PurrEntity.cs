@@ -46,7 +46,8 @@ namespace PurrNet.Cheetah.Unity
         // the match gives its entity another parent (PurrRunner.Parents.cs)
         internal bool Authored;
         // An Authored object whose entity stayed as its scene went (Scene.Keep: simulated code's DontDestroyOnLoad), moved
-        // to Unity's DontDestroyOnLoad (PurrRunner.KeepStaying): destroyed as its entity goes, its scene's copy being gone
+        // to Unity's DontDestroyOnLoad (PurrRunner.KeepStaying), or to the scene the match moved it to (Scene.Move):
+        // destroyed as its entity goes, its scene's copy being gone
         internal bool KeptAcross;
         // What it was made for: its entity's UnityEngine.Source (-1: none), and the prefab it's an instance of (null: a scene's)
         internal int SourceAsset = -1, SourceNode = -1;
@@ -88,6 +89,8 @@ namespace PurrNet.Cheetah.Unity
             }
         }
         internal PurrEntity PlacedUnder;
+        // The match's scene it was last placed at the top of, where the game moves objects between scenes (PurrRunner.AtTop)
+        internal PurrEntityId PlacedIn;
         internal Vector3 PlacedPosition, PlacedSize;
         internal Quaternion PlacedTurn;
         [NonSerialized] internal Transform Self; // Its own Transform, asked of Unity once (PurrRunner.Place)

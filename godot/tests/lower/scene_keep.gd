@@ -11,12 +11,7 @@ var arena_ticks := 0
 var last_scene := ""
 
 
-func _ready() -> void:
-	Simulated.on(early_spawned, _setup)
-	Simulated.on(Simulated.tick, _step)
-	Simulated.on(Simulated.player_joined, _on_joined)
-
-
+#@on(early_spawned)
 func _setup() -> void:
 	for other: Score in Simulated.find_all(Score):
 		if other != self and other.kept:
@@ -26,6 +21,7 @@ func _setup() -> void:
 	reparent(get_tree().root)
 
 
+#@simulate
 func _step(_delta: float) -> void:
 	if get_tree().current_scene.scene_file_path == "res://arena.tscn":
 		arena_ticks += 1
@@ -36,6 +32,7 @@ func scene_name() -> String:
 	return get_tree().current_scene.name
 
 
+#@on(Simulated.player_joined)
 func _on_joined(_player: int) -> void:
 	await get_tree().create_timer(2.0).timeout
 	points += 1

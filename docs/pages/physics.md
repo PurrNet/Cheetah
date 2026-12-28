@@ -89,10 +89,7 @@ extends SimulatedRigidBody3D
 var wants_to_jump := false
 
 
-func _ready() -> void:
-	Simulated.on(tick, _jump)
-
-
+#@simulate
 func _jump(_delta: float) -> void:
 	if wants_to_jump:
 		apply_central_impulse(Vector3.UP * 5.0)
@@ -740,10 +737,7 @@ var snapped := false
 var held := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(joint_broke, _on_joint_broke)
-
-
+#@on(joint_broke)
 func _on_joint_broke(_other: Node3D, force: Vector3, _torque: Vector3) -> void:
 	snapped = true
 	held = force.length()
@@ -1040,7 +1034,7 @@ Simulated code can't add or remove a single joint between existing bodies, retar
 
 For a joint that breaks, or that welds two bodies, add a `PurrJoint3D` child to the joint and set its **Break Force**
 (newtons), **Break Torque** (newton meters) or **Fixed** (the joint made fully rigid). The bodies in **Node A** and
-**Node B** both hear the break, in GDScript by `Simulated.on(joint_broke, fn)` (`fn(other, force, torque)`, on a
+**Node B** both hear the break, in GDScript by `#@on(joint_broke)` (its function takes `other, force, torque`, on a
 `SimulatedRigidBody3D` or `SimulatedAnimatableBody3D`), in C# by `[On<Events.JointBroke>]` (`e.Joint`, `e.Other`,
 `e.Force`, `e.Torque`). `other` is the body on the joint's other side.
 For a breakable joint anchored to the world, leave A empty.
@@ -1151,10 +1145,7 @@ var grounded := false
 var stomped := false
 
 
-func _ready() -> void:
-	Simulated.on(tick, _look)
-
-
+#@simulate
 func _look(_delta: float) -> void:
 	var space := get_world_3d().direct_space_state
 	var query := PhysicsRayQueryParameters3D.create(position, position + Vector3.DOWN * 1.1, 1)
@@ -1317,6 +1308,69 @@ Use `hit["position"].AsVector3()` for the point, `hit["normal"].AsVector3()` for
 `hit["collider"].As<Node3D>()` for the node.
 :::
 
+:::godot godot-csharp
+### A `RayCast3D` node
+
+Put a `RayCast3D` under your simulated object and ask it in simulated code, as you would in Godot: by an exported field,
+a list of them, or its path.
+
+```gdscript godot file=diver.gd
+class_name Diver
+extends SimulatedCharacterBody3D
+
+@export var ground_ray: RayCast3D
+
+var grounded := false
+var ground_at := Vector3.ZERO
+
+
+#@simulate
+func _step(delta: float) -> void:
+	velocity += get_gravity() * delta
+	move_and_slide()
+	ground_ray.force_raycast_update()
+	grounded = ground_ray.is_colliding()
+	if grounded:
+		ground_at = ground_ray.get_collision_point()
+```
+
+```csharp godot-csharp file=Diver.cs
+public partial class Diver : SimulatedCharacterBody3D
+{
+    [Export] public RayCast3D GroundRay;
+    public bool Grounded;
+    public Vector3 GroundAt;
+
+    [Simulate]
+    void Step()
+    {
+        Velocity += GetGravity() * Match.DeltaTime;
+        MoveAndSlide();
+        GroundRay.ForceRaycastUpdate();
+        Grounded = GroundRay.IsColliding();
+        if (Grounded)
+            GroundAt = GroundRay.GetCollisionPoint();
+    }
+}
+```
+
+An enabled ray looks by itself after each tick's physics. To look from where the object is now, call
+`force_raycast_update()` (`ForceRaycastUpdate()` in C#): it works on a ray that isn't enabled too. The ray goes from the
+object's place in the match, not from where the smoothed object is drawn. For something that falls fast, make the ray
+longer than the fall of one tick.
+
+| In a script | |
+|---|---|
+| `is_colliding()`, `get_collision_point()`, `get_collision_normal()`, `get_collider()` | What it met when it last looked |
+| `enabled`, `target_position`, `collision_mask`, `exclude_parent`, `collide_with_areas`, `collide_with_bodies`, `hit_from_inside` | Read and set, in the Inspector or in simulated code |
+
+`add_exception()` and the rest aren't part of the match (PGD0130; PGC0013 in C#): to pass a body by, give it a layer the
+ray's `collision_mask` leaves out. An `Area3D` is met only where it's in the match: one with a simulated script, or one your
+simulated code uses. `ShapeCast3D` isn't carried: ask `intersect_shape` or `cast_motion`.
+
+### Queries with a whole shape
+:::
+
 :::godot
 For a whole shape, make a `BoxShape3D`, `SphereShape3D` or `CapsuleShape3D` in the function, give it to a
 `PhysicsShapeQueryParameters3D` with its `transform` (`global_transform`, or `Transform3D(Basis(), at)`), and ask
@@ -1331,10 +1385,7 @@ var near := 0
 var drop := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _probe)
-
-
+#@simulate
 func _probe(_delta: float) -> void:
 	var space := get_world_3d().direct_space_state
 	var ball := SphereShape3D.new()
@@ -1496,10 +1547,7 @@ var grounded := false
 var room := 5.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _look)
-
-
+#@simulate
 func _look(_delta: float) -> void:
 	grounded = test_move(global_transform, Vector3.DOWN * 0.1)
 	room = 5.0
@@ -1612,10 +1660,7 @@ extends SimulatedRigidBody3D
 var health := 3
 
 
-func _ready() -> void:
-	Simulated.on(tick, _die)
-
-
+#@simulate
 func _die(_delta: float) -> void:
 	if health <= 0:
 		collision_layer = 2
@@ -1867,17 +1912,14 @@ var crouched := false
 var keys := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.command(crouch).with_ownership()
-
-
+#@command @with_ownership
 func crouch(down: bool) -> void:
 	crouched = down
 	standing.disabled = down
 	$Crouched.disabled = not down   # start this one with Disabled on in the scene
 
 
+#@simulate
 func _step(_delta: float) -> void:
 	if door and keys > 0:
 		door.disabled = true        # everyone walks through
@@ -1937,11 +1979,7 @@ extends SimulatedCharacterBody3D
 var crouched := false
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.command(crouch).with_ownership()
-
-
+#@command @with_ownership
 func crouch(down: bool) -> void:
 	if down == crouched:
 		return
@@ -1950,6 +1988,7 @@ func crouch(down: bool) -> void:
 	body.position.y += -0.5 if down else 0.5   # the feet stay where they are
 
 
+#@simulate
 func _step(_delta: float) -> void:
 	move_and_slide()
 ```
@@ -2187,10 +2226,7 @@ extends SimulatedArea3D
 var taken := false
 
 
-func _ready() -> void:
-	Simulated.on(body_entered, _entered)
-
-
+#@on(body_entered)
 func _entered(body: Node3D) -> void:
 	if body is Crate and not taken:
 		(body as Crate).apply_central_impulse(Vector3.UP * 5.0 * (body as Crate).mass)
@@ -2366,11 +2402,11 @@ public class Bell : SimulatedIdentity
 :::
 
 :::godot
-A `SimulatedRigidBody3D` or `SimulatedArea3D` hears touches by its signals, connected with `Simulated.on` in `_ready`: `body_entered(body)` as
-another body starts touching it (or comes into the area), `body_exited(body)` as it stops. `Simulated.local` and
-`Simulated.verified` connect what only shows the touch ([Views and local code](views.md)). An `Area3D` meets a body
-where its own mask has the body's layer; its **Monitorable** isn't read, and an `Area3D` with no script isn't in the
-match (nothing would hear it).
+A `SimulatedRigidBody3D` or `SimulatedArea3D` hears touches by its signals: a function with `#@on(body_entered)` above it runs as
+another body starts touching it (or comes into the area), and one with `#@on(body_exited)` as it stops. Add `@local` for
+what only shows the touch ([Views and local code](views.md)). An `Area3D` meets a body
+where its own mask has the body's layer; its **Monitorable** isn't read, and an `Area3D` with no script is in the
+match only where a simulated field is set to it (nothing else would hear it).
 
 A `SimulatedCharacterBody3D` is kinematic. When it walks into a `StaticBody3D`, neither body
 is dynamic, so the pair produces no solid contact event. Check `is_on_wall()` after
@@ -2383,7 +2419,7 @@ If a crate leaves a `SimulatedArea3D`, the simulated `body_exited(body)` handler
 but `body == null` and the type check fails. To count all occupants, decrement the count before
 checking the body's type.
 
-For a ball striking an animatable gate, connect the signals on the rigid ball. The 3D crate example
+For a ball striking an animatable gate, hear the signals on the rigid ball. The 3D crate example
 uses the rigid body's `mass` to scale the impulse. In [2D](physics2d.md), the Inspector's **Mass**
 affects physics but simulated GDScript can't read it. Give the ball a tuned impulse directly.
 
@@ -2443,7 +2479,8 @@ In `[On<Events.Parted>, Local]` and `[On<Events.Parted>, Local, Verified]`, chec
 the area can still hear `Parted` after the projectile is gone.
 
 An `Area3D` meets a body where its own mask has the body's layer; its
-**Monitorable** isn't read, and an `Area3D` with no script isn't in the match (nothing would hear it).
+**Monitorable** isn't read, and an `Area3D` with no script is in the match
+only where a simulated field is set to it (nothing else would hear it).
 :::
 
 :::web
@@ -2501,10 +2538,7 @@ var speed := 5.0
 var jump_speed := 6.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	velocity.x = Input.get_axis("ui_left", "ui_right") * speed
 	if is_on_floor():
@@ -2676,10 +2710,7 @@ var travelled := 0.0
 var direction := 1.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _move)
-
-
+#@simulate
 func _move(delta: float) -> void:
 	position += Vector3(direction * speed * delta, 0.0, 0.0)
 	travelled += speed * delta
@@ -2722,10 +2753,7 @@ extends SimulatedCharacterBody3D
 @export var shove := 3.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _walk)
-
-
+#@simulate
 func _walk(delta: float) -> void:
 	var input := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	velocity.x = input.x * speed
@@ -2837,10 +2865,7 @@ extends SimulatedRigidBody3D
 var hit_y := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _fire)
-
-
+#@simulate
 func _fire(_delta: float) -> void:
 	var space := Simulated.rewind_3d()
 	if space == null:

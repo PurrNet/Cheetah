@@ -24,7 +24,7 @@ Choose the script base by how the object moves and which signals it needs.
 | `SimulatedArea2D` | Set `position` to move the detection zone | Yes |
 
 For a pinball flipper, change the animatable body's `rotation` each tick. Its moving shape can push the
-ball. To give the ball an extra kick, connect `body_entered` on the rigid ball and apply the impulse
+ball. To give the ball an extra kick, hear `body_entered` on the rigid ball and apply the impulse
 there when the other body is a flipper.
 
 A `SimulatedRigidBody2D` uses the Inspector's **Mass** in physics. Unlike a `SimulatedRigidBody3D`,
@@ -41,10 +41,7 @@ extends SimulatedRigidBody2D
 var wants_to_jump := false
 
 
-func _ready() -> void:
-	Simulated.on(tick, _jump)
-
-
+#@simulate
 func _jump(_delta: float) -> void:
 	if wants_to_jump:
 		apply_central_impulse(Vector2.UP * 500.0)
@@ -119,10 +116,7 @@ var grounded := false
 var stomped := false
 
 
-func _ready() -> void:
-	Simulated.on(tick, _look)
-
-
+#@simulate
 func _look(_delta: float) -> void:
 	var space := get_world_2d().direct_space_state
 	var query := PhysicsRayQueryParameters2D.create(position, position + Vector2.DOWN * 110.0, 1)
@@ -137,8 +131,11 @@ Rays and shape queries are 3D's ([Queries](physics.md)) with 2D's names: `get_wo
 `PhysicsRayQueryParameters2D`, `PhysicsShapeQueryParameters2D` with a `CircleShape2D`, `RectangleShape2D` or
 `CapsuleShape2D` made in the function, and a `transform` of `global_transform` or `Transform2D(angle, at)` (in C#
 `GetWorld2D().DirectSpaceState`, `IntersectRay`, `IntersectShape`), and `cast_motion` (`CastMotion`) with a `motion` set. A shape made with no size has Godot's: a circle of
-radius 10, a rectangle 20 by 20, a capsule of radius 10 and height 30. A 2D ray meets what it starts in, its
-own body too.
+radius 10, a rectangle 20 by 20, a capsule of radius 10 and height 30. A ray passes by what it
+starts in, unless you set `hit_from_inside = true` (`HitFromInside`): then it meets that where it starts, with a normal of zero.
+
+A `RayCast2D` node under your object works as [a `RayCast3D` does](physics.md#a-raycast3d-node). It passes by the body it's
+right under and what it starts in, unless you turn `exclude_parent` off or `hit_from_inside` on.
 
 `test_move(from, motion)` and `move_and_collide(motion, true)` (`TestMove`, `MoveAndCollide(motion, testOnly: true)`
 in C#) say what a `SimulatedRigidBody2D` or `SimulatedCharacterBody2D` would meet, and move nothing
@@ -162,19 +159,16 @@ extends SimulatedArea2D
 var taken := false
 
 
-func _ready() -> void:
-	Simulated.on(body_entered, _entered)
-
-
+#@on(body_entered)
 func _entered(body: Node2D) -> void:
 	if body is Jumper and not taken:
 		taken = true
 		queue_free()
 ```
 
-A `SimulatedRigidBody2D` or `SimulatedArea2D` hears `body_entered(body)` and `body_exited(body)`, connected with `Simulated.on` in `_ready`, as
-in 3D. An `Area2D` with no script isn't in the match; a simulated one's **Monitoring** and **Monitorable** are off in
-Godot, which the match does the work of.
+A `SimulatedRigidBody2D` or `SimulatedArea2D` hears `body_entered(body)` and `body_exited(body)` by `#@on(body_entered)` and
+`#@on(body_exited)`, as in 3D. An `Area2D` with no script is in the match only where a simulated field is set to it; a simulated one's
+**Monitoring** and **Monitorable** are off in Godot, which the match does the work of.
 
 ## A character
 
@@ -185,10 +179,7 @@ class_name Platformer
 extends SimulatedCharacterBody2D
 
 
-func _ready() -> void:
-	Simulated.on(tick, _move)
-
-
+#@simulate
 func _move(delta: float) -> void:
 	if not is_on_floor():
 		velocity += get_gravity() * delta
@@ -225,10 +216,7 @@ extends SimulatedRigidBody2D
 var hit_x := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _fire)
-
-
+#@simulate
 func _fire(_delta: float) -> void:
 	var space := Simulated.rewind_2d()
 	if space == null:

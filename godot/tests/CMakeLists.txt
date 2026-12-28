@@ -3,7 +3,7 @@
 # console executable (on Windows the _console.exe beside the editor, whose output a test reads):
 #   cmake --preset release "-DPURR_GODOT=<Godot console executable>" [-DPURR_TEST_INSTALLATION=<folder>]
 #   purr_godot_lower: the lowering of GDScript to Purr against its fixtures (lower/), and Godot's 2D physics nodes and
-#     cars made in scenes (physics2d_cases.gd, vehicles_cases.gd, spawner_cases.gd, mesh_cases.gd, shapes_cases.gd, carried_cases.gd, plain_scripts_cases.gd), with Godot alone; Simulated.worker and Simulated.start_worker where no game
+#     cars made in scenes (physics2d_cases.gd, vehicles_cases.gd, spawner_cases.gd, mesh_cases.gd, shapes_cases.gd, carried_cases.gd, pointed_cases.gd, rays_cases.gd, plain_scripts_cases.gd), with Godot alone; Simulated.worker and Simulated.start_worker where no game
 #     runs (workers_plain.gd), and what the packages say to a script outside simulated code (plain_calls.gd)
 #   purr_godot_first_open: a project opened in the editor for the first time with no purr on the machine: the addon
 #     fetches its purr, with no crash and no script error (first_open.mjs)
@@ -12,6 +12,8 @@
 #   purr_godot_programs: the programs the addon starts, as Godot opens folders on another thread (programs.mjs)
 #   purr_godot_packages: the PurrNet Packages window (addons/purrnet) alone in a project, against the purrnet.dev that
 #     Unreal's window is held to (tools/packages_site.mjs), with the same installs and removals (packages.mjs)
+#   purr_godot_update: the Cheetah panel's Update button, for a newer release, one that isn't, and one whose download
+#     fails (update.mjs)
 #   purr_godot_first_game: the first game of the addon's docs (docs/getting-started.md), its scripts read out of the page,
 #     built in a fresh project, played alone and by two Godots on this machine, and tested by the testing page's
 #     scripts (docs/testing.md: the build, a test without a window, two machines) (first_game.mjs)
@@ -24,6 +26,10 @@
 #   purr_godot_menu_scene, purr_godot_csharp_menu_scene: a game that opens in a menu, with the scripts of docs/pages/scenes.md:
 #     the menu over the level, a lobby whose command opens the level, and a menu whose plain script opens it, which the
 #     build and the running game say (menu_scene.mjs)
+#   purr_godot_resume, purr_godot_csharp_resume: Play stopped and pressed again in a real editor goes on with its match, or
+#     starts over and says why (resume.mjs)
+#   purr_godot_port: "Make Simulated" over a game written the ordinary way: what it changes, what it lists as left, and the
+#     same keys ending the same way before and after (port.mjs)
 #   purr_godot_docs_shooter: the shooter of docs/pages/shooter.md, imported, built, tested and played by the commands of
 #     docs/pages/testing.md three times over, each process ending with 0 (docs_shooter.mjs)
 #   purr_godot_shove: a whole game written from the addon's pages (shove/), made in an empty project from the install on
@@ -67,11 +73,16 @@
 #   purr_godot_carried, purr_godot_carried2d, purr_godot_csharp_carried, purr_godot_csharp_carried2d: static bodies,
 #     platforms and areas under nodes that move, turn and grow (carried/) go with them, collided with and shown, in the
 #     main scene and in one code makes, and a body with no script that code moves by a field is shown where it is
+#   purr_godot_pointed, purr_godot_pointed2d, purr_godot_csharp_pointed, purr_godot_csharp_pointed2d: plain nodes that
+#     simulated fields are set to (pointed/) are in the match for their places, go with what they're under and are shown there
+#   purr_godot_rays, purr_godot_rays2d, purr_godot_csharp_rays, purr_godot_csharp_rays2d: RayCast nodes simulated code asks
+#     (rays/) meet what Godot's would, by themselves and by force_raycast_update, and stay on a body that falls fast
 #   purr_godot_animator, purr_godot_csharp_animator: a PurrAnimator in the match (animator/): the pose it draws, each packet
 #     read by the extension and by the web's GDScript, and what this machine's own script or plain C# asks of one: reads
 #     answered from what is shown, changes refused (ask.gd, ask_csharp.gd)
 #   purr_godot_animator2d, purr_godot_csharp_animator2d: a 2D rig of Bone2D and other Node2D nodes (animator2d/), with bodies
 #     and simulated nodes on its bones: where the pose has them in the match and on the screen, and what the bake refuses
+#   purr_godot_attributes: what each `#@...` above a function runs (attributes/), on two machines (attributes_host.gd)
 #   purr_godot_vehicles, purr_godot_csharp_vehicles: a VehicleBody3D and its VehicleWheel3D nodes (vehicles/) in the
 #     match, held to the same scene on Godot's own (twin_vehicles.gd): off, a turn and the brakes; a car code makes, and a
 #     plain one, in both languages
@@ -84,10 +95,11 @@
 #     (export_players.mjs), where the configure names Godot's export templates (-DPURR_GODOT_TEMPLATES=<folder>)
 #   purr_godot_web_export: getting started's game exported by Godot for the web and played in a headless browser, its time
 #     travel driven from GDScript (export_web.mjs), where the configure names the templates
+#   purr_godot_marks: what the script editor offers and colours of `#@simulate`, and Update Scripts
 #   purr_godot_panel: the editor with no window: a script with a problem saved, its row in the Cheetah panel
 #     double-clicked, the script opened at the line
-set(PURR_GODOT "" CACHE FILEPATH "A Godot 4.4 or later, by its console executable, that the Godot addon's tests run in")
-set(PURR_GODOT_DOTNET "" CACHE FILEPATH "A Godot 4.4+ .NET (Mono) console executable for live Godot C# addon tests (auto-detected when PURR_GODOT has GodotSharp beside it)")
+set(PURR_GODOT "" CACHE FILEPATH "A Godot 4.5 or later, by its console executable, that the Godot addon's tests run in")
+set(PURR_GODOT_DOTNET "" CACHE FILEPATH "A Godot 4.5+ .NET (Mono) console executable for live Godot C# addon tests (auto-detected when PURR_GODOT has GodotSharp beside it)")
 set(PURR_GODOT_TEMPLATES "" CACHE PATH "The export templates of PURR_GODOT's version, unpacked, that the exported players' test exports with")
 if(PURR_GODOT AND NOT PURR_GODOT_DOTNET)
     get_filename_component(_purr_godot_dir "${PURR_GODOT}" DIRECTORY)
@@ -138,6 +150,11 @@ if(PURR_NODE)
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/packages.mjs" --godot "${PURR_GODOT}"
             --work "${CMAKE_CURRENT_BINARY_DIR}/packages")
     set_tests_properties(purr_godot_packages PROPERTIES TIMEOUT 900 LABELS godot)
+    # The Cheetah panel's Update button, against a GitHub of this machine's own
+    add_test(NAME purr_godot_update
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/update.mjs" --godot "${PURR_GODOT}"
+            --work "${CMAKE_CURRENT_BINARY_DIR}/update")
+    set_tests_properties(purr_godot_update PROPERTIES TIMEOUT 900 LABELS godot)
 endif()
 # The developer pages' GDScript examples (docs/README.md), lowered as the examples of C# and TypeScript are
 if(PURR_NODE)
@@ -188,6 +205,16 @@ if(PURR_TEST_INSTALLATION)
                 --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
                 --work "${CMAKE_CURRENT_BINARY_DIR}/menu_scene")
         set_tests_properties(purr_godot_menu_scene PROPERTIES TIMEOUT 600 LABELS godot)
+        add_test(NAME purr_godot_resume
+            COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/resume.mjs" --godot "${PURR_GODOT}"
+                --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+                --work "${CMAKE_CURRENT_BINARY_DIR}/resume")
+        set_tests_properties(purr_godot_resume PROPERTIES TIMEOUT 900 LABELS godot)
+        add_test(NAME purr_godot_port
+            COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/port.mjs" --godot "${PURR_GODOT}"
+                --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+                --work "${CMAKE_CURRENT_BINARY_DIR}/port")
+        set_tests_properties(purr_godot_port PROPERTIES TIMEOUT 600 LABELS godot)
         add_test(NAME purr_godot_docs_shooter
             COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/docs_shooter.mjs" --godot "${PURR_GODOT}"
                 --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
@@ -238,6 +265,10 @@ if(PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_run} -DMODE=aim "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/aim" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_aim PROPERTIES TIMEOUT 400 LABELS godot)
+    add_test(NAME purr_godot_attributes
+        COMMAND ${purr_godot_run} -DMODE=attributes "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/attributes" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
+    set_tests_properties(purr_godot_attributes PROPERTIES TIMEOUT 600 LABELS godot)
     add_test(NAME purr_godot_scenes
         COMMAND ${purr_godot_run} -DMODE=scenes "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/scenes" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
@@ -254,7 +285,7 @@ if(PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_run} -DMODE=physics2d "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/physics2d" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_physics2d PROPERTIES TIMEOUT 600 LABELS godot)
-    foreach(rig shapes shapes2d carried carried2d)
+    foreach(rig shapes shapes2d carried carried2d pointed pointed2d rays rays2d disabled disabled2d)
         add_test(NAME purr_godot_${rig}
             COMMAND ${purr_godot_run} -DMODE=${rig} "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
                 "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/${rig}" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
@@ -300,6 +331,10 @@ if(PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_run} -DMODE=edit "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/edit" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_edit PROPERTIES TIMEOUT 900 LABELS "godot;bench")
+    add_test(NAME purr_godot_marks
+        COMMAND ${purr_godot_run} -DMODE=marks "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/marks" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
+    set_tests_properties(purr_godot_marks PROPERTIES TIMEOUT 300 LABELS godot)
     add_test(NAME purr_godot_panel
         COMMAND ${purr_godot_run} -DMODE=panel "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/panel" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
@@ -327,6 +362,11 @@ if(PURR_GODOT_DOTNET AND PURR_TEST_INSTALLATION)
                 --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
                 --work "${CMAKE_CURRENT_BINARY_DIR}/menu_scene_csharp")
         set_tests_properties(purr_godot_csharp_menu_scene PROPERTIES TIMEOUT 600 LABELS "godot;godot-csharp")
+        add_test(NAME purr_godot_csharp_resume
+            COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/resume.mjs" --csharp --godot "${PURR_GODOT_DOTNET}"
+                --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+                --work "${CMAKE_CURRENT_BINARY_DIR}/resume_csharp")
+        set_tests_properties(purr_godot_csharp_resume PROPERTIES TIMEOUT 900 LABELS "godot;godot-csharp")
     endif()
     add_test(NAME purr_godot_csharp_animator
         COMMAND ${purr_godot_csharp_run} -DMODE=animator_csharp
@@ -380,7 +420,7 @@ if(PURR_GODOT_DOTNET AND PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_csharp_run} -DMODE=spawner_csharp
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/spawner_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_csharp_spawner PROPERTIES TIMEOUT 600 LABELS "godot;godot-csharp")
-    foreach(rig shapes shapes2d carried carried2d)
+    foreach(rig shapes shapes2d carried carried2d pointed pointed2d rays rays2d disabled disabled2d)
         add_test(NAME purr_godot_csharp_${rig}
             COMMAND ${purr_godot_csharp_run} -DMODE=${rig}_csharp
                 "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/${rig}_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")

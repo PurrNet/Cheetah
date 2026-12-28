@@ -19,6 +19,12 @@
 ##   func _step(_delta: float, aim: Aim) -> void:
 ##       quaternion = Quaternion(Vector3.UP, aim.yaw)
 ##
+## A field that says what happened, like how many steps the mouse wheel turned or that a button was pressed, adds up between
+## two ticks and is in one of them alone. Say which on the line above it:
+##
+##   #@accumulate
+##   var steps := 0
+##
 ## A field whose name starts with `_` stays on this machine.
 class_name SimulatedInput
 extends RefCounted

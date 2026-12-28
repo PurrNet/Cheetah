@@ -93,8 +93,14 @@ namespace PurrNet.Cheetah.CSharp
         static readonly HashSet<string> AnimatorIK = new HashSet<string>(StringComparer.Ordinal)
         {
             "SetIKPosition", "SetIKPositionWeight", "SetIKRotation", "SetIKRotationWeight", "SetIKHintPosition", "SetIKHintPositionWeight",
-            "SetLookAtPosition", "SetLookAtWeight",
+            "SetLookAtPosition", "SetLookAtWeight", LookAtHead,
         };
+
+        // Which bone looks, by its name: Godot's PurrAnimator has it, whose skeletons aren't humanoids or not. Unity's
+        // looks with a humanoid's head, and has none (so it isn't in AnimatorMapped, Unity's own)
+        const string LookAtHead = "SetLookAtHead";
+
+        static bool AnimatorHas(string name) => AnimatorMapped.Contains(name) || name == LookAtHead;
 
         static readonly HashSet<string> AnimatorIKPlaced = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -341,7 +347,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // Whether a call sets or plays the animator it's called on, which through a reference is an Edit of its own (ChangesBody)
         static bool ChangesAnimator(IMethodSymbol method) =>
-            IsPurrAnimator(method.ContainingType) && !method.IsStatic && AnimatorMapped.Contains(method.Name) && !AnimatorReads.Contains(method.Name);
+            IsPurrAnimator(method.ContainingType) && !method.IsStatic && AnimatorHas(method.Name) && !AnimatorReads.Contains(method.Name);
 
         // `anim.speed`, `anim.layerCount`, `anim.deltaPosition`: read, or set where it is the Animated's field. Null for
         // what isn't a PurrAnimator's.
@@ -406,7 +412,7 @@ namespace PurrNet.Cheetah.CSharp
             string name = method.Name;
             if (AnimatorRefused.TryGetValue(name, out var why))
                 return AnimatorRefusal(call, name, why);
-            if (!AnimatorMapped.Contains(name))
+            if (!AnimatorHas(name))
                 return AnimatorRefusal(call, name, "has no simulated version.");
             if (name == "GetBoneTransform")
                 return RefuseAt(call, "PCS0533", "A bone can't be stored in simulated code. Read its value directly: `GetBoneTransform(HumanBodyBones.RightHand).position`.");
@@ -586,6 +592,8 @@ namespace PurrNet.Cheetah.CSharp
             string name = method.Name;
             if (localCode || code != null && code.Local)
                 return RefuseAt(call, "PCS0533", $"`{Brief(call)}` can't set an IK goal here. Set it in a [Simulate] method for the match, or directly in a [View] method for this machine only.");
+            if (IsGodotHost && model.GetEnclosingSymbol(call.SpanStart)?.ContainingType is ITypeSymbol on && (HasBody2D(on) || IsGodotFlat(on)))
+                return RefuseAt(call, "PCS0533", $"`PurrAnimator.{name}` is for 3D. In 2D, turn the bone's own node in simulated code.");
             string a = AnimatorOn(ReceiverOf(call), call, true);
             if (a == null)
                 return "default";
@@ -595,7 +603,10 @@ namespace PurrNet.Cheetah.CSharp
                 return "Animator.SetLookAtPosition(" + a + ", " + time + ", " + AnimatorIKPlace() + "(" + AnimatorWorld(call, ReceiverOf(call)) + ", " + Expression(arg(0)) + "))";
             if (name == "SetLookAtWeight")
                 return "Animator.SetLookAtWeight(" + a + ", " + time + string.Concat(method.Parameters.Select((_, i) => ", " + Expression(arg(i)))) + ")";
-            string bone = AnimatorIKBone(ReceiverOf(call), arg(0), c), value = Expression(arg(1));
+            string bone = AnimatorIKBone(ReceiverOf(call), arg(0), c);
+            if (name == LookAtHead)
+                return "Animator.SetLookAtHead(" + a + ", " + time + ", " + bone + ")";
+            string value = Expression(arg(1));
             if (name == "SetIKPosition" || name == "SetIKHintPosition")
                 value = AnimatorIKPlace() + "(" + AnimatorWorld(call, ReceiverOf(call)) + ", " + value + ")";
             else if (name == "SetIKRotation")
@@ -648,7 +659,7 @@ namespace PurrNet.Cheetah.CSharp
             if (a == null)
                 return "default";
             if (IsWritten(m))
-                return RefuseAt(m, "PCS0533", "A `PurrAnimator`'s bones are read-only. Play another state or set a blend tree parameter.");
+                return RefuseAt(m, "PCS0533", "A bone you get from `GetBoneTransform` is read-only. To move a bone, drag its `Transform` into a field and set that.");
             var bone = call.ArgumentList.Arguments.FirstOrDefault()?.Expression;
             if (bone == null)
                 return "default";
@@ -765,7 +776,7 @@ namespace PurrNet.Cheetah.CSharp
         // world, the entity's Transform and what is above it
         void AnimatorCallFacts(Facts f, InvocationExpressionSyntax call, IMethodSymbol method)
         {
-            if (!IsPurrAnimator(method.ContainingType) || method.IsStatic || !AnimatorMapped.Contains(method.Name))
+            if (!IsPurrAnimator(method.ContainingType) || method.IsStatic || !AnimatorHas(method.Name))
                 return;
             var receiver = ReceiverOf(call);
             if (BoundOf(receiver, f) is Bound bound && IsPurrAnimator(bound.Type))

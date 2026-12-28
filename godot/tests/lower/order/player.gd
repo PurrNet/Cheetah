@@ -4,14 +4,11 @@ extends SimulatedIdentity
 var x := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _move)
-	Simulated.on(spawned, _arm).before(Wolf)
-
-
+#@simulate
 func _move(delta: float) -> void:
 	x += delta
 
 
+#@on(spawned) @before(Wolf)
 func _arm() -> void:
 	x = 1.0

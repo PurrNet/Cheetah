@@ -1,0 +1,3 @@
+// expect: an [Accumulate] field starts at 0, so 'look' can't have another default
+input I { [Accumulate] float2 look = float2(0, 1); }
+scene Main { }

@@ -28,6 +28,8 @@ const BUNDLED := "res://.purr-export"
 const WEB_SCRIPT := "purr-game.js"
 ## The library a failed export is told to bring, which is never there (_fail)
 const NO_MATCH := "this export has no match, see the Purr error above"
+## The folder a failed Android export is told its Gradle project is in (_refuse_android)
+const REFUSED_OUT := "res://.godot/purr-export/refused"
 ## Info.plist fragment added to iOS exports for LAN/local peer networking
 const IOS_PLIST := "<key>NSLocalNetworkUsageDescription</key>\n<string>Local network access for multiplayer matches.</string>\n"
 
@@ -44,13 +46,36 @@ var _ios_sources_dir := ""
 var _authenticator := ""   # The project's, until it's seen going in
 var _built := ""           # Where purr built this export's game, for Consensus rooms to take it (_register)
 var _replay := {}          # ...and what makes the file its matches are watched with (PurrBuild.replay_source)
+var _refused := false      # Whether this Android export is failing (_refuse_android)
+## The editor's (plugin.gd), called before the export builds the game and once it's over
+var before := Callable()
+var after := Callable()
 
 
 func _get_name() -> String:
 	return "Purr"
 
 
+# Where Godot asks this plugin for the preset's options too (_get_export_options_overrides)
+func _supports_platform(platform: EditorExportPlatform) -> bool:
+	return platform.get_os_name() == "Android"
+
+
+# A match reaches its server, its room's relay and the other players over the network, which an Android app may only with
+# this permission, off in a new preset. Godot adds it by itself to what it runs on a connected phone, so a game would
+# play there and open no room once exported.
+func _get_export_options_overrides(platform: EditorExportPlatform) -> Dictionary:
+	if platform.get_os_name() != "Android":
+		return {}
+	var options := {"permissions/internet": true}
+	if _refused:
+		options.merge({"custom_template/debug": NO_MATCH, "custom_template/release": NO_MATCH, "gradle_build/gradle_build_directory": REFUSED_OUT})
+	return options
+
+
 func _export_begin(features: PackedStringArray, _is_debug: bool, path: String, _flags: int) -> void:
+	if before.is_valid():
+		before.call()
 	_dev = _is_debug
 	_export_path = path
 	_export_platform = platform_of(features)
@@ -103,9 +128,29 @@ func _fail(why: String) -> void:
 		platform.call("add_message", 3, "Purr", why.trim_prefix("Purr: "))   # Godot writes the category before it; EditorExportPlatform.EXPORT_MESSAGE_ERROR
 	_export_platform = ""
 	add_shared_object(ProjectSettings.globalize_path("res://.godot/purr-export").path_join(NO_MATCH), PackedStringArray(), TARGET)
+	if platform is EditorExportPlatform and platform.get_os_name() == "Android":
+		_refuse_android(true)
+
+
+# Godot 4.5 and later forget that an Android app's library wasn't there, and leave an APK with no match as done. What
+# they still fail for is what the app is made from: the template APK, or the Gradle project and the Godot it says it's
+# of. So while the export fails, both are told to be ones that say why, over the preset's own, which stay as they are.
+func _refuse_android(refused: bool) -> void:
+	_refused = refused
+	if refused:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(REFUSED_OUT))
+		var version := FileAccess.open(REFUSED_OUT.path_join(".build_version"), FileAccess.WRITE)
+		if version:
+			version.store_line(NO_MATCH)
+	# Godot asks for the overrides again when this option is set, here to what it is
+	var preset := get_export_preset()
+	preset.set("gradle_build/use_gradle_build", preset.get("gradle_build/use_gradle_build"))
 
 
 func _export_end() -> void:
+	if _refused:
+		_refuse_android(false)
+		_authenticator = ""   # It ended before its files were looked at
 	if _authenticator != "":
 		push_error("Purr: the authenticator %s isn't in this export, so no one can join its matches. In the preset's Resources tab, export all resources or select it." % _authenticator)
 	_authenticator = ""
@@ -140,6 +185,8 @@ func _export_end() -> void:
 	_export_platform = ""
 	_web_script_src = ""
 	_ios_sources_dir = ""
+	if after.is_valid():
+		after.call()
 
 
 # This export's Consensus rooms take it once it's registered with the linked project. A

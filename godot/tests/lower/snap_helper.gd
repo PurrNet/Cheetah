@@ -4,11 +4,7 @@ extends SimulatedIdentity
 signal reset
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.on(reset, _reset)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	move_home()
 
@@ -17,5 +13,6 @@ func move_home() -> void:
 	Simulated.snap(self)
 
 
+#@on(reset)
 func _reset() -> void:
 	Simulated.snap(self)

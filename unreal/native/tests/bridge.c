@@ -444,6 +444,19 @@ static void profiled(const purr_unreal_api *purr, purr_unreal_match *m)
     check(measured(purr, m, "Drive", NULL) == ticks, "and off, what was measured stays as it was");
 }
 
+// What an input's Accumulate fields came to in the match: all that moved, and the ticks with a knock
+static bool added_up(const purr_unreal_api *purr, purr_unreal_match *m, const float x, const float y, const int knocks)
+{
+    float nudged[2] = {0, 0};
+    int knocked = 0;
+    for (uint32_t i = 0; i < purr->entity_count(m); i++) {
+        purr->read(m, i, "Hand", "nudged", nudged, 8);
+        purr->read(m, i, "Hand", "knocks", &knocked, 4);
+    }
+    printf("     nudged %g %g knocks %d\n", (double)nudged[0], (double)nudged[1], knocked);
+    return nudged[0] == x && nudged[1] == y && knocked == knocks;
+}
+
 // The player's input as the game's own code sets it, beside what Sample reads of the devices
 static void own_input(const purr_unreal_api *purr, purr_unreal_match *m)
 {
@@ -460,9 +473,9 @@ static void own_input(const purr_unreal_api *purr, purr_unreal_match *m)
         {"lean", {.kind = PURR_UNREAL_STRUCT, .count = 2, .parts = parts}},
         {"in", {.data = &within, .size = 4}}, // As Unreal calls it
     };
-    check(purr->set_input(m, "Controls", all, 4, why, sizeof why) == PURR_UNREAL_INPUT_SET, "the game's own code sets its input");
+    check(purr->set_input(m, "Controls", all, 4, false, why, sizeof why) == PURR_UNREAL_INPUT_SET, "the game's own code sets its input");
     fire = 0; // Let go before a tick saw it
-    check(purr->set_input(m, "Controls", all, 4, why, sizeof why) == PURR_UNREAL_INPUT_SET, "and again");
+    check(purr->set_input(m, "Controls", all, 4, false, why, sizeof why) == PURR_UNREAL_INPUT_SET, "and again");
     for (int i = 0; i < 20; i++) purr->frame(m, 1.0f / 60.0f, 1280, 720, NULL);
     float turned = 0, leant = 0;
     int fires = 0, in = 0;
@@ -475,11 +488,27 @@ static void own_input(const purr_unreal_api *purr, purr_unreal_match *m)
     printf("     turn %g fires %d leant %g within %d %s\n", (double)turned, fires, (double)leant, in, why);
     check(turned == 30 && leant == 3 && in == 8, "each tick has it, a struct in it laid out by the match");
     check(fires >= 1 && fires <= 2, "a press let go within a frame isn't lost, and isn't held");
-    check(purr->set_input(m, "Aim", all, 1, why, sizeof why) == PURR_UNREAL_INPUT_REFUSED && strstr(why, "The match's input is Controls"),
+    check(purr->set_input(m, "Aim", all, 1, false, why, sizeof why) == PURR_UNREAL_INPUT_REFUSED && strstr(why, "The match's input is Controls"),
           "a struct that isn't the match's input is refused with the one that is");
     const purr_unreal_named other = {"pitch", {.data = &turn, .size = 4}}, narrow = {"turn", {.data = &turn, .size = 2}};
-    check(purr->set_input(m, "Controls", &other, 1, why, sizeof why) == PURR_UNREAL_INPUT_REFUSED && strstr(why, "has no pitch"), "and a field it hasn't");
-    check(purr->set_input(m, "Controls", &narrow, 1, why, sizeof why) == PURR_UNREAL_INPUT_REFUSED && strstr(why, "takes a float for `turn`, not a value of 2 bytes, so it was built before"), "and one of another type");
+    check(purr->set_input(m, "Controls", &other, 1, false, why, sizeof why) == PURR_UNREAL_INPUT_REFUSED && strstr(why, "has no pitch"), "and a field it hasn't");
+    check(purr->set_input(m, "Controls", &narrow, 1, false, why, sizeof why) == PURR_UNREAL_INPUT_REFUSED && strstr(why, "takes a float for `turn`, not a value of 2 bytes, so it was built before"), "and one of another type");
+    // What adds up is set by frames that come faster than ticks, twice in each
+    const float nudge[2] = {1, -0.5f};
+    uint8_t knock = 1;
+    const purr_unreal_named moved[] = {{"nudge", {.data = nudge, .size = 8}}, {"knock", {.data = &knock, .size = 1}}};
+    bool taken = true;
+    for (int i = 0; i < 40; i++) {
+        taken &= purr->set_input(m, "Controls", moved, 2, false, why, sizeof why) == PURR_UNREAL_INPUT_SET;
+        knock = 0;
+        if (i % 2) purr->frame(m, 1.0f / 144.0f, 1280, 720, NULL);
+    }
+    for (int i = 0; i < 20; i++) purr->frame(m, 1.0f / 60.0f, 1280, 720, NULL);
+    check(taken && added_up(purr, m, 40, -20, 1), "what adds up is in one tick, all of it");
+    knock = 1;
+    check(purr->set_input(m, "Controls", moved, 2, true, why, sizeof why) == PURR_UNREAL_INPUT_SET, "one that waited for the match is set");
+    for (int i = 0; i < 10; i++) purr->frame(m, 1.0f / 60.0f, 1280, 720, NULL);
+    check(added_up(purr, m, 40, -20, 1), "without what moved before the match was there");
 }
 
 // Hold one real packet fixed. Compare the old per-entity component tests with walking the
@@ -867,7 +896,7 @@ int main(const int argc, char **argv)
         check(purr->request(m, PURR_UNREAL_START, NULL, 0), "a match of its own can be asked for at once");
         const float turn = 12;
         const purr_unreal_named one = {"turn", {.data = &turn, .size = 4}};
-        check(purr->set_input(m, "Controls", &one, 1, why, sizeof why) == PURR_UNREAL_INPUT_SET, "its input can be set before its first frame");
+        check(purr->set_input(m, "Controls", &one, 1, false, why, sizeof why) == PURR_UNREAL_INPUT_SET, "its input can be set before its first frame");
         float turned = 0;
         for (int i = 0; i < 10; i++) purr->frame(m, 1.0f / 60.0f, 1280, 720, NULL);
         for (uint32_t i = 0; i < purr->entity_count(m); i++) purr->read(m, i, "Hand", "turn", &turned, 4);

@@ -126,6 +126,7 @@ static struct {
     // Nodes placed and written from here (_show_here)
     GDExtensionInterfaceObjectMethodBindPtrcall ptrcall;
     GDExtensionInterfaceObjectGetInstanceFromId object_of;
+    GDExtensionInterfaceGlobalGetSingleton singleton;
     GDExtensionInterfaceClassdbGetMethodBind method_bind;
     GDExtensionPtrConstructor new_transform2;
     GDExtensionMethodBindPtr object_set, node_parent, node3_global, node3_set_global, node3_set_local, node2_global,
@@ -136,7 +137,7 @@ static struct {
     // The scene tree's order (_found)
     GDExtensionInterfaceVariantGetObjectInstanceId object_id_of;
     GDExtensionMethodBindPtr node_index, node_child_count, object_get, get_script;
-    GDExtensionInterfaceClassdbRegisterExtensionClass4 register_class;   // Godot 4.4 to 4.6...
+    GDExtensionInterfaceClassdbRegisterExtensionClass4 register_class;   // Godot 4.5 and 4.6...
     GDExtensionInterfaceClassdbRegisterExtensionClass6 register_class6;  // ...and 4.7 on, where 4's is kept for old ones
     GDExtensionInterfaceClassdbRegisterExtensionClassMethod register_method;
     GDExtensionInterfaceClassdbUnregisterExtensionClass unregister_class;
@@ -498,6 +499,7 @@ typedef struct purr_simulation {
     purr_embed_session_event told; // What became of the session that session_next() gives next, while has_told
     bool has_told;
     char *error; // What last went wrong, as last_error() says it
+    char lost[PURR_EMBED_CHECKPOINT_LOST]; // What the checkpoint loaded last had and this build couldn't take
 #if PURR_GODOT_GETS
     purr_get *get; // The addon's own purr, in the one of these the editor's PurrToolchain has
 #endif
@@ -524,6 +526,7 @@ typedef struct purr_simulation {
     uint32_t t_box3d_body, f_b3_pos, f_b3_rot;
     uint32_t t_box2d_body, f_b2_pos, f_b2_angle;
     uint32_t t_wheel_local, f_wheel_pos, f_wheel_rot; // GodotWheel's: a VehicleWheel3D's place on its body
+    uint32_t t_kept, f_kept_center, f_kept_axis, f_kept_size, f_kept_moved; // Animator.Kept's: a node's place on its bone
     uint32_t t_animated_local;
     const purr_view_field *f_anim_pose;
     const purr_view_field *f_anim_bones;
@@ -543,8 +546,8 @@ typedef struct purr_simulation {
     i32_vec v_gone;
     bool pack_fields;
     i32_vec field_words, event_words;
-    i32_vec v_b3_s, v_b2_s, v_tr_s, v_wheel_s, v_own, v_parents;
-    f32_vec v_b3_v, v_b2_v, v_tr_v, v_wheel_v;
+    i32_vec v_b3_s, v_b2_s, v_tr_s, v_wheel_s, v_kept_s, v_own, v_parents;
+    f32_vec v_b3_v, v_b2_v, v_tr_v, v_wheel_v, v_kept_v;
 
     // Nodes placed and written here (_show_here): each slot's, and this frame's rows until their turn
     bool show_here;
@@ -641,6 +644,49 @@ static bool load_embed(purr_simulation *self, const char *folder)
     return true;
 }
 #elif defined(__ANDROID__)
+static gd_variant call_named(const gd_variant *on, const char *method, const GDExtensionConstVariantPtr *args,
+                             int64_t count, GDExtensionCallError *error);
+
+// `on`'s `method`, given one text
+static gd_variant call_with_text(const gd_variant *on, const char *method, const char *text, GDExtensionCallError *error)
+{
+    gd_ref s;
+    gd_variant given;
+    make_string(&s, text, strlen(text));
+    gd.from_type[GDEXTENSION_VARIANT_TYPE_STRING](&given, &s);
+    gd.destroy[GDEXTENSION_VARIANT_TYPE_STRING](&s);
+    const GDExtensionConstVariantPtr args[] = {&given};
+    const gd_variant said = call_named(on, method, args, 1, error);
+    gd.variant_destroy(&given);
+    return said;
+}
+
+// Has Java load lib<name>.so, as an app's own code does (System.loadLibrary). Android gives a library the app's Java VM
+// only then (its JNI_OnLoad, platform/src/android.c), and dlopen, by which Godot loads an extension and this file the
+// game, gives none: the game would run, with no TLS to open a room or fetch a page by (platform/src/rtc/tls.c). Godot
+// keeps the VM to itself, so it's asked by its bridge to Java. False when Java couldn't be asked; a library that isn't
+// there or won't load is for dlopen to say, which has the system's words for it.
+static bool load_by_java(const char *name)
+{
+    gd_ref bridge = string_name("JavaClassWrapper");
+    const GDExtensionObjectPtr object = gd.singleton(&bridge);
+    gd.destroy[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&bridge);
+    if (!object) return false;
+    gd_variant wrapper;
+    gd.from_type[GDEXTENSION_VARIANT_TYPE_OBJECT](&wrapper, (GDExtensionTypePtr)&object);
+    GDExtensionCallError error;
+    gd_variant system = call_with_text(&wrapper, "wrap", "java.lang.System", &error);
+    bool asked = error.error == GDEXTENSION_CALL_OK && gd.object_id_of(&system) != 0;
+    if (asked) {
+        gd_variant said = call_with_text(&system, "loadLibrary", name, &error);
+        asked = error.error == GDEXTENSION_CALL_OK;
+        gd.variant_destroy(&said);
+    }
+    gd.variant_destroy(&system);
+    gd.variant_destroy(&wrapper);
+    return asked;
+}
+
 // On Android, purr unity --android builds a single combined libpurr_game.so per ABI containing purr/embed.h's host,
 // the game (purr_host_library), and its embedded asset pack (purr_host_library_pack). Loaded directly by name from
 // the APK's native library directory with nothing copied or written to disk.
@@ -650,6 +696,11 @@ static bool load_embed(purr_simulation *self, const char *folder)
     char why[2048] = "";
     void *library = NULL;
     purr_embed_api api;
+    if (!load_by_java("purr_game")) {
+        say(self, "Purr: Godot's JavaClassWrapper couldn't call System.loadLibrary(\"purr_game\"), which gives the game "
+                  "Android's TLS for online rooms. Export with Godot 4.5 or newer and its own Android templates.");
+        return false;
+    }
     if (!purr_embed_load_named("libpurr_game.so", "Export the Android project again with the Cheetah plugin enabled.", &api,
                                &library, why, sizeof why)) {
         say(self, "Purr: %s", why);
@@ -1241,6 +1292,15 @@ static void cache_schema_types(purr_simulation *self)
             if (self->f_wheel_pos != UINT32_MAX && self->f_wheel_rot != UINT32_MAX) self->t_wheel_local = lt->id;
         }
     }
+    self->t_kept = UINT32_MAX;
+    if ((t = purr_view_schema_find_type(self->schema, "Animator.Kept")) != NULL) {
+        self->f_kept_center = find_field_offset(t, "center");
+        self->f_kept_axis = find_field_offset(t, "axis");
+        self->f_kept_size = find_field_offset(t, "size");
+        self->f_kept_moved = find_field_offset(t, "moved");
+        if (self->f_kept_center != UINT32_MAX && self->f_kept_axis != UINT32_MAX && self->f_kept_size != UINT32_MAX
+            && self->f_kept_moved != UINT32_MAX) self->t_kept = t->id;
+    }
     self->t_animated_local = UINT32_MAX;
     self->f_anim_pose = NULL;
     self->f_anim_bones = NULL;
@@ -1341,6 +1401,8 @@ static void free_view_scratch(purr_simulation *self)
     free(self->v_tr_v.data);
     free(self->v_wheel_s.data);
     free(self->v_wheel_v.data);
+    free(self->v_kept_s.data);
+    free(self->v_kept_v.data);
     free(self->v_own.data);
     free(self->field_words.data);
     free(self->event_words.data);
@@ -2039,7 +2101,7 @@ static bool follow(purr_simulation *self)
         self->shown_by[count] = SHOWN_PART;
         classes[count++] = shown_class(self->t_godot_part, self->f_part_node, self->f_part_root);
     }
-    const uint32_t read[] = {self->t_box3d_body, self->t_box2d_body, self->t_transform, self->t_wheel_local,
+    const uint32_t read[] = {self->t_box3d_body, self->t_box2d_body, self->t_transform, self->t_wheel_local, self->t_kept,
                              self->f_anim_pose ? self->t_animated_local : UINT32_MAX};
     for (size_t i = 0; i < sizeof read / sizeof *read; i++)
         if (read[i] != UINT32_MAX) classes[count++] = (purr_shown_class){.type = read[i], .part = true};
@@ -3237,19 +3299,11 @@ static bool meta_of(const GDExtensionObjectPtr object, const char *name, gd_vari
     return has;
 }
 
-// Emits the signal on its node, and on the node's verified copies of it (Simulated._World.verified_of). False, with
-// nothing emitted, for one that is the runner's after all. A handler can do anything: nothing of `self` is held past it.
-static bool raise_signal(purr_simulation *self, const held_event *h, const purr_view_type *t, const event_kind *kind)
+// Emits the signal on an object that has it, and on the object's verified copies of it (Simulated._World.verified_of).
+// values[0] is its name. A handler can do anything.
+static void emit_heard(const uint64_t id, gd_variant *values, const uint32_t count, const uint32_t flags)
 {
-    const GDExtensionObjectPtr object = gd.object_of(self->nodes[h->slot].id);
-    if (!object || !object_says(gd.has_signal, object, &kind->signal)) return true;
-    gd_variant values[1u + MOST_EVENT_FIELDS];
-    if (!signal_arguments(self, h, t, &values[1])) return false;
-    const uint32_t count = 1u + t->field_count;
-    gd.from_type[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&values[0], (GDExtensionTypePtr)&kind->signal);
-    const uint64_t id = self->nodes[h->slot].id;
-    const uint32_t flags = h->event.flags;
-    if (flags & PURR_VIEW_EVENT_PREDICTED) emit(object, values, count);
+    if (flags & PURR_VIEW_EVENT_PREDICTED) emit(gd.object_of(id), values, count);
     const GDExtensionObjectPtr still = flags & PURR_VIEW_EVENT_VERIFIED ? gd.object_of(id) : NULL;
     gd_variant held;
     if (still && meta_of(still, "_purr_verified", &held)) {
@@ -3262,6 +3316,35 @@ static bool raise_signal(purr_simulation *self, const held_event *h, const purr_
         if (copies && object_says(gd.has_user_signal, copies, &signal)) emit(copies, values, count);
         gd.destroy[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&signal);
         gd.variant_destroy(&held);
+    }
+}
+
+// Raises a signal on its node or, where a component declares it, on each component of the node that does. False, with
+// nothing emitted, for one that is the runner's after all. Nothing of `self` is held past a handler.
+static bool raise_signal(purr_simulation *self, const held_event *h, const purr_view_type *t, const event_kind *kind)
+{
+    const uint64_t id = self->nodes[h->slot].id;
+    const GDExtensionObjectPtr object = gd.object_of(id);
+    if (!object) return true;
+    const bool own = object_says(gd.has_signal, object, &kind->signal);
+    if (!own && !self->nodes[h->slot].component_count) return true;
+    gd_variant values[1u + MOST_EVENT_FIELDS];
+    if (!signal_arguments(self, h, t, &values[1])) return false;
+    const uint32_t count = 1u + t->field_count;
+    const uint32_t flags = h->event.flags;
+    gd.from_type[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&values[0], (GDExtensionTypePtr)&kind->signal);
+    if (own) emit_heard(id, values, count, flags);
+    for (uint32_t i = 0; !own; i++) {
+        const shown_node *node = shown_of(self, h->slot);
+        if (!node || node->id != id || i >= node->component_count) break;
+        const uint64_t part = node->components[i].id;
+        const GDExtensionObjectPtr component = part ? gd.object_of(part) : NULL;
+        if (!component) continue;
+        gd_ref signal;
+        gd.to_type[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&signal, &values[0]);
+        const bool its = object_says(gd.has_signal, component, &signal);
+        gd.destroy[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&signal);
+        if (its) emit_heard(part, values, count, flags);
     }
     for (uint32_t i = 0; i < count; i++) gd.variant_destroy(&values[i]);
     return true;
@@ -3296,14 +3379,14 @@ static void call_change(const gd_variant *fn, const gd_variant *was, const gd_va
     if (error.error == GDEXTENSION_CALL_OK) return;
     char why[512];
     snprintf(why, sizeof why,
-             "Purr: can't call what hears the change of %.*s. The function given to Simulated.changed_local or "
-             "Simulated.changed_verified takes nothing, the new value, or the old value and the new one, of the variable's type.",
+             "Purr: can't call what hears the change of %.*s. The function with `#@on_changed(...) @local` above it (Simulated.changed_local, or "
+             "changed_verified) takes nothing, the new value, or the old value and the new one, of the variable's type.",
              (int)kind->field_length, kind->field);
     gd.print_error(why, "Simulated.changed_local", "res://addons/purr/runtime/simulated.gd", 0, true);
 }
 
 // Calls what the script whose field changed, the node's or a component's of it, asked to hear of the change
-// (Simulated.changed_local and changed_verified, which keep it in the meta of their node), in the order it asked. False,
+// (`#@on_changed(...) @local` and Simulated.changed_local, kept in the meta of their node), in the order it asked. False,
 // with nothing called, for one that is the runner's after all.
 static bool raise_change(purr_simulation *self, const held_event *h, const purr_view_type *t, const event_kind *kind)
 {
@@ -3752,6 +3835,18 @@ static void emit_wheel_row(purr_simulation *self, const int32_t slot, const uint
     f32_vec_push(&self->v_wheel_v, r.value.z); f32_vec_push(&self->v_wheel_v, r.value.w);
 }
 
+// A node's place on the bone it's kept on, and whether code put it there
+static void emit_kept_row(purr_simulation *self, const int32_t slot, const uint8_t *val, const uint32_t stride)
+{
+    const uint32_t at[] = {self->f_kept_center, self->f_kept_axis, self->f_kept_size, self->f_kept_moved}, floats[] = {3u, 4u, 3u, 1u};
+    i32_vec_push(&self->v_kept_s, slot);
+    for (int i = 0; i < 4; i++) {
+        float v[4] = {0};
+        if (at[i] + floats[i] * sizeof(float) <= stride) memcpy(v, val + at[i], floats[i] * sizeof(float));
+        for (uint32_t k = 0; k < floats[i]; k++) f32_vec_push(&self->v_kept_v, v[k]);
+    }
+}
+
 static void emit_b2_row(purr_simulation *self, const int32_t slot, const uint8_t *val, const uint32_t stride)
 {
     purr_float2 p = {0};
@@ -3839,7 +3934,7 @@ static bool emit_anim_row(purr_simulation *self, const purr_view_packet *cpkt, c
     return true;
 }
 
-// Opens the frame's view packet, asks the shared layer what changed (purr/embed_shown.h), and returns a 27-element Array of
+// Opens the frame's view packet, asks the shared layer what changed (purr/embed_shown.h), and returns a 29-element Array of
 // only that (nil in slots that had no changes, avoiding empty container allocations in steady state):
 //   [0] ok, [1] has_packet, [2] tick, [3] verified_tick, [4] alpha, [5] in_match, [6] player, [7] quit,
 //   [8] gone_slots (PackedInt32Array|null), [9] spawned (PackedInt64Array stride 8|null),
@@ -3854,7 +3949,9 @@ static bool emit_anim_row(purr_simulation *self, const purr_view_packet *cpkt, c
 //   [22] parent_changes (PackedInt32Array stride 2|null: [child_slot, parent_slot (-1 if none)]),
 //   [23] whether something became of the session since (bool: session_next has it),
 //   [25] wheel_slots (PackedInt32Array|null), [26] wheel_vals (PackedFloat32Array stride 7|null: a VehicleWheel3D's
-//        position and rotation on its body)
+//        position and rotation on its body),
+//   [27] kept_slots (PackedInt32Array|null), [28] kept_vals (PackedFloat32Array stride 11|null: where a node is on the bone
+//        it's kept on, its position, rotation and scale, and 1 where code put it there)
 // With _show_here on, [10] to [15] and the changed fields the extension keeps are nil: _place and _write_fields have them.
 static void m_view_step(purr_simulation *self, const void *const *args, void *ret)
 {
@@ -3863,7 +3960,7 @@ static void m_view_step(purr_simulation *self, const void *const *args, void *re
     self->own_fields_new = false;
     gd_ref out;
     gd.new_array(&out, NULL);
-    array_resize_to(&out, 27);
+    array_resize_to(&out, 29);
 
     if (!self->embed) {
         gd_variant v;
@@ -3958,6 +4055,7 @@ static void m_view_step(purr_simulation *self, const void *const *args, void *re
     self->v_b2_s.count = 0; self->v_b2_v.count = 0;
     self->v_tr_s.count = 0; self->v_tr_v.count = 0;
     self->v_wheel_s.count = 0; self->v_wheel_v.count = 0;
+    self->v_kept_s.count = 0; self->v_kept_v.count = 0;
     self->v_own.count = 0;
     self->v_parents.count = 0;
 
@@ -3997,6 +4095,11 @@ static void m_view_step(purr_simulation *self, const void *const *args, void *re
         purr_shown_values rows;
         purr_shown_values_of(self->showing, self->t_wheel_local, &rows);
         for (uint32_t i = 0; i < rows.count; i++) emit_wheel_row(self, (int32_t)rows.slots[i], rows.values[i], rows.stride);
+    }
+    if (self->t_kept != UINT32_MAX) {
+        purr_shown_values rows;
+        purr_shown_values_of(self->showing, self->t_kept, &rows);
+        for (uint32_t i = 0; i < rows.count; i++) emit_kept_row(self, (int32_t)rows.slots[i], rows.values[i], rows.stride);
     }
     for (uint32_t i = 0; !rebuilt && i < now.owned_count; i++) {
         if (is_level(self, &now, now.owned[i])) continue;
@@ -4118,6 +4221,11 @@ static void m_view_step(purr_simulation *self, const void *const *args, void *re
         gd_variant vs, vv;
         set_int32s(&vs, self->v_wheel_s.data, self->v_wheel_s.count); array_put(&out, 25, &vs);
         set_floats(&vv, self->v_wheel_v.data, self->v_wheel_v.count); array_put(&out, 26, &vv);
+    }
+    if (self->v_kept_s.count > 0) {
+        gd_variant vs, vv;
+        set_int32s(&vs, self->v_kept_s.data, self->v_kept_s.count); array_put(&out, 27, &vs);
+        set_floats(&vv, self->v_kept_v.data, self->v_kept_v.count); array_put(&out, 28, &vv);
     }
 
     gd.from_type[GDEXTENSION_VARIANT_TYPE_ARRAY](ret, &out);
@@ -4398,7 +4506,7 @@ static void m_send_command(purr_simulation *self, const void *const *args, void 
     bool ok = false;
 
     if (!cmd_name || !purr_view_cmd_begin_named(&self->cmd_builder, self->schema, cmd_name)) {
-        say(self, "Purr: no command `%s`. Declare it with Simulated.command(...) and build again.",
+        say(self, "Purr: no command `%s`. Write `#@command` above it ([Command] in C#) and build again.",
             cmd_name ? cmd_name : "");
         goto done;
     }
@@ -5008,8 +5116,15 @@ static void m_load_checkpoint(purr_simulation *self, const void *const *args, vo
     const bool ok = running(self, "load_checkpoint()") &&
                     process.api.checkpoint_load_bytes(self->embed, bytes, size <= UINT32_MAX ? (uint32_t)size : 0u, &made);
     if (self->embed && !ok) say(self, "Purr: %s.", made.said);
+    snprintf(self->lost, sizeof self->lost, "%s", ok ? made.lost : "");
     gd.destroy[GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY](&value);
     set_bool(ret, ok);
+}
+
+static void m_checkpoint_lost(purr_simulation *self, const void *const *args, void *ret)
+{
+    (void)args;
+    set_text(ret, self->lost, strlen(self->lost));
 }
 
 static void m_travel_status(purr_simulation *self, const void *const *args, void *ret)
@@ -5766,6 +5881,7 @@ static const method methods[] = {
     {"replay", m_replay, T(BOOL), 1, {T(PACKED_BYTE_ARRAY)}, {"bytes"}},
     {"save_checkpoint", m_save_checkpoint, T(PACKED_BYTE_ARRAY), 0, {0}, {0}},
     {"load_checkpoint", m_load_checkpoint, T(BOOL), 1, {T(PACKED_BYTE_ARRAY)}, {"bytes"}},
+    {"checkpoint_lost", m_checkpoint_lost, T(STRING), 0, {0}, {0}},
     {"travel_status", m_travel_status, T(DICTIONARY), 0, {0}, {0}},
     {"inspect_packet", m_inspect_packet, T(PACKED_BYTE_ARRAY), 0, {0}, {0}},
     {"network_supply", m_network_supply, T(NIL), 2, {T(BOOL), T(INT)}, {"supplied", "datagram"}},
@@ -6154,12 +6270,21 @@ PURR_GODOT_EXPORT GDExtensionBool purr_godot_init(const GDExtensionInterfaceGetP
     GET(construct_object, "classdb_construct_object2");
     GET(set_instance, "object_set_instance");
     GET(register_class, "classdb_register_extension_class4");
-    fn = get("classdb_register_extension_class6"); // NULL before 4.7
-    memcpy(&gd.register_class6, &fn, sizeof fn);
+    // Godot prints an error for a function it doesn't have, so 4.7's is asked for only there
+    GDExtensionGodotVersion version = {.major = 4, .minor = 7};
+    GDExtensionInterfaceGetGodotVersion get_version;
+    fn = get("get_godot_version");
+    memcpy(&get_version, &fn, sizeof fn);
+    if (get_version) get_version(&version);
+    if (version.major > 4 || version.minor >= 7) {
+        fn = get("classdb_register_extension_class6");
+        memcpy(&gd.register_class6, &fn, sizeof fn);
+    }
     GET(register_method, "classdb_register_extension_class_method");
     GET(ptrcall, "object_method_bind_ptrcall");
     GET(bind_call, "object_method_bind_call");
     GET(object_of, "object_get_instance_from_id");
+    GET(singleton, "global_get_singleton");
     GET(object_id_of, "variant_get_object_instance_id");
     GET(method_bind, "classdb_get_method_bind");
     GET(unregister_class, "classdb_unregister_extension_class");

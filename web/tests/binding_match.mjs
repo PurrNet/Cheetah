@@ -1,5 +1,5 @@
-// The matches in memory that each renderer's binding is held to (models.mjs, phaser.mjs, babylon.mjs, instances.mjs,
-// instances_babylon.mjs), and what they check with.
+// The matches in memory that each renderer's binding is held to (models.mjs, phaser.mjs, babylon.mjs, pixi3d.mjs,
+// instances.mjs, instances_babylon.mjs), and what they check with.
 import assert from 'node:assert/strict';
 import { MockEmbed, TRANSFORM_TYPE } from './mock_embed.mjs';
 

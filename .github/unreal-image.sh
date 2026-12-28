@@ -5,7 +5,15 @@ set -euo pipefail
 case "${1:-}" in
     smoke) engine= ;;
     editor) engine=/home/ue4/UnrealEngine ;;
-    *) echo "unreal-image.sh smoke | editor" >&2; exit 2 ;;
+    *) echo "unreal-image.sh smoke | editor [all | editor | demo | package]" >&2; exit 2 ;;
+esac
+# On several machines each runs a part, and the tests that need no engine are smoke's
+part="${2:-all}"
+case "$part" in
+    smoke) native=yes tests= ;;
+    all) native=yes tests='editor|demo|package' ;;
+    editor|demo|package) native=no tests=$part ;;
+    *) echo "There is no part $part: the parts are all, editor, demo and package" >&2; exit 2 ;;
 esac
 
 if (( EUID == 0 )); then
@@ -18,16 +26,17 @@ if (( EUID == 0 )); then
     if [[ $1 == smoke ]]; then useradd -m ue4; fi
     chown ue4 build
     exec sudo -H -u ue4 env PATH="/opt/node/bin:/opt/cmake/bin:$PATH" LLVM_ROOT="$LLVM_ROOT" \
-        PURR_HIDDEN=1 PURR_EXTERNAL_DIRS= PURR_UNREAL_COMPILERS=4 \
-        bash .github/unreal-image.sh "$1"
+        PURR_HIDDEN=1 PURR_EXTERNAL_DIRS= PURR_UNREAL_COMPILERS=4 UNREAL_VERSION="${UNREAL_VERSION:-5.8}" \
+        bash .github/unreal-image.sh "$1" "$part"
 fi
 
 git config --global --add safe.directory "$PWD"
 if [[ -n $engine ]]; then
     # A missing engine must never turn a requested editor run into just the native tests.
     node -e 'const {MajorVersion, MinorVersion} = JSON.parse(require("fs").readFileSync(process.argv[1]));
-        if (MajorVersion !== 5 || MinorVersion !== 8) throw Error("Expected Unreal Engine 5.8");' \
-        "$engine/Engine/Build/Build.version"
+        const found = `${MajorVersion}.${MinorVersion}`, wanted = process.argv[2];
+        if (found !== wanted) throw Error(`Expected Unreal Engine ${wanted}, found ${found}`);' \
+        "$engine/Engine/Build/Build.version" "$UNREAL_VERSION"
 fi
 
 purr="$PWD/build/unreal-purr"
@@ -39,8 +48,8 @@ cmake --preset web-package
 cmake --build --preset web-package --target purr_platform
 cmake --install build/web-package --prefix "$purr" --component purr >> build/unreal-install.log
 "$purr/bin/purr" --version
-ctest --preset release -j 2 --no-tests=error -R '^purr_unreal_(lower|bridge|rooms)$'
+if [[ $native == yes ]]; then ctest --preset release -j 2 --no-tests=error -R '^purr_unreal_(lower|bridge|rooms)$'; fi
 if [[ -n $engine ]]; then
     # The editor's Slate widgets still need a display even with rendering disabled.
-    xvfb-run -a ctest --preset release --no-tests=error -R '^purr_unreal_(editor|demo|package)$'
+    xvfb-run -a ctest --preset release --no-tests=error -R "^purr_unreal_($tests)\$"
 fi

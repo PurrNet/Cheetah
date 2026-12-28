@@ -64,6 +64,11 @@ namespace PurrNet.Cheetah
         Tick,
         /// <summary>The tick's 3D and 2D physics steps.</summary>
         Physics,
+        /// <summary>
+        /// The animators' step, before the physics. After it, bones are where this tick's animation has them, and a bone
+        /// you move there stays moved for the tick.
+        /// </summary>
+        Animation,
     }
 
     /// <summary>The part of the tick this method runs in.</summary>
@@ -95,6 +100,14 @@ namespace PurrNet.Cheetah
     // and a field views don't blend.
     [AttributeUsage(AttributeTargets.Field)] public sealed class AbsoluteAttribute : Attribute { }
     [AttributeUsage(AttributeTargets.Field)] public sealed class DontExtrapolateAttribute : Attribute { }
+
+    /// <summary>
+    /// An input's field that adds up what each <c>SetInput</c> gives it, until a tick takes it: <c>[Accumulate] public
+    /// Vector2 recoil;</c> or <c>[Accumulate] public bool jump;</c>. The next tick has the whole sum, or true where any
+    /// said so, and the tick after it has 0 or false again. So give <c>SetInput</c> what is new in this frame, and keep
+    /// no sum of your own. A tick whose input is late has 0, and a later one has what it missed: each is in one tick.
+    /// </summary>
+    [AttributeUsage(AttributeTargets.Field)] public sealed class AccumulateAttribute : Attribute { }
     [Obsolete("[DontPredict] is now [DontExtrapolate]", true), System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     [AttributeUsage(AttributeTargets.Field)] public sealed class DontPredictAttribute : Attribute { }
     [AttributeUsage(AttributeTargets.Field)] public sealed class SnapAttribute : Attribute { }

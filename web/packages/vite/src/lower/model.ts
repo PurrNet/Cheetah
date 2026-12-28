@@ -311,8 +311,8 @@ export interface SimField {
     readonly correction: "Position" | "Rotation" | undefined;
     /** Marked @matchResult: what the match came to. */
     readonly result?: boolean;
-    /** An input's field marked @absolute or @dontExtrapolate: what a late player's guessed input does with it. */
-    readonly guess?: "Absolute" | "DontExtrapolate" | undefined;
+    /** An input's field marked @absolute, @dontExtrapolate or @accumulate: what a late player's guessed input does with it. */
+    readonly guess?: "Absolute" | "DontExtrapolate" | "Accumulate" | undefined;
     /** An input's TrackedTransform marked @precision: how many metres a step of its place is. */
     readonly precision?: number | undefined;
     readonly name: string;

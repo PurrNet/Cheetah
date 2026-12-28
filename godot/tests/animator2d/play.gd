@@ -1,6 +1,7 @@
 ## A 2D rig in the match (puncher.tscn): bodies on its bones, one that is a bone, and one carried by a node code moves on a
 ## bone are where the pose has them, in the match and on the screen, and simulated code reads that tick's pose. One of the
-## main scene's and one code makes, turned; half the rig is under a bone that's flipped across.
+## main scene's and one code makes, turned; half the rig is under a bone that's flipped across. A limb code turns after the animation takes the
+## body on it along, each tick anew, and a node code slides along its bone stays there.
 extends SceneTree
 
 var last_tick := -1
@@ -33,7 +34,9 @@ func fail(said: String) -> void:
 func ended(runner: PurrRunner, puncher: Node2D) -> String:
 	var base := puncher.global_transform
 	var arm := base * Transform2D(0.0, Vector2(-1, 1), 0.0, Vector2(0, -10)) * Transform2D(PI / 2, Vector2(20, 0))
-	var wants := {"Rig/Hip/Arm/Fist": arm * Transform2D(0.5, Vector2(30, 0)), "Rig/Hip/Arm/Muzzle/Barrel/Blade": arm * Transform2D(0.0, Vector2(55, 0)),
+	var leg := base * Transform2D(0.8, Vector2(10, 0))
+	var wants := {"Rig/Leg/Foot": leg * Transform2D(0.0, Vector2(30, 0)), "Rig/Leg/Sight/Lens": leg * Transform2D(0.0, Vector2(15, 5)),
+		"Rig/Hip/Arm/Fist": arm * Transform2D(0.5, Vector2(30, 0)), "Rig/Hip/Arm/Muzzle/Barrel/Blade": arm * Transform2D(0.0, Vector2(55, 0)),
 		"Shield": base * Transform2D(0.0, Vector2(-60, 0))}
 	for path: String in wants:
 		var node := puncher.get_node(path) as Node2D
@@ -48,8 +51,13 @@ func ended(runner: PurrRunner, puncher: Node2D) -> String:
 	var out := arm * Vector2(40, 0)
 	if of(puncher, "reached").distance_to(out) > 0.05 or absf(angle_difference(of(puncher, "facing"), arm.get_rotation())) > 0.001:
 		return "the match read the muzzle at %s turned %f, and it's at %s turned %f" % [of(puncher, "reached"), of(puncher, "facing"), out, arm.get_rotation()]
+	var point := puncher.get_node("Rig/Hip/Arm/Point") as Node2D
+	if of(puncher, "pointed").distance_to(out) > 0.05 or point.global_position.distance_to(out) > 0.05:
+		return "the match read the marker with no script at %s, drawn at %s, and it's at %s" % [of(puncher, "pointed"), point.global_position, out]
 	if of(puncher, "topped").distance_to(base * Vector2(0, -80)) > 0.05 or not (puncher.get_node("Hat") as Node2D).scale.is_equal_approx(Vector2(2, 3)):
 		return "the match read the hat at %s, drawn at a scale of %s" % [of(puncher, "topped"), (puncher.get_node("Hat") as Node2D).scale]
+	if of(puncher, "stood").distance_to(leg * Vector2(30, 0)) > 0.05:
+		return "the match had the foot at %s as it turned the leg, and it's at %s" % [of(puncher, "stood"), leg * Vector2(30, 0)]
 	return ""
 
 

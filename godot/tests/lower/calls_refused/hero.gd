@@ -8,12 +8,6 @@ var aim := 0.0
 var hp := 3
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.on(Simulated.player_joined, _joined)
-	Simulated.on(spawned, _begin)
-
-
 func pressed() -> bool:
 	return Input.is_key_pressed(KEY_SPACE)
 
@@ -30,6 +24,7 @@ func rolled() -> int:
 	return randi_range(1, 6)
 
 
+#@simulate
 func _step(_delta: float) -> void:
 	aim = facing()
 	if other != null:
@@ -38,10 +33,12 @@ func _step(_delta: float) -> void:
 			hp += 1
 
 
+#@on(Simulated.player_joined)
 func _joined(_player: int) -> void:
 	aim = facing() # purr: 'Hero.facing' uses the player's input or camera, and 'Hero._joined' runs for every node at once
 
 
+#@on(spawned)
 func _begin() -> void:
 	await get_tree().physics_frame
 	aim = facing() # purr: 'Hero.facing' uses the player's input or camera, which is one tick's, and 'Hero._begin' waits

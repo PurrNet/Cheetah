@@ -150,6 +150,7 @@ FPurrMirror::FPurrMirror(UWorld* InWorld, const FString& InFolder)
 		for (TActorIterator<ASimulatedActor> Actor(InWorld); Actor; ++Actor)
 		{
 			Level.Add(Purr::LevelActorKey(**Actor), *Actor);
+			Home(0, **Actor);
 		}
 	}
 }
@@ -247,6 +248,7 @@ void FPurrMirror::StreamShown(int32 Stream, const ULevel& Shown)
 		if (ASimulatedActor* One = Cast<ASimulatedActor>(Actor))
 		{
 			Its.Add(Purr::LevelActorKey(*One), One);
+			Home(Stream, *One);
 		}
 	}
 }
@@ -260,6 +262,7 @@ void FPurrMirror::InstanceShown(const ULevel& Shown)
 		{
 			bUnclaimed = true;
 			Streams.FindOrAdd(Purr::Instances).Add(Purr::LevelActorKey(*One), One);
+			Home(Purr::Instances, *One);
 		}
 	}
 }
@@ -279,6 +282,7 @@ void FPurrMirror::Again()
 	Struck.Reset();
 	Wheels.Reset();
 	Switches.Reset();
+	Plains.Reset();
 	bUnclaimed = true;
 	Build = 0; // The next Update learns the classes and follows them anew
 }
@@ -344,6 +348,13 @@ void FPurrMirror::Replaced(const TMap<UObject*, UObject*>& By)
 		{
 			Is->Birth = Pair.Key.Birth; // No UPROPERTY, so Unreal copied none to the new one
 			Is->Lineage = Pair.Key.Lineage;
+		}
+	}
+	for (FPlain& Plain : Plains)
+	{
+		if (UObject* const* Now = By.Find(Plain.Actor.Get(true)))
+		{
+			Plain.Actor = Cast<AActor>(*Now);
 		}
 	}
 	for (FTrackedWheel& Wheel : Wheels)
@@ -440,6 +451,7 @@ void FPurrMirror::Learn(const purr_unreal_api& InApi, purr_unreal_match* InMatch
 	}
 	LearnWheels();
 	LearnSwitches();
+	LearnPlains(Lines);
 	Animators.Learn(InApi, InMatch, Lines);
 	LearnCommands(Lines);
 	Purr::LearnLeft(Lines);
@@ -459,6 +471,11 @@ void FPurrMirror::Learn(const purr_unreal_api& InApi, purr_unreal_match* InMatch
 	if (SwitchType != PURR_UNREAL_NONE)
 	{
 		Shows.Add({ SwitchType, false, false });
+	}
+	PlainClass = uint32(Shows.Num()); // ...and these
+	if (PlainType != PURR_UNREAL_NONE)
+	{
+		Shows.Add({ PlainType, false, false });
 	}
 	InApi.follow(InMatch, Shows.GetData(), uint32(Shows.Num()), SlotOf.IsEmpty());
 	for (const FClass& Class : Classes)
@@ -1011,7 +1028,9 @@ void FPurrMirror::Copy(const FProperty* Property, void* To, const uint8* From, u
 			Entity.Lineage = Key[1];
 			if (!Object->PropertyClass->IsChildOf(UPurrWheelComponent::StaticClass()))
 			{
-				Object->SetObjectPropertyValue(To, AsOne(PointsAt(Entity), Object->PropertyClass));
+				UObject* Is = AsOne(PointsAt(Entity), Object->PropertyClass);
+				AActor* Plain = Is ? nullptr : PlainAt(Entity);
+				Object->SetObjectPropertyValue(To, Plain && Plain->IsA(Object->PropertyClass) ? Plain : Is);
 				return;
 			}
 			const FTrackedWheel* Is = WheelOf(Entity);
@@ -1594,7 +1613,7 @@ void FPurrMirror::Quiet(ASimulatedActor* Actor)
 
 // An Actor in its place on the one the match has it attached to, or in the level: attached so in Unreal too, where it then
 // moves as that one does. False where Unreal can't attach it, which it says why
-static bool PutOn(ASimulatedActor* Actor, ASimulatedActor* On, const FTransform& At)
+bool FPurrMirror::PutOn(AActor* Actor, AActor* On, const FTransform& At) const
 {
 	USceneComponent* Root = Actor->GetRootComponent();
 	USceneComponent* To = On ? On->GetRootComponent() : nullptr;
@@ -1602,6 +1621,21 @@ static bool PutOn(ASimulatedActor* Actor, ASimulatedActor* On, const FTransform&
 	if (!Root || (On && !To))
 	{
 		return false;
+	}
+	if (!Actor->IsA<ASimulatedActor>())
+	{
+		if (!To && !(Was && (Cast<ASimulatedActor>(Was->GetOwner()) || IsPlain(Was->GetOwner()))) && Actor->GetActorTransform().Equals(At, 0.01))
+		{
+			return true; // Where the level has it
+		}
+		TInlineComponentArray<USceneComponent*> Parts(Actor);
+		for (USceneComponent* Part : Parts)
+		{
+			if (Part->Mobility != EComponentMobility::Movable)
+			{
+				Part->SetMobility(EComponentMobility::Movable); // Unreal moves no other as a game plays
+			}
+		}
 	}
 	if (To && (Was != To || !Root->GetAttachSocketName().IsNone()))
 	{
@@ -1616,7 +1650,7 @@ static bool PutOn(ASimulatedActor* Actor, ASimulatedActor* On, const FTransform&
 		Actor->SetActorRelativeTransform(At, false, nullptr, ETeleportType::TeleportPhysics);
 		return true;
 	}
-	if (Was && Cast<ASimulatedActor>(Was->GetOwner())) // On what isn't the match's, it was put by the level or by this machine's own code
+	if (Was && (Cast<ASimulatedActor>(Was->GetOwner()) || IsPlain(Was->GetOwner()))) // On what isn't the match's, it was put by the level or by this machine's own code
 	{
 		Root->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
 	}
@@ -1780,6 +1814,7 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 			Its.Reset();
 		}
 	};
+	const bool bLeaves = bUnclaimed;
 	if (bUnclaimed)
 	{
 		bUnclaimed = false;
@@ -1905,7 +1940,14 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 	for (uint32 i = 0; i < Frame.came_count; i++)
 	{
 		const uint32 Class = Frame.shown[Frame.came[i]].class_index;
-		if (SwitchType != PURR_UNREAL_NONE && Class == SwitchClass)
+		if (PlainType != PURR_UNREAL_NONE && Class == PlainClass)
+		{
+			if (PlainCame(Frame.came[i], Frame.shown[Frame.came[i]]))
+			{
+				Moved.Add(Frame.came[i]);
+			}
+		}
+		else if (SwitchType != PURR_UNREAL_NONE && Class == SwitchClass)
 		{
 			Follow(Frame.came[i]);
 		}
@@ -1925,6 +1967,11 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 		{
 			Follow(Frame.moved[i]);
 		}
+	}
+	TArray<TWeakObjectPtr<AActor>> PlainGone;
+	if (bLeaves)
+	{
+		PlainsLeft(PlainGone);
 	}
 	const auto Roll = [&](uint32 Type, const TArray<FWheelStep>& Steps)
 	{
@@ -1992,6 +2039,10 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 		{
 			const uint32 Slot = Rows.slots[k];
 			ASimulatedActor* Actor = Slots[Slot].Actor.Get();
+			if (AActor* Plain = Actor || Class.Class != ASimulatedActor::StaticClass() ? nullptr : PlainAt(Slot))
+			{
+				ShowTags(Class, *Plain, Rows.values[k], Rows.stride);
+			}
 			if (!Actor) continue;
 			UObject* Is = AsOne(Actor, Class.Class);
 			if (USimulatedComponent* Part = Class.bHides ? Cast<USimulatedComponent>(Is) : nullptr)
@@ -2024,10 +2075,9 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 					Copy(Step.Property, Step.Property->ContainerPtrToValuePtr<void>(Of), Rows.values[k] + Step.Field.offset, Step.Field.size, Step.Field.element_size, Step.Field.key_size);
 				}
 			}
-			for (const FTag& Tag : Class.Tags)
+			if (Class.Tags.Num())
 			{
-				if (!Rows.values[k][Tag.Field.offset]) Actor->Tags.Remove(Tag.Name);
-				else Actor->Tags.AddUnique(Tag.Name);
+				ShowTags(Class, *Actor, Rows.values[k], 0);
 			}
 		}
 		const uint32* Lost = nullptr;
@@ -2079,7 +2129,7 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 		if (Own.parent != PURR_UNREAL_NONE)
 		{
 			const uint32* Slot = Api->entity(Match, Own.parent, &Above) ? SlotOf.Find(FPurrEntity{ Above.birth, Above.lineage }) : nullptr;
-			if (!Slot || !Slots[*Slot].Actor.IsValid())
+			if (!Slot || !StoodAt(*Slot))
 			{
 				return Place(Row, On.At); // This machine shows no Actor of that one
 			}
@@ -2093,7 +2143,7 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 	Moved.Append(Frame.moved, int32(Frame.moved_count));
 	for (const uint32 Slot : Moved)
 	{
-		ASimulatedActor* Actor = Slots[Slot].Actor.Get();
+		AActor* Actor = StoodAt(Slot);
 		const uint32 Row = Frame.shown[Slot].row;
 		FOn On;
 		if (!Actor || !OnWhat(Row, On))
@@ -2106,7 +2156,7 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 		{
 			Ons.Add(Slot, On);
 		}
-		if ((bComes || !PutOn(Actor, bOn ? Slots[On.Slot].Actor.Get() : nullptr, On.At)) && bOn && Place(Row, On.At))
+		if ((bComes || !PutOn(Actor, bOn ? StoodAt(On.Slot) : nullptr, On.At)) && bOn && Place(Row, On.At))
 		{
 			PutOn(Actor, nullptr, On.At);
 		}
@@ -2138,6 +2188,19 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 	{
 		const uint32 Slot = Frame.gone[i];
 		const FPurrEntity Entity{ Frame.shown[Slot].birth, Frame.shown[Slot].lineage };
+		if (Plains.IsValidIndex(int32(Slot)) && Plains[Slot].Entity == Entity)
+		{
+			AActor* Plain = Plains[Slot].Actor.Get();
+			Plains[Slot] = {};
+			if (Plain && bHides && !Destroyed.Contains(Entity))
+			{
+				HidePlain(Plain, true); // It waits for this machine to be shown it again
+			}
+			else
+			{
+				PlainGone.Add(Plain);
+			}
+		}
 		const FSlot Its = Slots[Slot]; // None, for a wheel
 		TMap<uint64, TWeakObjectPtr<ASimulatedActor>>* Of = !bHides || Destroyed.Contains(Entity) ? nullptr : Its.From == Placed ? &Level : Streams.Find(Its.From);
 		if (Of) // The level's, which nothing makes again as it was: it waits there for this machine to be shown it
@@ -2164,7 +2227,7 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 			return; // Another's beginning destroyed it
 		}
 		const FOn* On = Ons.Find(Slot);
-		const TWeakObjectPtr<ASimulatedActor> To = On ? Slots[On->Slot].Actor : nullptr;
+		const TWeakObjectPtr<AActor> To = On ? StoodAt(On->Slot) : nullptr;
 		TArray<FEarly> Values;
 		TArray<FArrives> Its;
 		TArray<FLate> Pointed;
@@ -2175,7 +2238,7 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 		Lacks.RemoveAndCopyValue(Slot, Lacked);
 		if (Values.Num() || Its.Num() || Pointed.Num() || Lacked.Num() || To.IsValid())
 		{
-			Actor->Arrive = [Actor, To, At = On ? On->At : FTransform::Identity, Values = MoveTemp(Values), Its = MoveTemp(Its), Pointed = MoveTemp(Pointed), Lacked = MoveTemp(Lacked)]
+			Actor->Arrive = [this, Actor, To, At = On ? On->At : FTransform::Identity, Values = MoveTemp(Values), Its = MoveTemp(Its), Pointed = MoveTemp(Pointed), Lacked = MoveTemp(Lacked)]
 			{
 				if (To.IsValid())
 				{
@@ -2228,8 +2291,8 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 	for (const uint32 Slot : Moved)
 	{
 		const FOn* On = Ons.Find(Slot);
-		ASimulatedActor* Actor = On ? Slots[Slot].Actor.Get() : nullptr;
-		if (ASimulatedActor* To = Actor ? Slots[On->Slot].Actor.Get() : nullptr)
+		AActor* Actor = On ? StoodAt(Slot) : nullptr;
+		if (AActor* To = Actor ? StoodAt(On->Slot) : nullptr)
 		{
 			PutOn(Actor, To, On->At);
 		}
@@ -2252,6 +2315,13 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 			Actor->OwnerId = FPlayerID();
 			Actor->bMine = false;
 			Rest(Actor, true);
+		}
+	}
+	for (const TWeakObjectPtr<AActor>& Left : PlainGone)
+	{
+		if (AActor* Actor = Left.Get())
+		{
+			Actor->Destroy();
 		}
 	}
 	for (const TWeakObjectPtr<ASimulatedActor>& Left : Gone)

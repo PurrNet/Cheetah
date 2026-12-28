@@ -77,6 +77,7 @@ static bool assets(const uint8_t *bytes, size_t size)
 {
     (void)bytes;
     packed = size > 0;
+    printf("reload-test: pack of %u bytes\n", (unsigned)size);
     return true;
 }
 
@@ -119,6 +120,12 @@ static void frame(const void *w, const void *previous, float alpha, const void *
     if (((local *)l)->frames == 5 && getenv("PURR_RELOAD_REMOVE_NUMBERED") && remove(NUMBERED_LIBRARY) == 0)
         printf("reload-test: numbered library removed\n");
     if (((local *)l)->frames == 5 && RELOAD_GAME_HASH == 4242 && getenv("PURR_RELOAD_PUBLISH")) publish(getenv("PURR_RELOAD_PUBLISH"));
+    // Two packs made between two looks at the folder, the older ones taken away: what is left is numbered on past a gap
+    if (((local *)l)->frames == 5 && getenv("PURR_RELOAD_SKIP_PACK")) {
+        FILE *next = remove("pack-1") == 0 ? fopen("pack.part", "wb") : NULL;
+        if (next && fputs("the third", next) >= 0 && fclose(next) == 0 && rename("pack.part", "pack-3") == 0)
+            printf("reload-test: third pack published\n");
+    }
     fflush(stdout);
 }
 

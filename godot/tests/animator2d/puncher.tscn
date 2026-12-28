@@ -55,6 +55,18 @@ tracks/3/keys = {
 "update": 0,
 "values": [Vector2(1, 1), Vector2(2, 3)]
 }
+tracks/4/type = "value"
+tracks/4/imported = false
+tracks/4/enabled = true
+tracks/4/path = NodePath("Rig/Leg:rotation")
+tracks/4/interp = 1
+tracks/4/loop_wrap = true
+tracks/4/keys = {
+"times": PackedFloat32Array(0, 1),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [0.0, 0.3]
+}
 
 [sub_resource type="AnimationLibrary" id="library"]
 _data = { &"Punch": SubResource("punch") }
@@ -76,10 +88,13 @@ radius = 5.0
 [sub_resource type="RectangleShape2D" id="plate"]
 size = Vector2(6, 40)
 
-[node name="Puncher" type="Node2D" node_paths=PackedStringArray("muzzle", "hat")]
+[node name="Puncher" type="Node2D" node_paths=PackedStringArray("muzzle", "hat", "leg", "sight", "point")]
 script = ExtResource("puncher")
 muzzle = NodePath("Rig/Hip/Arm/Muzzle")
 hat = NodePath("Hat")
+leg = NodePath("Rig/Leg")
+sight = NodePath("Rig/Leg/Sight")
+point = NodePath("Rig/Hip/Arm/Point")
 
 [node name="PurrAnimator" type="Node" parent="."]
 script = ExtResource("animator")
@@ -109,6 +124,9 @@ length = 40.0
 position = Vector2(40, 0)
 script = ExtResource("tip")
 
+[node name="Point" type="Marker2D" parent="Rig/Hip/Arm"]
+position = Vector2(40, 0)
+
 [node name="Barrel" type="Node2D" parent="Rig/Hip/Arm/Muzzle"]
 script = ExtResource("barrel")
 
@@ -123,6 +141,29 @@ position = Vector2(30, 0)
 rotation = 0.5
 
 [node name="Shape" type="CollisionShape2D" parent="Rig/Hip/Arm/Fist"]
+shape = SubResource("ball")
+
+[node name="Leg" type="Bone2D" parent="Rig"]
+position = Vector2(10, 0)
+rest = Transform2D(1, 0, 0, 1, 10, 0)
+auto_calculate_length_and_angle = false
+length = 30.0
+script = ExtResource("tip")
+
+[node name="Foot" type="AnimatableBody2D" parent="Rig/Leg"]
+position = Vector2(30, 0)
+
+[node name="Shape" type="CollisionShape2D" parent="Rig/Leg/Foot"]
+shape = SubResource("ball")
+
+[node name="Sight" type="Node2D" parent="Rig/Leg"]
+position = Vector2(10, 0)
+script = ExtResource("tip")
+
+[node name="Lens" type="AnimatableBody2D" parent="Rig/Leg/Sight"]
+position = Vector2(0, 5)
+
+[node name="Shape" type="CollisionShape2D" parent="Rig/Leg/Sight/Lens"]
 shape = SubResource("ball")
 
 [node name="Shield" type="StaticBody2D" parent="."]

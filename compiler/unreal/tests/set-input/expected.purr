@@ -53,6 +53,8 @@ input FAimInput
     EAimStance Stance = EAimStance.Stand;
     FAimLean Lean;
     [Absolute] Entity Target;
+    [Accumulate] float3 Turn = float3(0);
+    [Accumulate] bool bTap = false;
     bool AAimer_JumpAction_held;
 
     Sample(UnrealActions actions)

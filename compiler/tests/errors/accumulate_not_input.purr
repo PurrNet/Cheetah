@@ -1,0 +1,4 @@
+// expect: [Accumulate] can only go on an input's own fields
+struct Turn { [Accumulate] float2 look; }
+input I { Turn turn; }
+scene Main { }

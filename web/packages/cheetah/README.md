@@ -2,7 +2,7 @@
 
 Deterministic, server-authoritative, predicted, and rolled-back multiplayer simulation for web games, written in TypeScript and compiled to WebAssembly by `@purrnet/vite`.
 
-Draws nothing by itself. Pair with [`@purrnet/three`](https://www.npmjs.com/package/@purrnet/three) to render with Three.js, [`@purrnet/r3f`](https://www.npmjs.com/package/@purrnet/r3f) with React Three Fiber, [`@purrnet/babylon`](https://www.npmjs.com/package/@purrnet/babylon) with Babylon.js, [`@purrnet/pixi`](https://www.npmjs.com/package/@purrnet/pixi) with PixiJS or [`@purrnet/phaser`](https://www.npmjs.com/package/@purrnet/phaser) with Phaser, or drive `Simulation` directly from your own renderer.
+Draws nothing by itself. Pair with [`@purrnet/three`](https://www.npmjs.com/package/@purrnet/three) to render with Three.js, [`@purrnet/r3f`](https://www.npmjs.com/package/@purrnet/r3f) with React Three Fiber, [`@purrnet/babylon`](https://www.npmjs.com/package/@purrnet/babylon) with Babylon.js, [`@purrnet/pixi3d`](https://www.npmjs.com/package/@purrnet/pixi3d) with PixiJS 3D, [`@purrnet/pixi`](https://www.npmjs.com/package/@purrnet/pixi) with PixiJS or [`@purrnet/phaser`](https://www.npmjs.com/package/@purrnet/phaser) with Phaser, or drive `Simulation` directly from your own renderer.
 
 More pages, in `docs/`: [Testing a game](https://purrnet.github.io/Cheetah/testing.html?engine=web) (headless checks, two machines), [What only this machine shows](https://purrnet.github.io/Cheetah/views.html?engine=web), [Who may join a match](https://purrnet.github.io/Cheetah/who-joins.html?engine=web), [The match clock, pausing and slow motion](https://purrnet.github.io/Cheetah/time-scale.html?engine=web), [Finishing a match and its result](https://purrnet.github.io/Cheetah/match-result.html?engine=web), [Sharing simulation libraries](https://purrnet.github.io/Cheetah/shared-libraries.html?engine=web), [Trying simulation edits together](https://purrnet.github.io/Cheetah/shared-play.html?engine=web), [Playing together with Consensus](https://purrnet.github.io/Cheetah/consensus.html?engine=web). The build's options are in [`@purrnet/vite`](https://www.npmjs.com/package/@purrnet/vite).
 
@@ -363,7 +363,7 @@ Session.onDisconnected(({ reason, message }) => {
 
 | Member | What it does |
 |---|---|
-| `open()` | Lets others join this machine's match. The code appears in `Session.room` and `sim.status.room`. Await it to know how it went |
+| `open()` | Lets others join this machine's match. The code appears in `Session.room` and `sim.status.room`. Await it to know how it went. `open({ code: "FRXDAY" })` asks for a code of your own: 6 letters and digits, without I, O, 0 and 1 |
 | `join(code)` | Joins a match by its host's code (letters and digits; a dedicated server's is `server/match`). Await it to know how it went |
 | `leave()` | Leaves the current match |
 | `start()` | Starts a new match on this machine (after leaving one) |

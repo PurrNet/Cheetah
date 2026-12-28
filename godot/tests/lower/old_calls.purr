@@ -1,0 +1,145 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+// The scripts' signals: a signal emitted on a node is an event the match sends to its entity, an events autoload's
+// to the whole match
+namespace Godot.Signals
+{
+    event damaged { int amount; }
+    event healed {  }
+}
+
+component Hero
+{
+    int hp = 3;
+    [Position] float3 aim = float3(0, 0, 0);
+    [Rotation] float turn = 0.0;
+}
+
+singleton HeroStatics
+{
+    [MatchResult] int winner = 0;
+    [MatchResult] Map<PlayerID, int> scores;
+}
+
+[Tick]
+system Hero__aim(mut Hero hero, Time time, Look playerInput)
+{
+    float delta = time.delta;
+    hero.turn += playerInput.yaw * delta;
+    hero.aim = float3(hero.turn, 0, 0);
+}
+
+[Tick]
+system Hero__move(Hero hero, mut Transform transform, Time time)
+{
+    float delta = time.delta;
+    transform.localPosition += hero.aim * delta;
+}
+
+[Tick(First)]
+system Hero__early(Hero hero, mut HeroStatics heroStatics)
+{
+    heroStatics.winner = hero.hp;
+}
+
+[Tick]
+system Hero__late(mut Hero hero)
+{
+    hero.hp += 1;
+}
+
+event(Godot.Signals.damaged e) Hero__hurt(mut Hero hero)
+{
+    hero.hp -= e.amount;
+    Send(Godot.Views.Hero__play { self = this, line = 0, a0 = e.amount });
+    Send(Godot.Views.Hero__play_late { self = this, line = 1 });
+}
+
+event(Godot.Signals.healed e) Hero__hurt_none(mut Hero hero)
+{
+    hero.hp = 3;
+}
+
+[Each]
+event(PlayerJoined e) Hero__join(with Hero, mut HeroStatics heroStatics)
+{
+    heroStatics.scores[e.player] = 0;
+}
+
+event(Changed<Hero.hp> purrChange) Hero__on_hp(with Hero)
+{
+    int before = purrChange.old;
+    int after = purrChange.value;
+    if (after < before)
+    {
+        this.Send(Godot.Signals.healed {  });
+    }
+}
+
+command(int to) Hero_rename(mut Hero hero, with ownership)
+{
+    hero.hp = to;
+}
+
+[Secret]
+command(int whom) Hero_report(PlayerID sender, mut Hero hero)
+{
+    hero.hp = whom;
+}
+
+dev command() Hero_cheat(PlayerID sender, mut Hero hero)
+{
+    hero.hp = 100;
+}
+
+[Tick]
+system HeroSystems_tire(mut Hero h, Look playerInput)
+{
+    h.hp -= playerInput.steps;
+}
+
+event(Godot.Signals.damaged e) HeroSystems_hit(mut Hero h)
+{
+    h.hp -= e.amount;
+}
+
+event(Changed<Hero.hp> change) HeroSystems_count(mut Hero h)
+{
+    h.turn = change.value;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// View lambdas sent from simulated code to this machine (Simulated.view / Simulated.view_verified)
+namespace Godot.Views
+{
+    [Shown] event Hero__play { Entity self; int line; int a0; }
+    [Shown] event Hero__play_late { Entity self; int line; }
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+[Embed] local event(Changed<Hero.hp> heard) PurrEmbed_Changed_Hero_hp_Hero(with Hero) { }
+[Embed] local event(verified Changed<Hero.hp> heard) PurrEmbed_Changed_Hero_hp_Hero_Verified(with Hero) { }
+
+input Look
+{
+    float yaw = 0.0;
+    [Absolute] float3 at = float3(0, 0, 0);
+    [DontExtrapolate] bool jump = false;
+    [Accumulate] int steps = 0;
+    [Precision(0.01)] TrackedTransform hand;
+}

@@ -1,0 +1,15 @@
+Wrong.h:28:16: error: PUE0007: an ALampPost has no 'Lit' simulated code can read: the match has its place, its tags and its collision
+   28 | 		Sum += Lamp->Lit;
+      | 		             ^
+      = note: to have more of it in the match, make ALampPost derive from ASimulatedActor
+Wrong.h:29:15: error: PUE0007: an AActor has no 'Lit' simulated code can read: the match has its place, its tags and its collision
+   29 | 		Sum += Any->Lit;
+      | 		            ^
+      = note: a member is its class's: name that, a class that derives from ASimulatedActor, as in TObjectPtr<ADoor> Door, or ask for it with Cast<ADoor>(...)
+Wrong.h:30:9: error: PUE0002: simulated code can't call Light here
+   30 | 		Lamp->Light();
+      | 		      ^
+      = note: what Unreal alone has is reached from Tick, which runs every frame on this machine
+Wrong.h:31:7: error: PUE0005: Cast here is to a simulated class, or an interface one implements, and ALampPost isn't one
+   31 | 		if (Cast<ALampPost>(Any)) Sum++;
+      | 		    ^

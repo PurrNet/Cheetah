@@ -15,11 +15,7 @@ var _flash := 0.0               # `_`: this machine's, never the match's
 var leader: Bullet              # another node of the match: its fields read and written
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.command(boost).with_sender()
-
-
+#@simulate
 func _step(delta: float) -> void:
 	position += -basis.z * speed * delta
 	life -= 1
@@ -49,6 +45,7 @@ func _step(delta: float) -> void:
 
 
 # A command with parameters: what the sender passed, the same on every machine
+#@command @sender
 func boost(_sender: int, by: float, toward: Vector3, times: int) -> void:
 	speed += by * times
 	if toward.length() > 0.0:

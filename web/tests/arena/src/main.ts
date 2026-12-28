@@ -186,6 +186,7 @@ try {
 
     const p1Start = { x: p1!.position.x, z: p1!.position.z };
     const initialBytes = wasmBytes();
+    let completed = 0; // Counted while both are in the match: one that has left ends it for the other
     for (let round = 1; round <= rounds; ++round) {
         arenaSeen.hits.length = arenaSeen.views.length = 0;
         const targetStart = new Map(targets.map(t => [t, t.position.x]));
@@ -270,11 +271,12 @@ try {
 
         check("both players and all targets remain connected", sim.status.state === "connected"
             && sim.entities(ArenaPlayer).length === 2 && sim.entities(ArenaTarget).length === 3);
+        completed = ArenaPlayer.restarts;
         await sendEvent({ round, type: "checked" });
         await waitBarrier(round, "next"); // Neither leaves before the other has looked
     }
     if (frameError) throw frameError;
-    await sendEvent({ type: "summary", rounds: ArenaPlayer.restarts, frames, maxFrameMs,
+    await sendEvent({ type: "summary", rounds: completed, frames, maxFrameMs,
         p95: percentile(0.95), p99: percentile(0.99), initialBytes, wasmBytes: wasmBytes() });
     stopPump();
     sim.close();

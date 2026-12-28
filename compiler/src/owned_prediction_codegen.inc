@@ -53,7 +53,7 @@ static void owned_expr(const program *p, owned_uses *u, const expr *e)
                 if (!handler->is_local && handler->event->builtin) owned_code(p, u, handler);
             }
         }
-        if (e->call == CALL_FINISH || e->call == CALL_JOIN_AGAIN || e->call == CALL_KEEP) u->writes_all = true;
+        if (e->call == CALL_FINISH || e->call == CALL_JOIN_AGAIN || e->call == CALL_KEEP || e->call == CALL_MOVE_SCENE) u->writes_all = true;
         if (e->call == CALL_DESTROY || e->call == CALL_LOAD || e->call == CALL_UNLOAD) {
             u->writes_all = true;
             owned_event(p, u, p->destroyed);

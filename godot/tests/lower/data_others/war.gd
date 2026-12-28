@@ -1,7 +1,6 @@
 class_name War
 extends SimulatedSystem
-static func _ready() -> void:
-	Simulated.on(Simulated.tick, step)
+#@simulate
 static func step(troop: Troop) -> void:
 	for u in troop.units:
 		u.hp -= 1

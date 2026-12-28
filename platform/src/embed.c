@@ -32,9 +32,6 @@
 #if !defined(__wasm__)
 // Loading the game's libraries as purr run's host does, on this host's state
 #include "reload_library.inc"
-#if !defined(_WIN32)
-#include <dirent.h>
-#endif
 #endif
 
 struct purr_embed {
@@ -1108,42 +1105,6 @@ static void embed_options(const purr_embed_desc *desc)
 }
 
 #if !defined(__wasm__)
-// The highest n of a file `<prefix><n><suffix>` in `dir`, or 0 for none.
-static uint32_t newest(const char *dir, const char *prefix, const char *suffix)
-{
-    uint32_t most = 0;
-    const size_t prefix_size = strlen(prefix), suffix_size = strlen(suffix);
-#ifdef _WIN32
-    char pattern[4096];
-    snprintf(pattern, sizeof pattern, "%s/%s*", dir, prefix);
-    WIN32_FIND_DATAA found;
-    const HANDLE find = FindFirstFileA(pattern, &found);
-    if (find == INVALID_HANDLE_VALUE) return 0;
-    do {
-        const char *name = found.cFileName;
-#else
-    DIR *d = opendir(dir);
-    if (!d) return 0;
-    for (const struct dirent *entry; (entry = readdir(d)) != NULL;) {
-        const char *name = entry->d_name;
-#endif
-        const size_t size = strlen(name);
-        if (size <= prefix_size + suffix_size || strncmp(name, prefix, prefix_size) != 0
-            || strcmp(name + size - suffix_size, suffix) != 0) continue;
-        uint64_t n = 0;
-        size_t i = prefix_size;
-        for (; i < size - suffix_size && name[i] >= '0' && name[i] <= '9' && n <= UINT32_MAX; i++) n = n * 10u + (uint64_t)(name[i] - '0');
-        if (i == size - suffix_size && n > most && n <= UINT32_MAX) most = (uint32_t)n;
-#ifdef _WIN32
-    } while (FindNextFileA(find, &found));
-    FindClose(find);
-#else
-    }
-    closedir(d);
-#endif
-    return most;
-}
-
 static bool same_bytes(const char *a, const char *b)
 {
     FILE *one = fopen(a, "rb" PURR_OWN_FILE), *two = fopen(b, "rb" PURR_OWN_FILE);
@@ -1157,11 +1118,6 @@ static bool same_bytes(const char *a, const char *b)
     if (one) fclose(one);
     if (two) fclose(two);
     return same;
-}
-
-static uint32_t newest_build(void)
-{
-    return newest(reload.dir, "game-", LIBRARY_SUFFIX);
 }
 
 // The newest build purr made in `dir`, as reload.c loads one, with its pack: NULL after saying why, with what the
@@ -1365,6 +1321,13 @@ static void remember_input(const uint32_t type, const void *value)
     const uint32_t size = layout->types[type].size; // It holds no text or lists, so nothing of it is after it
     if (!set_input.values[place]) set_input.values[place] = purr_alloc(size);
     if (value != set_input.values[place]) memcpy(set_input.values[place], value, size);
+    // What moved is in the next Sample already (write_local), and in none that's given this again
+    const purr_embed_game *embed = purr_run_game->embed;
+    for (uint32_t i = 0; i < embed->accumulate_count; i++) {
+        if ((uint32_t)embed->accumulates[i].type != type) continue;
+        const purr_layout_field *f = &layout->types[type].fields[embed->accumulates[i].field];
+        memset(set_input.values[place] + f->offset, 0, f->size);
+    }
 }
 
 // The last inputs set as an input_block's bytes (free() them): NULL for none. Those still waiting for a frame are those
@@ -3226,8 +3189,8 @@ void purr_embed_status_of(const purr_embed *e, purr_embed_status *out)
         memcpy(out->message, purr_run_opening.failure, sizeof out->message);
     } else if (s.server && s.open && purr_platform_room_why()[0]) {
         // It goes on on its port, where nobody has a code to join it by
-        snprintf(out->message, sizeof out->message, "This match has no room code; a new match tries again. %s",
-                 purr_platform_room_why());
+        snprintf(out->message, sizeof out->message, "This match has no room code%s. %s",
+                 purr_run_room_asked[0] ? "" : "; a new match tries again", purr_platform_room_why());
     } else memcpy(out->message, c->message, sizeof out->message);
     out->message[sizeof out->message - 1] = '\0';
 }
@@ -3278,7 +3241,8 @@ uint32_t purr_embed_request(purr_embed *e, const purr_session_request_kind kind,
     if (!why) why = purr_run_try_request(&request, kind == PURR_REQUEST_START && request.text[0] ? purr_run_start : NULL);
     if (!why) return took() ? ask_taken(ask) : 0u;
 #if defined(__wasm__)
-    purr_refusal_text(refused, purr_run_front(), why, &request, purr_run_room); // The page's to say: it has no log to take
+    purr_refusal_text(refused, purr_run_front(), why, &request,
+                      why == PURR_REFUSED_OTHER_ROOM ? purr_run_room_kept : purr_run_room); // The page's to say: it has no log to take
 #else
     purr_run_say_refused(refused, why, &request);
 #endif

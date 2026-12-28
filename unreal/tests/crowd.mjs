@@ -6,7 +6,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { building, editorProgram, run } from "./program.mjs";
+import { building, editorProgram, run, withoutZen } from "./program.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = new Map();
@@ -47,7 +47,7 @@ if (!existsSync(game)) {
 for (let i = 0; i < Number(args.get("--runs") ?? 1); i++) {
     const log = join(work, "crowd.log");
     const code = await run("Unreal", editorProgram(engine, system), [uproject, "-run=PurrCrowd", `-Game=${game}`, "-nullrhi", "-unattended", "-nosound", "-nosplash", "-NoShaderCompile",
-        "-DDC=InstalledNoZenLocalFallback", "-NoZenAutoLaunch", "-notraceserver", "-stdout", "-FullStdOutLogOutput"], log, 400);
+        ...withoutZen(engine), "-notraceserver", "-stdout", "-FullStdOutLogOutput"], log, 400);
     const lines = readFileSync(log, "utf8").split(/\r?\n/);
     console.log(lines.filter((l) => l.includes("PURR_CROWD ")).map((l) => l.slice(l.indexOf("PURR_CROWD ") + 11)).join("\n"));
     if (code || !lines.some((l) => l.includes("PURR_CROWD PASSED"))) {

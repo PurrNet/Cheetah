@@ -204,8 +204,64 @@ namespace PurrNet.Cheetah.CSharp
             if (!mutableLocals.Contains(local) && !(IsTakenOut(local) && ChangedThrough(local)))
                 return false;
             if (local.Type.IsValueType)
-                return !local.Type.GetMembers().OfType<IFieldSymbol>().Any(f => !f.IsStatic && IsShared(f.Type));
+            {
+                OutCopyChanged(local);
+                return true;
+            }
             return !ChangedThrough(local) || IsTakenOut(local); // (one taken out is its own: Lowerer.Data.Moved.cs)
+        }
+
+        // A struct handed out by `out` (`world.TryGet<Hero>(entity, out var hero)`), then changed through a list it holds: in
+        // C# that is the list of the place it came from, in the simulation the copy's. Fine where the copy is stored after
+        // (`world.Set(entity, hero)`), and refused where it isn't: the change would be lost.
+        void OutCopyChanged(ILocalSymbol local)
+        {
+            if (!local.Type.GetMembers().OfType<IFieldSymbol>().Any(f => !f.IsStatic && IsShared(f.Type)))
+                return;
+            var scope = ScopeOf(local);
+            bool Ours(ExpressionSyntax e) => Same(model.GetSymbolInfo(Root(e)).Symbol, local);
+            // The list in `hero.Taken[0]` or `hero.Taken`, as the code names it
+            ExpressionSyntax ListOf(ExpressionSyntax e)
+            {
+                for (; e != null; e = e is MemberAccessExpressionSyntax m ? Strip(m.Expression) : e is ElementAccessExpressionSyntax at ? Strip(at.Expression) : null)
+                    if (e is MemberAccessExpressionSyntax && IsShared(model.GetTypeInfo(e).Type))
+                        return e;
+                return null;
+            }
+            var changed = new List<(ExpressionSyntax At, ExpressionSyntax List)>();
+            foreach (var target in Writes(scope).Where(t => Ours(t) && !ThroughIdentity(t) && !ThroughAsset(t)))
+            {
+                // (`hero.Taken = other` gives the copy another list: that one is its own)
+                var place = Strip(target);
+                if (ListOf(place) is ExpressionSyntax list && (list != place || target.Parent is ArgumentSyntax))
+                    changed.Add((target, list));
+            }
+            foreach (var call in scope.Under<InvocationExpressionSyntax>())
+                if (call.Expression is MemberAccessExpressionSyntax access && Ours(access.Expression) && model.GetSymbolInfo(call).Symbol is IMethodSymbol m
+                    && Changes(m, access.Expression) && ListOf(Strip(access.Expression)) is ExpressionSyntax list)
+                    changed.Add((call, list));
+            foreach (var (at, list) in changed)
+            {
+                bool stored = scope.Under<IdentifierNameSyntax>().Any(name => name.SpanStart > at.Span.End && Same(model.GetSymbolInfo(name).Symbol, local)
+                    && (name.Parent is ArgumentSyntax || name.Parent is ReturnStatementSyntax || name.Parent is AssignmentExpressionSyntax given && given.Right == name));
+                if (!stored)
+                    Report(at, "PCS0401", $"`{local.Name}` is a copy, so this changes only the copy's `{((MemberAccessExpressionSyntax)list).Name}`. {StoreBack(local)}");
+            }
+        }
+
+        // How a struct handed out by `out` is put back where it came from
+        string StoreBack(ILocalSymbol local)
+        {
+            var call = local.DeclaringSyntaxReferences[0].GetSyntax().Ancestors().OfType<InvocationExpressionSyntax>().FirstOrDefault();
+            if (call?.Expression is MemberAccessExpressionSyntax on && call.ArgumentList.Arguments.Count == 2 && model.GetSymbolInfo(call).Symbol is IMethodSymbol m)
+            {
+                string from = call.ArgumentList.Arguments[0].ToString();
+                if (m.Name == "TryGet" && IsPurr(m.ContainingType, "World"))
+                    return $"Write it back after: `{on.Expression}.Set({from}, {local.Name});`";
+                if (m.Name == "TryGetValue")
+                    return $"Write it back after: `{on.Expression}[{from}] = {local.Name};`";
+            }
+            return $"Store `{local.Name}` where it belongs after the change.";
         }
 
         // A local that no line names after its declaration

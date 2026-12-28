@@ -36,7 +36,7 @@ function npm(dir, cache, ...args) {
 function stage(work, version, routes) {
     const tree = join(work, version);
     for (const path of ["VERSION", "frontends/registry.json", "frontends/catalog.json",
-        unity, godot, "unreal/Purr", "unreal/PurrNet", "unreal/native/purr_unreal.h", ...["vite", "cheetah", "three", "pixi", "phaser", "r3f", "babylon", "ts-plugin", "consensus", "create-purr"].map(name => join(web, name))]) {
+        unity, godot, "unreal/Purr", "unreal/PurrNet", "unreal/native/purr_unreal.h", ...["vite", "cheetah", "three", "pixi", "pixi3d", "phaser", "r3f", "babylon", "ts-plugin", "consensus", "create-purr"].map(name => join(web, name))]) {
         cpSync(join(root, path), join(tree, path), {
             recursive: true, filter: path => basename(path) !== "node_modules",
         });
@@ -116,7 +116,7 @@ function verify(project, release) {
     assert.equal(pkg.dependencies["@purrnet/three"], "^" + version);
     assert.equal(pkg.devDependencies["@purrnet/vite"], "^" + version);
     // The packed create-purr holds every renderer's templates
-    for (const [renderer, page] of [["pixi", "main.ts"], ["phaser", "main.ts"], ["r3f", "App.tsx"], ["babylon", "main.ts"]]) {
+    for (const [renderer, page] of [["pixi", "main.ts"], ["phaser", "main.ts"], ["r3f", "App.tsx"], ["babylon", "main.ts"], ["pixi3d", "main.ts"]]) {
         const made = join(project, `${renderer} ${version}`);
         if (!existsSync(made)) run(project, process.execPath, ["node_modules/create-purr/index.mjs", made, "--renderer", renderer]);
         for (const file of [".gitignore", "AGENTS.md", ".mcp.json", "src/runner.ts", "src/invite.ts", "publish-game.mjs", "src/" + page]) assert.ok(existsSync(join(made, file)), file);

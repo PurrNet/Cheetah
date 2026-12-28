@@ -6,8 +6,12 @@ public partial class Puncher2D : SimulatedIdentity2D
 {
     [Export] public Tip2D Muzzle; // held on the bone Arm
     [Export] public Tip2D Hat; // a bone itself: a Node2D the animation moves
+    [Export] public Tip2D Leg; // a limb the animation turns, and Bend turns further
+    [Export] public Tip2D Sight; // held on the bone Leg, and slid out along it by Bend
+    [Export] public Marker2D Point; // with no script, where the muzzle is
+    public Vector2 Pointed;
     public int Ticks;
-    public Vector2 Meant, Reached, Topped; // Meant: where this tick's pose has the muzzle
+    public Vector2 Meant, Reached, Topped, Stood; // Meant: where this tick's pose has the muzzle. Stood: where the foot is, by the leg Bend turned
     public float Facing, Astray; // How far from where it's meant to be it was ever read
 
     // It says nothing of the animator: it's after the animator's step by what it reads
@@ -17,6 +21,7 @@ public partial class Puncher2D : SimulatedIdentity2D
         Reached = Muzzle.GlobalPosition;
         Facing = Muzzle.GlobalRotation;
         Topped = Hat.GlobalPosition;
+        Pointed = Point.GlobalPosition;
     }
 
     [Simulate, After(nameof(Reach))]
@@ -26,5 +31,14 @@ public partial class Puncher2D : SimulatedIdentity2D
         var turn = Mathf.Min(anim.GetCurrentAnimatorStateInfo(0).normalizedTime, 1f) * Mathf.Pi / 2f;
         Meant = GlobalPosition + new Vector2(-20f - 40f * Mathf.Cos(turn), 40f * Mathf.Sin(turn) - 10f).Rotated(GlobalRotation);
         Astray = Mathf.Max(Astray, Reached.DistanceTo(Meant));
+    }
+
+    // Each tick the animation turns the leg again, so this never adds up; the sight has no animation, and stays where it's put
+    [Simulate, After(Stages.Animation)]
+    void Bend()
+    {
+        Leg.Rotation += 0.5f;
+        Stood = Leg.GlobalPosition + new Vector2(30f, 0f).Rotated(Leg.GlobalRotation);
+        if (Sight.Position.X < 14.5f) Sight.Position += new Vector2(1f, 0f);
     }
 }

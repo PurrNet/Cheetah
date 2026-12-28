@@ -6,10 +6,7 @@ extends SimulatedIdentity
 var heard := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	heard = 0
 	for one in all:

@@ -1,5 +1,5 @@
-// The package compiled as in a project without one of Unity's own modules it can do without (Physics, Physics 2D,
-// Vehicles, Terrain, Terrain Physics, Animation, and Unity 7's UI Toolkit Controls): a project takes them out in the Package Manager, and the package has to compile
+// The package compiled as in a project without one of Unity's own modules it can do without (Physics, Physics 2D, Tilemap,
+// Vehicles, Terrain, Terrain Physics, Animation, Unity Web Request, and Unity 7's UI Toolkit Controls): a project takes them out in the Package Manager, and the package has to compile
 // there still. The modules are those the package's .asmdef files have a define for (`versionDefines`). The editor
 // keeps the command it compiled each assembly with (Library/Bee/artifacts/*.dag/<assembly>.rsp, and on Unity 7 what the
 // command is made of: compiler.mjs); its own compiler is
@@ -14,7 +14,7 @@ import { csharpCompiler, msbuildCommand, msbuildRecords } from "./compiler.mjs";
 
 // What goes with a module where it isn't installed: the modules that require it, by their DLLs' names
 const with_ = { physics: ["Vehicles", "TerrainPhysics", "Cloth"], physics2d: ["Tilemap"], terrain: ["TerrainPhysics"] };
-const dlls = { physics: "Physics", physics2d: "Physics2D", vehicles: "Vehicles", terrain: "Terrain", terrainphysics: "TerrainPhysics", animation: "Animation", uielementscontrols: "UIElementsControls" };
+const dlls = { physics: "Physics", physics2d: "Physics2D", tilemap: "Tilemap", vehicles: "Vehicles", terrain: "Terrain", terrainphysics: "TerrainPhysics", animation: "Animation", uielementscontrols: "UIElementsControls", unitywebrequest: "UnityWebRequest" };
 
 // The .asmdef files under a folder, by their assembly's name
 function assemblies(folder, found = new Map()) {

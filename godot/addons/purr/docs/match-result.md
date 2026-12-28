@@ -6,7 +6,7 @@ A match says what it came to in its **result**: who won, the scores, the laps. S
 goes on and then finishes the match. Once it's over every machine can still read the result, so a winner screen shows
 the same thing everywhere.
 
-Name the script's `static var`s that are the result, once, at the top of `_ready`, with `Simulated.match_result`.
+Write `#@match_result` above each `static var` that is part of the result. They are all in one script.
 
 ```gdscript
 class_name Racer
@@ -14,17 +14,15 @@ extends SimulatedIdentity
 
 signal lap_done                                          # your finish line emits it on the racer
 
+#@match_result
 static var winner := 0
+#@match_result
 static var laps: Dictionary[int, int] = {}
 
 var lap := 0
 
 
-func _ready() -> void:
-	Simulated.match_result(winner, laps)
-	Simulated.on(lap_done, _count_lap)
-
-
+#@on(lap_done)
 func _count_lap() -> void:
 	lap += 1
 	laps[owner_id] = lap                                 # the standings, as the match goes on

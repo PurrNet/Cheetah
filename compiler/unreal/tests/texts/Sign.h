@@ -12,7 +12,7 @@ namespace Signs
 	static const float Wide = 1.5f;
 	namespace Neon
 	{
-		constexpr float Wide = Signs::Wide * 2;
+		static const float Wide = Signs::Wide * 2;
 	}
 }
 

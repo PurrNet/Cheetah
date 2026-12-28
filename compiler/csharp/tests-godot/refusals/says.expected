@@ -1,12 +1,13 @@
 PGC0001 _Process >> Use `[Simulate] void OnTick()` instead
 PGC0004 SetMultiplayerAuthority >> GiveOwnership
 PGC0005 [Rpc] >> [Command]
+PCS0542 Shell.GlobalPosition >> Make `Shell` a `Node3D`
 PCS0548 scoreLabel.Text >> View(() =>
 PCS0587 isOwner >> [View]
 PCS0588 differs between machines >> Match.DeltaTime
 PCS0553 `Match.Finish()` ends the match for everyone, which a [View] can't do >> [Simulate]
 PCS0506 Score >> simulation state
-PCS0506 `AsAButton` changes simulation state (`Score = 0`, BadNode.cs line 57), and `_ExitTree` runs only on this machine. Make `AsAButton` a command: `[Command] void AsAButton(..., [Sender] PlayerID sender = default)`.
+PCS0506 `AsAButton` changes simulation state (`Score = 0`, BadNode.cs line 59), and `_ExitTree` runs only on this machine. Make `AsAButton` a command: `[Command] void AsAButton(..., [Sender] PlayerID sender = default)`.
 PCS0506 `_PhysicsProcess` runs only on this machine >> [Simulate] void Tick()
 PCS0586 OwnerId.Id >> OwnerId == default
 PCS0553 Match.TimeScale >> Engine.TimeScale

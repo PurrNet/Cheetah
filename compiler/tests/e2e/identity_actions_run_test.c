@@ -80,6 +80,20 @@ PURR_TEST(identity_actions_run_a_callback_runs_for_its_owners_input_until_it_is_
     purr_world_free(&world);
 }
 
+// A tick that nobody's input reached has what is held, and nothing that happened or moved a second time
+PURR_TEST(identity_actions_run_a_callback_is_not_run_again_by_a_tick_with_no_new_input)
+{
+    start();
+    tick((UnityActions){.action0 = 1, .action6 = 1, .action7 = 0.5f, .action7Moved = 0.25f, .action11 = true});
+    PURR_CHECK(jumper(0).jumps == 1 && jumper(0).shots == 1);
+    const float charged = jumper(0).charge;
+    PURR_CHECK(charged > 0.75f && charged < 0.8f); // Its value and what it moved, and a tick's charge
+    for (int i = 0; i < 3; i++) purr_world_tick(&world);
+    PURR_CHECK(jumper(0).jumps == 1 && jumper(0).shots == 1);
+    PURR_CHECK(jumper(0).charge > charged); // `jump.IsPressed()` is held on
+    purr_world_free(&world);
+}
+
 PURR_TEST(identity_actions_run_a_callback_is_handed_its_value_and_what_came_last_is_heard_last)
 {
     start();

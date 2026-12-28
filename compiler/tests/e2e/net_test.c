@@ -1772,7 +1772,13 @@ PURR_TEST(net_local_code_joins_rooms_and_connects_to_addresses)
     PURR_REQUIRE(purr_local_take_request(&local, &request, &start));
     PURR_CHECK(request.kind == PURR_REQUEST_START && start.value.Arena.size == 4);
     PURR_REQUIRE(purr_local_take_request(&local, &request, &start));
-    PURR_CHECK(request.kind == PURR_REQUEST_OPEN && request.port == 7000u);
+    PURR_CHECK(request.kind == PURR_REQUEST_OPEN && request.port == 7000u && !request.text[0]);
+    PURR_CHECK(!purr_local_take_request(&local, &request, &start));
+
+    local.Menu.own = true;
+    run_views();
+    PURR_REQUIRE(purr_local_take_request(&local, &request, &start));
+    PURR_CHECK(request.kind == PURR_REQUEST_OPEN && request.port == PURR_PORT_UNSAID && strcmp(request.text, "FRXDAY") == 0);
     PURR_CHECK(!purr_local_take_request(&local, &request, &start));
 
     local.Menu.close = true;

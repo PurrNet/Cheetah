@@ -11,7 +11,8 @@ and balance when the server runs it.
 **A short tap can disappear from the match.** A long guest frame can delay sampling even after
 you submit the press. Network delay can also hold up the sample. If the server has already run
 every tick of a kick with the button up, the guest may show a kick the server never confirms.
-Late samples cannot change those ticks. A predicted effect can play more than once during rollback. Count kicks from
+Late samples cannot change those ticks. A tap that [adds up](#adding-up-between-ticks) is in a later
+tick instead of being lost. A predicted effect can play more than once during rollback. Count kicks from
 match state or [verified events](events.md).
 
 **A held button can also stay down on the server.** If the release arrives late, the server can keep
@@ -62,10 +63,7 @@ extends SimulatedIdentity
 @export var speed := 5.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _move)
-
-
+#@simulate
 func _move(delta: float) -> void:                    # reads the owner's actions
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	position += Vector3(input.x, 0.0, input.y) * speed * delta
@@ -82,10 +80,7 @@ extends SimulatedIdentity
 @export var player_scene: PackedScene
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _join)
-
-
+#@on(Simulated.player_joined)
 func _join(player: int) -> void:
 	for theirs: Mover in Simulated.find_all(Mover):
 		if theirs.owner_id == player:
@@ -133,10 +128,7 @@ var heading := 0.0
 var sprinting := false
 
 
-func _ready() -> void:
-	Simulated.on(tick, _aim)
-
-
+#@simulate
 func _aim(_delta: float) -> void:
 	var turn := Input.get_axis("move_left", "move_right")
 	heading -= turn * 0.05
@@ -168,10 +160,7 @@ extends SimulatedIdentity
 var target := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _aim)
-
-
+#@simulate
 func _aim(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var mouse := get_viewport().get_mouse_position()
@@ -234,14 +223,11 @@ Say what the input holds in a script of its own:
 class_name Aim
 extends SimulatedInput
 
+#@absolute   # where they face: a guess keeps it
 var yaw := 0.0
 var move := Vector2.ZERO
+#@dont_extrapolate   # a guess lets go of it at once
 var jump := false
-
-
-func _init() -> void:
-	Simulated.absolute(yaw)                             # where they face: a guess keeps it
-	Simulated.dont_extrapolate(jump)                    # a guess lets go of it at once
 ```
 
 A plain script fills one and hands it over each frame:
@@ -273,10 +259,7 @@ extends SimulatedIdentity
 var jumps := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float, aim: Aim) -> void:             # the owner's, on every machine
 	var facing := Quaternion(Vector3.UP, aim.yaw)
 	position += facing * Vector3(aim.move.x, 0.0, aim.move.y) * speed * delta
@@ -289,6 +272,61 @@ A handler of the node's own signals takes it the same way, after the signal's ow
 to a helper. The input's own functions can be called too, if all they read is its fields.
 
 A headset, a hand or anything else that's tracked goes in a `TrackedTransform`: [VR](vr.md).
+
+### Adding up between ticks
+
+Frames and ticks don't line up: a tick can cover several frames, and a frame several ticks. That matters for what
+**happened** in a frame: how far the mouse moved, how many steps the wheel turned, a tap. Mark such a field
+`#@accumulate`. Each time you set the input it's added to what waits, the next tick takes the whole sum, and the tick
+after that has zero (`false` for a bool). So give it what is new in this frame, and never keep a total or reset one.
+
+```gdscript
+class_name TurretInput
+extends SimulatedInput
+
+#@accumulate   # how far, since the last tick
+var turn := 0.0
+#@accumulate   # true in one tick
+var fire := false
+```
+
+`Purr.set_input` takes what is in such a field and leaves zero in your object, so you only ever add to it:
+
+```gdscript
+extends Node                                            # plain Godot, as each event comes
+
+var input := TurretInput.new()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		input.turn -= event.relative.x * 0.1
+	if event.is_action_pressed("ui_accept"):
+		input.fire = true
+	Purr.set_input(input)
+```
+
+The simulation has a say in how far it turns:
+
+```gdscript
+class_name Turret
+extends SimulatedIdentity
+
+var yaw := 0.0
+var shots := 0
+
+
+#@simulate
+func _aim(_delta: float, input: TurretInput) -> void:
+	yaw += clampf(input.turn, -4.0, 4.0)                # no faster than 4 degrees a tick
+	quaternion = Quaternion(Vector3.UP, deg_to_rad(yaw))
+	if input.fire:
+		shots += 1
+```
+
+For plain mouse look, keep sending where they face, marked absolute, as above. An input that comes late then costs
+nothing, as the next one says it all. Adding up is for taps, and for movement the simulation has a say in: a turn limit,
+recoil, a weapon that is heavy to swing.
 
 ### Several inputs
 
@@ -311,12 +349,9 @@ And where they aim:
 class_name AimInput
 extends SimulatedInput
 
+#@absolute
 var yaw := 0.0
 var fire := false
-
-
-func _init() -> void:
-	Simulated.absolute(yaw)
 ```
 
 Simulated code takes those it wants, in any order:
@@ -328,15 +363,12 @@ extends SimulatedIdentity
 var shots := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _move)
-	Simulated.on(tick, _shoot)
-
-
+#@simulate
 func _move(delta: float, move: MoveInput) -> void:      # only how they move
 	position += Vector3(move.direction.x, 0.0, move.direction.y) * 5.0 * delta
 
 
+#@simulate
 func _shoot(_delta: float, aim: AimInput, move: MoveInput) -> void:  # both
 	quaternion = Quaternion(Vector3.UP, aim.yaw)
 	if aim.fire and not move.jump:
@@ -347,8 +379,13 @@ Each tick sends the inputs simulated code takes, all in one message of about 1 K
 
 ### What to know
 
-- **The last value you set is what every tick sends**, until you set another. So set totals (the yaw), not what the
-  mouse moved this frame: a tick can cover several frames, or a frame several ticks.
+- **The last value you set is what every tick sends**, until you set another. So set totals (the yaw). What the mouse
+  moved this frame goes in a field that [adds up](#adding-up-between-ticks).
+- **What adds up is in exactly one tick.** When a player's input comes too late for its tick, that tick has zero in the
+  field, and one of the player's next inputs has what it missed. It's the same for what the mouse and its wheel moved
+  when simulated code reads them itself. A bool is true if any of them was. A field with limits
+  (`[Clamp(-30, 30)]`) holds a tick's sum to them, and what is over is gone. What you set before the match started
+  isn't in it.
 - **A bool that belongs to a number needs care.** The bool stays true until it's sampled and the number is the last
   you set, so `place = true` with `slot = 2` in one frame and `slot = 5` in the next sends the tap with slot 5. Send
   the two together as a [command](commands.md), or change the number only once the tap has been sampled.
@@ -361,7 +398,8 @@ Each tick sends the inputs simulated code takes, all in one message of about 1 K
 - **A guest predicts other players' input** from their last samples so their objects move on without waiting.
   A guess keeps each field for 0.15 seconds and then lets it go back to its default, as if they let go. A field that
   says where or which (where they face, a weapon chosen) is marked absolute, and a guess keeps it however long it goes
-  on. One that a guess should let go of at once (a jump, so it isn't held down for others) is marked not to extrapolate.
+  on. One that a guess should let go of at once (a jump button, so it isn't held down for others) is marked not to
+  extrapolate. One that adds up has zero in a guess.
 
 - The first local sample uses the values still held when the match starts. A press released in
   the menu before the match starts does not carry over. A tap during connection can reach a

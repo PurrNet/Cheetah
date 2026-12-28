@@ -110,8 +110,11 @@ namespace PurrNet.Cheetah
         GodotObject Shown() => IsInsideTree() ? GetNodeOrNull(Names.Runner)?.Get(Names.Animators).AsGodotObject() : null;
 
         // Whether the match has this animator, so that a change by plain C# is left undone, and said
-        bool Kept(string change) => Shown()?.Call(Names.Kept, this, change,
-            "Change it in a [Simulate] method, and use a [Command] to ask for it from here.").AsBool() ?? false;
+        bool Kept(string change, string instead = "Change it in a [Simulate] method, and use a [Command] to ask for it from here.") =>
+            Shown()?.Call(Names.Kept, this, change, instead).AsBool() ?? false;
+
+        const string OwnIK = "Set it every tick in a [Simulate] method. For IK that only this machine shows, add a skeleton modifier, " +
+            "like LookAtModifier3D, under the Skeleton3D.";
 
         public static int StringToHash(string name)
         {
@@ -166,5 +169,32 @@ namespace PurrNet.Cheetah
         public void CrossFadeInFixedTime(string stateName, float fixedTransitionDuration, int layer = -1, float fixedTimeOffset = 0f, float normalizedTransitionTime = 0f) => Kept("call CrossFadeInFixedTime");
         public void CrossFadeInFixedTime(int stateHashName, float fixedTransitionDuration, int layer = -1, float fixedTimeOffset = 0f, float normalizedTransitionTime = 0f) => Kept("call CrossFadeInFixedTime");
         public void Rebind() => Kept("call Rebind");
+
+        // The match's IK, for this tick: set it every tick it should hold. A skeleton modifier under the Skeleton3D is the
+        // way for IK that only this machine shows
+
+        /// <summary>Has the match put a bone at a place in the world, by turning it and the two bones above it: a hand or a foot, by its name in the <see cref="Skeleton3D"/>. Give it a weight too, with <see cref="SetIKPositionWeight"/>.</summary>
+        public void SetIKPosition(string bone, Vector3 position) => Kept("call SetIKPosition", OwnIK);
+        /// <summary>How far the bone goes to its place, from 0 (where the animation has it) to 1.</summary>
+        public void SetIKPositionWeight(string bone, float weight) => Kept("call SetIKPositionWeight", OwnIK);
+        /// <summary>Turns the bone to a rotation in the world. Give it a weight too, with <see cref="SetIKRotationWeight"/>.</summary>
+        public void SetIKRotation(string bone, Quaternion rotation) => Kept("call SetIKRotation", OwnIK);
+        /// <summary>How far the bone turns to its rotation, from 0 (as the animation has it) to 1.</summary>
+        public void SetIKRotationWeight(string bone, float weight) => Kept("call SetIKRotationWeight", OwnIK);
+        /// <summary>Where in the world the limb's elbow or knee points. <paramref name="bone"/> is the limb's end, as in <see cref="SetIKPosition"/>.</summary>
+        public void SetIKHintPosition(string bone, Vector3 position) => Kept("call SetIKHintPosition", OwnIK);
+        /// <summary>How far the elbow or knee turns to its hint, from 0 to 1.</summary>
+        public void SetIKHintPositionWeight(string bone, float weight) => Kept("call SetIKHintPositionWeight", OwnIK);
+        /// <summary>Has the head look at a place in the world. Give it a weight too, with <see cref="SetLookAtWeight"/>.</summary>
+        public void SetLookAtPosition(Vector3 position) => Kept("call SetLookAtPosition", OwnIK);
+        /// <summary>How far the head turns to look, and how much of it the body, the head and the eyes take, each from 0 to 1. <paramref name="clampWeight"/> is how much of a half turn it never makes.</summary>
+        public void SetLookAtWeight(float weight, float bodyWeight, float headWeight, float eyesWeight, float clampWeight) => Kept("call SetLookAtWeight", OwnIK);
+        /// <summary>How far the head turns to look, from 0 to 1.</summary>
+        public void SetLookAtWeight(float weight) => Kept("call SetLookAtWeight", OwnIK);
+        public void SetLookAtWeight(float weight, float bodyWeight) => Kept("call SetLookAtWeight", OwnIK);
+        public void SetLookAtWeight(float weight, float bodyWeight, float headWeight) => Kept("call SetLookAtWeight", OwnIK);
+        public void SetLookAtWeight(float weight, float bodyWeight, float headWeight, float eyesWeight) => Kept("call SetLookAtWeight", OwnIK);
+        /// <summary>The bone that looks, on a skeleton whose head isn't named <c>Head</c>. It looks along its skeleton's +Z.</summary>
+        public void SetLookAtHead(string bone) => Kept("call SetLookAtHead", OwnIK);
     }
 }

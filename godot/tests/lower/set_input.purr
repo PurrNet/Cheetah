@@ -38,7 +38,7 @@ system Player__step(mut Player player, mut Transform transform, Time time, Aim p
     if (playerInput.fire)
     {
         player.shots += 1;
-        Send(Godot.Views.V0 { self = this, line = 32, a0 = playerInput.yaw, a1 = player.shots });
+        Send(Godot.Views.V0 { self = this, line = 28, a0 = playerInput.yaw, a1 = player.shots });
     }
 }
 
@@ -115,4 +115,8 @@ input Aim
     int slot = 2;
     Aim_Stance stance = Aim_Stance.STAND;
     [Absolute] Entity target;
+    [Accumulate] float2 recoil = float2(0, 0);
+    [Accumulate] int steps = 0;
+    [Accumulate] bool reload = false;
+    [Accumulate] float3 pushed;
 }

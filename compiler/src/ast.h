@@ -1,90 +1,139 @@
 #pragma once
 
+#include <string.h>
+
 #include "common.h"
 #include "lexer.h"
 #include "skinned_language.h"
 
 // Components and archetypes a game can have. Components are bits of a mask,
 // which spawn sites, filters and archetypes are made of.
-#define MAX_COMPONENTS 256
+#define MAX_COMPONENTS 1024
 #define MAX_ARCHETYPES 1024
-#define COMP_WORDS (MAX_COMPONENTS / 64)
+// Parameters of one system, view, handler or query. Generated functions take up to three each (rows_parameters in
+// codegen.c), and WebAssembly allows a function 1000.
+#define MAX_SYSTEM_PARAMS 320
 #define MAX_RESIDENT_FIELDS 8 // Match singleton fields, matching purr/resident.h's resident kinds
 
+// A set of components: by value, and never changed once made. A game of up to 64 * MASK_NEAR components has its sets in
+// here, and one of more has them in the arena, so what a set costs goes by the game's components, not by the most a game
+// can have. Its last word isn't 0.
+#define MASK_NEAR 3
 typedef struct comp_mask {
-    uint64_t w[COMP_WORDS];
+    int words;
+    union {
+        uint64_t near_words[MASK_NEAR];
+        const uint64_t *far_words; // Past MASK_NEAR
+    };
 } comp_mask;
+
+extern const uint64_t mask_bits[64][MAX_COMPONENTS / 64]; // Each bit in the last word of a row, after words of 0 (types.c)
+
+static inline const uint64_t *mask_words(const comp_mask *m)
+{
+    return m->words <= MASK_NEAR ? m->near_words : m->far_words;
+}
+
+// A set of these words, which are the caller's
+static inline comp_mask mask_of(const uint64_t *w, int words)
+{
+    while (words > 0 && !w[words - 1]) words--;
+    comp_mask m = {.words = words};
+    if (words <= MASK_NEAR) {
+        for (int i = 0; i < words; i++) m.near_words[i] = w[i];
+        return m;
+    }
+    uint64_t *far = arena_alloc(sizeof(uint64_t) * (size_t)words);
+    memcpy(far, w, sizeof(uint64_t) * (size_t)words);
+    m.far_words = far;
+    return m;
+}
 
 static inline comp_mask mask_none(void)
 {
-    return (comp_mask){{0}};
+    return (comp_mask){0};
 }
 
 static inline comp_mask mask_bit(const int i)
 {
-    comp_mask m = {{0}};
-    m.w[i / 64] = (uint64_t)1 << (i % 64);
+    comp_mask m = {.words = i / 64 + 1};
+    if (m.words <= MASK_NEAR) m.near_words[i / 64] = (uint64_t)1 << (i % 64);
+    else m.far_words = &mask_bits[i % 64][MAX_COMPONENTS / 64 - m.words];
     return m;
 }
 
 static inline bool mask_has(const comp_mask m, const int i)
 {
-    return (m.w[i / 64] >> (i % 64)) & 1u;
+    return i / 64 < m.words && (mask_words(&m)[i / 64] >> (i % 64)) & 1u;
 }
 
-static inline comp_mask mask_or(const comp_mask a, const comp_mask b)
+// Whether every bit of a is in b.
+static inline bool mask_subset(const comp_mask a, const comp_mask b)
 {
-    comp_mask m;
-    for (int i = 0; i < COMP_WORDS; i++) m.w[i] = a.w[i] | b.w[i];
-    return m;
-}
-
-static inline comp_mask mask_and(const comp_mask a, const comp_mask b)
-{
-    comp_mask m;
-    for (int i = 0; i < COMP_WORDS; i++) m.w[i] = a.w[i] & b.w[i];
-    return m;
-}
-
-// a without b's bits
-static inline comp_mask mask_andnot(const comp_mask a, const comp_mask b)
-{
-    comp_mask m;
-    for (int i = 0; i < COMP_WORDS; i++) m.w[i] = a.w[i] & ~b.w[i];
-    return m;
+    if (a.words > b.words) return false;
+    const uint64_t *x = mask_words(&a), *y = mask_words(&b);
+    for (int i = 0; i < a.words; i++) {
+        if (x[i] & ~y[i]) return false;
+    }
+    return true;
 }
 
 static inline bool mask_eq(const comp_mask a, const comp_mask b)
 {
-    for (int i = 0; i < COMP_WORDS; i++) {
-        if (a.w[i] != b.w[i]) return false;
+    if (a.words != b.words) return false;
+    const uint64_t *x = mask_words(&a), *y = mask_words(&b);
+    for (int i = 0; i < a.words; i++) {
+        if (x[i] != y[i]) return false;
     }
     return true;
 }
 
 static inline bool mask_any(const comp_mask a)
 {
-    for (int i = 0; i < COMP_WORDS; i++) {
-        if (a.w[i]) return true;
-    }
-    return false;
-}
-
-// Whether every bit of a is in b.
-static inline bool mask_subset(const comp_mask a, const comp_mask b)
-{
-    for (int i = 0; i < COMP_WORDS; i++) {
-        if (a.w[i] & ~b.w[i]) return false;
-    }
-    return true;
+    return a.words > 0;
 }
 
 static inline bool mask_intersects(const comp_mask a, const comp_mask b)
 {
-    for (int i = 0; i < COMP_WORDS; i++) {
-        if (a.w[i] & b.w[i]) return true;
+    const uint64_t *x = mask_words(&a), *y = mask_words(&b);
+    for (int i = 0; i < a.words && i < b.words; i++) {
+        if (x[i] & y[i]) return true;
     }
     return false;
+}
+
+// What these make is a set they were given wherever it's the same, so that adding a set to one over and over, as most
+// code here does, makes nothing new.
+static inline comp_mask mask_or(const comp_mask a, const comp_mask b)
+{
+    if (mask_subset(b, a)) return a;
+    if (mask_subset(a, b)) return b;
+    const uint64_t *x = mask_words(&a), *y = mask_words(&b);
+    const int words = a.words > b.words ? a.words : b.words;
+    uint64_t w[MAX_COMPONENTS / 64];
+    for (int i = 0; i < words; i++) w[i] = (i < a.words ? x[i] : 0) | (i < b.words ? y[i] : 0);
+    return mask_of(w, words);
+}
+
+static inline comp_mask mask_and(const comp_mask a, const comp_mask b)
+{
+    if (mask_subset(a, b)) return a;
+    if (mask_subset(b, a)) return b;
+    const uint64_t *x = mask_words(&a), *y = mask_words(&b);
+    const int words = a.words < b.words ? a.words : b.words;
+    uint64_t w[MAX_COMPONENTS / 64];
+    for (int i = 0; i < words; i++) w[i] = x[i] & y[i];
+    return mask_of(w, words);
+}
+
+// a without b's bits
+static inline comp_mask mask_andnot(const comp_mask a, const comp_mask b)
+{
+    if (!mask_intersects(a, b)) return a;
+    const uint64_t *x = mask_words(&a), *y = mask_words(&b);
+    uint64_t w[MAX_COMPONENTS / 64];
+    for (int i = 0; i < a.words; i++) w[i] = x[i] & ~(i < b.words ? y[i] : 0);
+    return mask_of(w, a.words);
 }
 
 typedef struct decl decl;
@@ -315,7 +364,7 @@ typedef struct field {
     type type;
     expr *default_value; // Constant expression, or NULL for zero.
     loc type_at; // The type's name (the last part if it's qualified)
-    VEC(attribute) attributes; // Bounds, [Snap], [Absolute], and view correction roles
+    VEC(attribute) attributes; // Bounds, [Snap], [Absolute], [Accumulate], and view correction roles
     int view_correction; // 0: ordinary interpolation, 1: [Position], 2: [Rotation]
     loc type_qual_at; // Where the type starts: its namespace if it's qualified
     bool hidden; // The engine's own, in generated C only: a scene's visibility and players
@@ -1451,6 +1500,7 @@ typedef enum builtin_call {
     CALL_SCENE_OF,   // Scene.Of(entity): the scene an entity is in
     CALL_PLAYER_CAMERA, // PlayerCamera.Of(player): the player's camera, from their input in the world (purrc --embed)
     CALL_KEEP,       // Scene.Keep(entity): the entity, with what is under it, leaves its scene (Unity's DontDestroyOnLoad)
+    CALL_MOVE_SCENE, // Scene.Move(entity, scene): the entity, with what is under it, goes to another scene (Unity's MoveGameObjectToScene)
     CALL_SESSION,   // Session.Start, Open, Close, Kick, Ban and the rest: `name` says which; type_decl is Start's scene
     CALL_CLIPBOARD, // Clipboard.Copy(text)
     CALL_QUIT,      // Application.Quit()
@@ -2118,6 +2168,7 @@ typedef struct transform_site {
     const struct decl *code;
     bool local;
     bool anyone;
+    bool writes; // A Set or an Edit
     loc at;
     const char *what; // "world.Get<Transform>", "SetParent", ...: what the code says there
     const struct decl *of; // The T of the Entity<T> the call reads its entity through, or NULL: one with no T is none
@@ -2228,6 +2279,13 @@ typedef struct program {
     // ...and the words each Scene.Keep(entity, "words") gives, said for an entity it can't keep (one under another): the
     // front end's own sentence, in the developer's language. A site's number in its command is its index here plus one
     VEC(str) keep_words;
+    bool moves_scene; // Scene.Move is called (PURR_CMD_MOVE_SCENE)
+    // ...and the two sentences each Scene.Move(entity, scene, "under", "not loaded") gives: for an entity under another,
+    // and for a scene that isn't loaded. A site's number is half its first one's index here, plus one
+    VEC(str) move_words;
+    // Whose entity each Scene.Move moves, its parent's side empty: a scene's container or its own entity, which
+    // are parent_sites once every type is known (link_moves)
+    VEC(parent_site) move_sites;
     decl *preparation_order;
     bool uses_prepared;
     bool uses_givens; // Some function has a `given` clause or is a dispatch, or some call has an `at` (given.inc)

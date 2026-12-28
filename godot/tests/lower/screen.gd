@@ -12,10 +12,7 @@ var high := 0.0
 var behind := false
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	var mouse := get_viewport().get_mouse_position()
 	var cam := get_viewport().get_camera_3d()

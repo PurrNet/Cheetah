@@ -179,12 +179,15 @@ PurrAnimator: Godot's NodePath AnimationTree
 PurrAnimator: Godot's String[] BlendParameters
 PurrAnimator: Godot's String[] Triggers
 
-## Not built in Godot's animator: hands and feet put somewhere, a head that looks, a bone by its human name
+## Not built in Godot's animator: a bone by its human name, and the root motion read
 PurrAnimator: Unity's Transform GetBoneTransform(HumanBodyBones)
-PurrAnimator: Unity's Void SetIK*
-PurrAnimator: Unity's Void SetLookAt*
 PurrAnimator: Unity's Quaternion DeltaRotation
 PurrAnimator: Unity's Vector3 DeltaPosition
+
+## A limb is Unity's by its humanoid's AvatarIKGoal, and Godot's by its bone's name, for its elbow and the head too
+PurrAnimator: Unity's Void SetIK*
+PurrAnimator: Godot's Void SetIKHint*
+PurrAnimator: Godot's Void SetLookAtHead(String)
 
 ## Waits for the owner (alignment-csharp.md): a touch's shapes, points and speed
 Events.Touched*: Unity's Collider* Collider

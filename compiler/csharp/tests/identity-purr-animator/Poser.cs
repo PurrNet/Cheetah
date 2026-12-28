@@ -3,7 +3,8 @@
 // of the step beside their [After]; Peek, before a method that is before the step, and Late, after one that is after
 // it, are left where they say, which the other side too would be a loop. Tilt says nothing of its own, but Glimpse,
 // after the step, says it is before Tilt: so Tilt is after the step too. Finish, after every other method
-// (Stages.Tick) and setting its animator, is before the step and after every method but those after it.
+// (Stages.Tick) and setting its animator, is before the step and after every method but those after it. Settle says it's
+// after the step, and Prepare before it, by the stage's name.
 
 using PurrNet.Cheetah;
 using UnityEngine;
@@ -31,4 +32,8 @@ public class Poser : SimulatedIdentity
     [Simulate] void Tilt(PurrAnimator animator) => animator.SetFloat("Speed", seen + 1);
 
     [Simulate, After(Stages.Tick)] void Finish(PurrAnimator animator) => animator.SetBool("Done", ticks > 2);
+
+    [Simulate, After(Stages.Animation)] void Settle() => ticks += 1;
+
+    [Simulate, Before(Stages.Animation)] void Prepare() => ticks += 1;
 }

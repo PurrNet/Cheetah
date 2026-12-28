@@ -11,21 +11,40 @@ const KINDS := ["Static", "Kinematic", "Area"]
 
 
 ## The path of the node that carries a body as it moves: the nearest above it that the match has a place of, a simulated
-## script's or a physics body. "" for none, or where Godot's own chain of places is broken between them (Top Level, or a
-## plain Node). `simulated`: as PurrBuild has it
-static func above(root: Node, node: Node, simulated: Dictionary, body: Dictionary) -> String:
+## script's, one a field is set to or a physics body. "" for none, or where Godot's own chain of places is broken between
+## them (Top Level, or a plain Node). `simulated` and `pointed`: as PurrBuild has them
+static func above(root: Node, node: Node, simulated: Dictionary, body: Dictionary, pointed := {}) -> String:
 	if not body.get("type", "") in KINDS or node is RigidBody3D or node is RigidBody2D:   # (a frozen one is code's to let go)
 		return ""
+	return holder(root, node, simulated, pointed)
+
+
+## The same of any node. `scenery`: whether a static body that no field is set to, which nothing moves but what it's under
+## itself, is one
+static func holder(root: Node, node: Node, simulated: Dictionary, pointed: Dictionary, scenery := true) -> String:
 	var at := node
 	while at != root and not at.get("top_level"):
 		at = at.get_parent()
 		if not (at is Node3D or at is Node2D):
 			return ""
-		if at is PhysicsBody3D or at is PhysicsBody2D or _simulated(at, simulated, true):
+		var fixed := not scenery and (at is StaticBody3D or at is StaticBody2D) and not (at is AnimatableBody3D or at is AnimatableBody2D)
+		if (at is PhysicsBody3D or at is PhysicsBody2D) and not fixed or pointed.has(at) or _simulated(at, simulated, true):
 			return str(root.get_path_to(at))
-		if at is Node3D and at.get_children().any(func(c: Node) -> bool: return _simulated(c, simulated, "component")):
+		if at is Node3D and _has_component(at, simulated):
 			return str(root.get_path_to(at))
 	return ""
+
+
+const HAS_COMPONENT := &"purr_has_component"
+
+
+# Whether a SimulatedComponent is right under a node. Every body under it asks, so it's looked for once and kept on the
+# node, which the build made to read its scene and frees after: with a thousand walls under one node, looking through all
+# of them for each froze the editor for seconds as a simulated script was saved
+static func _has_component(node: Node, simulated: Dictionary) -> bool:
+	if not node.has_meta(HAS_COMPONENT):
+		node.set_meta(HAS_COMPONENT, node.get_children().any(func(c: Node) -> bool: return _simulated(c, simulated, "component")))
+	return node.get_meta(HAS_COMPONENT)
 
 
 static func _simulated(node: Node, simulated: Dictionary, kind: Variant) -> bool:
@@ -88,6 +107,9 @@ static func settle(nodes: Array, root: Dictionary, moves: Dictionary, classes: C
 			still.append(n)
 	for n: Dictionary in still:
 		n.erase("carried")
+	for n: Dictionary in by.values():   # Nothing shows scenery, so what's under one is under what that is
+		while _scenery(by.get(n.get("parent", ""), {})):
+			n["parent"] = by[n.parent].get("above", "")
 	for n: Dictionary in by.values():
 		if moves.scales and n.get("carried", "") != "":
 			n["grows"] = true
@@ -103,6 +125,12 @@ static func _on_rig(by: Dictionary, path: String) -> bool:
 			return true
 		path = up(by[path])
 	return false
+
+
+# Whether a node is there in the match and nothing shows it (PurrLower._still)
+static func _scenery(n: Dictionary) -> bool:
+	return n.get("body", {}).get("type", "") == "Static" and n.get("class", "") == "" and n.get("components", []).is_empty() \
+		and not n.has("moved") and not n.has("spawner")
 
 
 # Whether the node at a path moves in the match, by itself or with one above it, or leaves it

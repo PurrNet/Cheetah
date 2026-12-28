@@ -12,13 +12,13 @@ Cheetah supports Unity 2022.3 and newer. Unity 7 is in beta, so support for it i
 :::
 
 :::godot
-You need Godot 4.4 or newer. This guide uses GDScript. For .NET, open
+You need Godot 4.5 or newer. This guide uses GDScript. For .NET, open
 [C# setup](https://github.com/PurrNet/Cheetah-Godot/blob/main/addons/purr/csharp/docs/getting-started.md)
 and [C# tests](https://github.com/PurrNet/Cheetah-Godot/blob/main/addons/purr/csharp/docs/testing.md).
 :::
 
 :::godot-csharp
-You need Godot's .NET build, 4.4 or newer, and the .NET SDK 8.0.400 or newer (10 or newer for Godot 4.8).
+You need Godot's .NET build, 4.5 or newer, and the .NET SDK 8.0.400 or newer (10 or newer for Godot 4.8).
 For GDScript, open
 [GDScript setup](https://github.com/PurrNet/Cheetah-Godot/blob/main/addons/purr/docs/getting-started.md)
 and [GDScript tests](https://github.com/PurrNet/Cheetah-Godot/blob/main/addons/purr/docs/testing.md).
@@ -73,7 +73,8 @@ Keep the project's other dependencies. It installs the newest release. To pin on
 **On first open**, Cheetah writes a language version to `Assets/csc.rsp` and beside each game `.asmdef`
 so Unity can compile generic attributes like `[On<T>]`: `-langversion:11` in Unity 6000.5 and newer, and
 `-langversion:preview` before that, whose compiler has them only as a preview feature. A project that has `preview`
-from an older Unity is moved to `11` when a newer one opens it. If your scripts already use them, the log can repeat
+from an older Unity is moved to `11` when a newer one opens it. If that first open stops on CS0023 errors in
+`com.unity.test-framework`, write `-langversion:11` in `Assets/csc.rsp` yourself and open the project again. If your scripts already use them, the log can repeat
 `CS8652: The feature 'generic attributes' is currently in Preview` and show `Tundra build failed`.
 Unity picks up the new files and recompiles in the same run. Wait for `Tundra build success`.
 Unity 2022.3 does this only in a project that has compiled with Cheetah before. If it stops on CS8652 the first time it
@@ -153,8 +154,8 @@ npm run dev
 ```
 
 That makes a Vite project with Three.js and a small game in it, and plays it. To draw with
-something else, end the first line with `-- --renderer r3f` (React Three Fiber) or `-- --renderer babylon`
-(Babylon.js), or for a 2D game `-- --renderer pixi` (PixiJS) or `-- --renderer phaser` (Phaser). This page writes a
+something else, end the first line with `-- --renderer r3f` (React Three Fiber), `-- --renderer babylon`
+(Babylon.js) or `-- --renderer pixi3d` (PixiJS 3D), or for a 2D game `-- --renderer pixi` (PixiJS) or `-- --renderer phaser` (Phaser). This page writes a
 game of its own in its place: delete `src/runner.ts` and `src/controls.ts`, and keep `npm run dev` running. It builds the game each time
 you save, and shows a mistake over the page at its line. To add the game to a Vite project you have, see
 [upgrade.md](upgrade.md).
@@ -234,17 +235,14 @@ extends SimulatedIdentity
 @export var speed := 5.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _move)
-
-
 # Once a tick, on every machine, with the input of the player who owns this node
+#@simulate
 func _move(delta: float) -> void:
 	var input := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	advance(input, delta)
 
 
-# _move is registered above. An ordinary simulated helper needs a name without a leading underscore.
+# A helper that simulated code calls. Its name has no `_` in front
 func advance(direction: Vector2, delta: float) -> void:
 	position += Vector3(direction.x, 0.0, direction.y) * speed * delta
 ```
@@ -329,6 +327,11 @@ public:
 A {{simulated-class}} is part of the match. The server is in charge of it, your own moves show at once, and every
 machine ends up with the same result.
 
+:::godot
+The match runs the function under `#@simulate` every tick. To Godot that line is a comment, and Cheetah reads it: it is one
+of the [attributes](scripts.md#attributes) that say what a function or a field is for.
+:::
+
 :::godot godot-csharp
 The match reads the devices bound to each Input Map action. For a scripted key press in GDScript, send an
 `InputEventKey` with `physical_keycode` set to the bound key and `pressed = true` through
@@ -385,10 +388,7 @@ extends SimulatedIdentity
 var joined := 0
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _join)
-
-
+#@on(Simulated.player_joined)
 func _join(player: int) -> void:
 	for mover: Mover in Simulated.find_all(Mover):
 		if mover.owner_id == player:
@@ -1021,6 +1021,9 @@ free PurrNet project in a packaged game: [Link your PurrNet project](link-projec
 
 ## Next steps
 
+:::godot godot-csharp
+- [Making your scripts simulated](porting.md): bring a game you already have.
+:::
 :::unity
 - **Existing scripts**: select them in the Project window, then right-click > **PurrNet Cheetah > Make
   Simulated...**. It shows every change before it writes anything, and lists what it left for you

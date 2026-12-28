@@ -9,34 +9,31 @@ extends SimulatedIdentity
 var joined := 0
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _on_joined)
-	Simulated.command(restart).with_sender()
-	Simulated.command(next).with_sender()
-	Simulated.command(go).with_sender()
-	Simulated.command(go_packed).with_sender()
-	Simulated.command(home).with_sender()
-
-
+#@on(Simulated.player_joined)
 func _on_joined(_player: int) -> void:
 	joined += 1
 
 
+#@command @sender
 func restart(_sender: int) -> void:
 	get_tree().reload_current_scene()
 
 
+#@command @sender
 func next(_sender: int) -> void:
 	get_tree().change_scene_to_file("res://level_2.tscn")
 
 
+#@command @sender
 func go(_sender: int, path: String) -> void:
 	get_tree().change_scene_to_file(path)
 
 
+#@command @sender
 func go_packed(_sender: int) -> void:
 	get_tree().change_scene_to_packed(next_level)
 
 
+#@command @sender
 func home(_sender: int) -> void:
 	get_tree().change_scene_to_packed(preload("res://arena.tscn"))

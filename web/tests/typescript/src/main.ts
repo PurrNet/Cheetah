@@ -315,6 +315,21 @@ try {
     await frames("the press between two ticks got there", () => ball.shots > 0);
     for (let i = 0; i < 20; i++) { sim.frame(); framed += 1; await new Promise(next => requestAnimationFrame(next)); }
     check("...for one tick, and the rest is as last set", ball.shots === 1 && ball.aimYaw === 2, `${ball.shots} ${ball.aimYaw}`);
+    // @accumulate: added to as events come, set each frame, and each in one tick
+    let kept = 0;
+    for (let i = 0; i < 24; i++) {
+        aim.nudge = aim.nudge.add(new Vec2(1, 0)).add(new Vec2(0, -0.5));
+        if (i === 9) aim.tap = true;
+        sim.setInput(aim);
+        if (aim.nudge.x !== 0 || aim.nudge.y !== 0 || aim.tap) kept += 1;
+        sim.frame();
+        framed += 1;
+        await new Promise(next => requestAnimationFrame(next));
+    }
+    check("setInput took what added up from the page's object, and nothing else", kept === 0 && aim.yaw === 2 && aim.weapon === 7, `${kept} ${aim.yaw} ${aim.weapon}`);
+    await frames("the simulation took all that added up", () => ball.nudged.x === 24 && ball.taps > 0); // (shown blended between ticks)
+    for (let i = 0; i < 20; i++) { sim.frame(); framed += 1; await new Promise(next => requestAnimationFrame(next)); }
+    check("...each in one tick", ball.nudged.x === 24 && ball.nudged.y === -12 && ball.taps === 1, `${ball.nudged.x} ${ball.nudged.y} ${ball.taps}`);
     // A game's other input, set apart from the first
     const stride = new Stride();
     stride.forward = 4;

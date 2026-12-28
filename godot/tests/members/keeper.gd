@@ -10,10 +10,7 @@ var health := 100.0
 var marks: Array[int] = []
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	if marks.is_empty():
 		for i in range(16):

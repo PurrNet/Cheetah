@@ -388,6 +388,7 @@ PURR_TEST(lsp_input_prediction)
     PURR_CHECK(offers(fields, "jump") && offers(fields, "move") && offers(fields, "amount"));
     PURR_CHECK(!offers(fields, "menu") && !offers(fields, "Devices"));
     PURR_CHECK(offers(complete("input Keys\n{\n    [$] bool jump;\n}\nscene Main { }\n"), "DontExtrapolate"));
+    PURR_CHECK(offers(complete("input Keys\n{\n    [$] float2 look;\n}\nscene Main { }\n"), "Accumulate"));
     PURR_CHECK(!offers(complete("input Keys\n{\n    bool jump;\n    Extrapolate($) { }\n}\nscene Main { }\n"), "Devices"));
     PURR_CHECK(!offers(complete("input Keys\n{\n    int luck;\n    Extrapolate() { luck = Random.$; }\n}\nscene Main { }\n"), "NextInt"));
     open_document("float Fade(float value) { return value * 0.5; }\n"
@@ -402,6 +403,8 @@ PURR_TEST(lsp_input_prediction)
     PURR_CHECK(has(hierarchy, "\"name\":\"Extrapolate\""));
     open_document("input Keys\n{\n    [Dont$Extrapolate] bool jump;\n}\nscene Main { }\n");
     PURR_CHECK(has(request("textDocument/hover"), "declared default on guessed ticks"));
+    open_document("input Keys\n{\n    [Accu$mulate] float2 look;\n}\nscene Main { }\n");
+    PURR_CHECK(has(request("textDocument/hover"), "until a tick takes it"));
 }
 
 PURR_TEST(lsp_tracked_transform)
@@ -7284,6 +7287,44 @@ PURR_TEST(lsp_changes_wait_to_be_analysed_together)
            "{\"uri\":\"file:///test.purr\"}}}");
     PURR_CHECK(server.unsettled_count == 0);
     PURR_CHECK(sent_count == 2 && has(sent[0], "Body has no field 'pos'") && has(sent[1], "\"diagnostics\":[]"));
+}
+
+// A game of many components has its sets of them in the analysis' memory, which each change lets go of, and what a
+// request makes of it goes as it's answered: the same questions have the same answers after both
+PURR_TEST(lsp_a_game_of_many_components)
+{
+    start();
+    open_document("component First { int value; }\n");
+    jbuf text = {0};
+    for (int i = 0; i < 1000; i++) {
+        char line[64];
+        snprintf(line, sizeof line, "component Kind%d { int value; }\n", i);
+        jb_put(&text, line);
+    }
+    jb_put(&text, "scene Main { }\nevent(EarlySpawned) Setup(with Main) { Spawn(Kind3, Kind990 { value = 2 }); Spawn(Kind990); }\n"
+                  "system Move(mut Kind990 kind, without Kind3)\n{\n    kind.value += 1;\n    this.Add(Kind700);\n}\n");
+    static const char *const asked[] = {"textDocument/hover", "textDocument/codeLens", "textDocument/references", "textDocument/completion"};
+    char *first[sizeof asked / sizeof asked[0]] = {0};
+    for (int round = 0; round < 3; round++) {
+        clear_sent();
+        change_document(text.data);
+        PURR_CHECK(has(last_sent(), "publishDiagnostics") && !has(last_sent(), "\"severity\":1"));
+        cursor_line = 1002; // The system's name
+        cursor_character = 9;
+        for (size_t i = 0; i < sizeof asked / sizeof asked[0]; i++) {
+            const char *reply = request(asked[i]);
+            if (round == 0) {
+                first[i] = malloc(strlen(reply) + 1);
+                strcpy(first[i], reply);
+            }
+            PURR_CHECK(has(reply, "\"result\"") && strcmp(reply, first[i]) == 0);
+        }
+        PURR_CHECK(has(first[0], "Kind990"));
+    }
+    for (size_t i = 0; i < sizeof asked / sizeof asked[0]; i++) free(first[i]);
+    jb_free(&text);
+    clear_sent();
+    lsp_free(&server);
 }
 
 PURR_TEST(lsp_cancelled_requests_are_skipped)

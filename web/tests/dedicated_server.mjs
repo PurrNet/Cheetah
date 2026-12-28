@@ -107,7 +107,7 @@ try {
             import purr from "@purrnet/vite";
             export default ({ command, mode }) => ({
                 plugins: [command === "build" && mode === "production" && Promise.resolve([purr({
-                    title: "Lantern Trade", tickRate: 30, maxPlayers: 4, timeout: 12, maxRewind: 0.5, hostMigration: true, propagateOwnership: false,
+                    title: "Lantern Trade", tickRate: 30, maxPlayers: 4, timeout: 12, maxRewind: 0.5, predictionRange: 40, hostMigration: true, propagateOwnership: false,
                     authenticator: "./auth.mjs"
                 })])]
             });
@@ -124,13 +124,23 @@ try {
         assert.match(text, /timeout = 12;/);
         await assert.rejects(buildDedicatedServer({ ...options, timeout: 1 }), /timeout must be a whole number of seconds from 2 to 3600/);
         assert.match(text, /maxRewind = 0\.5;/);
+        assert.match(text, /predictionRange = 40;/);
         assert.match(text, /hostMigration = true;/);
         assert.match(text, /propagateOwnership = false;/);
         const changed = await buildDedicatedServer({ ...options, authenticator: false, maxRewind: 0, hostMigration: false, propagateOwnership: true });
         assert.equal(changed.authenticator, "");
         const updated = readFileSync(changed.purrFile, "utf8");
         assert.match(updated, /tickRate = 30;/);
-        assert.doesNotMatch(updated, /maxRewind =|hostMigration =|propagateOwnership =/);
+        assert.doesNotMatch(updated, /maxRewind =|prediction =|hostMigration =|propagateOwnership =/);
+        await assert.rejects(buildDedicatedServer({ ...options, prediction: "owned" }), /predictionRange needs prediction: "rollback"/);
+        await assert.rejects(buildDedicatedServer({ ...options, prediction: "Owned" }), /prediction must be "rollback", "delay" or "owned"/);
+        for (const range of [0, -1, NaN, 1e-60, 1e60, "40"]) {
+            await assert.rejects(buildDedicatedServer({ ...options, predictionRange: range }), /predictionRange must be a number above 0/);
+        }
+        const plain = { root: fixture("arena", "predicts"), outDir: join(tmp, "predicts"), dryRun: true };
+        for (const [prediction, said] of [["delay", /prediction = Prediction\.Delay;/], ["owned", /prediction = Prediction\.Owned;/]]) {
+            assert.match(readFileSync((await buildDedicatedServer({ ...plain, prediction })).purrFile, "utf8"), said);
+        }
     });
 
     await test("buildDedicatedServer surfaces PTSxxxx errors cleanly on tests/lower/refused", async () => {

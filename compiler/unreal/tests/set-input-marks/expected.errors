@@ -9,3 +9,11 @@ Marks.h:10:37: error: PUE0011: the field is DontExtrapolate already
 Marks.h:11:20: error: PUE0011: DontPredict is now DontExtrapolate
    11 | 	UPROPERTY(meta = (DontPredict)) bool bBoost = false;
       | 	                  ^
+Marks.h:13:32: error: PUE0011: a field is Accumulate or Absolute, not both
+   13 | 	UPROPERTY(meta = (Accumulate, Absolute)) FVector2D Look = FVector2D::ZeroVector;
+      | 	                              ^
+      = note: a late player's guessed input has an Accumulate one at zero and keeps an Absolute field: keep one
+Marks.h:14:20: error: PUE0011: Accumulate adds up int32, int64, float, double, bool, vectors and FRotator, and Whose is FPlayerID
+   14 | 	UPROPERTY(meta = (Accumulate)) FPlayerID Whose;
+      | 	                  ^
+      = note: change its type, or remove meta = (Accumulate): every tick has the last one set

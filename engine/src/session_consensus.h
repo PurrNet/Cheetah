@@ -1047,6 +1047,19 @@ static uint32_t consensus_varint(purr_reader *r)
     return value;
 }
 
+// A player's held input as a tick that has none of theirs leaves it: with the movement in it gone, which the tick it came
+// for had (purr_game.spend_input). Every machine does it to each one it holds, whether it was there for the tick or took
+// the world after it. False: one equal to what's left still goes to the world.
+static bool consensus_spend(purr_client *c, uint32_t player)
+{
+    const purr_game *g = c->game;
+    consensus_client *room = c->consensus;
+    if (!g->spend_input || !room->sizes[player] || !g->read_input(room->held[player], room->sizes[player], c->input)) return true;
+    const bool same = g->spend_input(c->input);
+    room->sizes[player] = (uint8_t)g->write_input(c->input, room->held[player], CONSENSUS_INLINE);
+    return same;
+}
+
 // Validate the ordered envelope once. A malformed player payload consumes
 // its relay position but cannot poison other players' inputs or sequences.
 // One self-delimiting row, without a network header, reports or history digest.
@@ -1134,6 +1147,7 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
         if (!(room->active & bit)) continue;
         if (late & bit) {
             room->prev_len[p] = 0;
+            consensus_spend(c, p);
             continue;
         }
         const uint8_t *bytes;
@@ -1157,9 +1171,10 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
         const uint32_t size = own ? consensus_input_of(c, tick, p, bytes, n, whole) : 0;
         if (!size) {
             late |= bit;
+            consensus_spend(c, p);
             continue;
         }
-        if (room->sizes[p] == size && !memcmp(room->held[p], whole, size)) continue;
+        if (consensus_spend(c, p) && room->sizes[p] == size && !memcmp(room->held[p], whole, size)) continue;
         room->sizes[p] = (uint8_t)size;
         memcpy(room->held[p], whole, size);
         changed |= bit;

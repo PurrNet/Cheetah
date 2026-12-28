@@ -1,0 +1,14 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// counter.gd in C#: counts the ticks it runs in, which stop while its node is disabled
+public partial class RigCounter : SimulatedIdentity
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+    }
+}

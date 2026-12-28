@@ -72,7 +72,7 @@ func _process(_delta: float) -> void:
 ## Where you can await one
 
 - A `_process`.
-- A function connected with `Simulated.local(<signal>, fn)` in `_ready`, once for each event this machine hears.
+- A function with `#@on(<signal>) @local` above it, once for each event this machine hears.
 - Your own code outside the match: a button, a menu, a tool.
 
 Simulated code can't start one, because each machine would finish at a different time. For a level that must be the

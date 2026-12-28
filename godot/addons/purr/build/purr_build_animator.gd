@@ -51,10 +51,12 @@ static func describe(node: Node, node_key := "") -> Dictionary:
 		for t in trig_val:
 			triggers[str(t).strip_edges()] = true
 
+	var skeleton: Skeleton3D = null if node is Node2D else _find_skeleton(node)
+	var rig := _rig_of(node as Node3D, skeleton) if skeleton != null else {}
 	var raw_id := node_key if node_key != "" else name_
 	if tree.tree_root.resource_path != "":
 		raw_id = tree.tree_root.resource_path.get_file().get_basename()
-	d["id"] = _sanitize_ident(raw_id) + "_" + str(_hash31(raw_id + "|" + name_))
+	d["id"] = _sanitize_ident(raw_id) + "_" + str(_hash31(raw_id + "|" + name_ + ("" if rig.is_empty() else str(rig))))
 	d["purr_name"] = "K_" + d.id
 	d["player"] = player
 	d["blend"] = _blend_parameters(_read_prop(purr_anim, "blend_parameters", "BlendParameters", {}))
@@ -65,11 +67,9 @@ static func describe(node: Node, node_key := "") -> Dictionary:
 	d["flat"] = node is Node2D
 	d["object"] = node
 	d["bone_of"] = {}
-	var skeleton: Skeleton3D = null
 	if d.flat:
 		_rig_2d(d, node as Node2D, sm)
 	else:
-		skeleton = _find_skeleton(node)
 		d["bones"] = _extract_skeleton(skeleton)
 		for i: int in d.bones.size():
 			d.bone_of[d.bones[i].name] = i
@@ -141,6 +141,9 @@ static func describe(node: Node, node_key := "") -> Dictionary:
 	d.controller = {"name": d.purr_name, "called": "%s's AnimationTree" % name_, "at": d.at, "parameters": d.parameters.values(),
 		"layers": [{"name": "Base", "anys": anys}], "machines": [{"defaultState": default_state}], "states": states,
 		"motions": d.motions, "bones": d.bones}
+	d.controller.merge(rig)
+	if skeleton != null:
+		d.controller.merge(_human_of(d.bones, skeleton))
 	return d
 
 
@@ -355,6 +358,62 @@ static func _find_skeleton(node: Node) -> Skeleton3D:
 		if found != null:
 			return found
 	return null
+
+
+# Where the skeleton is under the animator's node, which the match's IK goals are put in the bones' space by: a
+# controller's rigPosition, rigRotation and rigScale, {} where they're one place
+static func _rig_of(node: Node3D, skeleton: Skeleton3D) -> Dictionary:
+	var at := Transform3D.IDENTITY
+	var up: Node = skeleton
+	while up != node and up != null:
+		if up is Node3D:
+			at = (up as Node3D).transform * at
+		up = up.get_parent()
+	if node is CollisionObject3D:   # (on_bone has a node with a body so too: it has no size in the match)
+		at = Transform3D(Basis.from_scale(_size_of(null, node)), Vector3.ZERO) * at
+	if at.is_equal_approx(Transform3D.IDENTITY):
+		return {}
+	var turn := at.basis.get_rotation_quaternion().normalized()
+	var size := at.basis.get_scale()
+	return {"rigPosition": [at.origin.x, at.origin.y, at.origin.z], "rigRotation": [turn.x, turn.y, turn.z, turn.w], "rigScale": [size.x, size.y, size.z]}
+
+
+# Unity's HumanBodyBones, which packages/animator has a humanoid's bones by, as Godot's SkeletonProfileHumanoid names them
+const HUMAN: Array[String] = ["Hips", "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot", "Spine", "Chest",
+	"Neck", "Head", "LeftShoulder", "RightShoulder", "LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm", "LeftHand", "RightHand",
+	"LeftToes", "RightToes", "LeftEye", "RightEye"]
+const UPPER_CHEST := 54
+
+
+# A humanoid's bones for the match's IK, by the names a retargeted model has, and where it faces, from its left and its
+# right: a controller's `human` and `forward`. {} for a skeleton with none of the names
+static func _human_of(bones: Array, skeleton: Skeleton3D) -> Dictionary:
+	var row_of := {}
+	for i in bones.size():
+		row_of[bones[i].name] = i
+	if not HUMAN.any(func(name: String) -> bool: return row_of.has(name)):
+		return {}
+	var human := []
+	human.resize(UPPER_CHEST + 1)
+	human.fill(-1)
+	for i in HUMAN.size():
+		human[i] = row_of.get(HUMAN[i], -1)
+	human[UPPER_CHEST] = row_of.get("UpperChest", -1)
+	var is_ := {"human": human}
+	for part: String in ["UpperLeg", "UpperArm", "Shoulder", "Eye"]:
+		if not row_of.has("Left" + part) or not row_of.has("Right" + part):
+			continue
+		var across := _at_rest(skeleton, "Left" + part) - _at_rest(skeleton, "Right" + part)
+		var up := _at_rest(skeleton, "Head") - _at_rest(skeleton, "Hips") if row_of.has("Head") and row_of.has("Hips") else Vector3.UP
+		var faces := across.cross(up).normalized()
+		if faces != Vector3.ZERO:
+			is_["forward"] = [faces.x, faces.y, faces.z]
+			break
+	return is_
+
+
+static func _at_rest(skeleton: Skeleton3D, bone: String) -> Vector3:
+	return skeleton.get_bone_global_rest(skeleton.find_bone(bone)).origin
 
 
 # The skeleton's bones at rest, each after its parent
@@ -596,7 +655,8 @@ static func on_bone(root: Node, body: Node, carrier: Node = null) -> Dictionary:
 
 ## The bone a node with no body goes with, by the BoneAttachment3D it's under: {animator (as above), above (the path of the
 ## node its entity is under: the nearest simulated one, `parent`, or the animator's), on (Animator.Posed's fields but
-## `animated` and `above`)}. {} for one under none, or under a simulated node that is on the bone itself
+## `animated` and `above`), kept (Animator.Kept's, "" for a node that is the bone)}. {} for one under none, or
+## under a simulated node that is on the bone itself
 static func posed(root: Node, node: Node, parent: String) -> Dictionary:
 	var up: Node = root.get_node_or_null(parent) if parent != "" else null
 	if node is Node2D:
@@ -607,8 +667,8 @@ static func posed(root: Node, node: Node, parent: String) -> Dictionary:
 	var object: Node3D = on.object
 	var above: Node3D = up if up is Node3D and (up == object or object.is_ancestor_of(up)) else object
 	var model := _in_scene(root, above).affine_inverse() * _in_scene(root, on.skeleton)
-	return {"animator": str(root.get_path_to(object)), "above": str(root.get_path_to(above)), "on": "bone = %d, %s, center = %s, axis = %s, size = %s" % [
-		on.bone, _fmt_model(model), _fmt_vector(on.held.origin), _fmt_turn(on.held.basis.get_rotation_quaternion().normalized()), _fmt_vector(on.held.basis.get_scale())]}
+	return {"animator": str(root.get_path_to(object)), "above": str(root.get_path_to(above)), "on": "bone = %d, %s" % [on.bone, _fmt_model(model)],
+		"kept": "" if node is BoneAttachment3D else "center = %s, axis = %s, size = %s" % [_fmt_vector(on.held.origin), _fmt_turn(on.held.basis.get_rotation_quaternion().normalized()), _fmt_vector(on.held.basis.get_scale())]}
 
 
 ## Whether what the runner shows of a described node is the pose's to place: a 2D one on a bone, which its own parents have in
@@ -638,7 +698,8 @@ static func _posed_2d(root: Node, node: Node2D, up: Node) -> Dictionary:
 	var held: Transform2D = on.held
 	var size := held.get_scale()
 	return {"animator": str(root.get_path_to(on.object)), "above": str(root.get_path_to(up if under >= 0 else on.object)),
-		"on": "bone = %d, under = %d, center = %s, axis = %s, size = %s" % [on.bone, under, _fmt_vector(Vector3(held.origin.x, held.origin.y, 0.0)),
+		"on": "bone = %d, under = %d" % [on.bone, under],
+		"kept": "" if on.at.has(node) else "center = %s, axis = %s, size = %s" % [_fmt_vector(Vector3(held.origin.x, held.origin.y, 0.0)),
 			_fmt_turn(Quaternion(Vector3.BACK, held.get_rotation())), _fmt_vector(Vector3(size.x, size.y, 1.0))]}
 
 
@@ -682,8 +743,9 @@ static func _in_scene(root: Node, node: Node3D) -> Transform3D:
 static func _held_by(root: Node, body: Node, under: Node) -> Dictionary:
 	if not body is Node3D or (body as Node3D).top_level:
 		return {}
-	var held := (body as Node3D).transform
-	var at := body.get_parent() if body != root else null
+	var itself := body is BoneAttachment3D   # which is where its bone is
+	var held := Transform3D.IDENTITY if itself else (body as Node3D).transform
+	var at: Node = body if itself else body.get_parent() if body != root else null
 	while at != null and not at is BoneAttachment3D:
 		if at == under or not at is Node3D or (at as Node3D).top_level:   # (Godot's own chain of places is broken there)
 			return {}
@@ -691,6 +753,8 @@ static func _held_by(root: Node, body: Node, under: Node) -> Dictionary:
 		at = at.get_parent() if at != root else null
 	var attached := at as BoneAttachment3D
 	if attached == null or attached.get_override_pose():   # (which moves its bone, not the other way)
+		return {}
+	if attached == under and not itself and not body is CollisionObject3D:   # its entity is on the bone, and the node's goes with that
 		return {}
 	var skeleton := attached.get_node_or_null(attached.get_external_skeleton()) as Skeleton3D if attached.get_use_external_skeleton() else attached.get_parent() as Skeleton3D
 	if skeleton == null:

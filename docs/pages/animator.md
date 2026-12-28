@@ -163,7 +163,6 @@ public class Automaton : SimulatedIdentity
 class_name Automaton
 extends SimulatedIdentity
 
-@warning_ignore("unused_signal")
 signal swing_hit
 
 @onready var anim: PurrAnimator = $PurrAnimator
@@ -174,16 +173,12 @@ var idle := false
 var swing_hits := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _drive)
-	Simulated.on(swing_hit, _on_swing_hit)
-	Simulated.command(swing).with_sender()
-
-
+#@command @sender
 func swing(_sender: int) -> void:
 	swing_queued = true
 
 
+#@simulate
 func _drive(_delta: float) -> void:
 	anim.set_float("speed", move_speed)
 	if swing_queued:
@@ -193,6 +188,7 @@ func _drive(_delta: float) -> void:
 
 
 # A Call Method key on the Swing animation that names swing_hit
+#@on(swing_hit)
 func _on_swing_hit() -> void:
 	swing_hits += 1
 ```
@@ -492,7 +488,7 @@ Assert.AreEqual(before + 1, fighter.swingHits);
 
 :::godot
 A **Call Method** track key that names one of your script's signals emits it in the match, so
-`Simulated.on(swing_hit, _on_swing_hit)` runs at that frame on every machine.
+a function with `#@on(swing_hit)` above it runs at that frame on every machine.
 :::
 
 :::godot-csharp
@@ -551,24 +547,21 @@ What you put under a bone goes with it: `sword.SetParent(hand)`. With a Humanoid
 :::
 
 :::godot godot-csharp
-Put a simulated node under a `BoneAttachment3D` of the `Skeleton3D`. In simulated code its global position and rotation
-are where this tick's pose has the bone. Its script can be an empty one that extends `SimulatedIdentity`.
+Put a `Marker3D` under a `BoneAttachment3D` of the `Skeleton3D`, and set a field to it. It needs no script. In simulated
+code its global position and rotation are where this tick's pose has the bone.
 
-In 2D, put it under the limb, a `Bone2D` or a `Node2D`, and extend `SimulatedIdentity2D`. The limb itself can have the
-script too.
+In 2D, put a `Marker2D` under the limb, a `Bone2D` or a `Node2D`. The field can be set to the limb itself too, as a
+`Node2D`.
 
 ```gdscript godot
 class_name Shooter
 extends SimulatedIdentity
 
-@export var muzzle: SimulatedIdentity   # under the hand's BoneAttachment3D
+@export var muzzle: Marker3D   # under the hand's BoneAttachment3D
 var aimed_from := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _aim)
-
-
+#@simulate
 func _aim(_delta: float) -> void:
 	if muzzle != null:
 		aimed_from = muzzle.global_position
@@ -580,26 +573,14 @@ using PurrNet.Cheetah;
 
 public partial class Shooter : SimulatedIdentity
 {
-    [Export] public Muzzle GunTip;   // under the hand's BoneAttachment3D
+    [Export] public Marker3D Muzzle;   // under the hand's BoneAttachment3D
     public Vector3 AimedFrom;
 
     [Simulate]
     void Aim()
     {
-        if (GunTip != null) AimedFrom = GunTip.GlobalPosition;
+        if (Muzzle != null) AimedFrom = Muzzle.GlobalPosition;
     }
-}
-```
-:::
-
-:::godot-csharp
-The node under the bone has its own script, `Muzzle.cs`:
-
-```csharp godot-csharp
-using PurrNet.Cheetah;
-
-public partial class Muzzle : SimulatedIdentity
-{
 }
 ```
 :::
@@ -622,15 +603,207 @@ things to know:
   last tick had it. Read it in a second method.
 - One that gets the bone by a **raycast or a search** isn't moved after the step. Read the {{purr-animator}} in it too,
   or order it after a method that does.
-- **The animation places the bone every tick**, so what code writes to its place is gone at the next step. Move an
-  object under the bone instead. One that code gives another parent is off the skeleton, and stays where you put it.
+- **The animation places the bone every tick.** To move it yourself, see [Move a bone](#move-a-bone). An object that
+  code gives another parent is off the skeleton, and stays where you put it.
+:::
+
+:::unity godot godot-csharp
+### Move a bone
+:::
+
+:::unity
+Set the bone's `Transform` in a method that runs after the animation. The bones and hitboxes under it go with it, in the
+match and on every player's screen:
+
+```csharp unity
+using UnityEngine;
+using PurrNet.Cheetah;
+
+public class Recoil : SimulatedIdentity
+{
+    public Transform upperArm;   // drag the bone in here
+    public float kick;           // degrees
+
+    [Simulate, After(Stages.Animation)]
+    void Kick()
+    {
+        upperArm.localRotation *= Quaternion.Euler(0f, 0f, kick);
+    }
+}
+```
+:::
+
+:::godot godot-csharp
+Set a field to the bone's `BoneAttachment3D`, and turn or move that in a function that runs after the animation. In 2D, set
+it to the limb: a `Bone2D` or a `Node2D`. Neither needs a script. The bones and hitboxes under it go with it, in the match
+and on every player's screen:
+
+```gdscript godot
+class_name Recoil
+extends SimulatedIdentity
+
+@export var upper_arm: Node3D   # the bone's BoneAttachment3D
+@export var kick := 0.0   # radians
+
+
+#@simulate @after(Stages.ANIMATION)
+func _kick(_delta: float) -> void:
+	if upper_arm != null:
+		upper_arm.quaternion = upper_arm.quaternion * Quaternion(Vector3.BACK, kick)
+```
+
+```csharp godot-csharp
+using Godot;
+using PurrNet.Cheetah;
+
+public partial class Recoil : SimulatedIdentity
+{
+    [Export] public Node3D UpperArm;   // the bone's BoneAttachment3D
+    [Export] public float Kick;        // radians
+
+    [Simulate, After(Stages.Animation)]
+    void Turn()
+    {
+        if (UpperArm != null) UpperArm.Quaternion = UpperArm.Quaternion * new Quaternion(Vector3.Back, Kick);
+    }
+}
+```
+:::
+
+:::unity godot godot-csharp
+- **Set it every tick.** Each tick starts from the animation again, so `+=` never adds up, and a bone you stop setting
+  goes back.
+- **Set the animator in another method.** One that does both runs before the animation, which then places the bone over
+  what you set.
+:::
+
+:::unity
+- **An object under a bone** that isn't a bone itself, such as a sword, stays where your code puts it on the bone.
+- **`animator.GetBoneTransform(...)`** is for reading. In the tick you move a bone, it has the animation's place until the
+  physics step has run. A field has yours at once.
+:::
+
+:::godot godot-csharp
+- **A node under the `BoneAttachment3D` or the limb**, such as a sword, isn't the bone: it stays where your code puts it on the bone, so you set it
+  once.
+- **`position` and `rotation`** in simulated code are relative to the nearest node above that is in the match: one with a
+  simulated script, or one a simulated field is set to.
+:::
+
+:::unity godot godot-csharp
+## Reach for a place
+
+A hand that holds a ledge, a foot that stays on a step, a head that follows a player: give the {{purr-animator}} a place in
+the world, and it turns the bones to get there. The match and every player's screen have the hand in the same place, and so
+does a hitbox on it.
+
+```csharp unity
+using UnityEngine;
+using PurrNet.Cheetah;
+
+public class Climber : SimulatedIdentity
+{
+    public Vector3 ledge, elbow, watched;
+
+    [Simulate]
+    void Hold(PurrAnimator anim)
+    {
+        anim.SetIKPosition(AvatarIKGoal.RightHand, ledge);
+        anim.SetIKPositionWeight(AvatarIKGoal.RightHand, 1f);
+        anim.SetIKHintPosition(AvatarIKHint.RightElbow, elbow);   // where the elbow points
+        anim.SetIKHintPositionWeight(AvatarIKHint.RightElbow, 1f);
+        anim.SetLookAtPosition(watched);
+        anim.SetLookAtWeight(1f);
+    }
+}
+```
+
+```gdscript godot
+class_name Climber
+extends SimulatedIdentity
+
+@onready var anim: PurrAnimator = $PurrAnimator
+
+var ledge := Vector3.ZERO
+var elbow := Vector3.ZERO
+var watched := Vector3.ZERO
+
+
+#@simulate
+func _hold(_delta: float) -> void:
+	anim.set_ik_position("RightHand", ledge)
+	anim.set_ik_position_weight("RightHand", 1.0)
+	anim.set_ik_hint_position("RightHand", elbow)   # where the elbow points
+	anim.set_ik_hint_position_weight("RightHand", 1.0)
+	anim.set_look_at_position(watched)
+	anim.set_look_at_weight(1.0)
+```
+
+```csharp godot-csharp
+using Godot;
+using PurrNet.Cheetah;
+
+public partial class Climber : SimulatedIdentity
+{
+    public Vector3 Ledge, Elbow, Watched;
+
+    [Simulate]
+    void Hold(PurrAnimator anim)
+    {
+        anim.SetIKPosition("RightHand", Ledge);
+        anim.SetIKPositionWeight("RightHand", 1f);
+        anim.SetIKHintPosition("RightHand", Elbow);   // where the elbow points
+        anim.SetIKHintPositionWeight("RightHand", 1f);
+        anim.SetLookAtPosition(Watched);
+        anim.SetLookAtWeight(1f);
+    }
+}
+```
+
+- **Set it every tick.** A tick with no goal has the animation's pose again.
+- **The weight** is how far the bone goes, from `0`, where the animation has it, to `1`. It starts at `0`, so a place with no
+  weight does nothing. Move it over a few ticks to ease in and out.
+- **Move first, then reach.** In a character that moves in the same method, set the place after the move.
+- **Too far away**, the arm or leg is straight and points there.
+:::
+
+:::unity
+- `SetIKRotation` and `SetIKRotationWeight` turn the hand or foot itself.
+- On a Generic rig, name the bone by its path: `anim.SetIKPosition("Hips/LeftUpperLeg/LeftLowerLeg/LeftFoot", place)`.
+- For only this machine's screen, make the same calls in a `[View]` method. They hold for one frame.
+:::
+
+:::godot
+- The name is the bone's in the `Skeleton3D`: the end of the limb, a hand or a foot. The two bones above it bend. A name
+  the skeleton doesn't have is an error at your line.
+- `set_ik_rotation` and `set_ik_rotation_weight` turn the hand or foot itself.
+- The head that looks is the bone named `Head`. On a skeleton with another name for it, call
+  `anim.set_look_at_head("skull")` in the same tick.
+- Bones named as Godot's humanoid profile has them (**Skeleton Profile Humanoid**, in the import settings' **Retarget**) let
+  the look turn the spine and the eyes too, by the second and fourth weights of `set_look_at_weight`.
+- For only this machine's screen, add one of Godot's skeleton modifiers, such as `LookAtModifier3D`, under the `Skeleton3D`. It
+  works on the pose the match gives.
+- This is for 3D. In 2D, turn the limb itself ([Move a bone](#move-a-bone)).
+:::
+
+:::godot-csharp
+- The name is the bone's in the `Skeleton3D`: the end of the limb, a hand or a foot. The two bones above it bend. A name
+  the skeleton doesn't have is an error at your line.
+- `SetIKRotation` and `SetIKRotationWeight` turn the hand or foot itself.
+- The head that looks is the bone named `Head`. On a skeleton with another name for it, call `anim.SetLookAtHead("skull")`
+  in the same tick.
+- Bones named as Godot's humanoid profile has them (**Skeleton Profile Humanoid**, in the import settings' **Retarget**) let
+  the look turn the spine and the eyes too, by the second and fourth weights of `SetLookAtWeight`.
+- For only this machine's screen, add one of Godot's skeleton modifiers, such as `LookAtModifier3D`, under the `Skeleton3D`. It
+  works on the pose the match gives.
+- This is for 3D. In 2D, turn the limb itself ([Move a bone](#move-a-bone)).
 :::
 
 ## Bones and time
 
 - **Bones**: the bones of the model are placed from the match's pose every frame, so what a player sees is what the
   match's hitboxes saw, rollbacks included.
-- **What you read of a bone** in simulated code is this tick's pose ([Where a bone is](#where-a-bone-is)).
+- **What you read of a bone** in simulated code is this tick's pose, with what your code moved ([Where a bone is](#where-a-bone-is)).
 - **Time**: the {{purr-animator}} advances by the match's scaled tick length, so pausing the match (a time scale of `0`)
   freezes animations and clip events on every machine (see [The match clock](time-scale.md)).
 

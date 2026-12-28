@@ -27,6 +27,8 @@ has a tool for it, `publish_web_game`.
 
 ### Faster test builds
 
+Keep **Code Optimization** in the Web build profile at **Shorter Build Time**, its default. The options with **LTO** in their name can add 20 minutes or more to a build, so leave them for a release.
+
 Every web build ends with a long step on one core, in which Emscripten optimizes the whole program once more. While you
 test, skip it with one line in an editor script before you build:
 

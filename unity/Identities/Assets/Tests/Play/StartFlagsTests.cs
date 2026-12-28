@@ -227,6 +227,41 @@ namespace Identities.Tests
             Assert.IsTrue(level == null);
         }
 
+        // What the package counts of a match (PurrTelemetry): one with others in it, once, and none played alone
+        [UnityTest, Timeout(600000)]
+        public IEnumerator AMatchWithOthersIsCountedOnceAndOneAloneIsNot()
+        {
+            var (allowed, send, project) = (PurrTelemetry.Allowed, PurrTelemetry.Send, PurrTelemetry.FindProject);
+            var sent = new System.Collections.Generic.List<string>();
+            PurrTelemetry.Allowed = () => true;
+            PurrTelemetry.Send = sent.Add;
+            PurrTelemetry.FindProject = () => (true, "1.2.3", "");
+            try
+            {
+                yield return Play(PurrHostingMode.SinglePlayer, Editor, None);
+                yield return InAMatch();
+                Assert.IsEmpty(sent, "alone");
+                Object.Destroy(runner.gameObject);
+                yield return null;
+
+                var port = FreePort();
+                yield return Play(PurrHostingMode.DedicatedServer, Editor, Editor, port);
+                yield return Until(() => sent.Count > 0, 60, () => $"the match to be counted: {runner.state}, {runner.message}");
+                for (var i = 0; i < 60; i++) yield return null;
+                Assert.AreEqual(1, sent.Count, "once a match");
+                StringAssert.Contains("\"event_type\":\"cheetah_connection\"", sent[0]);
+                StringAssert.Contains("{\"cheetah_version\":\"1.2.3\",\"transport\":\"Direct\",\"player_count\":1}", sent[0]);
+                Session.Leave();
+                yield return Until(() => runner.state == PurrSessionState.Offline, 10, () => "to leave it");
+                Session.Connect("127.0.0.1", port);
+                yield return Until(() => sent.Count > 1, 30, () => $"the next to be counted: {runner.state}, {runner.message}");
+            }
+            finally
+            {
+                (PurrTelemetry.Allowed, PurrTelemetry.Send, PurrTelemetry.FindProject) = (allowed, send, project);
+            }
+        }
+
         [UnityTest, Timeout(600000)]
         public IEnumerator TheEditorRunsTheDedicatedServerAndJoinsIt()
         {

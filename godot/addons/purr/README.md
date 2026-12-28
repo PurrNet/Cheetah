@@ -2,9 +2,31 @@
 
 Your game's GDScript runs as a multiplayer match inside Godot. Every machine runs the same match, with the server in
 charge, your own moves shown at once, and the world checked every tick. You write GDScript as you know it. A script is
-part of the match when it extends `SimulatedIdentity` instead of `Node3D`.
+part of the match when it extends `SimulatedIdentity` instead of `Node3D`, and a line above each function says when the
+match runs it:
 
-You need Godot 4.4 or newer.
+```gdscript
+class_name Crate
+extends SimulatedIdentity
+
+var hp := 3
+
+signal damaged(amount: int)
+
+
+#@simulate
+func _spin(delta: float) -> void:
+	rotate_y(delta)
+
+
+#@on(damaged)
+func _hurt(amount: int) -> void:
+	hp -= amount
+```
+
+[Every attribute](docs/scripts.md#attributes) is in the guide.
+
+You need Godot 4.5 or newer.
 
 **Docs**: [purrnet.dev/docs/cheetah](https://purrnet.dev/docs/cheetah)
 
@@ -48,8 +70,8 @@ older), also rename the `[purr]` section of `project.godot` to `[cheetah]`, and 
 
 ## What you get in the editor
 
-- **The Cheetah panel**, at the bottom: the PurrNet project your game is linked to, and mistakes in simulated scripts as you save them, each a double-click away from
-  its line.
+- **The Cheetah panel**, at the bottom: the PurrNet project your game is linked to, and mistakes in simulated scripts and in scenes as
+  you save them, each a double-click away from its line.
 - **Project > Tools > Cheetah**: build, check, see the order your code runs in, build a dedicated server.
 - **The debugger's Cheetah tabs**: where each tick's time goes, and time travel.
 - **Export**: your exported game brings its match along. There is nothing to set up.

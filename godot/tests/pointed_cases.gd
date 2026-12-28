@@ -1,0 +1,238 @@
+## Plain nodes that simulated fields are set to, as the build reads them of a scene and the lowering writes them: each is in
+## the match for its place (PurrBuild._pointed_at), under what it's under there, and one the match can't place is said. The
+## scenes are made and checked as shapes_cases.gd's are. A C# game's are read of the same scenes by the same walk
+## (csharp_bake.gd). What they do when played is tests/pointed. Run by purr_godot_lower.
+extends "res://tests/shapes_cases.gd"
+
+const HOLDS := "extends SimulatedIdentity\n\n@export var spot: Node3D\nvar seen := Vector3.ZERO" + TICKS + "\tif spot != null:\n\t\tseen = spot.global_position\n"
+const PUSHES := "extends SimulatedIdentity\n\n@export var spot: Node3D" + TICKS + "\tspot.position.y += 0.1\n"
+
+var said := []   # what the walk of the last scene said
+
+
+func _initialize() -> void:
+	out = OS.get_cmdline_user_args()[0]
+	DirAccess.make_dir_recursive_absolute(out)
+	_plain()
+	_markers()
+	_lists()
+	_local()
+	_only_pointed()
+	_under()
+	_under_a_body()
+	_under_scenery()
+	_carries()
+	_areas()
+	_holders()
+	_flat_ones()
+	_made_scene()
+	_no_place()
+	_animated()
+	_bones()
+	_types()
+	_asked_kind()
+	print("%d of %d scenes of nodes that fields are set to as they should be" % [cases - failed, cases])
+	quit(1 if failed > 0 else 0)
+
+
+func _lower(root: Node, scripts: Array) -> PurrLower:
+	var scene := []
+	var build := PurrBuild.new()
+	var simulated := {}
+	for s in scripts:
+		simulated[s.path] = "component" if s.text.contains("extends SimulatedComponent") else true
+	build._walk(root, root, simulated, scene)
+	var lower := PurrLower.new()
+	lower.scene_reader = func(path: String) -> Dictionary: return build._scene_root(path, simulated)
+	lower.lower(scripts, scene, {}, "Test")
+	root.free()
+	said = build.diagnostics
+	return lower
+
+
+func _set_spot(root: Node, on: String, to: String, field := "spot") -> Node:
+	root.get_node(on).set(field, root.get_node(to))
+	return root
+
+
+func _says(name: String, want: Array) -> void:
+	cases += 1
+	var all := said.map(func(d: Dictionary) -> String: return "%s %s" % [d.code, d.message])
+	if all.size() == want.size() and want.all(func(w: String) -> bool: return all.any(func(a: String) -> bool: return w in a)):
+		print("ok   %s" % name)
+		return
+	failed += 1
+	printerr("FAIL %s: wanted %s, and got %s" % [name, want, all])
+
+
+func _at(node: Node, x: float, y: float) -> Node:
+	node.position = Vector3(x, y, 0) if node is Node3D else Vector2(x, y)
+	return node
+
+
+func _plain() -> void:
+	var s := _script(HOLDS)
+	_case("an empty node a field is set to is there, where the scene has it", _lower(_set_spot(_root([_node(Node3D.new(), "Gun", s, []),
+		_at(_node(Node3D.new(), "Spot", {}, []), 1, 2)]), "Gun", "Spot"), [s]),
+		["var node_1 = Spawn(Transform { localPosition = float3(1.0, 2.0, 0.0)", "spot = node_1"])
+	_says("...and nothing is said of it", [])
+
+
+func _markers() -> void:
+	var s := _script(HOLDS.replace("spot: Node3D", "spot: Marker3D"))
+	_case("a field may be a Marker3D", _lower(_set_spot(_root([_node(Node3D.new(), "Gun", s, [_at(_node(Marker3D.new(), "Spot", {}, []), 0, 1)])]),
+		"Gun", "Gun/Spot"), [s]), ["localPosition = float3(0.0, 1.0, 0.0)", "node_1.SetParent(node_0); // where it is, under Gun", "spot = node_1"])
+
+
+func _lists() -> void:
+	var s := _script("extends SimulatedIdentity\n\n@export var spots: Array[Node3D]" + TICKS + "\tfor one in spots:\n\t\tif one != null:\n\t\t\tposition = one.position\n")
+	var root := _root([_node(Node3D.new(), "Gun", s, []), _node(Marker3D.new(), "A", {}, []), _node(Marker3D.new(), "B", {}, [])])
+	root.get_node("Gun").set("spots", [root.get_node("A"), null, root.get_node("B")] as Array[Node3D])
+	_case("each of a list's, and its empty slot stays", _lower(root, [s]), ["spots = [node_1, default, node_2]"])
+
+
+func _local() -> void:
+	var s := _script("extends SimulatedIdentity\n\n@export var _spot: Node3D\n" + TICKS + "\tpass\n")
+	_case("a field that starts with _ brings nothing in", _lower(_set_spot(_root([_node(Node3D.new(), "Gun", s, []),
+		_node(Marker3D.new(), "Spot", {}, [])]), "Gun", "Spot", "_spot"), [s]), [], [], ["// Spot"])
+
+
+func _only_pointed() -> void:
+	var s := _script(HOLDS)
+	_case("a plain node no field is set to stays out", _lower(_set_spot(_root([_node(Node3D.new(), "Gun", s, []), _node(Marker3D.new(), "Spot", {}, []),
+		_node(Marker3D.new(), "Other", {}, [])]), "Gun", "Spot"), [s]), ["// Spot"], [], ["// Other"])
+
+
+func _under() -> void:
+	var s := _script(HOLDS)
+	var push := _script(PUSHES)
+	var hand := _script("extends SimulatedIdentity\n\nvar seen := 0" + TICKS + "\tseen += 1\n")
+	var root := _root([_node(Node3D.new(), "Gun", s, []), _node(Node3D.new(), "Pusher", push, []),
+		_node(Node3D.new(), "Rail", {}, [_node(Node3D.new(), "Between", {}, [_node(Marker3D.new(), "Spot", {}, []), _node(Node3D.new(), "Hand", hand, [])])])])
+	_set_spot(root, "Gun", "Rail/Between/Spot")
+	_case("a marker and a simulated node under a plain node code moves go with it", _lower(_set_spot(root, "Pusher", "Rail"), [s, push, hand]),
+		[".SetParent(node_2); // where it is, under Rail", "node_4.SetParent(node_2); // where it is, under Rail"])
+
+
+func _under_a_body() -> void:
+	var s := _script(HOLDS)
+	_case("a marker under a body with no script goes with it", _lower(_set_spot(_root([_node(Node3D.new(), "Gun", s, []),
+		_node(RigidBody3D.new(), "Crate", {}, [_shape("Shape", BoxShape3D.new()), _node(Marker3D.new(), "Spot", {}, [])])]), "Gun", "Crate/Spot"), [s]),
+		["// where it is, under Crate", "Godot_FollowBody"])
+
+
+func _under_scenery() -> void:
+	var s := _script(HOLDS)
+	var ground := func() -> Node: return _node(StaticBody3D.new(), "Ground", {}, [_shape("Shape", BoxShape3D.new()), _node(Marker3D.new(), "Spot", {}, [])])
+	_case("one under scenery is where it is in the world", _lower(_set_spot(_root([_node(Node3D.new(), "Gun", s, []), ground.call()]), "Gun", "Ground/Spot"), [s]),
+		["// Ground/Spot", "GodotFixed { node = "], [], ["SetParent"])
+	var both := _script(HOLDS.replace("var seen", "@export var ground: StaticBody3D\nvar seen"))
+	var root := _set_spot(_root([_node(Node3D.new(), "Gun", both, []), ground.call()]), "Gun", "Ground/Spot")
+	_case("...and so where a field is set to the scenery too, and no code moves it", _lower(_set_spot(root, "Gun", "Ground", "ground"), [both]),
+		["// Ground/Spot", "GodotFixed { node = "], [], ["SetParent"])
+	var moves := _script(both.text + "\tground.position.y += 0.1\n")
+	root = _set_spot(_root([_node(Node3D.new(), "Gun", moves, []), ground.call()]), "Gun", "Ground/Spot")
+	_case("...and goes with it where code does", _lower(_set_spot(root, "Gun", "Ground", "ground"), [moves]), ["// where it is, under Ground"], [], ["GodotFixed { node = "])
+
+
+func _carries() -> void:
+	var push := _script(PUSHES)
+	_case("a wall under a plain node code moves goes with it", _lower(_set_spot(_root([_node(Node3D.new(), "Pusher", push, []),
+		_node(Node3D.new(), "Rail", {}, [_node(StaticBody3D.new(), "Wall", {}, [_shape("Shape", BoxShape3D.new())])])]), "Pusher", "Rail"), [push]),
+		["// it goes with Rail", "GodotCarried"])
+
+
+func _areas() -> void:
+	var s := _script("extends SimulatedIdentity\n\n@export var zone: Area3D\nvar seen := Vector3.ZERO" + TICKS + "\tseen = zone.global_position\n")
+	_case("an area with no script is there, with its body", _lower(_set_spot(_root([_node(Node3D.new(), "Gate", s, []),
+		_node(Area3D.new(), "Zone", {}, [_shape("Shape", BoxShape3D.new())])]), "Gate", "Zone", "zone"), [s]), ["// Zone", "sensor = true", "zone = "])
+
+
+func _holders() -> void:
+	var s := _script(HOLDS.replace("SimulatedIdentity", "SimulatedComponent"))
+	var body := _script("extends SimulatedIdentity\n\nvar hp := 3" + TICKS + "\thp += 1\n")
+	var root := _root([_node(Node3D.new(), "Gun", body, [_node(Node.new(), "Aim", s, []), _node(Marker3D.new(), "Spot", {}, [])])])
+	_case("a SimulatedComponent's field too", _lower(_set_spot(root, "Gun/Aim", "Gun/Spot"), [body, s]), ["spot = node_1", "// where it is, under Gun"])
+
+
+func _flat_ones() -> void:
+	var s := _script("extends SimulatedIdentity2D\n\n@export var spot: Marker2D\n@export var other: Node2D" + TICKS + "\tposition = spot.global_position\n\tother.rotation += 0.1\n")
+	var root := _root([_node(Node2D.new(), "Gun", s, [_at(_node(Marker2D.new(), "Spot", {}, []), 3, 4)]), _node(Sprite2D.new(), "Other", {}, [])], true)
+	_set_spot(root, "Gun", "Gun/Spot")
+	_case("...and in 2D", _lower(_set_spot(root, "Gun", "Other", "other"), [s]),
+		["localPosition = float3(3.0, 4.0, 0.0)", "node_1.SetParent(node_0); // where it is, under Gun", "spot = node_1", "other = node_2"])
+
+
+# A scene code makes: its nodes are put from its root
+func _made_scene() -> void:
+	var gun := _script("class_name CasePointedGun\n" + HOLDS)
+	var made := _node(Node3D.new(), "CasePointedGun", gun, [_at(_node(Marker3D.new(), "Spot", {}, []), 0, 2)])
+	made.get_node("Spot").owner = made
+	made.set("spot", made.get_node("Spot"))
+	var packed := PackedScene.new()
+	packed.pack(made)
+	var path := "res://tests/case_pointed%d.tscn" % cases
+	ResourceSaver.save(packed, path)
+	made.free()
+	var s := _script("extends SimulatedIdentity\n\n@export var gun: PackedScene\n")
+	var maker := _node(Node3D.new(), "Maker", s, [])
+	maker.set("gun", load(path))
+	s.text += TICKS + "\tvar one := gun.instantiate() as CasePointedGun\n\tone.position = Vector3.UP\n\tget_parent().add_child(one)\n"
+	_case("a marker in a scene code makes is under its root", _lower(_root([maker]), [gun, s]),
+		["var part_0 = Spawn(Transform { localPosition = float3(0.0, 2.0, 0.0)", "part_0.SetParent(root, false);", "spot = part_0"])
+
+
+func _no_place() -> void:
+	var s := _script("extends SimulatedIdentity\n\n@export var thing: Node" + TICKS + "\tif thing != null:\n\t\tposition.y += 1.0\n")
+	for node: Node in [Node.new(), Label.new()]:
+		_case("a %s has no place to be in the match for" % node.get_class(), _lower(_set_spot(_root([_node(Node3D.new(), "Gun", s, []), _node(node, "Thing", {}, [])]),
+			"Gun", "Thing", "thing"), [s]), [], ["PGD0106 `thing` of Gun is set to Thing, which has no place in the match. Use a Node3D or a Node2D"])
+
+
+func _player(track: String, kind := Animation.TYPE_VALUE) -> AnimationPlayer:
+	var animation := Animation.new()
+	var t := animation.add_track(kind)
+	animation.track_set_path(t, track)
+	var library := AnimationLibrary.new()
+	library.add_animation("sway", animation)
+	var player := AnimationPlayer.new()
+	player.name = "Player"
+	player.add_animation_library("", library)
+	return player
+
+
+func _animated() -> void:
+	var s := _script(HOLDS)
+	var scene := func(track: String, kind: int) -> Node: return _set_spot(_root([_node(Node3D.new(), "Gun", s, [
+		_node(Node3D.new(), "Arm", {}, [_node(Marker3D.new(), "Spot", {}, [])])]), _player(track, kind)]), "Gun", "Gun/Arm/Spot")
+	_lower(scene.call("Gun/Arm/Spot:position", Animation.TYPE_VALUE), [s])
+	_says("one an animation moves is said", ["PGD0106 `spot` of Gun is set to Gun/Arm/Spot, which the animations of Player move. "])
+	_lower(scene.call("Gun/Arm", Animation.TYPE_ROTATION_3D), [s])
+	_says("...and one under what it moves", ["which the animations of Player move with Gun/Arm. "])
+	_lower(scene.call("Gun/Arm/Spot:visible", Animation.TYPE_VALUE), [s])
+	_says("...and not one it only shows", [])
+	_lower(scene.call("Gun:position:y", Animation.TYPE_BEZIER), [s])
+	_says("...nor one under a simulated node it moves, which the match has the place of", [])
+
+
+func _bones() -> void:
+	var s := _script(HOLDS)
+	var skeleton := Skeleton3D.new()
+	skeleton.add_bone("hand")
+	var hand := BoneAttachment3D.new()
+	_node(skeleton, "Skeleton", {}, [_node(hand, "Hand", {}, [_node(Marker3D.new(), "Spot", {}, [])])])
+	hand.bone_name = "hand"
+	_lower(_set_spot(_root([_node(Node3D.new(), "Gun", s, [skeleton])]), "Gun", "Gun/Skeleton/Hand/Spot"), [s])
+	_says("one on a bone of a skeleton the match doesn't play is said, with what to give it", ["is on the bone \"hand\", and the match doesn't play that skeleton's animations. Give the simulated node over the skeleton a PurrAnimator"])
+
+
+func _types() -> void:
+	var s := _script("extends SimulatedIdentity\n\n@export var one: MeshInstance3D\n@export var many: Array[Sprite2D]\n@export var eye: Camera3D" + TICKS + "\tpass\n")
+	_case("a field of what a node shows says how to have its place", _lower(_root([_node(Node3D.new(), "Gun", s, [])]), [s]), [], [
+		"`one` can't have type `MeshInstance3D` in the match, which has a node's place and nothing else of it. Write `Node3D` for its place",
+		"`many` can't have type `Array[Sprite2D]` in the match, which has a node's place and nothing else of it. Write `Array[Node2D]`", "`eye` needs a supported simulation type"])
+
+
+func _asked_kind() -> void:
+	var s := _script(HOLDS + "\tif spot is Marker3D:\n\t\tseen = Vector3.ZERO\n")
+	_case("whether a node is a marker is nothing the match has", _lower(_root([_node(Node3D.new(), "Gun", s, [])]), [s]), [], ["PGD0067"])

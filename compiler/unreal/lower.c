@@ -201,6 +201,7 @@ typedef struct lowering {
     bool physics; // The match has bodies
     bool scales; // ...and a class is spawned at a scale code gives it (put_wheels_rescale)
     bool resizes; // ...or one in the match is given one: SetActorScale3D, or what it's attached to
+    bool plains; // Its code reads a UPROPERTY that may hold an Actor of a class that isn't simulated (plain.inc)
     bool sizes; // ...and one's collision components are given a size or a place (colliders.inc)
     float gravity;
     level_names levels; // What OpenLevel names, the 1st level is 1: the level Play opened, `level`, is 0
@@ -409,6 +410,11 @@ static bool derives(const program *prog, const decl *d, const char *root);
 static bool holds_collider(const type *t);
 static void use_colliders(lowering *l);
 static void asks_collider(lowering *l, const field *f);
+static decl *every_actor(const lowering *l); // finds.inc
+static bool holds_plain(const type *t); // plain.inc
+static void asks(lowering *l, const field *f);
+static bool unasked(const field *f);
+static void say_plain(lowering *l, loc at, const type *t, str n);
 
 static const field *field_of(const decl *const in, const str name, const decl **of)
 {
@@ -1382,7 +1388,7 @@ static value own_field(lowering *l, const decl *d, const expr *e)
     if (!f || f->constant) return (value){0};
     if (f->type->kind == K_BODY || f->type->kind == K_ANIMATOR) return (value){.s = "", .type = f->type->kind == K_BODY ? &t_body : &t_animator, .simple = true};
     if (holds_constraint(f->type)) use_constraints(l);
-    asks_collider(l, f);
+    asks(l, f);
     if (unheld(f->type)) {
         if (unreals(f->type) && shows(l, e->at, e->name, false)) return lost(l);
         type_name(l, f->type, e->at);
@@ -1722,7 +1728,7 @@ static value lower_member(lowering *l, const expr *e)
         }
         if (f && is_part(f)) return (value){.s = a.s, .type = f->type, .simple = a.simple};
         if (f && holds_constraint(f->type)) use_constraints(l);
-        if (f) asks_collider(l, f);
+        if (f) asks(l, f);
         if (f && !f->constant && unheld(f->type)) {
             if (unreals(f->type) && shows(l, e->at, n, false)) return lost(l);
             type_name(l, f->type, e->at);
@@ -1743,6 +1749,7 @@ static value lower_member(lowering *l, const expr *e)
     for (const decl *d = t->kind == K_OBJECT ? t->of : NULL; d; d = d->parent)
         for (int i = 0; d->simulated && i < d->plain.count; i++)
             if (str_eq(d->plain.items[i].name, n) && plain_of(d, n) && shows(l, e->at, n, true)) return lost(l);
+    if (t->plain) return say_plain(l, e->at, t, n), lost(l);
     SAY(l, e->at, "PUE0007: " STR_FMT " has no '" STR_FMT "' simulated code can read", STR_ARG(owner), STR_ARG(n));
     if (matrix_in(t)) {
         matrix_note(l);
@@ -2124,6 +2131,7 @@ static value wheel_call(lowering *l, const expr *call, const str n, const value 
 
 #include "constraints.inc"
 #include "colliders.inc"
+#include "plain.inc"
 
 // ---------------------------------------------------------------------------
 // Calls
@@ -2232,18 +2240,26 @@ static value action_call(lowering *l, const expr *call, const str n, const char 
         l->grew = true; // Its field is written before this
     }
     const bool one = str_eq_c(n, "Axis"), two = str_eq_c(n, "Axis2D");
-    value v = made(how ? text("purrInput.%s_held%s", a->field, how) : text("purrInput.%s%s", a->field, one ? ".x" : two ? ".xy" : ""),
+    // Where it is and what it moved, together within what its keys can say
+    value v = made(how ? text("purrInput.%s_held%s", a->field, how)
+                       : text("Math.Clamp(purrInput.%s + purrInput.%s_moved, -UnrealActionLimits.%s, UnrealActionLimits.%s)%s", a->field, a->field, a->field, a->field, one ? ".x" : two ? ".xy" : ""),
         how ? &t_bool : one ? &t_float : two ? &t_vec2 : &t_vec3);
     v.simple = true;
     return v;
 }
 
 // What is sent is held to what the action's keys can say, as a changed client may say anything. That's in the project's
-// assets, which the editor reads: the level's Purr has the constants (FPurrActionLimits)
+// assets, which the editor reads: the level's Purr has the constants (FPurrActionLimits). A mouse's movement is apart from
+// where a stick is, which goes on: added up between ticks, and in one of them
 static void put_action(lowering *l, const action *a, const bool sent)
 {
-    if (a->value && sent) put(l, (loc){0}, "[Clamp(-UnrealActionLimits.%s, UnrealActionLimits.%s)] float3 %s;", a->field, a->field, a->field);
-    else if (a->value) put(l, (loc){0}, "float3 %s;", a->field);
+    if (a->value && sent) {
+        put(l, (loc){0}, "[Clamp(-UnrealActionLimits.%s, UnrealActionLimits.%s)] float3 %s;", a->field, a->field, a->field);
+        put(l, (loc){0}, "[Clamp(-UnrealActionLimits.%s, UnrealActionLimits.%s)] [Accumulate] float3 %s_moved;", a->field, a->field, a->field);
+    } else if (a->value) {
+        put(l, (loc){0}, "float3 %s;", a->field);
+        put(l, (loc){0}, "[Gather] float3 %s_moved;", a->field);
+    }
     if (a->held) put(l, (loc){0}, "bool %s_held;", a->field);
 }
 
@@ -2325,6 +2341,7 @@ static void put_input(lowering *l)
         for (int i = 0; i < count; i++) {
             const action *a = &l->actions.items[i];
             if (a->value) put(l, (loc){0}, "    %s = actions.%s;", a->field, a->field);
+            if (a->value) put(l, (loc){0}, "    %s_moved = actions.%s_moved;", a->field, a->field);
             if (a->held) put(l, (loc){0}, "    %s_held = actions.%s_held;", a->field, a->field);
         }
         put_screen_sample(l);
@@ -3854,7 +3871,7 @@ static value lower_call(lowering *l, const expr *e)
             SAY(l, e->at, "PUE0005: Cast here is to a simulated class, or an interface one implements, and " STR_FMT " isn't one", STR_ARG(e->type->name));
             return lost(l);
         }
-        return seen_as(l, v.s, e->type->of);
+        return v.type->plain && e->type->of == every_actor(l) && !e->type->plain ? simulated_one(l, v) : seen_as(l, v.s, e->type->of);
     }
     value gives;
     if (named_call(l, e, n, &gives)) return gives;
@@ -4864,6 +4881,7 @@ static void lower_local(lowering *l, const stmt *s)
         if (!s->e) return;
         t = v.type->kind == K_NULL ? &bad : v.type;
     }
+    if (s->e && t->kind == K_BAD && t->plain && v.type->kind == K_OBJECT && v.type->plain) t = v.type; // ATargetPoint* Next = Points[0];
     if (t->kind == K_VOID) {
         SAY(l, s->at, "PUE0005: it returns nothing to keep");
         t = &bad;
@@ -5944,7 +5962,7 @@ static void put_members(lowering *l, const decl *d)
     l->in = d;
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
-        if (f->constant || (d->kind == D_CLASS && (unheld(f->type) || is_part(f) || (f->type->kind == K_TIMER && !f->timed) || (holds_collider(f->type) && !f->asked))) || names_bone(l, d, f)) continue;
+        if (f->constant || (d->kind == D_CLASS && (unheld(f->type) || is_part(f) || (f->type->kind == K_TIMER && !f->timed) || unasked(f))) || names_bone(l, d, f)) continue;
         if (d->kind == D_STRUCT && holds_constraint(f->type)) {
             SAY(l, f->at, "PUE0004: " STR_FMT " can't keep " STR_FMT ": a Physics Constraint is named by the class that has it", STR_ARG(d->name), STR_ARG(f->name));
             NOTE(l, "write UPROPERTY() UPhysicsConstraintComponent* " STR_FMT "; in the ASimulatedActor, and keep that Actor here", STR_ARG(f->name));
@@ -7009,8 +7027,9 @@ static void pass(lowering *l, const unreal_game *game)
     l->any_methods.count = 0;
     settle_all_versions(l, false);
     put(l, (loc){0}, "// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.");
-    put(l, (loc){0}, "settings { title = \"%s\"; tickRate = %d; maxPlayers = %d; zUp = true; meter = 100;%s%s%s%s }", game->title, game->tick_rate, game->max_players,
-        game->host_migration ? " hostMigration = true;" : "", game->owners_alone ? " propagateOwnership = false;" : "", game->timeout != 5 ? text(" timeout = %d;", game->timeout) : "", game->max_rewind > 0 ? text(" maxRewind = %.6f;", (double)game->max_rewind) : "");
+    put(l, (loc){0}, "settings { title = \"%s\"; tickRate = %d; maxPlayers = %d; zUp = true; meter = 100;%s%s%s%s%s%s }", game->title, game->tick_rate, game->max_players,
+        game->host_migration ? " hostMigration = true;" : "", game->owners_alone ? " propagateOwnership = false;" : "", game->timeout != 5 ? text(" timeout = %d;", game->timeout) : "", game->max_rewind > 0 ? text(" maxRewind = %.6f;", (double)game->max_rewind) : "",
+        game->prediction ? text(" prediction = Prediction.%s;", game->prediction) : "", game->prediction_range > 0 ? text(" predictionRange = %.6f;", (double)game->prediction_range) : "");
     put(l, (loc){0}, "scene Main { }");
     put(l, (loc){0}, "");
     put_types(l);
@@ -7019,6 +7038,7 @@ static void pass(lowering *l, const unreal_game *game)
     // Before every class: a system that waits for it would else be put after those written between them, which don't
     find_life_spans(l);
     put_life_spans(l);
+    put_plains(l);
     put_tags(l);
     put_wheels_rescale(l);
     put_loose(l);
@@ -7472,7 +7492,7 @@ static void check_shown(const lowering *l, method *m)
     VEC(shown) own = {0};
     for (int i = 0; i < m->params.count; i++) {
         const type *t = m->params.items[i].type;
-        vec_push(own, ((shown){m->params.items[i].name, t && t->kind == K_OBJECT && t->of && points_at(t->of) ? t->of : NULL}));
+        vec_push(own, ((shown){m->params.items[i].name, t && t->kind == K_OBJECT && !t->plain && t->of && points_at(t->of) ? t->of : NULL}));
     }
     for (const tok *t = m->from + 1; t < end; t++) { // A local hides the field of its name
         if (t->kind != T_NAME || (t[-1].kind != T_NAME && !tok_is(t - 1, "*") && !tok_is(t - 1, "&") && !tok_is(t - 1, ">"))) continue;
@@ -7554,7 +7574,7 @@ static void check_shown(const lowering *l, method *m)
                 if (f->timed) say_match_timer(name->at, m, f->name);
                 break;
             }
-            if (f->constant || unheld(f->type) || (holds_collider(f->type) && !f->asked) || (f->type->kind == K_OBJECT && (!f->type->of || !points_at(f->type->of)))) {
+            if (f->constant || unheld(f->type) || unasked(f) || (f->type->kind == K_OBJECT && (!f->type->of || !points_at(f->type->of)))) {
                 if ((f->type->kind == K_OBJECT || unreals(f->type)) && tok_is(next, "->")) showed(name->at, f->name, false, NULL);
                 break;
             }

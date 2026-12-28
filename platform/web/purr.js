@@ -1039,6 +1039,16 @@
         };
     }
 
+    // Another room has the code the game chose: the host's match goes on with no room, and hears it (purr_platform_room_why)
+    function codeTaken(r) {
+        r.taken = true;
+        r.reachable = r.live = r.advertised = false;
+        const ws = r.ws;
+        r.ws = null; // Not one to open again
+        if (ws) ws.close();
+        printErr(`purr: another room already has the code ${r.code}`);
+    }
+
     // A host that loses the relay opens its room again once it's back, under
     // the same code if it's still free. Players already in keep playing: only
     // joining needs the relay.
@@ -1084,6 +1094,8 @@
                 r.failed = true;
                 r.moved = -1;
                 printErr(`purr: room ${r.code} has another match now`);
+            } else if (m.taken && r.chosen) {
+                codeTaken(r);
             } else if (m.taken) {
                 r.code = newCode();
                 send({ host: r.code, key: r.key });
@@ -1247,7 +1259,13 @@
     }
 
     Object.assign(platform, {
-        room_host: () => openRoom(true, newCode()),
+        room_host(codePtr) {
+            const code = string(codePtr);
+            const number = openRoom(true, code || newCode());
+            room.chosen = !!code;
+            return number;
+        },
+        room_taken: () => !!room && !!room.taken,
         room_join: codePtr => openRoom(false, string(codePtr).replace(/\s+/g, '').toUpperCase()),
         room_migrate: (codePtr, keyPtr) => openRoom(false, string(codePtr), string(keyPtr)),
         room_migrated: number => !room || room.number !== number ? -1 : room.failed && !room.moved ? -1 : room.moved,
@@ -1258,7 +1276,7 @@
             u8()[outPtr + key.length] = 0;
         },
         room_close(number) { if (room && room.number === number) closeRoom(); },
-        room_end(number) { if (room && room.number === number && room.hosting) sayEnded(room); },
+        room_end(number) { if (room && room.number === number && room.hosting && !room.taken) sayEnded(room); },
         // The code into `out` (7 bytes), "" while there's none: never a room
         // that failed, nor one the relay can't be told about.
         room_code(outPtr) {
@@ -1428,6 +1446,7 @@
                 if (allocated.status === 200) return connect(r, picked.host, allocated.body);
                 const taken = allocated.status === 409 || /already (exists|registered)/i.test(allocated.text);
                 if (!taken) return refused(r, 'opening a room', allocated);
+                if (r.chosen) return codeTaken(r);
                 if (tries >= 5) return say(r, 'PurrLay found no free room code. Try again');
                 r.code = newCode();
             }
@@ -1460,7 +1479,7 @@
                 const claim = await again('/migration/claim', { name: r.code, migration_secret: r.secret });
                 if (gone()) return;
                 if (claim.status === 200) return connect(r, claim.body.host, claim.body);
-                if (claim.status === 403 && r.ids.size === 0) {
+                if (claim.status === 403 && r.ids.size === 0 && !r.chosen) {
                     // No one was in it to take it over: it was granted to this page, and the answer never got here
                     printErr(`purr: room ${r.code} can't be opened again, so the match gets another code`);
                     r.code = newCode();
@@ -1620,8 +1639,10 @@
         }
 
         return {
-            room_host() {
-                const r = open(true, newCode());
+            room_host(codePtr) {
+                const code = string(codePtr);
+                const r = open(true, code || newCode());
+                r.chosen = !!code;
                 host(r).catch(error => say(r, error.message));
                 return r.number;
             },
@@ -1733,7 +1754,10 @@
         given = false;
         return r && !r.failed && same(r) ? r.number : 0;
     };
-    platform.room_host = () => takeGiven(r => r.hosting) || rooms.calls.room_host();
+    platform.room_host = codePtr => {
+        const code = string(codePtr);
+        return takeGiven(r => r.hosting && (!code || r.code === code)) || rooms.calls.room_host(codePtr);
+    };
     platform.room_join = codePtr => {
         const code = string(codePtr).replace(/\s+/g, '').toUpperCase();
         return takeGiven(r => !r.hosting && r.code === code) || rooms.calls.room_join(codePtr);

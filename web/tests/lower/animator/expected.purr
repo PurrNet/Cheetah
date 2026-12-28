@@ -68,6 +68,18 @@ system FighterState_peek(mut FighterState purrSelf, Animator.Animated anim)
     purrSelf.velocity = Animator.Value(anim, Animator.ParameterOfHash(anim.controller, -823668238));
 }
 
+[Tick, After(Animator.AnimatorStages.Step)]
+system FighterState_settle(mut FighterState purrSelf)
+{
+    purrSelf.attacking = false;
+}
+
+[Tick, Before(Animator.AnimatorStages.Step)]
+system FighterState_prepare(mut FighterState purrSelf)
+{
+    purrSelf.punch = true;
+}
+
 [Tick]
 system FighterState_sway(FighterState purrSelf, mut Animator.Animated anim, Time purrTime)
 {

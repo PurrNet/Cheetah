@@ -315,7 +315,11 @@ namespace Godot
         public static bool IsMouseButtonPressed(MouseButton button) => false;
     }
 
-    public class InputEvent : Resource { }
+    public class InputEvent : Resource
+    {
+        public bool IsActionPressed(StringName action, bool allowEcho = false, bool exactMatch = false) => false;
+        public bool IsActionReleased(StringName action, bool exactMatch = false) => false;
+    }
     public class InputEventMouseMotion : InputEvent { public Vector2 Relative { get; set; } }
 
     public class Node : GodotObject
@@ -332,6 +336,10 @@ namespace Godot
         }
         public StringName Name { get; set; }
         public string SceneFilePath { get; set; }
+        public enum ProcessModeEnum : long { Inherit = 0, Pausable = 1, WhenPaused = 2, Always = 3, Disabled = 4 }
+        public new class PropertyName : GodotObject.PropertyName { public static readonly StringName ProcessMode = "process_mode"; }
+        public ProcessModeEnum ProcessMode { get; set; }
+        public bool CanProcess() => true;
         public Node Owner { get; set; }
 
         public virtual void _Ready() { }
@@ -519,6 +527,48 @@ namespace Godot
     {
         public Material GetSurfaceOverrideMaterial(int surface) => null;
         public void SetSurfaceOverrideMaterial(int surface, Material material) { }
+    }
+
+    public class Marker3D : Node3D { }
+    public class Marker2D : Node2D { }
+
+    public class RayCast3D : Node3D
+    {
+        public bool Enabled { get; set; }
+        public Vector3 TargetPosition { get; set; }
+        public uint CollisionMask { get; set; }
+        public bool ExcludeParent { get; set; }
+        public bool CollideWithAreas { get; set; }
+        public bool CollideWithBodies { get; set; }
+        public bool HitFromInside { get; set; }
+        public bool HitBackFaces { get; set; }
+        public void ForceRaycastUpdate() { }
+        public bool IsColliding() => default;
+        public Vector3 GetCollisionPoint() => default;
+        public Vector3 GetCollisionNormal() => default;
+        public GodotObject GetCollider() => default;
+        public int GetColliderShape() => default;
+        public void AddException(CollisionObject3D node) { }
+        public void SetCollisionMaskValue(int layerNumber, bool value) { }
+    }
+
+    public class RayCast2D : Node2D
+    {
+        public bool Enabled { get; set; }
+        public Vector2 TargetPosition { get; set; }
+        public uint CollisionMask { get; set; }
+        public bool ExcludeParent { get; set; }
+        public bool CollideWithAreas { get; set; }
+        public bool CollideWithBodies { get; set; }
+        public bool HitFromInside { get; set; }
+        public void ForceRaycastUpdate() { }
+        public bool IsColliding() => default;
+        public Vector2 GetCollisionPoint() => default;
+        public Vector2 GetCollisionNormal() => default;
+        public GodotObject GetCollider() => default;
+        public int GetColliderShape() => default;
+        public void AddException(CollisionObject2D node) { }
+        public void SetCollisionMaskValue(int layerNumber, bool value) { }
     }
 
     public class Label3D : Node3D

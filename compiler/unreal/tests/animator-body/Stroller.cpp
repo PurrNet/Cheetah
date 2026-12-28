@@ -28,10 +28,10 @@ void ASpecter::Haunt()
 {
 	Animator->SetFloat(TEXT("Speed"), 200);
 	if (Match::Tick() == 50) Capsule->SetCollisionEnabled(ECollisionEnabled::PhysicsOnly);
-	if (Match::Tick() == 50 || Match::Tick() == 80) UE_LOG(LogTemp, Display, TEXT("%lld: the ghost is %s the wall"), Match::Tick(), GetActorLocation().X > 150 ? TEXT("past") : TEXT("at"));
+	if (Match::Tick() == 50 || Match::Tick() == 80) UE_LOG(LogTemp, Display, TEXT("%d: the ghost is %s the wall"), Match::Tick(), GetActorLocation().X > 150 ? TEXT("past") : TEXT("at"));
 }
 
 void ARoller::Look()
 {
-	if (Match::Tick() == 20 || Match::Tick() == 80 || Match::Tick() == 98) UE_LOG(LogTemp, Display, TEXT("%lld: at %.0f cm/s, %.0f"), Match::Tick(), Body->GetPhysicsLinearVelocity().X, GetActorLocation().X);
+	if (Match::Tick() == 20 || Match::Tick() == 80 || Match::Tick() == 98) UE_LOG(LogTemp, Display, TEXT("%d: at %.0f cm/s, %.0f"), Match::Tick(), Body->GetPhysicsLinearVelocity().X, GetActorLocation().X);
 }

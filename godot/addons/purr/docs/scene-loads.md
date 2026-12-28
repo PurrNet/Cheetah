@@ -14,17 +14,14 @@ class_name Arena
 extends SimulatedIdentity
 
 
-func _ready() -> void:
-	Simulated.command(restart).with_sender()
-	Simulated.command(next).with_sender()
-
-
 # The level again: everything in it is where the scene has it, and each player gets a body again
+#@command @sender
 func restart(_sender: int) -> void:
 	get_tree().reload_current_scene()
 
 
 # The next level, by its scene's path
+#@command @sender
 func next(_sender: int) -> void:
 	get_tree().change_scene_to_file("res://level_2.tscn")
 ```
@@ -59,10 +56,7 @@ extends SimulatedIdentity
 var points := 0
 
 
-func _ready() -> void:
-	Simulated.on(early_spawned, _setup)
-
-
+#@on(early_spawned)
 func _setup() -> void:
 	# This node starts in the opening scene and lives for the whole match.
 	if Match.tick > 0:
@@ -89,11 +83,7 @@ extends SimulatedIdentity
 @export var floor_scene: PackedScene
 
 
-func _ready() -> void:
-	Simulated.command(open).with_sender()
-	Simulated.command(close).with_sender()
-
-
+#@command @sender
 func open(_sender: int) -> void:
 	for there: ShopFloor in Simulated.find_all(ShopFloor):
 		return   # it's open already
@@ -102,6 +92,7 @@ func open(_sender: int) -> void:
 	add_sibling(made)
 
 
+#@command @sender
 func close(_sender: int) -> void:
 	for there: ShopFloor in Simulated.find_all(ShopFloor):
 		there.queue_free()
@@ -147,10 +138,7 @@ var wave := 0
 var level := ""
 
 
-func _ready() -> void:
-	Simulated.on(tick, _spawning)
-
-
+#@simulate
 func _spawning(_delta: float) -> void:
 	if get_tree().current_scene.scene_file_path != "res://arena.tscn":   # or .name
 		return
@@ -169,9 +157,9 @@ Instance IDs belong to one running process. Compare them only on that machine.
 
 ## What isn't written in simulated code
 
-A change in a view (`Simulated.view(...)`), in `_process` or in another function of this machine's (a
-`Simulated.local` handler, `_ready` past its bindings) is an error: it would change the scene on one machine only.
-Change it in a function `Simulated.on` runs, or send a command whose function changes it.
+A change in a view (`Simulated.view(...)`), in `_process` or in another function of this machine's (one with
+`@local` above it, `_ready`) is an error: it would change the scene on one machine only.
+Change it in a function with `#@simulate` or `#@on(...)` above it, or send a command whose function changes it.
 
 A change in plain GDScript (a menu) is this machine's alone, as before. Where it is one of the match's scenes, the
 Output says once that the copy is this machine's and shows nothing of the match.

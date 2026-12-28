@@ -106,6 +106,17 @@ export default defineConfig({ plugins: [purr()] });
 
 The plugin builds the game when the dev server starts, on each save and before `vite build`, and fetches its `purr`
 the first time a build needs it. A build that asks while it comes waits for it.
+
+To draw with something else, install its package in place of `@purrnet/three`:
+
+| Package | What it draws with |
+|---|---|
+| `@purrnet/three` | Three.js 0.170 and newer |
+| `@purrnet/r3f` (with `@purrnet/three`) | React Three Fiber 8.13 and newer with React 18, or 9 with React 19 |
+| `@purrnet/babylon` | Babylon.js 7.30 and newer |
+| `@purrnet/pixi3d` | PixiJS 3D 0.2.1 and newer, with PixiJS 8.24 or newer |
+| `@purrnet/pixi` | PixiJS 8 |
+| `@purrnet/phaser` | Phaser 3.60 and newer, or 4 |
 :::
 
 ## Another purr
@@ -198,7 +209,10 @@ the editor has purr write the folder again, Unity compiles it, and your scripts 
 :::
 
 :::godot godot-csharp
-Close Godot, delete `addons/purr` and `addons/purrnet`, and copy the new ones in their place. Copied over the old ones,
+While a newer release is out, the **Cheetah** panel at the bottom of the editor says so. Press **Update**, then **Restart**.
+An addon you keep as a Git clone is left alone.
+
+To do it by hand, close Godot, delete `addons/purr` and `addons/purrnet`, and copy the new ones in their place. Copied over the old ones,
 files the new version no longer has stay behind, and a C# project then doesn't compile. Open the project: the addon fetches the new version's
 `purr`. (If you set Purr Path or `PURR_COMMAND`, update it to the matching version or clear it so the addon uses its own.)
 :::
@@ -213,6 +227,45 @@ npm install -D @purrnet/vite@latest
 
 The next build fetches the new version's `purr` and writes `src/game` again. (If you set `PURR_COMMAND` or
 `purr({ purr })`, update it to the matching version or take it out so the plugin uses its own.)
+:::
+
+:::godot godot-csharp
+## From 0.56 and older
+:::
+
+:::godot
+What a function is for is written above it now, in a comment that starts with `#@`, where it was a call in `_ready`:
+
+```gdscript godot fragment
+# Before
+func _ready() -> void:
+    Simulated.on(tick, _move)
+    Simulated.on(damaged, _on_damaged)
+    Simulated.command(buy).with_ownership()
+
+# After
+#@simulate
+func _move(delta: float) -> void:
+
+#@on(damaged)
+func _on_damaged(amount: int) -> void:
+
+#@command @with_ownership
+func buy(item: int) -> void:
+```
+
+- **Write new scripts with these [attributes](scripts.md#attributes).** The old calls are obsolete. They still work, and each
+  one is a warning (`PGD0133`) that gives the new line and where it goes.
+- **To change them all at once**, open **Project > Tools > Cheetah: Update Scripts**. It moves every call of the project's
+  scripts to its function or field and leaves the rest of the file as it is. Commit your project first, so you can look
+  through what it changed.
+- **Godot 4.5** is the oldest version the addon runs on.
+- **Godot's `unused_signal` warning** is turned off in the project's settings, once. A signal that is heard by a `#@on(...)` and
+  emitted by another script looks unused to Godot. Turn it back on in **Project Settings > Debug > GDScript** if you want it.
+:::
+
+:::godot-csharp
+**Godot 4.5** is the oldest version the addon runs on.
 :::
 
 ## From 0.55 and older
