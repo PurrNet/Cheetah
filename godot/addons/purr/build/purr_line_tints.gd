@@ -77,3 +77,32 @@ static func _script_views() -> Array[ScriptEditorBase]:
 
 static func _validated(view: ScriptEditorBase) -> Signal:
 	return Signal(view, VALIDATED.filter(view.has_signal)[0])
+
+
+## The names of the open scripts whose text isn't what is on the disk
+func unsaved() -> PackedStringArray:
+	var out := PackedStringArray()
+	var scripts := EditorInterface.get_script_editor().get_open_scripts()
+	var views := _script_views()
+	for i in mini(scripts.size(), views.size()):
+		var path := scripts[i].resource_path
+		if FileAccess.file_exists(path) and (views[i].get_base_editor() as CodeEdit).text != FileAccess.get_file_as_string(path).replace("\r", ""):
+			out.append(path.get_file())
+	return out
+
+
+## An open script was written from outside its view: the view has its text now, and one undo takes that back
+func reread(path: String) -> void:
+	var scripts := EditorInterface.get_script_editor().get_open_scripts()
+	var views := _script_views()
+	for i in mini(scripts.size(), views.size()):
+		if scripts[i].resource_path != path:
+			continue
+		var code := views[i].get_base_editor() as CodeEdit
+		var line := code.get_caret_line()
+		code.begin_complex_operation()
+		code.select_all()
+		code.insert_text_at_caret(FileAccess.get_file_as_string(path).replace("\r", ""))
+		code.end_complex_operation()
+		code.set_caret_line(mini(line, code.get_line_count() - 1))
+		code.tag_saved_version()

@@ -1,0 +1,12 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://trap.gd" id="1"]
+
+[node name="Room" type="Node3D"]
+
+[node name="Trap" type="Area3D" parent="."]
+script = ExtResource("1")
+
+[node name="Snap" type="AudioStreamPlayer3D" parent="Trap"]
+
+[connection signal="body_entered" from="Trap" to="Trap" method="_on_body_entered"]
