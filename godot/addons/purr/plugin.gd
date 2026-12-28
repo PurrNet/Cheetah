@@ -355,7 +355,7 @@ func _saved(resource: Resource) -> void:
 		return
 	if resource is GDScript:
 		var source: String = (resource as GDScript).source_code
-		if not RegEx.create_from_string(PurrBuild.SIMULATED_SCRIPT).search(source) and not PurrBuild.is_simulated(resource as GDScript):
+		if not PurrBuild.is_simulated_base(PurrGDParser.read_header(source).extends) and not PurrBuild.is_simulated(resource as GDScript):
 			return
 	elif resource is Script and resource.resource_path.ends_with(".cs"):
 		pass

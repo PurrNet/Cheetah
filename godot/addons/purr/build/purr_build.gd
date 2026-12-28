@@ -637,44 +637,37 @@ func _errors() -> int:
 	return n
 
 
-const SIMULATED_SCRIPT := PurrGDParser.EXTENDS + "(SimulatedIdentity|SimulatedIdentity2D|SimulatedComponent|SimulatedSystem|SimulatedInput|SimulatedRigidBody3D|SimulatedVehicleBody3D|SimulatedAnimatableBody3D|SimulatedCharacterBody3D|SimulatedArea3D|SimulatedRigidBody2D|SimulatedAnimatableBody2D|SimulatedCharacterBody2D|SimulatedArea2D)\\b"
+## Whether a class is one of the bases a simulated script extends (SimulatedEvents isn't: see _events_scripts)
+static func is_simulated_base(name: String) -> bool:
+	return name in PurrLower.BASES or name in ["SimulatedSystem", "SimulatedInput"]
 
 
-const EXTENDS := PurrGDParser.EXTENDS + "(\\w+|\"[^\"]+\")"
-const CLASS_NAME := PurrGDParser.CLASS_NAME + "(\\w+)"
+# The file of the script that one extends, "" where it's none of `names` (class name: path). `header`: PurrGDParser.read_header
+static func _parent_path(header: Dictionary, names: Dictionary) -> String:
+	return header.extends_path if header.extends_path != "" else names.get(header.extends, "")
 
 
 # The project's simulated scripts: every .gd outside addons/ and .godot/ that extends a Simulated base, or a script
 # that does (`extends Enemy`, `extends "res://enemy.gd"`), however far down. `plain` takes, of the remaining
 # scripts, those that may start a worker, read the physics or call a simulated node's functions (PurrLower.plain_scripts).
-# `all` is given every script, as read.
+# `all` is given every script, as read, with its PurrGDParser.read_header.
 func _find_scripts(dir: String, out: Array, plain = null, all := []) -> void:
 	_gd_files(dir, all)
-	var base := RegEx.create_from_string(SIMULATED_SCRIPT)
-	var called := RegEx.create_from_string(CLASS_NAME)
-	var extended := RegEx.create_from_string(EXTENDS)
 	var simulated := {}   # path: true
 	var names := {}       # class name: path
 	for s in all:
-		if base.search(s.text):
+		if is_simulated_base(s.header.extends):
 			simulated[s.path] = true
-		var m := called.search(s.text)
-		names[m.get_string(1) if m else ""] = s.path
+		if s.header.name != "":
+			names[s.header.name] = s.path
 	var found := true
 	while found:
 		found = false
 		for s in all:
-			if simulated.has(s.path):
-				continue
-			var m := extended.search(s.text)
-			if m == null:
-				continue
-			var parent := m.get_string(1)
-			var path: String = parent.trim_prefix("\"").trim_suffix("\"") if parent.begins_with("\"") else names.get(parent, "")
-			if simulated.has(path):
+			if not simulated.has(s.path) and simulated.has(_parent_path(s.header, names)):
 				simulated[s.path] = true
 				found = true
-	var simulated_names := names.keys().filter(func(name: String) -> bool: return name != "" and simulated.has(names[name]))
+	var simulated_names := names.keys().filter(func(name: String) -> bool: return simulated.has(names[name]))
 	for s in all:
 		if simulated.has(s.path):
 			out.append(s)
@@ -691,11 +684,9 @@ func _events_scripts(all: Array) -> Array:
 		var name: String = p.name
 		if name.begins_with("autoload/"):
 			autoloads[str(ProjectSettings.get_setting(name)).trim_prefix("*")] = name.substr(9)
-	var extended := RegEx.create_from_string(EXTENDS)
 	var out := []
 	for s in all:
-		var m := extended.search(s.text)
-		if m and m.get_string(1) == "SimulatedEvents":
+		if s.header.extends == "SimulatedEvents":
 			out.append({"path": s.path, "text": s.text, "autoload": autoloads.get(s.path, "")})
 	return out
 
@@ -711,7 +702,8 @@ func _gd_files(dir: String, out: Array) -> void:
 	for file in d.get_files():
 		if file.get_extension() == "gd":
 			var path := dir.path_join(file)
-			out.append({"path": path, "text": FileAccess.get_file_as_string(path)})
+			var text := FileAccess.get_file_as_string(path)
+			out.append({"path": path, "text": text, "header": PurrGDParser.read_header(text)})
 
 
 ## Whether a script is simulated: it extends a Simulated base, itself or through the scripts it extends
@@ -748,21 +740,16 @@ static func is_system_script(script: Script) -> bool:
 static func _simulated_paths(scripts: Array) -> Dictionary:
 	var simulated := {}
 	var names := {}
-	var comp_re := RegEx.create_from_string(PurrGDParser.EXTENDS + "SimulatedComponent\\b")
-	var sys_re := RegEx.create_from_string(PurrGDParser.EXTENDS + "SimulatedSystem\\b")
-	var ext_re := RegEx.create_from_string(EXTENDS)
-	var cls_re := RegEx.create_from_string(CLASS_NAME)
+	var headers := {}   # path: PurrGDParser.read_header
 	for s in scripts:
-		var text: String = s.get("text", "")
-		if comp_re.search(text):
-			simulated[s.path] = "component"
-		elif sys_re.search(text):
-			simulated[s.path] = "system"
-		else:
-			simulated[s.path] = true
-		var m := cls_re.search(text)
-		if m:
-			names[m.get_string(1)] = s.path
+		var header := PurrGDParser.read_header(s.get("text", ""))
+		headers[s.path] = header
+		match header.extends:
+			"SimulatedComponent": simulated[s.path] = "component"
+			"SimulatedSystem": simulated[s.path] = "system"
+			_: simulated[s.path] = true
+		if header.name != "":
+			names[header.name] = s.path
 	# Propagate `component` kind through subclass chains (`extends Health` where `Health extends SimulatedComponent`)
 	var changed := true
 	while changed:
@@ -770,11 +757,7 @@ static func _simulated_paths(scripts: Array) -> Dictionary:
 		for s in scripts:
 			if typeof(simulated.get(s.path)) != TYPE_BOOL:
 				continue
-			var m := ext_re.search(s.get("text", ""))
-			if m == null:
-				continue
-			var parent := m.get_string(1)
-			var ppath: String = parent.trim_prefix("\"").trim_suffix("\"") if parent.begins_with("\"") else names.get(parent, "")
+			var ppath := _parent_path(headers[s.path], names)
 			if typeof(simulated.get(ppath)) == TYPE_STRING and simulated.get(ppath) == "component":
 				simulated[s.path] = "component"
 				changed = true

@@ -407,17 +407,11 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	var pre_name := {}
 	var pre_ext := {}
 	var pre_bound := {}
-	var name_re := RegEx.create_from_string(PurrGDParser.CLASS_NAME + "(\\w+)")
-	var ext_re := RegEx.create_from_string(PurrGDParser.EXTENDS + "(?:\"([^\"]+)\"|(\\w+))")
 	for s in scripts:
-		var nm := name_re.search(s.text)
-		var cname: String = nm.get_string(1) if nm != null else PurrGDParser._pascal(s.path.get_file().get_basename())
+		var header := PurrGDParser.read_header(s.text)
+		var cname: String = header.name if header.name != "" else PurrGDParser._pascal(s.path.get_file().get_basename())
 		pre_name[s.path] = cname
-		var em := ext_re.search(s.text)
-		if em != null:
-			pre_ext[s.path] = em.get_string(1) if em.get_string(1) != "" else em.get_string(2)
-		else:
-			pre_ext[s.path] = ""
+		pre_ext[s.path] = header.extends_path if header.extends_path != "" else header.extends
 		pre_bound[cname] = PurrGDParser.quick_bound_names(s.text, _tokens)
 	var cname_to_parent := {}
 	for s in scripts:
@@ -1117,14 +1111,11 @@ func is_enum_purr(pt: String) -> bool:
 ## The plain classes of the scripts the match doesn't have, by name: those that extend `RefCounted`, `Object` or nothing
 static func outside_classes(scripts: Array) -> Dictionary:
 	var found := {}
-	var called := RegEx.create_from_string(PurrGDParser.CLASS_NAME + "(\\w+)")
-	var extended := RegEx.create_from_string(PurrGDParser.EXTENDS + "(\"[^\"]+\"|\\w+)")
 	var shares := RegEx.create_from_string("(?m)^(?:class|static\\s+func)\\s")
 	for s in scripts:
-		var name := called.search(s.text)
-		var base := extended.search(s.text)
-		if name != null and (base == null or base.get_string(1) in ["RefCounted", "Object"]):
-			found[name.get_string(1)] = {"path": s.path, "holds": shares.search(s.text) != null}
+		var header: Dictionary = s.header if s.has("header") else PurrGDParser.read_header(s.text)
+		if header.name != "" and header.extends_path == "" and header.extends in ["", "RefCounted", "Object"]:
+			found[header.name] = {"path": s.path, "holds": shares.search(s.text) != null}
 	return found
 
 
