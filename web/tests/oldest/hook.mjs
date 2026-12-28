@@ -9,12 +9,19 @@ const renderers = Object.keys(JSON.parse(readFileSync(new URL('package.json', im
 // As a bundler has them: one Three.js, for what imports it and what requires it, and Phaser without its sources' own packages
 const files = { three: './node_modules/three/build/three.module.js', phaser: 'phaser/dist/phaser.js' };
 
+let resolving = false; // newer Nodes run this hook for `here.resolve` too
+
 registerHooks({
     resolve(name, context, next) {
         const [renderer] = renderers.filter(one => name === one || name.startsWith(`${one}/`));
-        if (!renderer) return next(name, context);
+        if (!renderer || resolving) return next(name, context);
         const wanted = files[name] ?? name;
         if (context.conditions.includes('import')) return next(wanted, { ...context, parentURL: import.meta.url });
-        return { url: pathToFileURL(here.resolve(wanted)).href, shortCircuit: true };
+        resolving = true;
+        try {
+            return { url: pathToFileURL(here.resolve(wanted)).href, shortCircuit: true };
+        } finally {
+            resolving = false;
+        }
     },
 });
