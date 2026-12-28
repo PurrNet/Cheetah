@@ -301,7 +301,8 @@ export class Peer extends Simulated {
 }
 ```
 
-The page then uses a channel only while the room says that it's that player's:
+The page makes each connection for one player's `Peer`, and uses it only while that `Peer` is there and has the fingerprint
+the connection proved:
 
 ```ts web file=main.ts project=unverified
 import { type PlayerID, Session, Simulation } from "@purrnet/cheetah";
@@ -309,44 +310,61 @@ import { game } from "./game/game.js";
 import { Peer } from "./peer.js";
 
 const sim = await Simulation.load(game);
-interface Link { player: PlayerID; fingerprint: string; channel: RTCDataChannel }
+interface Link { peer: Peer; connection: RTCPeerConnection; channel: RTCDataChannel; proven: boolean }
 const links = new Set<Link>();
 
-// Make each of this page's connections with it: new RTCPeerConnection({ certificates: [certificate] })
-export const certificate = await RTCPeerConnection.generateCertificate({ name: "ECDSA", namedCurve: "P-256" } as EcKeyGenParams);
-
-// "" for one that names none, or more than one: it could prove either
-function fingerprintOf(description: RTCSessionDescription | null) {
-    const named = new Set((description?.sdp.match(/^a=fingerprint:.*$/gim) ?? []).map(line => line.trim().toLowerCase()));
+// "" for a description that names no fingerprint, or more than one: it could prove either
+function fingerprintOf(description: RTCSessionDescriptionInit | null) {
+    const named = new Set((description?.sdp?.match(/^a=fingerprint:.*$/gim) ?? []).map(line => line.trim().toLowerCase()));
     return named.size === 1 ? [...named][0]! : "";
 }
 
-const isTheirs = ({ player, fingerprint }: Link) =>
-    sim.entities(Peer).some(peer => peer.owner === player && peer.fingerprint === fingerprint);
+// This page's certificate, and its fingerprint as an offer says it
+const certificate = await RTCPeerConnection.generateCertificate({ name: "ECDSA", namedCurve: "P-256" } as EcKeyGenParams);
+const probe = new RTCPeerConnection({ certificates: [certificate] });
+probe.createDataChannel("");
+const fingerprint = fingerprintOf(await probe.createOffer());
+probe.close();
 
 function drop(link: Link) {
     links.delete(link);
     link.channel.onmessage = link.channel.onclose = null;
-    link.channel.close();
+    link.connection.close();
 }
 
-Session.onPlayerLeft(player => { for (const link of [...links]) if (link.player === player) drop(link); });
-Session.onDisconnected(() => { for (const link of [...links]) drop(link); });
-Session.onConnected(() => { for (const link of [...links]) drop(link); });      // another room, joined from the last one
+// Whether the room says that it's theirs. Once it was and no longer is, it's over for good
+function isTheirs(link: Link) {
+    const { peer, connection } = link, proves = fingerprintOf(connection.currentRemoteDescription);
+    const theirs = peer.alive && proves !== "" && proves === peer.fingerprint;
+    if (theirs) link.proven = true;
+    else if (link.proven || !peer.alive) drop(link);
+    return theirs;
+}
+
+// Joining another room from this one says no onDisconnected
+function leftRoom() { for (const link of links) drop(link); }
+Session.onDisconnected(leftRoom);
+Session.onRoomChanged(leftRoom);
+Session.onConnected(() => {
+    leftRoom();
+    sim.entities(Peer).find(peer => peer.isOwner)?.connectsWith(fingerprint);
+});
 
 sim.onInput(({ tick, input }) => {                      // each of your inputs, as it's sent to the room
     const message = new Uint8Array(4 + input.length);
     new DataView(message.buffer).setUint32(0, tick);
     message.set(input, 4);
-    for (const link of links) if (link.channel.readyState === "open" && isTheirs(link)) link.channel.send(message);
+    for (const link of links) if (isTheirs(link) && link.channel.readyState === "open") link.channel.send(message);
 });
 
-// Call it once both descriptions of `connection` are set, with the player it's said to be to
-export function connected(player: PlayerID, connection: RTCPeerConnection, channel: RTCDataChannel) {
-    const link = { player, fingerprint: fingerprintOf(connection.remoteDescription), channel };
-    const closed = channel.readyState === "closing" || channel.readyState === "closed";
-    if (!Session.room || player === sim.status.player || !link.fingerprint || closed) return channel.close();
-    sim.entities(Peer).find(peer => peer.isOwner)?.connectsWith(fingerprintOf(connection.localDescription));
+// A connection to `player`, whom Session.players has. Both pages call it, and your game passes on the offer, the answer and
+// the candidates. It closes when either leaves the room: whoever takes the seat next needs another
+export function connectTo(player: PlayerID): RTCPeerConnection | null {
+    const peer = sim.entities(Peer).find(peer => peer.owner === player);
+    if (!Session.room || !peer || peer.isOwner) return null;
+    const connection = new RTCPeerConnection({ certificates: [certificate] });
+    const channel = connection.createDataChannel("inputs", { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 });
+    const link: Link = { peer, connection, channel, proven: false };
     links.add(link);
     channel.binaryType = "arraybuffer";
     channel.onclose = () => drop(link);
@@ -356,6 +374,7 @@ export function connected(player: PlayerID, connection: RTCPeerConnection, chann
         const tick = new DataView(data).getUint32(0);
         sim.addUnverifiedInput({ player, tick, input: new Uint8Array(data, 4) });
     };
+    return connection;
 }
 ```
 
@@ -367,8 +386,10 @@ does: the page corrects itself once the tick closes. So the channel needs neithe
 - A player whose inputs keep differing from the closed ticks isn't listened to for the next 300 ticks.
 - Make sure whose connection it is each time you use it, as above, so that nobody can send inputs in another player's name.
   Don't believe a `PlayerID` the other side names.
-- `Session.onPlayerLeft` alone isn't enough. A `PlayerID` is a seat, and when someone else takes it between two frames, the
-  page hears of neither. Joining another room from this one calls `Session.onConnected`, and not `Session.onDisconnected`.
+- Hold on to the player's `Peer`, not only to their `PlayerID`. That's a seat, and when someone else takes it between two
+  frames, the page hears no `Session.onPlayerLeft`.
+- A page that fell behind takes no such inputs and gives out none until it has played every closed tick in which a player
+  came or went, as it still shows who had the seat before.
 - The others get your input before its tick closes, so a changed game could react to it in the same tick. Don't send
   inputs this way in a game where that matters.
 - A direct connection shows the players each other's IP address.

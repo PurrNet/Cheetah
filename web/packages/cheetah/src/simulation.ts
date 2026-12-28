@@ -1131,8 +1131,9 @@ export class Simulation implements SimulatedHost {
      * Hands over another player's input before the Consensus room has closed its tick, however it got here. This page then
      * predicts that tick with it instead of a guess. The closed tick still decides, so a wrong input is corrected as a
      * wrong guess is. Returns false if it isn't used: this page is in no Consensus room or has no such other player in it,
-     * the tick has closed or is too far ahead, one came for that tick before, its bytes aren't an input of this game, or
-     * that player's inputs have contradicted the closed ticks again and again of late.
+     * the tick has closed or is too far ahead, one came for that tick before, its bytes aren't an input of this game,
+     * that player's inputs have contradicted the closed ticks again and again of late, or this page is behind and has yet
+     * to play a closed tick in which a player came or went.
      */
     addUnverifiedInput(unverified: UnverifiedInput): boolean {
         this.check();

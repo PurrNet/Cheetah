@@ -168,6 +168,7 @@ typedef struct consensus_client {
     consensus_row row;
     struct consensus_unverified *unverified; // Others' inputs ahead of their closed ticks (session_unverified.h): NULL until one comes
     consensus_guess guesses[CONSENSUS_AHEAD];
+    uint32_t seats_from; // The first tick after the last one heard in which a player came or went
 } consensus_client;
 
 static void consensus_forget_unverified(consensus_client *room);
@@ -1089,6 +1090,7 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
         if (kind == 0) joined |= bit;
         room->active ^= bit;
         consensus_drop_unverified(room, slot, tick);
+        room->seats_from = tick + 1u;
         room->sizes[slot] = 0;
         room->prev_len[slot] = 0;
         room->ready &= ~bit;

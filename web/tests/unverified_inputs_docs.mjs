@@ -1,7 +1,9 @@
 // The Consensus page's own example of others' inputs over WebRTC (docs/pages/consensus.md), as it's written there: three
 // pages in frames of one page. Ana and Ben pass each other their inputs; Cy, who isn't in the room, says to be Ben and
-// neither gets Ana's inputs nor is heard; and Ana goes straight to Cy's room, with no leave, where Ben's channel is over
-// and Cy's is used. Ana, Ben and Cy make their connections here, as the example leaves that to the game.
+// neither gets Ana's inputs nor is heard; Ben, whose page closes no connection of its own, leaves and takes his seat again
+// with the same certificate while Ana's page stands still, and only a new connection counts; and Ana goes straight to Cy's room, with no leave, where the channel and an
+// offer of the last room are over and Cy's channel is used. The pages pass on the offers and answers here, as the example
+// leaves that to the game.
 //
 //   node web/tests/unverified_inputs_docs.mjs <an installed purr> <chrome or edge>   (after `npm --prefix web run build`)
 import { createServer } from 'vite';
@@ -46,13 +48,21 @@ import { Steer } from "./steer";
 const who = new URLSearchParams(location.search).get("who");
 if (!who) for (const name of ["ana", "ben", "cy"]) document.body.append(Object.assign(document.createElement("iframe"), { src: "/?who=" + name }));
 else {
-    const { certificate, connected, sim } = await import("./example");
-    // Its connections to the other pages, each by a name of its own
-    const connections = new Map<string, { peer: RTCPeerConnection; channel: RTCDataChannel }>();
-    const says = { room: "", player: 0, players: 0, left: 0, kept: 0, taken: 0, forged: 0, got: {} as Record<string, number>, state: {} as Record<string, string> };
+    // The channel the example makes for each connection, which it keeps to itself
+    const channels = new WeakMap<RTCPeerConnection, RTCDataChannel>(), makes = RTCPeerConnection.prototype.createDataChannel;
+    RTCPeerConnection.prototype.createDataChannel = function (...how) {
+        const channel = makes.apply(this, how);
+        channels.set(this, channel);
+        return channel;
+    };
+    if (who === "ben") RTCPeerConnection.prototype.close = () => {}; // So it's the others' pages that have to
+    const { connectTo, sim } = await import("./example");
+    // Its connections to the other pages, each by a name of its own, and the room each was made in
+    const connections = new Map<string, { peer: RTCPeerConnection; channel: RTCDataChannel; room: string }>();
+    const says = { room: "", player: 0, players: 0, left: 0, went: 0, kept: 0, paused: false, taken: 0, forged: 0,
+        got: {} as Record<string, number>, state: {} as Record<string, string>, over: {} as Record<string, boolean> };
     Session.onDisconnected(() => { says.left++; });
-    // What the example's own listener, which came first, left open as a room begins
-    Session.onConnected(() => { for (const { channel } of connections.values()) if (channel.readyState === "open") says.kept++; });
+    Session.onPlayerLeft(() => { says.went++; });
     // One that says it's of this tick is of the test's own making, and no input
     const FORGED = 0x7fffffff, add = sim.addUnverifiedInput.bind(sim);
     sim.addUnverifiedInput = unverified => {
@@ -64,23 +74,24 @@ else {
     const signal = new BroadcastChannel("signal");
     const send = (to: string, id: string, what: object) => signal.postMessage({ to, from: who, id, ...what });
     const settled = (peer: RTCPeerConnection) => new Promise<void>(done => {
-        const look = () => { if (peer.iceGatheringState === "complete") done(); };
-        peer.onicegatheringstatechange = look;
+        const look = () => { if (peer.iceGatheringState === "complete" || peer.signalingState === "closed") done(); };
+        peer.addEventListener("icegatheringstatechange", look);
         look();
     });
-    function make(other: string, id: string, as: number) {
-        const peer = new RTCPeerConnection({ certificates: [certificate] });
-        const channel = peer.createDataChannel("inputs", { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 });
-        connections.set(id, { peer, channel });
+    // To the page of player \`as\`, by the example, or as one that isn't in the room makes its own for 0
+    function make(id: string, as: number) {
+        const peer = as ? connectTo(as as PlayerID) : new RTCPeerConnection();
+        if (!peer) throw new Error("no connection to player " + as);
+        const channel = as ? channels.get(peer)! : peer.createDataChannel("inputs", { negotiated: true, id: 0 });
+        connections.set(id, { peer, channel, room: sim.status.room });
         says.got[id] = 0;
         channel.addEventListener("message", () => { says.got[id]!++; });
-        channel.addEventListener("open", () => { if (as) connected(as as PlayerID, peer, channel); });
         return peer;
     }
     signal.onmessage = async ({ data }) => {
         if (data.to !== who) return;
         if (data.offer) {
-            const peer = make(data.from, data.id, data.as);
+            const peer = make(data.id, data.as);
             await peer.setRemoteDescription(data.offer);
             await peer.setLocalDescription();
             await settled(peer);
@@ -90,13 +101,18 @@ else {
     const steer = new Steer();
     let count = 0;
     setInterval(async () => {
-        steer.turn = Math.floor(performance.now() / 100) % 100;
-        sim.setInput(steer);
-        sim.frame();
+        if (!says.paused) {
+            steer.turn = Math.floor(performance.now() / 100) % 100;
+            sim.setInput(steer);
+            sim.frame();
+            // Whatever the frame said, none is left of a room the page isn't in any more
+            for (const { peer, room } of connections.values()) if (room !== sim.status.room && peer.signalingState !== "closed") says.kept++;
+        }
         if (++count % 6) return;
-        for (const [id, { channel }] of connections) {
+        for (const [id, { peer, channel }] of connections) {
             says.state[id] = channel.readyState;
-            if (!id.includes("forged") || channel.readyState !== "open" || who !== "cy") continue;
+            says.over[id] = peer.signalingState === "closed";
+            if (id !== "forged" || channel.readyState !== "open" || who !== "cy") continue;
             const message = new Uint8Array(8);
             new DataView(message.buffer).setUint32(0, FORGED);
             channel.send(message);
@@ -108,12 +124,14 @@ else {
         const [what, ...rest] = order.split(" ");
         if (what === "open") Session.open();
         else if (what === "join") Session.join(rest[0]!);
+        else if (what === "leave") Session.leave();
+        else if (what === "pause") says.paused = !says.paused;
         else if (what === "connect") { // To whom, by which id, as which player they are here, and as which this one is there
             const [other, id, as, here] = rest as [string, string, string, string];
-            const peer = make(other, id, Number(as));
+            const peer = make(id, Number(as));
             await peer.setLocalDescription();
             await settled(peer);
-            send(other, id, { offer: peer.localDescription!.toJSON(), as: Number(here) });
+            if (other !== "nobody") send(other, id, { offer: peer.localDescription!.toJSON(), as: Number(here) });
         }
     }, 16);
 }
@@ -154,19 +172,36 @@ try {
     assert.deepEqual([ana.now.forged, cy.now.got.forged], [0, 0], sees());
     step("another's connection in a player's name is neither heard nor told");
 
+    // Ben's page has one certificate throughout, so only his Peer says that he left
+    const { room } = ana.now, went = ana.now.went;
+    ana.orders.push('pause');
+    await until('ana stands still', () => ana.now.paused);
+    ben.orders.push('leave');
+    await until('ben gone', () => !ben.now.room);
+    ben.orders.push('join ' + room);
+    await until('ben back', () => ben.now.room === room && ben.now.players === 2);
+    ana.orders.push('pause');
+    await until("the channel of ben's last stay is over", () => ana.now.over.ben && ben.now.state.ben === 'closed');
+    ana.orders.push(`connect ben again ${ben.now.player} ${ana.now.player}`);
+    const since = { ana: ana.now.taken, ben: ben.now.taken };
+    await until('and a new one is used', () => ana.now.taken > since.ana + 60 && ben.now.taken > since.ben + 60);
+    step(`a seat taken again needs another connection (${ana.now.went - went} times ana was told that ben left)`);
+
+    ana.orders.push(`connect nobody late ${ben.now.player} 0`);
+    await until('ana with an offer nobody answered', () => ana.now.over.late === false);
     cy.orders.push('open');
     await until('cy in a room', () => cy.now.room && cy.now.room !== ana.now.room);
     ana.orders.push('join ' + cy.now.room);
     await until("ana in cy's room", () => ana.now.room === cy.now.room && ana.now.players === 2 && cy.now.players === 2);
-    assert.deepEqual([ana.now.left, ana.now.kept], [0, 0], 'she left the first by joining the other, and no channel stayed open');
-    await until("ben's channel is closed", () => ben.now.state.ben === 'closed' && ana.now.state.ben === 'closed');
+    await until("ben's channel is closed", () => ben.now.state.again === 'closed' && ana.now.over.again && ana.now.over.late);
+    assert.deepEqual([ana.now.left, ana.now.kept], [0, 0], 'she left the first by joining the other, and no connection stayed');
     cy.orders.push(`connect ana cy ${ana.now.player} ${cy.now.player}`);
-    const before = { ana: ana.now.taken, cy: cy.now.taken, ben: ben.now.got.ben };
+    const before = { ana: ana.now.taken, cy: cy.now.taken, ben: ben.now.got.again };
     await until("each has the other's inputs in it", () => ana.now.taken > before.ana + 60 && cy.now.taken > before.cy + 60);
-    assert.equal(ben.now.got.ben, before.ben, sees());
+    assert.equal(ben.now.got.again, before.ben, sees());
     assert.equal(ana.now.forged, 0, sees());
     assert.ok(lay.apart === undefined, `the worlds differ for ${lay.apart}`);
-    step('a room joined from another starts with no channel of the last');
+    step('a room joined from another starts with no connection of the last');
 } finally {
     await shown.stop();
     await dev.close();

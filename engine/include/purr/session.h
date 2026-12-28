@@ -1398,12 +1398,14 @@ bool purr_session_send_command(purr_session *s, const uint8_t *data, uint32_t si
 // Whoever calls this vouches for whose it is.
 // False if it wasn't taken: outside a Consensus match that runs, for this machine's own player or one who isn't there, for
 // a tick that closed already or is 68 ticks or more past the last one this machine confirmed, for bytes that aren't an input
-// of the game's, or if one came for that tick before. A player whose inputs keep contradicting the closed ticks isn't heard
+// of the game's, or if one came for that tick before. Nor is one taken while a player came or went in a tick that closed and
+// this machine has yet to run: its world still says who had the seat before. A player whose inputs keep contradicting the closed ticks isn't heard
 // for the next 300.
 bool purr_session_add_unverified_input(purr_session *s, purr_player_id player, uint32_t tick, const uint8_t *data, uint32_t size);
 // This machine's own inputs, as purr_session_update sent them to a Consensus room's relay, one a call and the first tick
 // first: each whole, `size` bytes, and good until the next purr_session_update. NULL for no more. Those of ticks that closed
-// before this asked are left out, so a program that asks late, or never, misses nothing it could use.
+// before this asked are left out, so a program that asks late, or never, misses nothing it could use. They wait while this
+// machine has yet to run a closed tick in which a player came or went.
 const uint8_t *purr_session_next_input(purr_session *s, uint32_t *tick, uint32_t *size);
 // Subscribe, or unsubscribe with NULL. Only subscribed, connected players
 // receive data. The subscription follows this session across matches/migration.

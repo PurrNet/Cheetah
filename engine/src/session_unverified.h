@@ -62,11 +62,18 @@ static bool consensus_ran_otherwise(const purr_client *c, const uint32_t at, con
     return memcmp(c->scratch, c->input, g->input_size) != 0;
 }
 
+// Whether the worlds this machine shows are past every seat that changed hands in the ticks it heard. Until then a program
+// that asks its world who has a seat is told of who had it, so nothing is taken for a player or given out to pass on.
+static bool consensus_seats_shown(const purr_client *c)
+{
+    return c->verified >= c->consensus->seats_from;
+}
+
 // One that can't be what it says changes nothing: the room goes on
 static bool consensus_hear_unverified(purr_client *c, const uint32_t p, const uint32_t tick, const uint8_t *data, const uint32_t n)
 {
     consensus_client *room = c->consensus;
-    if (!n || !c->welcomed || !c->heard_tick || room->agreed || room->finished) return false;
+    if (!n || !c->welcomed || !c->heard_tick || room->agreed || room->finished || !consensus_seats_shown(c)) return false;
     if (p >= room->players || p >= room->seats || (int32_t)p == c->player || !(room->active & consensus_bit(p))) return false;
     // Counted from the verified tick, so that none takes the place of a closed tick's that hasn't run yet
     if (tick < c->heard_tick || tick - c->verified >= CONSENSUS_AHEAD || tick >= room->limit) return false;
@@ -98,7 +105,7 @@ static bool consensus_hear_unverified(purr_client *c, const uint32_t p, const ui
 static const uint8_t *consensus_next_input(purr_client *c, uint32_t *tick, uint32_t *size)
 {
     consensus_client *room = c->consensus;
-    if (!c->welcomed || room->finished) return NULL;
+    if (!c->welcomed || room->finished || !consensus_seats_shown(c)) return NULL;
     if (room->passed < c->heard_tick) room->passed = c->heard_tick;
     while (room->passed < room->sent) {
         *tick = room->passed++;

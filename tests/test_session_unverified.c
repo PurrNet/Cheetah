@@ -17,6 +17,7 @@ typedef struct early_world {
     uint8_t inputs[EARLY_PLAYERS][EARLY_INPUT], before[EARLY_PLAYERS][EARLY_INPUT]; // Of this tick, and of the last
     uint32_t releases;                                                              // How often a first byte went to 0
     uint64_t mix; // Of every input of every tick so far
+    uint32_t seated[EARLY_PLAYERS]; // How many had each seat, up to who has it
 } early_world;
 
 static void early_start(void *world, float dt, const void *start, uint32_t seed)
@@ -41,7 +42,12 @@ static void early_tick(void *world, const purr_jobs *jobs)
 
 static void early_copy(void *to, const void *from) { *(early_world *)to = *(const early_world *)from; }
 static uint64_t early_hash(const void *world) { return ((const early_world *)world)->mix; }
-static void early_joined(void *world, purr_player_id p) { ((early_world *)world)->active |= 1u << purr_player_index(p); }
+
+static void early_joined(void *world, purr_player_id p)
+{
+    ((early_world *)world)->active |= 1u << purr_player_index(p);
+    ((early_world *)world)->seated[purr_player_index(p)]++;
+}
 
 static void early_left(void *world, purr_player_id player)
 {
@@ -728,6 +734,41 @@ PURR_TEST(unverified_inputs_of_a_tick_that_closed_meanwhile_run_once)
         PURR_CHECK(purr_session_status_of(room.s).client.again_ticks == again);
         purr_session_destroy(room.s);
     }
+}
+
+// A seat changes hands in closed ticks this machine heard but has yet to run, as after a long frame. Its world still shows
+// who had the seat, so until it has run them it takes no input for the seat and gives none of its own to pass on.
+PURR_TEST(unverified_inputs_wait_for_the_seats_that_changed_hands)
+{
+    static early_room room;
+    early_begin(&room, 50);
+    const purr_player_id second = purr_player_from_index(1);
+    const uint8_t input[EARLY_INPUT] = {1, 2, 3};
+    uint32_t tick = 0, size = 0, behind = 0, taken = 0, given = 0;
+    PURR_REQUIRE(((const early_world *)purr_session_world(room.s))->seated[1] == 1);
+    while (purr_session_next_input(room.s, &tick, &size)) given++;
+    PURR_CHECK(given > 0);
+    given = 0;
+    for (uint32_t t = 50; t < 90; t++) {
+        for (uint32_t p = 1; p < EARLY_PLAYERS; p++) early_play(&room, p, t, false);
+        early_close_tick(&room, 90, 0, t == 80 || t == 81 ? 2u : 0u, false);
+    }
+    PURR_REQUIRE(room.world.seated[1] == 2);
+    early_queued_step = 90;
+    for (uint32_t step = 91; step < 120; step++) {
+        purr_session_update(room.s, 0.1 + step / 60.0);
+        const bool shown = ((const early_world *)purr_session_world(room.s))->seated[1] == 2;
+        const bool took = purr_session_add_unverified_input(room.s, second, 60 + step, input, EARLY_INPUT);
+        const bool gave = purr_session_next_input(room.s, &tick, &size) != NULL;
+        PURR_CHECK(shown || (!took && !gave));
+        behind += !shown;
+        taken += took;
+        given += gave;
+        PURR_CHECK(!gave || tick >= 90);
+    }
+    PURR_CHECK(behind > 0 && taken > 0 && given > 0);
+    PURR_CHECK(room.reports == room.closed && !room.wrong);
+    purr_session_destroy(room.s);
 }
 
 // Whose inputs contradict the closed ticks again and again isn't heard for a while, and everyone else is
