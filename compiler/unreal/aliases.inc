@@ -4,6 +4,18 @@
 // tell, by the names in it and in what it calls: such a const T& of a local's is made another name of the place, and a call
 // that can't have one is refused.
 
+// What looking through a method found, by all of what is watched that it goes by there: a method is reached by many ways, and
+// in a project of any size far too many to go through it by each
+typedef struct looked {
+    struct looked *next;
+    const method *m;
+    const decl *own;
+    uint64_t locals; // Which of its parameters are the thing
+    int alias, deep; // Which is the reference: -1 for none
+    bool others, lends, changed, turned;
+    struct { bool changed, turned, stale, placed; } found;
+} looked;
+
 // What is looked for in some code, in the order it runs
 typedef struct watch {
     lowering *l;
@@ -21,7 +33,9 @@ typedef struct watch {
     bool changed;      // The thing is written by a name of its own, so far
     bool turned;       // ...or by the reference
     bool stale;        // What one name wrote is read by the other
+    bool placed;       // ...so what called this has to have the place (has_place)
     int deep;
+    looked **seen;    // By method, 256 lists: the whole search's
 } watch;
 
 static void watch_expr(watch *w, const expr *e);
@@ -104,7 +118,9 @@ static void meets(watch *w, const bool writes)
     if (writes) w->changed = true;
     if (!w->lends || (!writes && !w->turned)) return;
     w->stale = true;
-    if (w->place) has_place(w);
+    if (!w->place) return;
+    w->placed = true;
+    has_place(w);
 }
 
 static void writes(watch *w, const expr *to)
@@ -121,21 +137,41 @@ static void watch_method(watch *w, const expr *call, method *m)
     // A method of this Actor's runs for this one, and one called on another may be the one whose field it is
     watch in = {.l = w->l, .in = m, .outer = w, .fields = w->fields, .others = loose(m) || (on ? !w->others : w->others), .deep = w->deep + 1, .changed = w->changed, .turned = w->turned, .place = w->place};
     if (loose(m) && !m->is_static && (on ? is_of(w, on) : w->own != NULL)) in.own = m->owner;
+    int alias = -1;
+    uint64_t locals = 0;
     for (int i = 0; i < m->params.count; i++) {
         const param *const p = &m->params.items[i];
         const expr *const e = i < call->args.count ? call->args.items[i] : NULL;
         if (e && p->refers && names_alias(w, e)) {
+            alias = i;
             in.alias = p->name;
             in.lends = w->lends && p->changes;
-        } else if (e && p->changes && is_of(w, e)) vec_push(in.locals, p->name);
-        else vec_push(in.hides, p->name);
+        } else if (e && p->changes && is_of(w, e)) {
+            locals |= i < 64 ? (uint64_t)1 << i : 0;
+            vec_push(in.locals, p->name);
+        } else vec_push(in.hides, p->name);
     }
     if (!in.locals.count && !in.fields.count && !in.own) return;
     if (!in.alias.len) in.lends = w->lends; // What it reads by its own names is what the reference wrote
-    watch_stmt(&in, m->body);
-    w->changed |= in.changed;
-    w->turned |= in.turned;
-    w->stale |= in.stale;
+    if (!w->seen) w->seen = arena_alloc(256 * sizeof *w->seen);
+    in.seen = w->seen;
+    looked **const list = &w->seen[((uintptr_t)m >> 4) % 256];
+    looked *had = m->params.count > 64 ? NULL : *list;
+    while (had && !(had->m == m && had->own == in.own && had->locals == locals && had->alias == alias && had->deep == in.deep && had->others == in.others && had->lends == in.lends && had->changed == in.changed
+        && had->turned == in.turned)) had = had->next;
+    if (!had) {
+        had = NEW(looked);
+        *had = (looked){.next = *list, .m = m, .own = in.own, .locals = locals, .alias = alias, .deep = in.deep, .others = in.others, .lends = in.lends, .changed = in.changed, .turned = in.turned};
+        watch_stmt(&in, m->body);
+        had->found.changed = in.changed, had->found.turned = in.turned, had->found.stale = in.stale, had->found.placed = in.placed;
+        *list = had; // Once it's known: what it calls is deeper, so none of that is this
+    }
+    w->changed |= had->found.changed;
+    w->turned |= had->found.turned;
+    w->stale |= had->found.stale;
+    if (!had->found.placed) return;
+    w->placed = true;
+    has_place(w); // What called it by this way too
 }
 
 static void watch_call(watch *w, const expr *e)
