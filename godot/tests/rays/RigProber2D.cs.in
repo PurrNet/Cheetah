@@ -9,8 +9,8 @@ public partial class RigProber2D : SimulatedCharacterBody2D
     [Export] public StaticBody2D Ground;
     [Export] public Area2D Area;
     public int Ticks;
-    public Vector2 Fell, FellNormal, Stale, Moved, Kept, Through, Own, Far, Near, Side, Zone, CaughtAt;
-    public Vector2 WithinNormal = Vector2.One;
+    public Vector2 Fell, FellNormal, Stale, Moved, Kept, Through, Own, Far, Near, Side, Zone, CaughtAt, AskedPast, AskedWithin;
+    public Vector2 WithinNormal = Vector2.One, AskedNormal = Vector2.One;
     public bool FellOnFloor, OwnIsSelf, ZoneIsMet, Within, Forced, Caught;
     public bool Short = true, Outside = true, WasOff = true, TurnedOff = true;
     public int Looks;
@@ -45,6 +45,19 @@ public partial class RigProber2D : SimulatedCharacterBody2D
             WasOff = GetNode<RayCast2D>("Off").IsColliding();
             GetNode<RayCast2D>("Off").ForceRaycastUpdate();
             Forced = GetNode<RayCast2D>("Off").IsColliding();
+            var space = GetWorld2D().DirectSpaceState;
+            var query = PhysicsRayQueryParameters2D.Create(new Vector2(0, 5), new Vector2(0, 2000));
+            var past = space.IntersectRay(query);
+            if (past.Count > 0)
+                AskedPast = past["position"].AsVector2();
+            var inner = PhysicsRayQueryParameters2D.Create(new Vector2(0, 5), new Vector2(0, 2000));
+            inner.HitFromInside = true;
+            var met = space.IntersectRay(inner);
+            if (met.Count > 0)
+            {
+                AskedWithin = met["position"].AsVector2();
+                AskedNormal = met["normal"].AsVector2();
+            }
         }
         if (Ticks == 12)
         {

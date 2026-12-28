@@ -911,12 +911,14 @@ func _ray_var(s: Dictionary, pad: String, out: Array) -> bool:
 		tail = ", body"
 	var line := {}
 	locals[s.name] = "Ray"
-	if inside:
+	if lower.flat and not inside:
+		# Box2D's ray meets what it starts in, there, with no normal: that's hit_from_inside, and Godot.RayPast passes it by
+		tail = (tail if tail != "" else ", default") + (", true" if areas else ", false") + PurrLowerLayers.ray(mask)
+		line = {"text": "%sbool %s_found = Godot.RayPast(%s, %s, %s, out var %s%s);" % [pad, s.name, receiver, from, to, s.name, tail], "line": s.line}
+	elif inside and not lower.flat:
 		# hit_from_inside: a point cast that meets what it starts in, there, with no normal (Godot's is zero too)
-		# (Box2D's cast meets what it starts in at its start, with no flag to say so)
-		tail = (tail if tail != "" else ", default") + (", true" if areas else ", false") + ("" if lower.flat else ", true") + PurrLowerLayers.ray(mask)
-		var point := "Box2D.Circle { radius = 0.0 }, %s, 0.0" if lower.flat else "Box3D.Sphere { radius = 0.0 }, %s, quaternion.identity"
-		line = {"text": "%sbool %s_found = %s.Cast(%s, %s, out var %s%s);" % [pad, s.name, receiver, point % from, to, s.name, tail], "line": s.line}
+		tail = (tail if tail != "" else ", default") + (", true" if areas else ", false") + ", true" + PurrLowerLayers.ray(mask)
+		line = {"text": "%sbool %s_found = %s.Cast(Box3D.Sphere { radius = 0.0 }, %s, quaternion.identity, %s, out var %s%s);" % [pad, s.name, receiver, from, to, s.name, tail], "line": s.line}
 	else:
 		if areas:
 			tail = (tail if tail != "" else ", default") + ", true"

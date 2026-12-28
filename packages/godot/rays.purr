@@ -7,6 +7,38 @@
 #endif
 namespace Godot;
 
+#if PACKAGE_BOX2D && (RAYS_ASKED || PACKAGE_NAMED_RayPast)
+// A ray that passes by what it starts in, as Godot's does without hit_from_inside. Box2D's meets it, with no normal
+bool RayPast(Box2D.Physics physics, float2 from, float2 to, out Box2D.RayHit hit, Box2D.Body ignore, bool areas, Box2D.QueryFilter filter = default)
+{
+    if (!physics.Raycast(from, to, out hit, ignore, areas, filter)) return false;
+    if (hit.normal != float2(0, 0)) return true;
+    physics.RaycastAll(from, to, out var all, ignore, areas, filter);
+    return FirstPast(all, out hit);
+}
+
+// ...in the world as it was
+bool RayPast(Box2D.Query then, float2 from, float2 to, out Box2D.RayHit hit, Box2D.Body ignore, bool areas, Box2D.QueryFilter filter = default)
+{
+    if (!then.Raycast(from, to, out hit, ignore, areas, filter)) return false;
+    if (hit.normal != float2(0, 0)) return true;
+    then.RaycastAll(from, to, out var all, ignore, areas, filter);
+    return FirstPast(all, out hit);
+}
+
+bool FirstPast(List<Box2D.RayHit> all, out Box2D.RayHit hit)
+{
+    hit = default;
+    foreach (var one in all)
+    {
+        if (one.normal == float2(0, 0)) continue;
+        hit = one;
+        return true;
+    }
+    return false;
+}
+
+#endif
 #if RAYS_ASKED && (PACKAGE_BOX3D || PACKAGE_BOX2D)
 
 component RayCast
@@ -222,16 +254,17 @@ void LookAlong(World world, Box2D.Physics physics, mut RayCast ray, float2 from,
     if (ray.excludeParent && world.TryGet<Box2D.Body>(ray.parent, out var above)) passed = above;
     var filter = Box2D.QueryFilter { category = -1, mask = ray.mask };
     mut Box2D.RayHit hit = default;
-    ray.met = ray.bodies && physics.Raycast(from, to, out hit, passed, ray.areas, filter);
-    // Box2D's ray meets what it starts in, with no normal
-    if (!ray.bodies && ray.areas || ray.met && !ray.inside && hit.normal == float2(0, 0))
+    ray.met = false;
+    if (ray.bodies)
     {
-        mut List<Box2D.RayHit> all = [];
-        mut List<Box2D.RayHit> solid = [];
-        physics.RaycastAll(from, to, out all, passed, ray.areas, filter);
+        if (ray.inside) ray.met = physics.Raycast(from, to, out hit, passed, ray.areas, filter);
+        else ray.met = RayPast(physics, from, to, out hit, passed, ray.areas, filter);
+    }
+    else if (ray.areas)
+    {
         // Areas alone: the first that's met with them and not without
-        if (!ray.bodies) physics.RaycastAll(from, to, out solid, passed, false, filter);
-        ray.met = false;
+        physics.RaycastAll(from, to, out var all, passed, true, filter);
+        physics.RaycastAll(from, to, out var solid, passed, false, filter);
         foreach (var one in all)
         {
             mut bool body = !ray.inside && one.normal == float2(0, 0);
