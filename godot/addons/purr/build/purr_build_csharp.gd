@@ -173,7 +173,7 @@ func _compiler_result(res: Dictionary, cmd: String) -> bool:
 		diagnostics.append(PurrBuild.Said.problem(said, false))
 	if res.code == -1:
 		diagnostics.append({"file": "", "line": 0, "col": 0, "severity": "error", "code": "",
-			"message": "Purr: couldn't start %s to compile C# scripts. purr-cs runs on .NET 8 or newer: install the .NET SDK (as Godot's C# needs), make sure `dotnet` is on PATH, restart Godot and build again." % cmd, "notes": []})
+			"message": "Purr: couldn't start %s%s to compile C# scripts. purr-cs runs on .NET 8 or newer: install the .NET SDK (as Godot's C# needs), make sure `dotnet` is on PATH, restart Godot and build again." % [cmd, PurrBuild.Said.because(res.get("why", ""))], "notes": []})
 		return false
 	if res.code != 0:
 		if not diagnostics.any(func(d: Dictionary) -> bool: return d.severity == "error"):

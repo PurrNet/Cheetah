@@ -428,7 +428,7 @@ func finish(res: Dictionary, lower: PurrLower, args: PackedStringArray) -> bool:
 	for said in res.get("messages", []):
 		diagnostics.append(Said.problem(said, lower != null))
 	if code == -1:
-		_general("Purr: couldn't start %s. Check that it's a purr for this system and that you may run it." % purr_path)
+		_general("Purr: couldn't start %s%s. Check that it's a purr for this system and that you may run it." % [purr_path, Said.because(res.get("why", ""))])
 		return false
 	if code != 0 and _errors() == 0:
 		# `purr unity` is the command that builds a host's game, Godot's too: the developer is told of the build

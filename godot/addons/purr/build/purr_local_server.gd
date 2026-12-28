@@ -9,6 +9,7 @@ const BUILT := FOLDER + "/built"     # The last build: the game it's of, then it
 const GOES := FOLDER + "/running"    # The server ends once this file is gone, whatever ended the game (--parent)
 const ENDS_WITHIN := 1000            # Milliseconds it has to say goodbye to its players
 const LISTENS := "purr: dedicated server listening"
+const Program := preload("res://addons/purr/build/purr_program.gd")
 
 
 ## Where the next build goes: a program that runs can't be written over on Windows, so each has a folder of its own, and
@@ -70,7 +71,7 @@ var _runner: PurrRunner
 var _joins := false      # This game plays on the server too
 var _again := false      # The game changed as it played: the server of its new build starts once it's there
 var _look_at := 0
-var _pipe := {}
+var _server: Program   # null: none runs
 var _reader: Thread
 var _lock := Mutex.new()
 var _heard := PackedStringArray()
@@ -117,28 +118,30 @@ func _start() -> void:
 	_connecting = _joins
 	var hidden := OS.get_environment("PURR_HIDDEN")   # A test's, which a server takes for a run with an end
 	OS.unset_environment("PURR_HIDDEN")
-	_pipe = OS.execute_with_pipe(program, args)
+	_server = Program.new()
+	var started := _server.start(program, args)
 	if hidden != "":
 		OS.set_environment("PURR_HIDDEN", hidden)
-	if _pipe.is_empty():
-		push_error("Purr: the dedicated server didn't start: %s can't be run." % program)
+	if not started:
+		push_error("Purr: the dedicated server didn't start: %s can't be run%s." % [program, " (%s)" % _server.why if _server.why != "" else ""])
+		_server = null
 		return
 	_reader = Thread.new()
-	_reader.start(_read.bind(_pipe))
+	_reader.start(_read.bind(_server))
 
 
 # On a thread of its own: a read waits for something to be said
-func _read(pipe: Dictionary) -> void:
+func _read(server: Program) -> void:
 	var errors := Thread.new()
-	errors.start(_read_all.bind(pipe.stderr))
-	_read_all(pipe.stdio)
+	errors.start(_read_all.bind(server, true))
+	_read_all(server, false)
 	errors.wait_to_finish()
 
 
-func _read_all(from: FileAccess) -> void:
+func _read_all(server: Program, errors: bool) -> void:
 	var had := PackedByteArray()
 	while true:
-		var bytes := from.get_buffer(4096)
+		var bytes := server.read(errors)
 		if bytes.is_empty():
 			return   # It ended
 		had.append_array(bytes)
@@ -161,7 +164,7 @@ func _process(_delta: float) -> void:
 				_again = false
 				_start()
 		return
-	if _pipe.is_empty():
+	if _server == null:
 		return
 	var ended := not _reader.is_alive()
 	_lock.lock()
@@ -181,7 +184,7 @@ func _process(_delta: float) -> void:
 			print("Server: " + line)
 	if ended:
 		_reader.wait_to_finish()
-		_pipe = {}
+		_server = null
 		push_error("Purr: the dedicated server stopped: %s" % ("\n".join(_last) if not _last.is_empty() else "it gave no reason."))
 
 
@@ -193,7 +196,7 @@ func _connect() -> void:
 
 # Scripts changed while it plays: this game has the new build, and a server of the last one isn't its any more
 func _changed() -> void:
-	if _pipe.is_empty():
+	if _server == null:
 		return   # Another game's, or the developer's own
 	_runner.request(PurrRunner.Request.LEAVE)
 	_stop()
@@ -202,16 +205,16 @@ func _changed() -> void:
 
 
 func _stop() -> void:
-	if _pipe.is_empty():
+	if _server == null:
 		return
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(GOES))
 	var end := Time.get_ticks_msec() + ENDS_WITHIN
-	while OS.is_process_running(_pipe.pid) and Time.get_ticks_msec() < end:
+	while _server.running() and Time.get_ticks_msec() < end:
 		OS.delay_msec(5)
-	if OS.is_process_running(_pipe.pid):
-		OS.kill(_pipe.pid)
+	if _server.running():
+		_server.kill()
 	_reader.wait_to_finish()
-	_pipe = {}
+	_server = null
 	_heard.clear()
 
 

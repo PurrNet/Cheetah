@@ -3,14 +3,22 @@
 @tool
 extends RefCounted
 
+const Program := preload("res://addons/purr/build/purr_program.gd")
 
-## Runs one of them (purrc too) and waits: {code, messages, reads, output}. `code` is -1 where it couldn't start, `messages`
-## holds each error and warning as it was said, `reads` what a change to makes the result old, and `output` is all of it as a
-## terminal shows it. No Godot scene or editor call: safe on a worker thread.
+
+## Runs one of them (purrc too) and waits: {code, messages, reads, output, why}. `code` is -1 where it couldn't start, and
+## `why` the system's reason. `messages` holds each error and warning as it was said, `reads` what a change to makes the result
+## old, and `output` is all of it as a terminal shows it. No Godot scene or editor call: safe on a worker thread.
 static func run(exe: String, args: PackedStringArray) -> Dictionary:
-	var lines := []
-	var code := OS.execute(exe, args + PackedStringArray(["--messages", "json"]), lines, true)
-	return read(code, "".join(lines))
+	var ran := Program.run(exe, args + PackedStringArray(["--messages", "json"]))
+	var said := read(ran.code, ran.output)
+	said.why = ran.why
+	return said
+
+
+## " (<why>)" where a program couldn't start and the system said why, to go after its name
+static func because(why: String) -> String:
+	return " (%s)" % why if why != "" else ""
 
 
 static func read(code: int, text: String) -> Dictionary:

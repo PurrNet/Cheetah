@@ -10,6 +10,7 @@ extends RefCounted
 const PUBLISHER := "PURR_CONSENSUS_PUBLISHER_TOKEN"
 const ACCOUNT := "res://addons/purrnet/purrnet_auth.gd"
 const Said := preload("res://addons/purr/build/purr_said.gd")
+const Program := preload("res://addons/purr/build/purr_program.gd")
 
 ## What to do where a setting of the project's is what's wrong, by purr's word for it
 const SETTINGS := {
@@ -27,17 +28,13 @@ static func register(purr: String, what: PackedStringArray, publisher := false) 
 	var args := PackedStringArray(["register"]) + what + PackedStringArray(["--messages", "json"])
 	if not publisher:
 		args.append("--token-stdin")
-	var started := OS.execute_with_pipe(purr, args) if purr != "" else {}
-	if started.is_empty():
-		return {"word": "purr", "why": "Couldn't start purr (%s). Open the project in the editor, which gets it, and try again." % purr}
-	var pipe: FileAccess = started.stdio
+	var program := Program.new()
+	if purr == "" or not program.start(purr, args):
+		return {"word": "purr", "why": "Couldn't start purr (%s)%s. Open the project in the editor, which gets it, and try again." % [purr, Said.because(program.why)]}
 	if not publisher:
-		pipe.store_string(load(ACCOUNT).api_key() + "\n")
-		pipe.flush()
-	var said := _all_of(started.stderr) + _all_of(pipe)   # stderr has what it says, which would fill its pipe unread
-	while OS.is_process_running(started.pid):
-		OS.delay_msec(5)
-	var code := OS.get_process_exit_code(started.pid)
+		program.write(load(ACCOUNT).api_key() + "\n")
+	var said := program.read_all(true) + program.read_all()   # Its errors are what it says, which would fill their pipe unread
+	var code := program.code()
 	if code == 0:
 		return {"word": "", "why": ""}
 	var heard := Said.read(code, said)
@@ -45,13 +42,3 @@ static func register(purr: String, what: PackedStringArray, publisher := false) 
 		if why.severity == "error" and why.has("code"):
 			return {"word": why.code, "why": SETTINGS.get(why.code, "\n".join([why.text] + why.get("notes", [])))}
 	return {"word": "purr", "why": "purr register ended with exit code %d:\n%s\n" % [code, heard.output.strip_edges()]}
-
-
-static func _all_of(pipe: FileAccess) -> String:
-	var bytes := PackedByteArray()
-	while true:
-		var part := pipe.get_buffer(4096)   # What is there, once something is: nothing once purr has ended
-		if part.is_empty():
-			return bytes.get_string_from_utf8()
-		bytes.append_array(part)
-	return ""

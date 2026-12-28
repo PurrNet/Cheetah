@@ -9,6 +9,7 @@
 #     fetches its purr, with no crash and no script error (first_open.mjs)
 #   purr_godot_fetch: the addon's fetch of its own purr against every fault of C10_fetch_faults, a build that waits for it, and
 #     a purr the developer names (fetch.mjs)
+#   purr_godot_programs: the programs the addon starts, as Godot opens folders on another thread (programs.mjs)
 #   purr_godot_packages: the PurrNet Packages window (addons/purrnet) alone in a project, against the purrnet.dev that
 #     Unreal's window is held to (tools/packages_site.mjs), with the same installs and removals (packages.mjs)
 #   purr_godot_first_game: the first game of the addon's docs (docs/getting-started.md), its scripts read out of the page,
@@ -128,6 +129,10 @@ if(PURR_NODE)
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/fetch.mjs" --godot "${PURR_GODOT}"
             --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "$<TARGET_FILE:purr_cli>" --work "${CMAKE_CURRENT_BINARY_DIR}/fetch")
     set_tests_properties(purr_godot_fetch PROPERTIES TIMEOUT 900 LABELS godot)
+    add_test(NAME purr_godot_programs
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/programs.mjs" --godot "${PURR_GODOT}"
+            --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --work "${CMAKE_CURRENT_BINARY_DIR}/programs")
+    set_tests_properties(purr_godot_programs PROPERTIES TIMEOUT 180 LABELS godot)
     # The PurrNet Packages window, in a project that has it alone, against the purrnet.dev that Unreal's is held to
     add_test(NAME purr_godot_packages
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/packages.mjs" --godot "${PURR_GODOT}"

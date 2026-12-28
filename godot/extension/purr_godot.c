@@ -25,6 +25,9 @@
 #if PURR_GODOT_GETS
 #include "get_purr.h"
 #endif
+#ifdef _WIN32
+#include "program.h"
+#endif
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -497,6 +500,9 @@ typedef struct purr_simulation {
     char *error; // What last went wrong, as last_error() says it
 #if PURR_GODOT_GETS
     purr_get *get; // The addon's own purr, in the one of these the editor's PurrToolchain has
+#endif
+#ifdef _WIN32
+    purr_program program; // ...and one the addon started, in one of these of its own (purr_program.gd)
 #endif
 
     // Shared C view-packet schema, frame differ, and command encoder (purr/embed_view.h)
@@ -5457,7 +5463,7 @@ static void m_input_gamepad(purr_simulation *self, const void *const *args, void
     gd.variant_new_nil(ret);
 }
 
-#if PURR_GODOT_GETS
+#if PURR_GODOT_GETS || defined(_WIN32)
 static void set_list(void *ret, const gd_variant *items, const int count)
 {
     gd_ref list;
@@ -5471,7 +5477,9 @@ static void set_list(void *ret, const gd_variant *items, const int count)
     gd.from_type[GDEXTENSION_VARIANT_TYPE_ARRAY](ret, &list);
     gd.destroy[GDEXTENSION_VARIANT_TYPE_ARRAY](&list);
 }
+#endif
 
+#if PURR_GODOT_GETS
 // The fetch of the addon's own purr (platform/editor/get_purr.h), for the editor's PurrToolchain, which has no game: the
 // release's purr.json, the addon's version, and a test's first wait before asking again (0)
 static void m_get_open(purr_simulation *self, const void *const *args, void *ret)
@@ -5539,6 +5547,101 @@ static void m_get_other(purr_simulation *self, const void *const *args, void *re
     free(variable);
     free(purr);
     free(answer);
+}
+#endif
+
+#ifdef _WIN32
+// Starts what `program` names with `arguments`, in `folder` (program.h). False with why it can't be.
+static bool start_program(purr_simulation *self, const void *program, const void *arguments, const void *folder, const purr_program_way way,
+                          char *why, const size_t size)
+{
+    gd_packed strings;
+    gd.to_type[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY](&strings, (GDExtensionVariantPtr)arguments);
+    const int64_t count = packed_size(gd.strings_size, &strings);
+    char *where = variant_text(folder), **argv = calloc((size_t)count + 2u, sizeof *argv);
+    bool ok = argv && (argv[0] = variant_text(program)) != NULL;
+    for (int64_t i = 0; ok && i < count; i++) ok = (argv[i + 1] = string_text(gd.strings_at(&strings, i))) != NULL;
+    gd.destroy[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY](&strings);
+    if (!ok) snprintf(why, size, "there's no memory for its command line");
+    purr_program_close(&self->program);
+    ok = ok && purr_program_start(&self->program, (const char *const *)argv, where, way, why, size);
+    for (int64_t i = 0; argv && argv[i]; i++) free(argv[i]);
+    free(argv);
+    free(where);
+    return ok;
+}
+
+// Runs a program to its end: what it ended with (-1 where it couldn't start), what it printed, and why it couldn't
+static void m_program_run(purr_simulation *self, const void *const *args, void *ret)
+{
+    char why[1400] = "", *said = NULL;
+    size_t size = 0, room = 0;
+    int code = -1;
+    if (start_program(self, args[0], args[1], args[2], variant_bool(args[3]) ? PURR_PROGRAM_TOGETHER : PURR_PROGRAM_PRINTS, why, sizeof why)) {
+        for (;;) {
+            if (room - size < 4096u) {
+                char *more = realloc(said, room = room * 2u + 16384u);
+                if (!more) break;
+                said = more;
+            }
+            const size_t got = purr_program_read(&self->program, false, said + size, room - size);
+            if (!got) break;
+            size += got;
+        }
+        code = purr_program_code(&self->program);
+        purr_program_close(&self->program);
+    }
+    char *text = purr_program_text(said, size);
+    gd_variant items[3];
+    set_int(&items[0], code);
+    set_text(&items[1], text ? text : "", text ? strlen(text) : 0);
+    set_text(&items[2], why, strlen(why));
+    set_list(ret, items, 3);
+    free(text);
+    free(said);
+}
+
+// ...or starts it, for the methods below. "", or why it can't be
+static void m_program_start(purr_simulation *self, const void *const *args, void *ret)
+{
+    char why[1400] = "";
+    start_program(self, args[0], args[1], args[2], PURR_PROGRAM_PIPES, why, sizeof why);
+    set_text(ret, why, strlen(why));
+}
+
+static void m_program_read(purr_simulation *self, const void *const *args, void *ret)
+{
+    uint8_t said[16384];
+    set_bytes(ret, said, (uint32_t)purr_program_read(&self->program, variant_bool(args[0]), said, sizeof said));
+}
+
+static void m_program_write(purr_simulation *self, const void *const *args, void *ret)
+{
+    gd_packed bytes;
+    gd.to_type[GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY](&bytes, (GDExtensionVariantPtr)args[0]);
+    const int64_t size = packed_size(gd.bytes_size, &bytes);
+    if (size > 0) purr_program_write(&self->program, gd.bytes_at_const(&bytes, 0), (size_t)size);
+    gd.destroy[GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY](&bytes);
+    gd.variant_new_nil(ret);
+}
+
+static void m_program_running(purr_simulation *self, const void *const *args, void *ret)
+{
+    (void)args;
+    set_bool(ret, purr_program_running(&self->program));
+}
+
+static void m_program_code(purr_simulation *self, const void *const *args, void *ret)
+{
+    (void)args;
+    set_int(ret, purr_program_code(&self->program));
+}
+
+static void m_program_kill(purr_simulation *self, const void *const *args, void *ret)
+{
+    (void)args;
+    purr_program_kill(&self->program);
+    gd.variant_new_nil(ret);
 }
 #endif
 
@@ -5697,6 +5800,15 @@ static const method methods[] = {
     {"_get_absent", m_get_absent, T(STRING), 2, {T(STRING), T(STRING)}, {"variable", "purr"}},
     {"_get_other", m_get_other, T(STRING), 3, {T(STRING), T(STRING), T(STRING)}, {"variable", "purr", "answer"}},
 #endif
+#ifdef _WIN32
+    {"_program_run", m_program_run, T(ARRAY), 4, {T(STRING), T(PACKED_STRING_ARRAY), T(STRING), T(BOOL)}, {"program", "arguments", "folder", "errors"}},
+    {"_program_start", m_program_start, T(STRING), 3, {T(STRING), T(PACKED_STRING_ARRAY), T(STRING)}, {"program", "arguments", "folder"}},
+    {"_program_read", m_program_read, T(PACKED_BYTE_ARRAY), 1, {T(BOOL)}, {"errors"}},
+    {"_program_write", m_program_write, T(NIL), 1, {T(PACKED_BYTE_ARRAY)}, {"bytes"}},
+    {"_program_running", m_program_running, T(BOOL), 0, {0}, {0}},
+    {"_program_code", m_program_code, T(INT), 0, {0}, {0}},
+    {"_program_kill", m_program_kill, T(NIL), 0, {0}, {0}},
+#endif
     {"exported", m_exported, T(BOOL), 0, {0}, {0}},
     {"abi", m_abi, T(INT), 0, {0}, {0}},
 };
@@ -5779,6 +5891,9 @@ static void free_simulation(purr_simulation *self)
 #endif
 #if PURR_GODOT_GETS
     purr_get_free(self->get);
+#endif
+#ifdef _WIN32
+    purr_program_close(&self->program);
 #endif
     free(self->error);
     free(self);
