@@ -1219,9 +1219,10 @@ bool purr_session_watches(const purr_session *s);
 // for a player. False: this machine runs no match, or it's no such command
 bool purr_session_send_host_command(purr_session *s, const uint8_t *data, uint32_t size);
 // This machine's player joins that match, which goes on: they're a player from then on, as one who came over the network
-// is, and the session connects again (PURR_SESSION_REPLACED_EVENT, then PURR_SESSION_CONNECTED_EVENT). False where it
-// watches none, or the match has no place left
-bool purr_session_play_here(purr_session *s);
+// is, and the session connects again (PURR_SESSION_REPLACED_EVENT, then PURR_SESSION_CONNECTED_EVENT). Where their account
+// is known (purr_session_bind_host), they have the place in the match it had. PURR_DISCONNECT_LEFT as they do, else why
+// they can't, the match as it was: _FULL, _BANNED with the ban's `message`, or _FAILED where this machine watches none
+purr_disconnect_reason purr_session_play_here(purr_session *s, const char **message);
 // The same, going on from `world` (the game's purr_world), for hot reloading
 // where a new build is a new program, as on the web. `players` are in it
 // already: this machine's player is the first of them, with no PlayerJoined.
@@ -1245,10 +1246,11 @@ bool purr_session_carried_joins(const purr_session *s);
 // too, `network` closed and the match as it was, where the game's input can't
 // go on `network` (purr_session_input_fits), which stderr says.
 bool purr_session_open(purr_session *s, purr_transport network);
-// Before opening, associate the local player with the account verified by the game's authenticator.
-// A denied opening reports the reason without tearing down the local match.
+// Associates the local player with the account verified by the game's authenticator: before opening, or before they join
+// the match this machine runs with nobody on it (purr_session_play_here).
 bool purr_session_bind_host(purr_session *s, const void *account, uint32_t size);
-void purr_session_open_denied(purr_session *s, const char *why);
+// That opening or that join was denied: reports the reason without tearing down the local match.
+void purr_session_open_denied(purr_session *s, purr_disconnect_reason reason, const char *why);
 // No one else joins the match from now on; the players in it stay.
 void purr_session_close(purr_session *s);
 // Sends a player on another machine out of the match this machine runs (see

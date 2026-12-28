@@ -1082,8 +1082,9 @@ const uint8_t *purr_embed_network_out(purr_embed *e, uint32_t *size);
 // is asked for both halves of it once a frame: on the machine that joins, what proves who its player is; on the one
 // that hosts, whether a proof is good and whose it is. No player joins before its proof is checked, and one whose
 // proof isn't good hears Disconnected with PURR_DISCONNECT_DENIED and the check's words. Both may take as long as
-// they need, up to PURR_GATE_SECONDS. Opening a checked match asks the host first. An initial --host waits
-// for the first frame so the program can set its mode. A dedicated server asks the program beside it (purr/serve.h).
+// they need, up to PURR_GATE_SECONDS. Opening a checked match asks the host first, and one with no player in the match
+// (--no-player) is asked as its own joins it. An initial --host waits for the first frame so the program can set its
+// mode. A dedicated server asks the program beside it (purr/serve.h).
 
 // Who finds out who the players are: no one until the program says so. A match open already asks those who join from
 // now on. Where the program's network did before it named a peer (purr_embed_network_peer), the match asks nobody

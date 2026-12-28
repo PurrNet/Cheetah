@@ -101,7 +101,7 @@ static tally seen(void)
 // knows it by), each lost or late as its conditions say, by a generator that repeats
 
 #define FLIGHTS 8192u
-#define ENDS 4u
+#define ENDS 5u
 #define SERVER_END 1u // The end a match the embed joins is hosted at
 
 typedef struct flight {
@@ -182,7 +182,7 @@ static bool arrive(const bool to_embed, const uint32_t end, flight *out)
 }
 
 // An end's transport, for the engine's own client or server: the embed is at one address to it
-static uint32_t end_numbers[ENDS] = {0, 1, 2, 3};
+static uint32_t end_numbers[ENDS] = {0, 1, 2, 3, 4};
 static const purr_address embed_at = {.kind = PURR_ADDRESS_NETWORK, .host = 9000u, .port = 0u};
 
 static void end_send(void *self, const purr_address to, const void *data, const uint32_t size)
@@ -1087,6 +1087,341 @@ PURR_TEST(embed_network_a_server_with_no_player_takes_its_own)
     PURR_CHECK(purr_embed_command(bench.e, purr_game_layout.type_count, 0u, 0u, &bump, sizeof bump));
     run(0.3);
     PURR_CHECK(seen().bumps == 7);
+    bench_end();
+}
+
+// A server with no player whose program checks who joins, open under a code. Nobody is asked to open it
+static char own_room[sizeof ((purr_embed_status *)0)->room];
+static purr_gate *own_gates[ENDS];
+
+static void checked_server(void)
+{
+    char network[] = "--network", bytes[] = "1023", host[] = "--host", none[] = "--no-player";
+    static char *argv[5];
+    argv[0] = program, argv[1] = network, argv[2] = bytes, argv[3] = host, argv[4] = none;
+    memset(own_gates, 0, sizeof own_gates);
+    said_nothing_yet();
+    bench_start(5, argv, 0.02, 0.0, 0.0);
+    PURR_REQUIRE(bench.e != NULL);
+    purr_embed_authenticates(bench.e, PURR_EMBED_WHO_CHECKED);
+    run(0.2);
+    PURR_REQUIRE(status().server && status().open && status().player == 0u && !purr_embed_proof_wanted(bench.e));
+    purr_embed_network_address(bench.e, bench.state.serial, "here:7777");
+    run(0.1);
+    snprintf(own_room, sizeof own_room, "%s", status().room);
+    PURR_REQUIRE(own_room[0]);
+}
+
+// Frames in which the players of other machines prove they're `accounts`, by their end, and the program says they are
+static void checked_run(const double seconds, const char *const accounts[ENDS])
+{
+    purr_embed_check check;
+    for (const double until = carrier.now + seconds; carrier.now < until;) {
+        for (uint32_t end = 1; end < ENDS; end++) {
+            if (!own_gates[end]) continue;
+            purr_gate_update(own_gates[end], carrier.now);
+            if (purr_gate_asked(own_gates[end]))
+                PURR_CHECK(purr_gate_prove(own_gates[end], (const uint8_t *)accounts[end], (uint32_t)strlen(accounts[end])));
+        }
+        step();
+        while (purr_embed_check_next(bench.e, &check)) {
+            char account[16];
+            PURR_REQUIRE(check.size <= sizeof account);
+            memcpy(account, check.proof, check.size);
+            PURR_CHECK(purr_embed_check_answer(bench.e, check.id, (const uint8_t *)account, check.size, NULL));
+        }
+    }
+}
+
+static void checked_join(const uint32_t end, const char *const accounts[ENDS])
+{
+    own_gates[end] = purr_gate_create(end_transport(end, 0u), false, embed_at, carrier.now);
+    PURR_REQUIRE(own_gates[end] != NULL);
+    bench.clients[end] = purr_client_create(&(purr_client_desc){.game = &purr_game_api, .transport = purr_gate_transport(own_gates[end]),
+                                                                .server = embed_at, .sample = sample, .user = &bench.held[end],
+                                                                .lead = 2}, carrier.now);
+    checked_run(1.0, accounts);
+    PURR_REQUIRE(purr_client_status_of(bench.clients[end]).state == PURR_SESSION_CONNECTED);
+}
+
+// The server's own player asks to join, and its program says what it is: `account`, or with none `denied`
+static void own_joins(const char *account, const char *denied)
+{
+    purr_embed_check check;
+    PURR_REQUIRE(purr_embed_request(bench.e, PURR_REQUEST_JOIN, own_room, 0u));
+    PURR_REQUIRE(purr_embed_proof_wanted(bench.e) && !purr_embed_proof_wanted(bench.e));
+    PURR_REQUIRE(purr_embed_request(bench.e, PURR_REQUEST_JOIN, own_room, 0u)); // Asked again, it's on its way
+    PURR_CHECK(!purr_embed_proof_wanted(bench.e));
+    PURR_CHECK(!purr_embed_check_next(bench.e, &check));
+    purr_embed_prove(bench.e, (const uint8_t *)"mine", 4u);
+    PURR_REQUIRE(purr_embed_check_next(bench.e, &check));
+    PURR_CHECK(check.size == 4u && memcmp(check.proof, "mine", 4u) == 0 && check.peer == 0u);
+    PURR_CHECK(status().player == 0u && status().state == PURR_SESSION_CONNECTED); // Not before it's known who they are
+    PURR_CHECK(purr_embed_check_answer(bench.e, check.id, (const uint8_t *)account, account ? (uint32_t)strlen(account) : 0u, denied));
+    PURR_CHECK(!purr_embed_check_answer(bench.e, check.id, (const uint8_t *)"late", 4u, NULL));
+}
+
+static void checked_end(void)
+{
+    bench_end();
+    for (uint32_t end = 1; end < ENDS; end++) purr_gate_destroy(own_gates[end]);
+    memset(own_gates, 0, sizeof own_gates);
+}
+
+// Its own player is checked as they join, as any other: denied, or never proven, the match goes on as it was and says
+// why; let in, they play in it, even where it was closed to others meanwhile
+PURR_TEST(embed_network_a_server_with_no_player_checks_its_own)
+{
+    const char *const accounts[ENDS] = {NULL, "7656", "7657", "7658", "7659"};
+    checked_server();
+    checked_join(1u, accounts);
+    PURR_CHECK(seen().joined == 1);
+    int before = seen_last;
+    own_joins(NULL, "Buy the game first.");
+    checked_run(0.3, accounts);
+    PURR_CHECK(said("game: gone Denied: Buy the game first.\n"));
+    PURR_CHECK(status().state == PURR_SESSION_CONNECTED && status().server && status().open && status().player == 0u);
+    PURR_CHECK(status().reason == PURR_DISCONNECT_DENIED && strcmp(status().message, "Buy the game first.") == 0);
+    PURR_CHECK(seen_last > before && seen().joined == 1);
+
+    // The program never says who they are
+    said_nothing_yet();
+    PURR_REQUIRE(purr_embed_request(bench.e, PURR_REQUEST_JOIN, own_room, 0u));
+    PURR_CHECK(status().reason != PURR_DISCONNECT_DENIED && purr_embed_proof_wanted(bench.e));
+    checked_run(PURR_GATE_SECONDS + 0.5, accounts);
+    PURR_CHECK(said("game: gone Denied: Identifying this player took too long. Try again.\n") && status().player == 0u);
+    // ...or that it can't
+    said_nothing_yet();
+    PURR_REQUIRE(purr_embed_request(bench.e, PURR_REQUEST_JOIN, own_room, 0u) && purr_embed_proof_wanted(bench.e));
+    purr_embed_prove_failed(bench.e, "Steam isn't running.");
+    checked_run(0.2, accounts);
+    PURR_CHECK(said("game: gone Denied: Steam isn't running.\n") && status().player == 0u && status().open);
+
+    // Closed to others as they're checked: they still join, and it opens again with them in it
+    said_nothing_yet();
+    before = seen_last;
+    PURR_REQUIRE(purr_embed_request(bench.e, PURR_REQUEST_JOIN, own_room, 0u) && purr_embed_proof_wanted(bench.e));
+    PURR_REQUIRE(purr_embed_request(bench.e, PURR_REQUEST_CLOSE, NULL, 0u));
+    checked_run(0.1, accounts);
+    purr_embed_check check;
+    purr_embed_prove(bench.e, (const uint8_t *)"mine", 4u);
+    PURR_REQUIRE(purr_embed_check_next(bench.e, &check));
+    PURR_CHECK(purr_embed_check_answer(bench.e, check.id, (const uint8_t *)"mine", 4u, NULL));
+    checked_run(0.5, accounts);
+    PURR_CHECK(status().state == PURR_SESSION_CONNECTED && status().server && status().player == 2u && !status().open);
+    PURR_CHECK(status().reason != PURR_DISCONNECT_DENIED && seen().joined == 2 && seen_last > before && !said("gone"));
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_OPEN, NULL, PURR_PORT_UNSAID));
+    checked_run(0.1, accounts);
+    PURR_REQUIRE(purr_embed_proof_wanted(bench.e)); // As any host who plays, each time it opens
+    purr_embed_prove(bench.e, (const uint8_t *)"mine", 4u);
+    checked_run(0.2, accounts);
+    PURR_CHECK(status().open && status().player == 2u && status().reason != PURR_DISCONNECT_DENIED);
+    const int held = seen().held;
+    hold_space(true);
+    checked_run(0.5, accounts);
+    hold_space(false);
+    checked_run(0.3, accounts);
+    PURR_CHECK(seen().held - held >= 25);
+
+    // Their account is theirs: from another machine it doesn't take their place
+    const char *const others[ENDS] = {NULL, "7656", "mine", "", ""};
+    own_gates[2] = purr_gate_create(end_transport(2u, 0u), false, embed_at, carrier.now);
+    PURR_REQUIRE(own_gates[2] != NULL);
+    bench.clients[2] = purr_client_create(&(purr_client_desc){.game = &purr_game_api, .transport = purr_gate_transport(own_gates[2]),
+                                                              .server = embed_at, .lead = 2}, carrier.now);
+    checked_run(1.0, others);
+    PURR_CHECK(purr_client_status_of(bench.clients[2]).state == PURR_SESSION_OFFLINE);
+    PURR_CHECK(purr_client_status_of(bench.clients[2]).reason == PURR_DISCONNECT_DENIED && status().player == 2u && seen().joined == 2);
+    const purr_client_status first = purr_client_status_of(bench.clients[1]);
+    PURR_CHECK(first.state == PURR_SESSION_CONNECTED && first.resyncs == 0u && bench.agreed > 100u && bench.differed == 0u);
+    checked_end();
+}
+
+// The account the server's own player has is the one it had in the match: its place where it left one or plays from
+// another machine, which hears so, and none while it's banned
+PURR_TEST(embed_network_a_server_with_no_player_knows_its_own_account)
+{
+    const char *const accounts[ENDS] = {NULL, "7656", "7657", "7658", "7659"};
+    checked_server();
+    checked_join(1u, accounts);
+    checked_join(2u, accounts);
+    const uint32_t first = purr_client_status_of(bench.clients[1]).player.id;
+    PURR_CHECK(first == 1u && seen().joined == 2);
+
+    PURR_REQUIRE(purr_embed_request(bench.e, PURR_REQUEST_BAN, "Out.", first));
+    checked_run(1.0, accounts);
+    PURR_CHECK(seen().left == 1);
+    own_joins("7656", NULL);
+    checked_run(0.3, accounts);
+    PURR_CHECK(said("game: gone Banned: Out.\n") && status().player == 0u && status().server && status().open);
+    PURR_CHECK(status().reason == PURR_DISCONNECT_BANNED && strcmp(status().message, "Out.") == 0 && seen().joined == 2);
+    PURR_REQUIRE(purr_embed_request(bench.e, PURR_REQUEST_UNBAN, NULL, first));
+    checked_run(0.2, accounts);
+
+    // Playing from another machine, the same account
+    PURR_CHECK(purr_client_status_of(bench.clients[2]).player.id == 2u);
+    own_joins("7657", NULL);
+    checked_run(1.0, accounts);
+    PURR_CHECK(status().player == 2u && status().state == PURR_SESSION_CONNECTED && seen().joined == 2 && seen().left == 1);
+    PURR_CHECK(purr_client_status_of(bench.clients[2]).state == PURR_SESSION_OFFLINE);
+    PURR_CHECK(strcmp(purr_client_status_of(bench.clients[2]).message, "Your account joined this match from another connection.") == 0);
+    const int held = seen().held;
+    hold_space(true);
+    checked_run(0.5, accounts);
+    hold_space(false);
+    checked_run(0.3, accounts);
+    PURR_CHECK(seen().held - held >= 25 && status().resyncs == 0u && status().world_resends == 0u);
+    checked_end();
+
+    // One that left has its place back
+    checked_server();
+    checked_join(1u, accounts);
+    checked_join(2u, accounts);
+    purr_client_destroy(bench.clients[1]);
+    bench.clients[1] = NULL;
+    checked_run(1.0, accounts);
+    PURR_CHECK(seen().left == 1);
+    own_joins("7656", NULL);
+    checked_run(1.0, accounts);
+    PURR_CHECK(status().player == 1u && seen().joined == 3 && seen().left == 1);
+    PURR_CHECK(purr_client_status_of(bench.clients[2]).resyncs == 0u && bench.differed == 0u);
+    checked_end();
+}
+
+// A match with no place left takes no player of its own machine's either: refused at once where nobody is checked, and
+// where they are, once it's known they had none in it
+PURR_TEST(embed_network_a_full_server_has_no_place_for_its_own)
+{
+    const char *const accounts[ENDS] = {NULL, "7656", "7657", "7658", "7659"};
+    checked_server();
+    for (uint32_t end = 1; end < ENDS; end++) checked_join(end, accounts);
+    PURR_CHECK(seen().joined == 4);
+    own_joins("mine", NULL);
+    checked_run(0.3, accounts);
+    PURR_CHECK(said("game: gone Full: The match is full. Try again later or join another match.\n"));
+    PURR_CHECK(status().player == 0u && status().open && status().reason == PURR_DISCONNECT_FULL && seen().joined == 4);
+    own_joins("7658", NULL); // One of the four, on another machine
+    checked_run(0.5, accounts);
+    PURR_CHECK(status().player == 3u && seen().joined == 4 && seen().left == 0);
+    checked_end();
+
+    checked_server();
+    purr_embed_authenticates(bench.e, PURR_EMBED_WHO_ANYONE);
+    for (uint32_t end = 1; end < ENDS; end++) join_as(end, 0u);
+    RUN_UNTIL(5.0, seen().joined == 4);
+    PURR_CHECK(!purr_embed_request(bench.e, PURR_REQUEST_JOIN, own_room, 0u));
+    PURR_CHECK(strstr(purr_embed_refused(bench.e), "has no player's place left") != NULL && status().player == 0u);
+    checked_end();
+}
+
+// A check on its way goes with the match it was for, whatever ends or replaces it
+PURR_TEST(embed_network_a_servers_own_check_goes_with_its_match)
+{
+    for (uint32_t how = 0; how < 3; how++) {
+        checked_server();
+        purr_embed_check check;
+        PURR_REQUIRE(purr_embed_request(bench.e, PURR_REQUEST_JOIN, own_room, 0u) && purr_embed_proof_wanted(bench.e));
+        purr_embed_prove(bench.e, (const uint8_t *)"mine", 4u);
+        PURR_REQUIRE(purr_embed_check_next(bench.e, &check));
+        PURR_CHECK(how == 0 ? purr_embed_request(bench.e, PURR_REQUEST_LEAVE, NULL, 0u)
+                   : how == 1 ? purr_embed_request(bench.e, PURR_REQUEST_END, NULL, 0u)
+                              : purr_embed_request(bench.e, PURR_REQUEST_START, NULL, PURR_START_UNPLAYED));
+        run(0.2);
+        PURR_CHECK(!purr_embed_check_answer(bench.e, check.id, (const uint8_t *)"mine", 4u, NULL));
+        run(0.2);
+        PURR_CHECK(status().player == 0u && status().state == (how == 2 ? PURR_SESSION_CONNECTED : PURR_SESSION_OFFLINE));
+        PURR_CHECK(!said("gone Denied"));
+        checked_end();
+    }
+}
+
+// Time travel on a server with no player: its ticks are kept and shown while the match goes on for the others, it goes
+// on from an earlier one with them in it, a field of it is written, and it's saved and started again from there
+PURR_TEST(embed_network_a_server_with_no_player_rewinds)
+{
+    char network[] = "--network", bytes[] = "1023", host[] = "--host", none[] = "--no-player";
+    char *argv[] = {program, network, bytes, host, none};
+    bench_start(5, argv, 0.02, 0.0, 0.0);
+    PURR_REQUIRE(bench.e != NULL);
+    purr_embed_travel_keep(bench.e, 30.0f);
+    run(0.3);
+    PURR_CHECK(seen_last == 0);
+    // Before its first tick: nothing to go back to, and none of it is harmed
+    (void)purr_embed_pause(bench.e, true);
+    run(0.1);
+    (void)purr_embed_continue(bench.e);
+    (void)purr_embed_pause(bench.e, false);
+    run(0.1);
+    join_as(1u, 0u);
+    RUN_UNTIL(5.0, seen().joined == 1);
+    PURR_REQUIRE(seen().joined == 1);
+    run(1.0);
+    const int early = seen_last;
+    bench.held[1] = true;
+    run(1.0);
+    bench.held[1] = false;
+    run(0.5);
+    const int held = seen().held;
+    PURR_CHECK(held >= 50);
+
+    // Paused, an earlier tick is shown, and the match goes on behind it
+    purr_embed_travel t;
+    purr_embed_travel_of(bench.e, &t);
+    PURR_REQUIRE(t.state == PURR_TRAVEL_LIVE && t.last > t.first + 120u);
+    PURR_REQUIRE(purr_embed_pause(bench.e, true));
+    step();
+    purr_embed_travel_of(bench.e, &t);
+    const uint32_t back = t.first + (uint32_t)early - 10u; // Before space was held
+    PURR_REQUIRE(back < t.last && purr_embed_show(bench.e, back));
+    step();
+    PURR_CHECK(seen_last < early && seen().held == 0 && status().player == 0u);
+    run(0.5);
+    PURR_CHECK(seen_last < early && purr_client_status_of(bench.clients[1]).state == PURR_SESSION_CONNECTED);
+    PURR_CHECK(purr_client_status_of(bench.clients[1]).verified_tick > t.last);
+
+    // On from there, for everyone in it
+    PURR_REQUIRE(purr_embed_continue(bench.e));
+    run(1.0);
+    purr_embed_travel_of(bench.e, &t);
+    PURR_CHECK(t.state == PURR_TRAVEL_LIVE);
+    PURR_CHECK(seen().held == 0 && seen().joined == 1 && seen().left == 0 && seen_last > early && seen_last < early + 120);
+    PURR_CHECK(status().state == PURR_SESSION_CONNECTED && status().server && status().open && status().player == 0u);
+    const purr_world *theirs = purr_client_verified_world(bench.clients[1]);
+    PURR_REQUIRE(purr_client_status_of(bench.clients[1]).state == PURR_SESSION_CONNECTED && theirs != NULL);
+    PURR_CHECK(theirs->Tally.held == 0 && theirs->Tally.ticks <= seen_last && theirs->Tally.ticks + 30 > seen_last);
+    bench.agreed = bench.differed = 0u;
+    bench.held[1] = true;
+    run(1.0);
+    bench.held[1] = false;
+    run(0.5);
+    PURR_CHECK(seen().held >= 50 && seen().held <= 70 && bench.agreed > 60u && bench.differed == 0u);
+
+    // Its recording is made of it, with nobody's side
+    uint32_t size = 0;
+    PURR_CHECK(purr_embed_recording(bench.e, &size) != NULL && size > 0u);
+
+    // Saved and started again from there: a server with no player again, whose first tick waits for somebody
+    purr_embed_checkpoint of;
+    const uint8_t *saved = purr_embed_checkpoint_save_bytes(bench.e, &size, &of);
+    PURR_REQUIRE(saved != NULL && size > 0u);
+    uint8_t *copy = malloc(size);
+    PURR_REQUIRE(copy != NULL);
+    memcpy(copy, saved, size);
+    const int at = seen_last, had = seen().held;
+    run(0.5);
+    PURR_REQUIRE(purr_embed_checkpoint_load_bytes(bench.e, copy, size, &of));
+    free(copy);
+    purr_client_destroy(bench.clients[1]);
+    bench.clients[1] = NULL;
+    run(0.5);
+    PURR_CHECK(status().state == PURR_SESSION_CONNECTED && status().server && status().open && status().player == 0u);
+    PURR_CHECK(strcmp(purr_embed_words(bench.e, PURR_WORDS_SESSION), "Server running, no player here") == 0);
+    PURR_CHECK(seen_last >= at && seen_last <= at + 1 && seen().held == had);
+    join_as(2u, 0u);
+    RUN_UNTIL(5.0, seen().joined == 2 && purr_client_status_of(bench.clients[2]).state == PURR_SESSION_CONNECTED);
+    PURR_CHECK(purr_client_status_of(bench.clients[2]).state == PURR_SESSION_CONNECTED && seen().joined == 2);
+    run(0.5);
+    PURR_CHECK(seen_last > at + 20 && seen().held == had);
     bench_end();
 }
 

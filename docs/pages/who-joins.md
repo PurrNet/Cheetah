@@ -247,6 +247,8 @@ accepts them.
 - When you open a room with an authenticator, your own player makes a proof and your game checks it locally
   before anyone can join. If refused, you hear a denied disconnect with the reason. A match you were playing alone
   keeps running and you can try again. Without an authenticator, opening skips this step.
+- A match your machine [runs with no player of its own](network.md#what-starts-a-match) opens without that check. Your
+  player is checked if you join it from the same machine, and the match goes on whatever the answer is.
 
 :::unity
 On a `NetworkManager` it's Lion that asks, before it gives the player a `PlayerID`. The package gives the manager this

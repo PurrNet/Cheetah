@@ -677,7 +677,8 @@ static purr_run_knows purr_run_who;
 static bool purr_run_proof_wanted; // The joiner's gate asked for a proof, and the program hasn't made one
 static purr_gate *purr_run_host_gate, *purr_run_join_gate;
 
-// A local proof uses the same program callbacks as a guest. No listener or room exists until it passes.
+// A local proof uses the same program callbacks as a guest: of who opens a match, with no listener or room until it passes,
+// and of who joins the one this machine runs with nobody on it (`joins`), which goes on meanwhile
 static bool purr_run_initializing;
 static struct {
     enum { OPEN_IDLE, OPEN_INITIAL, OPEN_READY, OPEN_PROVE, OPEN_CHECK, OPEN_SENT, OPEN_ACCEPTED } phase;
@@ -685,6 +686,8 @@ static struct {
     double deadline;
     uint32_t id, size;
     uint8_t proof[PURR_PROOF_BYTES];
+    bool joins;
+    purr_disconnect_reason reason; // Of the `failure`
     char failure[PURR_MESSAGE_BYTES];
 } purr_run_opening;
 
@@ -768,13 +771,20 @@ static inline void purr_run_cancel_open(void)
     if (purr_run_opening.phase || purr_run_opening.failure[0]) memset(&purr_run_opening, 0, sizeof purr_run_opening);
 }
 
-static inline void purr_run_deny_open(const char *why)
+static inline void purr_run_deny_as(const purr_disconnect_reason reason, const char *why)
 {
+    const bool joins = purr_run_opening.joins;
     purr_run_start_alone(); // First, as a start forgets what was denied before it
     purr_run_cancel_open();
-    snprintf(purr_run_opening.failure, sizeof purr_run_opening.failure, "%s",
-             why && *why ? why : purr_disconnect_sentence(PURR_DISCONNECT_DENIED));
-    purr_session_open_denied(purr_run_session, purr_run_opening.failure);
+    purr_run_opening.joins = joins;
+    purr_run_opening.reason = reason;
+    snprintf(purr_run_opening.failure, sizeof purr_run_opening.failure, "%s", why && *why ? why : purr_disconnect_sentence(reason));
+    purr_session_open_denied(purr_run_session, reason, purr_run_opening.failure);
+}
+
+static inline void purr_run_deny_open(const char *why)
+{
+    purr_run_deny_as(PURR_DISCONNECT_DENIED, why);
 }
 
 static inline void purr_run_consensus_deny(const char *why)
@@ -996,8 +1006,16 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
     if (!purr_run_releasing && (request->kind == PURR_REQUEST_START || request->kind == PURR_REQUEST_JOIN
                                 || request->kind == PURR_REQUEST_CONNECT || request->kind == PURR_REQUEST_LEAVE)) purr_run_moves++;
     if (purr_run_joins_own(request)) { // The match goes on, with its player in it
-        if (purr_run_who == PURR_RUN_CHECKED) return PURR_REFUSED_CHECKED;
-        return purr_session_play_here(purr_run_session) ? PURR_REFUSED_NOT : PURR_REFUSED_FULL;
+        const char *message;
+        if (purr_run_who != PURR_RUN_CHECKED)
+            return purr_session_play_here(purr_run_session, &message) ? PURR_REFUSED_FULL : PURR_REFUSED_NOT;
+        if (purr_run_opening.phase == OPEN_IDLE) { // Once it's known who they are (purr_run_gates)
+            purr_run_cancel_open();
+            purr_run_opening.joins = purr_run_proof_wanted = true;
+            purr_run_opening.phase = OPEN_PROVE;
+            purr_run_opening.deadline = purr_run_now + PURR_GATE_SECONDS;
+        }
+        return PURR_REFUSED_NOT;
     }
     // A room on its way, or a start that waits: a close or an end calls it off, with no match to be the host of
     const bool on_its_way = purr_run_room_first || purr_run_held || purr_run_opening.phase != OPEN_IDLE
@@ -1023,7 +1041,8 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
             break;
         }
     }
-    if (request->kind == PURR_REQUEST_START || request->kind == PURR_REQUEST_CLOSE ||
+    // (A match closed to others still takes this machine's own player)
+    if (request->kind == PURR_REQUEST_START || (request->kind == PURR_REQUEST_CLOSE && !purr_run_opening.joins) ||
         request->kind == PURR_REQUEST_JOIN || request->kind == PURR_REQUEST_CONNECT ||
         request->kind == PURR_REQUEST_LEAVE || request->kind == PURR_REQUEST_END) purr_run_cancel_open();
     if (purr_run_held && !purr_run_releasing) {
@@ -3001,14 +3020,21 @@ static inline void purr_run_gates(void)
         purr_run_cancel_open();
         purr_run_request(&request, NULL); // The embed has now supplied its authentication mode.
     }
+    if (purr_run_opening.joins && !purr_session_watches(purr_run_session)) purr_run_cancel_open(); // The match it was to join is over
     if (purr_run_opening.phase != OPEN_IDLE) {
         if (purr_run_opening.phase != OPEN_ACCEPTED && purr_run_now >= purr_run_opening.deadline) {
-            purr_run_deny_open("Host authentication timed out. Try opening the room again.");
+            purr_run_deny_open(purr_run_opening.joins ? "Identifying this player took too long. Try again."
+                                                      : "Host authentication timed out. Try opening the room again.");
         } else if (purr_run_opening.phase == OPEN_READY &&
                    purr_session_status_of(purr_run_session).client.state == PURR_SESSION_CONNECTED) {
             purr_run_opening.phase = OPEN_PROVE;
             purr_run_opening.deadline = purr_run_now + PURR_GATE_SECONDS;
             purr_run_proof_wanted = true;
+        } else if (purr_run_opening.phase == OPEN_ACCEPTED && purr_run_opening.joins) {
+            const char *message;
+            const purr_disconnect_reason why = purr_session_play_here(purr_run_session, &message);
+            if (why) purr_run_deny_as(why, message);
+            else purr_run_cancel_open();
         } else if (purr_run_opening.phase == OPEN_ACCEPTED) {
             purr_run_request(&purr_run_opening.request, NULL);
             purr_run_cancel_open();

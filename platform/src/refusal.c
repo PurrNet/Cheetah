@@ -139,10 +139,6 @@ void purr_refusal_text(char out[PURR_REFUSAL_BYTES], const purr_front front, con
         SAY("%s: the match this machine runs has no player's place left, so this machine's player can't join it. Try again "
             "once somebody leaves.", call);
         break;
-    case PURR_REFUSED_CHECKED:
-        SAY("%s: this game checks who joins, which this machine's player can't go through in the match it runs. Join from another "
-            "machine, or start the match with this machine's player in it.", call);
-        break;
     }
 #undef SAY
 }

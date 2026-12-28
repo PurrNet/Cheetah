@@ -32,7 +32,6 @@ typedef enum purr_refusal {
     PURR_REFUSED_SINGLE,     // The game is for one player, by its hosting mode
     PURR_REFUSED_SERVED,     // ...or its matches are a dedicated server's, and this machine opens none
     PURR_REFUSED_FULL,       // This machine's player joining the match it runs with nobody on it, which has no place left
-    PURR_REFUSED_CHECKED,    // ...or whose players are checked as they join over the network
 } purr_refusal;
 
 #define PURR_REFUSAL_BYTES 512u

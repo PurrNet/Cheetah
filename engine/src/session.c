@@ -11782,6 +11782,7 @@ struct purr_session {
     uint32_t own_number; // What its network calls this machine's player, in a match it hosts (purr_session_number)
     bool open; // Other machines can join its server (purr_session_open)
     bool unplayed; // The matches it starts have no player of this machine's (purr_session_play)
+    uint8_t own_account[32]; // Whose player joins the one it runs now (purr_session_bind_host); zeroed, nobody checked
     purr_address joined;  // The server it last joined, and the cookie that makes it the same player there
     uint64_t cookie;
     bool kicked;          // ...which kicked it, as it heard, after it last played there
@@ -12065,6 +12066,7 @@ static void let_go_of_match(purr_session *s)
     s->client = NULL;
     s->server = NULL;
     s->loopback = NULL;
+    memset(s->own_account, 0, sizeof s->own_account);
     s->last_state = PURR_SESSION_OFFLINE;
     s->open = false;
 }
@@ -12277,12 +12279,17 @@ static void session_account_tag(const purr_server *server, uint8_t identity[32])
 bool purr_session_bind_host(purr_session *s, const void *account, const uint32_t size)
 {
     purr_server *server = s->server;
-    if (!account || !size || !server || !s->client || s->client->watches || !s->client->loaded || s->open) return false;
-    const uint32_t me = (uint32_t)s->client->player;
-    if (me >= server->players || !server->connections[me].local) return false;
+    if (!account || !size || !server || !s->client) return false;
     uint8_t tag[32];
     purr_sha256_of(account, size, tag);
     session_account_tag(server, tag);
+    if (s->client->watches) { // Who they are in the match is found as they join it (on_hello)
+        memcpy(s->own_account, tag, 32);
+        return true;
+    }
+    if (!s->client->loaded || s->open) return false;
+    const uint32_t me = (uint32_t)s->client->player;
+    if (me >= server->players || !server->connections[me].local) return false;
     const uint8_t empty[32] = {0};
     if (memcmp(server->identities[me], empty, 32)) return !memcmp(server->identities[me], tag, 32);
     for (uint32_t i = 0; i < server->players; i++)
@@ -12291,9 +12298,9 @@ bool purr_session_bind_host(purr_session *s, const void *account, const uint32_t
     return true;
 }
 
-void purr_session_open_denied(purr_session *s, const char *why)
+void purr_session_open_denied(purr_session *s, const purr_disconnect_reason reason, const char *why)
 {
-    purr_session_event event = {.kind = PURR_SESSION_DISCONNECTED_EVENT, .reason = PURR_DISCONNECT_DENIED};
+    purr_session_event event = {.kind = PURR_SESSION_DISCONNECTED_EVENT, .reason = reason};
     copy_message(event.message, why && *why ? why : purr_disconnect_sentence(event.reason), PURR_MESSAGE_BYTES - 1u);
     push_event(s, event);
 }
@@ -12301,7 +12308,10 @@ void purr_session_open_denied(purr_session *s, const char *why)
 static purr_identity session_identity(void *user, const uint32_t transport, const purr_address peer, uint8_t identity[32])
 {
     const purr_session *s = user;
-    if (transport == 0) return PURR_IDENTITY_KNOWN;
+    if (transport == 0) {
+        memcpy(identity, s->own_account, 32);
+        return PURR_IDENTITY_KNOWN;
+    }
     if (!s->desc.identity) return PURR_IDENTITY_DENIED; // Inherited bindings require a verifier.
     const purr_identity result = s->desc.identity(s->desc.identity_user, transport, peer, identity);
     if (result == PURR_IDENTITY_KNOWN) session_account_tag(s->server, identity);
@@ -12431,19 +12441,36 @@ static bool place_left(const purr_server *s)
     return false;
 }
 
-bool purr_session_play_here(purr_session *s)
+purr_disconnect_reason purr_session_play_here(purr_session *s, const char **message)
 {
-    if (!purr_session_watches(s) || !place_left(s->server)) return false;
+    *message = "";
+    if (!purr_session_watches(s)) return PURR_DISCONNECT_FAILED;
     settle(s); // The tick on its way is the server's alone from here
+    // An account that has played there has its place, unless it's kept out of it
+    const uint8_t anonymous[32] = {0};
+    const bool known = memcmp(s->own_account, anonymous, 32) != 0;
+    bool has_place = false;
+    for (uint32_t i = 0; known && i < s->server->players; i++) {
+        if (!s->server->digests[i] || memcmp(s->own_account, s->server->identities[i], 32)) continue;
+        if (purr_players_has(&s->server->banned, i)) {
+            *message = s->server->ban_messages[i];
+            return PURR_DISCONNECT_BANNED;
+        }
+        has_place = true;
+    }
+    if (!has_place && !place_left(s->server)) return PURR_DISCONNECT_FULL;
     purr_client *plays = client_here(s, NULL, 0u, false, s->last_now - s->paused);
-    if (!plays) return false;
+    if (!plays) {
+        *message = "Not enough memory to join.";
+        return PURR_DISCONNECT_FAILED;
+    }
     if (s->desc.correct_views) s->desc.correct_views(s->desc.user, &(purr_view_correction){.reset = true});
     keep_traffic(s, s->client->traffic);
     purr_client_destroy(s->client);
     s->client = plays;
     s->last_state = PURR_SESSION_CONNECTING;
     push_event(s, (purr_session_event){.kind = PURR_SESSION_REPLACED_EVENT});
-    return true;
+    return PURR_DISCONNECT_LEFT;
 }
 
 void purr_session_start(purr_session *s, const void *start, const double now)

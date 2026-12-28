@@ -3205,8 +3205,9 @@ void purr_embed_status_of(const purr_embed *e, purr_embed_status *out)
     };
     memcpy(out->room, purr_run_room, sizeof out->room);
     out->room[sizeof out->room - 1] = '\0';
-    if (purr_run_opening.failure[0] && !s.open && (s.server || c->state == PURR_SESSION_OFFLINE)) {
-        out->reason = PURR_DISCONNECT_DENIED;
+    if (purr_run_opening.failure[0] && (purr_run_opening.joins ? purr_session_watches(purr_run_session)
+                                                               : !s.open && (s.server || c->state == PURR_SESSION_OFFLINE))) {
+        out->reason = purr_run_opening.reason;
         memcpy(out->message, purr_run_opening.failure, sizeof out->message);
     } else if (s.server && s.open && purr_platform_room_why()[0]) {
         // It goes on on its port, where nobody has a code to join it by
@@ -3871,7 +3872,8 @@ void purr_embed_prove(purr_embed *e, const uint8_t *proof, const uint32_t size)
     if (e != &the_embed || !running) return;
     if (purr_run_opening.phase == OPEN_PROVE && !purr_run_proof_wanted) {
         if (size > PURR_PROOF_BYTES || (size && !proof)) {
-            purr_run_deny_open("Invalid host proof. Send at most 4,096 bytes.");
+            purr_run_deny_open(purr_run_opening.joins ? "The login data is over 4,096 bytes. Send a shorter token instead."
+                                                      : "Invalid host proof. Send at most 4,096 bytes.");
             return;
         }
         if (size) memcpy(purr_run_opening.proof, proof, size);
