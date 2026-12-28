@@ -3037,6 +3037,7 @@ static void push_event(const purr_simulation *self, const held_event *h, variant
 
 static void hold_event(purr_simulation *self, const purr_view_event *event, const int32_t slot)
 {
+    if (self->held_next == self->held_count) self->held_next = self->held_count = 0; // The last frame's are all raised
     if (self->held_count == self->held_cap) {
         const uint32_t cap = self->held_cap ? self->held_cap * 2u : 64u;
         held_event *p = realloc(self->held, (size_t)cap * sizeof *p);
