@@ -34,6 +34,11 @@
             "define": "PURR_UNITY_TERRAIN_PHYSICS"
         },
         {
+            "name": "com.unity.modules.unitywebrequest",
+            "expression": "1.0.0",
+            "define": "PURR_UNITY_WEB_REQUEST"
+        },
+        {
             "name": "com.unity.modules.uielementscontrols",
             "expression": "1.0.0",
             "define": "PURR_UI_CONTROLS"

@@ -361,7 +361,8 @@ namespace PurrNet.Cheetah.Editor
         {
             var map = Path.Combine(folder, "unity.json");
             var settings = PurrProjectSettings.instance;
-            return Hash128.Compute(string.Join("\n", (int)settings.Hosting, PurrProjectKey.ResolveForBuild(settings.projectKey) ?? "", settings.region ?? "", PurrRunner.TestRoom,
+            return Hash128.Compute(string.Join("\n", (int)settings.Hosting, PurrProjectKey.ResolveForBuild(settings.projectKey) ?? "", settings.region ?? "", PurrRunner.TestRoom, settings.telemetry,
+                PurrTelemetryEditor.Version, PurrTelemetryEditor.Project,
                 File.Exists(map) ? File.ReadAllText(map) : "")).ToString();
         }
 
@@ -417,6 +418,9 @@ namespace PurrNet.Cheetah.Editor
             built.hostingMode = PurrProjectSettings.instance.Hosting;
             built.region = PurrProjectSettings.instance.region ?? "";
             built.testRoom = PurrRunner.TestRoom;
+            built.telemetry = PurrProjectSettings.instance.telemetry;
+            built.version = PurrTelemetryEditor.Version;
+            built.telemetryProject = PurrTelemetryEditor.Project;
             var map = PurrUnityMap.Parse(text.Length > 0 ? text : "{}");
             foreach (var asset in map.assets)
             {

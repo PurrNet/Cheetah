@@ -230,7 +230,7 @@ namespace PurrNet.Cheetah.Editor
         [SettingsProvider]
         static SettingsProvider Create()
         {
-            return new PurrSettingsProvider { keywords = new[] { "Purr", "PurrNet", "simulation", "purr command", "netcode", "Consensus", "hosting", "region", "desync" } };
+            return new PurrSettingsProvider { keywords = new[] { "Purr", "PurrNet", "simulation", "purr command", "netcode", "Consensus", "hosting", "region", "desync", "telemetry", "privacy" } };
         }
 
         public override void OnGUI(string searchContext)
@@ -254,6 +254,7 @@ namespace PurrNet.Cheetah.Editor
                         Building();
                         Playing();
                         Debugging();
+                        Privacy();
                     }
                     GUILayout.Space(4);
                 }
@@ -361,6 +362,17 @@ namespace PurrNet.Cheetah.Editor
                 settings.Save();
                 PurrObjectHintsGUI.Changed();
             }
+        }
+
+        // The project's own, as Online's
+        static void Privacy()
+        {
+            Title("Privacy");
+            var project = PurrProjectSettings.instance;
+            var on = EditorGUILayout.Toggle(new GUIContent("Send telemetry", "Anonymous usage data from this editor and from builds of your game: versions, the kind of connection and how many players a match has. No names, code or files. For everyone who works on the project."), project.telemetry);
+            if (on == project.telemetry) return;
+            project.telemetry = on;
+            project.Save();
         }
 
         static void Changed(PurrSettings settings)
