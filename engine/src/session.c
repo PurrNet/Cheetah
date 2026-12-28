@@ -8757,8 +8757,8 @@ static const uint8_t *own_input(const purr_client *c, const uint32_t tick, uint3
 static uint64_t consensus_use_unverified(purr_client *c, void *world, const uint32_t tick);
 static uint64_t consensus_guessed(const purr_client *c, const uint32_t tick);
 static bool consensus_has_unverified(const purr_client *c);
-static void consensus_let_go(purr_client *c, const uint64_t kept);
-static uint32_t consensus_predict_from(purr_client *c);
+static void consensus_guess_ran(struct consensus_client *room, const uint32_t tick, const bool changed, const uint64_t let_go);
+static uint32_t consensus_predict_from(purr_client *c, const bool runs);
 static void consensus_predicted(purr_client *c, const uint32_t from);
 static bool consensus_as_unverified(const purr_client *c, const uint32_t tick, const purr_player_set *changed);
 
@@ -9460,24 +9460,27 @@ static void run_predicted_in(purr_client *c, void *world, const uint32_t tick, c
         c->far_since = c->verified;
     }
     const uint64_t known = c->consensus ? consensus_use_unverified(c, world, tick) : 0u;
+    bool changed = false;
+    uint64_t let_go = 0;
     if (g->predict_inputs) {
         purr_player_set mine = {0};
         purr_players_add(&mine, (uint32_t)c->player);
         mine.bits[0] |= known;
         if (c->server_input_mine || c->consensus) purr_players_add(&mine, c->players);
-        if (g->predict_inputs(world, &mine) && c->input_guessed == UINT32_MAX) c->input_guessed = tick;
+        changed = g->predict_inputs(world, &mine);
+        if (changed && c->input_guessed == UINT32_MAX) c->input_guessed = tick;
     }
     if (g->let_go_inputs && (c->let_go == UINT32_MAX || g->predict_inputs || consensus_has_unverified(c)) && tick - c->verified >= c->guess) {
-        const uint64_t kept = consensus_has_unverified(c) ? consensus_guessed(c, tick) : 0u;
         purr_player_set mine = {0};
         purr_players_add(&mine, (uint32_t)c->player);
-        mine.bits[0] |= kept;
+        if (consensus_has_unverified(c)) mine.bits[0] |= consensus_guessed(c, tick);
         if (c->server_input_mine || c->consensus) purr_players_add(&mine, c->players);
-        if (g->let_go_inputs(world, &mine) && c->let_go == UINT32_MAX) {
-            c->let_go = tick;
-            consensus_let_go(c, kept);
+        if (g->let_go_inputs(world, &mine)) {
+            let_go = ~mine.bits[0];
+            if (c->let_go == UINT32_MAX) c->let_go = tick;
         }
     }
+    if (c->consensus) consensus_guess_ran(c->consensus, tick, changed, let_go);
     uint32_t size = 0;
     const uint8_t *own = g->set_input ? own_input(c, tick, &size) : NULL;
     if (own && g->read_input(own, size, c->input)) {
@@ -9511,6 +9514,20 @@ static void run_predicted(purr_client *c, const uint32_t tick)
     run_predicted_in(c, world, tick, true);
 }
 
+// How many ticks apart rollbacks should be by what one costs alone (rollback_pace)
+static uint32_t rollback_afforded(const purr_client *c)
+{
+    if (!c->desc.now_ns) return 1u;
+    const double lead = (double)(c->ahead - c->verified);
+    const double span = c->lead_mean > lead ? c->lead_mean : lead;
+    const double first = rerun_first_cost(c);
+    const double one = (first > 0.0 ? first : c->tick_cost) + (span > 1.0 ? span - 1.0 : 0.0) * c->tick_cost;
+    const double budget = c->desc.resim_budget > 0.0 ? c->desc.resim_budget : RESIM_BUDGET;
+    if (one >= budget) return 3u;
+    if (one >= budget * 0.5) return 2u;
+    return 1u;
+}
+
 // The predicted ticks from `from` on, again: the ones before it stand.
 // How many confirmed ticks a predicting client batches before re-running its
 // predicted frontier: 1 (every tick) when rollbacks are light or guesses hold,
@@ -9521,15 +9538,7 @@ static void run_predicted(purr_client *c, const uint32_t tick)
 static uint32_t rollback_pace(const purr_client *c)
 {
     if (!c->desc.now_ns || !c->predicts || c->catching_up || c->game->predict_far || c->game->client_state) return 1u;
-    if (c->miss_streak < 2u || c->ahead <= c->verified + 2u) return 1u;
-    const double lead = (double)(c->ahead - c->verified);
-    const double span = c->lead_mean > lead ? c->lead_mean : lead;
-    const double first = rerun_first_cost(c);
-    const double one = (first > 0.0 ? first : c->tick_cost) + (span > 1.0 ? span - 1.0 : 0.0) * c->tick_cost;
-    const double budget = c->desc.resim_budget > 0.0 ? c->desc.resim_budget : RESIM_BUDGET;
-    if (one >= budget) return 3u;
-    if (one >= budget * 0.5) return 2u;
-    return 1u;
+    return c->miss_streak < 2u || c->ahead <= c->verified + 2u ? 1u : rollback_afforded(c);
 }
 
 // A finish belongs to this snapshot. Do not disconnect or stop receiving
@@ -9654,8 +9663,9 @@ static void keep_guessing(purr_client *c)
     if (c->input_guessed < c->verified || c->input_guessed >= c->ahead) c->input_guessed = UINT32_MAX;
     if (c->let_go >= c->ahead || c->let_go < c->verified) c->let_go = UINT32_MAX; // No tick it has was run that way
     // What came of others' inputs has ticks run again too, and both are one run of them
-    uint32_t from = consensus_predict_from(c);
-    if (c->let_go < from && c->let_go - c->verified < c->guess) from = c->let_go;
+    const uint32_t let_go = c->let_go != UINT32_MAX && c->let_go - c->verified < c->guess ? c->let_go : UINT32_MAX;
+    uint32_t from = consensus_predict_from(c, let_go != UINT32_MAX);
+    if (let_go < from) from = let_go;
     if (from != UINT32_MAX) predict_from(c, from);
 }
 

@@ -3,8 +3,9 @@
 // without them.
 #pragma once
 
-// How many ticks past the last closed one they may be for: as many as the relay takes them for
-#define CONSENSUS_AHEAD 68u
+// How far a player's inputs may contradict the closed ticks before no more are taken: one that does counts for eight, one
+// that doesn't takes one off
+enum { CONSENSUS_WRONG = 8, CONSENSUS_WRONG_MOST = 64, CONSENSUS_WRONG_TICKS = 300 };
 
 typedef struct consensus_unverified_tick {
     uint32_t tick;
@@ -18,7 +19,9 @@ typedef struct consensus_unverified_tick {
 struct consensus_unverified {
     consensus_unverified_tick ticks[CONSENSUS_AHEAD];
     uint32_t from;   // The first predicted tick that ran with another input than came since: UINT32_MAX for none
-    uint64_t kept;   // Whose inputs weren't let go in the first tick that let any go (purr_client.let_go)
+    double ran_at;   // When ticks last ran again for what came
+    uint8_t wrong[CONSENSUS_PLAYERS];          // How far a player's inputs contradict the closed ticks (CONSENSUS_WRONG)...
+    uint32_t ignored_until[CONSENSUS_PLAYERS]; // ...and the closed tick from which they're taken again
     uint8_t bytes[]; // A row of seats a tick, each as long as the longest input
 };
 
@@ -40,11 +43,21 @@ static void consensus_forget_unverified(consensus_client *room)
     room->unverified = NULL;
 }
 
-// Whether a tick already predicted ran with another input of `player` than `c->input`
-static bool consensus_ran_otherwise(const purr_client *c, const uint32_t tick, const uint32_t player)
+// What the guesses did to the others' inputs in a predicted tick: whether `predict_inputs` changed any, and whose were let go
+static void consensus_guess_ran(consensus_client *room, const uint32_t tick, const bool changed, const uint64_t let_go)
+{
+    room->guesses[tick % CONSENSUS_AHEAD] = (consensus_guess){.tick = tick, .changed = changed, .let_go = let_go};
+}
+
+// Whether predicted tick `at` isn't what it would be had `player`'s input of `tick`, which is in `c->input`, been there
+static bool consensus_ran_otherwise(const purr_client *c, const uint32_t at, const uint32_t tick, const uint32_t player)
 {
     const purr_game *g = c->game;
-    if (!g->world_input || !world_kept(c, tick + 1u)) return true;
+    const consensus_guess *guess = &c->consensus->guesses[at % CONSENSUS_AHEAD];
+    if (guess->tick != at || (guess->let_go & consensus_bit(player))) return true;
+    if (at != tick) return false;
+    // The bytes alone don't say it: a guess that let a button go left no release for the tick to see
+    if (guess->changed || !g->world_input || !world_kept(c, tick + 1u)) return true;
     g->world_input(world_at(c, tick + 1u), player, c->scratch);
     return memcmp(c->scratch, c->input, g->input_size) != 0;
 }
@@ -53,22 +66,30 @@ static bool consensus_ran_otherwise(const purr_client *c, const uint32_t tick, c
 static bool consensus_hear_unverified(purr_client *c, const uint32_t p, const uint32_t tick, const uint8_t *data, const uint32_t n)
 {
     consensus_client *room = c->consensus;
-    if (!n || !c->welcomed || !c->heard_tick || room->agreed) return false;
+    if (!n || !c->welcomed || !c->heard_tick || room->agreed || room->finished) return false;
     if (p >= room->players || p >= room->seats || (int32_t)p == c->player || !(room->active & consensus_bit(p))) return false;
-    if (tick < c->heard_tick || tick - c->heard_tick >= CONSENSUS_AHEAD || tick >= room->limit) return false;
+    // Counted from the verified tick, so that none takes the place of a closed tick's that hasn't run yet
+    if (tick < c->heard_tick || tick - c->verified >= CONSENSUS_AHEAD || tick >= room->limit) return false;
     if (!(room->rebuilt & consensus_bit(p)) || tick < room->rebuilt_from[p]) return false; // Another build's
+    if (room->unverified && c->heard_tick < room->unverified->ignored_until[p]) return false;
+    consensus_unverified_tick *at = consensus_unverified_at(room, tick);
+    if (at && at->came & consensus_bit(p)) return false; // The first one stands: a tick may have run with it
     if (!consensus_input(c, data, n)) return false;
     if (!room->unverified) {
         room->unverified = purr_alloc_zeroed(1, sizeof *room->unverified + (size_t)CONSENSUS_AHEAD * room->seats * c->game->max_input_bytes);
         room->unverified->from = UINT32_MAX;
     }
-    consensus_unverified_tick *at = &room->unverified->ticks[tick % CONSENSUS_AHEAD];
-    if (!at->held || at->tick != tick) *at = (consensus_unverified_tick){.tick = tick, .held = true};
-    if (at->came & consensus_bit(p)) return false; // The first one stands: a tick may have run with it
+    if (!at) {
+        at = &room->unverified->ticks[tick % CONSENSUS_AHEAD];
+        *at = (consensus_unverified_tick){.tick = tick, .held = true};
+    }
     memcpy(consensus_unverified_bytes(c, tick, p), data, n);
     at->sizes[p] = (uint8_t)n;
     at->came |= consensus_bit(p);
-    if (tick < c->ahead && tick < room->unverified->from && consensus_ran_otherwise(c, tick, p)) room->unverified->from = tick;
+    // It's what the ticks after it are guessed with too, for as long as a guess goes on
+    for (uint32_t t = tick; t < c->ahead && t < room->unverified->from && t - tick <= c->guess; t++) {
+        if (consensus_ran_otherwise(c, t, tick, p)) room->unverified->from = t;
+    }
     return true;
 }
 
@@ -77,7 +98,7 @@ static bool consensus_hear_unverified(purr_client *c, const uint32_t p, const ui
 static const uint8_t *consensus_next_input(purr_client *c, uint32_t *tick, uint32_t *size)
 {
     consensus_client *room = c->consensus;
-    if (!c->welcomed) return NULL;
+    if (!c->welcomed || room->finished) return NULL;
     if (room->passed < c->heard_tick) room->passed = c->heard_tick;
     while (room->passed < room->sent) {
         *tick = room->passed++;
@@ -118,39 +139,57 @@ static bool consensus_has_unverified(const purr_client *c)
     return c->consensus && c->consensus->unverified;
 }
 
-static void consensus_let_go(purr_client *c, const uint64_t kept)
-{
-    if (consensus_has_unverified(c)) c->consensus->unverified->kept = kept;
-}
-
-// The first predicted tick to run again for what came: one that ran with another input, or that let one go which has
-// news now. UINT32_MAX for none.
-static uint32_t consensus_predict_from(purr_client *c)
+// The first predicted tick to run again for what came: UINT32_MAX for none, or none yet. Whoever sends them chooses when
+// they come, so ticks run again for them once a tick at most, and as seldom as for the closed ticks on a machine that
+// can't afford more. What waits goes with any other run (`runs`).
+static uint32_t consensus_predict_from(purr_client *c, const bool runs)
 {
     if (!consensus_has_unverified(c)) return UINT32_MAX;
     struct consensus_unverified *unverified = c->consensus->unverified;
-    uint32_t from = unverified->from;
-    if (from < c->verified) from = c->verified;
-    if (c->let_go < from && (consensus_guessed(c, c->let_go) & ~unverified->kept)) from = c->let_go;
-    if (from < c->ahead) return from;
-    unverified->from = UINT32_MAX;
-    return UINT32_MAX;
+    const uint32_t from = unverified->from < c->verified ? c->verified : unverified->from;
+    if (from >= c->ahead) {
+        unverified->from = UINT32_MAX;
+        return UINT32_MAX;
+    }
+    const double since = c->now - unverified->ran_at;
+    const double least = c->tick_rate ? ((double)rollback_afforded(c) - 0.1) / (double)c->tick_rate : 0.0;
+    return runs || since < 0.0 || since >= least ? from : UINT32_MAX;
 }
 
 // The predicted ticks from `from` on run again, with all that came
 static void consensus_predicted(purr_client *c, const uint32_t from)
 {
-    if (consensus_has_unverified(c) && from <= c->consensus->unverified->from) c->consensus->unverified->from = UINT32_MAX;
+    if (!consensus_has_unverified(c)) return;
+    struct consensus_unverified *unverified = c->consensus->unverified;
+    if (unverified->from == UINT32_MAX || from > unverified->from) return;
+    unverified->from = UINT32_MAX;
+    unverified->ran_at = c->now;
 }
 
 // `player` came or went with `tick`: what was said for them from there on isn't of who has the seat now
 static void consensus_drop_unverified(consensus_client *room, const uint32_t player, const uint32_t tick)
 {
     if (!room->unverified) return;
+    room->unverified->wrong[player] = 0;
+    room->unverified->ignored_until[player] = 0;
     for (uint32_t i = 0; i < CONSENSUS_AHEAD; i++) {
         consensus_unverified_tick *at = &room->unverified->ticks[i];
         if (!at->held || at->tick < tick) continue;
         at->came &= ~consensus_bit(player);
+    }
+}
+
+// None of `player`'s are taken for a while, nor used where they came for ticks after `tick`
+static void consensus_ignore_unverified(const purr_client *c, const uint32_t player, const uint32_t tick)
+{
+    struct consensus_unverified *unverified = c->consensus->unverified;
+    unverified->wrong[player] = CONSENSUS_WRONG_MOST - CONSENSUS_WRONG; // The next wrong one is enough
+    unverified->ignored_until[player] = tick + CONSENSUS_WRONG_TICKS;
+    for (uint32_t i = 0; i < CONSENSUS_AHEAD; i++) {
+        consensus_unverified_tick *at = &unverified->ticks[i];
+        if (!at->held || at->tick <= tick) continue;
+        at->came &= ~consensus_bit(player);
+        if ((at->used & consensus_bit(player)) && at->tick < unverified->from) unverified->from = at->tick;
     }
 }
 
@@ -162,8 +201,14 @@ static void consensus_close_unverified(const purr_client *c, const uint32_t tick
     consensus_unverified_tick *at = consensus_unverified_at(room, tick);
     if (!at) return;
     for (uint32_t p = 0; p < room->seats; p++) {
-        if ((at->came & consensus_bit(p)) && at->sizes[p] == room->sizes[p]
-            && !memcmp(consensus_unverified_bytes(c, tick, p), room->held[p], room->sizes[p])) at->right |= consensus_bit(p);
+        if (!(at->came & consensus_bit(p))) continue;
+        uint8_t *wrong = &room->unverified->wrong[p];
+        if (at->sizes[p] == room->sizes[p] && !memcmp(consensus_unverified_bytes(c, tick, p), room->held[p], room->sizes[p])) {
+            at->right |= consensus_bit(p);
+            if (*wrong) --*wrong;
+        } else if ((*wrong += CONSENSUS_WRONG) >= CONSENSUS_WRONG_MOST) {
+            consensus_ignore_unverified(c, p, tick);
+        }
     }
 }
 

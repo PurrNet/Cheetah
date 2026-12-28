@@ -1397,8 +1397,9 @@ bool purr_session_send_command(purr_session *s, const uint8_t *data, uint32_t si
 // last input. The closed ticks decide the match with or without it, so a wrong one costs a rollback and nothing else.
 // Whoever calls this vouches for whose it is.
 // False if it wasn't taken: outside a Consensus match that runs, for this machine's own player or one who isn't there, for
-// a tick that closed already or is further ahead than the relay takes inputs for (68 ticks), for bytes that aren't an
-// input of the game's, or if one came for that tick before.
+// a tick that closed already or is 68 ticks or more past the last one this machine confirmed, for bytes that aren't an input
+// of the game's, or if one came for that tick before. A player whose inputs keep contradicting the closed ticks isn't heard
+// for the next 300.
 bool purr_session_add_unverified_input(purr_session *s, purr_player_id player, uint32_t tick, const uint8_t *data, uint32_t size);
 // This machine's own inputs, as purr_session_update sent them to a Consensus room's relay, one a call and the first tick
 // first: each whole, `size` bytes, and good until the next purr_session_update. NULL for no more. Those of ticks that closed

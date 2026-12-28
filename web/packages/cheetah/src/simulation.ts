@@ -154,6 +154,9 @@ export interface HotReloadDetail {
     readonly revision?: number;
 }
 
+/** The most bytes an input has in a Consensus room (consensus_refusal in engine/src/session_consensus.h). */
+const CONSENSUS_INPUT_MOST = 254;
+
 /** One of this player's own inputs, as `sim.onInput` gives it. */
 export interface SentInput {
     /** The tick it's for. */
@@ -1128,7 +1131,8 @@ export class Simulation implements SimulatedHost {
      * Hands over another player's input before the Consensus room has closed its tick, however it got here. This page then
      * predicts that tick with it instead of a guess. The closed tick still decides, so a wrong input is corrected as a
      * wrong guess is. Returns false if it isn't used: this page is in no Consensus room or has no such other player in it,
-     * the tick has closed or is too far ahead, one came for that tick before, or its bytes aren't an input of this game.
+     * the tick has closed or is too far ahead, one came for that tick before, its bytes aren't an input of this game, or
+     * that player's inputs have contradicted the closed ticks again and again of late.
      */
     addUnverifiedInput(unverified: UnverifiedInput): boolean {
         this.check();
@@ -1139,6 +1143,9 @@ export class Simulation implements SimulatedHost {
         }
         // The numbers may be another machine's word: one that can't be right is an input that isn't used
         const fits = (n: number) => Number.isInteger(n) && n >= 0 && n <= 0xffffffff;
+        // ...and so are its bytes: more than a Consensus room takes for an input never reach the program, which would make
+        // room for them and keep it
+        if (!input.length || input.length > CONSENSUS_INPUT_MOST) return false;
         return fits(player) && fits(tick) && !!this.page.host.ask("unverified_input", player, tick, input);
     }
 

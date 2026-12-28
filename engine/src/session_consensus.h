@@ -76,6 +76,16 @@ typedef struct consensus_lead {
 #endif
 } consensus_lead;
 
+// How many ticks past the last closed one an input may be for: as many as the relay takes them for
+#define CONSENSUS_AHEAD 68u
+
+// What the guesses did in a predicted tick (session_unverified.h)
+typedef struct consensus_guess {
+    uint32_t tick;
+    bool changed;
+    uint64_t let_go; // A bit a seat
+} consensus_guess;
+
 typedef struct consensus_client {
     purr_game full; // A closed tick supplies whole inputs, never server deltas.
     purr_sha256 record;
@@ -157,6 +167,7 @@ typedef struct consensus_client {
     uint32_t offered, offered_as; // In which interval it was last said, from 1, and its number among the commands
     consensus_row row;
     struct consensus_unverified *unverified; // Others' inputs ahead of their closed ticks (session_unverified.h): NULL until one comes
+    consensus_guess guesses[CONSENSUS_AHEAD];
 } consensus_client;
 
 static void consensus_forget_unverified(consensus_client *room);

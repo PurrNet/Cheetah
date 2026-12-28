@@ -150,11 +150,11 @@ test('time travel keeps the ticks of a room and pauses on one', {}, async (lay, 
 });
 
 // Each holds space while the other doesn't, and is told that the other does as it does itself: what it predicts is wrong
-// all the time, and every world comes out as the relay's ticks say
+// all the time, more than either listens to at once, and every world comes out as the relay's ticks say
 test("untrue inputs of another player change nothing but what's predicted", {}, async (lay, player) => {
-    const a = player('opener', [...mode, '--host'], ['in', 'players:2', 'hold', 'hands:60', 'release', 'hands:60', 'bump', 'bumps:2', 'leave']);
+    const a = player('opener', [...mode, '--host'], ['in', 'players:2', 'hold', 'hands:12', 'held:360', 'release', 'hands:1', 'bump', 'bumps:2', 'leave']);
     const [, code] = await a.line(/^room (\w{6})/);
-    const b = player('joiner', [...mode, '--join', code], ['in', 'players:2', 'hands:60', 'hold', 'hands:60', 'bump', 'bumps:2', 'leave']);
+    const b = player('joiner', [...mode, '--join', code], ['in', 'players:2', 'hands:12', 'hold', 'held:360', 'hands:1', 'bump', 'bumps:2', 'leave']);
     await Promise.all([a.done(), b.done()]);
     check(![a, b].some(p => p.lines.some(l => l.startsWith('FAIL'))), 'an input was taken that couldn\'t be');
     check(lay.reports > 100, `only ${lay.reports} worlds were compared`);

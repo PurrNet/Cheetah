@@ -45,7 +45,7 @@ const who = new URLSearchParams(location.search).get("who");
 if (!who) for (const name of ["ana", "ben"]) document.body.append(Object.assign(document.createElement("iframe"), { src: "/?who=" + name }));
 else {
     const sim = await Simulation.load(game, { relay: ${JSON.stringify(lay.url)}, region: "local", projectKey: ${JSON.stringify(project)} });
-    const says = { room: "", players: 0, turns: [] as number[], sent: 0, disorder: 0, alone: 0, given: 0, taken: 0, twice: 0, own: 0, stopped: -1, refused: [] as unknown[], error: "" };
+    const says = { room: "", players: 0, turns: [] as number[], sent: 0, disorder: 0, alone: 0, given: 0, taken: 0, twice: 0, own: 0, stopped: -1, refused: [] as unknown[], reached: -1, error: "" };
     const others = new BroadcastChannel("inputs");
     let last = -1, count = 0, first: UnverifiedInput | null = null;
     const tried = (what: () => unknown) => { try { return what(); } catch (error) { return (error as { code?: string }).code; } };
@@ -59,7 +59,7 @@ else {
         if (sim.addUnverifiedInput({ player, tick, input })) says.own++;
         first ??= { player, tick, input };
         const passed = input.slice();
-        if (says.sent % 5 === 0) passed[Math.floor(Math.random() * passed.length)] = Math.floor(Math.random() * 256);
+        if (says.sent % 12 === 0) passed[Math.floor(Math.random() * passed.length)] = Math.floor(Math.random() * 256);
         others.postMessage({ player, tick, input: passed });
     });
     others.onmessage = ({ data }) => {
@@ -83,9 +83,18 @@ else {
         else if (order === "stop") { stop(); says.stopped = says.sent; }
         else if (order === "refuse") {
             const player = (3 - sim.status.player) as PlayerID, { tick, input } = first!, ahead = last + 1000;
-            says.refused = [{ player, tick, input }, { player, tick: ahead, input }, { player, tick: -1, input }, { player, tick: NaN, input }, { player: 0, tick: last, input },
-                { player: 9, tick: last, input }, { player, tick: last + 1, input: new Uint8Array() }, { player, tick: last + 1, input: new Uint8Array(1000) },
-                { player, tick, input: input.buffer }, undefined].map(value => tried(() => sim.addUnverifiedInput(value as UnverifiedInput)));
+            // Bytes no input can have don't get as far as the program
+            const { host } = (sim as unknown as { page: { host: { ask(...call: unknown[]): unknown } } }).page, { ask } = host;
+            says.reached = 0;
+            host.ask = (...call) => { says.reached++; return ask.apply(host, call); };
+            const sizes = [0, 255, 1000, 2 ** 26].map(size => sim.addUnverifiedInput({ player, tick: last + 1, input: new Uint8Array(size) }));
+            const { reached } = says;
+            sim.addUnverifiedInput({ player, tick: last + 1, input: new Uint8Array(254).fill(255) });
+            says.reached = says.reached === reached + 1 ? reached : -2; // What counts them does count
+            host.ask = ask;
+            says.refused = [...sizes, ...[{ player, tick, input }, { player, tick: ahead, input }, { player, tick: -1, input }, { player, tick: NaN, input }, { player: 0, tick: last, input },
+                { player: 9, tick: last, input },
+                { player, tick, input: input.buffer }, undefined].map(value => tried(() => sim.addUnverifiedInput(value as UnverifiedInput)))];
             says.refused.push(tried(() => sim.onInput(null as never)));
         } else if (order) Session.join(order);
     }, 16);
@@ -127,7 +136,8 @@ try {
 
     ben.order = 'refuse';
     await until('what was refused', () => ben.now.refused.length);
-    assert.deepEqual(ben.now.refused, [...Array(8).fill(false), ...Array(3).fill('PWB0010')]);
+    assert.deepEqual(ben.now.refused, [...Array(10).fill(false), ...Array(3).fill('PWB0010')]);
+    assert.equal(ben.now.reached, 0, 'sizes no input has never reach the program');
     step("what can't be an input is refused");
 
     ana.order = 'stop';

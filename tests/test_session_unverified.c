@@ -14,7 +14,8 @@ enum { EARLY_PLAYERS = 4, EARLY_INPUT = 3, EARLY_LIMIT = 100000, EARLY_FRAMES = 
 
 typedef struct early_world {
     uint32_t tick, active;
-    uint8_t inputs[EARLY_PLAYERS][EARLY_INPUT];
+    uint8_t inputs[EARLY_PLAYERS][EARLY_INPUT], before[EARLY_PLAYERS][EARLY_INPUT]; // Of this tick, and of the last
+    uint32_t releases;                                                              // How often a first byte went to 0
     uint64_t mix; // Of every input of every tick so far
 } early_world;
 
@@ -30,7 +31,10 @@ static void early_tick(void *world, const purr_jobs *jobs)
     early_world *w = world;
     for (uint32_t p = 0; p < EARLY_PLAYERS; p++) {
         for (uint32_t i = 0; i < EARLY_INPUT; i++) w->mix = (w->mix ^ w->inputs[p][i]) * 1099511628211ull;
+        w->releases += w->before[p][0] && !w->inputs[p][0];
     }
+    w->mix = (w->mix ^ w->releases) * 1099511628211ull;
+    memcpy(w->before, w->inputs, sizeof w->before);
     w->mix = (w->mix ^ w->active) * 1099511628211ull;
     w->tick++;
 }
@@ -45,6 +49,7 @@ static void early_left(void *world, purr_player_id player)
     const int32_t p = purr_player_index(player);
     w->active &= ~(1u << p);
     memset(w->inputs[p], 0, EARLY_INPUT);
+    memset(w->before[p], 0, EARLY_INPUT);
 }
 
 static void early_set(void *world, purr_player_id player, const void *input)
@@ -91,7 +96,7 @@ static bool early_read_delta(const uint8_t *data, uint32_t size, const void *pre
     return ((uint8_t *)input)[0] <= 200;
 }
 
-// Everyone's input but `keep`'s goes back to nothing held
+// Everyone's input but `keep`'s goes back to nothing held, with no release for the tick to see
 static bool early_let_go(void *world, const purr_player_set *keep)
 {
     static const uint8_t none[EARLY_INPUT];
@@ -100,10 +105,27 @@ static bool early_let_go(void *world, const purr_player_set *keep)
     for (uint32_t p = 0; p < EARLY_PLAYERS; p++) {
         if (purr_players_has(keep, p) || !memcmp(w->inputs[p], none, EARLY_INPUT)) continue;
         memset(w->inputs[p], 0, EARLY_INPUT);
+        memset(w->before[p], 0, EARLY_INPUT);
         any = true;
     }
     return any;
 }
+
+// The first byte alone isn't guessed to stay as it was, as with [DontExtrapolate]
+static bool early_predict(void *world, const purr_player_set *keep)
+{
+    early_world *w = world;
+    bool any = false;
+    for (uint32_t p = 0; p < EARLY_PLAYERS; p++) {
+        if (purr_players_has(keep, p) || !w->inputs[p][0]) continue;
+        w->inputs[p][0] = 0;
+        memcpy(w->before[p], w->inputs[p], EARLY_INPUT);
+        any = true;
+    }
+    return any;
+}
+
+static bool early_ended(const void *world) { return ((const early_world *)world)->tick >= 60; }
 
 static const uint8_t early_build[32] = {0x51, 0x77, [31] = 0xA4};
 static const purr_game early_game = {
@@ -193,6 +215,12 @@ static early_bytes *early_queue(early_room *room, const uint32_t at)
     return frame;
 }
 
+// What the next room opened has that others don't
+static struct {
+    double guess;         // How long others' inputs are guessed to stay as they are: 0 for as long as a session does
+    bool predicts, ends;  // early_predict, early_ended
+} early_with;
+
 static uint64_t early_clock_now;
 static uint64_t early_clock(void) { return early_clock_now += 700000u; } // A slow machine: every look takes most of a ms
 
@@ -200,9 +228,12 @@ static void early_open(early_room *room, const uint32_t dice, const bool deltas,
 {
     *room = (early_room){.game = early_game, .dice = dice, .world = {.mix = 87}};
     if (deltas) room->game.write_input_delta = early_write_delta, room->game.read_input_delta = early_read_delta;
+    if (early_with.predicts) room->game.predict_inputs = early_predict;
+    if (early_with.ends) room->game.ended = early_ended;
     early_queued_step = 0;
     room->s = purr_session_create(&(purr_session_desc){.game = &room->game, .sample = early_sample, .user = room,
-                                                       .now_ns = slow ? early_clock : NULL});
+                                                       .now_ns = slow ? early_clock : NULL, .guess_seconds = early_with.guess});
+    memset(&early_with, 0, sizeof early_with);
     purr_session_join_consensus(room->s, (purr_transport){.self = room, .send = early_send, .receive = early_receive,
                                                           .close = early_close}, purr_loopback_address(1), NULL, 0);
     purr_session_update(room->s, 0);
@@ -405,17 +436,23 @@ PURR_TEST(unverified_inputs_show_what_others_do_sooner)
     }
 }
 
-// A room of its own, `ticks` in, with nobody passing anything on yet
-static void early_begin(early_room *room, const uint32_t ticks)
+// The room's next `ticks`, with nobody passing anything on
+static void early_run(early_room *room, const uint32_t ticks)
 {
-    early_open(room, 3, false, false);
-    for (uint32_t step = 0; step < ticks; step++) {
+    for (uint32_t step = room->closed, last = step + ticks; step < last; step++) {
         for (uint32_t p = 1; p < EARLY_PLAYERS; p++) early_play(room, p, step, false);
         early_close_tick(room, step, 0, 0, false);
         early_queued_step = step;
         purr_session_update(room->s, 0.1 + (step + 1u) / 60.0);
     }
-    PURR_CHECK(room->reports == ticks && !room->wrong);
+    PURR_CHECK(room->reports == room->closed && !room->wrong);
+}
+
+// A room of its own, `ticks` in
+static void early_begin(early_room *room, const uint32_t ticks)
+{
+    early_open(room, 3, false, false);
+    early_run(room, ticks);
 }
 
 PURR_TEST(unverified_inputs_are_refused_where_they_cannot_be)
@@ -513,4 +550,178 @@ PURR_TEST(unverified_inputs_of_this_machine_are_given_to_pass_on)
         PURR_CHECK(!purr_session_next_input(room.s, &tick, &size));
         purr_session_destroy(room.s);
     }
+}
+
+// What the newest predicted tick should come to with the inputs that came, `came` a row of players a tick from the first
+// that hasn't closed: worked out here from the relay's own world, and compared with what the machine has
+enum { EARLY_NEWS = 40 };
+static bool early_as_told(const early_room *room, uint8_t came[EARLY_NEWS][EARLY_PLAYERS][EARLY_INPUT + 1], const uint32_t guess)
+{
+    const early_world *have = purr_session_world(room->s);
+    early_world w = room->world;
+    while (w.tick < have->tick) {
+        const uint32_t news = w.tick - room->closed;
+        purr_player_set real = {.words = 1, .bits = {1}}, kept = real;
+        for (uint32_t p = 1; p < EARLY_PLAYERS; p++) {
+            for (uint32_t back = 0; back <= guess && back <= news; back++) {
+                if (news - back < EARLY_NEWS && came[news - back][p][EARLY_INPUT]) kept.bits[0] |= 1ull << p;
+            }
+            if (news >= EARLY_NEWS || !came[news][p][EARLY_INPUT]) continue;
+            real.bits[0] |= 1ull << p;
+            memcpy(w.inputs[p], came[news][p], EARLY_INPUT);
+        }
+        if (room->game.predict_inputs) early_predict(&w, &real);
+        if (news >= guess) early_let_go(&w, &kept);
+        early_sample(NULL, w.tick, w.inputs[0]);
+        early_tick(&w, NULL);
+    }
+    return have->tick > room->closed && w.mix == have->mix;
+}
+
+static void early_news(early_room *room, uint8_t came[EARLY_NEWS][EARLY_PLAYERS][EARLY_INPUT + 1], const uint32_t p,
+                       const uint32_t tick, const uint8_t input[EARLY_INPUT])
+{
+    PURR_CHECK(purr_session_add_unverified_input(room->s, purr_player_from_index((int32_t)p), tick, input, EARLY_INPUT));
+    memcpy(came[tick - room->closed][p], input, EARLY_INPUT);
+    came[tick - room->closed][p][EARLY_INPUT] = 1;
+}
+
+// A guess lets a button go without a release for the tick to see: the real release has the same bytes, and is one
+PURR_TEST(unverified_inputs_release_what_a_guess_had_let_go)
+{
+    static early_room room;
+    static uint8_t came[EARLY_NEWS][EARLY_PLAYERS][EARLY_INPUT + 1];
+    memset(came, 0, sizeof came);
+    early_with.predicts = true;
+    early_open(&room, 3, false, false);
+    room.now[1][0] = 1;
+    early_run(&room, 50);
+    const uint32_t before = ((const early_world *)purr_session_world(room.s))->releases;
+    early_news(&room, came, 1, 50, (const uint8_t[EARLY_INPUT]){0});
+    purr_session_update(room.s, 0.1 + 50.5 / 60.0);
+    PURR_CHECK(((const early_world *)purr_session_world(room.s))->releases == before + 1u);
+    PURR_CHECK(early_as_told(&room, came, 9));
+    purr_session_destroy(room.s);
+}
+
+// Two others hold on, and each is guessed to for two ticks past their last input: the second of them longer than the first
+PURR_TEST(unverified_inputs_let_each_player_go_by_their_own)
+{
+    static early_room room;
+    static uint8_t came[EARLY_NEWS][EARLY_PLAYERS][EARLY_INPUT + 1];
+    memset(came, 0, sizeof came);
+    early_with.guess = 2.0 / 60.0;
+    early_open(&room, 3, false, false);
+    const uint8_t held[EARLY_INPUT] = {1, 1, 1};
+    memcpy(room.now[1], held, EARLY_INPUT);
+    memcpy(room.now[2], held, EARLY_INPUT);
+    early_run(&room, 50);
+    purr_session_update(room.s, 0.1 + 57 / 60.0); // Seven ticks with nothing from the relay
+    PURR_REQUIRE(purr_session_status_of(room.s).client.predicted_tick > 55);
+    early_news(&room, came, 2, 51, held);
+    purr_session_update(room.s, 0.1 + 58 / 60.0);
+    PURR_CHECK(early_as_told(&room, came, 2));
+    early_news(&room, came, 2, 53, held);
+    purr_session_update(room.s, 0.1 + 59 / 60.0);
+    PURR_CHECK(early_as_told(&room, came, 2));
+    purr_session_destroy(room.s);
+}
+
+// Whatever comes in whatever order, what's predicted is what it would have been had it all been there
+PURR_TEST(unverified_inputs_predict_the_same_in_any_order)
+{
+    for (uint32_t i = 0; i < 300; i++) {
+        static early_room room;
+        static uint8_t came[EARLY_NEWS][EARLY_PLAYERS][EARLY_INPUT + 1];
+        memset(came, 0, sizeof came);
+        const uint32_t guess = 1u + i % 9u;
+        early_with.guess = guess / 60.0;
+        early_with.predicts = i % 2;
+        early_open(&room, i * 31u + 7u, false, false);
+        for (uint32_t p = 1; p < EARLY_PLAYERS; p++) {
+            for (uint32_t b = 0; b < EARLY_INPUT; b++) room.now[p][b] = (uint8_t)early_roll(&room, 2);
+        }
+        early_run(&room, 50);
+        for (uint32_t step = 1; step < 12; step++) {
+            for (uint32_t n = early_roll(&room, 4); n; n--) {
+                const uint32_t p = 1u + early_roll(&room, EARLY_PLAYERS - 1), news = early_roll(&room, 16);
+                if (came[news][p][EARLY_INPUT]) continue;
+                uint8_t input[EARLY_INPUT];
+                for (uint32_t b = 0; b < EARLY_INPUT; b++) input[b] = early_roll(&room, 3) ? room.now[p][b] : (uint8_t)early_roll(&room, 2);
+                early_news(&room, came, p, 50 + news, input);
+            }
+            purr_session_update(room.s, 0.1 + (50 + step) / 60.0);
+            const bool same = early_as_told(&room, came, guess);
+            PURR_CHECK(same);
+            if (!same) {
+                printf("    room %u, step %u\n", i, step);
+                purr_session_destroy(room.s);
+                return;
+            }
+        }
+        purr_session_destroy(room.s);
+    }
+}
+
+// Between the tick that ends the match and going offline, no tick is left to predict
+PURR_TEST(unverified_inputs_end_with_the_match)
+{
+    static early_room room;
+    uint32_t tick = 0, size = 0;
+    early_with.ends = true;
+    early_open(&room, 3, false, false);
+    early_run(&room, 59);
+    const uint8_t input[EARLY_INPUT] = {1};
+    PURR_CHECK(purr_session_add_unverified_input(room.s, purr_player_from_index(1), 61, input, EARLY_INPUT));
+    early_run(&room, 1);
+    PURR_CHECK(purr_session_status_of(room.s).client.state == PURR_SESSION_CONNECTED);
+    PURR_CHECK(!purr_session_add_unverified_input(room.s, purr_player_from_index(1), 62, input, EARLY_INPUT));
+    PURR_CHECK(!purr_session_next_input(room.s, &tick, &size));
+    purr_session_update(room.s, 0.1 + 62 / 60.0);
+    PURR_CHECK(purr_session_status_of(room.s).client.state == PURR_SESSION_OFFLINE);
+    purr_session_destroy(room.s);
+}
+
+// Wrong ones that come one by one, the last tick first, in frames far shorter than a tick: they run ticks again once a tick
+PURR_TEST(unverified_inputs_run_ticks_again_once_a_tick)
+{
+    static early_room room;
+    early_begin(&room, 50);
+    purr_session_update(room.s, 0.1 + 57 / 60.0);
+    const uint32_t ahead = purr_session_status_of(room.s).client.predicted_tick, again = purr_session_status_of(room.s).client.again_ticks;
+    PURR_REQUIRE(ahead > 54);
+    uint32_t runs = 0, last = again;
+    for (uint32_t n = 0; n < ahead - 50; n++) {
+        const uint8_t input[EARLY_INPUT] = {1, (uint8_t)n, 7};
+        PURR_CHECK(purr_session_add_unverified_input(room.s, purr_player_from_index(1), ahead - 1u - n, input, EARLY_INPUT));
+        purr_session_update(room.s, 0.1 + (57 + (n + 1u) / 100.0) / 60.0);
+        const uint32_t now = purr_session_status_of(room.s).client.again_ticks;
+        runs += now != last;
+        last = now;
+    }
+    PURR_CHECK(runs == 1);
+    purr_session_update(room.s, 0.1 + 58.5 / 60.0); // What waited goes in the next
+    PURR_CHECK(purr_session_status_of(room.s).client.again_ticks > last);
+    PURR_CHECK(((const early_world *)purr_session_world(room.s))->inputs[1][2] == 7);
+    purr_session_destroy(room.s);
+}
+
+// Whose inputs contradict the closed ticks again and again isn't heard for a while, and everyone else is
+PURR_TEST(unverified_inputs_that_keep_being_wrong_are_not_taken)
+{
+    static early_room room;
+    early_begin(&room, 50);
+    uint32_t taken[3] = {0}, honest = 0, again[2] = {0};
+    for (uint32_t step = 0; step < 900; step++) {
+        const uint8_t wrong[EARLY_INPUT] = {1, (uint8_t)step, 9};
+        if (step >= 300) taken[step / 300] += purr_session_add_unverified_input(room.s, purr_player_from_index(1), room.closed + 3u, wrong, EARLY_INPUT);
+        honest += purr_session_add_unverified_input(room.s, purr_player_from_index(2), room.closed + 3u, room.now[2], EARLY_INPUT);
+        early_run(&room, 1);
+        if (step == 299 || step == 899) again[step == 899] = purr_session_status_of(room.s).client.again_ticks;
+    }
+    PURR_CHECK(taken[1] >= 8 && taken[1] < 16); // Till the eighth of them closed
+    PURR_CHECK(taken[2] > 0 && taken[2] < 16);  // Tried again since
+    PURR_CHECK(honest == 900);
+    PURR_CHECK(again[1] - again[0] < 600);
+    purr_session_destroy(room.s);
 }

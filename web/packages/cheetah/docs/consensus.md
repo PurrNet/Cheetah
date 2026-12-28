@@ -74,7 +74,7 @@ have a faster way to each other, such as a WebRTC data channel, send your inputs
 The page then predicts with the real input:
 
 ```ts
-import { type PlayerID, Simulation } from "@purrnet/cheetah";
+import { type PlayerID, Session, Simulation } from "@purrnet/cheetah";
 import { game } from "./game/game.js";
 
 const sim = await Simulation.load(game);
@@ -87,10 +87,25 @@ sim.onInput(({ tick, input }) => {                      // each of your inputs, 
     for (const channel of channels.values()) if (channel.readyState === "open") channel.send(message);
 });
 
-export function connected(player: PlayerID, channel: RTCDataChannel) {
+function drop(player: PlayerID) {
+    const channel = channels.get(player);
+    if (!channel) return;
+    channels.delete(player);
+    channel.onmessage = channel.onclose = null;
+    channel.close();
+}
+
+Session.onPlayerLeft(drop);                             // the next to join may get the same PlayerID
+Session.onDisconnected(() => { for (const player of [...channels.keys()]) drop(player); });
+
+// `room` and `player` are what your own code made sure of: whose channel this is, and in which room
+export function connected(room: string, player: PlayerID, channel: RTCDataChannel) {
+    if (room !== Session.room || !Session.players.includes(player)) return channel.close();
+    drop(player);
     channel.binaryType = "arraybuffer";
-    channel.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
-        if (data.byteLength < 4) return;
+    channel.onclose = () => drop(player);
+    channel.onmessage = ({ data }: MessageEvent<unknown>) => {
+        if (!(data instanceof ArrayBuffer) || data.byteLength < 5 || data.byteLength > 258) return;   // a tick, and 1 to 254 bytes
         const tick = new DataView(data).getUint32(0);
         sim.addUnverifiedInput({ player, tick, input: new Uint8Array(data, 4) });
     };
@@ -103,7 +118,12 @@ does: the page corrects itself once the tick closes. So the channel needs neithe
 
 - `addUnverifiedInput` returns false for an input it doesn't use, for example because its tick has closed already. That's
   normal and needs no handling.
-- Take `player` from the connection, not from the message, so that nobody can send inputs in another player's name.
+- A player whose inputs keep differing from the closed ticks isn't listened to for the next 300 ticks.
+- Make sure whose connection it is before you use it, so that nobody can send inputs in another player's name. Don't
+  believe a `PlayerID` the other side names: take it from what the room says, such as a command in which each player gives
+  the fingerprint of their connection.
+- A channel belongs to one player in one room. A `PlayerID` is a seat, which goes to someone else once its player leaves, and
+  ticks start over in the next room. Close the channel when either ends, as above.
 - The others get your input before its tick closes, so a changed game could react to it in the same tick. Don't send
   inputs this way in a game where that matters.
 - A direct connection shows the players each other's IP address.
