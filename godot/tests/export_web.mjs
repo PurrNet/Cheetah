@@ -34,6 +34,13 @@ var _step := 0
 var _timing := false
 
 
+# A match of the page's own: its start flags would join one
+func _enter_tree() -> void:
+	get_tree().node_added.connect(func(node: Node) -> void:
+		if node is PurrRunner:
+			node.arguments = PackedStringArray(["--start"]))
+
+
 func _process(_delta: float) -> void:
 	var runner := get_node_or_null("/root/Purr") as PurrRunner
 	if runner == null or runner.simulation == null:

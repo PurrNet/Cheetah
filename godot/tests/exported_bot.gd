@@ -19,7 +19,8 @@ func _enter_tree() -> void:
 	_random.seed = int(OS.get_environment("PURR_BOT"))
 	get_tree().node_added.connect(func(node: Node) -> void:
 		if node is PurrRunner:
-			node.hosting_mode = PurrRunner.HostingMode.CONSENSUS)
+			node.hosting_mode = PurrRunner.HostingMode.CONSENSUS
+			node.arguments = PackedStringArray(["--start"]))   # Else the start flags put every bot in this computer's test room
 
 
 func _process(delta: float) -> void:
