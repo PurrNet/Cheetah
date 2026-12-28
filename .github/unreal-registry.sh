@@ -14,7 +14,7 @@ printf '%s\n' "$GH_TOKEN" | docker login ghcr.io -u "$user" --password-stdin
 case "$1" in
     check)
         if ! docker manifest inspect "$UNREAL_IMAGE" >/dev/null; then
-            echo "::error::Check EpicGames membership and read:packages access to the Unreal 5.8 image."
+            echo "::error::Can't read $UNREAL_IMAGE. Check that Epic has published it, and the token's EpicGames membership and read:packages access."
             exit 1
         fi ;;
     pull) docker pull "$UNREAL_IMAGE" ;;
