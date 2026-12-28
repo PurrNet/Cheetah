@@ -12,6 +12,8 @@
 #   purr_godot_programs: the programs the addon starts, as Godot opens folders on another thread (programs.mjs)
 #   purr_godot_packages: the PurrNet Packages window (addons/purrnet) alone in a project, against the purrnet.dev that
 #     Unreal's window is held to (tools/packages_site.mjs), with the same installs and removals (packages.mjs)
+#   purr_godot_update: the Cheetah panel's Update button, for a newer release, one that isn't, and one whose download
+#     fails (update.mjs)
 #   purr_godot_first_game: the first game of the addon's docs (docs/getting-started.md), its scripts read out of the page,
 #     built in a fresh project, played alone and by two Godots on this machine, and tested by the testing page's
 #     scripts (docs/testing.md: the build, a test without a window, two machines) (first_game.mjs)
@@ -140,6 +142,11 @@ if(PURR_NODE)
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/packages.mjs" --godot "${PURR_GODOT}"
             --work "${CMAKE_CURRENT_BINARY_DIR}/packages")
     set_tests_properties(purr_godot_packages PROPERTIES TIMEOUT 900 LABELS godot)
+    # The Cheetah panel's Update button, against a GitHub of this machine's own
+    add_test(NAME purr_godot_update
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/update.mjs" --godot "${PURR_GODOT}"
+            --work "${CMAKE_CURRENT_BINARY_DIR}/update")
+    set_tests_properties(purr_godot_update PROPERTIES TIMEOUT 900 LABELS godot)
 endif()
 # The developer pages' GDScript examples (docs/README.md), lowered as the examples of C# and TypeScript are
 if(PURR_NODE)
