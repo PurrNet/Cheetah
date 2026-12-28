@@ -32,6 +32,8 @@ namespace
 	{
 		AStaticMeshActor *const Lift = Cube(World, FVector(1000, 0, 0)), *const Lamp = Cube(World, FVector(0, 3000, 0));
 		Lift->Tags.Add(TEXT("Lifts"));
+		AStaticMeshActor* const Load = Cube(World, FVector(1000, 0, 200)); // On it, and nothing points at that
+		Load->AttachToActor(Lift, FAttachmentTransformRules::KeepWorldTransform);
 		ATargetPoint *const Hook = Point(World, FVector(10, 20, 30)), *const First = Point(World, FVector(100, 0, 0)), *const Second = Point(World, FVector(200, 0, 0)), *const Stop = Point(World, FVector(1, 2, 3));
 		AFerry* Winch = World->SpawnActor<AFerry>(FVector(0, -500, 0), FRotator::ZeroRotator);
 		Winch->Hook = Hook;
@@ -64,6 +66,8 @@ namespace
 		Check(bShown && Shows > 10 && Lift->GetActorLocation().Equals(FVector(1000, 0, 400), 0.1) && FMath::IsNearlyEqual(Lift->GetActorRotation().Yaw, 90, 0.1),
 			*FString::Printf(TEXT("a mesh the match moves is moved in Unreal: %s"), *Lift->GetActorLocation().ToString()));
 		Check(Winch->bHitFirst && !Winch->bHitWhereItWas && Winch->bHitWhereItIs, *FString::Printf(TEXT("...with its collision, which it leaves none of behind: %d %d %d"), Winch->bHitFirst, Winch->bHitWhereItWas, Winch->bHitWhereItIs));
+		Check(Winch->bLoadFirst && !Winch->bLoadWhereItWas && Winch->bLoadWhereItIs && Load->GetActorLocation().Equals(FVector(1000, 0, 600), 0.1) && Load->GetAttachParentActor() == Lift,
+			*FString::Printf(TEXT("what's attached to one goes with it, with its collision too: %d %d %d, %s"), Winch->bLoadFirst, Winch->bLoadWhereItWas, Winch->bLoadWhereItIs, *Load->GetActorLocation().ToString()));
 		Check(Winch->Hook == Hook && Winch->Lift == Lift && Winch->Path.Num() == 2 && Winch->Path[1] == Second && Winch->Stop.At == Stop && Winch->Lamp == Lamp, TEXT("what points at them still does on this machine"));
 		Check(Lamp->GetActorLocation().Equals(FVector(0, 3000, 0)) && Lamp->GetRootComponent()->Mobility == EComponentMobility::Static, TEXT("one no simulated code reads is left alone"));
 		Until(38);
@@ -76,7 +80,7 @@ namespace
 		Check(!Went.IsValid() && Winch->Left == 1, *FString::Printf(TEXT("one the match destroys is gone from the level: %d"), Winch->Left));
 		Check(Winch->Told == Stop, TEXT("a command takes one"));
 		Match->Stop();
-		for (AActor* One : TArray<AActor*>{ Winch, Lift, Lamp, Hook, First, Stop }) One->Destroy();
+		for (AActor* One : TArray<AActor*>{ Winch, Load, Lift, Lamp, Hook, First, Stop }) One->Destroy();
 	}
 
 	void Drawn(UPurrMatch* Match, UWorld* World)

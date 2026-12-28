@@ -86,6 +86,9 @@ public:
 	UPROPERTY() bool bHitFirst = false;
 	UPROPERTY() bool bHitWhereItWas = false;
 	UPROPERTY() bool bHitWhereItIs = false;
+	UPROPERTY() bool bLoadFirst = false; // What's attached to it, which nothing points at
+	UPROPERTY() bool bLoadWhereItWas = false;
+	UPROPERTY() bool bLoadWhereItIs = false;
 	UPROPERTY() bool bSimulated = false;
 	UPROPERTY() int32 Left = 0;
 	UPROPERTY() TObjectPtr<AActor> Told;
@@ -102,13 +105,19 @@ public:
 			bTagged = Lift->ActorHasTag(TEXT("Lifts")) && !Hook->ActorHasTag(TEXT("Lifts"));
 			bSimulated = Cast<ASimulatedActor>(Lift) != nullptr || Cast<ASimulatedActor>(this) == nullptr;
 		}
-		if (Steps == 3) bHitFirst = Hits(FVector(1000, 0, 0));
+		if (Steps == 3)
+		{
+			bHitFirst = Hits(FVector(1000, 0, 0));
+			bLoadFirst = Meets(FVector(1000, 0, 200));
+		}
 		if (Steps > 3 && Steps <= 23) Lift->AddActorWorldOffset(FVector(0, 0, 20));
 		if (Steps == 23) Lift->SetActorRotation(FRotator(0, 90, 0));
 		if (Steps == 26)
 		{
 			bHitWhereItWas = Hits(FVector(1000, 0, 0));
 			bHitWhereItIs = Hits(FVector(1000, 0, 400));
+			bLoadWhereItWas = Meets(FVector(1000, 0, 200));
+			bLoadWhereItIs = Meets(FVector(1000, 0, 600));
 		}
 		if (Steps == 28) AttachToActor(Lift, FAttachmentTransformRules::KeepWorldTransform);
 		if (Steps == 30) Lift->AddActorWorldOffset(FVector(0, 100, 0));
@@ -123,6 +132,12 @@ public:
 	{
 		FHitResult Hit;
 		return Match::LineTrace(Hit, At + FVector(0, -300, 0), At + FVector(0, 300, 0)) && Hit.GetActor() == Lift;
+	}
+
+	bool Meets(const FVector& At)
+	{
+		FHitResult Hit;
+		return Match::LineTrace(Hit, At + FVector(0, -300, 0), At + FVector(0, 300, 0));
 	}
 
 	COMMAND(WithSender) void Tell(FPlayerID Sender, AActor* Of) { Told = Of; }

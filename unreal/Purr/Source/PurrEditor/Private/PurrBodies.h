@@ -31,6 +31,8 @@ public:
 	static bool Any(const UClass* Class);
 	/** Whether physics alone moves it in the match, so that it's attached to nothing there, as in Unreal. */
 	static bool Simulates(const AActor* Actor);
+	/** Whether any of its components has collision that something can meet. */
+	static bool HasMet(const AActor& Actor);
 	/** The channels that are kinds of object, a bit each: Unreal's six and the project's own, and not those only a trace asks on. */
 	static int64 Objects();
 

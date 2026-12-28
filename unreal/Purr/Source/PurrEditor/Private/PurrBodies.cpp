@@ -217,6 +217,12 @@ bool FPurrBodies::Simulates(const AActor* Actor)
 	return Body && Body->Type == EPurrBodyType::Dynamic && !Actor->FindComponentByClass<UPurrCharacterMovement>();
 }
 
+bool FPurrBodies::HasMet(const AActor& Actor)
+{
+	TInlineComponentArray<UPrimitiveComponent*> Components(&Actor);
+	return Components.ContainsByPredicate([](const UPrimitiveComponent* One) { return IsMet(One); });
+}
+
 bool FPurrBodies::Any(const UClass* Class)
 {
 	bool bAny = false;

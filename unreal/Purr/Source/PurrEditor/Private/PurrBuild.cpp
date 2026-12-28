@@ -172,13 +172,19 @@ namespace
 			return Has.Num() ? TEXT(" { ") + FString::Join(Has, TEXT(", ")) + TEXT(" }") : FString();
 		}
 
+		// Whether a plain Actor's collision can go where it does: a player's Pawn has its own, and instances and a Landscape are the ground
+		static bool Moves(const AActor& Actor)
+		{
+			return !Actor.IsA<APawn>() && !Actor.FindComponentByClass<UInstancedStaticMeshComponent>() && !Actor.FindComponentByClass<ULandscapeHeightfieldCollisionComponent>();
+		}
+
 		FShaped Shape(const AActor* Actor)
 		{
 			FShaped Out;
 			if (!Actor->IsA<ASimulatedActor>())
 			{
 				// Its own collision, where that is one place's and nothing this machine alone moves. Else it stays scenery
-				if (bPhysics && !Actor->IsA<APawn>() && !Actor->FindComponentByClass<UInstancedStaticMeshComponent>() && !Actor->FindComponentByClass<ULandscapeHeightfieldCollisionComponent>())
+				if (bPhysics && Moves(*Actor))
 				{
 					const TGuardValue<bool> Apart(Bodies.bConstraints, false); // One on it is the level's (PurrJoints::Write)
 					Bodies.Named.Reset();
@@ -496,10 +502,38 @@ namespace
 			{
 				UE_LOG(LogPurr, Warning, TEXT("%s points at %s, which has Simulate Physics on. That's Unreal's own physics, and the match has %s where the level puts it. Add a Purr Body to it to have the match move it, or turn Simulate Physics off."), *Whose, *Name, *Name);
 			}
-			const_cast<TMap<const AActor*, FString>&>(Names).Add(One, FString::Printf(TEXT("purrActor%d"), Names.Num()));
-			Plains.Add(One, By);
-			Found.Add(One);
+			Bring(One, By);
 			return One;
+		}
+
+		// ...with what's attached to it that something can meet, which goes where it does
+		void Bring(const AActor* One, const ASimulatedActor* By)
+		{
+			const auto Add = [&](const AActor* Its)
+			{
+				const_cast<TMap<const AActor*, FString>&>(Names).Add(Its, FString::Printf(TEXT("purrActor%d"), Names.Num()));
+				Plains.Add(Its, By);
+				Found.Add(Its);
+			};
+			Add(One);
+			TArray<AActor*> On;
+			if (bPhysics)
+			{
+				One->GetAttachedActors(On, true, true);
+			}
+			On.Sort([](const AActor& A, const AActor& B) { return A.GetName() < B.GetName(); }); // The same level is the same text
+			for (const AActor* Its : On)
+			{
+				const AActor* Top = Its->GetAttachParentActor();
+				while (Top && Top != One && !Top->IsA<ASimulatedActor>())
+				{
+					Top = Top->GetAttachParentActor(); // What's on a simulated Actor that is on it is that one's
+				}
+				if (Top == One && !Its->IsA<ASimulatedActor>() && !Names.Contains(Its) && !Its->IsEditorOnly() && FPurrWhole::Begins(*Its) && Moves(*Its) && FPurrBodies::HasMet(*Its))
+				{
+					Add(Its);
+				}
+			}
 		}
 
 		// The entity a pointer to an Actor of the level, or to a component of one, names
