@@ -62,6 +62,28 @@ namespace PurrNet.Cheetah.CSharp
             ["Right"] = new[] { "1", "0" },
         };
 
+        // `Node3D` or `Node2D` for one of Godot's own nodes with a place (a MeshInstance3D, a Sprite2D), null for any other
+        // type, and for a camera, which is where this machine's player looks from, a joint and what a headset tracks
+        static string GodotPlaceOf(ITypeSymbol type)
+        {
+            for (var t = type; t != null && IsGodot(t); t = t.BaseType)
+            {
+                if (t.Name is "Camera3D" or "Camera2D" or "Joint3D" or "Joint2D" or "XRNode3D") return null;
+                if (t.Name is "Node3D" or "Node2D") return t.Name;
+            }
+            return null;
+        }
+
+        // What to do about `mesh.GlobalPosition` where the simulation would read it, `mesh` a field of a type the match has
+        // nothing of: null for any other member, and for what isn't a field's
+        static string GodotPlaceAdvice(MemberAccessExpressionSyntax access, CachedModel m)
+        {
+            if (!(m.GetSymbolInfo(access).Symbol is IPropertySymbol member) || !IsGodot(member.ContainingType) || !(member.ContainingType.Name is "Node3D" or "Node2D")
+                || !(m.GetSymbolInfo(access.Expression).Symbol is IFieldSymbol field) || IsGodotEntityNode(field.Type) || !(GodotPlaceOf(field.Type) is string place))
+                return null;
+            return $"A `{field.Type.Name}` field is this machine's, and the match has the place of a `{place}` one. Make `{field.Name}` a `{place}`, set to the same node in the Inspector.";
+        }
+
         string GodotTypeName(INamedTypeSymbol type, SyntaxNode at)
         {
             if (GodotValueTypes.TryGetValue(type.Name, out var purr))
@@ -74,6 +96,11 @@ namespace PurrNet.Cheetah.CSharp
                 return "int";
             if (type.Name == "PackedScene")
                 return "int";
+            if (GodotPlaceOf(type) is string place)
+            {
+                Report(at, "PCS0300", $"The match has a node's place and nothing else of `Godot.{type.Name}`. Use `{place}` here for its place, and keep `{type.Name}` in `[View]`, `[On<T>, Local]` or `View(() => ...)`.");
+                return "int";
+            }
             Report(at, "PCS0300",
                 $"`Godot.{type.Name}` isn't supported in simulated code. Use simulated types here, and keep Godot objects in `[View]`, `[On<T>, Local]` or `View(() => ...)`.");
             return "int";

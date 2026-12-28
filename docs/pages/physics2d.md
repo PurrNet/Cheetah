@@ -1383,16 +1383,16 @@ are null where this machine shows none or can't say which collider.
 
 :::godot
 A `SimulatedRigidBody2D` or `SimulatedArea2D` hears `body_entered(body)` and `body_exited(body)`, connected with `Simulated.on` in `_ready`, as
-in 3D. An `Area2D` with no script isn't in the match; a simulated one's **Monitoring** and **Monitorable** are off in
-Godot, which the match does the work of.
+in 3D. An `Area2D` with no script is in the match only where a simulated field is set to it; a simulated one's
+**Monitoring** and **Monitorable** are off in Godot, which the match does the work of.
 :::
 
 :::godot-csharp
 A body or an area hears `[On<Events.Touched2D>]` and `[On<Events.Parted2D>]`: `t.Other` is the node it touched (a
 `Node2D`), `t.Trigger` whether an area's. `[On<Events.Hit2D>]` is for two bodies that meet faster than 100 pixels a
 second, as in 3D: `h.Other`, `h.Point`, `h.Speed`, and `h.Normal`, which in 2D is the way from this body to the other.
-An `Area2D` with no script isn't in the match; a simulated one's **Monitoring** and **Monitorable** are off in Godot,
-which the match does the work of.
+An `Area2D` with no script is in the match only where a simulated field is set to it; a simulated one's **Monitoring**
+and **Monitorable** are off in Godot, which the match does the work of.
 :::
 
 :::web

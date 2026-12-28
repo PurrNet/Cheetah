@@ -106,11 +106,11 @@ run at that frame on every machine.
 
 ## Where a bone is
 
-Put a simulated node under a `BoneAttachment3D` of the `Skeleton3D`. In simulated code its global position and rotation
-are where this tick's pose has the bone. Its script can be an empty one that extends `SimulatedIdentity`.
+Put a `Marker3D` under a `BoneAttachment3D` of the `Skeleton3D`, and set a field to it. It needs no script. In simulated
+code its global position and rotation are where this tick's pose has the bone.
 
-In 2D, put it under the limb, a `Bone2D` or a `Node2D`, and extend `SimulatedIdentity2D`. The limb itself can have the
-script too.
+In 2D, put a `Marker2D` under the limb, a `Bone2D` or a `Node2D`. The field can be set to the limb itself too, as a
+`Node2D`.
 
 ```csharp
 using Godot;
@@ -118,24 +118,14 @@ using PurrNet.Cheetah;
 
 public partial class Shooter : SimulatedIdentity
 {
-    [Export] public Muzzle GunTip;   // under the hand's BoneAttachment3D
+    [Export] public Marker3D Muzzle;   // under the hand's BoneAttachment3D
     public Vector3 AimedFrom;
 
     [Simulate]
     void Aim()
     {
-        if (GunTip != null) AimedFrom = GunTip.GlobalPosition;
+        if (Muzzle != null) AimedFrom = Muzzle.GlobalPosition;
     }
-}
-```
-
-The node under the bone has its own script, `Muzzle.cs`:
-
-```csharp
-using PurrNet.Cheetah;
-
-public partial class Muzzle : SimulatedIdentity
-{
 }
 ```
 

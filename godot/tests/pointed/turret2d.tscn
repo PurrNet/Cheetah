@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/pointed/turret2d.gd" id="turret"]
+
+[node name="Turret" type="Node2D" node_paths=PackedStringArray("spot")]
+script = ExtResource("turret")
+spot = NodePath("Spot")
+
+[node name="Spot" type="Marker2D" parent="."]
+position = Vector2(0, 20)

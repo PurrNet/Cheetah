@@ -109,17 +109,17 @@ A **Call Method** track key that names one of your script's signals emits it in 
 
 ## Where a bone is
 
-Put a simulated node under a `BoneAttachment3D` of the `Skeleton3D`. In simulated code its global position and rotation
-are where this tick's pose has the bone. Its script can be an empty one that extends `SimulatedIdentity`.
+Put a `Marker3D` under a `BoneAttachment3D` of the `Skeleton3D`, and set a field to it. It needs no script. In simulated
+code its global position and rotation are where this tick's pose has the bone.
 
-In 2D, put it under the limb, a `Bone2D` or a `Node2D`, and extend `SimulatedIdentity2D`. The limb itself can have the
-script too.
+In 2D, put a `Marker2D` under the limb, a `Bone2D` or a `Node2D`. The field can be set to the limb itself too, as a
+`Node2D`.
 
 ```gdscript
 class_name Shooter
 extends SimulatedIdentity
 
-@export var muzzle: SimulatedIdentity   # under the hand's BoneAttachment3D
+@export var muzzle: Marker3D   # under the hand's BoneAttachment3D
 var aimed_from := Vector3.ZERO
 
 

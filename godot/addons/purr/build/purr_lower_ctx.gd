@@ -2792,7 +2792,7 @@ func _is_as(e: Dictionary, op: String) -> Array:
 		return ["world.Has<%s>(%s)" % [cls, l[0]], "bool"]
 	if cls in PurrLowerShape.TYPES:
 		return ["world.Has<Godot.CollisionShape>(%s)" % l[0], "bool"]
-	if cls in PurrLower.NODE_TYPES and cls.ends_with("D") and cls.ends_with("2D") != lower.flat:
+	if cls in PurrLower.NODE_TYPES and cls.ends_with("D") and cls.ends_with("2D") != lower.flat_places:
 		return ["false", "bool"]
 	if cls == "VehicleWheel3D":
 		lower.uses_vehicles = true
@@ -2809,7 +2809,7 @@ func _is_as(e: Dictionary, op: String) -> Array:
 		lower._body_tags["Area"] = "Area2D" if lower.flat else "Area3D"
 		lower._helpers_used["IsPhysicsBody"] = true
 		return ["Godot.IsPhysicsBody(world, %s)" % l[0], "bool"]
-	if cls in PurrLower.NODE_TYPES:
+	if cls in PurrLower.NODE_TYPES and not cls.begins_with("Marker"):   # (the match has a marker's place, not what it was)
 		return [_exists(l[0]), "bool"]
 	var dimension := "2D" if lower.flat else "3D"
 	err(r, "PGD0067", "`is %s` isn't supported. Simulation can't check plain script classes. Use a body check like `body is StaticBody%s` or check for a simulated class." % [cls, dimension])
@@ -3091,7 +3091,7 @@ const PLACES_2D := {"position": ["LocalPositionOf2D", false], "global_position":
 func _flat_node(type: String) -> bool:
 	if type.begins_with("Entity:") and lower._classes.has(type.substr(7)):
 		return PurrLower.put_flat(lower._classes[type.substr(7)].base)
-	return lower.flat
+	return lower.flat_places
 
 
 # A node's angles, Godot's `rotation` and the ones beside it: whether in the world, and whether in degrees

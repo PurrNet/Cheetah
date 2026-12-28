@@ -173,8 +173,8 @@ func _entered(body: Node2D) -> void:
 ```
 
 A `SimulatedRigidBody2D` or `SimulatedArea2D` hears `body_entered(body)` and `body_exited(body)`, connected with `Simulated.on` in `_ready`, as
-in 3D. An `Area2D` with no script isn't in the match; a simulated one's **Monitoring** and **Monitorable** are off in
-Godot, which the match does the work of.
+in 3D. An `Area2D` with no script is in the match only where a simulated field is set to it; a simulated one's
+**Monitoring** and **Monitorable** are off in Godot, which the match does the work of.
 
 ## A character
 

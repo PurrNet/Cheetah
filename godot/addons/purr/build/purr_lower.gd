@@ -95,6 +95,8 @@ var gravity := Vector3(0.0, -9.8, 0.0)
 var gravity_2d := Vector2(0.0, 980.0)
 ## Whether the game's physics is 2D (Box2D's): its bodies are Godot's 2D ones. A game is one or the other.
 var flat := false
+## Whether a node of no known class is a 2D one: in a game of 2D physics, or one with no physics whose nodes are all 2D
+var flat_places := false
 ## Whether a player takes the match over when its host leaves (Project Settings > Cheetah > Host Migration)
 var host_migration := false
 ## Whether an owner given to a node is given to the simulated nodes under it too (Project Settings > Cheetah > Propagate
@@ -649,6 +651,8 @@ func _dimensions(scene: Array, system_scripts: Array = []) -> void:
 		else:
 			deep_at = deep_at if deep_at != "" else "the main scene's %s" % n.path
 	flat = flat_at != ""
+	var bases := _classes.values().map(func(c: Dictionary) -> String: return c.base)
+	flat_places = flat or (deep_at == "" and "SimulatedIdentity2D" in bases and not "SimulatedIdentity" in bases)
 	if flat_at != "" and deep_at != "":
 		_file = _scene_file()
 		_error(0, 0, "PGD0091", "Choose one physics dimension per match. Found 2D at %s and 3D at %s." % [flat_at, deep_at])
@@ -768,7 +772,7 @@ const MAP_KEY_PURR := ["int", "string", "int2", "int3", "PlayerID", "Entity"]
 const NODE_TYPES := ["Node", "Node3D", "SimulatedIdentity", "SimulatedIdentity2D", "SimulatedRigidBody3D", "SimulatedAnimatableBody3D",
 	"SimulatedVehicleBody3D", "VehicleBody3D", "VehicleWheel3D", "CollisionShape3D", "CollisionShape2D", "CollisionPolygon2D", "CollisionShape",
 	"SimulatedCharacterBody3D", "SimulatedArea3D", "PhysicsBody3D", "RigidBody3D", "CollisionObject3D", "Area3D", "StaticBody3D", "AnimatableBody3D", "CharacterBody3D",
-	"Node2D", "SimulatedRigidBody2D", "SimulatedAnimatableBody2D", "SimulatedCharacterBody2D", "SimulatedArea2D",
+	"Marker3D", "Marker2D", "Node2D", "SimulatedRigidBody2D", "SimulatedAnimatableBody2D", "SimulatedCharacterBody2D", "SimulatedArea2D",
 	"PhysicsBody2D", "RigidBody2D", "CollisionObject2D", "Area2D", "StaticBody2D", "AnimatableBody2D", "CharacterBody2D"]
 
 
@@ -1153,10 +1157,25 @@ func _type_error(line: int, col: int, code: String, what: String, gd_type: Strin
 				_error(line, col, code, "%s can't use `%s` as a Dictionary key. Use int, String, Vector2i, Vector3i, an enum or a simulated node." % [what, g[1]])
 				return
 		_error(line, col, code, "%s can't have type `%s` in the match. Write `%s`." % [what, gd_type, example])
+	elif _placed_in(gd_type) != "":
+		var its := _placed_in(gd_type)
+		_error(line, col, code, "%s can't have type `%s` in the match, which has a node's place and nothing else of it. Write `%s` for its place, or start its name with `_` to use the %s on this machine." % [
+			what, gd_type, gd_type.replace(its, "Node3D" if ClassDB.is_parent_class(its, "Node3D") else "Node2D"), its])
 	elif _resource_in(gd_type) != "":
 		_error(line, col, code, "%s can't have type `%s`: the match can't read a Resource. Export each value it needs instead, such as `@export var hp := 100`, or read the Resource from `_process` or a view." % [what, gd_type])
 	else:
 		_error(line, col, code, "%s needs a supported simulation type. Try `%s`." % [what, example])
+
+
+## The class of Godot's own nodes with a place that a type is or has in it (`MeshInstance3D`, `Array[Sprite2D]`), or "". Not
+## a camera, which is where this machine's player looks from, a joint or what a headset tracks
+static func _placed_in(gd_type: String) -> String:
+	for word in RegEx.create_from_string("\\w+").search_all(gd_type):
+		var its := word.get_string()
+		if ClassDB.class_exists(its) and (ClassDB.is_parent_class(its, "Node3D") or ClassDB.is_parent_class(its, "Node2D")) \
+				and not ["Camera3D", "Camera2D", "Joint3D", "Joint2D", "XRNode3D"].any(func(no: String) -> bool: return ClassDB.is_parent_class(its, no)):
+			return its
+	return ""
 
 
 ## The Resource a type is or has in it (`ItemData`, `Array[ItemData]`): the project's class or Godot's own, or "". (A
@@ -4116,7 +4135,7 @@ func _links(n: Dictionary, names: Dictionary, scene := "") -> Array:
 				var missing := paths.filter(func(p): return p != "" and not names.has(p))
 				if not missing.is_empty():
 					_file = scene if scene != "" else _scene_file()
-					_error(0, 0, "PGD0106", "`%s` of %s is set to %s, which isn't in the match. Use a node with a simulated script or a physics body, or name the field `_%s` to keep it on this machine." % [name, holder.get("path", scene), missing[0], name])
+					_error(0, 0, "PGD0106", "`%s` of %s is set to %s, which has no place in the match. Use a Node3D or a Node2D, such as a Marker3D, or name the field `_%s` to keep it on this machine." % [name, holder.get("path", scene), missing[0], name])
 					_file = ""
 					continue
 				var held := paths.map(func(p): return names[p] if p != "" else "default")
@@ -4220,6 +4239,8 @@ func _joint(j: Dictionary, bodies: Dictionary, scene := "") -> PackedStringArray
 static func _scaled(entry: Dictionary, n: Dictionary) -> Dictionary:
 	if PurrBuildAnimator.places(n):
 		entry["on_bone"] = true
+	if n.has("pointed"):
+		entry["placed"] = true
 	if n.has("grows"):
 		return entry
 	if n.get("flat", false):
@@ -4250,8 +4271,8 @@ func _place(n: Dictionary, position: String, rotation: String) -> Array:
 func _place_3d(n: Dictionary, position: String, rotation: String) -> Array:
 	var body: Dictionary = n.get("body", {})
 	if body.is_empty():
-		# No class of its own: a plain Node3D is an entity only where it carries components
-		if n.get("class", "") == "" and n.get("components", []).is_empty() and not n.has("spawner"):
+		# No class of its own: a plain Node3D is an entity only where it carries components, or a field is set to it
+		if n.get("class", "") == "" and n.get("components", []).is_empty() and not n.has("spawner") and not n.has("pointed"):
 			return []
 		return ["Transform { localPosition = %s, localRotation = %s, localScale = %s }" % [position, rotation, _float3(n.scale)]]
 	var settings := body_settings_3d(body)
@@ -4492,7 +4513,7 @@ static func body_settings_2d(body: Dictionary) -> Array:
 func _place_2d(n: Dictionary, position: String, angle: String) -> Array:
 	var body: Dictionary = n.get("body", {})
 	if body.is_empty():
-		if n.get("class", "") == "" and not n.has("spawner"):
+		if n.get("class", "") == "" and not n.has("spawner") and not n.has("pointed"):
 			return []
 		var p2: Vector2 = n.get("position", Vector2.ZERO)
 		var sc2: Vector2 = n.get("scale", Vector2.ONE)

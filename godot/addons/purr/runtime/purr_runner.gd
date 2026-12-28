@@ -1328,11 +1328,11 @@ static func _on_bone(node: Node) -> bool:
 static func _posed(node: Node3D) -> bool:
 	if node is CollisionObject3D or node.top_level:
 		return false
-	var up := node.get_parent()
+	var up: Node = node
 	while up is Node3D and not up is BoneAttachment3D:
-		if up is CollisionObject3D or (up as Node3D).top_level or "entity" in up or up.has_method(&"_PurrSetEntity"):
-			return false
 		up = up.get_parent()
+		if up is Node3D and (up.has_meta(&"purr_placed") or up is CollisionObject3D or (up as Node3D).top_level or "entity" in up or up.has_method(&"_PurrSetEntity")):
+			return false
 	var attached := up as BoneAttachment3D
 	if attached == null or attached.get_override_pose():
 		return false
@@ -2574,10 +2574,12 @@ func _freeze(body: Node) -> void:
 
 # A body's scale as the scene has it (godot.json's `scale`), which the node is placed with: Godot's physics writes a
 # RigidBody3D's transform back with no scale now and then, so the node's own can't be read back (a 2D body's too). And
-# whether a 2D node is on a bone (`on_bone`), which places it
+# whether a 2D node is on a bone (`on_bone`), which places it, and whether the match has one with no script (`placed`)
 static func _keep_scale(node: Node, entry: Dictionary) -> void:
 	if node != null and entry.get("on_bone", false):
 		node.set_meta(&"purr_on_bone", true)
+	if node != null and entry.get("placed", false):
+		node.set_meta(&"purr_placed", true)
 	var s: Array = entry.get("scale", [])
 	if node != null and s.size() == 3:
 		node.set_meta(&"purr_scale", Vector3(s[0], s[1], s[2]))

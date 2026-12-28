@@ -123,10 +123,13 @@ tree_root = SubResource("machine")
 anim_player = NodePath("../AnimationPlayer")
 active = false
 
-[node name="Walker" type="CharacterBody3D" parent="." node_paths=PackedStringArray("muzzle")]
+[node name="Walker" type="CharacterBody3D" parent="." node_paths=PackedStringArray("muzzle", "point", "deep", "hand")]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 10, 0.01, 0)
 script = ExtResource("walker")
 muzzle = NodePath("Rig/Hand/Muzzle")
+point = NodePath("Rig/Hand/Point")
+deep = NodePath("Rig/Hand/Point/Deep")
+hand = NodePath("../Actor/Rig/Holds")
 
 [node name="Shape" type="CollisionShape3D" parent="Walker"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
@@ -159,6 +162,11 @@ shape = SubResource("blade")
 [node name="Muzzle" type="Node3D" parent="Walker/Rig/Hand"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.5)
 script = ExtResource("grip")
+
+[node name="Point" type="Marker3D" parent="Walker/Rig/Hand"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.5)
+
+[node name="Deep" type="Marker3D" parent="Walker/Rig/Hand/Point"]
 
 [node name="Guard" type="StaticBody3D" parent="Walker/Rig/Hand"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.5)

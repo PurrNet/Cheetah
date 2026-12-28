@@ -16,6 +16,8 @@ public partial class BadNode : SimulatedIdentity
     public int Score;
     public double Clock;
     [Export] Label scoreLabel;
+    [Export] public MeshInstance3D Shell;
+    public Vector3 At;
 
     [Simulate]
     void _Process(double delta) // expect: PGC0001
@@ -60,6 +62,10 @@ public partial class BadNode : SimulatedIdentity
     static void Left(DisconnectReason reason, string message) => GD.Print(message);
 
     static int Rounds;
+
+    // What a node shows isn't the match's: a Node3D field has its place
+    [Simulate]
+    void Reach() => At = Shell.GlobalPosition; // expect: PCS0542
 
     [Simulate]
     void Count() => Rounds += 1; // expect: PCS0931

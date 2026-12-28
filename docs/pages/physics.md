@@ -2369,8 +2369,8 @@ public class Bell : SimulatedIdentity
 A `SimulatedRigidBody3D` or `SimulatedArea3D` hears touches by its signals, connected with `Simulated.on` in `_ready`: `body_entered(body)` as
 another body starts touching it (or comes into the area), `body_exited(body)` as it stops. `Simulated.local` and
 `Simulated.verified` connect what only shows the touch ([Views and local code](views.md)). An `Area3D` meets a body
-where its own mask has the body's layer; its **Monitorable** isn't read, and an `Area3D` with no script isn't in the
-match (nothing would hear it).
+where its own mask has the body's layer; its **Monitorable** isn't read, and an `Area3D` with no script is in the
+match only where a simulated field is set to it (nothing else would hear it).
 
 A `SimulatedCharacterBody3D` is kinematic. When it walks into a `StaticBody3D`, neither body
 is dynamic, so the pair produces no solid contact event. Check `is_on_wall()` after
@@ -2443,7 +2443,8 @@ In `[On<Events.Parted>, Local]` and `[On<Events.Parted>, Local, Verified]`, chec
 the area can still hear `Parted` after the projectile is gone.
 
 An `Area3D` meets a body where its own mask has the body's layer; its
-**Monitorable** isn't read, and an `Area3D` with no script isn't in the match (nothing would hear it).
+**Monitorable** isn't read, and an `Area3D` with no script is in the match
+only where a simulated field is set to it (nothing else would hear it).
 :::
 
 :::web

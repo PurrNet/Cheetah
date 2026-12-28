@@ -682,8 +682,9 @@ static func _in_scene(root: Node, node: Node3D) -> Transform3D:
 static func _held_by(root: Node, body: Node, under: Node) -> Dictionary:
 	if not body is Node3D or (body as Node3D).top_level:
 		return {}
-	var held := (body as Node3D).transform
-	var at := body.get_parent() if body != root else null
+	var itself := body is BoneAttachment3D   # which is where its bone is
+	var held := Transform3D.IDENTITY if itself else (body as Node3D).transform
+	var at: Node = body if itself else body.get_parent() if body != root else null
 	while at != null and not at is BoneAttachment3D:
 		if at == under or not at is Node3D or (at as Node3D).top_level:   # (Godot's own chain of places is broken there)
 			return {}
@@ -691,6 +692,8 @@ static func _held_by(root: Node, body: Node, under: Node) -> Dictionary:
 		at = at.get_parent() if at != root else null
 	var attached := at as BoneAttachment3D
 	if attached == null or attached.get_override_pose():   # (which moves its bone, not the other way)
+		return {}
+	if attached == under and not itself and not body is CollisionObject3D:   # its entity is on the bone, and the node's goes with that
 		return {}
 	var skeleton := attached.get_node_or_null(attached.get_external_skeleton()) as Skeleton3D if attached.get_use_external_skeleton() else attached.get_parent() as Skeleton3D
 	if skeleton == null:

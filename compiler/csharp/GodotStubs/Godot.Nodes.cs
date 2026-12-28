@@ -525,6 +525,9 @@ namespace Godot
         public void SetSurfaceOverrideMaterial(int surface, Material material) { }
     }
 
+    public class Marker3D : Node3D { }
+    public class Marker2D : Node2D { }
+
     public class Label3D : Node3D
     {
         public string Text { get; set; }

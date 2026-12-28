@@ -458,7 +458,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 		_read_scene(root, by_path, by_name, shapes, scene_nodes, fixed_nodes, joint_nodes, export_scenes)
 		_check_unresolved_links(packed, scene_nodes)
 		_link_shapes(scene_nodes + fixed_nodes, main_path, true)
-		PurrLowerCarried.settle(scene_nodes + fixed_nodes, {}, moves, _classes_on, _paths_held)
+		_settle(scene_nodes, fixed_nodes, {}, moves)
 		_build().free_instance(root)
 
 	# If main.tscn has no C# simulated nodes (e.g. pure Purr ECS project), leave scene.purr absent and godot.json empty;
@@ -504,7 +504,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 				var its := {}
 				_collect_exports_from_node(level_root, by_path, by_name, its)
 				var level_nodes := []
-				_build().new()._walk(level_root, level_root, _simulated(level_root, by_path, by_name), level_nodes)
+				_walker(by_path, by_name)._walk(level_root, level_root, _simulated(level_root, by_path, by_name), level_nodes)
 				_spawner_scenes(level_nodes, manifest_scenes, export_scenes)
 				_build().free_instance(level_root)
 				for key: String in its:
@@ -584,8 +584,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 					for comp in sdesc.root.get("chain_comps", []):
 						_scene_values["%d %s" % [i, comp["class"]]] = comp.fields
 					_build().free_instance(sroot)
-		PurrLowerCarried.settle(sdesc.nodes + sdesc.fixed, sdesc.root.merged({"path": ".", "body": sdesc.body, "animator_desc": sdesc.get("animator_desc", {})}, true),
-			moves, _classes_on, _paths_held)
+		_settle(sdesc.nodes, sdesc.fixed, sdesc.root.merged({"path": ".", "body": sdesc.body, "animator_desc": sdesc.get("animator_desc", {})}, true), moves)
 		var parts := _parts_shown(sdesc.nodes)
 		_bind_contact_bodies(parts, sdesc.fixed, heard_events)
 		sdesc["shape_parts"] = _shapes_shown(parts, [{"path": ".", "body": sdesc.body}] + sdesc.nodes + sdesc.fixed)
@@ -603,7 +602,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	if levels.is_empty() and _names_scenes(game_text):
 		return godot_json   # what's wrong is said
 	for k in range(1, levels.size()):
-		PurrLowerCarried.settle(levels[k].nodes + levels[k].fixed, {}, moves, _classes_on, _paths_held)
+		_settle(levels[k].nodes, levels[k].fixed, {}, moves)
 
 	var spawned := _spawners(scene_nodes, main_path, manifest_scenes, resolved_scenes)
 	for k in range(1, levels.size()):
@@ -1041,6 +1040,8 @@ static func _as_shown(n: Dictionary, parent: int, its := {}) -> Dictionary:
 	var out := {"path": n.path, "class": n.get("class", ""), "scale": _own_scale(n), "parent": parent}
 	if PurrBuildAnimator.places(n):
 		out["on_bone"] = true
+	if n.has("pointed"):
+		out["placed"] = true
 	return out.merged(its, true)
 
 
@@ -1125,17 +1126,53 @@ static func _all_chain_comps(n: Dictionary) -> Array:
 	return all
 
 
+# PurrBuild's walk of a scene, which asks of a C# class the fields its simulated code has nodes in (the build's facts of it)
+static func _walker(by_path: Dictionary, by_name: Dictionary) -> RefCounted:
+	var walk: RefCounted = _build().new()
+	walk.fields_held = func(node: Node) -> Array:
+		var names := []
+		var seen := {}
+		var of := _ident_of(node, by_path, by_name)
+		while not of.is_empty() and not seen.has(str(of.get("name", ""))):
+			seen[str(of.get("name", ""))] = true
+			for f in of.get("fields", []):
+				if typeof(f) == TYPE_DICTIONARY and str(f.get("kind", "")) == "state":
+					names.append(str(f.get("name", "")))
+			var base := str(of.get("base", ""))
+			of = by_name.get(base, by_name.get(base.get_slice(".", base.get_slice_count(".") - 1), {})) if base != "" else {}
+		return names
+	return walk
+
+
+# What goes with what in a scene (PurrLowerCarried.settle), and then the static bodies code moves that a node is under,
+# which the runner shows as that node's place is from theirs: among the others, each after what it's under
+static func _settle(nodes: Array, fixed: Array, root: Dictionary, moves: Dictionary) -> void:
+	PurrLowerCarried.settle(nodes + fixed, root, moves, _classes_on, _paths_held)
+	var over := {}
+	for n: Dictionary in nodes:
+		over[n.get("parent", "")] = true
+	var shown := fixed.filter(func(n: Dictionary) -> bool: return n.has("moved") and over.has(n.path))
+	if shown.is_empty():
+		return
+	for n: Dictionary in shown:
+		fixed.erase(n)
+	nodes.append_array(shown)
+	nodes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.order < b.order)
+
+
 # A scene's nodes as the match has them, each as PurrBuild describes a GDScript game's (its walk is theirs too), with what C#
 # has of its classes: {id, name, chain_comps, components: [{path, class, chain_comps}], animator (whether it has one),
 # animator_desc} beside. Scenery, which nothing moves and no code is on, goes in `fixed_nodes`, joints in `joint_nodes`
 func _read_scene(root: Node, by_path: Dictionary, by_name: Dictionary, shapes: Array,
 		scene_nodes: Array, fixed_nodes: Array, joint_nodes: Array, export_scenes: Dictionary) -> void:
-	var walk: RefCounted = _build().new()
+	var walk := _walker(by_path, by_name)
 	var found := []
 	walk._walk(root, root, _simulated(root, by_path, by_name), found)
-	diagnostics.append_array(walk.diagnostics)
+	diagnostics.append_array(walk.diagnostics.filter(func(d: Dictionary) -> bool: return not diagnostics.has(d)))
 	var file := root.scene_file_path if root.scene_file_path != "" else PurrLower.main_scene_path()
-	for n: Dictionary in found:
+	for at in found.size():
+		var n: Dictionary = found[at]
+		n["order"] = at
 		var node := root.get_node_or_null(NodePath(n.path))   # none for a TileMapLayer's other layers
 		var ident := _ident_of(node, by_path, by_name) if node != null else {}
 		if n.has("lost"):
@@ -1596,8 +1633,8 @@ func _link_name(cc: Dictionary, field: String, path: String, names: Dictionary, 
 		return "default"   # which _link_shapes said
 	if binding == "":
 		var slot := field if index < 0 else "%s[%d]" % [field, index]
-		diagnostics.append({"file": cc.get("scene", ""), "line": 0, "col": 0, "severity": "error", "code": "",
-			"message": "Purr: [Export] %s.%s points to '%s', which has no simulation binding. Assign a simulated node, attach a SimulatedIdentity or SimulatedIdentity2D script to the target, or clear the reference." % [
+		diagnostics.append({"file": cc.get("scene", ""), "line": 0, "col": 0, "severity": "error", "code": "PGD0106",
+			"message": "[Export] %s.%s is set to '%s', which has no place in the match. Set it to a Node3D or a Node2D, such as a Marker3D, or clear the reference." % [
 				cc["class"], slot, path], "notes": []})
 	return binding
 

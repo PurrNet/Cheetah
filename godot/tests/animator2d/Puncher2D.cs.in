@@ -6,6 +6,8 @@ public partial class Puncher2D : SimulatedIdentity2D
 {
     [Export] public Tip2D Muzzle; // held on the bone Arm
     [Export] public Tip2D Hat; // a bone itself: a Node2D the animation moves
+    [Export] public Marker2D Point; // with no script, where the muzzle is
+    public Vector2 Pointed;
     public int Ticks;
     public Vector2 Meant, Reached, Topped; // Meant: where this tick's pose has the muzzle
     public float Facing, Astray; // How far from where it's meant to be it was ever read
@@ -17,6 +19,7 @@ public partial class Puncher2D : SimulatedIdentity2D
         Reached = Muzzle.GlobalPosition;
         Facing = Muzzle.GlobalRotation;
         Topped = Hat.GlobalPosition;
+        Pointed = Point.GlobalPosition;
     }
 
     [Simulate, After(nameof(Reach))]
