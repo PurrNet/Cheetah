@@ -156,7 +156,7 @@ func _in_views() -> void:
 
 func _early() -> void:
 	var s := _script("extends SimulatedCharacterBody3D\n\n#@on(early_spawned)\nfunc _made() -> void:\n\t$Ray.enabled = false\n")
-	_case("`early_spawned` has no rays yet", _lower(_body(s, [_ray("Ray")]), [s]), [], [":8 PGD0130 The RayCast nodes code asks are made after `early_spawned`"])
+	_case("`early_spawned` has no rays yet", _lower(_body(s, [_ray("Ray")]), [s]), [], [":5 PGD0130 The RayCast nodes code asks are made after `early_spawned`"])
 
 
 func _moved() -> void:

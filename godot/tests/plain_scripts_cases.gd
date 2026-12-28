@@ -11,24 +11,24 @@ var cases := 0
 
 func _initialize() -> void:
 	var moves := HEAD % ["PlainA", "SimulatedIdentity"] + "func _step(_delta: float) -> void:\n\thp += 1\n\tposition.x += 1.0\n"
-	_case("a RigidBody3D whose plain script moves it", _node(RigidBody3D.new(), "Crate", "plain_a", moves), "plain_a:11 PGD0120 ",
+	_case("a RigidBody3D whose plain script moves it", _node(RigidBody3D.new(), "Crate", "plain_a", moves), "plain_a:9 PGD0120 ",
 		["Crate in res://arena.tscn, which has PlainA, is a RigidBody3D", "Make PlainA extend SimulatedRigidBody3D instead of SimulatedIdentity."])
 	_case("a Node3D with the same script", _node(Node3D.new(), "Crate", "plain_a", moves), "")
-	_case("a StaticBody3D, which no simulated base is for", _node(StaticBody3D.new(), "Wall", "plain_a", moves), "plain_a:11 PGD0120 ",
+	_case("a StaticBody3D, which no simulated base is for", _node(StaticBody3D.new(), "Wall", "plain_a", moves), "plain_a:9 PGD0120 ",
 		["Change the node to an AnimatableBody3D and make PlainA extend SimulatedAnimatableBody3D."])
 	var counts := HEAD % ["PlainB", "SimulatedIdentity"] + "func _step(_delta: float) -> void:\n\thp += 1\n"
 	_case("a RigidBody3D whose plain script never has its place", _node(RigidBody3D.new(), "Crate", "plain_b", counts), "")
 	var helped := HEAD % ["PlainC", "SimulatedIdentity"] + "func _step(_delta: float) -> void:\n\tnudge()\n\nfunc nudge() -> void:\n\trotation.y = 1.0\n"
 	_case("the place in a function its tick calls", _node(Area3D.new(), "Zone", "plain_c", helped), "PGD0120 ", ["Make PlainC extend SimulatedArea3D"])
 	var child := "class_name PlainD\nextends PlainA\n"
-	_case("the place in the class it extends", _node(CharacterBody3D.new(), "Hero", "plain_d", child, [["plain_a", moves]]), "plain_a:11 PGD0120 ",
+	_case("the place in the class it extends", _node(CharacterBody3D.new(), "Hero", "plain_d", child, [["plain_a", moves]]), "plain_a:9 PGD0120 ",
 		["which has PlainD, is a CharacterBody3D", "Make PlainA extend SimulatedCharacterBody3D"])
 	var flat := HEAD % ["PlainE", "SimulatedIdentity2D"] + "func _step(_delta: float) -> void:\n\trotation += 0.1\n"
-	_case("a RigidBody2D", _node(RigidBody2D.new(), "Ball", "plain_e", flat), "plain_e:10 PGD0120 ", ["Make PlainE extend SimulatedRigidBody2D instead of SimulatedIdentity2D."])
+	_case("a RigidBody2D", _node(RigidBody2D.new(), "Ball", "plain_e", flat), "plain_e:8 PGD0120 ", ["Make PlainE extend SimulatedRigidBody2D instead of SimulatedIdentity2D."])
 	var asks := HEAD % ["PlainF", "SimulatedIdentity"] + "func _step(_delta: float) -> void:\n\tfor b: PlainB in Simulated.find_all(PlainB):\n\t\tb.scale = Vector3.ONE * 2.0\n"
-	_case("another node's scale, set by this one's", _node(RigidBody3D.new(), "Crate", "plain_b", counts, [["plain_f", asks]]), "plain_f:11 PGD0120 ", ["which has PlainB, is a RigidBody3D"])
+	_case("another node's scale, set by this one's", _node(RigidBody3D.new(), "Crate", "plain_b", counts, [["plain_f", asks]]), "plain_f:9 PGD0120 ", ["which has PlainB, is a RigidBody3D"])
 	var system := "class_name PlainSystem\nextends SimulatedSystem\n\n#@simulate\nstatic func _all(b: PlainB) -> void:\n\tb.position.y += 0.1\n"
-	_case("a system's, over its nodes", _node(RigidBody3D.new(), "Crate", "plain_b", counts, [["plain_system", system]]), "plain_system:8 PGD0120 ", ["which has PlainB, is a RigidBody3D"])
+	_case("a system's, over its nodes", _node(RigidBody3D.new(), "Crate", "plain_b", counts, [["plain_system", system]]), "plain_system:6 PGD0120 ", ["which has PlainB, is a RigidBody3D"])
 	var car := VehicleBody3D.new()
 	car.name = "Car"
 	var wheel := _node(VehicleWheel3D.new(), "FrontLeft", "plain_a", moves, [], car)
@@ -101,5 +101,5 @@ func _made(moves: String) -> void:
 	ResourceSaver.save(packed, "res://tests/plain_crate.tscn")
 	crate.free()
 	var maker := "extends SimulatedIdentity\n\n#@simulate\nfunc _step(_delta: float) -> void:\n\tvar made := preload(\"res://tests/plain_crate.tscn\").instantiate() as PlainA\n\tadd_sibling(made)\n"
-	_case("the root of a scene code instantiates", _node(Node3D.new(), "Maker", "plain_maker", maker, [["plain_a", moves]]), "plain_a:11 PGD0120 ",
+	_case("the root of a scene code instantiates", _node(Node3D.new(), "Maker", "plain_maker", maker, [["plain_a", moves]]), "plain_a:9 PGD0120 ",
 		["the root in res://tests/plain_crate.tscn, which has PlainA, is a RigidBody3D"])
