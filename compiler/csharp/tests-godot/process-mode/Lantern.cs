@@ -27,7 +27,7 @@ public partial class Lantern : SimulatedIdentity
         if (Ticks == 20)
         {
             ProcessMode = ProcessModeEnum.Disabled;
-            Other.Reparent(this);
+            Other.Reparent(this); // expect: PCS0938
         }
         if (Ticks == 30)
         {
