@@ -7,6 +7,7 @@
 //
 //   node godot/tests/headless.mjs --godot <Godot console executable> --addon <the addon> --purr <purr> --work <folder>
 
+import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -275,6 +276,9 @@ await run("rebuild then quit", 600, project, ["--script", "res://build_game.gd"]
 if (written().join() !== before.join()) fail("a build of an unchanged project wrote its Purr again");
 await run("rebuild then continue", 600, project, ["--script", "res://build_game.gd", "--", "continue"], { says: ["ok: running after build"] });
 await run("a test that adds the main scene: its nodes are the match's", 60, project, ["--script", "res://test.gd"], { says: ["ok: bound"] });
+// The test is ended as it waits for the match. Godot before 4.6 doesn't free what waits then, and says so
+const [, minor] = /^4\.(\d+)/.exec(spawnSync(values.godot, ["--version"], { encoding: "utf8", windowsHide: true }).stdout) ?? [];
+const waits = Number(minor) < 6 ? ["ObjectDB instances leaked at exit", "resources still in use at exit"] : [];
 // A plain test can change independently. Same-size edits to baked inputs must stop the process.
 writeFileSync(join(project, "test.gd"), files["test.gd"] + "# another assertion could go here\n");
 await run("edited test", 60, project, ["--script", "res://test.gd"], { says: ["ok: bound"] });
@@ -287,7 +291,7 @@ for (const [file, edit] of [
     const stale = `stale simulation (res://${file})`;
     writeFileSync(join(project, file), edit);
     const output = await run(`edited ${file}`, 60, project, ["--script", "res://test.gd"],
-        { code: 1, says: [stale, "Rebuild with tests/build_game.gd"], allowed: [stale, "push_error"] });
+        { code: 1, says: [stale, "Rebuild with tests/build_game.gd"], allowed: [stale, "push_error", ...waits] });
     if (output.includes("ok: bound")) fail("opened a stale match");
     writeFileSync(join(project, file), files[file]);
 }
