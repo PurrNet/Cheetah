@@ -8,6 +8,7 @@
 #include "FileHelpers.h"
 #include "HAL/PlatformProcess.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
 #include "PurrBuild.h"
 #include "PurrMatch.h"
@@ -41,9 +42,14 @@ namespace
 	FProcHandle StandaloneGame(const FMeeting& Its)
 	{
 		const TCHAR* const Section = TEXT("[/Script/Purr.PurrSettings]");
-		// As run.mjs starts an Unreal: without the last three it launches its cache's and its trace's servers, which Windows' firewall asks about
-		const FString Words = FString::Printf(TEXT("\"%s\" %s -game -nullrhi -NoShaderCompile -unattended -nosound -nosplash -nopause -DDC=InstalledNoZenLocalFallback -NoZenAutoLaunch -notraceserver -ini:Game:%s:HostingMode=%s,%s:StartServerFlags=%d,%s:StartClientFlags=%d,%s:ServerPort=%d -abslog=\"%s\""),
-			*FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath()), Meet, Section, *StaticEnum<EPurrHostingMode>()->GetNameStringByValue(int64(Its.Mode)),
+		// With the cache run.mjs gave this editor, and no trace server: Windows' firewall asks about what else it would launch
+		FString Cache;
+		if (FParse::Value(FCommandLine::Get(), TEXT("-DDC="), Cache))
+		{
+			Cache = FString::Printf(TEXT(" -DDC=%s -NoZenAutoLaunch"), *Cache);
+		}
+		const FString Words = FString::Printf(TEXT("\"%s\" %s -game -nullrhi -NoShaderCompile -unattended -nosound -nosplash -nopause%s -notraceserver -ini:Game:%s:HostingMode=%s,%s:StartServerFlags=%d,%s:StartClientFlags=%d,%s:ServerPort=%d -abslog=\"%s\""),
+			*FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath()), Meet, *Cache, Section, *StaticEnum<EPurrHostingMode>()->GetNameStringByValue(int64(Its.Mode)),
 			Section, Its.Servers, Section, Its.Clients, Section, Port, *FPaths::ConvertRelativePathToFull(FPaths::ProjectLogDir() / TEXT("StandaloneGame.log")));
 		return FPlatformProcess::CreateProc(FPlatformProcess::ExecutablePath(), *Words, false, true, true, nullptr, 0, nullptr, nullptr);
 	}

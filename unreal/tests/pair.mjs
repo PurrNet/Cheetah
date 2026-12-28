@@ -5,7 +5,7 @@ import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { until as eventually } from "../../tools/test_program.mjs";
-import { editorProgram, run } from "./program.mjs";
+import { editorProgram, run, withoutZen } from "./program.mjs";
 
 export function pair({ engine, purr, work, project, relay, port = 0 }) {
     const editors = {};
@@ -20,7 +20,7 @@ export function pair({ engine, purr, work, project, relay, port = 0 }) {
         const editor = editors[role] = { at, root, log, seen: {}, done: false };
         editor.ends = run(`the ${role}'s editor`, editorProgram(engine, system), [join(root, "PurrTest.uproject"), "-ExecCmds=Automation RunTests PurrPair.SharedPlay; Quit",
             "-TestExit=Automation Test Queue Empty", "-RenderOffScreen", `-SharedPlay=${at}`, "-nullrhi", "-unattended", "-nosound", "-nosplash",
-            "-DDC=InstalledNoZenLocalFallback", "-NoZenAutoLaunch", "-notraceserver", "-stdout", "-FullStdOutLogOutput"], log, 900,
+            ...withoutZen(engine), "-notraceserver", "-stdout", "-FullStdOutLogOutput"], log, 900,
         { PURR: purr, PURR_RELAY: relay }).then((code) => { editor.done = true; return code; });
         return editor;
     }
