@@ -1,6 +1,6 @@
 # `@purrnet/pixi`
 
-Shows a [`@purrnet/cheetah`](https://www.npmjs.com/package/@purrnet/cheetah) match with [PixiJS](https://pixijs.com) 8: a `Container` for each simulated entity, moved to where the match has it every frame.
+Shows a [`@purrnet/cheetah`](https://www.npmjs.com/package/@purrnet/cheetah) match with [PixiJS](https://pixijs.com) 8 (8.0 and newer): a `Container` for each simulated entity, moved to where the match has it every frame.
 
 **Docs**: [purrnet.dev/docs/cheetah](https://purrnet.dev/docs/cheetah)
 

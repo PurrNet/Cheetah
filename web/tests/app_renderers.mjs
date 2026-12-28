@@ -3,10 +3,12 @@
 // page plays in headless Chrome or Edge with a few lines added that click, and tsc checks it. No Three.js may be in the
 // project or its bundle. What every project has (errors in the overlay, builds of nothing new) is app.mjs's.
 //
-//   node web/tests/app_renderers.mjs --purr <an installed purr> [--browser <chrome or edge>] [--renderer <only this one>]
+//   node web/tests/app_renderers.mjs --purr <an installed purr> [--browser <chrome or edge>] [--renderer <only this one>] [--oldest]
+//
+// --oldest: with the oldest version of each that our packages take (tests/oldest/package.json), and without what's the same.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveBrowser } from './browser.mjs';
@@ -39,7 +41,12 @@ const renderers = {
     babylon: { npm: '@babylonjs/core', clicked: walked },
 };
 
-const out = join(web, 'tests', '.out');
+const oldest = args.includes('--oldest'), oldestAt = join(web, 'tests', 'oldest');
+const out = join(oldest ? oldestAt : join(web, 'tests'), '.out'); // Where a project finds the renderers beside it
+mkdirSync(out, { recursive: true });
+/** Our packages are web/'s, so what they and the project share is named: one copy, the oldest. */
+const shared = oldest ? Object.keys(JSON.parse(readFileSync(join(oldestAt, 'package.json'), 'utf8')).devDependencies).filter(name => !name.startsWith('@types/')) : [];
+const resolved = oldest ? { resolve: { dedupe: shared } } : {};
 const create = (...given) => spawnSync(process.execPath, [join(web, 'packages', 'create-purr', 'index.mjs'), ...given], { encoding: 'utf8' });
 const nowhere = join(out, 'app-refused');
 rmSync(nowhere, { recursive: true, force: true });
@@ -67,7 +74,7 @@ for (const [renderer, { npm, clicked, main = 'src/main.ts', three = false }] of 
 
     const warned = [], logger = createLogger('warn');
     logger.warn = logger.error = text => warned.push(text);
-    await build({ configFile: join(app, 'vite.config.ts'), root: app, logLevel: 'warn', customLogger: logger });
+    await build({ configFile: join(app, 'vite.config.ts'), root: app, logLevel: 'warn', customLogger: logger, ...resolved });
     // But where its Invite button's rooms open: the starter has no project yet
     check('vite build of it warns only of its missing project',
         warned.length === 1 && /: this build has no PurrNet project\. Its rooms work on a temporary link/.test(warned[0]), warned.join('\n'));
@@ -109,9 +116,17 @@ for (const [renderer, { npm, clicked, main = 'src/main.ts', three = false }] of 
     check('the built page plays the game in a browser, and hears a click', shown.status === 0
         && shown.stdout.includes('the page shows: 1 playing'), shown.stdout + shown.stderr);
 
+    if (oldest) {
+        const config = join(app, 'tsconfig.json'), read = JSON.parse(readFileSync(config, 'utf8')), modules = join(oldestAt, 'node_modules');
+        read.compilerOptions.paths = Object.fromEntries(shared.flatMap(name => {
+            const types = join(modules, '@types', name), at = existsSync(types) ? types : join(modules, name);
+            return [[name, [at]], [`${name}/*`, [`${at}/*`]]];
+        }));
+        writeFileSync(config, JSON.stringify(read));
+    }
     const tsc = spawnSync(process.execPath, [join(web, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', app], { encoding: 'utf8' });
     check('tsc finds nothing wrong with the page', tsc.status === 0, tsc.stdout + tsc.stderr);
-    if (renderer === 'r3f') {
+    if (renderer === 'r3f' && !oldest) {
         // The component's projectKey is Simulation.load's: a build is registered with its project, or says why it isn't
         const page = join(app, 'src', 'App.tsx'), text = readFileSync(page, 'utf8');
         writeFileSync(page, text.replace('<Simulation game={game} start>', '<Simulation game={game} start projectKey={location.hash}>'));

@@ -444,6 +444,8 @@ public:
 	ASimulatedActor* GetActor(const FPurrEntity& Entity) const;
 	/** ...or the one a part of whose body the entity is: a second shape of it, or a wheel. */
 	ASimulatedActor* GetActorWith(const FPurrEntity& Entity) const;
+	/** The entity a level's Actor shows, a simulated one or one simulated code points at. None: the match hasn't it. */
+	FPurrEntity GetEntityOf(const AActor* Actor) const;
 
 	/** Sends a command, as ASimulatedActor::SendCommand does, by the name it has in Purr. False, and Why says what's wrong. */
 	bool Command(const FPurrEntity& Entity, const FString& Name, TConstArrayView<Purr::FArgument> Arguments, FString& Why);

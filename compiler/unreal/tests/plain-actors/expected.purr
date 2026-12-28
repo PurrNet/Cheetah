@@ -1,0 +1,125 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "plain-actors"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+    bool Tag_Lift;
+}
+
+struct FStop
+{
+    Entity At;
+    float Waits = 1;
+}
+
+component AGun
+{
+    Entity Muzzle;
+    Entity Lift;
+    List<Entity> Path;
+    Map<Entity, int> Worth;
+    FStop Stop;
+    float3 Fired;
+    int Ticks = 0;
+}
+
+component PurrPlainActor { long Which; int stream; } // An Actor of the level whose class isn't simulated
+
+[Tick]
+system AGun_Work(mut AGun self, Transform purrPlace, mut World purrWorld)
+{
+    Entity purrMe = this;
+    self.Ticks++;
+    if (purrWorld.Has<ASimulatedActor>(self.Muzzle))
+    {
+        self.Fired = purrWorld.LocalToWorld(self.Muzzle).c3.xyz + Math.Rotate(UnrealRotationOf(purrWorld.LocalToWorld(self.Muzzle)), float3(1, 0, 0)) * 10;
+    }
+    if ((purrWorld.Has<ASimulatedActor>(self.Lift)) && (self.Ticks <= 3))
+    {
+        purrWorld.Edit<Transform>(self.Lift, purrOther) { purrOther.position = purrOther.position + (float3(0, 0, 5)); }
+    }
+    if (self.Ticks == 3)
+    {
+        mut float Whole = 0;
+        foreach (var One in self.Path)
+        {
+            Whole += purrWorld.LocalToWorld(One).c3.xyz.x;
+        }
+        Entity Aims = self.Muzzle;
+        Entity First = self.Path[0];
+        Debug.Log($"fired {double(self.Fired.x):F0} {double(self.Fired.y):F0} {double(self.Fired.z):F0}, lift at {double(purrWorld.LocalToWorld(self.Lift).c3.xyz.z):F0}, path {double(Whole):F0}, first worth {self.Worth[First]}");
+        Debug.Log($"same {((Aims == self.Muzzle) ? 1 : 0)}, simulated {(((purrWorld.Has<ASimulatedActor>(self.Lift) && !purrWorld.Has<PurrPlainActor>(self.Lift) ? self.Lift : default) != default) ? 1 : 0)}, itself {(((purrWorld.Has<ASimulatedActor>(purrMe) ? purrMe : default) != default) ? 1 : 0)}, far {double(AGun_Far(self.Muzzle, self.Lift)):F0}, stop {double(purrWorld.LocalToWorld(self.Stop.At).c3.xyz.y):F0}");
+        Debug.Log($"tagged {(purrWorld.Get<ASimulatedActor>(self.Lift).Tag_Lift ? 1 : 0)} {(purrWorld.Get<ASimulatedActor>(self.Muzzle).Tag_Lift ? 1 : 0)}");
+    }
+    if (self.Ticks == 4)
+    {
+        if (self.Lift != default)
+        {
+            Entity<AGun>(purrMe).SetParent(Entity<ASimulatedActor>(self.Lift));
+        }
+    }
+    if (self.Ticks == 5)
+    {
+        purrWorld.Edit<Transform>(self.Lift, purrOther) { purrOther.position = purrOther.position + (float3(100, 0, 0)); }
+    }
+    if (self.Ticks == 6)
+    {
+        Debug.Log($"carried to {double(purrPlace.position.x):F0}");
+    }
+    if (self.Ticks == 7)
+    {
+        UnrealDestroy(purrWorld, self.Path[1]);
+    }
+    if (self.Ticks == 8)
+    {
+        Debug.Log($"there {(purrWorld.Has<ASimulatedActor>(self.Path[0]) ? 1 : 0)} {(purrWorld.Has<ASimulatedActor>(self.Path[1]) ? 1 : 0)}");
+    }
+    if (self.Ticks == 9)
+    {
+        self.Lift = default;
+    }
+}
+
+event(Changed<AGun.Lift> purrChange) AGun_Lifted(with AGun, World purrWorld)
+{
+    Debug.Log($"lift changed, had one {(purrWorld.Has<ASimulatedActor>(purrChange.old) ? 1 : 0)}");
+}
+
+float AGun_Far(Entity From, Entity To) given (World purrWorld)
+{
+    return Math.Distance(purrWorld.LocalToWorld(From).c3.xyz, purrWorld.LocalToWorld(To).c3.xyz);
+}
+
+quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+// The scale of what it's attached to, all the way up, as Unreal counts it
+float3 UnrealScaleAbove(World world, Entity e)
+{
+    mut float3 scale = float3(1, 1, 1);
+    for (var up = world.Parent(e); up != default; up = world.Parent(up))
+        if (world.TryGet<Transform>(up, out var at)) scale = scale * at.localScale;
+    return scale;
+}
+
+float3 UnrealScaleIn(World world, Entity e)
+{
+    Expected(e);
+    return world.TryGet<Transform>(e, out var at) ? at.localScale * UnrealScaleAbove(world, e) : float3(1, 1, 1);
+}
+
+float3 UnrealOver(float3 a, float3 b) { return float3(b.x == 0 ? 0 : a.x / b.x, b.y == 0 ? 0 : a.y / b.y, b.z == 0 ? 0 : a.z / b.z); }
+
+// The turn an Actor has in the level, its own to the bit where it's attached to nothing
+quaternion UnrealTurnOf(World world, Entity e, Transform at)
+{
+    return world.Parent(e) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(e)), at.localRotation));
+}
+
+// As Unreal destroys one: what's attached to it is let go of, and stays where it is
+void UnrealDestroy(World world, Entity e)
+{
+    for (var under = world.FirstChild(e); under != default; under = world.NextSibling(under))
+        if (world.Has<ASimulatedActor>(under)) under.SetParent(default);
+    e.Destroy();
+}
+

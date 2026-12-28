@@ -80,7 +80,8 @@ env:
   UNREAL_IMAGE: ghcr.io/epicgames/unreal-engine:dev-slim-${{ inputs.unreal }}
 
 concurrency:
-  group: validate-${{ inputs.ref }}
+  # Unreal on the free machines waits only for its own version's: it takes an hour or two and shares nothing
+  group: validate-${{ inputs.ref }}${{ inputs.unreal_machine == 'standard' && format('-unreal-{0}', inputs.unreal) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -328,7 +329,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
-      IMAGE: unityci/editor:ubuntu-${{ needs.plan.outputs.editor }}-base-3
+      IMAGE: unityci/editor:ubuntu-${{ needs.plan.outputs.editor }}-base-4
     steps:
       - name: Room
         run: |
@@ -379,7 +380,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
-      IMAGE: unityci/editor:ubuntu-${{ matrix.image }}-base-3
+      IMAGE: unityci/editor:ubuntu-${{ matrix.image }}-base-4
     steps:
       - name: Room
         run: |
@@ -429,12 +430,13 @@ jobs:
             -e PATH=/opt/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
             "$IMAGE" .github/unity-image.sh "${{ matrix.step }}" "${{ matrix.project }}" "${{ matrix.editor }}" "${{ matrix.part }}"
       # The projects compile with no warning of the compiler's, .NET's (SYSLIB) or Unity 7's analyzers (UAC, UAL);
-      # PurrNet's own are PurrNet's, and the projects' scripts may have static fields (UAL0010, UAL0013)
+      # PurrNet's own are PurrNet's, and the projects' scripts may have static fields (UAL0010, UAL0013),
+      # whose lines Unity can write on the end of another
       - name: No warnings
         run: |
           found=$(cat "build/unity-work/${{ matrix.editor }}"/{build,edit,play}.log 2>/dev/null | grep -E 'warning (CS|SYSLIB|UAC|UAL)[0-9]+' \
             | grep -v -E 'dev\.purrnet\.purrnet|PurrNet[\\/]Assets|PurrNet/Assets' \
-            | grep -v -E '(^|[\\/])Assets[\\/][^:]*: warning UAL(0010|0013):' | sort -u || true)
+            | grep -v -E 'Assets[\\/][^:]*: warning UAL(0010|0013):' | sort -u || true)
           if [ -n "$found" ]; then
             echo "$found"
             echo "::error::${{ matrix.project }} compiles with warnings on Unity ${{ matrix.editor }}: fix each at its line, above"
@@ -1124,6 +1126,7 @@ jobs:
       - name: Test web packages
         run: |
           (cd web && npm ci)
+          npm ci --prefix web/tests/oldest
           node web/tests/run.mjs --purr "$PURR_BIN" --part ${{ matrix.part }}/3
       # (They need the packages built)
       - name: Installs and measures

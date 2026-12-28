@@ -1,0 +1,9 @@
+// What the editor writes of a level with a gun, and the Target Points and the mesh its UPROPERTYs are set to
+event(EarlySpawned) Rig(with Main)
+{
+    var muzzle = Spawn(ASimulatedActor, PurrPlainActor { Which = 1 }, Transform { localPosition = float3(100, 0, 50), localRotation = quaternion.AxisAngle(float3(0, 0, 1), Math.Radians(90)) });
+    var lift = Spawn(ASimulatedActor { Tag_Lift = true }, PurrPlainActor { Which = 2 }, Transform { localPosition = float3(0, 40, 0) });
+    var first = Spawn(ASimulatedActor, PurrPlainActor { Which = 3 }, Transform { localPosition = float3(1000, 7, 0) });
+    var second = Spawn(ASimulatedActor, PurrPlainActor { Which = 4 }, Transform { localPosition = float3(2000, 0, 0) });
+    Spawn(ASimulatedActor, AGun { Muzzle = muzzle, Lift = lift, Path = [first, second], Worth = [first: 5, second: 6], Stop = FStop { At = first } }, Transform);
+}
