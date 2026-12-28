@@ -37,7 +37,7 @@ class Level extends Phaser.Scene {
 
     async create() {
         this.sim = null; // A scene started again still has the last match's
-        const sim = await Simulation.load(game, { scene: this, pixelsPerUnit: 48 });
+        const sim = await Simulation.load(game, { scene: this, pixelsPerUnit: 48, start: true });
         sim.models(Runner, () => this.add.sprite(0, 0, "runner"));
         this.sim = sim;
     }

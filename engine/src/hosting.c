@@ -377,6 +377,7 @@ bool purr_hosting_stop(purr_hosting *h, const uint64_t match)
     }
     *m = (host_match){0};
     h->count--;
+    if (h->desc.one_match && h->front == match) h->front = 0; // The next to ask has another made
     return true;
 }
 
@@ -395,8 +396,10 @@ bool purr_hosting_resolve(purr_hosting *h, const uint64_t request, const purr_ho
             p->grant = *grant;
             if (memcmp(p->grant.identity, nobody, sizeof nobody) == 0) memcpy(p->grant.identity, known, sizeof known);
         }
-        if (p->requested_match) {
-            host_match *m = find_match(h, p->requested_match);
+        // One that asked before the match it plays in was made, and was let in after it
+        const uint64_t wanted = !p->requested_match && h->desc.one_match ? h->front : p->requested_match;
+        if (wanted) {
+            host_match *m = find_match(h, wanted);
             if (!m) p->result = PURR_HOSTING_NOT_FOUND;
             else p->match = m->id;
         } else if (h->count >= h->desc.max_matches) p->result = PURR_HOSTING_FULL;
@@ -407,6 +410,7 @@ bool purr_hosting_resolve(purr_hosting *h, const uint64_t request, const purr_ho
             else {
                 p->match = purr_hosting_start(h, &d);
                 if (!p->match) p->result = PURR_HOSTING_FULL;
+                else if (h->desc.one_match) h->front = p->match;
             }
         }
     }

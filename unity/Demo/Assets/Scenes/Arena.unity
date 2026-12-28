@@ -359,7 +359,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   physicsMirror: 0
-  arguments: 
+  arguments: --start
   relay: 
   ownTickRate: 30
   pool: 1

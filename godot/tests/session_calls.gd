@@ -1,5 +1,5 @@
 ## Session's events, its players, and its calls that say how they went (Session.open_async, join_async, connect_to_async),
-## on one machine, on Godot's own UDP at 127.0.0.1: a match of its own, which it opens; a join that can't start; one that
+## on one machine, on Godot's own UDP at 127.0.0.1: none till it starts one of its own, which it opens; a join that can't start; one that
 ## another takes the place of; and a match of its own again.
 extends SceneTree
 
@@ -35,6 +35,10 @@ func _play() -> void:
 	var runner := root.get_node("Purr") as PurrRunner
 	runner.bind_address = "127.0.0.1"
 	runner.godot_network = true
+	for i in 30:
+		await process_frame
+	_is("no match, as nothing started one", [told, Session.players, Match.tick], [[], [], 0])
+	Session.start()
 	while told.is_empty():
 		await process_frame
 	_is("a match of its own", told, ["connected [1]"])

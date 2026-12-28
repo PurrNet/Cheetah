@@ -361,8 +361,8 @@ static void said_nothing_yet(void)
 static void three_with_another_host(void)
 {
     char network[] = "--network", bytes[] = "1023";
-    char *argv[] = {program_name, network, bytes};
-    bench_start(3, argv);
+    char *argv[] = {program_name, network, bytes, (char *)"--start"};
+    bench_start(4, argv);
     PURR_REQUIRE(bench.e != NULL);
     purr_session_start(bench.machines[1], NULL, carrier.now);
     PURR_REQUIRE(purr_session_open(bench.machines[1], transport_of(1u)));

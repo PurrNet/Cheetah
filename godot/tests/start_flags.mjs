@@ -1,6 +1,8 @@
 // Project Settings > Cheetah > Testing: two games of a project that start at the same moment meet in one match with nothing
-// asked, in a Consensus room, Player Hosted and on Godot's own UDP; one that starts once the host left hosts. With no flag,
-// and in a script's run, a game is alone. The balancer and the relays are this machine's.
+// asked, in a Consensus room, Player Hosted, on Godot's own UDP and on a Dedicated Server that the first of them runs; one
+// that starts once the host left hosts. With the server flag alone a game runs the match with no player of its own. With
+// no flag no match starts until the game asks, and Session.leave() leaves it in none. The balancer and the relays are this
+// machine's.
 //
 //   node godot/tests/start_flags.mjs --godot <Godot console executable> --addon <the addon> --purr <purr> --work <folder>
 import assert from 'node:assert/strict';
@@ -9,7 +11,7 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createConsensus } from '../../platform/tests/consensus_local.mjs';
 import { createRelay } from '../../relay/relay.mjs';
-import { start, until as eventually } from '../../tools/test_program.mjs';
+import { freePort, start, until as eventually } from '../../tools/test_program.mjs';
 
 const { values } = parseArgs({ options: { godot: { type: 'string' }, addon: { type: 'string' }, work: { type: 'string' }, purr: { type: 'string' } } });
 for (const needed of ['godot', 'addon', 'work', 'purr']) assert(values[needed], `--${needed} is needed`);
@@ -21,6 +23,7 @@ cpSync(values.addon, join(root, 'addons/purr'), { recursive: true });
 for (const file of ['lobby.gd', 'game.gd']) cpSync(join(here, 'rooms', file), join(root, file));
 cpSync(join(here, 'shared_play/files.gd'), join(root, 'files.gd'));
 cpSync(join(here, 'build_game.gd'), join(root, 'tests/build_game.gd'));
+cpSync(join(here, 'build_server.gd'), join(root, 'tests/build_server.gd'));
 writeFileSync(join(root, '.godot/extension_list.cfg'), 'res://addons/purr/purr.gdextension\n');
 writeFileSync(join(root, 'main.tscn'), `[gd_scene load_steps=2 format=3]
 
@@ -92,6 +95,13 @@ async function quit(...all) {
         assert(!/SCRIPT ERROR: /.test(who.out), who.out);
     }
 }
+// One in no match: it says so for a while, and goes on saying it
+async function idle(who, what, check) {
+    await eventually(what, () => { const now = see(who); return now.frames > 0 && check(now) && now; },
+        { seconds: 40, sees: () => `${JSON.stringify(see(who))}\n${who.out}`, wrong: () => who.over && `it ended: ${who.out}` });
+    const from = see(who).frames;
+    await eventually(`${what}, still`, () => { const now = see(who); assert(check(now), `${what}: ${JSON.stringify(now)}`); return now.frames > from + 60; }, { seconds: 20 });
+}
 // Two games that start together are in one match, and which of them hosts, where one does
 async function meet(what, hosted) {
     const two = [play(), play()];
@@ -107,37 +117,80 @@ try {
     await run('imported', ['--import']);
     await run('built', ['--script', 'res://tests/build_game.gd']);
 
-    const alone = [play(), play()];
-    for (const who of alone) {
-        const said = await until(who, 'it plays', g => g.ticks > 60);
-        assert(said.server && said.players === 1 && said.room === '' && said.consensus === 0, JSON.stringify(said));
-    }
-    await quit(...alone);
-    step('with no flag each game is alone');
+    const none = 'testing/start_server_flags=0\ntesting/start_client_flags=0';
+    write(none);
+    const waits = play();
+    const offline = g => g.state === 0 && g.players === 0 && g.ticks === 0 && g.room === '' && g.problems.length === 0;
+    await idle(waits, 'with no flag no match starts', offline);
+    await tell(waits, 'start');
+    await until(waits, 'the game starts one', g => g.state === 2 && g.server && g.players === 1 && g.ticks > 30 && g.room === '');
+    await tell(waits, 'leave');
+    await idle(waits, 'it left, and is in none', g => g.state === 0 && g.room === '');
+    await tell(waits, 'start');
+    await until(waits, 'the game starts another', g => g.state === 2 && g.server && g.players === 1);
+    await quit(waits);
+    step('with no flag no match starts until the game asks, and one it left stays left');
 
-    write('testing/start_server_flags=1');
+    write('hosting_mode=3');
+    const single = play();
+    await until(single, 'Single Player starts alone', g => g.state === 2 && g.server && g.players === 1 && g.ticks > 30 && g.room === '');
+    await tell(single, 'open');
+    await until(single, 'Single Player opens to nobody', g => g.room === '' && /set to Single Player/.test(g.notices.join()));
+    await quit(single);
+    step('Single Player: it plays alone, and nobody can join');
+
+    write('');
     await quit(...await meet('Consensus', false));
+    write('testing/start_client_flags=0');
+    await quit(...await meet('Consensus, with one flag', false));
     step('Consensus: two that start together are in one room');
 
     url = `ws://127.0.0.1:${relay.address().port}`;
-    write('hosting_mode=0\ntesting/start_server_flags=1');
+    write('hosting_mode=0\ntesting/start_client_flags=0');
+    const server = play();
+    await idle(server, 'the server has a room and no player', g => g.state === 2 && g.server && g.players === 0 && g.me === 0 && g.room.length === 6);
+    write('hosting_mode=0\ntesting/start_server_flags=0');
+    const only = play();
+    await until(only, 'the one who joins is its only player', g => !g.server && g.players === 1 && g.ticks > 30);
+    await until(server, 'the server shows them', g => g.players === 1 && g.me === 0 && g.ticks > 30);
+    await quit(only, server);
+    step('Player Hosted: with the server flag alone the match runs with no player of its own');
+
+    write('hosting_mode=0');
     let [host, guest] = await meet('Player Hosted', true);
     await quit(guest);
-    write('hosting_mode=0\ntesting/start_client_flags=1');
+    write('hosting_mode=0\ntesting/start_server_flags=0');
     guest = play();
     await until(guest, 'one only the client flags name joins', g => !g.server && g.players >= 1 && g.room === see(host).room && g.ticks > 30);
     await quit(guest);
-    write('hosting_mode=0\ntesting/start_server_flags=1');
+    write('hosting_mode=0');
     await tell(host, 'leave');
-    await until(host, 'the host left', g => g.server && g.room === '');
+    await idle(host, 'the host left', g => g.state === 0 && g.room === '');
     guest = play();
     await until(guest, 'the next one hosts', g => g.server && g.room.length === 6);
     await quit(guest, host);
     step('Player Hosted: the first hosts, the second joins it, and one that starts once it left hosts');
 
-    write('testing/start_server_flags=1', 'udp.tscn');
+    write('', 'udp.tscn');
     await quit(...await meet("Godot's UDP", true));
+    write('testing/start_client_flags=0', 'udp.tscn');
+    const dedicated = play();
+    await idle(dedicated, "Godot's UDP: the server has no player", g => g.state === 2 && g.server && g.players === 0 && g.me === 0 && g.room !== '');
+    write('testing/start_server_flags=0', 'udp.tscn');
+    guest = play();
+    await until(guest, "Godot's UDP: the one who joins is its only player", g => !g.server && g.players === 1 && g.ticks > 30);
+    await quit(guest, dedicated);
     step("the same on Godot's own UDP");
+
+    // As the editor's Play builds it (plugin.gd's _build)
+    const port = await freePort();
+    write(`hosting_mode=2\ntesting/server_port=${port}`);
+    await run('the server built', ['--script', 'res://tests/build_server.gd']);
+    const two = [play(), play()];
+    for (const who of two) await until(who, 'Dedicated Server: two in its match', g => !g.server && g.players === 2 && g.ticks > 30 && g.problems.length === 0);
+    await quit(...two);
+    await eventually('the server ended with the game that ran it', () => !existsSync(join(root, '.godot/purr-server/running')), { seconds: 10 });
+    step('Dedicated Server: the first runs it on this computer, and both join it');
 } finally {
     lay.close();
     relay.close();

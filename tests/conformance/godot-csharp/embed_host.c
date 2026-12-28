@@ -1113,10 +1113,11 @@ int main(int argc, char **argv)
     }
 
     char prog[] = "purr_godot_csharp_embed_host";
-    char *e_argv[] = {prog};
+    char start[] = "--start"; // Each scenario is of the match it starts alone, and opens or leaves from there
+    char *e_argv[] = {prog, start};
     purr_embed_desc desc = {0};
     desc.library_dir = library_dir;
-    desc.argc = 1;
+    desc.argc = 2;
     desc.argv = e_argv;
     desc.relay = relay;
 

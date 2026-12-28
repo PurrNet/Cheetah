@@ -15,6 +15,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
+using Session = PurrNet.Cheetah.Session;
 
 namespace Identities.EditorTests
 {
@@ -44,6 +45,7 @@ namespace Identities.EditorTests
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload | EnterPlayModeOptions.DisableSceneReload;
             yield return new EnterPlayMode();
+            Session.Start();
             Assert.IsTrue(Application.isPlaying, "the editor entered Play");
             medic = null;
             sergeant = null;

@@ -105,6 +105,7 @@ namespace Identities.Tests
             network = made.AddComponent<SceneNetwork>();
             runner = made.AddComponent<PurrRunner>();
             made.SetActive(true);
+            runner.Request(PurrRequest.Start);
             Assert.AreSame(network, runner.network, "the network beside the runner is its own");
             network.Has(runner, launcher.scene);
             yield return Until(() => Shown(launcher.transform), 30, "the match to show the Arena");
@@ -167,6 +168,7 @@ namespace Identities.Tests
             network = made.AddComponent<SceneNetwork>();
             runner = made.AddComponent<PurrRunner>();
             made.SetActive(true);
+            runner.Request(PurrRequest.Start);
             runner.LoadsScenes = false;
             network.Has(runner, Loaded(First));
             yield return network.Loads(runner, Bells);

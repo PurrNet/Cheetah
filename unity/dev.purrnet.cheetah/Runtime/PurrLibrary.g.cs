@@ -16,7 +16,7 @@ namespace PurrNet.Cheetah.Unity
     public sealed unsafe partial class PurrLibrary
     {
         // PURR_EMBED_ABI: a library that says otherwise was built by another purr
-        public const uint Abi = 65;
+        public const uint Abi = 66;
 
         // The calls that take and give plain values, passed on as they are
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -111,8 +111,10 @@ namespace PurrNet.Cheetah.Unity
         [DllImport("__Internal")] static extern byte* purr_embed_built_by();
         [DllImport("__Internal")] static extern void purr_embed_reload_check(IntPtr embed);
         [DllImport("__Internal")] static extern byte purr_embed_command(IntPtr embed, uint type, ulong targetBirth, ulong targetLineage, void* value, uint size);
+        [DllImport("__Internal")] static extern byte purr_embed_host_command(IntPtr embed, uint type, void* value, uint size);
         [DllImport("__Internal")] static extern byte* purr_embed_refused(IntPtr embed);
         [DllImport("__Internal")] static extern byte purr_embed_opening(IntPtr embed, uint type, void* value, uint size);
+        [DllImport("__Internal")] static extern uint purr_embed_opening_take(IntPtr embed, byte* @out, uint room);
         [DllImport("__Internal")] static extern byte purr_embed_local_object(IntPtr embed, uint type, uint offset, ulong birth, ulong lineage, uint @object);
         [DllImport("__Internal")] static extern byte purr_embed_local_value(IntPtr embed, uint type, ulong birth, ulong lineage, void* value, uint size);
         [DllImport("__Internal")] static extern byte purr_embed_local_field(IntPtr embed, uint type, uint offset, ulong birth, ulong lineage, void* value, uint size);
@@ -201,8 +203,10 @@ namespace PurrNet.Cheetah.Unity
         delegate* unmanaged[Cdecl]<byte*> purr_embed_built_by;
         delegate* unmanaged[Cdecl]<IntPtr, void> purr_embed_reload_check;
         delegate* unmanaged[Cdecl]<IntPtr, uint, ulong, ulong, void*, uint, byte> purr_embed_command;
+        delegate* unmanaged[Cdecl]<IntPtr, uint, void*, uint, byte> purr_embed_host_command;
         delegate* unmanaged[Cdecl]<IntPtr, byte*> purr_embed_refused;
         delegate* unmanaged[Cdecl]<IntPtr, uint, void*, uint, byte> purr_embed_opening;
+        delegate* unmanaged[Cdecl]<IntPtr, byte*, uint, uint> purr_embed_opening_take;
         delegate* unmanaged[Cdecl]<IntPtr, uint, uint, ulong, ulong, uint, byte> purr_embed_local_object;
         delegate* unmanaged[Cdecl]<IntPtr, uint, ulong, ulong, void*, uint, byte> purr_embed_local_value;
         delegate* unmanaged[Cdecl]<IntPtr, uint, uint, ulong, ulong, void*, uint, byte> purr_embed_local_field;
@@ -295,8 +299,10 @@ namespace PurrNet.Cheetah.Unity
             purr_embed_built_by = (delegate* unmanaged[Cdecl]<byte*>)Find("purr_embed_built_by", ref lacks);
             purr_embed_reload_check = (delegate* unmanaged[Cdecl]<IntPtr, void>)Find("purr_embed_reload_check", ref lacks);
             purr_embed_command = (delegate* unmanaged[Cdecl]<IntPtr, uint, ulong, ulong, void*, uint, byte>)Find("purr_embed_command", ref lacks);
+            purr_embed_host_command = (delegate* unmanaged[Cdecl]<IntPtr, uint, void*, uint, byte>)Find("purr_embed_host_command", ref lacks);
             purr_embed_refused = (delegate* unmanaged[Cdecl]<IntPtr, byte*>)Find("purr_embed_refused", ref lacks);
             purr_embed_opening = (delegate* unmanaged[Cdecl]<IntPtr, uint, void*, uint, byte>)Find("purr_embed_opening", ref lacks);
+            purr_embed_opening_take = (delegate* unmanaged[Cdecl]<IntPtr, byte*, uint, uint>)Find("purr_embed_opening_take", ref lacks);
             purr_embed_local_object = (delegate* unmanaged[Cdecl]<IntPtr, uint, uint, ulong, ulong, uint, byte>)Find("purr_embed_local_object", ref lacks);
             purr_embed_local_value = (delegate* unmanaged[Cdecl]<IntPtr, uint, ulong, ulong, void*, uint, byte>)Find("purr_embed_local_value", ref lacks);
             purr_embed_local_field = (delegate* unmanaged[Cdecl]<IntPtr, uint, uint, ulong, ulong, void*, uint, byte>)Find("purr_embed_local_field", ref lacks);

@@ -1,11 +1,14 @@
-// Where a PurrRunner starts a match's connection by itself, for testing: PurrNet's StartFlags, by the same names.
+// Where a PurrRunner starts a match by itself: PurrNet's StartFlags, by the same names.
 using System;
 using System.IO;
 using UnityEngine;
 
 namespace PurrNet.Cheetah.Unity
 {
-    /// <summary>Where a <see cref="PurrRunner"/> hosts or joins by itself as the game starts. As PurrNet's StartFlags.</summary>
+    /// <summary>
+    /// Where a <see cref="PurrRunner"/> starts, hosts or joins a match by itself as the game starts. As PurrNet's
+    /// StartFlags. Anywhere else, the match starts once the game calls <c>Session</c>.
+    /// </summary>
     [Flags]
     public enum PurrStartFlags
     {

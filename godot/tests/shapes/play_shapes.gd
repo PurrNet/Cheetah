@@ -19,6 +19,7 @@ func _initialize() -> void:
 	for c: Array in checks:
 		most = maxi(most, c[0])
 	change_scene_to_file(main)
+	Session.start()
 
 
 func _y(tick: int, path: String, low: float, high: float, why: String) -> void:

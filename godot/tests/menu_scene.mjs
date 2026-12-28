@@ -3,8 +3,8 @@
 //   plain: the main scene is a menu whose plain script changes to the level itself. The match doesn't have the level: the
 //     build says so where a scene set in the level is missing, and warns of a class only the level has; the game warns once
 //     as the level opens. A change to a scene with nothing of the match in it says nothing
-//   over: the level is the main scene, and the page's menu is over it: the player is there, and nothing is said. A join that
-//     fails brings the menu back, over a match again
+//   over: the level is the main scene, the page's menu is over it and the start flags are clear: no match runs till the menu
+//     starts one, which has the player, and nothing is said. A join that fails brings the menu back, over no match
 //   lobby: the main scene is the page's lobby, whose command changes the scene: the level is the match's, and its
 //     spawner makes the player, and nothing is said
 //   uid: the lobby again, the main scene set as the editor's Set as Main Scene saves it, a uid://, and named by its path in
@@ -151,12 +151,22 @@ func _players() -> Array:
 		return n.get("Steps" if ${csharp} else "steps") != null and int(n.get("Steps" if ${csharp} else "steps")) > 5)
 
 
+# Whether no match runs here, and nobody has a player: said, and the program ended, where one does
+func _alone() -> bool:
+	if Session.players.is_empty() and _players().is_empty():
+		return true
+	printerr("FAIL: a match runs under the menu, with %d players" % _players().size())
+	get_tree().quit(1)
+	return false
+
+
 func _is_at(path: String) -> bool:
 	return get_tree().current_scene != null and get_tree().current_scene.scene_file_path == path
 
 
 func _run() -> void:
-	await _wait("the match", func() -> bool: return Match.tick > 5 and get_tree().current_scene != null)
+	if _case != "over":
+		await _wait("the match", func() -> bool: return Match.tick > 5 and get_tree().current_scene != null)
 	match _case:
 		"plain":
 			for path: String in ["res://credits.tscn", "res://arena.tscn", "res://credits.tscn", "res://arena.tscn"]:
@@ -166,14 +176,19 @@ func _run() -> void:
 					await get_tree().process_frame
 				print("at: " + path)
 		"over":
-			await _wait("a player under the menu", func() -> bool: return _players().size() == 1)
+			await _wait("the level", func() -> bool: return get_tree().current_scene != null)
 			var menu: CanvasLayer = get_tree().current_scene.get_node("Menu")
+			for i in 60:
+				await get_tree().process_frame
+			if not menu.visible or not _alone():
+				return
 			menu.call("Play" if ${csharp} else "play")
 			if menu.visible:
 				printerr("FAIL: the menu is still there")
 				get_tree().quit(1)
 				return
-			# A join that nothing answers: the menu is away while it tries, then back, a match of this machine's own under it
+			await _wait("a player in the menu's match", func() -> bool: return Match.tick > 5 and _players().size() == 1)
+			# A join that nothing answers: the menu is away while it tries, then back, with no match under it
 			var purr := get_node("/root/Purr")
 			purr.set("godot_network", true)
 			menu.call("Join" if ${csharp} else "join", "127.0.0.1:9")
@@ -182,8 +197,11 @@ func _run() -> void:
 				get_tree().quit(1)
 				return
 			await _wait("the menu back after a failed join", func() -> bool: return menu.visible)
-			await _wait("a player under the menu again", func() -> bool: return Match.tick > 5 and _players().size() == 1)
 			print("said: %s" % purr.get("message"))
+			for i in 60:
+				await get_tree().process_frame
+			if not _alone():
+				return
 		"lobby", "uid":
 			get_tree().current_scene.get_node("Button").call("Press")
 			await _wait("the level", _is_at.bind("res://arena.tscn"))
@@ -293,7 +311,12 @@ project/assembly_name="Menus"
 [editor_plugins]
 
 enabled=PackedStringArray("res://addons/purr/plugin.cfg")
-`);
+${name === "over" ? `
+[cheetah]
+
+testing/start_server_flags=0
+testing/start_client_flags=0
+` : ""}`);
     if (csharp) writeFileSync(join(project, "Menus.csproj"), `<Project Sdk="Godot.NET.Sdk/4.7.2">
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>

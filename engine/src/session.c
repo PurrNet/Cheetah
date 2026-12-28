@@ -2000,6 +2000,7 @@ struct purr_server {
     purr_background letting;
     bool started;
     bool ended; // The match ran out of scenes (purr_game.ended): no more ticks
+    bool over;  // ...and every player has its last one, or was given the time for it (ending)
     bool ending; // ...which an update has seen, first at ended_at
     double ended_at;
     bool closed; // Takes no one new, but the players on this machine (purr_session_close)
@@ -2021,6 +2022,7 @@ struct purr_server {
     uint32_t *numbers;        // What each player's network calls it, as last said to the match (EVENT_NUMBER)
     uint32_t event_count;
     uint32_t command_player; // Next sender considered, so a busy player cannot starve the others
+    command_queue own;       // Its machine's commands, with no player for their sender (purr_session_send_host_command)
     published *published;    // Big commands, by number (see `published`): PUBLISHED_MOST of players' at most,
     uint32_t published_count; // and as many shard messages as come (the orchestrator's)
     uint32_t published_room;
@@ -4061,7 +4063,8 @@ static void take_command(purr_server *s, connection *c, const uint32_t sequence,
     const purr_player_id sender = purr_player_from_index((int32_t)(c - s->connections));
     uint32_t channel = 0;
     if (!g->check_command(data, size, &channel)
-        || (channel == PURR_COMMAND_UNORDERED ? !g->command_applied : channel >= purr_game_command_channels(g))) {
+        || (channel == PURR_COMMAND_UNORDERED ? !g->command_applied : channel >= purr_game_command_channels(g))
+        || (!c->local && g->host_command && g->host_command(data, size))) {
         free(data);
         return;
     }
@@ -4502,6 +4505,40 @@ static bool command_readers(const purr_server *s, const pending_command *cmd, pu
     return purr_players_any(who);
 }
 
+// The machine's own commands into this tick, ahead of the players'. On the wire each is from the slot after the
+// players', as the server's input is, with a number no other of the match has.
+static uint32_t dispatch_own_commands(purr_server *s, purr_writer *w, private_journal *journal, ran_commands *ran)
+{
+    const purr_game *g = s->game;
+    uint32_t count = 0;
+    while (s->own.count && count < PURR_COMMANDS_PER_TICK) {
+        pending_command *cmd = &s->own.items[0];
+        cmd->sequence = s->tick * PURR_COMMANDS_PER_TICK + count + 1u;
+        if (!g->command(s->world, (purr_player_id){0}, cmd->channel, cmd->sequence, cmd->data, cmd->size)) {
+            remove_command(&s->own, 0); // Another build's
+            continue;
+        }
+        if (g->client_state) {
+            if (journal) {
+                purr_write_varint(&journal->commands, s->players);
+                purr_write_varint(&journal->commands, cmd->sequence);
+                journal_payload(journal, &journal->commands, cmd->data, cmd->size);
+                journal->command_count++;
+            }
+            ran->items[ran->count++] = (ran_command){s->players, cmd->channel, cmd->sequence, cmd->size, cmd->data, 0u};
+            cmd->data = NULL; // `ran`'s now
+        } else {
+            purr_write_varint(w, s->players);
+            purr_write_varint(w, cmd->sequence);
+            purr_write_varint(w, cmd->size);
+            purr_write_bytes(w, cmd->data, cmd->size);
+        }
+        remove_command(&s->own, 0);
+        count++;
+    }
+    return count;
+}
+
 // Commands into this tick, from each player in turn, in the server's order:
 // a player's next in a channel, or an unordered one. A big one goes once
 // every player it goes to has its bytes (publish_command): the frame names
@@ -4511,7 +4548,7 @@ static uint32_t dispatch_commands(purr_server *s, purr_writer *w, private_journa
 {
     const purr_game *g = s->game;
     if (!g->command || !g->command_sequence) return 0;
-    uint32_t count = 0;
+    uint32_t count = dispatch_own_commands(s, w, journal, ran);
     uint32_t examined = 0;
     while (count < PURR_COMMANDS_PER_TICK && examined < s->players) {
         const uint32_t player = s->command_player;
@@ -5628,6 +5665,12 @@ bool purr_replay_tick(const uint8_t *record, const uint32_t size, uint32_t *tick
     return !r.failed;
 }
 
+// Who a frame's command is from: one of its `players`, or nobody, for the server's own (dispatch_own_commands)
+static purr_player_id command_sender(const uint32_t player, const uint32_t players)
+{
+    return player < players ? purr_player_from_index((int32_t)player) : (purr_player_id){0};
+}
+
 // A download a record carries
 static const uint8_t *record_download(const uint8_t *record, const uint32_t size, const uint32_t names_at,
                                       const uint32_t number, const uint32_t length)
@@ -5716,12 +5759,12 @@ static bool replay_record(const purr_game *g, void *world, const uint8_t *record
         const uint32_t player = purr_read_varint(&r);
         const uint32_t sequence = purr_read_varint(&r);
         const uint32_t n = purr_read_varint(&r);
-        if (r.failed || player >= players || !n || n > PURR_COMMAND_LIMIT) return false;
+        if (r.failed || player > players || !n || n > PURR_COMMAND_LIMIT) return false;
         const uint8_t *data = big_command(n) ? record_download(record, size, names_at, purr_read_varint(&r), n)
                                              : purr_read_bytes(&r, n);
         uint32_t channel = 0;
         if (!data || !g->check_command(data, n, &channel)) return false;
-        if (!g->command(world, purr_player_from_index((int32_t)player), channel, sequence, data, n)) return false;
+        if (!g->command(world, command_sender(player, players), channel, sequence, data, n)) return false;
     }
     const uint32_t messages = parts & FRAME_SHARD ? purr_read_varint(&r) : 0u;
     if (messages > PURR_SHARD_MESSAGES_PER_TICK + (g->client_state ? PURR_STORED_PER_TICK : 0u)
@@ -6407,6 +6450,7 @@ void purr_server_destroy(purr_server *s)
     purr_storage_free(&s->storage);
     purr_storage_free(&s->held);
     discard_preparation(s);
+    free_commands(&s->own);
     for (uint32_t i = 0; s->connections && i < s->players; i++) {
         connection *c = &s->connections[i];
         if (!c->used) continue;
@@ -6680,6 +6724,7 @@ void purr_server_update(purr_server *s, const double now)
     // as reading them one after another would have, the rest read for nothing: the same repairs, read the same.
     uint32_t due = 0;
     const bool waits = ending(s), over = s->ended && !waits;
+    s->over = over;
     for (uint32_t i = 0; !over && i < s->players; i++) {
         connection *c = &s->connections[i];
         // (One against its own run is of that run alone: a player that confirmed more since, or said it of other ticks,
@@ -7268,6 +7313,9 @@ struct purr_client {
     // (mirror_tick). It never runs a tick, predicts or checks one, and sees
     // the whole match, as the server does.
     const purr_server *mirror;
+    // ...and nobody plays on that machine (purr_session_play): it's no connection of the server's, so it takes no
+    // player's place, and sends nothing. It shows the server's world, tick for tick (watch_server)
+    bool watches;
     // What that server's start sent (purr_game.start_events), which its local handlers hear of at its first world
     // (hear_start), and let go then
     purr_event_log start_heard;
@@ -9087,8 +9135,8 @@ static int apply_frame_to(purr_client *c, void *world, const pending_frame *f, c
         const uint32_t player = purr_read_varint(&r);
         const uint32_t sequence = purr_read_varint(&r);
         const uint32_t size = purr_read_varint(&r);
-        if (r.failed || player >= c->players || size > PURR_COMMAND_LIMIT || (!size && !g->command_runs)) return -1;
-        const purr_player_id sender = purr_player_from_index((int32_t)player);
+        if (r.failed || player > c->players || size > PURR_COMMAND_LIMIT || (!size && !g->command_runs)) return -1;
+        const purr_player_id sender = command_sender(player, c->players);
         if (!size) { // One of this player's own that the server alone ran (write_frame_commands)
             const uint32_t channel = purr_read_varint(&r);
             if (r.failed || (int32_t)player != c->player || !g->command(world, sender, channel, sequence, NULL, 0)) return -1;
@@ -9106,7 +9154,7 @@ static int apply_frame_to(purr_client *c, void *world, const pending_frame *f, c
         uint32_t channel = 0;
         if (!data || !g->check_command(data, size, &channel)) return -1;
         // (A world that has only what this player sees has no other's sequences)
-        if (channel != PURR_COMMAND_UNORDERED && (!g->client_state || (int32_t)player == c->player)) {
+        if (channel != PURR_COMMAND_UNORDERED && player < c->players && (!g->client_state || (int32_t)player == c->player)) {
             const uint32_t previous = g->command_sequence(world, sender, channel);
             if (previous == UINT32_MAX || sequence != previous + 1u) return -1;
         }
@@ -10394,7 +10442,7 @@ static void take_server_world(purr_client *c, const purr_server *s);
 // them. Behind the server (its first world came over the loopback as any
 // player's does, or a build changed), it takes the server's world whole, as
 // it is now.
-static void mirror_play(purr_client *c)
+static void mirror_level(purr_client *c)
 {
     const purr_server *s = c->mirror;
     // While the server's tick runs beside the frame (fly_tick), its world is that tick's alone: this
@@ -10406,6 +10454,11 @@ static void mirror_play(purr_client *c)
         take_server_world(c, s);
     }
     c->catching_up = false;
+}
+
+static void mirror_play(purr_client *c)
+{
+    mirror_level(c);
     clock_back(c);
     keep_early(c);
     const int64_t due_in = due_input(c);
@@ -11149,7 +11202,7 @@ static void confirm_commands(purr_client *c)
 
 bool purr_client_send_command(purr_client *c, const uint8_t *data, const uint32_t size)
 {
-    if (!c || c->state != PURR_SESSION_CONNECTED || !c->loaded || c->commands_need_world
+    if (!c || c->watches || c->state != PURR_SESSION_CONNECTED || !c->loaded || c->commands_need_world
         || !data || !size || size > PURR_COMMAND_LIMIT
         || !c->game->check_command || !c->game->command_sequence || !c->game->command) return false;
     confirm_commands(c);
@@ -11434,6 +11487,31 @@ static void settle_verified_view(purr_client *c)
     c->verified_due = c->verified_view;
 }
 
+// An update of the server's own machine where nobody plays on it (purr_session_play): its worlds are the server's as they
+// come, by the server's clock, and it goes when the match is over for everyone
+static void watch_server(purr_client *c)
+{
+    const purr_server *s = c->mirror;
+    c->last_heard = c->now;
+    if (!c->loaded) { // As a WELCOME has it on the server's machine (on_welcome), with no player in it
+        if (!client_windows(c, s->desc.tick_rate)) return;
+        c->tick_rate = s->desc.tick_rate;
+        c->guess = guess_ticks(c->desc.guess_seconds, c->tick_rate);
+        c->server_tick = c->snapshot_tick = s->tick;
+        c->snapshot_kind = SEND_WORLD;
+        load_snapshot(c);
+        if (!c->loaded) return; // Not enough memory for it now
+    }
+    mirror_level(c);
+    if (!s->flying) {
+        c->heard_tick = c->server_tick = s->tick;
+        c->clock_base = s->clock_base;
+        c->clock_start = s->started ? s->clock_start : c->now; // The match's clock runs from its first player on
+    }
+    settle_verified_view(c);
+    if (s->over) go_offline(c, PURR_DISCONNECT_ENDED);
+}
+
 static void update_client(purr_client *c, const double now)
 {
     if (c->loaded && now > c->now) advance_verified_view(c, now - c->now);
@@ -11449,6 +11527,10 @@ static void update_client(purr_client *c, const double now)
     c->now = now;
     c->updates++;
     if (c->state == PURR_SESSION_OFFLINE) return;
+    if (c->watches) {
+        watch_server(c);
+        return;
+    }
     if (c->consensus) {
         consensus_update(c);
         if (c->state == PURR_SESSION_CONNECTED && !c->consensus->finished) report_prepared(c);
@@ -11699,6 +11781,7 @@ struct purr_session {
     purr_session_state last_state;
     uint32_t own_number; // What its network calls this machine's player, in a match it hosts (purr_session_number)
     bool open; // Other machines can join its server (purr_session_open)
+    bool unplayed; // The matches it starts have no player of this machine's (purr_session_play)
     purr_address joined;  // The server it last joined, and the cookie that makes it the same player there
     uint64_t cookie;
     bool kicked;          // ...which kicked it, as it heard, after it last played there
@@ -12194,7 +12277,7 @@ static void session_account_tag(const purr_server *server, uint8_t identity[32])
 bool purr_session_bind_host(purr_session *s, const void *account, const uint32_t size)
 {
     purr_server *server = s->server;
-    if (!account || !size || !server || !s->client || !s->client->loaded || s->open) return false;
+    if (!account || !size || !server || !s->client || s->client->watches || !s->client->loaded || s->open) return false;
     const uint32_t me = (uint32_t)s->client->player;
     if (me >= server->players || !server->connections[me].local) return false;
     uint8_t tag[32];
@@ -12233,11 +12316,43 @@ static void session_accounts(purr_server *server, const handover *previous)
     else purr_sha256_of(server->cookie_key, sizeof server->cookie_key, server->account_salt);
 }
 
+// The client on the machine that runs the match's server: its player's, over loopback, or one that only shows the match
+// (purr_session_play). `base` is what the server went on from, if anything: nothing to send
+static purr_client *client_here(purr_session *s, const void *base, const uint64_t cookie, const bool watches, const double now)
+{
+    const purr_client_desc desc = {
+        .game = s->desc.game,
+        .transport = watches ? (purr_transport){0} : purr_loopback_endpoint(s->loopback, 2),
+        .server = purr_loopback_address(1),
+        .sample = s->desc.sample,
+        .user = s->desc.user,
+        .lead = 0, // Its inputs go straight in: the server ticks right after it
+        .cookie = cookie,
+        .jobs = s->desc.jobs,
+        .base = base,
+        .now_ns = s->desc.now_ns,
+        .resim_budget = s->desc.resim_budget,
+        .guess_seconds = s->desc.guess_seconds,
+        .correct_views = s->desc.correct_views,
+        .events = &s->heard,
+    };
+    purr_client *c = purr_client_create(&desc, now);
+    if (!c) return NULL;
+    c->mirror = s->server; // Its worlds are the server's: the match is ticked once here
+    c->watches = watches;
+    return c;
+}
+
 static void start_server(purr_session *s, const void *start, const void *world, const purr_player_set players,
                          const double now)
 {
     purr_session_leave_for_another(s);
     if (s->desc.game->shards && !world) {
+        if (s->unplayed) {
+            purr_session_fail_message(s, PURR_DISCONNECT_FAILED, "A sharded match can't run on a machine that has no player in "
+                                      "it. Let this machine play too, or build the game's dedicated server.");
+            return;
+        }
         start_clock(s, now);
         start_shards(s, start, NULL, 0, 0, now);
         return;
@@ -12279,36 +12394,56 @@ static void start_server(purr_session *s, const void *start, const void *world, 
     };
     s->server = purr_server_create(&server, now);
     session_accounts(s->server, carried);
-    const purr_client_desc client = {
-        .game = s->desc.game,
-        .transport = purr_loopback_endpoint(s->loopback, 2),
-        .server = purr_loopback_address(1),
-        .sample = s->desc.sample,
-        .user = s->desc.user,
-        .lead = 0, // Its inputs go straight in: the server ticks right after it
-        .cookie = carried ? s->carried.cookie : 0u,
-        .jobs = s->desc.jobs,
-        .base = world, // What its server goes on from, if anything: nothing to send
-        .now_ns = s->desc.now_ns,
-        .resim_budget = s->desc.resim_budget,
-        .guess_seconds = s->desc.guess_seconds,
-        .correct_views = s->desc.correct_views,
-        .events = &s->heard,
-    };
-    s->client = s->server ? purr_client_create(&client, now) : NULL;
+    s->client = s->server ? client_here(s, world, carried ? s->carried.cookie : 0u, s->unplayed, now) : NULL;
     let_carried_go(s);
     if (!s->client) {
         tear_down(s);
         purr_session_fail(s, PURR_DISCONNECT_FAILED);
         return;
     }
-    s->client->mirror = s->server; // Its worlds are the server's: the match is ticked once here
     s->server->mirrors_local = true;
     // ...and so is its start, whose events its local handlers hear at its first world (hear_start)
     s->client->start_heard = s->server->start_heard;
     s->server->start_heard = (purr_event_log){0};
     s->last_state = PURR_SESSION_CONNECTING;
     record_server(s);
+}
+
+void purr_session_play(purr_session *s, const bool plays)
+{
+    s->unplayed = !plays;
+}
+
+bool purr_session_watches(const purr_session *s)
+{
+    return s->client && s->client->watches;
+}
+
+// Whether someone new has a place in the match (on_hello): one nobody has had, or that of a player who is away
+static bool place_left(const purr_server *s)
+{
+    for (uint32_t i = 0; i < s->players; i++) {
+        if (s->connections[i].used) continue;
+        if (!s->digests[i]) return true;
+        if (!purr_players_has(&s->present, i) && !purr_players_has(&s->joining, i) && !purr_players_has(&s->admitted, i)
+            && !purr_players_has(&s->banned, i)) return true;
+    }
+    return false;
+}
+
+bool purr_session_play_here(purr_session *s)
+{
+    if (!purr_session_watches(s) || !place_left(s->server)) return false;
+    settle(s); // The tick on its way is the server's alone from here
+    purr_client *plays = client_here(s, NULL, 0u, false, s->last_now - s->paused);
+    if (!plays) return false;
+    if (s->desc.correct_views) s->desc.correct_views(s->desc.user, &(purr_view_correction){.reset = true});
+    keep_traffic(s, s->client->traffic);
+    purr_client_destroy(s->client);
+    s->client = plays;
+    s->last_state = PURR_SESSION_CONNECTING;
+    push_event(s, (purr_session_event){.kind = PURR_SESSION_REPLACED_EVENT});
+    return true;
 }
 
 void purr_session_start(purr_session *s, const void *start, const double now)
@@ -12839,6 +12974,16 @@ bool purr_session_send_command(purr_session *s, const uint8_t *data, const uint3
     return s && purr_client_send_command(s->client, data, size);
 }
 
+bool purr_session_send_host_command(purr_session *s, const uint8_t *data, const uint32_t size)
+{
+    if (!s || !s->server || !data || !size || big_command(size)) return false;
+    const purr_game *g = s->server->game;
+    uint32_t channel = 0;
+    if (!g->host_command || !g->host_command(data, size) || !g->check_command(data, size, &channel)) return false;
+    settle(s);
+    return append_command(&s->server->own, channel, 0u, data, size);
+}
+
 void purr_session_listen_data(purr_session *s, purr_local_data_fn receive, void *user)
 {
     if (!s) return;
@@ -12858,7 +13003,7 @@ uint64_t purr_session_data_generation(const purr_session *s)
 bool purr_session_send_data(purr_session *s, const uint8_t *data, const uint32_t size)
 {
     purr_client *c = s ? s->client : NULL;
-    if (!c || c->consensus || !c->local_receive || !c->loaded || c->state != PURR_SESSION_CONNECTED
+    if (!c || c->consensus || c->watches || !c->local_receive || !c->loaded || c->state != PURR_SESSION_CONNECTED
         || !data || !size || size > PURR_LOCAL_DATA_BYTES) return false;
     uint8_t packet[PURR_NET_MTU];
     purr_writer w = {packet, sizeof packet, 0, false, false};
@@ -13503,12 +13648,13 @@ static void commit_server(purr_server *s, const purr_game *g, server_migration *
         free(s->frames[i].world);
         s->frames[i].world = NULL;
     }
+    clear_commands(&s->own); // Wire bytes describe the old layout, here and below
     bool *sending = purr_alloc_zeroed(s->players, sizeof *sending); // The old build's transfers start again
     for (uint32_t i = 0; i < s->players; i++) {
         sending[i] = s->connections[i].used
             && (s->connections[i].sending || s->connections[i].making || s->connections[i].whole_wanted);
         if (sending[i]) stop_sending(s, &s->connections[i]);
-        clear_commands(&s->connections[i].commands); // Wire bytes describe the old layout
+        clear_commands(&s->connections[i].commands);
         stop_upload(&s->connections[i]);
         stop_download(&s->connections[i]);
         s->connections[i].upload_done = 0;

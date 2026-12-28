@@ -257,6 +257,8 @@ if(PURR_PLATFORM)
         endif()
         add_test(NAME purr_server_smoke COMMAND purr_server_smoke --anonymous --udp-only --frames 2 --tick-rate 20)
         if(PURR_NODE)
+            add_test(NAME purr_server_local COMMAND "${PURR_NODE}" "${PROJECT_SOURCE_DIR}/platform/tests/server_local.mjs"
+                "$<TARGET_FILE:purr_server_smoke>")
             purr_add_game(purr_server_pack_client NAME game
                 SOURCES "${PROJECT_SOURCE_DIR}/compiler/tests/e2e/server_build.purr"
                 HOST "${PROJECT_SOURCE_DIR}/platform/tests/server_pack_client.c")

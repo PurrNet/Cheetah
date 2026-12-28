@@ -91,7 +91,7 @@ void AArenaHud::Open()
 {
 	Problem.Reset();
 	bOpened = Match()->Open();
-	if (!bOpened) Problem = TEXT("Only the player who runs the match can open it.");
+	if (!bOpened) Problem = TEXT("The match can't be opened. The Output Log says why.");
 }
 
 void AArenaHud::Join(const FString& Code)
@@ -122,13 +122,14 @@ void AArenaHud::Disconnected(EPurrDisconnectReason Reason, const FString& Messag
 FString AArenaHud::Status() const
 {
 	if (!Problem.IsEmpty()) return Problem;
+	const TCHAR* const Keys = TEXT("WASD to move, Space to shoot");
 	const FString Room = Match()->GetRoom();
-	if (!Room.IsEmpty()) return TEXT("Room ") + Room;
+	if (!Room.IsEmpty()) return FString::Printf(TEXT("Room %s\n%s"), *Room, Keys);
 	if (bOpened) return TEXT("Opening a room...");
 	switch (Match()->GetState())
 	{
 	case EPurrSessionState::Connecting: return TEXT("Connecting...");
-	case EPurrSessionState::Connected: return TEXT("WASD to move, Space to shoot");
-	default: return TEXT("In no match. Join a friend, or press Play again.");
+	case EPurrSessionState::Connected: return Keys;
+	default: return TEXT("Not in a match. Open one, or enter a code and Join.");
 	}
 }

@@ -301,7 +301,7 @@ const renderer = new THREE.WebGLRenderer({ canvas });
 renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, canvas.clientWidth / canvas.clientHeight, 0.1, 500);
-const sim = await Simulation.load(game, { scene, canvas });
+const sim = await Simulation.load(game, { scene, canvas, start: true });
 
 const crates = sim.instances(Crate, new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
 const wood = new THREE.Color("#b5895a"), empty = new THREE.Color("#5a4630");

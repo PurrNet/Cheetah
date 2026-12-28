@@ -109,6 +109,7 @@ func _run() -> void:
 		purr.godot_network = not online
 		purr.bind_address = "127.0.0.1"
 	change_scene_to_file("res://main.tscn")
+	Session.start()
 	if not await _wait("no cube came", func() -> bool: return _cubes().size() == 1):
 		return
 	if how == "alone":

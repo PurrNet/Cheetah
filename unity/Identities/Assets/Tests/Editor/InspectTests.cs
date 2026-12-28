@@ -18,6 +18,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
+using Session = PurrNet.Cheetah.Session;
 
 namespace Identities.EditorTests
 {
@@ -78,6 +79,7 @@ namespace Identities.EditorTests
             Assert.IsTrue(PurrBuild.Now(), "the game builds: " + string.Join("\n", PurrBuild.Messages.Select(m => m.text)));
             EditorSceneManager.OpenScene(Scene, OpenSceneMode.Single);
             yield return new EnterPlayMode();
+            Session.Start(); // The scene has no runner of its own, and the one made for it starts no match by itself
             try
             {
                 GameObject patient = null, scout = null;
@@ -219,6 +221,7 @@ namespace Identities.EditorTests
             StringAssert.Contains("Market Simulated", marks);
             SessionState.SetString("InspectTests.Marks", marks); // Entering Play loads the scripts again
             yield return new EnterPlayMode();
+            Session.Start();
             marks = SessionState.GetString("InspectTests.Marks", "");
             {
                 // Its own scope: what a lambda holds of one open before Play goes as the scripts load again
@@ -299,6 +302,7 @@ namespace Identities.EditorTests
             Assert.IsTrue(PurrBuild.Now(), "the game builds: " + string.Join("\n", PurrBuild.Messages.Select(m => m.text)));
             EditorSceneManager.OpenScene("Assets/Scenes/Market.unity", OpenSceneMode.Single);
             yield return new EnterPlayMode();
+            Session.Start();
             {
                 Market market = null;
                 yield return Until(() =>
@@ -408,6 +412,7 @@ namespace Identities.EditorTests
             Assert.IsTrue(PurrBuild.Now(), "the game builds: " + string.Join("\n", PurrBuild.Messages.Select(m => m.text)));
             EditorSceneManager.OpenScene(Scene, OpenSceneMode.Single);
             yield return new EnterPlayMode();
+            Session.Start();
             {
                 // Its own scope: what a lambda holds of one open before Play goes as the scripts load again
                 Scout scout = null;
@@ -466,6 +471,7 @@ namespace Identities.EditorTests
             Assert.IsTrue(PurrBuild.Now(), "the game builds: " + string.Join("\n", PurrBuild.Messages.Select(m => m.text)));
             EditorSceneManager.OpenScene("Assets/Scenes/Barracks.unity", OpenSceneMode.Single);
             yield return new EnterPlayMode();
+            Session.Start();
             {
                 Sergeant sergeant = null;
                 yield return Until(() =>

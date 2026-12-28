@@ -118,7 +118,7 @@ func busy() -> bool:
 ## Whether a project's builds can't be registered from here yet, which its Consensus rooms need: linked, with nobody
 ## signed in
 static func needs_sign_in() -> bool:
-	return linked() and PurrNetAuth.api_key() == "" and int(ProjectSettings.get_setting("cheetah/hosting_mode", 1)) != 0
+	return linked() and PurrNetAuth.api_key() == "" and int(ProjectSettings.get_setting("cheetah/hosting_mode", 1)) == 1
 
 
 ## Signs in first when nobody is (the browser, as Sign In does), then makes the project and keeps it. With a project

@@ -17,6 +17,7 @@ func _initialize() -> void:
 	# This reference run deliberately uses native physics without the match.
 	set_meta(&"_purr_looked", true)
 	change_scene_to_file("res://tests/vehicles/rig.tscn")
+	Session.start()
 
 
 func _physics_process(delta: float) -> bool:

@@ -26,7 +26,7 @@ function check(what: string, ok: boolean, detail = "") {
 }
 
 const scene = new Scene();
-const sim = await Simulation.load(game, { scene });
+const sim = await Simulation.load(game, { scene, start: true });
 
 const boxGeo = new BoxGeometry(1, 1, 1);
 const sphereGeo = new SphereGeometry(0.4);

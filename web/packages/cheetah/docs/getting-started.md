@@ -106,8 +106,8 @@ const camera = new THREE.PerspectiveCamera(50, canvas.clientWidth / canvas.clien
 camera.position.set(0, 8, 8);
 camera.lookAt(0, 0, 0);
 
-// Starts a match on this page, as its host
-const sim = await Simulation.load(game, { scene, canvas });
+// Starts a match on this page, as its host. Without `start`, the page is in no match until it calls Session
+const sim = await Simulation.load(game, { scene, canvas, start: true });
 
 // A model for each Mover, yours in another colour
 const box = new THREE.BoxGeometry();

@@ -21,6 +21,7 @@ var let_go := false   # the made car's wheels left the road when its code took i
 func _initialize() -> void:
 	twin = JSON.parse_string(FileAccess.get_file_as_string(OS.get_cmdline_user_args()[0]))
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	Session.start()
 
 
 func _process(_delta: float) -> bool:

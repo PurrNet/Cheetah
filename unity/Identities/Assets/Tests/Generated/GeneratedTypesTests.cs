@@ -28,6 +28,7 @@ namespace Identities.Tests.Generated
             Assert.IsNull(Object.FindAnyObjectByType<PurrRunner>(), "the scene has no runner of its own");
             runner = new GameObject("Purr").AddComponent<PurrRunner>();
             Assert.IsTrue(runner.running, "the game started: Library/Purr has the build the run before this one made");
+            runner.Request(PurrRequest.Start);
             yield return Until(() => runner.Get<Game.Notebook>().heard == 1, 30, "the Notebook's view to answer a notebook nothing wrote");
         }
 

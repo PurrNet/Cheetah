@@ -23,7 +23,7 @@ typedef struct purr_embed purr_embed;
 
 // What another language binds against: a change to anything here that it lays
 // out or calls changes the number, and purr_embed_abi says it.
-#define PURR_EMBED_ABI 65u
+#define PURR_EMBED_ABI 66u
 uint32_t purr_embed_abi(void);
 
 typedef struct purr_embed_desc {
@@ -31,15 +31,22 @@ typedef struct purr_embed_desc {
     const uint8_t *pack;        // ...its pack of assets (purr_game_pack), copied, or NULL for a game with none
     size_t pack_size;
     int tick_rate;              // Ticks per second, over the game's tickRate setting; 0 for that
-    int argc;                   // As main's (argv[0] the program): purr/run.h's --host, --join, --connect, --seed
-                                // and --data-dir, --latency and --jitter (ms), --loss (percent) on a join,
+    int argc;                   // As main's (argv[0] the program). The match it begins with: --start for Main's on this
+                                // machine, --host [port] for one others can join, --join <code> or --connect
+                                // <address>; with none of them it's in no match until purr_embed_request or the game's
+                                // own code starts or joins one. --no-player after --start or --host: this machine runs
+                                // the match with no player of its own in it (purr_session_play), and shows it. Then
+                                // --seed and --data-dir, --latency and --jitter (ms), --loss (percent) on a join,
                                 // a sharded game's --shards and --shard-width, and --network
                                 // (purr_embed_network_supply). With --network 1200 --consensus and --join the match is in a
                                 // room the other program names (purr_embed_consensus_room), and --opens after it has
                                 // this machine open that room: the join is held as a start is (start_held), and its
                                 // match starts with this machine's opening. The matches it opens with no port and
                                 // joins by a code are in PurrLay's Consensus rooms, opened in --region <name> or the
-                                // nearest, or with --hosting player on the machine of the player who opens them.
+                                // nearest, or with --hosting player on the machine of the player who opens them. With
+                                // --hosting dedicated they're a dedicated server's: this machine opens none, and a join or a
+                                // connect with no match in its address asks the server for one. --hosting single is a game
+                                // for one player: it opens, joins and connects to none.
                                 // Invalid options are reported and skipped.
     char **argv;                // Read until purr_embed_destroy: a joiner whose host is gone looks there for --connect
     const char *game_name;      // Its folders' name when the game sets no appId; NULL for "game"
@@ -48,6 +55,8 @@ typedef struct purr_embed_desc {
     // is the game, and each newer one is swapped into the running match, as purr run's host does. A match on the
     // network the other program supplies (purr_embed_network_supply) goes on across it too, its `serial` and its
     // batches as they were; one on a network the game's own C registered starts over, that code being the build's.
+    // A build that has to start the game over leaves this machine in what it was in: in no match where it was in none, in
+    // a new match of its own where it ran one, and asking again for the one it had joined.
     const char *library_dir;
     // The PurrNet project a room on PurrLay belongs to, which its traffic is charged to: the
     // project's public key, as PurrNet's project link holds it; NULL for $PURR_PROJECT_KEY, or none: PurrLay's
@@ -55,8 +64,8 @@ typedef struct purr_embed_desc {
     const char *project_key;
     // Every match of Main this machine starts of its own waits for the next purr_embed_frame or purr_embed_request, so
     // the other program can give its start an opening first (purr_embed_opening): the one the embed starts as it's
-    // made (opened, with --host), the game's Session.Start() and purr_embed_request's start of Main, and one after a
-    // build that starts over; purr_embed_status.start_held says one waits. So does a join with a pass (a match a
+    // made (--start, or opened with --host), the game's Session.Start() and purr_embed_request's start of Main, and one
+    // after a build that starts over; purr_embed_status.start_held says one waits. So does a join with a pass (a match a
     // studio's server made): whoever comes first opens that one's room, with the opening given. Another match joined, one
     // from a checkpoint and one started in another scene don't wait, nor does any in a game with no command or whose Main
     // is local.
@@ -408,7 +417,14 @@ const char *purr_embed_console(purr_embed *e, const char *line, uint32_t mode);
 bool purr_embed_command(purr_embed *e, uint32_t type, uint64_t target_birth, uint64_t target_lineage, const void *value,
                         uint32_t size);
 
-// Why the last purr_embed_command, _opening, _request, _local_value, _local_field, _local_object, _match_field or _work
+// A command for the match this machine runs, said by the machine and not by a player: its handlers hear it with no
+// player for its sender, and it's sent whether or not anyone plays here (--no-player). For a command the game marks
+// [HostOnly] alone, which no other machine can send: what the program around the match does to it, as Unity's
+// NetworkManager loads a scene. `type` and `value` as purr_embed_opening takes them. False where another machine runs
+// the match, for a type that's no such command, or bytes that aren't its.
+bool purr_embed_host_command(purr_embed *e, uint32_t type, const void *value, uint32_t size);
+
+// Why the last purr_embed_command, _host_command, _opening, _request, _local_value, _local_field, _local_object, _match_field or _work
 // did nothing, or the last purr_embed_work_result was REFUSED: "" where a call was taken. Of a request, the whole sentence, the call named as the game's own language writes it
 // ("Session.Kick: another machine runs this match, so this does nothing. ..."). Of the others, what comes after the
 // program's own name of the thing and a colon ("Fire wasn't sent: this machine is in no match. ..."). Valid until the
@@ -422,6 +438,11 @@ const char *purr_embed_refused(const purr_embed *e);
 // gets its world or its start. False where no start is held, for a type that's no such command, bytes that aren't its,
 // or an opening that's full (PURR_START_OPENING bytes: a few dozen small commands).
 bool purr_embed_opening(purr_embed *e, uint32_t type, const void *value, uint32_t size);
+
+// Takes what the start held has been given to open with, for a dedicated server whose matches start with the same (its
+// --opening <file>, whose bytes are these), into `out`, and lets the start go: nothing starts here. How many bytes there
+// are, 0 for none and where no start is held. Where `room` is less, none is taken and the start is still held.
+uint32_t purr_embed_opening_take(purr_embed *e, uint8_t *out, uint32_t room);
 
 // An object of the other program's own into a field of the game's local state that's a UnityEngine.Mesh, a
 // UnityEngine.Material or a UnityEngine.AudioClip: local fields alone, as the match holds none of them. `type` is the
@@ -508,7 +529,8 @@ void purr_embed_work_end(purr_embed *e, uint64_t work);
 void purr_embed_work_priority(purr_embed *e, uint64_t work, uint32_t priority);
 
 // What local code's Session calls do: PURR_REQUEST_START (`text` a scene's
-// name in the schema, or NULL for Main's), _JOIN (`text` a room's code), _CONNECT (`text` an address, with
+// name in the schema, or NULL for Main's; `number` PURR_START_UNPLAYED for a match with no player of this machine's, which
+// it runs and shows), _JOIN (`text` a room's code), _CONNECT (`text` an address, with
 // `number` its port), _OPEN (on the port `number`, PURR_PORT_UNSAID for none said, and in a room), _CLOSE, _LEAVE, _END,
 // _KICK_ALL (`text` its message), and _KICK, _BAN (`number` the player, as a purr_player_id's id, and `text`
 // the message) and _UNBAN (`number` the player). Done at once, as purr_run_request does it, but for an
@@ -565,7 +587,7 @@ uint32_t purr_embed_player_at(const purr_embed *e, uint32_t place);
 // A few words for the other program's own windows, the same in each: "" where there's nothing to say, valid until the
 // next call.
 typedef enum purr_embed_words_kind {
-    PURR_WORDS_SESSION,     // What this machine does in the match: "Hosting", "Joined as player 2, 40 ms", "Offline"
+    PURR_WORDS_SESSION,     // What this machine does in the match: "Hosting", "Joined as player 2, 40 ms", "Not in a match"
     PURR_WORDS_TRAVEL,      // Where time travel is: "Tick 41 of 60"
     // ...and what to know of it: why it can't pause the match, why the last recording wasn't shown, or what this build
     // makes otherwise than the recording shown
@@ -977,7 +999,7 @@ bool purr_embed_consensus_room(purr_embed *e, uint32_t serial, const char *route
 // back. 0 for none, or else what reaches the relay: 1 for UDP, 2 for its WebSocket, 3 for WebRTC.
 uint32_t purr_embed_consensus_roster(purr_embed *e, uint64_t players[2]);
 
-// Consensus rooms of the embed's own (unless --hosting player), and those above. A project takes the builds registered
+// Consensus rooms of the embed's own (unless --hosting says otherwise), and those above. A project takes the builds registered
 // with it (purr unity --release --project): this program says it can register one, as an editor signed in to the project
 // can. With no project_key there is nothing to register, and a program that says so has rooms for testing: say it in the
 // builds you develop with, and never in what you release.

@@ -41,10 +41,10 @@ namespace Arena
             join.onClick.RemoveListener(Join);
         }
 
-        // Lets others join this match with the code in the status line
+        // Starts a match that others join with the code in the status line. In a match played alone, it opens that one
         void Host() => Session.Open();
 
-        // Leaves this match and joins the one with the typed code
+        // Joins the match with the typed code, and leaves the one it's in
         void Join()
         {
             var room = code.text.Trim();
@@ -86,7 +86,7 @@ namespace Arena
             case PurrSessionState.Connected:
                 return (runner.room.Length > 0 ? "In the match at " + runner.room : "In the match") + ", " + session.pingMs + " ms.";
             default:
-                return runner.message;
+                return runner.message.Length > 0 ? runner.message : "Press Host to play, or type a code and press Join.";
             }
         }
     }

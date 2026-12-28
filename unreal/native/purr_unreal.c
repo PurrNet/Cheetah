@@ -77,7 +77,7 @@ static void close_match(purr_unreal_match *m)
     free(m);
 }
 
-static purr_unreal_match *open_match(const char *folder, const char *project_key, const bool consensus, const char *region,
+static purr_unreal_match *open_match(const char *folder, const char *project_key, const purr_unreal_hosting hosting, const char *region,
                                      const char *room, char *why, const uint32_t capacity)
 {
     if (process.running) {
@@ -101,14 +101,16 @@ static purr_unreal_match *open_match(const char *folder, const char *project_key
         snprintf(why, capacity, "Out of memory.");
         return NULL;
     }
-    static char program[] = "unreal", hosting[] = "--hosting", kind[] = "consensus", player[] = "player", in[] = "--region", as[] = "--room";
+    static char program[] = "unreal", hosts[] = "--hosting", in[] = "--region", as[] = "--room";
+    static char kinds[][10] = {[PURR_UNREAL_PLAYER] = "player", [PURR_UNREAL_CONSENSUS] = "consensus",
+                               [PURR_UNREAL_DEDICATED] = "dedicated", [PURR_UNREAL_SINGLE] = "single"};
     if (region) snprintf(m->region, sizeof m->region, "%s", region);
     if (room) snprintf(m->room, sizeof m->room, "%s", room);
     int argc = 0;
     m->argv[argc++] = program;
-    m->argv[argc++] = hosting; // Either is said: the embed's own default is Consensus
-    m->argv[argc++] = consensus ? kind : player;
-    if (consensus && m->region[0]) {
+    m->argv[argc++] = hosts; // Each is said: the embed's own default is Consensus
+    m->argv[argc++] = kinds[(size_t)hosting < sizeof kinds / sizeof kinds[0] ? hosting : PURR_UNREAL_CONSENSUS];
+    if (hosting == PURR_UNREAL_CONSENSUS && m->region[0]) {
         m->argv[argc++] = in;
         m->argv[argc++] = m->region;
     }

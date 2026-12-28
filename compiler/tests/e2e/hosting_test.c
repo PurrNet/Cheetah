@@ -123,6 +123,30 @@ PURR_TEST(hosting_matches_are_isolated_and_keep_clients_in_sync)
     finish();
 }
 
+// Everyone who asks for a match plays in the one the first of them had made (one_match), and in the next once it's over
+PURR_TEST(hosting_one_match_is_everyones)
+{
+    begin(true, (purr_net_conditions){.latency = 0.02});
+    purr_hosting_destroy(host);
+    const purr_hosting_desc d = {.game = &purr_game_api, .transport = purr_loopback_endpoint(net, 1), .one_match = true,
+        .max_matches = 3, .max_connections = 8, .idle_seconds = 3, .entropy = entropy,
+        .allow_anonymous_create = true, .allow_anonymous_join = true};
+    host = purr_hosting_create(&d, now);
+    PURR_REQUIRE(host != NULL);
+    for (int i = 0; i < 3; i++) request_match(i, 0); // At once, and each asks for a new one
+    run(1);
+    const uint64_t first = purr_hosting_client_match(admissions[0]);
+    PURR_CHECK(first && purr_hosting_client_match(admissions[1]) == first && purr_hosting_client_match(admissions[2]) == first);
+    PURR_CHECK(purr_hosting_match_count(host) == 1);
+    PURR_CHECK(purr_hosting_stop(host, first));
+    run(0.5);
+    request_match(3, 0);
+    run(1);
+    const uint64_t next = purr_hosting_client_match(admissions[3]);
+    PURR_CHECK(next && next != first && purr_hosting_match_count(host) == 1);
+    finish();
+}
+
 PURR_TEST(hosting_creation_is_idempotent_bounded_and_expires_empty_matches)
 {
     begin(true, (purr_net_conditions){.loss = 0.5});

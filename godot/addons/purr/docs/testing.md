@@ -122,6 +122,7 @@ var failed := false
 
 func _initialize() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	Session.start()                 # A match of this process's own: the start flags don't start one for a test
 	_run.call_deferred()
 
 
@@ -277,20 +278,13 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var startup_deadline := Time.get_ticks_msec() + 30000
-	while current_scene == null or Match.tick < 1:
-		if Time.get_ticks_msec() >= startup_deadline:
-			printerr("Timed out waiting for the main scene and the first match tick")
-			quit(1)
-			return
-		await process_frame
 	var purr := root.get_node("Purr")
 	purr.bind_address = "127.0.0.1"
 	purr.godot_network = true
-	if not Session.open(PORT):
+	if not Session.open(PORT):      # Starts a match and opens it
 		quit(1)
 		return
-	var open_deadline := Time.get_ticks_msec() + 10000
+	var open_deadline := Time.get_ticks_msec() + 30000
 	while not purr.status.get("open", false):
 		if Time.get_ticks_msec() >= open_deadline:
 			printerr("Host did not open: ", purr.status)
@@ -330,13 +324,6 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var startup_deadline := Time.get_ticks_msec() + 30000
-	while current_scene == null or Match.tick < 1:
-		if Time.get_ticks_msec() >= startup_deadline:
-			printerr("Timed out waiting for the main scene and the first match tick")
-			quit(1)
-			return
-		await process_frame
 	var purr := root.get_node("Purr")
 	purr.bind_address = "127.0.0.1"
 	purr.godot_network = true
@@ -344,7 +331,6 @@ func _run() -> void:
 		quit(1)
 		return
 	var player_script := load("res://player.gd")
-	# A solo player can already be owned while the connection is starting.
 	var deadline := Time.get_ticks_msec() + 30000
 	while Time.get_ticks_msec() < deadline:
 		await process_frame

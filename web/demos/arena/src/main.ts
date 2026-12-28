@@ -52,7 +52,7 @@ grid.position.y = 0.01;
 scene.add(grid);
 
 // --- Load deterministic PurrNet simulation ---
-const sim = await ThreeSimulation.load(game, { scene, canvas: renderer.domElement });
+const sim = await ThreeSimulation.load(game, { scene, canvas: renderer.domElement, start: true });
 
 // --- Entity model factories ---
 const floorGeo = new THREE.BoxGeometry(30, 1, 30);

@@ -60,7 +60,7 @@ try {
     const { scene: rig } = await new GLTFLoader().parseAsync(source, "");
     const root = rig.getObjectByName("Root")!;
     const tip = rig.getObjectByName("Tip")!;
-    const sim = await Simulation.load(game, { scene: new Scene() });
+    const sim = await Simulation.load(game, { scene: new Scene(), start: true });
     sim.models(Actor, () => rig);
     let sampled = 0;
     for (let frame = 0; frame < 180; ++frame) {

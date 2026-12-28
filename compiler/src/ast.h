@@ -1319,6 +1319,7 @@ typedef struct decl {
     const enum_member *channel_member;
     uint32_t channel;
     bool unordered;
+    bool host_only; // [HostOnly]: a server takes it from its own machine alone, whose player sends it, or nobody
     loc channel_at;
     // A command that players don't run themselves in a match that hides state (settle_client_runs in
     // visibility_check.inc): [Secret], or one whose code changes who sees what (`server_why` says which). And an async

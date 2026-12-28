@@ -112,8 +112,8 @@ static bool packet_whole(const uint8_t *p, const uint32_t size, const bool gone,
 
 PURR_TEST(embed_view_has_every_kind_of_many)
 {
-    char *argv[] = {program};
-    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 1, .argv = argv});
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 2, .argv = argv});
     PURR_REQUIRE(e != NULL);
     for (int i = 0; i < 20; i++) purr_embed_frame(e, 1.0f / 60.0f, NULL, 800.0f, 600.0f); // Ten ticks
     uint32_t size = 0;
@@ -167,8 +167,8 @@ PURR_TEST(embed_view_has_every_kind_of_many)
 // packet's, by its stamp, until the packet's entities or the marks are others.
 PURR_TEST(embed_view_has_sparse_components_as_they_come_and_stand)
 {
-    char *argv[] = {program};
-    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 1, .argv = argv});
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 2, .argv = argv});
     PURR_REQUIRE(e != NULL);
     int given = 0, together = 0, stood = 0, kept = 0;
     float last = 0.0f;

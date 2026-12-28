@@ -44,7 +44,7 @@ namespace Identities.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Scene, new LoadSceneParameters(LoadSceneMode.Single));
             crowd = Object.FindAnyObjectByType<Crowd>();
             Assert.IsNotNull(crowd, "the Crowd scene has a Crowd");
-            PurrIdentities.RunnerForOpenScenes();
+            OwnRunners.Play();
             runner = Object.FindAnyObjectByType<PurrRunner>();
             Assert.IsNotNull(runner, "a scene with simulated classes gets a runner");
             Assert.IsTrue(runner.running, "the game started: Library/Purr has the build the run before this one made");

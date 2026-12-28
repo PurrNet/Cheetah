@@ -146,13 +146,21 @@ namespace PurrNet.Cheetah.Unity
             return false;
         }
 
+        // Whether a NetworkManager's matches on `transport` are in Consensus rooms
+        internal static bool Consensus(GenericTransport transport)
+        {
+            if (!(transport is PurrTransport)) return false;
+            using var settings = new SerializedObject(transport);
+            var mode = settings.FindProperty("_hostingMode");
+            return mode != null && mode.enumValueIndex >= 0 && mode.enumNames[mode.enumValueIndex] == "Consensus";
+        }
+
         internal static bool Hosted(GameObject root)
         {
             foreach (var transport in root.GetComponentsInChildren<PurrTransport>(true))
             {
+                if (!Consensus(transport)) continue;
                 using var settings = new SerializedObject(transport);
-                var mode = settings.FindProperty("_hostingMode");
-                if (mode == null || mode.enumValueIndex < 0 || mode.enumNames[mode.enumValueIndex] != "Consensus") continue;
                 // Older PurrNet packages route Consensus separately. Follow the
                 // installed transport so a loopback build never registers by mistake.
                 var legacy = settings.FindProperty("_consensusUrl");

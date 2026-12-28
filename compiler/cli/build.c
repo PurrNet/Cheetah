@@ -5392,23 +5392,24 @@ static const char *const embed_exports[] = {
     "purr_embed_log_next", "purr_embed_problems", "purr_embed_built_by", "purr_embed_reload_check",
     "purr_embed_edits_next", "purr_embed_edits_take", "purr_embed_carry", "purr_embed_carried",
     "purr_embed_input_kept", "purr_embed_input_again", "purr_embed_console", "purr_embed_command",
-    "purr_embed_refused", "purr_embed_opening", "purr_embed_local_object", "purr_embed_local_value",
-    "purr_embed_local_field", "purr_embed_read_local_field", "purr_embed_workers_create",
-    "purr_embed_workers_frame", "purr_embed_work", "purr_embed_work_again", "purr_embed_work_result",
-    "purr_embed_work_next", "purr_embed_work_end", "purr_embed_work_priority", "purr_embed_request",
-    "purr_embed_session_next", "purr_embed_player_at", "purr_embed_words", "purr_embed_travel_of",
-    "purr_embed_travel_keep", "purr_embed_pause", "purr_embed_step", "purr_embed_show", "purr_embed_continue",
-    "purr_embed_match_field", "purr_embed_recording", "purr_embed_replay", "purr_embed_replay_end",
-    "purr_embed_checkpoint_save", "purr_embed_checkpoint_go", "purr_embed_checkpoint_save_bytes",
-    "purr_embed_checkpoint_load_bytes", "purr_embed_background", "purr_embed_profile", "purr_embed_profile_window",
-    "purr_embed_profile_clear", "purr_embed_profile_of", "purr_embed_desync_check",
-    "purr_embed_correction_smoothing", "purr_embed_network_supply", "purr_embed_tick_rate", "purr_embed_timeout",
-    "purr_embed_network_says_lost", "purr_embed_consensus_room", "purr_embed_consensus_roster",
-    "purr_embed_consensus_registers", "purr_embed_consensus_unregistered", "purr_embed_consensus_registered",
-    "purr_embed_consensus_refusal", "purr_embed_network_of", "purr_embed_network_address",
-    "purr_embed_network_peer", "purr_embed_network_failed", "purr_embed_network_place", "purr_embed_network_self",
-    "purr_embed_network_in", "purr_embed_network_out", "purr_embed_authenticates", "purr_embed_proof_wanted",
-    "purr_embed_prove", "purr_embed_prove_failed", "purr_embed_check_next", "purr_embed_check_answer",
+    "purr_embed_host_command", "purr_embed_refused", "purr_embed_opening", "purr_embed_opening_take",
+    "purr_embed_local_object", "purr_embed_local_value", "purr_embed_local_field", "purr_embed_read_local_field",
+    "purr_embed_workers_create", "purr_embed_workers_frame", "purr_embed_work", "purr_embed_work_again",
+    "purr_embed_work_result", "purr_embed_work_next", "purr_embed_work_end", "purr_embed_work_priority",
+    "purr_embed_request", "purr_embed_session_next", "purr_embed_player_at", "purr_embed_words",
+    "purr_embed_travel_of", "purr_embed_travel_keep", "purr_embed_pause", "purr_embed_step", "purr_embed_show",
+    "purr_embed_continue", "purr_embed_match_field", "purr_embed_recording", "purr_embed_replay",
+    "purr_embed_replay_end", "purr_embed_checkpoint_save", "purr_embed_checkpoint_go",
+    "purr_embed_checkpoint_save_bytes", "purr_embed_checkpoint_load_bytes", "purr_embed_background",
+    "purr_embed_profile", "purr_embed_profile_window", "purr_embed_profile_clear", "purr_embed_profile_of",
+    "purr_embed_desync_check", "purr_embed_correction_smoothing", "purr_embed_network_supply",
+    "purr_embed_tick_rate", "purr_embed_timeout", "purr_embed_network_says_lost", "purr_embed_consensus_room",
+    "purr_embed_consensus_roster", "purr_embed_consensus_registers", "purr_embed_consensus_unregistered",
+    "purr_embed_consensus_registered", "purr_embed_consensus_refusal", "purr_embed_network_of",
+    "purr_embed_network_address", "purr_embed_network_peer", "purr_embed_network_failed",
+    "purr_embed_network_place", "purr_embed_network_self", "purr_embed_network_in", "purr_embed_network_out",
+    "purr_embed_authenticates", "purr_embed_proof_wanted", "purr_embed_prove", "purr_embed_prove_failed",
+    "purr_embed_check_next", "purr_embed_check_answer",
     // </embed_api>
     NULL};
 
@@ -6743,6 +6744,11 @@ static const char page_exports[] =
     "PURR_PAGE_EXPORT(purr_page_opening) int purr_page_opening(uint32_t type, const void *value, uint32_t size)\n"
     "{\n"
     "    return purr_embed_opening(page_embed, type, value, size);\n"
+    "}\n"
+    "\n"
+    "PURR_PAGE_EXPORT(purr_page_host_command) int purr_page_host_command(uint32_t type, const void *value, uint32_t size)\n"
+    "{\n"
+    "    return purr_embed_host_command(page_embed, type, value, size);\n"
     "}\n"
     "\n";
 

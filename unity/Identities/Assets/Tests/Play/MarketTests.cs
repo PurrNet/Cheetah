@@ -64,7 +64,7 @@ namespace Identities.Tests
             Assert.AreEqual(11, corner.stock, "the scene's own stock over the prefab's 7");
             Assert.AreSame(market, Market.Instance, "Unity ran the market's Awake, which is plain C#: the static is C#'s own");
             Assert.IsNull(Object.FindAnyObjectByType<PurrRunner>(), "the scene has no runner of its own");
-            PurrIdentities.RunnerForOpenScenes();
+            OwnRunners.Play();
             runner = Object.FindAnyObjectByType<PurrRunner>();
             Assert.IsNotNull(runner, "a scene with simulated classes gets a runner");
             Assert.IsTrue(runner.running, "the game started: Library/Purr has the build the run before this one made");

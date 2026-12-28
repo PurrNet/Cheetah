@@ -251,7 +251,7 @@ scene.add(floor);
 const scores = document.querySelector<HTMLElement>("#scores")!;
 const health = document.querySelector<HTMLElement>("#health")!;
 
-const sim = await Simulation.load(game, { scene, canvas });
+const sim = await Simulation.load(game, { scene, canvas, start: true });
 sim.models(Player, () => new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 1), new THREE.MeshStandardMaterial()));
 sim.models(Shot, () => new THREE.Mesh(new THREE.SphereGeometry(0.2), new THREE.MeshStandardMaterial()));
 

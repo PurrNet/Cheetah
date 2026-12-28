@@ -10,6 +10,7 @@ var off_seconds := 0.0   # the seconds measured when it was turned off
 
 func _initialize() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	Session.start()
 
 
 func _process(_delta: float) -> bool:

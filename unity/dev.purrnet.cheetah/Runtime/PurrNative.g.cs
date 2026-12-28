@@ -89,7 +89,7 @@ namespace PurrNet.Cheetah.Unity
     // purr_embed_words_kind (purr/embed.h)
     internal enum PurrWords : uint
     {
-        Session = 0, // What this machine does in the match: "Hosting", "Joined as player 2, 40 ms", "Offline"
+        Session = 0, // What this machine does in the match: "Hosting", "Joined as player 2, 40 ms", "Not in a match"
         Travel = 1, // Where time travel is: "Tick 41 of 60"
         // ...and what to know of it: why it can't pause the match, why the last recording wasn't shown, or what this build
         // makes otherwise than the recording shown
@@ -201,15 +201,22 @@ namespace PurrNet.Cheetah.Unity
         public IntPtr pack; // ...its pack of assets (purr_game_pack), copied, or NULL for a game with none
         public UIntPtr packSize;
         public int tickRate; // Ticks per second, over the game's tickRate setting; 0 for that
-        // As main's (argv[0] the program): purr/run.h's --host, --join, --connect, --seed
-        // and --data-dir, --latency and --jitter (ms), --loss (percent) on a join,
+        // As main's (argv[0] the program). The match it begins with: --start for Main's on this
+        // machine, --host [port] for one others can join, --join <code> or --connect
+        // <address>; with none of them it's in no match until purr_embed_request or the game's
+        // own code starts or joins one. --no-player after --start or --host: this machine runs
+        // the match with no player of its own in it (purr_session_play), and shows it. Then
+        // --seed and --data-dir, --latency and --jitter (ms), --loss (percent) on a join,
         // a sharded game's --shards and --shard-width, and --network
         // (purr_embed_network_supply). With --network 1200 --consensus and --join the match is in a
         // room the other program names (purr_embed_consensus_room), and --opens after it has
         // this machine open that room: the join is held as a start is (start_held), and its
         // match starts with this machine's opening. The matches it opens with no port and
         // joins by a code are in PurrLay's Consensus rooms, opened in --region <name> or the
-        // nearest, or with --hosting player on the machine of the player who opens them.
+        // nearest, or with --hosting player on the machine of the player who opens them. With
+        // --hosting dedicated they're a dedicated server's: this machine opens none, and a join or a
+        // connect with no match in its address asks the server for one. --hosting single is a game
+        // for one player: it opens, joins and connects to none.
         // Invalid options are reported and skipped.
         public int argc;
         public IntPtr argv; // Read until purr_embed_destroy: a joiner whose host is gone looks there for --connect
@@ -219,6 +226,8 @@ namespace PurrNet.Cheetah.Unity
         // is the game, and each newer one is swapped into the running match, as purr run's host does. A match on the
         // network the other program supplies (purr_embed_network_supply) goes on across it too, its `serial` and its
         // batches as they were; one on a network the game's own C registered starts over, that code being the build's.
+        // A build that has to start the game over leaves this machine in what it was in: in no match where it was in none, in
+        // a new match of its own where it ran one, and asking again for the one it had joined.
         public IntPtr libraryDir;
         // The PurrNet project a room on PurrLay belongs to, which its traffic is charged to: the
         // project's public key, as PurrNet's project link holds it; NULL for $PURR_PROJECT_KEY, or none: PurrLay's
@@ -226,8 +235,8 @@ namespace PurrNet.Cheetah.Unity
         public IntPtr projectKey;
         // Every match of Main this machine starts of its own waits for the next purr_embed_frame or purr_embed_request, so
         // the other program can give its start an opening first (purr_embed_opening): the one the embed starts as it's
-        // made (opened, with --host), the game's Session.Start() and purr_embed_request's start of Main, and one after a
-        // build that starts over; PurrEmbedStatus.start_held says one waits. So does a join with a pass (a match a
+        // made (--start, or opened with --host), the game's Session.Start() and purr_embed_request's start of Main, and one
+        // after a build that starts over; PurrEmbedStatus.start_held says one waits. So does a join with a pass (a match a
         // studio's server made): whoever comes first opens that one's room, with the opening given. Another match joined, one
         // from a checkpoint and one started in another scene don't wait, nor does any in a game with no command or whose Main
         // is local.

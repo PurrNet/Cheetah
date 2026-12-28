@@ -22,6 +22,7 @@ func _initialize() -> void:
 	for b in BODIES + CHARACTERS:
 		record[b] = []
 	change_scene_to_file("res://tests/physics2d/rig2d.tscn")
+	Session.start()
 
 
 func _physics_process(delta: float) -> bool:

@@ -30,6 +30,7 @@ func _initialize() -> void:
 	if args.size() > 1:
 		frames = int(args[1])
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	Session.start()
 
 
 # The animations all of them share: every bone turns

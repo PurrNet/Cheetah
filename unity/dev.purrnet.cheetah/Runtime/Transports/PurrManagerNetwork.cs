@@ -113,6 +113,8 @@ namespace PurrNet.Cheetah.Unity
         bool stopsItself;
         PurrNetworkAsk wanted;     // What was asked of the session, until it is what the match asks
         float wantedAt;
+        int aloneAt = -1;          // The frame since which its server has had no client starting, -1 for one that has
+        float playsAt;             // When this machine's player was last asked into the match its server runs
         Channel channel = Channel.Unreliable;
         readonly HashSet<uint> players = new HashSet<uint>(); // A server: the players PurrNet has, but its own
         readonly List<End> ended = new List<End>(4);
@@ -210,17 +212,22 @@ namespace PurrNet.Cheetah.Unity
         {
             get
             {
-                if (manager == null) return ""; // The manager went: the game plays alone
+                if (manager == null) return ""; // The manager went: the game is in no match
                 Listen();
                 Look();
                 // (A server that is a client too starts once PurrNet gave its client its id: its own player joins
-                // the match under it)
-                return serving ? (OwnReady ? "--host" : null) : joining && heard ? "--join " + Place : null;
+                // the match under it. One that is none has no player in the match, until its client starts: Ask)
+                if (serving) return Unplayed ? "--host --no-player" : manager.isLocalPlayerReady ? "--host" : null;
+                return joining && heard ? "--join " + Place : null;
             }
         }
 
-        // A server with a client of its own has that client's id, or has no client
-        bool OwnReady => manager.clientState == ConnectionState.Disconnected || manager.isLocalPlayerReady;
+        // A server with no client of its own, which PurrNet has no player for
+        bool Alone => manager.clientState == ConnectionState.Disconnected && !manager.isLocalPlayerReady;
+
+        // ...and that isn't about to have one: StartHost starts its client a frame after its server
+        bool Unplayed => aloneAt >= 0 && Time.frameCount - aloneAt >= AloneFrames;
+        const int AloneFrames = 3;
 
         // ---- Each frame ----
 
@@ -340,6 +347,8 @@ namespace PurrNet.Cheetah.Unity
                     }
                 }
             }
+            if (!serving || !Alone) aloneAt = -1;
+            else if (aloneAt < 0) aloneAt = Time.frameCount;
             if (joins != joining)
             {
                 joining = joins;
@@ -363,7 +372,7 @@ namespace PurrNet.Cheetah.Unity
             }
             if (joins && manager.isLocalPlayerReady) lastLocalPlayer = manager.localPlayer;
             var ready = !moved || moveStarted;
-            var now = ready && (doing == PurrNetworkAsk.Host ? (serving && (!moved || OwnReady)) : doing == PurrNetworkAsk.Join && joining);
+            var now = ready && (doing == PurrNetworkAsk.Host ? (serving && (!moved || Alone || manager.isLocalPlayerReady)) : doing == PurrNetworkAsk.Join && joining);
             if (now && !up) up = true;
             else if (!now && up) up = said = false;
             // A server's players hear of its match as it takes them, and that it takes none as that ends
@@ -850,12 +859,18 @@ namespace PurrNet.Cheetah.Unity
         {
             if (moved && !up) return;
             var want = serving ? PurrNetworkAsk.Host : joining && heard ? PurrNetworkAsk.Join : PurrNetworkAsk.Idle;
+            var now = Time.realtimeSinceStartup;
             if (want == PurrNetworkAsk.Idle || (PurrNetworkAsk)state.ask == want)
             {
                 wanted = PurrNetworkAsk.Idle;
+                // Its client started after the server, whose match runs with no player of this machine: it plays in it now
+                if (!serving || !up || !from.unplayed || !manager.isLocalPlayerReady || now - playsAt < Patience) return;
+                playsAt = now;
+                from.Request(PurrRequest.Join, Place);
                 return;
             }
-            var now = Time.realtimeSinceStartup;
+            // The next match waits as the first does (Start), until it's known whether this machine plays in it
+            if (want == PurrNetworkAsk.Host && from.state == PurrSessionState.Offline && !Unplayed && !manager.isLocalPlayerReady) return;
             if (wanted == want && now - wantedAt < Patience) return;
             wanted = want;
             wantedAt = now;
@@ -863,7 +878,7 @@ namespace PurrNet.Cheetah.Unity
             // takes players at the next asking
             if (want == PurrNetworkAsk.Host && from.state == PurrSessionState.Offline)
             {
-                from.Request(PurrRequest.Start);
+                from.Request(PurrRequest.Start, null, Unplayed ? PurrRunner.Unplayed : 0u);
                 wantedAt = now - Patience + 0.1f;
             }
             else if (want == PurrNetworkAsk.Host) from.Request(PurrRequest.Open);

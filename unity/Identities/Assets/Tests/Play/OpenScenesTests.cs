@@ -73,7 +73,7 @@ namespace Identities.Tests
             unloaded.Clear();
             SceneManager.sceneLoaded += Loaded;
             SceneManager.sceneUnloaded += Unloaded;
-            PurrIdentities.RunnerForOpenScenes();
+            OwnRunners.Play();
             runner = Object.FindAnyObjectByType<PurrRunner>();
             Assert.IsNotNull(runner, "a scene with simulated classes gets a runner");
             Assert.IsTrue(runner.running, "the game started: Library/Purr has the build the run before this one made");
@@ -114,7 +114,7 @@ namespace Identities.Tests
         public IEnumerator CheckpointWithoutThePersistentBellReleasesIt()
         {
             yield return SceneManager.LoadSceneAsync(First, LoadSceneMode.Single);
-            PurrIdentities.RunnerForOpenScenes();
+            OwnRunners.Play();
             runner = Object.FindAnyObjectByType<PurrRunner>();
             var launcher = GameObject.Find("Launcher");
             yield return Until(() => Shown(launcher), 30, "the Arena's Launcher");
@@ -254,7 +254,7 @@ namespace Identities.Tests
             unloaded.Clear();
             SceneManager.sceneLoaded += Loaded;
             SceneManager.sceneUnloaded += Unloaded;
-            PurrIdentities.RunnerForOpenScenes();
+            OwnRunners.Play();
             runner = Object.FindAnyObjectByType<PurrRunner>();
             Assert.IsNotNull(runner, "a scene with simulated classes gets a runner");
             Assert.IsTrue(runner.running, "the game started: Library/Purr has the build the run before this one made");
@@ -280,9 +280,20 @@ namespace Identities.Tests
             CollectionAssert.DoesNotContain(loaded, First, "the Arena was never loaded again");
         }
 
-        // A menu, a scene with nothing simulated, loads a level with plain SceneManager: the match starts by itself with
-        // it, its spawner's scene there from the first tick, and Build Settings' first scene is never loaded
-        IEnumerator OpenTheBellsFromAMenu()
+        // No match runs, for as long as one would take to
+        IEnumerator StaysOut(string what)
+        {
+            for (var i = 0; i < 30; i++)
+            {
+                Assert.AreEqual(PurrSessionState.Offline, runner.state, what);
+                yield return null;
+            }
+        }
+
+        // A menu, a scene with nothing simulated, loads a level with plain SceneManager. That alone starts nothing: once
+        // the game asks (`asks`: before it loads the level, or after), the match starts with it, its spawner's scene
+        // there from the first tick, and Build Settings' first scene is never loaded
+        IEnumerator OpenTheBellsFromAMenu(bool asks = false)
         {
             SceneManager.SetActiveScene(SceneManager.CreateScene("Menu " + Time.frameCount));
             PurrRunner.LaterRunners = true;
@@ -292,25 +303,32 @@ namespace Identities.Tests
             Assert.IsNull(Object.FindAnyObjectByType<PurrRunner>(), "a menu alone makes no runner");
             SceneManager.sceneLoaded += Loaded;
             SceneManager.sceneUnloaded += Unloaded;
+            if (asks) Session.Start();
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Scene, new LoadSceneParameters(LoadSceneMode.Single));
             runner = Object.FindAnyObjectByType<PurrRunner>();
             Assert.IsNotNull(runner, "the level the menu loaded gets a runner");
             bell = Object.FindAnyObjectByType<Bell>();
+            if (!asks)
+            {
+                yield return StaysOut("a level loaded starts no match by itself");
+                Assert.IsFalse(Shown(bell.gameObject), "nothing of the level is a match's");
+                Session.Start();
+            }
             yield return Until(() => Shown(bell.gameObject) && bell.ticks > 0, 30, "the match to show the level");
             CollectionAssert.AreEqual(new[] { Scene }, loaded, "the level was loaded once, and nothing else");
         }
 
         [UnityTest]
-        public IEnumerator ALevelAMenuLoadsStartsTheMatch()
+        public IEnumerator TheMatchAskedForStartsWithTheLevelAMenuLoads([Values(false, true)] bool before)
         {
-            yield return OpenTheBellsFromAMenu();
+            yield return OpenTheBellsFromAMenu(before);
             Assert.AreEqual(1, SceneObjects.All<PurrRunner>().Length);
             Assert.AreEqual(1, SceneObjects.All<Bell>().Length);
         }
 
-        // Back in the menu, in no match, the next level it loads starts the next match, by the same runner
+        // Back in the menu, in no match, the next level it loads is the next match's, by the same runner
         [UnityTest]
-        public IEnumerator TheNextLevelAMenuLoadsStartsTheNextMatch()
+        public IEnumerator TheNextMatchStartsWithTheNextLevelAMenuLoads()
         {
             yield return OpenTheBellsFromAMenu();
             Session.Leave();
@@ -322,12 +340,15 @@ namespace Identities.Tests
             Assert.AreEqual(PurrSessionState.Offline, runner.state, "no match in the menu");
             yield return SceneManager.LoadSceneAsync(First, LoadSceneMode.Single);
             var launcher = GameObject.Find("Launcher");
+            yield return StaysOut("the next level starts no match by itself either");
+            Session.Start();
             yield return Until(() => runner.state == PurrSessionState.Connected && Shown(launcher), 30, "the next match to show the next level");
             Assert.AreEqual(1, SceneManager.sceneCount, "the level alone");
             Assert.AreEqual(1, loaded.FindAll(path => path == First).Count, "loaded once");
 
             // ...and the first level again, asked for in the frame the match is left
             Session.Leave();
+            Session.Start();
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Scene, new LoadSceneParameters(LoadSceneMode.Single));
             bell = Object.FindAnyObjectByType<Bell>();
             yield return Until(() => runner.state == PurrSessionState.Connected && Shown(bell.gameObject) && bell.ticks > 0, 30, "the third match");

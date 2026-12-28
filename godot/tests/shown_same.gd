@@ -22,6 +22,7 @@ func _initialize() -> void:
 	frames = int(args[1])
 	seed(1)
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	Session.start()
 	if args.size() > 2 and args[2] == "rows":
 		_rows.call_deferred()
 

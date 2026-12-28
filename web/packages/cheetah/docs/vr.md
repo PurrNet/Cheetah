@@ -46,7 +46,7 @@ import { game } from "./game/game.js";
 import { camera, leftHand, renderer, rightHand } from "./rig.js";
 import { VrInput } from "./vr-input.js";
 
-const sim = await Simulation.load(game);
+const sim = await Simulation.load(game, { start: true });
 const input = new VrInput();
 
 function tracked(o: Object3D): TrackedTransform {

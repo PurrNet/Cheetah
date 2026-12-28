@@ -38,8 +38,8 @@ static char program_name[] = "embed_view";
 
 static purr_embed *start_game(void)
 {
-    char *argv[] = {program_name};
-    return purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 1, .argv = argv});
+    static char *argv[] = {program_name, (char *)"--start"};
+    return purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 2, .argv = argv});
 }
 
 static void step_frames(purr_embed *e, const int count)

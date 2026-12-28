@@ -15,6 +15,7 @@ namespace Yard2D.Tests
             var runner = made.AddComponent<PurrRunner>();
             runner.tickRate = TickRate;
             made.SetActive(true);
+            runner.Request(PurrRequest.Start);
             return runner;
         }
     }

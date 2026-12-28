@@ -52,9 +52,15 @@ func _fill() -> void:
 			ask.add_child(sign_in)
 			add_child(ask)
 	else:
-		var consensus := int(ProjectSettings.get_setting("cheetah/hosting_mode", 1)) != 0
-		var line := _warning("No PurrNet project linked. Rooms work while you play from the editor, but not in exports: Session.open() and Session.join() are refused there until you link a free project." if consensus
-			else "No PurrNet project linked. Matches use PurrLay's shared test relay, which isn't for production. Link a free project before you ship.")
+		var line: HBoxContainer
+		match int(ProjectSettings.get_setting("cheetah/hosting_mode", 1)):   # PurrRunner.HostingMode, less one
+			0:
+				line = _warning("No PurrNet project linked. Matches use PurrLay's shared test relay, which isn't for production. Link a free project before you ship.")
+			1:
+				line = _warning("No PurrNet project linked. Rooms work while you play from the editor, but not in exports: Session.open() and Session.join() are refused there until you link a free project.")
+			_:
+				line = _warning("No PurrNet project linked. This project's Hosting Mode doesn't need one.")
+				line.get_child(0).remove_theme_color_override("font_color")
 		var button := Button.new()
 		button.text = link.label()
 		button.disabled = link.busy()

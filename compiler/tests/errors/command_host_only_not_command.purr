@@ -1,0 +1,4 @@
+// expect: HostOnly only works on commands, not 'Health'
+[HostOnly]
+component Health { int value; }
+scene Main { }

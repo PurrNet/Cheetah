@@ -51,6 +51,7 @@ func _initialize() -> void:
 	alone.free()
 	check(heard.errors.is_empty(), "an animator no match has refuses nothing: %s" % [heard.errors])
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	Session.start()
 
 
 func same_on_web(runner: PurrRunner, asked: Asked) -> void:

@@ -24,7 +24,7 @@ function check(what: string, ok: boolean, detail: unknown = "") {
 const near = (a: number, b: number, within: number) => Math.abs(a - b) <= within;
 
 const scene = new Scene();
-const sim = await Simulation.load(game, { scene });
+const sim = await Simulation.load(game, { scene, start: true });
 
 // The car's model: two wheels straight under it, one turned about as a right-hand wheel often is, and one deeper in it
 const NAMES = ["WheelFL", "WheelFR", "WheelRL", "WheelRR"] as const;

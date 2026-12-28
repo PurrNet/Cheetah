@@ -398,6 +398,7 @@ namespace PurrNet.Cheetah.Unity
         public byte Command(IntPtr embed, uint type, ulong birth, ulong lineage, void* value, uint size) =>
             (byte)PurrWebCommand(type, (uint)birth, (uint)(birth >> 32), (uint)lineage, (uint)(lineage >> 32), value, size);
         public byte Opening(IntPtr embed, uint type, void* value, uint size) => (byte)PurrWebOpening(type, value, size);
+        internal byte HostCommand(IntPtr embed, uint type, void* value, uint size) => (byte)PurrWebHostCommand(type, value, size);
         public void Travel(IntPtr embed, PurrTravel* travel) => PurrWebTravel(travel, sizeof(PurrTravel));
         public byte* Recording(IntPtr embed, uint* size) => PurrWebRecording(size);
         public byte Replay(IntPtr embed, byte* data, uint size) => (byte)PurrWebReplay(data, size);
@@ -475,6 +476,7 @@ namespace PurrNet.Cheetah.Unity
         [DllImport("__Internal")] static extern byte* PurrWebSchema(int embed, uint* size);
         [DllImport("__Internal")] static extern int PurrWebCommand(uint type, uint birthLow, uint birthHigh, uint lineageLow, uint lineageHigh, void* value, uint size);
         [DllImport("__Internal")] static extern int PurrWebOpening(uint type, void* value, uint size);
+        [DllImport("__Internal")] static extern int PurrWebHostCommand(uint type, void* value, uint size);
         [DllImport("__Internal")] static extern void PurrWebTravel(PurrTravel* travel, int size);
         [DllImport("__Internal")] static extern byte* PurrWebRecording(uint* size);
         [DllImport("__Internal")] static extern int PurrWebReplay(byte* data, uint size);
@@ -557,8 +559,12 @@ namespace PurrNet.Cheetah.Unity
         public byte* Schema(IntPtr embed, uint* size) => purr_embed_schema(embed, size);
         public byte Command(IntPtr embed, uint type, ulong birth, ulong lineage, void* value, uint size) =>
             purr_embed_command(embed, type, birth, lineage, value, size);
+        // A command of this machine's own to the match it runs, with no player for its sender: 0 where it runs none
+        internal byte HostCommand(IntPtr embed, uint type, void* value, uint size) => purr_embed_host_command(embed, type, value, size);
         // A command the match's start opens with, while the start is held (PurrEmbedDesc.startHeld): 0 where it isn't
         public byte Opening(IntPtr embed, uint type, void* value, uint size) => purr_embed_opening(embed, type, value, size);
+        // ...and what it has been given so, for a server's matches to start with: how many bytes. The start is let go
+        internal uint OpeningTake(IntPtr embed, byte* bytes, uint room) => purr_embed_opening_take(embed, bytes, room);
         public void Travel(IntPtr embed, PurrTravel* travel) => purr_embed_travel_of(embed, travel);
         public byte* Recording(IntPtr embed, uint* size) => purr_embed_recording(embed, size);
         public byte Replay(IntPtr embed, byte* data, uint size) => purr_embed_replay(embed, data, size);

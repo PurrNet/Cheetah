@@ -91,8 +91,8 @@ static bool packet_right(const uint8_t *p, const uint32_t size, seen *s)
 
 PURR_TEST(embed_view_values_a_tick_ago)
 {
-    char *argv[] = {program};
-    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 1, .argv = argv});
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 2, .argv = argv});
     PURR_REQUIRE(e != NULL);
     seen s = {0};
     uint32_t size = 0, packets = 0;

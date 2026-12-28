@@ -267,11 +267,13 @@ namespace PurrNet.Cheetah
     public static class Session
     {
         public static string Room => PurrGodotBridge.SessionRoom();
+        /// <summary>Starts a match of this machine's own, leaving any current one. <c>Open</c> lets others join it.</summary>
         public static bool Start() => PurrGodotBridge.SessionRequest(1);
         public static bool Join(string code) => PurrGodotBridge.SessionRequest(2, code);
         public static bool ConnectTo(string address, int port = 7777) => PurrGodotBridge.SessionRequest(3, address, port);
-        /// <summary>Leaves this match and starts a fresh solo match.</summary>
-        public static bool Leave() => PurrGodotBridge.SessionRequest(4) && Start();
+        /// <summary>Leaves this match. This machine is then in none, until <c>Start</c>, <c>Open</c> or a join.</summary>
+        public static bool Leave() => PurrGodotBridge.SessionRequest(4);
+        /// <summary>Lets others join this match, and starts one first if this machine is in none.</summary>
         public static bool Open(int port = 0) => PurrGodotBridge.SessionRequest(5, "", port);
         public static bool Close() => PurrGodotBridge.SessionRequest(6);
         public static bool Kick(PlayerID player, string message = "") => PurrGodotBridge.SessionRequest(7, message, (int)player.Id);
@@ -304,7 +306,7 @@ namespace PurrNet.Cheetah
         public static IReadOnlyList<PlayerID> Players => PurrGodotBridge.SessionPlayers();
 
         /// <summary>
-        /// Raised once this machine is in a match, the one it starts by itself included. <c>Players</c> already has everyone
+        /// Raised once this machine is in a match, the one its start flags start included. <c>Players</c> already has everyone
         /// in it. Remove the handler (<c>-=</c>) in <c>_ExitTree</c>.
         /// </summary>
         public static event Action Connected

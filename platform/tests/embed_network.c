@@ -50,6 +50,14 @@ void Numbered(const int sum, const int a, const int b, const int c, const int d,
 }
 
 // Who is in the match by the world itself, a bit for each place
+static int granted_now, granters_now;
+
+void Granted(const int granted, const int granters)
+{
+    granted_now = granted;
+    granters_now = granters;
+}
+
 static int present_now;
 
 void Present(const int players)
@@ -538,8 +546,8 @@ PURR_TEST(embed_network_a_match_started_after_another_is_not_in_its_room)
 static void joined(const double latency, const double jitter, const double loss)
 {
     char network[] = "--network", bytes[] = "1023";
-    char *argv[] = {program, network, bytes};
-    bench_start(3, argv, latency, jitter, loss);
+    char *argv[] = {program, network, bytes, (char *)"--start"};
+    bench_start(4, argv, latency, jitter, loss);
     PURR_REQUIRE(bench.e != NULL);
     said_nothing_yet();
     bench.server = purr_server_create(&(purr_server_desc){.game = &purr_game_api, .tick_rate = 60,
@@ -584,6 +592,11 @@ static void joined(const double latency, const double jitter, const double loss)
     const tally host = bench.served_at[bench.served_last];
     PURR_CHECK(host.bumps == 7);
     PURR_CHECK(host.held - before >= 50 && host.held - before <= 70);
+    // One that is the host's alone doesn't, and says why
+    const Grant grant = {.by = 7};
+    PURR_CHECK(!purr_embed_command(bench.e, purr_game_layout.type_count + 1u, 0, 0, &grant, sizeof grant));
+    PURR_CHECK(strstr(purr_embed_refused(bench.e), "that machine alone can send it") != NULL);
+    PURR_CHECK(!purr_embed_host_command(bench.e, purr_game_layout.type_count + 1u, &grant, sizeof grant));
 
     // It plays: the host confirms its ticks, its world was never sent again, and after a quiet second what its views
     // saw of a tick is what the host's world was after that tick
@@ -630,8 +643,8 @@ static void joined(const double latency, const double jitter, const double loss)
 PURR_TEST(embed_network_leaving_a_guest_for_solo_forgets_the_room_immediately)
 {
     char network[] = "--network", bytes[] = "1023";
-    char *argv[] = {program, network, bytes};
-    bench_start(3, argv, 0.0, 0.0, 0.0);
+    char *argv[] = {program, network, bytes, (char *)"--start"};
+    bench_start(4, argv, 0.0, 0.0, 0.0);
     PURR_REQUIRE(bench.e != NULL);
     bench.server = purr_server_create(&(purr_server_desc){.game = &purr_game_api, .tick_rate = 60,
                                                           .transports = {end_transport(SERVER_END, 0u)}},
@@ -675,8 +688,8 @@ static void sample_changing(void *user, const uint32_t tick, void *input)
 PURR_TEST(embed_network_a_slow_machine_delays_its_input)
 {
     char network[] = "--network", bytes[] = "0";
-    char *argv[] = {program, network, bytes};
-    bench_start(3, argv, 0.06, 0.0, 0.0);
+    char *argv[] = {program, network, bytes, (char *)"--start"};
+    bench_start(4, argv, 0.06, 0.0, 0.0);
     PURR_REQUIRE(bench.e != NULL);
     purr_loopback *const beside = purr_loopback_create(5u);
     bench.server = purr_server_create(&(purr_server_desc){.game = &purr_game_api, .tick_rate = 60,
@@ -719,8 +732,8 @@ static void sample_turning(void *user, const uint32_t tick, void *input)
 static double drawn_off(const float smoothing)
 {
     char network[] = "--network", bytes[] = "0";
-    char *argv[] = {program, network, bytes};
-    bench_start(3, argv, 0.03, 0.0, 0.0);
+    char *argv[] = {program, network, bytes, (char *)"--start"};
+    bench_start(4, argv, 0.03, 0.0, 0.0);
     if (!bench.e) return -1.0;
     purr_loopback *const beside = purr_loopback_create(5u);
     bench.server = purr_server_create(&(purr_server_desc){.game = &purr_game_api, .tick_rate = 60,
@@ -762,8 +775,8 @@ PURR_TEST(embed_network_corrections_are_as_soft_as_the_program_says)
     PURR_CHECK(softer > soft); // (Not by much: the player turns round again before either is over)
 
     char network[] = "--network", bytes[] = "0";
-    char *argv[] = {program, network, bytes};
-    bench_start(3, argv, 0.0, 0.0, 0.0);
+    char *argv[] = {program, network, bytes, (char *)"--start"};
+    bench_start(4, argv, 0.0, 0.0, 0.0);
     PURR_REQUIRE(bench.e != NULL);
     purr_embed_correction_smoothing(bench.e, 3.0f);
     run(0.05);
@@ -774,12 +787,357 @@ PURR_TEST(embed_network_corrections_are_as_soft_as_the_program_says)
     bench_end();
 }
 
+// A program that asks for no match has none: it says so, and stays in none until the program or the game starts one, and
+// again once it left that one
+PURR_TEST(embed_network_starts_no_match_unless_asked)
+{
+    said_nothing_yet();
+    char network[] = "--network", bytes[] = "1023";
+    char *argv[] = {program, network, bytes};
+    bench_start(3, argv, 0.0, 0.0, 0.0);
+    PURR_REQUIRE(bench.e != NULL);
+    run(1.0);
+    PURR_CHECK(status().state == PURR_SESSION_OFFLINE && !status().server && status().player == 0u && status().predicted_tick == 0u);
+    PURR_CHECK(status().start_held == 0u && status().disconnects == 0u);
+    PURR_CHECK(seen_last == -1 && !said("here") && !said("gone"));
+    PURR_CHECK(bench.state.ask == PURR_EMBED_NETWORK_IDLE);
+    PURR_CHECK(strcmp(purr_embed_words(bench.e, PURR_WORDS_SESSION), "Not in a match") == 0);
+
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_START, NULL, 0u));
+    run(0.5);
+    PURR_CHECK(status().state == PURR_SESSION_CONNECTED && status().server && status().player == 1u && seen_last > 20);
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_LEAVE, NULL, 0u));
+    const int left_at = seen_last;
+    run(1.0);
+    PURR_CHECK(status().state == PURR_SESSION_OFFLINE && !status().server && seen_last == left_at);
+
+    // One others can join, with none started before it
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_OPEN, NULL, 7777u));
+    run(0.2);
+    PURR_CHECK(status().state == PURR_SESSION_CONNECTED && status().server && status().open);
+    PURR_CHECK(bench.state.ask == PURR_EMBED_NETWORK_HOST);
+    bench_end();
+}
+
+// A machine that runs the match with no player of its own: nobody has its place, the match's first tick waits for the
+// first player who joins, it shows what they do, and it sends nothing itself
+static void unplayed(const double latency, const double jitter, const double loss)
+{
+    said_nothing_yet();
+    char network[] = "--network", bytes[] = "1023", host[] = "--host", none[] = "--no-player";
+    char *argv[] = {program, network, bytes, host, none};
+    memset(numbered, 0, sizeof numbered);
+    bench_start(5, argv, latency, jitter, loss);
+    PURR_REQUIRE(bench.e != NULL);
+    run(0.5);
+    PURR_CHECK(status().state == PURR_SESSION_CONNECTED && status().server && status().open && status().player == 0u);
+    PURR_CHECK(said("here")); // The game hears it's in a match, as any machine in one does
+    PURR_CHECK(strcmp(purr_embed_words(bench.e, PURR_WORDS_SESSION), "Server running, no player here") == 0);
+    PURR_CHECK(seen_last == 0 && seen().joined == 0 && present_now == 0); // Shown, and at its first tick
+    uint32_t mine = 1u;
+    uint32_t connects = 0u;
+    for (purr_embed_session_event event; purr_embed_session_next(bench.e, &event);) {
+        if (event.kind == PURR_EMBED_SESSION_CONNECTED) {
+            connects++;
+            mine = event.number;
+        }
+    }
+    PURR_CHECK(connects == 1u && mine == 0u);
+
+    join_as(1u, 0u);
+    join_as(2u, 0u);
+    RUN_UNTIL(5.0, seen().joined == 2);
+    const uint32_t first = purr_client_status_of(bench.clients[1]).player.id, second = purr_client_status_of(bench.clients[2]).player.id;
+    PURR_CHECK(first && second && first != second && first <= 2u && second <= 2u); // The match's two first places
+    RUN_UNTIL(1.0, present_now == 3);
+    PURR_CHECK(present_now == 3 && status().player == 0u && purr_embed_player_at(bench.e, 2u) == 0u);
+
+    // Its own keys reach nothing, and a player's do
+    const int before = seen().held;
+    hold_space(true);
+    run(0.5);
+    hold_space(false);
+    PURR_CHECK(seen().held == before);
+    bench.held[1] = true;
+    run(1.0);
+    bench.held[1] = false;
+    run(1.0);
+    PURR_CHECK(seen().held - before >= 50 && seen().held - before <= 70);
+
+    // A command is a player's: refused, saying why, and the match goes on
+    const Bump bump = {.by = 7};
+    PURR_CHECK(!purr_embed_command(bench.e, purr_game_layout.type_count, 0u, 0u, &bump, sizeof bump));
+    PURR_CHECK(strstr(purr_embed_refused(bench.e), "no player in it") != NULL);
+    run(0.2);
+    PURR_CHECK(seen().bumps == 0);
+
+    // ...from the game's own code too, once however often it's asked for
+    said_nothing_yet();
+    for (int i = 0; i < 3; i++) {
+        bench.input.keys[1 / 8] |= (uint8_t)(1u << 1 % 8);
+        run(0.1);
+        bench.input.keys[1 / 8] &= (uint8_t)~(1u << 1 % 8);
+        run(0.1);
+    }
+    PURR_CHECK(said("notice: purr: A command wasn't sent: this machine runs the match with no player in it"));
+    PURR_CHECK(seen().bumps == 0);
+
+    // It shows each tick as the match has it, by the match's clock
+    const purr_embed_status s = status();
+    PURR_CHECK(s.resyncs == 0u && s.world_resends == 0u && s.disconnects == 0u);
+    const int from = seen_last;
+    run(1.0);
+    PURR_CHECK(seen_last - from >= 58 && seen_last - from <= 62);
+    for (uint32_t i = 1; i <= 2; i++) {
+        const purr_client_status c = purr_client_status_of(bench.clients[i]);
+        PURR_CHECK(c.state == PURR_SESSION_CONNECTED && c.resyncs == 0u);
+    }
+    PURR_CHECK(bench.agreed > 100u && bench.differed == 0u);
+
+    // Kicked and gone, everyone: the server goes on, with nobody in it
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_KICK, "Out.", first));
+    RUN_UNTIL(3.0, seen().left == 1);
+    PURR_CHECK(seen().left == 1);
+    purr_client_destroy(bench.clients[2]);
+    bench.clients[2] = NULL;
+    RUN_UNTIL(8.0, seen().left == 2);
+    PURR_CHECK(seen().left == 2 && status().state == PURR_SESSION_CONNECTED && status().open);
+
+    // Ended for everyone, by the machine that runs it. The next one started has this machine's player again
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_END, NULL, 0u));
+    run(0.5);
+    PURR_CHECK(status().state == PURR_SESSION_OFFLINE && !status().server);
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_START, NULL, 0u));
+    run(0.5);
+    PURR_CHECK(status().player == 1u && seen().joined == 1);
+    // ...unless it's asked for without one
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_START, NULL, PURR_START_UNPLAYED));
+    run(0.5);
+    PURR_CHECK(status().server && !status().open && status().player == 0u);
+    bench_end();
+}
+
+// What a machine that joined sends of the game's commands, by its place after the game's types
+static void send_as(const uint32_t end, const int command, const void *value, const uint32_t bytes)
+{
+    static purr_local theirs;
+    memset(&theirs, 0, sizeof theirs);
+    purr_local_set_session(&theirs, PURR_SESSION_CONNECTED, purr_client_status_of(bench.clients[end]).player, 0, false, false, "");
+    PURR_REQUIRE(purr_game_embed.command(&theirs, (int32_t)purr_game_layout.type_count + command, 0, 0, value, bytes) == PURR_COMMAND_SENT);
+    uint32_t size = 0;
+    const uint8_t *sent = purr_local_command(&theirs, 0, &size);
+    PURR_REQUIRE(sent != NULL && purr_client_send_command(bench.clients[end], sent, size));
+    purr_local_command_sent(&theirs, 0);
+}
+
+// What the machine that runs a match says to it itself (purr_embed_host_command): with no player in it, from before its
+// first tick on, and with one. Nobody else's reaches it
+PURR_TEST(embed_network_the_machine_that_runs_a_match_has_commands_of_its_own)
+{
+    const uint32_t bump = purr_game_layout.type_count, grant = bump + 1u;
+    char network[] = "--network", bytes[] = "1023", host[] = "--host", none[] = "--no-player";
+    char *argv[] = {program, network, bytes, host, none};
+    for (int plays = 0; plays < 2; plays++) {
+        granted_now = granters_now = 0;
+        said_nothing_yet();
+        bench_start(plays ? 4 : 5, argv, 0.04, 0.02, 0.05);
+        PURR_REQUIRE(bench.e != NULL);
+        run(0.3);
+        Grant one = {.by = 3};
+        PURR_CHECK(purr_embed_host_command(bench.e, grant, &one, sizeof one));
+        one.by = 4;
+        PURR_CHECK(purr_embed_host_command(bench.e, grant, &one, sizeof one));
+        run(0.3);
+        PURR_CHECK(granted_now == (plays ? 7 : 0)); // The match's first tick waits for its first player
+        join_as(1u, 0u);
+        RUN_UNTIL(5.0, seen().joined == 1 + plays && granted_now == 7);
+        run(0.5);
+        PURR_CHECK(granted_now == 7 && granters_now == 0);
+        one.by = 5;
+        PURR_CHECK(purr_embed_host_command(bench.e, grant, &one, sizeof one));
+        run(0.5);
+        PURR_CHECK(granted_now == 12 && granters_now == 0);
+
+        // Another's is dropped as it comes
+        one.by = 100;
+        send_as(1u, 1, &one, sizeof one);
+        run(1.0);
+        PURR_CHECK(granted_now == 12);
+
+        // No other command is the machine's own to send, and neither are bytes that aren't one's
+        const Bump other = {.by = 1};
+        PURR_CHECK(!purr_embed_host_command(bench.e, bump, &other, sizeof other));
+        PURR_CHECK(strstr(purr_embed_refused(bench.e), "no such command of its host's") != NULL);
+        PURR_CHECK(!purr_embed_host_command(bench.e, grant, &one, sizeof one + 1u));
+        PURR_CHECK(!purr_embed_host_command(bench.e, grant, NULL, 0u));
+        PURR_CHECK(!purr_embed_host_command(bench.e, grant + 1u, &one, sizeof one));
+        run(0.2);
+        PURR_CHECK(granted_now == 12 && seen().bumps == 0);
+        PURR_CHECK(purr_client_status_of(bench.clients[1]).state == PURR_SESSION_CONNECTED
+                   && purr_client_status_of(bench.clients[1]).resyncs == 0u && bench.agreed > 10u && bench.differed == 0u);
+
+        // In no match, there is none to say it to
+        PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_END, NULL, 0u));
+        run(0.5);
+        PURR_CHECK(!purr_embed_host_command(bench.e, grant, &one, sizeof one));
+        PURR_CHECK(strstr(purr_embed_refused(bench.e), "Only the machine that runs a match") != NULL);
+        bench_end();
+    }
+}
+
+PURR_TEST(embed_network_runs_a_server_with_no_player)
+{
+    unplayed(0.0, 0.0, 0.0);
+    unplayed(0.04, 0.02, 0.05);
+}
+
+// A match that ends of its own ends on the machine that runs it too, where nobody plays: once its players have its last
+// tick, with that tick shown
+PURR_TEST(embed_network_a_server_with_no_player_ends_with_its_match)
+{
+    char network[] = "--network", bytes[] = "1023", host[] = "--host", none[] = "--no-player";
+    char *argv[] = {program, network, bytes, host, none};
+    said_nothing_yet();
+    bench_start(5, argv, 0.03, 0.0, 0.0);
+    PURR_REQUIRE(bench.e != NULL);
+    run(0.1);
+    join_as(1u, 0u);
+    RUN_UNTIL(5.0, purr_client_status_of(bench.clients[1]).state == PURR_SESSION_CONNECTED && seen().joined == 1);
+    static purr_local theirs;
+    memset(&theirs, 0, sizeof theirs);
+    purr_local_set_session(&theirs, PURR_SESSION_CONNECTED, purr_client_status_of(bench.clients[1]).player, 0, false, false, "");
+    const Bump last = {.by = 1000000};
+    PURR_REQUIRE(purr_game_embed.command(&theirs, (int32_t)purr_game_layout.type_count, 0, 0, &last, sizeof last) == PURR_COMMAND_SENT);
+    uint32_t size = 0;
+    const uint8_t *sent = purr_local_command(&theirs, 0, &size);
+    PURR_REQUIRE(sent != NULL && purr_client_send_command(bench.clients[1], sent, size));
+    purr_local_command_sent(&theirs, 0);
+    RUN_UNTIL(5.0, status().state == PURR_SESSION_OFFLINE);
+    PURR_CHECK(status().state == PURR_SESSION_OFFLINE && !status().server && status().reason == PURR_DISCONNECT_ENDED);
+    PURR_CHECK(status().disconnects == 1u && said("gone Ended"));
+    PURR_CHECK(seen().bumps == 1000000);
+    run(1.0);
+    PURR_CHECK(purr_client_status_of(bench.clients[1]).state == PURR_SESSION_OFFLINE
+               && purr_client_status_of(bench.clients[1]).reason == PURR_DISCONNECT_ENDED);
+    PURR_CHECK(status().state == PURR_SESSION_OFFLINE);
+    bench_end();
+}
+
+// ...which only a machine that runs the match can be: said, and the player plays
+PURR_TEST(embed_network_no_player_is_the_servers_alone)
+{
+    char network[] = "--network", bytes[] = "1023", none[] = "--no-player", join[] = "--join", where[] = "there";
+    char *joins[] = {program, network, bytes, none, join, where};
+    said_nothing_yet();
+    bench_start(6, joins, 0.0, 0.0, 0.0);
+    PURR_REQUIRE(bench.e != NULL);
+    PURR_CHECK(said("problem: purr: --no-player ignored; a machine that joins a match plays in it"));
+    bench_end();
+    char *nothing[] = {program, network, bytes, none};
+    said_nothing_yet();
+    bench_start(4, nothing, 0.0, 0.0, 0.0);
+    PURR_REQUIRE(bench.e != NULL);
+    PURR_CHECK(said("problem: purr: --no-player ignored; nothing starts. Add --start or --host"));
+    PURR_CHECK(status().state == PURR_SESSION_OFFLINE);
+    bench_end();
+    char host[] = "--host";
+    char *room[] = {program, none, host};
+    said_nothing_yet();
+    bench_start(3, room, 0.0, 0.0, 0.0);
+    PURR_REQUIRE(bench.e != NULL);
+    PURR_CHECK(said("problem: purr: --no-player ignored; no machine runs a Consensus room's match"));
+    bench_end();
+}
+
+// The machine that runs a match with nobody on it joins that match: its player comes in as one more, the others play on
+PURR_TEST(embed_network_a_server_with_no_player_takes_its_own)
+{
+    char network[] = "--network", bytes[] = "1023", host[] = "--host", none[] = "--no-player";
+    static char *argv[5];
+    argv[0] = program, argv[1] = network, argv[2] = bytes, argv[3] = host, argv[4] = none;
+    said_nothing_yet();
+    bench_start(5, argv, 0.03, 0.0, 0.0);
+    PURR_REQUIRE(bench.e != NULL);
+    run(0.2);
+    join_as(1u, 0u);
+    RUN_UNTIL(5.0, seen().joined == 1);
+    run(0.5);
+    const int before = seen_last;
+    purr_embed_network_address(bench.e, bench.state.serial, "here:7777");
+    run(0.1);
+    char room[sizeof status().room];
+    snprintf(room, sizeof room, "%s", status().room);
+    PURR_REQUIRE(room[0]);
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_JOIN, room, 0u));
+    RUN_UNTIL(3.0, seen().joined == 2 && status().state == PURR_SESSION_CONNECTED);
+    PURR_CHECK(status().server && status().open && status().player == 2u && status().disconnects == 0u);
+    PURR_CHECK(strcmp(purr_embed_words(bench.e, PURR_WORDS_SESSION), "Hosting") == 0);
+    run(0.5);
+    PURR_CHECK(seen_last > before); // The same match, further on
+    PURR_CHECK(purr_client_status_of(bench.clients[1]).state == PURR_SESSION_CONNECTED
+               && purr_client_status_of(bench.clients[1]).resyncs == 0u && bench.differed == 0u);
+    // It plays there: its keys and its commands are a player's
+    const int held = seen().held;
+    hold_space(true);
+    run(0.5);
+    hold_space(false);
+    run(0.2);
+    PURR_CHECK(seen().held - held >= 25);
+    const Bump bump = {.by = 7};
+    PURR_CHECK(purr_embed_command(bench.e, purr_game_layout.type_count, 0u, 0u, &bump, sizeof bump));
+    run(0.3);
+    PURR_CHECK(seen().bumps == 7);
+    bench_end();
+}
+
+// A game's hosting mode has no call the mode has no use for: refused, saying what to change
+PURR_TEST(embed_network_a_hosting_mode_refuses_what_it_has_no_use_for)
+{
+    char hosting[] = "--hosting", single[] = "single", dedicated[] = "dedicated", other[] = "peer", start[] = "--start";
+    char *one[] = {program, hosting, single, start};
+    said_nothing_yet();
+    bench_start(4, one, 0.0, 0.0, 0.0);
+    PURR_REQUIRE(bench.e != NULL);
+    run(0.2);
+    PURR_CHECK(status().state == PURR_SESSION_CONNECTED && status().server && status().player == 1u);
+    const struct { purr_session_request_kind kind; const char *text; uint32_t port; } calls[] = {
+        {PURR_REQUEST_OPEN, NULL, PURR_PORT_UNSAID}, {PURR_REQUEST_OPEN, NULL, 45123u}, {PURR_REQUEST_JOIN, "K7QF2M", 0u},
+        {PURR_REQUEST_CONNECT, "127.0.0.1", 45123u}};
+    for (size_t i = 0; i < sizeof calls / sizeof *calls; i++) {
+        PURR_CHECK(!purr_embed_request(bench.e, calls[i].kind, calls[i].text, calls[i].port));
+        PURR_CHECK(strstr(purr_embed_refused(bench.e), "is set to Single Player") != NULL);
+        run(0.1);
+        PURR_CHECK(status().state == PURR_SESSION_CONNECTED && status().server && !status().open); // The match goes on
+    }
+    bench_end();
+
+    char *served[] = {program, hosting, dedicated};
+    said_nothing_yet();
+    bench_start(3, served, 0.0, 0.0, 0.0);
+    PURR_REQUIRE(bench.e != NULL);
+    run(0.2);
+    PURR_CHECK(status().state == PURR_SESSION_OFFLINE);
+    PURR_CHECK(!purr_embed_request(bench.e, PURR_REQUEST_OPEN, NULL, PURR_PORT_UNSAID));
+    PURR_CHECK(strstr(purr_embed_refused(bench.e), "run on a dedicated server") != NULL);
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_START, NULL, 0u)); // Practice, alone
+    run(0.2);
+    PURR_CHECK(status().state == PURR_SESSION_CONNECTED && status().server);
+    bench_end();
+
+    char *wrong[] = {program, hosting, other};
+    said_nothing_yet();
+    bench_start(3, wrong, 0.0, 0.0, 0.0);
+    PURR_REQUIRE(bench.e != NULL);
+    PURR_CHECK(said("problem: purr: --hosting ignored; it takes consensus, player, dedicated or single, not 'peer'"));
+    bench_end();
+}
+
 // Each match has a seed of its own, from the system, unless the command line says which
 PURR_TEST(embed_network_each_match_has_a_seed_of_its_own)
 {
     int seeds[2];
     for (int i = 0; i < 2; i++) {
-        bench_start(1, (char *[]){program}, 0.0, 0.0, 0.0);
+        bench_start(2, (char *[]){program, (char *)"--start"}, 0.0, 0.0, 0.0);
         PURR_REQUIRE(bench.e != NULL);
         run(0.1);
         seeds[i] = seeded;
@@ -787,7 +1145,7 @@ PURR_TEST(embed_network_each_match_has_a_seed_of_its_own)
     }
     PURR_CHECK(seeds[0] != seeds[1]); // (Alike once in two thousand million)
     char seed[] = "--seed", seven[] = "7";
-    bench_start(3, (char *[]){program, seed, seven}, 0.0, 0.0, 0.0);
+    bench_start(4, (char *[]){program, seed, seven, (char *)"--start"}, 0.0, 0.0, 0.0);
     PURR_REQUIRE(bench.e != NULL);
     run(0.1);
     PURR_CHECK(seeded == 7);
@@ -798,8 +1156,8 @@ PURR_TEST(embed_network_each_match_has_a_seed_of_its_own)
 PURR_TEST(embed_network_failures_reach_the_game_in_words)
 {
     char network[] = "--network", bytes[] = "0";
-    char *argv[] = {program, network, bytes};
-    bench_start(3, argv, 0.0, 0.0, 0.0);
+    char *argv[] = {program, network, bytes, (char *)"--start"};
+    bench_start(4, argv, 0.0, 0.0, 0.0);
     PURR_REQUIRE(bench.e != NULL);
     said_nothing_yet();
     run(0.1);
@@ -905,8 +1263,8 @@ PURR_TEST(embed_network_failures_reach_the_game_in_words)
 PURR_TEST(embed_network_a_goodbye_is_heard_before_its_connections_end)
 {
     char network[] = "--network", bytes[] = "0";
-    char *argv[] = {program, network, bytes};
-    bench_start(3, argv, 0.0, 0.0, 0.0);
+    char *argv[] = {program, network, bytes, (char *)"--start"};
+    bench_start(4, argv, 0.0, 0.0, 0.0);
     PURR_REQUIRE(bench.e != NULL);
     said_nothing_yet();
     bench.server = purr_server_create(&(purr_server_desc){.game = &purr_game_api, .tick_rate = 60,
@@ -1008,8 +1366,8 @@ PURR_TEST(embed_network_kicks_bans_and_unbans_a_player_by_its_id)
 PURR_TEST(embed_network_under_the_least_and_none)
 {
     char network[] = "--network", small[] = "500", words[] = "lots";
-    char *argv[] = {program, network, small};
-    bench_start(3, argv, 0.0, 0.0, 0.0);
+    char *argv[] = {program, network, small, (char *)"--start"};
+    bench_start(4, argv, 0.0, 0.0, 0.0);
     PURR_REQUIRE(bench.e != NULL);
     said_nothing_yet();
     run(0.1);
@@ -1097,8 +1455,8 @@ PURR_TEST(embed_network_takes_a_batch_as_far_as_it_is_whole)
 PURR_TEST(embed_network_comes_back_as_the_same_player_by_the_same_text)
 {
     char network[] = "--network", bytes[] = "0";
-    char *argv[] = {program, network, bytes};
-    bench_start(3, argv, 0.0, 0.0, 0.0);
+    char *argv[] = {program, network, bytes, (char *)"--start"};
+    bench_start(4, argv, 0.0, 0.0, 0.0);
     PURR_REQUIRE(bench.e != NULL);
     bench.server = purr_server_create(&(purr_server_desc){.game = &purr_game_api, .tick_rate = 60,
                                                           .transports = {end_transport(SERVER_END, 0u)}},
@@ -1408,8 +1766,8 @@ PURR_TEST(embed_network_knows_a_player_by_the_number_its_network_gave_it)
 PURR_TEST(embed_network_proves_who_its_player_is)
 {
     char network[] = "--network", bytes[] = "1023";
-    char *argv[] = {program, network, bytes};
-    bench_start(3, argv, 0.02, 0.01, 0.1);
+    char *argv[] = {program, network, bytes, (char *)"--start"};
+    bench_start(4, argv, 0.02, 0.01, 0.1);
     PURR_REQUIRE(bench.e != NULL);
     purr_gate *gate = purr_gate_create(end_transport(SERVER_END, 0u), true, (purr_address){0}, carrier.now);
     PURR_REQUIRE(gate != NULL);
@@ -1466,8 +1824,8 @@ static bool refused_with(const char *part)
 PURR_TEST(embed_network_a_command_in_no_match_is_refused_in_words)
 {
     char network[] = "--network", bytes[] = "1023";
-    char *argv[] = {program, network, bytes};
-    bench_start(3, argv, 0.0, 0.0, 0.0);
+    char *argv[] = {program, network, bytes, (char *)"--start"};
+    bench_start(4, argv, 0.0, 0.0, 0.0);
     PURR_REQUIRE(bench.e != NULL);
     run(0.1);
     const Bump bump = {.by = 7};
@@ -1498,8 +1856,8 @@ PURR_TEST(embed_network_a_command_in_no_match_is_refused_in_words)
 PURR_TEST(embed_network_a_guest_is_told_what_only_the_host_can_do)
 {
     char network[] = "--network", bytes[] = "1023";
-    char *argv[] = {program, network, bytes};
-    bench_start(3, argv, 0.0, 0.0, 0.0);
+    char *argv[] = {program, network, bytes, (char *)"--start"};
+    bench_start(4, argv, 0.0, 0.0, 0.0);
     PURR_REQUIRE(bench.e != NULL);
     bench.server = purr_server_create(&(purr_server_desc){.game = &purr_game_api, .tick_rate = 60,
                                                           .transports = {end_transport(SERVER_END, 0u)}}, carrier.now);
@@ -1543,8 +1901,8 @@ PURR_TEST(embed_network_a_guest_is_told_what_only_the_host_can_do)
 // ...and on the machine that runs it, of a player it can't be done to: itself, one who isn't there, one never seen
 PURR_TEST(embed_network_a_host_is_told_who_it_cannot_kick)
 {
-    char *argv[] = {program};
-    bench_start(1, argv, 0.0, 0.0, 0.0);
+    char *argv[] = {program, (char *)"--start"};
+    bench_start(2, argv, 0.0, 0.0, 0.0);
     PURR_REQUIRE(bench.e != NULL);
     run(0.1);
     PURR_REQUIRE(status().server);
@@ -1566,8 +1924,8 @@ PURR_TEST(embed_network_a_host_is_told_who_it_cannot_kick)
 // Every match that ended is said with its own reason and words, however many ended before a frame or the next asking
 PURR_TEST(embed_network_each_disconnect_has_its_own_reason)
 {
-    char *argv[] = {program};
-    bench_start(1, argv, 0.0, 0.0, 0.0);
+    char *argv[] = {program, (char *)"--start"};
+    bench_start(2, argv, 0.0, 0.0, 0.0);
     PURR_REQUIRE(bench.e != NULL);
     run(0.1);
     PURR_CHECK(strcmp(told(bench.e), "connected 1\n") == 0);
@@ -1598,9 +1956,9 @@ PURR_TEST(embed_network_each_disconnect_has_its_own_reason)
 PURR_TEST(embed_network_says_how_each_join_went)
 {
     char network[] = "--network", bytes[] = "0";
-    char *argv[] = {program, network, bytes};
+    char *argv[] = {program, network, bytes, (char *)"--start"};
     char want[600];
-    bench_start(3, argv, 0.0, 0.0, 0.0);
+    bench_start(4, argv, 0.0, 0.0, 0.0);
     PURR_REQUIRE(bench.e != NULL);
     run(0.1);
     PURR_CHECK(strcmp(told(bench.e), "connected 1\n") == 0 && strcmp(told_players(bench.e), "1") == 0);
@@ -1652,9 +2010,9 @@ PURR_TEST(embed_network_says_how_each_join_went)
 PURR_TEST(embed_network_says_how_each_open_went)
 {
     char network[] = "--network", bytes[] = "0";
-    char *argv[] = {program, network, bytes};
+    char *argv[] = {program, network, bytes, (char *)"--start"};
     char want[600];
-    bench_start(3, argv, 0.0, 0.0, 0.0);
+    bench_start(4, argv, 0.0, 0.0, 0.0);
     PURR_REQUIRE(bench.e != NULL);
     run(0.1);
     PURR_CHECK(strcmp(told(bench.e), "connected 1\n") == 0);
@@ -1772,7 +2130,7 @@ PURR_TEST(embed_network_says_what_it_does_and_how_fast)
     PURR_CHECK(to.received_rate > received * 0.8 && to.received_rate < received * 1.25);
     PURR_CHECK(to.ahead_ticks == to.predicted_tick - to.verified_tick);
     PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_LEAVE, NULL, 0u));
-    PURR_CHECK(strcmp(purr_embed_words(bench.e, PURR_WORDS_SESSION), "Offline") == 0);
+    PURR_CHECK(strcmp(purr_embed_words(bench.e, PURR_WORDS_SESSION), "Not in a match") == 0);
     PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_START, NULL, 0u));
     PURR_CHECK(status().sent_rate == 0u && status().received_rate == 0u);
     run(0.1);

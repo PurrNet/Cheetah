@@ -327,7 +327,7 @@ namespace MatchTransportTests
 
     // The menu's two editors: unity/tests/transports.mjs starts one for each, as for TwoEditorsTests.cs, whose file of
     // lines they share (Role). The host presses Host; the client types the address the host's line shows and presses
-    // Join; they play; the host sends the client out with Session.Kick from plain C#; each presses Leave.
+    // Join; they play; the host sends the client out with Session.Kick from plain C#; the host presses Leave.
     [Category("MenuHost")]
     public class MenuHostTests : MatchFixture
     {
@@ -339,7 +339,10 @@ namespace MatchTransportTests
             HostJoinMenu menu = null;
             yield return Menu.Load(found => menu = found);
             yield return Until(() => menu.status.text == "Playing alone.", 15, "the menu's line to say the game plays alone");
+            menu.leave.onClick.Invoke();
+            yield return Until(() => runner.state == PurrSessionState.Offline && menu.status.text.StartsWith("Not in a match."), 15, "Leave to leave it in no match, and the line to say what starts one");
 
+            // In no match, Host starts one that others can join
             menu.host.onClick.Invoke();
             Assert.AreEqual(0, runner.status.open, "a button's handler asks; the frame's turn does it");
             yield return Until(() => runner.status.open != 0 && runner.room.Length > 0, 30, "the match to open and say its room");
@@ -377,11 +380,11 @@ namespace MatchTransportTests
             role.Write($"same {same}");
             Debug.Log($"[measured] a match of two editors made with the sample's Host and Join buttons, PurrNet's UDP on 127.0.0.1, Unity {Application.unityVersion}: {same} verified ticks hash the same on both, and the host's Session.Kick from plain C# sent the client out with its message");
 
-            // Leave: the match it hosted is over, and it plays a new one alone
-            yield return Until(() => role.Peer("alone") != null, Role.Patience, "the client to say it plays alone again");
+            // Leave: the match it hosted is over, and it's in none
+            yield return Until(() => role.Peer("out") != null, Role.Patience, "the client to say it's in no match");
             menu.leave.onClick.Invoke();
             yield return Until(() => Said("gone Left: "), 15, "the game to hear its match left");
-            yield return Until(() => runner.state == PurrSessionState.Connected && runner.status.server != 0 && runner.status.open == 0 && menu.status.text == "Playing alone.", 30, "to play alone again in a match of its own");
+            yield return Until(() => runner.state == PurrSessionState.Offline && menu.status.text.StartsWith("Not in a match."), 30, "to be in no match");
             yield return Until(() => udp.listenerState == PurrNet.Transports.ConnectionState.Disconnected, 15, "the transport to stop listening once the match was left");
             role.Write("done");
         }
@@ -444,12 +447,14 @@ namespace MatchTransportTests
             yield return Until(() => Said("gone Kicked: Out you go."), 15, "the game's own Disconnected handler to hear the same");
             yield return Until(() => menu.status.text == "Out you go.", 15, "the menu's line to say the host's message");
 
-            // Leave: two calls in one handler, done in order, which leave it in a match of its own
-            menu.leave.onClick.Invoke();
-            Assert.AreEqual(2, runner.askedCount);
-            yield return Until(() => runner.state == PurrSessionState.Connected && runner.status.server != 0 && menu.status.text == "Playing alone.", 30, "to play alone again in a match of its own");
+            // Sent out, it's in no match, and none starts by itself
+            for (var i = 0; i < 60; i++)
+            {
+                Assert.AreEqual(PurrSessionState.Offline, runner.state, "no match starts by itself");
+                yield return null;
+            }
             Assert.AreEqual(PurrNet.Transports.ConnectionState.Disconnected, Net.clientState);
-            role.Write("alone");
+            role.Write("out");
             yield return Until(() => role.Peer("done") != null, Role.Patience, "the host to finish");
             role.Write("done");
         }

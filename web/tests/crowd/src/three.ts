@@ -15,7 +15,7 @@ export function stage(canvas: HTMLCanvasElement, draws: boolean): Stage {
     const material = new THREE.MeshLambertMaterial({ color: 0x4488cc });
     const model = () => new THREE.Mesh(geometry, material);
     return {
-        load: () => Simulation.load(game, { scene, canvas }),
+        load: () => Simulation.load(game, { scene, canvas, start: true }),
         show(sim, kind, instanced) {
             if (instanced) (sim as Simulation).instances(kind, geometry, material);
             else (sim as Simulation).models(kind, model);

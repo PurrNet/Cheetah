@@ -12,7 +12,7 @@ await app.init({ background: "#141e2e", resizeTo: window, antialias: true, autoD
 document.body.append(app.canvas);
 const scene = app.stage.addChild(new Container());
 
-const sim = await Simulation.load(game, { scene, canvas: app.canvas, pixelsPerUnit: UNIT });
+const sim = await Simulation.load(game, { scene, canvas: app.canvas, pixelsPerUnit: UNIT, start: true });
 
 const box = (width: number, height: number, color: string) =>
     new Graphics().rect(-width / 2 * UNIT, -height / 2 * UNIT, width * UNIT, height * UNIT).fill(color);

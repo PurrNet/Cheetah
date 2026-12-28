@@ -39,6 +39,7 @@ namespace Yard.EditorTests
             Assert.IsTrue(PurrBuild.Now(), "the game builds: " + string.Join("\n", PurrBuild.Messages.Select(m => m.text)));
             EditorSceneManager.OpenScene("Assets/Scenes/Bodies.unity", OpenSceneMode.Single);
             yield return new EnterPlayMode();
+            Session.Start(); // The scene has no runner of its own, and the one made for it starts no match by itself
             {
                 // Its own scope: what a lambda holds of one open before Play goes as the scripts load again
                 PurrRigidbody towed = null;
@@ -127,6 +128,7 @@ namespace Yard.EditorTests
             Assert.IsTrue(PurrBuild.Now(), "the game builds: " + string.Join("\n", PurrBuild.Messages.Select(m => m.text)));
             EditorSceneManager.OpenScene("Assets/Scenes/Wheels.unity", OpenSceneMode.Single);
             yield return new EnterPlayMode();
+            Session.Start();
             {
                 PurrWheelCollider wheel = null;
                 var started = EditorApplication.timeSinceStartup;
@@ -211,6 +213,7 @@ namespace Yard.EditorTests
             Assert.IsTrue(PurrBuild.Now(), "the game builds: " + string.Join("\n", PurrBuild.Messages.Select(m => m.text)));
             EditorSceneManager.OpenScene("Assets/Scenes/Pedals.unity", OpenSceneMode.Single);
             yield return new EnterPlayMode();
+            Session.Start();
             {
                 PurrCar car = null;
                 var started = EditorApplication.timeSinceStartup;

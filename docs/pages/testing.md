@@ -84,6 +84,7 @@ deprecated there and gives a warning.
 ```csharp unity
 using System.Collections;
 using NUnit.Framework;
+using PurrNet.Cheetah;
 using PurrNet.Cheetah.Unity;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -115,7 +116,8 @@ public class ArenaTests
         runner = Object.FindAnyObjectByType<PurrRunner>();
         if (runner == null) runner = new GameObject("Purr").AddComponent<PurrRunner>();
         runner.editInput += Press;
-        Assert.IsTrue(runner.running, $"the match runs: {runner.message}");
+        Assert.IsTrue(runner.running, $"the game loads: {runner.message}");
+        Session.Start(); // a match of this machine's own, whatever the runner's start flags say
     }
 
     [UnityTearDown]
@@ -187,8 +189,10 @@ public class Projectile : SimulatedIdentity { }
 ```
 
 - **The runner** (`PurrRunner`) is what plays the match on this machine. Play adds one for any scene with a simulated
-  script; a test's scene is loaded by the test, so it adds one itself. `runner.running` is true once the match has started, and
-  `runner.message` says why not where it hasn't.
+  script; a test's scene is loaded by the test, so it adds one itself. `runner.running` is true once your game is loaded and can
+  play a match, and `runner.message` says why not where it isn't.
+- **`Session.Start()` starts the match.** A runner made by code has no start flags. One in the scene opens your
+  [test room](network.md#your-test-room) with its flags, and `Session.Start()` plays alone in its place, with no network.
 - **Before sending a command to a scene object**, wait for `target != null && target.entity != default`
   with a deadline, just as the test above waits for its player. The runner can start before that object
   represents an entity. After a scene change, look up the current object again.
@@ -381,6 +385,7 @@ var failed := false
 
 func _initialize() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	Session.start()                 # A match of this process's own: the start flags don't start one for a test
 	_run.call_deferred()
 
 
@@ -460,6 +465,7 @@ var failed := false
 
 func _initialize() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	Session.start()                 # A match of this process's own: the start flags don't start one for a test
 	_run.call_deferred()
 
 
@@ -638,20 +644,13 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var startup_deadline := Time.get_ticks_msec() + 30000
-	while current_scene == null or Match.tick < 1:
-		if Time.get_ticks_msec() >= startup_deadline:
-			printerr("Timed out waiting for the main scene and the first match tick")
-			quit(1)
-			return
-		await process_frame
 	var purr := root.get_node("Purr")
 	purr.bind_address = "127.0.0.1"
 	purr.godot_network = true
-	if not Session.open(PORT):
+	if not Session.open(PORT):      # Starts a match and opens it
 		quit(1)
 		return
-	var open_deadline := Time.get_ticks_msec() + 10000
+	var open_deadline := Time.get_ticks_msec() + 30000
 	while not purr.status.get("open", false):
 		if Time.get_ticks_msec() >= open_deadline:
 			printerr("Host did not open: ", purr.status)
@@ -691,13 +690,6 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var startup_deadline := Time.get_ticks_msec() + 30000
-	while current_scene == null or Match.tick < 1:
-		if Time.get_ticks_msec() >= startup_deadline:
-			printerr("Timed out waiting for the main scene and the first match tick")
-			quit(1)
-			return
-		await process_frame
 	var purr := root.get_node("Purr")
 	purr.bind_address = "127.0.0.1"
 	purr.godot_network = true
@@ -705,7 +697,6 @@ func _run() -> void:
 		quit(1)
 		return
 	var player_script := load("res://player.gd")
-	# A solo player can already be owned while the connection is starting.
 	var deadline := Time.get_ticks_msec() + 30000
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
@@ -746,13 +737,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	mover_script = load("res://Mover.cs")
-	var deadline := Time.get_ticks_msec() + 30000
-	while current_scene == null or Match.tick < 1:
-		if Time.get_ticks_msec() >= deadline:
-			printerr("The solo match did not start")
-			quit(1)
-			return
-		await process_frame
+	var deadline := 0
 	var purr := root.get_node("Purr") as PurrRunner
 	purr.bind_address = "127.0.0.1"
 	purr.godot_network = true
@@ -771,10 +756,10 @@ func _run() -> void:
 		quit(1)
 		return
 
-	if not Session.open(PORT):
+	if not Session.open(PORT):      # Starts a match and opens it
 		quit(1)
 		return
-	var open_deadline := Time.get_ticks_msec() + 10000
+	var open_deadline := Time.get_ticks_msec() + 30000
 	while not purr.status.get("open", false):
 		if Time.get_ticks_msec() >= open_deadline:
 			printerr("Host did not open: ", purr.status)
@@ -985,6 +970,7 @@ const relay = params.get("relay");
 export const sim = await Simulation.load(game, {
     scene,
     canvas,
+    start: true,                       // a match of this page's own, unless ?join joins one
     desyncCheck: params.has("desync"),
     timeTravel: { keepSeconds: 10 },   // the last ten seconds kept for time travel, from the first tick
     ...(relay ? { relay, hosting: "player-hosted" } : {}),
@@ -1486,6 +1472,9 @@ bool FArenaMoves::RunTest(const FString& Parameters)
   confirmed; `IsVerified` events and `UPurrMatch::GetTick()` are the match's own.
 - **The match** is the game instance's `UPurrMatch`:
   `GEditor->PlayWorld->GetGameInstance()->GetSubsystem<UPurrMatch>()`. It opens, joins, saves and loads.
+- **The project's [start flags](network.md#what-starts-a-match) start the test's match**, as when you press Play. With
+  **Hosting Mode** at **Consensus** or **Player Hosted**, that is in this computer's test room, over the internet. To test
+  alone, clear them and call `UPurrMatch::Start()` after `FStartPIECommand`.
 - **An error in the Output Log fails the test**, Cheetah's among them, and so what the desync check finds does.
 - **An action of Enhanced Input** is pressed by its key as above, or by
   `InjectInputForAction` of the player's `UEnhancedInputLocalPlayerSubsystem`.
@@ -1510,8 +1499,9 @@ once in the level, which builds its match, then start each as a game:
 UnrealEditor Arena.uproject /Game/Arena -game -windowed -ResX=960 -ResY=540
 ```
 
-One calls `UPurrMatch::Open(7777)` and the other `ConnectTo("127.0.0.1", 7777)`, from a menu's buttons for example, with
-no room between them. Both then show both players.
+With the start flags as they are, both are in this computer's test room and show both players. Or one calls
+`UPurrMatch::Open(7777)` and the other `ConnectTo("127.0.0.1", 7777)`, from a menu's buttons for example, with no room
+between them.
 :::
 
 ## Find what doesn't agree: the desync check
@@ -1729,7 +1719,8 @@ button, **Play Optimized**. It glows for as long as you're playing optimized. Pr
 Play starts the match from its start. While you tune one place in the game, turn on **Editor Preferences > Plugins >
 PurrNet Cheetah > Resume the match in the next Play**: the next Play goes on from where you stopped the last one, with your
 code as it is now. It starts from the start once you move or change what's placed in the level, and says so. **Discard Saved
-Match**, in the same place, starts the next Play over.
+Match**, in the same place, starts the next Play over. Only a match of this machine's own is kept, not one that others could
+join: set **Hosting Mode** to **Single Player** while you use it.
 :::
 
 ## Recording, replaying and going back in time
@@ -1768,6 +1759,7 @@ tick, and save or open a recording. A test does the same through `UPurrMatch`:
 ```csharp unity
 using System.Collections;
 using NUnit.Framework;
+using PurrNet.Cheetah;
 using PurrNet.Cheetah.Unity;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -1783,6 +1775,7 @@ public class ReplayTests
         yield return SceneManager.LoadSceneAsync("Arena");
         runner = Object.FindAnyObjectByType<PurrRunner>();
         if (runner == null) runner = new GameObject("Purr").AddComponent<PurrRunner>();
+        Session.Start();                                    // a match of this machine's own
     }
 
     [UnityTearDown]
@@ -2308,7 +2301,8 @@ public class TwoMachineTests
         yield return SceneManager.LoadSceneAsync("Arena");
         runner = Object.FindAnyObjectByType<PurrRunner>();
         if (runner == null) runner = new GameObject("Purr").AddComponent<PurrRunner>();
-        Assert.IsTrue(runner.running, $"the match runs: {runner.message}");
+        Assert.IsTrue(runner.running, $"the game loads: {runner.message}");
+        Session.Start(); // a match of this machine's own, which the test opens
     }
 
     [UnityTearDown]
@@ -2383,7 +2377,7 @@ public class TwoMachineTests
   Use `Session.Open()` on the host. In the bot replace the `Session.Connect` line with
   `Session.Join("127.0.0.1:" + args[at + 1]);` so both machines use the same transport.
   See [Where a match is played](network.md).
-- **Check the join on both machines.** `runner.running` only tells you the runner has a match. It can stay true
+- **Check the join on both machines.** `runner.running` only tells you the game is loaded. It stays true
   after a refusal. Wait with a deadline for the host to see the second player and for the guest to see its
   owned player in that match. Wait for the expected list entries before indexing them on the guest.
   If the connection fails before the request reaches the host, the host has no join to report.

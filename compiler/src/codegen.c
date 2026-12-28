@@ -847,6 +847,14 @@ static bool commands_have_lists(const program *prog)
     return false;
 }
 
+static bool commands_host_only(const program *prog)
+{
+    for (int k = 0; k < prog->command_types.count; k++) {
+        if (prog->command_types.items[k]->host_only) return true;
+    }
+    return false;
+}
+
 static bool commands_unordered(const program *prog)
 {
     for (int k = 0; k < prog->command_types.count; k++) {
@@ -35538,7 +35546,7 @@ static void gen_commands_api(gen *g)
     sb *o = &g->c;
     const bool bytes = commands_have_bytes(prog);
     const bool lists = commands_have_lists(prog);
-    const bool unordered = commands_unordered(prog);
+    const bool unordered = commands_unordered(prog), host_only = commands_host_only(prog);
     const bool text = prog->uses_heap || prog->uses_text || lists;
     const char *most = lists ? "PURR_COMMAND_LIMIT" : "PURR_COMMAND_BYTES";
     sb_put(o, "static bool purr_game_check_command(const uint8_t *data, uint32_t size, uint32_t *channel);\n\n");
@@ -35643,8 +35651,16 @@ static void gen_commands_api(gen *g)
     }
     sb_put(o, "    default: break;\n    }\n");
     if (text) sb_put(o, "    purr_scratch_reset(mark);\n");
-    sb_put(o, "    return ok;\n}\n\n"
-              "static uint32_t purr_game_command_sequence(const void *world, purr_player_id player, uint32_t channel)\n{\n"
+    sb_put(o, "    return ok;\n}\n\n");
+    if (host_only) {
+        sb_put(o, "static bool purr_game_host_command(const uint8_t *data, uint32_t size)\n{\n    if (size < 2u) return false;\n"
+                  "    switch ((uint32_t)data[0] | ((uint32_t)data[1] << 8u)) {\n");
+        for (int k = 0; k < prog->command_types.count; k++) {
+            if (prog->command_types.items[k]->host_only) sb_printf(o, "    case %d:\n", prog->command_types.items[k]->index);
+        }
+        sb_put(o, "        return true;\n    default: return false;\n    }\n}\n\n");
+    }
+    sb_put(o, "static uint32_t purr_game_command_sequence(const void *world, purr_player_id player, uint32_t channel)\n{\n"
               "    const purr_world *w = world;\n    const int32_t index = purr_player_index(player);\n"
               "    if (index < 0 || (uint32_t)index >= PURR_GAME_PLAYERS) return 0;\n"
               "    switch (channel) {\n");
@@ -35735,18 +35751,22 @@ static void gen_commands_api(gen *g)
     if (text) sb_put(o, "    purr_scratch_reset(mark);\n");
     sb_put(o, "}\n\n");
     sb_put(o, "static bool purr_game_command(void *world, purr_player_id sender, uint32_t channel, uint32_t sequence, const uint8_t *data, uint32_t size)\n{\n"
-              "    purr_world *w = world;\n"
-              "    if (purr_player_index(sender) < 0 || (uint32_t)purr_player_index(sender) >= PURR_GAME_PLAYERS) return false;\n"
-              "    uint32_t own = 0;\n");
+              "    purr_world *w = world;\n");
+    // The machine's that runs the match, with nobody for its sender: in no player's order (purr_game.host_command)
+    if (host_only) sb_put(o, "    const bool played = sender.id != 0u;\n    if (!played && !purr_game_host_command(data, size)) return false;\n");
+    sb_printf(o, "    if (%spurr_player_index(sender) < 0 || (uint32_t)purr_player_index(sender) >= PURR_GAME_PLAYERS%s) return false;\n"
+                 "    uint32_t own = 0;\n", host_only ? "played && (" : "", host_only ? ")" : "");
     if (prog->visibility_state) {
         // A player's world keeps only its own sequences, and is told of those of its commands the server alone runs
-        sb_put(o, "    const bool theirs = w->purr_visibility_state.client && (uint32_t)w->purr_visibility_state.client != sender.id;\n"
-                  "    const bool ran = size != 0u;\n"
+        sb_printf(o, "    const bool theirs = %sw->purr_visibility_state.client && (uint32_t)w->purr_visibility_state.client != sender.id%s;\n",
+                  host_only ? "!played || (" : "", host_only ? ")" : "");
+        sb_put(o, "    const bool ran = size != 0u;\n"
                   "    if (!ran && (theirs || !w->purr_visibility_state.client)) return false;\n"
                   "    if (ran && (!purr_game_check_command(data, size, &own) || own != channel)) return false;\n"
                   "    if (!theirs) {\n");
     } else {
         sb_put(o, "    if (!purr_game_check_command(data, size, &own) || own != channel) return false;\n");
+        if (host_only) sb_put(o, "    if (played) {\n");
     }
     if (unordered) {
         sb_put(o, "    if (channel == PURR_COMMAND_UNORDERED) {\n"
@@ -35757,11 +35777,11 @@ static void gen_commands_api(gen *g)
         sb_put(o, "    const uint32_t was = purr_game_command_sequence(w, sender, channel);\n"
                   "    if (was == UINT32_MAX || sequence != was + 1u) return false;\n");
     }
-    if (prog->visibility_state) sb_put(o, "    }\n");
+    if (prog->visibility_state || host_only) sb_put(o, "    }\n");
     if (text) sb_put(o, "    const uint64_t mark = purr_scratch_mark();\n");
     if (prog->uses_heap) sb_put(o, "    purr_text_use(&w->heap, NULL);\n");
     sb_printf(o, "    const bool ok = %spurr_game_push_command(w, sender, purr_causal_mix(purr_causal_mix(purr_causal_mix(UINT64_C(0x434f4d4d414e44), sender.id), channel), sequence), data, size);\n"
-                 "    if (ok%s) {\n", prog->visibility_state ? "!ran || " : "", prog->visibility_state ? " && !theirs" : "");
+                 "    if (ok%s) {\n", prog->visibility_state ? "!ran || " : "", prog->visibility_state ? " && !theirs" : host_only ? " && played" : "");
     if (unordered) sb_put(o, "        if (channel == PURR_COMMAND_UNORDERED) purr_game_command_note(w, purr_player_index(sender), sequence);\n        else\n");
     sb_put(o, "        switch (channel) {\n");
     for (uint32_t k = 0; k <= (uint32_t)prog->channels.count; k++) {
@@ -36644,6 +36664,7 @@ static void gen_game_api(gen *g)
                                            "    .keep_commands = purr_game_keep_commands,\n");
     if (prog->command_types.count && prog->visibility_state) sb_put(o, "    .command_runs = purr_game_command_runs,\n");
     if (commands_unordered(prog)) sb_put(o, "    .command_applied = purr_game_command_applied,\n");
+    if (commands_host_only(prog)) sb_put(o, "    .host_command = purr_game_host_command,\n");
     if (prog->channels.count) sb_printf(o, "    .command_channels = %uu,\n", (unsigned)prog->channels.count + 1u);
     // Its settings: here rather than in the header, so they don't change the game's hash
     if (prog->tick_rate) sb_printf(o, "    .tick_rate = %uu,\n", (unsigned)prog->tick_rate);

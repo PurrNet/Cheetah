@@ -346,7 +346,8 @@ export default function purr(options: PurrOptions = {}): Plugin {
         const unregistered = (why: string) => logger.warn(prefixed(`this build isn't registered for Consensus, so Session.open() will be refused in it. ${why}`),
             { timestamp: true });
         for (const load of lowered?.loads ?? []) {
-            if (load.hosting !== undefined && optionText(load.hosting, config.env) === "player-hosted") continue;
+            const hosting = load.hosting === undefined ? "consensus" : optionText(load.hosting, config.env);
+            if (hosting === "player-hosted" || hosting === "single-player" || hosting === "dedicated-server") continue; // None opens its rooms
             const project = load.projectKey === undefined ? "" : optionText(load.projectKey, config.env);
             if (project) projects.add(project);
             if (project === "" && lowered?.opensRooms) {

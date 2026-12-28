@@ -1,6 +1,7 @@
 // Who plays the first game: its keys, and the menu's calls as docs/pages/getting-started.md has them. Told by the environment,
-// as a Shipping game reads that too: FIRST_GAME_ROLE (alone, host or join), FIRST_GAME_SAID (the file of what it says) and
-// FIRST_GAME_ROOM (the file the host puts the room's code in).
+// as a Shipping game reads that too: FIRST_GAME_ROLE (alone, or first and second, whom the start flags put in a match; host and
+// join, whose menu does, with the flags cleared), FIRST_GAME_SAID (the file of what it says) and FIRST_GAME_ROOM (the file the
+// host puts the room's code in).
 #include "Camera/CameraActor.h"
 #include "Components/StaticMeshComponent.h"
 #include "Containers/Ticker.h"
@@ -84,19 +85,29 @@ private:
 			Check(false, FString::Printf(TEXT("both cubes stay, at step %d: %s"), Step, *Match->ReadStatus().Message));
 			return End();
 		}
-		const bool bHost = Role == TEXT("host");
+		const bool bJoin = Role == TEXT("join"), bMenu = bJoin || Role == TEXT("host"), bHost = Role == TEXT("host") || Role == TEXT("first");
 		switch (Step)
 		{
 		case 0: // The first Play fetches purr and builds the match
+			if (bMenu)
+			{
+				if (Took < 3) return true;
+				if (!Check(Cubes == 0 && Match->GetState() == EPurrSessionState::Offline, FString::Printf(TEXT("with the flags cleared there's no match and no cube (%d)"), Cubes))) return End();
+				if (bHost) Check(Match->Open(), TEXT("Host: Open is taken"));
+				else Step = 2; // Its cube comes with the host's match
+				return Next();
+			}
 			if (!Mine && Took < (bEditor ? 900 : 120)) return true;
-			if (!Check(Mine && Cubes == 1, FString::Printf(TEXT("alone, this player has the one cube (%d)"), Cubes))) return End();
+			if (!Check(Mine && Cubes <= (Role == TEXT("alone") ? 1 : 2), FString::Printf(TEXT("the start flags start a match, and this player has a cube (%d): %s"), Cubes, *Match->ReadStatus().Message))) return End();
 			return Next();
 		case 1:
-			if (Took < 1) return true;
+			if (!Mine ? Took < 60 : Took < 1) return true;
+			if (!Mine) return Check(false, FString::Printf(TEXT("this player has a cube: %s"), *Match->ReadStatus().Message)), End();
 			Check(Mine->FindComponentByClass<UStaticMeshComponent>() != nullptr, TEXT("which is BP_Mover, with its Cube"));
 			Check(Player->GetViewTarget() && Player->GetViewTarget()->IsA<ACameraActor>(), TEXT("seen by the level's camera"));
-			Check(FMath::Abs(Mine->GetActorLocation().X) < 1 && FMath::Abs(Mine->GetActorLocation().Y) < 1, FString::Printf(TEXT("in the middle: %s"), *Mine->GetActorLocation().ToString()));
 			At = Mine->GetActorLocation();
+			// (either of two started together may come second)
+			Check(FMath::Abs(At.X) < 1 && (FMath::Abs(At.Y) < 1 || (!bMenu && Role != TEXT("alone") && FMath::Abs(At.Y - 200) < 1)), FString::Printf(TEXT("in the middle, or beside whoever came first: %s"), *At.ToString()));
 			Key(EKeys::Right, IE_Pressed);
 			return Next();
 		case 2:
@@ -104,7 +115,7 @@ private:
 			Key(EKeys::Right, IE_Released);
 			Check(Mine->GetActorLocation().Y > At.Y + 100, FString::Printf(TEXT("and the right arrow moves it: %s"), *Mine->GetActorLocation().ToString()));
 			if (Role == TEXT("alone")) return End();
-			if (bHost) Check(Match->Open(), TEXT("Host: Open is taken"));
+			if (!bMenu) Step = 3; // They meet with no code
 			return Next();
 		case 3:
 		{

@@ -83,7 +83,7 @@ namespace Yard.Tests
                       $"a Rigidbody a script made fell from y 30 to y {own.transform.position.y:0.00} (Physics.simulationMode {Physics.simulationMode})");
 
             // The network says the game starts: it does, with the ball where the scene has it, and the match moves it
-            late.start = "";
+            late.start = "--start";
             var started = Time.realtimeSinceStartup;
             while (!(runner.running && Shown(ball)))
             {

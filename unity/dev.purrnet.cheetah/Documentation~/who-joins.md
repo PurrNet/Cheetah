@@ -48,8 +48,8 @@ accepts them.
 - **Each half may take its time**, up to 30 seconds. The proof is up to 4,096 bytes, and travels encrypted.
 - If the check throws, the player is refused and the error is in the host's log.
 - When you open a room with an authenticator, your own player makes a proof and your game checks it locally
-  before anyone can join. If refused, you hear a denied disconnect with the reason. Your solo match keeps
-  running and you can try again. Without an authenticator, opening skips this step.
+  before anyone can join. If refused, you hear a denied disconnect with the reason. A match you were playing alone
+  keeps running and you can try again. Without an authenticator, opening skips this step.
 
 On a `NetworkManager` it's Lion that asks, before it gives the player a `PlayerID`. The package gives the manager this
 check by itself, unless you put an authenticator of your own on it. There the host's own player is asked too.

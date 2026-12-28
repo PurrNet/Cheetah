@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace PurrNet.Cheetah.Unity
 {
-    /// <summary>How <c>Session.Open()</c> lets others join a match that no PurrNet network carries.</summary>
+    /// <summary>Who runs the game's matches, where no PurrNet network carries them.</summary>
     public enum PurrHostingMode
     {
         /// <summary>What Project Settings &gt; PurrNet Cheetah says. A runner saved before the setting existed has this.</summary>
@@ -11,5 +11,11 @@ namespace PurrNet.Cheetah.Unity
         PlayerHosted = 1,
         /// <summary>No player hosts: the relay orders inputs, every machine runs the match, and it goes on when anyone leaves.</summary>
         Consensus = 2,
+        /// <summary>
+        /// A server you deploy runs the matches, and players join it. <c>Session.Open()</c> has nothing to open.
+        /// </summary>
+        DedicatedServer = 3,
+        /// <summary>One player and no network. <c>Session.Start()</c> starts the match, and nobody can join it.</summary>
+        SinglePlayer = 4,
     }
 }

@@ -314,8 +314,8 @@ static char program[] = "embed", network[] = "--network", bytes[] = "1200";
 static void hosted(const char *root, const char *game, const char *again, const char *next)
 {
     printf("hosted\n");
-    char *argv[] = {program, network, bytes};
-    if (!begin(root, "hosted", game, 3, argv)) {
+    char *argv[] = {program, network, bytes, (char *)"--start"};
+    if (!begin(root, "hosted", game, 4, argv)) {
         CHECK(!"the embed started from the folder's build");
         return;
     }
@@ -388,8 +388,8 @@ static void hosted(const char *root, const char *game, const char *again, const 
 static void joined(const char *root, const char *game, const char *again)
 {
     printf("joined\n");
-    char *argv[] = {program, network, bytes};
-    if (!begin(root, "joined", game, 3, argv)) {
+    char *argv[] = {program, network, bytes, (char *)"--start"};
+    if (!begin(root, "joined", game, 4, argv)) {
         CHECK(!"the embed started from the folder's build");
         return;
     }
@@ -439,8 +439,8 @@ static void shared(const char *root, const char *game)
     void *by_other = copy_file(game, held) ? dlopen(held, RTLD_NOW | RTLD_LOCAL) : NULL;
 #endif
     CHECK(by_other != NULL);
-    char *argv[] = {program};
-    CHECK(begin(root, "shared", game, 1, argv));
+    char *argv[] = {program, (char *)"--start"};
+    CHECK(begin(root, "shared", game, 2, argv));
     if (bench.e) {
         run(0.2);
         CHECK(status().state == PURR_SESSION_CONNECTED && status().predicted_tick > 0u);
@@ -473,9 +473,9 @@ static void leave_loaded(const char *library)
 static void taken(const char *root, const char *game, const char *again)
 {
     printf("taken\n");
-    char *argv[] = {program};
+    char *argv[] = {program, (char *)"--start"};
     before_start = leave_loaded;
-    const bool began = begin(root, "taken", game, 1, argv);
+    const bool began = begin(root, "taken", game, 2, argv);
     before_start = NULL;
     CHECK(stuck_library != NULL);
     CHECK(began);
@@ -565,9 +565,9 @@ static void run_until(const uint32_t reloaded, const uint32_t problems)
 static void held(const char *root, const char *game, const char *again)
 {
     printf("held\n");
-    char *argv[] = {program};
+    char *argv[] = {program, (char *)"--start"};
     before_start = hold_a_moment;
-    const bool began = begin(root, "held", game, 1, argv);
+    const bool began = begin(root, "held", game, 2, argv);
     before_start = NULL;
     WaitForSingleObject(letting_go, INFINITE);
     CloseHandle(letting_go);
@@ -594,7 +594,7 @@ static void held(const char *root, const char *game, const char *again)
     end();
 
     before_start = hold_for_good;
-    CHECK(!begin(root, "held", game, 1, argv));
+    CHECK(!begin(root, "held", game, 2, argv));
     before_start = NULL;
     CloseHandle(holding);
     CHECK(strstr(said, "game-1.dll") && strstr(said, "another program has it open (Windows error 32)")
@@ -647,8 +647,8 @@ static DWORD WINAPI watch_copy(void *unused)
 static void copied(const char *root, const char *game, const char *again)
 {
     printf("copied\n");
-    char *argv[] = {program};
-    CHECK(begin(root, "copied", game, 1, argv));
+    char *argv[] = {program, (char *)"--start"};
+    CHECK(begin(root, "copied", game, 2, argv));
     if (!bench.e) return;
     DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &watched.game, 0, FALSE,
                     DUPLICATE_SAME_ACCESS);
@@ -691,8 +691,8 @@ static void copied(const char *root, const char *game, const char *again)
 static void prompt_check(const char *root, const char *game, const char *again)
 {
     printf("prompt_check\n");
-    char *argv[] = {program};
-    if (!begin(root, "prompt_check", game, 1, argv)) {
+    char *argv[] = {program, (char *)"--start"};
+    if (!begin(root, "prompt_check", game, 2, argv)) {
         CHECK(!"the embed started from the folder's build");
         return;
     }
@@ -711,8 +711,8 @@ static void prompt_check(const char *root, const char *game, const char *again)
 static void described(const char *root, const char *game, const char *again, const char *next)
 {
     printf("described\n");
-    char *argv[] = {program};
-    if (!begin(root, "described", game, 1, argv)) {
+    char *argv[] = {program, (char *)"--start"};
+    if (!begin(root, "described", game, 2, argv)) {
         CHECK(!"the embed started from the folder's build");
         return;
     }
@@ -754,8 +754,8 @@ static void take_from(const char *dir)
 static void held_back(const char *root, const char *game, const char *again)
 {
     printf("held_back\n");
-    char *argv[] = {program};
-    if (!begin(root, "held_back", game, 1, argv)) {
+    char *argv[] = {program, (char *)"--start"};
+    if (!begin(root, "held_back", game, 2, argv)) {
         CHECK(!"the embed started from the folder's build");
         return;
     }
@@ -824,8 +824,8 @@ static uint32_t input_field(const uint32_t offset)
 static void given(const char *root, const char *game, const char *again, const char *next)
 {
     printf("given\n");
-    char *argv[] = {program};
-    if (!begin(root, "given", game, 1, argv)) {
+    char *argv[] = {program, (char *)"--start"};
+    if (!begin(root, "given", game, 2, argv)) {
         CHECK(!"the embed started from the folder's build");
         return;
     }
@@ -852,6 +852,73 @@ static void given(const char *root, const char *game, const char *again, const c
     end();
 }
 
+// A build that comes in, or starts the game over, leaves this machine in what it was in: in no match where it was in
+// none, with no player of its own where it had none, and on its way back to the match it had joined
+static void stays(const char *root, const char *game, const char *again, const char *next)
+{
+    printf("stays\n");
+    char *none[] = {program, network, bytes};
+    if (!begin(root, "stays", game, 3, none)) {
+        CHECK(!"the embed started from the folder's build");
+        return;
+    }
+    run(0.2);
+    CHECK(status().state == PURR_SESSION_OFFLINE && !status().server);
+    CHECK(publish(again, 2));
+    RUN_UNTIL(3.0, bench.reloaded == 1u);
+    run(0.2);
+    CHECK(bench.reloaded == 1u && status().state == PURR_SESSION_OFFLINE && !status().server);
+    CHECK(publish(next, 3));
+    RUN_UNTIL(3.0, bench.over == 1u);
+    run(0.2);
+    CHECK(bench.over == 1u && status().state == PURR_SESSION_OFFLINE && !status().server);
+    // In a match and out of it again: the same
+    CHECK(purr_embed_request(bench.e, PURR_REQUEST_START, NULL, 0u));
+    run(0.2);
+    CHECK(status().state == PURR_SESSION_CONNECTED && status().player == 1u);
+    CHECK(purr_embed_request(bench.e, PURR_REQUEST_LEAVE, NULL, 0u));
+    CHECK(publish(game, 4));
+    RUN_UNTIL(3.0, bench.over == 2u);
+    run(0.2);
+    CHECK(bench.over == 2u && status().state == PURR_SESSION_OFFLINE && !status().server);
+    // A match with no player here goes on with none, and starts over with none
+    CHECK(purr_embed_request(bench.e, PURR_REQUEST_START, NULL, PURR_START_UNPLAYED));
+    run(0.2);
+    CHECK(status().server && status().player == 0u);
+    CHECK(publish(again, 5));
+    RUN_UNTIL(3.0, bench.reloaded == 2u);
+    run(0.2);
+    CHECK(bench.reloaded == 2u && status().state == PURR_SESSION_CONNECTED && status().server && status().player == 0u);
+    CHECK(publish(next, 6));
+    RUN_UNTIL(3.0, bench.over == 3u);
+    run(0.2);
+    CHECK(bench.over == 3u && status().state == PURR_SESSION_CONNECTED && status().server && status().player == 0u);
+    // One it joined is asked for again, where it was
+    CHECK(purr_embed_request(bench.e, PURR_REQUEST_JOIN, "the host", 0u));
+    run(0.1);
+    const uint32_t serial = bench.state.serial;
+    CHECK(bench.state.ask == PURR_EMBED_NETWORK_JOIN && status().state == PURR_SESSION_CONNECTING);
+    CHECK(publish(game, 7));
+    RUN_UNTIL(3.0, bench.over == 4u);
+    run(0.1);
+    CHECK(bench.over == 4u && !status().server && status().state == PURR_SESSION_CONNECTING);
+    CHECK(bench.state.ask == PURR_EMBED_NETWORK_JOIN && bench.state.serial != serial && strcmp(bench.state.text, "the host") == 0);
+    CHECK(bench.problems == 0u);
+    end();
+
+    // A program that starts with no player of its own, as its command line says
+    char *server[] = {program, network, bytes, (char *)"--host", (char *)"--no-player"};
+    CHECK(begin(root, "stays", game, 5, server));
+    if (!bench.e) return;
+    run(0.2);
+    CHECK(status().server && status().open && status().player == 0u);
+    CHECK(publish(next, 2));
+    RUN_UNTIL(3.0, bench.over == 1u);
+    run(0.2);
+    CHECK(status().server && status().open && status().player == 0u && bench.state.ask == PURR_EMBED_NETWORK_HOST);
+    end();
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 5) {
@@ -866,6 +933,7 @@ int main(int argc, char **argv)
     described(argv[1], argv[2], argv[3], argv[4]);
     taken(argv[1], argv[2], argv[3]);
     given(argv[1], argv[2], argv[3], argv[4]);
+    stays(argv[1], argv[2], argv[3], argv[4]);
 #ifdef _WIN32
     held(argv[1], argv[2], argv[3]);
     copied(argv[1], argv[2], argv[3]);

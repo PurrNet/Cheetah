@@ -109,6 +109,86 @@ static bool serve_beside(const char *name, const char *extension, char *path, co
     return written >= 0 && (size_t)written < room;
 }
 
+// What every match starts with (--opening): Main's start, and the commands the file has, which the program that wrote it
+// gave a start of its own (purr_embed_opening_take)
+static struct {
+    uint8_t *bytes; // The game's start, for as long as the server runs
+} serve_opening;
+
+static bool serve_open_with(void *user, const purr_hosting_request *request, purr_server_desc *match)
+{
+    (void)user;
+    (void)request;
+    match->start = serve_opening.bytes;
+    return true;
+}
+
+static bool serve_read_opening(const purr_game *game, const char *path)
+{
+    if (!game->start_opening || !game->opening_bytes) {
+        fputs("purr: --opening: this game's matches start with nothing, so there's nothing to open them with\n", stderr);
+        return false;
+    }
+    FILE *f = fopen(path, "rb" PURR_OWN_FILE);
+    if (!f) {
+        fprintf(stderr, "purr: --opening: can't open %s\n", path);
+        return false;
+    }
+    uint8_t *start = calloc(1, game->start_size);
+    uint8_t *at = start ? start + game->start_opening + 2u * sizeof(uint32_t) : NULL;
+    const size_t size = at ? fread(at, 1, game->opening_bytes, f) : 0;
+    const bool whole = at && !ferror(f) && fgetc(f) == EOF;
+    fclose(f);
+    if (!whole) {
+        fprintf(stderr, "purr: --opening: %s is more than a match of this game opens with (%u bytes)\n", path, (unsigned)game->opening_bytes);
+        free(start);
+        return false;
+    }
+    memcpy(start, &(int32_t){-1}, sizeof(int32_t)); // Main's: a purr_start's scene is its first field
+    memcpy(start + game->start_opening, &(uint32_t){(uint32_t)size}, sizeof(uint32_t));
+    serve_opening.bytes = start;
+    return true;
+}
+
+// The program that started this one, to stop with (--parent): its number is another's once it's gone, so it's held
+#ifdef _WIN32
+static HANDLE serve_parent;
+#else
+static pid_t serve_parent;
+#endif
+
+static void serve_watch_parent(const uint32_t pid)
+{
+#ifdef _WIN32
+    serve_parent = OpenProcess(SYNCHRONIZE, FALSE, pid);
+#else
+    serve_parent = (pid_t)pid;
+#endif
+}
+
+static bool serve_parent_gone(void)
+{
+#ifdef _WIN32
+    return !serve_parent || WaitForSingleObject(serve_parent, 0) == WAIT_OBJECT_0;
+#else
+    return kill(serve_parent, 0) != 0 && errno == ESRCH;
+#endif
+}
+
+// The file that says to go on (--while), which the program that started this one deletes to stop it: Windows has no
+// signal that asks a program with no console to end. Looked for a few times a second
+static bool serve_goes_on(const char *file, const double now)
+{
+    static double next;
+    if (now < next) return true;
+    next = now + 0.05;
+#ifdef _WIN32
+    return _access(file, 0) == 0;
+#else
+    return access(file, F_OK) == 0;
+#endif
+}
+
 static bool serve_load(const purr_serve_desc *desc)
 {
     if (!desc->assets) return true;
@@ -790,13 +870,13 @@ static void serve_nap(void)
 int purr_serve(const purr_serve_desc *desc)
 {
     if (!desc || !desc->game || !desc->pack_name) return 2;
-    const char *journal = NULL, *record = NULL, *replay = NULL, *command = NULL;
-    uint32_t port = 7777, frames = 0;
+    const char *journal = NULL, *record = NULL, *replay = NULL, *command = NULL, *opening = NULL, *while_file = NULL;
+    uint32_t port = 7777, frames = 0, parent = 0;
     // A sharded game's world (purr/shards.h): regions along x to start with,
     // each this wide (0: 16 times its reach), and the entities a region's
     // shard owns before it splits (0: never)
     uint32_t regions = 1, shard_width = 0, shard_most = 0;
-    bool udp_only = false, verify = false, seal = false, upgrade = false;
+    bool udp_only = false, here = false, verify = false, seal = false, upgrade = false;
     purr_hosting_desc host = {.game = desc->game, .entropy = purr_platform_entropy, .secure_peer = serve_secure, .tick_rate = desc->tick_rate,
                               .timeout = desc->timeout};
     for (int i = 1; i < desc->argc; i++) {
@@ -806,6 +886,9 @@ int purr_serve(const purr_serve_desc *desc)
                    "\nOptions:\n"
                    "  --port <n>                  UDP/signaling listen port (default 7777)\n"
                    "  --max-matches <n>           Maximum concurrent matches (1..4096)\n"
+                   "  --one-match                 Everyone who asks for a match plays in the same one\n"
+                   "  --opening <file>            What each match starts with, as the editor that wrote the file\n"
+                   "                              had it (its open scenes)\n"
                    "  --max-connections <n>       Maximum concurrent player connections\n"
                    "  --tick-rate <n>             Ticks per second its matches run at (1..1000), instead of the\n"
                    "                              rate the server was built with\n"
@@ -815,6 +898,9 @@ int purr_serve(const purr_serve_desc *desc)
                    "                              server was built with (<server>.authenticator beside it)\n"
                    "  --anonymous                 Allow unauthenticated match create and join\n"
                    "  --udp-only                  Direct UDP only (no PurrLay room signaling)\n"
+                   "  --local                     Take players on this machine alone (with --udp-only)\n"
+                   "  --parent <pid>              Stop when that program does\n"
+                   "  --while <file>              Stop when that file is deleted\n"
                    "  --frames <n>                Stop after n server loop updates, even when idle\n"
                    "                              Match ticks advance independently. Required with PURR_HIDDEN=1\n"
                    "  --record-matches <folder>   Record each match to a folder\n"
@@ -832,6 +918,10 @@ int purr_serve(const purr_serve_desc *desc)
         } else if (strcmp(a, "--anonymous") == 0) {
             host.allow_anonymous_create = host.allow_anonymous_join = true;
         } else if (strcmp(a, "--udp-only") == 0) udp_only = true;
+        else if (strcmp(a, "--local") == 0) here = true;
+        else if (strcmp(a, "--one-match") == 0) host.one_match = true;
+        else if (strcmp(a, "--opening") == 0 && i + 1 < desc->argc && desc->argv[i + 1][0]) opening = desc->argv[++i];
+        else if (strcmp(a, "--while") == 0 && i + 1 < desc->argc && desc->argv[i + 1][0]) while_file = desc->argv[++i];
         else if (strcmp(a, "--shard-verify") == 0) verify = true;
         else if (strcmp(a, "--shard-seal") == 0) seal = true;
         else if (strcmp(a, "--shard-upgrade") == 0) upgrade = true;
@@ -847,12 +937,14 @@ int purr_serve(const purr_serve_desc *desc)
                                 : strcmp(a, "--tick-rate") == 0 ? PURR_TICK_RATE_MOST
                                 : strcmp(a, "--timeout") == 0 ? PURR_TIMEOUT_MOST
                                 : strcmp(a, "--frames") == 0 ? 1000000000u
+                                : strcmp(a, "--parent") == 0 ? UINT32_MAX
                                 : strcmp(a, "--shards") == 0 ? 256u
                                 : strcmp(a, "--shard-width") == 0 || strcmp(a, "--shard-most") == 0 ? 2000000000u : 0u;
             if (!most || i + 1 >= desc->argc || !serve_number(desc->argv[++i], most, &value) || !value
                 || (strcmp(a, "--timeout") == 0 && value < PURR_TIMEOUT_LEAST)) {
                 fprintf(stderr, "purr: invalid server option %s; use --port, --max-matches, --max-connections, --tick-rate, --timeout, "
-                                "--authenticator <command>, --anonymous, --udp-only, --frames, --record-matches <folder>, --replay-match <file>, or "
+                                "--authenticator <command>, --anonymous, --udp-only, --local, --one-match, --opening <file>, --parent <pid>, --while <file>, "
+                                "--frames, --record-matches <folder>, --replay-match <file>, or "
                                 "for a sharded game --shards, --shard-width, "
                                 "--shard-most and --shard-journal <folder>, with --shard-verify, --shard-seal or "
                                 "--shard-upgrade\n", a);
@@ -866,6 +958,7 @@ int purr_serve(const purr_serve_desc *desc)
             else if (strcmp(a, "--shards") == 0) regions = value;
             else if (strcmp(a, "--shard-width") == 0) shard_width = value;
             else if (strcmp(a, "--shard-most") == 0) shard_most = value;
+            else if (strcmp(a, "--parent") == 0) parent = value;
             else frames = value;
         }
     }
@@ -890,6 +983,14 @@ int purr_serve(const purr_serve_desc *desc)
         fputs("purr: --record-matches doesn't work in a sharded game; use --shard-journal <folder>\n", stderr);
         return 2;
     }
+    if (here && !udp_only) {
+        fputs("purr: --local needs --udp-only: a server with a room on the relay is reached from anywhere\n", stderr);
+        return 2;
+    }
+    if (opening && desc->game->shards) {
+        fputs("purr: --opening doesn't work in a sharded game, whose players all join one world\n", stderr);
+        return 2;
+    }
     if (replay) { // No server, no port, no admission: the game's assets, then its ticks
         if (!serve_load(desc)) return 1;
         const int replayed = serve_replay(desc, replay);
@@ -901,7 +1002,15 @@ int purr_serve(const purr_serve_desc *desc)
         return 2;
     }
     if (desc->entry) desc->entry(&host);
-    if (desc->main_is_local && !host.start) {
+    if (opening) {
+        if (host.start) {
+            fputs("purr: --opening doesn't work with a start callback of the game's own (purr_server_entry), which says what each match starts with\n", stderr);
+            return 2;
+        }
+        if (!serve_read_opening(desc->game, opening)) return 1;
+        host.start = serve_open_with;
+    }
+    if (desc->main_is_local && (!host.start || opening)) {
         fputs("purr: Main is local; define purr_server_entry and select a match scene in its start callback\n", stderr);
         return 2;
     }
@@ -967,8 +1076,8 @@ int purr_serve(const purr_serve_desc *desc)
         host.io = purr_platform_io_init(id, journal ? store : NULL);
     }
     // A hidden run (a test) listens on this machine alone: no port opens to the network, and the firewall asks nothing
-    if (!(udp_only ? (purr_hidden() ? purr_platform_udp_open_local((uint16_t)port, &host.transport)
-                                    : purr_platform_udp_open((uint16_t)port, &host.transport))
+    if (!(udp_only ? (here || purr_hidden() ? purr_platform_udp_open_local((uint16_t)port, &host.transport)
+                                            : purr_platform_udp_open((uint16_t)port, &host.transport))
                    : purr_platform_host_open((uint16_t)port, &host.transport))) {
         fprintf(stderr, "purr: cannot listen on server port %u\n", (unsigned)port);
         purr_pack_unload();
@@ -1082,6 +1191,7 @@ int purr_serve(const purr_serve_desc *desc)
         }
     }
     serve_stopped = 0;
+    if (parent) serve_watch_parent(parent);
     void (*previous_int)(int) = signal(SIGINT, serve_stop);
     void (*previous_term)(int) = signal(SIGTERM, serve_stop);
     fprintf(stderr, "purr: dedicated server listening on port %u\n", (unsigned)port);
@@ -1095,6 +1205,7 @@ int purr_serve(const purr_serve_desc *desc)
     char shown[PURR_ROOM_CODE_LENGTH + 1] = {0};
     while (!seal && !serve_stopped && (!frames || update++ < frames)) {
         const double now = (double)purr_time_now_ns() * 1e-9;
+        if ((parent && serve_parent_gone()) || (while_file && !serve_goes_on(while_file, now))) break;
         if (host.poll) host.poll(host.user, h, now);
         if (checker) {
             purr_gate_update(gate, now);

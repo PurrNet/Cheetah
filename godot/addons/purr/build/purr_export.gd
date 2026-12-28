@@ -146,7 +146,7 @@ func _export_end() -> void:
 # warning, not a failed export: the game may open no room at all
 func _register(built: String, platform: String, replay: Dictionary) -> void:
 	var project := PurrRunner.project_key()
-	if not PurrRunner.opens_consensus(_runners_mode()):
+	if runners_mode() != PurrRunner.HostingMode.CONSENSUS or runners(&"godot_network", false):
 		return
 	if project == "":
 		_warn("this export has no PurrNet project, so Session.open() and Session.join() will be refused in it. Rooms without one work only while you play from the editor, and in a web export published to a temporary link. Link a free project at the top of the Cheetah panel, at the bottom of the editor, and export again. If the game doesn't use Consensus, set Project Settings > Cheetah > Hosting Mode to Player Hosted.")
@@ -156,7 +156,7 @@ func _register(built: String, platform: String, replay: Dictionary) -> void:
 	if said.word == "replay":
 		_warn(said.why)
 	elif said.word != "":
-		_warn("this export isn't registered for Consensus, so Session.open() will be refused in it. %s If the game doesn't use Consensus, set Project Settings > Cheetah > Hosting Mode to Player Hosted." % said.why)
+		_warn("this export isn't registered for Consensus, so Session.open() will be refused in it. %s If the game doesn't use Consensus, set Project Settings > Cheetah > Hosting Mode to the mode it uses." % said.why)
 
 
 func _warn(why: String) -> void:
@@ -166,15 +166,20 @@ func _warn(why: String) -> void:
 		exporter.call("add_message", 2, "Purr", why)   # EditorExportPlatform.EXPORT_MESSAGE_WARNING
 
 
-# The Hosting Mode the project's runner has: Session's is the `Purr` autoload, a scene where a project set its own on it
-static func _runners_mode() -> PurrRunner.HostingMode:
+## The Hosting Mode the project's runner has
+static func runners_mode() -> PurrRunner.HostingMode:
+	return PurrRunner.hosting_of(runners(&"hosting_mode", PurrRunner.HostingMode.PROJECT_SETTING))
+
+
+## A property of the project's runner: Session's is the `Purr` autoload, a scene where a project set its own on it
+static func runners(property: StringName, otherwise: Variant) -> Variant:
 	var runner := load(str(ProjectSettings.get_setting("autoload/Purr", "")).trim_prefix("*")) as PackedScene if ProjectSettings.has_setting("autoload/Purr") else null
 	if runner:
 		var state := runner.get_state()
 		for i in state.get_node_property_count(0):
-			if state.get_node_property_name(0, i) == &"hosting_mode":
+			if state.get_node_property_name(0, i) == property:
 				return state.get_node_property_value(0, i)
-	return PurrRunner.HostingMode.PROJECT_SETTING
+	return otherwise
 
 
 # The editor's side of the addon (the build, the lowering, this) extends editor classes an export doesn't have

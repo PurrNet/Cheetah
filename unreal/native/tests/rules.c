@@ -46,12 +46,13 @@ static bool fill(const purr_unreal_api *api, purr_unreal_match *m, const int32_t
 static void play(const purr_unreal_api *api, const char *folder, const char *name, double came_to[KINDS])
 {
     char why[1024] = "";
-    purr_unreal_match *m = api->open(folder, "", false, "", "", why, sizeof why);
+    purr_unreal_match *m = api->open(folder, "", PURR_UNREAL_PLAYER, "", "", why, sizeof why);
     if (!m) {
         printf("     %s\n", why);
         check(false, name);
         return;
     }
+    api->request(m, PURR_UNREAL_START, NULL, 0);
     for (int i = 0; i < 5; i++) api->frame(m, 1.0f / 60.0f, 1280, 720, NULL);
     for (int32_t kind = 0; kind < KINDS; kind++) {
         static double tick[TICKS], none[TICKS];

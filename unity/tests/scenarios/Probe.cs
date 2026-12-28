@@ -77,7 +77,9 @@ static class ScenarioProbe
             if (!Rest) return;
             PurrBuild.AsEditor = true; // Play is refused and started again as in an editor somebody sits at
             var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects);
-            new GameObject("Runner").AddComponent<PurrRunner>();
+            var runner = new GameObject("Runner").AddComponent<PurrRunner>();
+            runner.startServerFlags = PurrRunner.DefaultServerFlags; // As one added in the editor
+            runner.startClientFlags = PurrRunner.DefaultClientFlags;
             new GameObject("Mover").AddComponent(Type.GetType("Mover, Assembly-CSharp"));
             EditorSceneManager.SaveScene(scene, Scene);
             var config = ScriptableObject.CreateInstance(Find("Unity.Multiplayer.PlayMode.Editor.OrchestratedScenario", "Unity.Multiplayer.PlayMode.Editor.ScenarioConfig", "Unity.Multiplayer.PlayMode.Scenarios.Editor.ScenarioConfig"));

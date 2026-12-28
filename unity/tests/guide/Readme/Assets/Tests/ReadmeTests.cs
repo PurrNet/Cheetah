@@ -31,6 +31,7 @@ public class ReadmeTests
         var runner = Object.FindAnyObjectByType<PurrRunner>();
         if (runner == null) runner = new GameObject("Purr").AddComponent<PurrRunner>();
         runner.editInput += Press;
+        if (runner.state == PurrSessionState.Offline) runner.Request(PurrRequest.Start);
         var until = Time.realtimeSinceStartup + 20;
         var port = System.Environment.GetEnvironmentVariable("GUIDE_SERVER_PORT");
         if (!string.IsNullOrEmpty(port))

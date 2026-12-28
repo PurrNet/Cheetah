@@ -18,7 +18,7 @@ const scene = app.stage.addChild(new Container());
 // Starts a match on this page only. The Invite button (invite.ts) opens it to others. Rooms work in dev and on a
 // temporary link (npm run share). Before you publish the page anywhere else, add projectKey: your
 // free project's public key (pk_pub_...) from purrnet.dev.
-const sim = await Simulation.load(game, { scene, canvas: app.canvas, pixelsPerUnit: UNIT });
+const sim = await Simulation.load(game, { scene, canvas: app.canvas, pixelsPerUnit: UNIT, start: true });
 addInvite(sim);
 
 // Makes a model for each entity, drawn around its middle. A Sprite works too: set its anchor to 0.5. The game moves the

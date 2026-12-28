@@ -380,6 +380,7 @@ static bool purr_run_carried_open;
 static bool (*purr_run_holds)(const void *start);
 static bool purr_run_held;
 static bool purr_run_held_start;
+static uint32_t purr_run_held_port; // ...and whether this machine plays in it (PURR_START_UNPLAYED)
 static bool purr_run_releasing; // ...as it's started, which no hold stops
 static bool purr_run_held_room; // ...where what's held is a room's match, asked for with no start (or left for with a pass)
 // While a frame's requests are read: a start waits for the ones after it, so Session.Start(); Session.Open(); of a
@@ -399,6 +400,16 @@ static uint32_t purr_run_gone_heard;
 // How many Connecteds it said, and how many starts, joins, connects, leaves and ends were asked of it by whoever asks:
 // one on its way is over once another comes (embed_session.inc)
 static uint32_t purr_run_connects, purr_run_moves;
+
+// Which match the program begins with, where the game runs inside another program (purr/embed.h): none, unless its
+// command line asks for one (--start, --host, --join, --connect). A run by itself begins with Main's. `unplayed`: the
+// one it starts has no player of this machine's (--no-player)
+static bool purr_run_starts, purr_run_starts_unplayed;
+// What such a program had going as its run ended, for the one that begins in its place (a build that starts over): what
+// was on is on again, and a machine that was in no match stays in none. FIRST: nothing ran before
+static enum { PURR_RUN_HAD_FIRST, PURR_RUN_HAD_NONE, PURR_RUN_HAD_OWN, PURR_RUN_HAD_ANOTHERS } purr_run_had;
+static bool purr_run_had_unplayed;
+static bool purr_run_guest; // The match it's in, or on its way to, is one it joined
 
 // Where the program this runs inside shows that a Session call did nothing (purr_run_say_refused); NULL for stderr
 static void (*purr_run_refuses)(const char *why);
@@ -680,6 +691,10 @@ static struct {
 // A match with no host, in a Consensus room of PurrLay: the program's choice of how
 // Session.Open() with no port, and Session.Join of a code, meet others. While a room opens, the match goes on as it was
 static bool purr_run_consensus; // Consensus, not Player Hosted
+// ...or meets nobody: a game for one player, and one whose matches are all a dedicated server's, which this machine joins
+// and never opens
+static enum { PURR_RUN_MEETS, PURR_RUN_SINGLE, PURR_RUN_SERVED } purr_run_mode;
+static uint32_t purr_run_listens; // The UDP port this machine's match was last opened on
 static char purr_run_region[64]; // Where a room opens: "" for the region that answers first
 static bool purr_run_registers; // The program registers a build the project doesn't know (purr/embed.h)
 static enum { CONSENSUS_OUT, CONSENSUS_OPENING, CONSENSUS_IN } purr_run_consensus_room;
@@ -865,15 +880,17 @@ static inline bool purr_run_udp_to(const purr_address server, purr_transport *ou
 static inline bool purr_run_hosted_request(const purr_session_request *request)
 {
     const char *slash = strrchr(request->text, '/');
-    if (!slash || slash == request->text || !slash[1]) return false;
+    // A game whose matches are a dedicated server's asks it for one (as /0 does) with its address alone
+    const bool any = !slash && purr_run_mode == PURR_RUN_SERVED;
+    if (!any && (!slash || slash == request->text || !slash[1])) return false;
     uint64_t match = 0;
-    for (const char *p = slash + 1; *p; p++) {
+    for (const char *p = any ? "" : slash + 1; *p; p++) {
         if (*p < '0' || *p > '9' || match > UINT64_C(0x0000ffffffffffff) / 10u) return false;
         match = match * 10u + (unsigned)(*p - '0');
         if (match > UINT64_C(0x0000ffffffffffff)) return false;
     }
-    const size_t n = (size_t)(slash - request->text);
-    if (n >= sizeof purr_run_hosting_endpoint) return false;
+    const size_t n = any ? strlen(request->text) : (size_t)(slash - request->text);
+    if (!n || n >= sizeof purr_run_hosting_endpoint) return false;
     memcpy(purr_run_hosting_endpoint, request->text, n);
     purr_run_hosting_endpoint[n] = 0;
     purr_transport transport = {0};
@@ -900,6 +917,7 @@ static inline bool purr_run_hosted_request(const purr_session_request *request)
 static inline void purr_run_hold(const void *start)
 {
     purr_run_held = true;
+    purr_run_held_port = 0u;
     purr_run_held_room = false;
     purr_run_held_open = (purr_session_request){0};
     purr_run_held_start = start != NULL;
@@ -942,13 +960,45 @@ static inline purr_refusal purr_run_not_theirs(const purr_session_request *reque
                ? PURR_REFUSED_OWN : PURR_REFUSED_NOT;
 }
 
+// Why the program's hosting mode has no `request`: PURR_REFUSED_NOT where it has. A network of the game's or the program's
+// says itself who hosts its matches
+static inline purr_refusal purr_run_mode_refuses(const uint32_t request)
+{
+    if (purr_run_mode == PURR_RUN_MEETS || purr_run_registered()) return PURR_REFUSED_NOT;
+    if (request == PURR_REQUEST_OPEN) return purr_run_mode == PURR_RUN_SINGLE ? PURR_REFUSED_SINGLE : PURR_REFUSED_SERVED;
+    const bool joins = request == PURR_REQUEST_JOIN || request == PURR_REQUEST_CONNECT;
+    return joins && purr_run_mode == PURR_RUN_SINGLE ? PURR_REFUSED_SINGLE : PURR_REFUSED_NOT;
+}
+
+// Whether `request` joins the match this machine runs with nobody playing on it: by its room's code, or by this machine's
+// own address and the port it's open on
+static inline bool purr_run_joins_own(const purr_session_request *request)
+{
+    if (!purr_session_watches(purr_run_session) || !purr_session_status_of(purr_run_session).open) return false;
+    if (request->kind == PURR_REQUEST_JOIN) {
+        const char *a = request->text, *b = purr_run_room;
+        while (*a && (*a >= 'a' && *a <= 'z' ? *a - 'a' + 'A' : *a) == (*b >= 'a' && *b <= 'z' ? *b - 'a' + 'A' : *b)) a++, b++;
+        return a != request->text && !*a && !*b;
+    }
+    purr_address server;
+    return request->kind == PURR_REQUEST_CONNECT && !purr_run_registered() && request->port && request->port <= 65535u
+        && purr_platform_resolve(request->text, (uint16_t)request->port, &server) && server.host >> 24 == 127u
+        && server.port == purr_run_listens;
+}
+
 // Does `request`, or says why it does nothing. What comes of a join, a connect, a start or an open on its way is the
 // session's Connected and Disconnected to say, and no refusal.
 static inline purr_refusal purr_run_try_request(const purr_session_request *request, const void *start)
 {
     if (request->kind == PURR_REQUEST_OPEN && request->port > 65535u) return PURR_REFUSED_PORT;
+    const purr_refusal mode = purr_run_mode_refuses(request->kind);
+    if (mode) return mode;
     if (!purr_run_releasing && (request->kind == PURR_REQUEST_START || request->kind == PURR_REQUEST_JOIN
                                 || request->kind == PURR_REQUEST_CONNECT || request->kind == PURR_REQUEST_LEAVE)) purr_run_moves++;
+    if (purr_run_joins_own(request)) { // The match goes on, with its player in it
+        if (purr_run_who == PURR_RUN_CHECKED) return PURR_REFUSED_CHECKED;
+        return purr_session_play_here(purr_run_session) ? PURR_REFUSED_NOT : PURR_REFUSED_FULL;
+    }
     // A room on its way, or a start that waits: a close or an end calls it off, with no match to be the host of
     const bool on_its_way = purr_run_room_first || purr_run_held || purr_run_opening.phase != OPEN_IDLE
                          || purr_run_consensus_room == CONSENSUS_OPENING;
@@ -1003,6 +1053,8 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
     }
     if (request->kind == PURR_REQUEST_START && !purr_run_releasing && purr_run_holds_start(start)) {
         purr_run_hold(start); // Started as the program that holds it lets it (purr_run_release_start)
+        purr_run_held_port = request->port;
+        purr_run_guest = false;
         return PURR_REFUSED_NOT;
     }
     if (request->kind == PURR_REQUEST_JOIN && !purr_run_releasing && purr_run_supplied_consensus && purr_run_supplied_opens
@@ -1043,6 +1095,8 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
         purr_run_hosting_leave();
     }
     if (request->kind == PURR_REQUEST_JOIN || request->kind == PURR_REQUEST_CONNECT) purr_run_joined = *request;
+    if (request->kind == PURR_REQUEST_START || request->kind == PURR_REQUEST_JOIN || request->kind == PURR_REQUEST_CONNECT)
+        purr_run_guest = request->kind != PURR_REQUEST_START;
     if ((!own || request->kind == PURR_REQUEST_CONNECT) && !purr_platform_players()
         && (request->kind == PURR_REQUEST_JOIN || request->kind == PURR_REQUEST_CONNECT)
         && purr_run_hosted_request(request)) {
@@ -1054,6 +1108,7 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
     case PURR_REQUEST_START:
         purr_run_discard_commands();
         purr_network_match_leave(&purr_run_network);
+        purr_session_play(s, request->port != PURR_START_UNPLAYED);
         purr_session_start(s, start, purr_run_now);
         break;
     case PURR_REQUEST_OPEN:
@@ -1070,6 +1125,7 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
                 }
             } else if (purr_run_opens_room(request)) {
                 if (!purr_run_room_first) {
+                    purr_run_guest = false;
                     purr_run_held_start = false; // Main's
                     purr_run_open_first(request);
                     break;
@@ -1080,7 +1136,8 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
                 break;
             }
         }
-        if (purr_run_initializing || (purr_run_who == PURR_RUN_CHECKED
+        // (A machine nobody plays on has no player to check)
+        if (purr_run_initializing || (purr_run_who == PURR_RUN_CHECKED && !purr_session_watches(s)
                                       && !(request->port == PURR_PORT_UNSAID && purr_run_in_consensus()) && !purr_session_status_of(s).open &&
                                       purr_run_opening.phase != OPEN_ACCEPTED)) {
             if (purr_run_opening.phase == OPEN_IDLE) {
@@ -1116,6 +1173,7 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
         // In a run of several players, the network is made up (purr_platform_players)
         if (!(purr_platform_players() ? purr_platform_players_open(port, &network) : purr_platform_host_open(port, &network)))
             return PURR_REFUSED_PORT_TAKEN;
+        purr_run_listens = port;
         purr_session_open(s, network);
         break;
     case PURR_REQUEST_CLOSE: {
@@ -1223,17 +1281,23 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
     return PURR_REFUSED_NOT;
 }
 
-// Says that `request` did nothing, and `why`, which it leaves in `text`. What asks every frame is said once in a while
-static inline void purr_run_say_refused(char text[PURR_REFUSAL_BYTES], const purr_refusal why, const purr_session_request *request)
+// Says why something the game asked for did nothing. What asks every frame is said once in a while
+static inline void purr_run_say(const char text[PURR_REFUSAL_BYTES])
 {
     static char last[PURR_REFUSAL_BYTES];
     static double last_at;
-    purr_refusal_text(text, purr_run_front(), why, request, purr_run_room);
     if (strcmp(text, last) == 0 && purr_run_now >= last_at && purr_run_now - last_at < 5.0) return;
     memcpy(last, text, sizeof last);
     last_at = purr_run_now;
     if (purr_run_refuses) purr_run_refuses(text);
     else fprintf(stderr, "purr: %s\n", text);
+}
+
+// Says that `request` did nothing, and `why`, which it leaves in `text`
+static inline void purr_run_say_refused(char text[PURR_REFUSAL_BYTES], const purr_refusal why, const purr_session_request *request)
+{
+    purr_refusal_text(text, purr_run_front(), why, request, purr_run_room);
+    purr_run_say(text);
 }
 
 // Does `request` for the game's own code, the command line and what waited, which have no answer to read
@@ -1957,7 +2021,9 @@ static inline bool purr_run_replay_said(void)
 }
 
 // Starts purr_run_game: its local state and a session, then the match the
-// command line asks for, or Main's if it's the match's.
+// command line asks for, or Main's if it's the match's. Inside another program
+// Main's is one that program asks for too (purr_run_starts), and a run that
+// begins in another's place has what that one had (purr_run_had).
 static inline void purr_run_begin(void)
 {
     const purr_host_game *game = purr_run_game;
@@ -1981,7 +2047,9 @@ static inline void purr_run_begin(void)
     void *from = purr_run_from_world; // Loaded already, by a script
     int32_t from_player = purr_run_from_player;
     purr_run_from_world = NULL;
-    if (!from && purr_run_from[0] && !purr_run_checkpoint_world(purr_run_from, purr_run_from_force, &from, &from_player)) {
+    const bool again = purr_run_embedded && purr_run_had != PURR_RUN_HAD_FIRST;
+    const bool goes_on = !again || purr_run_had == PURR_RUN_HAD_OWN; // With a match of its own, where it had one
+    if (!from && goes_on && purr_run_from[0] && !purr_run_checkpoint_world(purr_run_from, purr_run_from_force, &from, &from_player)) {
 #ifdef __wasm__
         if (purr_run_checkpoint_coming) purr_run_from[0] = '\0'; // On its way: it's gone on from as it comes
         else
@@ -1992,6 +2060,15 @@ static inline void purr_run_begin(void)
     begun = true;
     purr_session_request request = {0};
     bool asked = purr_run_arguments(&request);
+    bool starts = !purr_run_embedded || purr_run_starts || (asked && request.kind == PURR_REQUEST_OPEN);
+    uint32_t unplayed = purr_run_starts_unplayed ? PURR_START_UNPLAYED : 0u;
+    if (again) {
+        starts = purr_run_had == PURR_RUN_HAD_OWN;
+        unplayed = starts && purr_run_had_unplayed ? PURR_START_UNPLAYED : 0u;
+        asked = starts ? request.kind == PURR_REQUEST_OPEN : purr_run_had == PURR_RUN_HAD_ANOTHERS && !from;
+        if (!asked) request = (purr_session_request){0};
+        else if (!starts) request = purr_run_joined;
+    }
     if (from && asked && request.kind != PURR_REQUEST_OPEN) {
         fprintf(stderr, "purr: --from doesn't work with --join or --connect\n");
         exit(2);
@@ -2009,7 +2086,8 @@ static inline void purr_run_begin(void)
     if (from) {
         // The match goes on from it, this machine's player the one who saved it
         purr_player_set players = {0};
-        purr_players_add(&players, from_player >= 0 ? (uint32_t)from_player : 0u);
+        if (!unplayed) purr_players_add(&players, from_player >= 0 ? (uint32_t)from_player : 0u);
+        purr_session_play(purr_run_session, !unplayed);
         // ...or with every player it had, in the room it was in, where another program had it (purr_embed_carried)
         const bool carried = purr_run_carried && purr_session_carried(purr_run_session, purr_run_carried, purr_run_carried_size);
         free(purr_run_carried);
@@ -2024,6 +2102,7 @@ static inline void purr_run_begin(void)
         if (open) purr_run_request(&request, NULL);
     } else if (asked && !open) {
         purr_run_request(&request, NULL); // --join or --connect
+    } else if (!starts) { // In no match until the game or its program starts one or joins one
     } else if (!game->main_is_local && purr_run_opens_room(&request)) {
         // The room's match is a new one: none is started to be replaced by it
         if (purr_run_holds && purr_run_holds(NULL)) {
@@ -2036,10 +2115,11 @@ static inline void purr_run_begin(void)
     } else if (!game->main_is_local) {
         // Main is the match's: it starts right away, opened with --host (or as another program lets it, and then
         // opened: purr_run_holds)
-        purr_run_request(&(purr_session_request){.kind = PURR_REQUEST_START}, NULL);
+        purr_run_request(&(purr_session_request){.kind = PURR_REQUEST_START, .port = unplayed}, NULL);
         if (open) purr_run_request(&request, NULL);
-    } else if (open) {
-        fprintf(stderr, "purr: --host doesn't work because Main is local; open a match from the game's code\n");
+    } else if (open || purr_run_starts) {
+        fprintf(stderr, "purr: %s doesn't work because Main is local; %s a match from the game's code\n",
+                open ? "--host" : "--start", open ? "open" : "start");
     }
 }
 
@@ -2073,7 +2153,8 @@ static inline void purr_run_release_start(void)
         return;
     }
     purr_run_releasing = true;
-    purr_run_request(&(purr_session_request){.kind = PURR_REQUEST_START}, purr_run_held_start ? purr_run_kept_start : NULL);
+    purr_run_request(&(purr_session_request){.kind = PURR_REQUEST_START, .port = purr_run_held_port},
+                     purr_run_held_start ? purr_run_kept_start : NULL);
     purr_run_releasing = false;
     if (open.kind) purr_run_request(&open, NULL);
 }
@@ -2081,6 +2162,12 @@ static inline void purr_run_release_start(void)
 // Ends what purr_run_begin started: the match, if any, and the local state.
 static inline void purr_run_end(void)
 {
+    const purr_session_status had = purr_run_session ? purr_session_status_of(purr_run_session) : (purr_session_status){0};
+    const bool on = had.client.state != PURR_SESSION_OFFLINE || purr_run_held || purr_run_room_first || purr_run_hosting
+                 || purr_run_consensus_room == CONSENSUS_OPENING;
+    purr_run_had = !on ? PURR_RUN_HAD_NONE : purr_run_guest && !had.server ? PURR_RUN_HAD_ANOTHERS : PURR_RUN_HAD_OWN;
+    purr_run_had_unplayed = purr_run_held ? purr_run_held_port == PURR_START_UNPLAYED
+                                          : purr_run_session && purr_session_watches(purr_run_session);
     purr_run_cancel_open();
     purr_run_held = purr_run_held_room = purr_run_room_first = false; // A start held back goes with the game it was of
     purr_run_hosting_leave();
@@ -2325,11 +2412,19 @@ static inline void purr_run_send_commands(void)
 {
     const purr_host_game *game = purr_run_game;
     if (!game->command || !game->command_sent) return;
+    const bool watches = purr_session_watches(purr_run_session);
     for (uint32_t i = 0; i <= purr_game_command_channels(game->game); i++) {
         const uint32_t channel = purr_run_command_channel(i);
         const uint8_t *bytes;
         uint32_t size;
         while ((bytes = game->command(purr_run_local, channel, &size)) != NULL) {
+            if (watches) { // Nobody here to send it
+                char text[PURR_REFUSAL_BYTES];
+                snprintf(text, sizeof text, "A command wasn't sent: %s", purr_command_refusal(PURR_COMMAND_UNPLAYED, false));
+                purr_run_say(text);
+                purr_run_discard_commands();
+                return;
+            }
             if (!purr_session_send_command(purr_run_session, bytes, size)) break;
             game->command_sent(purr_run_local, channel);
         }

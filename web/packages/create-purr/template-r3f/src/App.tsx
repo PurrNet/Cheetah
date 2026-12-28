@@ -72,7 +72,7 @@ export function App() {
                 <color attach="background" args={["#101418"]} />
                 <hemisphereLight args={["#ffffff", "#334455", 2.5]} />
                 <directionalLight position={[4, 10, 6]} intensity={2} />
-                <Simulation game={game}>
+                <Simulation game={game} start>
                     <Ground />
                     <Entities of={Runner}>{(runner) => <RunnerModel runner={runner} />}</Entities>
                     <Follow />

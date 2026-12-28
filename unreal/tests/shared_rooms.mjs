@@ -41,16 +41,13 @@ try {
         const module = join(root, "Source", "PurrTest");
         for (const name of readdirSync(module)) if (!/^PurrDrifter\.|\.Build\.cs$/.test(name)) rmSync(join(module, name), { recursive: true });
         const settings = join(root, "Config", "DefaultGame.ini");
-        writeFileSync(settings, readFileSync(settings, "utf8").replace("MaxRewind=0.5", "MaxRewind=0"));
+        writeFileSync(settings, readFileSync(settings, "utf8").replace("MaxRewind=0.5", "MaxRewind=0").replace("HostingMode=SinglePlayer", "HostingMode=Consensus"));
     };
     const one = launch("one", plain), two = launch("two", plain);
     await until("both editors are up", () => true);
     for (const editor of [one, two]) await tell(editor, { do: "play" });
-    await until("both play", (f) => f.one.tick > 5 && f.two.tick > 5);
-    await tell(one, { do: "open room" });
-    let f = await until("a room", (f) => f.one.state === 2 && !f.one.server && f.one.room);
-    await tell(two, { do: "join room", room: f.one.room });
-    await until("two in the room", (f) => f.two.state === 2 && !f.two.server && f.two.room === f.one.room);
+    // Play has each in the project's test room, by the start flags as they come
+    let f = await until("two in a room", (f) => f.one.state === 2 && !f.one.server && f.one.room && f.two.state === 2 && !f.two.server && f.two.room === f.one.room);
     step("two editors play in one room");
 
     await save(one, with_(500, 1));

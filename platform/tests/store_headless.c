@@ -19,7 +19,7 @@ PURR_TEST(store_headless_answers_reach_the_tick_after_they_were_asked)
 {
     purr_run_game = &purr_host_game_api;
     purr_run_now = purr_run_frame_now = 0;
-    purr_run_embedded = true;
+    purr_run_embedded = purr_run_starts = true;
     memset(&purr_run_devices, 0, sizeof purr_run_devices);
     purr_platform_embed_frame(NULL, purr_f2(320, 180));
     purr_run_configure(&(purr_run_desc){0});

@@ -72,7 +72,7 @@ static bool counted(const purr_unreal_api *purr, purr_unreal_match *m, purr_unre
 static int join(const purr_unreal_api *purr, char **argv)
 {
     char why[1024] = "";
-    purr_unreal_match *m = purr->open(argv[2], argv[5], false, "", "", why, sizeof why);
+    purr_unreal_match *m = purr->open(argv[2], argv[5], PURR_UNREAL_PLAYER, "", "", why, sizeof why);
     if (!m) return printf("FAIL the joiner's game didn't start: %s\n", why), 1;
     purr_unreal_input in = {0};
     const int w = purr->key("w");
@@ -153,13 +153,16 @@ static int rooms(const purr_unreal_api *purr, char **argv)
 {
     const bool opens = strcmp(argv[3], "room") == 0, meets = strcmp(argv[3], "meet") == 0;
     char why[1024] = "";
-    purr_unreal_match *m = purr->open(argv[2], argv[opens ? 4 : 5], true, opens ? argv[5] : "", meets ? argv[4] : "", why, sizeof why);
+    purr_unreal_match *m = purr->open(argv[2], argv[opens ? 4 : 5], PURR_UNREAL_CONSENSUS, opens ? argv[5] : "", meets ? argv[4] : "", why, sizeof why);
     check(m != NULL, "the game starts with Consensus");
     if (!m) return printf("     %s\n", why), 1;
     purr_unreal_status s = {0};
     if (opens) {
         purr->consensus_registers(m, true);
-        check(in_room(purr, m, 0, 1, &s) && s.server, "and plays alone at first");
+        for (int i = 0; i < 30; i++) wait_frame(purr, m, NULL);
+        purr->status(m, &s);
+        check(!s.state && !s.start_held && !s.verified_tick, "and is in no match while nothing starts one");
+        check(purr->request(m, PURR_UNREAL_START, NULL, 0) && in_room(purr, m, 0, 1, &s) && s.server, "it plays alone at first");
         const uint32_t left = s.disconnects;
         for (int go = 0; go < 2; go++) {
             check(purr->request(m, PURR_UNREAL_OPEN, NULL, 0), "a room can be asked for");
@@ -239,9 +242,10 @@ static int levels(const purr_unreal_api *purr, char **argv)
     const int32_t next = 1, none = 7;
     const purr_unreal_value value = {.data = &next, .size = 4}, other = {.data = &none, .size = 4};
     char why[1024] = "";
-    purr_unreal_match *m = purr->open(argv[2], argv[opens ? 4 : 5], true, "", "", why, sizeof why);
+    purr_unreal_match *m = purr->open(argv[2], argv[opens ? 4 : 5], PURR_UNREAL_CONSENSUS, "", "", why, sizeof why);
     if (!m) return printf("FAIL the game didn't start: %s\n", why), 1;
     purr_unreal_status s;
+    purr->request(m, PURR_UNREAL_START, NULL, 0);
     purr->status(m, &s);
     check(s.start_held == 1, "its first match waits to be told what it opens in");
     if (opens) {
@@ -331,11 +335,11 @@ static int address(const purr_unreal_api *purr, char **argv)
     const bool hosts = strcmp(argv[3], "host") == 0;
     const uint32_t port = (uint32_t)strtoul(argv[4], NULL, 10);
     char why[1024] = "";
-    purr_unreal_match *m = purr->open(argv[2], argv[5], true, "", "", why, sizeof why);
+    purr_unreal_match *m = purr->open(argv[2], argv[5], PURR_UNREAL_CONSENSUS, "", "", why, sizeof why);
     check(m != NULL, "the game starts with Consensus");
     if (!m) return printf("     %s\n", why), 1;
     purr_unreal_status s = {0};
-    check(in_room(purr, m, 0, 1, &s), "and plays alone at first");
+    check(purr->request(m, PURR_UNREAL_START, NULL, 0) && in_room(purr, m, 0, 1, &s), "and plays alone at first");
     check(hosts ? purr->request(m, PURR_UNREAL_OPEN, NULL, port) : purr->request(m, PURR_UNREAL_CONNECT, "127.0.0.1", port),
           hosts ? "a port can be opened" : "an address can be connected to");
     wait_frame(purr, m, NULL);
@@ -380,8 +384,9 @@ static void keep_first(void *user, const purr_unreal_weight weight, const char *
 static int desync(const purr_unreal_api *purr, char **argv)
 {
     char why[1024] = "";
-    purr_unreal_match *m = purr->open(argv[2], "", false, "", "", why, sizeof why);
+    purr_unreal_match *m = purr->open(argv[2], "", PURR_UNREAL_PLAYER, "", "", why, sizeof why);
     if (!m) return printf("FAIL the game that leaks didn't start: %s\n", why), 1;
+    purr->request(m, PURR_UNREAL_START, NULL, 0);
     for (int i = 0; i < 60; i++) {
         purr->frame(m, 1.0f / 60.0f, 1280, 720, NULL);
         purr->log(m, keep_first, NULL);
@@ -482,8 +487,9 @@ static void own_input(const purr_unreal_api *purr, purr_unreal_match *m)
 static int batches(const purr_unreal_api *api, const char *folder)
 {
     char why[1024] = "";
-    purr_unreal_match *m = api->open(folder, "", false, "", "", why, sizeof why);
+    purr_unreal_match *m = api->open(folder, "", PURR_UNREAL_PLAYER, "", "", why, sizeof why);
     if (!m) return printf("FAIL opening the batch game: %s\n", why), 1;
+    api->request(m, PURR_UNREAL_START, NULL, 0);
     for (int i = 0; i < 30; i++) api->frame(m, 1.0f / 60.0f, 1280, 720, NULL);
     const uint32_t n = api->entity_count(m);
     purr_unreal_rows column = {0};
@@ -549,12 +555,13 @@ static int batches(const purr_unreal_api *api, const char *folder)
 static void result(const purr_unreal_api *api, const char *folder, const bool late)
 {
     char why[1024] = "";
-    purr_unreal_match *m = api->open(folder, "", false, "", "", why, sizeof why);
+    purr_unreal_match *m = api->open(folder, "", PURR_UNREAL_PLAYER, "", "", why, sizeof why);
     check(m != NULL, late ? "another match of it" : "the game whose match ends");
     if (!m) {
         printf("     %s\n", why);
         return;
     }
+    api->request(m, PURR_UNREAL_START, NULL, 0);
     int first = -1, last = -1;
     purr_unreal_status s = {0};
     for (int i = 0; i < 240; i++) {
@@ -609,17 +616,17 @@ int main(const int argc, char **argv)
     purr->get_other(own, NULL, "/old/purr", NULL, why, sizeof why);
     check(strstr(why, "Purr Path names /old/purr, which isn't there"), "and one that isn't there");
     purr->get_close(own);
-    check(!purr->open("no such folder", "", false, "", "", why, sizeof why) && strstr(why, "isn't built") && strstr(why, "Build it"),
+    check(!purr->open("no such folder", "", PURR_UNREAL_PLAYER, "", "", why, sizeof why) && strstr(why, "isn't built") && strstr(why, "Build it"),
           "a folder with no game is refused, saying to build it");
-    purr_unreal_match *m = purr->open(argv[2], "", false, "", "", why, sizeof why);
+    purr_unreal_match *m = purr->open(argv[2], "", PURR_UNREAL_PLAYER, "", "", why, sizeof why);
     check(m != NULL, "the game starts");
     if (!m) {
         printf("     %s\n", why);
         return 1;
     }
-    check(!purr->open(argv[2], "", false, "", "", why, sizeof why) && strstr(why, "already running"), "a second at once is refused");
+    check(!purr->open(argv[2], "", PURR_UNREAL_PLAYER, "", "", why, sizeof why) && strstr(why, "already running"), "a second at once is refused");
 
-    bool shown = true;
+    bool shown = purr->request(m, PURR_UNREAL_START, NULL, 0) != 0;
     for (int i = 0; i < 130; i++) {
         shown = purr->frame(m, 1.0f / 60.0f, 1280, 720, NULL) && shown;
         purr->log(m, said, NULL);
@@ -854,9 +861,10 @@ int main(const int argc, char **argv)
     check(!purr->checkpoint_load(m, (const uint8_t *)"no", 2, &told) && told.said[0], "what isn't a checkpoint isn't, and why is said");
     free(kept);
     purr->close(m);
-    m = purr->open(argv[2], "", false, "", "", why, sizeof why);
+    m = purr->open(argv[2], "", PURR_UNREAL_PLAYER, "", "", why, sizeof why);
     check(m != NULL, "it starts again after it's closed");
     if (m) {
+        check(purr->request(m, PURR_UNREAL_START, NULL, 0), "a match of its own can be asked for at once");
         const float turn = 12;
         const purr_unreal_named one = {"turn", {.data = &turn, .size = 4}};
         check(purr->set_input(m, "Controls", &one, 1, why, sizeof why) == PURR_UNREAL_INPUT_SET, "its input can be set before its first frame");

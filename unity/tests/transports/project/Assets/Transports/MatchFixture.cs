@@ -165,6 +165,7 @@ namespace MatchTransportTests
             before?.Invoke(runner);
             purr.SetActive(true);
             Assert.IsTrue(runner.running, "the game started: Library/Purr has the build the launch before this one made");
+            runner.Request(PurrRequest.Start);
             yield return Until(() => Shown(launcher), 60, "the match to show the scene's Launcher");
         }
 

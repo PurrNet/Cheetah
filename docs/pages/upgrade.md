@@ -215,6 +215,53 @@ The next build fetches the new version's `purr` and writes `src/game` again. (If
 `purr({ purr })`, update it to the matching version or take it out so the plugin uses its own.)
 :::
 
+## From 0.55 and older
+
+A match no longer starts by itself as a level loads: it starts when
+[something starts it](network.md#what-starts-a-match), the start flags or your code. With no flag set and no call to
+`Session`, pressing Play starts no match and spawns no player.
+
+:::unity
+- **A scene with no runner** used to play alone. Add **GameObject > PurrNet Cheetah > Runner**, whose start flags start a
+  match when you press Play, or call `Session.Start()`.
+- **A runner with both start flags on None** used to play alone too. Now it waits for your code: `Session.Start()`,
+  `Session.Open()` or a join. `Session.Open()` with no match starts one, so a menu needs no `Session.Start()` before it.
+- **A menu's Play button** that only loads a level now calls `Session.Start()` first
+  ([A menu before the match](scenes.md#a-menu-before-the-match)).
+- **Tests** that make a `PurrRunner` call `Session.Start()` after it.
+- **Hosting Mode** has two more choices, **Dedicated Server** and **Single Player**. A game that always calls
+  `Session.Connect` to reach your server keeps working as it is; with **Dedicated Server** the start flags also run your
+  server and join it as you press Play.
+- **With Lion's `NetworkManager`**, its own start flags decide, as before. `StartServer` with no client now runs the match
+  with no player of that machine's in it. For a host who plays, call `StartHost`.
+:::
+
+:::godot godot-csharp
+- **The main scene** used to play alone. The start flags in **Project Settings > Cheetah > Testing** start a match now, on by
+  default: a game you run from the editor meets the others in this computer's test room.
+- **A game whose menu decides** clears the flags and calls `Session`'s start, open or a join. In no match, open starts one.
+- **Leaving a match** used to start one of this machine's own, and now leaves you in none. Where the game should go on alone,
+  call start after it.
+- **A test run with `--script`** calls `Session.start()` itself.
+- **Hosting Mode** has two more choices, **Dedicated Server** and **Single Player**.
+:::
+
+:::web
+- **`Simulation.load`** used to start a match of the page's own. Add `start: true` to its options to keep that, or let your menu
+  call `Session.start()`, `Session.open()` or `Session.join(code)`. In no match, `Session.open()` starts one.
+- **`hosting`** has two more choices, `"dedicated-server"` and `"single-player"`.
+:::
+
+:::unreal
+- **A level** used to play alone. The start flags in **Project Settings > Plugins > PurrNet Cheetah > Testing** start a match
+  now, on by default: Play and a Standalone Game meet in this computer's test room.
+- **A game whose menu decides** clears the flags and calls `Start` of **Purr Match**, **Open Match** or **Join Match**. In no
+  match, **Open Match** starts one.
+- **A menu's Play button** that only opens a level now starts a match first
+  ([A menu before the match](scenes.md#a-menu-before-the-match)).
+- **Hosting Mode** has two more choices, **Dedicated Server** and **Single Player**.
+:::
+
 :::unity godot godot-csharp web
 ## From PurrNet Simulation (0.15 and older)
 :::

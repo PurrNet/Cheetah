@@ -30,7 +30,7 @@ export function stage(canvas: HTMLCanvasElement, draws: boolean): Stage {
         return mesh;
     };
     return {
-        load: () => Simulation.load(game, { scene, canvas }),
+        load: () => Simulation.load(game, { scene, canvas, start: true }),
         show(sim, kind, instanced) {
             if (instanced) (sim as Simulation).instances(kind, box);
             else (sim as Simulation).models(kind, model);

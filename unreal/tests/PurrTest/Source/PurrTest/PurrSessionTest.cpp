@@ -346,7 +346,6 @@ bool FPurrAsksTest::RunTest(const FString&)
 	UPurrSettings* Settings = GetMutableDefault<UPurrSettings>();
 	const EPurrHostingMode Was = Settings->HostingMode;
 	Settings->HostingMode = EPurrHostingMode::PlayerHosted;
-	Settings->StartServerFlags = int32(EPurrStartFlags::Editor);
 	ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Its]
 	{
@@ -370,7 +369,6 @@ bool FPurrAsksTest::RunTest(const FString&)
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Settings, Was]
 	{
 		Settings->HostingMode = Was;
-		Settings->StartServerFlags = 0;
 		return Over();
 	}));
 	return true;

@@ -11,6 +11,7 @@ var pressed := -1   # the tick `Fire` was set in, for one frame
 
 func _initialize() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	Session.start()
 	# Set before the match runs: kept, and every tick's once it does
 	aiming = load("res://tests/linked/Aiming.cs").new()
 	_set_aim.call_deferred(0.5, 1, false)

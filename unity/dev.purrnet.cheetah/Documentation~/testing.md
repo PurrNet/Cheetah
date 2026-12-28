@@ -82,6 +82,7 @@ deprecated there and gives a warning.
 ```csharp
 using System.Collections;
 using NUnit.Framework;
+using PurrNet.Cheetah;
 using PurrNet.Cheetah.Unity;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -113,7 +114,8 @@ public class ArenaTests
         runner = Object.FindAnyObjectByType<PurrRunner>();
         if (runner == null) runner = new GameObject("Purr").AddComponent<PurrRunner>();
         runner.editInput += Press;
-        Assert.IsTrue(runner.running, $"the match runs: {runner.message}");
+        Assert.IsTrue(runner.running, $"the game loads: {runner.message}");
+        Session.Start(); // a match of this machine's own, whatever the runner's start flags say
     }
 
     [UnityTearDown]
@@ -177,8 +179,10 @@ public class ArenaTests
 ```
 
 - **The runner** (`PurrRunner`) is what plays the match on this machine. Play adds one for any scene with a simulated
-  script; a test's scene is loaded by the test, so it adds one itself. `runner.running` is true once the match has started, and
-  `runner.message` says why not where it hasn't.
+  script; a test's scene is loaded by the test, so it adds one itself. `runner.running` is true once your game is loaded and can
+  play a match, and `runner.message` says why not where it isn't.
+- **`Session.Start()` starts the match.** A runner made by code has no start flags. One in the scene opens your
+  [test room](network.md#your-test-room) with its flags, and `Session.Start()` plays alone in its place, with no network.
 - **Before sending a command to a scene object**, wait for `target != null && target.entity != default`
   with a deadline, just as the test above waits for its player. The runner can start before that object
   represents an entity. After a scene change, look up the current object again.
@@ -312,6 +316,7 @@ The editor's window for it is **Tools > PurrNet Cheetah > Time Travel**; a test 
 ```csharp
 using System.Collections;
 using NUnit.Framework;
+using PurrNet.Cheetah;
 using PurrNet.Cheetah.Unity;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -327,6 +332,7 @@ public class ReplayTests
         yield return SceneManager.LoadSceneAsync("Arena");
         runner = Object.FindAnyObjectByType<PurrRunner>();
         if (runner == null) runner = new GameObject("Purr").AddComponent<PurrRunner>();
+        Session.Start();                                    // a match of this machine's own
     }
 
     [UnityTearDown]
@@ -560,7 +566,8 @@ public class TwoMachineTests
         yield return SceneManager.LoadSceneAsync("Arena");
         runner = Object.FindAnyObjectByType<PurrRunner>();
         if (runner == null) runner = new GameObject("Purr").AddComponent<PurrRunner>();
-        Assert.IsTrue(runner.running, $"the match runs: {runner.message}");
+        Assert.IsTrue(runner.running, $"the game loads: {runner.message}");
+        Session.Start(); // a match of this machine's own, which the test opens
     }
 
     [UnityTearDown]
@@ -635,7 +642,7 @@ public class TwoMachineTests
   Use `Session.Open()` on the host. In the bot replace the `Session.Connect` line with
   `Session.Join("127.0.0.1:" + args[at + 1]);` so both machines use the same transport.
   See [Where a match is played](network.md).
-- **Check the join on both machines.** `runner.running` only tells you the runner has a match. It can stay true
+- **Check the join on both machines.** `runner.running` only tells you the game is loaded. It stays true
   after a refusal. Wait with a deadline for the host to see the second player and for the guest to see its
   owned player in that match. Wait for the expected list entries before indexing them on the guest.
   If the connection fails before the request reaches the host, the host has no join to report.

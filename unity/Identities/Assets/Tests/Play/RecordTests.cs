@@ -21,7 +21,7 @@ namespace Identities.Tests
         {
             yield return SceneManager.LoadSceneAsync("Assets/Scenes/Arena.unity", LoadSceneMode.Single);
             Seen.Reset(); // After the scene of the test before is gone: a Patient left poisoned there is seen to end with it
-            PurrIdentities.RunnerForOpenScenes();
+            OwnRunners.Play();
             var runner = Object.FindAnyObjectByType<PurrRunner>();
             Assert.IsNotNull(runner, "a scene with simulated classes gets a runner");
             // Where the players' test asks for it, or in the project's Library

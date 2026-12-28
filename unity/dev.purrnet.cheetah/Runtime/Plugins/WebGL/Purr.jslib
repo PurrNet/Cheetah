@@ -176,6 +176,12 @@ var PurrWebLibrary = {
         return size ? PurrWeb.host().ask('opening', type, PurrWeb.bytes(value, size)) || 0 : 0;
     },
 
+    // A command the machine that runs the match says itself (purr_embed_host_command): the scenes its network loaded
+    PurrWebHostCommand__deps: ['$PurrWeb'],
+    PurrWebHostCommand: function (type, value, size) {
+        return size ? PurrWeb.host().ask('host_command', type, PurrWeb.bytes(value, size)) || 0 : 0;
+    },
+
     // One of Unity's own objects into a field of the game's local state (purr_embed_local_object): its number alone
     // crosses, as the object stays Unity's
     PurrWebLocalObject__deps: ['$PurrWeb'],

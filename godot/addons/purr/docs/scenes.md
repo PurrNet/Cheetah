@@ -5,7 +5,8 @@
 A scene with simulated objects in it is one of the match's scenes: every machine has the same ones loaded, and their
 simulated objects are the match's, placed as the scene places them, with the values you gave them in the Inspector.
 
-- **The match plays the project's main scene** (right-click a scene in the FileSystem dock > **Set as Main Scene**).
+- **The match plays the project's main scene** (right-click a scene in the FileSystem dock > **Set as Main Scene**), once
+  [something starts it](network.md#what-starts-a-match).
   Its simulated nodes, physics bodies and joints are the match's, and so are its plain `StaticBody3D`, `StaticBody2D`
   and `TileMapLayer` nodes: walls and floors need no script.
 - **Play another scene** and the game says so: run the main scene, or make that scene the main scene.
@@ -20,13 +21,14 @@ simulated objects are the match's, placed as the scene places them, with the val
 
 ## A menu before the match
 
-The match starts with the main scene. If that is a plain menu whose button changes to the level itself, the level opens
+A match plays the main scene. If that is a plain menu whose button changes to the level itself, the level opens
 on this machine alone: nobody gets a player and nothing moves. The game warns that the match doesn't have that scene.
 Write the menu in one of these two ways.
 
-**A menu over the level.** The level is the main scene, and the menu is a `CanvasLayer` in it with a plain script. The
-match already runs under the menu, alone until this machine hosts or joins. A join can still fail after the call, and
-then no match runs: show the menu again and start one ([why it failed](who-joins.md#show-why-a-join-failed)).
+**A menu over the level.** The level is the main scene, and the menu is a `CanvasLayer` in it with a plain script. Clear the
+[start flags](network.md#what-starts-a-match), so no match runs under the menu until it starts one. A join can still fail
+after the call, and leaves this machine in no match: show the menu again
+([why it failed](who-joins.md#show-why-a-join-failed)).
 
 ```gdscript
 extends CanvasLayer
@@ -36,8 +38,9 @@ func _ready() -> void:
 	Session.disconnected.connect(_on_disconnected)
 
 
-func play() -> void:             # a match of this machine's own
-	hide()
+func play() -> void:
+	if Session.start():          # a match of this machine's own
+		hide()
 
 
 func host() -> void:
@@ -50,10 +53,8 @@ func join(code: String) -> void:
 		hide()
 
 
-func _on_disconnected(reason: Session.Reason, _message: String) -> void:
-	show()
-	if reason != Session.Reason.LEFT:
-		Session.start()          # Session.leave() starts one by itself
+func _on_disconnected(_reason: Session.Reason, _message: String) -> void:
+	show()                       # left, kicked or not let in: this machine is in no match now
 ```
 
 **A lobby everyone leaves together.** The lobby is the main scene, and a simulated node in it has a command that changes

@@ -33,7 +33,7 @@ await app.init({ resizeTo: window });
 document.body.append(app.canvas);
 const scene = app.stage.addChild(new Container());
 
-const sim = await Simulation.load(game, { scene, canvas: app.canvas, pixelsPerUnit: 48 });
+const sim = await Simulation.load(game, { scene, canvas: app.canvas, pixelsPerUnit: 48, start: true });
 sim.models(Runner, runner => new Graphics().circle(0, 0, 24).fill(runner.isOwner ? "#f2a33a" : "#6aa7e8"));
 app.ticker.add(() => sim.frame());
 ```

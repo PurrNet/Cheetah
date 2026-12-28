@@ -95,7 +95,9 @@ namespace Demo.Editor
             }
 
             new GameObject("Hud").AddComponent<Hud>();
-            new GameObject("Purr").AddComponent<PurrRunner>().tickRate = 30;
+            var runner = new GameObject("Purr").AddComponent<PurrRunner>();
+            runner.tickRate = 30;
+            runner.arguments = "--start"; // Alone, till a player hosts or joins
 
             EditorSceneManager.SaveScene(scene, Scene);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(Scene, true) };

@@ -15,8 +15,10 @@ networkManager.StartClient();  // Join button on the second machine
 networkManager.StopClient();   // Leave button on the client
 ```
 
-- **The match waits for the connection.** The server starts the match, and each client joins once Lion
-  assigns its player ID. With the standard editor start flags, pressing Play starts the host automatically.
+- **The match starts when the connection does.** The server starts the match, and each client joins once Lion
+  assigns its player ID. With the standard editor start flags, pressing Play starts the host automatically. With none,
+  nothing starts until your code calls the `NetworkManager`.
+- **`StartServer()` runs the match with no player on that machine.** `StartHost()` runs it and plays in it.
 - **Leave with `StopClient()`.** Calling `Session.Leave()` while Lion is connected makes the client join again.
 - **Players keep their Lion IDs.** You can compare a simulated object's `owner` directly with
   `networkManager.localPlayer` in a view. Your `NetworkIdentity` objects, RPCs and SyncVars share the connection.
@@ -36,24 +38,32 @@ For a [native dedicated server](#dedicated-servers), connect directly with `Sess
 
 ### Hosting Mode
 
-**Hosting Mode** in **Project Settings → PurrNet Cheetah** says how `Session.Open()` lets others join. Room codes work
-the same in both.
+**Hosting Mode** says who runs the match. Set it for the whole project on the PurrRunner's Inspector, or in **Project
+Settings → PurrNet Cheetah**. One runner can have a mode of its own under **Advanced**.
 
 | Mode | Who runs the match | Needs a linked project |
 |---|---|---|
 | [**Consensus**](consensus.md#without-a-networkmanager), the default | No player: it goes on when any of them leaves. `Session.Open()` starts a new match in the room | In a build. The editor and a [temporary link](share-link.md) have rooms without one |
 | **Player Hosted** | The player who opened it. `Session.Open()` opens the match they're playing, or starts one | Before you release. Until then rooms are on the shared test relay |
+| **Dedicated Server** | [A server you deploy](#dedicated-servers), which players join with `Session.Connect` | No |
+| **Single Player** | This machine alone, with no network. `Session.Start()` starts the match, and `Session.Open()` and the joins say to change the mode | No |
 
-Pick **Player Hosted** for a game that needs a host: one that [checks who joins](who-joins.md),
+Pick **Player Hosted** or **Dedicated Server** for a game that needs a host: one that [checks who joins](who-joins.md),
 [hides state](visibility.md) or has [endless worlds](chunks.md). `Session.Open()` says so where a game does.
 
-The rest of this page is about Player Hosted.
+### What starts a match
 
-### Start flags, for testing
+A match starts when something starts it: the runner's start flags, or your code.
 
-A runner can host or join by itself as the game starts, so you test two players with no menu. Add one with
-**GameObject > PurrNet Cheetah > Runner**, or the PurrRunner component. Its **Start Server Flags** and **Start Client
-Flags** are a NetworkManager's start flags, by the same names and with the same defaults:
+- **Start flags** start one as the scene loads. Add a runner with **GameObject > PurrNet Cheetah > Runner**, or the
+  PurrRunner component.
+- **Your code** calls `Session.Start()` for a match of this machine's own, `Session.Open()` for one others can join, or
+  `Session.Join(code)`.
+
+With both flags on **None**, or no runner in the scene, pressing Play starts no match, and no player is spawned. Do that
+for a game whose menu or lobby decides. `Session.Leave()` leaves you in no match, until your code starts another.
+
+**Start Server Flags** and **Start Client Flags** have the names and defaults of a NetworkManager's:
 
 | Flag | Where it applies |
 |---|---|
@@ -62,20 +72,32 @@ Flags** are a NetworkManager's start flags, by the same names and with the same 
 | **Client Build** | A built player with a window |
 | **Server Build** | A server build, or a built player run with `-batchmode` |
 
-**Start Server Flags** starts with Editor and Server Build, **Start Client Flags** with Editor, Clone and Client
-Build. A game the server flags name hosts the match, and plays in it; one only the client flags name joins. So the
-editor hosts, and clones and built players join it: press Play, start a built player on the same computer, and it is
-in the editor's match. This goes straight between the two, not through the relay: a game that hosts listens on
-port 5000, and one that joins connects to this computer at that port. Another computer or port is set from code,
-`PurrRunner.address` and `PurrRunner.port`, before the runner is enabled.
+**Start Server Flags** starts with Editor and Server Build, **Start Client Flags** with Editor, Clone and Client Build.
+What they do depends on the mode:
 
-The flags are for testing. A runner Cheetah makes by itself (a scene with none) has neither and starts alone. Select it
-while you play and press **Add Runner to Scene** to have one in the scene when you stop. `Session.Open`, `Session.Join`
-and `Session.Connect` work whatever the flags say. Clear the flags, or leave the runner out,
-for a game whose menu or lobby decides. Where Lion's NetworkManager carries the match, its own start flags apply
-and the runner's are not used.
+| Mode | Start Server Flags | Start Client Flags |
+|---|---|---|
+| **Player Hosted** | Hosts the match. With the client flag too it plays in it, and without it the match has no player of this machine's | Joins the match on this computer, or in your test room |
+| **Dedicated Server** | In the editor, builds your server and runs it while you play | Joins the server at **Address** and **Port** |
+| **Consensus** and **Single Player** | One setting, **Auto Start**, as nobody hosts: opens or joins your test room, or starts a match of its own | The same |
 
-They meet in your own **test room**, with nothing to set:
+A match with no player of this machine's waits for the first player who joins before its first tick, as on a dedicated
+server.
+
+So with Player Hosted the editor hosts, and clones and built players join it: press Play, start a built player on the
+same computer, and it is in the editor's match. This goes straight between the two, not through the relay: a game that
+hosts listens on port 5000, and one that joins connects to this computer at that port. Another computer or port is set
+from code, `PurrRunner.address` and `PurrRunner.port`, before the runner is enabled.
+
+`Session.Open`, `Session.Join` and `Session.Connect` work whatever the flags say. Where Lion's NetworkManager carries
+the match, its own start flags apply and the runner's are not used.
+
+If a scene with simulated objects has no runner, Cheetah makes one as you play, with no flags. Select it and press
+**Add Runner to Scene** to have one in the scene when you stop.
+
+### Your test room
+
+Games started by the flags meet in your own **test room**, with nothing to set:
 
 - your editor, its clones and builds you run on the same computer;
 - a **development build** you made, on any device: it finds the editor of the computer that built it.
@@ -90,8 +112,8 @@ you need the same version of the game.
 - **Player Hosted**: a game that joins looks on this computer first, then for the test room on PurrNet's relay.
 - **Consensus**: whoever starts first opens the room, and the others join it, in any order. If it is running another
   build of the game, yours meets in a room of its own and the Console says to rebuild. The match starts once the room
-  is open, usually in about a second. If it can't open, you play alone and the Console says why. To start at once with
-  no room, set both flags to **None**.
+  is open, usually in about a second. If it can't open, you play alone and the Console says why. To test alone with no
+  room, set **Hosting Mode** to **Single Player**.
 
 Clear the flags before you release, so that your menu decides: `Session.Open()` then gives each match a room code of its
 own. A release build with them on tests by itself, in a room for the device it runs on.
@@ -102,15 +124,16 @@ build, press **Build now** in the main editor's **Project Settings → PurrNet C
 In the Unity 7000.0 alpha, virtual players can stop the project's scripts from compiling, with an error that a
 `.gen.csproj` could not be loaded. That is Unity's own bug: close the editors and delete `Library/VP`.
 
-The runner's Inspector says what pressing Play does in this editor: **HOST**, **CLIENT**,
-**CONSENSUS** or **ALONE**. While
-it plays, it and the editor's toolbar say whether you host, joined or are alone, and have buttons to host, join and
-leave. On the runner, unfold **Players** for who is in the match and the objects each one owns, and **Statistics** for
+The runner's Inspector says what pressing Play does in this editor, a clone's own too. While
+it plays, it and the editor's toolbar say whether you host, joined, are alone or are in no match, and have buttons to
+start, host, join and leave. On the runner, unfold **Players** for who is in the match and the objects each one owns, and **Statistics** for
 the tick, ping and bandwidth. An object of the match shows its **Owner** and **Entity ID** under its name. For ping,
 bandwidth and desyncs on the screen, add the [**Cheetah Statistics**](#ping-and-bandwidth) component.
 
-Pressing Play starts a match on this machine, with this machine as its host. `Session` opens that match to others,
-joins theirs and leaves. These are plain calls, made from a menu's buttons:
+## Starting, opening and joining a match
+
+`Session` starts a match of this machine's own, starts one that others can join, joins theirs and leaves. In a match of
+your own already, opening lets others into that one. These are plain calls, made from a menu's buttons:
 
 ```csharp
 using PurrNet.Cheetah;
@@ -126,7 +149,7 @@ public class Lobby : MonoBehaviour
     public void JoinRoom(string code) => Session.Join(code);       // join the match with that code
     public void Direct(string address) => Session.Connect(address); // join a machine at that address, like "192.168.1.20"
     public void Leave() => Session.Leave();                // leave it
-    public void Alone() => Session.Start();                // a match of this machine's own again, as Play starts one
+    public void Alone() => Session.Start();                // a match of this machine's own
 
     void OnEnable()
     {
@@ -365,7 +388,7 @@ If you have PurrNet Lion installed, you can also use its **UDP Transport** witho
    address with no port for the transport's own.
 
 Nothing else is wired: as the game starts, the runner finds the transport and carries the match on it. Until the
-game opens or joins a match nothing listens, and the game plays alone as it does with no transport.
+game opens or joins a match nothing listens.
 
 - **On one machine**, a built player joins the editor (or another player) at `127.0.0.1` and the host's port. With
   no transport in the scene, `Session.Open(port)` listens on that port by itself and `Session.Connect("127.0.0.1",
@@ -463,7 +486,12 @@ Windows release server, call
 The booleans select a release build and a Linux target, respectively. If the call returns false,
 log `error` and exit the batch with a nonzero code.
 
-For a local test, start the server with `--port 7777 --anonymous --udp-only --frames 200000` for
+To test with a server as you make the game, set **Hosting Mode** to **Dedicated Server** and press Play: with **Editor**
+in **Start Server Flags** the editor builds the server and runs it on this computer while you play, and with **Editor**
+in **Start Client Flags** the game joins it. Built players join it too, by their Client Build flag. It starts with the
+scenes open in the editor, and starts over as the game's code changes. If it stops, the Console says why.
+
+For a test of a built server, start it with `--port 7777 --anonymous --udp-only --frames 200000` for
 a game without an authenticator. Start one built player with `-batchmode -nographics` and have it
 call `Session.Connect("127.0.0.1/0", 7777)` once. Wait for a nonempty `PurrRunner.current.room`
 and pass that **exact string** to the second player's `Session.Connect(room, 7777)`. Sending
@@ -477,7 +505,11 @@ Start the built executable with `--port <n>`, `--anonymous` (anyone may make and
 [authenticator](who-joins.md) asks that instead, and needs no `--anonymous`) and `--udp-only` (direct UDP, without a
 room on the relay). `--help` lists the rest.
 
-The first player asks the server for a match with `/0`, and the others join that match by the room it names:
+**For one match everybody joins**, start it with `--one-match`: the first player who connects starts the match, and the
+others join it, all by the server's address or room alone, with no `/0`.
+
+Without that, a server runs many matches. The first player asks it for one with `/0`, and the others join that match by
+the room it names:
 
 ```csharp
 using PurrNet.Cheetah;
@@ -490,6 +522,6 @@ public class ServerLobby : MonoBehaviour
 }
 ```
 
-A join without `/<match>` gets no match.
+A join without `/<match>` gets no match, unless the server runs with `--one-match`.
 
 `--connect 203.0.113.5:7777/0` on `PurrRunner.arguments` does the same as the first call.

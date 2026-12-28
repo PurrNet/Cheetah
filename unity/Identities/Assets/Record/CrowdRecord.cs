@@ -40,6 +40,7 @@ namespace Identities
             }
             record.path = args[at + 1];
             record.frames = n;
+            PurrNet.Cheetah.Session.Start(); // The scene has no runner of its own to start the match
         }
 
         async void Update()

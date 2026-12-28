@@ -404,6 +404,10 @@ typedef struct purr_game {
     bool (*command)(void *world, purr_player_id sender, uint32_t channel, uint32_t sequence, const uint8_t *data,
                     uint32_t size);
     bool (*command_applied)(const void *world, purr_player_id player, uint32_t id);
+    // Whether a command is one a server takes from its own machine alone, and drops from any other player: the game's
+    // [HostOnly]. The machine says it by itself (purr_session_send_host_command), with no player for its sender, so it
+    // can while nobody plays on it: `command` takes one from {0}, in no player's order. NULL: the game has none.
+    bool (*host_command)(const uint8_t *data, uint32_t size);
     // In a match that hides state (client_state), a player's machine runs the commands about what it sees, and the
     // server alone the others. Of each of `count` players (not the one with the whole match): whether they may have
     // this one, going by the world before the tick it's in and the one after. A player's world keeps none but its
@@ -510,6 +514,7 @@ typedef enum purr_command_result {
     PURR_COMMAND_UNKNOWN, // Another program's: a type that's no command of this game
     PURR_COMMAND_SHAPE,   // ...bytes that aren't laid out as its value is
     PURR_COMMAND_TEXT,    // ...text that isn't UTF-8, a list cut short, or more than one command carries
+    PURR_COMMAND_UNPLAYED, // This machine runs the match with no player of its own (purr_session_watches), and commands are players'
 } purr_command_result;
 #define PURR_COMMANDS_PER_TICK 16u
 // Waiting on the sender's own machine, in each channel, for one of the pending ones to be done: a burst (a level's
@@ -1202,6 +1207,21 @@ void purr_session_destroy(purr_session *s);
 // A match on this machine, which runs its server; closed until it's opened.
 // Leaves the one it's in first.
 void purr_session_start(purr_session *s, const void *start, double now);
+// Whether the matches this machine starts from now on have a player of its own: they do, unless this says no. Without
+// one it runs the server and shows the match: its status is connected with no player ({0}), it takes nobody's place
+// among the match's players, and it samples no input and sends no command. The match's first tick waits for the first
+// player who joins it, as a dedicated server's does. A sharded game's needs a player here, and fails saying so.
+void purr_session_play(purr_session *s, bool plays);
+// Whether this machine is in such a match now: it runs the server, and nobody plays on it
+bool purr_session_watches(const purr_session *s);
+// A command for the match this machine runs, with no player for its sender: one of the game's [HostOnly] alone
+// (purr_game.host_command), of PURR_COMMAND_BYTES at most. It's in the match's next tick, or its first where that waits
+// for a player. False: this machine runs no match, or it's no such command
+bool purr_session_send_host_command(purr_session *s, const uint8_t *data, uint32_t size);
+// This machine's player joins that match, which goes on: they're a player from then on, as one who came over the network
+// is, and the session connects again (PURR_SESSION_REPLACED_EVENT, then PURR_SESSION_CONNECTED_EVENT). False where it
+// watches none, or the match has no place left
+bool purr_session_play_here(purr_session *s);
 // The same, going on from `world` (the game's purr_world), for hot reloading
 // where a new build is a new program, as on the web. `players` are in it
 // already: this machine's player is the first of them, with no PlayerJoined.
@@ -1616,11 +1636,13 @@ typedef enum purr_session_request_kind {
 // this runs inside supplies takes its transport's own (Unity's UDP Transport's Server Port), as a port of 0 is
 // none to listen on that others could find
 #define PURR_PORT_UNSAID 0u
+// ...and of a start: this machine runs the match with no player of its own in it (purr_session_play)
+#define PURR_START_UNPLAYED 1u
 
 typedef struct purr_session_request {
     uint32_t kind;
     uint32_t port;          // Open: the port to take players on, PURR_PORT_UNSAID for none said. Connect: the
-                            // server's, unless `text` has one
+                            // server's, unless `text` has one. Start: PURR_START_UNPLAYED, or 0
     purr_player_id player;  // Kick, Ban and Unban: whom
     char text[PURR_MESSAGE_BYTES]; // Join: the room's code. Connect: the server's address, "host" or "host:port".
                                    // Kick, KickAll and Ban: the message. Copy: the text

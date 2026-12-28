@@ -91,12 +91,12 @@ When another simulated object needs the score, loop over `FindAll<Score>()` and 
 cannot also score.
 
 Keep a persistent menu or test driver on a separate plain root GameObject. If plain Unity code calls
-`DontDestroyOnLoad(gameObject)` on a root with a `SimulatedIdentity`, joining can leave the old solo
+`DontDestroyOnLoad(gameObject)` on a root with a `SimulatedIdentity`, joining can leave the last match's
 copy beside the joined one. A scene search can then return the old score even as the match plays on.
 
 **Test a late join after a level change.** Give the host a point in the lobby, switch to the race,
 then connect a built player. Check the score on the guest before letting it change the match.
-Run once with the guest connecting from `Start` and once after its solo lobby has shown a frame.
+Run once with the guest connecting from `Start` and once after it played a match alone in the lobby.
 Wait with a deadline for the race and one live score. An object found by name can still have
 its Inspector values while Unity loads the level. In plain Unity code, check
 `score.TryGetComponent<PurrNet.Cheetah.Unity.PurrEntity>(out var view) && view.showing`
@@ -206,7 +206,7 @@ Each of these is an error that says what to write instead:
 A menu with no simulated objects that plain C# loads additively stays open when the match changes levels.
 This works before or after the runner starts, even if the menu is in Build Settings. If simulated code loads
 that same scene, the match owns its own copy. A scene with simulated objects open when the editor starts the
-runner joins the match. While this machine is in no match, loading one by hand starts a match with it
+runner joins the match. While this machine is in no match, one you load by hand is what the next match starts with
 ([A menu before the match](scenes.md#a-menu-before-the-match)). During a match it gives this machine a separate copy
 and a warning.
 

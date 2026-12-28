@@ -7,6 +7,7 @@ var frames := 0
 
 func _initialize() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	Session.start()
 
 
 func _process(_delta: float) -> bool:

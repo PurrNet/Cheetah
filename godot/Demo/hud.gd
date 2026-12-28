@@ -38,7 +38,7 @@ static func status_line(status: Dictionary) -> String:
 	return "player %d, %s%s, ping %d ms, tick %d" % [status.get("player", 0), where, open, status.get("ping_ms", 0), status.get("verified_tick", 0)]
 
 
-## Why the last match ended. "" while playing or after Leave
+## Why this machine is in no match. "" while it's in one
 static func why_ended(status: Dictionary) -> String:
 	if int(status.get("state", 0)) != 0:
 		return ""
@@ -51,7 +51,7 @@ static func why_ended(status: Dictionary) -> String:
 		5: return "The match ended."
 		6: return "Kicked: " + said if said != "" else "The host kicked you."
 		7: return "Banned: " + said if said != "" else "The host banned you."
-	return ""
+	return "Not in a match. Open one, or enter a code and Connect."
 
 
 func _restart() -> void:

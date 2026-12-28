@@ -34,7 +34,7 @@ scene.useRightHandedSystem = true; // Before making anything in the scene
 new FreeCamera("camera", new Vector3(0, 9, 9), scene).setTarget(Vector3.Zero());
 new HemisphericLight("light", Vector3.Up(), scene);
 
-const sim = await Simulation.load(game, { scene });
+const sim = await Simulation.load(game, { scene, start: true });
 sim.models(Runner, () => MeshBuilder.CreateCapsule("runner", {}, scene));
 
 engine.runRenderLoop(() => {

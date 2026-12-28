@@ -1,5 +1,6 @@
-## Project Settings > Cheetah > Testing: the games that host a match or join one by themselves as they start, with no menu and
-## no room code. They meet in a test room, whose code is worked out from the project and this computer. PurrRunner asks.
+## Project Settings > Cheetah > Testing: the games that start a match by themselves as they start, with no menu and no room
+## code. Those that meet do in a test room, whose code is worked out from the project and this computer. Anywhere the flags
+## don't name, no match starts until the game calls Session. PurrRunner asks.
 class_name PurrStarts
 extends RefCounted
 
@@ -7,8 +8,18 @@ const SERVER_SETTING := "cheetah/testing/start_server_flags"
 const CLIENT_SETTING := "cheetah/testing/start_client_flags"
 const HINT := "Editor,Client Build,Server Build"
 enum { EDITOR = 1, CLIENT_BUILD = 2, SERVER_BUILD = 4 }
-## Alone (nothing asked), the host of the test room, or in it
-enum Start { ALONE, HOST, JOIN }
+## Where nothing is saved, as the Unity addon's: the editor's games run the match and play in it, exported ones join it,
+## and an exported server runs it with no player of its own
+const SERVER_DEFAULT := EDITOR | SERVER_BUILD
+const CLIENT_DEFAULT := EDITOR | CLIENT_BUILD
+## Where a Dedicated Server game joins its server by itself, and the port the editor runs one on
+const ADDRESS_SETTING := "cheetah/testing/server_address"
+const PORT_SETTING := "cheetah/testing/server_port"
+const ADDRESS_DEFAULT := "127.0.0.1"
+const PORT_DEFAULT := 7777
+## No match, one of this machine's own, the test room's host, its server with no player here, in the test room, on the
+## dedicated server, or running that server on this computer and on it or not
+enum Start { NONE, ALONE, HOST, SERVE, JOIN, CONNECT, SERVER_PLAYED, SERVER }
 
 const _LETTERS := "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"   # PURR_ROOM_CODE_LETTERS
 static var _asked := false
@@ -16,20 +27,52 @@ static var _hosting: TCPServer   # held while this game hosts, so that the next 
 
 
 ## What this game does as it starts, once: a match opened later is what the game's own code asks
-static func ask(arguments: PackedStringArray, consensus: bool) -> Start:
+static func ask(arguments: PackedStringArray, mode: PurrRunner.HostingMode) -> Start:
 	if _asked:
-		return Start.ALONE
+		return Start.NONE
 	_asked = true
-	for word in ["--host", "--join", "--connect"]:
+	for word in ["--start", "--host", "--join", "--connect"]:
 		if word in arguments:
-			return Start.ALONE
+			return Start.NONE   # The arguments say which
 	var here := _flag()
-	var serves := (int(ProjectSettings.get_setting(SERVER_SETTING, 0)) & here) != 0
-	if not serves and (int(ProjectSettings.get_setting(CLIENT_SETTING, 0)) & here) == 0:
-		return Start.ALONE
-	if consensus:
-		return Start.HOST   # No player hosts: whoever is first makes the room, and to open it is to join it
-	return Start.HOST if serves and _first_here() else Start.JOIN
+	var serves := (int(ProjectSettings.get_setting(SERVER_SETTING, SERVER_DEFAULT)) & here) != 0
+	var plays := (int(ProjectSettings.get_setting(CLIENT_SETTING, CLIENT_DEFAULT)) & here) != 0
+	if not serves and not plays:
+		return Start.NONE
+	match mode:
+		PurrRunner.HostingMode.SINGLE_PLAYER:
+			return Start.ALONE
+		PurrRunner.HostingMode.CONSENSUS:
+			return Start.HOST   # No player hosts: whoever is first makes the room, and to open it is to join it
+		PurrRunner.HostingMode.DEDICATED_SERVER:
+			if serves and here == EDITOR:
+				return Start.SERVER_PLAYED if plays else Start.SERVER
+			if serves and here == SERVER_BUILD:
+				push_error("Purr: this exported server runs no match, because Hosting Mode is Dedicated Server and that server is a program of its own, without Godot. Build it with Project > Tools > Cheetah: Build Dedicated Server.... To run matches in an exported server instead, set Project Settings > Cheetah > Hosting Mode to Player Hosted.")
+				return Start.NONE
+			return Start.CONNECT if plays else Start.NONE
+	if serves and _first_here():
+		return Start.HOST if plays else Start.SERVE
+	if plays:
+		return Start.JOIN
+	push_warning("Purr: another game on this computer already runs this project's match, so this one starts none. To have it join that match, tick it in Project Settings > Cheetah > Testing > Start Client Flags too.")
+	return Start.NONE
+
+
+## Whether the editor's Play runs a Dedicated Server game's server on this computer, which it builds first (plugin.gd)
+static func runs_server(mode: PurrRunner.HostingMode) -> bool:
+	return (mode == PurrRunner.HostingMode.DEDICATED_SERVER
+			and (int(ProjectSettings.get_setting(SERVER_SETTING, SERVER_DEFAULT)) & EDITOR) != 0)
+
+
+## The dedicated server a game joins by itself
+static func server_address() -> String:
+	var address := str(ProjectSettings.get_setting(ADDRESS_SETTING, ADDRESS_DEFAULT)).strip_edges()
+	return address if address != "" else ADDRESS_DEFAULT
+
+
+static func server_port() -> int:
+	return int(ProjectSettings.get_setting(PORT_SETTING, PORT_DEFAULT))
 
 
 # The flag that names this game, 0 for a script's run: a test opens what it asks for

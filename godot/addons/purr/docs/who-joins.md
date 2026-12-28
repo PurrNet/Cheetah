@@ -47,8 +47,8 @@ accepts them.
 - **Each half may take its time**, up to 30 seconds. The proof is up to 4,096 bytes, and travels encrypted.
 - If the check throws, the player is refused and the error is in the host's log.
 - When you open a room with an authenticator, your own player makes a proof and your game checks it locally
-  before anyone can join. If refused, you hear a denied disconnect with the reason. Your solo match keeps
-  running and you can try again. Without an authenticator, opening skips this step.
+  before anyone can join. If refused, you hear a denied disconnect with the reason. A match you were playing alone
+  keeps running and you can try again. Without an authenticator, opening skips this step.
 
 ## Recovering a player after host migration
 
@@ -173,7 +173,7 @@ func _ready() -> void:
 			($Why as Label).text = message    # "Steam didn't recognise you."
 		elif reason == Session.Reason.FULL or reason == Session.Reason.CLOSED:
 			($Why as Label).text = message
-			Session.start())    # This menu returns to solo after a room refusal.
+			Session.start())    # Refused leaves you in no match: this menu plays alone then
 ```
 
 | C#, C++ | GDScript | TypeScript | What happened |

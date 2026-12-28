@@ -102,6 +102,7 @@ var failed := false
 
 func _initialize() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	Session.start()                 # A match of this process's own: the start flags don't start one for a test
 	_run.call_deferred()
 
 
@@ -255,13 +256,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	mover_script = load("res://Mover.cs")
-	var deadline := Time.get_ticks_msec() + 30000
-	while current_scene == null or Match.tick < 1:
-		if Time.get_ticks_msec() >= deadline:
-			printerr("The solo match did not start")
-			quit(1)
-			return
-		await process_frame
+	var deadline := 0
 	var purr := root.get_node("Purr") as PurrRunner
 	purr.bind_address = "127.0.0.1"
 	purr.godot_network = true
@@ -280,10 +275,10 @@ func _run() -> void:
 		quit(1)
 		return
 
-	if not Session.open(PORT):
+	if not Session.open(PORT):      # Starts a match and opens it
 		quit(1)
 		return
-	var open_deadline := Time.get_ticks_msec() + 10000
+	var open_deadline := Time.get_ticks_msec() + 30000
 	while not purr.status.get("open", false):
 		if Time.get_ticks_msec() >= open_deadline:
 			printerr("Host did not open: ", purr.status)

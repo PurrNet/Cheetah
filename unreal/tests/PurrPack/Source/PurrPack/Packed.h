@@ -37,4 +37,5 @@ public:
 
 	FName Next; // Unreal's own, as the level's name says
 	bool bSaid = false;
+	bool bAsked = false; // ...for the level's match
 };

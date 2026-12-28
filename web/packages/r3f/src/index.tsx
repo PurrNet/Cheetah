@@ -3,7 +3,7 @@
 // what an entity looks like is JSX put in its group, and a component renders again only when what it reads has changed.
 //
 //   <Canvas>
-//       <Simulation game={game}>
+//       <Simulation game={game} start>
 //           <Entities of={Runner}>{runner => <RunnerModel runner={runner} />}</Entities>
 //       </Simulation>
 //   </Canvas>

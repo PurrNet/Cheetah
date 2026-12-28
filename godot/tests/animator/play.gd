@@ -66,6 +66,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	Session.start()
 
 
 # A node's body in the match

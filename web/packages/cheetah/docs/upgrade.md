@@ -65,6 +65,16 @@ npm install -D @purrnet/vite@latest
 The next build fetches the new version's `purr` and writes `src/game` again. (If you set `PURR_COMMAND` or
 `purr({ purr })`, update it to the matching version or take it out so the plugin uses its own.)
 
+## From 0.55 and older
+
+A match no longer starts by itself as a level loads: it starts when
+[something starts it](network.md#what-starts-a-match), the start flags or your code. With no flag set and no call to
+`Session`, pressing Play starts no match and spawns no player.
+
+- **`Simulation.load`** used to start a match of the page's own. Add `start: true` to its options to keep that, or let your menu
+  call `Session.start()`, `Session.open()` or `Session.join(code)`. In no match, `Session.open()` starts one.
+- **`hosting`** has two more choices, `"dedicated-server"` and `"single-player"`.
+
 ## From PurrNet Simulation (0.15 and older)
 
 Replace `@purrnet/simulation` with `@purrnet/cheetah` in `package.json` and in your imports, then `npm install`.

@@ -384,17 +384,26 @@ func bake(full: bool, release := false, server := "", system := "") -> Dictionar
 	var args: PackedStringArray = ["unity", src, "-o", out] if full \
 		else ["schedule", src, "--json", "--write", ProjectSettings.globalize_path(PurrSchedule.FILE)]
 	if server != "":
-		args = ["build", src, "--server", "--embedded-clients", "-o", server]
-		if PurrTargets.flag(system) != "":
-			args.append(PurrTargets.flag(system))
-	args.append_array(shared.project_args())
-	if full and (not release or dev_export):
-		args.append("--dev")
-	if full and release:
-		args.append("--release")
+		args = server_args(server, release, system)
+	else:
+		args.append_array(shared.project_args())
+		if full and (not release or dev_export):
+			args.append("--dev")
+		if full and release:
+			args.append("--release")
 	if full and ships != "":
 		args.append_array(["--staged", ships])
 	return {"ok": true, "purr_path": purr_path, "args": args, "lower": lower}
+
+
+## What purr builds the dedicated server of the game just baked with, as the program at `server`
+func server_args(server: String, release := false, system := "") -> PackedStringArray:
+	var args: PackedStringArray = ["build", ProjectSettings.globalize_path(SOURCE), "--server", "--embedded-clients", "-o", server]
+	if PurrTargets.flag(system) != "":
+		args.append(PurrTargets.flag(system))
+	args.append_array(shared.project_args())
+	args.append("--release" if release else "--dev")
+	return args
 
 
 ## Runs purr and waits: {code, messages, output} (purr_said.gd). No scene or editor call: safe on a worker thread.
@@ -461,12 +470,17 @@ func _run(full: bool, release: bool, server: String, system: String) -> bool:
 	var res := invoke_purr(plan.purr_path, plan.args)
 	if not finish(res, plan.lower, plan.args):
 		return false
-	if server != "":
-		var auth := PurrServerAuth.new()
-		if not auth.publish(server, release, system, purr_path):
-			ok = false
-		diagnostics.append_array(auth.problems)
+	if server != "" and not publish_server(server, release, system):
+		ok = false
 	return ok
+
+
+## What a built server checks its players with, beside it
+func publish_server(server: String, release := false, system := "") -> bool:
+	var auth := PurrServerAuth.new()
+	var published := auth.publish(server, release, system, purr_path)
+	diagnostics.append_array(auth.problems)
+	return published
 
 
 ## Lowers every simulated script and the main scene into res://.godot/purr/src: the lowering, or null after saying

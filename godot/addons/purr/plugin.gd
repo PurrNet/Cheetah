@@ -56,12 +56,12 @@ func _enter_tree() -> void:
 	ProjectSettings.set_initial_value(PurrBuild.TIMEOUT, PurrLower.DEFAULT_TIMEOUT)
 	ProjectSettings.set_as_basic(PurrBuild.TIMEOUT, true)
 	ProjectSettings.add_property_info({"name": PurrBuild.TIMEOUT, "type": TYPE_INT, "hint": PROPERTY_HINT_RANGE, "hint_string": "2,3600,1,suffix:s"})
-	# Consensus unless one was picked (opens_consensus reads the same where nothing is saved)
+	# Consensus unless one was picked (hosting_of reads the same where nothing is saved)
 	if not ProjectSettings.has_setting(PurrRunner.HOSTING_SETTING):
-		ProjectSettings.set_setting(PurrRunner.HOSTING_SETTING, 1)
-	ProjectSettings.set_initial_value(PurrRunner.HOSTING_SETTING, 1)
+		ProjectSettings.set_setting(PurrRunner.HOSTING_SETTING, PurrRunner.HOSTING_DEFAULT)
+	ProjectSettings.set_initial_value(PurrRunner.HOSTING_SETTING, PurrRunner.HOSTING_DEFAULT)
 	ProjectSettings.set_as_basic(PurrRunner.HOSTING_SETTING, true)
-	ProjectSettings.add_property_info({"name": PurrRunner.HOSTING_SETTING, "type": TYPE_INT, "hint": PROPERTY_HINT_ENUM, "hint_string": "Player Hosted,Consensus"})
+	ProjectSettings.add_property_info({"name": PurrRunner.HOSTING_SETTING, "type": TYPE_INT, "hint": PROPERTY_HINT_ENUM, "hint_string": PurrRunner.HOSTING_HINT})
 	if not ProjectSettings.has_setting(PurrRunner.REGION_SETTING):
 		ProjectSettings.set_setting(PurrRunner.REGION_SETTING, "")
 	ProjectSettings.set_initial_value(PurrRunner.REGION_SETTING, "")
@@ -82,13 +82,24 @@ func _enter_tree() -> void:
 	ProjectSettings.set_initial_value(PurrRunner.CORRECTION_SMOOTHING_SETTING, 1.0)
 	ProjectSettings.set_as_basic(PurrRunner.CORRECTION_SMOOTHING_SETTING, true)
 	ProjectSettings.add_property_info({"name": PurrRunner.CORRECTION_SMOOTHING_SETTING, "type": TYPE_FLOAT, "hint": PROPERTY_HINT_RANGE, "hint_string": "0.0,4.0,0.05,or_greater"})
-	# None: each game starts alone, until its developer ticks where it hosts and joins by itself
-	for flags in [PurrStarts.SERVER_SETTING, PurrStarts.CLIENT_SETTING]:
-		if not ProjectSettings.has_setting(flags):
-			ProjectSettings.set_setting(flags, 0)
-		ProjectSettings.set_initial_value(flags, 0)
-		ProjectSettings.set_as_basic(flags, true)
-		ProjectSettings.add_property_info({"name": flags, "type": TYPE_INT, "hint": PROPERTY_HINT_FLAGS, "hint_string": PurrStarts.HINT})
+	# The games that start a match by themselves: with none ticked, one starts once the game calls Session
+	for flags: Array in [[PurrStarts.SERVER_SETTING, PurrStarts.SERVER_DEFAULT], [PurrStarts.CLIENT_SETTING, PurrStarts.CLIENT_DEFAULT]]:
+		if not ProjectSettings.has_setting(flags[0]):
+			ProjectSettings.set_setting(flags[0], flags[1])
+		ProjectSettings.set_initial_value(flags[0], flags[1])
+		ProjectSettings.set_as_basic(flags[0], true)
+		ProjectSettings.add_property_info({"name": flags[0], "type": TYPE_INT, "hint": PROPERTY_HINT_FLAGS, "hint_string": PurrStarts.HINT})
+	# ...and the server a Dedicated Server game joins by itself
+	if not ProjectSettings.has_setting(PurrStarts.ADDRESS_SETTING):
+		ProjectSettings.set_setting(PurrStarts.ADDRESS_SETTING, PurrStarts.ADDRESS_DEFAULT)
+	ProjectSettings.set_initial_value(PurrStarts.ADDRESS_SETTING, PurrStarts.ADDRESS_DEFAULT)
+	ProjectSettings.set_as_basic(PurrStarts.ADDRESS_SETTING, true)
+	ProjectSettings.add_property_info({"name": PurrStarts.ADDRESS_SETTING, "type": TYPE_STRING})
+	if not ProjectSettings.has_setting(PurrStarts.PORT_SETTING):
+		ProjectSettings.set_setting(PurrStarts.PORT_SETTING, PurrStarts.PORT_DEFAULT)
+	ProjectSettings.set_initial_value(PurrStarts.PORT_SETTING, PurrStarts.PORT_DEFAULT)
+	ProjectSettings.set_as_basic(PurrStarts.PORT_SETTING, true)
+	ProjectSettings.add_property_info({"name": PurrStarts.PORT_SETTING, "type": TYPE_INT, "hint": PROPERTY_HINT_RANGE, "hint_string": "1,65535,1"})
 	# Off unless turned on: each tick runs twice while it's on
 	if not ProjectSettings.has_setting(PurrRunner.DESYNC_CHECK_SETTING):
 		ProjectSettings.set_setting(PurrRunner.DESYNC_CHECK_SETTING, false)
@@ -128,7 +139,7 @@ var _play_when_fetched := false
 var _last_waiting := false
 var _watching := false   # a fetch of the addon's purr seen going on, whose end is answered
 var _fetching_shown := -1.0
-enum SavePhase { LIBRARIES, CSHARP, BUILD }
+enum SavePhase { LIBRARIES, CSHARP, BUILD, SERVER }
 var _phase := SavePhase.LIBRARIES
 var _bg_thread: Thread = null
 var _bg_build: PurrBuild = null
@@ -271,13 +282,33 @@ func _build() -> bool:
 		_libraries = build.shared.watch
 		if built:
 			_built(build)   # a headless editor's Play too: its games take the host's edits
-		return built
+		return built and _build_local_server()
 	_play_when_fetched = false
-	var ok := _run(true)
+	var ok := _run(true) and _build_local_server()
 	# The addon's own purr on its way: no error; the main scene plays when it's here (Godot doesn't say
 	# which Play was pressed)
 	_play_when_fetched = not ok and _last_waiting
 	return ok
+
+
+# The dedicated server Play runs on this computer (purr_local_server.gd), of the game as it was just built. True where the
+# project has none
+func _build_local_server() -> bool:
+	if not _runs_server() or (LocalServer.is_current() and PurrAuthentication.named() == ""):   # (An authenticator is beside it)
+		return true
+	var program := LocalServer.next()
+	if not _run(true, program):
+		return false
+	LocalServer.made(program)
+	return true
+
+
+func _runs_server() -> bool:
+	return not PurrExport.runners(&"godot_network", false) and PurrStarts.runs_server(PurrExport.runners_mode())
+
+
+const LocalServer := preload("res://addons/purr/build/purr_local_server.gd")
+var _server_program := ""   # The one a save builds while the game plays
 
 
 # Project > Tools > Cheetah: Build, pressed: its answer is a line (a Play's build says nothing when it works)
@@ -404,7 +435,9 @@ func _run_async(full: bool) -> void:
 func _advance(result: Variant) -> void:
 	if _phase == SavePhase.BUILD and _bg_full and result.code == 0:
 		_built(_bg_build)   # superseded or not, a running game can have it
-	if _bg_queued:
+	if _phase == SavePhase.SERVER and result.code == 0 and _bg_build.publish_server(_server_program):
+		LocalServer.made(_server_program)   # ...which waits for its server (purr_local_server.gd)
+	if _bg_queued and not (_phase == SavePhase.BUILD and _bg_full and result.code == 0 and _runs_server()):
 		_done(false)
 		return
 	match _phase:
@@ -422,7 +455,15 @@ func _advance(result: Variant) -> void:
 				_done(false)
 				return
 		SavePhase.BUILD:
-			_done(_bg_build.finish(result, _bg_plan.lower, _bg_plan.args))
+			var ok := _bg_build.finish(result, _bg_plan.lower, _bg_plan.args)
+			if ok and _bg_full and _runs_server():
+				_server_program = LocalServer.next()
+				_work(SavePhase.SERVER, PurrBuild.invoke_purr.bind(_bg_plan.purr_path, _bg_build.server_args(_server_program)))
+			else:
+				_done(ok)
+			return
+		SavePhase.SERVER:
+			_done(_bg_build.finish(result, _bg_plan.lower, _bg_build.server_args(_server_program)))
 			return
 	_bg_plan = _bg_build.bake(_bg_full)
 	if _bg_plan.ok:

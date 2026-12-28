@@ -36,6 +36,7 @@ func _initialize() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SHOWN))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PART))
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	Session.start()
 
 
 func _process(_delta: float) -> bool:

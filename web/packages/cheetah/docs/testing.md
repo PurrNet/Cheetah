@@ -37,6 +37,7 @@ const relay = params.get("relay");
 export const sim = await Simulation.load(game, {
     scene,
     canvas,
+    start: true,                       // a match of this page's own, unless ?join joins one
     desyncCheck: params.has("desync"),
     timeTravel: { keepSeconds: 10 },   // the last ten seconds kept for time travel, from the first tick
     ...(relay ? { relay, hosting: "player-hosted" } : {}),

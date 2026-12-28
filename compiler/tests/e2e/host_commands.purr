@@ -1,0 +1,62 @@
+// Commands only the machine that runs a match sends ([HostOnly]), with no player for their sender or by its own. With
+// HIDES, a match that hides state: player 0 sees `hidden`, and nobody else does.
+settings { maxPlayers = 3; }
+
+component Body { int value; }
+
+singleton Tally
+{
+    int said;     // What Say added up to, a player's command
+    int set;      // ...and Set, the host's
+    int nobodys;  // How many of those had no player for their sender
+    int order;    // The last three commands of any kind, a digit each
+    Entity seen;
+    Entity hidden;
+}
+
+local singleton UI { int say; int set; int give; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Tally tally)
+{
+#if HIDES
+    tally.seen = Spawn(Body, Visibility);
+    tally.hidden = Spawn(Body, Visibility { group = Visibility.CreateGroup(Audience.Only(PlayerID(0))) });
+#else
+    tally.seen = Spawn(Body);
+    tally.hidden = Spawn(Body);
+#endif
+}
+
+command(int by) Say(mut Tally tally, PlayerID sender)
+{
+    if (sender == default) return;
+    tally.said += by;
+    tally.order = (tally.order * 10 + 1) % 1000;
+}
+
+[HostOnly] command(int by) Set(mut Tally tally, PlayerID sender)
+{
+    tally.set += by;
+    if (sender == default) tally.nobodys += 1;
+    tally.order = (tally.order * 10 + 2) % 1000;
+}
+
+[HostOnly] command(int by) Give(mut Body body, PlayerID sender)
+{
+    _ = sender;
+    body.value += by;
+}
+
+view Asks(mut UI ui, Tally tally)
+{
+    if (ui.say != 0) Say(ui.say);
+    if (ui.set != 0) Set(ui.set);
+    if (ui.give != 0)
+    {
+        tally.seen.Give(ui.give);
+        tally.hidden.Give(ui.give);
+    }
+    ui = default;
+}

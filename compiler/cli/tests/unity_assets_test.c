@@ -94,14 +94,15 @@ PURR_TEST(unity_prefabs_and_scenes_as_purr_prefabs)
     PURR_CHECK(strstr(declared, "    event(EarlySpawned) Begin(with Main, mut SceneLoads.Scenes scenes)\n    {\n"
                                 "        if (scenes.loaded.count > 0) return; // The editor's, opened before\n"
                                 "        scenes.Beside(2);\n    }\n") != NULL);
-    PURR_CHECK(strstr(declared, "    command(int asset, bool only) OpenScene(mut SceneLoads.Scenes scenes, PlayerID sender)\n    {\n"
-                                "        if (!scenes.Starts(sender)) return;\n        if (only) scenes.UnloadOthers(asset + 1);\n"
+    PURR_CHECK(strstr(declared, "    [HostOnly] command(int asset, bool only) OpenScene(mut SceneLoads.Scenes scenes, PlayerID sender)\n    {\n"
+                                "        if (sender != default && !scenes.Starts(sender)) return;\n        if (only) scenes.UnloadOthers(asset + 1);\n"
                                 "        scenes.Beside(asset + 1);\n    }\n") != NULL);
     PURR_CHECK(strstr(declared, "scene Thing") == NULL); // A prefab is no scene to open
-    // A scene the first player's machine unloaded through the network the match is on (PurrNet's scene module): the
+    // A scene the machine that runs the match unloaded through the network the match is on (PurrNet's scene module): the
     // package sends none for a scene closed by hand, which stays that machine's own
-    PURR_CHECK(strstr(declared, "    command(int asset) CloseScene(mut SceneLoads.Scenes scenes, PlayerID sender)\n    {\n"
-                                "        if (scenes.started && sender == scenes.starter) scenes.Unload(asset + 1);\n    }\n") != NULL);
+    PURR_CHECK(strstr(declared, "    [HostOnly] command(int asset) CloseScene(mut SceneLoads.Scenes scenes, PlayerID sender)\n    {\n"
+                                "        if (sender != default && !(scenes.started && sender == scenes.starter)) return;\n"
+                                "        scenes.Unload(asset + 1);\n    }\n") != NULL);
     // A Unity scene is a Purr scene, whose entities are its prefab's, spawned into it as it loads
     PURR_CHECK(strstr(declared, "namespace UnityEngine.Scenes.Fixture\n{\n    [SceneNumber(2)] scene Level { } // Level.unity\n}\n") != NULL);
     PURR_CHECK(strstr(declared, "    event(EarlySpawned) FillFixture_Level(with UnityEngine.Scenes.Fixture.Level)\n    {\n        Spawn(UnityEngine.SceneContents.Fixture.Level);\n    }\n") != NULL);

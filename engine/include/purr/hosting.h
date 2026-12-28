@@ -54,6 +54,9 @@ typedef struct purr_hosting_desc {
     uint32_t tick_rate; // Ticks a second of a match whose description says none; 0: the game's
     uint32_t timeout;   // Seconds of silence before a player of such a match is dropped; 0: the game's
     double idle_seconds; // Empty matches expire after this; 0: 60 seconds.
+    // Everyone who asks for a new match plays in the same one: the first of them has it made, and once it's over the next
+    // does. A sharded world's players do so already (purr_hosting_front).
+    bool one_match;
     bool allow_anonymous_create;
     bool allow_anonymous_join;
     uint64_t (*entropy)(void); // Required: IDs and admission attempts are not reused.

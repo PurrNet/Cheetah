@@ -25016,6 +25016,13 @@ static void check_attributes(checker *c)
                 check_secret_attribute(d, attr);
                 continue;
             }
+            if (str_eq_c(attr->name, "HostOnly")) { // A front end's own commands: Unity's scenes (unity_assets.c)
+                if (attr->values.count || attr->args.count) diag_error(attr->at, "HostOnly takes no arguments: '[HostOnly]'");
+                if (d->kind != DECL_EVENT || !d->is_command)
+                    diag_error(attr->at, "HostOnly only works on commands, not '" STR_FMT "'", STR_ARG(d->name));
+                else d->host_only = true;
+                continue;
+            }
             if (str_eq_c(attr->name, "BlendShapes")) {
                 if (d->kind != DECL_ASSET) // An asset's was read with it
                     diag_error(attr->at, "BlendShapes only works on a SkinnedMesh asset, not '" STR_FMT "'",
@@ -25131,6 +25138,7 @@ static void check_attributes(checker *c)
                 suggest_consider_c(&s, "Channel");
                 suggest_consider_c(&s, "Unordered");
                 suggest_consider_c(&s, "Secret");
+                suggest_consider_c(&s, "HostOnly");
                 suggest_consider_c(&s, "LOD");
                 suggest_consider_c(&s, "BlendShapes");
                 suggest_consider_c(&s, "Parts");

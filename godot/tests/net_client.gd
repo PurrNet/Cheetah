@@ -36,6 +36,7 @@ func _initialize() -> void:
 	if "relay" in OS.get_cmdline_user_args():
 		ProjectSettings.set_setting(PurrRunner.HOSTING_SETTING, 0)   # The room it joins is a Player Hosted one
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	Session.start()
 
 
 func _process(_delta: float) -> bool:

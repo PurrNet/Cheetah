@@ -57,6 +57,7 @@ public sealed class RunnerPlayer : MonoBehaviour
 
     static IEnumerator Opens()
     {
+        Session.Start();
         while (LobbyView.ticks < 30) yield return null;
         PurrNet.PlayerID came = default;
         var heard = 0;

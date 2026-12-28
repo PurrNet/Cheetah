@@ -32,7 +32,7 @@ namespace Identities.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Scene, new LoadSceneParameters(LoadSceneMode.Single));
             grader = Object.FindAnyObjectByType<Grader>();
             Assert.IsNotNull(grader, "the Curves scene has a Grader");
-            PurrIdentities.RunnerForOpenScenes();
+            OwnRunners.Play();
             runner = Object.FindAnyObjectByType<PurrRunner>();
             Assert.IsNotNull(runner, "a scene with simulated classes gets a runner");
             Assert.IsTrue(runner.running, "the game started: Library/Purr has the build the run before this one made");

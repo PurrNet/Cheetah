@@ -32,6 +32,9 @@ public static class MakeOnline
         menu.name = "Host and Join";
         SceneManager.MoveGameObjectToScene(menu, scene);
         EditorSceneManager.CloseScene(sample, true);
+        // The page's runner, whose start flags its reader clears: the menu decides
+        var runner = new GameObject("PurrNet Cheetah").AddComponent<PurrRunner>();
+        runner.startServerFlags = runner.startClientFlags = PurrStartFlags.None;
         if (!EditorSceneManager.SaveScene(scene, First)) throw new IOException(First);
         Player(First); // As the project is: the build warns that it has no project
         PlayerHosted();

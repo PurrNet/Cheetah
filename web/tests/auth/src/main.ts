@@ -20,7 +20,7 @@ async function until(what: string, test: () => boolean): Promise<void> {
 const gone: string[] = [];
 Session.onDisconnected(({ reason, message }) => { gone.push(`${reason}: ${message}`); });
 Session.onDisconnected(() => { gone.push("never"); })(); // Stopped at once
-const sim = await Simulation.load(game, { relay: params.get("relay")!, hosting: "player-hosted" });
+const sim = await Simulation.load(game, { relay: params.get("relay")!, hosting: "player-hosted", start: !room });
 setInterval(() => sim.frame(), 16);
 const book = () => sim.entities(Book)[0];
 

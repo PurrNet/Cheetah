@@ -90,18 +90,31 @@ export interface TravelInfo {
     readonly tasksDropped: number;
 }
 
-/** Options for `Simulation.load`. Use `Session` to open, join or leave a match. */
+/** Who runs a match: see `LoadOptions.hosting`. */
+export type HostingMode = "single-player" | "consensus" | "player-hosted" | "dedicated-server";
+
+// ...as the program's --hosting says each
+const HOSTING_WORDS: Readonly<Record<HostingMode, string>> =
+    { "single-player": "single", consensus: "consensus", "player-hosted": "player", "dedicated-server": "dedicated" };
+
+/** Options for `Simulation.load`. Use `Session` to start, open, join or leave a match. */
 export interface LoadOptions {
+    /**
+     * Starts a match as the game loads, with this page's player alone in it until `Session.open()` lets others in. A page
+     * opened with a room's link (`?join=`) joins that room instead. Default: false. The game then loads in no match, until
+     * the page calls `Session.start()`, `Session.open()` or `Session.join(code)`.
+     */
+    readonly start?: boolean;
     /** Address of another relay to use instead of PurrLay. */
     readonly relay?: string;
     /** The PurrNet project's public key, for rooms on PurrLay. A released page needs one: without it, rooms work only on the dev server and on a temporary purrgames.dev link. */
     readonly projectKey?: string;
     /**
-     * How others join a match opened with `Session.open()`. "consensus": no player hosts, so the match goes on when any of
-     * them leaves. A released page needs a `projectKey` for it. "player-hosted": the player who opens the match runs it
-     * for everyone. Default: "consensus".
+     * Who runs the match. "single-player": this page alone, with no network. "consensus": no player hosts, so the match
+     * goes on when any of them leaves. A released page needs a `projectKey` for it. "player-hosted": the player who opens
+     * the match runs it for everyone. "dedicated-server": a server you deploy, which players join. Default: "consensus".
      */
-    readonly hosting?: "consensus" | "player-hosted";
+    readonly hosting?: HostingMode;
     /** Where a Consensus room opens, like "france". Default: the region that answers first. */
     readonly region?: string;
     /** Where the game's `Debug.Log` goes. Default: `console.log`. */
@@ -741,7 +754,7 @@ export class Simulation implements SimulatedHost {
                 throw new PurrError("PWB0001", "Simulation.reload only works in a web page");
             }
             let nextRuntime: PurrPage | null = null;
-            const started = await boot(nextGame, this.options, () => (nextRuntime && this.page === nextRuntime ? this : null),
+            const started = await boot(nextGame, { ...this.options, start: false }, () => (nextRuntime && this.page === nextRuntime ? this : null),
                 !!this.page.room);
             nextRuntime = started.page;
             page = started.page;
@@ -800,10 +813,11 @@ export class Simulation implements SimulatedHost {
         let restored = carried && !server;
         if (!restored && checkpoint !== null && checkpoint.byteLength > 0) restored = this.loadCheckpoint(checkpoint);
         else if (!restored && state === "offline" && page.host.has("request")) {
-            this.request(SessionRequest.Leave, "reload"); // The last build was in no match, and this one began its own as it started
+            this.request(SessionRequest.Leave, "reload"); // The last build was in no match, and this one may join the page's (?join=)
             while (page.host.sessionNext()) { /* ...which nobody hears of */ }
             restored = true;
         }
+        if (!restored && server && page.host.has("request")) this.request(SessionRequest.Start, "reload"); // Its match can't go on in this build: a new one
         if (input) page.host.ask("input_again", input);
         if (this.registers) this.registered(this.registers);
         if (this.timeTravelKeepSeconds > 0) this.setTimeTravel(this.timeTravelKeepSeconds);
@@ -825,7 +839,7 @@ export class Simulation implements SimulatedHost {
         this.check();
         checkGame(nextGame);
         let page: PurrPage | null = null;
-        const started = await boot(nextGame, this.options, () => (page && this.page === page ? this : null), !!this.page.room);
+        const started = await boot(nextGame, { ...this.options, start: false }, () => (page && this.page === page ? this : null), !!this.page.room);
         page = started.page;
         return { game: nextGame, page };
     }
@@ -951,7 +965,10 @@ export class Simulation implements SimulatedHost {
         };
     }
 
-    /** Loads and starts the game with a match on this page. Resolves when it's ready for the first `frame()`. */
+    /**
+     * Loads the game. Resolves when it's ready for the first `frame()`. It's in no match until the page starts, opens or
+     * joins one with `Session`, unless the `start` option starts one.
+     */
     static async load<T extends Simulation = Simulation, O extends LoadOptions = LoadOptions>(
         this: SimulationKind<T, O>, game: Game, options?: O): Promise<T> {
         const given = (options ?? {}) as O;
@@ -978,7 +995,7 @@ export class Simulation implements SimulatedHost {
 
     /** @internal The options load takes. */
     static readonly optionNames: readonly string[] = [
-        "relay", "projectKey", "hosting", "region", "print", "printErr", "canvas", "camera", "correctionSmoothing", "desyncCheck", "timeTravel", "checkpoint",
+        "start", "relay", "projectKey", "hosting", "region", "print", "printErr", "canvas", "camera", "correctionSmoothing", "desyncCheck", "timeTravel", "checkpoint",
     ];
 
     /** @internal A binding's options, checked by its class. */
@@ -2387,11 +2404,14 @@ function checkOptions(options: LoadOptions, known: readonly string[]): void {
             throw new PurrError("PWB0010", `Simulation.load's \`${key}\` must be a string, not ${described(options[key])}`);
         }
     }
-    if (options.hosting !== undefined && options.hosting !== "consensus" && options.hosting !== "player-hosted") {
-        throw new PurrError("PWB0010", `Simulation.load's \`hosting\` must be "consensus" or "player-hosted", not ${described(options.hosting)}`);
+    if (options.start !== undefined && typeof options.start !== "boolean") {
+        throw new PurrError("PWB0010", `Simulation.load's \`start\` must be true or false, not ${described(options.start)}`);
     }
-    if (options.region && options.hosting === "player-hosted") {
-        throw new PurrError("PWB0010", "Simulation.load's `region` is where a Consensus room opens. Remove `region`, or `hosting: \"player-hosted\"`.");
+    if (options.hosting !== undefined && !Object.hasOwn(HOSTING_WORDS, options.hosting)) {
+        throw new PurrError("PWB0010", `Simulation.load's \`hosting\` must be ${Object.keys(HOSTING_WORDS).map(mode => `"${mode}"`).join(", ").replace(/, (?=[^,]*$)/, " or ")}, not ${described(options.hosting)}`);
+    }
+    if (options.region && options.hosting !== undefined && options.hosting !== "consensus") {
+        throw new PurrError("PWB0010", `Simulation.load's \`region\` is where a Consensus room opens. Remove \`region\`, or \`hosting: "${options.hosting}"\`.`);
     }
     if (options.checkpoint !== undefined && !(options.checkpoint instanceof Uint8Array)) {
         throw new PurrError("PWB0010", `Simulation.load's \`checkpoint\` must be a Uint8Array from sim.saveCheckpoint(), not ${described(options.checkpoint)}`);
@@ -2433,7 +2453,7 @@ function checkPlayer(member: string, player: PlayerID): number {
 /** Opens, joins, leaves and manages the page's match. Call `await Simulation.load(game)` first. */
 export const Session: {
     /**
-     * Lets others join this machine's match. The code appears in `Session.room`. To know how it went, await it: the result
+     * Lets others join this machine's match. In no match, it starts one that others can join. The code appears in `Session.room`. To know how it went, await it: the result
      * comes once others can join, with the code in `room`, or `ok` false and why in `message`.
      *
      *     const result = await Session.open();
@@ -2462,14 +2482,14 @@ export const Session: {
     close(): void;
     /** Ends this machine's match for everyone. */
     end(): void;
-    /** Starts a new match on this machine. */
+    /** Starts a new match on this machine, which it plays alone until `open()`. */
     start(): void;
     /** The code others join this match with, or "" when it isn't open. */
     readonly room: string;
     /** Every player in the match, this machine's included. Empty when this machine is in no match. */
     readonly players: readonly PlayerID[];
     /**
-     * Calls `listener` once this machine is in a match, the one it starts by itself included. `Session.players` already has
+     * Calls `listener` once this machine is in a match, one it starts alone included. `Session.players` already has
      * everyone in it. You can call this before the game loads. Returns a function that removes the listener.
      */
     onConnected(listener: () => void): () => void;
@@ -2685,9 +2705,10 @@ async function boot(game: Game, options: LoadOptions,
                     attach?: () => Simulation | null, resumes = false): Promise<{ page: PurrPage; schema: Schema }> {
     // Give main the invite explicitly so the first Session.join can recognize the same request.
     // purr.js still handles ?host, latency and the other page arguments, and skips its own join for --join.
+    // A build that takes a running one's place goes on with its match, or starts one (reload): none by itself.
     const initialJoin = resumes || typeof location === "undefined" ? "" : (new URLSearchParams(location.search).get("join") ?? "").replace(/[^0-9a-z/]/gi, "");
-    const words = initialJoin ? ["--join", initialJoin] : [];
-    words.push("--hosting", options.hosting === "player-hosted" ? "player" : "consensus"); // Either is said: the embed's own default is Consensus
+    const words = initialJoin ? ["--join", initialJoin] : options.start ? ["--start"] : [];
+    words.push("--hosting", HOSTING_WORDS[options.hosting ?? "consensus"]);
     if (options.region) words.push("--region", options.region);
     let refuse: (error: PurrError) => void = () => {};
     const failed = new Promise<never>((_, no) => { refuse = no; });

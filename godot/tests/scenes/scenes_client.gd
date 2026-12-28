@@ -29,8 +29,8 @@ func _process(_delta: float) -> bool:
 	if runner.error != "":
 		return _write(["the client's runner failed: " + runner.error])
 	if step == 4:
-		# Leave takes us back to a solo copy of the first scene. The next join starts in level 2.
-		if not runner.status.get("server", false) or current_scene.scene_file_path != ScenesHost.RIG:
+		# Leave leaves us in no match. The next join starts in level 2.
+		if int(runner.status.get("state", 0)) != 0:
 			return false
 		joined = false
 		step = 5
@@ -40,7 +40,7 @@ func _process(_delta: float) -> bool:
 		if not runner.request(PurrRunner.Request.JOIN, "127.0.0.1:" + OS.get_cmdline_user_args()[0]):
 			return _write(["the client couldn't join: the error above says why"])
 		joined = true
-	if runner.status.get("server", true):
+	if int(runner.status.get("state", 0)) != 2:
 		return false
 	var now := ScenesHost.seen(self, path, born)
 	if step < 3 and now.begins_with("ok"):

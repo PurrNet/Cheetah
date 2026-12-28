@@ -57,7 +57,7 @@ original[0] = 100;
 check("compiled worker before a match", await summed === 7.5);
 const pending = Terrain.sum([10.25, 4]);
 const told: string[] = [];
-const sim = await Simulation.load(game, { scene, timeTravel: { keepSeconds: 10 }, correctionSmoothing: 0.5,
+const sim = await Simulation.load(game, { scene, start: true, timeTravel: { keepSeconds: 10 }, correctionSmoothing: 0.5,
     printErr: line => { told.push(line); console.error(line); } });
 sim.correctionSmoothing = -1;
 check("a correction smoothing that can't be is said by the match itself", told.some(line => line.includes("can't be -1, so it stays 0.5")));

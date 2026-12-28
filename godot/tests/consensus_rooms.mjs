@@ -156,6 +156,8 @@ region="local"
     await tell(second.at, 'game', { do: 'quit' });
     await second.ended;
     step('the match went on when the game that opened it left');
+    said = await until(editor, 'in no match, having left', g => g.state === 0 && g.tick === 0);
+    await tell(at, 'game', { do: 'start' });
     await until(editor, 'a match of its own, of the new code', g => g.server && g.ticks > 100000, 30);
     await tell(at, 'editor', { do: 'quit' });
     await editor.ended;
@@ -208,13 +210,15 @@ export_path=""
     assert.equal(asked.length, 3);
     step('exports register their build, and say when they can\'t');
 
-    // With no project linked, runs with the editor's program have rooms of their own, and an export says it has none
+    // With no project linked, runs with the editor's program have rooms of their own, and an export says it has none. The
+    // start flags have both in this project's test room as they start, with nothing asked
     write(game);
     const [ana, ben] = ['ana', 'ben'].map(who => godot(['--max-fps', '60'], { TEST_PLAY: join(work, who) }));
-    await until(ana, 'ana plays', g => g.ticks > 10);
-    await until(ben, 'ben plays', g => g.ticks > 10);
-    await tell(ana.at, 'game', { do: 'open' });
-    said = await until(ana, 'a room with no project', g => g.consensus === 2 && g.players === 1);
+    said = await until(ana, 'both in a room with no project', g => g.consensus === 2 && g.players === 2);
+    await until(ben, 'the same one', g => g.consensus === 2 && g.players === 2 && g.room === said.room);
+    await tell(ben.at, 'game', { do: 'leave' });
+    await until(ana, 'alone in the room', g => g.consensus === 2 && g.players === 1);
+    await until(ben, 'in no match, having left', g => g.state === 0 && g.tick === 0);
     await tell(ben.at, 'game', { do: 'join', port: said.room });
     await until(ben, 'two in the room', g => g.consensus === 2 && g.players === 2);
     assert(asked.length === 3 && [...lay.rooms.keys()].join() === 'unlinked:' + said.room, [...lay.rooms.keys()].join());
@@ -254,11 +258,7 @@ export_path=""
     const [one, two] = editors;
     await wait('both editors are up', () => editors.every(e => asks(e).ready), 120);
     for (const who of editors) await tell(who.at, 'editor', { do: 'play' });
-    for (const who of editors) await until(who, 'it plays', g => g.ticks > 10, 90);
-    await tell(one.at, 'game', { do: 'open' });
-    said = await until(one, 'a room', g => g.consensus === 2 && g.players === 1);
-    await tell(two.at, 'game', { do: 'join', port: said.room });
-    for (const who of editors) await until(who, 'two in the room', g => g.consensus === 2 && g.players === 2);
+    for (const who of editors) await until(who, 'two in the test room', g => g.consensus === 2 && g.players === 2, 90);
 
     const faster = lobby.replace('ticks += 1', 'ticks += 1000'), louder = lobby.replace('beats += 1', 'beats += 1000');
     await save(one, faster);

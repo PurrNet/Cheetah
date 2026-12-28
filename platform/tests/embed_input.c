@@ -78,9 +78,9 @@ PURR_TEST(embed_input_a_supplied_network_with_no_room_for_the_games_input_carrie
     PURR_REQUIRE(purr_input_room(800u) == 629u && purr_input_room(1023u) == 852u);
 
     char network[] = "--network", least[] = "800";
-    char *argv[] = {program, network, least};
+    char *argv[] = {program, network, least, (char *)"--start"};
     memset(&bench, 0, sizeof bench);
-    bench.e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 3, .argv = argv});
+    bench.e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 4, .argv = argv});
     PURR_REQUIRE(bench.e != NULL);
     purr_embed_network_of(bench.e, &bench.state);
     said_nothing_yet();

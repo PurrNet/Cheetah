@@ -19,7 +19,9 @@ public static class ExpeditionSetup
         network.AddComponent(System.Type.GetType("LoopbackTransport, Demo.Network", true));
         new GameObject("Depths").AddComponent<Depths>();
         new GameObject("Chart").AddComponent<Chart>();
-        new GameObject("Purr").AddComponent<PurrRunner>().tickRate = 30;
+        var runner = new GameObject("Purr").AddComponent<PurrRunner>();
+        runner.tickRate = 30;
+        runner.arguments = "--start"; // Alone, till a player hosts or joins
         const string path = "Assets/Expedition.unity";
         if (!EditorSceneManager.SaveScene(scene, path)) throw new System.Exception("Cannot save " + path);
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(path, true) };

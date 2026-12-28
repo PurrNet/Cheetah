@@ -68,7 +68,7 @@ namespace Identities.Tests
             health.hitSound.clip = silence;
             bare.GetComponent<Struck>().hitSound.clip = silence;
             Application.logMessageReceived += Logged;
-            PurrIdentities.RunnerForOpenScenes();
+            OwnRunners.Play();
             runner = Object.FindAnyObjectByType<PurrRunner>();
             Assert.IsNotNull(runner, "a scene with simulated classes gets a runner");
             Assert.IsTrue(runner.running, "the game started: Library/Purr has the build the run before this one made");

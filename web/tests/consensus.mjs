@@ -41,7 +41,7 @@ const main = key => [
     'import { Probe } from "./probe";',
     'import { game } from "./game/game.js";',
     'import { addInvite } from "./invite";',
-    `const sim = await Simulation.load(game, { relay: ${JSON.stringify(lay.url)}, region: "local", projectKey: ${key} });`,
+    `const sim = await Simulation.load(game, { relay: ${JSON.stringify(lay.url)}, region: "local", projectKey: ${key}, start: true });`,
     'const who = new URLSearchParams(location.search).get("who") ?? "";',
     'let gone = "", count = 0, reloads = 0; addEventListener("purr:reloaded", () => { reloads++; }); Session.onDisconnected(d => { gone = d.reason + ": " + d.message; });',
     'const heard = []; Session.onConnected(() => heard.push("in with " + Session.players)); Session.onRoomChanged(r => heard.push("room " + r)); Session.onPlayerJoined(p => heard.push("joined " + p));',

@@ -417,6 +417,7 @@ int main(int argc, char **argv)
     while (own < argc && strcmp(argv[own], "--") != 0) own++;
     steps = argv + own + 1;
     step_count = argc - own - 1;
+    argv[own++] = (char *)"--start"; // In the place of the "--": a run with no --host or --join is in a match of its own
 #if defined(__wasm__)
     purr_platform_open_headless(&(purr_headless_desc){.width = 64, .height = 64});
 #endif

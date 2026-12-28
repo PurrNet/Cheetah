@@ -45,7 +45,7 @@ namespace Identities.Tests
             Assert.That(Screen.width > 0 && Screen.height > 0, $"a screen to point at ({Screen.width} by {Screen.height})");
             pointed = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
             Assert.IsNull(Object.FindAnyObjectByType<PurrRunner>(), "the scene has no runner of its own");
-            PurrIdentities.RunnerForOpenScenes();
+            OwnRunners.Play();
             runner = Object.FindAnyObjectByType<PurrRunner>();
             Assert.IsNotNull(runner, "a scene with simulated classes gets a runner");
             Assert.IsTrue(runner.running, "the game started: Library/Purr has the build the run before this one made");
@@ -188,6 +188,7 @@ namespace Identities.Tests
             yield return null;
             Assert.IsTrue(runner.SetInput(new Stick { yaw = 33f }), "kept for the game that starts");
             runner.enabled = true;
+            PurrNet.Cheetah.Session.Start(); // Turned on again, a runner with no start flag starts nothing itself
             yield return Until(() => aimer.stickYaw == 33f, 30, () => $"the game that starts to have the input set before it; it reads {aimer.stickYaw}");
         }
 
@@ -216,6 +217,7 @@ namespace Identities.Tests
             Assert.IsTrue(runner.SetInput(new Pedals { push = 0.25f }), "kept for the game that starts");
             Assert.IsTrue(runner.SetInput(new Stick { yaw = 5f }), "and this one beside it");
             runner.enabled = true;
+            PurrNet.Cheetah.Session.Start(); // Turned on again, a runner with no start flag starts nothing itself
             yield return Until(() => aimer.pushed == 0.25f && aimer.pushedAt == 5f, 30,
                 () => $"the game that starts to have both; it reads {aimer.pushed} and {aimer.pushedAt}");
         }

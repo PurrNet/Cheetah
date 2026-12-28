@@ -41,7 +41,7 @@ ground.material = paint("ground", "#2a3440");
 // Starts a match on this page only. The Invite button (invite.ts) opens it to others. Rooms work in dev and on a
 // temporary link (npm run share). Before you publish the page anywhere else, add projectKey: your
 // free project's public key (pk_pub_...) from purrnet.dev.
-const sim = await Simulation.load(game, { scene });
+const sim = await Simulation.load(game, { scene, start: true });
 addInvite(sim);
 
 // Makes a mesh for each runner, with yours in another color. The game moves the mesh each frame, and Runner's @view

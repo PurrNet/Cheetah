@@ -16,7 +16,8 @@ func _ready() -> void:
 		elif kind == PurrRunner.Log.NOTICE:
 			_notices.append(text))
 	# Which mode a game reads: its own, or the project's
-	assert(PurrRunner.opens_consensus(PurrRunner.HostingMode.CONSENSUS) and not PurrRunner.opens_consensus(PurrRunner.HostingMode.PLAYER_HOSTED))
+	assert(PurrRunner.hosting_of(PurrRunner.HostingMode.SINGLE_PLAYER) == PurrRunner.HostingMode.SINGLE_PLAYER)
+	assert(PurrRunner.hosting_of(PurrRunner.HostingMode.PROJECT_SETTING) == int(ProjectSettings.get_setting(PurrRunner.HOSTING_SETTING, PurrRunner.HOSTING_DEFAULT)) + 1)
 
 
 func _process(_delta: float) -> void:
@@ -33,11 +34,14 @@ func _process(_delta: float) -> void:
 			Session.open()
 		"join":
 			Session.join(order.port)
+		"start":
+			_said.clear()
+			Session.start()
 		"leave":
 			Session.leave()
 		"quit":
 			get_tree().quit()
 	var status := runner.status
-	_files.say({"tick": runner.packet.tick, "verified": status.verified_tick, "state": status.state, "server": status.server,
+	_files.say({"frames": Engine.get_process_frames(), "me": status.player, "tick": runner.packet.tick, "verified": status.verified_tick, "state": status.state, "server": status.server,
 		"consensus": status.consensus, "room": status.room, "reason": status.reason, "problems": _said, "notices": _notices,
 		"ticks": get_tree().current_scene.get_node("Lobby").ticks, "beats": get_tree().current_scene.get_node("Lobby").beats, "players": get_tree().current_scene.get_node("Lobby").players})

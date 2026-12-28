@@ -61,6 +61,25 @@ If the editor was open while you upgraded, it does the same by itself: where the
 type the new package doesn't have, for example `CS0234: The type or namespace name 'PurrMeshAttribute' does not exist`),
 the editor has purr write the folder again, Unity compiles it, and your scripts load. You don't need to do anything.
 
+## From 0.55 and older
+
+A match no longer starts by itself as a level loads: it starts when
+[something starts it](network.md#what-starts-a-match), the start flags or your code. With no flag set and no call to
+`Session`, pressing Play starts no match and spawns no player.
+
+- **A scene with no runner** used to play alone. Add **GameObject > PurrNet Cheetah > Runner**, whose start flags start a
+  match when you press Play, or call `Session.Start()`.
+- **A runner with both start flags on None** used to play alone too. Now it waits for your code: `Session.Start()`,
+  `Session.Open()` or a join. `Session.Open()` with no match starts one, so a menu needs no `Session.Start()` before it.
+- **A menu's Play button** that only loads a level now calls `Session.Start()` first
+  ([A menu before the match](scenes.md#a-menu-before-the-match)).
+- **Tests** that make a `PurrRunner` call `Session.Start()` after it.
+- **Hosting Mode** has two more choices, **Dedicated Server** and **Single Player**. A game that always calls
+  `Session.Connect` to reach your server keeps working as it is; with **Dedicated Server** the start flags also run your
+  server and join it as you press Play.
+- **With Lion's `NetworkManager`**, its own start flags decide, as before. `StartServer` with no client now runs the match
+  with no player of that machine's in it. For a host who plays, call `StartHost`.
+
 ## From PurrNet Simulation (0.15 and older)
 
 The package was called `dev.purrnet.simulation` and its C# namespace `PurrNet.Simulation`. Your scenes and prefabs keep

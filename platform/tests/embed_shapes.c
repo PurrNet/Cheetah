@@ -38,8 +38,8 @@ typedef struct match {
 
 static match start(void)
 {
-    char *argv[] = {program};
-    match m = {.e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 1, .argv = argv})};
+    char *argv[] = {program, (char *)"--start"};
+    match m = {.e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 2, .argv = argv})};
     uint32_t size = 0;
     char error[200] = "";
     const char *json = m.e ? purr_embed_schema(m.e, &size) : NULL;

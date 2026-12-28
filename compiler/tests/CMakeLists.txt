@@ -2300,6 +2300,13 @@ purr_e2e_test(command_ownership)
 # Commands in channels, unordered ones, and a command of a file's bytes, in chunks: on a slow network too
 purr_e2e_test(commands_channels)
 set_tests_properties(purrc_e2e_commands_channels PROPERTIES TIMEOUT 300)
+# Commands only the machine that runs a match sends, with no player in it too, where every player has the whole match and
+# where some of it is hidden
+purr_e2e_test(host_commands)
+purr_add_game(purrc_e2e_host_commands_hidden SOURCES e2e/host_commands.purr NAME game DEFINES HIDES
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/host_commands_test.c)
+target_include_directories(purrc_e2e_host_commands_hidden PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_host_commands_hidden COMMAND purrc_e2e_host_commands_hidden)
 # Commands holding lists of ints, floats, enums, entities and structs: packed, repaired, bounded, refused, and in chunks
 purr_e2e_test(command_lists)
 add_test(NAME purrc_command_schema

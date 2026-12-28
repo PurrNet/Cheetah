@@ -532,6 +532,66 @@ namespace MatchTransportTests
         }
     }
 
+    // PurrNet's server with no client on this machine: its match has no player here, waits for its first one, and has the
+    // scenes PurrNet loaded meanwhile. The machine's own client, started later, is that player.
+    [Category("OneEditor")]
+    public class ManagerServerScenesTests : ManagerScenesFixture
+    {
+        [TearDown]
+        public void OwnAgain() => PurrRunner.LaterRunners = false; // The editor's other tests make theirs
+
+        [UnityTest, Timeout(300000)]
+        public IEnumerator AServerWithNoPlayerHasTheScenesPurrNetLoads()
+        {
+            yield return Menu(5735);
+            manager.StartServer();
+            yield return Until(() => manager.isServer && manager.serverState == ConnectionState.Connected, 30, "PurrNet's server to start");
+            manager.sceneModule.LoadSceneAsync("Arena", LoadSceneMode.Single);
+            yield return Until(() => (runner = Object.FindAnyObjectByType<PurrRunner>()) != null, 60, "a runner to be made as PurrNet loaded a scene with simulated objects");
+            runner.keepSeconds = 300;
+            yield return Until(() => runner.running && runner.status.open != 0, 60, "the server's match to take players");
+            riding = runner.network as PurrManagerNetwork;
+            Assert.IsNotNull(riding, "the runner's matches are on the manager's connection");
+            runner.StartCoroutine(Counting());
+            Assert.IsTrue(runner.unplayed, "nobody plays on this machine");
+            Assert.AreEqual(1, runner.status.server);
+
+            // While it waits: a scene beside it, one that comes and goes, and one that goes and comes back
+            manager.sceneModule.LoadSceneAsync("Stops", LoadSceneMode.Additive);
+            yield return Until(() => Loaded(Stops) == 1, 30, "PurrNet to load the second scene");
+            for (var i = 0; i < 20; i++) yield return null;
+            manager.sceneModule.UnloadSceneAsync(SceneManager.GetSceneByPath(Stops));
+            yield return Until(() => Loaded(Stops) == 0, 30, "PurrNet to unload it");
+            for (var i = 0; i < 20; i++) yield return null;
+            manager.sceneModule.LoadSceneAsync("Stops", LoadSceneMode.Additive);
+            yield return Until(() => Loaded(Stops) == 1, 30, "PurrNet to load it again");
+            var until = Time.realtimeSinceStartup + 1;
+            while (Time.realtimeSinceStartup < until) yield return null;
+            Assert.AreEqual(0u, runner.status.verifiedTick, "the match's first tick waits for its first player");
+            Assert.IsTrue(runner.unplayed);
+
+            manager.StartClient();
+            yield return Until(() => !runner.unplayed && Said("roster 1 joined 0 left"), 60, "this machine's player to join the match its server runs");
+            yield return Until(() => (launcher = GameObject.Find("Launcher")) != null && Shown(launcher), 60, "the match to show the Arena's Launcher");
+            Identities.Lantern lantern = null;
+            yield return Until(() => (lantern = ShownLantern()) != null, 60, "the match to show the second scene's Lantern");
+            Assert.AreEqual(1, Instances(), "one instance of the Arena: the one PurrNet loaded");
+            Assert.AreEqual(1, Loaded(Stops), "...and one of the second scene");
+            var from = runner.status.verifiedTick;
+            yield return Until(() => runner.status.verifiedTick >= from + 120, 30, "two seconds of the match");
+            Assert.AreEqual(1, Loaded(Stops), "it stays: it was loaded again before the match began");
+            Assert.IsTrue(Shown(lantern.gameObject));
+            Assert.AreEqual(1, runner.status.server);
+            Assert.AreEqual(PurrSessionState.Connected, runner.state);
+
+            // ...and it leaves the match as PurrNet unloads it
+            manager.sceneModule.UnloadSceneAsync(lantern.gameObject.scene);
+            yield return StaysOut("the second scene to go");
+            Assert.IsTrue(Shown(launcher), "the Arena is the match's still");
+            Assert.AreEqual(0, riding.Dropped);
+        }
+    }
+
     [Category("ManagerScenesHost")]
     public class ManagerScenesHostTests : ManagerScenesFixture
     {

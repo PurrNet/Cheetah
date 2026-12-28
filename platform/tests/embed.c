@@ -64,10 +64,10 @@ static void hold_key(purr_embed_input *input, const unsigned key, const bool hel
 // Main's match starts on this machine, and ticks at its rate by the frames' lengths: a second of them is 30 ticks.
 PURR_TEST(embed_runs_main)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_CHECK(e != NULL);
-    PURR_CHECK(start(1, argv) == NULL); // One at a time
+    PURR_CHECK(start(2, argv) == NULL); // One at a time
     PURR_CHECK(purr_embed_abi() == PURR_EMBED_ABI);
     frames(e, 60, NULL);
     purr_embed_status status;
@@ -84,8 +84,8 @@ PURR_TEST(embed_runs_main)
 // next match, the one that runs keeping its own. One that's no rate is left out with a line, and the game's stands.
 PURR_TEST(embed_ticks_at_the_rate_it_is_given)
 {
-    char *argv[] = {program, (char *)"--tick-rate", (char *)"20"};
-    purr_embed *e = start(3, argv);
+    char *argv[] = {program, (char *)"--tick-rate", (char *)"20", (char *)"--start"};
+    purr_embed *e = start(4, argv);
     PURR_REQUIRE(e);
     frames(e, 60, NULL);
     PURR_CHECK(seen_ticks >= 17 && seen_ticks <= 20);
@@ -109,8 +109,8 @@ PURR_TEST(embed_ticks_at_the_rate_it_is_given)
 // Admission to the dedicated server succeeds before the match itself can refuse the player.
 PURR_TEST(embed_dedicated_room_after_refusal)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_REQUIRE(e);
     purr_transport udp;
     uint16_t port = 47500;
@@ -241,8 +241,8 @@ static const profile_row *profile_row_named(const profile_read *r, const char *n
 // measured stays as it was.
 PURR_TEST(embed_profile_measures_systems_and_views)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_CHECK(e != NULL);
     uint32_t size = 1;
     PURR_CHECK(purr_embed_profile_window(NULL, 1.0f, &size) == NULL && size == 0u);
@@ -291,7 +291,7 @@ PURR_TEST(embed_profile_measures_systems_and_views)
     purr_embed_destroy(e);
 
     // The next game's starts from nothing
-    e = start(1, argv);
+    e = start(2, argv);
     PURR_CHECK(e != NULL);
     frames(e, 60, NULL);
     purr_embed_profile_of(e, &totals);
@@ -314,8 +314,8 @@ PURR_TEST(embed_says_which_purr_built_it)
 // A key held for one frame between two ticks reaches the next tick's input once, as from a window.
 PURR_TEST(embed_input_reaches_ticks)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_CHECK(e != NULL);
     purr_embed_input input = {0};
     frames(e, 10, &input);
@@ -330,8 +330,8 @@ PURR_TEST(embed_input_reaches_ticks)
 // Requests go as local code's do: out of the match and into Main's again; a scene that's none isn't taken.
 PURR_TEST(embed_requests)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_CHECK(e != NULL);
     frames(e, 5, NULL);
     PURR_CHECK(!purr_embed_request(e, PURR_REQUEST_START, "Nowhere", 0));
@@ -355,8 +355,8 @@ PURR_TEST(embed_requests)
 PURR_TEST(embed_bad_flags_left_out)
 {
     char seed[] = "--seed", bad[] = "lots", dir[] = "--data-dir", dash[] = "-x";
-    char *argv[] = {program, seed, bad, dir, dash};
-    purr_embed *e = start(5, argv);
+    char *argv[] = {program, seed, bad, dir, dash, (char *)"--start"};
+    purr_embed *e = start(6, argv);
     PURR_CHECK(e != NULL);
     frames(e, 30, NULL);
     PURR_CHECK(seen_ticks >= 12);
@@ -366,8 +366,8 @@ PURR_TEST(embed_bad_flags_left_out)
 // Frames whose lengths make no time (NaN, below 0) add none, whatever screen they say.
 PURR_TEST(embed_bad_frames)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_CHECK(e != NULL);
     frames(e, 30, NULL);
     const int ticks = seen_ticks;
@@ -431,8 +431,8 @@ static const uint8_t *strings_entry(const uint8_t *p, const uint32_t size, const
 // The frame's view packet holds the entity, its components blended as views see them, text and lists, and singletons.
 PURR_TEST(embed_view_packet)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_CHECK(e != NULL);
     frames(e, 30, NULL);
     uint32_t size = 0;
@@ -504,8 +504,8 @@ static float tally_level(const uint8_t *p, uint32_t size);
 // (purr_embed_view_more).
 PURR_TEST(embed_view_carries_what_is_read)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_CHECK(e != NULL);
     frames(e, 30, NULL);
     const int32_t counter = type_named("Counter"), tally = type_named("Tally"), shelf = type_named("Shelf");
@@ -606,9 +606,9 @@ PURR_TEST(embed_view_carries_what_is_read)
 
     // Everything again: with no bits, and for types past those said
     purr_embed_view_want(e, NULL, 0, NULL, NULL, 0);
-    char *argv2[] = {program};
+    char *argv2[] = {program, (char *)"--start"};
     purr_embed_destroy(e);
-    e = start(1, argv2);
+    e = start(2, argv2);
     PURR_REQUIRE(e != NULL);
     frames(e, 10, NULL);
     p = purr_embed_view(e, &size);
@@ -628,8 +628,8 @@ PURR_TEST(embed_view_carries_what_is_read)
 // SINGLETON section of its own type, its list's handle the packet's (a data struct of dev.purrnet.cheetah.generated's reads it so)
 PURR_TEST(embed_view_carries_local_singletons)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_REQUIRE(e != NULL);
     frames(e, 10, NULL);
     const int32_t counter = type_named("Counter"), glance = type_named("Glance");
@@ -682,8 +682,8 @@ static Later later_read(purr_embed *e)
 // frame; the frame's packet, written again when `rebuild` is true, has what it did.
 PURR_TEST(embed_late_views_run_when_asked)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_REQUIRE(e != NULL);
     frames(e, 3, NULL);
     Later read = later_read(e);
@@ -724,8 +724,8 @@ static uint32_t local_field(int32_t type, const char *name);
 // number's order, and never in a frame; the packet written again has what it did
 PURR_TEST(embed_view_passes_run_in_order)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_REQUIRE(e != NULL);
     frames(e, 2, NULL);
     PURR_CHECK(purr_embed_view_passes(e) == 2u);
@@ -777,12 +777,12 @@ static void track_view(const void *world, const void *previous, float alpha, con
 // the confirmed tick's values (never ahead of the frame's), without events, written as often as asked
 PURR_TEST(embed_view_verified_is_the_confirmed_world)
 {
-    char *argv[] = {program};
+    char *argv[] = {program, (char *)"--start"};
     purr_embed_game writer = purr_game_embed;
     writer.view = track_view;
     purr_host_game game = purr_host_game_api;
     game.embed = &writer;
-    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &game, .argc = 1, .argv = argv});
+    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &game, .argc = 2, .argv = argv});
     PURR_REQUIRE(e != NULL);
     frames(e, 12, NULL);
     PURR_CHECK(!wrote_verified);
@@ -823,8 +823,8 @@ static uint32_t local_field(const int32_t type, const char *name)
 // The schema names the packet's types, what they are, and the game's commands and scenes.
 PURR_TEST(embed_schema)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_CHECK(e != NULL);
     uint32_t size = 0;
     const char *schema = purr_embed_schema(e, &size);
@@ -871,8 +871,8 @@ PURR_TEST(embed_schema)
 // one, once as predicted and once confirmed, with their text and the entity they were sent to.
 PURR_TEST(embed_heard_events)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_CHECK(e != NULL);
     const uint32_t ticked = purr_game_layout.type_count + 2u; // After the commands, Bump and Rename
     int predicted = 0, verified = 0, last_tick = 0;
@@ -930,8 +930,8 @@ PURR_TEST(embed_heard_events)
 // events of every frame since, each once and with its text, and the one after has none of them.
 PURR_TEST(embed_events_wait_until_taken)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_CHECK(e != NULL);
     frames(e, 75, NULL); // 37 ticks: the counter's 10th, 20th and 30th
     const uint32_t ticked = purr_game_layout.type_count + 2u; // After the commands, Bump and Rename
@@ -1007,8 +1007,8 @@ static heard_ticked ticked_of(const purr_embed *e)
 // its text and lists, for as long as it asks, and what was heard beside it isn't
 PURR_TEST(embed_events_heard_again)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_CHECK(e != NULL);
     purr_embed_hear_again(e, &(uint32_t){0}, 1); // With none there yet
     heard_ticked is = {.at = PURR_PACKET_NONE};
@@ -1055,8 +1055,8 @@ PURR_TEST(embed_events_heard_again)
 // Lists, maps, sets and grids, what they hold the packet's too: a singleton's, as STRINGS lays them out.
 PURR_TEST(embed_containers)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_CHECK(e != NULL);
     frames(e, 10, NULL);
     uint32_t size = 0, count = 0, length = 0;
@@ -1156,8 +1156,8 @@ static bool packet_text(const uint8_t *p, const uint32_t size, const purr_handle
 // fields by its entity; and everything refused leaves everything as it was.
 PURR_TEST(embed_local_values_are_written)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_REQUIRE(e != NULL);
     frames(e, 10, NULL);
     const int32_t desk_type = type_named("Desk");
@@ -1365,8 +1365,8 @@ PURR_TEST(embed_local_values_are_written)
 // wants its entity, and no other field or place inside one takes an object; 0 is none again.
 PURR_TEST(embed_local_objects_are_held)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_REQUIRE(e != NULL);
     frames(e, 10, NULL);
     uint32_t size = 0, count = 0;
@@ -1438,8 +1438,8 @@ static void heard(void)
 // the other program reads it, and writes it from what it holds. L leaves the match (Leaving).
 PURR_TEST(embed_local_singletons_outside_a_match)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_REQUIRE(e != NULL);
     frames(e, 10, NULL);
     purr_embed_input input;
@@ -1527,8 +1527,8 @@ static void press(purr_embed *e, const unsigned key)
 // match's own state is as it was.
 PURR_TEST(embed_local_entities_are_shown_and_written)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_REQUIRE(e != NULL);
     frames(e, 10, NULL);
     const int32_t spark = type_named("Spark"), mark = type_named("Mark"), counter = type_named("Counter");
@@ -1706,8 +1706,8 @@ PURR_TEST(embed_local_entities_are_shown_and_written)
 // landing on another entity of the same handle, and going on shows the spark as it was.
 PURR_TEST(embed_shown_ticks_have_their_own_local_entities)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_REQUIRE(e != NULL);
     purr_embed_travel_keep(e, 10.0f);
     frames(e, 20, NULL);
@@ -1770,8 +1770,8 @@ PURR_TEST(embed_shown_ticks_have_their_own_local_entities)
 // as they were.
 PURR_TEST(embed_shown_ticks_hold_the_objects_given)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_REQUIRE(e != NULL);
     purr_embed_travel_keep(e, 10.0f);
     frames(e, 10, NULL);
@@ -1825,8 +1825,8 @@ static uint32_t prefab_at(const uint8_t *p, const uint32_t place)
 // twice, leave the one still there saying its prefab. The match's own state is as it was.
 PURR_TEST(embed_local_prefabs_are_shown_by_name)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_REQUIRE(e != NULL);
     frames(e, 10, NULL);
     const int32_t flame = type_named("Flame");
@@ -1920,8 +1920,8 @@ PURR_TEST(embed_refuses_invalid_join_conditions_without_exiting)
     char *args[] = {delay, jitter, loss, loss, delay};
     char *values[] = {negative, large, nan_value, percent, NULL};
     for (int i = 0; i < 5; i++) {
-        char *argv[] = {program, args[i], values[i]};
-        purr_embed *e = start(values[i] ? 3 : 2, argv);
+        char *argv[] = {program, (char *)"--start", args[i], values[i]};
+        purr_embed *e = start(values[i] ? 4 : 3, argv);
         PURR_REQUIRE(e != NULL);
         PURR_CHECK(said(PURR_EMBED_LOG_PROBLEM, i == 2 || i == 3 ? "ignored; it takes a percentage"
                                                                  : "ignored; it takes milliseconds"));
@@ -1935,8 +1935,8 @@ PURR_TEST(embed_log_is_the_other_programs)
 {
     heard(); // What the tests before this said
     char seed[] = "--seed", bad[] = "many";
-    char *argv[] = {program, seed, bad};
-    purr_embed *e = start(3, argv);
+    char *argv[] = {program, seed, bad, (char *)"--start"};
+    purr_embed *e = start(4, argv);
     PURR_REQUIRE(e != NULL);
     PURR_CHECK(said(PURR_EMBED_LOG_PROBLEM, "--seed ignored; it takes a whole number"));
     frames(e, 5, NULL);
@@ -2029,10 +2029,36 @@ PURR_TEST(embed_opening_of_a_room_a_supplied_network_opens)
     purr_embed_destroy(e);
 }
 
-PURR_TEST(embed_opening_comes_before_main)
+// What a start was given to open with goes to a dedicated server, and the start with it: this machine is in no match
+PURR_TEST(embed_opening_is_taken_for_a_server)
 {
     char *argv[] = {program};
     purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 1, .argv = argv, .start_held = true});
+    PURR_REQUIRE(e != NULL);
+    uint8_t opens[512];
+    PURR_CHECK(purr_embed_opening_take(e, opens, sizeof opens) == 0u); // None is held
+    PURR_CHECK(purr_embed_request(e, PURR_REQUEST_START, NULL, 0u));
+    const uint32_t bump = purr_game_layout.type_count;
+    const Bump value = {.by = 5};
+    PURR_CHECK(purr_embed_opening(e, bump, &value, sizeof value));
+    PURR_CHECK(purr_embed_opening(e, bump, &value, sizeof value));
+    purr_embed_status status;
+    const uint32_t bytes = purr_embed_opening_take(e, opens, 3u); // No room for them: still held
+    purr_embed_status_of(e, &status);
+    PURR_CHECK(bytes > 4u && status.start_held == 1u);
+    PURR_CHECK(purr_embed_opening_take(e, opens, sizeof opens) == bytes);
+    PURR_CHECK(bytes % 2u == 0u && opens[0] + 2u == bytes / 2u && memcmp(opens, opens + bytes / 2u, bytes / 2u) == 0); // Each after its size
+    frames(e, 10, NULL);
+    purr_embed_status_of(e, &status);
+    PURR_CHECK(!status.start_held && !status.server && status.state == PURR_SESSION_OFFLINE && !status.disconnects);
+    PURR_CHECK(purr_embed_opening_take(e, opens, sizeof opens) == 0u);
+    purr_embed_destroy(e);
+}
+
+PURR_TEST(embed_opening_comes_before_main)
+{
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 2, .argv = argv, .start_held = true});
     PURR_REQUIRE(e != NULL);
     purr_embed_status status;
     purr_embed_status_of(e, &status);
@@ -2118,7 +2144,7 @@ PURR_TEST(embed_opening_comes_before_main)
     PURR_CHECK(!purr_embed_opening(e, bump, &value, sizeof value));
     heard(); // "bumped by ...", for each
     purr_embed_destroy(e);
-    e = start(1, argv); // Not held: started as it's made, and nothing to open with
+    e = start(2, argv); // Not held: started as it's made, and nothing to open with
     PURR_REQUIRE(e != NULL);
     purr_embed_status_of(e, &status);
     PURR_CHECK(status.server);
@@ -2130,8 +2156,8 @@ PURR_TEST(embed_opening_comes_before_main)
 // in one frame all reach the match, whichever engine sent them
 PURR_TEST(embed_burst_of_commands_all_arrive)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_REQUIRE(e != NULL);
     frames(e, 5, NULL);
     const uint32_t bump = purr_game_layout.type_count;
@@ -2161,8 +2187,8 @@ PURR_TEST(embed_burst_of_commands_all_arrive)
 
 PURR_TEST(embed_full_channel_refuses_only_the_excess_commands)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_REQUIRE(e != NULL);
     frames(e, 5, NULL);
     const uint32_t bump = purr_game_layout.type_count, rename = bump + 1u;
@@ -2193,8 +2219,8 @@ PURR_TEST(embed_full_channel_refuses_only_the_excess_commands)
 // A command from the other program reaches its handler as local code's would; a scene starts by its name.
 PURR_TEST(embed_commands_and_scenes)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_CHECK(e != NULL);
     frames(e, 5, NULL);
     const uint32_t bump = purr_game_layout.type_count; // The first type after the layout's: the game's one command
@@ -2284,8 +2310,8 @@ static uint32_t pack_puppet_aim(uint8_t *buf, const int32_t mode, const int32_t 
 // rebuilding the frame's view packet, and purr_embed_read_local_field reads back plain values, strings and plain lists.
 PURR_TEST(embed_targeted_late_views_and_local_field)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_REQUIRE(e != NULL);
     PURR_REQUIRE(purr_embed_request(e, PURR_REQUEST_START, "Puppets", 0));
     frames(e, 5, NULL);
@@ -2399,8 +2425,8 @@ PURR_TEST(embed_targeted_late_views_and_local_field)
 // against the old full-rebuild path (write whole local + run on all 64 entities + rebuild whole view packet).
 PURR_TEST(embed_late_views_cost)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_REQUIRE(e != NULL);
     PURR_REQUIRE(purr_embed_request(e, PURR_REQUEST_START, "Puppets", 0));
     frames(e, 5, NULL);
@@ -2506,8 +2532,8 @@ static bool tally_in(const uint8_t *p, const uint32_t size, Tally *value)
 // frame's packet written again after it as before.
 PURR_TEST(embed_inspect_is_the_whole_tick)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_REQUIRE(e != NULL);
     frames(e, 20, NULL);
     press(e, 18); // s: a spark and its child, local entities
@@ -2661,8 +2687,8 @@ static bool fields_written(const uint8_t *p, const uint32_t size, const int32_t 
 // match's had.
 PURR_TEST(embed_match_fields_are_written)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_REQUIRE(e != NULL);
     purr_embed_travel_keep(e, 100.0f);
     frames(e, 30, NULL);
@@ -2719,8 +2745,8 @@ PURR_TEST(embed_match_fields_are_written)
 // shows it, and goes on from it once it's let go on
 PURR_TEST(embed_match_fields_are_written_at_the_tick_shown)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_REQUIRE(e != NULL);
     purr_embed_travel_keep(e, 100.0f);
     frames(e, 40, NULL);
@@ -2761,8 +2787,8 @@ PURR_TEST(embed_match_fields_are_written_at_the_tick_shown)
 // What isn't a field of the match's, or isn't its value, is refused, with nothing changed
 PURR_TEST(embed_match_fields_refused)
 {
-    char *argv[] = {program};
-    purr_embed *e = start(1, argv);
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
     PURR_REQUIRE(e != NULL);
     frames(e, 30, NULL);
     uint32_t size = 0;

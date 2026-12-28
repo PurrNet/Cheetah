@@ -100,6 +100,26 @@ namespace PurrNet.Cheetah.Unity
             return 0;
         }
 
+        // The NetworkManager of a scene, which starts the scene's matches, with what its start flags do in this editor
+        internal static Component ManagerOf(Scene scene, out bool server, out bool client, out bool consensus)
+        {
+            server = client = consensus = false;
+#if PURR_PURRNET
+            if (!scene.IsValid() || !scene.isLoaded) return null;
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                var manager = root.GetComponentInChildren<NetworkManager>(true);
+                if (manager == null) continue;
+                server = manager.shouldAutoStartServer;
+                client = manager.shouldAutoStartClient;
+                consensus = PurrConsensusRegistration.Consensus(manager.transport);
+                return manager;
+            }
+            if (Application.isPlaying) return NetworkManager.main; // In a scene of its own by now, as the runner is
+#endif
+            return null;
+        }
+
         // The rate of the matches of the project's build, for its dedicated server: the first runner's of its scenes in
         // Build Settings' order that overrides the NetworkManager's, else the first NetworkManager's, else the first
         // runner's, and `others` whether another scene's matches have another rate. The scenes open now where the build

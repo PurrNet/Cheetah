@@ -15,20 +15,22 @@ enum Request { START = 1, JOIN = 2, CONNECT = 3, LEAVE = 4, OPEN = 5, CLOSE = 6,
 enum _Told { CONNECTED = 1, DISCONNECTED = 2, ROOM = 3, JOINED = 4, LEFT = 5, HOST = 6, ASKED = 7 }
 # </embed_api>
 
-## How others join a match opened with no port. Consensus: no player hosts, so the match goes on when any of them
-## leaves. Player Hosted: the player who opens the match runs it for everyone.
+## Who runs the game's matches.
 enum HostingMode {
-	PROJECT_SETTING, ## Project Settings > Cheetah > Hosting Mode
-	PLAYER_HOSTED,   ## The player who opens the match runs it for everyone
-	CONSENSUS,       ## No player hosts, so the match goes on when any of them leaves
+	PROJECT_SETTING,  ## Project Settings > Cheetah > Hosting Mode
+	PLAYER_HOSTED,    ## The player who opens the match runs it for everyone
+	CONSENSUS,        ## No player hosts, so the match goes on when any of them leaves
+	DEDICATED_SERVER, ## A server you deploy runs the matches, and players join it. Session.open() has nothing to open
+	SINGLE_PLAYER,    ## One player and no network. Session.start() starts the match, and nobody can join it
 }
 
-## How others join a match opened with no port. Read as the game starts.
+## Who runs the game's matches. Read as the game starts.
 @export var hosting_mode := HostingMode.PROJECT_SETTING
 ## The PurrLay region for new Consensus rooms, like `france`. Empty uses the project's setting, or the region that
 ## answers first.
 @export var region := ""
-## The game's command line, like `--host`, `--join <room>` or `--seed <n>`.
+## The game's command line, like `--start`, `--host`, `--join <room>` or `--seed <n>`. One that starts, hosts or joins a
+## match is used instead of Project Settings > Cheetah > Testing's start flags.
 @export var arguments: PackedStringArray = []
 ## Ticks per second. 0 uses the game's own setting.
 @export var tick_rate := 0
@@ -94,7 +96,7 @@ var _authentication := PurrAuthentication.new()
 var _animators := preload("res://addons/purr/runtime/animator_shown.gd").new(self)
 var _guest_frame_us := -1
 var _asked := {}        # Each request made with ask() that isn't over yet, by its number: what hears how it went
-var _asked_early: Array[Array] = []   # ...and those of a page whose program isn't there yet: [kind, text, number, told]
+var _asked_early: Array[Array] = []   # ...and those made before the game runs (_too_early): [kind, text, number, told]
 var _finder := PurrLanFinder.new()
 var _monitors: PurrProfile._Monitors   # a debug build's Debugger > Monitors (purr_profile.gd)
 
@@ -138,9 +140,11 @@ const DEFAULT_FOLDER := "res://.godot/purr"
 const PROJECT_KEY_SETTING := "purrnet/project/public_key"
 const PROJECT_ID_SETTING := "purrnet/project/id"
 const PROJECT_NAME_SETTING := "purrnet/project/name"
-## Project Settings > Cheetah > Hosting Mode and Region, which an exported game carries. The mode is a number of
-## Player Hosted and Consensus; Consensus where nothing is saved.
+## Project Settings > Cheetah > Hosting Mode and Region, which an exported game carries. The mode is one of HOSTING_HINT's
+## numbers, HostingMode's less one; Consensus where nothing is saved.
 const HOSTING_SETTING := "cheetah/hosting_mode"
+const HOSTING_HINT := "Single Player:3,Consensus:1,Player Hosted:0,Dedicated Server:2"
+const HOSTING_DEFAULT := 1
 const REGION_SETTING := "cheetah/region"
 ## Project Settings > Cheetah > Debug > Desync Check: each tick run again in a debug run, a tick that comes out otherwise
 ## said as an error with the fields where it differs; off in exported release builds
@@ -155,19 +159,24 @@ static func project_key() -> String:
 	return str(ProjectSettings.get_setting(PROJECT_KEY_SETTING, "")).strip_edges()
 
 
-## Whether a game with this runner's Hosting Mode opens Consensus rooms: its own, or the project's
-static func opens_consensus(own: HostingMode) -> bool:
+## The Hosting Mode of a game with this runner's: its own, or the project's
+static func hosting_of(own: HostingMode) -> HostingMode:
 	if own != HostingMode.PROJECT_SETTING:
-		return own == HostingMode.CONSENSUS
-	return int(ProjectSettings.get_setting(HOSTING_SETTING, 1)) != 0
+		return own
+	var saved := int(ProjectSettings.get_setting(HOSTING_SETTING, HOSTING_DEFAULT)) + 1
+	return (saved if saved > HostingMode.PROJECT_SETTING and saved <= HostingMode.SINGLE_PLAYER else HOSTING_DEFAULT + 1) as HostingMode
 
 
-# The game's command line, its hosting mode before what `arguments` says
+# The game's command line, its hosting mode before what `arguments` says. Each mode is said: the embed's own is Consensus
 func _words() -> PackedStringArray:
-	if not opens_consensus(hosting_mode):
-		return PackedStringArray(["--hosting", "player"]) + arguments   # The embed's own default is Consensus
-	if godot_network and hosting_mode == HostingMode.CONSENSUS:
-		push_warning("Purr: godot_network carries the match over Godot's UDP, so Hosting Mode's Consensus isn't used. Turn one of the two off on the PurrRunner.")
+	var mode := hosting_of(hosting_mode)
+	if godot_network:
+		if hosting_mode != HostingMode.PROJECT_SETTING and hosting_mode != HostingMode.PLAYER_HOSTED:
+			push_warning("Purr: godot_network carries the match over Godot's UDP, so Hosting Mode's %s isn't used. Turn one of the two off on the PurrRunner." % HostingMode.find_key(hosting_mode).capitalize())
+		mode = HostingMode.PLAYER_HOSTED
+	if mode != HostingMode.CONSENSUS:
+		var word: String = {HostingMode.PLAYER_HOSTED: "player", HostingMode.DEDICATED_SERVER: "dedicated", HostingMode.SINGLE_PLAYER: "single"}[mode]
+		return PackedStringArray(["--hosting", word]) + arguments
 	var words := PackedStringArray(["--hosting", "consensus"])
 	var where := region.strip_edges()
 	if where == "":
@@ -216,14 +225,18 @@ func _open_match() -> void:
 			_fail("Cheetah: stale simulation (%s). Rebuild with tests/build_game.gd as in the Testing guide before running this test." % changed)
 			get_tree().quit(1)
 			return
-	# Project Settings > Cheetah > Testing: hosting the test room or joining it by itself
-	var start := PurrStarts.ask(arguments, opens_consensus(hosting_mode) and not godot_network)
+	# Project Settings > Cheetah > Testing: the match it starts with, or none until the game calls Session
+	var start := PurrStarts.ask(arguments, HostingMode.PLAYER_HOSTED if godot_network else hosting_of(hosting_mode))
 	var words := _words()
-	if not godot_network and start == PurrStarts.Start.HOST:
-		words = words + PackedStringArray(["--host", "--room", PurrStarts.room()])
-	elif not godot_network and start == PurrStarts.Start.JOIN:
-		words = words + PackedStringArray(["--join", PurrStarts.room()])
-		_joined_room = PurrStarts.room()
+	if not godot_network:   # Else once the extension has it (below)
+		match start:
+			PurrStarts.Start.HOST: words.append_array(["--host", "--room", PurrStarts.room()])
+			PurrStarts.Start.SERVE: words.append_array(["--host", "--no-player", "--room", PurrStarts.room()])
+			PurrStarts.Start.JOIN:
+				words.append_array(["--join", PurrStarts.room()])
+				_joined_room = PurrStarts.room()
+			PurrStarts.Start.CONNECT: words.append_array(["--connect", _place(PurrStarts.server_address(), PurrStarts.server_port())])
+			PurrStarts.Start.ALONE: words.append("--start")
 	if not simulation.open(folder, words, tick_rate, project_key()):
 		# A script's run that built the game, failed and said why (PurrBuild.FAILED_MARK), then quits: the game that
 		# isn't there is that build's, and saying so again reads as another failure
@@ -273,10 +286,23 @@ func _open_match() -> void:
 		simulation.travel_keep(keep_s)
 	_supply()
 	_authentication.start(simulation)
-	if godot_network and start == PurrStarts.Start.HOST:
-		request(Request.OPEN, "", PurrStarts.port())
-	elif godot_network and start == PurrStarts.Start.JOIN:
-		request(Request.JOIN, "127.0.0.1:%d" % PurrStarts.port())
+	if godot_network:
+		match start:
+			PurrStarts.Start.HOST: request(Request.OPEN, "", PurrStarts.port())
+			PurrStarts.Start.SERVE:
+				simulation.request(Request.START, "", _UNPLAYED)   # (Not a request that gives up this game's place)
+				request(Request.OPEN, "", PurrStarts.port())
+			PurrStarts.Start.JOIN: request(Request.JOIN, "127.0.0.1:%d" % PurrStarts.port())
+	elif start == PurrStarts.Start.SERVER or start == PurrStarts.Start.SERVER_PLAYED:   # In the editor alone
+		load("res://addons/purr/build/purr_local_server.gd").new().follow(self, start == PurrStarts.Start.SERVER_PLAYED)
+
+
+const _UNPLAYED := 1   # PURR_START_UNPLAYED
+
+
+# "<address>:<port>", an IPv6 one in brackets
+static func _place(address: String, port: int) -> String:
+	return "%s:%d" % ["[%s]" % address if ":" in address and not address.begins_with("[") else address, port]
 
 
 # What carries the next match: Godot's UDP (godot_network), or Purr's rooms
@@ -3384,7 +3410,10 @@ func _process(delta: float) -> void:
 		var early := _asked_early
 		_asked_early = []
 		for one: Array in early:
-			ask(one[0], one[1], one[2], one[3])
+			if one[3].is_valid():
+				ask(one[0], one[1], one[2], one[3])
+			else:
+				request(one[0], one[1], one[2])
 	if step[23]:
 		_hear_session()
 	for slot in _frame_views:
@@ -3594,6 +3623,9 @@ func match_clock_value(which: String) -> Variant:
 ## A request of local code's Session: start, join a room, open the match to others, leave. False where it does nothing,
 ## which the match says itself, as a warning with what to do
 func request(kind: Request, text := "", number := 0) -> bool:
+	if _too_early():
+		_asked_early.append([kind, text, number, Callable()])
+		return true
 	return _request(kind, text, number) != 0
 
 
@@ -3603,7 +3635,7 @@ func ask(kind: Request, text: String, number: int, told: Callable) -> void:
 	if kind != Request.OPEN and text.strip_edges() == "":
 		told.call(false, Session.Reason.FAILED, "Enter the match's code." if kind == Request.JOIN else "Enter the match's address.", "")
 		return
-	if schema == null and error == "" and simulation != null and simulation.is_running():
+	if _too_early():
 		_asked_early.append([kind, text, number, told])
 		return
 	var asked := _request(kind, text, number)
@@ -3612,6 +3644,12 @@ func ask(kind: Request, text: String, number: int, told: Callable) -> void:
 		return
 	var why: String = simulation.last_error() if simulation != null and simulation.is_running() else error
 	told.call(false, Session.Reason.FAILED, why.trim_prefix("Purr: ") if why != "" else "The game hasn't started yet.", "")
+
+
+# Whether the game is still to run: its autoload isn't ready, as in the _initialize of a script run with --script and in
+# an autoload above it, or it's a page whose program is on its way. What is asked then is done as it runs
+func _too_early() -> bool:
+	return schema == null and error == "" and (simulation == null or simulation.is_running())
 
 
 # A request's number, which session_next says how it went by: 0 where it does nothing
@@ -3761,7 +3799,7 @@ func _drain_log_records(records: Array) -> void:
 	for record in records:
 		var kind: int = record.kind
 		var text: String = record.text
-		var says := text if kind == Log.GAME or kind == Log.GAME_ERROR else "Purr: " + text
+		var says := text if kind == Log.GAME or kind == Log.GAME_ERROR else "Purr: " + text.trim_prefix("purr: ")
 		match int(record.weight):
 			_Weight.LINE: print(says)
 			_Weight.WARNING: push_warning(says)

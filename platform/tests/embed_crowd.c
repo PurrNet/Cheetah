@@ -322,8 +322,8 @@ PURR_TEST(embed_corrected_rows_are_written)
 // sections. A pass cannot reuse those bytes, even on a second call in one frame.
 PURR_TEST(embed_pass_updates_live_component_fields)
 {
-    char *argv[] = {program};
-    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 1, .argv = argv});
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 2, .argv = argv});
     PURR_REQUIRE(e);
     uint32_t size = 0, count = 0;
     for (int i = 0; i < 3; i++) purr_embed_frame(e, 1.0f / 60.0f, NULL, 800.0f, 600.0f);
@@ -430,12 +430,12 @@ static int by_double(const void *a, const void *b)
 // that come and go, components, parents, jumps, and what the other program reads.
 PURR_TEST(embed_crowd_frames)
 {
-    char *argv[] = {program};
+    char *argv[] = {program, (char *)"--start"};
     purr_host_game game = purr_host_game_api;
     purr_embed_game embed = purr_game_embed;
     embed.view = view_both;
     game.embed = &embed;
-    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &game, .argc = 1, .argv = argv});
+    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &game, .argc = 2, .argv = argv});
     PURR_REQUIRE(e != NULL);
     static const struct { const char *name; uint32_t from, to; } scenes[] = {
         {"standing", 40, 100}, {"every one walking", 130, 175}, {"every one turning", 190, 230}, {"one in a hundred walking", 245, 295},
@@ -506,13 +506,13 @@ PURR_TEST(embed_crowd_frames)
 
 PURR_TEST(embed_crowd_packet_cost)
 {
-    char *argv[] = {program};
+    char *argv[] = {program, (char *)"--start"};
     purr_host_game game = purr_host_game_api;
     purr_embed_game embed = purr_game_embed;
     embed.pass = timed_pass;
     embed.view = test_view;
     game.embed = &embed;
-    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &game, .argc = 1, .argv = argv});
+    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &game, .argc = 2, .argv = argv});
     PURR_REQUIRE(e != NULL);
     uint32_t size = 0;
     const uint8_t *p = NULL;

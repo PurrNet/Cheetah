@@ -69,25 +69,28 @@ namespace PurrNet.Cheetah.Unity
     [HelpURL("https://purrnet.dev/docs/cheetah/multiplayer/where-a-match-is-played")]
     public sealed unsafe partial class PurrRunner : MonoBehaviour
     {
-        [Tooltip("Where this game hosts the match by itself as it starts, on the port below, as a NetworkManager's Start Server Flags. A game both flags name hosts and plays. Not used where PurrNet's NetworkManager carries the match.")]
+        [Tooltip("Where this game starts the match's server by itself, as a NetworkManager's Start Server Flags. With the Start Client Flags too it hosts: it runs the match and plays in it. Without them it runs the match with no player of its own. Anywhere neither flag names, no match starts until your game calls Session. A NetworkManager in the scene has its own flags, and these aren't used.")]
         public PurrStartFlags startServerFlags;
 
-        [Tooltip("Where this game joins the match at the address and port below by itself as it starts, as a NetworkManager's Start Client Flags. A game both flags name hosts.")]
+        [Tooltip("Where this game joins the match by itself as it starts, as a NetworkManager's Start Client Flags. In Single Player and Consensus nobody hosts, so either flag starts the match.")]
         public PurrStartFlags startClientFlags;
 
+        // A match others meet in with nothing set up: a player's own, or a Consensus room's
+        bool Meets => networkNow == null && (hosting == PurrHostingMode.PlayerHosted || hosting == PurrHostingMode.Consensus);
+
         // Whether the start flags start any game, which then meet in the test room (TestRoom)
-        internal bool HasTestRoom => (startServerFlags | startClientFlags) != PurrStartFlags.None;
+        internal bool HasTestRoom => Meets && (startServerFlags | startClientFlags) != PurrStartFlags.None;
 
         // Whether opening the match takes the test room: where the start flags host, in a Consensus game where they
         // join too (whoever comes first makes the room), and in the editor where they say anything, for its Host button.
-        internal bool OpensTestRoom => PurrStartContext.Has(startServerFlags)
-            || (PurrStartContext.Has(startClientFlags) && (Application.isEditor || HostingOf(hostingMode) == PurrHostingMode.Consensus));
+        internal bool OpensTestRoom => Meets && (PurrStartContext.Has(startServerFlags)
+            || (PurrStartContext.Has(startClientFlags) && (Application.isEditor || hosting == PurrHostingMode.Consensus)));
 
         // Whether joining goes to the test room: not where a game on this computer hosts, which is joined directly,
         // with no relay. An address set from code is where it says.
         internal bool JoinsTestRoom => HasTestRoom && IsHere(address) && !HostsHere(port);
 
-        static bool IsHere(string where) => string.IsNullOrWhiteSpace(where) || where.Trim() == "127.0.0.1" || where.Trim() == "localhost";
+        internal static bool IsHere(string where) => string.IsNullOrWhiteSpace(where) || where.Trim() == "127.0.0.1" || where.Trim() == "localhost";
 
         // Whether something on this computer listens on the UDP port: a port nobody has answers a byte with an error
         internal static bool HostsHere(ushort port)
@@ -111,19 +114,19 @@ namespace PurrNet.Cheetah.Unity
 #endif
         }
 
-        [Tooltip("The host's address, for a game that joins by itself. 127.0.0.1 is this computer. Set from code.")]
+        [Tooltip("Address of the server or host, for a game that joins by itself. 127.0.0.1 is this computer.")]
         public string address = "127.0.0.1";
 
-        [Tooltip("The port a game that hosts by itself listens on, and one that joins by itself connects to. Set from code.")]
+        [Tooltip("The port a game that hosts by itself listens on, and one that joins by itself connects to.")]
         public ushort port = 5000;
 
-        [Tooltip("Command line options: --host [port], --join <code>, --connect <address>, --seed <n>, --data-dir <folder>, --stats")]
+        [Tooltip("Command line options: --start, --host [port], --no-player, --join <code>, --connect <address>, --seed <n>, --data-dir <folder>, --stats. One that starts, hosts or joins a match is used instead of the start flags.")]
         public string arguments = "";
 
         [Tooltip("Address of another relay. Leave empty to use Purr's.")]
         public string relay = "";
 
-        [Tooltip("How Session.Open() lets others join. Consensus: no player hosts, so the match goes on when any of them leaves. Player Hosted: this player's game runs the match for everyone. Applies when the game starts. Session.Open with a port is always Player Hosted.")]
+        [Tooltip("Who runs the match. Single Player: this game alone, with no network. Consensus: no player hosts, so the match goes on when any of them leaves. Player Hosted: the player who opens it. Dedicated Server: a server you deploy, which players join. Applies when the game starts.")]
         public PurrHostingMode hostingMode;
 
         [Tooltip("PurrLay region for new Consensus rooms, such as france. Leave empty for the region that answers first. Joining always uses the room's own region.")]
@@ -222,6 +225,8 @@ namespace PurrNet.Cheetah.Unity
         // What carries the matches of a runner that was given no network and has none beside it:
         // PurrNet.Cheetah.Transports says, where the project has PurrNet's package (a transport in the scene)
         internal static Func<PurrRunner, IPurrNetwork> FindNetwork;
+        // ...and the transport that would, with no NetworkManager's, for the Inspector before Play: null for none
+        internal static Func<PurrRunner, Component> FindTransport;
         // Project-wide PurrLay project key from Project Settings (Editor/PurrSettings.cs), when no explicit key is set
         internal static Func<string> FindProjectKey;
         // ...and its hosting mode and region (Editor/PurrSettings.cs), for a runner that sets none
@@ -807,9 +812,32 @@ namespace PurrNet.Cheetah.Unity
             runner.madeForPath = scene.path ?? "";
         }
 
+        // One made so has no start flags, so its match waits for the game to call Session. Somebody who forgot the runner
+        // sees a scene where nothing moves: said once a Play, unless the game asked for a match by then
+        static bool madeSaid;
+        float madeWaits;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void MadeStartOver() => madeSaid = false;
+
+        void SayMade(float seconds)
+        {
+            if (madeSaid || !made || managed || dedicatedConnect) return;
+            if (matchHad || state != PurrSessionState.Offline || statusNow.startHeld != 0 || statusNow.consensus != 0 || sessionAsked.Count > 0)
+            {
+                madeWaits = 0f;
+                return;
+            }
+            madeWaits += Mathf.Min(seconds, 0.25f);
+            if (madeWaits < 1f) return;
+            madeSaid = true;
+            var scene = madeForPath.Length > 0 ? System.IO.Path.GetFileNameWithoutExtension(madeForPath) : "This scene";
+            Debug.LogWarning($"Purr: {scene} has no PurrRunner, so its match hasn't started. To start one when you press Play, add a runner with GameObject > PurrNet Cheetah > Runner. To start it from code, call Session.Start().", this);
+        }
+
         // A project that starts in a scene with no simulated object (a menu) has no runner as Play starts: one is made
-        // as the first scene with simulated objects is loaded, in the editor and in a player, and its match starts with
-        // that scene (OpeningScenes), or waits for a network that says when (PurrNet's NetworkManager). Simulates is the
+        // as the first scene with simulated objects is loaded, in the editor and in a player, whose next match starts
+        // with that scene (OpeningScenes), or waits for a network that says when (PurrNet's NetworkManager). Simulates is the
         // C# side's: a scene has an object of a simulated class. LaterRunners is off for this repository's tests that
         // load a scene and make its runner themselves.
         internal static bool LaterRunners = true;
@@ -843,6 +871,14 @@ namespace PurrNet.Cheetah.Unity
         void OnEnable()
         {
             if (disableAfterRead) { disableAfterRead = false; return; }
+            if (current != null && current != this && current.GivesWay(this))
+            {
+                // The game is in no match, and came to a level that starts one by itself: with the level's own settings
+                var last = current;
+                foreach (var (scene, _) in last.scenesLeft) scenesLeftBefore.Add(scene);
+                last.enabled = false;
+                Destroy(last);
+            }
             if (current != null && current != this)
             {
                 // One at a time, as the game's state is the process's: a scene's own, for playing from it, gives way
@@ -863,6 +899,7 @@ namespace PurrNet.Cheetah.Unity
             // connecting directly to a native dedicated server (`--connect` in Arguments or Session.Connect while waiting).
             if (networkNow is UnityEngine.Object gone && gone == null) networkNow = null; // One that was destroyed
             networkNow ??= FindOwnNetwork();
+            managed |= networkNow is IPurrNetworkStart;
             dedicatedConnect = HasConnectArgument(arguments);
             dedicatedSeenActive = false;
             pendingConnect = null;
@@ -884,6 +921,19 @@ namespace PurrNet.Cheetah.Unity
             if (!waitingNow) Begin();
         }
 
+        // Whether this one, whose game is in no match with nothing asked for, gives way to a level's own that starts one
+        bool GivesWay(PurrRunner level)
+        {
+            if (!Application.isPlaying || waitingNow || managed || dedicatedConnect || menuWaits) return false;
+            if (level.StartWords() == null && !level.StartsServer) return false;
+            if (embed == IntPtr.Zero) return true; // Its game didn't start
+            if (sessionAsked.Count > 0 || awaited.Count > 0 || joinsServer) return false;
+            PurrEmbedStatus now;
+            library.Status(embed, &now);
+            return (PurrSessionState)now.state == PurrSessionState.Offline && now.startHeld == 0 && now.consensus == 0;
+        }
+
+        internal bool managed; // A NetworkManager has said when its game starts, so its start flags don't, even once that's gone
         bool waitingNow; // For the network to say how the game starts
         bool dedicatedConnect; // Started directly via `--connect` or `Session.Connect` while waiting on IPurrNetworkStart
         bool dedicatedSeenActive; // Saw non-Offline state (or explicit Leave) during a dedicatedConnect match
@@ -891,30 +941,46 @@ namespace PurrNet.Cheetah.Unity
         string pendingConnect; // Formatted `--connect` argument queued when `Session.Connect` wakes a waiting runner
 
         /// <summary>
-        /// The start flags of a runner added in the editor, a NetworkManager's own defaults: the editor and a server
-        /// build host, and clones and built players join.
+        /// The start flags of a runner added in the editor, a NetworkManager's own defaults: the editor hosts, clones
+        /// and built players join, and a server build runs the match with no player of its own.
         /// </summary>
         public const PurrStartFlags DefaultServerFlags = PurrStartFlags.ServerBuild | PurrStartFlags.Editor;
         public const PurrStartFlags DefaultClientFlags = PurrStartFlags.ClientBuild | PurrStartFlags.Editor | PurrStartFlags.Clone;
 
         /// <summary>
-        /// How the start flags start this game: "--host 5000" to host, "--connect 127.0.0.1:5000" to join, null to
-        /// start alone. What the Inspector says of them too.
+        /// How the start flags start this game: "--start" to play alone, "--host 5000" to host, "--host 5000
+        /// --no-player" to run the match without playing in it, "--connect 127.0.0.1:5000" to join. Null when no match
+        /// starts until the game calls <c>Session</c>.
         /// </summary>
         public string StartWords()
         {
+            var server = PurrStartContext.Has(startServerFlags);
+            var client = PurrStartContext.Has(startClientFlags);
+            var mode = hosting;
+            if (mode == PurrHostingMode.SinglePlayer) return server || client ? "--start" : null;
             // A Consensus room has no host: whoever comes first makes it, and the others join it. (With a port, the game
             // would host on this machine and in no Consensus room)
-            if (OpensTestRoom && HostingOf(hostingMode) == PurrHostingMode.Consensus) return "--host";
-            if (PurrStartContext.Has(startServerFlags))
+            if (mode == PurrHostingMode.Consensus) return server || client ? "--host" : null;
+            // The server is a program of its own, which the editor starts (StartsServer): the game only joins it
+            if (server && mode != PurrHostingMode.DedicatedServer)
             {
-                return "--host " + port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                // (A transport has a port of its own, or none)
+                return (networkNow != null ? "--host" : "--host " + port.ToString(System.Globalization.CultureInfo.InvariantCulture)) + (client ? "" : " --no-player");
             }
-            if (!PurrStartContext.Has(startClientFlags)) return null;
+            if (!client) return null;
+            if (networkNow != null)
+            {
+                var at = (networkNow as IPurrNetworkJoins)?.JoinsAt;
+                return string.IsNullOrWhiteSpace(at) ? null : "--join " + at.Trim();
+            }
             if (JoinsTestRoom) return "--join " + TestRoom;
-            var where = string.IsNullOrWhiteSpace(address) ? "127.0.0.1" : address.Trim();
-            return "--connect " + FormatConnectArgument(where, port);
+            return "--connect " + FormatConnectArgument(ServerAddress, port);
         }
+
+        internal string ServerAddress => string.IsNullOrWhiteSpace(address) ? "127.0.0.1" : address.Trim();
+
+        // Whether the start flags have this editor run the project's dedicated server (PurrRunner.Server.cs)
+        internal bool StartsServer => Application.isEditor && hosting == PurrHostingMode.DedicatedServer && PurrStartContext.Has(startServerFlags);
 
         // The code of the room the start flags' games meet in, with nothing to set or pass on: one a computer and a game,
         // so testing is one developer's own. A development build has the code of the computer that built it (PurrBuilt)
@@ -964,7 +1030,7 @@ namespace PurrNet.Cheetah.Unity
         const string RoomLetters = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"; // PURR_ROOM_CODE_LETTERS
 
         static bool HasSessionArgument(List<string> words) =>
-            words.Contains("--host") || words.Contains("--join") || words.Contains("--connect");
+            words.Contains("--start") || words.Contains("--host") || words.Contains("--join") || words.Contains("--connect");
 
         internal static bool HasConnectArgument(string text)
         {
@@ -990,11 +1056,12 @@ namespace PurrNet.Cheetah.Unity
 
         static void StripSessionArguments(List<string> words)
         {
-            foreach (var word in new[] { "--host", "--join", "--connect" })
+            foreach (var word in new[] { "--start", "--no-player", "--host", "--join", "--connect" })
             {
                 for (var i = words.IndexOf(word); i >= 0; i = words.IndexOf(word))
                 {
-                    var takes = word != "--host" || (i + 1 < words.Count && words[i + 1].Length > 0 && char.IsDigit(words[i + 1][0]));
+                    var takes = word == "--join" || word == "--connect"
+                        || (word == "--host" && i + 1 < words.Count && words[i + 1].Length > 0 && char.IsDigit(words[i + 1][0]));
                     words.RemoveRange(i, Math.Min(takes ? 2 : 1, words.Count - i));
                 }
             }
@@ -1013,17 +1080,23 @@ namespace PurrNet.Cheetah.Unity
             refused.Clear(); // A game started again says its refused writes again
             scenesOpen.Clear();
             scenesStarted.Clear();
+            scenesKept.Clear();
             for (var i = 0; i < UnityEngine.SceneManagement.SceneManager.sceneCount; i++)
             {
                 var scene = UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
+                if (scenesLeftBefore.Contains(scene)) // Of the last match, whose runner gave way: they go now
+                {
+                    scenesKept.Add(scene);
+                    continue;
+                }
                 scenesOpen.Add(scene.path);
                 scenesStarted.Add(scene);
             }
+            scenesLeftBefore.Clear();
             scenesMissing.Clear();
             sceneOf.Clear();
             sceneLoads.Clear();
             placeTaken = 0;
-            scenesKept.Clear();
             scenesLeft.Clear();
             scenesHeld.Clear();
             scenesGoing.Clear();
@@ -1069,9 +1142,10 @@ namespace PurrNet.Cheetah.Unity
 #endif
             OpenWithStartScenes();
             KeepTicks();
-            sessionAsked.AddRange(askedEarly); // Asked in a menu, before this level: with its match, which is no match alone first
+            sessionAsked.AddRange(askedEarly); // Asked in a menu, before this level: with its match
             askedEarly.Clear();
-            if (Application.isPlaying) Started?.Invoke(this);
+            ServerBegin();
+            if (Application.isPlaying && startsItself) Started?.Invoke(this);
             if (runInBackground && Application.isPlaying) Application.runInBackground = true;
         }
 
@@ -1084,6 +1158,8 @@ namespace PurrNet.Cheetah.Unity
                 switch (words[i])
                 {
                 case "--stats":
+                case "--start":
+                case "--no-player":
                     break;
                 case "--host":
                     if (i + 1 < words.Count && words[i + 1].Length > 0 && char.IsDigit(words[i + 1][0])) i++;
@@ -1112,7 +1188,7 @@ namespace PurrNet.Cheetah.Unity
             if (unknown != null)
             {
                 Debug.LogWarning($"Purr: the runner's Arguments have {unknown}, which isn't supported in Unity. Use " +
-                                 "--host [port], --join <code>, --connect <address>, --seed <n>, --data-dir <folder> or --stats.", this);
+                                 "--start, --host [port], --no-player, --join <code>, --connect <address>, --seed <n>, --data-dir <folder> or --stats.", this);
             }
             if (!string.IsNullOrEmpty(pendingConnect))
             {
@@ -1144,13 +1220,24 @@ namespace PurrNet.Cheetah.Unity
                 words.Add("--room");
                 words.Add(TestRoom);
             }
-            // ...and how the game starts by itself, where no network carries its matches and its Arguments say nothing
-            // of it: hosting on its port or joining the address, by its start flags (a NetworkManager has its own)
-            if (Application.isPlaying && networkNow == null && !dedicatedConnect && !HasSessionArgument(words))
+            // ...and the match it starts, hosts or joins by itself, by its start flags: where no NetworkManager carries its
+            // matches (it has flags of its own), and neither its Arguments nor the menu before asked for one
+            startsServer = false;
+            if (Application.isPlaying && FlagsApply && !HasSessionArgument(words))
             {
                 var start = StartWords();
-                if (start != null) words.AddRange(start.Split(' '));
+                startsServer = StartsServer;
+                joinsServer = startsServer && start != null; // Once it runs, instead of now
+                if (start != null && !startsServer)
+                {
+                    var joins = start.IndexOf(' '); // (A room's name may have spaces)
+                    if (start.StartsWith("--join ", StringComparison.Ordinal)) words.AddRange(new[] { "--join", start.Substring(joins + 1) });
+                    else words.AddRange(start.Split(' '));
+                }
+                else if (start == null && networkNow != null && PurrStartContext.Has(startClientFlags))
+                    Debug.LogWarning("Purr: the PurrRunner's Start Client Flags have this game join a match as it starts, but its transport doesn't say where. Set the transport's address or room name, or call Session.Join(address) from your game.", this);
             }
+            startsItself = HasSessionArgument(words);
             // ...and how the game starts, where the network says: hosting its match, or in another machine's
             if (Application.isPlaying && networkNow is IPurrNetworkStart how)
             {
@@ -1217,6 +1304,9 @@ namespace PurrNet.Cheetah.Unity
             foreach (var p in created) Marshal.FreeHGlobal(p);
             created.Clear();
         }
+
+        // Whether the start flags are this game's to start by. Not where something said how already
+        bool FlagsApply => !managed && !dedicatedConnect && askedEarly.Count == 0;
 
         void LoadSchema()
         {
@@ -1601,6 +1691,7 @@ namespace PurrNet.Cheetah.Unity
             }
             UnityEngine.SceneManagement.SceneManager.sceneLoaded -= SceneLoaded;
             UnityEngine.SceneManagement.SceneManager.sceneUnloaded -= SceneUnloaded;
+            if (current == this) LocalServer?.Stop(); // The one it ran for itself: another's starts its own
             AllHome();
             foreach (var byId in new[] { shown, shownLocal })
             {
@@ -1796,8 +1887,8 @@ namespace PurrNet.Cheetah.Unity
         /// <summary>The last message about switching to a new build, or null.</summary>
         public string lastBuildSaid { get; private set; }
 
-        // A runner's game started, in Play, with no frame of it run yet: the editor's, which goes on from the match
-        // the last Play was stopped in where the developer asked for that (PurrResume)
+        // A runner's first match started in Play, by its flags or by Session.Start(), with no frame of it run yet: the
+        // editor's, which goes on from the match the last Play was stopped in where the developer asked for that (PurrResume)
         internal static Action<PurrRunner> Started;
 
         /// <summary>
@@ -1969,14 +2060,14 @@ namespace PurrNet.Cheetah.Unity
             }
             asks &= schema != null;
 #endif
-            if (handLoaded.Count > 0) StartWithLoaded(false); // First, so a Session.Open() after the load has its match
+            if (handLoaded.Count > 0) NextStartsWith(); // First, so a Session.Start() after the load has it
             if (asks)
             {
-                var starts = handLoaded.Count > 0 && AsksStart();
                 TakeAsked(); // What plain C# asked of the session since the last frame began
                 if (embed == IntPtr.Zero) return;
-                if (handLoaded.Count > 0) StartWithLoaded(starts); // ...a Session.Leave() before the load, say
             }
+            ServerFrame();
+            SayMade(seconds);
             PurrInputReader.Read(ref input, 1f, readFrame != Time.frameCount);
             readFrame = Time.frameCount;
             editInput?.Invoke(ref input);
@@ -3768,7 +3859,7 @@ namespace PurrNet.Cheetah.Unity
         // With a network that loads scenes (IPurrNetworkScenes): the scenes it loaded and unloaded on the machine that
         // runs the match, till the match is told (UnityEngine.OpenScene, CloseScene), and the roots whose scenes it
         // unloaded, which aren't loaded again while the match still has them
-        readonly List<(int asset, bool open, UnityEngine.SceneManagement.Scene scene)> scenesTold = new List<(int, bool, UnityEngine.SceneManagement.Scene)>();
+        readonly List<SceneTold> scenesTold = new List<SceneTold>();
         readonly HashSet<SceneRoot> scenesClosing = new HashSet<SceneRoot>();
         // Scenes it unloaded there that no root had yet: the match may have been told of one, or start with it, and its
         // root comes some ticks later, to be closed and not loaded. Till the tick `until`, 0 before the match has any:
@@ -3887,7 +3978,7 @@ namespace PurrNet.Cheetah.Unity
                     if (!pair.Key.local && TakeOut(pair.Value))
                     {
                         scenesClosing.Add(pair.Key);
-                        scenesTold.Add((pair.Value, false, default));
+                        scenesTold.Add(new SceneTold { asset = pair.Value });
                         continue;
                     }
                     // The match's are the network's to load where it loads scenes: here, or on the server, whose
@@ -4056,42 +4147,55 @@ namespace PurrNet.Cheetah.Unity
         readonly HashSet<string> handLoadsSaid = new HashSet<string>();
         readonly List<UnityEngine.SceneManagement.Scene> handLoaded = new List<UnityEngine.SceneManagement.Scene>(); // Since the last frame
 
-        bool AsksStart()
-        {
-            foreach (var one in sessionAsked)
-            {
-                if (one.kind == PurrRequest.Start) return true;
-            }
-            return false;
-        }
-
-        // Scenes with simulated objects loaded by hand while this machine is in no match (a menu it went back to loads
-        // the next level): a match starts with them, as one does for the first such scene (LaterScene). `asked` where
-        // the game asked for a start in the same frame, which then is one with these. Not on a network that says when
+        // Scenes with simulated objects loaded by hand while this machine is in no match (a menu loads the next level): the
+        // next match it starts starts with them, beside what's still open of the ones it would have started with. Nothing
+        // starts by it: that's the game's Session, or the level's own runner (OnEnable). Not on a network that says when
         // the game starts: PurrNet's scenes are said to the match by it (SceneCame).
-        // Nor while the game's first match waits for its Consensus room (the start flags'): a start would go in its place
-        void StartWithLoaded(bool asked)
+        // Nor while the game's first match waits for its Consensus room (the start flags'), which has its scenes
+        void NextStartsWith()
         {
             if (schema == null || map == null || networkNow is IPurrNetworkStart || networkNow is IPurrNetworkScenes || waitingNetwork is IPurrNetworkStart) return;
             PurrEmbedStatus now;
             library.Status(embed, &now);
-            if (now.consensus != 0 && !matchHad) return;
-            if (now.startHeld == 1 ? !asked : (PurrSessionState)now.state != PurrSessionState.Offline) return;
-            var scenes = new List<string>();
+            if ((now.consensus != 0 && startsItself && !matchHad) || now.startHeld != 0 || (PurrSessionState)now.state != PurrSessionState.Offline) return;
+            List<string> scenes = null;
             foreach (var scene in handLoaded)
             {
-                if (!scene.IsValid() || !scene.isLoaded || !HasSceneObjects(map, AssetOfScene(scene.path))) continue;
-                scenes.Add(scene.path);
+                if (!scene.IsValid() || !scene.isLoaded || scenesStarted.Contains(scene)) continue;
+                if (!HasSceneObjects(map, AssetOfScene(scene.path))) continue;
+                scenes ??= StillOpen();
+                if (!scenes.Contains(scene.path)) scenes.Add(scene.path);
                 scenesStarted.Add(scene); // For the match's root of it to take (Unclaimed)
             }
             handLoaded.Clear();
-            if (scenes.Count == 0) return;
+            if (scenes == null) return;
             startScenes = scenes;
-            Request(PurrRequest.Start);
-            if (now.consensus == 1) Request(PurrRequest.Open); // The room asked for before the level: one with it, in its place
+            if (now.consensus != 1) return;
+            Request(PurrRequest.Start); // The room asked for before the level: one with it, in its place
+            Request(PurrRequest.Open);
         }
 
+        // The scenes the next match would have started with, of those still open for it to take
+        List<string> StillOpen()
+        {
+            var open = new List<string>();
+            foreach (var path in startScenes)
+            {
+                foreach (var scene in scenesStarted)
+                {
+                    if (scene.path != path || !scene.IsValid() || !scene.isLoaded || sceneUnloads.Contains(scene)) continue;
+                    open.Add(path);
+                    break;
+                }
+            }
+            return open;
+        }
+
+        // Scenes the match of the runner this one took the place of left, for the first scene that loads to end (Begin)
+        readonly List<UnityEngine.SceneManagement.Scene> scenesLeftBefore = new List<UnityEngine.SceneManagement.Scene>();
+
         bool matchHad; // This game has been in a match since it was created
+        bool startsItself; // ...which it was created with: its start flags' or its Arguments'
 
         void SayHandLoaded()
         {
@@ -4180,20 +4284,49 @@ namespace PurrNet.Cheetah.Unity
             scenesLeft.Clear();
         }
 
+        // A scene the network loaded or unloaded, and when the match was told: under which build, and after which tick
+        struct SceneTold
+        {
+            public int asset;
+            public bool open, said;
+            public UnityEngine.SceneManagement.Scene scene;
+            public int build;
+            public uint tick;
+        }
+
         // What the network's scenes mean for the match, said once this machine is in it: the one that runs it says
-        // them, and on any other they are nothing to say
+        // them, and on any other they are nothing to say. Each is kept until a tick has heard it, which a match that
+        // waits for its first player has none of yet, and said again to a build taken meanwhile, which starts without
+        // what the last one was sent. (Hearing one twice does nothing more.) As many are on their way at once as a tick
+        // takes
         void TellScenes()
         {
             if (embed == IntPtr.Zero || state != PurrSessionState.Connected) return;
-            if (statusNow.server != 0)
+            if (statusNow.server == 0)
             {
-                foreach (var told in scenesTold)
-                {
-                    if (told.open && !told.scene.isLoaded) continue; // It went before the match heard that it came
-                    SendScene(told.open ? "UnityEngine.OpenScene" : "UnityEngine.CloseScene", told.asset, false);
-                }
+                scenesTold.Clear();
+                return;
             }
-            scenesTold.Clear();
+            var build = buildsTaken + buildsStartedOver;
+            var sent = 0;
+            for (var i = 0; i < scenesTold.Count && sent < 16; i++)
+            {
+                var told = scenesTold[i];
+                var again = told.said && told.build != build;
+                // Heard, or gone before the match heard that it came
+                if (told.said && !again && statusNow.verifiedTick > told.tick || !told.said && told.open && !told.scene.isLoaded)
+                {
+                    scenesTold.RemoveAt(i--);
+                    continue;
+                }
+                sent++;
+                if (told.said && !again) continue;
+                told.said = true;
+                told.build = build;
+                told.tick = statusNow.verifiedTick;
+                scenesTold[i] = told;
+                SendScene(told.open ? "UnityEngine.OpenScene" : "UnityEngine.CloseScene", told.asset, false);
+            }
         }
 
         /// <summary>
@@ -4211,7 +4344,13 @@ namespace PurrNet.Cheetah.Unity
             foreach (var had in sceneOf.Values) claimed |= had == scene;
             if (!claimed) scenesStarted.Add(scene);
             var asset = map != null ? AssetOfScene(scene.path) : -1;
-            if (asset >= 0 && !scenesTold.Contains((asset, true, scene))) scenesTold.Add((asset, true, scene));
+            if (asset < 0) return;
+            TakeOut(asset); // One that went before the match had it is here again
+            foreach (var told in scenesTold)
+            {
+                if (told.open && told.asset == asset && told.scene == scene) return;
+            }
+            scenesTold.Add(new SceneTold { asset = asset, open = true, scene = scene });
         }
 
         bool Loading(SceneRoot root)
@@ -4381,7 +4520,7 @@ namespace PurrNet.Cheetah.Unity
                 if (!pair.Key.local && networkNow is IPurrNetworkScenes loads && loads.Unloaded(this, scene))
                 {
                     scenesClosing.Add(pair.Key);
-                    scenesTold.Add((sceneRoots.TryGetValue(pair.Key, out var asset) ? asset : AssetOfScene(scene.path), false, scene));
+                    scenesTold.Add(new SceneTold { asset = sceneRoots.TryGetValue(pair.Key, out var asset) ? asset : AssetOfScene(scene.path), scene = scene });
                 }
                 sceneOf.Remove(pair.Key);
                 break;
@@ -4423,7 +4562,7 @@ namespace PurrNet.Cheetah.Unity
 
         // Every match this machine starts of its own starts with the scenes open as the runner first began (as Play
         // began, for Play's; the level a menu loaded, where that made the runner), or the ones loaded by hand since
-        // while in no match (StartWithLoaded), of those holding Purr entities, rather than Build Settings' first: the
+        // while in no match (NextStartsWith), of those holding Purr entities, rather than Build Settings' first: the
         // first match, the
         // game's Session.Start() (in simulated code or plain C#), and one started again for a build that can't be
         // carried over. Each start of Main is held for it (PurrEmbedDesc.startHeld; PurrEmbedStatus.startHeld says one
@@ -4540,7 +4679,7 @@ namespace PurrNet.Cheetah.Unity
         }
 
         // UnityEngine.OpenScene, or CloseScene, for the scene `asset` (none for -1, or where this machine doesn't run
-        // the match).
+        // the match): the machine's own to say, whether or not a player of its plays.
         void SendScene(string command, int asset, bool only)
         {
             if (asset < 0 || embed == IntPtr.Zero || statusNow.server == 0 || state != PurrSessionState.Connected) return;
@@ -4552,7 +4691,7 @@ namespace PurrNet.Cheetah.Unity
             var value = new byte[Math.Max(1, (int)t.size)];
             BitConverter.GetBytes(asset).CopyTo(value, (int)assetField.offset);
             if (onlyField != null) value[onlyField.offset] = (byte)(only ? 1 : 0);
-            fixed (byte* bytes = value) Taken(library.Command(embed, (uint)type, 0, 0, bytes, (uint)value.Length), command);
+            fixed (byte* bytes = value) Taken(library.HostCommand(embed, (uint)type, bytes, (uint)value.Length), command);
         }
 
         static T Ensure<T>(GameObject on) where T : Component
@@ -5329,6 +5468,12 @@ namespace PurrNet.Cheetah.Unity
         // the simulation's own code or in plain C#, where it is taken at the frame's turn (Ask, below).
         public bool Request(PurrRequest kind, string text = null, uint number = 0) => Requested(kind, text, number) != 0;
 
+        // Start's `number` for a match this machine runs with no player of its own in it (PURR_START_UNPLAYED)
+        internal const uint Unplayed = 1;
+
+        /// <summary>Whether this machine runs the match with no player of its own in it, as a server does.</summary>
+        public bool unplayed => embed != IntPtr.Zero && statusNow.server != 0 && statusNow.player == 0 && state == PurrSessionState.Connected;
+
         // ...with the request's own number, which its end is told by (PurrRunner.Session.cs): 0 where it does nothing
         uint Requested(PurrRequest kind, string text, uint number)
         {
@@ -5349,6 +5494,7 @@ namespace PurrNet.Cheetah.Unity
             // Held for them, where it's Main's, or a Consensus room's: a join with a pass may be who opens it
             if (done && (kind == PurrRequest.Start || kind == PurrRequest.Join || (kind == PurrRequest.Open && before.startHeld == 0)))
                 OpenWithStartScenes();
+            if (done && kind == PurrRequest.Start && number == 0 && !matchHad && Application.isPlaying) Started?.Invoke(this);
             if (done && dedicatedConnect && kind == PurrRequest.Leave) dedicatedSeenActive = true;
             return request;
         }
@@ -5398,7 +5544,7 @@ namespace PurrNet.Cheetah.Unity
             sessionAsked.Add(one);
         }
 
-        // Session.Open() or Session.Join() in a menu, before the first level: there is no runner yet, so it waits for the
+        // Session.Start(), Open() or Join() in a menu, before the first level: there is no runner yet, so it waits for the
         // one the level brings (LaterScene), whose first match it is. The last of them, as each is instead of the other.
         static readonly List<Asked> askedEarly = new List<Asked>();
 
@@ -5454,12 +5600,12 @@ namespace PurrNet.Cheetah.Unity
             return false;
         }
 
-        // An open asked for in no match while a scene loads waits for it: the match is started with that level. So does a
-        // join with a pass, whose match starts with it where this player is the first there
+        // A start or an open asked for in no match while a scene loads waits for it: the match is started with that level.
+        // So does a join with a pass, whose match starts with it where this player is the first there
         bool WaitsForLevel(Asked one)
         {
-            if (one.scene != null) return false; // It loads its own
-            if (one.kind != PurrRequest.Open && !(one.kind == PurrRequest.Join && IsPass(one.text))) return false;
+            if (one.scene != null || (one.kind == PurrRequest.Start && one.text != null)) return false; // It loads its own
+            if (one.kind != PurrRequest.Open && one.kind != PurrRequest.Start && !(one.kind == PurrRequest.Join && IsPass(one.text))) return false;
             if (networkNow is IPurrNetworkScenes || !SceneLoading()) return false;
             PurrEmbedStatus now;
             library.Status(embed, &now);
@@ -5479,6 +5625,7 @@ namespace PurrNet.Cheetah.Unity
                 if (WaitsForLevel(one)) return;
                 sessionAsked.RemoveAt(0);
                 Take(one);
+                if (handLoaded.Count > 0 && embed != IntPtr.Zero) NextStartsWith(); // After a Session.Leave(): the next has the level
             }
         }
 

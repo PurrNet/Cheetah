@@ -1,6 +1,7 @@
 // The first game of docs/pages/getting-started.md as someone new to Cheetah makes it in Unreal: a C++ project as Unreal's
-// template has one, the plugin put in it, the page's own headers, the level its steps say, Play, two games of the editor in one
-// room by its code, and then the game packaged and played by two. Its keys and its menu's calls are FirstGame/FirstGamePlayers'.
+// template has one, the plugin put in it, the page's own headers, the level its steps say, Play, two games of the editor that the
+// start flags put in one match, two in one room by its code with the flags cleared, and then the game packaged and played by two.
+// Its keys and its menu's calls are FirstGame/FirstGamePlayers'.
 //   node unreal/tests/first_game.mjs --unreal <engine folder> --plugin <folder with Purr.uplugin, or purr-unreal-plugin.zip>
 //       --work <folder> [--purr <purr>] [--only play,packaged] [--again <anything>: with the project the last run built]
 // Without --purr the plugin fetches its own, as a developer's does, into <work>: give a released plugin then. It plays over
@@ -135,21 +136,27 @@ const player = (role, name) => {
     rmSync(said, { force: true });
     return { said, env: { FIRST_GAME_ROLE: role, FIRST_GAME_SAID: said, FIRST_GAME_ROOM: join(work, `${name}-room.txt`) } };
 };
-async function two(what, name, command, words, seconds) {
-    const host = player("host", name), join_ = player("join", name);
-    rmSync(host.env.FIRST_GAME_ROOM, { force: true });
-    await Promise.all([[host, "host"], [join_, "join"]].map(([one, role]) => run(`${what}, the ${role}`, command, words, join(work, `${name}-${role}.log`), seconds, { ...env, ...one.env })));
-    played(`${what}: the host`, host.said);
-    played(`${what}: the one who joins by the room's code`, join_.said);
+async function two(what, name, command, words, seconds, roles = ["host", "join"]) {
+    const both = roles.map((role) => ({ role, ...player(role, name) }));
+    rmSync(both[0].env.FIRST_GAME_ROOM, { force: true });
+    await Promise.all(both.map((one) => run(`${what}, the ${one.role}`, command, words, join(work, `${name}-${one.role}.log`), seconds, { ...env, ...one.env })));
+    for (const one of both) played(`${what}: ${{ host: "the host", join: "the one who joins by the room's code" }[one.role] ?? `the ${one.role}`}`, one.said);
 }
+const settings = (words) => writeFileSync(join(project, "Config", "DefaultGame.ini"), `[/Script/Purr.PurrSettings]\n${words}`);
+const cleared = "StartServerFlags=0\nStartClientFlags=0\n"; // As the page has them for a game whose menu decides
+rmSync(join(project, "Config", "DefaultGame.ini"), { force: true });
 const alone = player("alone", "first");
 await step("Play, pressed in the editor", editor, [uproject, "-ExecCmds=Automation RunTests FirstGame.Play; Quit", "-TestExit=Automation Test Queue Empty", ...whole], "first-play.log", 1200, alone.env);
 played("alone in Play", alone.said);
-if (only.includes("play")) await two("two Standalone Games", "first-game", editor, [uproject, "/Game/First", "-game", ...whole], 400);
+if (only.includes("play")) {
+    await two("two Standalone Games, by the start flags", "first-flags", editor, [uproject, "/Game/First", "-game", ...whole], 400, ["first", "second"]);
+    settings(cleared);
+    await two("two Standalone Games", "first-game", editor, [uproject, "/Game/First", "-game", ...whole], 400);
+}
 
 // ---- 5. The game packaged, Player Hosted, for a friend
 if (only.includes("packaged")) {
-    writeFileSync(join(project, "Config", "DefaultGame.ini"), "[/Script/Purr.PurrSettings]\nHostingMode=PlayerHosted\n\n[/Script/UnrealEd.ProjectPackagingSettings]\nbUseZenStore=False\nBuildConfiguration=PPBC_Shipping\n");
+    settings(`HostingMode=PlayerHosted\n${cleared}\n[/Script/UnrealEd.ProjectPackagingSettings]\nbUseZenStore=False\nBuildConfiguration=PPBC_Shipping\n`);
     await step("Unreal packages it", join(scripts, windows ? "RunUAT.bat" : "RunUAT.sh"),
         ["BuildCookRun", `-project=${uproject}`, `-platform=${system}`, "-clientconfig=Shipping", "-build", "-cook", "-stage", "-pak", "-nop4", "-utf8output",
             "-unattended", "-nocompileeditor", "-nodebuginfo", `-ubtargs=${building.filter((w) => w !== "-NoLog").join(" ")}`, `-AdditionalCookerOptions=${quiet.join(" ")}`], "first-uat.log", 2400);

@@ -56,8 +56,8 @@ static bool verified_same(const purr_embed *e, const uint32_t tick)
 
 PURR_TEST(embed_draws_every_shard_it_watches)
 {
-    char *argv[] = {program, shards, two, width, twenty};
-    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 5, .argv = argv});
+    char *argv[] = {program, shards, two, width, twenty, (char *)"--start"};
+    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 6, .argv = argv});
     PURR_REQUIRE(e != NULL);
     for (int i = 0; i < 240; i++) purr_embed_frame(e, 1.0f / 60.0f, NULL, 800.0f, 600.0f);
     uint32_t size = 0;
@@ -86,8 +86,8 @@ static purr_embed_travel travel_of(const purr_embed *e)
 // crossing from one shard to the other. Alone on this machine it really pauses, and steps every shard a tick.
 PURR_TEST(embed_shows_a_sharded_matchs_kept_ticks)
 {
-    char *argv[] = {program, shards, two, width, twenty};
-    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 5, .argv = argv});
+    char *argv[] = {program, shards, two, width, twenty, (char *)"--start"};
+    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 6, .argv = argv});
     PURR_REQUIRE(e != NULL);
     purr_embed_travel_keep(e, 10.0f);
     frames(e, 300); // Rock 2, 3 left of the border, is across it by now

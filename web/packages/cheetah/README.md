@@ -330,7 +330,7 @@ Controls)` reads `controls.aim`, and on every machine it's that player's.
   `@purrnet/three` too:
 
   ```ts
-  const sim = await Simulation.load(game, { canvas: renderer.domElement, camera });
+  const sim = await Simulation.load(game, { canvas: renderer.domElement, camera, start: true });
   sim.camera(closeUp);   // from the next frame on
   ```
 
@@ -378,6 +378,8 @@ Session.onDisconnected(({ reason, message }) => {
 | `onHostChanged(listener)` | Calls `listener(here)` when the host left and another player's machine runs the match: `true` if it's this one |
 | `onDisconnected(listener)` | Calls `listener({ reason, message })` when this machine leaves, is removed or can't join ([reasons](https://purrnet.github.io/Cheetah/who-joins.html?engine=web)) |
 
+A match starts when something starts it: `start: true` in `Simulation.load`'s options, for one of this page's own as it loads, or `Session.start()`, `Session.open()` or `Session.join(code)`. Until then, and after `Session.leave()`, the page is in no match.
+
 `await Session.open()` and `await Session.join(code)` give `{ ok, reason, message, room }`. A match that can't be opened or joined
 is `ok: false`, never an exception. Each `on...` returns a function that stops it.
 
@@ -385,7 +387,7 @@ Rooms go through PurrLay, PurrNet's relay. On the pages of `npm run dev`, and of
 
 ### Consensus rooms
 
-By default rooms are Consensus rooms: no player hosts, so the match goes on when any of them leaves. With `hosting: "player-hosted"` the player who opens a match runs it for everyone, which a game needs that checks who joins or hides state from players.
+By default rooms are Consensus rooms: no player hosts, so the match goes on when any of them leaves. With `hosting: "player-hosted"` the player who opens a match runs it for everyone, which a game needs that checks who joins or hides state from players. `"dedicated-server"` is for a game players join on your server, and `"single-player"` for one with no network: there, opening or joining a match says to change it.
 
 ```ts
 const sim = await Simulation.load(game, { projectKey: "pk_pub_..." });
@@ -521,11 +523,12 @@ along −Z and on the left when it looks along +Z.
 
 | Option | Meaning |
 |---|---|
+| `start` | `true` starts a match of this page's own as it loads. Default: the page is in no match until it calls `Session` |
 | `canvas` | The element the game is played on (`renderer.domElement`): the mouse, touches and screen size are measured on it. Default: the window |
 | `camera` | The camera the page draws with, which `devices.camera` asks in an input's `sample` ([Aiming with the pointer](#aiming-with-the-pointer)). `@purrnet/three` needs none |
 | `relay` | Address of another relay to use instead of PurrLay |
 | `projectKey` | The PurrNet project's public key, for rooms on PurrLay. Without it, rooms work on the dev server's pages and on a [temporary link](https://purrnet.github.io/Cheetah/share-link.html?engine=web) only |
-| `hosting` | `"consensus"` (default), a room no player hosts ([Consensus rooms](#consensus-rooms)), or `"player-hosted"` |
+| `hosting` | `"consensus"` (default), a room no player hosts ([Consensus rooms](#consensus-rooms)), `"player-hosted"`, `"dedicated-server"` or `"single-player"` |
 | `region` | Where a Consensus room opens, like `"france"`. Default: the region that answers first |
 | `correctionSmoothing` | How softly objects move to their right place after a wrong prediction: `1` (default) adapts to the player's ping, `2` takes twice as long, `0` jumps at once. Only what this page shows |
 | `desyncCheck` | Runs every tick twice and reports fields that differ as errors in the console, to find nondeterministic code |
@@ -599,7 +602,7 @@ The simulation, on the page:
     ```
 
   - Save and restore with `sim.saveCheckpoint()` and `sim.loadCheckpoint(bytes)`. Use `sim.recording()`, `sim.replay(bytes)`, and `sim.endReplay()` for replay. Call `sim.resume()` after ending replay to continue live ticks.
-  - With `Simulation` from `@purrnet/three`, enable live determinism checks and keep recent ticks with `const sim = await Simulation.load(game, { scene, canvas, desyncCheck: true, timeTravel: { keepSeconds: 3 } })`. Live checks report mismatches as errors in the console. Only replay increments `sim.travel.checked` as it compares ticks against recorded hashes.
+  - With `Simulation` from `@purrnet/three`, enable live determinism checks and keep recent ticks with `const sim = await Simulation.load(game, { scene, canvas, start: true, desyncCheck: true, timeTravel: { keepSeconds: 3 } })`. Live checks report mismatches as errors in the console. Only replay increments `sim.travel.checked` as it compares ticks against recorded hashes.
   - Send events via `target.send(MyEvent, { ... })` (targeted to an entity) or `Match.send(GlobalEvent, { ... })` (match-wide); use distinct `MatchEvent` classes for targeted vs. global sends whenever an instance `@on(Ev)` handler exists.
   - Note: continuous numeric/vector fields (`f32`, `Vec2`, `Vec3`, `Quat`) on `Simulated` classes are render-interpolated between simulation ticks when read on the page; call `this.snap()` (or `entity.snap()`) directly in `@simulate`, `@on` or `@command` when teleporting so views jump immediately without sliding, and use `i32`/`boolean` flags, `@on` / `Events`, `@onChanged("field")` (`@local` / `@verified`), or `View(() => ...)` for discrete transitions.
   - **Animator 1D Blend Spaces**: in `AnimatorController.define(...)`, pass `blend1D: { parameter: "speed", children: [{ clip: "Idle", threshold: 0 }, { clip: "Run", threshold: 1 }] }` on a state instead of `clip` to blend linearly between clips by a float parameter.

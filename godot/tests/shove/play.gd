@@ -70,6 +70,7 @@ func _toward(to: Vector3) -> Array:
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	change_scene_to_file("res://main.tscn")
+	Session.start()
 	if not await _until(func() -> bool: return _me() != null, 30.0, "my player"):
 		return
 	game = current_scene.get_node("Round")

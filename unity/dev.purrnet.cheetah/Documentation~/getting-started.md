@@ -139,14 +139,19 @@ For a new project, set up two players on one computer with Lion's UDP transport.
 
 ### Standalone
 
-The spawner and prefab are enough, online too: [a room code](#online-with-a-room-code) is all players need. Leave the
-manager and transport out of the scene.
+1. Add **GameObject > PurrNet Cheetah > Runner**. It plays the match on this machine, and its start flags start one when
+   you press Play.
+2. Save the scene. Leave the manager and transport out of it: [a room code](#online-with-a-room-code) is all players need.
 
 ## 4. Press Play
 
-Press **Play**. With Lion, the match waits for the manager to connect. The standard editor start flags
-start a host automatically. If your lobby controls startup, use its **Host** button or call
-`networkManager.StartHost()` for a player-hosted match. Standalone play starts a local match immediately.
+Press **Play**. A match starts when something starts it. The start flags do that here:
+
+- **Standalone**, it's the runner's. The match starts in [your test room](network.md#your-test-room), which other copies of
+  your game on this computer join. That takes about a second. No match and no cube means the flags are on **None**, or there
+  is no runner in the scene. Set **Hosting Mode** to **Single Player** on the runner for a match with no network.
+- **With Lion**, it's the manager's, which start a host in the editor. If your lobby controls startup, use its **Host**
+  button or call `networkManager.StartHost()` for a player-hosted match.
 
 Once you join, your cube appears in the middle. Move it with the arrow keys.
 
@@ -198,16 +203,17 @@ The **Host and Join** sample is this menu, ready made. It uses Unity UI: in a mi
 
 1. In the Package Manager, select **PurrNet Cheetah**, open **Samples** and import **Host and Join**. Open its
    `HostAndJoin` scene, copy its **Host and Join** object (Ctrl+C), open your own scene, paste it (Ctrl+V) and save.
-2. Press Play and press **Host**. After a moment the menu shows a room code: rooms work in the editor with nothing set
-   up.
-3. For a second player, link a project: in **Project Settings > PurrNet Cheetah**, press **Sign In & Link Free
+2. On your scene's runner, set **Start Server Flags** and **Start Client Flags** to **None**: the menu decides now.
+3. Press Play. There is no cube: this machine is in no match. Press **Host**. The match starts, and the menu shows its room
+   code: rooms work in the editor with nothing set up.
+4. For a second player, link a project: in **Project Settings > PurrNet Cheetah**, press **Sign In & Link Free
    Project** ([Link your PurrNet project](link-project.md)). A desktop build can't open or join rooms without one.
-4. In **File > Build Profiles**, add your scene to the scene list and make a [development build](dev.md#which-builds-have-dev-code).
-5. Press Play, press **Host**, start the player, type the code and press **Join**. A second cube joins.
+5. In **File > Build Profiles**, add your scene to the scene list and make a [development build](dev.md#which-builds-have-dev-code).
+6. Press Play, press **Host**, start the player, type the code and press **Join**. A second cube joins.
 
 The same works between two computers anywhere, and nobody opens a port or passes on an IP address. Both need the same
 build of the game. No player's machine runs the match, so it goes on when whoever opened it leaves:
-[Hosting Mode](network.md#hosting-mode) has the other choice.
+[Hosting Mode](network.md#hosting-mode) has the other choices.
 
 **To play with friends now, share a link.** Build for the web and publish it with one command, no account needed:
 [A link anyone can play](share-link.md). Adding `?join=` and a room's code to the link puts whoever opens it in that room.
@@ -249,6 +255,8 @@ You can also [build a native dedicated server](network.md#dedicated-servers) and
   `Events.Touched` (a collision or a trigger). Your own are structs that implement `IEvent`, sent with
   `entity.Send(new Hit { damage = 1 })` or `Match.Send(...)` and heard with `[On<Hit>]` at the end of the tick it
   was sent in ([Events](events.md)).
+- **What starts a match**: the runner's start flags or your code. Set the flags to **None** before you release a game whose
+  menu decides ([What starts a match](network.md#what-starts-a-match)).
 - **Which scenes the match plays**: the build's first in a player, the ones you have open in the editor. See
   [Which scenes a match plays](scenes.md) before a game with a menu scene or several levels.
 - **Ambiguous names (CS0104).** `PurrNet.Cheetah` shares `Math` with `System`, `Path`, `File` and

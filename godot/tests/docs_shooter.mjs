@@ -47,6 +47,7 @@ const Kit := preload("test_kit.gd")
 
 func _initialize() -> void:
 	change_scene_to_file("res://main.tscn")
+	Session.start()   # The start flags are for the game, not for a test
 	_run.call_deferred()
 
 

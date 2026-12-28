@@ -40,9 +40,9 @@ int main(int argc, char **argv)
         fprintf(stderr, "the embed says ABI %u, its header %u\n", (unsigned)purr_embed_abi(), (unsigned)PURR_EMBED_ABI);
         return 1;
     }
-    char *arguments[] = {"unity_ios_host", "--seed", "7", "--data-dir", argv[2], NULL};
+    char *arguments[] = {"unity_ios_host", "--seed", "7", "--data-dir", argv[2], "--start", NULL};
     purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = purr_host_library(), .pack = pack, .pack_size = pack_size,
-                                                         .argc = 5, .argv = arguments, .game_name = "unity_ios_host"});
+                                                         .argc = 6, .argv = arguments, .game_name = "unity_ios_host"});
     if (!e) {
         fprintf(stderr, "purr_embed_create gave no embed:\n%s\n", purr_embed_problems(NULL));
         return 1;

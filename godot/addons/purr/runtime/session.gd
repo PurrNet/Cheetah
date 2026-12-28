@@ -7,6 +7,7 @@
 ##   Session.connect_to("192.168.1.20", 7777)   # connects directly to a host (godot_network = false)
 ##   Session.connect_to("192.168.1.20/0", 7777) # creates a match on a dedicated server
 ##   Session.leave()                            # leaves the current match
+## This machine is in no match until one starts: from Project Settings > Cheetah > Testing's start flags, or from a call here.
 class_name Session
 extends Object
 
@@ -51,7 +52,7 @@ class _Result extends RefCounted:
 		_told.emit()
 
 
-## Emitted once this machine is in a match, the one it starts by itself included. `players` already has everyone in it.
+## Emitted once this machine is in a match, the one its start flags start included. `players` already has everyone in it.
 static var connected: Signal:
 	get:
 		return _signal(&"connected")
@@ -109,12 +110,13 @@ static var room: String:
 		return str(runner.status.get("room", "")) if runner else ""
 
 
-## Starts a match on this machine, leaving any current one.
+## Starts a match of this machine's own, leaving any current one. `open` lets others join it.
 static func start() -> bool:
 	return _ask(PurrRunner.Request.START)
 
 
-## Lets others join this match. With `port > 0`, also listens on that UDP port.
+## Lets others join this match, and starts one first if this machine is in none. With `port > 0`, also listens on that
+## UDP port.
 static func open(port: int = 0) -> bool:
 	return _ask(PurrRunner.Request.OPEN, "", port)
 
@@ -154,9 +156,9 @@ static func connect_to_async(address: String, port: int = 7777) -> _Result:
 	return await _ask_async(PurrRunner.Request.CONNECT, address, port)
 
 
-## Leaves this match and starts a fresh solo match.
+## Leaves this match. This machine is then in none, until `start`, `open` or a join.
 static func leave() -> bool:
-	return _ask(PurrRunner.Request.LEAVE) and start()
+	return _ask(PurrRunner.Request.LEAVE)
 
 
 ## Ends the match for every player. Only the host can.

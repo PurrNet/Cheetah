@@ -28,8 +28,8 @@ static char program[] = "embed";
 
 static purr_embed *start(void)
 {
-    char *argv[] = {program};
-    return purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 1, .argv = argv});
+    static char *argv[] = {program, (char *)"--start"};
+    return purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 2, .argv = argv});
 }
 
 static void frames(purr_embed *e, const int count)

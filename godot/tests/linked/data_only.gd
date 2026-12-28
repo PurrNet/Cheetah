@@ -30,6 +30,7 @@ func _initialize() -> void:
 	aiming = load("res://tests/linked/Aiming.cs").new()
 	phase_started_ms = Time.get_ticks_msec()
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	Session.start()
 
 
 func _process(_delta: float) -> bool:

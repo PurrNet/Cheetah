@@ -46,8 +46,8 @@ static int problems(char *out, const size_t capacity)
 
 PURR_TEST(desync_check_finds_the_tick_and_the_field)
 {
-    char *argv[] = {program};
-    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 1, .argv = argv});
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 2, .argv = argv});
     PURR_REQUIRE(e != NULL);
     static char said[16384];
     frames(e, 30);

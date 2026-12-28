@@ -23,12 +23,7 @@ public class Hud : MonoBehaviour
     readonly List<Player> shown = new List<Player>();
     readonly StringBuilder text = new StringBuilder();
 
-    public void Host()
-    {
-        var runner = PurrRunner.current;
-        if (runner != null && runner.state == PurrSessionState.Offline) Session.Start();
-        Session.Open(); // On the UDP Transport's Server Port (5000)
-    }
+    public void Host() => Session.Open(); // On the UDP Transport's Server Port (5000)
 
     public void Join() => Session.Join(address.Trim());
 

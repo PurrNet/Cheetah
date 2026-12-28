@@ -68,7 +68,11 @@ namespace PurrNet.Cheetah.Editor
 
         static void PlayChanged(PlayModeStateChange change)
         {
-            if (change == PlayModeStateChange.ExitingEditMode) SessionState.SetBool(AskedKey, false);
+            if (change == PlayModeStateChange.ExitingEditMode)
+            {
+                SessionState.SetBool(AskedKey, false);
+                SessionState.EraseString(ScenesKey);
+            }
             if (change == PlayModeStateChange.ExitingPlayMode) Save();
         }
 
@@ -103,7 +107,7 @@ namespace PurrNet.Cheetah.Editor
             string why = null;
             if (runner == null || !runner.isActiveAndEnabled) why = "no game was running when Play ended";
             else if (runner.status.server == 0) why = "another machine ran the match";
-            else if (runner.status.open != 0) why = "other machines could join the match";
+            else if (runner.status.open != 0 || SessionState.GetString(ScenesKey, "").Length == 0) why = "other machines could join the match";
             if (why == null)
             {
                 Directory.CreateDirectory(Folder);
@@ -122,7 +126,7 @@ namespace PurrNet.Cheetah.Editor
             SessionState.SetString(SavedKey, said); // Kept (LastSavedSaid), and not said in the Console: nothing to fix
         }
 
-        // A runner's game started in Play, with no frame of it run: the Play's first goes on from the saved match
+        // A runner's match started in Play, with no frame of it run: the Play's first goes on from the saved match
         static void Started(PurrRunner runner)
         {
             if (SessionState.GetBool(AskedKey, false)) return; // One started later in the same Play is the game's own

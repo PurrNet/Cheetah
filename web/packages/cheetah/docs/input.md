@@ -210,7 +210,7 @@ import { Simulation, Vec2 } from "@purrnet/cheetah";
 import { game } from "./game/game.js";
 import { PlayerInput } from "./walker.js";
 
-const sim = await Simulation.load(game);
+const sim = await Simulation.load(game, { start: true });
 const input = new PlayerInput();
 let stick = Vec2.zero;                                  // your on-screen joystick's
 addEventListener("mousemove", e => { input.yaw -= e.movementX * 0.005; });

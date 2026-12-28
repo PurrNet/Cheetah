@@ -40,10 +40,15 @@ const both = (rule) => (f) => f.host.rule === rule && f.client.rule === rule;
 const step = (text) => console.log(`ok   ${text}`);
 
 try {
-    const host = launch("host"), client = launch("client");
+    // Its matches are what it asks for: no start flag has Play open or join one
+    const hosted = (root) => {
+        const settings = join(root, "Config", "DefaultGame.ini");
+        writeFileSync(settings, readFileSync(settings, "utf8").replace("HostingMode=SinglePlayer", "HostingMode=PlayerHosted\nStartServerFlags=0\nStartClientFlags=0"));
+    };
+    const host = launch("host", hosted), client = launch("client", hosted);
     await until("both editors are up", () => true);
     for (const editor of [host, client]) await tell(editor, { do: "play" });
-    await until("both play", (f) => f.host.tick > 5 && f.client.tick > 5);
+    await until("both have a match to play, and are in none", (f) => [f.host, f.client].every((g) => g.playing && g.state === 0 && !g.tick));
     const join_ = async () => {
         await tell(client, { do: "join" });
         await until("the client is in the match", (f) => f.client.state === 2 && !f.client.server && f.client.rule === f.host.rule);

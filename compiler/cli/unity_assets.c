@@ -5972,8 +5972,8 @@ static char *unity_declarations(const project *p, const unity_scene *scenes, con
         bool keeps = false;
         for (int i = 0; i < p->component_count; i++) keeps |= p->components[i].keeps != NULL;
         if (keeps) puts_(&t, "\n    [SceneContainer] component SceneContainer { }\n");
-        // Which of the project's scenes the match has loaded is SceneLoads.Scenes', each by its number (scene_number), and the
-        // player whose editor can choose them is who started the match
+        // Which of the project's scenes the match has loaded is SceneLoads.Scenes', each by its number (scene_number). The
+        // machine that runs the match chooses them, with a player in it or without ([HostOnly]), or the player who opened it
         for (int i = 0; first && i < count; i++) {
             if (strcmp(scenes[i].name, first) != 0) continue;
             putf(&t, "\n    // Build Settings' first scene, which a player build starts with\n"
@@ -5984,9 +5984,10 @@ static char *unity_declarations(const project *p, const unity_scene *scenes, con
             puts_(&t, "    }\n");
         }
         putf(&t, "\n    // The editor's, as Play starts there: a scene it has open, by its asset's number, in the match's opening; `only`\n"
-                  "    // unloads the others. The first player's, which comes with the match's start, before its PlayerJoined does\n"
-                  "    command(int asset, bool only) OpenScene(mut SceneLoads.Scenes scenes, PlayerID sender%s)\n    {\n"
-                  "        if (!scenes.Starts(sender)) return;\n", loads ? ", Time time" : "");
+                  "    // unloads the others. The first player's, which comes with the match's start, before its PlayerJoined does, or\n"
+                  "    // no player's: a scene the network of the machine that runs the match loaded there\n"
+                  "    [HostOnly] command(int asset, bool only) OpenScene(mut SceneLoads.Scenes scenes, PlayerID sender%s)\n    {\n"
+                  "        if (sender != default && !scenes.Starts(sender)) return;\n", loads ? ", Time time" : "");
         // The active scene: the one opened alone, as Play starts in it, or the first opened
         if (loads) {
             puts_(&t, "        if (only || scenes.current == 0)\n        {\n            scenes.current = asset + 1;\n"
@@ -5994,11 +5995,12 @@ static char *unity_declarations(const project *p, const unity_scene *scenes, con
         }
         puts_(&t, "        if (only) scenes.UnloadOthers(asset + 1);\n"
                   "        scenes.Beside(asset + 1);\n    }\n");
-        // ...and one that player's machine unloaded through what carries the match there (PurrNet's scene module, in
-        // Unity): never a scene closed by hand, which is that machine's own doing
-        puts_(&t, "\n    // The same player's: a scene the network its match is on unloaded there, which the match has no more\n"
-                  "    command(int asset) CloseScene(mut SceneLoads.Scenes scenes, PlayerID sender)\n    {\n"
-                  "        if (scenes.started && sender == scenes.starter) scenes.Unload(asset + 1);\n    }\n");
+        // ...and one that machine unloaded through what carries the match there (PurrNet's scene module, in Unity):
+        // never a scene closed by hand, which is its own doing
+        puts_(&t, "\n    // The same machine's: a scene the network its match is on unloaded there, which the match has no more\n"
+                  "    [HostOnly] command(int asset) CloseScene(mut SceneLoads.Scenes scenes, PlayerID sender)\n    {\n"
+                  "        if (sender != default && !(scenes.started && sender == scenes.starter)) return;\n"
+                  "        scenes.Unload(asset + 1);\n    }\n");
         if (loads) scene_loads(&t, scenes, count, build_count);
         // Each scene's entities, its prefab's, as it loads
         for (int i = 0; i < count; i++) {

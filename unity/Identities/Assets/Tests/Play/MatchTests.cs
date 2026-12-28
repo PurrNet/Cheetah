@@ -40,7 +40,7 @@ namespace Identities.Tests
             // As Play does from a scene with simulated classes and no runner of its own: one is made (Unity calls this
             // itself after the first scene loads, which in a test run is the test framework's own, empty one)
             Assert.IsNull(Object.FindAnyObjectByType<PurrRunner>(), "the scene has no runner of its own");
-            PurrIdentities.RunnerForOpenScenes();
+            OwnRunners.Play();
             runner = Object.FindAnyObjectByType<PurrRunner>();
             Assert.IsNotNull(runner, "a scene with simulated classes gets a runner");
             Assert.IsTrue(runner.running, "the game started: Library/Purr has the build the run before this one made");
@@ -141,7 +141,7 @@ namespace Identities.Tests
             // An entity under an entity stays under its parent's object
             Assert.AreSame(turner.transform, tip.transform.parent);
             // A scene with a runner gets no second one
-            PurrIdentities.RunnerForOpenScenes();
+            OwnRunners.Play();
             Assert.AreEqual(1, SceneObjects.All<PurrRunner>().Length);
 
             // A scene's object wakes as its scene loads, before the match that says which entity it is: its Awake and

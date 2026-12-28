@@ -18,6 +18,7 @@ class Heard extends Logger:
 func _initialize() -> void:
 	OS.add_logger(heard)
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	Session.start()
 
 
 func _process(_delta: float) -> bool:

@@ -66,9 +66,9 @@ static bool look(purr_embed *e, const Look value) { return set(e, "Look", &value
 
 static purr_embed *start(void)
 {
-    char *argv[] = {program};
+    static char *argv[] = {program, (char *)"--start"};
     memset(&keys, 0, sizeof keys);
-    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 1, .argv = argv});
+    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 2, .argv = argv});
     shown = e;
     return e;
 }

@@ -44,6 +44,20 @@ Close Godot, delete `addons/purr` and `addons/purrnet`, and copy the new ones in
 files the new version no longer has stay behind, and a C# project then doesn't compile. Open the project: the addon fetches the new version's
 `purr`. (If you set Purr Path or `PURR_COMMAND`, update it to the matching version or clear it so the addon uses its own.)
 
+## From 0.55 and older
+
+A match no longer starts by itself as a level loads: it starts when
+[something starts it](network.md#what-starts-a-match), the start flags or your code. With no flag set and no call to
+`Session`, pressing Play starts no match and spawns no player.
+
+- **The main scene** used to play alone. The start flags in **Project Settings > Cheetah > Testing** start a match now, on by
+  default: a game you run from the editor meets the others in this computer's test room.
+- **A game whose menu decides** clears the flags and calls `Session`'s start, open or a join. In no match, open starts one.
+- **Leaving a match** used to start one of this machine's own, and now leaves you in none. Where the game should go on alone,
+  call start after it.
+- **A test run with `--script`** calls `Session.start()` itself.
+- **Hosting Mode** has two more choices, **Dedicated Server** and **Single Player**.
+
 ## From PurrNet Simulation (0.15 and older)
 
 Upgrade the addon as above, then rename the `[purr]` section of `project.godot` to `[cheetah]`.

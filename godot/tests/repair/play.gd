@@ -39,6 +39,9 @@ class Page extends PurrWebSimulation:
 	func frame(seconds: float, width: float, height: float) -> float:
 		return here.frame(seconds, width, height)
 
+	func request(kind: int, text: String, number: int) -> int:
+		return here.request(kind, text, number)
+
 	func input_mouse(_x: float, _y: float, _held: int, _captured: bool) -> void:
 		pass
 
@@ -61,6 +64,7 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	way = args[0] if args.size() > 0 else ""
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	Session.start()
 	if way != "":
 		_by_another_way.call_deferred()
 

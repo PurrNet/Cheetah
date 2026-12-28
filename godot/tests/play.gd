@@ -36,6 +36,7 @@ func _initialize() -> void:
 		Simulated.local(events.rang, func(by: int) -> void: rang += by)
 		Simulated.verified(events.rang, func(by: int) -> void: rang_verified += by)
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	Session.start()
 
 
 func _fire_action(pressed: bool) -> void:
@@ -176,8 +177,8 @@ func _process(_delta: float) -> bool:
 	var opened: String = hud.status_line({"state": 2, "player": 1, "server": true, "open": true, "room": "ABC123"})
 	if not "opening to others" in opening or "at ," in opening or not "open to others at ABC123" in opened:
 		failures.append("the HUD should say the match is opening until its room has a code, then the code: '%s', '%s'" % [opening, opened])
-	if not "host left" in host_left or not "be nice" in kicked or playing != "" or left != "":
-		failures.append("the HUD should say a match ended because its host left, and a kick's message, and nothing while playing or after leaving: '%s', '%s', '%s', '%s'" % [host_left, kicked, playing, left])
+	if not "host left" in host_left or not "be nice" in kicked or playing != "" or not "Not in a match" in left:
+		failures.append("the HUD should say a match ended because its host left, a kick's message, nothing while playing, and how to play after leaving: '%s', '%s', '%s', '%s'" % [host_left, kicked, playing, left])
 	if runner == null:
 		failures.append("there's no Purr autoload: the plugin adds it, and project.godot lists it")
 	elif runner.error != "":

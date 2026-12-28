@@ -2,15 +2,33 @@
 
 # Where a match is played
 
-This page is about **Player Hosted** games and dedicated servers. By default a room is a
-[Consensus room](consensus.md) instead: every player is a client, and the match goes on when whoever opened it leaves.
-Pick Player Hosted for a game that needs a host: one that [checks who joins](who-joins.md),
+## Hosting Mode
+
+**Hosting Mode** says who runs the match:
+
+| Mode | Who runs the match |
+|---|---|
+| [**Consensus**](consensus.md), the default | No player: every player is a client, and the match goes on when whoever opened it leaves |
+| **Player Hosted** | The player who opened it |
+| **Dedicated Server** | [A server you deploy](#dedicated-servers), which players join by its address |
+| **Single Player** | This machine alone, with no network. Opening or joining a match says to change the mode |
+
+Pick **Player Hosted** or **Dedicated Server** for a game that needs a host: one that [checks who joins](who-joins.md),
 [hides state](visibility.md) or has [endless worlds](chunks.md).
 
-Set it as the page loads the game: `Simulation.load(game, { hosting: "player-hosted" })`.
+Set it as the page loads the game: `Simulation.load(game, { hosting: "player-hosted" })`, or `"consensus"`,
+`"dedicated-server"` and `"single-player"`.
 
-Pressing Play starts a match on this machine, with this machine as its host. `Session` opens that match to others,
-joins theirs and leaves. These are plain calls, made from a menu's buttons:
+## What starts a match
+
+A match starts when something starts it. `Simulation.load(game, { start: true })` starts one on this page as it loads, with
+this page as its host. Without `start`, the page is in no match until your code calls `Session`. Leaving a match leaves the
+page in none, until your code starts another.
+
+## Starting, opening and joining a match
+
+`Session` starts a match of this machine's own, starts one that others can join, joins theirs and leaves. In a match of
+your own already, opening lets others into that one. These are plain calls, made from a menu's buttons:
 
 ```ts
 import { Session } from "@purrnet/cheetah";
@@ -21,7 +39,7 @@ const room = document.querySelector("#room")!;
 document.querySelector("#host")!.addEventListener("click", () => Session.open());          // others can join
 document.querySelector("#join")!.addEventListener("click", () => Session.join(code.value)); // join the match with that code
 document.querySelector("#leave")!.addEventListener("click", () => Session.leave());        // leave it
-document.querySelector("#alone")!.addEventListener("click", () => Session.start());        // a match of this page's own again
+document.querySelector("#alone")!.addEventListener("click", () => Session.start());        // a match of this page's own
 
 Session.onRoomChanged(code => { room.textContent = code; });   // what others join with
 ```
@@ -95,7 +113,7 @@ Each `on...` gives back a function that takes the listener off again.
 - **In simulated code**, use the match's own events: [Events](events.md).
 
 A page joins by room code. For a manual join, call `await Simulation.load(game)` before `Session.join(code)`.
-A page playing solo goes from `"connecting"` to `"connected"` with `sim.status.server === true`. A guest is
+Until it joins, opens or starts one, the page is `"offline"`. A page playing solo goes from `"connecting"` to `"connected"` with `sim.status.server === true`. A guest is
 `"connected"` with `server === false`. During host migration the new host can briefly be `"connecting"` again.
 
 Use `sim.status.state` to decide whether the page is connected. `sim.status.reason` defaults to `"left"`
@@ -105,7 +123,7 @@ After `Session.leave()` or a refused join, the page goes offline and both `sim.s
 `Session.room` clear. Stop drawing the match when the page goes offline. The last displayed entities
 can still be present until a later frame. Keep calling `sim.frame()` and use `Session.onDisconnected`
 to show the reason. To test cleanup, wait with a deadline for the callback and for the old player
-to disappear from `sim.entities(...)`. Call `Session.start()` to play solo again.
+to disappear from `sim.entities(...)`. Call `Session.start()` to play solo.
 
 To check that the match processed the departure, watch for the player's removal on another
 connected page before closing the first browser. A dedicated server can keep the same room open
@@ -266,7 +284,11 @@ Start the built executable with `--port <n>`, `--anonymous` (anyone may make and
 [authenticator](who-joins.md) asks that instead, and needs no `--anonymous`) and `--udp-only` (direct UDP, without a
 room on the relay). `--help` lists the rest.
 
-The first player asks the server for a match with `/0`, and the others join that match by the room it names:
+**For one match everybody joins**, start it with `--one-match`: the first player who connects starts the match, and the
+others join it, all by the server's address or room alone, with no `/0`.
+
+Without that, a server runs many matches. The first player asks it for one with `/0`, and the others join that match by
+the room it names:
 
 ```ts
 import { Session } from "@purrnet/cheetah";
@@ -280,4 +302,4 @@ export function others(room: string) {
 }
 ```
 
-A join without `/<match>` gets no match.
+A join without `/<match>` gets no match, unless the server runs with `--one-match`.

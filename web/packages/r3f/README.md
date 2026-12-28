@@ -33,7 +33,7 @@ export function App() {
         <>
             <Canvas>
                 <ambientLight />
-                <Simulation game={game}>
+                <Simulation game={game} start>
                     <Entities of={Runner}>
                         {(runner) => (
                             <mesh>

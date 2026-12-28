@@ -18,8 +18,8 @@ PURR_TEST(embed_held_text_is_compared_by_what_it_says)
         {10, "Tallies"}, {11, "Lines"}, {12, "Groups"}, {13, "Slots"}, {14, "Tags"}, {15, "Two"}, {16, "Two"}, {17, "Pair"},
         {18, "Pair"}, {19, "Numbers"}, {20, "Cells"}, {21, "Tallies"}, {22, "Pair"}, {24, "Longer"}, {26, "Longer"}};
     static const char *const types[] = {"Longer", "Tallies", "Lines", "Groups", "Slots", "Tags", "Two", "Pair", "Numbers", "Cells"};
-    char *argv[] = {program};
-    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 1, .argv = argv});
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 2, .argv = argv});
     PURR_REQUIRE(e != NULL);
     uint32_t size = 0;
     char error[200] = "";

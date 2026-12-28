@@ -970,7 +970,7 @@ const uint8_t *purr_embed_network_out(purr_embed *e, uint32_t *size)
     return network.out;
 }
 
-// --tick-rate <n>, --timeout <n>, --seed <n>, --data-dir <folder>, --network <bytes> [--says-lost], --hosting <consensus|player>, --region <name>, --room <code>, joined network conditions, a sharded game's --shards <n>
+// --tick-rate <n>, --timeout <n>, --seed <n>, --data-dir <folder>, --network <bytes> [--says-lost], --hosting <consensus|player|dedicated|single>, --region <name>, --room <code>, joined network conditions, a sharded game's --shards <n>
 // and --shard-width <w> from `desc`'s command line, as purr/run.h and purr run
 // read them, but a bad one is left out with a line saying so: the program Purr
 // is inside of goes on.
@@ -997,6 +997,14 @@ static void embed_options(const purr_embed_desc *desc)
             network.says_lost = network.supplied;
             continue;
         }
+        if (strcmp(arg, "--start") == 0) {
+            purr_run_starts = true;
+            continue;
+        }
+        if (strcmp(arg, "--no-player") == 0) {
+            purr_run_starts_unplayed = true;
+            continue;
+        }
         if (i + 1 >= desc->argc) continue;
         const char *value = desc->argv[i + 1];
         if (strcmp(arg, "--network") == 0) {
@@ -1020,10 +1028,13 @@ static void embed_options(const purr_embed_desc *desc)
             }
             i++;
         } else if (strcmp(arg, "--hosting") == 0) {
-            const bool consensus = strcmp(value, "consensus") == 0;
-            if (consensus || strcmp(value, "player") == 0) purr_run_consensus = consensus;
-            else {
-                problem("purr: --hosting ignored; it takes consensus or player, not '%s'", value);
+            const bool consensus = strcmp(value, "consensus") == 0, single = strcmp(value, "single") == 0,
+                       served = strcmp(value, "dedicated") == 0;
+            if (consensus || single || served || strcmp(value, "player") == 0) {
+                purr_run_consensus = consensus;
+                purr_run_mode = single ? PURR_RUN_SINGLE : served ? PURR_RUN_SERVED : PURR_RUN_MEETS;
+            } else {
+                problem("purr: --hosting ignored; it takes consensus, player, dedicated or single, not '%s'", value);
             }
             i++;
         } else if (strcmp(arg, "--room") == 0) {
@@ -1084,6 +1095,15 @@ static void embed_options(const purr_embed_desc *desc)
             i++;
         }
     }
+    if (!purr_run_starts_unplayed) return;
+    // A match with no player of this machine's is one this machine runs
+    purr_session_request asked = {0};
+    const char *why = purr_run_arguments(&asked) && asked.kind != PURR_REQUEST_OPEN ? "a machine that joins a match plays in it"
+                    : purr_run_opens_room(&asked) ? "no machine runs a Consensus room's match. Add --hosting player for one this machine runs"
+                    : asked.kind == PURR_REQUEST_NONE && !purr_run_starts ? "nothing starts. Add --start or --host" : NULL;
+    if (!why) return;
+    problem("purr: --no-player ignored; %s", why);
+    purr_run_starts_unplayed = false;
 }
 
 #if !defined(__wasm__)
@@ -1238,7 +1258,10 @@ purr_embed *purr_embed_create(const purr_embed_desc *desc)
     purr_run_headless = false;
     purr_run_settings.argc = desc->argc; // What purr_run_arguments reads: --host, --join and --connect
     purr_run_settings.argv = desc->argv;
-    purr_run_consensus = true; // As in every engine: a match with no host, unless --hosting player says otherwise
+    purr_run_consensus = true; // As in every engine: a match with no host, unless --hosting says otherwise
+    purr_run_mode = PURR_RUN_MEETS;
+    purr_run_starts = purr_run_starts_unplayed = purr_run_guest = false;
+    purr_run_had = PURR_RUN_HAD_FIRST;
     embed_options(desc);
     if (desc->pack && desc->pack_size) {
         uint8_t *pack = purr_alloc(desc->pack_size);
@@ -2319,9 +2342,10 @@ static void session_words(void)
     purr_embed_status_of(&the_embed, &s);
     if (s.consensus == 1u) snprintf(words, sizeof words, "Opening a Consensus room...");
     else if (s.state == PURR_SESSION_CONNECTING) snprintf(words, sizeof words, "Connecting...");
-    else if (s.state == PURR_SESSION_OFFLINE) snprintf(words, sizeof words, "Offline");
+    else if (s.state == PURR_SESSION_OFFLINE) snprintf(words, sizeof words, "Not in a match");
     else if (s.consensus == 2u) snprintf(words, sizeof words, "In a Consensus room as player %u, %u ms", (unsigned)s.player, (unsigned)s.ping_ms);
     else if (!s.server) snprintf(words, sizeof words, "Joined as player %u, %u ms", (unsigned)s.player, (unsigned)s.ping_ms);
+    else if (!s.player) snprintf(words, sizeof words, "Server running, no player here");
     else snprintf(words, sizeof words, "%s", s.open ? "Hosting" : "Playing alone");
 }
 
@@ -3258,6 +3282,49 @@ bool purr_embed_opening(purr_embed *e, const uint32_t type, const void *value, c
     return embed->opening(purr_run_kept_start, (int32_t)type, value, size) ? took() : refuse(not_its);
 }
 
+// The wire's bytes of a command that is the host's alone (purr_game.host_command), or NULL for one that isn't. In
+// `start`, to free(): packed as a start's opening has it, its size in two bytes and then the bytes
+static const uint8_t *host_command(const uint32_t type, const void *value, const uint32_t size, uint8_t **start, uint32_t *packed_size)
+{
+    const purr_embed_game *embed = purr_run_game->embed;
+    const purr_game *game = purr_run_game->game;
+    if (!game->host_command || !embed || !embed->opening || !game->start_opening || !value || type > INT32_MAX) return NULL;
+    *start = calloc(1, game->start_size);
+    if (!*start || !embed->opening(*start, (int32_t)type, value, size)) return NULL;
+    const uint8_t *packed = *start + game->start_opening + 2u * sizeof(uint32_t);
+    *packed_size = (uint32_t)packed[0] | (uint32_t)packed[1] << 8u;
+    return game->host_command(packed + 2, *packed_size) ? packed + 2 : NULL;
+}
+
+bool purr_embed_host_command(purr_embed *e, const uint32_t type, const void *value, const uint32_t size)
+{
+    if (e != &the_embed || !running || !purr_run_game || !purr_run_session) return refuse(not_running);
+    if (!purr_session_status_of(purr_run_session).server) {
+        return refuse("another machine runs the match this one is in, or it's in none. Only the machine that runs a match can send it.");
+    }
+    uint8_t *start = NULL;
+    uint32_t packed_size = 0;
+    const uint8_t *packed = host_command(type, value, size, &start, &packed_size);
+    const bool sent = packed && purr_session_send_host_command(purr_run_session, packed, packed_size);
+    free(start);
+    return sent ? took() : refuse(packed ? "too many of them wait for the match's next tick already. Send it again once one has run."
+                                         : "the game running has no such command of its host's, or its values aren't laid out as it has them. "
+                                           "Build the game again.");
+}
+
+uint32_t purr_embed_opening_take(purr_embed *e, uint8_t *out, const uint32_t room)
+{
+    if (e != &the_embed || !running || !purr_run_game || !purr_run_held) return 0;
+    const uint32_t at = purr_run_held_start ? purr_run_game->game->start_opening : 0u;
+    uint32_t size = 0;
+    if (at) memcpy(&size, (const uint8_t *)purr_run_kept_start + at, sizeof size);
+    if (size > room || (size && !out)) return size;
+    if (size) memcpy(out, (const uint8_t *)purr_run_kept_start + at + 2u * sizeof size, size);
+    purr_run_held = purr_run_held_room = purr_run_held_start = false;
+    purr_run_held_open = (purr_session_request){0};
+    return size;
+}
+
 // Whether this machine's start `start` (purr_run_holds) waits for the other program's opening: Main's, where it
 // asked for that, in a game that has one to take (a purr_start's scene is its first field: -1, or Main's place)
 static bool holds_start(const void *start)
@@ -3276,9 +3343,20 @@ bool purr_embed_command(purr_embed *e, const uint32_t type, const uint64_t targe
     if (e != &the_embed || !running || !purr_run_game || !purr_run_session) return refuse(not_running);
     const purr_embed_game *embed = purr_run_game->embed;
     // The session's own word: the local state's is the last frame's, and a request may have left the match since
-    const purr_session_state state = purr_session_status_of(purr_run_session).client.state;
+    const purr_session_status now = purr_session_status_of(purr_run_session);
+    const purr_session_state state = now.client.state;
+    // The machine that runs the match takes one of its own from nobody else. (No machine runs a Consensus room's)
+    if (purr_run_game->game->host_command && !now.server && state == PURR_SESSION_CONNECTED && purr_run_consensus_room != CONSENSUS_IN
+        && !purr_run_supplied_consensus) {
+        uint8_t *start = NULL;
+        uint32_t packed_size = 0;
+        const bool hosts = host_command(type, value, size, &start, &packed_size) != NULL;
+        free(start);
+        if (hosts) return refuse("another machine runs the match, and that machine alone can send it.");
+    }
     const purr_command_result sent = !embed || !embed->command || !value || type > INT32_MAX ? PURR_COMMAND_UNKNOWN
         : state != PURR_SESSION_CONNECTED ? PURR_COMMAND_OFFLINE
+        : purr_session_watches(purr_run_session) ? PURR_COMMAND_UNPLAYED
         : embed->command(purr_run_local, (int32_t)type, target_birth, target_lineage, value, size);
     return sent == PURR_COMMAND_SENT ? took() : refuse(purr_command_refusal(sent, state == PURR_SESSION_CONNECTING));
 }

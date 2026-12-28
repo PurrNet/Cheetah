@@ -36,6 +36,7 @@ func is_pendulum(n: Node) -> bool:
 
 func _initialize() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	Session.start()
 
 
 # A room like the Drifter's that is Godot's alone, 100 m over it

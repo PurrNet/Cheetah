@@ -22,10 +22,10 @@ namespace PurrNet.Cheetah.Editor
         [Tooltip("PurrLay region for new Consensus rooms, such as france. Leave empty for the region that answers first.")]
         public string region = "";
 
-        /// <summary>How others join the matches of runners that set no Hosting Mode of their own: Consensus unless one was picked.</summary>
+        /// <summary>Who runs the matches of runners that set no Hosting Mode of their own: Consensus unless another was picked.</summary>
         public PurrHostingMode Hosting
         {
-            get => hostingMode == PurrHostingMode.PlayerHosted ? PurrHostingMode.PlayerHosted : PurrHostingMode.Consensus;
+            get => hostingMode == PurrHostingMode.ProjectDefault ? PurrHostingMode.Consensus : hostingMode;
             set => hostingMode = value;
         }
 

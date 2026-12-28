@@ -64,8 +64,8 @@ static seen read(const purr_view_schema *schema, const uint8_t *bytes, const uin
 
 PURR_TEST(embed_result_stays_in_the_packets_after_its_match)
 {
-    char *argv[] = {program};
-    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 1, .argv = argv});
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 2, .argv = argv});
     PURR_REQUIRE(e != NULL);
     uint32_t size = 0;
     char error[200] = "";

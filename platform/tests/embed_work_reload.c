@@ -129,8 +129,8 @@ static void reloaded(const char *root, const char *name, const char *first, cons
     }
     CHECK(publish(first, 1));
     static char program[] = "embed";
-    char *argv[] = {program};
-    embed = purr_embed_create(&(purr_embed_desc){.library_dir = folder, .argc = 1, .argv = argv});
+    static char *argv[] = {program, (char *)"--start"};
+    embed = purr_embed_create(&(purr_embed_desc){.library_dir = folder, .argc = 2, .argv = argv});
     CHECK(embed != NULL);
     if (!embed) return;
     taken = 0u;

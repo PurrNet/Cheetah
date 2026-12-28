@@ -7,11 +7,11 @@ simulated objects are the match's, placed as the scene places them, with the val
 
 Which those are:
 
-- **A built player** starts the match in the first enabled scene of the build's list (File > Build Profiles). If that
-  scene has no simulated objects (a menu), there is no match until the menu loads a level: see
-  [A menu before the match](#a-menu-before-the-match).
+- **A built player** opens the first enabled scene of the build's list (File > Build Profiles), and the match has that
+  scene once [something starts it](network.md#what-starts-a-match). If the scene has no simulated objects (a menu), the
+  match starts with the level the menu loads: see [A menu before the match](#a-menu-before-the-match).
 - **Play in the editor** plays the scenes you have open that hold simulated objects, so you can press Play in any
-  of them: the match starts with them, from its first tick, as a player build starts with its first scene. The
+  of them: the match has them from its first tick, as a player build's match has its first scene. The
   build's first scene isn't loaded unless it's one of them. A match started again while you play
   (`Session.Leave(); Session.Start();`, or a change to the code the running match can't take) starts with them
   too. A level played from the editor while the build starts in a menu hears `Events.PlayerJoined` for the host in
@@ -38,8 +38,8 @@ Which those are:
 
 ## A menu before the match
 
-A game can open in a menu, a scene with no simulated objects. Load a level from it as in any Unity game, and the match
-starts with that level by itself. To play with others, name the level as you open or join a match:
+A game can open in a menu, a scene with no simulated objects. To play alone, start a match and load a level as in any Unity
+game: the match starts with that level. To play with others, name the level as you open or join a match:
 
 ```csharp
 using UnityEngine.SceneManagement;
@@ -48,7 +48,11 @@ public class TitleMenu : MonoBehaviour
 {
     public UnityEngine.UI.Text line;
 
-    public void Play() => SceneManager.LoadScene("Race"); // a match of this machine's own
+    public void Play() // a match of this machine's own
+    {
+        Session.Start();
+        SceneManager.LoadScene("Race");
+    }
 
     public async void Host()
     {
@@ -65,6 +69,8 @@ public class TitleMenu : MonoBehaviour
 ```
 
 - **Put the menu first** in File > Build Profiles > Scene List, and every level after it.
+- **Loading a level starts no match by itself**, unless a runner in it has start flags for this machine. With a call like
+  the ones above, the menu decides and those flags aren't used. They still start a match when you press Play in the level.
 - **The menu stays until this machine is in the match.** Then the level loads and takes its place. If it fails, the player is
   still in the menu, and `result.message` says why ([Know how a join went](network.md#know-how-a-join-went)).
 - **Without `scene`**, load the level yourself on the next line: `Session.Join(code); SceneManager.LoadScene("Race");`. The call
@@ -72,8 +78,8 @@ public class TitleMenu : MonoBehaviour
   With no level on its way, the Console says after 5 seconds what it waits for, and `Session.Leave()` takes the call back.
   An awaited call fails then, and says to pass `scene`.
 - **The room plays the level it was opened with.** Players who join get that level, whichever one their menu loaded.
-- **To go back to the menu**, leave the match, then load it: `Session.Leave(); SceneManager.LoadScene("Menu");`. The next
-  level it loads starts the next match. Without the `Leave`, the match goes on and loads its level again.
+- **To go back to the menu**, leave the match, then load it: `Session.Leave(); SceneManager.LoadScene("Menu");`. The menu
+  starts the next match as it did the first. Without the `Leave`, the match goes on and loads its level again.
 - **With Lion's `NetworkManager`**, the match starts when the manager does. In Player Hosted, load the level on the server
   with `networkManager.sceneModule`. In Consensus, load it as above: `networkManager.StartHost(); SceneManager.LoadScene("Race");`.
 - **A dedicated server opens no menu**: it starts in the list's first scene, so its build needs a level there.
@@ -83,8 +89,9 @@ public class TitleMenu : MonoBehaviour
 A menu only this machine sees is a scene of its own, loaded by plain C# over the match's scene; going from one level
 to the next for everyone is a load in simulated code ([scene-loads.md](scene-loads.md)). The menu:
 
-- **The match's scene comes first** in File > Build Profiles > Scene List (`Race`), so a player build starts its
-  match there, a match of this machine's own until it hosts or joins.
+- **The match's scene comes first** in File > Build Profiles > Scene List (`Race`), so a player build opens there. Set the
+  [start flags](network.md#what-starts-a-match) of its runner to **None**: there is no match under the menu until it hosts or
+  joins.
 - **The menu is a scene with no simulated objects** (`Lobby`: a password, Host, a code, Join), after it in the list.
   A plain script loads it over the match's scene with `LoadSceneMode.Additive`, and unloads it when this machine
   hosts or joins. It is this machine's alone, and the match's scene stays under it.

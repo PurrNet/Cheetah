@@ -270,6 +270,9 @@ namespace
 		TStrongObjectPtr<UPurrOpenMatch> Node;
 		FString Forgotten;            // What the Open that another call took the place of was told
 		FDelegateHandle Begins;
+		bool bStarted = false;        // The first level's
+		bool bAgain = false;          // ...and another in its place...
+		bool bNew = false;            // ...which has begun
 	};
 
 	const TCHAR* const Menu = TEXT("/Game/PurrLevels/Menu");
@@ -310,15 +313,37 @@ bool FPurrMenued::Update()
 		{
 			Test->TestTrue(TEXT("Open waits for one"), Match->Open() && !Match->IsRunning());
 			Test->TestTrue(TEXT("and Leave takes it back"), Match->Leave());
+			Test->TestTrue(TEXT("Start waits for one too"), Match->Start(FString()) && !Match->IsRunning());
+			Test->TestTrue(TEXT("and is taken back so"), Match->Leave());
 			UGameplayStatics::OpenLevel(World, Hall);
 		}
 		return false;
 	case 1:
-		if (!(bThere && Door && Match->GetTick() > 10) && !bLate)
+		if (!Its->bStarted && bThere && Door && Match->IsRunning())
+		{
+			if (FPlatformTime::Seconds() < Its->Until - 88) // Two seconds of it
+			{
+				return false;
+			}
+			Test->TestTrue(TEXT("the level a menu opens is in no match while nothing starts one, and those taken back don't"),
+				Match->GetState() == EPurrSessionState::Offline && Match->GetTick() == 0 && Match->GetRoom().IsEmpty());
+			Its->bStarted = true;
+			Test->TestTrue(TEXT("Start starts it"), Match->Start(FString()));
+			return false;
+		}
+		Its->bNew = Its->bNew || (Its->bAgain && Match && Match->GetTick() < Its->Tick);
+		if (!(bThere && Door && Match->GetTick() > 10 && (Its->bNew || !Its->bAgain)) && !bLate)
 		{
 			return false;
 		}
-		if (Next(bThere && Door && Match->IsServer() && Match->GetRoom().IsEmpty(), TEXT("the level a menu opens has its match, and one taken back isn't opened")))
+		if (!Its->bAgain && !bLate)
+		{
+			Its->bAgain = true;
+			Its->Tick = Match->GetTick();
+			Test->TestTrue(TEXT("Start in a match leaves it for a new one"), Match->Start());
+			return false;
+		}
+		if (Next(bThere && Door && Its->bNew && Match->IsServer() && Match->GetRoom().IsEmpty(), TEXT("which plays alone, and so does the one started in its place")))
 		{
 			Door->SendCommand<&ADoor::Out>();
 		}
@@ -529,8 +554,9 @@ bool FPurrMenusTest::RunTest(const FString&)
 	}
 	FPurrBuild::OtherSource = Alone;
 	UPurrSettings* Settings = GetMutableDefault<UPurrSettings>();
-	const EPurrHostingMode Was = Settings->HostingMode;
+	const TTuple<EPurrHostingMode, int32, int32> Was(Settings->HostingMode, Settings->StartServerFlags, Settings->StartClientFlags);
 	Settings->HostingMode = EPurrHostingMode::Consensus;
+	Settings->StartServerFlags = Settings->StartClientFlags = 0; // The menu starts and opens its matches
 	TSharedRef<FMenuing> Its = MakeShared<FMenuing>();
 	Its->Until = FPlatformTime::Seconds() + 120;
 	ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
@@ -538,7 +564,7 @@ bool FPurrMenusTest::RunTest(const FString&)
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Settings, Was]
 	{
-		Settings->HostingMode = Was;
+		Tie(Settings->HostingMode, Settings->StartServerFlags, Settings->StartClientFlags) = Was;
 		FPurrBuild::OtherSource.Reset();
 		return true;
 	}));

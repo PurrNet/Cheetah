@@ -26,7 +26,8 @@ public partial class RunnerTests
         }
     }
 
-    void Begin(PurrHostingMode mode, string key, bool hosts = false)
+    // `alone`: a match of its own is started, for the room to be opened from
+    void Begin(PurrHostingMode mode, string key, bool hosts = false, bool alone = false)
     {
         LobbyView.Set(0, 0);
         holder = new GameObject("Purr");
@@ -37,6 +38,7 @@ public partial class RunnerTests
         if (hosts) runner.startServerFlags = PurrRunner.DefaultServerFlags; // As a runner added in the editor
         RunnerPlayer.Show(runner);
         holder.SetActive(true);
+        if (alone) Session.Start();
     }
 
     static string Key => Environment.GetEnvironmentVariable("PURR_CONSENSUS_TEST_PROJECT");
@@ -67,7 +69,7 @@ public partial class RunnerTests
     [UnityTest]
     public IEnumerator OpensARoomWithABuildItRegisters()
     {
-        Begin(PurrHostingMode.ProjectDefault, Key); // The project's Consensus
+        Begin(PurrHostingMode.ProjectDefault, Key, alone: true); // The project's Consensus
         yield return Until(() => LobbyView.ticks >= 60, "alone");
         Assert.AreEqual(0, runner.status.consensus);
         Session.Open();
@@ -88,7 +90,7 @@ public partial class RunnerTests
     [UnityTest]
     public IEnumerator WithNoProjectTheEditorHasRooms()
     {
-        Begin(PurrHostingMode.ProjectDefault, "");
+        Begin(PurrHostingMode.ProjectDefault, "", alone: true);
         yield return Until(() => LobbyView.ticks >= 30, "alone");
         LogAssert.Expect(LogType.Warning, new Regex(@"this Consensus room has no PurrNet project, which works only in the editor and in a web build published to a temporary link\."));
         Session.Open();
@@ -116,7 +118,7 @@ public partial class RunnerTests
     public IEnumerator ARoomStartsInTheSceneItWasOpenedFrom()
     {
         yield return SceneManager.LoadSceneAsync("Race");
-        Begin(PurrHostingMode.ProjectDefault, Key);
+        Begin(PurrHostingMode.ProjectDefault, Key, alone: true);
         yield return Until(() => LobbyView.ticks >= 60, "alone");
         Assert.AreEqual("Race", Playing(), "alone");
         Session.Open();
@@ -165,7 +167,7 @@ public partial class RunnerTests
     public IEnumerator TheNextLevelAMenuOpensIsTheRoomsToo()
     {
         yield return SceneManager.LoadSceneAsync("First");
-        Begin(PurrHostingMode.ProjectDefault, Key);
+        Begin(PurrHostingMode.ProjectDefault, Key, alone: true);
         Object.DontDestroyOnLoad(holder);
         yield return Until(() => Playing() == "First", "alone");
         Session.Leave();
@@ -217,6 +219,9 @@ public partial class RunnerTests
         MakesRunners(true);
         yield return SceneManager.LoadSceneAsync("Race");
         runner = PurrRunner.current;
+        for (var i = 0; i < 30; i++) yield return null;
+        Assert.AreEqual(PurrSessionState.Offline, runner.state, "a level loaded starts no match by itself");
+        Session.Start();
         yield return Until(() => Playing() == "Race", "alone");
         Assert.AreEqual(0, runner.status.consensus);
     }
@@ -225,7 +230,7 @@ public partial class RunnerTests
     public IEnumerator APlayerHostedMatchIsStartedAndOpened()
     {
         yield return SceneManager.LoadSceneAsync("Race");
-        Begin(PurrHostingMode.PlayerHosted, Key);
+        Begin(PurrHostingMode.PlayerHosted, Key, alone: true);
         yield return Until(() => LobbyView.ticks >= 10, "alone");
         Session.Leave();
         yield return Until(() => runner.state == PurrSessionState.Offline, "left");
@@ -258,7 +263,7 @@ public partial class RunnerTests
     [UnityTest]
     public IEnumerator ARefusedRoomKeepsTheMatch()
     {
-        Begin(PurrHostingMode.Consensus, "pk_pub_" + new string('a', 64)); // Nobody's
+        Begin(PurrHostingMode.Consensus, "pk_pub_" + new string('a', 64), alone: true); // Nobody's
         yield return Until(() => LobbyView.ticks >= 30, "alone");
         LogAssert.Expect(LogType.Error, new Regex("couldn't open the match to other players.*project", RegexOptions.IgnoreCase));
         Session.Open();
@@ -272,7 +277,7 @@ public partial class RunnerTests
     [UnityTest]
     public IEnumerator APortIsPlayerHosted()
     {
-        Begin(PurrHostingMode.Consensus, Key);
+        Begin(PurrHostingMode.Consensus, Key, alone: true);
         yield return Until(() => LobbyView.ticks >= 10, "alone");
         var at = LobbyView.ticks;
         Session.Open(47811);

@@ -12,6 +12,7 @@ func _ready() -> void:
 	(get_node("/root/Purr") as PurrRunner).logged.connect(func(kind: int, _text: String) -> void:
 		if kind == PurrRunner.Log.RELOADED:
 			_reloads += 1)
+	Session.start()   # Alone, whatever the project's start flags say: the test says when it opens and joins
 
 
 func _process(_delta: float) -> void:

@@ -16,6 +16,7 @@ var claimed := false
 
 func _initialize() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	Session.start()
 	if OS.get_cmdline_user_args().has("rows"):
 		_rows.call_deferred()
 

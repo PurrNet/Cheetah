@@ -1,9 +1,10 @@
-// Project Settings' start flags: Play in this editor, and a second game of the project in a
-// process of its own as Play's Standalone Game is, meet in one match with no code called or typed. In a Consensus room, then
-// Player Hosted
+// Project Settings' start flags, in each Hosting Mode, with no code called or typed: Play in this editor starts, opens, hosts
+// or joins what they say, or nothing, and a second game of the project in a process of its own, as Play's Standalone Game is,
+// comes into its match
 
 #include "Editor.h"
 #include "Engine/GameInstance.h"
+#include "EngineUtils.h"
 #include "FileHelpers.h"
 #include "HAL/PlatformProcess.h"
 #include "Misc/AutomationTest.h"
@@ -18,23 +19,29 @@
 
 namespace
 {
+	// One Play, and what it comes to
 	struct FMeeting
 	{
+		const TCHAR* What = TEXT("");
 		EPurrHostingMode Mode = EPurrHostingMode::Consensus;
-		int32 Step = 0;
-		double Until = 0;
+		int32 Servers = 0, Clients = 0;
+		TFunction<bool(const FPurrStatus&)> Comes; // Empty: it stays in no match
+		int32 Players = 0;                         // With a Standalone Game beside it. 0 for none
+		double Until = 0, Since = 0;
 		FProcHandle Second;
+		bool bAsked = false;
 	};
 
 	const TCHAR* const Meet = TEXT("/Game/PurrLevels/Meet");
+	const int32 Port = 45967;
 
-	FProcHandle StandaloneGame(EPurrHostingMode Mode)
+	FProcHandle StandaloneGame(const FMeeting& Its)
 	{
 		const TCHAR* const Section = TEXT("[/Script/Purr.PurrSettings]");
 		// As run.mjs starts an Unreal: without the last three it launches its cache's and its trace's servers, which Windows' firewall asks about
-		const FString Words = FString::Printf(TEXT("\"%s\" %s -game -nullrhi -NoShaderCompile -unattended -nosound -nosplash -nopause -DDC=InstalledNoZenLocalFallback -NoZenAutoLaunch -notraceserver -ini:Game:%s:HostingMode=%s,%s:StartServerFlags=%d,%s:StartClientFlags=%d -abslog=\"%s\""),
-			*FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath()), Meet, Section, Mode == EPurrHostingMode::Consensus ? TEXT("Consensus") : TEXT("PlayerHosted"),
-			Section, int32(EPurrStartFlags::Editor), Section, int32(EPurrStartFlags::StandaloneGame), *FPaths::ConvertRelativePathToFull(FPaths::ProjectLogDir() / TEXT("StandaloneGame.log")));
+		const FString Words = FString::Printf(TEXT("\"%s\" %s -game -nullrhi -NoShaderCompile -unattended -nosound -nosplash -nopause -DDC=InstalledNoZenLocalFallback -NoZenAutoLaunch -notraceserver -ini:Game:%s:HostingMode=%s,%s:StartServerFlags=%d,%s:StartClientFlags=%d,%s:ServerPort=%d -abslog=\"%s\""),
+			*FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath()), Meet, Section, *StaticEnum<EPurrHostingMode>()->GetNameStringByValue(int64(Its.Mode)),
+			Section, Its.Servers, Section, Its.Clients, Section, Port, *FPaths::ConvertRelativePathToFull(FPaths::ProjectLogDir() / TEXT("StandaloneGame.log")));
 		return FPlatformProcess::CreateProc(FPlatformProcess::ExecutablePath(), *Words, false, true, true, nullptr, 0, nullptr, nullptr);
 	}
 }
@@ -44,33 +51,57 @@ DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FPurrMet, FAutomationTestBase*, T
 bool FPurrMet::Update()
 {
 	const UWorld* World = GEditor->PlayWorld;
-	const UPurrMatch* Match = World && World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UPurrMatch>() : nullptr;
+	UPurrMatch* Match = World && World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UPurrMatch>() : nullptr;
 	const FPurrStatus Is = Match && Match->IsRunning() ? Match->ReadStatus() : FPurrStatus();
-	const bool bLate = FPlatformTime::Seconds() > Its->Until;
-	const bool bConsensus = Its->Mode == EPurrHostingMode::Consensus;
-	const FString Now = FString::Printf(TEXT("(room '%s', %d players, open %d, server %d)"), *Is.Room, Is.Players.Num(), Is.bOpen, Is.bServer);
-	if (Its->Step == 0)
+	const double Time = FPlatformTime::Seconds();
+	const bool bLate = Time > Its->Until;
+	const FString Now = FString::Printf(TEXT("%s (room '%s', %d players, open %d, server %d, tick %d) %s"), Its->What, *Is.Room, Is.Players.Num(), Is.bOpen, Is.bServer, Match ? Match->GetTick() : -1, *Is.Message);
+	if (!Its->Comes)
 	{
-		const bool bOpened = Is.State == EPurrSessionState::Connected && Is.Players.Num() == 1 && (bConsensus ? Is.Room.Len() == 6 && !Is.bServer : Is.bServer && Is.bOpen);
-		if (!bOpened && !bLate)
+		if (!Match || !Match->IsRunning())
+		{
+			return Test->TestFalse(Now + TEXT(": the level's match is loaded"), bLate) ? false : true;
+		}
+		Its->Since = Its->Since ? Its->Since : Time;
+		if (Time < Its->Since + 2)
 		{
 			return false;
 		}
-		if (!Test->TestTrue(FString(bConsensus ? TEXT("Play opens the test room by itself ") : TEXT("Player Hosted, Play hosts by itself ")) + Now, bOpened))
+		if (!Its->bAsked)
 		{
-			return true;
+			Test->TestTrue(Now, Is.State == EPurrSessionState::Offline && Match->GetTick() == 0 && Is.Players.IsEmpty());
+			Its->bAsked = Test->TestTrue(TEXT("until its own code starts it"), Match->Start(FString()));
+			return !Its->bAsked;
 		}
-		Its->Second = StandaloneGame(Its->Mode);
-		Its->Until = FPlatformTime::Seconds() + 120;
-		Its->Step++;
-		return false;
+		if ((Is.State != EPurrSessionState::Connected || Match->GetTick() < 5) && !bLate)
+		{
+			return false;
+		}
+		Test->TestTrue(TEXT("which plays alone"), Is.State == EPurrSessionState::Connected && Is.bServer && !Is.bOpen && Is.Players.Num() == 1);
+		Test->TestTrue(TEXT("Leave leaves it"), Match->Leave() && Match->GetState() == EPurrSessionState::Offline);
+		return true;
 	}
-	const bool bBoth = Is.State == EPurrSessionState::Connected && Is.Players.Num() == 2;
+	if (!Its->bAsked)
+	{
+		const bool bCame = Is.State == EPurrSessionState::Connected && Its->Comes(Is);
+		if (!bCame && !bLate)
+		{
+			return false;
+		}
+		Its->Until = Time + 120;
+		Its->bAsked = Test->TestTrue(Now, bCame) && Its->Players;
+		if (Its->bAsked)
+		{
+			Its->Second = StandaloneGame(*Its);
+		}
+		return !Its->bAsked;
+	}
+	const bool bBoth = Is.State == EPurrSessionState::Connected && Is.Players.Num() == Its->Players;
 	if (!bBoth && !bLate)
 	{
 		return false;
 	}
-	Test->TestTrue(TEXT("and a Standalone Game is in its match, with nothing typed ") + Now, bBoth);
+	Test->TestTrue(TEXT("and a Standalone Game is in its match, with nothing typed: ") + Now, bBoth);
 	FPlatformProcess::TerminateProc(Its->Second, true);
 	FPlatformProcess::CloseProc(Its->Second);
 	return true;
@@ -94,17 +125,30 @@ bool FPurrStartFlagsTest::RunTest(const FString&)
 	}
 	FPurrBuild::OtherSource = Alone;
 	UPurrSettings* Settings = GetMutableDefault<UPurrSettings>();
-	const EPurrHostingMode Was = Settings->HostingMode;
-	Settings->StartServerFlags = int32(EPurrStartFlags::Editor);
-	Settings->StartClientFlags = int32(EPurrStartFlags::StandaloneGame);
-	for (const EPurrHostingMode Mode : { EPurrHostingMode::Consensus, EPurrHostingMode::PlayerHosted })
+	const TTuple<EPurrHostingMode, int32, int32, int32> Was(Settings->HostingMode, Settings->StartServerFlags, Settings->StartClientFlags, Settings->ServerPort);
+	using EMode = EPurrHostingMode;
+	const int32 Editor = int32(EPurrStartFlags::Editor), Standalone = int32(EPurrStartFlags::StandaloneGame), Both = Editor | Standalone;
+	const auto Alone1 = [](const FPurrStatus& Is) { return Is.bServer && !Is.bOpen && Is.Players.Num() == 1; };
+	const auto Room = [](const FPurrStatus& Is) { return !Is.bServer && Is.Room.Len() == 6 && Is.Players.Num() == 1; };
+	const FMeeting All[] = {
+		{ TEXT("with no flag, Play is in no match"), EMode::Consensus, 0, 0 },
+		{ TEXT("nor is it where the flags name another game"), EMode::SinglePlayer, Standalone, Standalone },
+		{ TEXT("Single Player, either flag starts a match of its own"), EMode::SinglePlayer, 0, Editor, Alone1 },
+		{ TEXT("in a Consensus game either opens the test room"), EMode::Consensus, Editor, Standalone, Room, 2 },
+		{ TEXT("Player Hosted, both host and play"), EMode::PlayerHosted, Editor, Both, [](const FPurrStatus& Is) { return Is.bServer && Is.bOpen && Is.Player && Is.Players.Num() == 1; }, 2 },
+		{ TEXT("the server flag alone hosts with no player"), EMode::PlayerHosted, Editor, Standalone, [](const FPurrStatus& Is) { return Is.bServer && Is.bOpen && !Is.Player && Is.Players.IsEmpty(); }, 1 },
+		{ TEXT("Dedicated Server, the project's own server runs beside Play, which joins it"), EMode::DedicatedServer, Editor, Both, [](const FPurrStatus& Is) { return !Is.bServer && Is.Player && Is.Players.Num() == 1; }, 2 },
+	};
+	for (const FMeeting& One : All)
 	{
-		TSharedRef<FMeeting> Its = MakeShared<FMeeting>();
-		Its->Mode = Mode;
+		TSharedRef<FMeeting> Its = MakeShared<FMeeting>(One);
 		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Settings, Its]
 		{
 			Settings->HostingMode = Its->Mode;
-			Its->Until = FPlatformTime::Seconds() + 90;
+			Settings->StartServerFlags = Its->Servers;
+			Settings->StartClientFlags = Its->Clients;
+			Settings->ServerPort = Port;
+			Its->Until = FPlatformTime::Seconds() + 150;
 			return true;
 		}));
 		ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
@@ -113,8 +157,7 @@ bool FPurrStartFlagsTest::RunTest(const FString&)
 	}
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Settings, Was]
 	{
-		Settings->HostingMode = Was;
-		Settings->StartServerFlags = Settings->StartClientFlags = 0;
+		Tie(Settings->HostingMode, Settings->StartServerFlags, Settings->StartClientFlags, Settings->ServerPort) = Was;
 		FPurrBuild::OtherSource.Reset();
 		return true;
 	}));

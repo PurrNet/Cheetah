@@ -114,7 +114,7 @@ for (const [renderer, { npm, clicked, main = 'src/main.ts', three = false }] of 
     if (renderer === 'r3f') {
         // The component's projectKey is Simulation.load's: a build is registered with its project, or says why it isn't
         const page = join(app, 'src', 'App.tsx'), text = readFileSync(page, 'utf8');
-        writeFileSync(page, text.replace('<Simulation game={game}>', '<Simulation game={game} projectKey={location.hash}>'));
+        writeFileSync(page, text.replace('<Simulation game={game} start>', '<Simulation game={game} start projectKey={location.hash}>'));
         warned.length = 0;
         await build({ configFile: join(app, 'vite.config.ts'), root: app, logLevel: 'warn', customLogger: logger });
         check("vite build reads <Simulation>'s projectKey", warned.length === 1 && /App\.tsx:\d+:\d+: Simulation\.load's projectKey is only known once the page runs/.test(warned[0]), warned.join('\n'));

@@ -49,9 +49,17 @@ namespace PurrNet.Cheetah.Unity
     public interface IPurrNetworkStart
     {
         // null while nothing starts; else what the game starts with, as the runner's Arguments say it: "--host"
-        // for this machine's own match that takes players, "--join <text>" for another's, "" to play alone.
+        // for this machine's own match that takes players, "--host --no-player" for one it runs without playing in it,
+        // "--join <text>" for another's, "--start" to play alone. "" starts the game in no match.
         // Asked on the main thread, each frame while the runner waits and once as the game is made.
         string Start { get; }
+    }
+
+    // A network whose own settings name a host to join, as PurrNet's transports do: where the runner's Start Client Flags
+    // have a game join by itself. Null where it names none.
+    internal interface IPurrNetworkJoins : IPurrNetwork
+    {
+        string JoinsAt { get; }
     }
 
     // Explicit opt-in before the embed starts. A server packet or a room name cannot select it.

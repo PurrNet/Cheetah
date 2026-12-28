@@ -213,6 +213,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var main: Node = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
+	Session.start()
 	var late: String = await preload("res://test_kit.gd").until("thirty ticks", func() -> bool: return Match.tick >= 30)
 	var ball: Ball = main.get_node("Ball")
 	if ball.steps < 20 or current_scene != main:

@@ -87,8 +87,8 @@ PURR_TEST(travel_replays_a_recording_of_another_layout)
     }
     fclose(f);
 
-    char *argv[] = {program};
-    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 1, .argv = argv});
+    static char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 2, .argv = argv});
     PURR_REQUIRE(e != NULL);
     PURR_REQUIRE(purr_embed_request(e, PURR_REQUEST_LEAVE, NULL, 0));
     for (int i = 0; i < 2; i++) purr_embed_frame(e, 1.0f / 60.0f, NULL, 800.0f, 600.0f);

@@ -4,7 +4,7 @@
 
 export { Session, Simulation } from "./simulation.js";
 export type { ComponentRows } from "./rows.js";
-export type { ComponentOf, Disconnected, DisconnectReason, FieldOf, HotReloadDetail, LoadOptions, SessionResult, Status, TimeTravelOptions, TravelInfo } from "./simulation.js";
+export type { ComponentOf, Disconnected, DisconnectReason, FieldOf, HostingMode, HotReloadDetail, LoadOptions, SessionResult, Status, TimeTravelOptions, TravelInfo } from "./simulation.js";
 export { AuthenticationResult, MatchAuthenticator } from "./authentication.js";
 export { PurrError } from "./errors.js";
 export type { PurrErrorCode } from "./errors.js";

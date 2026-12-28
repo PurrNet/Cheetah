@@ -38,6 +38,11 @@ void APacked::Count()
 void APacked::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (!bAsked && Number && !UPackedJoin::Port())
+	{
+		bAsked = true;
+		GetGameInstance()->GetSubsystem<UPurrMatch>()->Start(FString());
+	}
 	const bool bLate = GetWorld()->GetTimeSeconds() > 20; // No match to count for it: says so, and ends
 	if (bSaid || (Ticks < 90 && !bLate) || !Number || UPackedJoin::Port()) return;
 	bSaid = true;

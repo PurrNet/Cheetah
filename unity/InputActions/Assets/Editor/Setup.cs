@@ -19,7 +19,7 @@ public static class Setup
 
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         new GameObject("InputManager").AddComponent<InputManager>();
-        new GameObject("Purr").AddComponent<PurrRunner>().tickRate = 60;
+        Runner();
         new GameObject("Spawner").AddComponent<Spawner>().playerPrefab = prefab.GetComponent<Tapper>();
         var pause = new GameObject("Pause").AddComponent<MatchPause>();
 
@@ -41,7 +41,7 @@ public static class Setup
     static void MakeReserve()
     {
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-        new GameObject("Purr").AddComponent<PurrRunner>().tickRate = 60;
+        Runner();
         var front = new GameObject("Front").AddComponent<Reserve>();
         front.next = new GameObject("Back").AddComponent<Reserve>();
         front.next.gameObject.SetActive(false);
@@ -51,6 +51,14 @@ public static class Setup
         front.mark.localPosition = new Vector3(4, 0, 0);
         new GameObject("Spare").AddComponent<Reserve>().gameObject.SetActive(false);
         EditorSceneManager.SaveScene(scene, "Assets/Scenes/Reserve.unity");
+    }
+
+    // Its match starts as Play does
+    static void Runner()
+    {
+        var runner = new GameObject("Purr").AddComponent<PurrRunner>();
+        runner.tickRate = 60;
+        runner.arguments = "--start";
     }
 
     static GameObject Panel(string name, GameObject under)

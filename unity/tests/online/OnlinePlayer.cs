@@ -94,16 +94,18 @@ public sealed class OnlinePlayer : MonoBehaviour
         (menu != null ? menu.join : hud.join).onClick.Invoke();
     }
 
-    static IEnumerator Alone()
+    // The menu is there, and no match till it starts one
+    static IEnumerator Opened()
     {
-        while (PurrRunner.current == null || !PurrRunner.current.running || Mine == null) yield return null;
+        while (PurrRunner.current == null || FindAnyObjectByType<HostAndJoin.HostJoinMenu>() == null && FindAnyObjectByType<Arena.Hud>() == null) yield return null;
+        for (var still = Seconds(0.5f); still.MoveNext();) yield return null;
+        if (Bodies.Any(b => b.entity != default) || PurrRunner.current.state != PurrSessionState.Offline) throw new InvalidOperationException("a match runs before the menu starts one");
         PurrRunner.current.editInput += Press;
     }
 
     static IEnumerator Hosts()
     {
-        for (var alone = Alone(); alone.MoveNext();) yield return null;
-        Say("plays alone");
+        for (var opened = Opened(); opened.MoveNext();) yield return null;
         PressHost();
         // A code, and no address
         for (var room = Until(() => PurrRunner.current.room.Length > 0 || PurrRunner.current.message.Length > 0); room.MoveNext();) yield return null;
@@ -128,7 +130,7 @@ public sealed class OnlinePlayer : MonoBehaviour
 
     static IEnumerator Nowhere()
     {
-        for (var alone = Alone(); alone.MoveNext();) yield return null;
+        for (var opened = Opened(); opened.MoveNext();) yield return null;
         PressHost();
         for (var told = Until(() => PurrRunner.current.message.Length > 0); told.MoveNext();) yield return null;
         for (var shown = Seconds(0.2f); shown.MoveNext();) yield return null;
@@ -138,7 +140,7 @@ public sealed class OnlinePlayer : MonoBehaviour
 
     static IEnumerator Joins()
     {
-        for (var alone = Alone(); alone.MoveNext();) yield return null;
+        for (var opened = Opened(); opened.MoveNext();) yield return null;
         while (!File.Exists(Code)) yield return null;
         for (var held = Seconds(0.2f); held.MoveNext();) yield return null; // Windows can hold a file that just got its name
         PressJoin(File.ReadAllText(Code));

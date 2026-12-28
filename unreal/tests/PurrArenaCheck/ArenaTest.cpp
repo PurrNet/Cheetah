@@ -36,6 +36,7 @@ struct FArenaPlay
 	double Since = 0; // When this step began
 	FVector At = FVector::ZeroVector;
 	FString RoomFile; // Of -ArenaRoom=, which the second player reads the code from
+	bool bLeft = false; // The match Play started in
 };
 DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FArenaPlayed, FAutomationTestBase*, Test, TSharedRef<FArenaPlay>, Its);
 
@@ -110,19 +111,27 @@ bool FArenaPlayed::Update()
 		Test->TestTrue(TEXT("Restart starts over"), !Hero->Score && Hero->GetActorLocation().Equals(Its->At, 5));
 		Hud->Join(TEXT(" "));
 		Test->TestTrue(FString::Printf(TEXT("Join with no code says what to do: %s"), *Hud->Status()), Hud->Status().Contains(TEXT("code first")));
-		Hud->Open();
+		Hud->Leave();
 		return Next();
 	case 5:
+		if (!Its->bLeft)
+		{
+			if (!Hud->Status().StartsWith(TEXT("Not in a match")) && Took < 20) return false;
+			Its->bLeft = true;
+			Test->TestTrue(FString::Printf(TEXT("Leave leaves this player in no match: %s"), *Hud->Status()), Hud->Status().StartsWith(TEXT("Not in a match")));
+			Hud->Open();
+			return false;
+		}
 		if (!(Hero && Hud->Status().StartsWith(TEXT("Room "))) && Took < 20) return false;
 		Test->TestTrue(FString::Printf(TEXT("Open gives a room's code: %s"), *Hud->Status()), Hud->Status().StartsWith(TEXT("Room ")));
 		Test->TestTrue(TEXT("and its match has the player's hero"), Heroes.Num() == 1 && Hero);
 		if (!Hero || !FParse::Value(FCommandLine::Get(), TEXT("-ArenaRoom="), Its->RoomFile)) return true;
-		FFileHelper::SaveStringToFile(Hud->Status().RightChop(5), *Its->RoomFile);
+		FFileHelper::SaveStringToFile(Hud->Status().Mid(5, 6), *Its->RoomFile);
 		return Next();
 	// The second player, in a game of its own (PurrArenaGuest/ArenaGuest.cpp)
 	case 6:
 		if (!Other && Took < 90) return false;
-		if (!Test->TestTrue(TEXT("a second player who joins by it has a hero here"), Other && Other->Number == 1 && Heroes.Num() == 2)) return true;
+		if (!Test->TestTrue(TEXT("a second player, started beside this one, has a hero here"), Other && Other->Number == 1 && Heroes.Num() == 2)) return true;
 		Its->At = Other->GetActorLocation();
 		return Next();
 	case 7:
@@ -133,9 +142,17 @@ bool FArenaPlayed::Update()
 		if (Other && (Other->Score || !Other->GetActorLocation().Equals(Its->At, 5)) && Took < 20) return false; // Shown on its way there for a tick
 		Test->TestTrue(TEXT("their Restart starts over here"), Other && !Other->Score && Other->GetActorLocation().Equals(Its->At, 5));
 		return Next();
-	default:
+	case 9:
 		if (Other && Took < 30) return false;
 		Test->TestTrue(TEXT("and their hero goes when they leave"), Heroes.Num() == 1 && Hero);
+		return Next();
+	case 10:
+		if (!Other && Took < 60) return false;
+		Test->TestTrue(TEXT("they have one again once they join by the room's code"), Other && Heroes.Num() == 2);
+		return Next();
+	default:
+		if (Other && Took < 30) return false;
+		Test->TestTrue(TEXT("which goes too"), Heroes.Num() == 1 && Hero);
 		return true;
 	}
 }

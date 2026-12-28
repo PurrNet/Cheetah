@@ -9,24 +9,28 @@ typedef struct call_names {
     const char *start, *open, *close, *join, *connect, *leave, *end, *kick, *kick_all, *ban, *unban;
     const char *finish; // What simulated code ends a match with
     const char *server; // What says whether this machine runs the match, NULL where a game has no name for it
+    const char *hosting; // What says how its matches meet, and where it's changed
 } call_names;
 
 static const call_names calls[PURR_FRONTS] = {
     [PURR_FRONT_PURR] = {"Session.Start", "Session.Open", "Session.Close", "Session.Join", "Session.Connect", "Session.Leave",
                          "Session.End", "Session.Kick", "Session.KickAll", "Session.Ban", "Session.Unban", "Match.Finish()",
-                         NULL},
+                         NULL, "--hosting"},
     [PURR_FRONT_UNITY] = {"Session.Start", "Session.Open", "Session.Close", "Session.Join", "Session.Connect", "Session.Leave",
-                          "Session.End", "Session.Kick", "Session.KickAll", "Session.Ban", "Session.Unban", "Match.Finish()", NULL},
+                          "Session.End", "Session.Kick", "Session.KickAll", "Session.Ban", "Session.Unban", "Match.Finish()", NULL,
+                          "Hosting Mode on the PurrRunner"},
     [PURR_FRONT_GODOT] = {"Session.start", "Session.open", "Session.close", "Session.join", "Session.connect_to", "Session.leave",
-                          "Session.end", "Session.kick", "Session.kick_all", "Session.ban", "Session.unban", "Match.finish()", NULL},
+                          "Session.end", "Session.kick", "Session.kick_all", "Session.ban", "Session.unban", "Match.finish()", NULL,
+                          "Project Settings > Cheetah > Hosting Mode"},
     [PURR_FRONT_GODOT_CSHARP] = {"Session.Start", "Session.Open", "Session.Close", "Session.Join", "Session.Connect",
                                  "Session.Leave", "Session.End", "Session.Kick", "Session.KickAll", "Session.Ban", "Session.Unban",
-                                 "Match.Finish()", NULL},
+                                 "Match.Finish()", NULL, "Project Settings > Cheetah > Hosting Mode"},
     [PURR_FRONT_WEB] = {"Session.start", "Session.open", "Session.close", "Session.join", "Session.join", "Session.leave",
                         "Session.end", "Session.kick", "Session.kickAll", "Session.ban", "Session.unban", "Match.finish()",
-                        "status.server"},
+                        "status.server", "Simulation.load's `hosting`"},
     [PURR_FRONT_UNREAL] = {"Start", "Open", "Close", "Join", "ConnectTo", "Leave", "EndMatch", "KickPlayer", "KickAll",
-                           "BanPlayer", "UnbanPlayer", "Match::Finish()", "IsServer"},
+                           "BanPlayer", "UnbanPlayer", "Match::Finish()", "IsServer",
+                           "Project Settings > Plugins > PurrNet Cheetah > Hosting Mode"},
 };
 
 static const char *call_named(const call_names *n, const purr_session_request_kind kind)
@@ -123,6 +127,22 @@ void purr_refusal_text(char out[PURR_REFUSAL_BYTES], const purr_front front, con
     case PURR_REFUSED_KIND:
         SAY("%s isn't one this host takes.", call);
         break;
+    case PURR_REFUSED_SINGLE:
+        SAY("%s: this game is set to Single Player, so no other machine is in its matches and this does nothing. To play with "
+            "others, change %s to Consensus or Player Hosted. For one player, call %s.", call, n->hosting, n->start);
+        break;
+    case PURR_REFUSED_SERVED:
+        SAY("%s: this game's matches run on a dedicated server, so this machine opens none. Join the server's with %s, or change "
+            "%s to Consensus or Player Hosted.", call, n->connect, n->hosting);
+        break;
+    case PURR_REFUSED_FULL:
+        SAY("%s: the match this machine runs has no player's place left, so this machine's player can't join it. Try again "
+            "once somebody leaves.", call);
+        break;
+    case PURR_REFUSED_CHECKED:
+        SAY("%s: this game checks who joins, which this machine's player can't go through in the match it runs. Join from another "
+            "machine, or start the match with this machine's player in it.", call);
+        break;
     }
 #undef SAY
 }
@@ -137,6 +157,8 @@ const char *purr_command_refusal(const purr_command_result result, const bool co
     case PURR_COMMAND_FULL: return "too many commands are waiting to be sent. Send less often, or use input for what's held down.";
     case PURR_COMMAND_UNKNOWN: return "the game running has no such command. Build it again.";
     case PURR_COMMAND_SHAPE: return "its values aren't laid out as the game running has them. Build it again.";
+    case PURR_COMMAND_UNPLAYED: return "this machine runs the match with no player in it, and only players send commands. Send it from a "
+                                       "machine that joined, or start the match with a player here.";
     case PURR_COMMAND_TEXT: return "its text or lists are too long for one command. Send less at once, or in several commands.";
     }
     return "";

@@ -135,7 +135,7 @@ func _initialize() -> void:
 	_take_over.call_deferred()
 
 
-# The match is open, and no frame of it has run: from here its frames are this script's
+# The game is loaded, and no frame of it has run: from here its frames are this script's, and so is the match's start
 func _take_over() -> void:
 	runner = root.get_node_or_null("Purr") as PurrRunner
 	if runner == null or runner.simulation == null or runner.schema == null or not runner._slot_node.is_empty():
@@ -145,6 +145,7 @@ func _take_over() -> void:
 	schema = runner.schema
 	web = Web.new(runner.simulation, schema)
 	runner.simulation._show_here(false)
+	Session.start()
 	_want(true)
 
 

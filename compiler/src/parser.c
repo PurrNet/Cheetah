@@ -3694,14 +3694,15 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
         }
         if (command_payload) {
             // Declared before its code, as a type is before what uses it. How it's delivered is the type's
-            // ([Channel], [Unordered], [Secret]); the other attributes are its code's
+            // ([Channel], [Unordered], [Secret], [HostOnly]); the other attributes are its code's
             command_payload->unit = d->unit;
             command_payload->is_dev = d->is_dev;
             command_payload->dev_at = d->dev_at;
             int kept = 0;
             for (int k = 0; k < p.pending.count; k++) {
                 const attribute a = p.pending.items[k];
-                if (str_eq_c(a.name, "Channel") || str_eq_c(a.name, "Unordered") || str_eq_c(a.name, "Secret"))
+                if (str_eq_c(a.name, "Channel") || str_eq_c(a.name, "Unordered") || str_eq_c(a.name, "Secret")
+                    || str_eq_c(a.name, "HostOnly"))
                     vec_push(command_payload->attributes, a);
                 else p.pending.items[kept++] = a;
             }

@@ -11,6 +11,7 @@ var after := 0
 func _initialize() -> void:
 	Session.disconnected.connect(func(reason: Session.Reason, _message: String) -> void: reasons.append(reason))
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	Session.start()
 
 
 func _process(_delta: float) -> bool:

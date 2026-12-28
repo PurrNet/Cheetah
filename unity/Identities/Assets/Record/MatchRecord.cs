@@ -28,7 +28,7 @@ namespace Identities
         public const uint FirstCommand = 60; // The match is paused before it, wherever it's played
         public const uint LastTick = 200;
         public const uint Seed = 20261204;
-        static readonly string Arguments = "--seed " + Seed;
+        static readonly string Arguments = "--start --seed " + Seed;
         const float LimitSeconds = 120;
         const float StartSeconds = 10;
 

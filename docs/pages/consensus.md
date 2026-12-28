@@ -186,6 +186,8 @@ Session.Leave();
 
 - **With no match running**, `Session.Open()` starts one in the room. Call it as the game starts, or in a menu [with the
   level it loads](scenes.md#a-menu-before-the-match). If the room can't open, you play alone and the Console says what to fix.
+- **Pressing Play** opens [your test room](network.md#your-test-room) while the runner's start flags are on, so you and a
+  second player on this computer meet with no code.
 - **While you play**, it starts a **new match** in the room, in the scenes you have loaded. What you played alone isn't
   kept. Your current match runs until the room lets you in, and goes on if the room can't open.
 - Everyone who joins gets the room's scenes.

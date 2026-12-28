@@ -98,9 +98,9 @@ enum { KEY_B = 1, KEY_D = 3, KEY_SPACE = 36 };
 
 static purr_embed *start(void)
 {
-    char *argv[] = {program};
+    static char *argv[] = {program, (char *)"--start"};
     seen_steps = seen_jumps = seen_total = -1;
-    return purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 1, .argv = argv});
+    return purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 2, .argv = argv});
 }
 
 // `count` frames of a 60th of a second (two frames a tick, at 30 ticks a second), with `input` in each, and each one's

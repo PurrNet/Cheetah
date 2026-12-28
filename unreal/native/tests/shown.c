@@ -392,8 +392,9 @@ int main(const int argc, char **argv)
     api = argc == 4 ? load_bridge(argv[1]) : NULL;
     if (!api) return 2;
     char why[1024] = "";
-    m = api->open(argv[2], "", false, "", "", why, sizeof why);
+    m = api->open(argv[2], "", PURR_UNREAL_PLAYER, "", "", why, sizeof why);
     if (!m) return printf("FAIL %s\n", why), 1;
+    api->request(m, PURR_UNREAL_START, NULL, 0);
     api->keep(m, 20);
     for (int i = 0; i < 4; i++) api->frame(m, 1.0f / 60.0f, 1280, 720, NULL);
     purr_unreal_changes none;

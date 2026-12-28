@@ -36,7 +36,7 @@ void UPackedJoin::Initialize(FSubsystemCollectionBase& Collection)
 bool UPackedJoin::Go(float)
 {
 	const UPurrMatch* Match = GetGameInstance()->GetSubsystem<UPurrMatch>();
-	if (Says.IsEmpty() && Match->GetTick() > 10)
+	if (Says.IsEmpty() && Match->IsRunning())
 	{
 		Began = FPlatformTime::Seconds();
 		Join(TEXT("wrong"));

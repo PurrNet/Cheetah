@@ -78,7 +78,8 @@ namespace PurrNet.Cheetah.Unity
             if (done != null) asked.done = (ok, reason, message, room) => done(ok, (DisconnectReason)reason, message, room);
             var runner = PurrRunner.current;
             // In a menu before the first level: with the match that level brings
-            if (runner == null && (kind == (int)PurrRequest.Open || kind == (int)PurrRequest.Join || (kind == (int)PurrRequest.Connect && done != null)))
+            if (runner == null && (kind == (int)PurrRequest.Start || kind == (int)PurrRequest.Open || kind == (int)PurrRequest.Join
+                || (kind == (int)PurrRequest.Connect && done != null)))
             {
                 PurrRunner.AskEarly(asked);
                 return;

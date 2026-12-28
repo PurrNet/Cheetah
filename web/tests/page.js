@@ -53,13 +53,31 @@ try {
     await refused('load with an unknown option', () => Simulation.load(game, { scene, canvs: true }), 'PWB0010', ['"canvs"', 'canvas']);
     await refused('load with a canvas that isn\'t an element', () => Simulation.load(game, { scene, canvas: '#game' }), 'PWB0010',
         ['renderer.domElement']);
+    await refused('load with a hosting mode there is none of', () => Simulation.load(game, { scene, hosting: 'p2p' }), 'PWB0010',
+        ['"single-player", "consensus", "player-hosted" or "dedicated-server"']);
+    await refused('load with a start that isn\'t true or false', () => Simulation.load(game, { scene, start: 'now' }), 'PWB0010', ['true or false']);
+    await refused('load with a region and no Consensus', () => Simulation.load(game, { scene, region: 'france', hosting: 'single-player' }), 'PWB0010',
+        ['Consensus', 'single-player']);
     await refused('Session.join before load', () => Session.join('K7QF2M'), 'PWB0009', ['Simulation.load']);
 
     const canvas = document.createElement('canvas');
     document.body.append(canvas);
     const field = document.createElement('input');
     document.body.append(field);
-    const sim = await Simulation.load(game, { scene, canvas });
+    const alone = await Simulation.load(game, { scene, canvas, hosting: 'single-player' });
+    for (let i = 0; i < 30; i++) {
+        alone.frame();
+        await frameTime();
+    }
+    check('a game that loads is in no match', alone.status.state === 'offline' && !alone.status.player && !alone.single(Tally)?.joined,
+        `${alone.status.state}, player ${alone.status.player}`);
+    const opens = await Session.open();
+    check('a game for one player opens no match', !opens.ok && opens.message.includes('Single Player') && /Session\.start/i.test(opens.message), JSON.stringify(opens));
+    Session.start();
+    await until(alone, 'the match the page starts', () => alone.single(Tally)?.joined === 1);
+    alone.close();
+
+    const sim = await Simulation.load(game, { scene, canvas, start: true });
     await say('loaded');
     await refused('Session.join with no string', () => Session.join(7), 'PWB0010', ['K7QF2M']);
     const typed = await Session.join('not a code!');
@@ -226,7 +244,7 @@ try {
     check('closed runtime released its WASM instance', !window.Purr.exports() && !window.Purr.memory());
 
     // Load the shipped page script each time, including its real WASM threads.
-    const live = await Simulation.load(game, { scene, canvas });
+    const live = await Simulation.load(game, { scene, canvas, start: true });
     await until(live, 'new match after close', () => live.single(Tally)?.joined === 1);
     live.send(Bump, { by: 2 });
     await until(live, 'Bump before reload', () => live.single(Tally)?.bumps === 2);

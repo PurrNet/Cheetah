@@ -79,6 +79,7 @@ public static class MakeArena
         Block("Pillar", new Vector3(3.5f, 1, -3.5f), new Vector3(1.5f, 2, 1.5f), pillar);
 
         new GameObject("Spawner").AddComponent<Spawner>().playerPrefab = player;
+        new GameObject("Purr").AddComponent<PurrNet.Cheetah.Unity.PurrRunner>(); // Starts nothing by itself: the menu does
 
         var canvas = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         canvas.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;

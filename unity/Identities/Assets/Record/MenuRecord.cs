@@ -1,7 +1,7 @@
 // A player that opens in a menu, a scene with nothing simulated, plays the level the menu loads with plain
-// SceneManager: its match starts with that level (PurrRunner.LaterScene), and so does the next one after it left and
-// went back to the menu (PurrRunner.StartWithLoaded). For unity/tests/players.mjs --only menu, whose player is built
-// with a Menu scene first in the list (Identities.Editor.PlayerBuilds, -purr-menu).
+// SceneManager as it asks for a match: the match starts with that level (PurrRunner.LaterScene), and so does the next
+// one after it left and went back to the menu (PurrRunner.NextStartsWith). For unity/tests/players.mjs --only menu,
+// whose player is built with a Menu scene first in the list (Identities.Editor.PlayerBuilds, -purr-menu).
 //
 //   Identities.exe -purr-menu <file>    writes "ok", or "failed: ..." there, then quits: 0 where it played
 //   index.html?purr-menu                the same, posted to the server the page came from
@@ -62,6 +62,7 @@ namespace Identities
             if (failed != null) yield break;
             for (var round = 1; round <= 2 && failed == null; round++)
             {
+                Session.Start();
                 SceneManager.LoadScene("Arena");
                 yield return Until(() => Shown() && PurrRunner.current.status.predictedTick >= 30, $"match {round} to show the level and run");
                 if (failed != null) yield break;

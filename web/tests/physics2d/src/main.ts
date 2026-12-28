@@ -37,7 +37,7 @@ function check(what: string, ok: boolean, detail = "") {
 }
 
 const scene = new Scene();
-const sim = await Simulation.load(game, { scene });
+const sim = await Simulation.load(game, { scene, start: true });
 
 const mat = new MeshBasicMaterial({ color: 0x3b82f6 });
 sim.models(Crate, () => new Mesh(new BoxGeometry(1, 1, 0.2), mat));

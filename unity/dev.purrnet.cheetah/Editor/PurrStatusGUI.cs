@@ -1,5 +1,6 @@
 // The match's status while the game plays: a box at the top of the runner's Inspector, and the main toolbar's
-// "S" and "C", as PurrNet's toolbar has for a NetworkManager. Both host, join and leave with a press.
+// "S" and "C", as PurrNet's toolbar has for a NetworkManager. Both start, host, join and leave with a press, by what the
+// Hosting Mode has.
 
 using System;
 using System.Collections.Generic;
@@ -12,45 +13,133 @@ namespace PurrNet.Cheetah.Editor
 {
     static class PurrStatusGUI
     {
+        // What a press can do now. Which of them there are, and their words, go by the Hosting Mode and by where this
+        // machine is: nowhere, in a match, or running one with no player here
+        internal enum Press { Start, CreateRoom, JoinRoom, Host, Join, StartServer, StopServer, Leave, LeaveRoom }
+
         internal static bool Hosting(PurrRunner runner) => runner.status.server == 1 && runner.status.open == 1;
         internal static bool Joined(PurrRunner runner) => runner.state == PurrSessionState.Connected && runner.status.server == 0;
-        static bool Busy(PurrRunner runner) => runner.state == PurrSessionState.Connecting || runner.status.consensus == 1;
+        static bool Offline(PurrRunner runner) => runner.state == PurrSessionState.Offline && runner.status.consensus != 1;
 
-        // Pressed here, a match PurrNet carries would be opened beside its NetworkManager, whose own buttons do it
-        static bool Takes(PurrRunner runner) => runner != null && runner.running && runner.network == null && !Busy(runner) && !Alone(runner);
+        // This editor's dedicated server runs (PurrLocalServer), whether or not the game is in its match
+        static bool Serves(PurrRunner runner) => runner.hosting == PurrHostingMode.DedicatedServer && PurrRunner.LocalServer != null && PurrRunner.LocalServer.running;
 
-        // A runner made for a scene with none has no start flags, so no test room to meet in: it plays alone. A match the
-        // game's own code opened or joined can still be closed and left here.
-        internal static bool Alone(PurrRunner runner) => runner.madeFor != null && !Hosting(runner) && !Joined(runner);
-        internal static bool CanHost(PurrRunner runner) => Takes(runner) && runner.state == PurrSessionState.Connected && runner.status.server == 1;
-        internal static bool CanJoin(PurrRunner runner) => CanJoinCode(runner) && (Joined(runner) || HasSomewhere(runner));
-        static bool CanJoinCode(PurrRunner runner) => Takes(runner) && !Hosting(runner);
-
-        // Whether Join has a match to look for with no code: the test room of the start flags, or the runner's address
-        internal static bool HasSomewhere(PurrRunner runner) => runner.HasTestRoom || PurrRunner.HostingOf(runner.hostingMode) != PurrHostingMode.Consensus;
-
-        internal static void Host(PurrRunner runner)
+        internal static void Presses(PurrRunner runner, List<Press> into)
         {
-            if (Hosting(runner)) runner.Ask(PurrRequest.Close, "Close", null, 0);
-            // A Consensus room is on PurrLay: no port of this machine's
-            else runner.Ask(PurrRequest.Open, "Open", null, PurrRunner.HostingOf(runner.hostingMode) == PurrHostingMode.Consensus ? 0u : runner.port);
+            into.Clear();
+            // Pressed here, a match PurrNet carries would be opened beside its NetworkManager, whose own buttons do it
+            if (runner == null || !runner.running || runner.managed) return;
+            var mode = runner.hosting;
+            if (Serves(runner)) into.Add(Press.StopServer);
+            if (Offline(runner))
+            {
+                if (mode == PurrHostingMode.SinglePlayer) into.Add(Press.Start);
+                else if (mode == PurrHostingMode.Consensus) into.AddRange(new[] { Press.CreateRoom, Press.JoinRoom });
+                else if (mode == PurrHostingMode.PlayerHosted) into.AddRange(new[] { Press.Host, Press.Join });
+                else
+                {
+                    if (!Serves(runner)) into.Add(Press.StartServer);
+                    into.Add(Press.Join);
+                }
+                return;
+            }
+            if (runner.unplayed)
+            {
+                into.Add(Press.StopServer);
+                if (runner.status.open == 1) into.Add(Press.Join);
+                return;
+            }
+            // One the game's code started for itself, which others can be let into
+            if (runner.state == PurrSessionState.Connected && runner.status.server == 1 && runner.status.open == 0)
+            {
+                if (mode == PurrHostingMode.PlayerHosted) into.Add(Press.Host);
+                if (mode == PurrHostingMode.Consensus) into.Add(Press.CreateRoom);
+            }
+            into.Add(mode == PurrHostingMode.Consensus && (runner.status.consensus != 0) ? Press.LeaveRoom : Press.Leave);
         }
 
-        static bool Meets(PurrRunner runner) => runner.OpensTestRoom && PurrRunner.HostingOf(runner.hostingMode) == PurrHostingMode.Consensus;
+        internal static string Name(Press press) => press switch
+        {
+            Press.CreateRoom => "Create Room",
+            Press.JoinRoom => "Join Room",
+            Press.StartServer => "Start Server",
+            Press.StopServer => "Stop Server",
+            Press.LeaveRoom => "Leave Room",
+            _ => press.ToString(),
+        };
 
-        internal static void Join(PurrRunner runner) => Join(runner, null);
+        internal static string Says(PurrRunner runner, Press press) => press switch
+        {
+            Press.Start => "Start the match, as Session.Start() does",
+            Press.CreateRoom => "Open a room others can join, as Session.Open() does",
+            Press.Host => "Run the match on this machine for others to join, as Session.Open() does",
+            Press.StartServer => "Run the dedicated server on this computer",
+            Press.StopServer => "Stop the server. The match ends for everyone",
+            Press.JoinRoom => runner.HasTestRoom ? "Join your test room. For a teammate's, enter its Join Code" : "Enter a Join Code to join a room",
+            Press.Join => runner.unplayed ? "Play in the match this machine runs"
+                : runner.HasTestRoom && runner.JoinsTestRoom ? "Join your test room. For a teammate's, enter its Join Code"
+                : runner.network != null ? "Join the match at the transport's address"
+                : $"Join the match at {runner.ServerAddress}:{runner.port}",
+            _ => "Leave the match",
+        };
+
+        // Whether Join has a match to look for with no code: the test room of the start flags, or the runner's address
+        internal static bool NeedsCode(PurrRunner runner, Press press) =>
+            press == Press.JoinRoom ? !runner.HasTestRoom
+            : press == Press.Join && runner.network != null && !runner.unplayed && string.IsNullOrWhiteSpace((runner.network as IPurrNetworkJoins)?.JoinsAt);
+
+        // Whether a room's code, typed, says which match to join
+        internal static bool TakesCode(PurrRunner runner, Press press) =>
+            press == Press.JoinRoom || (press == Press.Join && !runner.unplayed && runner.hosting == PurrHostingMode.PlayerHosted);
+
+        internal static void Do(PurrRunner runner, Press press, string code = null)
+        {
+            switch (press)
+            {
+            case Press.Start:
+                runner.Ask(PurrRequest.Start, "Start", null, 0);
+                break;
+            case Press.CreateRoom: // On PurrLay: no port of this machine's
+                runner.Ask(PurrRequest.Open, "Open", null, 0);
+                break;
+            case Press.Host:
+                runner.Ask(PurrRequest.Open, "Open", null, runner.network != null ? 0u : runner.port);
+                break;
+            case Press.StartServer:
+                runner.StartServer(false);
+                break;
+            case Press.StopServer:
+                if (runner.state != PurrSessionState.Offline) runner.Ask(PurrRequest.Leave, "Leave", null, 0);
+                PurrRunner.LocalServer?.Stop();
+                break;
+            case Press.JoinRoom:
+            case Press.Join:
+                Join(runner, code);
+                break;
+            default:
+                runner.Ask(PurrRequest.Leave, "Leave", null, 0);
+                break;
+            }
+        }
 
         static void Join(PurrRunner runner, string code)
         {
-            if (Joined(runner)) runner.Ask(PurrRequest.Leave, "Leave", null, 0);
+            if (runner.unplayed && runner.room.Length > 0) runner.Ask(PurrRequest.Join, "Join", runner.room, 0); // Its own match
+            else if (runner.unplayed) runner.Ask(PurrRequest.Connect, "Connect", "127.0.0.1", runner.port);
             else if (!string.IsNullOrWhiteSpace(code)) runner.Ask(PurrRequest.Join, "Join", code.Trim(), 0);
-            else if (Meets(runner)) Host(runner); // Whoever comes first makes the room
+            else if (runner.network is IPurrNetworkJoins joins) runner.Ask(PurrRequest.Join, "Join", joins.JoinsAt, 0);
+            else if (runner.OpensTestRoom && runner.hosting == PurrHostingMode.Consensus) Do(runner, Press.CreateRoom); // Whoever comes first makes the room
             else if (runner.JoinsTestRoom) runner.Ask(PurrRequest.Join, "Join", PurrRunner.TestRoom, 0);
-            else runner.Ask(PurrRequest.Connect, "Connect", runner.address, runner.port);
+            else runner.Ask(PurrRequest.Connect, "Connect", runner.ServerAddress, runner.port);
         }
 
         // What the match is now, in a few words
-        internal static string Describe(PurrRunner runner) => runner == null || !runner.running ? "Not running" : runner.Words(PurrWords.Session);
+        internal static string Describe(PurrRunner runner)
+        {
+            if (runner == null || !runner.running) return "Not running";
+            if (Serves(runner) && Offline(runner)) return PurrRunner.LocalServer.listens ? "Server running, no player here" : "Starting the server...";
+            return runner.Words(PurrWords.Session);
+        }
 
         internal static string PlayerName(PurrRunner runner, uint place) => $"Player {place}" + (place == runner.LocalPlayer ? " (this machine)" : "");
 
@@ -58,33 +147,40 @@ namespace PurrNet.Cheetah.Editor
         internal struct Box
         {
             static readonly GUIContent JoinCode = new GUIContent("Join Code", "The code of the room this match is in. Another player joins it by pasting this here in their editor, or with Session.Join(code).");
-            static readonly GUIContent Ask = new GUIContent("Join Code", "The code of the room to join, which a teammate copies from their runner. Empty: your own test room, where your editor, its clones and your builds meet.");
+            static readonly GUIContent Asked = new GUIContent("Join Code", "The code of the room to join, which a teammate copies from their runner. Empty: your own test room, where your editor, its clones and your builds meet.");
             static readonly GUIContent Room = new GUIContent("Room", "What others join this match by, on the transport that carries it.");
+            static readonly GUIContent Server = new GUIContent("Server", "The dedicated server this game plays on.");
 
-            string said, why, room, typed;
-            bool canHost, canJoin, hosting, joined, alone, code, asks, somewhere;
+            string said, why, room, typed, server;
+            bool code, asks;
+            List<Press> presses;
             Details details;
 
             internal void Draw(PurrRunner runner)
             {
                 details ??= new Details();
+                presses ??= new List<Press>();
                 if (Event.current.type == EventType.Layout)
                 {
                     details.Look(runner);
                     said = Describe(runner);
                     room = runner.running ? runner.room : "";
                     code = runner.network == null; // PurrNet's own transports have a room name or an address there
+                    var offline = runner.running && runner.state == PurrSessionState.Offline && runner.status.consensus != 1;
                     // Why it's in no match, or why the one it hosts has no room
-                    why = runner.running && (runner.state == PurrSessionState.Offline || room.Length == 0 && Hosting(runner)) ? runner.message : "";
-                    alone = Alone(runner);
-                    (canHost, canJoin, hosting, joined) = (CanHost(runner), CanJoinCode(runner), runner.running && Hosting(runner), runner.running && Joined(runner));
-                    (asks, somewhere) = (canJoin && !joined && string.IsNullOrEmpty(room), runner.running && HasSomewhere(runner));
+                    why = runner.running && (offline || room.Length == 0 && Hosting(runner)) ? runner.message : "";
+                    if (offline && why.Length == 0 && !runner.managed && !Serves(runner)) why = "Nothing has started one. Use a button here, or call Session from your game.";
+                    Presses(runner, presses);
+                    asks = string.IsNullOrEmpty(room) && presses.Exists(press => TakesCode(runner, press));
+                    server = runner.hosting != PurrHostingMode.DedicatedServer || !runner.running ? null
+                        : Serves(runner) ? $"This computer, port {runner.port}" : offline ? null : $"{runner.ServerAddress}:{runner.port}";
                 }
                 using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                 {
                     EditorGUILayout.LabelField(said ?? "", EditorStyles.boldLabel);
                     if (!string.IsNullOrEmpty(why)) EditorGUILayout.LabelField(why, EditorStyles.wordWrappedMiniLabel);
-                    if (!string.IsNullOrEmpty(room))
+                    if (server != null) EditorGUILayout.LabelField(Server, new GUIContent(server));
+                    else if (!string.IsNullOrEmpty(room))
                     {
                         using (new EditorGUILayout.HorizontalScope())
                         {
@@ -93,20 +189,26 @@ namespace PurrNet.Cheetah.Editor
                             if (GUILayout.Button("Copy", GUILayout.ExpandWidth(false))) EditorGUIUtility.systemCopyBuffer = room;
                         }
                     }
-                    if (!alone) Buttons(runner);
+                    if (presses.Count > 0) Buttons(runner);
                     details.Draw();
                 }
             }
 
             void Buttons(PurrRunner runner)
             {
-                if (asks) typed = EditorGUILayout.TextField(Ask, typed ?? "");
+                if (asks) typed = EditorGUILayout.TextField(Asked, typed ?? "");
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    using (new EditorGUI.DisabledScope(!canHost))
-                        if (GUILayout.Button(hosting ? "Stop Hosting" : "Host")) Host(runner);
-                    using (new EditorGUI.DisabledScope(!canJoin || !joined && !somewhere && string.IsNullOrWhiteSpace(typed)))
-                        if (GUILayout.Button(joined ? "Leave" : "Join")) Join(runner, asks ? typed : null);
+                    foreach (var press in presses)
+                    {
+                        var with = asks && TakesCode(runner, press) ? typed : null;
+                        using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(with) && NeedsCode(runner, press)))
+                        {
+                            if (!GUILayout.Button(new GUIContent(Name(press), Says(runner, press)))) continue;
+                            Do(runner, press, with);
+                            GUIUtility.ExitGUI(); // What there is to press changes with it
+                        }
+                    }
                 }
             }
         }
@@ -323,8 +425,8 @@ namespace PurrNet.Cheetah.Editor
             var label = new Label { style = { marginRight = 3 } };
             icon.RegisterCallback<ClickEvent>(_ => Select());
             label.RegisterCallback<ClickEvent>(_ => Select());
-            var host = Button("S", PurrStatusGUI.Host);
-            var join = Button("C", PurrStatusGUI.Join);
+            var host = Button("S", true);
+            var join = Button("C", false);
             row.Add(icon);
             row.Add(label);
             var update = new PurrUpdateButton();
@@ -344,9 +446,29 @@ namespace PurrNet.Cheetah.Editor
             }
         }
 
-        static Button Button(string text, Action<PurrRunner> pressed)
+        static readonly List<PurrStatusGUI.Press> presses = new List<PurrStatusGUI.Press>();
+
+        // What "S" (this machine's own match or server) or "C" (another's) does now, of what the runner's Inspector has
+        // buttons for. A match this machine hosts is left by "S"
+        static PurrStatusGUI.Press? Does(PurrRunner runner, bool own)
         {
-            return new Button(() => { if (PurrRunner.current != null) pressed(PurrRunner.current); })
+            PurrStatusGUI.Presses(runner, presses);
+            foreach (var press in presses)
+            {
+                var leaves = press == PurrStatusGUI.Press.Leave || press == PurrStatusGUI.Press.LeaveRoom;
+                var its = leaves ? !PurrStatusGUI.Joined(runner) : press != PurrStatusGUI.Press.Join && press != PurrStatusGUI.Press.JoinRoom;
+                if (its == own) return press;
+            }
+            return null;
+        }
+
+        static Button Button(string text, bool own)
+        {
+            return new Button(() =>
+            {
+                var runner = PurrRunner.current;
+                if (runner != null && Does(runner, own) is { } press) PurrStatusGUI.Do(runner, press);
+            })
             {
                 text = text,
                 style = { width = 20, marginLeft = 1, marginRight = 1, paddingLeft = 0, paddingRight = 0 },
@@ -379,30 +501,34 @@ namespace PurrNet.Cheetah.Editor
             var runner = Application.isPlaying ? PurrRunner.current : null;
             var on = runner != null && runner.running;
             // A match on PurrNet has its NetworkManager's buttons, in PurrNet's own toolbar
-            var shown = !(on && runner.network != null);
+            var shown = !(on && runner.managed);
             host.style.display = join.style.display = shown ? DisplayStyle.Flex : DisplayStyle.None;
             var version = PurrToolchain.Version;
             label.text = on ? Short(runner) : "Cheetah" + (version == null ? "" : " " + version);
             row.tooltip = on ? PurrStatusGUI.Describe(runner) : "PurrNet Cheetah. Click to select the scene's runner.";
-            var connecting = on && runner.state == PurrSessionState.Connecting;
-            var hosting = on && PurrStatusGUI.Hosting(runner);
-            var joined = on && PurrStatusGUI.Joined(runner);
-            host.SetEnabled(on && PurrStatusGUI.CanHost(runner));
-            join.SetEnabled(on && PurrStatusGUI.CanJoin(runner));
-            Tint(host, hosting ? Color.green : on && runner.status.consensus == 1 ? Color.yellow : (Color?)null);
-            Tint(join, joined ? Color.green : connecting ? Color.yellow : (Color?)null);
-            host.tooltip = hosting ? "Stop hosting: the others leave, and you play on alone" : "Host: let others join this match";
-            if (on && PurrStatusGUI.Alone(runner)) host.tooltip = join.tooltip = "This scene has no runner, so you're playing alone. Add one with GameObject > PurrNet Cheetah > Runner.";
-            else join.tooltip = joined ? "Leave the match" : on ? runner.HasTestRoom ? "Join your test room. For a teammate's, enter its Join Code on the runner" : !PurrStatusGUI.HasSomewhere(runner) ? "Enter a Join Code on the runner to join a room" : $"Join the match at {runner.address}:{runner.port}" : "Join a match";
+            Look(host, true, "Start or host a match while playing");
+            Look(join, false, "Join a match while playing");
+
+            void Look(Button button, bool own, string stopped)
+            {
+                var press = on ? Does(runner, own) : null;
+                var needs = press.HasValue && PurrStatusGUI.NeedsCode(runner, press.Value);
+                button.SetEnabled(press.HasValue && !needs);
+                button.tooltip = !on ? stopped : !press.HasValue ? PurrStatusGUI.Describe(runner)
+                    : needs ? "Enter a Join Code on the runner to join a room" : PurrStatusGUI.Says(runner, press.Value);
+                var busy = on && (runner.state == PurrSessionState.Connecting || runner.status.consensus == 1);
+                var leaves = press == PurrStatusGUI.Press.Leave || press == PurrStatusGUI.Press.LeaveRoom || press == PurrStatusGUI.Press.StopServer;
+                Tint(button, leaves ? busy ? Color.yellow : Color.green : (Color?)null);
+            }
         }
 
         static string Short(PurrRunner runner)
         {
             var status = runner.status;
             if (runner.state == PurrSessionState.Connecting) return "Connecting…";
-            if (runner.state == PurrSessionState.Offline) return "Offline";
+            if (runner.state == PurrSessionState.Offline) return "No match";
             if (status.server == 0) return $"{status.pingMs} ms";
-            return status.open == 1 ? "Hosting" : "Alone";
+            return runner.unplayed ? "Server" : status.open == 1 ? "Hosting" : "Alone";
         }
 
         static void Tint(Button button, Color? color)

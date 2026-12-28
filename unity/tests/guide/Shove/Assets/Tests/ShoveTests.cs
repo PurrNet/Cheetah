@@ -54,6 +54,7 @@ public class ShoveTests
         runner = UnityEngine.Object.FindAnyObjectByType<PurrRunner>();
         if (runner == null) runner = new GameObject("Purr").AddComponent<PurrRunner>();
         runner.editInput += Press;
+        if (runner.state == PurrSessionState.Offline) runner.Request(PurrRequest.Start);
         Assert.IsTrue(runner.running, $"the match runs: {runner.message}");
         yield return Until(() => Me != null, 20, "my player");
     }

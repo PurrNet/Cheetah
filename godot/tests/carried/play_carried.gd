@@ -19,6 +19,7 @@ func _initialize() -> void:
 	for c: Array in checks:
 		most = maxi(most, c[0])
 	change_scene_to_file(main)
+	Session.start()
 
 
 # A node's place on the screen, or its scale there, within `by` of what it should be

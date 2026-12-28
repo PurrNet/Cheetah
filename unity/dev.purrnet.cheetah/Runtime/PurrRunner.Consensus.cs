@@ -19,8 +19,14 @@ namespace PurrNet.Cheetah.Unity
             if (own != PurrHostingMode.ProjectDefault) return own;
             var mode = PurrBuilt.HostingMode;
             if (mode == PurrHostingMode.ProjectDefault && FindHosting != null) mode = FindHosting().mode;
-            return mode == PurrHostingMode.PlayerHosted ? mode : PurrHostingMode.Consensus;
+            return mode == PurrHostingMode.ProjectDefault ? PurrHostingMode.Consensus : mode;
         }
+
+        /// <summary>
+        /// Who runs this runner's matches: its own Hosting Mode, or the project's where it has none. Player Hosted where a
+        /// PurrNet transport or a network of the game's own carries them.
+        /// </summary>
+        public PurrHostingMode hosting => networkNow != null ? PurrHostingMode.PlayerHosted : HostingOf(hostingMode);
 
         static bool testRelaySaid;
 
@@ -28,10 +34,11 @@ namespace PurrNet.Cheetah.Unity
         static void TestRelayStartOver() => testRelaySaid = false;
 
         // A room with no project's key is for testing: a Player Hosted one is on PurrNet's shared test relay, and a Consensus
-        // one opens in the editor and a temporary link's page alone. Said once a run. A runner with a relay of its own set isn't on PurrNet's
+        // one opens in the editor and a temporary link's page alone. Said once a run. A runner with a relay of its own set isn't on
+        // PurrNet's, and neither is a dedicated server's match, whose code is its address and number ("play.example.com:5001/1")
         void SayTestRelay()
         {
-            if (testRelaySaid || statusNow.room[0] == 0 || statusNow.consensus == 1 || networkNow != null) return;
+            if (testRelaySaid || statusNow.room[0] == 0 || room.IndexOf('/') >= 0 || statusNow.consensus == 1 || networkNow != null) return;
             if (effectiveProjectKey.Length > 0 || !string.IsNullOrEmpty(relay)) return;
             if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PURR_PROJECT_KEY"))) return;
             testRelaySaid = true;
@@ -54,10 +61,18 @@ namespace PurrNet.Cheetah.Unity
 
         void HostingWords(List<string> words)
         {
-            var consensus = HostingOf(hostingMode) == PurrHostingMode.Consensus;
-            words.Add("--hosting"); // Either is said: the embed's own default is Consensus
-            words.Add(consensus ? "consensus" : "player");
-            if (!consensus) return;
+            var mode = HostingOf(hostingMode); // Once a network is taken away
+            // A NetworkManager's game that connects to a dedicated server by itself: the project's mode isn't of its matches
+            if (mode == PurrHostingMode.SinglePlayer && waitingNetwork != null) mode = PurrHostingMode.PlayerHosted;
+            words.Add("--hosting"); // Each is said: the embed's own default is Consensus
+            words.Add(mode switch
+            {
+                PurrHostingMode.PlayerHosted => "player",
+                PurrHostingMode.DedicatedServer => "dedicated",
+                PurrHostingMode.SinglePlayer => "single",
+                _ => "consensus",
+            });
+            if (mode != PurrHostingMode.Consensus) return;
             var where = RegionOf(region);
             if (where.Length == 0) return;
             words.Add("--region");

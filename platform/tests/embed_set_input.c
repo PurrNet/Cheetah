@@ -75,9 +75,9 @@ static bool set(purr_embed *e, const Pilot *pilot)
 
 static purr_embed *start(void)
 {
-    char *argv[] = {program};
+    static char *argv[] = {program, (char *)"--start"};
     memset(&keys, 0, sizeof keys);
-    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 1, .argv = argv});
+    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 2, .argv = argv});
     shown = e;
     return e;
 }
@@ -256,11 +256,11 @@ PURR_TEST(embed_the_input_set_last_is_kept)
 
 PURR_TEST(embed_set_input_is_what_the_next_ticks_send)
 {
-    char *argv[] = {program};
+    static char *argv[] = {program, (char *)"--start"};
     Pilot pilot;
     memset(&pilot, 0, sizeof pilot);
     PURR_CHECK(!set(NULL, &pilot)); // No game
-    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 1, .argv = argv});
+    purr_embed *e = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 2, .argv = argv});
     PURR_REQUIRE(e != NULL);
     shown = e;
     PURR_REQUIRE(purr_game_layout.match.input == type_named("Pilot"));

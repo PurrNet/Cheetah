@@ -58,6 +58,7 @@ namespace Identities
             if (Camera.main == null) new GameObject("Scenes input camera") { tag = "MainCamera" }.AddComponent<Camera>();
             record.path = args[at + 1];
             record.frames = n;
+            PurrNet.Cheetah.Session.Start(); // The scene has no runner of its own to start the match
             var hold = Array.IndexOf(args, "--hold");
             if (hold < 0 || hold + 2 >= args.Length) return;
             record.held = args[hold + 1];

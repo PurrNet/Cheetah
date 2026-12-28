@@ -147,7 +147,11 @@ points, and what happens when a player leaves.
 
 ## 4. Press Play
 
-Press **F5**. Your cube is in the middle and the arrow keys move it. You are playing a match alone, as its host.
+Press **F5**. Your cube is in the middle and the arrow keys move it.
+
+The project's [start flags](network.md#what-starts-a-match) started this match, in the test room of this computer: another
+copy of the game you run here joins it. That takes about a second. For a match with no network, set **Project Settings >
+Cheetah > Hosting Mode** to **Single Player**.
 
 If `purr` is still downloading, Play waits and starts by itself. If a script has a mistake, the game doesn't start: the
 Cheetah panel lists it, and a double-click opens the line.
@@ -217,17 +221,21 @@ It isn't simulated code, so it isn't part of the match: it runs on this machine 
 await it: [Know how a join went](network.md#know-how-a-join-went).
 
 1. Open **Debug > Customize Run Instances...**, tick **Enable Multiple Instances** and set it to 2.
-2. Press Play. Two windows open, each playing its own match.
-3. In one, press **Host**. After a moment it shows a room code.
-4. In the other, type the code and press **Join**. Both windows now show two cubes.
+2. Press Play. Two windows open, and both show two cubes: the [start flags](network.md#what-starts-a-match) put them in one
+   match, with no code.
 
-To skip the code while you test, use [start flags](network.md#start-flags-for-testing).
+To try the menu as your players use it, clear the flags: in **Project Settings > Cheetah > Testing**, untick everything in
+**Start Server Flags** and **Start Client Flags**. Press Play again. Neither window is in a match, so there are no cubes.
+
+1. In one, press **Host**. After a moment it shows a room code, and its cube.
+2. In the other, type the code and press **Join**. Both windows now show two cubes.
 
 The same works between two computers anywhere: the room is on PurrNet's relay, so nobody opens a port. Both machines
 need the same build of the game. A Join from another is refused with a sentence that says so.
 
-**Before you export the game**, [link a free PurrNet project](link-project.md) at the top of the **Cheetah** panel, at the
-bottom of the editor. Rooms without one work only while you play from the editor. [Where a match is played](network.md) has the local network and dedicated servers.
+**Before you export the game**, clear the start flags as above, so the menu decides, and
+[link a free PurrNet project](link-project.md) at the top of the **Cheetah** panel, at the bottom of the editor. Rooms
+without one work only while you play from the editor. [Where a match is played](network.md) has the local network and dedicated servers.
 
 ## Before you write more
 

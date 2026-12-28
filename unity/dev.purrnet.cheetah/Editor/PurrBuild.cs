@@ -666,6 +666,15 @@ namespace PurrNet.Cheetah.Editor
             // A batch run has Play as it asks: its game was built, and its C# compiled, by the run before it
             if (!SessionState.GetBool(RefreshKey, false) || (Application.isBatchMode && !AsEditor))
             {
+                if (!PurrLocalServer.ForPlay()) // The dedicated server the runner starts, of the same game
+                {
+                    PurrOptimizedPlay.Refused(false);
+                    EditorApplication.isPlaying = false;
+                    PurrScenarios.Stop(false);
+                    foreach (SceneView view in SceneView.sceneViews) view.ShowNotification(new GUIContent("The dedicated server couldn't be built. See the Console."));
+                    if (Application.isBatchMode && !AsEditor) EditorApplication.Exit(1);
+                    return;
+                }
                 if (PurrOptimizedPlay.ForPlay()) return;
                 EditorApplication.isPlaying = false;
                 PurrScenarios.Stop(false);

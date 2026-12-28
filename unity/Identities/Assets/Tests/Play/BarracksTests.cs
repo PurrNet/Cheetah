@@ -54,7 +54,7 @@ namespace Identities.Tests
             Assert.AreEqual(35, reserve.health, "...and the other one the prefab's");
             Assert.AreSame(medic, sergeant.squad, "a Medic in a field typed by the class above, as Unity has it");
             Assert.IsNull(sergeant.mark, "Unity doesn't save a field typed by an interface");
-            PurrIdentities.RunnerForOpenScenes();
+            OwnRunners.Play();
             runner = Object.FindAnyObjectByType<PurrRunner>();
             Assert.IsNotNull(runner, "a scene with simulated classes gets a runner");
             Assert.IsTrue(runner.running, "the game started: Library/Purr has the build the run before this one made");

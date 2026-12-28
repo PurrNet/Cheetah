@@ -154,6 +154,19 @@ namespace PurrNet.Cheetah.Editor
         /// </summary>
         public static bool Build(string outputPath, bool release, bool linux, out string error)
         {
+            return Build(outputPath, release, linux, false, out error);
+        }
+
+        // The server of the game as the editor's Play has it, which Play runs on this machine (PurrLocalServer): of the
+        // open scenes with what isn't saved in them, as Play's own build just read them. Its rate and timeout are the
+        // runner's, said as it starts
+        internal static bool BuildForPlay(string outputPath)
+        {
+            return Build(outputPath, false, false, true, out _);
+        }
+
+        static bool Build(string outputPath, bool release, bool linux, bool forPlay, out string error)
+        {
             error = null;
             var windows = !linux && Application.platform == RuntimePlatform.WindowsEditor;
             var normalized = NormalizeOutputPath(outputPath, windows);
@@ -175,8 +188,11 @@ namespace PurrNet.Cheetah.Editor
 
             // Export MeshCollider, TerrainCollider, Animator and Tilemap shapes and clear unsaved editor scene copies
             // so the server matches saved assets, just as PurrPlayerBuild does.
-            PurrMeshes.Export();
-            if (PurrUnsaved.Clear()) PurrBuild.Changed();
+            if (!forPlay)
+            {
+                PurrMeshes.Export();
+                if (PurrUnsaved.Clear()) PurrBuild.Changed();
+            }
 
             PurrToolchain.Wait();
             var purr = PurrSettings.Find(out var where);
@@ -190,12 +206,17 @@ namespace PurrNet.Cheetah.Editor
             var parent = System.IO.Path.GetDirectoryName(fullOutput);
             if (!string.IsNullOrEmpty(parent)) System.IO.Directory.CreateDirectory(parent);
 
-            var rate = PurrNet.Cheetah.Unity.PurrRunner.TickRateOfBuild(out var others);
+            int rate = 0, timeout = 0;
+            bool others = false, otherTimeouts = false;
+            if (!forPlay)
+            {
+                rate = PurrNet.Cheetah.Unity.PurrRunner.TickRateOfBuild(out others);
+                timeout = PurrNet.Cheetah.Unity.PurrRunner.TimeoutOfBuild(out otherTimeouts);
+            }
             if (others)
             {
                 Debug.LogWarning($"Purr: the matches of the build's scenes have different Tick Rates (their NetworkManager's, or their PurrRunner's where it overrides that). The dedicated server runs at {rate}. Set the same rate on all of them, or start the server with --tick-rate <n>.");
             }
-            var timeout = PurrNet.Cheetah.Unity.PurrRunner.TimeoutOfBuild(out var otherTimeouts);
             if (otherTimeouts)
             {
                 Debug.LogWarning($"Purr: the PurrRunners of the build's scenes don't all have the same Timeout. The dedicated server uses {timeout} seconds. Set the same one on all of them, or start the server with --timeout <n>.");
@@ -239,7 +260,7 @@ namespace PurrNet.Cheetah.Editor
                 if (!Application.isBatchMode) EditorUtility.ClearProgressBar();
             }
 
-            if (!Application.isBatchMode)
+            if (!Application.isBatchMode && !forPlay)
             {
                 PurrBuild.Notify($"Dedicated server built: {System.IO.Path.GetFileName(fullOutput)}");
             }

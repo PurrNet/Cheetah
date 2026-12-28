@@ -1,0 +1,4 @@
+// expect: HostOnly takes no arguments: '[HostOnly]'
+[HostOnly(1)]
+command(int at) Open(PlayerID sender) { }
+scene Main { }

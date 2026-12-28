@@ -73,10 +73,8 @@ func joins(runner: PurrRunner) -> bool:
 			return false
 		if heard != [[Session.Reason.LEFT, ""]]:
 			return fail("leaving should be heard once, as LEFT, and what was heard is %s" % str(heard))
-		if status.state != 2 or not status.server or status.verified_tick < 2:
-			return false
-		if status.open or Session.room != "" or status.player == 0:
-			return fail("expected a fresh solo match after leave, got %s" % status)
+		if status.state != 0 or Session.room != "" or not Session.players.is_empty():
+			return fail("expected no match after leave, got %s" % status)
 		return _next(runner)
 	if not heard.is_empty():
 		return fail("'%s' should be let in, and heard %s" % [word, heard])

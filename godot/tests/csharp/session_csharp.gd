@@ -9,6 +9,7 @@ func _initialize() -> void:
 	runner.bind_address = "127.0.0.1"
 	runner.godot_network = true
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	Session.start()
 	calls = load("res://tests/csharp/SessionCalls.cs").new()
 	root.add_child(calls)
 

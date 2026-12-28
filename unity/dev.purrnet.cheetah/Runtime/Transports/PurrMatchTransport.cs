@@ -14,7 +14,7 @@ namespace PurrNet.Cheetah.Unity
     /// </summary>
     [AddComponentMenu("PurrNet Cheetah/Match Transport")]
     [DisallowMultipleComponent]
-    public unsafe class PurrMatchTransport : MonoBehaviour, IPurrNetworkSaysLost
+    public unsafe class PurrMatchTransport : MonoBehaviour, IPurrNetworkSaysLost, IPurrNetworkJoins
     {
         [Tooltip("The PurrNet transport that carries the game's matches. Leave empty to use the one on this GameObject.")]
         public GenericTransport transport;
@@ -563,6 +563,19 @@ namespace PurrNet.Cheetah.Unity
             t.transport.Connect(host, to);
         }
 
+        // Where the transport's own settings say its host is, for a game that joins by itself (the runner's Start Client
+        // Flags): null where they say nothing.
+        protected virtual string Toward(GenericTransport t)
+        {
+            if (t is PurrTransport relay) return relay.roomName;
+            if (!(t is UDPTransport udp)) return null;
+            var host = string.IsNullOrWhiteSpace(udp.address) ? "127.0.0.1" : udp.address.Trim();
+            if (host.IndexOf(':') >= 0 && host[0] != '[') host = "[" + host + "]";
+            return host + ":" + udp.serverPort.ToString(CultureInfo.InvariantCulture);
+        }
+
+        string IPurrNetworkJoins.JoinsAt => Transport != null ? Toward(Transport) : null;
+
         // What others give Session.Join to join the match this machine opened, which Session.room says.
         protected virtual string Address(GenericTransport t, ushort port)
         {
@@ -752,6 +765,33 @@ namespace PurrNet.Cheetah.Unity
         {
             PurrRunner.FindNetwork = Find;
         }
+
+#if UNITY_EDITOR
+        [UnityEditor.InitializeOnLoadMethod]
+        static void EditorHook()
+        {
+            PurrRunner.FindTransport = Carrier;
+        }
+
+        // What Find has carry the runner's matches, with nothing added and nothing said. A NetworkManager is none
+        static Component Carrier(PurrRunner runner)
+        {
+            foreach (var one in Loaded<PurrMatchTransport>())
+            {
+                if (one.enabled) return one;
+            }
+            if (runner.TryGetComponent(out GenericTransport beside) && beside.enabled) return beside;
+            if (UnityEngine.Object.FindAnyObjectByType<NetworkManager>() != null) return null;
+            GenericTransport only = null;
+            foreach (var t in Loaded<GenericTransport>())
+            {
+                if (!t.enabled) continue;
+                if (only != null) return null;
+                only = t;
+            }
+            return only;
+        }
+#endif
 
         // Every loaded and active one of a kind, in no order. Unity 6000.5
         // deprecates the overload that takes a sort mode.

@@ -121,7 +121,7 @@ namespace Identities.Tests
             PurrEvents.Subscribe<Events.Spawned>(onGlobal);
             try
             {
-                PurrIdentities.RunnerForOpenScenes();
+                OwnRunners.Play();
                 runner = Object.FindAnyObjectByType<PurrRunner>();
                 yield return Until(() => Shown(turner) && entitySpawned > 0 && globalSpawned > 0, 15,
                     "plain-C# entity and global Spawned subscriptions to fire for start-scene objects");

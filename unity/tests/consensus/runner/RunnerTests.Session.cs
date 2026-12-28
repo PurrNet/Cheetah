@@ -63,7 +63,7 @@ public partial class RunnerTests
     public IEnumerator AnAwaitedOpenHasTheRoomsCode()
     {
         using var lobby = new Lobbied();
-        Begin(PurrHostingMode.ProjectDefault, Key);
+        Begin(PurrHostingMode.ProjectDefault, Key, alone: true);
         yield return Until(() => LobbyView.ticks >= 30, "alone");
         Assert.AreEqual("connected 1", lobby.All);
         Assert.AreEqual(1, Session.players.Count);
@@ -93,7 +93,7 @@ public partial class RunnerTests
     public IEnumerator AnAwaitedJoinThatFailsSaysWhy()
     {
         using var lobby = new Lobbied();
-        Begin(PurrHostingMode.ProjectDefault, Key);
+        Begin(PurrHostingMode.ProjectDefault, Key, alone: true);
         yield return Until(() => LobbyView.ticks >= 30, "alone");
         var empty = Session.JoinAsync("  ");
         Assert.IsTrue(empty.IsCompleted && !empty.Result.ok);
@@ -114,7 +114,7 @@ public partial class RunnerTests
     [UnityTest]
     public IEnumerator ACallThatTakesAnothersPlaceEndsIt()
     {
-        Begin(PurrHostingMode.ProjectDefault, Key);
+        Begin(PurrHostingMode.ProjectDefault, Key, alone: true);
         yield return Until(() => LobbyView.ticks >= 30, "alone");
         var opened = Session.OpenAsync();
         yield return null;
@@ -205,7 +205,7 @@ public partial class RunnerTests
         if (!first) // A match was played before
         {
             yield return SceneManager.LoadSceneAsync("First");
-            Begin(PurrHostingMode.ProjectDefault, Key);
+            Begin(PurrHostingMode.ProjectDefault, Key, alone: true);
             Object.DontDestroyOnLoad(holder);
             yield return Until(() => Playing() == "First", "alone");
             Session.Leave();

@@ -21,6 +21,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
+using Session = PurrNet.Cheetah.Session;
 
 namespace Identities.EditorTests
 {
@@ -341,6 +342,7 @@ namespace Identities.EditorTests
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload | EnterPlayModeOptions.DisableSceneReload;
             Seen.Reset();
             yield return new EnterPlayMode();
+            Session.Start(); // The scene has no runner of its own, and the one made for it starts no match by itself
             Assert.IsTrue(Application.isPlaying, "the editor entered Play");
             yield return Until(() => (runner = PurrRunner.current) != null && Found() && lookout.ticks > 30, 60, "the match to play its first second");
         }

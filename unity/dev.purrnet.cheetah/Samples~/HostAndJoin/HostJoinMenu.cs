@@ -91,13 +91,8 @@ namespace HostAndJoin
         }
 
         // Lets others join this machine's match, through a PurrNet transport in the scene or PurrNet's relay and port.
-        // If there is no match, it starts one first.
-        public void Host()
-        {
-            var runner = PurrRunner.current;
-            if (runner != null && runner.state == PurrSessionState.Offline) Session.Start();
-            Session.Open(); // With no match in the scene, this says so in the Console
-        }
+        // If it's in no match, it starts one that others can join. To play alone, call Session.Start() instead.
+        public void Host() => Session.Open(); // With nothing simulated in the scene, this says so in the Console
 
         // Leaves the current match and joins the one at the typed address. If that fails, the status line says why.
         public void Join()
@@ -141,12 +136,8 @@ namespace HostAndJoin
             hintUntil = Time.unscaledTime + 3;
         }
 
-        // Leaves the match, or ends it for everyone if this machine hosts it, and starts a new one
-        public void Leave()
-        {
-            Session.Leave();
-            Session.Start();
-        }
+        // Leaves the match, or ends it for everyone if this machine hosts it
+        public void Leave() => Session.Leave();
 
         void Update()
         {
@@ -176,7 +167,9 @@ namespace HostAndJoin
                 break;
             default:
                 var why = (PurrDisconnect)session.reason;
-                status.text = runner.message.Length > 0 ? runner.message : why == PurrDisconnect.Left ? "Not in a match." : "The match ended: " + why + ".";
+                status.text = runner.message.Length > 0 ? runner.message
+                    : why == PurrDisconnect.Left ? "Not in a match. Press Host, or type an address and press Join."
+                    : "The match ended: " + why + ".";
                 break;
             }
         }

@@ -38,6 +38,7 @@ namespace Yard2D.EditorTests
             Assert.IsTrue(PurrBuild.Now(), "the game builds: " + string.Join("\n", PurrBuild.Messages.Select(m => m.text)));
             EditorSceneManager.OpenScene("Assets/Scenes/Bodies2D.unity", OpenSceneMode.Single);
             yield return new EnterPlayMode();
+            Session.Start(); // The scene has no runner of its own, and the one made for it starts no match by itself
             {
                 // Its own scope: what a lambda holds of one open before Play goes as the scripts load again
                 PurrRigidbody2D puck = null;

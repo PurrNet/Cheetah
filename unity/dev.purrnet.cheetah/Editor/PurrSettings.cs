@@ -275,17 +275,16 @@ namespace PurrNet.Cheetah.Editor
         {
             Title("Online");
             var project = PurrProjectSettings.instance;
-            var consensus = project.Hosting == PurrHostingMode.Consensus;
-            EditorGUI.BeginChangeCheck();
-            var picked = EditorGUILayout.Popup(new GUIContent("Hosting mode", "How Session.Open() lets others join, for matches without a PurrNet transport. Consensus: no player hosts, so the match goes on when any of them leaves. Player Hosted: the player who opens the match runs it for everyone. A game changes it for one runner from code: PurrRunner.hostingMode."),
-                consensus ? 1 : 0, new[] { "Player Hosted", "Consensus" }) == 1;
-            if (EditorGUI.EndChangeCheck())
+            var mode = project.Hosting;
+            var picked = PurrHostingGUI.Mode(new GUIContent("Hosting mode", "Who runs the match, for matches without a PurrNet NetworkManager or transport. The PurrRunner's Inspector shows and changes the same setting."), mode);
+            if (picked != mode)
             {
-                project.Hosting = picked ? PurrHostingMode.Consensus : PurrHostingMode.PlayerHosted;
+                project.Hosting = picked;
                 project.Save();
                 GUIUtility.ExitGUI(); // What's shown below goes by it, and this event has no layout for that
             }
-            if (consensus)
+            EditorGUILayout.LabelField(PurrHostingGUI.Says(mode), EditorStyles.wordWrappedMiniLabel);
+            if (mode == PurrHostingMode.Consensus)
             {
                 EditorGUI.BeginChangeCheck();
                 var region = PurrHostingGUI.Region(new GUIContent("Region", "PurrLay's region for new Consensus rooms. Fastest takes the one that answers first. Joining always uses the room's own region."), project.region);
@@ -295,7 +294,7 @@ namespace PurrNet.Cheetah.Editor
                     project.Save();
                 }
             }
-            PurrHostingGUI.Needs("", consensus);
+            if (PurrHostingGUI.UsesRelay(mode)) PurrHostingGUI.Needs("", mode == PurrHostingMode.Consensus);
             PurrHostingGUI.Account();
         }
 
