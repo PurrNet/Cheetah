@@ -1,0 +1,122 @@
+An index below 0 counts from the end, and a list is changed where it is.
+
+### neg_idx_set
+var a: Array[int] = [1, 2, 3]
+var i := -1
+a[i] = 9
+print("neg_idx_set ", a[2])
+
+### neg_idx_calc
+var a: Array[int] = [1, 2, 3]
+var i := 0
+print("neg_idx_calc ", a[i - 1], " ", a[(i - 1) % 3])
+
+### str_neg
+var s := "hello"
+print("str_neg ", s[-1])
+
+### slice_neg
+func go() -> void:
+	var a: Array[int] = [1, 2, 3, 4]
+	print("slice_neg ", a.slice(-2).size(), a.slice(1, -1).size(), " ", a.find(9), " ", a.slice(1, 3)[0])
+
+### insert_neg
+func go() -> void:
+	var a: Array[int] = [1, 2, 3, 4]
+	a.remove_at(-1)
+	a.insert(-1, 9)
+	print("insert_neg ", a.size(), a[2], a[3])
+
+### idx_chain
+class Bag:
+	var items: Array[int] = [1, 2]
+	var n := 0
+var bags: Array[Bag] = []
+var k := 0
+func nx() -> int:
+	k += 1
+	return k - 1
+func go() -> void:
+	bags.append(Bag.new()); bags.append(Bag.new())
+	bags[nx()].n += 5
+	bags[nx()].items[0] += 7
+	bags[-1].n = 3
+	var i := -1
+	bags[i].n += 1
+	print("idx_chain ", bags[0].n, " ", bags[1].items[0], " ", k, " ", bags[1].n)
+
+### arr_len_minus
+var a: Array[int] = [1, 2, 3]
+func go() -> void:
+	var cur := 0
+	var prev := a[cur - 1]
+	print("arr_len_minus ", prev)
+
+### loop_mut
+var a: Array[int] = [1, 2, 3]
+func go() -> void:
+	var s := 0
+	for x in a:
+		if a.size() < 6:
+			a.append(x * 10)
+		s += x
+	print("loop_mut ", s, " ", a.size())
+
+### loop_erase
+var a: Array[int] = [1, 2, 3, 4]
+func go() -> void:
+	var s := 0
+	for x in a:
+		s = s * 10 + x
+		a.erase(x)
+	print("loop_erase ", s, " ", a.size())
+
+### loop_reassign
+var a: Array[int] = [1, 2, 3]
+func go() -> void:
+	var s := 0
+	for x in a:
+		a = [9, 9, 9, 9, 9]
+		s = s * 10 + x
+	print("loop_reassign ", s)
+
+### loop_swap
+var queue: Array[int] = [1, 2, 3]
+func go() -> void:
+	var sum := 0
+	for q in queue:
+		if q == 1: queue = [50, 60, 70]
+		sum += q
+	print("loop_swap ", sum)
+
+### al_loop_edit
+var q: Array[int] = [1, 2, 3, 4]
+func go() -> void:
+	var s := 0
+	for x in q:
+		s = s * 10 + x
+		if x == 2: q.erase(2)
+		if x == 1: q.append(9)
+	print("al_loop_edit ", s, q)
+
+### al_loop_set
+var q: Array[int] = [1, 2, 3]
+func fresh() -> void:
+	q = [7, 8]
+func go() -> void:
+	var s := 0
+	for x in q:
+		if x == 1: fresh()
+		s = s * 10 + x
+	print("al_loop_set ", s, q)
+
+### loop_dict_order
+var d: Dictionary[int, int] = {5: 1, 3: 2, 9: 3}
+func go() -> void:
+	d.erase(5)
+	d[5] = 4
+	d[1] = 0
+	var s := ""
+	for k in d:
+		s += str(k) + ":" + str(d[k]) + " "
+	print("loop_dict_order ", s, d.keys()[0], d.values()[0])

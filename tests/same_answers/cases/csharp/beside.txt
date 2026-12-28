@@ -1,0 +1,167 @@
+### BesideOwnMethod
+public class ItBody { public int hp = 10; }
+public class It
+{
+    public It me;
+    void Own() { GetComponent<ItBody>().hp -= 1; }
+    public void Poke() { GetComponent<ItBody>().hp -= 5; }
+    void Run()
+    {
+        me = this;
+        var body = GetComponent<ItBody>();
+        Own();
+        Say($"{body.hp}");
+        Go();
+    }
+    void Go()
+    {
+        var body = GetComponent<ItBody>();
+        int was = body.hp;
+        me.Poke();
+        Say($"{was} {body.hp} {GetComponent<ItBody>().hp}");
+        for (int i = 0; i < 2; i++) { Say($"{body.hp}"); me.Poke(); }
+    }
+}
+
+### BesideKeptInField
+public class ItBody
+{
+    public int hp = 10;
+    public void Hit(int by) { hp -= by; }
+    public int Left() => hp;
+}
+public class It
+{
+    public ItBody kept;
+    void Run() { kept = GetComponent<ItBody>(); Go(); }
+    void Go()
+    {
+        var body = GetComponent<ItBody>();
+        int was = body.hp;
+        kept.Hit(2);
+        Say($"{was} {body.hp} {body.Left()} {kept.hp}");
+        kept.hp += 7;
+        Say($"{body.hp} {body.Left()}");
+    }
+}
+
+### BesideCalledBack
+public class ItBody { public int hp = 10; public It hub; public void Back() { hub.Poke(); } }
+public class It
+{
+    public ItBody kept;
+    public int pokes;
+    public void Poke() { GetComponent<ItBody>().hp -= 5; pokes++; }
+    void Run() { kept = GetComponent<ItBody>(); kept.hub = this; Go(); }
+    void Go()
+    {
+        int was = pokes;
+        kept.Back();
+        Say($"{GetComponent<ItBody>().hp} {was} {pokes}");
+        if (GetComponent<ItBody>().hp == 5) kept.Back();
+        Tell();
+    }
+    void Tell() { Say($"{GetComponent<ItBody>().hp} {pokes}"); }
+}
+
+### BesideEventHandler
+public class ItBody { public int hp = 10; public event Action Hurt; public void Raise() { hp -= 1; Hurt?.Invoke(); } }
+public class It
+{
+    public ItBody kept;
+    void OnHurt() { GetComponent<ItBody>().hp -= 7; }
+    void Run() { kept = GetComponent<ItBody>(); kept.Hurt += OnHurt; Go(); }
+    void Go() { var body = GetComponent<ItBody>(); kept.Raise(); Say($"{body.hp} {GetComponent<ItBody>().hp}"); }
+}
+
+### BesideLambda
+public class ItBody { public int hp = 10; }
+public class It
+{
+    void Run()
+    {
+        var body = GetComponent<ItBody>();
+        Action hit = () => GetComponent<ItBody>().hp--;
+        hit();
+        Say($"{body.hp}");
+        hit();
+        Say($"{GetComponent<ItBody>().hp} {body.hp}");
+    }
+}
+
+### BesideBaseMethod
+public class ItBody { public int hp = 10; }
+public class ItBase
+{
+    public ItBase self;
+    public void Hurt() { GetComponent<ItBody>().hp -= 3; Over(); }
+    protected virtual void Over() { }
+}
+public class It : ItBase
+{
+    protected override void Over() { GetComponent<ItBody>().hp += 100; }
+    void Run() { self = this; Go(); }
+    void Go()
+    {
+        var body = GetComponent<ItBody>();
+        Hurt();
+        Say($"{body.hp}");
+        self.Hurt();
+        Say($"{body.hp} {GetComponent<ItBody>().hp}");
+    }
+}
+
+### BesideLookedUp
+public class ItBody { public int hp = 10; public void Hit(int by) { hp -= by; } public int Left() => hp; }
+public class It
+{
+    public ItBody kept;
+    void Run() { kept = GetComponent<ItBody>(); Go(); Say($"{Gone()}"); }
+    void Go()
+    {
+        if (TryGetComponent(out ItBody body)) { int was = body.hp; kept.Hit(1); Say($"{was} {body.hp}"); }
+        if (TryGetComponent(out ItBody other) && other.hp > 0) { kept.Hit(1); Say($"{other.hp} {other.Left()}"); }
+    }
+    int Gone()
+    {
+        var body = GetComponent<ItBody>();
+        if (body == null) return -1;
+        kept.Hit(3);
+        return body.hp;
+    }
+}
+
+### BesidePassed
+public class ItBody { public int hp = 10; public void Hit(int by) { hp -= by; } }
+public class It
+{
+    public ItBody kept;
+    void Take(ItBody body) { kept.Hit(1); Say($"{body.hp}"); }
+    void Both(ItBody a, ItBody b) { a.Hit(1); Say($"{a.hp} {b.hp}"); }
+    void Run() { kept = GetComponent<ItBody>(); Go(); }
+    void Go() { Take(GetComponent<ItBody>()); Take(kept); Both(kept, kept); }
+}
+
+### PlaceMovedElsewhere
+public class It
+{
+    public It me;
+    public void Slide() { transform.localPosition += new Vector3(0f, 2f, 0f); }
+    void Run() { me = this; Go(); There(); }
+    void Go()
+    {
+        float was = transform.localPosition.y;
+        me.Slide();
+        Say($"{was} {transform.localPosition.y}");
+        Slide();
+        Say($"{transform.localPosition.y}");
+    }
+    void There()
+    {
+        me.transform.localPosition = new Vector3(9f, 8f, 7f);
+        Say($"{transform.localPosition.x} {transform.localPosition.z}");
+        Action up = () => me.Slide();
+        up();
+        Say($"{transform.localPosition.y}");
+    }
+}

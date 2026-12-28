@@ -1,0 +1,155 @@
+Godot works a line out from left to right, but a field written alone is read after the calls beside it.
+
+### read_order
+var n := 1
+func nx() -> int:
+	n += 1
+	return n
+func go() -> void:
+	var r := n + nx() * 10 + n * 100
+	var q := n * 100 + nx()
+	print("read_order ", r, " ", q)
+
+### arr_order
+var n := 1
+func nx() -> int:
+	n += 1
+	return n
+func two(a: int, b: int) -> int:
+	return a * 10 + b
+func go() -> void:
+	var v: Array[int] = [n, nx(), n]
+	print("arr_order ", v[0], v[1], v[2], " ", two(n, nx()), " ", Vector2i(n, nx()).x)
+
+### compound_order
+var n := 1
+func nx() -> int:
+	n += 5
+	return 1
+func go() -> void:
+	n += nx()
+	var a: Array[int] = [1, 2]
+	print("compound_order ", n)
+
+### order_args
+var log: Array[int] = []
+func t(n: int) -> int:
+	log.append(n)
+	return n
+func three(a: int, b: int, c: int) -> int:
+	return a * 100 + b * 10 + c
+func go() -> void:
+	var r := three(t(1), t(2), t(3)) + t(4) * t(5)
+	print("order_args ", r, " ", log[0], log[1], log[2], log[3], log[4])
+
+### idx_order
+var log: Array[int] = []
+var a: Array[int] = [2, 3, 4]
+func nx(n: int) -> int:
+	log.append(n)
+	return n
+func go() -> void:
+	a[nx(0)] = nx(2)
+	print("idx_order ", log[0], log[1])
+
+### idx_twice
+var log: Array[int] = []
+var a: Array[int] = [2, 3, 4]
+func nx() -> int:
+	log.append(1)
+	return log.size() - 1
+func go() -> void:
+	a[nx()] += 10
+	print("idx_twice ", a[0], " ", a[1], " ", log.size())
+
+### idx_pow
+var log: Array[int] = []
+var a: Array[int] = [2, 3, 4]
+func nx() -> int:
+	log.append(1)
+	return log.size() - 1
+func go() -> void:
+	a[nx()] **= 2
+	print("idx_pow ", a[0], " ", a[1], " ", a[2], " ", log.size())
+
+### arg_order
+var n := 1
+func bump() -> int:
+	n += 1
+	return n
+func pair(a: int, b: int) -> int:
+	return a * 10 + b
+func go() -> void:
+	print("arg_order ", pair(n, bump()))
+
+### hoist_order
+var a: Array[int] = [1, 2, 3]
+var n := 0
+func nx() -> int:
+	n += 1
+	a.append(n)
+	return n
+func go() -> void:
+	var r := nx() + a.filter(func(x: int) -> bool: return x > 0).size() * 10 + nx() * 100 + a.size() * 1000
+	print("hoist_order ", r)
+
+### hoist_and
+var a: Array[int] = [1]
+func go() -> void:
+	var i := 5
+	if i < a.size() and a[i] > 0:
+		print("no")
+	var s := 0
+	if a.size() > 3 and a.pop_back() == 1 or a.filter(func(x: int) -> bool: return x > 0).size() == 1:
+		s = 1
+	print("hoist_and ", s, " ", a.size())
+
+### hoist_while
+var a: Array[int] = [1, 2, 3]
+func go() -> void:
+	var n := 0
+	while a.filter(func(x: int) -> bool: return x > n).size() > 0:
+		n += 1
+		if n == 1: continue
+	print("hoist_while ", n)
+
+### hoist_elif
+var a: Array[int] = [1, 2, 3]
+func go() -> void:
+	var s := ""
+	if a.size() == 1: s = "x"
+	elif a.pop_back() == 2: s = "y"
+	elif a.pop_back() == 2: s = "z"
+	elif a.pop_back() == 1: s = "w"
+	print("hoist_elif ", s, " ", a.size())
+
+### match_side
+var n := 0
+func nx() -> int:
+	n += 1
+	return n
+func go() -> void:
+	var s := ""
+	match nx():
+		2: s = "two"
+		1: s = "one"
+		_: s = "other"
+	print("match_side ", s, " ", n)
+
+### compound_hit
+var hp := 100
+func absorb() -> int:
+	hp -= 10
+	return 1
+func go() -> void:
+	hp -= absorb()
+	print("compound_hit ", hp)
+
+### neg_once
+var n := 0
+var a: Array[int] = [1, 2, 3]
+func arr() -> Array[int]:
+	n += 1
+	return a
+func go() -> void:
+	print("neg_once ", arr()[-1], " ", n)

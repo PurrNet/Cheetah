@@ -1,0 +1,99 @@
+Names the match has a meaning of its own for, or has twice.
+
+### names_the_match_has
+var count := 1
+var event := 2
+var world := 3
+func default(int32: int) -> int:
+	return int32 + 1
+func mut(system: int, component := 3) -> int:
+	return system + component
+func go() -> void:
+	var transform := 1; var List := 2; var out := 4; var params := 5
+	var query := 6; var string := 11; var new := 12; var long := 3; var with := 1; var given := 2
+	print("names_the_match_has ", count + event + world + default(4) + mut(1), " ", transform + List + out + params + query + string + new + long + with + given)
+
+### shadow_cls
+var pShadowCls := 5
+func go() -> void:
+	var pShadowCls := 6
+	var Entity := 2
+	var deltaTime := 2
+	var time := 4
+	print("shadow_cls ", pShadowCls + self.pShadowCls + Entity + deltaTime + time)
+
+### shadow_local
+var hp := 5
+func go() -> void:
+	var hp := 7
+	hp += 1
+	self.hp += 10
+	print("shadow_local ", hp, " ", self.hp)
+
+### self_shadow_param
+var hp := 5
+var armor := 1
+func setup(hp: int, armor: int) -> void:
+	self.hp = hp
+	self.armor = armor
+func go() -> void:
+	setup(9, 4)
+	print("self_shadow_param ", hp, " ", armor)
+
+### self_shadow_read
+var speed := 5
+func f() -> int:
+	var speed := self.speed * 2
+	return speed + self.speed
+func go() -> void:
+	print("self_shadow_read ", f())
+
+### there_field
+var there := 1
+func go() -> void:
+	there += 1
+	print("there_field ", there)
+
+### match_types
+func f(v: int) -> String:
+	match v:
+		1, 2: return "a"
+		3 when hp > 2: return "b"
+		3: return "c"
+		_: return "d"
+var hp := 1
+func go() -> void:
+	print("match_types ", f(1), f(2), f(3), f(9))
+
+### match_cont
+func go() -> void:
+	var s := ""
+	for i in 5:
+		match i:
+			1: continue
+			3: break
+			_: s += "x"
+		s += str(i)
+	print("match_cont ", s)
+
+### match_expr
+func go() -> void:
+	var a := 3
+	var b := 3
+	var s := ""
+	match a:
+		b: s += "eq"
+		_: s += "no"
+	match a:
+		1 + 2: s += "eq"
+		_: s += "no"
+	print("match_expr ", s)
+
+### match_float: refused PGD0041
+func go() -> void:
+	var a := 3
+	var s := ""
+	match a:
+		3.0: s += "eq"
+		_: s += "no"
+	print("match_float ", s)

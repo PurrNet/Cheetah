@@ -1,0 +1,90 @@
+## The Godot side of hosts/gdscript.mjs: reads a list of programs, runs each as the plain GDScript it is, or lowers each
+## to Purr, and writes what came of it.
+##   godot --headless --path <project with the addon> --script res://gdscript.gd -- <run|lower> <in.json> <out.json>
+## in: [{name, source}]; out of `run`: {name: [line, ...] or {error}}; out of `lower`: {said: {name: {refused} or {crash}},
+## purr, map, order}, the Purr one game of all that were accepted.
+extends SceneTree
+
+
+# What Godot prints and what it says went wrong, kept instead of read from its output
+class Heard extends Logger:
+	var lines := PackedStringArray()
+	var wrong := PackedStringArray()
+
+	func _log_message(message: String, error: bool) -> void:
+		if not error:
+			lines.append(message.trim_suffix("\n"))
+
+	func _log_error(_function: String, file: String, line: int, code: String, rationale: String, _notify: bool, type: int, _traces: Array[ScriptBacktrace]) -> void:
+		if type != ERROR_TYPE_WARNING:
+			wrong.append("%s (%s:%d)" % [rationale if rationale != "" else code, file.get_file(), line])
+
+	func take() -> Array:
+		var had := [Array(lines), Array(wrong)]
+		lines.clear()
+		wrong.clear()
+		return had
+
+
+var heard := Heard.new()
+
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	var list: Array = JSON.parse_string(FileAccess.get_file_as_string(args[1]))
+	OS.add_logger(heard)
+	var out := _run(list) if args[0] == "run" else _lower(list)
+	OS.remove_logger(heard)
+	var f := FileAccess.open(args[2], FileAccess.WRITE)
+	f.store_string(JSON.stringify(out))
+	f.close()
+	quit()
+
+
+# A program as a simulated script. Each has a tick of its own to answer in, so no two write at once
+func _script(program: Dictionary, turn: int) -> String:
+	var source: String = program.source
+	if not source.contains("func go("):
+		source = "func go() -> void:\n" + "\n".join(Array(source.strip_edges(false).split("\n")).map(func(l: String) -> String: return "\t" + l)) + "\n"
+	return "class_name %s\nextends SimulatedIdentity\nvar same_answers_turn := 0\n%s\nfunc _ready() -> void:\n\tSimulated.on(tick, _same_answers)\nfunc _same_answers(_delta: float) -> void:\n\tsame_answers_turn += 1\n\tif same_answers_turn == %d:\n\t\tprint(\"@@%s\")\n\t\tgo()\n" % [program.name, source, turn, program.name]
+
+
+func _run(list: Array) -> Dictionary:
+	var out := {}
+	for program: Dictionary in list:
+		var script := GDScript.new()
+		script.source_code = _script(program, 1).replace("class_name %s\n" % program.name, "\n")
+		heard.take()
+		if script.reload() == OK:
+			var node: Object = script.new()
+			node.call("go")
+			node.free()
+		var said := heard.take()
+		out[program.name] = {"error": "; ".join(said[1])} if not said[1].is_empty() else said[0]
+	return out
+
+
+func _lower(list: Array) -> Dictionary:
+	var out := {"said": {}, "purr": "", "map": "", "order": []}
+	var scripts := []
+	for program: Dictionary in list:
+		var one := {"path": "res://%s.gd" % program.name, "text": _script(program, scripts.size() + 1)}
+		var lower := PurrLower.new()
+		heard.take()
+		lower.lower([one], [], {}, "Same")
+		var said := heard.take()
+		if not said[1].is_empty():
+			out.said[program.name] = {"crash": "; ".join(said[1])}
+		elif not lower.errors.is_empty():
+			out.said[program.name] = {"refused": lower.errors.map(func(e: Dictionary) -> Dictionary: return {"code": e.code, "message": "%d:%d %s" % [e.line, e.col, e.message]})}
+		else:
+			scripts.append(one)
+			out.order.append(program.name)
+	var game := PurrLower.new()
+	game.lower(scripts, [], {}, "Same")
+	var wrong: Array = heard.take()[1] + game.errors.map(func(e: Dictionary) -> String: return "%s:%d %s %s" % [e.file, e.line, e.code, e.message])
+	if not wrong.is_empty():
+		out["together"] = wrong
+	out.purr = game.text + "\nevent(EarlySpawned) Same_answers(with Main)\n{\n%s}\n" % "".join(out.order.map(func(name: String) -> String: return "    Spawn(%s { });\n" % name))
+	out.map = PurrLineMap.text(game.lines, game.host_names())
+	return out

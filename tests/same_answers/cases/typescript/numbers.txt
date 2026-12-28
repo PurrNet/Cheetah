@@ -1,0 +1,109 @@
+An i32 holds whole numbers of 32 bits and an f32 has 24 bits of them, where TypeScript has one number of 53.
+
+### WholeDivision
+export class It extends Simulated {
+    out: string[] = []; big: i32 = 2000000001; two: i32 = 2; low: i32 = -7; exact: i32 = -8;
+    @on(Events.Spawned) run() {
+        this.out.push(`${Math.trunc(this.big / this.two)} ${Math.floor(this.big / 2)} ${Math.ceil(this.big / 2)} ${Math.trunc((this.big + 2) / 3)}`);
+        this.out.push(`${Math.trunc(this.low / 2)} ${Math.floor(this.low / 2)} ${Math.ceil(this.low / 2)} ${Math.floor(this.exact / 2)} ${Math.floor(this.low / -2)} ${Math.ceil(this.low / -2)}`);
+        const half: i32 = Math.trunc(this.big / 2);
+        this.out.push(`${half} ${this.low / 2} ${1 + Math.trunc(this.big / 2) * 2}`);
+        this.out.push(`${Math.floor(this.big)} ${Math.round(this.big)} ${Math.trunc(this.big)} ${Math.ceil(this.big)}`);
+    }
+}
+
+### HalvedLater
+export class It extends Simulated {
+    out: string[] = []; hp: i32 = 9;
+    @on(Events.Spawned) run() {
+        let half = Math.trunc(this.hp / 2);
+        half += 0.5;
+        this.out.push(`${half}`);
+        let count = Math.floor(this.hp / 2);
+        count += 3;
+        this.hp = count;
+        this.out.push(`${this.hp}`);
+    }
+}
+
+### RoundHalves
+export class It extends Simulated {
+    out: string[] = []; odd: f32 = 8388609; under: f32 = 0.49999997; x: f32 = 2.5;
+    @on(Events.Spawned) run() {
+        this.out.push(`${Math.round(this.odd)} ${Math.round(this.under)} ${Math.round(this.x)} ${Math.round(-this.x)} ${Math.round(this.x - 0.25)} ${Math.round(this.x + 1)}`);
+    }
+}
+
+### SortFarApart
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [2000000000, -2000000000, 5];
+    @on(Events.Spawned) run() {
+        this.l.sort((a, b) => a - b);
+        this.out.push(`${this.l[0]} ${this.l[1]} ${this.l[2]}`);
+        this.l.sort((a, b) => b - a);
+        this.out.push(`${this.l[0]} ${this.l[1]} ${this.l[2]}`);
+    }
+}
+
+### LengthOfItsOwn: refused PTS0005
+type ItRope = { length: f32 };
+export class It extends Simulated {
+    out: string[] = []; rope: ItRope = { length: 2.5 }; hp: i32 = 0;
+    @on(Events.Spawned) run() {
+        let n = 1;
+        n += this.rope.length;
+        this.hp = n;
+        this.out.push(`${this.hp}`);
+    }
+}
+
+### WholeLiterals
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [1, 2, 3, 4];
+    @on(Events.Spawned) run() {
+        const at: i32 = (3 + 4) % 5;
+        this.out.push(`${at} ${7 % 3} ${(1 << 2 | 1) + 1} ${this.l[5 % 3]} ${Math.trunc(16 / 5) & 1}`);
+    }
+}
+
+### TimesFraction: refused PTS0005
+export class It extends Simulated {
+    out: string[] = []; hp: i32 = 7;
+    @on(Events.Spawned) run() { this.hp *= 1.5; }
+}
+
+### PlusFraction: refused PTS0005
+export class It extends Simulated {
+    out: string[] = []; hp: i32 = 7; by: f32 = 0.5;
+    @on(Events.Spawned) run() { this.hp -= this.by; }
+}
+
+### FractionRemainder: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; size: f32 = 7.5;
+    @on(Events.Spawned) run() { this.size %= 2; }
+}
+
+### FractionBits: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; size: f32 = 7;
+    @on(Events.Spawned) run() { this.size |= 2; }
+}
+
+### Wraps: differs, scripts.md
+export class It extends Simulated {
+    out: string[] = []; big: i32 = 2000000000;
+    @on(Events.Spawned) run() { this.out.push(`${this.big + this.big}`); }
+}
+
+### RemainderOfZero: differs, scripts.md
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 7; none: i32 = 0;
+    @on(Events.Spawned) run() { this.out.push(`${this.n % this.none} ${Math.trunc(this.n / this.none)}`); }
+}
+
+### ThirtyTwoBits: differs, scripts.md
+export class It extends Simulated {
+    out: string[] = []; x: f32 = 0.1; y: f32 = 0.2;
+    @on(Events.Spawned) run() { this.out.push(`${this.x + this.y}`); }
+}

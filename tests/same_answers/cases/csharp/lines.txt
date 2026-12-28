@@ -1,0 +1,202 @@
+### ChainedPlaces
+public class It
+{
+    public int calls;
+    public int[] row = new int[8];
+    int Next() => ++calls;
+    void Run()
+    {
+        int a;
+        row[Next()] = a = Next();
+        Say($"{row[1]} {row[2]} {a}");
+        var other = new int[8];
+        row[Next()] = other[Next()] = Next();
+        Say($"{row[3]} {other[4]} {calls}");
+        int b = other[Next()] = Next();
+        Say($"{b} {other[6]} {other[7]}");
+        int c = 1, d, e;
+        d = e = c += 2;
+        Say($"{c} {d} {e}");
+    }
+}
+
+### ReadsAndCalls
+public class It
+{
+    public int hp = 7;
+    int Bump(int by) { hp += by; return hp; }
+    void Run()
+    {
+        Say($"{hp + Bump(2) * hp} {hp - (Bump(1) - hp)}");
+        int i = 0;
+        var row = new int[4];
+        row[i++] = i;
+        row[i] = i++ + i;
+        Say($"{row[0]} {row[1]} {i}");
+        hp = Bump(1) + hp++;
+        Say($"{hp}");
+    }
+}
+
+### ConditionsThatCall
+public class It
+{
+    public int calls;
+    bool Ask(bool yes) { calls++; return yes; }
+    void Run()
+    {
+        bool a = Ask(false) && Ask(true), b = Ask(true) || Ask(true);
+        Say($"{calls} {(a ? 1 : 0)} {(b ? 1 : 0)}");
+        a = Ask(false) & Ask(true);
+        b |= Ask(true);
+        Say($"{calls} {(a ^ b ? 1 : 0)}");
+        for (int i = 0; Ask(i < 2); i++) { }
+        while (Ask(calls < 12) && !Ask(false)) { }
+        Say($"{calls}");
+    }
+}
+
+### PatternsJoined
+public class It
+{
+    static int Same(int a) => a;
+    static bool In(int a, bool b) => a is 3 or 4 && b;
+    static bool Out(int a, bool b) => a is not (3 or 4) || b;
+    void Run()
+    {
+        int a = Same(3);
+        Say($"{(In(3, false) ? 1 : 0)} {(In(4, true) ? 1 : 0)} {(Out(3, false) ? 1 : 0)} {(Out(5, false) ? 1 : 0)}");
+        Say($"{(a is > 1 and < 4 && a != 3 ? 1 : 0)} {(!(a is 1 or 2) ? 1 : 0)} {(a is < 0 or > 2 == true ? 1 : 0)}");
+        Say($"{a switch { < 2 => 1, 3 when a > 5 => 2, 3 or 4 => 5, _ => 9 } * 2}");
+    }
+}
+
+### ValueNamed
+public class It
+{
+    public int? best;
+    static int? Maybe(int a) { if (a > 0) return a; return null; }
+    static bool Big(int? n) => n is int v && v > 2;
+    static int Twice(int? n) { if (!(n is int v)) return -1; return v * 2; }
+    void Run()
+    {
+        var x = Maybe(3);
+        Say($"{(Big(3) ? 1 : 0)} {(Big(1) ? 1 : 0)} {(Big(null) ? 1 : 0)} {Twice(4)} {Twice(null)}");
+        Say($"{(x is int n ? n * 2 : -1)} {(best is int m ? m : 7)} {best ?? 5} {(x ?? 1) + 1}");
+        if (Maybe(4) is int k && k > 3) Say($"{k}");
+        best = x + 1;
+        Say($"{best} {(best.HasValue ? 1 : 0)} {best.Value - 1}");
+    }
+}
+
+### ValueNamedThenChanged: refused PCS0149
+public class It
+{
+    static int? Maybe(int a) { if (a > 0) return a; return null; }
+    void Run()
+    {
+        var x = Maybe(3);
+        if (!(x is int v)) return;
+        x = 9;
+        Say($"{v}");
+    }
+}
+
+### StructOperators
+public struct ItMoney
+{
+    public int cents;
+    public static ItMoney operator +(ItMoney a, ItMoney b) => new ItMoney { cents = a.cents + b.cents };
+    public static ItMoney operator -(ItMoney a) => new ItMoney { cents = -a.cents };
+    public static ItMoney operator *(ItMoney a, int by) => new ItMoney { cents = a.cents * by };
+    public static bool operator <(ItMoney a, ItMoney b) => a.cents < b.cents;
+    public static bool operator >(ItMoney a, ItMoney b) => a.cents > b.cents;
+    public static bool operator ==(ItMoney a, ItMoney b) => a.cents == b.cents;
+    public static bool operator !=(ItMoney a, ItMoney b) => a.cents != b.cents;
+    public override bool Equals(object o) => false;
+    public override int GetHashCode() => cents;
+}
+public class It
+{
+    void Run()
+    {
+        var a = new ItMoney { cents = 3 };
+        var b = new ItMoney { cents = 4 };
+        Say($"{(a + b * 2).cents} {((a + b) * 2).cents} {(-a + b).cents} {(-(a + b)).cents}");
+        a += b;
+        Say($"{a.cents} {(a > b ? 1 : 0)} {(a == b ? 1 : 0)} {(a + -b != b ? 1 : 0)}");
+    }
+}
+
+### StructConverted: refused PCS0154
+public struct ItFixed { public int raw; public static implicit operator ItFixed(int v) => new ItFixed { raw = v * 100 }; }
+public class It
+{
+    void Run() { ItFixed f = 3; Say($"{f.raw}"); }
+}
+
+### StructCast: refused PCS0154
+public struct ItFixed { public int raw; public static explicit operator int(ItFixed f) => f.raw / 100; }
+public class It
+{
+    void Run() { var f = new ItFixed { raw = 300 }; Say($"{(int)f}"); }
+}
+
+### StructIndexed: refused PCS0154
+public struct ItPair { public int a, b; public int this[int i] => i == 0 ? a : b; }
+public class It
+{
+    void Run() { var p = new ItPair { b = 3 }; Say($"{p[1]}"); }
+}
+
+### StructStepped: refused PCS0154
+public struct ItCount { public int n; public static ItCount operator ++(ItCount c) => new ItCount { n = c.n + 1 }; }
+public class It
+{
+    void Run() { var c = new ItCount(); c++; Say($"{c.n}"); }
+}
+
+### GetThatChanges: refused PCS0157
+public struct ItCount { public int n; public int Next { get { n++; return n; } } }
+public class It
+{
+    void Run() { var c = new ItCount(); Say($"{c.Next}"); }
+}
+
+### RecordStruct: refused PCS0300
+public record struct ItPair(int A, int B);
+public class It
+{
+    void Run() { ItPair p = default; Say($"{p.A}"); }
+}
+
+### LoopsThatStepElsewhere
+public class It
+{
+    static void Skip(ref int i) { i++; }
+    void Run()
+    {
+        int s = 0, k = 3;
+        for (int i = 3; --i >= 0;) s = s * 2 + i;
+        for (int i = 3; i-- > 0;) s = s * 2 + i;
+        for (int i = 0, j = 10; i < j; i++, j--) { if (i == 2) continue; if (j == 6) break; s += i * j; }
+        for (int i = 0; i < 6; i++) { if (i == 2) i++; Skip(ref i); s = s * 3 + i; }
+        while (k-- > 0) s += k;
+        do { s--; } while (s > 5000);
+        Say($"{s} {k}");
+    }
+}
+
+### ValueInText
+public class It
+{
+    public int? best;
+    public float? speed = 1.5f;
+    void Run()
+    {
+        string s = "a" + best + speed;
+        Say($"[{best}] [{speed:F2}] {s} {best.ToString()}");
+        best = 4;
+        Say($"[{best}] {best.ToString()}");
+    }
+}
