@@ -2195,6 +2195,10 @@ While it does, `Background` is true.
 
 Save a simulated script while the game runs, and the running match goes on with the new code, keeping its state. A field
 you just added can be read by plain scripts after the next Play.
+
+Save the main scene, and a simulated node or a body you added to it joins the running match, and one you took out leaves
+it. One that is tied to others, by a joint, a field or a simulated parent, comes at the next Play. So does a new position
+or Inspector value of a node that was already there.
 :::
 
 :::unity
