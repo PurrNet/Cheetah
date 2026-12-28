@@ -224,6 +224,36 @@ func _run() -> void:
 	print("ok: bound")
 	quit()
 `,
+    // Files changed by another program (git, a text editor) while Godot has what they were, as an editor open meanwhile has:
+    // the scene itself, and one it only names
+    "outside.gd": `extends SceneTree
+
+
+func _initialize() -> void:
+	var main: PackedScene = load("res://main.tscn")   # ...held, with all it names
+	for change: Array in [["main.tscn", "[node name=\\"Spawner\\" type=\\"Node2D\\" parent=\\".\\"]\\n", "position = Vector2(41, 7)\\n", "41.0, 7.0"],
+			["ball.tscn", "[node name=\\"Ball\\" type=\\"Node2D\\"]\\n", "scale = Vector2(3, 5)\\n", "3.0, 5.0"]]:
+		var path: String = "res://" + change[0]
+		var was := FileAccess.get_file_as_string(path)
+		_write(path, was.replace(change[1], change[1] + change[2]))
+		var built := PurrBuild.new().run(true)
+		_write(path, was)
+		if not built or not FileAccess.get_file_as_string(PurrBuild.SOURCE + "/game.purr").contains(change[3]):
+			printerr("FAIL: the game is built of the %s Godot had, not of the file" % change[0])
+			quit(1)
+			return
+	if not PurrBuild.new().run(true) or main == null:
+		quit(1)
+		return
+	print("ok: built of the files")
+	quit()
+
+
+func _write(path: String, text: String) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+`,
     // A test that forgets the main scene
     "forgets.gd": `extends SceneTree
 
@@ -275,6 +305,7 @@ const before = written();
 await run("rebuild then quit", 600, project, ["--script", "res://build_game.gd"], { says: ["ok: no match during shutdown"] });
 if (written().join() !== before.join()) fail("a build of an unchanged project wrote its Purr again");
 await run("rebuild then continue", 600, project, ["--script", "res://build_game.gd", "--", "continue"], { says: ["ok: running after build"] });
+await run("scenes changed outside Godot", 600, project, ["--script", "res://outside.gd"], { says: ["ok: built of the files"] });
 await run("a test that adds the main scene: its nodes are the match's", 60, project, ["--script", "res://test.gd"], { says: ["ok: bound"] });
 // The test is ended as it waits for the match. Godot before 4.6 doesn't free what waits then, and says so
 const [, minor] = /^4\.(\d+)/.exec(spawnSync(values.godot, ["--version"], { encoding: "utf8", windowsHide: true }).stdout) ?? [];
