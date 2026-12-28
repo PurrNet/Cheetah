@@ -93,6 +93,7 @@ static bool carry_bytes(const purr_layout *old, const purr_layout_world *old_wor
 #include <windows.h>
 #define LIBRARY_SUFFIX ".dll"
 #else
+#include <dirent.h>
 #include <dlfcn.h>
 #include <sys/stat.h>
 #ifdef __APPLE__
@@ -287,19 +288,53 @@ static void pack_path(const uint32_t n, char *out, const size_t size)
     snprintf(out, size, "%s/pack-%u", reload.dir, (unsigned)n);
 }
 
-// Loads the newest pack purr wrote in the run's folder, if it's newer than
-// the one loaded: purr writes one with each build, and again when a file an
-// asset names changes, so a saved file is in the running game at once.
-// `gap`: how many numbers may be missing, 0 where every pack is taken as it comes.
-static uint32_t newest_pack(const uint32_t gap)
+// The highest n of a file `<prefix><n><suffix>` in `dir`, or 0 for none.
+static uint32_t newest(const char *dir, const char *prefix, const char *suffix)
 {
-    char path[4096];
-    uint32_t newest = reload.pack;
-    for (uint32_t n = newest + 1u; n - newest <= gap + 1u; n++) {
-        pack_path(n, path, sizeof path);
-        if (file_exists(path)) newest = n;
+    uint32_t most = 0;
+    const size_t prefix_size = strlen(prefix), suffix_size = strlen(suffix);
+#ifdef _WIN32
+    char pattern[4096];
+    snprintf(pattern, sizeof pattern, "%s/%s*", dir, prefix);
+    WIN32_FIND_DATAA found;
+    const HANDLE find = FindFirstFileA(pattern, &found);
+    if (find == INVALID_HANDLE_VALUE) return 0;
+    do {
+        const char *name = found.cFileName;
+#else
+    DIR *d = opendir(dir);
+    if (!d) return 0;
+    for (const struct dirent *entry; (entry = readdir(d)) != NULL;) {
+        const char *name = entry->d_name;
+#endif
+        const size_t size = strlen(name);
+        if (size <= prefix_size + suffix_size || strncmp(name, prefix, prefix_size) != 0
+            || strcmp(name + size - suffix_size, suffix) != 0) continue;
+        uint64_t n = 0;
+        size_t i = prefix_size;
+        for (; i < size - suffix_size && name[i] >= '0' && name[i] <= '9' && n <= UINT32_MAX; i++) n = n * 10u + (uint64_t)(name[i] - '0');
+        if (i == size - suffix_size && n > most && n <= UINT32_MAX) most = (uint32_t)n;
+#ifdef _WIN32
+    } while (FindNextFileA(find, &found));
+    FindClose(find);
+#else
     }
-    return newest;
+    closedir(d);
+#endif
+    return most;
+}
+
+static uint32_t newest_build(void)
+{
+    return newest(reload.dir, "game-", LIBRARY_SUFFIX);
+}
+
+// The newest pack purr wrote in the run's folder, or the one loaded: purr writes one with each build, and again when a
+// file an asset names changes, so a saved file is in the running game at once.
+static uint32_t newest_pack(void)
+{
+    const uint32_t found = newest(reload.dir, "pack-", "");
+    return found > reload.pack ? found : reload.pack;
 }
 
 static void take_pack(const uint32_t pack)
@@ -321,7 +356,7 @@ static bool in_room(void)
 
 static void check_pack(void)
 {
-    if (!in_room()) take_pack(newest_pack(0u));
+    if (!in_room()) take_pack(newest_pack());
 }
 
 typedef enum kept_copy { COPY_MADE, COPY_UNREAD, COPY_UNWRITTEN } kept_copy;
@@ -511,13 +546,13 @@ static const purr_host_game *load(const uint32_t build, void **library, const bo
     return loaded;
 }
 
-// The first build, `newest` of reload.dir each time it's looked at: one that can't be read yet is waited for
-static const purr_host_game *load_first(uint32_t (*newest)(void))
+// The first build, what `which` says each time it's looked at: one that can't be read yet is waited for
+static const purr_host_game *load_first(uint32_t (*which)(void))
 {
     const uint64_t since = purr_time_now_ns();
     uint32_t build = 0u;
     for (;;) {
-        const uint32_t found = newest();
+        const uint32_t found = which();
         if (found && found != build) { // (none: the one seen before went away, and is what can't be read)
             drop_held();
             reload.held = build = found;
@@ -916,26 +951,22 @@ static void take_waiting(void)
 static void check(void)
 {
     char path[4096];
-    uint32_t newest = reload.running;
-    for (;;) {
-        library_path(newest + 1u, path, sizeof path);
-        if (!file_exists(path)) break;
-        newest++;
-    }
+    // Not the next number alone: purr takes the older builds away, so after two between looks the next one is gone
+    const uint32_t build = newest_build();
     check_pack(); // Before a new build, which starts with the pack as it is
-    if (newest != reload.running && waiting_free()) {
+    if (build > reload.running && waiting_free()) {
         const uint64_t now = purr_time_now_ns();
-        if (reload.held != newest) {
+        if (reload.held != build) {
             drop_held();
-            reload.held = newest;
+            reload.held = build;
             reload.held_since = now;
         }
         void *library = NULL;
         char file[4096];
         bool held = false;
-        const purr_host_game *next = load(newest, &library, true, file, now - reload.held_since < HELD_NS ? &held : NULL);
+        const purr_host_game *next = load(build, &library, true, file, now - reload.held_since < HELD_NS ? &held : NULL);
         if (!held) { // One that can't be read yet is looked at again; one that doesn't load isn't
-            reload.running = newest;
+            reload.running = build;
             reload.held = 0u;
         }
         if (next) {
@@ -943,8 +974,8 @@ static void check(void)
             drop_waiting();
             reload.waiting = next;
             reload.waiting_library = library;
-            reload.waiting_build = newest;
-            reload.waiting_pack = newest_pack(32u); // A tool's folder counts on from the project's
+            reload.waiting_build = build;
+            reload.waiting_pack = newest_pack(); // A tool's folder counts on from the project's
             snprintf(reload.waiting_file, sizeof reload.waiting_file, "%s", file);
             reload.waiting_since = since;
         }
