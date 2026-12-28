@@ -13,12 +13,12 @@ struct purr_carry {
     purr_heaps was; // The old world's, read alone
     purr_heaps now; // ...and a copy to change, which shares the pages nothing changes
     purr_intake in; // Over `was`: each block named once
-    purr_heaps *kept[4]; // This thread's, given back at the end
+    purr_heaps *kept[PURR_WORLD_HEAPS]; // This thread's, given back at the end
 };
 
 static void let_go(purr_carry *c)
 {
-    memcpy(purr_world_heaps, c->kept, sizeof c->kept);
+    purr_text_put_back(c->kept);
     (void)purr_intake_end(&c->in, NULL);
     purr_heaps_free(&c->now);
     purr_heaps_free(&c->was);
@@ -28,7 +28,7 @@ static void let_go(purr_carry *c)
 static purr_carry *carry_begin(const void *heaps, const uint32_t size)
 {
     purr_carry *c = purr_alloc_zeroed(1, sizeof *c);
-    memcpy(c->kept, purr_world_heaps, sizeof c->kept);
+    purr_text_keep(c->kept);
     purr_reader r = {heaps, size, 0, false};
     if (!purr_heaps_unpack(&c->was, &r) || r.at != size) {
         let_go(c);

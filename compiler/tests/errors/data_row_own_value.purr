@@ -1,0 +1,9 @@
+// expect: 7:36: error: 'Item.Sword.price' depends on its own value
+// Through another row, whose value is this one's
+data Item { int price; int weight = Item.Shield.marks.count; Item next; List<int> marks; }
+
+data Item Sword { price = Item.Shield.next.price }
+data Item Shield { next = .Bow, marks = [Item.Shield.weight, 2] } // Its count is read with none of its values
+data Item Bow { price = Item.Sword.price }
+
+scene Main { }

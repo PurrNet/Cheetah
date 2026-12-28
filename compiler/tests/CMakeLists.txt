@@ -196,6 +196,29 @@ target_compile_definitions(purrc_e2e_data_rows_twin PRIVATE DATA_ROWS_HASH=${PUR
 add_test(NAME purrc_e2e_data_rows_twin COMMAND purrc_e2e_data_rows_twin)
 # A row's list of plain values read element by element, with no list made
 purr_e2e_test(data_row_lists)
+purr_e2e_test(data_rows_ahead)
+# Code as deep as generated code comes: 400 'else if' branches, and a sum of 300 parts
+set(deep_chain "")
+foreach(branch RANGE 399)
+    string(APPEND deep_chain "if (k == ${branch}) { return ${branch}; }\n    else ")
+endforeach()
+string(REPEAT "one + " 299 deep_sum)
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/deep_code/game.purr" CONTENT "scene Main { }
+singleton Took { int first; int last; int none; int sum; }
+int Take(int k)
+{
+    ${deep_chain}{ return -1; }
+}
+int Sum(int one) { return ${deep_sum}one; }
+event(EarlySpawned) Go(with Main, mut Took took)
+{
+    took.first = Take(7);
+    took.last = Take(399);
+    took.none = Take(400);
+    took.sum = Sum(1);
+}
+" @ONLY)
+purr_e2e_test(deep_code SOURCES "${CMAKE_CURRENT_BINARY_DIR}/deep_code/game.purr")
 # A flags enum: an input's and a command's value is any of its members together, held to the bits they have
 purr_e2e_test(flags)
 purr_e2e_test(properties)
@@ -2053,7 +2076,7 @@ purr_e2e_test(nested) # Lists of lists, maps of lists, lists of maps and sets, s
 target_compile_definitions(purrc_e2e_nested PRIVATE NESTED_HASH=9570809068599555149ull)
 purr_e2e_test(foreach_borrow) # A read-only foreach borrows elements that hold lists; one whose body could change them copies
 purr_e2e_test(arrays) # T[N]: fixed-length arrays in components, structs, lists, maps, events, inputs and locals
-target_compile_definitions(purrc_e2e_arrays PRIVATE ARRAYS_HASH=6542313589199366106ull)
+target_compile_definitions(purrc_e2e_arrays PRIVATE ARRAYS_HASH=13082213119965134474ull)
 purr_e2e_test(arrays_plain_input) # Bounds and padding inside integer-only array input
 purr_e2e_test(arrays_forward) # Arrays of structs whose fields and types are declared later
 purr_e2e_test(sort)
@@ -2506,6 +2529,7 @@ purr_e2e_test(scene_loads) # SceneLoads: a scene opened by its number, as each e
 purr_e2e_test(rejoined) # PlayerJoined.rejoined: leaving and returning, a number given away, a saved match, a migration
 purr_e2e_test(scenes_join_again) # Scene.JoinAgain: a restart's scene hears its players join again, from a snapshot too
 purr_e2e_test(scene_filters) # with scene, without scene: systems, views and handlers by an entity's scene
+purr_e2e_test(scene_queries) # ...and in queries: rows gone through by loops, indexes, functions, tasks, views and local handlers
 purr_e2e_test(text_arrays) # Arrays of text, lists and structs that hold them, each element its holder's own
 purr_e2e_test(actions)
 purr_e2e_test(tasks)
@@ -3192,6 +3216,38 @@ foreach(source IN LISTS PURR_ERROR_TESTS)
             "-DPURRC=${PURRC_PATH}"
             "-DSOURCE=${source}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/errors"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/expect_error.cmake")
+endforeach()
+
+# ...and code deeper than any stack has room for, which is said where it is
+string(REPEAT "if (one > 0) { one++; }\n    else " 1500 deep_chain)
+string(REPEAT "!" 2000 deep_nots)
+string(REPEAT "one + " 3000 deep_sum)
+foreach(deep chain nots sum)
+    if(deep STREQUAL "chain")
+        set(code "${deep_chain}one--;")
+        set(says "this is nested too deep in other code to be built")
+    elseif(deep STREQUAL "nots")
+        set(code "if (${deep_nots}(one > 0)) one++;")
+        set(says "this value has too many parts in one another to be built")
+    else()
+        set(code "one = ${deep_sum}one;")
+        set(says "this value has too many parts in one another to be built")
+    endif()
+    set(source "${CMAKE_CURRENT_BINARY_DIR}/errors_deep/deep_${deep}.purr")
+    file(CONFIGURE OUTPUT "${source}" CONTENT "// expect: ${says}
+event(EarlySpawned) Go(with Main)
+{
+    mut int one = 1;
+    ${code}
+}
+scene Main { }
+" @ONLY)
+    add_test(NAME purrc_error_deep_${deep}
+        COMMAND "${CMAKE_COMMAND}"
+            "-DPURRC=${PURRC_PATH}"
+            "-DSOURCE=${source}"
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/errors_deep"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/expect_error.cmake")
 endforeach()
 

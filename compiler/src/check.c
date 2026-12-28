@@ -203,6 +203,7 @@ static bool is_data_value(type t);
 static void data_collect(checker *c);
 static void data_resolve_shapes(checker *c);
 static void data_check_rows(checker *c);
+static void data_check_cycles(checker *c);
 static type check_data_read(checker *c, expr *e, type obj);
 static bool data_write_refused(const expr *target);
 static type data_conversion_refused(checker *c, expr *e, const decl *d);
@@ -5330,8 +5331,15 @@ static bool task_query_arg(const decl *m, const param *want, const expr *arg); /
 static bool query_fits(const param *want, const param *source)
 {
     if (!want || !source || want->query_local != source->query_local) return false;
+    for (int i = 0; i < want->query_scenes.in.count; i++) {
+        if (!asks_scene(&source->query_scenes, want->query_scenes.in.items[i], true)) return false;
+    }
+    for (int i = 0; i < want->query_scenes.out.count; i++) {
+        if (!asks_scene(&source->query_scenes, want->query_scenes.out.items[i], false)) return false;
+    }
     for (int i = 0; i < want->query.count; i++) {
         const param *p = &want->query.items[i];
+        if (p->scene) continue; // (Above)
         int matches = 0;
         for (int j = 0; j < source->query.count; j++) {
             const param *q = &source->query.items[j];
@@ -21166,6 +21174,91 @@ static bool check_previous_binding(const decl *sys, const param *query, param *p
     return true;
 }
 
+// The scene a filter names, as p->scene_of, or NULL after an error.
+static decl *scene_filter_of(const checker *c, param *p)
+{
+    const char *word = p->mode == PARAM_WITH ? "with" : "without";
+    p->type = (type){TY_VOID, NULL};
+    const char *extra = p->verified ? "verified" : p->previous ? "previous" : p->placement_local ? "local" : NULL;
+    if (extra) {
+        diag_error(p->verified ? p->verified_at : p->previous ? p->previous_at : p->placement_at,
+                   "'%s' does nothing on '%s scene " STR_FMT "': it says how a component is read, and this names a scene",
+                   extra, word, STR_ARG(p->type_name));
+        diag_note("remove '%s'", extra);
+        p->verified = p->previous = p->placement_local = false;
+    }
+    decl *d = find_type(c, p->type_name, p->type_at);
+    decl *other_prefab;
+    if (!d || d->kind != DECL_COMPONENT || !d->is_scene) {
+        if (d) diag_error(p->type_at, "'" STR_FMT "' is %s, and '%s scene' needs a scene", STR_ARG(p->type_name),
+                          decl_what(d), word);
+        else if (lookup(c->prog, c->unit, p->type_name, NAME_PREFAB, &other_prefab)) {
+            diag_error(p->type_at, "'" STR_FMT "' is a prefab, and '%s scene' needs a scene", STR_ARG(p->type_name),
+                       word);
+        } else {
+            diag_error(p->type_at, "unknown scene '" STR_FMT "'", STR_ARG(p->type_name));
+        }
+        diag_note("declare it with 'scene Arena { }', or use the name of a Unity scene that has Purr entities");
+        return NULL;
+    }
+    return p->scene_of = d;
+}
+
+// Adds the scene filter `p` to those of the code or the query it's in. `never`: what both `with` and `without` one
+// scene leaves of it, "system 'Spin' never runs".
+static void add_scene_filter(scene_filters *to, const param *p, const char *never)
+{
+    decl *d = p->scene_of;
+    const bool with = p->mode == PARAM_WITH;
+    if (asks_scene(to, d, with)) {
+        diag_error(p->at, "'%s scene " STR_FMT "' appears twice", with ? "with" : "without", STR_ARG(d->name));
+    } else if (asks_scene(to, d, !with)) {
+        diag_error(p->at, "%s: it's both 'with' and 'without' scene '" STR_FMT "'", never, STR_ARG(d->name));
+    } else if (with) {
+        vec_push(to->in, d);
+    } else {
+        vec_push(to->out, d);
+    }
+}
+
+// A scene holds entities of its own side. Says so of each filter of `items` that names one of the other side than
+// the entities it's for: `whose`, "system 'Spin' runs for".
+static void check_scene_sides(const param *items, const int count, const bool local, const char *whose)
+{
+    for (int i = 0; i < count; i++) {
+        const param *p = &items[i];
+        if (!p->scene || !p->scene_of || p->scene_of->is_local == local) continue;
+        diag_error(p->type_at, "'" STR_FMT "' is a %s scene, but %s %s entities", STR_ARG(p->scene_of->name),
+                   p->scene_of->is_local ? "local" : "match", whose, local ? "local" : "match");
+        diag_note("remove the filter, or name a %s scene: a scene only has entities of its own side",
+                  local ? "local" : "match");
+    }
+}
+
+// A query's `with scene` or `without scene`: which of its rows' scenes it takes. False after an error.
+static bool check_query_scene(const checker *c, const decl *sys, param *query, param *p, const bool unheard)
+{
+    const decl *d = scene_filter_of(c, p);
+    if (!d) return false;
+    const char *word = p->mode == PARAM_WITH ? "with" : "without";
+    if (!d->is_local && unheard) {
+        diag_error(p->type_at, "a local event's handler can't query by '" STR_FMT "', which is a scene of the match",
+                   STR_ARG(d->name));
+        diag_note("only a local handler of a match event can, like 'local event(Hit hit) Name(query (%s scene " STR_FMT
+                  ") others) { ... }'", word, STR_ARG(d->name));
+        p->scene_of = NULL; // (Said, so check_scene_sides doesn't)
+        return false;
+    }
+    if (!query->function_param && !check_param_side(sys, p, d)) {
+        p->scene_of = NULL;
+        return false;
+    }
+    sb never = {0};
+    sb_printf(&never, "query '" STR_FMT "' never has a row", STR_ARG(query->name));
+    add_scene_filter(&query->query_scenes, p, never.data);
+    return true;
+}
+
 // A second candidate set belongs to the system, but never to its outer
 // entity filter. Its row is compiler-only data: code reads its named fields.
 // A view takes one as a system does, and so does a local handler: local code
@@ -21215,6 +21308,10 @@ static void check_entity_query(const checker *c, decl *sys, param *query)
             diag_error(p->at, "a query can't contain another query");
             p->type = T_ERR;
             refused_binding(row, p);
+            continue;
+        }
+        if (p->scene) { // Asked of the scene each row is in, so it's in neither mask
+            check_query_scene(c, sys, query, p, sys->is_handler && sys->is_local && !hears && !refused);
             continue;
         }
         if (p->previous && !check_previous_binding(sys, query, p)) p->previous = false;
@@ -21352,6 +21449,14 @@ static void check_entity_query(const checker *c, decl *sys, param *query)
         query->query_verified_join = true;
     }
     sys->takes_verified |= mask_any(seen_verified) && sys->is_view;
+    // Scene filters alone are the query of every entity of those scenes' side
+    const scene_filters *scenes = &query->query_scenes;
+    if (!side_of) side_of = scenes->in.count ? scenes->in.items[0] : scenes->out.count ? scenes->out.items[0] : NULL;
+    if (side_of) {
+        sb whose = {0};
+        sb_printf(&whose, "query '" STR_FMT "' goes through", STR_ARG(query->name));
+        check_scene_sides(query->query.items, query->query.count, side_of->is_local, whose.data);
+    }
     query->query_local = side_of && side_of->is_local;
     query->query_of = side_of;
     if (names_transform(c->prog, mask_or(seen, seen_verified))) { // Whose Transform it can take (transform_kept.inc)
@@ -21368,36 +21473,10 @@ static void check_entity_query(const checker *c, decl *sys, param *query)
 // itself); `with Arena` takes it alone.
 static void check_scene_filter(const checker *c, decl *sys, param *p)
 {
-    const bool with = p->mode == PARAM_WITH;
-    const char *word = with ? "with" : "without";
-    p->type = (type){TY_VOID, NULL};
-    decl *d = find_type(c, p->type_name, p->type_at);
-    decl *other_prefab;
-    if (!d || d->kind != DECL_COMPONENT || !d->is_scene) {
-        if (d) diag_error(p->type_at, "'" STR_FMT "' is %s, and '%s scene' needs a scene", STR_ARG(p->type_name),
-                          decl_what(d), word);
-        else if (lookup(c->prog, c->unit, p->type_name, NAME_PREFAB, &other_prefab)) {
-            diag_error(p->type_at, "'" STR_FMT "' is a prefab, and '%s scene' needs a scene", STR_ARG(p->type_name),
-                       word);
-        } else {
-            diag_error(p->type_at, "unknown scene '" STR_FMT "'", STR_ARG(p->type_name));
-        }
-        diag_note("declare it with 'scene Arena { }', or use the name of a Unity scene that has Purr entities");
-        return;
-    }
-    bool in = false, out = false;
-    for (int i = 0; i < sys->in_scenes.count; i++) in |= sys->in_scenes.items[i] == d;
-    for (int i = 0; i < sys->out_scenes.count; i++) out |= sys->out_scenes.items[i] == d;
-    if (with ? in : out) diag_error(p->at, "'%s scene " STR_FMT "' appears twice", word, STR_ARG(d->name));
-    else if (with ? out : in) {
-        diag_error(p->at, "%s '" STR_FMT "' never runs: it's both 'with' and 'without' scene '" STR_FMT "'",
-                   system_what(sys), STR_ARG(sys->name), STR_ARG(d->name));
-    } else if (with) {
-        vec_push(sys->in_scenes, d);
-    } else {
-        vec_push(sys->out_scenes, d);
-    }
-    p->scene_of = d;
+    if (!scene_filter_of(c, p)) return;
+    sb never = {0};
+    sb_printf(&never, "%s '" STR_FMT "' never runs", system_what(sys), STR_ARG(sys->name));
+    add_scene_filter(&sys->scenes, p, never.data);
 }
 
 static void check_params(const checker *c, decl *sys)
@@ -21721,22 +21800,15 @@ static void check_params(const checker *c, decl *sys)
         sys->verified_join = true;
     }
     // A scene filter alone runs for every entity of the scenes, as an Entity parameter alone does
-    const bool scened = sys->in_scenes.count || sys->out_scenes.count;
+    const bool scened = sys->scenes.in.count || sys->scenes.out.count;
     sys->per_entity = entity || mask_any(seen) || mask_any(seen_verified) || sys->ownership || scened;
     sys->entity_local = side_of ? side_of->is_local : entity ? entity->type.kind == TY_LOCAL_ENTITY
-                      : sys->in_scenes.count ? sys->in_scenes.items[0]->is_local
-                      : sys->out_scenes.count && sys->out_scenes.items[0]->is_local;
-    // A scene holds entities of its own side
-    for (int i = 0; scened && i < sys->params.count; i++) {
-        const param *p = &sys->params.items[i];
-        if (!p->scene || p->type.kind != TY_VOID) continue;
-        decl *other;
-        const decl *s = lookup(prog, c->unit, p->type_name, NAME_TYPE, &other);
-        if (s && s->kind == DECL_COMPONENT && s->is_scene && s->is_local != sys->entity_local) {
-            diag_error(p->type_at, "'" STR_FMT "' is a %s scene, but %s '" STR_FMT "' runs for %s entities",
-                       STR_ARG(s->name), s->is_local ? "local" : "match", system_what(sys), STR_ARG(sys->name),
-                       sys->entity_local ? "local" : "match");
-        }
+                      : sys->scenes.in.count ? sys->scenes.in.items[0]->is_local
+                      : sys->scenes.out.count && sys->scenes.out.items[0]->is_local;
+    if (scened) {
+        sb whose = {0};
+        sb_printf(&whose, "%s '" STR_FMT "' runs for", system_what(sys), STR_ARG(sys->name));
+        check_scene_sides(sys->params.items, sys->params.count, sys->entity_local, whose.data);
     }
     if (sys->is_handler && sys->is_local && sys->event == prog->forgotten) check_forgotten(sys);
     if (sys->is_handler && sys->is_local && sys->event && !sys->event->is_local && !sys->is_command) check_listener(prog, sys);
@@ -27676,6 +27748,7 @@ bool check(program *prog)
         check_local_part(&c, prog->local_parts.items[i]);
     }
     data_check_rows(&c);
+    data_check_cycles(&c);
     write_givens(&c); // Before any signature: what each function is given of its caller, as the parameters it is
     diag_memory("before prefab checking");
     // Every signature first, so bodies can call any method or function.

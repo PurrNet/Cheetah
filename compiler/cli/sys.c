@@ -1459,7 +1459,16 @@ sys_thread *sys_thread_start(void (*fn)(void *user), void *user)
         return NULL;
     }
 #else
-    if (pthread_create(&t->handle, NULL, sys_thread_trampoline, t) != 0) {
+    // As much stack as the program's own: a build can be on it, the compiler and clang both, which go as deep as the
+    // code is nested. (On Windows it has what the program's file says: purr_deep_stack, compiler/CMakeLists.txt.)
+    pthread_attr_t with;
+    bool started = pthread_attr_init(&with) == 0;
+    if (started) {
+        started = pthread_attr_setstacksize(&with, 10u << 20) == 0
+            && pthread_create(&t->handle, &with, sys_thread_trampoline, t) == 0;
+        pthread_attr_destroy(&with);
+    }
+    if (!started) {
         free(t);
         return NULL;
     }

@@ -20,6 +20,7 @@
 
 #include "purr/debug.h"
 #include "purr/embed_game.h"
+#include "purr/engine.h"
 #include "purr/host.h"
 #include "purr/migrate.h"
 #include "purr/player_camera.h"
@@ -2074,10 +2075,11 @@ static void show_frame(const void *world, const uint32_t tick, const uint32_t pl
     purr_run_views.jobs = purr_platform_worker_jobs(); // As a frame's are (purr/host.h)
     // What the ticks it came past sent: its local handlers run first, as a frame's do (purr/host.h)
     if (game->events) game->events(local, &travel.events);
-    const purr_jobs *const loops_before = purr_loops_enter(purr_run_views.jobs); // As a frame's views have it (purr/host.h)
+    const purr_engine *const engine = purr_engine_of(game->game);
+    const purr_jobs *const loops_before = engine->loops_enter(purr_run_views.jobs); // As a frame's views have it (purr/host.h)
     hand_beside(tick);
     game->frame(world, NULL, 1.0f, world, NULL, 1.0f, local, &purr_run_views);
-    purr_loops_leave(loops_before);
+    engine->loops_leave(loops_before);
     // What's pressed, sent or asked for while another tick shows goes nowhere
     purr_devices_consume(&purr_run_devices);
     if (game->command && game->command_sent) {
@@ -3077,10 +3079,11 @@ bool purr_embed_view_pass(purr_embed *e, const uint32_t pass)
     purr_view_worlds view;
     void *local;
     if (!last_frame_worlds(&view, &local)) return false;
-    const purr_jobs *const loops_before = purr_loops_enter(purr_run_views.jobs); // As the frame's views had it
+    const purr_engine *const engine = purr_engine_of(purr_run_game->game);
+    const purr_jobs *const loops_before = engine->loops_enter(purr_run_views.jobs); // As the frame's views had it
     embed->pass(view.current, view.previous, view.alpha, view.verified, view.verified_previous, view.verified_alpha, local,
                 &purr_run_views, pass);
-    purr_loops_leave(loops_before);
+    engine->loops_leave(loops_before);
     // Only the ordered callback intervened in this frame. Explicit rewrites and
     // timeline views still use the full writer, including after a selection change.
     packet.pass_resume = last_view == VIEW_MATCH || last_view == VIEW_MATCH_UNBLENDED;
@@ -3161,10 +3164,11 @@ bool purr_embed_late_views(purr_embed *e, const purr_entity *entities, const uin
     purr_view_worlds view;
     void *local;
     if (!last_frame_worlds(&view, &local)) return false;
-    const purr_jobs *const loops_before = purr_loops_enter(purr_run_views.jobs); // As the frame's views had it
+    const purr_engine *const engine = purr_engine_of(purr_run_game->game);
+    const purr_jobs *const loops_before = engine->loops_enter(purr_run_views.jobs); // As the frame's views had it
     embed->late(view.current, view.previous, view.alpha, view.verified, view.verified_previous, view.verified_alpha, local,
                 &purr_run_views, entities, entity_count);
-    purr_loops_leave(loops_before);
+    engine->loops_leave(loops_before);
     return rebuild ? purr_embed_view_again(e) : true;
 }
 

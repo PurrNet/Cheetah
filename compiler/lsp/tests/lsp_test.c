@@ -10751,6 +10751,16 @@ PURR_TEST(lsp_asset_paths)
     joined = asset_path_join("D:/g/", "../../../x.png", 14);
     PURR_CHECK(strcmp(joined, "D:/x.png") == 0);
     free(joined);
+    // ...a file too when its path is shorter than the folder's
+    joined = asset_path_join("D:/g/a_long_name/", "../a.txt", 8);
+    PURR_CHECK(strcmp(joined, "D:/g/a.txt") == 0);
+    free(joined);
+    joined = asset_path_join("D:/a_long_name/", "../b/", 5);
+    PURR_CHECK(strcmp(joined, "D:/b/") == 0);
+    free(joined);
+    joined = asset_path_join("/a_long_name/", "..", 2);
+    PURR_CHECK(strcmp(joined, "/") == 0);
+    free(joined);
     joined = asset_path_join("/g/a/", "./art/", 6);
     PURR_CHECK(strcmp(joined, "/g/a/art/") == 0);
     free(joined);

@@ -1,0 +1,6 @@
+// expect: 'verified' does nothing on 'with scene Arena': it says how a component is read, and this names a scene
+// expect: remove 'verified'
+scene Main { }
+scene Arena { }
+component Spin { float speed; }
+view Show(verified Spin spin, with verified scene Arena) { Debug.Log($"{spin.speed}"); }

@@ -40,7 +40,7 @@ PURR_TEST(arrays_all_checks_pass)
     const purr_str shown = purr_text_read(&world.heap, r.shown);
     printf("    shown: %.*s\n", (int)shown.bytes, shown.ptr);
     printf("    checks: %d\n", (int)r.checks);
-    PURR_CHECK(r.checks == 18);
+    PURR_CHECK(r.checks == 21);
     PURR_CHECK(r.passed == r.checks);
     PURR_CHECK(purr_scratch_mark() == 0);
 }

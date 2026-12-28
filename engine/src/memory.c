@@ -247,33 +247,24 @@ void purr_memory_set_world_most(const uint64_t bytes)
     atomic_store_explicit(&world_most, bytes, memory_order_relaxed);
 }
 
-static PURR_THREAD_LOCAL struct {
-    uint64_t left;
-    bool begun, refused;
-} budget;
+static PURR_THREAD_LOCAL purr_budget *in_use;
 
-void purr_budget_begin(const uint64_t bytes)
+purr_budget *purr_budget_use(purr_budget *budget)
 {
-    budget.left = bytes;
-    budget.begun = true;
-    budget.refused = false;
+    purr_budget *previous = in_use;
+    in_use = budget;
+    return previous;
 }
 
 bool purr_budget_take(const uint64_t bytes)
 {
-    if (!budget.begun) return true;
-    if (budget.refused || bytes > budget.left) {
-        budget.refused = true;
+    if (!in_use) return true;
+    if (in_use->refused || bytes > in_use->left) {
+        in_use->refused = true;
         return false;
     }
-    budget.left -= bytes;
+    in_use->left -= bytes;
     return true;
-}
-
-bool purr_budget_end(void)
-{
-    budget.begun = false;
-    return budget.refused;
 }
 
 // ---------------------------------------------------------------------------

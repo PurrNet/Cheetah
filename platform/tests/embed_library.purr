@@ -1,0 +1,66 @@
+// platform/tests/embed_library.c has this game as a library of its own, as an editor's embed does, whose code runs on
+// the copy of the engine in that library (purr/engine.h): what the host sets for the game's code has to reach it there.
+settings { tickRate = 30; maxPlayers = 2; }
+
+// embed_library_game.c: while the test holds the preparation, and whether this thread has a frame's pool
+extern bool Holding();
+extern bool HasPool();
+
+singleton Kept
+{
+    int steps;       // Of the preparation
+    List<int> much;  // What makes the world 4 MB
+    string answers;
+}
+
+local singleton Seen { bool said; string answers; }
+
+List<byte> Bytes(int count)
+{
+    mut List<byte> made = [];
+    for (var i = 0; i < count; i++) made.Add(byte(i));
+    return made;
+}
+
+scene Main
+{
+    prepare(mut Kept kept)
+    {
+        kept.steps = 1;
+        while (Holding()) {}
+        kept.steps = 2;
+        Storage.Save("prepared", Bytes(2));
+    }
+}
+
+event(EarlySpawned) Fill(with Main, mut Kept kept)
+{
+    kept.much.Resize(1000000);
+    Storage.Save("started", Bytes(1));
+}
+
+system Ask(with Main, Time time)
+{
+    if (time.tick == 5) Storage.Save("ticked", Bytes(3));
+    if (time.tick != 30) return;
+    foreach (var key in ["prepared", "started", "ticked", "none"]) Storage.Load(key);
+    Storage.List("");
+}
+
+event(Loaded loaded) Found(mut Kept kept)
+{
+    kept.answers = $"{kept.answers}{loaded.key} {loaded.found} {loaded.bytes.count}, ";
+}
+
+event(Listed listed) Counted(mut Kept kept)
+{
+    kept.answers = $"{kept.answers}{listed.keys.count} keys";
+}
+
+view Say(Kept kept, mut Seen seen)
+{
+    if (!seen.said) Debug.Log(HasPool() ? "the views have the pool" : "the views have no pool");
+    seen.said = true;
+    if (kept.answers != seen.answers) Debug.Log($"answers: {kept.answers}");
+    seen.answers = kept.answers;
+}

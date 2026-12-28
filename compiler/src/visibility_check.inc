@@ -227,6 +227,15 @@ static void code_reaches(reached_code *all, decl *code)
     vec_push(*all, code);
 }
 
+// The scenes some filters ask of, as the components they are
+static comp_mask scenes_asked(const scene_filters *f)
+{
+    comp_mask asked = mask_none();
+    for (int i = 0; i < f->in.count; i++) asked = mask_or(asked, mask_bit(f->in.items[i]->index));
+    for (int i = 0; i < f->out.count; i++) asked = mask_or(asked, mask_bit(f->out.items[i]->index));
+    return asked;
+}
+
 // What the code in `all`, and all it leads to in the match, uses of an entity's components: what it calls and starts,
 // the handlers of the events it sends, and Spawned's and EarlySpawned's of what it makes. Into the `client_uses` and
 // `client_beyond` of `of`, whose own code `all` starts with, up to code that changes who sees what: `of` is then the
@@ -239,6 +248,7 @@ static void settle_reached(const program *prog, const code_calls *calls, decl *o
         comp_mask uses = code->touches, beyond = code->touches_beyond;
         bool changes = code->changes_visibility;
         if (code->kind == DECL_SYSTEM) uses = mask_or(uses, mask_or(code->need_mask, code->without_mask));
+        beyond = mask_or(beyond, scenes_asked(&code->scenes)); // (Of the entity's scene, which is another entity)
         for (int j = 0; j < code->params.count; j++) {
             const param *p = &code->params.items[j];
             if (p->type.kind == TY_COMPONENT && p->type.decl) {
@@ -246,6 +256,7 @@ static void settle_reached(const program *prog, const code_calls *calls, decl *o
                 changes |= p->type.decl == prog->visibility && p->mode == PARAM_MUT;
             } else if (p->type.kind == TY_QUERY) {
                 beyond = mask_or(beyond, mask_or(p->query_need_mask, p->query_without_mask));
+                beyond = mask_or(beyond, scenes_asked(&p->query_scenes));
                 for (int q = 0; q < p->query.count; q++) {
                     const param *row = &p->query.items[q];
                     if (row->type.kind == TY_COMPONENT && row->type.decl && row->type.decl->index >= 0) {

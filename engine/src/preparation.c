@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 
+#include "purr/engine.h"
 #include "purr/page.h"
 #include "purr/worker.h"
 #include "purr/time.h"
@@ -79,12 +80,15 @@ void purr_preparation_publish(void *world)
 
 const void *purr_preparation_view(const purr_preparation *p) { return p ? p->view : NULL; }
 
-static void prepare(void *context)
+// In the engine copy the game's code runs on (purr_preparation_run): what the thread is given here, `current` too, is
+// what that code finds
+static void run(void *context)
 {
     purr_preparation *p = context;
     // The thread's heaps for text, which the world's code sets to its own, are as they were after: with no pool to
     // run on, this is the caller's thread, whose world they are, and the prepared world is freed once it's copied
-    purr_heaps *const heaps[4] = {purr_world_heaps[0], purr_world_heaps[1], purr_world_heaps[2], purr_world_heaps[3]};
+    purr_heaps *heaps[PURR_WORLD_HEAPS];
+    purr_text_keep(heaps);
     const purr_jobs *previous = purr_worker_enter(p->jobs);
     purr_preparation *outer = current;
     current = p;
@@ -94,7 +98,18 @@ static void prepare(void *context)
     if (p->asks) purr_storage_unbind(p->world);
     current = outer;
     purr_worker_leave(previous);
-    for (uint32_t k = 0; k < 4u; k++) purr_world_heaps[k] = heaps[k];
+    purr_text_put_back(heaps);
+}
+
+void purr_preparation_run(purr_preparation *p, const void *worker)
+{
+    purr_worker_continue(worker, run, p);
+}
+
+static void prepare(void *context)
+{
+    purr_preparation *p = context;
+    purr_engine_of(p->game)->prepare(p, purr_worker_current());
 }
 
 bool purr_preparation_update(purr_preparation **state, const purr_game *game,

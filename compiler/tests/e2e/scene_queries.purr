@@ -1,0 +1,353 @@
+// `with scene` and `without scene` in a query: its rows are of the entities a loaded scene owns, or doesn't, as a
+// system's own filters say of the entity it runs for (scene_filters.purr). However the rows are gone through: a plain
+// loop, one through an index, one in parallel, in a function that was handed the query, in a task, in a view and in
+// a local handler. An item's worth says which scene made it, so a sum of them says how many of each were there:
+// Main's are 1, an Arena's 1000, the Lobby's 1000000, and the one kept past its scene is 1000000000.
+
+scene Main { }
+
+scene Arena
+{
+    int round;
+}
+
+scene Lobby { }
+
+component Item
+{
+    long worth;
+    int kind;  // 0 to 3
+    int hits;
+}
+
+component Armed { } // Items of an archetype of their own
+
+[Sparse]
+component Lit { }   // ...and some whose rows are asked one by one
+
+component Unmade { } // Nothing has one, so a query of it has no rows
+
+component Seeker
+{
+    int kind;
+}
+
+// What each way through the rows came to, in the last tick
+singleton Got
+{
+    long inside;       // Every Arena's
+    long outside;
+    long both;         // `with scene Lobby, without scene Arena`
+    long neither;      // `without scene Arena, without scene Lobby`
+    long armed;
+    long lit;
+    long unlit;
+    int everyone;      // Entities of an Arena, its own too, by a query with nothing but the filter
+    int litEveryone;
+    long none;         // `with scene Arena, with scene Lobby`: no entity is in two
+    long first;        // A loop a `break` ends
+    long before;       // As the tick started
+    long edited;       // Rows changed where they are, read again
+    long sought;       // By an index, for each seeker
+    long soughtOut;
+    long soughtFor;    // ...a loop over the kinds around it
+    long atOnce;       // In parallel
+    long handed;       // In a function, from a query that has the filter
+    long handedOut;
+    long handedStrict; // ...that asks for it too
+    long handedOn;     // ...through another
+    long handedSought;
+    long heard;        // In a match handler
+    long heardBefore;  // ...as the tick started
+    long tasked;       // In a task, after a wait
+    long unmade;       // Through a query no entity can be in, by a system whose sum waits for every row's
+}
+
+local singleton Drawn
+{
+    long inside;
+    long outside;
+    long sure;     // As the server confirmed it
+    long sureOwn;  // ...by a view that runs for each item of it
+    long sought;
+    long handed;
+    long heard;    // By local handlers of a match event
+    long heardOut;
+    int props;     // This machine's own entities, of its own scene
+    int otherProps;
+}
+
+void Fill(long worth, int count)
+{
+    for (var i = 0; i < count; i++)
+    {
+        if (i % 3 == 0 && i % 5 == 0) Spawn(Item { worth = worth, kind = i % 4 }, Armed, Lit);
+        else if (i % 3 == 0) Spawn(Item { worth = worth, kind = i % 4 }, Armed);
+        else if (i % 5 == 0) Spawn(Item { worth = worth, kind = i % 4 }, Lit);
+        else Spawn(Item { worth = worth, kind = i % 4 });
+    }
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    Scene.Load(Arena { round = 1 });
+    Scene.Load(Lobby);
+    Scene.Load(Arena { round = 2 });
+    Fill(1L, 30);
+    Scene.Keep(Spawn(Item { worth = 1000000000L, kind = 1 }));
+    for (var i = 0; i < 4; i++) Spawn(Seeker { kind = i });
+}
+
+event(EarlySpawned) SetupArena(Arena arena) { Fill(1000L, arena.round == 1 ? 40 : 8); }
+
+event(EarlySpawned) SetupLobby(with Lobby) { Fill(1000000L, 50); }
+
+// The arenas go, with all that's theirs
+system Close(with Arena, Time time)
+{
+    if (time.tick == 6) Scene.Unload(this);
+}
+
+[Before(Plain)]
+system Clear(mut Got got)
+{
+    got.sought = 0L;
+    got.soughtOut = 0L;
+    got.soughtFor = 0L;
+}
+
+system Plain(mut Got got, query (Item item, with scene Arena) inside, query (Item item, without scene Arena) outside,
+    query (Item item, with scene Lobby, without scene Arena) both,
+    query (Item item, without scene Arena, without scene Lobby) neither, query (with scene Arena) everyone,
+    query (Item item, with scene Arena, with scene Lobby) none)
+{
+    got.inside = 0L;
+    got.outside = 0L;
+    got.both = 0L;
+    got.neither = 0L;
+    got.everyone = 0;
+    got.none = 0L;
+    got.first = 0L;
+    foreach (var row in inside) got.inside += row.item.worth;
+    foreach (var row in outside) got.outside += row.item.worth;
+    foreach (var row in both) got.both += row.item.worth;
+    foreach (var row in neither) got.neither += row.item.worth;
+    foreach (var row in everyone) got.everyone += 1;
+    foreach (var row in none) got.none += row.item.worth;
+    foreach (var row in inside)
+    {
+        got.first = row.item.worth;
+        break;
+    }
+}
+
+system Mixed(mut Got got, query (Item item, with Armed, with scene Arena) armed,
+    query (Item item, with Lit, with scene Arena) lit, query (Item item, without Lit, with scene Arena) unlit,
+    query (with Lit, with scene Arena) litEveryone)
+{
+    got.armed = 0L;
+    got.lit = 0L;
+    got.unlit = 0L;
+    got.litEveryone = 0;
+    foreach (var row in armed) got.armed += row.item.worth;
+    foreach (var row in lit) got.lit += row.item.worth;
+    foreach (var row in unlit) got.unlit += row.item.worth;
+    foreach (var row in litEveryone) got.litEveryone += 1;
+}
+
+system Before(mut Got got, query (previous Item item, with scene Arena) inside)
+{
+    got.before = 0L;
+    foreach (var row in inside) got.before += row.item.worth;
+}
+
+[Before(Edited)]
+system Edit(mut World world, query (with Item, with scene Lobby) items)
+{
+    foreach (var row in items) world.Edit<Item>(row.entity, item) { item.hits += 1; }
+}
+
+system Edited(mut Got got, query (Item item) items)
+{
+    got.edited = 0L;
+    foreach (var row in items) if (row.item.hits > 0) got.edited += row.item.worth;
+}
+
+[After(Clear)]
+system Seek(Seeker seeker, mut Got got, query (Item item, with scene Arena) inside,
+    query (Item item, without scene Arena) outside)
+{
+    foreach (var row in inside)
+    {
+        if (row.item.kind != seeker.kind) continue;
+        got.sought += row.item.worth;
+    }
+    foreach (var row in outside)
+    {
+        if (row.item.kind != seeker.kind) continue;
+        got.soughtOut += row.item.worth;
+    }
+}
+
+[After(Clear)]
+system SeekFor(Seeker seeker, mut Got got, query (Item item, with scene Arena) inside)
+{
+    if (seeker.kind != 0) return;
+    for (var kind = 0; kind < 4; kind++)
+    {
+        foreach (var row in inside)
+        {
+            if (row.item.kind != kind) continue;
+            got.soughtFor += row.item.worth;
+        }
+    }
+}
+
+system SeekUnmade(Seeker seeker, mut Got got, query (Item item, with Unmade) rows)
+{
+    foreach (var row in rows)
+    {
+        if (row.item.kind != seeker.kind) continue;
+        got.unmade += row.item.worth;
+    }
+}
+
+event Counted
+{
+    long worth;
+    bool first;
+}
+
+system AtOnce(query (Item item, with scene Arena) inside)
+{
+    Send(Counted { first = true });
+    parallel (var row in inside) Send(Counted { worth = row.item.worth });
+}
+
+event(Counted counted) Count(mut Got got)
+{
+    if (counted.first) got.atOnce = 0L;
+    got.atOnce += counted.worth;
+}
+
+long Sum(query (Item item) rows)
+{
+    mut var total = 0L;
+    foreach (var row in rows) total += row.item.worth;
+    return total;
+}
+
+long SumStrict(query (Item item, with scene Arena) rows) { return Sum(rows); }
+
+long SumOn(query (Item item) rows) { return Sum(rows); }
+
+long SumKind(query (Item item) rows, int kind)
+{
+    mut var total = 0L;
+    foreach (var row in rows)
+    {
+        if (row.item.kind != kind) continue;
+        total += row.item.worth;
+    }
+    return total;
+}
+
+system Hand(mut Got got, query (Item item, with scene Arena) inside, query (Item item, without scene Arena) outside)
+{
+    got.handed = Sum(inside);
+    got.handedOut = Sum(outside);
+    got.handedStrict = SumStrict(inside);
+    got.handedOn = SumOn(inside);
+    got.handedSought = SumKind(inside, 0) + SumKind(inside, 1) + SumKind(inside, 2) + SumKind(inside, 3);
+}
+
+event Poke { }
+
+system Poking(Time time)
+{
+    if (time.tick > 0) Send(Poke { });
+}
+
+event(Poke) Poked(mut Got got, query (Item item, with scene Arena) inside, query (previous Item item, with scene Arena) were)
+{
+    got.heard = Sum(inside);
+    got.heardBefore = 0L;
+    foreach (var row in were) got.heardBefore += row.item.worth;
+}
+
+async event(Poke) Waited(mut Got got, query (Item item, with scene Arena) inside)
+{
+    await Wait.Ticks(1);
+    got.tasked = Sum(inside);
+}
+
+view Restart(mut Drawn drawn) { drawn.sureOwn = 0L; }
+
+[After(Restart)]
+view ShowSure(verified Item item, mut Drawn drawn, with scene Arena) { drawn.sureOwn += item.worth; }
+
+view Show(mut Drawn drawn, query (Item item, with scene Arena) inside, query (Item item, without scene Arena) outside,
+    query (verified Item item, with scene Arena) sure)
+{
+    drawn.inside = 0L;
+    drawn.outside = 0L;
+    drawn.sure = 0L;
+    drawn.sought = 0L;
+    foreach (var row in inside) drawn.inside += row.item.worth;
+    foreach (var row in outside) drawn.outside += row.item.worth;
+    foreach (var row in sure) drawn.sure += row.item.worth;
+    for (var kind = 0; kind < 4; kind++)
+    {
+        foreach (var row in inside)
+        {
+            if (row.item.kind != kind) continue;
+            drawn.sought += row.item.worth;
+        }
+    }
+    drawn.handed = Sum(inside);
+}
+
+// Two that differ in nothing but the scenes: the tick records rows for each
+local event(Poke) Heard(mut Drawn drawn, query (Item item, with scene Arena) inside)
+{
+    drawn.heard = 0L;
+    foreach (var row in inside) drawn.heard += row.item.worth;
+}
+
+local event(Poke) HeardOut(mut Drawn drawn, query (Item item, without scene Arena) outside)
+{
+    drawn.heardOut = 0L;
+    foreach (var row in outside) drawn.heardOut += row.item.worth;
+}
+
+// This machine's own scenes and entities
+local scene Stage { }
+
+component Prop
+{
+    int id;
+}
+
+view Raise(with Main, Drawn drawn)
+{
+    if (drawn.props == 0) Scene.Load(Stage);
+}
+
+local event(EarlySpawned) Dress(with Stage)
+{
+    local Spawn(Prop { id = 1 });
+    local Spawn(Prop { id = 2 });
+}
+
+view Loose(with Main, Drawn drawn)
+{
+    if (drawn.otherProps == 0) local Spawn(Prop { id = 3 });
+}
+
+view Props(mut Drawn drawn, query (local Prop prop, with scene Stage) inside, query (local Prop prop, without scene Stage) outside)
+{
+    drawn.props = 0;
+    drawn.otherProps = 0;
+    foreach (var row in inside) drawn.props += row.prop.id;
+    foreach (var row in outside) drawn.otherProps += row.prop.id;
+}

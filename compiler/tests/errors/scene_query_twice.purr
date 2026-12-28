@@ -1,0 +1,5 @@
+// expect: 'with scene Arena' appears twice
+scene Main { }
+scene Arena { }
+component Spin { float speed; }
+system Spinning(query (Spin spin, with scene Arena, with scene Arena) rows) { foreach (var row in rows) Debug.Log($"{row.spin.speed}"); }

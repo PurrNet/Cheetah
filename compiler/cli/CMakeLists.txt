@@ -21,6 +21,7 @@ add_executable(purr_cli main.c help.c android.c build.c built_of.c edits.c fetch
     "${PROJECT_SOURCE_DIR}/platform/src/rtc/crypto.c") # A zip's CRC (unzip.c), and SHA-1 for the checksum of Google's NDK (android.c)
 target_include_directories(purr_cli PRIVATE . ../lsp "${PROJECT_SOURCE_DIR}/platform/src/rtc")
 target_link_libraries(purr_cli PRIVATE purrc_core purr_cli_hull)
+purr_deep_stack(purr_cli)
 # The engine library is already the `purr` target; the program is still called purr.
 set_target_properties(purr_cli PROPERTIES OUTPUT_NAME purr)
 target_compile_definitions(purr_cli PRIVATE "PURR_VERSION=\"${PURR_VERSION}\"")
