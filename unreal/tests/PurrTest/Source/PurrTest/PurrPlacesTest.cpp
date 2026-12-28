@@ -23,7 +23,7 @@ namespace
 	// An arm whose graph turns it a quarter 30 ticks in, with a cylinder on it, whose shape is a hull, and keeps where its tip is
 	UClass* Swings()
 	{
-		FFlowDrawing Drawn(TEXT("BP_Swings"), ASimulatedActor::StaticClass());
+		FFlowDrawing Drawn(TEXT("BP_PlacedArm"), ASimulatedActor::StaticClass());
 		USimpleConstructionScript* Parts = Drawn.Blueprint->SimpleConstructionScript;
 		USCS_Node* Arm = Parts->CreateNode(USceneComponent::StaticClass(), TEXT("The Arm"));
 		CastChecked<USceneComponent>(Arm->ComponentTemplate)->SetRelativeLocation(FVector(0, 0, 100));
@@ -87,7 +87,7 @@ void CheckPlaces(UPurrMatch* Match, UWorld* World)
 	Asks->Gate = Plain;
 	Asks->Makes = AHingedGate::StaticClass();
 	Asks->Eye->bUsePawnControlRotation = true;
-	FDrawing Rides(TEXT("BP_Rides"), ASimulatedActor::StaticClass());
+	FDrawing Rides(TEXT("BP_PlacedRider"), ASimulatedActor::StaticClass());
 	ASimulatedActor* Rider = World->SpawnActor<ASimulatedActor>(Rides.Compile(), FVector(100, 0, 3000), FRotator::ZeroRotator, How);
 	Rider->SetActorLabel(TEXT("Rider"));
 	Rider->AttachToComponent(Plain->Panel, FAttachmentTransformRules::KeepWorldTransform);
