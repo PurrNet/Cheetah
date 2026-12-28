@@ -181,6 +181,32 @@ A method of a member component's is called through it, `Health->Heal(1)`.
 - Your own `USTRUCT()`s, kept as values, with their functions (see [Logic that several scripts share](modules.md)).
 - `FMatchTask`, a method that waits, to stop it or wait for it (see [Coroutines](coroutines.md)).
 
+Numbers are C++'s: `0.1` is a `double` and `0.1f` a `float`, and an `int32` goes round to the other end past 2147483647.
+These differ:
+
+| You write | C++ | The match |
+|---|---|---|
+| `V.X`, `V.Size()` and a sum of an `FVector`'s | a `double` | a `float`: about 7 digits. For more, keep the parts in `double` fields |
+| `FMath::FInterpTo`, `SmoothStep`, `GridSnap`, `Wrap` and the `Interp` functions of a `double` | work in 64 bits | work in 32 bits. `Max`, `Min`, `Clamp`, `Lerp`, `Abs`, `Sqrt`, `Pow`, `Fmod`, the rounding and the angle functions keep a `double` |
+| `5u`, `0xFF000000` | a `uint32`, with no sign | a mask, or a number to store: `Color & 0xFF000000`. Other sums of one are refused (`PUE0004`): write an `int64`, as `5LL` |
+
+**A `const T&`** is another name of what it's made of, as in C++. Where the match would have to copy it (an argument, an item
+of an array handed to a `T&`) and your code could tell, it is refused (`PUE0005`):
+
+```cpp
+void AHero::Heal(const int32& Amount) { Hp += Amount; Shield += Amount; }
+Heal(Hp);                                     // PUE0005: Hp changes while Heal reads it as Amount
+void AHero::Heal(int32 Amount) { ... }        // Take it by value
+```
+
+Two items of one array are taken for two: `Trade(Slots[A], Slots[B])` with `A` and `B` the same hands the method two copies of
+that item, and the last one is kept.
+
+**An `#if`** in simulated code takes one side on every machine, so it can ask only what all of them agree on: numbers, your
+file's own `#define`s, `WITH_EDITOR` (0: the match has no editor) and `ENGINE_MAJOR_VERSION`. `PLATFORM_WINDOWS`,
+`UE_BUILD_SHIPPING`, `DO_CHECK` and a macro of a header are refused (`PUE0002`): players' machines would play two matches. Use a
+`UPROPERTY`, or write it in `Tick`.
+
 Math is the match's own, bit for bit the same on every machine. Random numbers are the match's too: see
 [Random numbers](random.md).
 

@@ -285,6 +285,21 @@ The field is mutable match state.
   (see [Logic that several scripts share](modules.md)).
 - Typed arrays (`Array[Player]`), `Packed*Array`s and typed dictionaries (`Dictionary[String, int]`) of those (see
   [Collections](collections.md)). An untyped `Array` or `Dictionary` is refused (PGD0005, PGD0008).
+- A player's number. A variable that holds a player has one number for nobody: 0, or a number below it that your scripts
+  give it, as in `var seeker := -1`. Your scripts read that number in the match and in a view. A script that uses
+  another one for the same variable, such as `seeker == 0`, is refused with what to write (PGD0135). `owner_id` is 0 for
+  nobody.
+
+An `int` and a `float` of the match have 32 bits, where Godot's have 64:
+
+| You write | Godot | The match |
+|---|---|---|
+| `big * big` of 100000, `t += t` of 2000000000 | `10000000000`, `4000000000` | goes round to the other end past 2147483647: `1410065408`, `-294967296` |
+| `3000000000`, `0xFFFFFFFF`, `1 << 40` | the number | refused (PGD0103): keep a big count in a `float`, or in smaller units |
+| `9999999.0 + 0.6`, `float(16777217)` | exact | `10000000`, `16777216`: a `float` keeps about 7 digits |
+| `a / b` and `a % b` of `int`s where `b` is 0 as it runs | an error, and the function stops | `0` |
+
+A `Vector2`'s and a `Vector3`'s parts have 32 bits in Godot too.
 
 Math is the match's own, bit for bit the same on every machine. Random numbers are the match's too: see
 [Random numbers](random.md).

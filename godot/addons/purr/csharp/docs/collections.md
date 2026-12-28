@@ -182,6 +182,10 @@ the same element .NET's does among equal ones.
 | You write | Why | Write instead |
 |---|---|---|
 | `var pick = c ? xs : ys; pick.Add(2);` | in C# `pick` is one of the two lists; in the simulation a local is a copy | `if (c) xs.Add(2); else ys.Add(2);` |
+| `team.items = items; items.Add(3);` (PCS0402) | in C# both names hold one list; in the simulation each field keeps its own | `team.items = new List<int>(items);` for a copy, or change the one you read |
+| `items == other` of two lists or arrays (PCS0155) | in C# it asks whether both are the same object, and a list in the simulation is a value | compare what they hold: `items.SequenceEqual(other)` |
+| `points.Contains(p)`, `IndexOf`, `Remove` of a struct of yours (PCS0156) | the simulation has no comparison of its own for your struct | `points.Any(one => one.id == p.id)`, `FindIndex`, `RemoveAll` |
+| `Take(ref row[0])` where `Take`, or the rest of the line, uses `row` too (PCS0158) | the element is lent as a value and put back after the call | `var one = row[0]; Take(ref one); row[0] = one;` |
 | `Restock(new List<int>())` where `Restock` changes it | the change would have nowhere to go | `var made = new List<int>(); Restock(made);` |
 | `Restock(byKey[1])`, `Restock(slots[0].items)` | an element is kept as a value, changed by taking it out and putting it back | `var list = new List<int>(byKey[1]); Restock(list); byKey[1] = list;` |
 | a comparer kept in a field or a local, or a collection made with one (`new HashSet<int>(comparer)`, PCS0143) | a comparer is .NET's own object | write it in the call, `list.Sort((a, b) => a.CompareTo(b));` or `list.Sort(new ByHealth())` ([LINQ](linq.md)); keys are compared by their value |
