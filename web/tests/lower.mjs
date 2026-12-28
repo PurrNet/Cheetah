@@ -84,8 +84,8 @@ for (const name of only ? [only] : readdirSync(cases).sort().filter((_, i) => i 
             let page = readFileSync(file, 'utf8');
             for (const { start, end } of [...aim.blank].sort((a, b) => b.start - a.start))
                 page = page.slice(0, start) + page.slice(end);
-            if (/@(absolute|dontExtrapolate)\b/.test(page) || page.includes('sample(') ||
-                !['at = Vec3.zero', 'jump = false', 'move = 0'].every(field => page.includes(field)))
+            if (/@(absolute|dontExtrapolate|accumulate)\b/.test(page) || page.includes('sample(') ||
+                !['at = Vec3.zero', 'jump = false', 'move = 0', 'kick = Vec2.zero', 'dash = false'].every(field => page.includes(field)))
                 fail('input fields keep their defaults without prediction decorators or sample', page);
         }
         console.log(`ok: ${name} lowers to expected.purr`);

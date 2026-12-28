@@ -1,0 +1,76 @@
+// What moved since the last input, a mouse or a wheel, goes into one tick: an [Accumulate] field, and the movement match
+// code reads of the devices. So does what happened, a bool that was true in any. A tick that got no input, and a guessed one, has none of it. With HIDDEN the match hides
+// state, so each machine is sent its own part of it. With SANITIZED the input's Sanitize goes by the movement.
+
+settings { maxPlayers = 3; }
+
+struct Trigger { bool held; }
+
+input Aim
+{
+    [Accumulate, Clamp(-1000, 1000)] float2 look;
+    [Accumulate] int notches;
+    [Accumulate] long steps;
+    [Accumulate] double3 reach;
+    [Accumulate] bool tapped;
+    [Absolute] float yaw;
+    Trigger trigger;
+#if SANITIZED
+    // Never fires in a fast turn
+    Sanitize() { if (look.x > 50) trigger.held = false; }
+#endif
+}
+
+component Gun
+{
+    float2 turned;
+    int notches;
+    long steps;
+    double3 reach;
+    float2 mouse;
+    float2 wheel;
+    float2 finger;
+    float yaw;
+    int ticks;
+    int moved;  // Ticks with any movement
+    int shots;
+    int taps;
+}
+
+scene Main { }
+
+singleton Seats
+{
+    Entity[3] guns;
+}
+
+event(PlayerJoined joined) Join(mut Seats seats)
+{
+    for (var i = 0; i < 3; i++) if (joined.player == PlayerID(i)) seats.guns[i] = Seat(joined.player);
+}
+
+Entity Seat(PlayerID player)
+{
+#if HIDDEN
+    var group = Visibility.CreateGroup(player == PlayerID(1) ? Audience.Only(player) : Audience.All);
+    return Spawn(Gun { }, Owner { player = player }, Visibility { group = group });
+#else
+    return Spawn(Gun { }, Owner { player = player });
+#endif
+}
+
+system Turn(Aim input, Devices devices, mut Gun gun, with Owner)
+{
+    gun.ticks += 1;
+    gun.turned += input.look;
+    gun.notches += input.notches;
+    gun.steps += input.steps;
+    gun.reach += input.reach;
+    gun.yaw = input.yaw;
+    gun.mouse += devices.mouse.delta;
+    gun.wheel += devices.mouse.scroll;
+    gun.finger += devices.touchscreen.touches[1].delta;
+    if (input.look.x != 0 || devices.mouse.delta.x != 0) gun.moved += 1;
+    if (input.trigger.held) gun.shots += 1;
+    if (input.tapped) gun.taps += 1;
+}

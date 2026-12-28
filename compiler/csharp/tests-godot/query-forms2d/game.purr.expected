@@ -16,7 +16,7 @@ system Looker_InTheCall(Box2D.Body body, mut Looker looker, Box2D.Physics physic
     mut float2 hitQuery_to = body.position + float2(1, 0) * 5.0;
     mut long hitQuery_mask = long(4) & 0xFFFFFFFFL;
     mut bool hitQuery_areas = false;
-    bool hit_found = physics2D.Raycast(hitQuery_from, hitQuery_to, out _, body, hitQuery_areas, Box2D.QueryFilter { category = -1, mask = hitQuery_mask });
+    bool hit_found = Godot.RayPast(physics2D, hitQuery_from, hitQuery_to, out _, body, hitQuery_areas, Box2D.QueryFilter { category = -1, mask = hitQuery_mask });
     looker.Hit = (hit_found ? 1 : 0) > 0;
 }
 
@@ -27,7 +27,7 @@ system Looker_Set(Box2D.Body body, mut Looker looker, Box2D.Physics physics2D)
     mut float2 ray_to = float2(0, 0);
     mut long ray_mask = 0xFFFFFFFFL;
     mut bool ray_areas = false;
-    bool hit_found = physics2D.Cast(Box2D.Circle { radius = 0.0 }, ray_from, 0.0, ray_to, out _, body, ray_areas, Box2D.QueryFilter { category = -1, mask = ray_mask });
+    bool hit_found = physics2D.Raycast(ray_from, ray_to, out _, body, ray_areas, Box2D.QueryFilter { category = -1, mask = ray_mask });
     looker.Hit = (hit_found ? 1 : 0) > 0;
 }
 

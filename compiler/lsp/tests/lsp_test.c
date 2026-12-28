@@ -388,6 +388,7 @@ PURR_TEST(lsp_input_prediction)
     PURR_CHECK(offers(fields, "jump") && offers(fields, "move") && offers(fields, "amount"));
     PURR_CHECK(!offers(fields, "menu") && !offers(fields, "Devices"));
     PURR_CHECK(offers(complete("input Keys\n{\n    [$] bool jump;\n}\nscene Main { }\n"), "DontExtrapolate"));
+    PURR_CHECK(offers(complete("input Keys\n{\n    [$] float2 look;\n}\nscene Main { }\n"), "Accumulate"));
     PURR_CHECK(!offers(complete("input Keys\n{\n    bool jump;\n    Extrapolate($) { }\n}\nscene Main { }\n"), "Devices"));
     PURR_CHECK(!offers(complete("input Keys\n{\n    int luck;\n    Extrapolate() { luck = Random.$; }\n}\nscene Main { }\n"), "NextInt"));
     open_document("float Fade(float value) { return value * 0.5; }\n"
@@ -402,6 +403,8 @@ PURR_TEST(lsp_input_prediction)
     PURR_CHECK(has(hierarchy, "\"name\":\"Extrapolate\""));
     open_document("input Keys\n{\n    [Dont$Extrapolate] bool jump;\n}\nscene Main { }\n");
     PURR_CHECK(has(request("textDocument/hover"), "declared default on guessed ticks"));
+    open_document("input Keys\n{\n    [Accu$mulate] float2 look;\n}\nscene Main { }\n");
+    PURR_CHECK(has(request("textDocument/hover"), "until a tick takes it"));
 }
 
 PURR_TEST(lsp_tracked_transform)

@@ -138,6 +138,17 @@ PURR_TEST(embed_each_input_is_set_on_its_own)
     PURR_CHECK(s.fires - before.fires == 2 && s.slots - before.slots == 1 && s.jumps - before.jumps == 1);
     PURR_CHECK(s.yaw == 59.0f && s.gear == 59);
 
+    // What moved adds up while the other input is set, and goes into one tick
+    const Seen still = s;
+    for (int i = 0; i < 60; i++) {
+        PURR_CHECK(drive(e, (Drive){.gear = 59}));
+        PURR_CHECK(look(e, (Look){.yaw = 59.0f, .turn = {0.5f, -1.0f}}));
+        frames(e, 1, i < 40 ? 1.0f / 600.0f : 3.0f / 60.0f);
+    }
+    frames(e, 10, 1.0f / 60.0f);
+    s = seen();
+    PURR_CHECK(still.turned.x == 0.0f && s.turned.x == 30.0f && s.turned.y == -60.0f);
+
     // Held in one, while the other is set and let go
     PURR_CHECK(drive(e, (Drive){.jump = true}));
     frames(e, 5, 1.0f / 60.0f);
@@ -168,8 +179,10 @@ PURR_TEST(embed_each_input_set_last_is_kept)
     PURR_REQUIRE(e != NULL);
     PURR_CHECK(look(e, (Look){.yaw = 40.0f, .fire = true}));
     PURR_CHECK(drive(e, (Drive){.gear = 5}));
-    frames(e, 20, 1.0f / 60.0f);
-    PURR_CHECK(seen().yaw == 40.0f && seen().gear == 5);
+    frames(e, 10, 1.0f / 60.0f);
+    PURR_CHECK(look(e, (Look){.yaw = 40.0f, .fire = true, .turn = {2.0f, 0.0f}}));
+    frames(e, 10, 1.0f / 60.0f);
+    PURR_CHECK(seen().yaw == 40.0f && seen().gear == 5 && seen().turned.x == 2.0f);
 
     uint32_t size = 0;
     purr_embed_checkpoint of;
@@ -181,7 +194,7 @@ PURR_TEST(embed_each_input_set_last_is_kept)
     PURR_REQUIRE(purr_embed_checkpoint_load_bytes(e, checkpoint, size, &of));
     const int32_t fires = seen().fires;
     frames(e, 20, 1.0f / 60.0f);
-    PURR_CHECK(seen().yaw == 40.0f && seen().gear == 5 && seen().fires > fires + 10);
+    PURR_CHECK(seen().yaw == 40.0f && seen().gear == 5 && seen().fires > fires + 10 && seen().turned.x == 2.0f);
 
     // One of them set before the first frame after it: the other is still as it was last set
     PURR_REQUIRE(purr_embed_checkpoint_load_bytes(e, checkpoint, checkpoint_size, &of));

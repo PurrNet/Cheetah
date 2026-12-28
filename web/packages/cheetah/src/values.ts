@@ -4,6 +4,7 @@
 
 import { entityOfObject } from "./authoring.js";
 import { described, PurrError } from "./errors.js";
+import { Int3 } from "./chunks.js";
 import { Quat, Vec2, Vec3 } from "./math.js";
 import type { FramePacket, PacketEntity, Section } from "./packet.js";
 import type { Game } from "./types.js";
@@ -42,6 +43,8 @@ export interface SchemaField {
     readonly size: number;
     /** What its value is: a place among the schema's shapes. */
     readonly shape: number;
+    /** An input's: each set adds to it until a tick takes it (`@accumulate`). */
+    readonly accumulate?: boolean;
 }
 
 /** @internal A type as the schema says it. */
@@ -928,6 +931,16 @@ export class Values {
                 throw new PurrError("PWB0007", `${name}.${written} isn't in the running game. Build the game again and reload the page.`);
             }
             this.writeShape(view, field.shape, field.offset, values[written], { name, path: [written], tail: [] });
+        }
+    }
+
+    /** Sets what was given of an input's `@accumulate` fields to zero in `values`: the game has it now. */
+    clearAccumulated(type: number, values: Record<string, unknown>, fields: Readonly<Record<string, string>>): void {
+        for (const field of this.types[type]!.fields) {
+            if (!field.accumulate) continue;
+            const { kind, dim } = this.shapes[field.shape]!;
+            const zero = kind === "bool" ? false : dim === 2 ? Vec2.zero : dim < 3 ? 0 : kind === "int" ? Int3.zero : Vec3.zero;
+            for (const written in fields) if (fields[written] === field.name) values[written] = zero;
         }
     }
 

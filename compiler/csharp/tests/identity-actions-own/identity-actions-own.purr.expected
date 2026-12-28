@@ -9,7 +9,7 @@ input DiverInput
 {
     float2 aim;
     // The Input System's actions the code reads (UnityActions)
-    [Reads("dive.performed")] [DontExtrapolate] bool action0;
+    [Reads("dive.performed")] [Accumulate] bool action0;
     [Reads("dive.WasPressedThisFrame()")] bool action1;
 
     Sample(Devices devices, UnityActions purrActions)

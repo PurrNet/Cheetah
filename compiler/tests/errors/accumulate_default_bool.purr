@@ -1,0 +1,3 @@
+// expect: an [Accumulate] field starts at false, so 'fire' can't have another default
+input I { [Accumulate] bool fire = true; }
+scene Main { }

@@ -23,6 +23,8 @@ struct FAimInput : public FMatchInput
 	UPROPERTY() EAimStance Stance = EAimStance::Stand;
 	UPROPERTY() FAimLean Lean;
 	UPROPERTY(meta = (Absolute)) TObjectPtr<AAimer> Target;    // Kept while a guess goes on
+	UPROPERTY(meta = (Accumulate)) FRotator Turn = FRotator::ZeroRotator; // Added up until a tick takes it
+	UPROPERTY(meta = (Accumulate)) bool bTap = false;
 	float Smoothed = 0;                          // This machine's: no UPROPERTY
 	float Sideways() const { return Move.X + Lean.Left; }
 };

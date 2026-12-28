@@ -1,0 +1,108 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/rays/prober2d.gd" id="prober"]
+[ext_resource type="Script" path="res://tests/rays/gun2d.gd" id="gun"]
+[ext_resource type="PackedScene" path="res://tests/rays/drone2d.tscn" id="drone"]
+
+[sub_resource type="RectangleShape2D" id="box"]
+size = Vector2(10, 10)
+
+[sub_resource type="RectangleShape2D" id="wide"]
+size = Vector2(40, 10)
+
+[node name="Rig" type="Node2D"]
+
+[node name="Prober" type="CharacterBody2D" parent="." node_paths=PackedStringArray("down", "others", "ground", "area")]
+position = Vector2(0, -20)
+script = ExtResource("prober")
+down = NodePath("Down")
+ground = NodePath("../FloorA")
+area = NodePath("../Zone")
+others = [NodePath("Down"), null, NodePath("Masked")]
+
+[node name="Shape" type="CollisionShape2D" parent="Prober"]
+shape = SubResource("box")
+
+[node name="Down" type="RayCast2D" parent="Prober"]
+
+[node name="Through" type="RayCast2D" parent="Prober"]
+position = Vector2(0, -30)
+target_position = Vector2(0, 100)
+
+[node name="Masked" type="RayCast2D" parent="Prober"]
+target_position = Vector2(100, 0)
+collision_mask = 2
+
+[node name="Side" type="RayCast2D" parent="Prober"]
+target_position = Vector2(-100, 0)
+
+[node name="Inside" type="RayCast2D" parent="Prober"]
+position = Vector2(0, 25)
+target_position = Vector2(1, 0)
+
+[node name="Off" type="RayCast2D" parent="Prober"]
+enabled = false
+
+[node name="Unused" type="RayCast2D" parent="Prober"]
+
+[node name="FloorA" type="StaticBody2D" parent="."]
+position = Vector2(0, 5)
+
+[node name="Shape" type="CollisionShape2D" parent="FloorA"]
+shape = SubResource("wide")
+
+[node name="FloorB" type="StaticBody2D" parent="."]
+position = Vector2(200, -15)
+
+[node name="Shape" type="CollisionShape2D" parent="FloorB"]
+shape = SubResource("wide")
+
+[node name="FloorC" type="StaticBody2D" parent="."]
+position = Vector2(0, 1005)
+
+[node name="Shape" type="CollisionShape2D" parent="FloorC"]
+shape = SubResource("wide")
+
+[node name="WallNear" type="StaticBody2D" parent="."]
+position = Vector2(30, -20)
+
+[node name="Shape" type="CollisionShape2D" parent="WallNear"]
+shape = SubResource("box")
+
+[node name="WallFar" type="StaticBody2D" parent="."]
+position = Vector2(60, -20)
+collision_layer = 2
+
+[node name="Shape" type="CollisionShape2D" parent="WallFar"]
+shape = SubResource("box")
+
+[node name="Crate" type="StaticBody2D" parent="."]
+position = Vector2(-30, -20)
+
+[node name="Shape" type="CollisionShape2D" parent="Crate"]
+shape = SubResource("box")
+
+[node name="Zone" type="Area2D" parent="."]
+position = Vector2(-50, -20)
+
+[node name="Shape" type="CollisionShape2D" parent="Zone"]
+shape = SubResource("box")
+
+[node name="Target" type="StaticBody2D" parent="."]
+position = Vector2(30, 520)
+
+[node name="Shape" type="CollisionShape2D" parent="Target"]
+shape = SubResource("box")
+
+[node name="Gun" type="Node2D" parent="." node_paths=PackedStringArray("sight")]
+position = Vector2(0, 500)
+script = ExtResource("gun")
+sight = NodePath("Mount/Sight")
+drone = ExtResource("drone")
+
+[node name="Mount" type="Node2D" parent="Gun"]
+scale = Vector2(2, 2)
+
+[node name="Sight" type="RayCast2D" parent="Gun/Mount"]
+position = Vector2(10, 0)
+target_position = Vector2(0, -50)

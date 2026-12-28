@@ -109,6 +109,15 @@ static func dont_extrapolate(_field: Variant) -> void:
 	pass
 
 
+## In the `_init` of the script that extends SimulatedInput: this field adds up. What each `Purr.set_input` gives of it
+## is added until a tick takes it all, and the tick after it starts from 0 again. For how far something moved since the
+## last frame, like recoil or the steps of the mouse wheel: `Simulated.accumulate(steps)`, then `aim.steps += 1` as it
+## happens. A bool is true in the next tick if it was true in any, and false in the one after it.
+## `Purr.set_input(aim)` puts the field of `aim` back to 0, or to false. The build reads it.
+static func accumulate(_field: Variant) -> void:
+	pass
+
+
 ## In the `_init` of the script that extends SimulatedInput: how fine a TrackedTransform is sent, in metres, from
 ## 0.0001 (a tenth of a millimetre, which it is without this) to 0.1: `Simulated.precision(left_foot, 0.01)`. Its
 ## rotation is coarser with it, down to about a third of a degree. The build reads it.

@@ -13,6 +13,9 @@ input Aim
     [Absolute] float3 at;
     [DontExtrapolate] bool jump;
     float move;
+    [Accumulate] float2 kick;
+    [Accumulate] int steps;
+    [Accumulate] bool dash;
 
     Sample(Devices devices)
     {
@@ -42,4 +45,9 @@ system Walker_step(Aim aim, mut Walker purrSelf)
         purrSelf.jumps += 1.0;
     }
     purrSelf.speed = aim.move;
+    purrSelf.target = (purrSelf.target + float3(aim.kick.x, aim.kick.y, aim.steps));
+    if (aim.dash)
+    {
+        purrSelf.speed *= 2.0;
+    }
 }

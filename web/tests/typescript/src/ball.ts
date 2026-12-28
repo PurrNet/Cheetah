@@ -1,7 +1,7 @@
 // The game the page test plays (web/tests/typescript.mjs): a simulated class, which the page reads and commands, an
 // event it sends itself, and what this machine shows of it.
 import {
-    after, before, command, dev, Events, Input, local, Match, MatchEvent, matchResult, noPlayer, on, onChanged, simulate, Simulated, Stages, Vec2, Vec3, verified, view, View, viewCall, withOwnership, type i32, type PlayerID,
+    accumulate, after, before, command, dev, Events, Input, local, Match, MatchEvent, matchResult, noPlayer, on, onChanged, simulate, Simulated, Stages, Vec2, Vec3, verified, view, View, viewCall, withOwnership, type i32, type PlayerID,
     type Sender,
 } from "@purrnet/cheetah";
 import type { Object3D } from "three";
@@ -89,6 +89,9 @@ export class Aim extends Input {
     /** A word of Purr's, which the game names otherwise. */
     in = 0;
     fire = false;
+    /** What the page adds up between ticks. */
+    @accumulate nudge = Vec2.zero;
+    @accumulate tap = false;
 }
 
 /** Another of the player's inputs, which the page sets on its own. */
@@ -221,6 +224,8 @@ export class Ball extends Simulated {
     aimWeapon: i32 = 0;
     aimIn = 0;
     shots: i32 = 0;
+    nudged = Vec2.zero;
+    taps: i32 = 0;
 
     @simulate takeAim(aim: Aim) {
         if (this.owner === noPlayer) return;
@@ -229,6 +234,8 @@ export class Ball extends Simulated {
         this.aimWeapon = aim.weapon;
         this.aimIn = aim.in;
         if (aim.fire) this.shots++;
+        this.nudged = this.nudged.add(aim.nudge);
+        if (aim.tap) this.taps++;
     }
 
     /** What its owner's other input said, beside the one above. */

@@ -112,6 +112,8 @@ input Controls
     bool fire;
     Lean lean;
     int in_ = 3;
+    [Accumulate] float2 nudge;
+    [Accumulate] bool knock;
 
     Sample(Devices devices)
     {
@@ -146,6 +148,8 @@ component Hand
     float2 stick;
     float2 pointed;
     float scrolled;
+    float2 nudged;
+    int knocks;
 }
 
 event(PlayerJoined joined) Arrive()
@@ -173,6 +177,8 @@ system Use(mut Hand hand, Controls controls)
     if (controls.fire) hand.fires += 1;
     hand.leant = controls.lean.by.y + float(controls.lean.side);
     hand.within = controls.in_;
+    hand.nudged += controls.nudge;
+    if (controls.knock) hand.knocks += 1;
 }
 
 dev command(Wheel wheel, float3 speed, bool moving) Cart_SetSpeed(mut Cart cart, PlayerID sender)

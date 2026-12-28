@@ -1,0 +1,3 @@
+// expect: [Accumulate] takes no arguments: '[Accumulate] float2 look;'
+input I { [Accumulate(2)] float2 look; }
+scene Main { }

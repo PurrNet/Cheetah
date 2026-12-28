@@ -222,6 +222,47 @@ In simulated C#, check `hit.Count > 0` before reading the result of `space.Inter
 Use `hit["position"].AsVector3()` for the point, `hit["normal"].AsVector3()` for the normal and
 `hit["collider"].As<Node3D>()` for the node.
 
+### A `RayCast3D` node
+
+Put a `RayCast3D` under your simulated object and ask it in simulated code, as you would in Godot: by an exported field,
+a list of them, or its path.
+
+```csharp
+public partial class Diver : SimulatedCharacterBody3D
+{
+    [Export] public RayCast3D GroundRay;
+    public bool Grounded;
+    public Vector3 GroundAt;
+
+    [Simulate]
+    void Step()
+    {
+        Velocity += GetGravity() * Match.DeltaTime;
+        MoveAndSlide();
+        GroundRay.ForceRaycastUpdate();
+        Grounded = GroundRay.IsColliding();
+        if (Grounded)
+            GroundAt = GroundRay.GetCollisionPoint();
+    }
+}
+```
+
+An enabled ray looks by itself after each tick's physics. To look from where the object is now, call
+`force_raycast_update()` (`ForceRaycastUpdate()` in C#): it works on a ray that isn't enabled too. The ray goes from the
+object's place in the match, not from where the smoothed object is drawn. For something that falls fast, make the ray
+longer than the fall of one tick.
+
+| In a script | |
+|---|---|
+| `is_colliding()`, `get_collision_point()`, `get_collision_normal()`, `get_collider()` | What it met when it last looked |
+| `enabled`, `target_position`, `collision_mask`, `exclude_parent`, `collide_with_areas`, `collide_with_bodies`, `hit_from_inside` | Read and set, in the Inspector or in simulated code |
+
+`add_exception()` and the rest aren't part of the match (PGD0130; PGC0013 in C#): to pass a body by, give it a layer the
+ray's `collision_mask` leaves out. An `Area3D` is met only where it's in the match: one with a simulated script, or one your
+simulated code uses. `ShapeCast3D` isn't carried: ask `intersect_shape` or `cast_motion`.
+
+### Queries with a whole shape
+
 In C# the same is `GetWorld3D().DirectSpaceState`, `PhysicsRayQueryParameters3D.Create`, `IntersectRay` (a
 dictionary: `hit.Count > 0` where it met something), and for a whole shape `IntersectShape` (what it overlaps: an array
 whose items' `["collider"]` is the node) and, with a `Motion`, `CastMotion` (how far along it the shape goes, `[0]`).

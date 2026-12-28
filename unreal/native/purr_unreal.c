@@ -730,7 +730,7 @@ static const purr_view_field *input_field(const purr_view_type *type, const char
 }
 
 static purr_unreal_input_set set_input(purr_unreal_match *m, const char *name, const purr_unreal_named *fields, const uint32_t count,
-                                       char *why, const uint32_t capacity)
+                                       const bool waited, char *why, const uint32_t capacity)
 {
     if (!m->schema && !learn(m, 0)) return PURR_UNREAL_INPUT_LATER;
     char has[512];
@@ -763,6 +763,7 @@ static purr_unreal_input_set set_input(purr_unreal_match *m, const char *name, c
             snprintf(why, capacity, "the running match's %s has no %s, so it was built before this one. Build the match again", name, fields[k].name);
             return PURR_UNREAL_INPUT_REFUSED;
         }
+        if (waited && f->accumulate) continue;
         if (!purr_view_write_field(&w, i) || !give(&w, &fields[k].value)) {
             snprintf(why, capacity, "%s%s", w.why, w.unlike ? ", so it was built before this one. Build the match again" : "");
             return PURR_UNREAL_INPUT_REFUSED;

@@ -1422,6 +1422,32 @@ void cpp_parse_functions(program *prog, decl *d, const str name)
     }
 }
 
+// What meta = (...) of an input's field says of it where a tick has no new input, and what a guess of one does then
+static const struct {
+    const char *word, *does;
+} guesses[] = {
+    {"Absolute", "keeps an Absolute field"},
+    {"DontExtrapolate", "sets a DontExtrapolate one back to its default"},
+    {"Accumulate", "has an Accumulate one at zero"},
+};
+enum { GUESSES = sizeof guesses / sizeof *guesses };
+
+static const char *guess_does(const char *word)
+{
+    int i = 0;
+    while (strcmp(guesses[i].word, word) != 0) i++;
+    return guesses[i].does;
+}
+
+static bool adds_up(const type *t)
+{
+    switch (t->kind) {
+    case K_BOOL: case K_INT: case K_LONG: case K_FLOAT: case K_DOUBLE: case K_VEC2: case K_VEC3: case K_VEC4: case K_INT2: case K_INT3: case K_TURN:
+    case K_BAD: return true; // (one that is no type is said elsewhere)
+    default: return false;
+    }
+}
+
 static void parse_decl(program *prog, decl *d)
 {
     parser p = {.prog = prog, .t = d->body};
@@ -1500,16 +1526,17 @@ static void parse_decl(program *prog, decl *d)
                             diag_error(m->at, "PUE0011: DontPredict is now DontExtrapolate");
                             continue;
                         }
-                        const char *said = tok_is(m, "Absolute") ? "Absolute" : tok_is(m, "DontExtrapolate") ? "DontExtrapolate" : NULL;
+                        const char *said = NULL;
+                        for (int g = 0; g < GUESSES; g++) if (tok_is(m, guesses[g].word)) said = guesses[g].word;
                         if (!said || tok_is(m - 1, "=")) continue; // meta = (ToolTip = "Absolute") says nothing of it
-                        if (guess && guess[0] == said[0]) {
+                        if (guess && strcmp(guess, said) == 0) {
                             diag_error(m->at, "PUE0011: the field is %s already", said);
                             diag_note("remove the second");
                             continue;
                         }
                         if (guess) {
-                            diag_error(m->at, "PUE0011: a field is Absolute or DontExtrapolate, not both");
-                            diag_note("a late player's guessed input keeps an Absolute field and sets a DontExtrapolate one back to its default: keep one");
+                            diag_error(m->at, "PUE0011: a field is %s or %s, not both", guess, said);
+                            diag_note("a late player's guessed input %s and %s: keep one", guess_does(guess), guess_does(said));
                             continue;
                         }
                         guess = said;
@@ -1627,13 +1654,19 @@ static void parse_decl(program *prog, decl *d)
             if (guess && (d->kind != D_STRUCT || !str_eq_c(d->base, "FMatchInput"))) {
                 diag_error(guess_at, "PUE0011: %s goes on a UPROPERTY of the player's input, a USTRUCT that derives from FMatchInput, and " STR_FMT " isn't",
                     guess, STR_ARG(d->name));
-                diag_note("it says what a late player's guessed input does with one of its fields: remove meta = (%s) from " STR_FMT, guess, STR_ARG(f.name));
+                diag_note(strcmp(guess, "Accumulate") == 0 ? "it says that each Session::SetInput adds to one of its fields until a tick takes it: remove meta = (%s) from " STR_FMT
+                                                           : "it says what a late player's guessed input does with one of its fields: remove meta = (%s) from " STR_FMT, guess, STR_ARG(f.name));
                 f.guess = NULL;
             }
             const tok *after = name + 1;
             if (tok_is(after, ":")) { // uint8 bFast : 1
                 after += 2;
                 f.type = simple(K_BOOL, type->name);
+            }
+            if (f.guess && strcmp(f.guess, "Accumulate") == 0 && !adds_up(f.type)) {
+                diag_error(guess_at, "PUE0011: Accumulate adds up int32, int64, float, double, bool, vectors and FRotator, and " STR_FMT " is " STR_FMT, STR_ARG(f.name), STR_ARG(type->name));
+                diag_note("change its type, or remove meta = (Accumulate): every tick has the last one set");
+                f.guess = NULL;
             }
             if (f.constant || !tok_is(after, "[")) read_value(&f, after);
             else if (property && (d->asset || d->loose)) { // Said where the match reads it, as most of an asset may be Unreal's alone

@@ -342,7 +342,7 @@ func block(stmts: Array, depth: int) -> Array:
 				if _through(s.target):
 					_assign_through(s, pad, depth, out)
 					continue
-				if _query_assign(s) or _shape_assign(s, pad, out) or PurrLowerVehicle.assign(self, s, pad, out) or PurrLowerShape.assign(self, s, pad, out) or _layer_assign(s, pad, out) or _match_assign(s, pad, out) or PurrLowerRects.assign(self, s, pad, out):
+				if _query_assign(s) or _shape_assign(s, pad, out) or PurrLowerOff.assign(self, s, pad, out) or PurrLowerVehicle.assign(self, s, pad, out) or PurrLowerShape.assign(self, s, pad, out) or PurrLowerRay.assign(self, s, pad, out) or _layer_assign(s, pad, out) or _match_assign(s, pad, out) or PurrLowerRects.assign(self, s, pad, out):
 					continue
 				var spawned := _spawn_assign(s, pad, out)
 				if spawned or _pixel_kept(s):
@@ -397,7 +397,7 @@ func block(stmts: Array, depth: int) -> Array:
 					continue
 				out.append({"text": "%s%s %s %s;" % [pad, t[0], s.op, _kept_as(v, t[1]) if s.op == "=" else _number(v)[0]], "line": s.line})
 			"expr":
-				if _spawn_call(s, pad, out) or _layer_call(s, pad, out) or PurrLowerShape.stated(self, s, pad, out):
+				if _spawn_call(s, pad, out) or _layer_call(s, pad, out) or PurrLowerOff.stated(self, s, pad, out) or PurrLowerShape.stated(self, s, pad, out):
 					continue
 				_unread = s.e.k == "call"
 				var r := expr(s.e)
@@ -405,7 +405,8 @@ func block(stmts: Array, depth: int) -> Array:
 				if r[0] != "":
 					var stated: String = _at_call if r[0] == "(%s)" % _at_call else r[0]
 					var semi := "" if stated.ends_with("}") else ";"
-					out.append({"text": "%s%s%s" % [pad, stated, semi], "line": s.line})
+					var put := stated.rfind(".SetParent(") if s.e.k == "call" else -1
+					out.append({"text": "%s%s%s%s" % [pad, stated, semi, PurrLowerOff.moved(stated.substr(0, put)) if put > 0 else ""], "line": s.line})
 			"await":
 				_reparented_keep.clear()
 				if _is_worker_start(s.e):
@@ -911,12 +912,14 @@ func _ray_var(s: Dictionary, pad: String, out: Array) -> bool:
 		tail = ", body"
 	var line := {}
 	locals[s.name] = "Ray"
-	if inside:
+	if lower.flat and not inside:
+		# Box2D's ray meets what it starts in, there, with no normal: that's hit_from_inside, and Godot.RayPast passes it by
+		tail = (tail if tail != "" else ", default") + (", true" if areas else ", false") + PurrLowerLayers.ray(mask)
+		line = {"text": "%sbool %s_found = Godot.RayPast(%s, %s, %s, out var %s%s);" % [pad, s.name, receiver, from, to, s.name, tail], "line": s.line}
+	elif inside and not lower.flat:
 		# hit_from_inside: a point cast that meets what it starts in, there, with no normal (Godot's is zero too)
-		# (Box2D's cast meets what it starts in at its start, with no flag to say so)
-		tail = (tail if tail != "" else ", default") + (", true" if areas else ", false") + ("" if lower.flat else ", true") + PurrLowerLayers.ray(mask)
-		var point := "Box2D.Circle { radius = 0.0 }, %s, 0.0" if lower.flat else "Box3D.Sphere { radius = 0.0 }, %s, quaternion.identity"
-		line = {"text": "%sbool %s_found = %s.Cast(%s, %s, out var %s%s);" % [pad, s.name, receiver, point % from, to, s.name, tail], "line": s.line}
+		tail = (tail if tail != "" else ", default") + (", true" if areas else ", false") + ", true" + PurrLowerLayers.ray(mask)
+		line = {"text": "%sbool %s_found = %s.Cast(Box3D.Sphere { radius = 0.0 }, %s, quaternion.identity, %s, out var %s%s);" % [pad, s.name, receiver, from, to, s.name, tail], "line": s.line}
 	else:
 		if areas:
 			tail = (tail if tail != "" else ", default") + ", true"
@@ -1836,6 +1839,9 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 				"quaternion" when not flat: sets_rotation = true
 				"rotation", "global_rotation" when flat: sets_rotation = true
 				"rotation", "rotation_degrees" when not flat: sets_rotation = true
+				"process_mode":
+					sp.mode = "%s__mode" % s.name
+					sp.needs_ent = true
 				_: sp.fields = true
 		elif r.k == "expr" and r.e.k == "call" and r.e.callee.k == "attr" and r.e.callee.obj.k == "name" \
 				and r.e.callee.obj.id == s.name and r.e.callee.name == "give_ownership":
@@ -1854,6 +1860,8 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 	if sp.owner != "":   # set where the lines give it, in a branch or a loop too: owned as they run
 		out.append({"text": "%smut PlayerID %s = default;" % [pad, sp.owner], "line": s.line})
 		out.append({"text": "%smut bool %s__owned = false;" % [pad, s.name], "line": s.line})
+	if sp.get("mode", "") != "":
+		out.append({"text": "%smut int %s = -1;" % [pad, sp.mode], "line": s.line})
 	if sp.get("group_var", "") != "":
 		out.append({"text": "%smut VisibilityGroup %s = default;" % [pad, sp.group_var], "line": s.line})
 		out.append({"text": "%smut bool %sed = false;" % [pad, sp.group_var], "line": s.line})
@@ -1909,6 +1917,9 @@ func _spawn_assign(s: Dictionary, pad: String, out: Array) -> bool:
 	var sp: Dictionary = _spawns[t.obj.id]
 	if sp.done:
 		err(s, "PGD0065", "Set the fields of `%s` before adding it to the scene." % t.obj.id)
+		return true
+	if t.name == "process_mode":
+		PurrLowerOff.made(self, s, sp, pad, out)
 		return true
 	var v := expr(s.value)
 	var name: String = t.name
@@ -2014,7 +2025,9 @@ func _spawn_call(s: Dictionary, pad: String, out: Array) -> bool:
 		if sp.needs_ent or named:
 			out.append({"text": "%svar %s = %s;" % [pad, sp.ent, spawn_call], "line": s.line})
 			if named:
-				out.append({"text": "%s%s.SetParent(%s, false);" % [pad, sp.ent, parent], "line": s.line})
+				out.append({"text": "%s%s.SetParent(%s, false);%s" % [pad, sp.ent, parent, PurrLowerOff.moved(sp.ent)], "line": s.line})
+			if sp.get("mode", "") != "":
+				out.append({"text": "%sif (%s >= 0) { %s.Add(GodotProcess { process_mode = %s }); %s.Send(GodotSettle { of = %s }); }" % [pad, sp.mode, sp.ent, sp.mode, sp.ent, sp.ent], "line": s.line})
 			if sp.get("group_var", "") != "":
 				out.append({"text": "%sif (%sed) %s.PatchVisibility(Visibility { group = %s });" % [pad, sp.group_var, sp.ent, sp.group_var], "line": s.line})
 			if sp.viewer != "":
@@ -2781,7 +2794,7 @@ func _is_as(e: Dictionary, op: String) -> Array:
 		if l[1] == "Instance" or l[1].begins_with("Instance:"):
 			return [l[0], "Instance:" + cls]
 		if l[1].begins_with("Entity"):
-			return [l[0], "Entity:" + cls if lower._classes.has(cls) or cls in ["VehicleBody3D", "VehicleWheel3D"] or cls in PurrLowerShape.TYPES else "Entity"]
+			return [l[0], "Entity:" + cls if lower._classes.has(cls) or cls in ["VehicleBody3D", "VehicleWheel3D"] or cls in PurrLowerShape.TYPES or cls in PurrLowerRay.TYPES else "Entity"]
 		return l
 	if not l[1].begins_with("Entity"):
 		if l[1] != "":
@@ -2792,6 +2805,9 @@ func _is_as(e: Dictionary, op: String) -> Array:
 		return ["world.Has<%s>(%s)" % [cls, l[0]], "bool"]
 	if cls in PurrLowerShape.TYPES:
 		return ["world.Has<Godot.CollisionShape>(%s)" % l[0], "bool"]
+	if cls in PurrLowerRay.TYPES and cls.ends_with("2D") == lower.flat:
+		lower.physics = true
+		return ["world.Has<Godot.RayCast>(%s)" % l[0], "bool"]
 	if cls in PurrLower.NODE_TYPES and cls.ends_with("D") and cls.ends_with("2D") != lower.flat_places:
 		return ["false", "bool"]
 	if cls == "VehicleWheel3D":
@@ -2925,6 +2941,11 @@ func _name(e: Dictionary, target: bool) -> Array:
 		needs.world = maxi(needs.world, 1)
 		lower._helpers_used["OwnerOf"] = true
 		return ["Godot.OwnerOf(world, %s)" % me(), "PlayerID"]
+	if id == "process_mode" and not info.is_empty():
+		return PurrLowerOff.read(self, e, [me(), "Entity:" + info.get("name", "")], target)
+	var mode := PurrLowerOff.constant(self, e)
+	if not mode.is_empty():
+		return mode
 	if id == "is_owner" and not info.is_empty():
 		err(e, "PGD0100", "Read `is_owner` in a view. Compare `owner_id` in simulated code.", id)
 		return ["", ""]
@@ -2966,13 +2987,14 @@ func _name(e: Dictionary, target: bool) -> Array:
 	return ["", ""]
 
 
-# A field that holds a wheel or a collision shape is used here first
+# A field that holds a wheel, a collision shape or a RayCast is used here first
 func _made_after(field: Dictionary, e: Dictionary) -> void:
 	var shape := PurrLowerShape.holds(field.type)
-	if not shape and not field.type in PurrLowerVehicle.WHEEL_TYPES:
+	var ray := PurrLowerRay.holds(field.type)
+	if not shape and not ray and not field.type in PurrLowerVehicle.WHEEL_TYPES:
 		return
 	if not firsts.has("wheels"):
-		firsts["wheels"] = {"line": e.get("line", 0), "col": e.get("col", 1), "shape": shape}
+		firsts["wheels"] = {"line": e.get("line", 0), "col": e.get("col", 1), "shape": shape, "ray": ray}
 
 
 # The node's own place: its Transform, or its body's for a physics body
@@ -3368,6 +3390,9 @@ func _attr(e: Dictionary, target: bool) -> Array:
 	if obj.k == "name" and (str(locals.get(obj.id, "")).begins_with("Input:") or (obj.id == "self" and input_self != "")):
 		var held := _name(obj, false)
 		return _input_field(e, held[1].trim_prefix("Input:"), held[0], name, target) if held[0] != "" else held
+	var mode := PurrLowerOff.constant(self, e)
+	if not mode.is_empty():
+		return mode
 	# Which scene the match has: get_tree().current_scene's path and name
 	if obj.k == "attr" and obj.name == "current_scene" and is_get_tree(obj.obj):
 		return _scene_read(e, name, target)
@@ -3593,6 +3618,8 @@ func _attr(e: Dictionary, target: bool) -> Array:
 		if name == "is_owner" or name == "mine":
 			err(e, "PGD0100", "Read `%s` in a view. Compare `owner_id` in simulated code." % name, name)
 			return ["", ""]
+		if name == "process_mode":
+			return PurrLowerOff.read(self, e, [obj.id + ".entity", "Entity:" + cls], target)
 		var row_place := _other_place(e, obj.id + ".entity", name, target, _flat_node("Entity:" + cls))
 		if not row_place.is_empty():
 			return row_place
@@ -3692,6 +3719,11 @@ func _attr(e: Dictionary, target: bool) -> Array:
 		var of_shape := PurrLowerShape.read(self, e, o, name)
 		if not of_shape.is_empty():
 			return of_shape
+		var of_ray := PurrLowerRay.read(self, e, o, name)
+		if not of_ray.is_empty():
+			return of_ray
+		if name == "process_mode":
+			return PurrLowerOff.read(self, e, o, target)
 		if lower._signals.get(name, {}).has("world"):
 			err(e, "PGD0083", "`%s` is a signal of %s. Emit it with `%s.%s.emit(...)`." % [name, lower._signals[name].world, lower._signals[name].world, name])
 			return ["", ""]
@@ -3922,7 +3954,7 @@ func _called(e: Dictionary) -> Array:
 			err(e, "PGD0117", "`Simulated.precision(field, 0.001)` says how fine an input's TrackedTransform is sent, and goes in the `func _init() -> void:` of the script that extends SimulatedInput.")
 			return ["", ""]
 		if lower.GUESS_MARKS.has(callee.name):
-			err(e, "PGD0117", "`Simulated.%s(field)` says what a late player's guessed input does with one of its fields, and goes in the `func _init() -> void:` of the script that extends SimulatedInput." % callee.name)
+			err(e, "PGD0117", lower._goes_in_init(callee.name) + ".")
 			return ["", ""]
 		if callee.name == "snap":
 			if e.args.size() != 1:
@@ -4303,6 +4335,12 @@ func _called(e: Dictionary) -> Array:
 		var of_shape := PurrLowerShape.call_on(self, e, o, name)
 		if not of_shape.is_empty():
 			return of_shape
+		var of_ray := PurrLowerRay.call_on(self, e, o, name)
+		if not of_ray.is_empty():
+			return of_ray
+		var turned := PurrLowerOff.call_on(self, e, o, name)
+		if not turned.is_empty():
+			return turned
 		if name in ["to_global", "to_local"]:
 			return _frame_call(e, name, callee.obj, o[0])
 		if (MOVES_2D if lower.flat else MOVES_3D).has(name) and not lower._classes.get(o[1].substr(7), {}).get("chain", []).any(func(c): return lower._classes[c].funcs.any(func(f): return f.name == name)):
@@ -4801,6 +4839,9 @@ func _own_call(e: Dictionary, name: String) -> Array:
 	var moved := _move_call(e, name)
 	if not moved.is_empty():
 		return moved
+	var turned := PurrLowerOff.call_on(self, e, [me(), "Entity:" + info.get("name", "")], name) if name == "can_process" and not info.is_empty() else []
+	if not turned.is_empty():
+		return turned
 	if name == "test_move" and PurrLower.BASES.get(info.get("base", ""), "") in ["Dynamic", "Kinematic", "Character"] \
 			or name == "move_and_collide" and PurrLower.BASES.get(info.get("base", ""), "") in ["Dynamic", "Kinematic"]:
 		return _test_call(e, name)
@@ -6436,6 +6477,8 @@ static func _mangle_type(pt: String) -> String:
 
 func _sys_param_attr(e: Dictionary, pid: String, name: String, target: bool) -> Array:
 	var sp: Dictionary = sys_params[pid]
+	if name == "process_mode":
+		return PurrLowerOff.read(self, e, [me(), "Entity:" + sp.cls if sp.cls != "" else "Entity"], target)
 	if name == "owner_id":
 		if target:
 			err(e, "PGD0100", "`owner_id` is read-only. Call `give_ownership(player)` or `remove_ownership()`.")

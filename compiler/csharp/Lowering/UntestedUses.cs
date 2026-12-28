@@ -64,7 +64,8 @@ namespace PurrNet.Cheetah.CSharp
                 Lines lines = null;
                 foreach (var use in byFile[path.Substring(path.LastIndexOf('/') + 1)])
                 {
-                    if (!SameFile(path, use.File))
+                    // (...nor one the build found by its path, or said it didn't: Lowerer.Godot.Shapes.cs)
+                    if (!SameFile(path, use.File) || use.Name.Contains("godot_ray_") || use.Name.Contains("godot_shape_"))
                         continue;
                     cancel.ThrowIfCancellationRequested();
                     lines ??= new Lines(tree.GetText(cancel));

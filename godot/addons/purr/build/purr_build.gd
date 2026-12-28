@@ -900,7 +900,11 @@ func _walk(root: Node, node: Node, simulated: Dictionary, out: Array, above := {
 	var d := describe(root, node, simulated, pointed)
 	if not d.is_empty():
 		if d.get("pointed", false):
-			_say_animated(root, node, d, pointed[node])
+			var moved := _animated(root, node, d, pointed[node] if pointed[node] != "" else "A field of simulated code")
+			if not moved.is_empty() and d.get("ray", {}).has("asked"):   # Said if code does name it (PurrLowerRay.settle)
+				d.ray["moved"] = moved
+			elif not moved.is_empty() and not diagnostics.has(moved):
+				diagnostics.append(moved)
 		out.append(d)
 		out.append_array(d.get("more", []))   # a TileMapLayer's other physics layers, each a body of its own
 		d.erase("more")
@@ -915,9 +919,11 @@ var fields_held := Callable()
 # The nodes that simulated fields of a scene are set to (`@export var muzzle: Marker3D`), with the field that is: the match
 # has each, one with no script too, as its place is what the field is for. {node: "`muzzle` of Gun"}. Not a joint, a wheel
 # or a collision shape, which the match has as parts of a body, nor a node that has no place, which the lowering says
-# (PGD0106)
+# (PGD0106). A RayCast that no such field is set to, but whose name a simulated script has, is there with "": the
+# lowering, which reads the script, leaves out those it doesn't name (PurrLowerRay.settle)
 func _pointed_at(root: Node, simulated: Dictionary) -> Dictionary:
 	var pointed := {}
+	var scripts := []
 	var left: Array[Node] = [root]
 	while not left.is_empty():
 		var node: Node = left.pop_back()
@@ -925,6 +931,8 @@ func _pointed_at(root: Node, simulated: Dictionary) -> Dictionary:
 		var script := node.get_script() as Script
 		if script == null or not simulated.has(script.resource_path):
 			continue
+		if not scripts.has(script):
+			scripts.append(script)
 		for name: String in (fields_held.call(node) if fields_held.is_valid() else _gd_fields_held(script)):
 			var held: Variant = node.get(name)
 			for one: Variant in (held if held is Array else [held]):
@@ -934,6 +942,10 @@ func _pointed_at(root: Node, simulated: Dictionary) -> Dictionary:
 				if (to is Node3D or to is Node2D) and not no_script(to) and not pointed.has(to) \
 						and not (to is CollisionShape3D or to is CollisionShape2D or to is CollisionPolygon2D or to is CollisionPolygon3D):
 					pointed[to] = "`%s` of %s" % [name, root.get_path_to(node)]
+	for kind: String in PurrGDParser.RAY_NODES:
+		for ray: Node in root.find_children("*", kind, true, false):
+			if not pointed.has(ray) and scripts.any(func(s: Script) -> bool: return PurrLowerRay.may_name(s, ray)):
+				pointed[ray] = ""
 	return pointed
 
 
@@ -946,13 +958,14 @@ const MOVED_BY_TRACK := ["position", "rotation", "rotation_degrees", "quaternion
 	"global_position", "global_rotation", "global_rotation_degrees", "global_transform", "global_basis"]
 
 
-# Says that a node with no script, which a field is set to, is where only this machine has it: on a bone of a skeleton the
-# match doesn't play, or moved by an AnimationPlayer, itself or by a node between it and what its place is from in the match,
-# `d` its description: the bone it's on (PurrBuildAnimator.posed) or what it's under. It would stay where the scene file has it
-func _say_animated(root: Node, node: Node, d: Dictionary, field: String) -> void:
+# What's said of a node with no script, which a field is set to, that is where only this machine has it: on a bone of a
+# skeleton the match doesn't play, or moved by an AnimationPlayer, itself or by a node between it and what its place is from
+# in the match, `d` its description: the bone it's on (PurrBuildAnimator.posed) or what it's under. It would stay where the
+# scene file has it. {} for any other
+func _animated(root: Node, node: Node, d: Dictionary, field: String) -> Dictionary:
 	var on_bone := d.has("posed")
 	if on_bone and node is Node2D:   # (what the animations move there is a bone too)
-		return
+		return {}
 	var said := ""
 	var above: Node = root.get_node(NodePath(d.parent)) if d.parent != "" else null
 	var at := node
@@ -970,12 +983,10 @@ func _say_animated(root: Node, node: Node, d: Dictionary, field: String) -> void
 					field, path, player, "" if at == node else " with %s" % root.get_path_to(at)]
 		at = at.get_parent() if at != root else null
 	if said == "":
-		return
-	var problem := {"file": root.scene_file_path if root.scene_file_path != "" else PurrLower.main_scene_path(), "line": 0, "col": 0, "severity": "error",
+		return {}
+	return {"file": root.scene_file_path if root.scene_file_path != "" else PurrLower.main_scene_path(), "line": 0, "col": 0, "severity": "error",
 		"code": "PGD0106", "message": said + " To have it on this machine alone, take it out of the match's fields%s." % (
 			"" if fields_held.is_valid() else ": start the field's name with `_`"), "notes": []}
-	if not diagnostics.has(problem):
-		diagnostics.append(problem)
 
 
 # The AnimationPlayer of a scene that has a track which moves `node`, by its path; "" for none
@@ -1108,6 +1119,13 @@ static func unresolved_links(packed: PackedScene, slots: Dictionary) -> Array:
 ## them (_pointed_at); one that it has for nothing else, and that has no body, says so in `pointed`
 static func describe(root: Node, node: Node, simulated: Dictionary, pointed := {}) -> Dictionary:
 	var d := _describe(root, node, simulated, pointed)
+	if not d.is_empty() and (node is RayCast3D or node is RayCast2D) and pointed.has(node):
+		d["ray"] = PurrLowerRay.describe(root, node)
+		if pointed[node] == "":
+			d.ray["asked"] = true
+	for one: Dictionary in [d] + d.get("more", []):   # (a TileMapLayer's other layers)
+		if not one.is_empty() and not no_script(node):
+			one["off"] = PurrLowerOff.describe(root, node)
 	var script := node.get_script() as Script
 	if script == null or not no_script(node):
 		return d

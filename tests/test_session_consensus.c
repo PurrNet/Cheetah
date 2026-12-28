@@ -3467,6 +3467,229 @@ PURR_TEST(consensus_hand_takes_a_seat_and_gives_it_back)
     }
 }
 
+// A game whose input has movement in it (purr_game.spend_input): what its last bits say is one tick's, and the rest is
+// held. Its world lets go of the movement of whoever was given nothing as a tick starts, as a generated game's does.
+typedef struct reel_world {
+    uint32_t tick, seed, active, given;
+    uint32_t inputs[9], turned[8], held[8];
+} reel_world;
+
+enum { REEL_TURN = 0x0f }; // The bits that say how far it turned
+
+static void reel_start(void *world, float dt, const void *start, uint32_t seed)
+{
+    (void)dt;
+    PURR_CHECK(!start);
+    *(reel_world *)world = (reel_world){.seed = seed};
+}
+
+static void reel_tick(void *world, const purr_jobs *jobs)
+{
+    (void)jobs;
+    reel_world *w = world;
+    for (uint32_t p = 0; p < 8; p++) {
+        if (!(w->given >> p & 1u)) w->inputs[p] &= ~(uint32_t)REEL_TURN;
+        w->turned[p] += w->inputs[p] & REEL_TURN;
+        w->held[p] += w->inputs[p] >> 4;
+    }
+    w->given = 0;
+    w->tick++;
+}
+
+static void reel_copy(void *to, const void *from)
+{
+    *(reel_world *)to = *(const reel_world *)from;
+}
+
+static uint64_t reel_hash(const void *world)
+{
+    const reel_world *w = world;
+    uint64_t hash = purr_hash_more(purr_hash_more(0, w, offsetof(reel_world, given)), w->turned, sizeof w->turned);
+    return purr_hash_more(hash, w->held, sizeof w->held);
+}
+
+static void reel_numbered(void *world, purr_player_id player, uint32_t number)
+{
+    (void)world;
+    PURR_CHECK(number == player.id);
+}
+
+static void reel_joined(void *world, purr_player_id player)
+{
+    ((reel_world *)world)->active |= 1u << purr_player_index(player);
+}
+
+static void reel_left(void *world, purr_player_id player)
+{
+    ((reel_world *)world)->active &= ~(1u << purr_player_index(player));
+    ((reel_world *)world)->inputs[purr_player_index(player)] = 0;
+}
+
+static void reel_input(void *world, purr_player_id player, const void *input)
+{
+    ((reel_world *)world)->inputs[purr_player_index(player)] = *(const uint8_t *)input;
+    ((reel_world *)world)->given |= 1u << purr_player_index(player);
+}
+
+static void reel_get(const void *world, uint32_t slot, void *input)
+{
+    *(uint8_t *)input = (uint8_t)((const reel_world *)world)->inputs[slot];
+}
+
+static bool reel_read(const uint8_t *bytes, uint32_t n, void *input)
+{
+    if (n != 1 || *bytes == 255) return false;
+    *(uint8_t *)input = *bytes;
+    return true;
+}
+
+static bool reel_spend(void *input)
+{
+    *(uint8_t *)input &= (uint8_t)~REEL_TURN;
+    return true;
+}
+
+static void reel_owe(const void *missed, void *input)
+{
+    const uint32_t turn = (*(const uint8_t *)missed & REEL_TURN) + (*(uint8_t *)input & REEL_TURN);
+    PURR_REQUIRE(turn <= REEL_TURN);
+    *(uint8_t *)input = (uint8_t)((*(uint8_t *)input & ~REEL_TURN) | turn);
+}
+
+static const purr_game reel_game = {
+    .simulation = room_build, .pure_start = true, .max_players = 4,
+    .world_size = sizeof(reel_world), .start = reel_start, .tick = reel_tick,
+    .hash_world = reel_hash, .copy_world = reel_copy,
+    .player_numbered = reel_numbered, .player_joined = reel_joined, .player_left = reel_left,
+    .input_size = 1, .max_input_bytes = 1, .set_input = reel_input, .read_input = reel_read,
+    .write_input = room_write, .world_input = reel_get, .spend_input = reel_spend, .owe_input = reel_owe,
+    .check_command = room_command_valid, .command_sequence = NULL,
+};
+
+// What two players do in twelve ticks: the first turns the same 3 in every tick, holding 1, and is late in ticks 4 and 5;
+// the second turns 2 now and then, holds 2, and once sends what's no input
+static const uint8_t reel_rows[] = {
+    0, 1, 2, 0, 0, 0, 1, 1, 0x13, 1, 0x22, // Both join
+    1, 4, 3,                               // Each again, movement and all
+    2, 4, 1, 1, 0x20,                      // The second stands, holding on
+    3, 4, 3,
+    4, 2 + 4, 1, 2,                        // The first is late, twice: holds on and turns no further
+    5, 2, 1, 1, 0x22,
+    6, 4, 2, 1, 0x13,                      // Back, and the second turned as far as before
+    7, 4, 1, 1, 255,                       // The second's is no input
+    8, 4, 1, 1, 0x20,
+    9, 4, 2, 1, 0x10,                      // The first stands
+    10, 4, 2, 1, 0x13,
+    11, 4, 3,
+};
+enum { REEL_TICKS = 12, REEL_FIRST = 9 * 3, REEL_SECOND = 4 * 2 };
+
+PURR_TEST(consensus_what_moved_is_in_one_tick)
+{
+    uint8_t digest[32];
+    purr_consensus_record record = room_archive(reel_rows, sizeof reel_rows, REEL_TICKS, digest);
+    record.players = 2;
+    record.compact = true;
+    uint64_t hashes[REEL_TICKS];
+    uint32_t applied = 0;
+    reel_world world = {0};
+    PURR_REQUIRE(purr_consensus_verify(&reel_game, &record, &world, hashes, &applied) && applied == REEL_TICKS);
+    PURR_CHECK(world.turned[0] == REEL_FIRST && world.held[0] == REEL_TICKS);
+    PURR_CHECK(world.turned[1] == REEL_SECOND && world.held[1] == 2 * REEL_TICKS);
+
+    // Followed by a hand, the same match
+    reel_world by_hand = {0};
+    purr_consensus_hand *hand = purr_consensus_hand_open(&reel_game, &record, &by_hand, hand_let_go);
+    PURR_REQUIRE(hand);
+    hand_kept kept = {0};
+    hand_runs(hand, &kept, REEL_TICKS);
+    PURR_CHECK(!memcmp(kept.hashes, hashes, sizeof hashes));
+    purr_consensus_hand_close(hand);
+    hand_checks(&reel_game, &kept, &record, &by_hand);
+
+    // A seat of its own turns once for each time it's told to, and holds until it's told otherwise
+    by_hand = (reel_world){0};
+    kept = (hand_kept){0};
+    hand = purr_consensus_hand_open(&reel_game, &record, &by_hand, hand_let_go);
+    PURR_REQUIRE(hand);
+    hand_runs(hand, &kept, 1);
+    PURR_REQUIRE(purr_consensus_hand_take(hand, 0));
+    const uint32_t before = by_hand.turned[0], held = by_hand.held[0];
+    for (int i = 0; i < 2; i++) { // The same twice is as far again
+        *(uint8_t *)purr_consensus_hand_input(hand, 0) = 0x15;
+        PURR_REQUIRE(purr_consensus_hand_set(hand, 0));
+        hand_runs(hand, &kept, i ? 4 : 1);
+        PURR_CHECK(*(uint8_t *)purr_consensus_hand_input(hand, 0) == 0x10);
+    }
+    PURR_CHECK(by_hand.turned[0] == before + 10 && by_hand.held[0] == held + 5);
+    purr_consensus_hand_close(hand);
+    hand_checks(&reel_game, &kept, &record, &by_hand);
+}
+
+// What the room had too late is in the next input this machine sends it, once
+static uint8_t reel_sent[256]; // By its tick
+
+static void reel_send(void *self, purr_address to, const void *data, uint32_t size)
+{
+    room_link *link = self;
+    PURR_REQUIRE(purr_address_equal(to, purr_loopback_address(1)));
+    purr_reader r = {data, size, 0, false};
+    const uint8_t kind = purr_read_u8(&r);
+    if (kind == 0x10) {
+        const uint32_t tick = purr_read_u32(&r);
+        PURR_REQUIRE(tick == link->inputs && tick < sizeof reel_sent && size == 6);
+        reel_sent[tick] = purr_read_u8(&r);
+        link->inputs++;
+    } else if (kind == 0x13) {
+        PURR_CHECK(purr_read_u32(&r) == link->reports);
+        link->hash = purr_read_u64(&r);
+        link->reports++;
+    } else if (kind == 1) {
+        link->hellos++;
+    }
+}
+
+PURR_TEST(consensus_session_owes_what_the_room_had_too_late)
+{
+    room_link link = {.sample = 0x13, .limit = 600};
+    link.s = purr_session_create(&(purr_session_desc){.game = &reel_game, .sample = room_sample, .user = &link});
+    const purr_transport network = {.self = &link, .send = reel_send, .receive = room_receive, .close = room_close};
+    purr_session_join_consensus(link.s, network, purr_loopback_address(1), NULL, 0);
+    purr_session_update(link.s, 0);
+    PURR_REQUIRE(link.hellos == 1);
+    room_welcome(&link, 1, 0);
+    reel_world expected = {.seed = 87, .active = 3};
+    uint32_t turned = 0;
+    for (uint32_t tick = 0; tick < 60; tick++) {
+        // The room closes a tick with what this machine sent for it, but for a few that came too late
+        const bool late = tick == 5 || tick == 6 || tick == 20 || tick == 40;
+        PURR_REQUIRE(link.inputs > tick && !link.closes);
+        const uint8_t mine = reel_sent[tick];
+        uint8_t row[24];
+        purr_writer w = {row, sizeof row, 0, false, false};
+        purr_write_u8(&w, 0x82);
+        purr_write_varint(&w, tick);
+        purr_write_u8(&w, tick ? 0 : 2);
+        if (!tick) purr_write_bytes(&w, (const uint8_t[]){0, 0, 0, 1}, 4);
+        purr_write_u8(&w, late ? 1 : 0);
+        if (!late) purr_write_bytes(&w, (const uint8_t[]){1, mine}, 2);
+        purr_write_bytes(&w, (const uint8_t[]){1, 0x22}, 2); // The other turns as far in every tick
+        purr_write_u8(&w, 0);
+        PURR_REQUIRE(!w.overflow);
+        room_deliver(&link, 0.25 + tick / 60.0, row, w.size);
+        reel_input(&expected, purr_player_from_index(1), &(uint8_t){0x22});
+        if (!late) reel_input(&expected, purr_player_from_index(0), &mine);
+        if (!late) turned += mine & REEL_TURN;
+        reel_tick(&expected, NULL);
+        PURR_REQUIRE(link.reports == tick + 1u);
+        PURR_CHECK(link.hash == reel_hash(&expected));
+    }
+    PURR_CHECK(expected.turned[0] == turned && expected.turned[1] == 60 * 2);
+    // Every tick's turn, those it had too late among them, but for what went to ticks still to come
+    PURR_CHECK(turned == 60 * 3 && expected.held[0] == 60);
+    purr_session_destroy(link.s);
+}
+
 static void wide_let_go(void *input, const void *held)
 {
     (void)held;

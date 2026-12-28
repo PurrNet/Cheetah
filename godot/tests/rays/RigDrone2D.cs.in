@@ -1,0 +1,15 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// drone2d.gd in C#: made by code, with a ray under it that it names where it asks it
+public partial class RigDrone2D : SimulatedIdentity2D
+{
+    public Vector2 Below;
+
+    [Simulate]
+    void Step()
+    {
+        if (GetNode<RayCast2D>("Under/Ray").IsColliding())
+            Below = GetNode<RayCast2D>("Under/Ray").GetCollisionPoint();
+    }
+}

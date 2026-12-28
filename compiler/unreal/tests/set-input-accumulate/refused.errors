@@ -1,0 +1,4 @@
+Reel.h(9,39): error: an [Accumulate] field starts at 0, so 'Turn' can't have another default
+    9 | 	UPROPERTY(meta = (Accumulate)) float Turn = 1;
+      | 	                                     ^
+      = note: remove the default: a tick with no new input has 0 in it

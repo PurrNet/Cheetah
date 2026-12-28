@@ -219,7 +219,7 @@ PURR_TEST(embed_the_input_set_last_is_kept)
     PURR_CHECK(saved != NULL && waiting == size && memcmp(saved, copy, size) == 0);
     frames(e, 20, 1.0f / 60.0f);
     PURR_CHECK(seen().yaw == 40.0f && seen().crouched == 1 && seen().fires > 5);
-    PURR_CHECK(!purr_embed_input_again(e, copy, size - 1u) && !purr_embed_input_again(e, copy, 8u));
+    PURR_CHECK(!purr_embed_input_again(e, copy, size - 8u) && !purr_embed_input_again(e, copy, 8u));
     PURR_CHECK(!purr_embed_input_again(e, NULL, 0u));
     frames(e, 5, 1.0f / 60.0f);
     PURR_CHECK(seen().yaw == 40.0f); // Bytes that are none took nothing away
@@ -254,6 +254,101 @@ PURR_TEST(embed_the_input_set_last_is_kept)
     purr_embed_destroy(e);
 }
 
+// What moved adds up over every set between two samples, goes into one tick, and into none that's set again by itself:
+// not after a checkpoint, and not in another build
+PURR_TEST(embed_what_accumulates_is_in_one_tick)
+{
+    purr_embed *e = start();
+    PURR_REQUIRE(e != NULL);
+    frames(e, 20, 1.0f / 60.0f);
+    Pilot pilot;
+    memset(&pilot, 0, sizeof pilot);
+    pilot.yaw = 40.0f;
+    pilot.look = purr_f2(0.5f, -0.25f);
+    pilot.steps = 1;
+    for (int i = 0; i < 60; i++) { // Many between two ticks
+        PURR_CHECK(set(e, &pilot));
+        frames(e, 1, 1.0f / 600.0f);
+    }
+    frames(e, 10, 1.0f / 60.0f);
+    Seen s = seen();
+    PURR_CHECK(s.looked.x == 30.0f && s.looked.y == -15.0f && s.stepped == 60 && s.yaw == 40.0f);
+    PURR_CHECK(s.looks >= 5 && s.looks <= 8);
+
+    // A bool is one tick's too, and set by itself in no other, though it's never set false
+    pilot.nudged = true;
+    PURR_CHECK(set(e, &pilot));
+    pilot.nudged = false;
+    PURR_CHECK(set(e, &pilot)); // Another before the tick, with none
+    pilot.nudged = true;
+    frames(e, 10, 1.0f / 60.0f);
+    PURR_CHECK(seen().nudges == 1);
+    PURR_CHECK(set(e, &pilot));
+    frames(e, 10, 1.0f / 60.0f);
+    PURR_CHECK(seen().nudges == 2);
+    pilot.nudged = false;
+    s = seen();
+
+    // Three ticks or more in each frame: one of them has it
+    for (int i = 0; i < 20; i++) {
+        PURR_CHECK(set(e, &pilot));
+        frames(e, 1, 3.0f / 60.0f);
+    }
+    frames(e, 10, 1.0f / 60.0f);
+    Seen now = seen();
+    PURR_CHECK(now.looked.x - s.looked.x == 10.0f && now.stepped - s.stepped == 20 && now.looks - s.looks == 20);
+
+    // Twice before a frame, once with what's no number: that adds nothing and takes nothing away
+    PURR_CHECK(set(e, &pilot));
+    Pilot odd = pilot;
+    const uint32_t nan = 0x7FC00000u;
+    memcpy(&odd.look.x, &nan, sizeof nan);
+    PURR_CHECK(set(e, &odd));
+    frames(e, 10, 1.0f / 60.0f);
+    s = seen();
+    PURR_CHECK(s.looked.x - now.looked.x == 0.5f && s.looked.y - now.looked.y == -0.5f && s.stepped - now.stepped == 2);
+
+    // The one that's kept has none of it: a match that goes on from a checkpoint turns no further than it had
+    uint32_t size = 0;
+    purr_embed_checkpoint of;
+    const uint8_t *saved = purr_embed_checkpoint_save_bytes(e, &size, &of);
+    PURR_REQUIRE(saved != NULL);
+    uint8_t *copy = malloc(size);
+    memcpy(copy, saved, size);
+    PURR_CHECK(set(e, &pilot));
+    PURR_REQUIRE(purr_embed_checkpoint_load_bytes(e, copy, size, &of));
+    free(copy);
+    frames(e, 20, 1.0f / 60.0f);
+    now = seen();
+    PURR_CHECK(now.looked.x == s.looked.x && now.stepped == s.stepped && now.nudges == s.nudges && now.yaw == 40.0f);
+
+    // Nor has the one another build is given
+    PURR_CHECK(set(e, &pilot));
+    const uint8_t *kept = purr_embed_input_kept(e, &size);
+    PURR_REQUIRE(kept != NULL);
+    copy = malloc(size);
+    memcpy(copy, kept, size);
+    purr_embed_destroy(e);
+    e = start();
+    PURR_REQUIRE(e != NULL);
+    PURR_CHECK(purr_embed_input_again(e, copy, size));
+    free(copy);
+    frames(e, 20, 1.0f / 60.0f);
+    now = seen();
+    PURR_CHECK(now.ticks > 0 && now.yaw == 40.0f && now.looked.x == 0.0f && now.stepped == 0);
+
+    // What moved before a match is in none
+    PURR_CHECK(purr_embed_request(e, PURR_REQUEST_LEAVE, NULL, 0u));
+    frames(e, 5, 1.0f / 60.0f);
+    PURR_CHECK(set(e, &pilot));
+    frames(e, 2, 1.0f / 60.0f);
+    PURR_CHECK(purr_embed_request(e, PURR_REQUEST_START, NULL, 0u));
+    frames(e, 30, 1.0f / 60.0f);
+    now = seen();
+    PURR_CHECK(now.ticks > 0 && now.yaw == 40.0f && now.looked.x == 0.0f && now.stepped == 0);
+    purr_embed_destroy(e);
+}
+
 PURR_TEST(embed_set_input_is_what_the_next_ticks_send)
 {
     static char *argv[] = {program, (char *)"--start"};
@@ -284,6 +379,11 @@ PURR_TEST(embed_set_input_is_what_the_next_ticks_send)
     Pilot read;
     memcpy(&read, written, sizeof read);
     PURR_CHECK(read.yaw == 12.0f && read.sampled == 0 && !read.jump);
+
+    // Which fields add up is in it too, for whoever sets the input
+    int adding = 0;
+    for (const char *at = schema; (at = strstr(at, ",\"accumulate\":true}")) != NULL; at++) adding++;
+    PURR_CHECK(adding == 3 && purr_game_embed.accumulate_count == 3u);
     purr_view_cmd_free(&writing);
     purr_view_schema_free(view);
 

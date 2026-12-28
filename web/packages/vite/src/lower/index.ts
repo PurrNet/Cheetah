@@ -769,7 +769,12 @@ class Writer {
 
     private field(field: SimField, withDefault: boolean): void {
         this.out.doc(1, field.doc, field.node);
-        const value = withDefault && field.node.initializer ? this.constant(field.node.initializer, field.type) : null;
+        const value = (withDefault || field.guess === "Accumulate") && field.node.initializer ? this.constant(field.node.initializer, field.type) : null;
+        if (value && field.guess === "Accumulate") {
+            const zero = field.type.k === "bool" ? "false" : field.type.k === "vec2" ? "Vec2.zero" : field.type.k === "vec3" ? "Vec3.zero" : field.type.k === "int3" ? "Int3.zero" : "0";
+            this.problems.push(problemAt("PTS0004", field.node.initializer!, `An @accumulate field starts at ${zero}, which a tick with nothing new has. Write ${field.name} = ${zero}.`));
+            return;
+        }
         const mark = field.correction ? `[${field.correction}] ` : field.guess ? `[${field.guess}] ` : field.result ? "[MatchResult] " : "";
         const fine = field.precision === undefined ? "" : `[Precision(${floatText(field.precision)})] `;
         this.out.line(1, `${mark}${fine}${purrType(field.type)} ${field.purr}${value ? ` = ${value}` : ""};`, field.node);

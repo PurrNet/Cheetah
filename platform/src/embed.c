@@ -1365,6 +1365,13 @@ static void remember_input(const uint32_t type, const void *value)
     const uint32_t size = layout->types[type].size; // It holds no text or lists, so nothing of it is after it
     if (!set_input.values[place]) set_input.values[place] = purr_alloc(size);
     if (value != set_input.values[place]) memcpy(set_input.values[place], value, size);
+    // What moved is in the next Sample already (write_local), and in none that's given this again
+    const purr_embed_game *embed = purr_run_game->embed;
+    for (uint32_t i = 0; i < embed->accumulate_count; i++) {
+        if ((uint32_t)embed->accumulates[i].type != type) continue;
+        const purr_layout_field *f = &layout->types[type].fields[embed->accumulates[i].field];
+        memset(set_input.values[place] + f->offset, 0, f->size);
+    }
 }
 
 // The last inputs set as an input_block's bytes (free() them): NULL for none. Those still waiting for a frame are those

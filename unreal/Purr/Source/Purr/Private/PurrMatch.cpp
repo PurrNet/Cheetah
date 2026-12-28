@@ -1605,7 +1605,7 @@ bool UPurrMatch::SetInput(const UScriptStruct& Struct, const void* Value)
 	{
 		One = MakeShared<FPurrGiven>();
 	}
-	return One->Set(Struct, Called, Value) && (!Match || One->Give(Native(), Match));
+	return One->Set(Struct, Called, Value) && (!Match || One->Give(Native(), Match, false));
 }
 
 bool UPurrMatch::Command(const FPurrEntity& Entity, const FString& Name, TConstArrayView<Purr::FArgument> Arguments, FString& Why)

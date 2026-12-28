@@ -9,6 +9,8 @@ input Aim
 {
     [Absolute] float3 at;
     [DontExtrapolate] bool fire;
+    [Accumulate] float2 kick;
+    [Accumulate] bool reload;
 }
 
 component Crosshair
@@ -76,6 +78,7 @@ system Turret_OnTick(mut Turret turret, Aim aim, with Owner)
 {
     turret.target = aim.at;
     if (aim.fire) turret.shots++;
+    if (aim.reload) turret.shots = 0;
 }
 
 // Unity's `KeyCode.Alpha0 + n`: the key the number names, as it goes down, and none for a number past the last.
