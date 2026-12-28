@@ -2,3 +2,7 @@ Kart.h:17:20: error: PUE0011: Absolute goes on a UPROPERTY of the player's input
    17 | 	UPROPERTY(meta = (Absolute)) float Lap = 0;
       | 	                  ^
       = note: it says what a late player's guessed input does with one of its fields: remove meta = (Absolute) from Lap
+Kart.h:18:20: error: PUE0011: Accumulate goes on a UPROPERTY of the player's input, a USTRUCT that derives from FMatchInput, and AKart isn't
+   18 | 	UPROPERTY(meta = (Accumulate)) float Fuel = 0;
+      | 	                  ^
+      = note: it says that each Session::SetInput adds to one of its fields until a tick takes it: remove meta = (Accumulate) from Fuel

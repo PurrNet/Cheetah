@@ -3896,7 +3896,7 @@ func _called(e: Dictionary) -> Array:
 			err(e, "PGD0117", "`Simulated.precision(field, 0.001)` says how fine an input's TrackedTransform is sent, and goes in the `func _init() -> void:` of the script that extends SimulatedInput.")
 			return ["", ""]
 		if lower.GUESS_MARKS.has(callee.name):
-			err(e, "PGD0117", "`Simulated.%s(field)` says what a late player's guessed input does with one of its fields, and goes in the `func _init() -> void:` of the script that extends SimulatedInput." % callee.name)
+			err(e, "PGD0117", lower._goes_in_init(callee.name) + ".")
 			return ["", ""]
 		if callee.name == "snap":
 			if e.args.size() != 1:

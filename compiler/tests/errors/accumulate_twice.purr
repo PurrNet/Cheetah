@@ -1,0 +1,3 @@
+// expect: field 'look' already has [Accumulate]
+input I { [Accumulate, Accumulate] float2 look; }
+scene Main { }

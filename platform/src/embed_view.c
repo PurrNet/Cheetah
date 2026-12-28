@@ -327,7 +327,7 @@ static bool parse_field_kind(const char *s, purr_view_field_kind *out)
 
 static bool parse_field_obj(purr_json *j, arena *a, purr_view_field *out, char *err, const size_t err_cap)
 {
-    static const char *const keys[] = {"name", "type", "kind", "dim", "ref", "offset", "size", "element", "shape"};
+    static const char *const keys[] = {"name", "type", "kind", "dim", "ref", "offset", "size", "element", "shape", "accumulate"};
     if (!purr_json_object(j)) {
         set_error(err, err_cap, "schema field is not an object");
         return false;
@@ -376,6 +376,9 @@ static bool parse_field_obj(purr_json *j, arena *a, purr_view_field *out, char *
         case 8: // Its place and one, until link_shapes has them all
             if (!purr_json_int(j, -1, INT32_MAX - 1, &iv)) return false;
             out->shape = (const purr_view_shape *)(uintptr_t)(iv + 1);
+            break;
+        case 9:
+            if (!purr_json_bool(j, &out->accumulate)) return false;
             break;
         default:
             if (!purr_json_skip(j)) return false;

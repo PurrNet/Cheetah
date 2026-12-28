@@ -2230,18 +2230,26 @@ static value action_call(lowering *l, const expr *call, const str n, const char 
         l->grew = true; // Its field is written before this
     }
     const bool one = str_eq_c(n, "Axis"), two = str_eq_c(n, "Axis2D");
-    value v = made(how ? text("purrInput.%s_held%s", a->field, how) : text("purrInput.%s%s", a->field, one ? ".x" : two ? ".xy" : ""),
+    // Where it is and what it moved, together within what its keys can say
+    value v = made(how ? text("purrInput.%s_held%s", a->field, how)
+                       : text("Math.Clamp(purrInput.%s + purrInput.%s_moved, -UnrealActionLimits.%s, UnrealActionLimits.%s)%s", a->field, a->field, a->field, a->field, one ? ".x" : two ? ".xy" : ""),
         how ? &t_bool : one ? &t_float : two ? &t_vec2 : &t_vec3);
     v.simple = true;
     return v;
 }
 
 // What is sent is held to what the action's keys can say, as a changed client may say anything. That's in the project's
-// assets, which the editor reads: the level's Purr has the constants (FPurrActionLimits)
+// assets, which the editor reads: the level's Purr has the constants (FPurrActionLimits). A mouse's movement is apart from
+// where a stick is, which goes on: added up between ticks, and in one of them
 static void put_action(lowering *l, const action *a, const bool sent)
 {
-    if (a->value && sent) put(l, (loc){0}, "[Clamp(-UnrealActionLimits.%s, UnrealActionLimits.%s)] float3 %s;", a->field, a->field, a->field);
-    else if (a->value) put(l, (loc){0}, "float3 %s;", a->field);
+    if (a->value && sent) {
+        put(l, (loc){0}, "[Clamp(-UnrealActionLimits.%s, UnrealActionLimits.%s)] float3 %s;", a->field, a->field, a->field);
+        put(l, (loc){0}, "[Clamp(-UnrealActionLimits.%s, UnrealActionLimits.%s)] [Accumulate] float3 %s_moved;", a->field, a->field, a->field);
+    } else if (a->value) {
+        put(l, (loc){0}, "float3 %s;", a->field);
+        put(l, (loc){0}, "[Gather] float3 %s_moved;", a->field);
+    }
     if (a->held) put(l, (loc){0}, "bool %s_held;", a->field);
 }
 
@@ -2323,6 +2331,7 @@ static void put_input(lowering *l)
         for (int i = 0; i < count; i++) {
             const action *a = &l->actions.items[i];
             if (a->value) put(l, (loc){0}, "    %s = actions.%s;", a->field, a->field);
+            if (a->value) put(l, (loc){0}, "    %s_moved = actions.%s_moved;", a->field, a->field);
             if (a->held) put(l, (loc){0}, "    %s_held = actions.%s_held;", a->field, a->field);
         }
         put_screen_sample(l);

@@ -192,6 +192,36 @@ namespace Identities.Tests
             yield return Until(() => aimer.stickYaw == 33f, 30, () => $"the game that starts to have the input set before it; it reads {aimer.stickYaw}");
         }
 
+        // [Accumulate]: what each frame gives is in one tick, however many frames or ticks come between, and what a script
+        // set before the match is in none
+        [UnityTest]
+        public IEnumerator WhatAccumulatesIsInOneTick()
+        {
+            var ticks = aimer.ticks;
+            for (var i = 0; i < 40; i++)
+            {
+                Assert.IsTrue(runner.SetInput(new Stick { yaw = i, kick = new Vector2(1f, -0.5f), tap = i == 20 }));
+                yield return null;
+            }
+            yield return Until(() => aimer.stickYaw == 39f && aimer.ticks > ticks + 10, 30, "the last one set, and more ticks");
+            Assert.AreEqual(new Vector2(40f, -20f), aimer.kicked, "each frame's is in one tick");
+            Assert.AreEqual(1, aimer.tapped, "a tap is in one tick");
+            // Two in a frame are both in it
+            runner.SetInput(new Stick { yaw = 50f, kick = Vector2.up });
+            runner.SetInput(new Stick { yaw = 51f, kick = Vector2.up });
+            yield return Until(() => aimer.stickYaw == 51f, 30, "the next one set");
+            Assert.AreEqual(new Vector2(40f, -18f), aimer.kicked);
+
+            runner.enabled = false;
+            yield return null;
+            Assert.IsTrue(runner.SetInput(new Stick { yaw = 7f, kick = Vector2.one, tap = true }));
+            runner.enabled = true;
+            PurrNet.Cheetah.Session.Start(); // Turned on again, a runner with no start flag starts nothing itself
+            yield return Until(() => aimer.stickYaw == 7f, 30, "the game that starts to have the input set before it");
+            Assert.AreEqual(Vector2.zero, aimer.kicked, "what moved before the match is in none of its ticks");
+            Assert.AreEqual(0, aimer.tapped);
+        }
+
         // A game's other input: each is set on its own, and the other stays as it was, also over the match's start
         [UnityTest]
         public IEnumerator EachOfSeveralInputsIsSetOnItsOwn()

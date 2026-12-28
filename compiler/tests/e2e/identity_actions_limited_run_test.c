@@ -21,6 +21,8 @@ static purr_float2 dir(void)
     return purr_f2(NAN, NAN);
 }
 
+static purr_float2 moved;
+
 // What a changed client sends reaches the world past its Sample
 static purr_float2 sends(const float x, const float y)
 {
@@ -32,6 +34,7 @@ static purr_float2 sends(const float x, const float y)
     in.action2 = true;
     in.action3 = true;
     in.action4 = purr_f2(x, y);
+    in.action4Moved = moved;
     purr_world_set_input(&world, purr_player_from_index(0), in);
     purr_world_tick(&world);
     return dir();
@@ -53,5 +56,8 @@ PURR_TEST(identity_actions_limited_run_a_changed_client_goes_no_further_than_its
     PURR_CHECK(is(sends(1000.0f, 0.0f), 1.0f, 0.0f));
     PURR_CHECK(is(sends(-FLT_MAX, FLT_MAX), -1.0f, 1.0f));
     PURR_CHECK(is(sends(INFINITY, NAN), 0.0f, 0.0f)); // No number is none at all
+    moved = purr_f2(1000.0f, -1000.0f); // What a mouse moved is held with the value, not on top of it
+    PURR_CHECK(is(sends(1.0f, 0.25f), 1.0f, -0.75f));
+    PURR_CHECK(is(sends(1.0f, -1.0f), 1.0f, -1.0f));
     purr_world_free(&world);
 }

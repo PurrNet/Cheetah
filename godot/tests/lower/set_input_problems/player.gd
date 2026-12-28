@@ -53,3 +53,4 @@ func _process(_delta: float) -> void:
 
 func marks() -> void:
 	Simulated.dont_extrapolate(heading)
+	Simulated.accumulate(heading)

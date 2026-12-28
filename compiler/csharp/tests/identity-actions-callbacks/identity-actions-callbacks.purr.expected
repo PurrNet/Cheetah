@@ -27,10 +27,10 @@ system Jumper_InputCallbacks(mut Jumper jumper, UnityInput playerInput)
 {
     if (jumper.jumpPerformed && playerInput.action0) Jumper_OnJump(PurrActionContext { performed = true });
     if (jumper.moveCanceled && playerInput.action1 && playerInput.action2) Jumper_OnMove(PurrActionContext { canceled = true });
-    if (jumper.movePerformed && playerInput.action3) Jumper_OnMove(PurrActionContext { performed = true, value = float3(playerInput.action4, 0) });
+    if (jumper.movePerformed && playerInput.action3) Jumper_OnMove(PurrActionContext { performed = true, value = float3(Math.Clamp(playerInput.action4 + playerInput.action4Moved, -UnityEngine.ActionLimits.Move, UnityEngine.ActionLimits.Move), 0) });
     if (jumper.moveCanceled && playerInput.action1 && !playerInput.action2) Jumper_OnMove(PurrActionContext { canceled = true });
     if (jumper.fireStarted && playerInput.action5) Jumper_FireStarted();
-    if (jumper.firePerformed && playerInput.action6) Jumper_FirePerformed(PurrActionContext { performed = true, value = float3(playerInput.action7, 0.0, 0.0) });
+    if (jumper.firePerformed && playerInput.action6) Jumper_FirePerformed(PurrActionContext { performed = true, value = float3(Math.Clamp(playerInput.action7 + playerInput.action7Moved, -UnityEngine.ActionLimits._003afire, UnityEngine.ActionLimits._003afire), 0.0, 0.0) });
     if (jumper.aimCanceled && playerInput.action8 && playerInput.action9) Jumper_AimCanceled();
     if (jumper.aimStarted && playerInput.action10) Jumper_AimStarted();
     if (jumper.aimCanceled && playerInput.action8 && !playerInput.action9) Jumper_AimCanceled();
@@ -174,19 +174,21 @@ local singleton UnityActions
 // The player's input, made for what the code reads of the Input System's actions.
 input UnityInput
 {
-    [Reads("jump.performed")] [DontExtrapolate] bool action0;
-    [Reads("move.canceled")] [DontExtrapolate] bool action1;
+    [Reads("jump.performed")] [Accumulate] bool action0;
+    [Reads("move.canceled")] [Accumulate] bool action1;
     [Reads("move, while it is active")] bool action2;
-    [Reads("move.performed")] [DontExtrapolate] bool action3;
+    [Reads("move.performed")] [Accumulate] bool action3;
     [Reads("move, as its callbacks are told it")] [Clamp(-UnityEngine.ActionLimits.Move, UnityEngine.ActionLimits.Move)] [DontExtrapolate] float2 action4;
-    [Reads("fire.action.started")] [DontExtrapolate] bool action5;
-    [Reads("fire.action.performed")] [DontExtrapolate] bool action6;
+    [Reads("move, as its callbacks are told it, what it moved")] [Clamp(-UnityEngine.ActionLimits.Move, UnityEngine.ActionLimits.Move)] [Accumulate] float2 action4Moved;
+    [Reads("fire.action.started")] [Accumulate] bool action5;
+    [Reads("fire.action.performed")] [Accumulate] bool action6;
     [Reads("fire.action, as its callbacks are told it")] [Clamp(-UnityEngine.ActionLimits._003afire, UnityEngine.ActionLimits._003afire)] [DontExtrapolate] float action7;
-    [Reads("InputSystem.actions.FindAction(\"Player/Aim\").canceled")] [DontExtrapolate] bool action8;
+    [Reads("fire.action, as its callbacks are told it, what it moved")] [Clamp(-UnityEngine.ActionLimits._003afire, UnityEngine.ActionLimits._003afire)] [Accumulate] float action7Moved;
+    [Reads("InputSystem.actions.FindAction(\"Player/Aim\").canceled")] [Accumulate] bool action8;
     [Reads("InputSystem.actions.FindAction(\"Player/Aim\"), while it is active")] bool action9;
-    [Reads("InputSystem.actions.FindAction(\"Player/Aim\").started")] [DontExtrapolate] bool action10;
+    [Reads("InputSystem.actions.FindAction(\"Player/Aim\").started")] [Accumulate] bool action10;
     [Reads("jump.IsPressed()")] bool action11;
-    [Reads("shoot.action.performed")] [DontExtrapolate] bool action12;
+    [Reads("shoot.action.performed")] [Accumulate] bool action12;
 
     Sample(UnityActions actions)
     {
@@ -194,10 +196,12 @@ input UnityInput
         action1 = actions.action1 > 0;
         action2 = actions.action2;
         action3 = actions.action3 > 0;
-        action4 = actions.action4 + actions.action4Moved;
+        action4 = actions.action4;
+        action4Moved = actions.action4Moved;
         action5 = actions.action5 > 0;
         action6 = actions.action6 > 0;
-        action7 = actions.action7 + actions.action7Moved;
+        action7 = actions.action7;
+        action7Moved = actions.action7Moved;
         action8 = actions.action8 > 0;
         action9 = actions.action9;
         action10 = actions.action10 > 0;

@@ -115,4 +115,8 @@ input Aim
     int slot = 2;
     Aim_Stance stance = Aim_Stance.STAND;
     [Absolute] Entity target;
+    [Accumulate] float2 recoil = float2(0, 0);
+    [Accumulate] int steps = 0;
+    [Accumulate] bool reload = false;
+    [Accumulate] float3 pushed;
 }

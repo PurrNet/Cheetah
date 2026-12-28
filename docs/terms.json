@@ -1,4 +1,11 @@
 {
+  "accumulate": {
+    "unity": "`[Accumulate]`",
+    "godot": "`Simulated.accumulate`",
+    "godot-csharp": "`[Accumulate]`",
+    "web": "`@accumulate`",
+    "unreal": "`Accumulate`"
+  },
   "simulated-class": {
     "unity": "class that derives from `SimulatedIdentity`",
     "godot": "script that extends `SimulatedIdentity` (or one of the simulated bodies)",

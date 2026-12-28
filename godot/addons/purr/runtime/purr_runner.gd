@@ -3061,14 +3061,15 @@ func command_raw(cmd_name: String, birth: int, lineage: int, values: Array = [])
 # over a build swapped in too
 var _given_inputs := {}  # The fields of each input set, by its name
 var _input_names := {}   # An input's script: [its name in the game, its fields', those that are a TrackedTransform]
-var _inputs_wait := {}   # Those the game hasn't had: it's still starting
+var _inputs_wait := {}   # Those the game hasn't had, as it's still starting: the object set last, null for C#'s
 var _input_said := {}    # What was refused, each said once a build
 
 
 ## Sets what this player's input is from now on: an object of the script that extends `SimulatedInput`. Call it in a
 ## plain script's `_process`, as often as it changes. The last one set is every tick's, and a bool that was true for one
-## frame is in the next tick. Its fields are copied, so you can keep one object and set it again. A game with several
-## sets each on its own, and the others stay as they are.
+## frame is in the next tick. Its fields are copied, so you can keep one object and set it again. A field with
+## `Simulated.accumulate` is added to what was set of it since the last tick, and is 0 (or false) in your object after
+## this. A game with several sets each on its own, and the others stay as they are.
 ##   Purr.set_input(aim)
 ## False, said once, where it isn't an input of the game's.
 func set_input(input: SimulatedInput) -> bool:
@@ -3102,7 +3103,26 @@ func set_input(input: SimulatedInput) -> bool:
 		elif v == null:
 			v = {"birth": 0, "lineage": 0}
 		fields[name] = v
-	return input_raw(_input_names[script][0], fields)
+	var input_name: String = _input_names[script][0]
+	if not input_raw(input_name, fields):
+		return false
+	if _inputs_wait.has(input_name):
+		_inputs_wait[input_name] = input   # Nothing says yet which of its fields add up
+	else:
+		_no_movement(input_name, input)
+	return true
+
+
+const _STILL := {TYPE_BOOL: false, TYPE_INT: 0, TYPE_FLOAT: 0.0, TYPE_VECTOR2: Vector2.ZERO, TYPE_VECTOR2I: Vector2i.ZERO, TYPE_VECTOR3: Vector3.ZERO,
+	TYPE_VECTOR3I: Vector3i.ZERO, TYPE_VECTOR4: Vector4.ZERO, TYPE_VECTOR4I: Vector4i.ZERO}
+
+
+# How far something moved (`Simulated.accumulate`) is in what was just set, so it's 0 in what's set or kept after it
+func _no_movement(input_name: String, of: Variant) -> void:
+	for name in schema.accumulates(input_name) if schema else PackedStringArray():
+		var type := typeof(of.get(name))
+		if _STILL.has(type):
+			of.set(name, _STILL[type])
 
 
 func _refuse_input(why: String) -> bool:
@@ -3120,16 +3140,21 @@ func input_raw(input_name: String, fields: Dictionary) -> bool:
 
 
 func _give_input(input_name: String) -> bool:
-	if simulation == null or not simulation.is_running():
-		_inputs_wait[input_name] = true
+	var waited: Variant = _inputs_wait.get(input_name)
+	if simulation == null or schema == null or not simulation.is_running():
+		_inputs_wait[input_name] = waited
 		return true
-	_inputs_wait.erase(input_name)
+	if _inputs_wait.has(input_name):   # What moved while the game was starting is in none of its ticks
+		_no_movement(input_name, _given_inputs[input_name])
+		if waited != null:
+			_no_movement(input_name, waited)
 	var became: int = simulation.set_input(input_name, _given_inputs[input_name])
 	if became == 1:
-		_inputs_wait[input_name] = true
-	if became != 2:
+		_inputs_wait[input_name] = waited
 		return true
-	return _refuse_input(simulation.last_error())
+	_inputs_wait.erase(input_name)
+	_no_movement(input_name, _given_inputs[input_name])
+	return true if became == 0 else _refuse_input(simulation.last_error())
 
 
 ## Sends a simulated command to a node, with `values` as its parameters in order. Prefer `Simulated.send_command`.

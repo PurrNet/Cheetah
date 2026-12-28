@@ -315,7 +315,11 @@ namespace Godot
         public static bool IsMouseButtonPressed(MouseButton button) => false;
     }
 
-    public class InputEvent : Resource { }
+    public class InputEvent : Resource
+    {
+        public bool IsActionPressed(StringName action, bool allowEcho = false, bool exactMatch = false) => false;
+        public bool IsActionReleased(StringName action, bool exactMatch = false) => false;
+    }
     public class InputEventMouseMotion : InputEvent { public Vector2 Relative { get; set; } }
 
     public class Node : GodotObject

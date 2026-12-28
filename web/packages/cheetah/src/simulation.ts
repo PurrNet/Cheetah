@@ -1060,8 +1060,9 @@ export class Simulation implements SimulatedHost {
      * Sets this player's input: `input` is an object of the game's `Input` class, which simulated code reads as
      * `controls: Controls`. Each call copies the fields. The next local sample takes the latest values and keeps
      * any boolean set true since the previous sample. For a tap that may end before the next frame, call setInput
-     * on press and release. Changing the object alone sends nothing. In a game with several input classes, set each
-     * on its own: the others stay as they are. Throws if `input` isn't an input of this game.
+     * on press and release. An `@accumulate` field is added to what was set since the previous tick, and is zero (or
+     * false) in `input` afterwards. Changing the object alone sends nothing. In a game with several input classes, set
+     * each on its own: the others stay as they are. Throws if `input` isn't an input of this game.
      */
     setInput(input: Input): void {
         this.check();
@@ -1086,10 +1087,12 @@ export class Simulation implements SimulatedHost {
                 : `This game takes no input, so sim.setInput can't send ${info.name}. Read it in simulated code: @simulate move(controls: ${info.name}).`);
         }
         const into = this.scratchOf(this.schema.types[type]!.size);
-        this.values.writeInput(type, info.name, input as unknown as Record<string, unknown>, info.fields, into);
+        const values = input as unknown as Record<string, unknown>;
+        this.values.writeInput(type, info.name, values, info.fields, into);
         if (!this.giveLocal(type, into) && this.page.host.ready()) { // A program that stopped is said by frame()
             throw new PurrError("PWB0007", `sim.setInput didn't set ${info.name}: ${utf8(this.page.host.refused())}`);
         }
+        this.values.clearAccumulated(type, values, info.fields);
     }
 
     /** The named camera, as its world matrix was last worked out (as Three.js does to draw it). */

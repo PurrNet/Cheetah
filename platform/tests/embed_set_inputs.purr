@@ -21,6 +21,7 @@ input Look
     bool[2] slots;
     int sampled;
     bool seat;
+    [Accumulate] float2 turn;
 
     Sample(Devices devices)
     {
@@ -42,6 +43,7 @@ singleton Seen
     int slots;
     int seats;
     int ticks;
+    float2 turned;
 }
 
 component Seat { int counts = 1; }
@@ -56,6 +58,7 @@ system Fly(Drive drive, Look look, Seat seat, mut Seen seen, with Owner)
     seen.driven = drive.sampled;
     seen.yaw = look.yaw;
     seen.looked = look.sampled;
+    seen.turned += look.turn;
     if (drive.jump) seen.jumps += 1;
     if (look.fire) seen.fires += 1;
     if (look.slots[1]) seen.slots += 1;

@@ -23,7 +23,7 @@ typedef struct purr_embed purr_embed;
 
 // What another language binds against: a change to anything here that it lays
 // out or calls changes the number, and purr_embed_abi says it.
-#define PURR_EMBED_ABI 66u
+#define PURR_EMBED_ABI 67u
 uint32_t purr_embed_abi(void);
 
 typedef struct purr_embed_desc {

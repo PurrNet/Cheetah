@@ -14,11 +14,11 @@ component Lost
 [Tick]
 system Lost_Tick(mut Lost lost, UnityInput playerInput, with Owner)
 {
-    lost.dir = playerInput.action0;
-    lost.sum += playerInput.action1;
-    lost.dir += playerInput.action2;
-    lost.dir += UnityVector2ClampMagnitude(playerInput.action0, 1.0);
-    lost.dir += UnityVector2Normalized(playerInput.action3);
+    lost.dir = (playerInput.action0 + playerInput.action0Moved);
+    lost.sum += (playerInput.action1 + playerInput.action1Moved);
+    lost.dir += (playerInput.action2 + playerInput.action2Moved);
+    lost.dir += UnityVector2ClampMagnitude((playerInput.action0 + playerInput.action0Moved), 1.0);
+    lost.dir += UnityVector2Normalized((playerInput.action3 + playerInput.action3Moved));
 }
 
 component Rider
@@ -45,12 +45,12 @@ event(Spawned) Rider_Listen(mut Rider rider)
 [Tick]
 system Rider_Tick(mut Rider rider, UnityInput playerInput, with Owner)
 {
-    rider.dir = playerInput.action5;
-    rider.look += playerInput.action6;
-    rider.wheel = playerInput.action7;
-    rider.sum += playerInput.action8 + playerInput.action9;
-    rider.sum += playerInput.action10 + playerInput.action11 + playerInput.action12;
-    rider.sum += playerInput.action13;
+    rider.dir = Math.Clamp(playerInput.action5 + playerInput.action5Moved, -UnityEngine.ActionLimits.Move, UnityEngine.ActionLimits.Move);
+    rider.look += Math.Clamp(playerInput.action6 + playerInput.action6Moved, -UnityEngine.ActionLimits.Foot_002fLook, UnityEngine.ActionLimits.Foot_002fLook);
+    rider.wheel = Math.Clamp(playerInput.action7 + playerInput.action7Moved, -UnityEngine.ActionLimits.Car_002fSteer_007cFoot_002fMove, UnityEngine.ActionLimits.Car_002fSteer_007cFoot_002fMove);
+    rider.sum += Math.Clamp(playerInput.action8 + playerInput.action8Moved, -UnityEngine.ActionLimits.Foot_002fLate, UnityEngine.ActionLimits.Foot_002fLate) + Math.Clamp(playerInput.action9 + playerInput.action9Moved, -UnityEngine.ActionLimits.Foot_002fClimb, UnityEngine.ActionLimits.Foot_002fClimb);
+    rider.sum += Math.Clamp(playerInput.action10 + playerInput.action10Moved, -UnityEngine.ActionLimits._003alean, UnityEngine.ActionLimits._003alean) + Math.Clamp(playerInput.action11 + playerInput.action11Moved, -UnityEngine.ActionLimits._003aoldZoom_007c_003azoom, UnityEngine.ActionLimits._003aoldZoom_007c_003azoom) + Math.Clamp(playerInput.action12 + playerInput.action12Moved, -UnityEngine.ActionLimits._003a_003cTilt_003ek____BackingField, UnityEngine.ActionLimits._003a_003cTilt_003ek____BackingField);
+    rider.sum += Math.Clamp(playerInput.action13 + playerInput.action13Moved, -UnityEngine.ActionLimits.Turn_007c_003aturn, UnityEngine.ActionLimits.Turn_007c_003aturn);
     rider.gear = playerInput.action14;
 }
 
@@ -130,37 +130,63 @@ local singleton UnityActions
 input UnityInput
 {
     [Reads("made.ReadValue<Vector2>()")] float2 action0;
+    [Reads("made.ReadValue<Vector2>(), what it moved")] [Accumulate] float2 action0Moved;
     [Reads("given.ReadValue<float>()")] float action1;
+    [Reads("given.ReadValue<float>(), what it moved")] [Accumulate] float action1Moved;
     [Reads("twice.ReadValue<Vector2>()")] float2 action2;
+    [Reads("twice.ReadValue<Vector2>(), what it moved")] [Accumulate] float2 action2Moved;
     [Reads("given.ReadValue<Vector2>()")] float2 action3;
-    [Reads("move.canceled")] [DontExtrapolate] bool action4;
+    [Reads("given.ReadValue<Vector2>(), what it moved")] [Accumulate] float2 action3Moved;
+    [Reads("move.canceled")] [Accumulate] bool action4;
     [Reads("move.ReadValue<Vector2>()")] [Clamp(-UnityEngine.ActionLimits.Move, UnityEngine.ActionLimits.Move)] float2 action5;
+    [Reads("move.ReadValue<Vector2>(), what it moved")] [Clamp(-UnityEngine.ActionLimits.Move, UnityEngine.ActionLimits.Move)] [Accumulate] float2 action5Moved;
     [Reads("controls.Foot.Look.ReadValue<Vector2>()")] [Clamp(-UnityEngine.ActionLimits.Foot_002fLook, UnityEngine.ActionLimits.Foot_002fLook)] float2 action6;
+    [Reads("controls.Foot.Look.ReadValue<Vector2>(), what it moved")] [Clamp(-UnityEngine.ActionLimits.Foot_002fLook, UnityEngine.ActionLimits.Foot_002fLook)] [Accumulate] float2 action6Moved;
     [Reads("Steering.ReadValue<Vector2>()")] [Clamp(-UnityEngine.ActionLimits.Car_002fSteer_007cFoot_002fMove, UnityEngine.ActionLimits.Car_002fSteer_007cFoot_002fMove)] float2 action7;
+    [Reads("Steering.ReadValue<Vector2>(), what it moved")] [Clamp(-UnityEngine.ActionLimits.Car_002fSteer_007cFoot_002fMove, UnityEngine.ActionLimits.Car_002fSteer_007cFoot_002fMove)] [Accumulate] float2 action7Moved;
     [Reads("late.ReadValue<float>()")] [Clamp(-UnityEngine.ActionLimits.Foot_002fLate, UnityEngine.ActionLimits.Foot_002fLate)] float action8;
+    [Reads("late.ReadValue<float>(), what it moved")] [Clamp(-UnityEngine.ActionLimits.Foot_002fLate, UnityEngine.ActionLimits.Foot_002fLate)] [Accumulate] float action8Moved;
     [Reads("climb.ReadValue<float>()")] [Clamp(-UnityEngine.ActionLimits.Foot_002fClimb, UnityEngine.ActionLimits.Foot_002fClimb)] float action9;
+    [Reads("climb.ReadValue<float>(), what it moved")] [Clamp(-UnityEngine.ActionLimits.Foot_002fClimb, UnityEngine.ActionLimits.Foot_002fClimb)] [Accumulate] float action9Moved;
     [Reads("lean.action.ReadValue<float>()")] [Clamp(-UnityEngine.ActionLimits._003alean, UnityEngine.ActionLimits._003alean)] float action10;
+    [Reads("lean.action.ReadValue<float>(), what it moved")] [Clamp(-UnityEngine.ActionLimits._003alean, UnityEngine.ActionLimits._003alean)] [Accumulate] float action10Moved;
     [Reads("zoom.action.ReadValue<float>()")] [Clamp(-UnityEngine.ActionLimits._003aoldZoom_007c_003azoom, UnityEngine.ActionLimits._003aoldZoom_007c_003azoom)] float action11;
+    [Reads("zoom.action.ReadValue<float>(), what it moved")] [Clamp(-UnityEngine.ActionLimits._003aoldZoom_007c_003azoom, UnityEngine.ActionLimits._003aoldZoom_007c_003azoom)] [Accumulate] float action11Moved;
     [Reads("Tilt.action.ReadValue<float>()")] [Clamp(-UnityEngine.ActionLimits._003a_003cTilt_003ek____BackingField, UnityEngine.ActionLimits._003a_003cTilt_003ek____BackingField)] float action12;
+    [Reads("Tilt.action.ReadValue<float>(), what it moved")] [Clamp(-UnityEngine.ActionLimits._003a_003cTilt_003ek____BackingField, UnityEngine.ActionLimits._003a_003cTilt_003ek____BackingField)] [Accumulate] float action12Moved;
     [Reads("Turn.ReadValue<float>()")] [Clamp(-UnityEngine.ActionLimits.Turn_007c_003aturn, UnityEngine.ActionLimits.Turn_007c_003aturn)] float action13;
+    [Reads("Turn.ReadValue<float>(), what it moved")] [Clamp(-UnityEngine.ActionLimits.Turn_007c_003aturn, UnityEngine.ActionLimits.Turn_007c_003aturn)] [Accumulate] float action13Moved;
     [Reads("move.ReadValue<int>()")] [Clamp(-UnityEngine.ActionLimits.Move_whole, UnityEngine.ActionLimits.Move_whole)] int action14;
 
     Sample(UnityActions actions)
     {
-        action0 = actions.action0 + actions.action0Moved;
-        action1 = actions.action1 + actions.action1Moved;
-        action2 = actions.action2 + actions.action2Moved;
-        action3 = actions.action3 + actions.action3Moved;
+        action0 = actions.action0;
+        action0Moved = actions.action0Moved;
+        action1 = actions.action1;
+        action1Moved = actions.action1Moved;
+        action2 = actions.action2;
+        action2Moved = actions.action2Moved;
+        action3 = actions.action3;
+        action3Moved = actions.action3Moved;
         action4 = actions.action4 > 0;
-        action5 = actions.action5 + actions.action5Moved;
-        action6 = actions.action6 + actions.action6Moved;
-        action7 = actions.action7 + actions.action7Moved;
-        action8 = actions.action8 + actions.action8Moved;
-        action9 = actions.action9 + actions.action9Moved;
-        action10 = actions.action10 + actions.action10Moved;
-        action11 = actions.action11 + actions.action11Moved;
-        action12 = actions.action12 + actions.action12Moved;
-        action13 = actions.action13 + actions.action13Moved;
+        action5 = actions.action5;
+        action5Moved = actions.action5Moved;
+        action6 = actions.action6;
+        action6Moved = actions.action6Moved;
+        action7 = actions.action7;
+        action7Moved = actions.action7Moved;
+        action8 = actions.action8;
+        action8Moved = actions.action8Moved;
+        action9 = actions.action9;
+        action9Moved = actions.action9Moved;
+        action10 = actions.action10;
+        action10Moved = actions.action10Moved;
+        action11 = actions.action11;
+        action11Moved = actions.action11Moved;
+        action12 = actions.action12;
+        action12Moved = actions.action12Moved;
+        action13 = actions.action13;
+        action13Moved = actions.action13Moved;
         action14 = actions.action14;
     }
 }

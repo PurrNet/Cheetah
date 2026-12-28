@@ -1,0 +1,3 @@
+// expect: the [Clamp] of 'turn' leaves out 0, which an [Accumulate] field has in a tick with no new input
+input I { [Accumulate, Clamp(1, 5)] float turn; }
+scene Main { }

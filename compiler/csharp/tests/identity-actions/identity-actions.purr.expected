@@ -15,7 +15,7 @@ component Driver
 [Tick]
 system Driver_Drive(mut Driver driver, UnityInput playerInput)
 {
-    mut float2 turn = playerInput.action0;
+    mut float2 turn = Math.Clamp(playerInput.action0 + playerInput.action0Moved, -UnityEngine.ActionLimits.Game_002fLook, UnityEngine.ActionLimits.Game_002fLook);
     turn = UnityVector2ClampMagnitude(turn, 10.0);
     driver.look += float3(turn.y, turn.x, 0.0);
     if (playerInput.action1) driver.uses++;
@@ -40,12 +40,12 @@ component Hopper
 [Tick]
 system Hopper_Steer(mut Transform transform, mut Hopper hopper, Time time, UnityInput playerInput)
 {
-    hopper.dir = playerInput.action5 * hopper.speed;
+    hopper.dir = Math.Clamp(playerInput.action5 + playerInput.action5Moved, -UnityEngine.ActionLimits.Move, UnityEngine.ActionLimits.Move) * hopper.speed;
     if (playerInput.action6.down) hopper.jumps++;
     if (playerInput.action6) hopper.held += time.delta;
     if (playerInput.action6.up) hopper.held = 0.0;
     if (playerInput.action7 && hopper.jumps > 0) hopper.jumps += 100;
-    hopper.held += playerInput.action8;
+    hopper.held += Math.Clamp(playerInput.action8 + playerInput.action8Moved, -UnityEngine.ActionLimits._003azoom, UnityEngine.ActionLimits._003azoom);
     transform.position += Hopper_Forward() * time.delta;
 }
 
@@ -60,7 +60,7 @@ event(PlayerJoined joined) Game_AddPlayer()
 float3 Hopper_Forward() given (UnityInput playerInput)
 {
     float fast = playerInput.action9 ? 2.0 : 1.0;
-    return UnityVector3Normalized(float3(playerInput.action5.x, 0.0, playerInput.action5.y)) * fast;
+    return UnityVector3Normalized(float3(Math.Clamp(playerInput.action5 + playerInput.action5Moved, -UnityEngine.ActionLimits.Move, UnityEngine.ActionLimits.Move).x, 0.0, Math.Clamp(playerInput.action5 + playerInput.action5Moved, -UnityEngine.ActionLimits.Move, UnityEngine.ActionLimits.Move).y)) * fast;
 }
 
 // The Input System's actions the simulation's code reads, evaluated on the player's machine each frame (Unity's side:
@@ -98,28 +98,34 @@ input UnityInput
 {
     [Reads("ray.GetPoint(10f)")] [Absolute] float3 screen0;
     [Reads("game.Look.ReadValue<Vector2>()")] [Clamp(-UnityEngine.ActionLimits.Game_002fLook, UnityEngine.ActionLimits.Game_002fLook)] float2 action0;
-    [Reads("InputManager.Instance.Interact.WasPerformedThisFrame()")] [DontExtrapolate] bool action1;
-    [Reads("controls.Game.Jump.WasPerformedThisFrame()")] [DontExtrapolate] bool action2;
+    [Reads("game.Look.ReadValue<Vector2>(), what it moved")] [Clamp(-UnityEngine.ActionLimits.Game_002fLook, UnityEngine.ActionLimits.Game_002fLook)] [Accumulate] float2 action0Moved;
+    [Reads("InputManager.Instance.Interact.WasPerformedThisFrame()")] [Accumulate] bool action1;
+    [Reads("controls.Game.Jump.WasPerformedThisFrame()")] [Accumulate] bool action2;
     [Reads("game.Jump.IsPressed()")] bool action3;
     [Reads("InputManager.Instance.Driving.Throttle.IsInProgress()")] bool action4;
     [Reads("move.ReadValue<Vector2>()")] [Clamp(-UnityEngine.ActionLimits.Move, UnityEngine.ActionLimits.Move)] float2 action5;
+    [Reads("move.ReadValue<Vector2>(), what it moved")] [Clamp(-UnityEngine.ActionLimits.Move, UnityEngine.ActionLimits.Move)] [Accumulate] float2 action5Moved;
     [Reads("jump.WasPressedThisFrame()")] bool action6;
-    [Reads("fire.action.triggered")] [DontExtrapolate] bool action7;
+    [Reads("fire.action.triggered")] [Accumulate] bool action7;
     [Reads("zoom.action.ReadValue<float>()")] [Clamp(-UnityEngine.ActionLimits._003azoom, UnityEngine.ActionLimits._003azoom)] float action8;
+    [Reads("zoom.action.ReadValue<float>(), what it moved")] [Clamp(-UnityEngine.ActionLimits._003azoom, UnityEngine.ActionLimits._003azoom)] [Accumulate] float action8Moved;
     [Reads("sprint.IsPressed()")] bool action9;
 
     Sample(UnityScreen screen, UnityActions actions)
     {
         screen0 = screen.screen0;
-        action0 = actions.action0 + actions.action0Moved;
+        action0 = actions.action0;
+        action0Moved = actions.action0Moved;
         action1 = actions.action1 > 0;
         action2 = actions.action2 > 0;
         action3 = actions.action3;
         action4 = actions.action4;
-        action5 = actions.action5 + actions.action5Moved;
+        action5 = actions.action5;
+        action5Moved = actions.action5Moved;
         action6 = actions.action6;
         action7 = actions.action7 > 0;
-        action8 = actions.action8 + actions.action8Moved;
+        action8 = actions.action8;
+        action8Moved = actions.action8Moved;
         action9 = actions.action9;
     }
 }

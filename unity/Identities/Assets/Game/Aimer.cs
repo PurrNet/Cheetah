@@ -10,6 +10,8 @@ namespace Identities
         public Vector2 lean;
         public bool fire;
         public Grip grip;
+        [Accumulate] public Vector2 kick; // What moved in the frame it is set in
+        [Accumulate] public bool tap;
     }
 
     // The game's other input, which another script sets on its own
@@ -36,6 +38,8 @@ namespace Identities
         public float stickYaw;
         public Vector2 lean;
         public int fired;
+        public Vector2 kicked;
+        public int tapped;
         public Grip grip;
         public float pushed, pushedAt;
         public int hops;
@@ -67,6 +71,8 @@ namespace Identities
             lean = stick.lean;
             grip = stick.grip;
             if (stick.fire) fired++;
+            kicked += stick.kick;
+            if (stick.tap) tapped++;
         }
 
         // Both inputs

@@ -6,6 +6,7 @@ extends SimulatedIdentity
 # What the player's input last said (hot_reload.gd sets it once)
 var turned := 0.0
 var swayed := 0.0 # ...and the other input
+var nudged := 0   # Every nudge the input had, added up
 
 
 func _ready() -> void:
@@ -15,6 +16,7 @@ func _ready() -> void:
 
 func _step(delta: float, steer: Steer) -> void:
 	turned = steer.turn
+	nudged += steer.nudge
 	position.x += delta
 
 

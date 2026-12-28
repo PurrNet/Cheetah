@@ -1678,6 +1678,24 @@ static void embed_gather(sb *o, const decl *d, const field *f, const char *made,
     }
 }
 
+// The [Accumulate] fields of input `d`, just set to what's in `made` (C): what was set since the last Sample (`given`)
+// adds to them, until one takes it (purr_input_taken), and `set`, which the next one starts from if nothing is set by
+// then, has none. One that's no number adds nothing, as in a tick's input
+static void embed_accumulate(sb *o, const decl *d, const char *set, const char *given)
+{
+    for (int i = 0; i < d->fields.count; i++) {
+        const field *f = &d->fields.items[i];
+        if (!field_accumulates(f)) continue;
+        sb to = {0}, from = {0};
+        const char *cell = field_cname(f);
+        sb_printf(&to, "%s.%s", given, cell);
+        sb_printf(&from, "made.%s", cell);
+        sb_printf(o, "        %s.%s = (%s){0};\n", set, cell, c_type(f->type));
+        gen_add_movement(o, f->type, to.data, from.data, "        ");
+        sb_printf(o, "        made.%s = %s;\n", cell, to.data);
+    }
+}
+
 // The input another program sets: what the next Sample starts from
 // (`d`: the game's, or with several each of them, and `place` its place among those)
 static void gen_embed_write_input(gen *g, const decl *d, const int index, const int place)
@@ -1700,8 +1718,10 @@ static void gen_embed_write_input(gen *g, const decl *d, const int index, const 
         sb_put(o, "        if (!ok) break;\n        if (!l->purr_input_is_given) l->purr_input_given = l->purr_input_set = ");
         gen_value(g, o, d->sent_in, NULL, 0);
         sb_printf(o, ";\n        l->purr_input_set.%s = made;\n", name);
-        sb was = {0};
+        sb was = {0}, set = {0};
         sb_printf(&was, "l->purr_input_given.%s", name);
+        sb_printf(&set, "l->purr_input_set.%s", name);
+        embed_accumulate(o, d, set.data, was.data);
         embed_keep_pressed(&kept, t, "made", was.data, "            ", 0);
         if (kept.len) sb_printf(o, "        if (l->purr_input_is_new[%d]) {\n%s        }\n", place, kept.data);
         sb_printf(o, "        l->purr_input_given.%s = made;\n        l->purr_input_is_given = l->purr_input_is_new[%d] = true;\n"
@@ -1709,6 +1729,7 @@ static void gen_embed_write_input(gen *g, const decl *d, const int index, const 
         return;
     }
     sb_put(o, "        if (!ok) break;\n        l->purr_input_set = made;\n");
+    embed_accumulate(o, d, "l->purr_input_set", "l->purr_input_given");
     embed_keep_pressed(&kept, t, "made", "l->purr_input_given", "            ", 0);
     if (kept.len) sb_printf(o, "        if (l->purr_input_is_new) {\n%s        }\n", kept.data);
     sb_put(o, "        l->purr_input_given = made;\n        l->purr_input_is_given = l->purr_input_is_new = true;\n"
@@ -2808,6 +2829,16 @@ static void gen_embed(gen *g)
         }
         sb_put(o, "}; // What this machine sends\n");
     }
+    int accumulates = 0;
+    for (int i = 0; prog->input && i < (several_inputs(prog) ? prog->inputs.count : 1); i++) {
+        const decl *d = several_inputs(prog) ? prog->inputs.items[i] : prog->input;
+        for (int k = 0; k < d->fields.count; k++) {
+            if (!field_accumulates(&d->fields.items[k])) continue;
+            if (!accumulates++) sb_put(o, "\nstatic const purr_embed_field purr_embed_accumulates[] = {\n");
+            sb_printf(o, "    {%d, %d}, // %s.%s\n", layout_index(&types, d), k, type_cname(d), field_cname(&d->fields.items[k]));
+        }
+    }
+    if (accumulates) sb_put(o, "};\n");
     // Who is in the match, for the host to tell the other program who joined it and left (purr_embed_session_next)
     const decl *players = NULL;
     for (int i = 0; i < prog->singletons.count; i++) {
@@ -2833,7 +2864,7 @@ static void gen_embed(gen *g)
                  "    purr_embed_view, purr_embed_command, purr_embed_start, purr_embed_schema, purr_embed_defaults,\n"
                  "    %d, %s,\n    purr_embed_set_local,\n    purr_embed_write_local,\n    purr_embed_write_local_field,\n    purr_embed_read_local_field,\n    %d, %s, %s,\n    %s,\n"
                  "    purr_embed_write_match_field,\n    %s,\n    %d,\n    %d,\n    %s, %du,\n    %d, %s, %s, %s, %s, %s, %s,\n    %s,\n    %s,\n"
-                 "    %du, // The front end's words (purr_front)\n    %d, %s,\n    %s,\n};\n",
+                 "    %du, // The front end's words (purr_front)\n    %d, %s,\n    %d, %s,\n    %s,\n};\n",
               components, components ? "purr_embed_components" : "NULL", components ? "purr_embed_component_locals" : "NULL",
               components ? "purr_embed_component_scenes" : "NULL",
               singletons, singletons ? "purr_embed_singletons" : "NULL", singletons ? "purr_embed_singleton_locals" : "NULL",
@@ -2852,5 +2883,5 @@ static void gen_embed(gen *g)
               workers ? "purr_embed_work_priority" : "NULL", workers ? "purr_embed_work_frame" : "NULL",
               events ? "purr_embed_taken" : "NULL", events ? "purr_embed_hear_again" : "NULL", (unsigned)embed_front(),
               !prog->input ? 0 : several_inputs(prog) ? prog->inputs.count : 1, prog->input ? "purr_embed_inputs" : "NULL",
-              players ? "purr_embed_present" : "NULL");
+              accumulates, accumulates ? "purr_embed_accumulates" : "NULL", players ? "purr_embed_present" : "NULL");
 }

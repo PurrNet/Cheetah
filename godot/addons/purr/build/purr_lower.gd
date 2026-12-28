@@ -3395,7 +3395,7 @@ func _check_local_methods(classes: Array) -> void:
 			for e in f.get("scene_changes", []):
 				_error(e.line, e.col, "PGD0112", "`%s` in `%s` would change the scene on this machine alone, and the match would go on in the old one. Change it in simulated code (a function `Simulated.on` runs), or send a command whose function changes it: `Simulated.send_command(node.restart, [])`." % [e.name, f.name])
 	for s in plain_scripts:
-		if s.text.contains("Simulated.absolute") or s.text.contains("Simulated.dont_extrapolate") or s.text.contains("Simulated." + OLD_GUESS_MARK):
+		if GUESS_MARKS.keys().any(func(mark: String) -> bool: return s.text.contains("Simulated." + mark)) or s.text.contains("Simulated." + OLD_GUESS_MARK):
 			_file = s.path
 			var marks := PurrGDParser.new()
 			_misplaced_guess_marks(marks.read(s.text, _tokens))
@@ -5542,9 +5542,14 @@ func _declare_input(c: Dictionary) -> void:
 			_guess_mark(c, fn, m)
 
 
-# `Simulated.absolute(at)` and `Simulated.dont_extrapolate(jump)` in a function's tokens: {mark, name (the field it names,
-# "" for anything but a plain name), line, col}
-const GUESS_MARKS := {"absolute": "Absolute", "dont_extrapolate": "DontExtrapolate"}
+# `Simulated.absolute(at)`, `Simulated.dont_extrapolate(jump)` and `Simulated.accumulate(look)` in a function's tokens:
+# {mark, name (the field it names, "" for anything but a plain name), line, col}
+const GUESS_MARKS := {"absolute": "Absolute", "dont_extrapolate": "DontExtrapolate", "accumulate": "Accumulate"}
+# What each says of a guess, for a field given two of them
+const GUESS_MEANS := {"Absolute": "keeps an absolute field", "DontExtrapolate": "sets a dont_extrapolate one back to its default", "Accumulate": "has an accumulate one at 0"}
+# What adds up, and where it starts from
+const ACCUMULATES := {"bool": "false", "int": "0", "float": "0.0", "Vector2": "Vector2.ZERO", "Vector2i": "Vector2i.ZERO", "Vector3": "Vector3.ZERO",
+	"Vector3i": "Vector3i.ZERO", "Vector4": "Vector4.ZERO", "Vector4i": "Vector4i.ZERO"}
 const PRECISION := "precision" # `Simulated.precision(left_foot, 0.01)`, read as they are, with `value`: "" for no plain number
 const OLD_GUESS_MARK := "dont_predict" # dont_extrapolate's old name, refused with the new one
 
@@ -5605,17 +5610,43 @@ func _guess_mark(c: Dictionary, fn: Dictionary, m: Dictionary) -> void:
 		if f.guess == GUESS_MARKS[m.mark]:
 			_error(m.line, m.col, "PGD0117", "`%s` already has `%s` on line %d. Remove this one." % [m.name, call, f.guess_line])
 		else:
-			_error(m.line, m.col, "PGD0117", "`%s` can't be both `Simulated.absolute` and `Simulated.dont_extrapolate`: a guess keeps an absolute field and sets a dont_extrapolate one back to its default. Keep one." % m.name)
+			var both := GUESS_MARKS.keys().filter(func(mark): return GUESS_MARKS[mark] in [f.guess, GUESS_MARKS[m.mark]])
+			_error(m.line, m.col, "PGD0117", "`%s` can't be both `Simulated.%s` and `Simulated.%s`: a guess %s and %s. Keep one." % [m.name, both[0], both[1], GUESS_MEANS[GUESS_MARKS[both[0]]], GUESS_MEANS[GUESS_MARKS[both[1]]]])
 		return
 	f.guess = GUESS_MARKS[m.mark]
 	f.guess_line = m.line
+	f.guess_col = m.col
 
 
 func _renamed_guess_mark(m: Dictionary) -> void:
 	_error(m.line, m.col, "PGD0117", "`Simulated.dont_predict` is now `Simulated.dont_extrapolate`. Rename it here.")
 
 
-# `Simulated.absolute` or `dont_extrapolate` anywhere but the input's `_init`, which would do nothing there
+# `Simulated.accumulate(look)` adds up what's set between two ticks, so the field is numbers, and starts from none
+func _check_accumulates(f: Dictionary) -> void:
+	if not ACCUMULATES.has(f.type):
+		_error(f.guess_line, f.get("guess_col", 1), "PGD0117", "`Simulated.accumulate(%s)` adds up what was set of a field between two ticks, and `%s` is `%s`. It takes a `bool`, an `int`, a `float` or a vector. Remove it." % [f.name, f.name, f.type])
+	elif f.value != null and not _is_zero(f.value):
+		_error(f.value.get("line", f.line), f.value.get("col", f.col), "PGD0117", "`%s` starts at %s in every tick that nothing was set for, as `Simulated.accumulate(%s)` adds up what's set between two ticks. Make its default `%s`." % [f.name, "false" if f.type == "bool" else "0", f.name, ACCUMULATES[f.type]])
+
+
+# Whether a field's default is zero, however it's written: `false`, `0`, `0.0`, `-0.0`, `Vector2.ZERO`, `Vector2()`, `Vector2(0, 0)`
+func _is_zero(e: Dictionary) -> bool:
+	match e.k:
+		"bool": return not e.value
+		"num": return e.text.replace("_", "").to_float() == 0.0
+		"unary": return _is_zero(e.e)
+		"attr": return e.name == "ZERO"
+		"call": return e.args.all(func(arg): return _is_zero(arg))
+	return false
+
+
+static func _goes_in_init(mark: String) -> String:
+	return "`Simulated.%s(field)` says %s, and goes in the `func _init() -> void:` of the script that extends SimulatedInput" % [mark,
+		"which of an input's fields adds up what's set between two ticks" if mark == "accumulate" else "what a late player's guessed input does with one of its fields"]
+
+
+# `Simulated.absolute`, `dont_extrapolate` or `accumulate` anywhere but the input's `_init`, which would do nothing there
 func _misplaced_guess_marks(tokens: Array) -> void:
 	for m in guess_marks(tokens):
 		if m.mark == OLD_GUESS_MARK:
@@ -5624,8 +5655,7 @@ func _misplaced_guess_marks(tokens: Array) -> void:
 		if m.mark == PRECISION:
 			_error(m.line, m.col, "PGD0117", "`Simulated.precision(field, 0.001)` says how fine an input's TrackedTransform is sent, and goes in the `func _init() -> void:` of the script that extends SimulatedInput.")
 			continue
-		_error(m.line, m.col, "PGD0117", "`Simulated.%s(field)` says what a late player's guessed input does with one of its fields, and goes in the `func _init() -> void:` of the script that extends SimulatedInput%s." % [
-			m.mark, "" if _inputs.is_empty() else " (%s)" % ", ".join(_inputs.values().map(func(own): return own.file.get_file()))])
+		_error(m.line, m.col, "PGD0117", "%s%s." % [_goes_in_init(m.mark), "" if _inputs.is_empty() else " (%s)" % ", ".join(_inputs.values().map(func(own): return own.file.get_file()))])
 
 
 # Whether a function of the match takes each input: one nothing reads isn't sent
@@ -5647,6 +5677,8 @@ func _input_taken(scripts: Array) -> void:
 				_error(f.line, f.col, "PGD0003", "Give `%s` a type or infer it with `var %s := value`." % [f.name, f.name])
 			elif kind == "" or kind == "string" or kind == "Audience" or kind.contains("<") or kind.contains("."):
 				_error(f.line, f.col, "PGD0117", "`%s` can't be `%s`: every tick's input is sent, so it holds only numbers, bools, vectors, a Quaternion, a Color, enums and nodes of the match. Send anything longer with `Simulated.send_command`." % [f.name, f.type])
+			elif f.get("guess", "") == "Accumulate":
+				_check_accumulates(f)
 	_file = ""
 
 

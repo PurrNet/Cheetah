@@ -18883,6 +18883,86 @@ static void check_dont_extrapolate_attribute(const decl *d, const field *f, cons
     }
 }
 
+// A constant's number: false for what isn't one, or not known here
+static bool number_value(const expr *e, double *out)
+{
+    if (!e) return false;
+    if (e->kind == E_INT) return *out = (double)e->int_value, true;
+    if (e->kind == E_FLOAT) return *out = strtod(str_to_cstr(e->text), NULL), true;
+    if (e->kind == E_UNARY && e->op == T_MINUS && number_value(e->lhs, out)) return *out = -*out, true;
+    if ((e->kind == E_NAME || e->kind == E_MEMBER) && e->bind == BIND_CONST) return number_value(e->constant->value, out);
+    return false;
+}
+
+// Whether a constant number or vector is zero, in all its parts, or a bool false
+static bool zero_value(const expr *e)
+{
+    double number;
+    if (e->kind == E_BOOL) return !e->bool_value;
+    if (number_value(e, &number)) return number == 0.0;
+    if (e->kind == E_DEFAULT) return true;
+    if ((e->kind == E_NAME || e->kind == E_MEMBER) && e->bind == BIND_CONST) return zero_value(e->constant->value);
+    if (e->kind != E_CALL || e->call != CALL_CONSTRUCT) return false;
+    for (int i = 0; i < e->args.count; i++) {
+        if (!zero_value(e->args.items[i])) return false;
+    }
+    return true;
+}
+
+// Whether a bound keeps a value from being zero: a `low` one over it, or a high one under it, in any part
+static bool bound_leaves_out_zero(const expr *e, const bool low)
+{
+    double number;
+    if (number_value(e, &number)) return low ? number > 0.0 : number < 0.0;
+    for (int i = 0; e->kind == E_CALL && e->call == CALL_CONSTRUCT && i < e->args.count; i++) {
+        if (bound_leaves_out_zero(e->args.items[i], low)) return true;
+    }
+    return false;
+}
+
+// [Accumulate] on an input's field: what happened since the last input, like how far a mouse moved or that a button was
+// pressed. What's set adds up until a tick takes it, a bool true once any was, and is that tick's alone: a tick with no
+// new input has 0 or false, not the last again (purr_game.spend_input). So that's what it starts from, and what its
+// bounds have to allow.
+static void check_accumulate_attribute(const decl *d, const field *f, const attribute *a)
+{
+    if (a->values.count || a->args.count) {
+        diag_error(a->at, "[Accumulate] takes no arguments: '[Accumulate] float2 look;'");
+        return;
+    }
+    if (d->kind != DECL_INPUT) {
+        diag_error(a->at, "[Accumulate] can only go on an input's own fields");
+        diag_note("it adds up what's set in a field until a tick takes it, like how far the mouse moved");
+        return;
+    }
+    for (int i = 0; i < f->attributes.count; i++) {
+        const attribute *other = &f->attributes.items[i];
+        if (other == a) continue;
+        if (str_eq_c(other->name, "Absolute")) {
+            diag_error(a->at, "a field can't have both [Accumulate] and [Absolute]");
+            diag_note("[Accumulate] is for what happened, like how far something moved, which one tick takes, and [Absolute] for where it is, which stays");
+            return;
+        }
+        if (str_eq_c(other->name, "DontExtrapolate")) {
+            diag_error(a->at, "a field can't have both [Accumulate] and [DontExtrapolate]");
+            diag_note("a guessed input has %s in an [Accumulate] field already: remove [DontExtrapolate]", f->type.kind == TY_BOOL ? "false" : "0");
+            return;
+        }
+        if (other < a && str_eq_c(other->name, "Accumulate")) {
+            diag_error(a->at, "field '" STR_FMT "' already has [Accumulate]", STR_ARG(f->name));
+            return;
+        }
+    }
+    if (f->type.kind == TY_ERROR) return;
+    const char *none = f->type.kind == TY_BOOL ? "false" : "0";
+    if (f->type.kind != TY_BOOL && (f->type.kind == TY_BYTE || (!type_is_numeric(f->type) && f->type.kind != TY_LONG))) {
+        diag_error(a->at, "[Accumulate] works on bool, int, long, float, double and their vectors, not %s", type_name(f->type));
+    } else if (f->default_value && !zero_value(f->default_value)) {
+        diag_error(f->default_value->at, "an [Accumulate] field starts at %s, so '" STR_FMT "' can't have another default", none, STR_ARG(f->name));
+        diag_note("remove the default: a tick with no new input has %s in it", none);
+    }
+}
+
 // What a frontend calls an input's field that it made for the game's code: [Reads("jump.performed")] bool action0
 const attribute *input_reads(const field *f)
 {
@@ -18955,7 +19035,8 @@ static void check_gather_attribute(const decl *d, field *f, const attribute *a)
 }
 
 // [Clamp(lo, hi)], [Min(x)] and [Max(x)] on input and struct fields: the engine applies them to every input before Sanitize, the fields of structs in it
-// included; elsewhere a struct field's bounds only describe it. And [Snap] (see check_snap), and [Absolute] (see check_absolute_attribute).
+// included; elsewhere a struct field's bounds only describe it. And [Snap] (see check_snap), [Absolute] (see check_absolute_attribute)
+// and [Accumulate] (see check_accumulate_attribute).
 // A [Position] vector of a match component says where its entity is, for
 // which shard owns it in a sharded game
 static void note_position(checker *c, const decl *d, const field *f, const attribute *a)
@@ -18980,6 +19061,7 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
     bool has_min = false;
     bool has_max = false;
     bool has_snap = false;
+    bool accumulates = false;
     for (int i = 0; i < f->attributes.count; i++) has_snap |= str_eq_c(f->attributes.items[i].name, "Snap");
     for (int i = 0; i < f->attributes.count; i++) {
         attribute *a = &f->attributes.items[i];
@@ -19084,6 +19166,11 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
             check_dont_extrapolate_attribute(d, f, a);
             continue;
         }
+        if (str_eq_c(a->name, "Accumulate")) {
+            check_accumulate_attribute(d, f, a);
+            accumulates = true;
+            continue;
+        }
         if (str_eq_c(a->name, "Reads")) {
             check_reads_attribute(d, f, a);
             continue;
@@ -19115,6 +19202,7 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
             suggest_consider_c(&s, "Min");
             suggest_consider_c(&s, "Max");
             suggest_consider_c(&s, "Absolute");
+            suggest_consider_c(&s, "Accumulate");
             suggest_consider_c(&s, "Precision");
             suggest_consider_c(&s, "Reads");
             suggest_consider_c(&s, "Gather");
@@ -19159,6 +19247,16 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
             continue;
         }
         for (int k = 0; k < a->values.count; k++) check_bound(c, f, a->values.items[k]);
+    }
+    for (int i = 0; accumulates && i < f->attributes.count; i++) {
+        const attribute *a = &f->attributes.items[i];
+        const bool clamp = str_eq_c(a->name, "Clamp"), min = str_eq_c(a->name, "Min"), max = str_eq_c(a->name, "Max");
+        if ((!clamp && !min && !max) || a->values.count != (clamp ? 2 : 1)) continue;
+        if (!(clamp || min ? bound_leaves_out_zero(a->values.items[0], true) : false)
+            && !(clamp || max ? bound_leaves_out_zero(a->values.items[clamp ? 1 : 0], false) : false)) continue;
+        diag_error(a->at, "the [" STR_FMT "] of '" STR_FMT "' leaves out 0, which an [Accumulate] field has in a tick with no new input",
+                   STR_ARG(a->name), STR_ARG(f->name));
+        diag_note("make its bounds allow 0, like [Clamp(-30, 30)]");
     }
 }
 

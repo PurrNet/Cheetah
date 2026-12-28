@@ -10,6 +10,8 @@ struct FSteer : public FMatchInput
 	UPROPERTY(meta = (DontExtrapolate, DontExtrapolate)) bool bHorn = false;
 	UPROPERTY(meta = (DontPredict)) bool bBoost = false;
 	UPROPERTY(meta = (ToolTip = "Absolute")) float Pedal = 0;
+	UPROPERTY(meta = (Accumulate, Absolute)) FVector2D Look = FVector2D::ZeroVector;
+	UPROPERTY(meta = (Accumulate)) FPlayerID Whose;
 };
 
 UCLASS()
