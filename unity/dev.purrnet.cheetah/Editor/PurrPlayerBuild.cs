@@ -114,12 +114,7 @@ namespace PurrNet.Cheetah.Editor
             var options = context.BuildPlayerOptions;
             var kind = KindOf(options.target);
             Refuse(options.target, kind);
-            var slow = SlowWebBuild(kind, EditorUserBuildSettings.GetPlatformSettings("WebGL", "CodeOptimization"));
-            if (slow != null && !SessionState.GetBool(SlowSaid, false))
-            {
-                SessionState.SetBool(SlowSaid, true);
-                Debug.Log(slow);
-            }
+            SaySlow(SlowWebBuild(kind, EditorUserBuildSettings.GetPlatformSettings("WebGL", "CodeOptimization")));
             PurrToolchain.Wait(); // The package's own purr, where it is still being fetched: the build waits for it
             var purr = PurrSettings.Find(out var where);
             if (purr == null) throw new BuildFailedException("Purr: " + where);
@@ -157,7 +152,14 @@ namespace PurrNet.Cheetah.Editor
             LastSeconds = watch.Elapsed.TotalSeconds;
         }
 
-        const string SlowSaid = "PurrNet.Cheetah.SlowWebBuildSaid"; // Once an editor session
+        internal const string SlowSaid = "PurrNet.Cheetah.SlowWebBuildSaid"; // Once an editor session
+
+        internal static void SaySlow(string slow)
+        {
+            if (slow == null || SessionState.GetBool(SlowSaid, false)) return;
+            SessionState.SetBool(SlowSaid, true);
+            Debug.LogWarning(slow);
+        }
 
         // What a web build whose Code Optimization has link-time optimization says as it starts, or null. It's for a
         // release, and a developer who shares a test with others waits for it each time
