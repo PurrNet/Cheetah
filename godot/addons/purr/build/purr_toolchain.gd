@@ -8,6 +8,7 @@ extends RefCounted
 
 const RELEASE := "res://addons/purr/purr.json"
 const PLUGIN := "res://addons/purr/plugin.cfg"
+const Program := preload("res://addons/purr/build/purr_program.gd")
 const NO_EXTENSION := "purr, which builds the game, can't be downloaded: the Cheetah extension isn't loaded, or is an older one than the addon. " \
 	+ "Restart the editor. If it says this again, install the addon again (res://addons/purr)."
 
@@ -99,10 +100,9 @@ func other(purr: String, variable: String) -> String:
 		return ""
 	var stamp := "%s|%s|%d" % [variable, purr, FileAccess.get_modified_time(purr)]
 	if not _others.has(stamp):
-		var said := []
-		var code := OS.execute(purr, ["--for", version], said)
+		var ran := Program.run(purr, ["--for", version], false)
 		# One that can't be started (-1) is the build's to say
-		_others[stamp] = "" if code in [0, -1] else _native._get_other(variable, purr, str(said[0]))
+		_others[stamp] = "" if ran.code in [0, -1] else _native._get_other(variable, purr, ran.output)
 	return _others[stamp]
 
 

@@ -11,6 +11,7 @@ extends RefCounted
 const SERVER := "res://addons/purr/runtime/purr_authenticator_server.gd"
 const TOOL := "res://addons/purr/csharp/Authenticator/purr-auth.dll"
 const EXTENSION := "res://addons/purr/purr.gdextension"
+const Program := preload("res://addons/purr/build/purr_program.gd")
 ## Settings that name files a program with no window has no use for
 const NOT_SETTINGS := ["application/run/main_scene", "application/config/icon", "application/config/windows_native_icon",
 	"application/config/macos_native_icon", "application/boot_splash/image"]
@@ -51,11 +52,11 @@ func publish(server: String, release: bool, system: String, purr: String) -> boo
 # Has purr start the check as the server will, and warns where it can't. Linux' programs run there alone, so a server built elsewhere is
 # tried with this system's own, `with`
 func _tried(stem: String, purr: String, with: String) -> bool:
-	var said := []
-	if OS.execute(purr, ["server-check", stem] + (["--with", with] if _purr != "" else []), said, true) == 0:
+	var ran := Program.run(purr, ["server-check", stem] + (["--with", with] if _purr != "" else []))
+	if ran.code == 0:
 		return true
 	# It may need what the server's own machine has alone
-	_problem("Purr: the authenticator doesn't start here, beside the server:\n%s" % "".join(said).replace("purr: error: ", "").strip_edges())
+	_problem("Purr: the authenticator doesn't start here, beside the server:\n%s" % _said(ran).replace("purr: error: ", "").strip_edges())
 	problems[-1].severity = "warning"
 	return true
 
@@ -109,9 +110,9 @@ func _copy_godot(folder: String) -> String:
 	if _system == "macos" and ".app/Contents/MacOS/" in from:
 		# Whole, as its signature has it
 		var app := from.get_slice(".app/Contents/MacOS/", 0) + ".app"
-		var said := []
-		if OS.execute("cp", ["-R", app, folder.path_join("Godot.app")], said, true) != 0:
-			_problem("Purr: can't copy Godot (%s) next to the server, where it runs the authenticator: %s" % [app, "".join(said).strip_edges()])
+		var ran := Program.run("cp", ["-R", app, folder.path_join("Godot.app")])
+		if ran.code != 0:
+			_problem("Purr: can't copy Godot (%s) next to the server, where it runs the authenticator: %s" % [app, _said(ran).strip_edges()])
 			return ""
 		program = "Godot.app/Contents/MacOS/" + from.get_file()
 	else:
@@ -132,14 +133,18 @@ func _copy_godot(folder: String) -> String:
 	return program if _write(folder.path_join("GODOT_LICENSE.txt"), text) else ""
 
 
+# What a program printed, or why it couldn't start
+static func _said(ran: Dictionary) -> String:
+	return ran.output if ran.why == "" else ran.why
+
+
 # Linux' own Godot of this one's version, or "" after saying why there's none
 func _linux_godot() -> String:
 	var of := Engine.get_version_info()
 	var version := "%d.%d%s-%s" % [of.major, of.minor, ".%d" % of.patch if of.patch > 0 else "", of.status]
-	var said := []
-	var code := OS.execute(_purr, ["runtime", "godot", version], said, true)
-	var lines := "".join(said).strip_edges().split("\n", false)
-	if code == 0 and not lines.is_empty():
+	var ran := Program.run(_purr, ["runtime", "godot", version])
+	var lines := _said(ran).strip_edges().split("\n", false)
+	if ran.code == 0 and not lines.is_empty():
 		return lines[-1].strip_edges().path_join("godot")
 	_problem("Purr: couldn't get Godot %s for Linux, which the server's authenticator needs:\n%s" % [version, "\n".join(lines)])
 	return ""
@@ -303,18 +308,18 @@ func _csharp(stem: String, release: bool) -> bool:
 		return true
 	var kind := "ExportRelease" if release else "ExportDebug"
 	var out := ProjectSettings.globalize_path("res://.godot/purr/authenticator")
-	var said := []
 	var args: PackedStringArray = ["build", project, "-c", kind, "-o", out, "-v", "quiet", "-nologo", "--nodeReuse:false"]
 	if _purr != "":
 		args.append("-p:GodotTargetPlatform=linuxbsd")   # GODOT_LINUXBSD is the server's, and not this system's
-	if OS.execute("dotnet", args, said, true) != 0:
-		return _failed("".join(said), "the game's C# doesn't compile for the server (dotnet build %s -c %s)" % [project, kind])
-	said.clear()
+	var ran := Program.run("dotnet", args)
+	if ran.code != 0:
+		return _failed(_said(ran), "the game's C# doesn't compile for the server (dotnet build %s -c %s)" % [project, kind])
 	args = ["exec", ProjectSettings.globalize_path(TOOL), "--publish", stem, "--assembly", out.path_join(name + ".dll")]
 	if _purr != "":
 		args.append_array(["--linux", _purr])
-	if OS.execute("dotnet", args, said, true) != 0:
-		return _failed("".join(said), "purr-auth couldn't copy the authenticator next to the server")
+	ran = Program.run("dotnet", args)
+	if ran.code != 0:
+		return _failed(_said(ran), "purr-auth couldn't copy the authenticator next to the server")
 	return true
 
 

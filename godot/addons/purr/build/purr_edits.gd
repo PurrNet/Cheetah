@@ -7,30 +7,30 @@ extends RefCounted
 const CAPTURE := "purr_edits"
 const FOLDER := "res://.godot/purr/play"
 const Said := preload("res://addons/purr/build/purr_said.gd")
+const Program := preload("res://addons/purr/build/purr_program.gd")
 ## There once the person answered Always: this project's on this machine, and in no commit
 const ALWAYS := "res://.godot/purr/take-host-edits"
 
 
 ## A `purr edits` under way
 class _Tool:
-	var _pipe: Dictionary
+	var _program := Program.new()
 	var _reader := Thread.new()
 	var _lock := Mutex.new()
 	var _said := PackedStringArray()
 	var ending := false
 
-	static func start(purr: String) -> _Tool:
-		var tool := new()
-		tool._pipe = OS.execute_with_pipe(purr, ["edits", ProjectSettings.globalize_path(FOLDER), "--godot",
-				"--always", ProjectSettings.globalize_path(ALWAYS), "--messages", "json"])
-		if tool._pipe.is_empty() or tool._reader.start(tool._read) != OK:
-			return null
-		return tool
+	## "", or why it couldn't start
+	func start(purr: String) -> String:
+		if not _program.start(purr, ["edits", ProjectSettings.globalize_path(FOLDER), "--godot",
+				"--always", ProjectSettings.globalize_path(ALWAYS), "--messages", "json"]):
+			return "%s can't be started%s" % [purr, Said.because(_program.why)]
+		return "" if _reader.start(_read) == OK else "there's no thread to hear `purr edits` on"
 
 	func _read() -> void:
 		var had := PackedByteArray()
 		while true:
-			var bytes: PackedByteArray = _pipe.stdio.get_buffer(65536)   # waits for some
+			var bytes: PackedByteArray = _program.read()   # waits for some
 			if bytes.is_empty():
 				return   # it ended
 			var end := bytes.rfind(0x0a)
@@ -46,7 +46,7 @@ class _Tool:
 
 	func tell(line: String) -> void:
 		if not ended():
-			_pipe.stdio.store_buffer((line + "\n").to_utf8_buffer())
+			_program.write(line + "\n")
 
 	func said() -> PackedStringArray:
 		_lock.lock()
@@ -61,8 +61,7 @@ class _Tool:
 	## Once it ended, or as it does: what it said was wrong
 	func close() -> String:
 		_reader.wait_to_finish()
-		var heard := Said.read(0, _pipe.stderr.get_buffer(65536).get_string_from_utf8())
-		_pipe.clear()
+		var heard := Said.read(0, _program.read_all(true))
 		return heard.messages[0].text if heard.messages.size() > 0 else heard.output.strip_edges()
 
 
@@ -141,9 +140,11 @@ func stop() -> void:
 
 
 func _start() -> void:
-	_tool = _Tool.start(_purr)
-	if _tool == null:
-		_error("the edits of this match's players aren't shared: %s can't be started. Check that the file is there and can be run, stop the game and play again." % _purr)
+	_tool = _Tool.new()
+	var why := _tool.start(_purr)
+	if why != "":
+		_tool = null
+		_error("the edits of this match's players aren't shared: %s. Check that the file is there and can be run, stop the game and play again." % why)
 		return
 	if _built != "":
 		_tell(_built)

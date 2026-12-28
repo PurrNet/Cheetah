@@ -239,7 +239,7 @@ func check(exe: String, csharp: bool, inputs: Dictionary, gdscript := true) -> b
 					_dependencies() # A broken package still needs watching.
 				for said in res.messages:
 					problems.append(Said.problem(said, false))
-				error = res.output.replace("\\", "/").replace(root, "res://") if res.code != -1 else "Purr: couldn't start %s. Check that it's a purr for this system." % exe
+				error = res.output.replace("\\", "/").replace(root, "res://") if res.code != -1 else "Purr: couldn't start %s%s. Check that it's a purr for this system." % [exe, Said.because(res.why)]
 				return false
 			var after := _key(exe, asked, inputs)
 			if before == after:

@@ -14,8 +14,7 @@
 #include <string.h>
 
 #ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
+#include "command_line.h"
 #else
 #include <fcntl.h>
 #include <signal.h>
@@ -100,32 +99,6 @@ void beside_free(beside *a)
 }
 
 #ifdef _WIN32
-// An argument onto a command line, as the C runtime takes one apart
-static size_t quote(char *line, size_t n, const char *arg)
-{
-    if (n) line[n++] = ' ';
-    line[n++] = '"';
-    for (const char *p = arg;; p++) {
-        uint32_t slashes = 0;
-        for (; *p == '\\'; p++) slashes++;
-        if (!*p) slashes *= 2u;
-        else if (*p == '"') slashes = slashes * 2u + 1u;
-        for (uint32_t i = 0; i < slashes; i++) line[n++] = '\\';
-        if (!*p) break;
-        line[n++] = *p;
-    }
-    line[n++] = '"';
-    return n;
-}
-
-static wchar_t *wide(const char *text)
-{
-    const int n = MultiByteToWideChar(CP_UTF8, 0, text, -1, NULL, 0);
-    wchar_t *out = n > 0 ? malloc((size_t)n * sizeof *out) : NULL;
-    if (out) MultiByteToWideChar(CP_UTF8, 0, text, -1, out, n);
-    return out;
-}
-
 bool beside_start(beside *a, char *why, const size_t size)
 {
     SECURITY_ATTRIBUTES theirs = {.nLength = sizeof theirs, .bInheritHandle = TRUE};
@@ -135,11 +108,11 @@ bool beside_start(beside *a, char *why, const size_t size)
     DWORD mode = PIPE_NOWAIT;
     ok = ok && SetNamedPipeHandleState(in_write, &mode, NULL, NULL);
     size_t room = 1;
-    for (uint32_t i = 0; a->args[i]; i++) room += 2u * strlen(i ? a->args[i] : a->program) + 3u; // Each letter a slash before a quote
+    for (uint32_t i = 0; a->args[i]; i++) room += command_line_room(i ? a->args[i] : a->program);
     char *line = calloc(1, room);
-    size_t n = line ? quote(line, 0, a->program) : 0;
-    for (uint32_t i = 1; line && a->args[i]; i++) n = quote(line, n, a->args[i]);
-    wchar_t *command = line ? wide(line) : NULL, *folder = a->folder ? wide(a->folder) : NULL;
+    size_t n = line ? command_line_quote(line, 0, a->program) : 0;
+    for (uint32_t i = 1; line && a->args[i]; i++) n = command_line_quote(line, n, a->args[i]);
+    wchar_t *command = line ? command_line_wide(line) : NULL, *folder = a->folder ? command_line_wide(a->folder) : NULL;
     PROCESS_INFORMATION started = {0};
     if (ok && command && (folder || !a->folder)) {
         STARTUPINFOW startup = {.cb = sizeof startup, .dwFlags = STARTF_USESTDHANDLES, .hStdInput = in_read,
