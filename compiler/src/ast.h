@@ -2131,6 +2131,16 @@ typedef struct entity_given {
     struct entity_given *next;
 } entity_given;
 
+// What code gives something that holds entities, for which handles can name one a step places (tick_places.inc): `field` of
+// the type `to` (a component, a struct, an event), what is in the list of the local `to` (an S_VAR), or what the function
+// `to` returns. With `under`, `value` is an entity given the parent `under`.
+typedef struct entity_give {
+    const void *to;
+    str field;
+    const struct expr *value, *under;
+    const struct decl *code;
+} entity_give;
+
 // A call, in the own text of code that runs for an entity, of what is above that entity: world.ParentToWorld(this)
 // or world.Parent(this) (check.c, above_call). Where nothing can put the code's entities under a Transform the
 // first is the identity, and is compiled as one (settle_position_roots).
@@ -2383,6 +2393,7 @@ typedef struct program {
     // bytes is refused where a link under a parent that lifts is none of them
     bool above_settled;
     VEC(transform_site) transform_sites; // Every place code reaches an entity's Transform by its handle
+    VEC(entity_give) entity_gives;       // Everything code gives a field, a list or its caller that holds entities
     VEC(above_ask) above_asks; // Every place code asks its World for the matrix of what is above the entity it runs for
     VEC(transform_query) transform_queries; // ...and every query that names Transform
     // Which of the Transforms prefabs offer are kept (transform_kept.inc): how many were offered and how many of

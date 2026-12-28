@@ -1,0 +1,78 @@
+ticks_placed: 10 systems each tick, 6 stages deep; 9 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Chases  (per entity)
+         writes Chaser
+         reads any entity's Transform, through World
+         alongside Sights, Both
+stage 1  Sights  (per entity)
+         writes Gun
+         reads any entity's Transform, through World
+         alongside Chases, Drives, Both, Play
+stage 1  Both  (per entity)
+         reads Grip
+         writes Animated
+         reads any entity's Transform, through World
+         alongside Chases, Sights, Drives
+
+stage 2  Drives  (per entity)
+         reads Chaser
+         writes Animated
+         after Chases: it writes Chaser.speed, which this reads
+         alongside Sights, Both
+
+stage 3  Play  (per entity)
+         writes Animated
+         after Drives: both write Animated
+         after Both: both write Animated
+         alongside Sights
+
+stage 4  Place  (per entity)
+         reads Posed
+         writes Transform
+         reads any entity's Animated, through World
+         after Chases: it reads Transform.localPosition, which this writes (and through Drives)
+         after Sights: it reads Transform.localPosition, which this writes
+         after Drives: it writes Animated, which this reads (and through Play)
+         after Both: it reads Transform.localPosition, which this writes; it writes Animated, which this reads (and through Play)
+         after Play: it writes Animated, which this reads
+         alongside nothing
+
+stage 5  Reaches  (per entity)
+         writes Arms
+         reads any entity's Transform, through World
+         after Drives: the stage order requires this to run after Drives (and through Play)
+         after Both: the stage order requires this to run after Both (and through Play)
+         after Play: the stage order requires this to run after Play (and through Place)
+         after Place: it writes Transform.localPosition, which this reads
+         alongside Fires, Flashes
+stage 5  Fires  (per entity)
+         writes Gun
+         reads any entity's Transform, through World
+         after Sights: both write Gun.seen (and through Place)
+         after Drives: the stage order requires this to run after Drives (and through Play)
+         after Both: the stage order requires this to run after Both (and through Play)
+         after Play: the stage order requires this to run after Play (and through Place)
+         after Place: it writes Transform.localPosition, which this reads
+         alongside Reaches, Touches, Flashes
+stage 5  Flashes  (per entity)
+         writes Flash
+         reads any entity's Transform, through World
+         after Drives: the stage order requires this to run after Drives (and through Play)
+         after Both: the stage order requires this to run after Both (and through Play)
+         after Play: the stage order requires this to run after Play (and through Place)
+         after Place: it writes Transform.localPosition, which this reads
+         alongside Reaches, Touches, Fires
+
+stage 6  Touches  (per entity)
+         writes Arms
+         reads any entity's Transform, through World
+         after Drives: the stage order requires this to run after Drives (and through Play)
+         after Both: the stage order requires this to run after Both (and through Play)
+         after Play: the stage order requires this to run after Play (and through Place)
+         after Place: it writes Transform.localPosition, which this reads (and through Reaches)
+         after Reaches: both write Arms.seen
+         alongside Fires, Flashes
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup

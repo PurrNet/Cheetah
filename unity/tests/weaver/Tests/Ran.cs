@@ -39,7 +39,7 @@ namespace WeaverTests
         static readonly HashSet<Type> NoTypes = new HashSet<Type>();
 
         static Assembly game, other;
-        static Type Body, Launcher, Tag, Quiet, Sourced, Rules, Hud, Team, Mood, Watcher, Armor, Custom, Lamp, Bell, Tower, Blueprint, Seat, Sign;
+        static Type Body, Launcher, Tag, Quiet, Sourced, Rules, Hud, Team, Mood, Watcher, Armor, Custom, Lamp, Bell, Tower, Blueprint, Seat, Sign, Kit;
 
         public static void Run()
         {
@@ -55,6 +55,7 @@ namespace WeaverTests
             Bell = game.GetType("Fixture.Bell", true);
             Tower = game.GetType("Fixture.Tower", true);
             Seat = game.GetType("Fixture.Seat", true);
+            Kit = game.GetType("Fixture.Kit", true);
             Sign = game.GetType("Fixture.Sign", true);
             Blueprint = game.GetType("Fixture.Blueprint", true);
             Rules = game.GetType("Fixture.Rules", true);
@@ -77,6 +78,7 @@ namespace WeaverTests
             Program.Part("the game's ScriptableObject assets, run", () => Assets(host));
             Program.Part("the match's players, run", () => Players(host));
             Program.Part("the match's characters, run", () => Letters(host));
+            Program.Part("the match's modules, run", () => Modules(host));
             Program.Part("a class added to an awake object", Added);
             Sim.IdentityHost.Current = null;
         }
@@ -211,6 +213,16 @@ namespace WeaverTests
             host.Types.Add(new Laid("Fixture.Stroke", "struct", 8).With("at", 0, 4, "int").With("key", 4, 4, "char"));
             host.Types.Add(new Laid("Fixture.Sign_Press", "command", 16).With("then", 0, 8, "list", null, 4).With("key", 8, 4, "char"));
             host.Components[Sign] = "Fixture.Sign";
+            // The game's fields where the match has them, wherever C# does: a Slot's number of its own size
+            host.Types.Add(new Laid("Fixture.Kit_Leashed", "command", 16).With("to", 0, 16, "entity"));
+            host.Types.Add(new Laid("Fixture.Kit", "component", 88)
+                .With("near", 0, 16, "entity").With("leash", 16, 24, "struct", "Fixture.Leash").With("nose", 40, 16, "struct", "Fixture.Slot<float3>")
+                .With("bone", 56, 8, "struct", "Fixture.Slot<int>").With("met", 64, 8, "list", null, 16).With("bones", 72, 8, "list", "Fixture.Slot<int>", 8));
+            host.Types.Add(new Laid("Fixture.Leash", "struct", 24).With("last", 0, 16, "entity").With("pull", 16, 8, "struct", "Fixture.Slot<float>"));
+            host.Types.Add(new Laid("Fixture.Slot<float3>", "struct", 16).With("sets", 0, 4, "int").With("value", 4, 12, "float"));
+            host.Types.Add(new Laid("Fixture.Slot<int>", "struct", 8).With("sets", 0, 4, "int").With("value", 4, 4, "int"));
+            host.Types.Add(new Laid("Fixture.Slot<float>", "struct", 8).With("sets", 0, 4, "int").With("value", 4, 4, "float"));
+            host.Components[Kit] = "Fixture.Kit";
         }
 
         // ---- What is said as the assemblies load ----
@@ -219,13 +231,13 @@ namespace WeaverTests
         {
             Program.Same(Sim.IdentityWeave.All.Count, 0, "nothing is said before an assembly's registration runs");
             Register(game);
-            Program.Set(Sim.IdentityWeave.All.Select(c => c.Type.Name), "Body Launcher Tag Puck Quiet Sourced Lamp Bell Tower Seat Sign", "the game's classes, said");
+            Program.Set(Sim.IdentityWeave.All.Select(c => c.Type.Name), "Body Launcher Tag Puck Quiet Sourced Lamp Bell Tower Seat Sign Kit", "the game's classes, said");
             // Unity runs it again as Play starts with the statics of the last Play kept: said once all the same
             var version = Sim.IdentityWeave.Version;
             Register(game);
-            Program.Same(Sim.IdentityWeave.All.Count, 11, "said again, the classes are the same ones");
+            Program.Same(Sim.IdentityWeave.All.Count, 12, "said again, the classes are the same ones");
             Program.Same(Sim.IdentityWeave.Version, version, "...and nothing has moved");
-            Program.Set(Sim.IdentityWeave.Asked.Select(t => t.Name), "Body Launcher Tag", "the classes the game's plain code asks for, or reads a reference to");
+            Program.Set(Sim.IdentityWeave.Asked.Select(t => t.Name), "Body Launcher Tag SimulatedIdentity", "the classes the game's plain code asks for, or reads a reference to");
             Program.Same(Sim.IdentityWeave.ReadElsewhere.Count, 0, "the game reads no other assembly's class");
             Register(other);
             Program.Set(Sim.IdentityWeave.ReadElsewhere.Select(r => r.Item1.Name + "." + r.Item2), "Quiet.value Body.unread Body.Score Body.mass Body.partner Body.customs Body.names", "what the other assembly's plain code reads");
@@ -1153,6 +1165,89 @@ namespace WeaverTests
 
         // A character of the match's is C#'s own in a field, a list and a struct, and a write or a command hands the
         // simulation the match's
+        // The modules scripts share: a generic struct's fields, and a reference to an object of any simulated class
+        static unsafe void Modules(Host host)
+        {
+            Sim.IdentityHost.Current = host;
+            Sim.IdentityWeave.Forget();
+            var kit = Sim.IdentityWeave.Classes[Kit];
+            Program.Same(string.Join(" ", kit.Fields.Zip(kit.Kinds, (field, kind) => field + "/" + kind)),
+                "bone.value/0 bone.sets/0 nose.value/0 nose.sets/0 leash.last/4 leash.pull.value/0 leash.pull.sets/0 near/4 met/20 bones/23 bones[].value/0 bones[].sets/0", "Kit's values and their kinds in C#");
+            kit.Resolve(host, NoReads, NoTypes, NoTypes);
+            Program.Check(kit.Schema == host.Index("Fixture.Kit") && kit.Watched, "Kit is found in the running game, its generic structs' values too");
+
+            var puck = Sim.IdentityWeave.All.First(c => c.Type.Name == "Puck");
+            puck.Resolve(host, NoReads, new HashSet<Type> { typeof(Sim.SimulatedIdentity) }, NoTypes);
+            Program.Check(puck.Asked, "a field typed SimulatedIdentity has every class followed, as it may be any");
+
+            var one = (Sim.SimulatedIdentity)New(Kit);
+            var seat = (Sim.SimulatedIdentity)New(Seat);
+            var sign = (Sim.SimulatedIdentity)New(Sign);
+            seat.shown = new Sim.Entity(71, 72);
+            sign.shown = new Sim.Entity(73, 74);
+            host.Shown[seat.shown] = new[] { seat };
+            host.Shown[sign.shown] = new[] { sign };
+            kit.Room(1);
+            kit.Shown[0] = one;
+            kit.Count = 1;
+            var laid = host.Named("Fixture.Kit");
+            var leash = host.Named("Fixture.Leash");
+            var row = (byte*)Marshal.AllocHGlobal(laid.Size + 8);
+            var lists = (byte*)Marshal.AllocHGlobal(48);
+            try
+            {
+                new Span<byte>(row, laid.Size + 8).Clear();
+                *(int*)(row + laid.At("bone")) = 2;
+                *(int*)(row + laid.At("bone") + 4) = 5;
+                *(float*)(row + laid.At("nose") + 8) = 0.5f; // y
+                *(ulong*)(row + laid.At("leash") + leash.At("last")) = 73;
+                *(ulong*)(row + laid.At("leash") + leash.At("last") + 8) = 74;
+                *(float*)(row + laid.At("leash") + leash.At("pull") + 4) = 0.25f;
+                *(ulong*)(row + laid.At("near")) = 71;
+                *(ulong*)(row + laid.At("near") + 8) = 72;
+                *(int*)(row + laid.At("met")) = 8;
+                ((ulong*)lists)[0] = 73;
+                ((ulong*)lists)[1] = 74;
+                ((ulong*)lists)[2] = 71;
+                ((ulong*)lists)[3] = 72;
+                host.Lists[8] = ((IntPtr)lists, 32);
+                *(int*)(row + laid.At("bones")) = 9;
+                ((int*)lists)[8] = 1;
+                ((int*)lists)[9] = 40;
+                host.Lists[9] = ((IntPtr)(lists + 32), 8);
+                kit.Rows[0] = (IntPtr)row;
+                kit.Fill();
+                Program.Check((int)Inner(one, "bone", "value") == 5 && (int)Inner(one, "bone", "sets") == 2, "a generic struct's fields are the match's");
+                Program.Check(ReferenceEquals(Got(one, "near"), seat), "a SimulatedIdentity field is the object showing the entity, of whichever class");
+                Program.Check(ReferenceEquals(Inner(one, "leash", "last"), sign), "...in a struct too");
+                var met = ((System.Collections.IEnumerable)Got(one, "met")).Cast<object>().ToList();
+                Program.Check(met.Count == 2 && ReferenceEquals(met[0], sign) && ReferenceEquals(met[1], seat), "...and in a list, objects of two classes");
+                Invoke(one, "Update");
+                Program.Same((float)Got(one, "seen"), 5 + 0.5f + 0.25f + 1000 + 100 + 2 + 40, "plain C# reads them all");
+                Program.Same(Allocated(() => kit.Fill(), 1000), 0L, "a fill of them allocates nothing once its lists are there");
+                *(ulong*)(row + laid.At("near")) = 0;
+                *(ulong*)(row + laid.At("near") + 8) = 0;
+                kit.Fill();
+                Program.Check(ReferenceEquals(Got(one, "near"), null), "none is null");
+
+                // A command that takes one sends the entity its object shows, whichever class the object has
+                one.shown = new Sim.Entity(75, 76);
+                int sent = host.Sent;
+                var leashed = Call(one, "Leashed", sign);
+                leashed();
+                Program.Check(host.Sent == sent + 1 && host.SentType == host.Index("Fixture.Kit_Leashed") && host.SentTarget == one.shown
+                    && *(ulong*)host.Bytes == 73 && *(ulong*)(host.Bytes + 8) == 74, "a command taking a SimulatedIdentity sends the entity the object shows");
+                Program.Same(Allocated(leashed, 1000), 0L, "...allocating nothing");
+                Call(one, "Leashed", new object[] { null })();
+                Program.Check(*(ulong*)host.Bytes == 0 && *(ulong*)(host.Bytes + 8) == 0, "...and no entity for null");
+            }
+            finally
+            {
+                Marshal.FreeHGlobal((IntPtr)row);
+                Marshal.FreeHGlobal((IntPtr)lists);
+            }
+        }
+
         static void Letters(Host host)
         {
             Schema(host);

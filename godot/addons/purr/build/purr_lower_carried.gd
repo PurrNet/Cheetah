@@ -74,7 +74,8 @@ static func moves(code: String) -> Dictionary:
 
 
 ## Leaves `carried` on those of a scene's nodes alone that go with a node that moves, `grows` with it where code scales any,
-## and marks `moved` the static bodies code moves by a field. `moves`: as above. `root`: a made scene's, {} for one the match opens. `classes(n)`: the names of
+## marks `moved` the static bodies code moves by a field,
+## and `rigid` the 2D bodies on an animator's bone that none moves on it. `moves`: as above. `root`: a made scene's, {} for one the match opens. `classes(n)`: the names of
 ## a node's components of the game's own; `fields(n)`: the paths of the nodes in its fields
 static func settle(nodes: Array, root: Dictionary, moves: Dictionary, classes: Callable, fields: Callable) -> void:
 	var by := {}
@@ -100,6 +101,18 @@ static func settle(nodes: Array, root: Dictionary, moves: Dictionary, classes: C
 	for n: Dictionary in by.values():
 		if moves.scales and n.get("carried", "") != "":
 			n["grows"] = true
+		if n.get("flat", false) and n.get("carried", "") != "" and classes.call(n).is_empty() and not (moves.others and held.has(n.path)):
+			n["rigid"] = _on_rig(by, n.carried)
+
+
+# Whether the node at a path is on a bone, or under one that is: what no code moves on it is drawn where Godot's own tree has
+# it, on the pose this machine shows
+static func _on_rig(by: Dictionary, path: String) -> bool:
+	while by.has(path):
+		if by[path].has("posed") or by[path].has("bone"):
+			return true
+		path = up(by[path])
+	return false
 
 
 # Whether a node is there in the match and nothing shows it (PurrLower._still)
@@ -113,7 +126,7 @@ static func _goes(by: Dictionary, path: String, root: Dictionary, moves: Diction
 	while by.has(path):
 		var n: Dictionary = by[path]
 		var type: String = n.get("body", {}).get("type", "")
-		if moves.ends or n.has("moved") or not type in ["", "Static"]:
+		if moves.ends or n.has("moved") or n.has("posed") or n.has("bone") or not type in ["", "Static"]:
 			return true
 		if type == "" and (moves.others or n.get("animator_desc", n.get("animator", {})).get("apply_root_motion", false)):
 			return true

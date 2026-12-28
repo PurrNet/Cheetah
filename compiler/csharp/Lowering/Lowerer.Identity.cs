@@ -436,12 +436,6 @@ namespace PurrNet.Cheetah.CSharp
         // of the scene: no part of the component). Null where it is refused, said once where it's declared.
         string FieldKind(ISymbol member, ITypeSymbol type, bool report)
         {
-            if (HoldsBase(type))
-            {
-                if (report)
-                    Report(member.Locations[0], "PCS0504", $"`{member.Name}` must name a specific identity, like `public Health {member.Name};`, not SimulatedIdentity.");
-                return null;
-            }
             // A field handed to Instantiate or Spawn holds a prefab (Identity.Prefabs): a field of the component, a
             // `Prefab<Enemy>` or a `Prefab`, which the bake writes the Inspector's prefab into. Plain C# goes on
             // reading Unity's own object in it, so Unity's side is told to leave it as it is
@@ -466,6 +460,9 @@ namespace PurrNet.Cheetah.CSharp
                 return joint;
             if (Joint2DFieldKind(member, type, report) is string joint2D)
                 return joint2D;
+            // (...a SimulatedIdentity only plain C# names is Unity's object, as a GameObject is)
+            if (HoldsBase(type))
+                return "unity";
             if (IsUnityOwn(type))
                 return IsLocalMember(member) && type is INamedTypeSymbol unity && IsUnity(unity) && UnityTypes.ContainsKey(unity.Name) ? "local" : "unity";
             // A plain object of the game's (an instance of a class that is no part of the simulation) is plain C#'s
@@ -1591,6 +1588,9 @@ namespace PurrNet.Cheetah.CSharp
                 return !(p.ContainingSymbol is IMethodSymbol command && command.IsStatic && Same(command.Parameters.FirstOrDefault(first => IsPurr(first.Type, "Entity")), p));
             if (IsIdentity(p.Type))
                 return IsReferenceParameter(p);
+            // One of any class is never the command's own component: it is who the caller names
+            if (IsIdentityBase(p.Type))
+                return true;
             if (IsMarked(p.Type))
                 return false;
             return !(p.Type is INamedTypeSymbol t && IsPurrApi(t) && t.IsValueType && !IsPurr(t, "PlayerID"));
@@ -1701,7 +1701,7 @@ namespace PurrNet.Cheetah.CSharp
                     // ...and its own data classes, which Unity saves as it does a struct
                     bool data = IsDataClass(named);
                     bool own = (named.TypeKind == TypeKind.Enum || named.TypeKind == TypeKind.Struct || data) && named.DeclaringSyntaxReferences.Length > 0;
-                    shape.Type = own ? Qualified(named) : SilentTypeName(type, IsCollection(named, "Dictionary") ? prefab : null);
+                    shape.Type = own ? SavedName(named) : SilentTypeName(type, IsCollection(named, "Dictionary") ? prefab : null);
                     string cs = own ? MetadataName(named) : named.ToDisplayString();
                     shape.Cs = cs == shape.Type || IsPurrApi(named) ? null : cs;
                     switch (named.SpecialType)
@@ -1770,6 +1770,22 @@ namespace PurrNet.Cheetah.CSharp
                 }
             }
             return at;
+        }
+
+        // The whole Purr name of a type of the game's own, a generic one's with what it is of: `Slot<int>` and
+        // `Slot<Vector3>` are two types, whose values the scenes have in two forms.
+        string SavedName(ITypeSymbol type)
+        {
+            if (type is IArrayTypeSymbol array && array.Rank == 1)
+                return "List<" + SavedName(array.ElementType) + ">";
+            if (type is INamedTypeSymbol named)
+            {
+                if (IsCollection(named, "List") || IsCollection(named, "HashSet"))
+                    return (IsCollection(named, "List") ? "List<" : "Set<") + SavedName(named.TypeArguments[0]) + ">";
+                if (!IsIdentity(named) && named.DeclaringSyntaxReferences.Length > 0 && (named.TypeKind == TypeKind.Enum || named.TypeKind == TypeKind.Struct || IsDataClass(named)))
+                    return Qualified(named) + (named.TypeArguments.Length == 0 ? "" : "<" + string.Join(", ", named.TypeArguments.Select(SavedName)) + ">");
+            }
+            return SilentTypeName(type);
         }
 
         // A type's Purr name, where the Purr written named it already: nothing new is said of it.

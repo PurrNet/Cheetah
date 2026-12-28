@@ -84,5 +84,9 @@ public partial class Turret : SimulatedIdentity2D
         var straight = MarkScene.Instantiate<Turret>();
         straight.Rotation = 0f;
         AddChild(straight);
+        var aimed = MarkScene.Instantiate<Turret>();
+        AddChild(aimed);
+        aimed.GlobalPosition = Vector2.Up;
+        aimed.GlobalRotation = 1f;
     }
 }

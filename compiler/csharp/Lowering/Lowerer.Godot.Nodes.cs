@@ -628,7 +628,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             string turned = (flat ? "Godot.Turn" : "quaternion.Euler") + "(" + value + ")";
             if (p.Name == "GlobalRotation" && !body)
-                turned = "Math.Mul(Math.Inverse(" + UnityRotationOf() + "(" + TheWorld(a) + ".ParentToWorld(" + OwnEntity(a) + "))), " + turned + ")";
+                turned = flat ? "Godot.TurnUnder(" + TheWorld(a) + ".ParentToWorld(" + OwnEntity(a) + "), " + value + ")" : "Math.Mul(Math.Inverse(" + UnityRotationOf() + "(" + TheWorld(a) + ".ParentToWorld(" + OwnEntity(a) + "))), " + turned + ")";
             return target + " = " + turned;
         }
 
@@ -688,7 +688,7 @@ namespace PurrNet.Cheetah.CSharp
                     return GodotRotationAngles(is3D ? "body.rotation" : code.TransformName + ".localRotation");
                 case "GlobalRotation":
                     if (is2D) return "body.angle";
-                    if (flat) return "Godot.Angle(" + GodotWorldRotationExpr(null, at) + ")";
+                    if (flat) return "Godot.GlobalAngle(" + TheWorld(at) + ".ParentToWorld(" + OwnEntity(at) + "), " + code.TransformName + ")";
                     return GodotRotationAngles(is3D ? "body.rotation" : GodotWorldRotationExpr(null, at));
                 case "Scale":
                     if (kind != "")
@@ -777,6 +777,9 @@ namespace PurrNet.Cheetah.CSharp
                         case "GlobalRotation":
                             if (b2) return TheWorld(m) + ".Get<Box2D.Body>(" + ent + ").angle";
                             if (b3) return GodotRotationAngles(TheWorld(m) + ".Get<Box3D.Body>(" + ent + ").rotation");
+                            // (a flipped 2D node's, or one's under one, is told by where its x axis points)
+                            if (flat && symbol.Name == "GlobalRotation")
+                                return "Godot.GlobalAngle(" + TheWorld(m) + ".ParentToWorld(" + ent + "), " + GodotTransformRead(ReceiverOf(m), m, ent) + ")";
                             var turn = symbol.Name == "Rotation" ? GodotRotationExpr(ReceiverOf(m), m) : GodotWorldRotationExpr(ReceiverOf(m), m);
                             return flat ? "Godot.Angle(" + turn + ")" : GodotRotationAngles(turn);
                         case "Quaternion":
@@ -1210,7 +1213,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (spawnParent != null && worldPosition)
                     posExpr = GodotPlaceUnder() + "(" + TheWorld(statements[index]) + ", " + spawnParent + ", " + posExpr + ")";
                 if (spawnParent != null && worldRotation)
-                    rotExpr = GodotTurnUnder() + "(" + TheWorld(statements[index]) + ", " + spawnParent + ", " + rotExpr + ")";
+                    rotExpr = (flat ? GodotTurnUnder2D() : GodotTurnUnder()) + "(" + TheWorld(statements[index]) + ", " + spawnParent + ", " + rotExpr + ")";
                 comps.Add($"Transform {{ localPosition = {posExpr}, localRotation = {rotExpr} }}");
             }
             comps.Add($"GodotScene {{ scene = {sceneId} }}");
@@ -1258,6 +1261,13 @@ namespace PurrNet.Cheetah.CSharp
             "quaternion GodotTurnUnder(World world, Entity above, quaternion turn)\n" +
             "{\n" +
             "    return world.Has<Transform>(above) ? Math.Mul(Math.Inverse(" + UnityRotationOf() + "(world.LocalToWorld(above))), turn) : turn;\n" +
+            "}\n");
+
+        string GodotTurnUnder2D() => Use("GodotTurnUnder2D",
+            "// A 2D node's rotation in the world as one put under another has it\n" +
+            "quaternion GodotTurnUnder2D(World world, Entity above, quaternion turn)\n" +
+            "{\n" +
+            "    return world.Has<Transform>(above) ? Godot.TurnUnder(world.LocalToWorld(above), Godot.Angle(turn)) : turn;\n" +
             "}\n");
 
         string GodotScenePose(int scene, string member, string type)

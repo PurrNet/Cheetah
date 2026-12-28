@@ -488,8 +488,10 @@ namespace PurrNet.Cheetah.CSharp
                 case ConditionalAccessExpressionSyntax conditional when conditional.Expression == at:
                 case IsPatternExpressionSyntax _:
                 case ExpressionStatementSyntax _:
-                case ArrowExpressionClauseSyntax _:
                     return false;
+                // `Hero Me => this;` gives the entity; `void Look() => GetComponent<Hero>();` gives nothing
+                case ArrowExpressionClauseSyntax arrow:
+                    return arrow.Parent is PropertyDeclarationSyntax || !(m.GetDeclaredSymbol(arrow.Parent) is IMethodSymbol { ReturnsVoid: true });
                 case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && (IsNull(b.Left) || IsNull(b.Right)):
                     return false;
                 case EqualsValueClauseSyntax value when value.Parent is VariableDeclaratorSyntax declarator && m.GetDeclaredSymbol(declarator) is ILocalSymbol local
@@ -546,6 +548,9 @@ namespace PurrNet.Cheetah.CSharp
             target = Strip(target);
             if (f.Model.GetSymbolInfo(target).Symbol is IPropertySymbol p && p.Name == "gameObject" && IsUnity(p.ContainingType))
                 return SelfEntity(ReceiverOf(target), f);
+            // A GameObject the code keeps (a parameter, a field, a local) names its entity itself
+            if (IsEntityObject(f.Model.GetTypeInfo(target).Type))
+                return false;
             var held = HeldOf(target, f);
             return held == null || held.Kind == Hold.Own || held.Kind == Hold.Lookup;
         }
@@ -821,6 +826,16 @@ namespace PurrNet.Cheetah.CSharp
             if (entity == "default" || Says(e, type))
                 return entity;
             return "Entity<" + ComponentName(type) + ">(" + entity + ")";
+        }
+
+        // One of the values an expression picks between (`near ?? this`, `found ? near : this`): the code's own entity is
+        // a plain Entity there, which would make the whole one, so it says its class beside the others, which do.
+        string Arm(ExpressionSyntax e, string text = null)
+        {
+            text ??= Expression(e);
+            return code != null && text != null && (text == "this" || text == "self") && model.GetTypeInfo(e).ConvertedType is INamedTypeSymbol type && IsIdentity(type)
+                ? "Entity<" + ComponentName(type) + ">(" + text + ")"
+                : text;
         }
 
         // Whether the entity an expression names, as EntityText writes it, is an `Entity<type>` already: declared

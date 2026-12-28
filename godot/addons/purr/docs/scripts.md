@@ -77,8 +77,9 @@ Two more have no node of their own: `SimulatedSystem` (in place of `RefCounted`)
   set to it, for its place (`@export var muzzle: Marker3D`, then `muzzle.global_position`). It goes with the simulated node
   or body it's under, and one that code moves is shown there. For a camera, a label or anything else this machine shows,
   start the field's name with `_`. Simulated code that names a field starting with `_` is refused (PGD0074).
-- **What an animation moves can't be such a node**: the match doesn't play a scene's `AnimationPlayer`, and has no place on
-  a skeleton's bone for a node with no body. The build says so (PGD0106).
+- **One on a bone goes with the animation** where the match plays it, by a `PurrAnimator`
+  ([Where a bone is](animator.md#where-a-bone-is)). What any other `AnimationPlayer` moves can't be such a node, and the
+  build says so (PGD0106).
 - **Simulated functions** are the ones you connect with `Simulated.on` or `Simulated.command`, and the helpers they
   call. A helper's name doesn't start with `_`.
 
@@ -163,7 +164,8 @@ func _land(_delta: float) -> void:
 ```
 
 A tick that changes a body or queries physics runs before the physics step. A tick that sets its animator runs
-before the animator step. One that only reads its animator runs after it. Ordering ticks against each other
+before the animator step. One that only reads its animator, or [where a bone is](animator.md#where-a-bone-is), runs after
+it. Ordering ticks against each other
 keeps those defaults unless the order puts a tick on the other side of a step. One set to
 run after every other tick runs after those that follow the physics step too. If it changes a body, it still
 runs before that step, and skips the ticks after it.
@@ -272,8 +274,9 @@ The field is mutable match state.
 - Enums: `enum ZoneKind { SAFE, REPAIR = 2, HAZARD }`, as field types, dictionary keys and `match` arms.
   Use `ZoneKind` for a helper that takes or returns a zone. Where the signature says `int`, pass or return
   `int(ZoneKind.REPAIR)` to use its number.
-- Other simulated nodes.
-- Data classes: a `class Slot:` written in a simulated script (see [Collections](collections.md)).
+- Other simulated nodes, `SimulatedIdentity` for one of any script.
+- Data classes: a `class Slot:` written in a simulated script (see [Collections](collections.md)), with its functions
+  (see [Logic that several scripts share](modules.md)).
 - Typed arrays (`Array[Player]`), `Packed*Array`s and typed dictionaries (`Dictionary[String, int]`) of those (see
   [Collections](collections.md)). An untyped `Array` or `Dictionary` is refused (PGD0005, PGD0008).
 

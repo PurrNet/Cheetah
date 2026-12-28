@@ -45,9 +45,9 @@ system Turret_Step(mut Transform transform, mut Turret turret, World world)
     transform.position = Godot.Place(transform.position.xy + float2(1, 0));
     transform.localRotation = Godot.Turn(0.5);
     transform.localRotation = Godot.Turn(Godot.Angle(transform.localRotation) + (0.25));
-    transform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(this))), Godot.Turn(Godot.Angle(transform.localRotation)));
+    transform.localRotation = Godot.TurnUnder(world.ParentToWorld(this), Godot.Angle(transform.localRotation));
     transform.localScale.xy = transform.localScale.xy * 2.0;
-    turret.Seen = Godot.Angle(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation));
+    turret.Seen = Godot.GlobalAngle(world.ParentToWorld(this), transform);
 }
 
 [Tick]
@@ -56,7 +56,7 @@ system Turret_Look(mut Turret turret, World world)
     if (world.Has<Post>(turret.Other))
     {
         turret.From = world.LocalToWorld(turret.Other).c3.xy + world.Get<Transform>(turret.Other).localPosition.xy;
-        turret.Seen += Godot.Angle(world.Get<Transform>(turret.Other).localRotation) + Godot.Angle(Math.Mul(UnityRotationOf(world.ParentToWorld(turret.Other)), world.Get<Transform>(turret.Other).localRotation));
+        turret.Seen += Godot.Angle(world.Get<Transform>(turret.Other).localRotation) + Godot.GlobalAngle(world.ParentToWorld(turret.Other), world.Get<Transform>(turret.Other));
     }
     if (world.Has<Shell>(turret.Aim)) turret.Seen += world.Get<Box2D.Body>(turret.Aim).angle;
     if (world.Exists(turret.Muzzle)) turret.From = world.LocalToWorld(turret.Muzzle).c3.xy;
@@ -88,6 +88,14 @@ system Turret_Fire(Transform transform, World world, with Turret)
     saved.SetParent(this, false);
     Entity<Turret> straight = Spawn(GodotScene1_Turret(), Transform { localPosition = Godot.Place(GodotScene1__position()), localRotation = Godot.Turn(0.0) }, GodotScene { scene = 1 }, GodotUnder { node = this });
     straight.SetParent(this, false);
+    Entity<Turret> aimed = Spawn(GodotScene1_Turret(), Transform { localPosition = GodotPlaceUnder(world, this, Godot.Place(float2(0, -1))), localRotation = GodotTurnUnder2D(world, this, Godot.Turn(1.0)) }, GodotScene { scene = 1 }, GodotUnder { node = this });
+    aimed.SetParent(this, false);
+}
+
+// A place in the world as a node put under another has it
+float3 GodotPlaceUnder(World world, Entity above, float3 at)
+{
+    return world.Has<Transform>(above) ? Math.Transform(Math.Inverse(world.LocalToWorld(above)), at) : at;
 }
 
 Turret GodotScene1_Turret() { return Turret { }; } // @scene 1 Turret
@@ -96,12 +104,10 @@ float2 GodotScene1__position() { return default; } // @scene 1 @position float2
 
 float GodotScene1__rotation() { return default; } // @scene 1 @rotation float
 
-// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
-// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
-// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
-quaternion UnityRotationOf(float4x4 matrix)
+// A 2D node's rotation in the world as one put under another has it
+quaternion GodotTurnUnder2D(World world, Entity above, quaternion turn)
 {
-    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+    return world.Has<Transform>(above) ? Godot.TurnUnder(world.LocalToWorld(above), Godot.Angle(turn)) : turn;
 }
 
 // Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)

@@ -33,6 +33,11 @@ turn on the `PurrAnimator`'s **Apply Root Motion**. A plain node and a body move
 **To put a hitbox on a bone**, add a `BoneAttachment3D` to the `Skeleton3D`, choose its bone, and put an
 `AnimatableBody3D` with its shape under it. A ray in simulated code meets it where the match has the bone.
 
+**In 2D**, the steps are the same, and the bones are the nodes your animations move: the `Bone2D`s of a `Skeleton2D`, or
+plain `Node2D`s and `Sprite2D`s for a cutout character. Keep them under the simulated node. Tracks of `position`,
+`rotation` and `scale` play. Others, such as a sprite's frame, don't. A hitbox is an `AnimatableBody2D` with its shape,
+put under the limb. **Apply Root Motion** is for 3D, as Godot's own is.
+
 ## Driving it from simulated code
 
 Set its parameters and read its state in the match, as you would with the engine's own animator:
@@ -102,9 +107,45 @@ must continue independently of the animation, schedule it by match tick.
 A **Call Method** track key that names one of your script's signals emits it in the match, so
 `Simulated.on(swing_hit, _on_swing_hit)` runs at that frame on every machine.
 
+## Where a bone is
+
+Put a `Marker3D` under a `BoneAttachment3D` of the `Skeleton3D`, and set a field to it. It needs no script. In simulated
+code its global position and rotation are where this tick's pose has the bone.
+
+In 2D, put a `Marker2D` under the limb, a `Bone2D` or a `Node2D`. The field can be set to the limb itself too, as a
+`Node2D`.
+
+```gdscript
+class_name Shooter
+extends SimulatedIdentity
+
+@export var muzzle: Marker3D   # under the hand's BoneAttachment3D
+var aimed_from := Vector3.ZERO
+
+
+func _ready() -> void:
+	Simulated.on(tick, _aim)
+
+
+func _aim(_delta: float) -> void:
+	if muzzle != null:
+		aimed_from = muzzle.global_position
+```
+
+A method that reads one through a field runs after the animator step by itself, so you never write the order. Three
+things to know:
+
+- A method that also **sets the animator** (a parameter, a trigger) runs before the step, so there a bone is where the
+  last tick had it. Read it in a second method.
+- One that gets the bone by a **raycast or a search** isn't moved after the step. Read the `PurrAnimator` in it too,
+  or order it after a method that does.
+- **The animation places the bone every tick**, so what code writes to its place is gone at the next step. Move an
+  object under the bone instead. One that code gives another parent is off the skeleton, and stays where you put it.
+
 ## Bones and time
 
 - **Bones**: the bones of the model are placed from the match's pose every frame, so what a player sees is what the
   match's hitboxes saw, rollbacks included.
+- **What you read of a bone** in simulated code is this tick's pose ([Where a bone is](#where-a-bone-is)).
 - **Time**: the `PurrAnimator` advances by the match's scaled tick length, so pausing the match (a time scale of `0`)
   freezes animations and clip events on every machine (see [The match clock](time-scale.md)).

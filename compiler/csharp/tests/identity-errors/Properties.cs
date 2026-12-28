@@ -53,8 +53,8 @@ public class Properties : SimulatedIdentity
 
     public List<int> Items => items; // (The field itself, wherever it is used: tests/identity-collection-properties)
     public IReadOnlyList<int> Either => hp > 0 ? items : new List<int>();
-    public Properties Other => other;
-    public PurrRigidbody Body => body;
+    public Properties Other { get => other; set => shown = 0f; } // (With a `get` alone it is as a method: tests/identity-gives)
+    public PurrRigidbody Body { get => body; set => shown = 0f; }
 
     // ---- what a property is ----
 

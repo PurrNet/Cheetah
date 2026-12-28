@@ -127,7 +127,7 @@ Entity ObjectPool_Get(string key, float3 position, quaternion rotation) given (m
     return obj;
 }
 
-void ObjectPool_Return(Entity obj) given (mut ObjectPool objectPool, World world, Entity self)
+void ObjectPool_Return(Entity obj) given (mut ObjectPool objectPool, World world)
 {
     if (world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(obj))) return;
     obj.Add(UnityEngine.InactiveSelf);

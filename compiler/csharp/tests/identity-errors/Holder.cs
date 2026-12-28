@@ -5,7 +5,6 @@ using UnityEngine;
 public class Holder : SimulatedIdentity
 {
     public Body other;                  // A reference to another entity: Reaches.cs has what one refuses
-    public SimulatedIdentity any; // expect: PCS0504
     public int count;
     public int Twice => count * 2;
 

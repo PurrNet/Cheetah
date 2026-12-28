@@ -3504,6 +3504,33 @@ static bool authored_value(const expr *e)
     return true;
 }
 
+// Whether a value of type `t` is an entity, or a list, a map or a set of them
+static bool gives_entities(const type t)
+{
+    if (type_is_entity(t)) return true;
+    if (t.kind != TY_LIST && t.kind != TY_ARRAY && t.kind != TY_MAP && t.kind != TY_SET) return false;
+    for (int i = 0; t.decl && i < t.decl->fields.count; i++) if (type_is_entity(t.decl->fields.items[i].type)) return true;
+    return false;
+}
+
+static void note_give(const checker *c, const void *to, const str field, const expr *value, const expr *under)
+{
+    const entity_give give = {to, field, value, under, reading_code(c)};
+    vec_push(c->prog->entity_gives, give);
+}
+
+// `value` goes to the place `target`: a field, or into a list a field or a local has
+static void note_give_at(const checker *c, const expr *target, const expr *value)
+{
+    if (!gives_entities(value->type)) return;
+    const bool into = target->kind == E_INDEX || target->type.kind == TY_LIST || target->type.kind == TY_SET;
+    while (target->kind == E_INDEX) target = target->object;
+    if (target->kind == E_MEMBER && target->field && target->object) note_give(c, target->object->type.decl, target->field->name, value, NULL);
+    if (target->kind != E_NAME) return;
+    if (target->bind == BIND_FIELD && target->field && c->method) note_give(c, c->method->owner, target->field->name, value, NULL);
+    if (target->bind == BIND_LOCAL && into) note_give(c, target->local, (str){0}, value, NULL);
+}
+
 static type check_literal(checker *c, expr *e)
 {
     if (e->lambda) {
@@ -3600,7 +3627,10 @@ static type check_literal(checker *c, expr *e)
             suggest_note(&s);
             continue;
         }
-        if (!authored_value(init->value)) init->field->code_writes = true;
+        if (!authored_value(init->value)) {
+            init->field->code_writes = true;
+            if (gives_entities(value)) note_give(c, d, init->name, init->value, NULL);
+        }
         for (int j = 0; j < i; j++) {
             if (str_eq(e->inits.items[j].name, init->name)) {
                 diag_error(init->at, "field '" STR_FMT "' is set twice", STR_ARG(init->name));
@@ -3769,6 +3799,7 @@ static decl *note_through(const checker *c, const expr *entity, decl *component,
 // A SetParent that gives a parent (ast.h, parent_site): whose the child and the parent are, as an Add's entity is said
 static void record_parent(const checker *c, const expr *e)
 {
+    note_give(c, NULL, (str){0}, e->object, e->args.items[0]);
     parent_site s = {.local = e->local_world, .at = e->at};
     entity_reach(c, e->object, &s.child_from, &s.child_spawn, &s.child_of);
     entity_reach(c, e->args.items[0], &s.parent_from, &s.parent_spawn, &s.parent_of);
@@ -12872,6 +12903,7 @@ static type check_list_method(checker *c, expr *e, const type list)
         sb_printf(&name, "List.%s", methods[m].name);
         changer->name = (str){name.data, (int)name.len};
         if (element_in_place(c, e->object)) check_writable(c, e->object, changer, NULL);
+        if (methods[m].element && !methods[m].compares) note_give_at(c, e->object, e->args.items[methods[m].argc - 1]);
     }
     if (str_eq_c(e->name, "Resize") && list.decl && builds(c->prog)) list.decl->resized = true; // Generated C has its helper
     return (type){methods[m].result, NULL};
@@ -16240,6 +16272,7 @@ static void check_assign(checker *c, const stmt *s)
     if (s->op == T_ASSIGN && s->target->kind == E_NAME && s->target->bind == BIND_LOCAL && (type_is_entity(target) || is_prefab_value(target))) {
         note_given(c, s->target->local, s->value);
     }
+    if (s->op == T_ASSIGN) note_give_at(c, s->target, s->value);
 
     // Swizzles can be written (v.xz = ...) as long as no component repeats, but
     // only as the last step: in v.xy.x the swizzle is a temporary copy.
@@ -16808,6 +16841,7 @@ static void check_return(checker *c, const stmt *s)
         diag_error(s->at, "'" STR_FMT "' returns %s; write 'return value;'", STR_ARG(m->name), type_name(m->return_type));
         return;
     }
+    if (gives_entities(value)) note_give(c, m, (str){0}, s->value, NULL);
     if (!type_assignable(m->return_type, value)) {
         diag_error(s->value->at, "'" STR_FMT "' returns %s, not %s", STR_ARG(m->name), type_name(m->return_type),
                    type_name(value));
@@ -25464,6 +25498,8 @@ static void order_phases(decl **list, const int n)
     }
 }
 
+static comp_mask placing_components(const program *prog); // tick_places.inc
+static bool *ticks_reading_placed(const checker *c);
 #include "tick_order.inc"
 
 static bool calls(const decl *from, const decl *target, const decl **seen, int *seen_count, const decl **through)
@@ -27399,6 +27435,7 @@ static void check_replaced(checker *c, decl *v)
 #include "worker_check.inc"
 #include "build_check.inc"
 #include "transform_kept.inc"
+#include "tick_places.inc"
 #include "prefab_reached.inc"
 #include "given.inc"
 
@@ -28035,7 +28072,7 @@ bool check(program *prog)
     check_shard_fields(prog);
     number_channels(prog);
     if (diag_error_count() == 0) {
-        place_ticks(prog);
+        place_ticks(&c);
         order_phases(prog->systems.items, prog->systems.count);
         order_phases(prog->views.items, prog->views.count);
         order_phases(prog->handlers.items, prog->handlers.count);

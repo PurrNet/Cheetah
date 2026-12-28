@@ -763,11 +763,21 @@ static limb_bones limb_of(const int32_t *human, const int32_t human_count, const
     return limb;
 }
 
+// A turn under what is scaled by `scale`, as animator.purr's Mirrored
+static inline purr_quaternion mirrored(const purr_float3 scale, const purr_quaternion turn)
+{
+    if (scale.x >= 0.0f && scale.y >= 0.0f && scale.z >= 0.0f) return turn;
+    const float x = scale.x < 0.0f ? -1.0f : 1.0f, y = scale.y < 0.0f ? -1.0f : 1.0f, z = scale.z < 0.0f ? -1.0f : 1.0f;
+    const float all = x * y * z;
+    const purr_float4 q = turn.value;
+    return purr_q(q.x * (x * all), q.y * (y * all), q.z * (z * all), q.w);
+}
+
 static inline bone_pose composed(const bone_pose parent, const bone_pose local)
 {
     return (bone_pose){
         purr_add_f3(parent.position, purr_rotate_q(parent.rotation, purr_mul_f3(parent.scale, local.position))),
-        purr_mul_q(parent.rotation, local.rotation),
+        purr_mul_q(parent.rotation, mirrored(parent.scale, local.rotation)),
         purr_mul_f3(parent.scale, local.scale),
     };
 }
@@ -816,7 +826,10 @@ static inline purr_quaternion parent_rot(const int32_t bone)
 
 static inline void set_local_rot(const int32_t bone, const purr_quaternion parent, const purr_quaternion rotation)
 {
-    ws.pose[bone].rotation = purr_normalize_q(purr_mul_q(purr_inverse_q(parent), rotation));
+    const int32_t p = ws.bones[bone].parent;
+    const purr_quaternion turn = purr_mul_q(purr_inverse_q(parent), rotation);
+    // (every caller has asked for its parent's pose, whose scale no turn of the object's changes)
+    ws.pose[bone].rotation = purr_normalize_q(p >= 0 && p < bone ? mirrored(ws.model[p].scale, turn) : turn);
 }
 
 static inline void invalidate_model(void)
@@ -862,7 +875,7 @@ static purr_quaternion rest_rotation(const int32_t bone)
     int32_t parent = ws.bones[bone].parent;
     for (int32_t depth = 0; depth < 256 && parent >= 0; depth++) {
         if (!valid_bone(parent)) break;
-        r = purr_mul_q(ws.bones[parent].rotation, r);
+        r = purr_mul_q(ws.bones[parent].rotation, mirrored(ws.bones[parent].scale, r));
         parent = ws.bones[parent].parent;
     }
     return r;
@@ -1266,7 +1279,7 @@ bone_pose animator_pose_cache_model(const int32_t bone)
     for (int32_t depth = 0; depth < 256 && parent >= 0 && parent < s->bone_count; depth++) {
         const bone_pose p = s->local[parent];
         pose.position = purr_add_f3(p.position, purr_rotate_q(p.rotation, purr_mul_f3(p.scale, pose.position)));
-        pose.rotation = purr_mul_q(p.rotation, pose.rotation);
+        pose.rotation = purr_mul_q(p.rotation, mirrored(p.scale, pose.rotation));
         pose.scale = purr_mul_f3(p.scale, pose.scale);
         parent = s->parent[parent];
     }

@@ -1,0 +1,114 @@
+// 2D colliders on the bones of an animator in a Unity project's game, as purr unity bakes them: each on the bone's entity,
+// whose Transform is the pose's (posed.purr), with its points on its own object, from which Box2D's glue for a Unity
+// project puts its shape on the body again (box2d/unity.json's "partsMovedSource"). See bones_2d_test.c.
+
+using Animator;
+
+scene Main;
+
+asset List<byte> SlashSamples = "clips/Slash.clip"; // The hand from a meter up to one along too, turned a quarter, twice its size
+
+data Clip Slash { length = 0.25, rate = 4, frames = 2, tracks = 1, trackOf = [0], samples = SlashSamples }
+data Clip Swinging { length = 0.25, loop = true, rate = 4, frames = 2, tracks = 1, trackOf = [0], samples = SlashSamples } // ...round and round
+data Controller Swinger
+{
+    layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { motion = 0 }], motions = [MotionNode { clip = Clip.Swinging }],
+    bones = [Bone { position = float3(0, 1, 0) }], boneNames = ["Hand"]
+}
+data Controller Slasher
+{
+    layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { motion = 0 }], motions = [MotionNode { clip = Clip.Slash }],
+    bones = [Bone { position = float3(0, 1, 0) }], boneNames = ["Hand"]
+}
+
+// The same hand under a hip that's flipped across, as 2D characters' limbs are
+data Clip SlashUnder { length = 0.25, rate = 4, frames = 2, tracks = 1, trackOf = [-1, 0], samples = SlashSamples }
+data Controller Flipped
+{
+    layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { motion = 0 }], motions = [MotionNode { clip = Clip.SlashUnder }],
+    bones = [Bone { scale = float3(-1, 1, 1) }, Bone { parent = 0, position = float3(0, 1, 0) }], boneNames = ["Hip", "Hip/Hand"]
+}
+// ...and an arm on one, an elbow a little bent, which IK turns
+data Controller Arm
+{
+    layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { }], bones = [Bone { scale = float3(-1, 1, 1) },
+        Bone { parent = 0, position = float3(0, 1, 0), rotation = AboutZ }, Bone { parent = 1, position = float3(0, 1, 0), scale = float3(1, -1, 1) }, Bone { parent = 2, position = float3(0, 1, 0) }],
+    boneNames = ["Hip", "Upper", "Lower", "Hand"]
+}
+
+const quaternion AboutZ = quaternion(0, 0, 0.70710678, 0.70710678); // a quarter turn, x to y
+
+singleton Rig { Entity body; Entity hand; Entity blade; Entity ring; bool met; bool metBefore; Entity[5] flipped; Entity tag; Entity tagHand; Entity rag; }
+
+event(EarlySpawned) Setup(with Main, mut Rig rig)
+{
+    rig.body = Spawn(Transform { localPosition = float3(7, 0, 0), localRotation = AboutZ }, Box2D.Body { type = Box2D.BodyType.Kinematic },
+        Animated { controller = Controller.Slasher });
+    // Three colliders of one object, and an object under it with one of its own
+    rig.hand = Spawn(Transform { localPosition = float3(0, 1, 0) }, Posed { animated = rig.body, above = rig.body }, Box2D.Part { of = rig.body },
+        Box2D.Polygon { points = [float2(0.5, 0), float2(0.5, 2), float2(-0.5, 2), float2(-0.5, 0)] },
+        Box2D.PolygonAt { points = [float2(0.5, -1), float2(0.5, 1), float2(-0.5, 1), float2(-0.5, -1)] },
+        Box2D.Circle { radius = 0.25, offset = float2(0.5, 1) }, Box2D.CircleAt { center = float2(0.5, 0), radius = 0.25 },
+        Box2D.Capsule { a = float2(0, 0.25), b = float2(0, 1.75), radius = 0.25 }, Box2D.CapsuleAt { a = float2(0, -1), b = float2(0, 1), radius = 0.25 });
+    rig.hand.SetParent(rig.body, false);
+    rig.blade = Spawn(Transform { localPosition = float3(1, 0, 0) }, Box2D.Part { of = rig.body },
+        Box2D.Segment { a = float2(0, 1), b = float2(2, 1) }, Box2D.SegmentAt { a = float2(-1, 0), b = float2(1, 0) });
+    rig.blade.SetParent(rig.hand, false);
+    // ...and one with no body, on the bone of an animator with none
+    Entity statue = Spawn(Transform { localPosition = float3(20, 0, 0) }, Animated { controller = Controller.Slasher });
+    rig.ring = Spawn(Transform { localPosition = float3(0, 1, 0) }, Posed { animated = statue, above = statue }, Box2D.Body { type = Box2D.BodyType.Static },
+        Box2D.Circle { radius = 0.25, offset = float2(0.5, 0) }, Box2D.CircleAt { center = float2(0.5, 0), radius = 0.25 });
+    rig.ring.SetParent(statue, false);
+
+    // Whole bodies on the flipped one (Godot's): of one a Transform places, of one that is a body, and of one with IK
+    Entity across = Spawn(Transform { localPosition = float3(30, 0, 0) }, Animated { controller = Controller.Flipped });
+    rig.flipped[0] = Spawn(Box2D.Body { type = Box2D.BodyType.Kinematic }, Box2D.Circle, OnBone { animated = across, bone = 1, shape = BoneShape.Body, center = float3(0.5, 0, 0) });
+    Entity walker = Spawn(Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(40, 0), angle = 1.5707963 }, Box2D.Circle, Animated { controller = Controller.Flipped });
+    rig.flipped[1] = Spawn(Box2D.Body { type = Box2D.BodyType.Kinematic }, Box2D.Circle, OnBone { animated = walker, bone = 1, shape = BoneShape.Body, center = float3(0.5, 0, 0) });
+    Entity reaching = Spawn(Transform { localPosition = float3(50, 0, 0) }, Animated { controller = Controller.Flipped }, Reach { bone = 1 });
+    rig.flipped[2] = Spawn(Box2D.Body { type = Box2D.BodyType.Kinematic }, Box2D.Circle, OnBone { animated = reaching, bone = 1, shape = BoneShape.Body, center = float3(0.5, 0, 0) });
+    // An entity there, whose Transform has the hand's axes, and the end of an arm where its goal is
+    rig.flipped[3] = Spawn(Transform, Posed { animated = across, above = across, bone = 1 });
+    rig.flipped[3].SetParent(across, false);
+    Entity arm = Spawn(Transform { localPosition = float3(60, 0, 0) }, Animated { controller = Controller.Arm }, Reach { bone = 3, to = float3(0.5, 2, 0) });
+    rig.flipped[4] = Spawn(Transform, Posed { animated = arm, above = arm, bone = 3 });
+    rig.flipped[4].SetParent(arm, false);
+
+    // Bodies of their own on a bone, as purr unity bakes them ("boneSource"): a kinematic one of an object on the hand, and
+    // a dynamic one of the hand itself, which the physics has
+    Entity tagged = Spawn(Transform { localPosition = float3(70, 0, 0) }, Animated { controller = Controller.Swinger });
+    Entity held = Spawn(Transform { localPosition = float3(0, 1, 0) }, Posed { animated = tagged, above = tagged });
+    held.SetParent(tagged, false);
+    rig.tagHand = held;
+    rig.tag = Spawn(Transform { localPosition = float3(0.5, 0, 3) }, Box2D.Body { type = Box2D.BodyType.Kinematic }, Box2D.AtBone, Box2D.Circle);
+    rig.tag.SetParent(held, false);
+    Entity limp = Spawn(Transform { localPosition = float3(80, 0, 0) }, Animated { controller = Controller.Slasher });
+    rig.rag = Spawn(Transform { localPosition = float3(0, 1, 0) }, Posed { animated = limp, above = limp }, Box2D.Body { gravityScale = 0 }, Box2D.AtBone, Box2D.Circle);
+    rig.rag.SetParent(limp, false);
+}
+
+// Code that places the body on the bone itself has it where it says
+[Before(AnimatorStages.Step)]
+system Knock(Rig rig, mut World world, Time time)
+{
+    if (time.tick == 300) world.Edit<Box2D.Body>(rig.tag, body) { body.position = float2(75, 5); }
+}
+
+// Goals are a tick's
+component Reach { int bone; float3 to; }
+
+[Before(AnimatorStages.Step)]
+system Reaches(mut Animated a, Reach reach, Time time)
+{
+    SetIKPosition(a, time, reach.bone, reach.to);
+    SetIKPositionWeight(a, time, reach.bone, 1);
+}
+
+// The blade's end, 4 meters out along the body's y when the hand is there, which a ray across it meets
+[After(Box2D.PhysicsStages.Step)]
+system Look(mut Rig rig, Box2D.Physics physics, Time time)
+{
+    var met = physics.Raycast(float2(3, 0), float2(3, 2), out _);
+    if (time.tick == 0) rig.metBefore = met;
+    rig.met = met;
+}

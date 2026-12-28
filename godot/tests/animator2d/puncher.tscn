@@ -1,0 +1,140 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/animator2d/puncher.gd" id="puncher"]
+[ext_resource type="Script" path="res://addons/purr/runtime/purr_animator.gd" id="animator"]
+[ext_resource type="Script" path="res://tests/animator2d/tip.gd" id="tip"]
+[ext_resource type="Script" path="res://tests/animator2d/barrel.gd" id="barrel"]
+
+[sub_resource type="Animation" id="punch"]
+resource_name = "Punch"
+length = 1.0
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Rig/Hip/Arm:rotation")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 1),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [0.0, 1.5707964]
+}
+tracks/1/type = "bezier"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Shield:position:x")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"handle_modes": PackedInt32Array(0, 0),
+"points": PackedFloat32Array(-30, 0, 0, 0, 0, -60, 0, 0, 0, 0),
+"times": PackedFloat32Array(0, 1)
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Hat:position")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 1),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Vector2(0, -40), Vector2(0, -80)]
+}
+tracks/3/type = "value"
+tracks/3/imported = false
+tracks/3/enabled = true
+tracks/3/path = NodePath("Hat:scale")
+tracks/3/interp = 1
+tracks/3/loop_wrap = true
+tracks/3/keys = {
+"times": PackedFloat32Array(0, 1),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Vector2(1, 1), Vector2(2, 3)]
+}
+
+[sub_resource type="AnimationLibrary" id="library"]
+_data = { &"Punch": SubResource("punch") }
+
+[sub_resource type="AnimationNodeAnimation" id="punching"]
+animation = &"Punch"
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="start"]
+advance_mode = 2
+
+[sub_resource type="AnimationNodeStateMachine" id="machine"]
+states/Punching/node = SubResource("punching")
+states/Punching/position = Vector2(400, 100)
+transitions = ["Start", "Punching", SubResource("start")]
+
+[sub_resource type="CircleShape2D" id="ball"]
+radius = 5.0
+
+[sub_resource type="RectangleShape2D" id="plate"]
+size = Vector2(6, 40)
+
+[node name="Puncher" type="Node2D" node_paths=PackedStringArray("muzzle", "hat", "point")]
+script = ExtResource("puncher")
+muzzle = NodePath("Rig/Hip/Arm/Muzzle")
+hat = NodePath("Hat")
+point = NodePath("Rig/Hip/Arm/Point")
+
+[node name="PurrAnimator" type="Node" parent="."]
+script = ExtResource("animator")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+libraries = { &"": SubResource("library") }
+
+[node name="AnimationTree" type="AnimationTree" parent="."]
+tree_root = SubResource("machine")
+anim_player = NodePath("../AnimationPlayer")
+active = false
+
+[node name="Rig" type="Skeleton2D" parent="."]
+
+[node name="Hip" type="Bone2D" parent="Rig"]
+position = Vector2(0, -10)
+scale = Vector2(-1, 1)
+rest = Transform2D(-1, 0, 0, 1, 0, -10)
+
+[node name="Arm" type="Bone2D" parent="Rig/Hip"]
+position = Vector2(20, 0)
+rest = Transform2D(1, 0, 0, 1, 20, 0)
+auto_calculate_length_and_angle = false
+length = 40.0
+
+[node name="Muzzle" type="Node2D" parent="Rig/Hip/Arm"]
+position = Vector2(40, 0)
+script = ExtResource("tip")
+
+[node name="Point" type="Marker2D" parent="Rig/Hip/Arm"]
+position = Vector2(40, 0)
+
+[node name="Barrel" type="Node2D" parent="Rig/Hip/Arm/Muzzle"]
+script = ExtResource("barrel")
+
+[node name="Blade" type="AnimatableBody2D" parent="Rig/Hip/Arm/Muzzle/Barrel"]
+position = Vector2(5, 0)
+
+[node name="Shape" type="CollisionShape2D" parent="Rig/Hip/Arm/Muzzle/Barrel/Blade"]
+shape = SubResource("ball")
+
+[node name="Fist" type="AnimatableBody2D" parent="Rig/Hip/Arm"]
+position = Vector2(30, 0)
+rotation = 0.5
+
+[node name="Shape" type="CollisionShape2D" parent="Rig/Hip/Arm/Fist"]
+shape = SubResource("ball")
+
+[node name="Shield" type="StaticBody2D" parent="."]
+position = Vector2(-30, 0)
+
+[node name="Shape" type="CollisionShape2D" parent="Shield"]
+shape = SubResource("plate")
+
+[node name="Hat" type="Node2D" parent="."]
+position = Vector2(0, -40)
+script = ExtResource("tip")

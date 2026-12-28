@@ -129,6 +129,9 @@ var camera_read := false
 var events_scripts: Array = []
 ## Plain scripts with worker calls or possible physics reads, supplied by the build as [{path, text}].
 var plain_scripts: Array = []
+## The project's plain classes that hold nothing of Godot's: the `class_name` of a script outside the match, its path and
+## whether it `holds` classes or static functions others use (outside_classes). The match has none of their code, which is said where simulated code names one.
+var outside := {}
 ## The most values `Simulated.worker(fn, ...)` and `Simulated.start_worker(fn, ...)` hand on after the function
 ## (runtime/simulated.gd)
 const WORKER_VALUES := 8
@@ -406,17 +409,11 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	var pre_name := {}
 	var pre_ext := {}
 	var pre_bound := {}
-	var name_re := RegEx.create_from_string(PurrGDParser.CLASS_NAME + "(\\w+)")
-	var ext_re := RegEx.create_from_string(PurrGDParser.EXTENDS + "(?:\"([^\"]+)\"|(\\w+))")
 	for s in scripts:
-		var nm := name_re.search(s.text)
-		var cname: String = nm.get_string(1) if nm != null else PurrGDParser._pascal(s.path.get_file().get_basename())
+		var header := PurrGDParser.read_header(s.text)
+		var cname: String = header.name if header.name != "" else PurrGDParser._pascal(s.path.get_file().get_basename())
 		pre_name[s.path] = cname
-		var em := ext_re.search(s.text)
-		if em != null:
-			pre_ext[s.path] = em.get_string(1) if em.get_string(1) != "" else em.get_string(2)
-		else:
-			pre_ext[s.path] = ""
+		pre_ext[s.path] = header.extends_path if header.extends_path != "" else header.extends
 		pre_bound[cname] = PurrGDParser.quick_bound_names(s.text, _tokens)
 	var cname_to_parent := {}
 	for s in scripts:
@@ -1115,7 +1112,36 @@ func is_enum_purr(pt: String) -> bool:
 	return false
 
 
+## The plain classes of the scripts the match doesn't have, by name: those that extend `RefCounted`, `Object` or nothing
+static func outside_classes(scripts: Array) -> Dictionary:
+	var found := {}
+	var shares := RegEx.create_from_string("(?m)^(?:class|static\\s+func)\\s")
+	for s in scripts:
+		var header: Dictionary = s.header if s.has("header") else PurrGDParser.read_header(s.text)
+		if header.name != "" and header.extends_path == "" and header.extends in ["", "RefCounted", "Object"]:
+			found[header.name] = {"path": s.path, "holds": shares.search(s.text) != null}
+	return found
+
+
+## What to write where simulated code names a class of a plain script (`Cooldown`, `Array[Modules.Cooldown]`), or "" where
+## it names none
+func outside_said(written: String) -> String:
+	for name: String in outside:
+		var found := RegEx.create_from_string("(?<![.\\w])%s\\b" % name).search(written)
+		if found == null:
+			continue
+		var file: String = outside[name].path.get_file()
+		if outside[name].holds:
+			return "The match can't use `%s`: `%s` isn't a simulated script. Write `extends SimulatedIdentity` at the top of it. It needs no node." % [name, file]
+		return "The match can't use `%s`: `%s` isn't a simulated script. Write it as `class %s:` in one, such as a `modules.gd` that extends `SimulatedIdentity` and is on no node, and name it `Modules.%s`." % [name, file, name, name]
+	return ""
+
+
 func _type_error(line: int, col: int, code: String, what: String, gd_type: String, example: String) -> void:
+	var plain := outside_said(gd_type)
+	if plain != "":
+		_error(line, col, "PGD0123", plain)
+		return
 	var named: Array = _inputs.keys().filter(func(own): return RegEx.create_from_string("\\b%s\\b" % own).search(gd_type) != null)
 	if not named.is_empty():
 		_error(line, col, "PGD0117", "%s can't be `%s`: the player's input is a tick's, so the match doesn't hold it. Take it as a parameter where you need it (`func _step(_delta: float, input: %s) -> void:`) and keep its values." % [what, gd_type, named[0]])
@@ -2406,6 +2432,16 @@ static func _escape_words(e: Variant, held: Dictionary) -> void:
 					_escape_words(part, held)
 
 
+# What a first value makes one of, as the script writes it: `Modules.Cooldown` of `Modules.Cooldown.new()`, or ""
+static func _written_new(e: Dictionary) -> String:
+	if e.k != "call" or e.callee.k != "attr" or e.callee.name != "new":
+		return ""
+	var of: Dictionary = e.callee.obj
+	if of.k == "attr" and of.obj.k == "name":
+		return "%s.%s" % [of.obj.id, of.name]
+	return of.id if of.k == "name" else ""
+
+
 func _field_decl_line(c: Dictionary, f: Dictionary, is_static: bool) -> String:
 	check_name(f)
 	var t := _purr_type(f.type)
@@ -2418,6 +2454,8 @@ func _field_decl_line(c: Dictionary, f: Dictionary, is_static: bool) -> String:
 				_type_error(f.line, f.col, "PGD0005", "`%s`" % f.name, "Array", "var %s: Array[int] = []" % f.name)
 			elif f.value != null and f.value.k == "dictionary":
 				_type_error(f.line, f.col, "PGD0005", "`%s`" % f.name, "Dictionary", "var %s: Dictionary[int, int] = {}" % f.name)
+			elif f.value != null and outside_said(_written_new(f.value)) != "":
+				_error(f.line, f.col, "PGD0123", outside_said(_written_new(f.value)))
 			else:
 				_error(f.line, f.col, "PGD0003", "Give `%s` a type or infer it with `%svar %s := value`." % [f.name, "static " if is_static else "", f.name])
 		elif _resource_in(f.type) != "":
@@ -4199,6 +4237,10 @@ func _joint(j: Dictionary, bodies: Dictionary, scene := "") -> PackedStringArray
 ## A shown node's entry in godot.json, with a body's scale where it has one: the runner places the node with it, as
 ## Godot's physics writes a RigidBody3D's transform back with none. One that grows with the node above it has its node's own
 static func _scaled(entry: Dictionary, n: Dictionary) -> Dictionary:
+	if PurrBuildAnimator.places(n):
+		entry["on_bone"] = true
+	if n.has("pointed"):
+		entry["placed"] = true
 	if n.has("grows"):
 		return entry
 	if n.get("flat", false):
@@ -5332,7 +5374,7 @@ func _godot_helpers() -> void:
 	var sets_2d := {"SetPositionOf2D": ["float2", "position", "", "t.position = float3(v.x, v.y, t.position.z);"],
 		"SetLocalPositionOf2D": ["float2", "position", "", "t.localPosition = float3(v.x, v.y, t.localPosition.z);"],
 		"SetAngleOf2D": ["float", "angle", "", "t.localRotation = quaternion.AxisAngle(float3(0.0, 0.0, 1.0), v);"],
-		"SetGlobalAngleOf2D": ["float", "angle", "        quaternion back = Godot.TurnBack(world, e);\n", "t.localRotation = back * quaternion.AxisAngle(float3(0.0, 0.0, 1.0), v);"]}
+		"SetGlobalAngleOf2D": ["float", "angle", "        quaternion turn = Godot.TurnUnder(world.ParentToWorld(e), v);\n", "t.localRotation = turn;"]}
 	for name in sets_2d:
 		if _helpers_used.has(name):
 			var w: Array = sets_2d[name]

@@ -651,11 +651,14 @@ namespace PurrNet.Cheetah.CSharp
         // (A deconstruction is lines of its own too, Lowerer.Forms.Tuples.cs)
         bool IsBlockCall(ExpressionSyntax e) =>
             IsDeconstruction(e) || e is InvocationExpressionSyntax call && call.ArgumentList.Arguments.Count > 0 && call.ArgumentList.Arguments.Any(a => a.Expression is LambdaExpressionSyntax)
-            && model.GetSymbolInfo(call).Symbol is IMethodSymbol m && (TakesBlock(m) || IsPurr(m.ContainingType, "World") && m.Name == "Edit"
+            && model.GetSymbolInfo(call).Symbol is IMethodSymbol m && (TakesBlock(m) && !KeepsCode(m) || IsPurr(m.ContainingType, "World") && m.Name == "Edit"
                 || IsPurr(m.ContainingType, "Parallel") || IsCollection(m.ContainingType, "List") && m.Name == "Sort");
 
         static bool TakesBlock(IMethodSymbol m) =>
             m.Parameters.Length > 0 && m.Parameters.Last().Type is INamedTypeSymbol last && last.Name == "Action" && NamespaceEquals(last.ContainingNamespace, "System") && last.TypeArguments.Length == 0;
+
+        // A method of the game's whose `Action` the simulation keeps as a value: handed one, not a block (Identity.Events.Code)
+        bool KeepsCode(IMethodSymbol m) => CodeOfPlace((m.ReducedFrom ?? m).OriginalDefinition.Parameters.Last()) != null;
 
         // Writes a call whose last argument is a lambda as Purr's call with a block after it. False when it isn't one.
         bool BlockCall(InvocationExpressionSyntax call, int depth)

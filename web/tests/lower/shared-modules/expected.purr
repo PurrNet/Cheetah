@@ -1,0 +1,137 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "shared-modules";
+}
+
+scene Main { }
+
+component Dog
+{
+    Cooldown bark = Cooldown { length = 1.0 };
+    List<Cooldown> tricks;
+    Leash leash = Leash { pull = Cooldown { length = 1.0 }, turn = quaternion.identity };
+    int pulled;
+    int barks;
+}
+
+component Cat
+{
+    Cooldown nap = Cooldown { length = 1.0 };
+    Leash leash = Leash { pull = Cooldown { length = 1.0 }, turn = quaternion.identity };
+}
+
+event(EarlySpawned) Dog_started(with Main)
+{
+    Spawn(Dog, Transform { localPosition = float3(0, 0, 0) });
+    Spawn(Cat, Transform { localPosition = float3(0, 0, 0) });
+}
+
+[Tick]
+system Dog_step(mut Dog purrSelf)
+{
+    Cooldown_tick(purrSelf.bark);
+    if (Cooldown_use(purrSelf.bark))
+    {
+        purrSelf.barks += 1;
+    }
+    for (mut int purrAt1 = 0; purrAt1 < purrSelf.tricks.count; purrAt1++)
+    {
+        mut Cooldown purrItem2 = purrSelf.tricks[purrAt1];
+        Cooldown_tick(purrItem2);
+        purrSelf.tricks[purrAt1] = purrItem2;
+        mut bool purrGave3 = false;
+        mut Cooldown purrItem3 = purrSelf.tricks[purrAt1];
+        purrGave3 = Cooldown_use(purrItem3);
+        purrSelf.tricks[purrAt1] = purrItem3;
+        if (purrGave3)
+        {
+            purrSelf.barks += 1;
+        }
+    }
+    Leash_tick(purrSelf.leash, this);
+}
+
+[Tick]
+system Cat_step(mut Cat purrSelf)
+{
+    Cooldown_tick(purrSelf.nap);
+    if (Cooldown_use(purrSelf.nap))
+    {
+        Leash_tick(purrSelf.leash, this);
+    }
+}
+
+void Cooldown_tick(mut Cooldown purrMe) given (Time purrTime)
+{
+    if (purrMe.left > 0.0)
+    {
+        purrMe.left -= purrTime.delta;
+    }
+}
+
+bool Cooldown_use(mut Cooldown purrMe)
+{
+    if (purrMe.left > 0.0)
+    {
+        return false;
+    }
+    purrMe.left = purrMe.length;
+    return true;
+}
+
+void Leash_tick(mut Leash purrMe, Entity owner) given (mut World purrWorld)
+{
+    Cooldown_tick(purrMe.pull);
+    if (!Cooldown_use(purrMe.pull))
+    {
+        return;
+    }
+    purrMe.pulls += 1;
+    if (purrMe.pulls == 1)
+    {
+        purrMe.home = purrWorld.Get<Transform>(owner).localPosition;
+    }
+    float3 purrValue1 = (purrWorld.Get<Transform>(owner).localPosition + float3(0.0, 1.0, 0.0));
+    purrWorld.Edit<Transform>(owner, purrEdit1)
+    {
+        purrEdit1.localPosition = purrValue1;
+    }
+    purrMe.turn = purrWorld.Get<Transform>(owner).localRotation;
+    purrWorld.Edit<Transform>(owner, purrEdit2)
+    {
+        purrEdit2.localRotation = purrMe.turn;
+    }
+    if (purrWorld.Exists(purrMe.last) && purrWorld.Exists(purrMe.last))
+    {
+        purrMe.pulls += 1;
+    }
+    purrMe.last = owner;
+    if (purrWorld.Has<Dog>(owner))
+    {
+        purrWorld.Edit<Dog>(Entity<Dog>(owner), purrEdit3)
+        {
+            purrEdit3.pulled += 1;
+        }
+    }
+    if (purrMe.pulls > 9)
+    {
+        owner.Destroy();
+    }
+}
+
+struct Cooldown
+{
+    float length;
+    float left;
+}
+
+struct Leash
+{
+    Cooldown pull;
+    Entity last;
+    float3 home;
+    quaternion turn;
+    int pulls;
+}

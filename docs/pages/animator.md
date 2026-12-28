@@ -56,6 +56,14 @@ For example, an editor script can animate forward travel on a Generic clip with
 Rigs can share a clip when each has all the paths the clip animates. If a path is missing, choose the matching
 Avatar, preserve the original hierarchy on import, or update the clip paths. Humanoid muscle animation uses
 Unity's Avatar mapping.
+
+**To put a hitbox on a bone**, add a collider to the bone's object, or to a child of it: `BoxCollider`, `BoxCollider2D` and
+the others. It goes with the animation. It can be a part of the character's `PurrRigidbody` or `PurrRigidbody2D`, or
+have one of its own that is kinematic (**Is Kinematic**, or **Body Type: Kinematic** in 2D). A dynamic one is moved by
+physics and not by the bone, and the build says so.
+
+A 2D character works the same way, with a Generic avatar. The match plays what clips do to Transforms. It doesn't play
+curves that swap sprites.
 :::
 
 :::godot godot-csharp
@@ -80,6 +88,11 @@ turn on the `PurrAnimator`'s **Apply Root Motion**. A plain node and a body move
 
 **To put a hitbox on a bone**, add a `BoneAttachment3D` to the `Skeleton3D`, choose its bone, and put an
 `AnimatableBody3D` with its shape under it. A ray in simulated code meets it where the match has the bone.
+
+**In 2D**, the steps are the same, and the bones are the nodes your animations move: the `Bone2D`s of a `Skeleton2D`, or
+plain `Node2D`s and `Sprite2D`s for a cutout character. Keep them under the simulated node. Tracks of `position`,
+`rotation` and `scale` play. Others, such as a sprite's frame, don't. A hitbox is an `AnimatableBody2D` with its shape,
+put under the limb. **Apply Root Motion** is for 3D, as Godot's own is.
 :::
 
 :::web
@@ -500,10 +513,112 @@ names, and a notify state sends the event as it starts.
 A class of notify with nothing to say to the match, such as **Play Sound**, runs on this machine, as Unreal has it.
 :::
 
+## Where a bone is
+
+:::unity
+Read a bone's `Transform` in simulated code as you would any other: drag it into a field. Its `position`, `rotation`,
+`localPosition` and `localEulerAngles` are the pose this tick plays. This works with a Generic and a Humanoid avatar.
+
+```csharp unity
+using System;
+using UnityEngine;
+using PurrNet.Cheetah;
+
+[Serializable]
+public struct Limb
+{
+    public Transform upper;      // drag the bones in here
+    public Transform muzzle;     // an object under a bone goes with it
+}
+
+public class Shooter : SimulatedIdentity
+{
+    public Limb arm;
+    public Vector3 aimedFrom;
+    public float bend;
+
+    [Simulate]
+    void Aim()
+    {
+        aimedFrom = arm.muzzle.position;
+        bend = arm.upper.localEulerAngles.z;
+    }
+}
+```
+
+What you put under a bone goes with it: `sword.SetParent(hand)`. With a Humanoid avatar,
+`animator.GetBoneTransform(HumanBodyBones.RightHand).position` needs no field.
+:::
+
+:::godot godot-csharp
+Put a `Marker3D` under a `BoneAttachment3D` of the `Skeleton3D`, and set a field to it. It needs no script. In simulated
+code its global position and rotation are where this tick's pose has the bone.
+
+In 2D, put a `Marker2D` under the limb, a `Bone2D` or a `Node2D`. The field can be set to the limb itself too, as a
+`Node2D`.
+
+```gdscript godot
+class_name Shooter
+extends SimulatedIdentity
+
+@export var muzzle: Marker3D   # under the hand's BoneAttachment3D
+var aimed_from := Vector3.ZERO
+
+
+func _ready() -> void:
+	Simulated.on(tick, _aim)
+
+
+func _aim(_delta: float) -> void:
+	if muzzle != null:
+		aimed_from = muzzle.global_position
+```
+
+```csharp godot-csharp
+using Godot;
+using PurrNet.Cheetah;
+
+public partial class Shooter : SimulatedIdentity
+{
+    [Export] public Marker3D Muzzle;   // under the hand's BoneAttachment3D
+    public Vector3 AimedFrom;
+
+    [Simulate]
+    void Aim()
+    {
+        if (Muzzle != null) AimedFrom = Muzzle.GlobalPosition;
+    }
+}
+```
+:::
+
+:::unreal
+`GetSocketLocation(TEXT("hand_r"))` on the animator is where this tick's pose has a bone or a socket, and
+`GetSocketRotation` and `GetSocketTransform` say the rest.
+:::
+
+:::web
+Simulated code reads the animator's states, and not its bones. Give the state's time to what depends on the pose: a hit
+that lands at a part of the swing.
+:::
+
+:::unity godot godot-csharp
+A method that reads one through a field runs after the animator step by itself, so you never write the order. Three
+things to know:
+
+- A method that also **sets the animator** (a parameter, a trigger) runs before the step, so there a bone is where the
+  last tick had it. Read it in a second method.
+- One that gets the bone by a **raycast or a search** isn't moved after the step. Read the {{purr-animator}} in it too,
+  or order it after a method that does.
+- **The animation places the bone every tick**, so what code writes to its place is gone at the next step. Move an
+  object under the bone instead. One that code gives another parent is off the skeleton, and stays where you put it.
+:::
+
 ## Bones and time
 
 - **Bones**: the bones of the model are placed from the match's pose every frame, so what a player sees is what the
   match's hitboxes saw, rollbacks included.
+- **What you read of a bone** in simulated code is this tick's pose ([Where a bone is](#where-a-bone-is)).
 - **Time**: the {{purr-animator}} advances by the match's scaled tick length, so pausing the match (a time scale of `0`)
   freezes animations and clip events on every machine (see [The match clock](time-scale.md)).
 

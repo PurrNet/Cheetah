@@ -285,8 +285,9 @@ shows +X on the left. For that chase view, subtract from the Y angle to steer ri
   set to it, for its place (`@export var muzzle: Marker3D`, then `muzzle.global_position`). It goes with the simulated node
   or body it's under, and one that code moves is shown there. For a camera, a label or anything else this machine shows,
   start the field's name with `_`. Simulated code that names a field starting with `_` is refused (PGD0074).
-- **What an animation moves can't be such a node**: the match doesn't play a scene's `AnimationPlayer`, and has no place on
-  a skeleton's bone for a node with no body. The build says so (PGD0106).
+- **One on a bone goes with the animation** where the match plays it, by a {{purr-animator}}
+  ([Where a bone is](animator.md#where-a-bone-is)). What any other `AnimationPlayer` moves can't be such a node, and the
+  build says so (PGD0106).
 - **Simulated functions** are the ones you connect with `Simulated.on` or `Simulated.command`, and the helpers they
   call. A helper's name doesn't start with `_`.
 :::
@@ -299,8 +300,9 @@ shows +X on the left. For that chase view, subtract from the Y angle to steer ri
 - **A `Marker3D` or a `Node3D` needs no script** (`[Export] public Marker3D Muzzle;`, then `Muzzle.GlobalPosition`): where
   simulated code reads the field, the node it's set to comes into the match for its place. It goes with the simulated node
   or body it's under, and one that code moves is shown there. For another kind of node, such as a `MeshInstance3D`, make
-  the field a `Node3D`. What an `AnimationPlayer` or a skeleton's bone moves can't be such a node, and the build says so
-  (PGD0106).
+  the field a `Node3D`. One on a bone goes with the animation where the match plays it, by a {{purr-animator}}
+  ([Where a bone is](animator.md#where-a-bone-is)). What any other `AnimationPlayer` moves can't be such a node, and the
+  build says so (PGD0106).
 - `IsOwner` is this machine's answer, refused in the match's code (PCS0587): compare `OwnerId` with a player there.
 :::
 
@@ -490,7 +492,8 @@ public:
 ```
 
 A tick that changes a body or queries physics runs before the physics step. A tick that sets its animator runs
-before the animator step. One that only reads its animator runs after it. Ordering ticks against each other
+before the animator step. One that only reads its animator, or [where a bone is](animator.md#where-a-bone-is), runs after
+it. Ordering ticks against each other
 keeps those defaults unless the order puts a tick on the other side of a step. One set to
 run after every other tick runs after those that follow the physics step too. If it changes a body, it still
 runs before that step, and skips the ticks after it.
@@ -830,12 +833,14 @@ The field is mutable match state.
 - `Vector2`, `Vector3`, `Vector4`, `Quaternion`, `Color` and Unity's other values, with their usual methods, as
   `Mathf`'s functions.
 - `PlayerID`, a player of the match (see [Spawning](spawning.md)). Add `using PurrNet;` even in a standalone Unity project.
-- Another simulated object: a field of a simulated script's type, a `GameObject`, a `Transform`, or its
+- Another simulated object: a field of a simulated script's type, `SimulatedIdentity` for one of any script, a
+  `GameObject`, a `Transform`, or its
   `PurrRigidbody`, `PurrRigidbody2D` or `PurrWheelCollider`; a prefab (see
   [Spawning](spawning.md)); a `ScriptableObject` asset (see [Read-only data assets](scriptable-objects.md)).
 - `List<T>`, arrays, `Dictionary<K, V>`, `HashSet<T>`, `Queue<T>` and `Stack<T>` of those (see
   [Collections](collections.md)), and LINQ over them ([LINQ](linq.md)).
-- Your own structs and plain classes, kept as values.
+- Your own structs and plain classes, kept as values, with their methods (see
+  [Logic that several scripts share](modules.md)).
 - `Action` and `Func` (see [Events](events.md)).
 
 These are types the simulation can use. Plain C# sees only an array field's starting value.
@@ -849,8 +854,9 @@ For a HUD that needs live elements, see [Reading a collection from a HUD](collec
 - Enums: `enum ZoneKind { SAFE, REPAIR = 2, HAZARD }`, as field types, dictionary keys and `match` arms.
   Use `ZoneKind` for a helper that takes or returns a zone. Where the signature says `int`, pass or return
   `int(ZoneKind.REPAIR)` to use its number.
-- Other simulated nodes.
-- Data classes: a `class Slot:` written in a simulated script (see [Collections](collections.md)).
+- Other simulated nodes, `SimulatedIdentity` for one of any script.
+- Data classes: a `class Slot:` written in a simulated script (see [Collections](collections.md)), with its functions
+  (see [Logic that several scripts share](modules.md)).
 - Typed arrays (`Array[Player]`), `Packed*Array`s and typed dictionaries (`Dictionary[String, int]`) of those (see
   [Collections](collections.md)). An untyped `Array` or `Dictionary` is refused (PGD0005, PGD0008).
 :::
@@ -862,17 +868,21 @@ For a HUD that needs live elements, see [Reading a collection from a HUD](collec
   In a simulated method you can read an axis such as `Basis.Z`, and turn a direction as the node is with
   `Transform.Basis * direction`. `Quaternion * direction` turns it without the node's scale. A whole `Basis`
   or `Transform` can't be kept in a variable (PCS0510): keep `Quaternion` and `Position`.
-- `PlayerID` (see [Spawning](spawning.md)), and another simulated node.
+- `PlayerID` (see [Spawning](spawning.md)), and another simulated node, `SimulatedIdentity` for one of any script.
 - `List<T>`, arrays, `Dictionary<K, V>` and `HashSet<T>` of those (see [Collections](collections.md)), and LINQ over
   them ([LINQ](linq.md)).
+- Your own structs, kept as values, with their methods (see [Logic that several scripts share](modules.md)).
+- `Action` and `Func`, which hold a method or a lambda of a simulated script (see
+  [Generic ones, and callbacks](modules.md#generic-ones-and-callbacks)).
 :::
 
 :::web
 - `number` (a 32-bit float), `i32` for whole numbers, `boolean`, `string` (see [Text](text.md)) and `const enum`s.
 - `Vec2`, `Vec3` and `Quat`, which never change in place: each method gives a new one.
-- `PlayerID`, and another simulated object (`Enemy | null`).
+- `PlayerID`, and another simulated object (`Enemy | null`, or `Simulated | null` for one of any script).
 - `T[]`, `Map<K, V>` and `Set<T>` of those (see [Collections](collections.md)).
-- A small class of your own, with its methods: `brain = new Machine()`. A field of a base class holds any class under
+- A small class of your own, with its methods: `brain = new Machine()` (see
+  [Logic that several scripts share](modules.md)). A field of a base class holds any class under
   it (see [State machines](state-machines.md)).
 
 A literal whole number beside an `i32` is an `i32`; `/` of two `i32`s gives a float, and a float goes into an `i32`
@@ -885,10 +895,10 @@ integer type. For example, `const gate: i32 = Math.floor(this.age / 120)` lets y
 - `FVector`, `FVector2D`, `FRotator`, `FQuat`, `FIntVector`, `FLinearColor` and `FColor`, with their usual methods, and
   `FMath`'s functions. A `FVector` is rounded to 32-bit floats as it's kept in the match.
 - `FPlayerID`, a player of the match (see [Spawning](spawning.md)).
-- Another simulated Actor or component by a pointer, a class to spawn by `TSubclassOf`, and a data asset (see
-  [Read-only data assets](scriptable-objects.md)).
+- Another simulated Actor or component by a pointer (`ASimulatedActor` for an Actor of any class), a class to spawn by
+  `TSubclassOf`, and a data asset (see [Read-only data assets](scriptable-objects.md)).
 - `TArray`, `TMap` and `TSet` of those (see [Collections](collections.md)).
-- Your own `USTRUCT()`s, kept as values.
+- Your own `USTRUCT()`s, kept as values, with their functions (see [Logic that several scripts share](modules.md)).
 - `FMatchTask`, a method that waits, to stop it or wait for it (see [Coroutines](coroutines.md)).
 :::
 

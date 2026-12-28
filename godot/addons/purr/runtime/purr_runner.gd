@@ -482,6 +482,7 @@ var _slot_is_2d := PackedByteArray()
 var _slot_home_parent: Array = []
 var _slot_sim_parent := PackedInt32Array()
 var _slot_strayed := PackedByteArray()
+var _slot_on_bone := PackedByteArray()   # 1 for a node its BoneAttachment3D places (_posed), or in 2D the bone it is or is under
 var _owner_of := {}      # slot: player id
 var _last_me := -1
 var _slot_under := PackedByteArray()   # a body's node is under another node of the match
@@ -1218,6 +1219,7 @@ func _ensure_slot(s: int) -> void:
 	_slot_home_parent.resize(need)
 	_slot_sim_parent.resize(need)
 	_slot_strayed.resize(need)
+	_slot_on_bone.resize(need)
 	_slot_under.resize(need)
 	for i in range(old, need):
 		_slot_source_at[i] = -1
@@ -1265,17 +1267,26 @@ func _bind_slot_components(s: int, comp_entries: Array, birth: int, lineage: int
 	return need_sync
 
 
+# Whether a slot's node is where the bone it's on is, which the pose puts it at (_apply_animator_poses): not one the match has
+# put under another since
+func _goes_with_bone(s: int, node: Variant) -> bool:
+	if _slot_strayed[s] != 0 or not is_instance_valid(node):
+		return false
+	return _posed(node) if node is Node3D else node is Node2D and node.has_meta(&"purr_on_bone")
+
+
 # How the extension places the slot's node, told as it is bound and as it is moved in the tree: in the world, under the
 # node it is authored beneath, or as the match's child of another slot's node.
 func _bind_place(s: int) -> void:
+	var node = _slot_node[s]
+	_slot_on_bone[s] = 1 if _goes_with_bone(s, node) else 0
+	if is_instance_valid(node) and node is CollisionObject3D and _on_bone(node):   # where the match has it: its BoneAttachment3D goes there later in the frame
+		(node as Node3D).top_level = true
 	if not _shown_here:
 		return
-	var node = _slot_node[s]
-	if node == null or not is_instance_valid(node):
+	if node == null or not is_instance_valid(node) or _slot_on_bone[s] != 0:
 		simulation._bind_node(s, 0, 0, 0, 0, 0, Vector3.INF)
 		return
-	if node is CollisionObject3D and _on_bone(node):   # where the match has it: its BoneAttachment3D goes there later in the frame
-		(node as Node3D).top_level = true
 	var space := 3 if _slot_is_3d[s] != 0 else 2 if _slot_is_2d[s] != 0 else 0
 	var part := _slot_part_node[s]
 	var at := _slot_source_at[s]
@@ -1309,6 +1320,28 @@ static func _on_bone(node: Node) -> bool:
 		if up is BoneAttachment3D:
 			return true
 		up = up.get_parent()
+	return false
+
+
+# Whether a node with no body is on a bone the match plays (PurrBuildAnimator.posed): its BoneAttachment3D, which goes with
+# the pose the match shows, has it in place already. Not one under another of the match's nodes there, which it's placed under
+static func _posed(node: Node3D) -> bool:
+	if node is CollisionObject3D or node.top_level:
+		return false
+	var up: Node = node
+	while up is Node3D and not up is BoneAttachment3D:
+		up = up.get_parent()
+		if up is Node3D and (up.has_meta(&"purr_placed") or up is CollisionObject3D or (up as Node3D).top_level or "entity" in up or up.has_method(&"_PurrSetEntity")):
+			return false
+	var attached := up as BoneAttachment3D
+	if attached == null or attached.get_override_pose():
+		return false
+	var at: Node = attached.get_node_or_null(attached.get_external_skeleton()) if attached.get_use_external_skeleton() else attached.get_parent()
+	while at is Node3D:
+		for child in at.get_children():
+			if child is PurrAnimator:
+				return true
+		at = at.get_parent()
 	return false
 
 
@@ -1385,6 +1418,7 @@ func _unbind_slot(s: int) -> void:
 	for sig in _system_signals:
 		_system_signals[sig].erase(s)
 	_slot_skeleton.erase(s)
+	_slot_rig.erase(s)
 	_slot_bone_map.erase(s)
 	_slot_bone_names.erase(s)
 	var gone_comps = _slot_comp_nodes[s]
@@ -1830,6 +1864,10 @@ func _apply_step(step: Array) -> void:
 
 	if step.size() > 26 and step[25] != null:
 		_place_wheels(step[25], step[26])
+	# Before the places in the world of what's under a bone in 2D, whose nodes are moved with it at once
+	if step.size() > 21 and step[21] != null:
+		_apply_animator_poses(step[21])
+		any_moved = true
 	if _shown_here:
 		simulation._place(any_moved)
 	else:
@@ -1944,9 +1982,6 @@ func _apply_step(step: Array) -> void:
 			for sig in _system_signals:
 				_system_signals[sig].erase(_leaving[slot])
 	# Dispatch C# [View] methods on active simulated C# nodes once per frame after state sync
-	if step.size() > 21 and step[21] != null:
-		_apply_animator_poses(step[21])
-
 	if _view_slots.is_empty():
 		return
 	if _gd_view_slots.is_empty():
@@ -2017,7 +2052,7 @@ func _place_rows(step: Array, any_moved: bool) -> void:
 		var j := 0
 		for idx in slots.size():
 			var s := slots[idx]
-			if s < _slot_node.size() and _slot_is_2d[s] != 0:
+			if s < _slot_node.size() and _slot_is_2d[s] != 0 and _slot_on_bone[s] == 0:
 				var raw = _slot_node[s]
 				if raw != null and is_instance_valid(raw):
 					var n2 := raw as Node2D
@@ -2048,13 +2083,15 @@ func _place_rows(step: Array, any_moved: bool) -> void:
 					var sim_parent := _slot_sim_parent[s]
 					var at := _slot_source_at[s]
 					var up := _parents[at] if at >= 0 and at < _parents.size() else -1
-					if _slot_strayed[s] == 0 and (_slot_part_node[s] >= 0 or up >= 0):
+					if _slot_on_bone[s] != 0:
+						pass   # (by its BoneAttachment3D: _posed)
+					elif _slot_strayed[s] == 0 and (_slot_part_node[s] >= 0 or up >= 0):
 						_place_under(s, local)
 					elif sim_parent >= 0:
 						_apply_dynamic_transform_3d(raw as Node3D, sim_parent, local)
 					else:
 						(raw as Node3D).set_global_transform(local)
-			elif s < _slot_node.size() and _slot_is_2d[s] != 0:
+			elif s < _slot_node.size() and _slot_is_2d[s] != 0 and _slot_on_bone[s] == 0:
 				var raw = _slot_node[s]
 				if raw != null and is_instance_valid(raw):
 					var n2 := raw as Node2D
@@ -2417,6 +2454,31 @@ func _find_slot_skeleton(node: Node) -> Skeleton3D:
 	return null
 
 
+var _slot_rig := {}   # slot -> the Array of nodes its controller's bones are, in 2D, by their paths (null for one that isn't there)
+
+
+# A 2D rig's bones are nodes under the animator's object. One the match put elsewhere since is where that has it
+func _pose_2d(s: int, object: Node2D, names: Array, floats: PackedFloat32Array) -> void:
+	var rig: Array = _slot_rig.get(s, [])
+	if not is_same(_slot_bone_names.get(s), names):
+		rig = names.map(func(path: Variant) -> Node: return object.get_node_or_null(NodePath(str(path))))
+		_slot_rig[s] = rig
+		_slot_bone_names[s] = names
+	for i in mini(rig.size(), floats.size() / 10):
+		if not is_instance_valid(rig[i]):   # freed, and made again since
+			rig[i] = object.get_node_or_null(NodePath(str(names[i])))
+		var node := rig[i] as Node2D
+		if node == null:
+			continue
+		var own: int = _slot_of.get(node.get_instance_id(), -1)
+		if own >= 0 and _slot_on_bone[own] == 0:
+			continue
+		var o := i * 10
+		node.position = Vector2(floats[o], floats[o + 1])
+		node.rotation = 2.0 * atan2(floats[o + 5], floats[o + 6])
+		node.scale = Vector2(floats[o + 7], floats[o + 8])
+
+
 func _apply_animator_poses(poses: Array) -> void:
 	var i := 0
 	var n := poses.size()
@@ -2429,6 +2491,9 @@ func _apply_animator_poses(poses: Array) -> void:
 			continue
 		var raw = _slot_node[s]
 		if raw == null or not is_instance_valid(raw) or not (raw is Node):
+			continue
+		if raw is Node2D:
+			_pose_2d(s, raw as Node2D, bnames, floats)
 			continue
 		var skel: Skeleton3D = null
 		if _slot_skeleton.has(s):
@@ -2508,8 +2573,13 @@ func _freeze(body: Node) -> void:
 
 
 # A body's scale as the scene has it (godot.json's `scale`), which the node is placed with: Godot's physics writes a
-# RigidBody3D's transform back with no scale now and then, so the node's own can't be read back (a 2D body's too)
+# RigidBody3D's transform back with no scale now and then, so the node's own can't be read back (a 2D body's too). And
+# whether a 2D node is on a bone (`on_bone`), which places it, and whether the match has one with no script (`placed`)
 static func _keep_scale(node: Node, entry: Dictionary) -> void:
+	if node != null and entry.get("on_bone", false):
+		node.set_meta(&"purr_on_bone", true)
+	if node != null and entry.get("placed", false):
+		node.set_meta(&"purr_placed", true)
 	var s: Array = entry.get("scale", [])
 	if node != null and s.size() == 3:
 		node.set_meta(&"purr_scale", Vector3(s[0], s[1], s[2]))

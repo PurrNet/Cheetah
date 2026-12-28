@@ -4,6 +4,7 @@
 [ext_resource type="Script" path="res://addons/purr/runtime/purr_animator.gd" id="animator"]
 [ext_resource type="Script" path="res://tests/animator/walker.gd" id="walker"]
 [ext_resource type="Script" path="res://tests/animator/asked.gd" id="asked"]
+[ext_resource type="Script" path="res://tests/animator/grip.gd" id="grip"]
 
 [sub_resource type="Animation" id="raise"]
 resource_name = "Raise"
@@ -92,8 +93,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
 [node name="Shape" type="CollisionShape3D" parent="Floor"]
 shape = SubResource("floor")
 
-[node name="Actor" type="Node3D" parent="."]
+[node name="Actor" type="Node3D" parent="." node_paths=PackedStringArray("grip")]
 script = ExtResource("actor")
+grip = NodePath("Rig/Holds/Grip")
 
 [node name="PurrAnimator" type="Node" parent="Actor"]
 script = ExtResource("animator")
@@ -106,6 +108,13 @@ bones/1/name = "Tip"
 bones/1/parent = 0
 bones/1/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 0)
 
+[node name="Holds" type="BoneAttachment3D" parent="Actor/Rig"]
+bone_name = "Root"
+bone_idx = 0
+
+[node name="Grip" type="Node3D" parent="Actor/Rig/Holds"]
+script = ExtResource("grip")
+
 [node name="AnimationPlayer" type="AnimationPlayer" parent="Actor"]
 libraries = { &"": SubResource("library") }
 
@@ -114,9 +123,13 @@ tree_root = SubResource("machine")
 anim_player = NodePath("../AnimationPlayer")
 active = false
 
-[node name="Walker" type="CharacterBody3D" parent="."]
+[node name="Walker" type="CharacterBody3D" parent="." node_paths=PackedStringArray("muzzle", "point", "deep", "hand")]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 10, 0.01, 0)
 script = ExtResource("walker")
+muzzle = NodePath("Rig/Hand/Muzzle")
+point = NodePath("Rig/Hand/Point")
+deep = NodePath("Rig/Hand/Point/Deep")
+hand = NodePath("../Actor/Rig/Holds")
 
 [node name="Shape" type="CollisionShape3D" parent="Walker"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
@@ -145,6 +158,15 @@ collision_mask = 0
 
 [node name="Shape" type="CollisionShape3D" parent="Walker/Rig/Hand/Blade"]
 shape = SubResource("blade")
+
+[node name="Muzzle" type="Node3D" parent="Walker/Rig/Hand"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.5)
+script = ExtResource("grip")
+
+[node name="Point" type="Marker3D" parent="Walker/Rig/Hand"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.5)
+
+[node name="Deep" type="Marker3D" parent="Walker/Rig/Hand/Point"]
 
 [node name="Guard" type="StaticBody3D" parent="Walker/Rig/Hand"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.5)

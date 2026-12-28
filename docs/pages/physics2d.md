@@ -220,7 +220,8 @@ Colliders are as large as their objects are, as Unity's: `transform.localScale =
 or one above it, sizes them from the next step, as the match goes or on the lines right after an `Instantiate`; an
 **Edge Radius** keeps its size. A scale of -1 on an axis mirrors them, as a character that turns around; at 0 they
 meet nothing, and are back once it's larger. A `PurrRigidbody2D` keeps its speed and its **Mass**, or with **Use Auto
-Mass** weighs what its colliders do at their new size.
+Mass** weighs what its colliders do at their new size. A collider on an animated bone goes with its animation, and so
+does a kinematic `PurrRigidbody2D` on one ([Animation the match depends on](animator.md)).
 
 A `transform.position` or `transform.rotation` written in simulated code on a `PurrRigidbody2D`'s object puts the body
 there at the next step, its speed kept, as Unity's does; in a tick that also sets `rb.position` or `rb.rotation`, those

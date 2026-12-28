@@ -223,7 +223,7 @@ func _bones() -> void:
 	_node(skeleton, "Skeleton", {}, [_node(hand, "Hand", {}, [_node(Marker3D.new(), "Spot", {}, [])])])
 	hand.bone_name = "hand"
 	_lower(_set_spot(_root([_node(Node3D.new(), "Gun", s, [skeleton])]), "Gun", "Gun/Skeleton/Hand/Spot"), [s])
-	_says("one on a bone is said, with what does follow it", ["is on the bone \"hand\", and the match has no place there for a node with no body. Put an AnimatableBody3D with its shape under Hand"])
+	_says("one on a bone of a skeleton the match doesn't play is said, with what to give it", ["is on the bone \"hand\", and the match doesn't play that skeleton's animations. Give the simulated node over the skeleton a PurrAnimator"])
 
 
 func _types() -> void:

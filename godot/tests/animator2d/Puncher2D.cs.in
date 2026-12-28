@@ -1,0 +1,33 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// puncher.gd in C#: a 2D rig, half of it a Skeleton2D that's flipped across, whose match reads where its bones are
+public partial class Puncher2D : SimulatedIdentity2D
+{
+    [Export] public Tip2D Muzzle; // held on the bone Arm
+    [Export] public Tip2D Hat; // a bone itself: a Node2D the animation moves
+    [Export] public Marker2D Point; // with no script, where the muzzle is
+    public Vector2 Pointed;
+    public int Ticks;
+    public Vector2 Meant, Reached, Topped; // Meant: where this tick's pose has the muzzle
+    public float Facing, Astray; // How far from where it's meant to be it was ever read
+
+    // It says nothing of the animator: it's after the animator's step by what it reads
+    [Simulate]
+    void Reach()
+    {
+        Reached = Muzzle.GlobalPosition;
+        Facing = Muzzle.GlobalRotation;
+        Topped = Hat.GlobalPosition;
+        Pointed = Point.GlobalPosition;
+    }
+
+    [Simulate, After(nameof(Reach))]
+    void Judge(PurrAnimator anim)
+    {
+        Ticks++;
+        var turn = Mathf.Min(anim.GetCurrentAnimatorStateInfo(0).normalizedTime, 1f) * Mathf.Pi / 2f;
+        Meant = GlobalPosition + new Vector2(-20f - 40f * Mathf.Cos(turn), 40f * Mathf.Sin(turn) - 10f).Rotated(GlobalRotation);
+        Astray = Mathf.Max(Astray, Reached.DistanceTo(Meant));
+    }
+}

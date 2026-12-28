@@ -491,6 +491,10 @@ func lower_project() -> PurrLower:
 	var lower := PurrLower.new()
 	var all := []
 	_find_scripts("res://", scripts, lower.plain_scripts, all)
+	var ours := {}
+	for script in scripts:
+		ours[script.path] = true
+	lower.outside = PurrLower.outside_classes(all.filter(func(s: Dictionary) -> bool: return not ours.has(s.path)))
 	for script in all:
 		texts[script.path] = script.text
 	var scene := _main_scene(scripts)
@@ -633,44 +637,37 @@ func _errors() -> int:
 	return n
 
 
-const SIMULATED_SCRIPT := PurrGDParser.EXTENDS + "(SimulatedIdentity|SimulatedIdentity2D|SimulatedComponent|SimulatedSystem|SimulatedInput|SimulatedRigidBody3D|SimulatedVehicleBody3D|SimulatedAnimatableBody3D|SimulatedCharacterBody3D|SimulatedArea3D|SimulatedRigidBody2D|SimulatedAnimatableBody2D|SimulatedCharacterBody2D|SimulatedArea2D)\\b"
+## Whether a class is one of the bases a simulated script extends (SimulatedEvents isn't: see _events_scripts)
+static func is_simulated_base(name: String) -> bool:
+	return name in PurrLower.BASES or name in ["SimulatedSystem", "SimulatedInput"]
 
 
-const EXTENDS := PurrGDParser.EXTENDS + "(\\w+|\"[^\"]+\")"
-const CLASS_NAME := PurrGDParser.CLASS_NAME + "(\\w+)"
+# The file of the script that one extends, "" where it's none of `names` (class name: path). `header`: PurrGDParser.read_header
+static func _parent_path(header: Dictionary, names: Dictionary) -> String:
+	return header.extends_path if header.extends_path != "" else names.get(header.extends, "")
 
 
 # The project's simulated scripts: every .gd outside addons/ and .godot/ that extends a Simulated base, or a script
 # that does (`extends Enemy`, `extends "res://enemy.gd"`), however far down. `plain` takes, of the remaining
 # scripts, those that may start a worker, read the physics or call a simulated node's functions (PurrLower.plain_scripts).
-# `all` is given every script, as read.
+# `all` is given every script, as read, with its PurrGDParser.read_header.
 func _find_scripts(dir: String, out: Array, plain = null, all := []) -> void:
 	_gd_files(dir, all)
-	var base := RegEx.create_from_string(SIMULATED_SCRIPT)
-	var called := RegEx.create_from_string(CLASS_NAME)
-	var extended := RegEx.create_from_string(EXTENDS)
 	var simulated := {}   # path: true
 	var names := {}       # class name: path
 	for s in all:
-		if base.search(s.text):
+		if is_simulated_base(s.header.extends):
 			simulated[s.path] = true
-		var m := called.search(s.text)
-		names[m.get_string(1) if m else ""] = s.path
+		if s.header.name != "":
+			names[s.header.name] = s.path
 	var found := true
 	while found:
 		found = false
 		for s in all:
-			if simulated.has(s.path):
-				continue
-			var m := extended.search(s.text)
-			if m == null:
-				continue
-			var parent := m.get_string(1)
-			var path: String = parent.trim_prefix("\"").trim_suffix("\"") if parent.begins_with("\"") else names.get(parent, "")
-			if simulated.has(path):
+			if not simulated.has(s.path) and simulated.has(_parent_path(s.header, names)):
 				simulated[s.path] = true
 				found = true
-	var simulated_names := names.keys().filter(func(name: String) -> bool: return name != "" and simulated.has(names[name]))
+	var simulated_names := names.keys().filter(func(name: String) -> bool: return simulated.has(names[name]))
 	for s in all:
 		if simulated.has(s.path):
 			out.append(s)
@@ -687,11 +684,9 @@ func _events_scripts(all: Array) -> Array:
 		var name: String = p.name
 		if name.begins_with("autoload/"):
 			autoloads[str(ProjectSettings.get_setting(name)).trim_prefix("*")] = name.substr(9)
-	var extended := RegEx.create_from_string(EXTENDS)
 	var out := []
 	for s in all:
-		var m := extended.search(s.text)
-		if m and m.get_string(1) == "SimulatedEvents":
+		if s.header.extends == "SimulatedEvents":
 			out.append({"path": s.path, "text": s.text, "autoload": autoloads.get(s.path, "")})
 	return out
 
@@ -707,7 +702,8 @@ func _gd_files(dir: String, out: Array) -> void:
 	for file in d.get_files():
 		if file.get_extension() == "gd":
 			var path := dir.path_join(file)
-			out.append({"path": path, "text": FileAccess.get_file_as_string(path)})
+			var text := FileAccess.get_file_as_string(path)
+			out.append({"path": path, "text": text, "header": PurrGDParser.read_header(text)})
 
 
 ## Whether a script is simulated: it extends a Simulated base, itself or through the scripts it extends
@@ -744,21 +740,16 @@ static func is_system_script(script: Script) -> bool:
 static func _simulated_paths(scripts: Array) -> Dictionary:
 	var simulated := {}
 	var names := {}
-	var comp_re := RegEx.create_from_string(PurrGDParser.EXTENDS + "SimulatedComponent\\b")
-	var sys_re := RegEx.create_from_string(PurrGDParser.EXTENDS + "SimulatedSystem\\b")
-	var ext_re := RegEx.create_from_string(EXTENDS)
-	var cls_re := RegEx.create_from_string(CLASS_NAME)
+	var headers := {}   # path: PurrGDParser.read_header
 	for s in scripts:
-		var text: String = s.get("text", "")
-		if comp_re.search(text):
-			simulated[s.path] = "component"
-		elif sys_re.search(text):
-			simulated[s.path] = "system"
-		else:
-			simulated[s.path] = true
-		var m := cls_re.search(text)
-		if m:
-			names[m.get_string(1)] = s.path
+		var header := PurrGDParser.read_header(s.get("text", ""))
+		headers[s.path] = header
+		match header.extends:
+			"SimulatedComponent": simulated[s.path] = "component"
+			"SimulatedSystem": simulated[s.path] = "system"
+			_: simulated[s.path] = true
+		if header.name != "":
+			names[header.name] = s.path
 	# Propagate `component` kind through subclass chains (`extends Health` where `Health extends SimulatedComponent`)
 	var changed := true
 	while changed:
@@ -766,11 +757,7 @@ static func _simulated_paths(scripts: Array) -> Dictionary:
 		for s in scripts:
 			if typeof(simulated.get(s.path)) != TYPE_BOOL:
 				continue
-			var m := ext_re.search(s.get("text", ""))
-			if m == null:
-				continue
-			var parent := m.get_string(1)
-			var ppath: String = parent.trim_prefix("\"").trim_suffix("\"") if parent.begins_with("\"") else names.get(parent, "")
+			var ppath := _parent_path(headers[s.path], names)
 			if typeof(simulated.get(ppath)) == TYPE_STRING and simulated.get(ppath) == "component":
 				simulated[s.path] = "component"
 				changed = true
@@ -913,7 +900,7 @@ func _walk(root: Node, node: Node, simulated: Dictionary, out: Array, above := {
 	var d := describe(root, node, simulated, pointed)
 	if not d.is_empty():
 		if d.get("pointed", false):
-			_say_animated(root, node, d.parent, pointed[node])
+			_say_animated(root, node, d, pointed[node])
 		out.append(d)
 		out.append_array(d.get("more", []))   # a TileMapLayer's other physics layers, each a body of its own
 		d.erase("more")
@@ -959,18 +946,23 @@ const MOVED_BY_TRACK := ["position", "rotation", "rotation_degrees", "quaternion
 	"global_position", "global_rotation", "global_rotation_degrees", "global_transform", "global_basis"]
 
 
-# Says that a node with no script, which a field is set to, is where only this machine has it: on a bone, or moved by an
-# AnimationPlayer, itself or by a node between it and `parent`, what it's under in the match. The match plays neither for
-# it, and it would stay where the scene file has it
-func _say_animated(root: Node, node: Node, parent: String, field: String) -> void:
+# Says that a node with no script, which a field is set to, is where only this machine has it: on a bone of a skeleton the
+# match doesn't play, or moved by an AnimationPlayer, itself or by a node between it and what its place is from in the match,
+# `d` its description: the bone it's on (PurrBuildAnimator.posed) or what it's under. It would stay where the scene file has it
+func _say_animated(root: Node, node: Node, d: Dictionary, field: String) -> void:
+	var on_bone := d.has("posed")
+	if on_bone and node is Node2D:   # (what the animations move there is a bone too)
+		return
 	var said := ""
-	var above := root.get_node(NodePath(parent)) if parent != "" else null
+	var above: Node = root.get_node(NodePath(d.parent)) if d.parent != "" else null
 	var at := node
 	while at != null and at != above and said == "":
 		var path := str(root.get_path_to(node))
 		if at is BoneAttachment3D:
-			said = "%s is set to %s, which is on the bone \"%s\", and the match has no place there for a node with no body. Put an AnimatableBody3D with its shape under %s, and set the field to that." % [
-				field, path, at.bone_name, at.name]
+			if not on_bone and not at.get_override_pose():
+				said = "%s is set to %s, which is on the bone \"%s\", and the match doesn't play that skeleton's animations. Give the simulated node over the skeleton a PurrAnimator, with its AnimationTree, or set the field to a node that's on no bone." % [
+					field, path, at.bone_name]
+			break
 		else:
 			var player := _moved_by_animation(root, at)
 			if player != "":
@@ -1157,6 +1149,7 @@ static func _describe(root: Node, node: Node, simulated: Dictionary, pointed: Di
 			var anim2 := PurrBuildAnimator.describe(node, str(root.get_path_to(node)))
 			if not anim2.is_empty():
 				d2["animator"] = anim2
+			_on_rig_2d(root, node as Node2D, d2)
 		return d2
 	if not (node is Node3D):
 		return {}
@@ -1180,13 +1173,18 @@ static func _describe(root: Node, node: Node, simulated: Dictionary, pointed: Di
 	var bare: bool = cls == "" and comps.is_empty() and body.get("type", "") in ["", "Area"] and not spawner
 	if bare and not pointed.has(node):
 		return {}
-	var bone := PurrBuildAnimator.on_bone(root, node)
+	var carrier := PurrLowerCarried.above(root, node, simulated, body, pointed)
+	var bone := PurrBuildAnimator.on_bone(root, node, root.get_node_or_null(carrier) if carrier != "" else null)
 	if not bone.is_empty() and body.type == "Static":   # It moves, so what it touches is to feel it
 		body.type = "Kinematic"
 	var t := _world_of(root, node as Node3D)
 	# A simulated node under another, itself not a body: its entity is the other's child, and moves with it (under a
 	# body too, whose Transform follows the body: PurrLower._scene)
 	var parent := above_in_match(root, node, simulated, pointed) if (cls != "" or spawner or pointed.has(node)) and body.is_empty() else ""
+	# ...or it's on a bone the match plays, by a BoneAttachment3D: its entity is where the tick's pose has it
+	var posed := PurrBuildAnimator.posed(root, node, parent) if body.is_empty() else {}
+	if not posed.is_empty():
+		parent = posed.above
 	var d := {"path": str(root.get_path_to(node)), "class": cls, "fields": fields, "parent": parent, "position": t.origin,
 		"rotation": t.basis.get_rotation_quaternion(), "scale": t.basis.get_scale(), "body": body, "links": links(root, fields)}
 	if bare and body.is_empty():
@@ -1199,8 +1197,10 @@ static func _describe(root: Node, node: Node, simulated: Dictionary, pointed: Di
 		d["spawner"] = PurrLowerSpawner.describe(node, t, func(n: Node3D) -> Transform3D: return _world_of(root, n))
 	if not bone.is_empty():
 		d["bone"] = bone
+	elif not posed.is_empty():
+		d["posed"] = posed
 	else:
-		d["carried"] = PurrLowerCarried.above(root, node, simulated, body, pointed)
+		d["carried"] = carrier
 	var anim3 := PurrBuildAnimator.describe(node, str(root.get_path_to(node)))
 	if not anim3.is_empty():
 		d["animator"] = anim3
@@ -1215,6 +1215,25 @@ static func above_in_match(root: Node, node: Node, simulated: Dictionary, pointe
 	var up := PurrLowerCarried.holder(root, node, simulated, pointed, false)
 	var script := node.get_script() as Script
 	return up if up != "" or pointed.has(node) and (script == null or not simulated.has(script.resource_path)) else simulated_above(root, node, simulated)
+
+
+# A 2D node on a bone the match plays: a body goes with it, and moves; a simulated node's entity is where the tick's pose has it
+static func _on_rig_2d(root: Node, node: Node2D, d: Dictionary) -> void:
+	if d.body.is_empty():
+		var posed := PurrBuildAnimator.posed(root, node, d.parent)
+		if not posed.is_empty():
+			d.parent = posed.above
+			d["posed"] = posed
+			d.erase("carried")
+		return
+	var bone := PurrBuildAnimator.on_bone(root, node, root.get_node_or_null(d.carried) if d.get("carried", "") != "" else null)
+	if bone.is_empty():
+		return
+	for its: Dictionary in [d] + d.get("more", []):   # (a TileMapLayer's other layers)
+		its["bone"] = bone
+		its.erase("carried")
+		if its.body.type == "Static":   # It moves, so what it touches is to feel it
+			its.body.type = "Kinematic"
 
 
 ## The path of the nearest simulated node above `node`, "" for none

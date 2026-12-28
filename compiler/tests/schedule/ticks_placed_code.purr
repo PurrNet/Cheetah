@@ -1,0 +1,83 @@
+// Which entities a step places where only code says it, as a Godot scene's does: its nodes are spawned one by one and given
+// to each other's fields by events, and code hands them on (compiler/src/tick_places.inc). ticks_placed.purr has the prefabs'.
+
+enum AnimatorStages { Step }
+
+[Before(AnimatorStages.Step), After(AnimatorStages.Step)]
+component Animated { float speed; }
+[After(AnimatorStages.Step)]
+component Posed { Entity animated; }
+
+component Gun { Entity muzzle; Entity aim; float3 seen; }
+component Holster { Entity copied; List<Entity> tips; float3 seen; }
+component Sword { float3 seen; }
+component Knight { Entity sword; float3 seen; }
+component Chaser { float speed; }
+
+event SetGun { Entity muzzle; Entity aim; }
+event(SetGun e) LinkGun(mut Gun linked)
+{
+    if (linked.muzzle == default) linked.muzzle = e.muzzle;
+    if (linked.aim == default) linked.aim = e.aim;
+}
+
+scene Main { }
+event(EarlySpawned) Fill(with Main)
+{
+    var hero = Spawn(Transform, Animated, Gun, Holster, Chaser);
+    var hand = Spawn(Transform, Posed { animated = hero });
+    hand.SetParent(hero);
+    var sight = Spawn(Transform);
+    var sword = Spawn(Transform, Sword);
+    sword.SetParent(hand);
+    Spawn(Knight { sword = sword });
+    hero.Send(SetGun { muzzle = hand, aim = sight });
+}
+
+[Stage(AnimatorStages.Step)]
+system Play(mut Animated animated) { animated.speed *= 0.5; }
+
+[Stage(AnimatorStages.Step)]
+system Place(Posed posed, mut Transform transform, World world)
+{
+    if (world.TryGet<Animated>(posed.animated, out var a)) transform.localPosition.x = a.speed;
+}
+
+float3 PlaceOf(World world, Entity e) { return world.LocalToWorld(e).c3.xyz; }
+Entity MuzzleOf(Gun gun) { return gun.muzzle; }
+
+// Before the step: it reads no bone, and hands one on
+[Tick]
+system Sights(mut Gun gun, World world) { gun.seen = PlaceOf(world, gun.aim); }
+
+[Tick]
+system Copies(Gun gun, mut Holster holster)
+{
+    holster.copied = gun.muzzle;
+    if (holster.tips.count == 0) holster.tips.Add(gun.muzzle);
+}
+
+// After it: the field an event's handler gave a bone...
+[Tick]
+system Fires(mut Gun gun, World world) { gun.seen = PlaceOf(world, gun.muzzle); }
+
+// ...one a function returns...
+[Tick]
+system Asks(mut Gun gun, World world) { gun.seen += PlaceOf(world, MuzzleOf(gun)); }
+
+// ...one copied to another's field, and one added to a list...
+[Tick]
+system Draws(mut Holster holster, World world) { holster.seen = PlaceOf(world, holster.copied); }
+
+[Tick]
+system Counts(mut Holster holster, World world) { foreach (var tip in holster.tips) holster.seen += PlaceOf(world, tip); }
+
+// ...what code put under one, by its own code and by a field that holds it
+[Tick]
+system Cuts(mut Sword sword, World world) { sword.seen = PlaceOf(world, this); }
+
+[Tick]
+system Swings(mut Knight knight, World world) { knight.seen = PlaceOf(world, knight.sword); }
+
+[Tick]
+system Drives(Chaser chaser, mut Animated animated) { animated.speed = chaser.speed; }

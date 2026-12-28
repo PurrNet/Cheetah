@@ -1,0 +1,6 @@
+using PurrNet.Cheetah;
+
+// tip.gd in C#: a node on a bone, or one that is a bone
+public partial class Tip2D : SimulatedIdentity2D
+{
+}
