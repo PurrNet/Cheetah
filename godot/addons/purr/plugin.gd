@@ -109,6 +109,11 @@ func _enter_tree() -> void:
 		ProjectSettings.set_setting(PurrRunner.DESYNC_CHECK_SETTING, false)
 	ProjectSettings.set_initial_value(PurrRunner.DESYNC_CHECK_SETTING, false)
 	ProjectSettings.add_property_info({"name": PurrRunner.DESYNC_CHECK_SETTING, "type": TYPE_BOOL})
+	if not ProjectSettings.has_setting(Resume.SETTING):
+		ProjectSettings.set_setting(Resume.SETTING, false)
+	ProjectSettings.set_initial_value(Resume.SETTING, false)
+	ProjectSettings.set_as_basic(Resume.SETTING, true)
+	ProjectSettings.add_property_info({"name": Resume.SETTING, "type": TYPE_BOOL})
 	if not ProjectSettings.has_setting("autoload/" + PurrBuild.AUTOLOAD):
 		add_autoload_singleton(PurrBuild.AUTOLOAD, PurrBuild.RUNNER)
 	_dock = PurrDock.new()
@@ -117,6 +122,7 @@ func _enter_tree() -> void:
 	add_tool_menu_item("Cheetah: Build", _build_now)
 	add_tool_menu_item("Cheetah: Check", _check_now)
 	add_tool_menu_item("Cheetah: Build Dedicated Server...", _build_server)
+	add_tool_menu_item("Cheetah: Discard Saved Match", _discard_saved_match)
 	_schedule = PurrScheduleWindow.new()
 	EditorInterface.get_base_control().add_child(_schedule)
 	add_tool_menu_item("Cheetah: Schedule...", _schedule.open)
@@ -259,6 +265,7 @@ func _exit_tree() -> void:
 	remove_tool_menu_item("Cheetah: Build")
 	remove_tool_menu_item("Cheetah: Check")
 	remove_tool_menu_item("Cheetah: Build Dedicated Server...")
+	remove_tool_menu_item("Cheetah: Discard Saved Match")
 	remove_tool_menu_item("Cheetah: Schedule...")
 	if _schedule:
 		_schedule.queue_free()
@@ -293,13 +300,23 @@ func _build() -> bool:
 		_libraries = build.shared.watch
 		if built:
 			_built(build)   # a headless editor's Play too: its games take the host's edits
-		return built and _build_local_server()
+		built = built and _build_local_server()
+		if built:
+			Resume.before_play()
+		return built
 	_play_when_fetched = false
 	var ok := _run(true) and _build_local_server()
 	# The addon's own purr on its way: no error; the main scene plays when it's here (Godot doesn't say
 	# which Play was pressed)
 	_play_when_fetched = not ok and _last_waiting
+	if ok:
+		Resume.before_play()
 	return ok
+
+
+# Project > Tools > Cheetah: Discard Saved Match: the next Play starts from the beginning (purr_resume.gd)
+func _discard_saved_match() -> void:
+	Resume.forget()
 
 
 # The dedicated server Play runs on this computer (purr_local_server.gd), of the game as it was just built. True where the
@@ -318,6 +335,7 @@ func _runs_server() -> bool:
 	return not PurrExport.runners(&"godot_network", false) and PurrStarts.runs_server(PurrExport.runners_mode())
 
 
+const Resume := preload("res://addons/purr/build/purr_resume.gd")
 const LocalServer := preload("res://addons/purr/build/purr_local_server.gd")
 var _server_program := ""   # The one a save builds while the game plays
 
