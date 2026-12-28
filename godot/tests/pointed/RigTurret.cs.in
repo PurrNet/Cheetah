@@ -1,0 +1,15 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// turret.gd in C#: a node code makes, with a field set to the marker under it
+public partial class RigTurret : SimulatedIdentity
+{
+    [Export] public Marker3D Spot;
+    public Vector3 Seen;
+
+    [Simulate]
+    void Step()
+    {
+        if (Spot != null) Seen = Spot.GlobalPosition;
+    }
+}

@@ -281,8 +281,12 @@ shows +X on the left. For that chase view, subtract from the Y angle to steer ri
 - **A leading underscore says which is which**: `var _flash`, `static var _cache` and `@onready var _visual` are this
   machine's; every other field, typed, is the match's.
 - **A node dragged into a field in the Inspector** (`@export var goal: Goal`, `@export var doors: Array[Door]`) is the
-  match's too. It has to be one the match has: a simulated script's node, a physics body, or a [car](cars.md)'s wheel. For any other (a camera,
-  a label), start the field's name with `_`. Simulated code that names a field starting with `_` is refused (PGD0074).
+  match's too. The node needs no script: a `Marker3D`, a `Node3D` or an `Area3D` comes into the match because the field is
+  set to it, for its place (`@export var muzzle: Marker3D`, then `muzzle.global_position`). It goes with the simulated node
+  or body it's under, and one that code moves is shown there. For a camera, a label or anything else this machine shows,
+  start the field's name with `_`. Simulated code that names a field starting with `_` is refused (PGD0074).
+- **What an animation moves can't be such a node**: the match doesn't play a scene's `AnimationPlayer`, and has no place on
+  a skeleton's bone for a node with no body. The build says so (PGD0106).
 - **Simulated functions** are the ones you connect with `Simulated.on` or `Simulated.command`, and the helpers they
   call. A helper's name doesn't start with `_`.
 :::
@@ -292,6 +296,11 @@ shows +X on the left. For that chase view, subtract from the Y angle to steer ri
   machine's: the match never holds it. A field of a simulated script's type (`[Export] public Door Other;`, `Door[]`),
   of a physics body's (`RigidBody3D`) or of a [car](cars.md)'s wheel's (`VehicleWheel3D[]`) is the match's: it names that
   node.
+- **A `Marker3D` or a `Node3D` needs no script** (`[Export] public Marker3D Muzzle;`, then `Muzzle.GlobalPosition`): where
+  simulated code reads the field, the node it's set to comes into the match for its place. It goes with the simulated node
+  or body it's under, and one that code moves is shown there. For another kind of node, such as a `MeshInstance3D`, make
+  the field a `Node3D`. What an `AnimationPlayer` or a skeleton's bone moves can't be such a node, and the build says so
+  (PGD0106).
 - `IsOwner` is this machine's answer, refused in the match's code (PCS0587): compare `OwnerId` with a player there.
 :::
 

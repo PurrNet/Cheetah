@@ -139,7 +139,7 @@ namespace PurrNet.Cheetah.CSharp
 
         static bool IsGodotEntityNode(ITypeSymbol type) =>
             type is INamedTypeSymbol n && IsGodot(n)
-            && (n.Name is "GodotObject" or "Node3D" or "Node2D" or "Node" or "CollisionObject3D" or "PhysicsBody3D" or "RigidBody3D" or "VehicleBody3D" or "VehicleWheel3D"
+            && (n.Name is "GodotObject" or "Node3D" or "Node2D" or "Node" or "Marker3D" or "Marker2D" or "CollisionObject3D" or "PhysicsBody3D" or "RigidBody3D" or "VehicleBody3D" or "VehicleWheel3D"
                 or "CollisionShape3D" or "CollisionShape2D" or "CollisionPolygon2D" or "AnimatableBody3D" or "StaticBody3D" or "CharacterBody3D" or "Area3D" or "CollisionObject2D" or "PhysicsBody2D"
                 or "RigidBody2D" or "AnimatableBody2D" or "StaticBody2D" or "CharacterBody2D" or "Area2D");
 

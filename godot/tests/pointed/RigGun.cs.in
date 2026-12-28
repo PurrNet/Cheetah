@@ -1,0 +1,29 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// gun.gd in C#: reads the places of plain nodes its fields are set to, and rises with the marker under it
+public partial class RigGun : SimulatedIdentity
+{
+    [Export] public Marker3D Muzzle;
+    [Export] public Marker3D Tip;
+    [Export] public Node3D[] Spots;
+    [Export] public Area3D Zone;
+    public int Ticks;
+    public Vector3 Fired;
+    public Vector3 Tipped;
+    public Vector3 Lid;
+    public Vector3 Marked;
+    public Vector3 Zoned;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 20) Position += new Vector3(0, 3, 0);
+        if (Muzzle != null) Fired = Muzzle.GlobalPosition;
+        if (Tip != null) Tipped = Tip.GlobalPosition;
+        if (Spots[0] != null) Lid = Spots[0].GlobalPosition;
+        if (Spots[1] == null && Spots[2] != null) Marked = Spots[2].GlobalPosition;
+        if (Zone != null) Zoned = Zone.GlobalPosition;
+    }
+}

@@ -68,6 +68,11 @@ because the body has it: the build says so, and which class to extend.
   machine's: the match never holds it. A field of a simulated script's type (`[Export] public Door Other;`, `Door[]`),
   of a physics body's (`RigidBody3D`) or of a [car](cars.md)'s wheel's (`VehicleWheel3D[]`) is the match's: it names that
   node.
+- **A `Marker3D` or a `Node3D` needs no script** (`[Export] public Marker3D Muzzle;`, then `Muzzle.GlobalPosition`): where
+  simulated code reads the field, the node it's set to comes into the match for its place. It goes with the simulated node
+  or body it's under, and one that code moves is shown there. For another kind of node, such as a `MeshInstance3D`, make
+  the field a `Node3D`. What an `AnimationPlayer` or a skeleton's bone moves can't be such a node, and the build says so
+  (PGD0106).
 - `IsOwner` is this machine's answer, refused in the match's code (PCS0587): compare `OwnerId` with a player there.
 
 ### Wiring a node in a text scene

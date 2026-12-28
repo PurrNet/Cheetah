@@ -1,0 +1,71 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/pointed/gun.gd" id="gun"]
+[ext_resource type="Script" path="res://tests/pointed/pusher.gd" id="pusher"]
+[ext_resource type="PackedScene" path="res://tests/pointed/turret.tscn" id="turret"]
+
+[sub_resource type="BoxShape3D" id="box"]
+size = Vector3(1, 1, 1)
+
+[sub_resource type="BoxShape3D" id="wide"]
+size = Vector3(6, 1, 6)
+
+[sub_resource type="BoxShape3D" id="room"]
+size = Vector3(4, 4, 4)
+
+[node name="Rig" type="Node3D"]
+
+[node name="Gun" type="Node3D" parent="." node_paths=PackedStringArray("muzzle", "tip", "spots", "zone")]
+script = ExtResource("gun")
+muzzle = NodePath("Muzzle")
+tip = NodePath("../Rail/Between/Tip")
+spots = [NodePath("../Crate/Lid"), null, NodePath("../Ledge/Mark")]
+zone = NodePath("../Zone")
+
+[node name="Muzzle" type="Marker3D" parent="Gun"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
+
+[node name="Rail" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0, 0)
+
+[node name="Between" type="Node3D" parent="Rail"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
+
+[node name="Tip" type="Marker3D" parent="Rail/Between"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+
+[node name="Ledge" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 40, 0, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Ledge"]
+shape = SubResource("box")
+
+[node name="Mark" type="Marker3D" parent="Ledge"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)
+
+[node name="Pusher" type="Node3D" parent="." node_paths=PackedStringArray("rail", "ledge")]
+script = ExtResource("pusher")
+rail = NodePath("../Rail")
+ledge = NodePath("../Ledge")
+turret = ExtResource("turret")
+
+[node name="Ground" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 0, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Ground"]
+shape = SubResource("wide")
+
+[node name="Crate" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 5, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Crate"]
+shape = SubResource("box")
+
+[node name="Lid" type="Marker3D" parent="Crate"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)
+
+[node name="Zone" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 3, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Zone"]
+shape = SubResource("room")

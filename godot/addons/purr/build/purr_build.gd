@@ -904,16 +904,105 @@ static func _levels_shown(levels: Array) -> Array:
 	return levels.map(func(l: Dictionary) -> Dictionary: return {"path": l.path, "nodes": l.nodes, "components": l.components})
 
 
-func _walk(root: Node, node: Node, simulated: Dictionary, out: Array, above := {}) -> void:
+## `pointed`: the nodes simulated fields are set to (_pointed_at), found here for a walk that starts with none
+func _walk(root: Node, node: Node, simulated: Dictionary, out: Array, above := {}, pointed: Variant = null) -> void:
+	if pointed == null:
+		pointed = _pointed_at(root, simulated)
 	if _is_component_node(node, simulated) and (above.is_empty() or above.has("joint")):
 		_stray_component(root, node)
-	var d := describe(root, node, simulated)
+	var d := describe(root, node, simulated, pointed)
 	if not d.is_empty():
+		if d.get("pointed", false):
+			_say_animated(root, node, d.parent, pointed[node])
 		out.append(d)
 		out.append_array(d.get("more", []))   # a TileMapLayer's other physics layers, each a body of its own
 		d.erase("more")
 	for child in node.get_children():
-		_walk(root, child, simulated, out, d)
+		_walk(root, child, simulated, out, d, pointed)
+
+
+## The names of a node's fields that hold nodes of the match, where they aren't a GDScript's: a C# game's build sets it
+var fields_held := Callable()
+
+
+# The nodes that simulated fields of a scene are set to (`@export var muzzle: Marker3D`), with the field that is: the match
+# has each, one with no script too, as its place is what the field is for. {node: "`muzzle` of Gun"}. Not a joint, a wheel
+# or a collision shape, which the match has as parts of a body, nor a node that has no place, which the lowering says
+# (PGD0106)
+func _pointed_at(root: Node, simulated: Dictionary) -> Dictionary:
+	var pointed := {}
+	var left: Array[Node] = [root]
+	while not left.is_empty():
+		var node: Node = left.pop_back()
+		left.append_array(node.get_children())
+		var script := node.get_script() as Script
+		if script == null or not simulated.has(script.resource_path):
+			continue
+		for name: String in (fields_held.call(node) if fields_held.is_valid() else _gd_fields_held(script)):
+			var held: Variant = node.get(name)
+			for one: Variant in (held if held is Array else [held]):
+				if not (one is Node and is_instance_valid(one)) or (one != root and not root.is_ancestor_of(one)):
+					continue
+				var to: Node = one.get_parent() if one != root and _is_component_node(one, simulated) else one
+				if (to is Node3D or to is Node2D) and not no_script(to) and not pointed.has(to) \
+						and not (to is CollisionShape3D or to is CollisionShape2D or to is CollisionPolygon2D or to is CollisionPolygon3D):
+					pointed[to] = "`%s` of %s" % [name, root.get_path_to(node)]
+	return pointed
+
+
+static func _gd_fields_held(script: Script) -> Array:
+	return script.get_script_property_list().filter(func(p: Dictionary) -> bool:
+		return p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and not str(p.name).begins_with("_")).map(func(p: Dictionary) -> String: return p.name)
+
+
+const MOVED_BY_TRACK := ["position", "rotation", "rotation_degrees", "quaternion", "basis", "transform", "scale", "skew",
+	"global_position", "global_rotation", "global_rotation_degrees", "global_transform", "global_basis"]
+
+
+# Says that a node with no script, which a field is set to, is where only this machine has it: on a bone, or moved by an
+# AnimationPlayer, itself or by a node between it and `parent`, what it's under in the match. The match plays neither for
+# it, and it would stay where the scene file has it
+func _say_animated(root: Node, node: Node, parent: String, field: String) -> void:
+	var said := ""
+	var above := root.get_node(NodePath(parent)) if parent != "" else null
+	var at := node
+	while at != null and at != above and said == "":
+		var path := str(root.get_path_to(node))
+		if at is BoneAttachment3D:
+			said = "%s is set to %s, which is on the bone \"%s\", and the match has no place there for a node with no body. Put an AnimatableBody3D with its shape under %s, and set the field to that." % [
+				field, path, at.bone_name, at.name]
+		else:
+			var player := _moved_by_animation(root, at)
+			if player != "":
+				said = "%s is set to %s, which the animations of %s move%s. The match doesn't play them, so it would have the node where the scene file does. Set the field to a node they don't move." % [
+					field, path, player, "" if at == node else " with %s" % root.get_path_to(at)]
+		at = at.get_parent() if at != root else null
+	if said == "":
+		return
+	var problem := {"file": root.scene_file_path if root.scene_file_path != "" else PurrLower.main_scene_path(), "line": 0, "col": 0, "severity": "error",
+		"code": "PGD0106", "message": said + " To have it on this machine alone, take it out of the match's fields%s." % (
+			"" if fields_held.is_valid() else ": start the field's name with `_`"), "notes": []}
+	if not diagnostics.has(problem):
+		diagnostics.append(problem)
+
+
+# The AnimationPlayer of a scene that has a track which moves `node`, by its path; "" for none
+static func _moved_by_animation(root: Node, node: Node) -> String:
+	for player: AnimationPlayer in ([root] if root is AnimationPlayer else []) + root.find_children("*", "AnimationPlayer", true, false):
+		var from := player.get_node_or_null(player.root_node)
+		if from == null:
+			continue
+		for name in player.get_animation_list():
+			var animation := player.get_animation(name)
+			for t in animation.get_track_count():
+				var path := animation.track_get_path(t)
+				var kind := animation.track_get_type(t)
+				var moves := kind in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D, Animation.TYPE_SCALE_3D] and path.get_subname_count() == 0
+				if kind in [Animation.TYPE_VALUE, Animation.TYPE_BEZIER] and path.get_subname_count() > 0:
+					moves = str(path.get_subname(0)) in MOVED_BY_TRACK
+				if moves and from.get_node_or_null(NodePath(path.get_concatenated_names())) == node:
+					return str(root.get_path_to(player))
+	return ""
 
 
 # Whether a node's script is a SimulatedComponent's
@@ -947,8 +1036,9 @@ func _scene_root(path: String, simulated: Dictionary) -> Dictionary:
 		# Its nodes under the root the match has (bodies, simulated nodes, joints), each placed in the root's own frame,
 		# as code puts the root where it wants it
 		var nested := []
+		var pointed := _pointed_at(root, simulated)
 		for child in root.get_children():
-			_walk(root, child, simulated, nested, d)
+			_walk(root, child, simulated, nested, d, pointed)
 		from_root(root, nested)
 		d["nested"] = nested
 		_record_unresolved_links(packed, [d] + nested)
@@ -1022,9 +1112,10 @@ static func unresolved_links(packed: PackedScene, slots: Dictionary) -> Array:
 
 ## What the match has of a node: {path, class ("" for scenery), fields, position, rotation, scale (in the world), body
 ## ({} for none: {type, mass, ..., locks, shapes})}; {} for a node the match hasn't. `lost`: what's wrong with a
-## simulated script on a node that can't have one (lost_script)
-static func describe(root: Node, node: Node, simulated: Dictionary) -> Dictionary:
-	var d := _describe(root, node, simulated)
+## simulated script on a node that can't have one (lost_script). `pointed`: the nodes the match has as a field is set to
+## them (_pointed_at); one that it has for nothing else, and that has no body, says so in `pointed`
+static func describe(root: Node, node: Node, simulated: Dictionary, pointed := {}) -> Dictionary:
+	var d := _describe(root, node, simulated, pointed)
 	var script := node.get_script() as Script
 	if script == null or not no_script(node):
 		return d
@@ -1051,14 +1142,14 @@ static func lost_script(node: Node, path: String, cls: String) -> String:
 			if wheel else "Put the code in the script of a body it joins."]
 
 
-static func _describe(root: Node, node: Node, simulated: Dictionary) -> Dictionary:
+static func _describe(root: Node, node: Node, simulated: Dictionary, pointed: Dictionary) -> Dictionary:
 	var own_script := node.get_script() as Script
 	if own_script:
 		var kind = simulated.get(own_script.resource_path)
 		if (typeof(kind) == TYPE_STRING and (kind == "component" or kind == "system")) or is_component_script(own_script) or is_system_script(own_script):
 			return {}
 	if node is Node2D:
-		var d2 := PurrBuild2D.describe(root, node as Node2D, simulated)
+		var d2 := PurrBuild2D.describe(root, node as Node2D, simulated, pointed)
 		if not d2.is_empty() and not d2.has("joint"):
 			var comps2 := _child_components(root, node, simulated)
 			if not comps2.is_empty():
@@ -1086,7 +1177,8 @@ static func _describe(root: Node, node: Node, simulated: Dictionary) -> Dictiona
 	var body := _body(node)
 	var comps := _child_components(root, node, simulated)
 	var spawner := PurrLowerSpawner.is_spawner(node)
-	if cls == "" and comps.is_empty() and body.get("type", "") in ["", "Area"] and not spawner:
+	var bare: bool = cls == "" and comps.is_empty() and body.get("type", "") in ["", "Area"] and not spawner
+	if bare and not pointed.has(node):
 		return {}
 	var bone := PurrBuildAnimator.on_bone(root, node)
 	if not bone.is_empty() and body.type == "Static":   # It moves, so what it touches is to feel it
@@ -1094,9 +1186,13 @@ static func _describe(root: Node, node: Node, simulated: Dictionary) -> Dictiona
 	var t := _world_of(root, node as Node3D)
 	# A simulated node under another, itself not a body: its entity is the other's child, and moves with it (under a
 	# body too, whose Transform follows the body: PurrLower._scene)
-	var parent := simulated_above(root, node, simulated) if (cls != "" or spawner) and body.is_empty() else ""
+	var parent := above_in_match(root, node, simulated, pointed) if (cls != "" or spawner or pointed.has(node)) and body.is_empty() else ""
 	var d := {"path": str(root.get_path_to(node)), "class": cls, "fields": fields, "parent": parent, "position": t.origin,
 		"rotation": t.basis.get_rotation_quaternion(), "scale": t.basis.get_scale(), "body": body, "links": links(root, fields)}
+	if bare and body.is_empty():
+		d["pointed"] = true
+	if not body.is_empty():
+		d["above"] = above_in_match(root, node, simulated, pointed)
 	if not comps.is_empty():
 		d["components"] = comps
 	if spawner:
@@ -1104,11 +1200,21 @@ static func _describe(root: Node, node: Node, simulated: Dictionary) -> Dictiona
 	if not bone.is_empty():
 		d["bone"] = bone
 	else:
-		d["carried"] = PurrLowerCarried.above(root, node, simulated, body)
+		d["carried"] = PurrLowerCarried.above(root, node, simulated, body, pointed)
 	var anim3 := PurrBuildAnimator.describe(node, str(root.get_path_to(node)))
 	if not anim3.is_empty():
 		d["animator"] = anim3
 	return d
+
+
+## The path of what a node with no body is under in the match, whose place its own is from: the nearest node above it that
+## can move there, a body or a node a field is set to among them; "" for none. Where Godot's own chain of places is broken
+## between them, the nearest simulated node. Scenery that nothing moves is left out as the scene is settled
+## (PurrLowerCarried.settle), by its `above`
+static func above_in_match(root: Node, node: Node, simulated: Dictionary, pointed: Dictionary) -> String:
+	var up := PurrLowerCarried.holder(root, node, simulated, pointed, false)
+	var script := node.get_script() as Script
+	return up if up != "" or pointed.has(node) and (script == null or not simulated.has(script.resource_path)) else simulated_above(root, node, simulated)
 
 
 ## The path of the nearest simulated node above `node`, "" for none

@@ -1,0 +1,28 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// pusher2d.gd in C#: moves a plain node and a ledge that have no script, and has a turret made
+public partial class RigPusher2D : SimulatedIdentity2D
+{
+    [Export] public Node2D Rail;
+    [Export] public StaticBody2D Ledge;
+    [Export] public PackedScene Turret;
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 30)
+        {
+            Rail.Position += new Vector2(0, 40);
+            Ledge.Position += new Vector2(0, 40);
+        }
+        if (Ticks == 40)
+        {
+            var made = Turret.Instantiate<RigTurret2D>();
+            made.Position = new Vector2(0, 600);
+            AddSibling(made);
+        }
+    }
+}

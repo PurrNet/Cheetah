@@ -487,7 +487,8 @@ In `[On<Events.Parted>, Local]` and `[On<Events.Parted>, Local, Verified]`, chec
 the area can still hear `Parted` after the projectile is gone.
 
 An `Area3D` meets a body where its own mask has the body's layer; its
-**Monitorable** isn't read, and an `Area3D` with no script isn't in the match (nothing would hear it).
+**Monitorable** isn't read, and an `Area3D` with no script is in the match
+only where a simulated field is set to it (nothing else would hear it).
 
 ## A character
 
