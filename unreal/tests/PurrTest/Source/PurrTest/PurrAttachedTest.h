@@ -2,7 +2,6 @@
 #pragma once
 
 #include "Engine/TargetPoint.h"
-#include "Kismet/GameplayStatics.h"
 #include "PurrBody.h"
 #include "Simulated.h"
 #include "PurrAttachedTest.generated.h"
@@ -34,6 +33,12 @@ public:
 	virtual void BeginPlay() override;
 
 	SIMULATE(After = Stages::Tick) void Look() { Where = GetActorLocation(); }
+
+	// What stands on the ground of a level that the editor leaves unloaded: PurrWholeTest.cpp
+	UPROPERTY(EditAnywhere) int32 Which = 0;
+	UPROPERTY() int32 Stood = 0;
+
+	SIMULATE() void Stand() { Stood++; }
 };
 
 UCLASS()
@@ -127,10 +132,4 @@ public:
 	}
 
 	COMMAND(WithSender) void Tell(FPlayerID Sender, AActor* Of) { Told = Of; }
-
-	// Opens the level it's in again when it's told to, and names no other: PurrSessionTest.cpp
-	UPROPERTY() int32 Turns = 0;
-
-	SIMULATE() void Turn() { Turns++; }
-	COMMAND(WithSender) void Restart(FPlayerID Sender) { UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this))); }
 };

@@ -2,6 +2,7 @@
 // of a match one hosts and the other joins. PurrPassTest.cpp
 #pragma once
 
+#include "PurrSecretsTest.h"
 #include "Simulated.h"
 #include "set-input/Aimer.h"
 #include "PurrPassTest.generated.h"
@@ -116,6 +117,72 @@ public:
 	ON(Kicked, Local, Verified) UFUNCTION() void HearSure(const FKicked& Kicked) { Sure++; }
 	ON(Whistle, Local) UFUNCTION() void HearWhistle(const FWhistle& Whistle) { Whistles += Whistle.Pass; }
 	ON(Whistle, Local, Verified) UFUNCTION() void HearSureWhistle(const FWhistle& Whistle) { SureWhistles += Whistle.Pass; }
+
+	// Does what a player asks, to what that player may not see: PurrSecretsTest.cpp
+	UPROPERTY(EditAnywhere) TObjectPtr<ASafe> Open;
+	UPROPERTY(EditAnywhere) TObjectPtr<ASafe> Secret;
+	UPROPERTY(EditAnywhere) TObjectPtr<ASafe> Late; // As secret, and it begins to play while it rests
+	UPROPERTY() TObjectPtr<ASafe> Made;
+	UPROPERTY(EditAnywhere) TObjectPtr<ACoach> Coach;
+	UPROPERTY() TObjectPtr<ACoach> Hired;
+	UPROPERTY() TObjectPtr<UPurrWheelComponent> Spare; // Hired's
+	UPROPERTY() int32 Rowers = 0;
+	UPROPERTY() int32 Asked = 0;
+	UPROPERTY() int32 Buoys = 0;
+
+	ON(Spawned) void Hire() { Hired = Match::Spawn<ACoach>(FVector(0, 3000, 500)); }
+	ON(PlayerJoined) void Launch(FPlayerID Player)
+	{
+		ARower* Rower = Match::Spawn<ARower>(FVector(Rowers * 100000, 0, 0));
+		Rower->Eyes->Radius = FIntVector(0, 0, 0);
+		Rower->GiveOwnership(Player);
+		Rowers++;
+	}
+	ON(ChunkLoading) void Fill(const FChunkLoading& Loading)
+	{
+		// Only the player near it has it
+		AIslet* Buoy = Match::Spawn<AIslet>(Loading.Chunk.Center());
+		Buoy->Chunk = Loading.Chunk;
+		Chunks::Attach(Buoy, Loading.Chunk);
+		Buoys++;
+	}
+	COMMAND(WithSender) void Ask(FPlayerID Sender, EAsked What)
+	{
+		Asked++;
+		Spare = Hired->Wheel;
+		switch (What)
+		{
+			case EAsked::ShowPurse: Visibility::Set<UPurse>(Open, FAudience::Only(Sender)); break;
+			case EAsked::HidePurse: Visibility::Set<UPurse>(Open, FAudience::None()); break;
+			case EAsked::ShowSecret:
+				Visibility::Set(Secret, FAudience::Only(Sender));
+				Visibility::Set(Late, FAudience::Only(Sender));
+				break;
+			case EAsked::HideOpen: Visibility::Set(Open, FAudience::None()); break;
+			case EAsked::ShowOpen: Visibility::Set(Open, FAudience::All()); break;
+			case EAsked::MakeOne: Made = Match::Spawn<ASafe>(FVector(0, 0, 500)); break;
+			case EAsked::HideMade: Visibility::Set(Made, FAudience::None()); break;
+			case EAsked::ShowMade: Visibility::Set(Made, FAudience::Only(Sender)); break;
+			case EAsked::DestroyOpen: Open->Destroy(); break;
+			case EAsked::Row:
+				for (ARower* Rower : Match::FindAll<ARower>())
+				{
+					if (Rower->OwnerId == Sender) Rower->SetActorLocation(FVector(0, 0, 0));
+				}
+				break;
+			case EAsked::HideCoaches:
+				Visibility::Set(Coach, FAudience::None());
+				Visibility::Set(Hired, FAudience::None());
+				break;
+			case EAsked::ShowCoaches:
+				Coach->Wheel->SetSteerAngle(20);
+				Hired->Wheel->SetSteerAngle(20);
+				Visibility::Set(Coach, FAudience::All());
+				Visibility::Set(Hired, FAudience::All());
+				break;
+			case EAsked::Leave: break;
+		}
+	}
 };
 
 // What the one who joined does with the ball, and then what the one who hosts has of it

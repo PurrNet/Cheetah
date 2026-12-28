@@ -1,8 +1,6 @@
 // Purr.Whole: a World Partition whose Actors nobody has loaded, and Level Instances, play whole: what's simulated in them is
 // in the match, and stands on what's there
 
-#include "PurrWholeTest.h"
-
 #include "Algo/Count.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -18,6 +16,7 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/PackageName.h"
 #include "PurrBodies.h"
+#include "PurrAttachedTest.h"
 #include "PurrBuild.h"
 #include "PurrMatch.h"
 #include "PurrTestCheck.h"
@@ -30,15 +29,6 @@
 #include "WorldPartition/WorldPartitionActorDescInstance.h"
 #include "WorldPartition/WorldPartitionHandle.h"
 #include "WorldPartition/WorldPartitionHelpers.h"
-
-AStander::AStander()
-{
-	UBoxComponent* Box = CreateDefaultSubobject<UBoxComponent>(TEXT("Box"));
-	Box->SetBoxExtent(FVector(50));
-	Box->SetCollisionProfileName(TEXT("PhysicsActor"));
-	RootComponent = Box;
-	Body = CreateDefaultSubobject<UPurrBodyComponent>(TEXT("Body"));
-}
 
 namespace
 {
@@ -55,9 +45,11 @@ namespace
 		return Made;
 	}
 
-	AStander* Stander(UWorld* Level, int32 Which, FVector At)
+	AFreight* Stander(UWorld* Level, int32 Which, FVector At)
 	{
-		AStander* Made = Level->SpawnActor<AStander>(At, FRotator::ZeroRotator);
+		AFreight* Made = Level->SpawnActor<AFreight>(At, FRotator::ZeroRotator);
+		CastChecked<UBoxComponent>(Made->GetRootComponent())->SetBoxExtent(FVector(50));
+		Made->Body->Type = EPurrBodyType::Dynamic; // So that the ground is what holds it
 		Made->Which = Which;
 		Made->SetActorLabel(FString::Printf(TEXT("Stander%d"), Which));
 		return Made;
@@ -122,28 +114,28 @@ namespace
 	{
 		UWorld* World = GEditor->PlayWorld;
 		UPurrMatch* Match = World && World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UPurrMatch>() : nullptr;
-		TArray<AStander*> Found;
+		TArray<AFreight*> Found;
 		if (World) // Play may still be starting
 		{
-			for (TActorIterator<AStander> One(World); One; ++One)
+			for (TActorIterator<AFreight> One(World); One; ++One)
 			{
 				Found.Add(*One);
 			}
 		}
-		const bool bTicked = Match && Match->GetTick() >= 120 && Found.Num() && !Found.ContainsByPredicate([](const AStander* One) { return One->Stood < 100; });
+		const bool bTicked = Match && Match->GetTick() >= 120 && Found.Num() && !Found.ContainsByPredicate([](const AFreight* One) { return One->Stood < 100; });
 		if (!bTicked && FPlatformTime::Seconds() < Its->Until)
 		{
 			return false;
 		}
 		FString Said;
-		for (const AStander* One : Found)
+		for (const AFreight* One : Found)
 		{
 			Said += FString::Printf(TEXT(" %d at %s for %d ticks%s;"), One->Which, *One->GetActorLocation().ToCompactString(), One->Stood, One->IsNetStartupActor() ? TEXT("") : TEXT(", which the match spawned"));
 		}
 		bool bAll = Found.Num() == Its->Wanted.Num();
 		for (const TPair<int32, FVector>& Want : Its->Wanted)
 		{
-			bAll &= Found.ContainsByPredicate([&](const AStander* One) { return One->Which == Want.Key && One->IsNetStartupActor() && FVector::Dist(One->GetActorLocation(), Want.Value) < 5; });
+			bAll &= Found.ContainsByPredicate([&](const AFreight* One) { return One->Which == Want.Key && One->IsNetStartupActor() && FVector::Dist(One->GetActorLocation(), Want.Value) < 5; });
 		}
 		Test->TestTrue(FString::Printf(TEXT("%s:%s"), *Its->What, *Said), bAll);
 		return true;
