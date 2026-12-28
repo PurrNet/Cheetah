@@ -91,7 +91,7 @@ void Backpack_named() given (mut Backpack backpack)
     mut int at = 1;
     int other__at107_0 = at;
     at = 0;
-    backpack.slots[other__at107_0].count = 6;
+    backpack.slots[Godot.At(other__at107_0, backpack.slots.count)].count = 6;
     backpack.said.Add(backpack.slots[1].count);
     backpack.slots[1].reward.gold = 40;
     backpack.said.Add(backpack.slots[1].reward.gold);
@@ -384,6 +384,10 @@ event(EarlySpawned) FillMain(with Main)
 // What the scripts call of Godot's nodes, on another entity
 namespace Godot
 {
+    int At(int index, int count) // An index below 0 counts from the end
+    {
+        return index < 0 ? index + count : index;
+    }
     Backpack_Slot PopBack_Backpack_Slot(mut List<Backpack_Slot> list)
     {
         if (list.count == 0) return default;

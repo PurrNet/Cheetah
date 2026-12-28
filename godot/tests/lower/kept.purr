@@ -70,11 +70,11 @@ system Bench__step(mut Bench bench)
     mut Bench_Tool out__104_28_0 = bench.tools[1];
     mut int gave__104_18 = Bench_use__101_6(out__104_28_0);
     bench.tools[1] = out__104_28_0;
-    int left__104_39 = gave__104_18 * 100;
+    int before__104_33 = gave__104_18 * 100;
     mut Bench_Tool out__104_55_3 = bench.tools[1];
     mut int gave__104_45 = Bench_use__101_6(out__104_55_3);
     bench.tools[1] = out__104_55_3;
-    bench.said.Add(left__104_39 + gave__104_45 * 10 + bench.tools[1].uses + bench.tools[0].uses);
+    bench.said.Add(before__104_33 + gave__104_45 * 10 + bench.tools[1].uses + bench.tools[0].uses);
     bench.said.Add(((Bench_Tool__worn(bench.tools[1], 2) ? 1 : 0)) * 10 + ((Bench_Tool__worn(bench.tools[0], 2) ? 1 : 0)));
     int entity = 4;
     int event__entity = entity;

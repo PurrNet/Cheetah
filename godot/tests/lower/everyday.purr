@@ -247,7 +247,7 @@ void Everyday_values() given (mut Everyday everyday)
     everyday.said.Add(Everyday_NEITHER);
     everyday.said.Add(Godot.PowInt(2, 10));
     mut int power = 3;
-    power = Godot.PowInt(power, (3));
+    power = Godot.PowInt(power, 3);
     everyday.said.Add(power);
     everyday.said.Add(Godot.PowInt((-2), 3));
     everyday.said.Add(int(Math.Pow(2.0, 3) / 3.0));
@@ -258,7 +258,7 @@ void Everyday_values() given (mut Everyday everyday)
     List<int> more__149_2 = [72];
     foreach (var part__149_2 in more__149_2) joined.Add(part__149_2);
     everyday.said.Add(joined.count);
-    everyday.said.Add(joined[-1 + joined.count]);
+    everyday.said.Add(joined[Godot.At(-1 + joined.count, joined.count)]);
     List<int> row = [40, 41, 42, 43, 44, 45, 46, 47];
     everyday.said.Add(row[int(Everyday_Mode.FLEE)]);
     everyday.said.Add("name".length);
@@ -337,3 +337,12 @@ event(EarlySpawned) FillMain(with Main)
 [Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    int At(int index, int count) // An index below 0 counts from the end
+    {
+        return index < 0 ? index + count : index;
+    }
+}

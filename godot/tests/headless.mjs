@@ -301,10 +301,11 @@ await run("the editor", 180, project, ["--editor", "--quit-after", "200"]);
 const edited = files["ball.gd"].replace("func half", "\nfunc half");
 writeFileSync(join(project, "ball.gd"), edited);
 await run("reimport after a script edit", 120, project, ["--import"]);
-const broken = edited.replace("func half(x: int) -> int:\n\treturn x", "func half(x: int) -> int:\n\treturn x * 0.5");
+const broken = edited.replace("steps += half(1)", "steps += half(1)\n\thit(self)")
+    + "\n\nfunc hit(from: Ball) -> void:\n\tif from.fires():\n\t\tsteps = 0\n\n\nfunc fires() -> bool:\n\treturn Input.is_action_pressed(\"ui_accept\")\n";
 writeFileSync(join(project, "ball.gd"), broken);
 const bad = await run("a problem purr finds", 600, project, ["--script", "res://build_game.gd"],
-    { code: 1, allowed: ["ball.gd:"], says: ["'Ball.half' returns int, not float", "ok: no match during shutdown"] });
+    { code: 1, allowed: ["ball.gd:"], says: ["'Ball.fires' uses its player's input", "ok: no match during shutdown"] });
 const named = bad.split(/\r?\n/).find((line) => /ball\.gd:\d+/.test(line)) ?? "";
 if (!named.startsWith("res://ball.gd:")) fail(`the problem should be at res://ball.gd, and was said as: ${named}`);
 

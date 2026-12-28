@@ -123,8 +123,7 @@ system Buyer__step(mut Buyer buyer, mut World world)
     }
     if (world.Get<Chest>(buyer.chest).slots.count > 0)
     {
-        mut List<Chest_Slot> list__12_25 = world.Get<Chest>(buyer.chest).slots;
-        int top = list__12_25[list__12_25.count - 1].count;
+        int top = world.Get<Chest>(buyer.chest).slots[world.Get<Chest>(buyer.chest).slots.count - 1].count;
         for (mut int s__at13 = 0; s__at13 < world.Get<Chest>(buyer.chest).slots.count; s__at13++)
         {
             { var given0 = world.Get<Chest>(buyer.chest).slots[s__at13].count; world.Edit<Chest>(buyer.chest, edited) { edited.total += given0; } }
@@ -263,7 +262,7 @@ int Chest_best() given (Chest chest)
     mut int at = -1;
     for (mut int i = 0; i < chest.slots.count; i++)
     {
-        if (at < 0 || chest.slots[i].count > chest.slots[at].count)
+        if (at < 0 || chest.slots[i].count > chest.slots[Godot.At(at, chest.slots.count)].count)
         {
             at = i;
         }
@@ -321,7 +320,7 @@ local worker Land_Tile? Land_highest(List<Land_Tile> tiles__given)
     mut int at = 0;
     for (mut int i = 0; i < tiles.count; i++)
     {
-        if (tiles[i].height > tiles[at].height)
+        if (tiles[i].height > tiles[Godot.At(at, tiles.count)].height)
         {
             at = i;
         }
@@ -373,7 +372,7 @@ system Troop__step(mut Troop troop)
 
 void Troop_hurt(int at, int by) given (mut Troop troop)
 {
-    troop.units[at].hp -= by;
+    troop.units[Godot.At(at, troop.units.count)].hp -= by;
 }
 
 [Tick]
@@ -385,9 +384,9 @@ system War_step(mut Troop troop)
     }
     for (mut int i = troop.units.count - 1; i > -1; i += -1)
     {
-        if (troop.units[i].hp <= 0)
+        if (troop.units[Godot.At(i, troop.units.count)].hp <= 0)
         {
-            troop.units.RemoveAt(i);
+            troop.units.RemoveAt(Godot.At(i, troop.units.count));
         }
     }
     if (troop.units.count > 0)
@@ -440,6 +439,10 @@ namespace Godot
         Chest_Slot first = list[0];
         list.RemoveAt(0);
         return first;
+    }
+    int At(int index, int count) // An index below 0 counts from the end
+    {
+        return index < 0 ? index + count : index;
     }
     Land_Tile PopAt_Land_Tile(mut List<Land_Tile> list, int at)
     {

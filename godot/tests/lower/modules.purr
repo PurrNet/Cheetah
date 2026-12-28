@@ -84,12 +84,12 @@ system Dog__step(mut Dog dog)
         }
     }
     int held__at68_0 = dog.at + 1;
-    mut Dog_Cooldown out__68_20_0 = dog.tricks[held__at68_0];
+    mut Dog_Cooldown out__68_20_0 = dog.tricks[Godot.At(held__at68_0, dog.tricks.count)];
     Dog_Cooldown__step(out__68_20_0);
-    dog.tricks[held__at68_0] = out__68_20_0;
-    mut Dog_Cooldown out__68_20_0_n2 = dog.tricks[held__at68_0];
+    dog.tricks[Godot.At(held__at68_0, dog.tricks.count)] = out__68_20_0;
+    mut Dog_Cooldown out__68_20_0_n2 = dog.tricks[Godot.At(held__at68_0, dog.tricks.count)];
     Dog_Cooldown__step(out__68_20_0_n2);
-    dog.tricks[held__at68_0] = out__68_20_0_n2;
+    dog.tricks[Godot.At(held__at68_0, dog.tricks.count)] = out__68_20_0_n2;
     if (dog.by_name.Has("roll"))
     {
         mut Dog_Cooldown out__72_34_1 = dog.by_name["roll"];
@@ -203,5 +203,9 @@ namespace Godot
     void SetLocalPositionOf(mut World world, Entity e, float3 v)
     {
         world.Edit<Transform>(e, t) { t.localPosition = v; }
+    }
+    int At(int index, int count) // An index below 0 counts from the end
+    {
+        return index < 0 ? index + count : index;
     }
 }

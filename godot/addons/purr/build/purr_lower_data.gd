@@ -150,8 +150,8 @@ func emit() -> void:
 
 ## For godot.json: each class's script and its name there, and what holds one, by script and by class ({field: type}),
 ## which the runner makes the objects of the script's own frame code from (purr_runner.gd, _data_made)
-func shown() -> Dictionary:
-	if types.is_empty():
+func shown(nobody: PurrLowerNobody) -> Dictionary:
+	if types.is_empty() and nobody.held.is_empty() and nobody.signals.is_empty() and nobody.returns.is_empty():
 		return {}
 	var classes := {}
 	var held := {}
@@ -162,7 +162,9 @@ func shown() -> Dictionary:
 		var of := _holding(c.fields + c.get("statics", []))
 		if not of.is_empty():
 			held[c.file] = of
-	return {"classes": classes, "held": held, "returns": returns}
+	for of: String in nobody.held:
+		held[of] = held.get(of, {}).merged(nobody.held[of], true)
+	return {"classes": classes, "held": held, "returns": returns.merged(nobody.returns, true), "signals": nobody.signals, "takes": nobody.takes}
 
 
 ## Whether a value of this type has an object of a data class in it

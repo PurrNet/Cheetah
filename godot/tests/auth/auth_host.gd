@@ -70,7 +70,7 @@ func _process(_delta: float) -> bool:
 			"--script", "res://tests/auth/auth_client.gd", "--", Session.room])
 		if client < 0:
 			return _finish("couldn't start the second Godot")
-	if not FileAccess.file_exists(RESULT):
+	if not FileAccess.file_exists(RESULT) or FileAccess.get_file_as_string(RESULT) == "":   # (made, and not written yet)
 		return false
 	var said: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(RESULT))
 	if said.failure != "":

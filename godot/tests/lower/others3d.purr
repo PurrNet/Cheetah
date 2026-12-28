@@ -56,7 +56,8 @@ component Seer
 system Seer__look(mut Seer seer)
 {
     seer.size = (Seer_chunk_size() at seer.other);
-    seer.hits += (Seer_many() at seer.other);
+    mut int given__13_16 = (Seer_many() at seer.other);
+    seer.hits += given__13_16;
 }
 
 float Seer_chunk_size() given (Chunks.Streaming chunksStreaming)

@@ -16,8 +16,8 @@ event(Spawned) SpawnPlaces__begin(SpawnPlaces spawnPlaces, World world)
     SpawnPlaces under = Godot.Scenes.SpawnPlaces(0, out mut var under__position, out var under__rotation);
     under__position = float3(1, 0, 0);
     Godot.Scenes.SpawnSpawnPlacesUnder(world, this, 0, under__position, under__rotation, under, false, default);
-    SpawnPlaces beside = Godot.Scenes.SpawnPlaces(spawnPlaces.scenes[spawnPlaces.made_of], out var beside__position, out var beside__rotation);
-    Godot.Scenes.SpawnSpawnPlacesUnder(world, world.Parent(this), spawnPlaces.scenes[spawnPlaces.made_of], beside__position, beside__rotation, beside, false, default);
+    SpawnPlaces beside = Godot.Scenes.SpawnPlaces(spawnPlaces.scenes[Godot.At(spawnPlaces.made_of, spawnPlaces.scenes.count)], out var beside__position, out var beside__rotation);
+    Godot.Scenes.SpawnSpawnPlacesUnder(world, world.Parent(this), spawnPlaces.scenes[Godot.At(spawnPlaces.made_of, spawnPlaces.scenes.count)], beside__position, beside__rotation, beside, false, default);
     SpawnPlaces above = Godot.Scenes.SpawnPlaces(spawnPlaces.scenes[1], out var above__position, out var above__rotation);
     Godot.Scenes.SpawnSpawnPlacesUnder(world, world.Parent(this), spawnPlaces.scenes[1], above__position, above__rotation, above, false, default);
     if (!world.Exists(spawnPlaces.other))
@@ -84,3 +84,12 @@ namespace Godot.Scenes
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(Hidden heard) PurrEmbed_Hidden_GodotScene(with GodotScene) { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    int At(int index, int count) // An index below 0 counts from the end
+    {
+        return index < 0 ? index + count : index;
+    }
+}

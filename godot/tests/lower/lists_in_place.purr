@@ -86,7 +86,8 @@ void ListsInPlace_moods() given (mut ListsInPlace listsInPlace)
 
 void ListsInPlace_reads() given (mut ListsInPlace listsInPlace)
 {
-    listsInPlace.said.Add([10, 20, 30][listsInPlace.hp]);
+    mut List<int> list__76_26 = [10, 20, 30];
+    listsInPlace.said.Add(list__76_26[Godot.At(listsInPlace.hp, list__76_26.count)]);
     listsInPlace.said.Add(int([1.0, 2.0][0] / 2 * 10));
     listsInPlace.said.Add(int([listsInPlace.hp, 0.5][1] * 10));
     listsInPlace.said.Add([1, 2, 3].count);
@@ -115,7 +116,8 @@ void ListsInPlace_order() given (mut ListsInPlace listsInPlace)
     int left__93_13 = ListsInPlace_hurt();
     ListsInPlace_add([listsInPlace.hp, 9].Contains(left__93_13));
     ListsInPlace_add([5, 6].Contains(ListsInPlace_hurt()));
-    ListsInPlace_add([listsInPlace.hp, ListsInPlace_hurt()].Contains(listsInPlace.hp));
+    mut int first__95_17 = ListsInPlace_hurt();
+    ListsInPlace_add([listsInPlace.hp, first__95_17].Contains(listsInPlace.hp));
     ListsInPlace_add(listsInPlace.speed > 9.0 && [ListsInPlace_hurt()].Contains(listsInPlace.hp));
     listsInPlace.said.Add(listsInPlace.hp);
     mut bool both__98_18 = listsInPlace.speed > 1.0;
@@ -213,6 +215,10 @@ namespace Godot
         mut int n = 0;
         foreach (var one in list) if (one == what) n += 1;
         return n;
+    }
+    int At(int index, int count) // An index below 0 counts from the end
+    {
+        return index < 0 ? index + count : index;
     }
     int Most_int(List<int> list)
     {

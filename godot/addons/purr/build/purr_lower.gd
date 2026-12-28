@@ -131,6 +131,7 @@ var camera_read := false
 var events_scripts: Array = []
 ## Plain scripts with worker calls or possible physics reads, supplied by the build as [{path, text}].
 var plain_scripts: Array = []
+var other_scripts: Array = []   # ...and the rest, which name nothing of the match but maybe a field, as `$Player.holder`
 ## The project's plain classes that hold nothing of Godot's: the `class_name` of a script outside the match, its path and
 ## whether it `holds` classes or static functions others use (outside_classes). The match has none of their code, which is said where simulated code names one.
 var outside := {}
@@ -184,8 +185,10 @@ var _early := []         # each handler of early_spawned: [its class, its functi
 var _workers := {}       # "<Class>.<func>": the call that starts it (`worker`, `start_worker`), of each worker (_find_workers)
 var _super_targets := {} # "<Class>.<func>": an ancestor's handler a child calls with `super`, written as a helper too
 var _function_names := {}   # every simulated script's functions, by name (has_function)
+var nobody: PurrLowerNobody   # the number each place that holds a player has for nobody
 var _written := {}       # "<first class of the chain>.<fn>": {i: true}, the parameters it changes in place (_find_written)
 var _written_names := {} # the same by the function's name alone
+var _shared_names := {}  # ...and those it is handed where they are because it changes the caller's by another name
 var _player_types := {}    # "<kind>:<scope>": promoted ctx type holding PlayerID (field, static, local, param, ret, signal, view_call)
 var _match_result := {}    # `Simulated.match_result(...)`: {file, line, names: [[class, name, line, col]]}
 var statics_set := {}      # "<class>.<name>": a static variable simulated code sets or changes
@@ -200,6 +203,7 @@ var animator_uses := []           # the names scripts use of an animator, as pur
 var animator_players := []        # {controller, classes}: the classes of each node that plays one
 var baked_animators := {}         # controller's row: what PurrBuildAnimator.describe said of it
 var data: PurrLowerData           # the game's own data classes, `class Slot:`
+var order: PurrLowerOrder         # what each function may change, for the order things are worked out in
 var _tokens := {}                 # each script's tokens by its text (PurrGDParser.read), while lower() runs
 
 
@@ -214,13 +218,38 @@ func box() -> String:
 ## `scripts`: [{path, text}]; `scene`: the main scene's nodes the match has (PurrBuild's descriptions: simulated
 ## nodes with their class, static bodies with none); `actions`: Godot's InputMap, {name: {deadzone, events}}
 func lower(scripts: Array, scene: Array, actions: Dictionary, title: String) -> bool:
+	var stopped := []   # a script error of the lowering's own: Godot goes on after one, with a part of the game missing
+	var heard := Heard.start(func(file: String, line: int, words: String) -> void:
+		if file.begins_with(OWN):
+			stopped.append([_file, doing, "%s, %s:%d" % [words, file.get_file(), line]]))
+	var ok := _lower_whole(scripts, scene, actions, title)
+	Heard.stop(heard)
+	for at in stopped:
+		_file = at[0]
+		_stopped(at[1], at[2])
+	if not ok and errors.is_empty():
+		_stopped(doing, "it stopped before its end")
+	return ok and errors.is_empty()
+
+
+const Heard := preload("res://addons/purr/build/purr_heard.gd")
+const OWN := "res://addons/purr/build/"
+var doing := 1   # the line being lowered
+
+
+## Says that the addon itself stopped at a line, so the build stops too: what it wrote then is missing something
+func _stopped(line: int, why: String) -> void:
+	if not errors.any(func(e: Dictionary) -> bool: return e.code == "PGD0133"):
+		_error(line, 1, "PGD0133", "The addon stopped at this line, which is a bug of its own (%s). Write the line another way to go on, and report it with the line." % why)
+
+
+func _lower_whole(scripts: Array, scene: Array, actions: Dictionary, title: String) -> bool:
 	var given := {}   # what the caller set, for a second pass
 	for p in get_property_list():
 		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
 			given[p.name] = _kept(get(p.name))
 	var ok := _lower(scripts, scene, actions, title)
-	if data != null:
-		data.lower = null   # (each holds the other, and Godot would keep both)
+	_let_go()
 	# An `int` slot (field, static, local, parameter, return, signal, or container key/value/element) that's given a
 	# player holds one: the game is lowered again with it a PlayerID (or container of PlayerID), which views read as the
 	# same int (index + 1, 0 for none). Owner decision.
@@ -243,10 +272,19 @@ func lower(scripts: Array, scene: Array, actions: Dictionary, title: String) -> 
 		_tokens = tokens
 		_player_types = next
 		ok = _lower(scripts, scene, actions, title)
-		if data != null:
-			data.lower = null
+		_let_go()
+		if again == 7 and _player_found.keys().any(func(k: String) -> bool: return has_player_type(_player_found[k]) and merge_player_type(_player_types.get(k, ""), _player_found[k]) != _player_types.get(k, "")):
+			_stopped(doing, "which fields hold a player didn't settle")
 	_tokens = {}
 	return ok
+
+
+# The parts that hold this one: Godot would keep both
+func _let_go() -> void:
+	if data != null:
+		data.lower = null
+	if order != null:
+		order.lower = null
 
 
 static func is_complete_type(t: String) -> bool:
@@ -401,6 +439,7 @@ static func _kept(v: Variant) -> Variant:
 func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) -> bool:
 	_changed_taps.clear()
 	sides = PurrLowerSides.new()
+	nobody = PurrLowerNobody.new()
 	_enums.clear()
 	_cur_class = ""
 	_action_map = actions
@@ -489,7 +528,10 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 		_cur_class = c.name
 		_declare_signals(c)
 	_cur_class = ""
+	_check_joined_names(ordered + system_scripts)
 	_find_written(ordered + system_scripts)
+	order = PurrLowerOrder.new(self)
+	_find_shared(ordered + system_scripts)
 	_input_taken(ordered + system_scripts)
 	_declare_world_signals()
 	_discover_behavior_trees(ordered)
@@ -612,6 +654,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	text = PurrLowerOff.resolve(self, text)
 	lines = _from
 	_check_local_methods(ordered)
+	nobody.settle(self)
 	# Said in the order they are in the scripts, as the panel lists them
 	errors.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a.file != b.file:
@@ -1420,6 +1463,11 @@ func written_params(cls: String, fn: String) -> Dictionary:
 	return _written.get(_written_key(cls, fn), {})
 
 
+## The same by the function's name alone, whichever class's it is
+func written_by_name(fn: String) -> Dictionary:
+	return _written_names.get(fn, {})
+
+
 # Which parameters are changed in place, asked again until a pass over the calls finds no more
 func _find_written(classes: Array) -> void:
 	_written = {}
@@ -1450,8 +1498,81 @@ func _find_written(classes: Array) -> void:
 					more = true
 
 
+# `draw(hand)`, where `draw` changes the field `hand` as it runs, or `mix(a, a)` where `mix` changes one of the two: in
+# Godot the parameter and the field are one array, so it's handed over where it is, as one the function changes is
+func _find_shared(classes: Array) -> void:
+	_shared_names = {}
+	for c in classes:
+		for f in c.funcs:
+			if f.read:
+				var other_names := {}   # `var mine := hand`: `mine` is `hand` too
+				for pair in _ctx_script._all_stmts(f.body):
+					if pair[0].k == "var" and pair[0].value != null:
+						var of := PurrLowerOrder.own_name(pair[0].value)
+						if of != "":
+							other_names[pair[0].name] = other_names.get(of, of)
+				_share_in(f.body, classes, other_names)
+
+
+func _share_in(node, classes: Array, other_names: Dictionary) -> void:
+	if node is Array:
+		for part in node:
+			_share_in(part, classes, other_names)
+		return
+	if not node is Dictionary:
+		return
+	if node.get("k", "") == "call" and node.callee.k in ["name", "attr"] and not node.args.is_empty():
+		var fn: String = node.callee.id if node.callee.k == "name" else node.callee.name
+		if has_function(fn):
+			var names: Array = node.args.map(func(a: Dictionary) -> String: return other_names.get(PurrLowerOrder.own_name(a), PurrLowerOrder.own_name(a)))
+			for i in names.size():
+				if names[i] == "":
+					continue
+				var twice := false
+				for other in written_by_name(fn):
+					twice = twice or other != i and other < names.size() and names[other] == names[i]
+				if twice or order.of(fn).get(names[i], 0) & PurrLowerOrder.EDITED != 0:
+					_share(classes, fn, i, names[i], twice)
+	for key in node:
+		if node[key] is Array or node[key] is Dictionary:
+			_share_in(node[key], classes, other_names)
+
+
+func _share(classes: Array, fn: String, pi: int, name: String, twice: bool) -> void:
+	for c in classes:
+		for f in c.funcs:
+			if f.name != fn or not f.read or pi >= f.params.size() or not by_reference(f.params[pi].type) or _set_at(f.body, f.params[pi].name) >= 0:
+				continue
+			if not twice and order.sets_first(f, name):   # the parameter is the old array by then, and only it is
+				continue
+			var key := _written_key(c.name, fn)
+			_written[key] = _written.get(key, {}).merged({pi: true})
+			_shared_names[fn] = _shared_names.get(fn, {}).merged({pi: true})
+
+
 # The first line that changes what `name` holds in place, -1 for none
 func _written_at(node, name: String) -> int:
+	var at := _changed_at(node, name)
+	for other in _named_again(node, name):   # `var mine := list`, and `mine` changed
+		var found := _changed_at(node, other)
+		if found >= 0 and (at < 0 or found < at):
+			at = found
+	return at
+
+
+# The locals given an array another name holds, `var mine := list`: the same one
+func _named_again(node, name: String) -> Array:
+	var out := []
+	for pair in _ctx_script._all_stmts(node):
+		var s: Dictionary = pair[0]
+		if s.k == "var" and s.value != null and not out.has(s.name):
+			var from := PurrLowerLists.written(s.value)
+			if from.k == "name" and (from.id == name or out.has(from.id)):
+				out.append(s.name)
+	return out
+
+
+func _changed_at(node, name: String) -> int:
 	var at := -1
 	if node is Dictionary:
 		if node.get("k", "") == "assign" and node.target.k != "name" and _place_root(node.target) == name:
@@ -1465,7 +1586,7 @@ func _written_at(node, name: String) -> int:
 		return -1
 	for part in (node.values() if node is Dictionary else node):
 		if part is Dictionary or part is Array:
-			var found := _written_at(part, name)
+			var found := _changed_at(part, name)
 			if found >= 0 and (at < 0 or found < at):
 				at = found
 	return at
@@ -1497,13 +1618,14 @@ func handed_written(node) -> Dictionary:
 	var out := {}
 	if node is Dictionary:
 		if node.get("k", "") == "call" and node.callee.k in ["name", "attr"]:
-			var taken: Dictionary = _written_names.get(node.callee.id if node.callee.k == "name" else node.callee.name, {})
+			var fn: String = node.callee.id if node.callee.k == "name" else node.callee.name
+			var taken: Dictionary = _written_names.get(fn, {}).merged(_shared_names.get(fn, {}))
 			for i in taken:
 				if i < node.args.size() and _place_root(node.args[i]) != "":
 					out[_place_root(node.args[i])] = true
 	elif not node is Array:
 		return out
-	if _written_names.is_empty():
+	if _written_names.is_empty() and _shared_names.is_empty():
 		return out
 	for part in (node.values() if node is Dictionary else node):
 		if part is Dictionary or part is Array:
@@ -1690,6 +1812,9 @@ func _validate_bindings(c: Dictionary) -> void:
 				_error(b.line, b.col, "PGD0097", "`%s` is used in the match (`Simulated.on` or `command`) and locally (`Simulated.%s`). Split it into two functions." % [fn_name, bkind])
 				continue
 			info.bound_local[fn_name] = true
+			if resolved.kind == "signal":
+				var handed: Array = _signals.get(resolved.sig_name, {}).get("params", [])
+				nobody.hands(c.name, fn_name, range(handed.size()).map(func(i: int) -> String: return "signal:%s.%d" % [resolved.sig_name, i] if _ctx_type(handed[i].type) == "PlayerID" else ""))
 	for cmd in c.get("commands", []):
 		if cmd.args.size() != 1 or cmd.args[0].k != "name":
 			_error(cmd.line, cmd.col, "PGD0097", "`Simulated.command` needs a function of this script: `Simulated.command(fn).with_sender()` or `.with_ownership()`.")
@@ -1862,6 +1987,8 @@ func _validate_changed_binding(info: Dictionary, c: Dictionary, b: Dictionary, a
 			_error(b.line, b.col, "PGD0097", "`%s` is used both in the match and locally (`%s`). Split it into two functions." % [fn_name, mark])
 			return
 		info.bound_local[fn_name] = true
+		var watched := "%s:%s.%s" % ["static" if is_static else "field", owner_cls, field_name] if ftype == "PlayerID" else ""
+		nobody.hands(c.name, fn_name, [watched, watched])
 		var is_ver := bkind == "changed_verified"
 		var safe := "%s_%s" % [purr_owner, field_name]
 		var tap_name := "PurrEmbed_Changed_%s_%s%s" % [safe, info.name, "_Verified" if is_ver else ""]
@@ -2324,8 +2451,31 @@ func _signal_events() -> void:
 	_emit("}", "", 0)
 
 
+# A class's functions, constants and enums are `<Class>_<name>` in Purr, so two classes can make one name of two:
+# `Foo_bar`'s `x` and `Foo`'s `bar_x`
+func _check_joined_names(classes: Array) -> void:
+	var made := {}
+	for c in classes:
+		made[c.name] = [c.name, ""]
+	for c in classes:
+		var enums: Array = c.get("enums", []).values() if c.get("enums", []) is Dictionary else c.get("enums", [])
+		for own in c.funcs + c.consts + enums:
+			if own.get("name", "") == "":
+				continue
+			var name := "%s_%s" % [c.name, own.name]
+			if made.has(name) and made[name][0] != c.name:
+				_file = c.file
+				_error(own.get("line", 1), own.get("col", 1), "PGD0132", "`%s` of `%s` and %s are both `%s` in the match. Rename one of them." % [
+					own.name, c.name, "`%s` of `%s`" % [made[name][1], made[name][0]] if made[name][1] != "" else "the class `%s`" % made[name][0], name])
+			else:
+				made[name] = [c.name, own.name]
+
+
+
 # These names cross the scene and event boundary unchanged. Diagnose them at the declaration.
 func check_name(at: Dictionary) -> void:
+	if at.name in ["Godot", "Math", "Debug", "Random"] and at.get("k", "") != "func":
+		_error(at.line, at.col, "PGD0102", "`%s` is a name the match's own code uses. Rename it, for example to `my_%s`." % [at.name, at.name.to_lower()])
 	if at.name.begins_with("purr_") or (at.name.begins_with(PurrGDParser.SHAPE_FIELD) and not at.has("shapes")) \
 			or (at.name.begins_with(PurrGDParser.RAY_FIELD) and not at.has("rays")):
 		_error(at.line, at.col, "PGD0102", "`%s` is reserved in simulated code. Rename it, for example to `my_%s`." % [at.name, at.name])
@@ -2478,11 +2628,13 @@ func _field_decl_line(c: Dictionary, f: Dictionary, is_static: bool) -> String:
 	if f.has("result"):
 		marks.append("MatchResult")
 	var line := "    %s%s %s" % ["[%s] " % ", ".join(marks) if not marks.is_empty() else "", t, word(f.name)]
-	if f.type == "PlayerID" and f.value != null and f.value.k == "unary" and f.value.op == "-":
-		return line + ";"   # an int field that holds a player, first none (`var seeker := -1`)
-	if f.type == "PlayerID" and f.value != null and f.value.k == "num" and not f.value.get("is_float", false):
-		var number := int(f.value.text)   # an int field that holds a player: its first value, a player's number
-		return line + (" = PlayerID(%d);" % (number - 1) if number > 0 else ";")
+	if f.value != null and has_player_type(f.type):   # an int field that holds a player: its first value, a player's number or nobody's
+		var ctx := _ctx_of({}, "const")
+		ctx.const_class = c.name
+		ctx.note_nobody("%s:%s.%s" % ["static" if is_static else "field", c.name, f.name], f.name, f.value)
+		var number = ctx.nobody_number(f.value)
+		if f.type == "PlayerID" and number is int:
+			return line + (" = PlayerID(%d);" % (number - 1) if number > 0 else ";")
 	if f.value != null:
 		if (f.value.k == "array" and f.value.items.is_empty()) \
 				or (PACKED_ARRAYS.has(f.type) and _empty_packed_array(f.value) == f.type):
@@ -2795,7 +2947,7 @@ func _new_ctx(info: Dictionary, f: Dictionary, kind: String, declared = null) ->
 	ctx.fclass = f.get("cls", info.get("name", ""))
 	var scope_cls: String = info.get("name", ctx.fclass)
 	ctx.scope_class = scope_cls
-	ctx.assigned = _assigned(f.body, declared)
+	ctx.assigned = _assigned_too(f.body, declared)
 	var is_helper_fn: bool = kind == "helper" and (info.is_empty() or not info.get("bound_sim", {}).has(f.name))
 	if is_helper_fn:
 		ctx.ret_type = ret_ctx_type(scope_cls, f.name, f.ret)
@@ -2866,6 +3018,20 @@ static func _assigned(stmts: Array, declared = null) -> Dictionary:
 			"match":
 				for b in s.branches:
 					out.merge(_assigned(b.body, declared))
+	return out
+
+
+# The same of a function's locals and parameters, and of what each has another name for: `var mine := list`
+func _assigned_too(stmts: Array, declared = null) -> Dictionary:
+	var out := _assigned(stmts, declared)
+	var pairs: Array = _ctx_script._all_stmts(stmts)
+	pairs.reverse()
+	for pair in pairs:
+		var s: Dictionary = pair[0]
+		if s.k == "var" and s.value != null and out.has(s.name) and _changed_at(stmts, s.name) >= 0:
+			var from := PurrLowerLists.written(s.value)
+			if from.k == "name":
+				out[from.id] = true
 	return out
 
 
@@ -3451,8 +3617,8 @@ func _check_local_methods(classes: Array) -> void:
 			if not f.read and f.has("view_tokens"):
 				# PGD0021 already explains how to turn this local function into a helper.
 				var called: bool = _called_local.has(c.name + "." + f.name) and not _classes[c.name].bound_local.has(f.name)
-				_check_view_access(c.name, f.view_tokens, called, _classes[c.name].bound_local.has(f.name) or _classes[c.name].view_calls.has(f.name))
-			elif f.read and not sides.uses(self, "%s.%s" % [c.name, f.name]).is_empty():
+				_check_view_access(c.name, f.view_tokens, called, _classes[c.name].bound_local.has(f.name) or _classes[c.name].view_calls.has(f.name), nobody.handed(c.name, f.name, f.view_tokens))
+			elif f.read and f.has("tokens") and not sides.uses(self, "%s.%s" % [c.name, f.name]).is_empty():
 				# This machine's by what it does: what it hands on to be called is read as its other code is, `tween.tween_callback(refill)`
 				var said := errors
 				errors = []
@@ -3464,12 +3630,12 @@ func _check_local_methods(classes: Array) -> void:
 						say(e)
 			for e in f.get("scene_changes", []):
 				_error(e.line, e.col, "PGD0112", "`%s` in `%s` would change the scene on this machine alone, and the match would go on in the old one. Change it in simulated code (a function `Simulated.on` runs), or send a command whose function changes it: `Simulated.send_command(node.restart, [])`." % [e.name, f.name])
-	for s in plain_scripts:
+	for s in plain_scripts + other_scripts:
 		if GUESS_MARKS.keys().any(func(mark: String) -> bool: return s.text.contains("Simulated." + mark)) or s.text.contains("Simulated." + OLD_GUESS_MARK):
 			_file = s.path
 			var marks := PurrGDParser.new()
 			_misplaced_guess_marks(marks.read(s.text, _tokens))
-		if (has_physics_read(s.text) or s.text.contains("free(") or changing.any(func(name: String) -> bool: return s.text.contains(name))) and _names_a_body(s.text):
+		if (has_physics_read(s.text) or s.text.contains("free(") or changing.any(func(name: String) -> bool: return s.text.contains(name))) and _names_a_body(s.text) or nobody.named_in(self, s.text):
 			_file = s.path
 			var parser := PurrGDParser.new()
 			var tokens := parser.read(s.text, _tokens)
@@ -3587,7 +3753,8 @@ func _check_physics_read(cls: String, tokens: Array, at: int, names: Dictionary,
 
 
 # `heard`: whether the match calls the function, with nodes of its own (a `Simulated.local` handler, a view call)
-func _check_view_access(cls: String, tokens: Array, called_local := false, heard := false) -> void:
+# `players`: its parameters that are handed what a player's place holds (PurrLowerNobody.handed)
+func _check_view_access(cls: String, tokens: Array, called_local := false, heard := false, players := {}) -> void:
 	var made = null   # made_here, once a node is freed
 	var names := {}
 	var scopes := []
@@ -3596,6 +3763,8 @@ func _check_view_access(cls: String, tokens: Array, called_local := false, heard
 	while i < tokens.size():
 		var t: Dictionary = tokens[i]
 		i += 1
+		if t.k == "ident" and _found_changes == null and not tokens[i - 2].text in ["var", "const", "for", "func"]:
+			nobody.compared(self, cls, tokens, i - 1, [names, inner], players)
 		if t.k == "indent":
 			scopes.append(names)
 			names = names.duplicate()
@@ -3607,6 +3776,7 @@ func _check_view_access(cls: String, tokens: Array, called_local := false, heard
 			inner = {}
 		elif t.k == "kw" and t.text in ["var", "const", "for"] and i < tokens.size() and tokens[i].k == "ident":
 			var scope: Dictionary = inner if t.text == "for" else names
+			nobody.names(self, cls, tokens, i, t.text == "for", [names, inner], players)
 			scope[tokens[i].text] = _view_type(tokens, i)
 			# A common HUD reference is `var player := get_node("Player") as Player`.
 			if i + 1 < tokens.size() and tokens[i + 1].text == ":=":
@@ -4964,6 +5134,14 @@ func clip_events() -> Array:
 	return out
 
 
+# A scene gives a field for a player this number
+func _scene_nobody(slot: String, name: String, number: int) -> void:
+	var was := _file
+	_file = _scene_file()
+	nobody.note(self, slot, name, number, 0, 0)
+	_file = was
+
+
 func _field_values(cls: String, values: Dictionary) -> Array:
 	var out := []
 	var info: Dictionary = _classes[cls]
@@ -4989,12 +5167,15 @@ func _field_values(cls: String, values: Dictionary) -> Array:
 		elif t == "PlayerID":
 			if typeof(values[name]) == TYPE_INT:
 				var pn := int(values[name])
+				if pn != 0 or info.fields[name].value != null:   # `var seeker: int` alone is 0 before any script says who
+					_scene_nobody("field:%s.%s" % [cls, name], "%s.%s" % [cls, name], pn)
 				v = "PlayerID(%d)" % (pn - 1) if pn > 0 else "default"
 		elif t == "Array[PlayerID]":
 			if values[name] is Array:
 				var pitems := PackedStringArray()
 				for elem in values[name]:
 					var pn := int(elem)
+					_scene_nobody("field:%s.%s[]" % [cls, name], "%s.%s" % [cls, name], pn)
 					pitems.append("PlayerID(%d)" % (pn - 1) if pn > 0 else "default")
 				v = "[%s]" % ", ".join(pitems)
 		elif TYPES.has(t) or t.begins_with("Array["):
@@ -5291,6 +5472,8 @@ func _bind_view_call(c: Dictionary, info: Dictionary, vc: Dictionary, is_system:
 		params.append({"name": p.name, "type": ctype, "preset": given})
 		ev_fields.append({"name": field, "purr": purr})
 		names.append(field)
+		nobody.shown("Godot.Views.%s_%s" % [c.name, fn_name], field, ctype, vckey)
+	nobody.hands(c.name, fn_name, range(params.size()).map(func(pi: int) -> String: return "view_call:%s.%s.%d" % [c.name, fn_name, pi] if params[pi].type == "PlayerID" else ""))
 	var ev_name := "%s_%s" % [c.name, fn_name]
 	var is_static: bool = found.get("static", false)
 	info.view_calls[fn_name] = {"cls": c.name, "fn": fn_name, "event": ev_name, "line": info.view_calls.size(), "params": params, "is_static": is_static,
@@ -5866,7 +6049,7 @@ func _input_function(own: Dictionary, f: Dictionary) -> void:
 	ctx.scope_class = own.name
 	ctx.const_class = own.name
 	ctx.input_self = "playerInput"
-	ctx.assigned = _assigned(f.body)
+	ctx.assigned = _assigned_too(f.body)
 	ctx.ret_type = ret_ctx_type(own.name, f.name, f.ret)
 	var params := ["%s playerInput" % own.name]
 	var pre := []
@@ -6178,7 +6361,7 @@ func _system_func(sys: Dictionary, f: Dictionary, binding: Dictionary) -> void:
 	ctx.fclass = sys.name
 	ctx.const_class = sys.name
 	ctx.view_owner = sys.name
-	ctx.assigned = _assigned(f.body)
+	ctx.assigned = _assigned_too(f.body)
 	_name_input(ctx, f)
 	if not _bind_system_params(ctx, sys, f, 0):
 		return
@@ -6197,7 +6380,7 @@ func _system_handler(sys: Dictionary, f: Dictionary, event: String, var_name: St
 	ctx.const_class = sys.name
 	ctx.view_owner = sys.name
 	var declared := {}
-	ctx.assigned = _assigned(f.body, declared)
+	ctx.assigned = _assigned_too(f.body, declared)
 	for p in f.params.slice(fields.size()):
 		declared[p.name] = true
 	var_name = _event_name(var_name, declared)
@@ -6235,7 +6418,7 @@ func _system_ctx(sys: Dictionary, f: Dictionary) -> RefCounted:
 	ctx.fclass = sys.name
 	ctx.const_class = sys.name
 	ctx.view_owner = sys.name
-	ctx.assigned = _assigned(f.body)
+	ctx.assigned = _assigned_too(f.body)
 	for p in f.params:
 		var t := _ctx_type(p.type)
 		ctx.locals[p.name] = t if t != "" else p.type
@@ -6262,7 +6445,7 @@ func _system_helper_lines(sys: Dictionary, f: Dictionary, ctx: RefCounted) -> vo
 	ctx.scope_class = sys.name
 	ctx.const_class = sys.name
 	ctx.view_owner = sys.name
-	ctx.assigned = _assigned(f.body)
+	ctx.assigned = _assigned_too(f.body)
 	ctx.ret_type = ret_ctx_type(sys.name, f.name, f.ret)
 	var params := []
 	var pre := []
@@ -6506,7 +6689,7 @@ func _chunk_system_handler(sys: Dictionary, f: Dictionary, event: String, bindin
 	ctx.fclass = sys.name
 	ctx.const_class = sys.name
 	ctx.view_owner = sys.name
-	ctx.assigned = _assigned(f.body)
+	ctx.assigned = _assigned_too(f.body)
 	var pname: String = f.params[0].name
 	ctx.locals[pname] = "Chunks.Chunk"
 	ctx.is_global_sys = false
