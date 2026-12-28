@@ -12,12 +12,7 @@ var near := 0
 var drop := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.on(body_entered, _entered)
-	Simulated.on(body_exited, _exited)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	if position.y > 500.0:
 		apply_central_impulse(Vector2.UP * thrust * delta)
@@ -71,9 +66,11 @@ func _step(delta: float) -> void:
 		near += 1
 
 
+#@on(body_entered)
 func _entered(_body: Node) -> void:
 	touching += 1
 
 
+#@on(body_exited)
 func _exited(_body: Node) -> void:
 	touching -= 1

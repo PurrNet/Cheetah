@@ -77,10 +77,7 @@ extends SimulatedIdentity
 @export var speed := 5.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _move)
-
-
+#@simulate
 func _move(delta: float) -> void:                    # reads the owner's actions
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	position += Vector3(input.x, 0.0, input.y) * speed * delta
@@ -164,10 +161,7 @@ extends SimulatedIdentity
 @export var player_scene: PackedScene
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _join)
-
-
+#@on(Simulated.player_joined)
 func _join(player: int) -> void:
 	for theirs: Mover in Simulated.find_all(Mover):
 		if theirs.owner_id == player:
@@ -862,10 +856,7 @@ var heading := 0.0
 var sprinting := false
 
 
-func _ready() -> void:
-	Simulated.on(tick, _aim)
-
-
+#@simulate
 func _aim(_delta: float) -> void:
 	var turn := Input.get_axis("move_left", "move_right")
 	heading -= turn * 0.05
@@ -933,10 +924,7 @@ extends SimulatedIdentity
 var target := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _aim)
-
-
+#@simulate
 func _aim(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var mouse := get_viewport().get_mouse_position()
@@ -1373,14 +1361,11 @@ Say what the input holds in a script of its own:
 class_name Aim
 extends SimulatedInput
 
+#@absolute   # where they face: a guess keeps it
 var yaw := 0.0
 var move := Vector2.ZERO
+#@dont_extrapolate   # a guess lets go of it at once
 var jump := false
-
-
-func _init() -> void:
-	Simulated.absolute(yaw)                             # where they face: a guess keeps it
-	Simulated.dont_extrapolate(jump)                    # a guess lets go of it at once
 ```
 
 A plain script fills one and hands it over each frame:
@@ -1416,10 +1401,7 @@ extends SimulatedIdentity
 var jumps := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float, aim: Aim) -> void:             # the owner's, on every machine
 	var facing := Quaternion(Vector3.UP, aim.yaw)
 	position += facing * Vector3(aim.move.x, 0.0, aim.move.y) * speed * delta
@@ -1682,13 +1664,10 @@ void ATurret::Tick(float DeltaSeconds)
 class_name TurretInput
 extends SimulatedInput
 
+#@accumulate   # how far, since the last tick
 var turn := 0.0
+#@accumulate   # true in one tick
 var fire := false
-
-
-func _init() -> void:
-	Simulated.accumulate(turn)                          # how far, since the last tick
-	Simulated.accumulate(fire)                          # true in one tick
 ```
 
 `Purr.set_input` takes what is in such a field and leaves zero in your object, so you only ever add to it:
@@ -1717,10 +1696,7 @@ var yaw := 0.0
 var shots := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _aim)
-
-
+#@simulate
 func _aim(_delta: float, input: TurretInput) -> void:
 	yaw += clampf(input.turn, -4.0, 4.0)                # no faster than 4 degrees a tick
 	quaternion = Quaternion(Vector3.UP, deg_to_rad(yaw))
@@ -1797,12 +1773,9 @@ And where they aim:
 class_name AimInput
 extends SimulatedInput
 
+#@absolute
 var yaw := 0.0
 var fire := false
-
-
-func _init() -> void:
-	Simulated.absolute(yaw)
 ```
 
 :::
@@ -1880,15 +1853,12 @@ extends SimulatedIdentity
 var shots := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _move)
-	Simulated.on(tick, _shoot)
-
-
+#@simulate
 func _move(delta: float, move: MoveInput) -> void:      # only how they move
 	position += Vector3(move.direction.x, 0.0, move.direction.y) * 5.0 * delta
 
 
+#@simulate
 func _shoot(_delta: float, aim: AimInput, move: MoveInput) -> void:  # both
 	quaternion = Quaternion(Vector3.UP, aim.yaw)
 	if aim.fire and not move.jump:

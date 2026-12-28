@@ -13,10 +13,7 @@ var steps := 3
 var near := false
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	aim = lerp_angle(aim, PI, TURN) + round(aim) + wrapf(aim, -PI, PI)
 	aim = rotate_toward(aim, 1.0, delta) + fposmod(aim, 2.0) + snapped(aim, 0.5)

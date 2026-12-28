@@ -22,6 +22,10 @@ config/features=PackedStringArray("4.7")
 
 Purr="*res://addons/purr/runtime/purr_runner.gd"
 
+[debug]
+
+gdscript/warnings/unused_signal=0
+
 [editor_plugins]
 
 enabled=PackedStringArray("res://addons/purr/plugin.cfg")

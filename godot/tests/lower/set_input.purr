@@ -38,7 +38,7 @@ system Player__step(mut Player player, mut Transform transform, Time time, Aim p
     if (playerInput.fire)
     {
         player.shots += 1;
-        Send(Godot.Views.V0 { self = this, line = 32, a0 = playerInput.yaw, a1 = player.shots });
+        Send(Godot.Views.V0 { self = this, line = 28, a0 = playerInput.yaw, a1 = player.shots });
     }
 }
 

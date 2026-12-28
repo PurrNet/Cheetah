@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs inside game-ci's Unity editor image (unityci/editor:ubuntu-<version>-base-3) for Validate
+# Runs inside game-ci's Unity editor image (unityci/editor:ubuntu-<version>-base-4) for Validate
 # (.github/workflows/validate.yml), the checkout as its working folder, Node from the runner on
 # PATH:
 #

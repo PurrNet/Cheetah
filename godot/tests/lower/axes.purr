@@ -30,7 +30,7 @@ system Weathercock__step(mut Weathercock weathercock, mut Transform transform, T
         weathercock.ahead = (Godot.PositionOf(world, weathercock.target) + Godot.GlobalBasisOf(world, weathercock.target, float3(0, 1, 0))) + Godot.PositionOf(world, weathercock.target);
         weathercock.ahead = Godot.Euler(Godot.GlobalRotationOf(world, weathercock.target));
         Godot.SetGlobalRotationOf(world, weathercock.target, quaternion.Euler(weathercock.ahead));
-        { mut var turned_31_10 = (Godot.Euler(Godot.GlobalRotationOf(world, weathercock.target)) * 57.29577951308232); turned_31_10.y += 5.0; Godot.SetGlobalRotationOf(world, weathercock.target, quaternion.Euler((turned_31_10) * 0.017453292519943295)); }
+        { mut var turned_28_10 = (Godot.Euler(Godot.GlobalRotationOf(world, weathercock.target)) * 57.29577951308232); turned_28_10.y += 5.0; Godot.SetGlobalRotationOf(world, weathercock.target, quaternion.Euler((turned_28_10) * 0.017453292519943295)); }
     }
     foreach (var other in everyWeathercock)
     {

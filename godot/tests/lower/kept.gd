@@ -18,10 +18,6 @@ var tools: Array[Tool] = []
 var tags: Array[int] = [4, 9, 1, 7, 2]
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
 func twice(n: int) -> int:
 	return n * 2
 
@@ -31,6 +27,7 @@ static func half(n: float) -> float:
 	return part.call(2.0)
 
 
+#@simulate
 func _step(_delta: float) -> void:
 	if not said.is_empty():
 		return

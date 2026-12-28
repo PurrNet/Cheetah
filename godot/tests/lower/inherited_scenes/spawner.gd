@@ -6,10 +6,7 @@ extends SimulatedIdentity
 @export var scenes: Array[PackedScene]
 
 
-func _ready() -> void:
-	Simulated.on(spawned, _begin)
-
-
+#@on(spawned)
 func _begin() -> void:
 	var first := preload("res://ghost.tscn").instantiate() as Enemy
 	first.health = 9

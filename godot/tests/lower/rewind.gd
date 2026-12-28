@@ -10,10 +10,7 @@ var near := 0
 var drop := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	rewind = true
 	var space := Simulated.rewind_3d()

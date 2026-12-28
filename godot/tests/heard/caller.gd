@@ -32,25 +32,7 @@ var counts: PackedInt32Array
 var _asked := false
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.local(plain, _plain)
-	Simulated.verified(plain, _plain_verified)
-	Simulated.local(numbers, _numbers)
-	Simulated.verified(numbers, _numbers_verified)
-	Simulated.local(places, _places)
-	Simulated.local(words, _words)
-	Simulated.local(someone, _someone)
-	Simulated.verified(someone, _someone_verified)
-	Simulated.local(several, _several)
-	Simulated.changed_local("beat", _beat_changed)
-	Simulated.changed_verified("beat", _beat_confirmed)
-	Simulated.changed_local("temper", _temper_changed)
-	Simulated.changed_local("nearest", _nearest_changed)
-	Simulated.changed_verified("nearest", _nearest_changed)
-	Simulated.changed_local("spot", _spot_changed)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	if friend == null:
 		return
@@ -105,15 +87,18 @@ func _write(what: String) -> void:
 	HeardLog.lines.append("%s %s" % [name, what])
 
 
+#@on(plain) @local
 func _plain() -> void:
 	_write("plain, of %d" % Simulated.find_all(Caller).size())
 
 
+#@on(plain) @local @verified
 func _plain_verified() -> void:
 	_write("plain confirmed")
 
 
 # What isn't raised yet must still be heard when the packet is written again under it
+#@on(numbers) @local
 func _numbers(count: int, part: float, sure: bool) -> void:
 	_write("numbers %d %s %s" % [count, part, sure])
 	if count == 21 or not _asked:
@@ -121,48 +106,60 @@ func _numbers(count: int, part: float, sure: bool) -> void:
 		Purr.want_event("Godot.Signals.words")
 
 
+#@on(numbers) @local @verified
 func _numbers_verified(count: int, part: float, sure: bool) -> void:
 	_write("numbers %d %s %s confirmed" % [count, part, sure])
 
 
+#@on(places) @local
 func _places(flat: Vector2, at: Vector3, turn: Quaternion) -> void:
 	_write("places %s %s %s" % [var_to_str(flat), var_to_str(at), var_to_str(turn)])
 
 
+#@on(words) @local
 func _words(said: String, mood: Mood) -> void:
 	_write("words %s %d" % [said, mood])
 
 
+#@on(someone) @local
 func _someone(who: Caller) -> void:
 	_write("someone %s" % [who.name if who != null else &"nobody"])
 
 
+#@on(someone) @local @verified
 func _someone_verified(who: Caller) -> void:
 	_write("someone %s confirmed" % [who.name if who != null else &"nobody"])
 
 
+#@on(several) @local
 func _several(list: Array[int]) -> void:
 	_write("several %s" % [list])
 
 
 # (its Echo has a `beat` of its own, whose changes aren't the caller's)
+#@on_changed(beat) @local
 func _beat_changed(was: int, now: int) -> void:
 	_write("beat %d to %d" % [was, now])
 	if now == 24:
 		Purr.want_event("Godot.Signals.places")
 
 
+#@on_changed(beat) @local @verified
 func _beat_confirmed(now: int) -> void:
 	_write("beat %d confirmed" % now)
 
 
+#@on_changed(temper) @local
 func _temper_changed(was: Mood, now: Mood) -> void:
 	_write("temper %d to %d" % [was, now])
 
 
+#@on_changed(nearest) @local
+#@on_changed(nearest) @local @verified
 func _nearest_changed(was: Caller, now: Caller) -> void:
 	_write("nearest %s to %s" % [was.name if was != null else &"nobody", now.name if now != null else &"nobody"])
 
 
+#@on_changed(spot) @local
 func _spot_changed() -> void:
 	_write("spot")

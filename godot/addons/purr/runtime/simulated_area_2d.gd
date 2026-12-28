@@ -1,11 +1,11 @@
 @icon("res://addons/purr/icons/SimulatedArea2D.svg")
-## An Area2D simulated in the match. Connect `body_entered` and `body_exited` in `_ready` with
-## `Simulated.on(body_entered, _touched)`.
+## An Area2D simulated in the match. Write `#@on(body_entered)` or `#@on(body_exited)` above the function that
+## handles it.
 ## See addons/purr/docs/getting-started.md.
 class_name SimulatedArea2D
 extends Area2D
 
-var entity: Dictionary = {}
+var entity: Dictionary = preload("res://addons/purr/runtime/simulated_only.gd").entity_of(self)
 var alive := false
 ## Whether this machine's player owns the entity.
 var is_owner := false

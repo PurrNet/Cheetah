@@ -7,42 +7,39 @@ extends SimulatedIdentity
 var life := 10
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.local(spawned, _heard_spawned)
-	Simulated.verified(spawned, _heard_spawned_verified)
-	Simulated.local(destroyed, _heard_destroyed)
-	Simulated.verified(destroyed, _heard_destroyed_verified)
-	Simulated.local(shown, _heard_shown)
-	Simulated.local(hidden, _heard_hidden)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	life -= 1
 	if life <= 0:
 		queue_free()
 
 
+#@on(spawned) @local
 func _heard_spawned() -> void:
 	_heard("spawned")
 
 
+#@on(spawned) @local @verified
 func _heard_spawned_verified() -> void:
 	_heard("spawned verified")
 
 
+#@on(destroyed) @local
 func _heard_destroyed() -> void:
 	_heard("destroyed")
 
 
+#@on(destroyed) @local @verified
 func _heard_destroyed_verified() -> void:
 	_heard("destroyed verified")
 
 
+#@on(shown) @local
 func _heard_shown() -> void:
 	_heard("shown")
 
 
+#@on(hidden) @local
 func _heard_hidden() -> void:
 	_heard("hidden")
 

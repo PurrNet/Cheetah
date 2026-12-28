@@ -17,11 +17,7 @@ var felt := Vector3.ZERO   # where the match has the hand, in the tick its goal 
 var after := Vector3.ZERO   # ...and once no goal is
 
 
-func _ready() -> void:
-	Simulated.on(tick, _aim)
-	Simulated.on(tick, _feel).after(_aim)
-
-
+#@simulate
 func _aim(_delta: float) -> void:
 	ticks += 1
 	if ticks > FOR:
@@ -36,6 +32,7 @@ func _aim(_delta: float) -> void:
 	anim.set_look_at_weight(1.0, 0.0, 1.0, 0.0, 0.0)
 
 
+#@simulate @after(_aim)
 func _feel(_delta: float) -> void:
 	if palm == null:
 		return

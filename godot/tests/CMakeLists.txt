@@ -82,6 +82,7 @@
 #     answered from what is shown, changes refused (ask.gd, ask_csharp.gd)
 #   purr_godot_animator2d, purr_godot_csharp_animator2d: a 2D rig of Bone2D and other Node2D nodes (animator2d/), with bodies
 #     and simulated nodes on its bones: where the pose has them in the match and on the screen, and what the bake refuses
+#   purr_godot_attributes: what each `#@...` above a function runs (attributes/), on two machines (attributes_host.gd)
 #   purr_godot_vehicles, purr_godot_csharp_vehicles: a VehicleBody3D and its VehicleWheel3D nodes (vehicles/) in the
 #     match, held to the same scene on Godot's own (twin_vehicles.gd): off, a turn and the brakes; a car code makes, and a
 #     plain one, in both languages
@@ -94,6 +95,7 @@
 #     (export_players.mjs), where the configure names Godot's export templates (-DPURR_GODOT_TEMPLATES=<folder>)
 #   purr_godot_web_export: getting started's game exported by Godot for the web and played in a headless browser, its time
 #     travel driven from GDScript (export_web.mjs), where the configure names the templates
+#   purr_godot_marks: what the script editor offers and colours of `#@simulate`, and Update Scripts
 #   purr_godot_panel: the editor with no window: a script with a problem saved, its row in the Cheetah panel
 #     double-clicked, the script opened at the line
 set(PURR_GODOT "" CACHE FILEPATH "A Godot 4.5 or later, by its console executable, that the Godot addon's tests run in")
@@ -263,6 +265,10 @@ if(PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_run} -DMODE=aim "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/aim" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_aim PROPERTIES TIMEOUT 400 LABELS godot)
+    add_test(NAME purr_godot_attributes
+        COMMAND ${purr_godot_run} -DMODE=attributes "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/attributes" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
+    set_tests_properties(purr_godot_attributes PROPERTIES TIMEOUT 600 LABELS godot)
     add_test(NAME purr_godot_scenes
         COMMAND ${purr_godot_run} -DMODE=scenes "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/scenes" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
@@ -325,6 +331,10 @@ if(PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_run} -DMODE=edit "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/edit" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_edit PROPERTIES TIMEOUT 900 LABELS "godot;bench")
+    add_test(NAME purr_godot_marks
+        COMMAND ${purr_godot_run} -DMODE=marks "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/marks" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
+    set_tests_properties(purr_godot_marks PROPERTIES TIMEOUT 300 LABELS godot)
     add_test(NAME purr_godot_panel
         COMMAND ${purr_godot_run} -DMODE=panel "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/panel" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")

@@ -50,6 +50,9 @@ public:
 		return Slot ? Slots[*Slot].Actor.Get() : nullptr;
 	}
 
+	/** The entity an Actor shows, none for one the match hasn't. */
+	FPurrEntity EntityOf(const AActor& Actor) const;
+
 	/**
 	 * What each of a class's Actors has of a UPROPERTY, its own or its component's (Part), or its Location, Rotation or Transform (Purr::FieldOfPlace), into an
 	 * array of that: how many, in an order that is the same for each of its fields in a frame. INDEX_NONE where it can't: Why.
@@ -61,7 +64,7 @@ public:
 	/** A level Unreal has shown, which may be a Level Instance's: the next Update finds the match's Actors that are in one there. */
 	void InstanceShown(const ULevel& Shown);
 	/** Unreal let go of it: its scene's Actors wait for it again. */
-	void StreamGone(int32 Stream) { Streams.Remove(Stream); }
+	void StreamGone(int32 Stream);
 	/** Another match begins in this level: its Actors show that one's. */
 	void Again();
 
@@ -172,6 +175,48 @@ private:
 	void LearnHides(TConstArrayView<FString> Lines);
 	static void Unshow(const FClass& Class, USimulatedComponent* Part);
 	static void Rest(ASimulatedActor* Actor, bool bRest);
+
+	// The level's Actors whose class isn't simulated that the match has, as simulated code points at them (PurrPlains.cpp)
+	struct FPlainLine // One the build has, and where it's found
+	{
+		int32 Stream;      // The streamed level that has it, 0 or Purr::Instances
+		uint64 Which, By;  // Its key, and that of the simulated Actor that points at it
+		FName Name, ByName;
+		FString Level;     // The level the build read it in
+	};
+	struct FPlain // What shows an entity, by slot
+	{
+		TWeakObjectPtr<AActor> Actor;
+		FPurrEntity Entity;
+	};
+	struct FHome // Where a simulated Actor of a level is, and its name there
+	{
+		TWeakObjectPtr<ULevel> Level;
+		FName Name;
+	};
+	struct FHidden // ...and one this machine isn't shown, as it was
+	{
+		bool bHidden, bCollides, bTicks;
+	};
+	void LearnPlains(TConstArrayView<FString> Lines);
+	void Home(int32 Stream, const ASimulatedActor& Actor);
+	AActor* PlainOf(const FPlainLine& Line) const;
+	AActor* PlainAt(uint32 Slot) const { return Plains.IsValidIndex(int32(Slot)) ? Plains[Slot].Actor.Get() : nullptr; }
+	AActor* PlainAt(const FPurrEntity& Entity) const;
+	AActor* StoodAt(uint32 Slot) const; // Either kind
+	bool IsPlain(const AActor* Actor) const { return Actor && Plains.ContainsByPredicate([Actor](const FPlain& One) { return One.Actor == Actor; }); }
+	bool PlainCame(uint32 Slot, const purr_unreal_shown& One);
+	bool IsHere(const FPlainLine& Line) const;
+	void ShowTags(const FClass& Class, AActor& Actor, const uint8* Row, uint32 Whole);
+	void PlainsLeft(TArray<TWeakObjectPtr<AActor>>& Gone);
+	void HidePlain(AActor* Actor, bool bHide);
+	bool PutOn(AActor* Actor, AActor* On, const FTransform& At) const;
+	TArray<FPlainLine> PlainLines;
+	TArray<FPlain> Plains;
+	TMap<TWeakObjectPtr<AActor>, FHidden> HiddenPlains;
+	TMap<TPair<int32, uint64>, FHome> Homes; // The level each simulated Actor of one came in, by its key there
+	uint32 PlainType = PURR_UNREAL_NONE, PlainClass = 0;      // PurrPlainActor, and which of those followed it is
+	purr_unreal_field PlainWhich = {}, PlainStream = {};
 
 	FPurrAnimators Animators;
 

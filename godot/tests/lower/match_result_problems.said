@@ -6,4 +6,4 @@
 13:71 The match's result can't hold the Dictionary by Vector2i in `cells`
 13:78 No simulated code sets `unset`, so it would be the same in every match
 14:2 A match has one result, and match_result_problems.gd says it already (line 13)
-17:3 Move `Simulated.match_result(...)` to the top of `_ready()`
+17:3 is read by nothing. Write `#@match_result` on the line above the field instead

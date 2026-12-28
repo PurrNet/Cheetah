@@ -28,9 +28,7 @@ a `CalculateDamage` function. A simulated method can create a fighter's stats an
 ```gdscript
 var stats: Combat.Stats
 
-func _ready() -> void:
-    Simulated.on(tick, _tick)
-
+#@simulate
 func _tick(_delta: float) -> void:
     stats = Combat.create_stats(100)
     stats.health -= Combat.calculate_damage(10, stats.armor)

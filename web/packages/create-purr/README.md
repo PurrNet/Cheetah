@@ -34,6 +34,16 @@ npm create purr my-game -- --renderer phaser
 | `pixi` | 2D | PixiJS |
 | `phaser` | 2D | Phaser |
 
+The starter has the newest version of each. Your own page can have an older one:
+
+| Package | Versions |
+|---|---|
+| `@purrnet/three` | Three.js 0.170 and newer |
+| `@purrnet/r3f` | React Three Fiber 8.13 and newer with React 18, or 9 with React 19 |
+| `@purrnet/babylon` | Babylon.js 7.30 and newer |
+| `@purrnet/pixi` | PixiJS 8 |
+| `@purrnet/phaser` | Phaser 3.60 and newer, or 4 |
+
 ## From a checkout
 
 `--packages` takes the folder of a checkout: the `Cheetah-Web` checkout's root (the released packages, built), or the

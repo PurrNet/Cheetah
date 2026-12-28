@@ -14,11 +14,7 @@ var indexed: Array[int] = []
 var singleton: Dictionary[String, int] = {}
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.on(fail, _on_fail)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	var with := component + 1
 	var without: int = with
@@ -39,5 +35,6 @@ func twice(fail_by: int, try := 2) -> int:
 	return fail_by * try
 
 
+#@on(fail)
 func _on_fail(system: int, mut: String) -> void:
 	component += system + mut.length()

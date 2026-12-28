@@ -15,10 +15,7 @@ var lens := 0.0
 var tall := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	var cam := PlayerCamera.of(watching)
 	eye = cam.position

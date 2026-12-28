@@ -2,8 +2,8 @@
 ##   Chunks.size = 16.0
 ##   Chunks.linger = 60
 ##   Chunks.set_viewer(self, owner_id, Vector3i(2, 1, 2))
-##   Simulated.on(Chunks.loading, _fill)
-##   Simulated.on(Chunks.unloading, _save)
+##   #@on(Chunks.loading)      # above `func _fill(chunk: Vector3i)`
+##   #@on(Chunks.unloading)    # above `func _save(chunk: Vector3i)`
 class_name Chunks
 extends Object
 

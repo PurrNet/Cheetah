@@ -149,7 +149,7 @@ func _areas() -> void:
 
 
 func _holders() -> void:
-	var s := _script(HOLDS.replace("SimulatedIdentity", "SimulatedComponent").replace("(tick", "(Simulated.tick"))
+	var s := _script(HOLDS.replace("SimulatedIdentity", "SimulatedComponent"))
 	var body := _script("extends SimulatedIdentity\n\nvar hp := 3" + TICKS + "\thp += 1\n")
 	var root := _root([_node(Node3D.new(), "Gun", body, [_node(Node.new(), "Aim", s, []), _node(Marker3D.new(), "Spot", {}, [])])])
 	_case("a SimulatedComponent's field too", _lower(_set_spot(root, "Gun/Aim", "Gun/Spot"), [body, s]), ["spot = node_1", "// where it is, under Gun"])

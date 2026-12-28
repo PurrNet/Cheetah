@@ -11,10 +11,7 @@ var ticks_seen := 0
 signal health_lost(amount: int)
 
 
-func _ready() -> void:
-	Simulated.changed("hp", _hurt)
-
-
+#@on_changed(hp)
 func _hurt(before: int, after: int) -> void:
 	if before > after:
 		health_lost.emit(before - after)

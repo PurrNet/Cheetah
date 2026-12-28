@@ -5,10 +5,7 @@ var triangles: int = 0
 var center: Vector3 = Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(early_spawned, _build)
-
-
+#@on(early_spawned)
 func _build() -> void:
 	var mesh := Geometry.MeshData.new()
 	mesh.add_box(Vector3.ZERO, Vector3(4.0, 1.0, 4.0))

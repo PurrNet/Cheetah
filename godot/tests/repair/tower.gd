@@ -7,15 +7,12 @@ var ticks := 0
 var _came := 0   # this machine's: how often this node heard its object come
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.local(spawned, _hear)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	ticks += 1
 	position += Vector3(0.0, 0.0, 0.01)
 
 
+#@on(spawned) @local
 func _hear() -> void:
 	_came += 1

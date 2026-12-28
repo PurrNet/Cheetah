@@ -7,10 +7,7 @@ const SPEED = 5.0
 const JUMP_VELOCITY = 4.5
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	# Add the gravity.
 	if not is_on_floor():

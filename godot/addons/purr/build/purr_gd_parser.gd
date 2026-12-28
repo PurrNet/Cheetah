@@ -1,7 +1,8 @@
 ## Reads a GDScript file into what the lowering needs: its class name, what it extends, its fields, statics, constants,
-## signals, `_ready` bindings (`Simulated.on`, `Simulated.local`, `Simulated.verified`, `Simulated.command`), and its
-## simulated functions' statements and expressions, each with its line and column (1-based). Godot's own parser is never
-## reached from an addon, so this reads the language itself; what it doesn't know is an error at its line, never a guess.
+## signals, what its attributes say (`#@simulate`, `#@on(damaged)`, `#@command`: PurrGDAttributes) and the calls in
+## `_ready` that did before them (`Simulated.on`, `local`, `verified`, `command`), and its simulated functions'
+## statements and expressions, each with its line and column (1-based). Godot's own parser is never reached from an
+## addon, so this reads the language itself; what it doesn't know is an error at its line, never a guess.
 @tool
 class_name PurrGDParser
 extends RefCounted
@@ -11,10 +12,10 @@ var _file := ""
 var _source := ""
 var _toks: Array = []
 var _i := 0
-var _bound_sim := {}     # function names bound with Simulated.on / Simulated.command (own or inherited)
+var _bound_sim := {}     # function names the match runs, by an attribute or a call in `_ready` (own or inherited)
 var _local_commands := {} # Typed signatures, arbitrary local bodies
-var _bound_local := {}   # function names bound with Simulated.local / Simulated.verified
-var _view_calls := {}    # function names registered with Simulated.view_call / Simulated.view_call_verified
+var _bound_local := {}   # function names this machine runs as a signal is emitted or a field changes
+var _view_calls := {}    # function names simulated code calls to run here (`#@view_call`)
 var _misplaced: Array = []
 var _car := false        # The script is a car's (SimulatedVehicleBody3D): what `$` is told there is about its wheels
 var _shapes := {}        # path: the field made for a collision shape written where it's used (`$Door.disabled = true`)
@@ -23,7 +24,8 @@ var _nodeless := false   # Reading a static function, which has no node for `$` 
 
 
 ## {file, name, extends, extends_path, extends_line, line, fields, statics, funcs, signals, consts, bindings, commands,
-## misplaced_bindings, ready_lines (`_ready`'s first and last line, none without one), errors}. `inherited_bound`:
+## misplaced_bindings, field_marks (what its attributes say of an input's fields, as PurrLower.guess_marks), ready_lines
+## (`_ready`'s first and last line, none without one), errors}. `inherited_bound`:
 ## function names bound as simulated on ancestor scripts. `known`: the tokens of what was read before, by its text.
 func parse(source: String, file: String, inherited_bound := {}, known := {}) -> Dictionary:
 	_file = file
@@ -40,13 +42,16 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 	_nodeless = false
 	var c := {"file": file, "name": "", "extends": "", "extends_path": "", "extends_line": 1, "line": 1,
 		"fields": [], "statics": [], "funcs": [], "signals": [], "consts": [], "enums": [], "classes": [],
-		"bindings": [], "commands": [], "view_calls": [], "misplaced_bindings": _misplaced,
+		"bindings": [], "commands": [], "view_calls": [], "field_marks": [], "misplaced_bindings": _misplaced,
 		"has_ready": false, "ready_static": false, "ready_lines": [], "errors": errors}
 	if not errors.is_empty():
 		return c
-	# Pass 1: read `_ready`'s top `Simulated.on` / `local` / `verified` / `command` declarations so Pass 2 knows which
-	# functions are simulated regardless of declaration order.
+	# Pass 1: read the attributes, and `_ready`'s top `Simulated.on` / `local` / `verified` / `command` calls, so Pass 2
+	# knows which functions are simulated regardless of declaration order.
 	_scan_ready(c)
+	if errors.is_empty():
+		_read_attributes(c)
+		errors.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.line < b.line)
 	if not errors.is_empty():
 		return c
 	_i = 0
@@ -318,7 +323,7 @@ func _eval_enum_int(e: Dictionary, known: Dictionary) -> Dictionary:
 	return {"ok": false, "val": 0}
 
 
-## Lightweight scan of a script's `_ready` simulated bindings (`Simulated.on` / `Simulated.command`) so child scripts
+## Lightweight scan of what a script has the match run (`#@simulate`, `#@on`, `#@command`) so child scripts
 ## know which function names they may override even before their parent is fully lowered.
 static func quick_bound_names(source: String, known := {}) -> Dictionary:
 	var p := new()
@@ -326,8 +331,9 @@ static func quick_bound_names(source: String, known := {}) -> Dictionary:
 	p._toks = p.read(source, known)
 	if not p.errors.is_empty():
 		return {}
-	var dummy := {"bindings": [], "commands": [], "view_calls": []}
+	var dummy := {"extends": "", "bindings": [], "commands": [], "view_calls": [], "field_marks": []}
 	p._scan_ready(dummy)
+	p._read_attributes(dummy)
 	return p._bound_sim
 
 
@@ -441,11 +447,152 @@ func _error(t: Dictionary, code: String, message: String) -> void:
 	errors.append({"file": _file, "line": t.get("line", 0), "col": t.get("col", 1), "code": code, "message": message})
 
 
+# What is wrong with one attribute says nothing of the next, so each is told
+func _mark_error(t: Dictionary, message: String) -> void:
+	errors.append({"file": _file, "line": t.get("line", 0), "col": t.get("col", 1), "code": PurrGDAttributes.CODE, "message": message})
+
+
 # ---------------------------------------------------------------------------
 # Pass 1: `_ready`'s top registration statements
 
 const REG_KINDS := ["on", "local", "verified", "changed", "changed_local", "changed_verified", "command", "position", "rotation",
 	"match_result", "view_call", "view_call_verified"]
+
+
+# Godot's own callbacks, which Godot runs on this machine whatever is above them
+const GODOTS_OWN := ["_init", "_ready", "_process", "_physics_process", "_input", "_unhandled_input", "_unhandled_key_input", "_shortcut_input",
+	"_gui_input", "_enter_tree", "_exit_tree", "_notification", "_draw", "_static_init"]
+
+
+# The attributes above the script's functions and fields, each as the call in `_ready` that says the same has it, with
+# `mark`. A script's run in the order its functions are written, after those its `_ready` names
+func _read_attributes(c: Dictionary) -> void:
+	if not PurrGDAttributes.may_have(_source):
+		return
+	var results := []
+	var result_at := {}
+	for its: Dictionary in PurrGDAttributes.read(_source, _toks, self):
+		var first: Dictionary = its.marks[0]
+		if its.cls != "":
+			_mark_error(first, "`%s` is in the class `%s`, whose functions and fields take no attributes. Put `#@%s` above one of the script's own." % [its.name, its.cls, first.name])
+			continue
+		var its_name := {"k": "name", "id": its.name, "line": its.line, "col": its.col}
+		if its.kind == PurrGDAttributes.FIELD:
+			for m: Dictionary in its.marks:
+				if m.name in PurrGDAttributes.OF_INPUT:
+					c.field_marks.append({"mark": m.name, "name": its.name, "value": "".join(m.args.map(func(t: Dictionary) -> String: return t.text)),
+						"line": m.line, "col": m.col})
+				elif m.name == "match_result":
+					results.append(its_name)
+					result_at = m if result_at.is_empty() else result_at
+				else:
+					c.bindings.append(_rec(m, m.name, [its_name], []))
+		elif its.name in GODOTS_OWN:
+			_mark_error(first, "`%s` is Godot's own, which it runs on this machine. Give `#@%s` a function of its own, like `func %s`." % [
+				its.name, first.name, "_step(delta: float)" if first.name == "simulate" else "_hurt()"])
+		else:
+			var heard := {}
+			for marks: Array in its.runs:
+				_read_run(c, its_name, marks, heard)
+	if not results.is_empty():
+		c.bindings.append(_rec(result_at, "match_result", results, []))
+
+
+# One line of attributes that has a function run. `heard`: the signals and fields the lines above it named
+func _read_run(c: Dictionary, its_name: Dictionary, marks: Array, heard: Dictionary) -> void:
+	var has := {}
+	var orders := []
+	for m: Dictionary in marks:
+		has[m.name] = m
+		if m.name in ["after", "before"]:
+			var given := _args_of(m)
+			if given.is_empty():
+				return
+			orders.append({"name": m.name, "args": given, "line": m.line, "col": m.col})
+	if has.has("command"):
+		var chain := []
+		for word: Array in [["sender", "with_sender"], ["with_ownership", "with_ownership"], ["secret", "secret"], ["dev", "dev"], ["local", "local"]]:
+			if has.has(word[0]):
+				chain.append({"name": word[1], "args": [], "line": has[word[0]].line, "col": has[word[0]].col})
+		c.commands.append(_rec(has.command, "command", [its_name], chain))
+		if has.has("local"):
+			_local_commands[its_name.id] = true
+			_bound_local[its_name.id] = true
+		else:
+			_bound_sim[its_name.id] = true
+		return
+	if has.has("view_call"):
+		c.view_calls.append(_rec(has.view_call, "view_call_verified" if has.has("verified") else "view_call", [its_name], []))
+		_view_calls[its_name.id] = true
+		return
+	var kind: String = "" if not has.has("local") else "verified" if has.has("verified") else "local"
+	for m: Dictionary in marks:
+		var named := ""
+		if m.name == "simulate":
+			var at := {"line": m.line, "col": m.col}
+			c.bindings.append(_rec(m, "on", [{"k": "attr", "obj": {"k": "name", "id": "Simulated"}.merged(at), "name": "tick"}.merged(at), its_name], orders))
+		elif m.name == "on":
+			var given := _args_of(m)
+			if given.is_empty():
+				return
+			if given.size() != 1 or not given[0].k in ["name", "attr"]:
+				_mark_error(m, "`#@on` takes one signal: `#@on(damaged)`. For several, write one `@on` each: `#@on(damaged) @on(healed)`.")
+				return
+			if given[0].k == "name" and given[0].id == "tick" or given[0].k == "attr" and given[0].name == "tick":
+				_mark_error(given[0], "A function that runs every tick is `#@simulate`. Write that above `%s`." % its_name.id)
+				return
+			c.bindings.append(_rec(m, "on" if kind == "" else kind, [given[0], its_name], orders))
+			named = "#@on(%s)" % signal_text(given[0])
+		elif m.name == "on_changed":
+			var given := _args_of(m)
+			if given.is_empty():
+				return
+			if given.size() != 1 or given[0].k != "name":
+				_mark_error(m, "`#@on_changed` takes a field by its name, without quotes: `#@on_changed(%s)`." % (
+					given[0].text if given.size() == 1 and given[0].k == "str" and given[0].text != "" else "hp"))
+				return
+			c.bindings.append(_rec(m, "changed" if kind == "" else "changed_" + kind,
+				[{"k": "str", "text": given[0].id, "line": given[0].line, "col": given[0].col}, its_name], orders))
+			named = "#@on_changed(%s)" % given[0].id
+		if named != "":
+			if heard.has(named + kind):
+				_mark_error(m, "`%s` has `%s` twice, and would run twice. Remove one." % [its_name.id, named])
+				return
+			heard[named + kind] = true
+	if has.has("local"):
+		_bound_local[its_name.id] = true
+	else:
+		_bound_sim[its_name.id] = true
+
+
+## A signal as an attribute names it: `damaged`, `Simulated.player_joined`, and `Probe.poked` for a static system's
+## `func(p: Probe): return p.poked`. "" for what is no signal's name
+static func signal_text(e: Dictionary) -> String:
+	if e.k == "name":
+		return e.id
+	if e.k == "attr" and e.obj.k == "name":
+		return e.name if e.obj.id == "self" else "%s.%s" % [e.obj.id, e.name]
+	if e.k == "lambda" and e.params.size() == 1 and e.toks.size() == 4 and e.toks[3].k == "ident":
+		return "%s.%s" % [e.params[0].type, e.toks[3].text] if e.params[0].type != "" else ""
+	return ""
+
+
+static func _rec(at: Dictionary, kind: String, args: Array, chain: Array) -> Dictionary:
+	return {"kind": kind, "args": args, "chain": chain, "line": at.line, "col": at.col, "mark": true}
+
+
+# What an attribute takes, as expressions: none, once it's told, for what can't be read
+func _args_of(mark: Dictionary) -> Array:
+	var reader: PurrGDParser = PurrGDParser.new()
+	var last: Dictionary = mark.args.back()
+	reader._toks = mark.args + [{"k": "eof", "text": "", "line": last.line, "col": last.col + last.text.length(), "pos": last.end, "end": last.end}]
+	var out := [reader._expr()]
+	while reader.errors.is_empty() and reader._accept(","):
+		out.append(reader._expr())
+	if reader.errors.is_empty() and reader._peek().k == "eof":
+		return out
+	_mark_error(mark, "`#@%s(%s)` can't be read. Write it like `%s`." % [mark.name, " ".join(mark.args.map(func(t: Dictionary) -> String: return t.text)), PurrGDAttributes.written(mark.name)])
+	return []
 
 
 func _scan_ready(c: Dictionary) -> void:
@@ -575,6 +722,7 @@ func _is_worker_priority(at: int) -> bool:
 func _parse_reg_stmt(c: Dictionary) -> void:
 	var start: Dictionary = _peek()
 	var e := _expr()
+	var last: int = _toks[_i - 1].line
 	_end_line()
 	if not errors.is_empty():
 		return
@@ -584,7 +732,7 @@ func _parse_reg_stmt(c: Dictionary) -> void:
 	while cur.k == "call" and cur.callee.k == "attr":
 		if cur.callee.obj.k == "name" and cur.callee.obj.id == "Simulated" and cur.callee.name in REG_KINDS:
 			chain.reverse()
-			var rec := {"kind": cur.callee.name, "args": cur.args, "chain": chain, "line": start.line, "col": start.col}
+			var rec := {"kind": cur.callee.name, "args": cur.args, "chain": chain, "line": start.line, "col": start.col, "last": last}
 			if cur.callee.name in ["view_call", "view_call_verified"]:
 				c.view_calls.append(rec)
 				if cur.args.size() >= 1 and cur.args[0].k == "name":

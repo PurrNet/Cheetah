@@ -3,7 +3,7 @@
 ## its main scene, and the lines the Purr must have, or the problems it must say. Run by purr_godot_lower.
 extends SceneTree
 
-const CAR := "extends SimulatedVehicleBody3D\n\n%s\n\nfunc _ready() -> void:\n\tSimulated.on(tick, _drive)\n\n\nfunc _drive(_delta: float) -> void:\n\tengine_force = 100.0\n%s"
+const CAR := "extends SimulatedVehicleBody3D\n\n%s\n\n#@simulate\nfunc _drive(_delta: float) -> void:\n\tengine_force = 100.0\n%s"
 
 var failed := 0
 var cases := 0
@@ -243,7 +243,7 @@ func _instantiated() -> void:
 	garage.name = "Garage"
 	garage.set_script(load("res://tests/case_garage.gd"))
 	garage.set("car", load("res://tests/case_car.tscn"))
-	var code := fields + "\nfunc _ready() -> void:\n\tSimulated.on(tick, _step)\n\nfunc _step(_delta: float) -> void:\n\tvar made := car.instantiate() as CaseCar\n\tmade.position = Vector3(0, 3, 0)\n\tget_parent().add_child(made)\n"
+	var code := fields + "\n#@simulate\nfunc _step(_delta: float) -> void:\n\tvar made := car.instantiate() as CaseCar\n\tmade.position = Vector3(0, 3, 0)\n\tget_parent().add_child(made)\n"
 	_case("a car code instantiates comes with its wheels, held by its fields", _lower(_root([garage]),
 		[{"path": "res://tests/case_garage.gd", "text": code}, {"path": car_path, "text": text}]),
 		["Vehicles.VehicleWheel { position = float3(0.8, 0.0, 1.3)", "left = ", "rear = "])
@@ -266,7 +266,7 @@ func _pedals_in_scene() -> void:
 	depot.name = "Depot"
 	depot.set_script(load("res://tests/case_depot.gd"))
 	depot.set("quiet", load("res://tests/case_quiet.tscn"))
-	var code := fields + "\nfunc _ready() -> void:\n\tSimulated.on(tick, _step)\n\nfunc _step(_delta: float) -> void:\n\tvar made := quiet.instantiate() as CaseQuiet\n\tget_parent().add_child(made)\n"
+	var code := fields + "\n#@simulate\nfunc _step(_delta: float) -> void:\n\tvar made := quiet.instantiate() as CaseQuiet\n\tget_parent().add_child(made)\n"
 	_case("a PurrCar no script names is in a car code instantiates", _lower(_root([depot]),
 		[{"path": "res://tests/case_depot.gd", "text": code}, {"path": car_path, "text": text}], true),
 		["PurrCar { top_speed = 20.0", "system Godot_DriveCars("])

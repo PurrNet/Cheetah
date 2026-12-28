@@ -18,11 +18,7 @@ var winner: Shover = null
 var winners_coins := 0
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _on_player_joined)
-	Simulated.on(tick, _begin)
-
-
+#@on(Simulated.player_joined)
 func _on_player_joined(player: int) -> void:
 	var body := player_scene.instantiate() as Shover
 	body.position = Vector3(-4.0 if joined % 2 == 0 else 4.0, 1.1, -3.0 if joined % 4 < 2 else 3.0)
@@ -32,6 +28,7 @@ func _on_player_joined(player: int) -> void:
 	joined += 1
 
 
+#@simulate
 func _begin(_delta: float) -> void:
 	if state == State.PLAYING:
 		return

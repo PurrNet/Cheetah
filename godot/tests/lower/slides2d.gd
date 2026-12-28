@@ -6,10 +6,7 @@ extends SimulatedCharacterBody2D
 var hits := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	var hit := move_and_collide(velocity * delta)
 	if hit == null:

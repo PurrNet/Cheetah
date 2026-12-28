@@ -6,11 +6,11 @@
 extends EditorPlugin
 
 const BROKEN := "res://panel_broken.gd"
-const SOURCE := "class_name PanelBroken\nextends SimulatedIdentity\n\nvar ok := 1.0\n\nfunc _ready() -> void:\n\tSimulated.on(tick, _step)\n\nfunc _step(_delta: float) -> void:\n\tok += missing\n\nfunc _process(_delta: float) -> void:\n\tself.ok += 1.0\n"
-const LINE := 13        # local write, PGD0099
+const SOURCE := "class_name PanelBroken\nextends SimulatedIdentity\n\nvar ok := 1.0\n\n#@simulate\nfunc _step(_delta: float) -> void:\n\tok += missing\n\nfunc _process(_delta: float) -> void:\n\tself.ok += 1.0\n"
+const LINE := 11        # local write, PGD0099
 const LIMIT_MS := 60000
 const NOTES := "res://notes.txt"   # its tab comes before the scripts': they're in the order of their names
-const GODOT_LINE := 10  # an unknown name, which is an error of Godot's own too
+const GODOT_LINE := 8   # an unknown name, which is an error of Godot's own too
 const FILE_TIME_MS := 1100   # a file written again after this has another modified time
 const LONG := "res://panel_long.gd"
 const PLAIN := "res://panel_plain.gd"
@@ -109,7 +109,7 @@ func _process(_delta: float) -> void:
 				return
 			_tree = dock.find_children("", "Tree", true, false)[0] as Tree
 			_row = _find_row(_tree.get_root())
-			if _row == null or _find_row(_tree.get_root(), 10, "PGD0018") == null:
+			if _row == null or _find_row(_tree.get_root(), GODOT_LINE, "PGD0018") == null:
 				return                               # the check runs purr: wait for its row
 			make_bottom_panel_item_visible(dock)
 			_wait = 10
@@ -288,7 +288,7 @@ func _process(_delta: float) -> void:
 				return
 			window.get_ok_button().pressed.emit()
 			var text := FileAccess.get_file_as_string(PLAIN)
-			if not text.contains("Simulated.on(tick, _update)") or code.text != text or not _tints.unsaved().is_empty():
+			if not text.contains("#@simulate\nfunc _update(") or code.text != text or not _tints.unsaved().is_empty():
 				_finish("FAIL: Apply should write %s and show it in its open editor, saved. On the disk:\n%s\nIn the editor:\n%s" % [PLAIN, text, code.text])
 				return
 			_profile = _profile_tab()

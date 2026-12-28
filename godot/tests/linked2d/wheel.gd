@@ -6,9 +6,6 @@ extends SimulatedRigidBody2D
 var at := Vector2.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	at = position

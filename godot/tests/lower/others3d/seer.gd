@@ -5,9 +5,7 @@ var other: Seer
 var hits := 0
 var size := 0.0
 
-func _ready() -> void:
-	Simulated.on(tick, _look)
-
+#@simulate
 func _look(_delta: float) -> void:
 	size = other.chunk_size()
 	hits += other.many()

@@ -39,13 +39,13 @@ system Runner__step(mut Runner runner, mut World world)
     {
         world.Edit<Runner>(runner.system, edited) { edited.component = Runner_twice(@without, 2); }
     }
-    if (runner.indexed.Any(one__31_13) { return one__31_13 % 2 == 1; })
+    if (runner.indexed.Any(one__27_13) { return one__27_13 % 2 == 1; })
     {
         runner.parallel = Runner_Gait.default;
     }
     runner.singleton["b"] = @without;
     this.Send(Godot.Signals.fail { @system = @with, @mut = $"{(@without)}" });
-    Send(Godot.Views.V0 { self = this, line = 35, a0 = @without });
+    Send(Godot.Views.V0 { self = this, line = 31, a0 = @without });
 }
 
 event(Godot.Signals.fail e) Runner__on_fail(mut Runner runner)

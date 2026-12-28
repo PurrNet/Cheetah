@@ -10,7 +10,7 @@ var hero: Script   # a simulated CharacterBody2D's script, written at res://test
 
 
 func _initialize() -> void:
-	_write("res://tests/hero2d.gd", "extends SimulatedCharacterBody2D\n\n\nfunc _ready() -> void:\n\tSimulated.on(tick, _step)\n\n\nfunc _step(_delta: float) -> void:\n\tvelocity.x = 100.0\n\tmove_and_slide()\n")
+	_write("res://tests/hero2d.gd", "extends SimulatedCharacterBody2D\n\n\n#@simulate\nfunc _step(_delta: float) -> void:\n\tvelocity.x = 100.0\n\tmove_and_slide()\n")
 	hero = load("res://tests/hero2d.gd")
 	_shapes()
 	_bodies()
@@ -415,9 +415,7 @@ func _area_tests() -> void:
 				source += """
 var kind := 0
 
-func _ready() -> void:
-	Simulated.on(body_entered, _touch)
-
+#@on(body_entered)
 func _touch(body: Node@D@) -> void:
 	if body is Area@D@:
 		kind = 1
@@ -479,9 +477,9 @@ func _spawned() -> void:
 	packed.pack(slab)
 	ResourceSaver.save(packed, "res://tests/slab2d.tscn")
 	slab.free()
-	var text := "extends SimulatedIdentity2D\n\n@export var slab: PackedScene\n\n\nfunc _ready() -> void:\n\tSimulated.on(tick, _step)\n\n\nfunc _step(_delta: float) -> void:\n\tvar made := slab.instantiate() as Slab2D\n\tmade.position = position\n\tget_parent().add_child(made)\n"
+	var text := "extends SimulatedIdentity2D\n\n@export var slab: PackedScene\n\n\n#@simulate\nfunc _step(_delta: float) -> void:\n\tvar made := slab.instantiate() as Slab2D\n\tmade.position = position\n\tget_parent().add_child(made)\n"
 	# On disk without its _step: Godot registers a class_name at import only, and this one is written since
-	_write("res://tests/layer2d.gd", text.get_slice("func _ready", 0))
+	_write("res://tests/layer2d.gd", text.get_slice("#@simulate", 0))
 	var layer := Node2D.new()
 	layer.name = "Layer"
 	layer.set_script(load("res://tests/layer2d.gd"))
@@ -512,8 +510,8 @@ func _scaled_root() -> void:
 	packed.pack(tower)
 	ResourceSaver.save(packed, "res://tests/tower3d.tscn")
 	tower.free()
-	var text := "extends SimulatedIdentity2D\n\n@export var tower: PackedScene\n\n\nfunc _ready() -> void:\n\tSimulated.on(tick, _step)\n\n\nfunc _step(_delta: float) -> void:\n\tvar made := tower.instantiate() as Tower3D\n\tget_parent().add_child(made)\n"
-	_write("res://tests/builder2d.gd", text.get_slice("func _ready", 0))
+	var text := "extends SimulatedIdentity2D\n\n@export var tower: PackedScene\n\n\n#@simulate\nfunc _step(_delta: float) -> void:\n\tvar made := tower.instantiate() as Tower3D\n\tget_parent().add_child(made)\n"
+	_write("res://tests/builder2d.gd", text.get_slice("#@simulate", 0))
 	var builder := Node2D.new()
 	builder.name = "Builder"
 	builder.set_script(load("res://tests/builder2d.gd"))
@@ -568,13 +566,13 @@ func _mirrored() -> void:
 
 
 func _spawned_character_masks() -> void:
-	var mover := "class_name MaskMover2D\nextends SimulatedCharacterBody2D\n\nfunc _ready() -> void:\n\tSimulated.on(tick, _step)\n\nfunc _step(_delta: float) -> void:\n\tmove_and_slide()\n\tmove_and_collide(velocity)\n"
+	var mover := "class_name MaskMover2D\nextends SimulatedCharacterBody2D\n\n#@simulate\nfunc _step(_delta: float) -> void:\n\tmove_and_slide()\n\tmove_and_collide(velocity)\n"
 	var path := "res://tests/mask_mover2d.gd"
 	_write(path, mover)
 	var factory := "res://tests/mask_factory2d.gd"
 	var fields := "extends SimulatedIdentity2D\n\n@export var first: PackedScene\n@export var second: PackedScene\n"
 	_write(factory, fields)
-	var spawn := fields + "\nfunc _ready() -> void:\n\tSimulated.on(tick, _step)\n\nfunc _step(_delta: float) -> void:\n\tvar a := first.instantiate() as MaskMover2D\n\tget_parent().add_child(a)\n"
+	var spawn := fields + "\n#@simulate\nfunc _step(_delta: float) -> void:\n\tvar a := first.instantiate() as MaskMover2D\n\tget_parent().add_child(a)\n"
 	for mask in [9, 1]:
 		var c := _body(CharacterBody2D)
 		c.set_script(load(path))
@@ -887,8 +885,8 @@ func _set_before_added(component: bool) -> void:
 	var scene_path := "res://tests/component_shot.tscn" if component else "res://tests/shot2d.tscn"
 	ResourceSaver.save(packed, scene_path)
 	shot.free()
-	var text := "extends SimulatedIdentity2D\n\n@export var shot: PackedScene\n@export var enemy: Node2D\n\n\nfunc _ready() -> void:\n\tSimulated.on(tick, _step)\n\n\nfunc _step(_delta: float) -> void:\n\tvar made := shot.instantiate() as Shot2D\n\tmade.target = enemy\n\tget_parent().add_child(made)\n"
-	_write("res://tests/maker2d.gd", text.get_slice("func _ready", 0))
+	var text := "extends SimulatedIdentity2D\n\n@export var shot: PackedScene\n@export var enemy: Node2D\n\n\n#@simulate\nfunc _step(_delta: float) -> void:\n\tvar made := shot.instantiate() as Shot2D\n\tmade.target = enemy\n\tget_parent().add_child(made)\n"
+	_write("res://tests/maker2d.gd", text.get_slice("#@simulate", 0))
 	var maker := Node2D.new()
 	maker.name = "Maker"
 	maker.set_script(load("res://tests/maker2d.gd"))

@@ -18,12 +18,12 @@ var _high_score := 0                                    # starts with _: this ma
 
 
 func _ready() -> void:
-	Simulated.on(tick, _play)
-	var saved := ConfigFile.new()                       # after the bindings: this machine's code
+	var saved := ConfigFile.new()                       # this machine's code
 	if saved.load(SAVED) == OK:
 		_high_score = saved.get_value("best", "high_score", 0)
 
 
+#@simulate
 func _play(_delta: float) -> void:
 	score += 1
 
@@ -40,7 +40,7 @@ func _process(_delta: float) -> void:                   # this machine's, every 
   such as a label reading "Best: " and the best score, may read the field too.
 - The match's own code never reads or writes it: comparing the score with the best score there would make each machine
   decide differently, and is refused at that line with where to write it. Put that test in this machine's code, as
-  above; or, to compare as the match sends an event, in a function connected with `Simulated.local(<signal>, fn)` in `_ready`, which hears it on this machine and carries
+  above; or, to compare as the match sends an event, in a function with `#@on(<signal>) @local` above it, which hears it on this machine and carries
   what it needs on the event.
 - Where every machine should have the value (a choice the player saved that changes the game), send it as a command
   from this machine's code: the server takes it into the match, and every machine has it from then on
@@ -55,8 +55,7 @@ For example, an undo button can keep a gear's grid cell and find the gear at tha
 Keep the button on a plain UI node that survives the load.
 
 A `ConfigFile` in `user://` holds what this machine saved. A field whose name starts with `_` is this machine's.
-The body of `_ready` after the `Simulated.*` bindings, `_process` and a function connected with `Simulated.local`
-run on this machine, and the match never reads them. Simulated code that names a `_` field is refused (`PGD0074`):
+`_ready`, `_process` and a function with `@local` above it run on this machine, and the match never reads them. Simulated code that names a `_` field is refused (`PGD0074`):
 move the line to `_process`, or drop the `_`.
 
 ## Who comes back to a saved match

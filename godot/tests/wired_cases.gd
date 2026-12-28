@@ -7,14 +7,12 @@ const VENDOR := """extends SimulatedIdentity
 
 var hp := 3
 
-func _ready() -> void:
-	Simulated.on(tick, step)
-	Simulated.command(buy).with_sender()
-
+#@simulate
 func step(_delta: float) -> void:
 	if hp < 0:
 		refill()
 
+#@command @sender
 func buy(_sender: int) -> void:
 	hp += 1
 
@@ -95,14 +93,14 @@ func _gdscript() -> void:
 		said.size() == 2 and said.all(func(d: Dictionary) -> bool: return d.file == "res://wired/till.tscn" and d.code == "PGD0099"), str(said))
 	if said.size() == 2:
 		_check("...what it changes, where, and what to connect", said[0].message.begins_with("Row/Buy's signal `pressed` is connected in the editor to `refill`, which ")
-			and said[0].message.ends_with("(vendor.gd line 17), and it calls it on this machine only. Connect a function that sends a command, and call `refill` in the command."), said[0].message)
+			and said[0].message.ends_with("(vendor.gd line 15), and it calls it on this machine only. Connect a function that sends a command, and call `refill` in the command."), said[0].message)
 		_check("...a command is sent", said[1].message.contains("`buy`, which ") and said[1].message.ends_with("Connect a function that sends it: `Simulated.send_command(buy, [...])`."), said[1].message)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://wired/till.tscn"))
-	# An area's own signal, which the match hears with Simulated.on
+	# An area's own signal, which the match hears with #@on
 	_put("res://wired/pad.tscn", scene.replace("type=\"Node3D\"", "type=\"Area3D\"") + "\n" + _connection("body_entered", ".", ".", "seen"))
 	said = _lowered()
-	_check("a node's own touches: Simulated.on", said.size() == 1 and said[0].message.begins_with("Vendor's signal `body_entered` ")
-		and said[0].message.ends_with("Disconnect it there, and write `Simulated.on(body_entered, seen)` in `_ready`."), str(said))
+	_check("a node's own touches: #@on", said.size() == 1 and said[0].message.begins_with("Vendor's signal `body_entered` ")
+		and said[0].message.ends_with("Disconnect it there, and write `#@on(body_entered)` on the line above it."), str(said))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://wired/pad.tscn"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://wired/shop.tscn"))
 

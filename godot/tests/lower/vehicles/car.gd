@@ -16,12 +16,7 @@ var on: Node3D
 var at := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(spawned, _set_up)
-	Simulated.on(tick, _drive)
-	Simulated.on(Simulated.player_left, _let_go)
-
-
+#@on(spawned)
 func _set_up() -> void:
 	mass = 900.0
 	front_left.wheel_radius = 0.35
@@ -30,6 +25,7 @@ func _set_up() -> void:
 		wheel.use_as_traction = true
 
 
+#@simulate
 func _drive(_delta: float) -> void:
 	var turn := Input.get_axis("ui_right", "ui_left")
 	steering = move_toward(steering, turn * 0.4, 0.05)
@@ -56,6 +52,7 @@ func stop(wheel: VehicleWheel3D) -> void:
 	brake = 1.0
 
 
+#@on(Simulated.player_left)
 func _let_go(_player: int) -> void:
 	engine_force = 0.0
 	front_left.engine_force = 5.0

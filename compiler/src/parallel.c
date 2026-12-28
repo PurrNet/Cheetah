@@ -315,7 +315,7 @@ static bool queued_expr(const expr *e)
     if (!e) return false;
     switch (e->call) {
     case CALL_SPAWN: case CALL_ADD: case CALL_REMOVE: case CALL_DESTROY:
-    case CALL_PARENT: case CALL_SEND: case CALL_LOAD: case CALL_UNLOAD: case CALL_FINISH: case CALL_JOIN_AGAIN: case CALL_KEEP: case CALL_SNAP: return true;
+    case CALL_PARENT: case CALL_SEND: case CALL_LOAD: case CALL_UNLOAD: case CALL_FINISH: case CALL_JOIN_AGAIN: case CALL_KEEP: case CALL_MOVE_SCENE: case CALL_SNAP: return true;
     default: break;
     }
     if (e->method && !e->method->is_extern && e->method->acts[0]) return true;

@@ -4,6 +4,7 @@
 
 #include "cpp.h"
 
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -100,6 +101,12 @@ static const type *simple(const type_kind kind, const str name)
     return t;
 }
 
+// Whether it's a class of Actors, by the A that Unreal's own build asks of its name: AActor, ATargetPoint
+static bool names_actors(const str n)
+{
+    return n.len > 1 && n.ptr[0] == 'A' && isupper((unsigned char)n.ptr[1]);
+}
+
 // A pointer to what `at` names: to a simulated Actor or a component of one's, to an Actor's body or animator, or to
 // nothing simulated code holds. A class of the project's that derives from UPurrWheelComponent only sets what a wheel is made with, so a
 // pointer to one is to a wheel, and one that derives from UPhysicsConstraintComponent or a collision component the same
@@ -111,6 +118,12 @@ static type *pointer(const parser *p, const type *at)
     t->of = d;
     if (d && d->apart) t->of = cpp_find(p->prog, str_from(d->wheel ? "UPurrWheelComponent" : d->constraint ? "UPhysicsConstraintComponent" : "UPrimitiveComponent"));
     if (d && d->rows) t->of = d->rows; // A row of a Data Table's
+    t->plain = names_actors(at->name) && !(d && !str_eq_c(at->name, "AActor") && (d->simulated || d->apart || d->face));
+    if (t->plain && !p->code) { // One of the match's where its code reads the UPROPERTY (plain.inc)
+        t->of = cpp_find(p->prog, str_from("ASimulatedActor"));
+        t->kind = K_OBJECT;
+        return t;
+    }
     t->kind = d && (d->simulated || d->apart || d->face) ? K_OBJECT : d && (d->asset || d->rows) ? K_ASSET : str_eq_c(at->name, "UPurrBodyComponent") ? K_BODY : str_eq_c(at->name, "UPurrAnimatorComponent") ? K_ANIMATOR : K_BAD;
     return t;
 }
@@ -1151,7 +1164,7 @@ static bool only_unreals(program *prog, const type *t, const int inside)
 {
     if (t->kind == K_LIST || t->kind == K_SET) return only_unreals(prog, t->item, inside);
     if (t->kind == K_MAP) return only_unreals(prog, t->key, inside) || only_unreals(prog, t->item, inside);
-    if (t->kind != K_STRUCT || t->of->purr) return t->kind == K_BAD || (t->kind == K_OBJECT && t->of && t->of->collider) || t->kind == K_BODY || t->kind == K_ANIMATOR || t->kind == K_TIMERS;
+    if (t->kind != K_STRUCT || t->of->purr) return t->kind == K_BAD || t->plain || (t->kind == K_OBJECT && t->of && t->of->collider) || t->kind == K_BODY || t->kind == K_ANIMATOR || t->kind == K_TIMERS;
     if (inside == 16) return false;
     cpp_parse_decl(prog, t->of);
     for (int i = 0; i < t->of->fields.count; i++)

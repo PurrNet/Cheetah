@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 const here = fileURLToPath(new URL(".", import.meta.url));
 const own = JSON.parse(readFileSync(join(here, "package.json"), "utf8"));
 
-const three = { dependencies: { three: "^0.187.0" }, devDependencies: { "@types/three": "^0.187.0" } };
+const three = { dependencies: { three: "^0.188.0" }, devDependencies: { "@types/three": "^0.188.0" } };
 /** What each --renderer's project is made of: its templates, our packages for it, and what it takes from npm. */
 const renderers = {
     three: { says: "3D, with Three.js", templates: ["template-three", "template-3d", "template-common"], packages: ["three"], ...three },

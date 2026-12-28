@@ -16,12 +16,7 @@ var _heard := 0                    # this machine's: how many of its own shouts 
 var _felt := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.local(shouted, _hear)
-	Simulated.changed_local("beats", _feel)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	if shouting:
 		shouted.emit(steps)
@@ -33,9 +28,11 @@ func _step(_delta: float) -> void:
 	position += Vector3(0.0, 0.0, 0.01)
 
 
+#@on(shouted) @local
 func _hear(_steps: int) -> void:
 	_heard += 1
 
 
+#@on_changed(beats) @local
 func _feel(old_beats: int, new_beats: int) -> void:
 	_felt += new_beats - old_beats

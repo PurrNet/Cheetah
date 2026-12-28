@@ -11,6 +11,8 @@
 class_name Session
 extends Object
 
+const _Only = preload("res://addons/purr/runtime/simulated_only.gd")
+
 ## Why this machine is no longer in a match, as `disconnected` gives it
 ## (purr_disconnect_reason, which C# has as DisconnectReason)
 enum Reason {
@@ -270,7 +272,7 @@ static func _runner() -> Node:
 static func _signal(called: StringName) -> Signal:
 	var runner := _runner()
 	if runner == null:
-		push_error("Purr: Session.%s isn't there, as %s" % [called, Simulated._no_runner()])
+		push_error("Purr: Session.%s isn't there, as %s" % [called, _Only.no_runner()])
 		return Signal()
 	return Signal(runner, called)
 
@@ -279,7 +281,7 @@ static func _ask_async(kind: int, text := "", number := 0) -> _Result:
 	var result := _Result.new()
 	var runner: Variant = _runner()
 	if runner == null:
-		result.message = "Session can't reach a match, as " + Simulated._no_runner()
+		result.message = "Session can't reach a match, as " + _Only.no_runner()
 		push_error("Purr: " + result.message)
 		return result
 	runner.ask(kind, text, number, result._tell)
@@ -293,6 +295,6 @@ static func _ask_async(kind: int, text := "", number := 0) -> _Result:
 static func _ask(kind: int, text := "", number := 0) -> bool:
 	var runner: Variant = _runner()
 	if runner == null:
-		push_error("Purr: Session can't reach a match, as " + Simulated._no_runner())
+		push_error("Purr: Session can't reach a match, as " + _Only.no_runner())
 		return false
 	return runner.request(kind, text, number)

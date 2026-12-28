@@ -16,11 +16,7 @@ var deepest := Vector3.ZERO
 var handed := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.on(tick, _raise).after(Stages.ANIMATION)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	walking = anim.get_current_state_info(0).is_name("Walk")
 	if muzzle != null:
@@ -33,6 +29,7 @@ func _step(_delta: float) -> void:
 
 
 # From where the animation has the bone, each tick anew: it never adds up
+#@simulate @after(Stages.ANIMATION)
 func _raise(_delta: float) -> void:
 	if mast != null:
 		mast.quaternion = mast.quaternion * Quaternion(Vector3(0, 0, 1), 0.5)

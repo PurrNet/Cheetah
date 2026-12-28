@@ -64,6 +64,10 @@ what compiles. A page's examples of one engine are one project (one game); a blo
 | `file=<name>` | The file's name (`hud.gd`, `ui.ts`): where its name matters, as another file imports it |
 | `allow=<codes>` | C#: hints the example shows on purpose (`allow=PCS0920,PCS0921`), each of which must still be said of it |
 
+A GDScript example marks its functions and fields with attributes (`#@simulate`, `#@on(damaged)`), as the page on simulated
+scripts says. The calls they replace (`Simulated.on(tick, _move)` in `_ready`) are obsolete, and `purr_docs_godot` refuses
+an example that has one. Show them only as what to change, in a `fragment`.
+
 A Godot example that spawns a scene has that scene beside it, hidden: `` ```tscn godot support file=player.tscn ``, as
 Godot saves it, its scripts named by the page's `file=`. A `main.tscn` is the project's main scene. Such a page is lowered
 in a Godot project of its own, imported with its files, so its scenes load as the build reads them.

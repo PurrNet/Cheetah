@@ -54,10 +54,10 @@ input GodotInput
 // the host's for one nobody owns.
 local singleton GodotScreen
 {
-    // get_global_mouse_position() (screen2d.gd line 16)
+    // get_global_mouse_position() (screen2d.gd line 13)
     float2 screen0;
-    // get_viewport().get_camera_2d().get_screen_center_position() (screen2d.gd line 17)
+    // get_viewport().get_camera_2d().get_screen_center_position() (screen2d.gd line 14)
     float2 screen1;
-    // get_viewport().get_mouse_position() / get_viewport_rect().size (screen2d.gd line 18)
+    // get_viewport().get_mouse_position() / get_viewport_rect().size (screen2d.gd line 15)
     float2 screen2;
 }

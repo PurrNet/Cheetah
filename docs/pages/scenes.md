@@ -228,10 +228,7 @@ class_name Lobby
 extends SimulatedIdentity
 
 
-func _ready() -> void:
-	Simulated.command(play).with_sender()
-
-
+#@command @sender
 func play(_sender: int) -> void:
 	get_tree().change_scene_to_file("res://arena.tscn")
 ```
@@ -257,6 +254,8 @@ A plain button in the lobby calls it: `lobby.Play()`.
 - **The level you press Play in** is the match's, once [something starts it](network.md#what-starts-a-match): its simulated
   Actors, and its plain collision (static meshes, brushes, a Landscape), which needs no class of yours. Press Play in any
   level that has a simulated Actor.
+- **An Actor a simulated one points at** comes with them, whatever its class: a Target Point or a mesh set in a `UPROPERTY`
+  that simulated code reads ([Scripts](scripts.md#the-matchs-and-this-machines)). What's attached to it goes with it, collision and all.
 - **A packaged game**'s match has the level it opens. A level with no simulated Actor (a menu) has no match: it starts with
   the level the menu opens. See [A menu before the match](#a-menu-before-the-match).
 - **A level simulated code opens** (`UGameplayStatics::OpenLevel`) is the match's: opened on every machine at one tick, and
@@ -335,7 +334,7 @@ object kept with `DontDestroyOnLoad` stays.
 :::
 
 :::godot
-`get_tree().reload_current_scene()` in a command's function or any function `Simulated.on` runs.
+`get_tree().reload_current_scene()` in a `#@command` or any simulated function.
 :::
 
 :::godot-csharp
@@ -371,21 +370,17 @@ public class Crate : SimulatedIdentity
 class_name Crate
 extends SimulatedIdentity
 
-@warning_ignore("unused_signal")
 signal restarted
 
 var home := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(early_spawned, _setup)
-	Simulated.on(restarted, _again)
-
-
+#@on(early_spawned)
 func _setup() -> void:
 	home = position
 
 
+#@on(restarted)
 func _again() -> void:
 	position = home
 	Simulated.snap(self)   # shown there at once
@@ -513,11 +508,7 @@ extends SimulatedIdentity
 var held: Crate
 
 
-func _ready() -> void:
-	Simulated.command(take).with_ownership()
-	Simulated.command(drop).with_ownership()
-
-
+#@command @with_ownership
 func take(crate: Crate) -> void:
 	if crate == null or held != null:
 		return
@@ -526,6 +517,7 @@ func take(crate: Crate) -> void:
 	crate.position = Vector3(0.0, 1.0, 1.0)   # ...here
 
 
+#@command @with_ownership
 func drop() -> void:
 	if held == null:
 		return

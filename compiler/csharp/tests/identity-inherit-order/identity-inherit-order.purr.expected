@@ -1,0 +1,147 @@
+component Champion { }
+
+[Tick]
+system Champion_Turn(mut Racer racer, with Champion)
+{
+    racer.turns += 2;
+}
+
+[After(Racer_Turn, Champion_Turn)]
+[Tick]
+system Champion_Shoot(mut Racer racer, with Champion)
+{
+    racer.steps = racer.turns * 2;
+}
+
+[Before(Champion_Turn)]
+[Tick]
+system Champion_Aim(mut Racer racer, with Champion)
+{
+    racer.steps += 2;
+}
+
+event(Hit e) Champion_Hurt(mut Racer racer, with Champion)
+{
+    racer.turns -= e.amount * 2;
+}
+
+[After(Racer_Count)]
+[Tick]
+system Champion_Cheer(mut Racer racer, with Champion)
+{
+    racer.steps += 3;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Champion, Racer);
+    Spawn(Racer);
+    Spawn(Truck, Vehicle);
+    Spawn(Marshal);
+}
+
+component Marshal
+{
+    int seen;
+}
+
+[Tick]
+[After(Racer_Shoot, Champion_Shoot, Racer_Turn, Champion_Turn, Racer_Aim, Champion_Aim, Racer_Lap, Champion_Lap, Racer_Count)]
+system Marshal_Watch(mut Marshal marshal)
+{
+    marshal.seen++;
+}
+
+component Racer
+{
+    int steps;
+    int turns;
+}
+
+[After(Racer_Turn, Champion_Turn)]
+[Tick]
+system Racer_Shoot(mut Racer racer, without Champion)
+{
+    racer.steps = racer.turns;
+}
+
+[Tick]
+system Racer_Turn(mut Racer racer, without Champion)
+{
+    racer.turns++;
+}
+
+[After(Racer_Shoot, Champion_Shoot)]
+[Tick]
+system Racer_Aim(mut Racer racer, without Champion)
+{
+    racer.steps++;
+}
+
+[Tick]
+system Racer_Lap(with Racer, without Champion)
+{
+    Racer_Bonus();
+}
+
+[Tick]
+system Champion_Lap(with Racer, with Champion)
+{
+    Champion_Bonus();
+}
+
+[After(Racer_Lap, Champion_Lap)]
+[Tick]
+system Racer_Count(mut Racer racer)
+{
+    racer.steps++;
+    if (racer.steps == 30) this.Send(Hit { amount = 1 });
+}
+
+[After(Racer_Hurt, Champion_Hurt)]
+event(Hit e) Racer_Limp(mut Racer racer)
+{
+    racer.steps -= e.amount;
+}
+
+event(Hit e) Racer_Hurt(mut Racer racer, without Champion)
+{
+    racer.turns -= e.amount;
+}
+
+component Truck { }
+
+[Tick]
+system Truck_Drive(mut Vehicle vehicle, with Truck)
+{
+    vehicle.moved = 1;
+}
+
+component Vehicle
+{
+    int moved;
+}
+
+[After(Truck_Drive)]
+[Tick]
+system Vehicle_Measure(mut Vehicle vehicle)
+{
+    vehicle.moved++;
+}
+
+event Hit
+{
+    int amount;
+}
+
+void Racer_Bonus() given (mut Racer racer)
+{
+    racer.turns += 2;
+}
+
+void Champion_Bonus() given (mut Racer racer)
+{
+    racer.turns += 4;
+}

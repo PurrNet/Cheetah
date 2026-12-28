@@ -15,7 +15,7 @@ system Door__step(Door door, Time time, mut World world)
     float delta = time.delta;
     Godot.SetLocalPositionOf2D(world, door.other, float2(1.0, 2.0));
     Godot.SetPositionOf2D(world, door.other, Godot.PositionOf2D(world, door.other) + (float2(1, 0) * delta));
-    { mut var placed_16_8 = Godot.LocalPositionOf2D(world, door.other); placed_16_8.y -= 3.0; Godot.SetLocalPositionOf2D(world, door.other, placed_16_8); }
+    { mut var placed_13_8 = Godot.LocalPositionOf2D(world, door.other); placed_13_8.y -= 3.0; Godot.SetLocalPositionOf2D(world, door.other, placed_13_8); }
     Godot.SetAngleOf2D(world, door.other, 0.5);
     Godot.SetAngleOf2D(world, door.other, Godot.AngleOf2D(world, door.other) + (delta));
 }

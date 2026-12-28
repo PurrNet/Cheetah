@@ -76,7 +76,7 @@ func _their_own_way() -> void:
 
 
 func _under_a_body() -> void:
-	var s := _script("extends SimulatedArea3D\n\n\nfunc _ready() -> void:\n\tSimulated.on(body_entered, _in)\n\n\nfunc _in(_body: Node3D) -> void:\n\tpass\n")
+	var s := _script("extends SimulatedArea3D\n\n\n#@on(body_entered)\nfunc _in(_body: Node3D) -> void:\n\tpass\n")
 	_case("a wall and an area under a body that falls, and a wall under that one", _lower(_root([_node(RigidBody3D.new(), "Crate", {}, [_shape("Shape", BoxShape3D.new()),
 		_wall("Lid", [_wall("Knob")]), _node(Area3D.new(), "Reach", s, [_shape("Shape", BoxShape3D.new())])])]), [s]),
 		["body_1.SetParent(node_0); // it goes with Crate", "body_2.SetParent(body_1); // it goes with Crate/Lid", "body_3.SetParent(node_0); // it goes with Crate"])

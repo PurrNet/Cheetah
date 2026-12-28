@@ -1,6 +1,6 @@
 # `@purrnet/r3f`
 
-Shows a [`@purrnet/cheetah`](https://www.npmjs.com/package/@purrnet/cheetah) match with [React Three Fiber](https://r3f.docs.pmnd.rs) 9: components for each simulated entity, moved to where the match has it every frame without rendering React again.
+Shows a [`@purrnet/cheetah`](https://www.npmjs.com/package/@purrnet/cheetah) match with [React Three Fiber](https://r3f.docs.pmnd.rs) 8 (8.13 and newer, React 18) or 9 (React 19): components for each simulated entity, moved to where the match has it every frame without rendering React again.
 
 **Docs**: [purrnet.dev/docs/cheetah](https://purrnet.dev/docs/cheetah)
 

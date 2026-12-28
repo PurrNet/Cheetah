@@ -10,10 +10,7 @@ var fell := Vector3.ZERO
 var seen: Node3D
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	move_and_slide()
 	for i in get_slide_collision_count():

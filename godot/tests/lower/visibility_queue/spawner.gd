@@ -2,10 +2,7 @@ class_name VaultSpawner
 extends SimulatedComponent
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _join)
-
-
+#@on(Simulated.player_joined)
 func _join(player: int) -> void:
 	var first := preload("res://vault.tscn").instantiate() as Vault
 	first.give_ownership(player)

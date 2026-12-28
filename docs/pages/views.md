@@ -43,11 +43,7 @@ signal damaged(amount: int)
 var hp := 10
 
 
-func _ready() -> void:
-	Simulated.on(damaged, _hurt)                       # the match
-	Simulated.local(damaged, _show_hurt)               # this machine, when it hears the event
-
-
+#@on(damaged)   # the match
 func _hurt(amount: int) -> void:                       # the match
 	hp -= amount
 	Simulated.view(func(): (get_node("AnimationPlayer") as AnimationPlayer).play("hit"))   # once the tick has run here
@@ -55,6 +51,7 @@ func _hurt(amount: int) -> void:                       # the match
 		Simulated.view_verified(func(): (get_node("DeathScreen") as Control).show())       # ...once the server confirmed it
 
 
+#@on(damaged) @local   # this machine, when it hears the event
 func _show_hurt(_amount: int) -> void:                 # this machine, when it hears the event
 	(get_node("HitSound") as AudioStreamPlayer3D).play()
 
@@ -231,9 +228,9 @@ public:
 - **`Simulated.view(func(): ...)`**, where the cause is: each machine runs the lambda once, after the tick has run
   there, as it predicts it; **`Simulated.view_verified(func(): ...)`** runs it once the server has confirmed the tick.
   What the lambda reads of the match is copied at its line, and it changes nothing of the match.
-- Godot's events are signals connected at the top of `_ready`: `Simulated.on(signal, fn)` runs in the match,
-  `Simulated.local(signal, fn)` runs on this machine as it predicts the tick, and `Simulated.verified(signal, fn)` runs
-  once the server confirmed it.
+- Godot's events are signals, and the line above a function says which one runs it: `#@on(damaged)` in the match,
+  `#@on(damaged) @local` on this machine as it predicts the tick, and `#@on(damaged) @local @verified` once the server
+  confirmed it.
 :::
 
 ## Show or hide an object
@@ -265,10 +262,7 @@ extends SimulatedIdentity
 var raised := false                      # the match's
 
 
-func _ready() -> void:
-	Simulated.command(lift).with_ownership()
-
-
+#@command @with_ownership
 func lift(up: bool) -> void:
 	raised = up
 
@@ -411,10 +405,7 @@ extends SimulatedIdentity
 var velocity := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _fly)
-
-
+#@simulate
 func _fly(delta: float) -> void:
 	velocity += Vector3.DOWN * 9.81 * delta
 	position += velocity * delta                             # every frame draws it between two ticks
@@ -500,13 +491,10 @@ public class Crane : SimulatedIdentity
 class_name Crane
 extends SimulatedIdentity
 
+#@position
 var tip := Vector3.ZERO
+#@rotation
 var turn := Quaternion.IDENTITY
-
-
-func _ready() -> void:
-	Simulated.position(tip)
-	Simulated.rotation(turn)
 
 
 func _process(_delta: float) -> void:
@@ -592,7 +580,7 @@ The first eligible position takes priority over the transform. Mark the entity's
 also track a local offset like the crane tip.
 
 :::godot
-Put the markers at the top of `_ready()` in the script that declares the fields. Pass the field name directly.
+Each marker goes on the line above its field.
 :::
 :::unity
 For a teleport, call `entity.Snap()` in the match to clear the error and show the new pose immediately.
@@ -698,16 +686,13 @@ var heat := 0.0
 var transitions := 0
 
 
-func _ready() -> void:
-	Simulated.changed(heat, _on_heat_changed)
-	Simulated.changed_verified("heat", _on_heat_verified)
-
-
+#@on_changed(heat)
 func _on_heat_changed(old_heat: float, new_heat: float) -> void:
 	if new_heat > old_heat:
 		transitions += 1
 
 
+#@on_changed(heat) @local @verified
 func _on_heat_verified(old_heat: float, new_heat: float) -> void:
 	if new_heat >= 100.0 and old_heat < 100.0:
 		(get_node("OverheatSound") as AudioStreamPlayer3D).play()
@@ -856,7 +841,7 @@ The error (PCS0548) says where it goes:
 func _hurt(amount: int) -> void:
 	hp -= amount
 	(get_node("AnimationPlayer") as AnimationPlayer).play("hit")   # refused: put it in Simulated.view(func(): ...),
-	                                                               # a function given to Simulated.local(...), or _process
+	                                                               # a function with #@on(damaged) @local, or _process
 ```
 
 ```csharp godot-csharp fragment
@@ -973,14 +958,7 @@ var title := "Knight"
 var rival: Knight
 
 
-func _ready() -> void:
-	Simulated.view_call(_play_hit)                     # a View where the match's code calls it
-	Simulated.view_call(_cheer)
-	Simulated.view_call(_flash)
-	Simulated.view_call_verified(_play_death)          # ...once the server confirmed the tick
-	Simulated.on(damaged, _hurt)
-
-
+#@on(damaged)
 func _hurt(amount: int) -> void:                       # the match
 	hp -= amount
 	_play_hit(amount)                                  # a View: this knight's node, on each machine
@@ -991,18 +969,22 @@ func _hurt(amount: int) -> void:                       # the match
 		_play_death()
 
 
+#@view_call   # a View where the match's code calls it
 func _play_hit(amount: int) -> void:                   # plain GDScript: Godot's nodes, this machine
 	(get_node("AnimationPlayer") as AnimationPlayer).play("stagger" if amount > 3 else "hit")
 
 
+#@view_call
 func _cheer(loud: float) -> void:
 	(get_node("Cheer") as AudioStreamPlayer3D).play(loud)
 
 
+#@view_call
 static func _flash(who: String, left: int) -> void:
 	print(who, " at ", left)
 
 
+#@view_call @verified   # ...once the server confirmed the tick
 func _play_death() -> void:
 	(get_node("DeathScreen") as Control).show()
 ```
@@ -1171,10 +1153,10 @@ To read an `IComponent` struct a crate may have, ask the crate: `if (crate.TryGe
 On a `SimulatedSystem`, use `static func _process(delta: float, knight: Knight, hp: Health) -> void:`
 to read each knight with a `Health` component. You can omit the frame delta.
 
-To hear a knight's signal from a static system, select it with a typed parameter. The handler
-receives the signal arguments first, then components from the knight that sent it.
-The sending node also goes after the signal arguments. For example, if a basket emits two
-integers, a system using `Simulated.on` can receive them alongside two components with
+To hear a knight's signal from a static system, name it by its class: `#@on(Knight.damaged)`. The function
+takes the signal's arguments first, then components from the knight that sent it.
+The sending node also goes after the signal's arguments. For example, if a basket emits two
+integers, a system can take them alongside two components with
 `static func store(a: int, b: int, basket: Basket, apple: Apple, pear: Pear) -> void:`.
 
 ```gdscript godot file=knight_effects.gd
@@ -1182,16 +1164,12 @@ class_name KnightEffects
 extends SimulatedSystem
 
 
-static func _ready() -> void:
-	Simulated.local(func(k: Knight): return k.damaged, show_damage)
-
-
+#@on(Knight.damaged) @local
 static func show_damage(amount: int, knight: Knight) -> void:
 	print(knight.name, " took ", amount, " damage")
 ```
 
-Use the same selector with `Simulated.on` for match logic or `Simulated.verified` for confirmed events.
-The compiler reads the selector without calling it or creating a knight.
+Leave out `@local` for match logic, or add `@verified` for confirmed events.
 :::
 
 :::web
@@ -1361,8 +1339,8 @@ prefab in a `[View]`, an `[On<T>, Local]` or a `View(...)`. A child that only sh
 :::
 
 :::godot
-`_process`, `Simulated.view(func(): ...)`, and functions given to `Simulated.local(...)` / `Simulated.verified(...)`
-are this machine's code: change the match's fields and nodes' places in simulated handlers (`Simulated.on(...)`), never
+`_process`, `Simulated.view(func(): ...)` and functions with `@local` above them
+are this machine's code: change the match's fields and nodes' places in simulated functions, never
 there. Move a child that only shows (a mesh with no script).
 :::
 

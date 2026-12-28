@@ -6,10 +6,7 @@ var last_euler: Vector3 = Vector3.ZERO
 var align_dot: float = 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	var desired := Quaternion.from_euler(target_euler)
 	quaternion = quaternion.slerp(desired, clampf(delta * 4.0, 0.0, 1.0)).normalized()

@@ -13,10 +13,7 @@ var dropped := -1.0
 var crowd := -1
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	# Keep parity with the unscaled twin while making the riders and platforms wait for the match's step.
 	Match.time_scale = 1.0

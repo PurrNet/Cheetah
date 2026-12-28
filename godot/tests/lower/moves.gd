@@ -6,10 +6,7 @@ extends SimulatedIdentity
 var turns := 1
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	translate(Vector3(0, 0, -delta))
 	translate_object_local(Vector3.UP * delta)

@@ -51,10 +51,7 @@ var barks := 0
 var at := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	bark.step()
 	if bark.use():

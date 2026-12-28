@@ -7,10 +7,7 @@ extends SimulatedIdentity
 var slowest := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	pace.engine_force = 200.0
 	pace.steering -= 0.1

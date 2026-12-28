@@ -28,14 +28,11 @@ class_name Pickup
 extends SimulatedIdentity
 
 
-func _ready() -> void:
-	Simulated.on(tick, _spin)
-
-
 func points() -> int:
 	return 0
 
 
+#@simulate
 func _spin(delta: float) -> void:
 	rotate_y(delta)
 ```
@@ -248,10 +245,7 @@ var score := 0
 var boosted := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _collect)
-
-
+#@simulate
 func _collect(_delta: float) -> void:
 	for pickup: Pickup in Simulated.find_all(Pickup):        # every Coin and every JumpBoost
 		if pickup.global_position.distance_to(global_position) > 1.0:
@@ -333,6 +327,8 @@ public:
 - **An override runs for the objects of its class**, both where the base's own code calls the method and where it is
   called through a reference of the base's type. Which body runs is known when the game is built, so a call costs what
   a plain call does; only a call through a reference tests the object's class.
+- **An override runs in the base's order**, unless it says an order of its own. What is ordered against the base's method
+  is ordered against every override of it too.
 - **An override calls the base's body** where it wants it, before its own lines, after them, or not at all.
 - **This machine's code is inherited too**: the base's views and local handlers run for the classes under it, an
   override in its place.
@@ -346,9 +342,9 @@ typed by the base (`public Pickup next;`) takes an object of any class under it.
 
 :::godot
 A script extends a simulated script by its `class_name` (`extends Pickup`) or by its file
-(`extends "res://pickup.gd"`). What the base registers in `_ready()` holds for the scripts under it: a script that
-writes `_spin` again replaces the base's function for its own nodes, and the base's `Simulated.on(tick, _spin)` calls
-it. A script under another may have a `_ready()` of its own for what only it registers.
+(`extends "res://pickup.gd"`). The attributes above the base's functions hold for the scripts under it: a script that
+writes `_spin` again replaces the base's function for its own nodes, and the base's `#@simulate` runs it. The new one
+takes no mark.
 :::
 
 :::web

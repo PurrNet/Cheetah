@@ -59,10 +59,7 @@ var steps := 0
 var mark := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	steps += 1
 	if steps == 1:

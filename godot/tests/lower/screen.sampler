@@ -6,31 +6,31 @@ static func sample(viewport: Viewport, mouse: Vector2, into: PackedFloat32Array)
 	if camera_3d == null:
 		into.fill(0.0)
 		return 1
-	# cam.project_ray_normal(mouse) (screen.gd line 23)
+	# cam.project_ray_normal(mouse) (screen.gd line 20)
 	var screen0 = camera_3d.project_ray_normal(mouse)
 	into[0] = screen0.x
 	into[1] = screen0.y
 	into[2] = screen0.z
-	# from (screen.gd line 24)
+	# from (screen.gd line 21)
 	var screen1 = camera_3d.project_ray_origin(mouse)
 	into[3] = screen1.x
 	into[4] = screen1.y
 	into[5] = screen1.z
-	# cam.project_position(mouse, 10.0) (screen.gd line 25)
+	# cam.project_position(mouse, 10.0) (screen.gd line 22)
 	var screen2 = camera_3d.project_position(mouse, 10.0)
 	into[6] = screen2.x
 	into[7] = screen2.y
 	into[8] = screen2.z
-	# mouse.x / get_viewport().get_visible_rect().size.x (screen.gd line 26)
+	# mouse.x / get_viewport().get_visible_rect().size.x (screen.gd line 23)
 	var screen3 = (mouse.x / viewport.get_visible_rect().size.x)
 	into[9] = float(screen3)
-	# cam.project_position(mouse, 10.0).y > 0.0 (screen.gd line 27)
+	# cam.project_position(mouse, 10.0).y > 0.0 (screen.gd line 24)
 	var screen4 = (camera_3d.project_position(mouse, 10.0).y > 0.0)
 	into[10] = 1.0 if screen4 else 0.0
-	# cam.is_position_behind(Vector3(0.0, 0.0, 5.0)) (screen.gd line 29)
+	# cam.is_position_behind(Vector3(0.0, 0.0, 5.0)) (screen.gd line 26)
 	var screen5 = camera_3d.is_position_behind(Vector3(0.0, 0.0, 5.0))
 	into[11] = 1.0 if screen5 else 0.0
-	# get_viewport().get_camera_3d().project_ray_origin(get_viewport().get_mouse_position()).y (screen.gd line 34)
+	# get_viewport().get_camera_3d().project_ray_origin(get_viewport().get_mouse_position()).y (screen.gd line 31)
 	var screen6 = camera_3d.project_ray_origin(mouse).y
 	into[12] = float(screen6)
 	return 0

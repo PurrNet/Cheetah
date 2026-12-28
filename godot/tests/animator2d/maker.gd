@@ -7,10 +7,7 @@ extends SimulatedIdentity2D
 var ticks := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _make)
-
-
+#@simulate
 func _make(_delta: float) -> void:
 	ticks += 1
 	if ticks == 5:

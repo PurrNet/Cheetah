@@ -62,10 +62,7 @@ extends SimulatedIdentity
 var steps := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	steps += 1
 `,
@@ -90,10 +87,7 @@ extends SimulatedIdentity
 @export var player_scene: PackedScene
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _joined)
-
-
+#@on(Simulated.player_joined)
 func _joined(player: int) -> void:
 	var made := player_scene.instantiate() as Player
 	made.give_ownership(player)
@@ -266,10 +260,7 @@ extends SimulatedIdentity
 var leaving := false
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	if leaving:
 		get_tree().change_scene_to_file("res://main.tscn")

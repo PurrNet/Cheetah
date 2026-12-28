@@ -13,10 +13,7 @@ var rng: int = 12345
 var ticks: int = 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, Tick)
-
-
+#@simulate
 func Tick(delta: float) -> void:
 	ticks += 1
 	rng = rng * 1103515245 + 12345
