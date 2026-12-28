@@ -159,6 +159,7 @@ shape = SubResource("blade")
 [node name="Muzzle" type="Node3D" parent="Walker/Rig/Hand"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.5)
 script = ExtResource("grip")
+slides = true
 
 [node name="Guard" type="StaticBody3D" parent="Walker/Rig/Hand"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.5)

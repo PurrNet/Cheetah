@@ -3812,6 +3812,7 @@ static void record_transform(const checker *c, const expr *entity, const bool lo
 {
     transform_site s = {.entity = entity, .code = reading_code(c), .local = local, .anyone = !entity, .at = at, .what = what};
     if (entity) s.of = expected_of(c, entity->type, at);
+    s.writes = str_eq_c(str_from(what), "world.Set<Transform>") || str_eq_c(str_from(what), "world.Edit<Transform>");
     vec_push(c->prog->transform_sites, s);
 }
 
@@ -25499,7 +25500,9 @@ static void order_phases(decl **list, const int n)
 }
 
 static comp_mask placing_components(const program *prog); // tick_places.inc
-static bool *ticks_reading_placed(const checker *c);
+// What a system does with the Transform of an entity a step places: any of these
+enum { PLACED_READ = 1, PLACED_MOVED = 2 };
+static uint8_t *ticks_using_placed(const checker *c);
 #include "tick_order.inc"
 
 static bool calls(const decl *from, const decl *target, const decl **seen, int *seen_count, const decl **through)

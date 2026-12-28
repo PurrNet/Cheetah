@@ -80,6 +80,24 @@ system Fighter__peek(mut Fighter fighter, Animator.Animated anim)
     fighter.velocity = Animator.Value(anim, Animator.ParameterOfHash(anim.controller, -823668238));
 }
 
+[Tick]
+#if PACKAGE_ANIMATOR
+[After(Animator.AnimatorStages.Step)]
+#endif
+system Fighter__settle(mut Fighter fighter)
+{
+    fighter.attacking = false;
+}
+
+[Tick]
+#if PACKAGE_ANIMATOR
+[Before(Animator.AnimatorStages.Step)]
+#endif
+system Fighter__prepare(mut Fighter fighter)
+{
+    fighter.punch = true;
+}
+
 [Tick(Last)]
 system Fighter__finish(Fighter fighter, mut Animator.Animated anim)
 {

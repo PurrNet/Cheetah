@@ -10,8 +10,11 @@
 //   [Before(AnimatorStages.Step), After(AnimatorStages.Step)] component Animated
 //                                                       ...and one that only reads one runs after: it reads what this
 //                                                       tick played
-//   [After(AnimatorStages.Step)] component Posed        a component the step gives and doesn't take: it gives its entity's
-//                                                       Transform too, and one that reads that runs after (tick_places.inc)
+//   [After(AnimatorStages.Step), Before(AnimatorStages.Taken)] component Posed
+//                                                       a component the step gives and doesn't take: it gives its entity's
+//                                                       Transform too, and one that reads or moves that runs after
+//                                                       (tick_places.inc). Taken takes what they moved, so one that moves
+//                                                       it, or says itself that it's after Step, runs before Taken
 //
 // What the developer ordered comes first: a tick their orders put on a step's other side stays there. Everything below
 // is an edge added only where the orders so far allow it, so none of it can make a loop: a loop is always of the
@@ -23,6 +26,7 @@ typedef struct tick_step {
     int begin;  // Its first boundary node; its end is the next
     bool gives; // Some component's readers run after it
     bool places; // ...and some component's entity is where it puts it
+    bool takes_places; // It takes where code put such an entity since the step that places it
 } tick_step;
 
 typedef struct tick_order {
@@ -33,7 +37,7 @@ typedef struct tick_order {
     VEC(order_node) said;      // Of a system: what it says itself it runs before
     VEC(tick_step) steps;
     bool *after, *before;      // By node: scratch, of the step or the tick at hand
-    const bool *placed;        // Of a system: it reads where an entity is that a step places (tick_places.inc), or NULL
+    const uint8_t *placed;     // Of a system: what it does with an entity a step places (tick_places.inc), or NULL
     int *stack;
 } tick_order;
 
@@ -74,22 +78,24 @@ static void tick_step_of(tick_order *o, decl *enumeration, const enum_member *me
         o->steps.items[i].gives |= gives;
         return;
     }
-    const tick_step made = {enumeration, member, 0, gives, false};
+    const tick_step made = {enumeration, member, 0, gives, false, false};
     vec_push(o->steps, made);
 }
 
 // Whether `d` has the attribute `name` ("Before", "After", "Tick") naming the step
-static bool names_step(const decl *d, const char *name, const tick_step *step)
+static bool names_member(const decl *d, const char *name, const enum_member *member)
 {
     for (int a = 0; a < d->attributes.count; a++) {
         const attribute *attr = &d->attributes.items[a];
         if (!str_eq_c(attr->name, name)) continue;
         for (int k = 0; k < attr->args.count; k++) {
-            if (attr->args.items[k].enum_member == step->member) return true;
+            if (attr->args.items[k].enum_member == member) return true;
         }
     }
     return false;
 }
+
+static bool names_step(const decl *d, const char *name, const tick_step *step) { return names_member(d, name, step->member); }
 
 // What a tick does with the match's values the step is concerned with, itself or through the functions it hands its
 // World to: 2 where it's to run before the step, 1 where it only reads what the step gives, 0 for neither. An Add or a
@@ -140,13 +146,26 @@ static bool tick_says_before(const tick_order *o, const int tick, const tick_ste
     return false;
 }
 
+// Whether a tick is one whose moves `step` takes: it moves an entity a step places, or says itself it's after that step
+static bool tick_taken(const tick_order *o, const int tick, const tick_step *step)
+{
+    if (!step->takes_places) return false;
+    if (o->placed && (o->placed[tick] & PLACED_MOVED)) return true;
+    for (int i = 0; i < o->steps.count; i++) {
+        if (o->steps.items[i].places && names_step(o->prog->systems.items[tick], "After", &o->steps.items[i])) return true;
+    }
+    return false;
+}
+
 static void place_at_step(tick_order *o, const tick_step *step, int *uses, bool *seen)
 {
     decl **ticks = o->prog->systems.items;
     int readers = 0;
     for (int i = 0; i < o->count; i++) {
-        uses[i] = ticks[i]->tick && !ticks[i]->order_enum ? tick_use(ticks[i], step) : 0;
-        if (!uses[i] && step->places && o->placed && o->placed[i] && ticks[i]->tick && !ticks[i]->order_enum) uses[i] = 1;
+        const bool free = ticks[i]->tick && !ticks[i]->order_enum;
+        uses[i] = free ? tick_use(ticks[i], step) : 0;
+        if (!uses[i] && free && step->places && o->placed && o->placed[i]) uses[i] = 1;
+        if (free && tick_taken(o, i, step)) uses[i] = 2;
         readers += uses[i] == 1;
     }
     tick_clear(o, o->after);
@@ -197,10 +216,12 @@ static void place_ticks(const checker *c)
     const comp_mask places = placing_components(prog);
     for (int i = 0; i < prog->components.count; i++) {
         for (int k = 0; mask_has(places, i) && k < o.steps.count; k++) {
-            o.steps.items[k].places |= names_step(prog->components.items[i], "After", &o.steps.items[k]);
+            const bool before = names_step(prog->components.items[i], "Before", &o.steps.items[k]);
+            o.steps.items[k].places |= !before && names_step(prog->components.items[i], "After", &o.steps.items[k]);
+            o.steps.items[k].takes_places |= before;
         }
     }
-    o.placed = mask_any(places) ? ticks_reading_placed(c) : NULL;
+    o.placed = mask_any(places) ? ticks_using_placed(c) : NULL;
 
     for (int i = 0; i < o.count; i++) {
         const order_node node = {0};

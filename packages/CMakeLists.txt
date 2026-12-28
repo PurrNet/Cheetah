@@ -1390,6 +1390,14 @@ purr_add_game(purr_animator_bones_moved SOURCES box3d/bridge.c animator/animator
 target_include_directories(purr_animator_bones_moved PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_animator_bones_moved PRIVATE purr_box3d)
 add_test(NAME purr_animator_bones_moved COMMAND purr_animator_bones_moved)
+# ...and bones code moves after the animator's step, in what the tick hits and what a machine shows
+purr_add_game(purr_animator_bones_set SOURCES box3d/bridge.c animator/animator_bridge.c animator/test/bones_set.purr NAME bones_set
+    PACKAGES Box3D box3d/box3d.purr "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box3D.purr" "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box3D.moved.purr"
+        Animator animator/animator.purr animator/bones.purr animator/posed.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/bones_set_test.c)
+target_include_directories(purr_animator_bones_set PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_animator_bones_set PRIVATE purr_box3d)
+add_test(NAME purr_animator_bones_set COMMAND purr_animator_bones_set)
 # ...and 2D colliders on bones, which Box2D's glue for one moves
 purr_add_game(purr_animator_bones_2d SOURCES box2d/bridge.c animator/animator_bridge.c animator/test/bones_2d.purr NAME bones_2d
     PACKAGES Box2D box2d/box2d.purr "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box2D.purr" "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box2D.moved.purr"

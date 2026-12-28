@@ -17,7 +17,17 @@ func _ready() -> void:
 	Simulated.on(tick, _glance).before(_watch)     # reads it, ordered before a reader: still after the step
 	Simulated.on(tick, _late).after(_watch)        # sets it after a reader, which is after the step: left there
 	Simulated.on(tick, _peek).before(_drive)       # reads it before a setter, which is before the step: left there
+	Simulated.on(tick, _settle).after(Stages.ANIMATION)    # says its side of the step by its name
+	Simulated.on(tick, _prepare).before(Stages.ANIMATION)
 	Simulated.on(tick, _finish).after(Stages.TICK)  # sets it after every tick: before the step, after all but those after it
+
+
+func _settle(_delta: float) -> void:
+	attacking = false
+
+
+func _prepare(_delta: float) -> void:
+	punch = true
 
 
 func _drive(_delta: float) -> void:

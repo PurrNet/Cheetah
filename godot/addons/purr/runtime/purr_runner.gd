@@ -557,7 +557,7 @@ var _hand_changed := {}
 var _scene_seen := 0     # the current scene's instance id, last frame
 var _built_for := ""   # the main scene the game was built for (godot.json's `scene`)
 
-const CORE_WANTED := ["GodotSource", "GodotScene", "GodotPart", "Transform", "Owner", "Box3D.Body", "Box2D.Body", "GodotWheel",
+const CORE_WANTED := ["GodotSource", "GodotScene", "GodotPart", "Transform", "Owner", "Box3D.Body", "Box2D.Body", "GodotWheel", "Animator.Kept",
 	"PlayerJoined", "PlayerLeft", "Spawned", "Destroyed", "Shown", "Hidden",
 	"Box3D.Touched", "Box3D.Parted", "Box3D.JointBroke", "Box2D.Touched", "Box2D.Parted"]
 
@@ -1868,6 +1868,9 @@ func _apply_step(step: Array) -> void:
 	if step.size() > 21 and step[21] != null:
 		_apply_animator_poses(step[21])
 		any_moved = true
+	if step.size() > 28 and step[27] != null:
+		_place_kept(step[27], step[28])
+		any_moved = true
 	if _shown_here:
 		simulation._place(any_moved)
 	else:
@@ -2014,6 +2017,39 @@ func _place_wheels(slots: PackedInt32Array, vals: PackedFloat32Array) -> void:
 			(raw as VehicleWheel3D).transform = Transform3D(Basis(Quaternion(vals[j + 3], vals[j + 4], vals[j + 5], vals[j + 6]))
 				* (_slot_scale3[s] as Basis), Vector3(vals[j], vals[j + 1], vals[j + 2]))
 		j += 7
+
+
+# Each node code moved on the bone it's kept on (Animator.Kept): put there in the bone's frame, which the pose shown moves.
+# One it hasn't, or a rollback took back, is where the scene has it
+func _place_kept(slots: PackedInt32Array, vals: PackedFloat32Array) -> void:
+	var rigs := _slot_rig.values()
+	var j := -11
+	for s in slots:
+		j += 11
+		var node = _slot_node[s] if s < _slot_node.size() else null
+		if node == null or not is_instance_valid(node) or _slot_on_bone[s] == 0:
+			continue
+		if vals[j + 10] == 0.0:
+			if node.has_meta(&"purr_kept"):
+				node.transform = node.get_meta(&"purr_kept")
+			continue
+		if not node.has_meta(&"purr_kept"):
+			node.set_meta(&"purr_kept", node.transform)
+		var turn := Quaternion(vals[j + 3], vals[j + 4], vals[j + 5], vals[j + 6])
+		var up: Node = node.get_parent()
+		if node is Node3D:
+			var held := Transform3D.IDENTITY   # its parent, on the bone
+			while up is Node3D and not up is BoneAttachment3D:
+				held = (up as Node3D).transform * held
+				up = up.get_parent()
+			(node as Node3D).transform = held.affine_inverse() * Transform3D(Basis(turn) * Basis.from_scale(Vector3(vals[j + 7], vals[j + 8], vals[j + 9])),
+				Vector3(vals[j], vals[j + 1], vals[j + 2]))
+		elif node is Node2D:
+			var held := Transform2D.IDENTITY
+			while up is Node2D and not rigs.any(func(rig: Array) -> bool: return rig.has(up)):
+				held = (up as Node2D).transform * held
+				up = up.get_parent()
+			(node as Node2D).transform = held.affine_inverse() * Transform2D(2.0 * atan2(turn.z, turn.w), Vector2(vals[j + 7], vals[j + 8]), 0.0, Vector2(vals[j], vals[j + 1]))
 
 
 # The rows of a step placed in GDScript, where there is no extension to (the web's adapter)

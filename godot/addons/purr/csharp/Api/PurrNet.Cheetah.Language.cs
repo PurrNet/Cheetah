@@ -64,6 +64,11 @@ namespace PurrNet.Cheetah
         Tick,
         /// <summary>The tick's 3D and 2D physics steps.</summary>
         Physics,
+        /// <summary>
+        /// The animators' step, before the physics. After it, bones are where this tick's animation has them, and a bone
+        /// you move there stays moved for the tick.
+        /// </summary>
+        Animation,
     }
 
     /// <summary>The part of the tick this method runs in.</summary>

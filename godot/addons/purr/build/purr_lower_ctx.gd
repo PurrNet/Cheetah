@@ -3091,7 +3091,7 @@ const PLACES_2D := {"position": ["LocalPositionOf2D", false], "global_position":
 func _flat_node(type: String) -> bool:
 	if type.begins_with("Entity:") and lower._classes.has(type.substr(7)):
 		return PurrLower.put_flat(lower._classes[type.substr(7)].base)
-	return lower.flat
+	return lower.flat or lower.flat_places
 
 
 # A node's angles, Godot's `rotation` and the ones beside it: whether in the world, and whether in degrees

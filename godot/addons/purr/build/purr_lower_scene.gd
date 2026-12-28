@@ -124,6 +124,8 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 			parts.append("Animator.OnBone { animated = %s, %s }" % [names[n.bone.animator], n.bone.on])
 		if n.has("posed") and names.has(n.posed.animator) and names.has(n.posed.above):
 			parts.append("Animator.Posed { animated = %s, above = %s, %s }" % [names[n.posed.animator], names[n.posed.above], n.posed.on])
+			if n.posed.kept != "":
+				parts.append("Animator.Kept { %s }" % n.posed.kept)
 		var shown_by: String = says.node_of.call(n)
 		if shown_by != "":
 			parts.append(shown_by)

@@ -1,6 +1,6 @@
 // Colliders on bones: a shape on a body, its own or a Part's, that goes where a bone of an Animated's goes, or a body of
 // its own that does. It's put there after each step of the animator and before the physics', so what the tick hits is
-// the pose it played.
+// the pose it played. Where code moved a bone after the step (posed.purr), those of its animator are put again by it.
 //
 // In games that have Box3D or Box2D too. A 2D shape on a body goes by Box2D's own (box2d/unity.json's parts code moves);
 // here is a whole 2D body.
@@ -36,10 +36,9 @@ component OnBone
 #if PACKAGE_BOX2D
 // A whole 2D body: `axis` turns its x axis to where it points in the bone's frame. Told by where that axis goes, as
 // Godot tells a flipped node's turn, for a limb that's flipped is common in 2D
-[After(AnimatorStages.Step), Before(Box2D.PhysicsStages.Step)]
-system FollowBonesBody2D(OnBone on, mut Box2D.Body body, World world)
+void PutBonesBody2D(OnBone on, mut Box2D.Body body, Animated a, World world)
 {
-    if (on.shape != BoneShape.Body || !world.TryGet<Animated>(on.animated, out var a)) return;
+    if (on.shape != BoneShape.Body) return;
     var pose = ModelPose(a, on.bone);
     var at = on.at + Math.Rotate(on.turn, on.scale * (pose.position + Math.Rotate(pose.rotation, pose.scale * on.center)));
     mut var way = Math.Rotate(on.turn, on.scale * Math.Rotate(pose.rotation, pose.scale * Math.Rotate(on.axis, float3(1, 0, 0))));
@@ -57,6 +56,12 @@ system FollowBonesBody2D(OnBone on, mut Box2D.Body body, World world)
         way = place.c0.xyz * way.x + place.c1.xyz * way.y;
     }
     if (way.x != 0 || way.y != 0) body.angle = Math.Atan2(way.y, way.x); // (one of no size keeps how it was turned)
+}
+
+[After(AnimatorStages.Step), Before(AnimatorStages.Taken), Before(Box2D.PhysicsStages.Step)]
+system FollowBonesBody2D(OnBone on, mut Box2D.Body body, World world)
+{
+    if (world.TryGet<Animated>(on.animated, out var a)) PutBonesBody2D(on, body, a, world);
 }
 #endif
 
@@ -85,30 +90,39 @@ quaternion BoneTurned(OnBone on, BonePose pose)
     return Math.Normalize(Math.Mul(BoneFrame(on, pose), Mirrored(pose.scale / on.rest, on.axis)));
 }
 
-[After(AnimatorStages.Step), Before(Box3D.PhysicsStages.Step)]
-system FollowBonesBox(OnBone on, mut Box3D.Box shape, World world)
+void PutBonesBox(OnBone on, mut Box3D.Box shape, Animated a)
 {
-    if (on.shape != BoneShape.Box || !world.TryGet<Animated>(on.animated, out var a)) return;
+    if (on.shape != BoneShape.Box) return;
     var pose = ModelPose(a, on.bone);
     shape.offset = BonePlaced(on, pose);
     shape.rotation = BoneTurned(on, pose);
     shape.size = on.size * BoneGrown(pose.scale / on.rest, on.axis);
 }
 
-[After(AnimatorStages.Step), Before(Box3D.PhysicsStages.Step)]
-system FollowBonesSphere(OnBone on, mut Box3D.Sphere shape, World world)
+[After(AnimatorStages.Step), Before(AnimatorStages.Taken), Before(Box3D.PhysicsStages.Step)]
+system FollowBonesBox(OnBone on, mut Box3D.Box shape, World world)
 {
-    if (on.shape != BoneShape.Sphere || !world.TryGet<Animated>(on.animated, out var a)) return;
+    if (world.TryGet<Animated>(on.animated, out var a)) PutBonesBox(on, shape, a);
+}
+
+void PutBonesSphere(OnBone on, mut Box3D.Sphere shape, Animated a)
+{
+    if (on.shape != BoneShape.Sphere) return;
     var pose = ModelPose(a, on.bone);
     var grow = Math.Abs(pose.scale / on.rest);
     shape.offset = BonePlaced(on, pose);
     shape.radius = on.size.x * Math.Max(grow.x, Math.Max(grow.y, grow.z));
 }
 
-[After(AnimatorStages.Step), Before(Box3D.PhysicsStages.Step)]
-system FollowBonesCapsule(OnBone on, mut Box3D.Capsule shape, World world)
+[After(AnimatorStages.Step), Before(AnimatorStages.Taken), Before(Box3D.PhysicsStages.Step)]
+system FollowBonesSphere(OnBone on, mut Box3D.Sphere shape, World world)
 {
-    if (on.shape != BoneShape.Capsule || !world.TryGet<Animated>(on.animated, out var a)) return;
+    if (world.TryGet<Animated>(on.animated, out var a)) PutBonesSphere(on, shape, a);
+}
+
+void PutBonesCapsule(OnBone on, mut Box3D.Capsule shape, Animated a)
+{
+    if (on.shape != BoneShape.Capsule) return;
     var pose = ModelPose(a, on.bone);
     var grow = BoneGrown(pose.scale / on.rest, on.axis);
     shape.offset = BonePlaced(on, pose);
@@ -117,22 +131,32 @@ system FollowBonesCapsule(OnBone on, mut Box3D.Capsule shape, World world)
     shape.height = Math.Max(on.size.y * grow.y, 2 * shape.radius);
 }
 
-// A hull's, moved where the bone is as a whole (HullCollider's move), which cooks nothing
-[After(AnimatorStages.Step), Before(Box3D.PhysicsStages.Step)]
-system FollowBonesHull(OnBone on, mut Box3D.HullCollider shape, World world)
+[After(AnimatorStages.Step), Before(AnimatorStages.Taken), Before(Box3D.PhysicsStages.Step)]
+system FollowBonesCapsule(OnBone on, mut Box3D.Capsule shape, World world)
 {
-    if (on.shape == BoneShape.Body || !world.TryGet<Animated>(on.animated, out var a)) return;
+    if (world.TryGet<Animated>(on.animated, out var a)) PutBonesCapsule(on, shape, a);
+}
+
+// A hull's, moved where the bone is as a whole (HullCollider's move), which cooks nothing
+void PutBonesHull(OnBone on, mut Box3D.HullCollider shape, Animated a)
+{
+    if (on.shape == BoneShape.Body) return;
     var pose = ModelPose(a, on.bone);
     shape.moveOffset = on.at + Math.Rotate(on.turn, on.scale * pose.position);
     shape.moveRotation = Math.Normalize(BoneFrame(on, pose));
     shape.moveScale = pose.scale / on.rest;
 }
 
-// A whole body, whose animator's object is where root motion took it
-[After(AnimatorStages.Step), Before(Box3D.PhysicsStages.Step)]
-system FollowBonesBody(OnBone on, mut Box3D.Body body, World world)
+[After(AnimatorStages.Step), Before(AnimatorStages.Taken), Before(Box3D.PhysicsStages.Step)]
+system FollowBonesHull(OnBone on, mut Box3D.HullCollider shape, World world)
 {
-    if (on.shape != BoneShape.Body || !world.TryGet<Animated>(on.animated, out var a)) return;
+    if (world.TryGet<Animated>(on.animated, out var a)) PutBonesHull(on, shape, a);
+}
+
+// A whole body, whose animator's object is where root motion took it
+void PutBonesBody(OnBone on, mut Box3D.Body body, Animated a, World world)
+{
+    if (on.shape != BoneShape.Body) return;
     var pose = ModelPose(a, on.bone);
     var at = BonePlaced(on, pose);
     var turn = BoneTurned(on, pose);
@@ -146,4 +170,68 @@ system FollowBonesBody(OnBone on, mut Box3D.Body body, World world)
     body.position = Math.Transform(place, at);
     body.rotation = Math.Normalize(Math.Mul(quaternion(float3x3(Math.Normalize(place.c0.xyz), Math.Normalize(place.c1.xyz), Math.Normalize(place.c2.xyz))), turn));
 }
+
+[After(AnimatorStages.Step), Before(AnimatorStages.Taken), Before(Box3D.PhysicsStages.Step)]
+system FollowBonesBody(OnBone on, mut Box3D.Body body, World world)
+{
+    if (world.TryGet<Animated>(on.animated, out var a)) PutBonesBody(on, body, a, world);
+}
+#endif
+
+#if PACKAGE_BOX3D || PACKAGE_BOX2D
+// Whether code moved the bone this tick, or one above it
+bool MovedByCode(Animated a, int bone)
+{
+    if (a.set.count == 0) return false;
+    mut var at = bone;
+    for (var depth = 0; depth < 257 && at >= 0 && at < a.controller.bones.count; depth++)
+    {
+        for (var i = 0; i < a.set.count; i++)
+            if (a.set[i].bone == at) return true;
+        at = a.controller.bones[at].parent;
+    }
+    return false;
+}
+
+// Each shape and body on a bone code moved before the physics' step, put where that is now. (One moved after it is where
+// the next step has it by the time anything can hit it)
+#if PACKAGE_BOX2D
+[Stage(AnimatorStages.Taken, 2), Before(Box2D.PhysicsStages.Step)]
+system PutMovedBody2D(OnBone on, mut Box2D.Body body, World world)
+{
+    if (world.TryGet<Animated>(on.animated, out var a) && MovedByCode(a, on.bone)) PutBonesBody2D(on, body, a, world);
+}
+#endif
+
+#if PACKAGE_BOX3D
+[Stage(AnimatorStages.Taken, 2), Before(Box3D.PhysicsStages.Step)]
+system PutMovedBox(OnBone on, mut Box3D.Box shape, World world)
+{
+    if (world.TryGet<Animated>(on.animated, out var a) && MovedByCode(a, on.bone)) PutBonesBox(on, shape, a);
+}
+
+[Stage(AnimatorStages.Taken, 2), Before(Box3D.PhysicsStages.Step)]
+system PutMovedSphere(OnBone on, mut Box3D.Sphere shape, World world)
+{
+    if (world.TryGet<Animated>(on.animated, out var a) && MovedByCode(a, on.bone)) PutBonesSphere(on, shape, a);
+}
+
+[Stage(AnimatorStages.Taken, 2), Before(Box3D.PhysicsStages.Step)]
+system PutMovedCapsule(OnBone on, mut Box3D.Capsule shape, World world)
+{
+    if (world.TryGet<Animated>(on.animated, out var a) && MovedByCode(a, on.bone)) PutBonesCapsule(on, shape, a);
+}
+
+[Stage(AnimatorStages.Taken, 2), Before(Box3D.PhysicsStages.Step)]
+system PutMovedHull(OnBone on, mut Box3D.HullCollider shape, World world)
+{
+    if (world.TryGet<Animated>(on.animated, out var a) && MovedByCode(a, on.bone)) PutBonesHull(on, shape, a);
+}
+
+[Stage(AnimatorStages.Taken, 2), Before(Box3D.PhysicsStages.Step)]
+system PutMovedBody(OnBone on, mut Box3D.Body body, World world)
+{
+    if (world.TryGet<Animated>(on.animated, out var a) && MovedByCode(a, on.bone)) PutBonesBody(on, body, a, world);
+}
+#endif
 #endif

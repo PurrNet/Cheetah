@@ -146,13 +146,56 @@ things to know:
   last tick had it. Read it in a second method.
 - One that gets the bone by a **raycast or a search** isn't moved after the step. Read the `PurrAnimator` in it too,
   or order it after a method that does.
-- **The animation places the bone every tick**, so what code writes to its place is gone at the next step. Move an
-  object under the bone instead. One that code gives another parent is off the skeleton, and stays where you put it.
+- **The animation places the bone every tick.** To move it yourself, see [Move a bone](#move-a-bone). An object that
+  code gives another parent is off the skeleton, and stays where you put it.
+
+### Move a bone
+
+In 2D, give the limb a script and set its place in a function that runs after the animation. The limbs and hitboxes under
+it go with it, in the match and on every player's screen:
+
+```csharp
+using Godot;
+using PurrNet.Cheetah;
+
+public partial class Recoil : SimulatedIdentity2D
+{
+    [Export] public Limb UpperArm;   // the limb, with its own script
+    [Export] public float Kick;
+
+    [Simulate, After(Stages.Animation)]
+    void Turn()
+    {
+        if (UpperArm != null) UpperArm.Rotation += Kick;
+    }
+}
+```
+
+The limb's script can be an empty one:
+
+```csharp
+using PurrNet.Cheetah;
+
+public partial class Limb : SimulatedIdentity2D
+{
+}
+```
+
+- **Set it every tick.** Each tick starts from the animation again, so `+=` never adds up, and a bone you stop setting
+  goes back.
+- **Set the animator in another method.** One that does both runs before the animation, which then places the bone over
+  what you set.
+
+- **A node held on a bone**, such as a sword, isn't the bone: it stays where your code puts it on the bone, so you set it
+  once.
+- **In 3D** you can move what is under a `BoneAttachment3D`, and not a `Skeleton3D`'s own bone.
+- **`position` and `rotation`** in simulated code are relative to the nearest node above that has a simulated script. Give
+  the limbs above one a script too if you need its place on them.
 
 ## Bones and time
 
 - **Bones**: the bones of the model are placed from the match's pose every frame, so what a player sees is what the
   match's hitboxes saw, rollbacks included.
-- **What you read of a bone** in simulated code is this tick's pose ([Where a bone is](#where-a-bone-is)).
+- **What you read of a bone** in simulated code is this tick's pose, with what your code moved ([Where a bone is](#where-a-bone-is)).
 - **Time**: the `PurrAnimator` advances by the match's scaled tick length, so pausing the match (a time scale of `0`)
   freezes animations and clip events on every machine (see [The match clock](time-scale.md)).

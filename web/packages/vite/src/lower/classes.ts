@@ -1403,6 +1403,15 @@ export class Classes {
                             add(["PhysicsStages.Step"]);
                             continue;
                         }
+                        if (stage === "Animation") {
+                            if (!this.entities.some(ent => ent.slots.some(s => s.kind === "animator"))) {
+                                this.problems.push(problemAt("PTS0004", arg,
+                                    `${written}(Stages.Animation) needs an entity with a PurrAnimator, and this game has none`));
+                                continue;
+                            }
+                            add(["Animator.AnimatorStages.Step"]);
+                            continue;
+                        }
                         // The first or the last of the ticks, which side of a step it's on being purrc's to say
                         const place = mark.name === "after" ? "Last" : "First";
                         if (method.tick && method.tick !== place) {

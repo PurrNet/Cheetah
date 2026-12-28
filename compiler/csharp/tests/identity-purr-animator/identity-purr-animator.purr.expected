@@ -184,6 +184,24 @@ system Poser_Finish(Poser poser, mut Animator.Animated animator)
     Animator.SetValue(animator, Animator.ParameterOfHash(animator.controller, -1340125291), AnimatorFlag(poser.ticks > 2));
 }
 
+[Tick]
+#if PACKAGE_ANIMATOR
+[After(Animator.AnimatorStages.Step)]
+#endif
+system Poser_Settle(mut Poser poser)
+{
+    poser.ticks += 1;
+}
+
+[Tick]
+#if PACKAGE_ANIMATOR
+[Before(Animator.AnimatorStages.Step)]
+#endif
+system Poser_Prepare(mut Poser poser)
+{
+    poser.ticks += 1;
+}
+
 scene Main { }
 
 event Footstep { }

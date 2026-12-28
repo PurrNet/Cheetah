@@ -2118,6 +2118,7 @@ typedef struct transform_site {
     const struct decl *code;
     bool local;
     bool anyone;
+    bool writes; // A Set or an Edit
     loc at;
     const char *what; // "world.Get<Transform>", "SetParent", ...: what the code says there
     const struct decl *of; // The T of the Entity<T> the call reads its entity through, or NULL: one with no T is none

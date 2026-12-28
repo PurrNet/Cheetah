@@ -95,6 +95,8 @@ var gravity := Vector3(0.0, -9.8, 0.0)
 var gravity_2d := Vector2(0.0, 980.0)
 ## Whether the game's physics is 2D (Box2D's): its bodies are Godot's 2D ones. A game is one or the other.
 var flat := false
+## Whether every simulated node with a place is a 2D one, which a game with no body in it is told by
+var flat_places := false
 ## Whether a player takes the match over when its host leaves (Project Settings > Cheetah > Host Migration)
 var host_migration := false
 ## Whether an owner given to a node is given to the simulated nodes under it too (Project Settings > Cheetah > Propagate
@@ -649,6 +651,8 @@ func _dimensions(scene: Array, system_scripts: Array = []) -> void:
 		else:
 			deep_at = deep_at if deep_at != "" else "the main scene's %s" % n.path
 	flat = flat_at != ""
+	var bases := _classes.values().map(func(c: Dictionary) -> String: return c.base)
+	flat_places = deep_at == "" and "SimulatedIdentity2D" in bases and not "SimulatedIdentity" in bases
 	if flat_at != "" and deep_at != "":
 		_file = _scene_file()
 		_error(0, 0, "PGD0091", "Choose one physics dimension per match. Found 2D at %s and 3D at %s." % [flat_at, deep_at])
@@ -2183,10 +2187,10 @@ func _parse_order_chain(info: Dictionary, resolved: Dictionary, fn_name: String,
 			_error(ch.line, ch.col, "PGD0098", "`Simulated.on(...)` takes `.after(...)` or `.before(...)`, not `.%s(...)`." % ch.name)
 			continue
 		if ch.args.size() != 1:
-			_error(ch.line, ch.col, "PGD0098", "`.%s(...)` needs one function of this script, simulated class, `Stages.TICK` or `Stages.PHYSICS`." % ch.name)
+			_error(ch.line, ch.col, "PGD0098", "`.%s(...)` needs one function of this script, simulated class, `Stages.TICK`, `Stages.ANIMATION` or `Stages.PHYSICS`." % ch.name)
 			continue
 		var arg: Dictionary = ch.args[0]
-		if arg.k == "attr" and arg.obj.k == "name" and arg.obj.id == "Stages" and arg.name in ["TICK", "PHYSICS"]:
+		if arg.k == "attr" and arg.obj.k == "name" and arg.obj.id == "Stages" and arg.name in ["TICK", "ANIMATION", "PHYSICS"]:
 			if resolved.kind != "tick":
 				_error(arg.line, arg.col, "PGD0098", "`.%s(Stages.%s)` only orders `tick` handlers, not `%s`." % [ch.name, arg.name, resolved.sig_name])
 				continue
@@ -2214,7 +2218,7 @@ func _parse_order_chain(info: Dictionary, resolved: Dictionary, fn_name: String,
 			else:
 				_error(arg.line, arg.col, "PGD0098", "`.%s(%s)` can't find `%s`. Use a function of %s or a simulated class." % [ch.name, target, target, info.name])
 		else:
-			_error(arg.line, arg.col, "PGD0098", "`.%s(...)` needs a function of this script, a simulated class, `Stages.TICK` or `Stages.PHYSICS`." % ch.name)
+			_error(arg.line, arg.col, "PGD0098", "`.%s(...)` needs a function of this script, a simulated class, `Stages.TICK`, `Stages.ANIMATION` or `Stages.PHYSICS`." % ch.name)
 	return out
 
 
@@ -2891,12 +2895,15 @@ func _order_attrs(info: Dictionary, binding: Dictionary) -> String:
 	var afters := []
 	var is_tick: bool = binding.kind == "tick"
 	var place := ""
+	var animation := ""
 	for o in binding.order:
 		var list := befores if o.dir == "before" else afters
 		if o.kind == "stage":
 			if o.target == "PHYSICS":
 				if physics:
 					list.append("%s.PhysicsStages.Step" % box())
+			elif o.target == "ANIMATION":
+				animation += "[%s(Animator.AnimatorStages.Step)]\n" % ("Before" if o.dir == "before" else "After")
 			elif o.target == "TICK":
 				place = "(First)" if o.dir == "before" else "(Last)"
 		elif o.kind == "func":
@@ -2930,6 +2937,8 @@ func _order_attrs(info: Dictionary, binding: Dictionary) -> String:
 	var attrs := "[Tick%s]\n" % place if is_tick else ""
 	for line in _order_lines(befores, afters):
 		attrs += line + "\n"
+	if animation != "":   # where the build has the animator: a name outside the #if would bring it into every game
+		attrs += "#if PACKAGE_ANIMATOR\n%s#endif\n" % animation
 	return attrs
 
 

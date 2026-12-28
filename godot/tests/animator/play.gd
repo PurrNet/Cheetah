@@ -35,7 +35,7 @@ func check_web(runner: PurrRunner, t: float) -> bool:
 		web._schema = runner.schema
 	web.raw = runner.simulation.view()
 	var step := web.view_step()
-	if step.size() != 27 or step[24] or step[21] == null or step[21].size() != 6:
+	if step.size() != 29 or step[24] or step[21] == null or step[21].size() != 6:
 		return false
 	var at: int = 0 if step[21][1][0] == "Root" else 3
 	var names: Array = step[21][at + 1]
@@ -139,7 +139,7 @@ func _process(_delta: float) -> bool:
 				var astray := float(actor.get("astray") if "astray" in actor else actor.get("Astray"))
 				var reached: Vector3 = actor.get("reached") if "reached" in actor else actor.get("Reached")
 				var muzzle := legs.get_node("Hand/Muzzle") as Node3D
-				var out := tip * Vector3(0, 0, 0.5)
+				var out := tip * Vector3(1, 0, 0.5)   # half a meter in front, and slid a meter by its own code
 				var aimed: Vector3 = walker.get("aimed") if "aimed" in walker else walker.get("Aimed")
 				var seen: Vector3 = muzzle.get("seen") if "seen" in muzzle else muzzle.get("Seen")
 				if astray > 0.001 or absf(reached.x - 6.0) > 0.001:
@@ -148,7 +148,7 @@ func _process(_delta: float) -> bool:
 					return false
 				for at: Vector3 in [aimed, seen, muzzle.global_position]:
 					if at.distance_to(out) > 0.01:
-						printerr("FAIL: the Muzzle is read at %s by the walker and %s by itself, and shown at %s: its bone has it at %s" % [aimed, seen, muzzle.global_position, out])
+						printerr("FAIL: the Muzzle is read at %s by the walker and %s by itself, and shown at %s: its bone, and the meter it slid, have it at %s" % [aimed, seen, muzzle.global_position, out])
 						quit(1)
 						return false
 				print("passed: %d intermediate poses and final pose, and a character its animation walked 4 m with a body on its bone" % sampled)
