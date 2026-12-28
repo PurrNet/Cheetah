@@ -24318,8 +24318,35 @@ static bool runs_for_idle_prefab(const program *prog, const decl *sys)
     return false;
 }
 
-static void warn_unmatched(const program *prog, const decl *const *list, const int count)
+static bool runs_for_any(const program *prog, const decl *sys)
 {
+    for (int a = 0; a < prog->archetypes.count; a++) {
+        if (prog->archetype_local.items[a] != sys->entity_local) continue;
+        if (filters_admit(prog, sys, prog->archetypes.items[a], &prog->possible.items[a])) return true;
+    }
+    return false;
+}
+
+// Whether `sys`, which nothing matches, is one of the copies a front end makes of one function, and another of them
+// runs: a base's tick that calls what a class overrides is copied for each such class, and the base's own is for the rest.
+// A copy that is a plain function is for an override that calls the base's, and runs where that does
+static bool runs_as_copy(const checker *c, const decl *sys, const decl *const *list, const int count)
+{
+    const program *prog = c->prog;
+    for (int i = 0; i < count; i++) {
+        const decl *copy = list[i];
+        if (copy != sys && copy->per_entity && diag_one_place(copy->at, sys->at) && runs_for_any(prog, copy)) return true;
+    }
+    for (int i = 0; i < c->calls.count; i++) {
+        const decl *from = c->calls.items[i].from, *copy = c->calls.items[i].to;
+        if (from && copy && from->per_entity && diag_one_place(copy->at, sys->at) && runs_for_any(prog, from)) return true;
+    }
+    return false;
+}
+
+static void warn_unmatched(const checker *c, const decl *const *list, const int count)
+{
+    const program *prog = c->prog;
     for (int i = 0; i < count; i++) {
         const decl *sys = list[i];
         // A package's systems run on what the game makes, or don't: it may use only part of it. So do a front end's
@@ -24328,12 +24355,8 @@ static void warn_unmatched(const program *prog, const decl *const *list, const i
         // A build started elsewhere (--scene) leaves the game's own start, and what only it makes, never made: what
         // runs on that is the game's as written, which this build's choice doesn't make wrong
         if (prog->startup_name) continue;
-        bool matched = false;
-        for (int a = 0; a < prog->archetypes.count; a++) {
-            if (prog->archetype_local.items[a] != sys->entity_local) continue;
-            if (filters_admit(prog, sys, prog->archetypes.items[a], &prog->possible.items[a])) matched = true;
-        }
-        if (!matched && runs_for_idle_prefab(prog, sys)) continue;
+        const bool matched = runs_for_any(prog, sys);
+        if (!matched && (runs_for_idle_prefab(prog, sys) || runs_as_copy(c, sys, list, count))) continue;
         if (!matched && prog->far_absent && mask_has(sys->need_mask, prog->far_absent->index)) {
             diag_warning(sys->at, "%s '" STR_FMT "' never runs: 'Far' needs 'predictionRange' to be set",
                          system_what(sys), STR_ARG(sys->name));
@@ -28040,10 +28063,10 @@ bool check(program *prog)
     diag_phase("deriving archetypes");
     if (diag_error_count() > 0) return false;
 
-    warn_unmatched(prog, (const decl *const *)prog->systems.items, prog->systems.count);
-    warn_unmatched(prog, (const decl *const *)prog->views.items, prog->views.count);
+    warn_unmatched(&c, (const decl *const *)prog->systems.items, prog->systems.count);
+    warn_unmatched(&c, (const decl *const *)prog->views.items, prog->views.count);
     warn_shard_singletons(prog);
-    warn_unmatched(prog, (const decl *const *)prog->handlers.items, prog->handlers.count);
+    warn_unmatched(&c, (const decl *const *)prog->handlers.items, prog->handlers.count);
     warn_unsent(&c);
     // Add this only after checking game code. The flag is private but uses the
     // same copy, hash, snapshot and delta paths as an ordinary match singleton.

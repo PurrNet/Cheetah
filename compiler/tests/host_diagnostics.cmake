@@ -67,6 +67,17 @@ expect(godot-unmatched .godot/purr/src/game.purr FAILS FALSE
     "scripts/runner.gd(5,1): warning: this method never runs: no SimulatedCharacterBody3D node in a scene of the match has Runner, and no code makes one"
     "= note: attach Runner to a SimulatedCharacterBody3D in the main scene, or in a scene simulated code instantiates")
 
+# A base's tick copied for the scripts that override what it calls: where one's nodes run it, or an override calls it,
+# nothing is said of the base's own or of another's copy; a tick that never runs is said as ever, on a line with one that does too
+expect(godot-inherited .godot/purr/src/game.purr FAILS FALSE
+    "scripts/base.gd(20,1): warning: this method never runs: no node in a scene of the match has Base, and no code makes one"
+    "scripts/Idle.cs(6,5): warning: this method never runs: no node in a scene of the match has Idle, and no code makes one")
+execute_process(COMMAND "${PURRC}" .godot/purr/src/game.purr -o "${OUT}/godot-inherited"
+    WORKING_DIRECTORY "${SOURCE}/godot-inherited" OUTPUT_QUIET ERROR_VARIABLE said)
+if(said MATCHES "base\\.gd\\((11|16),")
+    message(FATAL_ERROR "godot-inherited: base.gd's first two ticks run, on Thing's nodes, and purrc said:\n${said}")
+endif()
+
 # Only the pilot has an owner. The researcher is present but unowned, and the diver is absent.
 expect(godot-owner game.purr FAILS FALSE
     "scripts/Researcher.cs(11,5): warning: `Researcher.Move` never runs: no node matching its other requirements has an Owner"

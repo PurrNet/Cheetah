@@ -644,6 +644,11 @@ bool diag_one_line(const loc a, const loc b)
     return a.file == b.file && a.line != b.line && one && other && one->line == other->line && strcmp(one->file, other->file) == 0;
 }
 
+bool diag_one_place(const loc a, const loc b)
+{
+    return diag_one_line(a, b) && lowered_entry_at(a)->col == lowered_entry_at(b)->col;
+}
+
 bool diag_from_cpp(const loc at)
 {
     const lines_place *e = lowered_entry_at(at);

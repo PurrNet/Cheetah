@@ -1,0 +1,94 @@
+component GodotSource
+{
+    int node;
+}
+
+component Base
+{
+    int steps;
+}
+
+component Thing
+{
+    int acted;
+}
+
+component Spare
+{
+    int acted;
+}
+
+component Idle
+{
+    int waited;
+}
+
+// Base's tick calls what Thing and Spare override: each has a copy of it, and Base's own is for the others
+system Base__step(mut Base base, without Thing, without Spare)
+{
+    base.steps += 1;
+}
+
+system Thing__step(mut Base base, mut Thing thing)
+{
+    base.steps += 1;
+    thing.acted += 1;
+}
+
+// (No node has Spare)
+system Spare__step(mut Base base, mut Spare spare)
+{
+    base.steps += 1;
+    spare.acted += 1;
+}
+
+// Thing overrides Base's other tick and calls it there: that body is a function, and the system is for the others
+system Base__late(mut Base base, without Thing)
+{
+    base.steps -= 1;
+}
+
+system Thing__late(mut Base base, mut Thing thing)
+{
+    Base__late_Super();
+    thing.acted -= 1;
+}
+
+void Base__late_Super() given (mut Base base)
+{
+    base.steps -= 1;
+}
+
+// ...and a third, which only a function that nothing calls would run
+system Base__rest(mut Base base, without Thing)
+{
+    base.steps += 2;
+}
+
+void Thing_unused() given (mut Base base)
+{
+    Base__rest_Super();
+}
+
+void Base__rest_Super() given (mut Base base)
+{
+    base.steps += 2;
+}
+
+// Two methods on one line: no node has the first one's class, and the second runs
+system Idle_Wait(mut Idle idle, without Thing)
+{
+    idle.waited += 1;
+}
+
+system Idle_Act(mut Thing thing)
+{
+    thing.acted += 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) FillMain(with Main)
+{
+    Spawn(Base { steps = 0 }, Thing { acted = 0 }, GodotSource { node = 1 });
+}

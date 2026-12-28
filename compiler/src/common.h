@@ -198,6 +198,8 @@ bool diag_developers(loc at);
 // Whether two lines a front end lowered are of one line the developer wrote: `Destroy(Find("Gate"))`, whose object the
 // front end keeps in a local first
 bool diag_one_line(loc a, loc b);
+// ...and of one place in it: a front end's copies of one function (a base's tick, for each class that overrides what it calls)
+bool diag_one_place(loc a, loc b);
 // Whether the component `purr`, declared at `at`, is a simulated class of a Unity project's C#, by the same file
 bool diag_csharp_class(loc at, str purr);
 // Whether lowered C#'s class `derived` derives from `base`, by <assembly>.identities.json beside its Purr
