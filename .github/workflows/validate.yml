@@ -80,7 +80,8 @@ env:
   UNREAL_IMAGE: ghcr.io/epicgames/unreal-engine:dev-slim-${{ inputs.unreal }}
 
 concurrency:
-  group: validate-${{ inputs.ref }}
+  # Unreal on the free machines waits only for its own version's: it takes an hour or two and shares nothing
+  group: validate-${{ inputs.ref }}${{ inputs.unreal_machine == 'standard' && format('-unreal-{0}', inputs.unreal) || '' }}
   cancel-in-progress: false
 
 jobs:
