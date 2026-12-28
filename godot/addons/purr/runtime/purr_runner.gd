@@ -2359,6 +2359,10 @@ func _scene_changed_by_hand() -> void:
 		push_warning("Purr: %s was changed to by this machine's code, and the match doesn't have it, so its simulated nodes (%s) do nothing. The match has the main scene (%s) and the scenes simulated code changes to. Make %s the main scene and show the menu over it, or change to it in simulated code (get_tree().change_scene_to_file)." % [
 			path, ", ".join(names), _built_for, path])
 		return
+	# A game that shows its match itself: one scene, with no node of the match's (looked for: _level_nodes), so this copy
+	# shows all there is
+	if not _level_nodes.is_empty() and _nodes.is_empty() and _scenes.is_empty() and _levels.is_empty():
+		return
 	_hand_changed[path] = true
 	push_warning("Purr: %s was changed to by this machine's code, and it is one of the match's scenes: this copy is this machine's and shows nothing of the match. To change the scene in the match, call get_tree().change_scene_to_file in simulated code, or send a command whose function does." % path)
 
