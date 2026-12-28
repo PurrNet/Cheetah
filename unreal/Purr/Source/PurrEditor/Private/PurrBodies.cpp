@@ -455,7 +455,11 @@ void FPurrBodies::Put(const TArray<FShape>& Shapes, TArray<FString>& Out)
 	}
 	if (!Rest.IsEmpty())
 	{
-		const int32 Which = More.AddUnique(Rest);
+		int32& Which = MoreIndex.FindOrAdd(Rest, INDEX_NONE);
+		if (Which == INDEX_NONE)
+		{
+			Which = More.Add(MoveTemp(Rest));
+		}
 		(bMaking && bScales ? Spawned : InLevel).Add(Which);
 		Out.Add(FString::Printf(TEXT("PurrParts { Which = %d }"), Which));
 	}
