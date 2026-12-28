@@ -3,11 +3,18 @@ using PurrNet.Cheetah;
 
 public partial class Grip : SimulatedIdentity
 {
+    [Export] public bool Slides; // A meter along its x
+    public int Slid;
     public Vector3 Seen;
 
     [Simulate]
     void Look()
     {
+        if (Slides && Slid < 10)
+        {
+            Slid++;
+            Position += Quaternion * new Vector3(0.1f, 0f, 0f); // The bone's own x, wherever the pose has turned it
+        }
         Seen = GlobalPosition;
     }
 }

@@ -2207,10 +2207,10 @@ func _parse_order_chain(info: Dictionary, resolved: Dictionary, fn_name: String,
 			_error(ch.line, ch.col, "PGD0098", "`Simulated.on(...)` takes `.after(...)` or `.before(...)`, not `.%s(...)`." % ch.name)
 			continue
 		if ch.args.size() != 1:
-			_error(ch.line, ch.col, "PGD0098", "`.%s(...)` needs one function of this script, simulated class, `Stages.TICK` or `Stages.PHYSICS`." % ch.name)
+			_error(ch.line, ch.col, "PGD0098", "`.%s(...)` needs one function of this script, simulated class, `Stages.TICK`, `Stages.ANIMATION` or `Stages.PHYSICS`." % ch.name)
 			continue
 		var arg: Dictionary = ch.args[0]
-		if arg.k == "attr" and arg.obj.k == "name" and arg.obj.id == "Stages" and arg.name in ["TICK", "PHYSICS"]:
+		if arg.k == "attr" and arg.obj.k == "name" and arg.obj.id == "Stages" and arg.name in ["TICK", "ANIMATION", "PHYSICS"]:
 			if resolved.kind != "tick":
 				_error(arg.line, arg.col, "PGD0098", "`.%s(Stages.%s)` only orders `tick` handlers, not `%s`." % [ch.name, arg.name, resolved.sig_name])
 				continue
@@ -2238,7 +2238,7 @@ func _parse_order_chain(info: Dictionary, resolved: Dictionary, fn_name: String,
 			else:
 				_error(arg.line, arg.col, "PGD0098", "`.%s(%s)` can't find `%s`. Use a function of %s or a simulated class." % [ch.name, target, target, info.name])
 		else:
-			_error(arg.line, arg.col, "PGD0098", "`.%s(...)` needs a function of this script, a simulated class, `Stages.TICK` or `Stages.PHYSICS`." % ch.name)
+			_error(arg.line, arg.col, "PGD0098", "`.%s(...)` needs a function of this script, a simulated class, `Stages.TICK`, `Stages.ANIMATION` or `Stages.PHYSICS`." % ch.name)
 	return out
 
 
@@ -2916,12 +2916,15 @@ func _order_attrs(info: Dictionary, binding: Dictionary) -> String:
 	var afters := []
 	var is_tick: bool = binding.kind == "tick"
 	var place := ""
+	var animation := ""
 	for o in binding.order:
 		var list := befores if o.dir == "before" else afters
 		if o.kind == "stage":
 			if o.target == "PHYSICS":
 				if physics:
 					list.append("%s.PhysicsStages.Step" % box())
+			elif o.target == "ANIMATION":
+				animation += "[%s(Animator.AnimatorStages.Step)]\n" % ("Before" if o.dir == "before" else "After")
 			elif o.target == "TICK":
 				place = "(First)" if o.dir == "before" else "(Last)"
 		elif o.kind == "func":
@@ -2955,6 +2958,8 @@ func _order_attrs(info: Dictionary, binding: Dictionary) -> String:
 	var attrs := "[Tick%s]\n" % place if is_tick else ""
 	for line in _order_lines(befores, afters):
 		attrs += line + "\n"
+	if animation != "":   # where the build has the animator: a name outside the #if would bring it into every game
+		attrs += "#if PACKAGE_ANIMATOR\n%s#endif\n" % animation
 	return attrs
 
 

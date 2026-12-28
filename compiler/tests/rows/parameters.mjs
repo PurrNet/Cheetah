@@ -13,9 +13,9 @@ const [purrc, out, root, clang, target, sysroot] = process.argv.slice(2);
 assert(purrc && out && root, 'expected purrc, output folder and source root');
 mkdirSync(out, { recursive: true });
 
-// Owner and Main take two of the 256 component slots. Big has 120 lanes,
-// which become 240 when written apart, followed by 253 one-lane components.
-const narrow = 253;
+// Owner and Main take two of the 320 component slots. Big has 120 lanes,
+// which become 240 when written apart, followed by 317 one-lane components.
+const narrow = 317;
 const lines = ['scene Main { }', '[Sparse] component Big {'];
 for (let i = 0; i < 30; i++) lines.push(`    float4 lane${i};`);
 lines.push('}');

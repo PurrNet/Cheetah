@@ -967,11 +967,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(needs.plan.outputs.unreal_linux == 'smoke' && '["smoke"]' || inputs.unreal_machine == 'standard' && '["editor","demo","package"]' || '["all"]') }}
+        part: ${{ fromJSON(needs.plan.outputs.unreal_linux == 'smoke' && '["smoke"]' || inputs.unreal_machine == 'standard' && '["smoke","editor","demo","package"]' || '["all"]') }}
     runs-on: ${{ fromJSON(inputs.unreal_machine == 'standard' && '"ubuntu-24.04"' || '{"group":"Cheetah Unreal"}') }}
-    timeout-minutes: ${{ needs.plan.outputs.unreal_linux == 'smoke' && 20 || inputs.unreal_machine == 'standard' && 180 || 120 }}
+    timeout-minutes: ${{ needs.plan.outputs.unreal_linux == 'smoke' && 60 || inputs.unreal_machine == 'standard' && 180 || 120 }}
     env:
-      MODE: ${{ needs.plan.outputs.unreal_linux }}
+      MODE: ${{ matrix.part == 'smoke' && 'smoke' || needs.plan.outputs.unreal_linux }}
       PART: ${{ matrix.part }}
     steps:
       # Epic's image takes about 55 GB, and more while it is unpacked
@@ -999,12 +999,13 @@ jobs:
           if [ "$MODE" = editor ]; then image=$UNREAL_IMAGE; fi
           df -h /
           # purr caches compiled objects beside each game. Keep the fixtures themselves read-only.
-          mkdir -p build unreal/native/tests/{game,batches,drift}/.purr
+          mkdir -p build unreal/native/tests/{game,batches,result,drift}/.purr
           node_dir=$(dirname "$(dirname "$(command -v node)")")
           docker run --rm --init --shm-size=2g --user root --entrypoint bash \
             -v "$GITHUB_WORKSPACE:/src:ro" -v "$GITHUB_WORKSPACE/build:/src/build" -w /src \
             --tmpfs /src/unreal/native/tests/game/.purr:exec,mode=1777 \
             --tmpfs /src/unreal/native/tests/batches/.purr:exec,mode=1777 \
+            --tmpfs /src/unreal/native/tests/result/.purr:exec,mode=1777 \
             --tmpfs /src/unreal/native/tests/drift/.purr:exec,mode=1777 \
             -v "$node_dir:/opt/node:ro" -e PURR_HIDDEN -e PURR_EXTERNAL_DIRS -e UNREAL_VERSION \
             "$image" .github/unreal-image.sh "$MODE" "$PART"

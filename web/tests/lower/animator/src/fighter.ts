@@ -1,5 +1,5 @@
 import {
-    after, before, command, defineEntity, Events, Match, on, PurrAnimator, simulate, Simulated, Vec3,
+    after, before, command, defineEntity, Events, Match, on, PurrAnimator, simulate, Simulated, Stages, Vec3,
     type f32, type Sender,
 } from "@purrnet/cheetah";
 
@@ -46,6 +46,10 @@ export class FighterState extends Simulated {
     // Reads it before a setter, which is before the step: left there
     @simulate @before(() => FighterState.prototype.drive)
     peek(anim: PurrAnimator) { this.velocity = anim.getFloat("Speed"); }
+
+    // Says its side of the step by its name
+    @simulate @after(Stages.Animation) settle() { this.attacking = false; }
+    @simulate @before(Stages.Animation) prepare() { this.punch = true; }
 
     // Sets it with the match's time, which orders it after the match's clock: still before the step
     @simulate

@@ -8,6 +8,7 @@ extends SimulatedCharacterBody3D
 @export var point: Marker3D   # with no script, where the muzzle is
 @export var deep: Marker3D   # under it, and moved there by code
 @export var hand: Node3D   # the BoneAttachment3D over the actor's Grip
+@export var mast: Node3D   # the BoneAttachment3D of a bone, which _raise turns
 var walking := false
 var aimed := Vector3.ZERO
 var pointed := Vector3.ZERO
@@ -17,6 +18,7 @@ var handed := Vector3.ZERO
 
 func _ready() -> void:
 	Simulated.on(tick, _step)
+	Simulated.on(tick, _raise).after(Stages.ANIMATION)
 
 
 func _step(_delta: float) -> void:
@@ -28,3 +30,9 @@ func _step(_delta: float) -> void:
 		pointed = point.global_position
 		deepest = deep.global_position
 		handed = hand.global_position
+
+
+# From where the animation has the bone, each tick anew: it never adds up
+func _raise(_delta: float) -> void:
+	if mast != null:
+		mast.quaternion = mast.quaternion * Quaternion(Vector3(0, 0, 1), 0.5)

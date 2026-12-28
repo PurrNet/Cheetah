@@ -524,6 +524,7 @@ typedef struct purr_simulation {
     uint32_t t_box3d_body, f_b3_pos, f_b3_rot;
     uint32_t t_box2d_body, f_b2_pos, f_b2_angle;
     uint32_t t_wheel_local, f_wheel_pos, f_wheel_rot; // GodotWheel's: a VehicleWheel3D's place on its body
+    uint32_t t_kept, f_kept_center, f_kept_axis, f_kept_size, f_kept_moved; // Animator.Kept's: a node's place on its bone
     uint32_t t_animated_local;
     const purr_view_field *f_anim_pose;
     const purr_view_field *f_anim_bones;
@@ -543,8 +544,8 @@ typedef struct purr_simulation {
     i32_vec v_gone;
     bool pack_fields;
     i32_vec field_words, event_words;
-    i32_vec v_b3_s, v_b2_s, v_tr_s, v_wheel_s, v_own, v_parents;
-    f32_vec v_b3_v, v_b2_v, v_tr_v, v_wheel_v;
+    i32_vec v_b3_s, v_b2_s, v_tr_s, v_wheel_s, v_kept_s, v_own, v_parents;
+    f32_vec v_b3_v, v_b2_v, v_tr_v, v_wheel_v, v_kept_v;
 
     // Nodes placed and written here (_show_here): each slot's, and this frame's rows until their turn
     bool show_here;
@@ -1241,6 +1242,15 @@ static void cache_schema_types(purr_simulation *self)
             if (self->f_wheel_pos != UINT32_MAX && self->f_wheel_rot != UINT32_MAX) self->t_wheel_local = lt->id;
         }
     }
+    self->t_kept = UINT32_MAX;
+    if ((t = purr_view_schema_find_type(self->schema, "Animator.Kept")) != NULL) {
+        self->f_kept_center = find_field_offset(t, "center");
+        self->f_kept_axis = find_field_offset(t, "axis");
+        self->f_kept_size = find_field_offset(t, "size");
+        self->f_kept_moved = find_field_offset(t, "moved");
+        if (self->f_kept_center != UINT32_MAX && self->f_kept_axis != UINT32_MAX && self->f_kept_size != UINT32_MAX
+            && self->f_kept_moved != UINT32_MAX) self->t_kept = t->id;
+    }
     self->t_animated_local = UINT32_MAX;
     self->f_anim_pose = NULL;
     self->f_anim_bones = NULL;
@@ -1341,6 +1351,8 @@ static void free_view_scratch(purr_simulation *self)
     free(self->v_tr_v.data);
     free(self->v_wheel_s.data);
     free(self->v_wheel_v.data);
+    free(self->v_kept_s.data);
+    free(self->v_kept_v.data);
     free(self->v_own.data);
     free(self->field_words.data);
     free(self->event_words.data);
@@ -2039,7 +2051,7 @@ static bool follow(purr_simulation *self)
         self->shown_by[count] = SHOWN_PART;
         classes[count++] = shown_class(self->t_godot_part, self->f_part_node, self->f_part_root);
     }
-    const uint32_t read[] = {self->t_box3d_body, self->t_box2d_body, self->t_transform, self->t_wheel_local,
+    const uint32_t read[] = {self->t_box3d_body, self->t_box2d_body, self->t_transform, self->t_wheel_local, self->t_kept,
                              self->f_anim_pose ? self->t_animated_local : UINT32_MAX};
     for (size_t i = 0; i < sizeof read / sizeof *read; i++)
         if (read[i] != UINT32_MAX) classes[count++] = (purr_shown_class){.type = read[i], .part = true};
@@ -3752,6 +3764,18 @@ static void emit_wheel_row(purr_simulation *self, const int32_t slot, const uint
     f32_vec_push(&self->v_wheel_v, r.value.z); f32_vec_push(&self->v_wheel_v, r.value.w);
 }
 
+// A node's place on the bone it's kept on, and whether code put it there
+static void emit_kept_row(purr_simulation *self, const int32_t slot, const uint8_t *val, const uint32_t stride)
+{
+    const uint32_t at[] = {self->f_kept_center, self->f_kept_axis, self->f_kept_size, self->f_kept_moved}, floats[] = {3u, 4u, 3u, 1u};
+    i32_vec_push(&self->v_kept_s, slot);
+    for (int i = 0; i < 4; i++) {
+        float v[4] = {0};
+        if (at[i] + floats[i] * sizeof(float) <= stride) memcpy(v, val + at[i], floats[i] * sizeof(float));
+        for (uint32_t k = 0; k < floats[i]; k++) f32_vec_push(&self->v_kept_v, v[k]);
+    }
+}
+
 static void emit_b2_row(purr_simulation *self, const int32_t slot, const uint8_t *val, const uint32_t stride)
 {
     purr_float2 p = {0};
@@ -3839,7 +3863,7 @@ static bool emit_anim_row(purr_simulation *self, const purr_view_packet *cpkt, c
     return true;
 }
 
-// Opens the frame's view packet, asks the shared layer what changed (purr/embed_shown.h), and returns a 27-element Array of
+// Opens the frame's view packet, asks the shared layer what changed (purr/embed_shown.h), and returns a 29-element Array of
 // only that (nil in slots that had no changes, avoiding empty container allocations in steady state):
 //   [0] ok, [1] has_packet, [2] tick, [3] verified_tick, [4] alpha, [5] in_match, [6] player, [7] quit,
 //   [8] gone_slots (PackedInt32Array|null), [9] spawned (PackedInt64Array stride 8|null),
@@ -3854,7 +3878,9 @@ static bool emit_anim_row(purr_simulation *self, const purr_view_packet *cpkt, c
 //   [22] parent_changes (PackedInt32Array stride 2|null: [child_slot, parent_slot (-1 if none)]),
 //   [23] whether something became of the session since (bool: session_next has it),
 //   [25] wheel_slots (PackedInt32Array|null), [26] wheel_vals (PackedFloat32Array stride 7|null: a VehicleWheel3D's
-//        position and rotation on its body)
+//        position and rotation on its body),
+//   [27] kept_slots (PackedInt32Array|null), [28] kept_vals (PackedFloat32Array stride 11|null: where a node is on the bone
+//        it's kept on, its position, rotation and scale, and 1 where code put it there)
 // With _show_here on, [10] to [15] and the changed fields the extension keeps are nil: _place and _write_fields have them.
 static void m_view_step(purr_simulation *self, const void *const *args, void *ret)
 {
@@ -3863,7 +3889,7 @@ static void m_view_step(purr_simulation *self, const void *const *args, void *re
     self->own_fields_new = false;
     gd_ref out;
     gd.new_array(&out, NULL);
-    array_resize_to(&out, 27);
+    array_resize_to(&out, 29);
 
     if (!self->embed) {
         gd_variant v;
@@ -3958,6 +3984,7 @@ static void m_view_step(purr_simulation *self, const void *const *args, void *re
     self->v_b2_s.count = 0; self->v_b2_v.count = 0;
     self->v_tr_s.count = 0; self->v_tr_v.count = 0;
     self->v_wheel_s.count = 0; self->v_wheel_v.count = 0;
+    self->v_kept_s.count = 0; self->v_kept_v.count = 0;
     self->v_own.count = 0;
     self->v_parents.count = 0;
 
@@ -3997,6 +4024,11 @@ static void m_view_step(purr_simulation *self, const void *const *args, void *re
         purr_shown_values rows;
         purr_shown_values_of(self->showing, self->t_wheel_local, &rows);
         for (uint32_t i = 0; i < rows.count; i++) emit_wheel_row(self, (int32_t)rows.slots[i], rows.values[i], rows.stride);
+    }
+    if (self->t_kept != UINT32_MAX) {
+        purr_shown_values rows;
+        purr_shown_values_of(self->showing, self->t_kept, &rows);
+        for (uint32_t i = 0; i < rows.count; i++) emit_kept_row(self, (int32_t)rows.slots[i], rows.values[i], rows.stride);
     }
     for (uint32_t i = 0; !rebuilt && i < now.owned_count; i++) {
         if (is_level(self, &now, now.owned[i])) continue;
@@ -4118,6 +4150,11 @@ static void m_view_step(purr_simulation *self, const void *const *args, void *re
         gd_variant vs, vv;
         set_int32s(&vs, self->v_wheel_s.data, self->v_wheel_s.count); array_put(&out, 25, &vs);
         set_floats(&vv, self->v_wheel_v.data, self->v_wheel_v.count); array_put(&out, 26, &vv);
+    }
+    if (self->v_kept_s.count > 0) {
+        gd_variant vs, vv;
+        set_int32s(&vs, self->v_kept_s.data, self->v_kept_s.count); array_put(&out, 27, &vs);
+        set_floats(&vv, self->v_kept_v.data, self->v_kept_v.count); array_put(&out, 28, &vv);
     }
 
     gd.from_type[GDEXTENSION_VARIANT_TYPE_ARRAY](ret, &out);

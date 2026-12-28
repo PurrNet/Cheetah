@@ -1,12 +1,13 @@
 // Where a game's ticks go against a step that places entities (compiler/src/tick_places.inc): an entity on a bone is where
 // the animator's step has it, so a tick that reads where one is, or one under it, runs after the step; and one that reads
-// where any other is stays where it's written, however alike the code is.
+// where any other is stays where it's written, however alike the code is. One that moves such an entity runs after the step
+// too, which would put it back, and before what takes the moves (Taken).
 
-enum AnimatorStages { Step }
+enum AnimatorStages { Step, Taken }
 
 [Before(AnimatorStages.Step), After(AnimatorStages.Step)]
 component Animated { float speed; }
-[After(AnimatorStages.Step)]
+[After(AnimatorStages.Step), Before(AnimatorStages.Taken)]
 component Posed { Entity animated; }
 
 struct Limb { Entity bone; float length; }
@@ -15,6 +16,7 @@ component Gun { Entity muzzle; Entity aim; float3 seen; }
 component Chaser { Entity target; float speed; }
 component Grip { Entity hand; }
 component Flash { float3 at; }
+component Knuckle { float bend; }
 
 prefab Hero
 {
@@ -27,7 +29,7 @@ prefab Hero
         entity Hand
         {
             Transform; Posed { animated = Model };
-            entity Finger { Transform; Posed { animated = Model }; }
+            entity Finger { Transform; Posed { animated = Model }; Knuckle; }
             entity Muzzle { Transform; Flash; }
         }
     }
@@ -45,6 +47,12 @@ system Play(mut Animated animated) { animated.speed *= 0.5; }
 system Place(Posed posed, mut Transform transform, World world)
 {
     if (world.TryGet<Animated>(posed.animated, out var a)) transform.localPosition.x = a.speed;
+}
+
+[Stage(AnimatorStages.Taken)]
+system Take(Posed posed, Transform transform, mut World world)
+{
+    world.Edit<Animated>(posed.animated, a) { a.speed = transform.localPosition.y; }
 }
 
 float3 PlaceOf(World world, Entity e) { return world.LocalToWorld(e).c3.xyz; }
@@ -78,3 +86,27 @@ system Drives(Chaser chaser, mut Animated animated) { animated.speed = chaser.sp
 // It sets the animator too, so it's before the step and reads the last tick's
 [Tick]
 system Both(mut Animated animated, Grip grip, World world) { animated.speed = PlaceOf(world, grip.hand).y; }
+
+// Between the step and Taken: it moves a bone by a handle...
+[Tick]
+system Bends(Arms arms, mut World world) { world.Edit<Transform>(arms.left.bone, hand) { hand.localPosition.y = arms.left.length; } }
+
+// ...its own entity, which is one...
+[Tick]
+system Curls(Knuckle knuckle, mut Transform transform) { transform.localPosition.y = knuckle.bend; }
+
+// ...or it says itself that it's after the step, whatever it does there
+[Tick, After(AnimatorStages.Step)]
+system Aims(mut Chaser chaser) { chaser.speed += 1; }
+
+// Its own entity's under a bone and none itself: where it is on the bone is this code's, before the step or after it
+[Tick]
+system Kicks(Flash flash, mut Transform transform) { transform.localPosition.z = flash.at.x; }
+
+// It sets the animator too, so it's before the step, which puts the bone back
+[Tick]
+system Bows(mut Animated animated, Grip grip, mut World world)
+{
+    animated.speed = 1;
+    world.Edit<Transform>(grip.hand, hand) { hand.localPosition.y = 0; }
+}

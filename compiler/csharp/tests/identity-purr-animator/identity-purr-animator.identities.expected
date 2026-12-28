@@ -41,13 +41,13 @@
       "requires": ["Animator.Animated"],
       "methods": [{ "purr": "Leaner_Lean", "method": "Lean", "kind": "simulate", "line": 11 }, { "purr": "Leaner_Named", "method": "Named", "kind": "simulate", "line": 14 }],
       "commands": [] },
-    { "name": "Poser", "class": "Poser", "file": "Poser.cs", "line": 11, "transform": false,
+    { "name": "Poser", "class": "Poser", "file": "Poser.cs", "line": 12, "transform": false,
       "fields": [
         { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 4 },
         { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 3 }
       ],
       "requires": ["Animator.Animated"],
-      "methods": [{ "purr": "Poser_Count", "method": "Count", "kind": "simulate", "line": 16 }, { "purr": "Poser_Pose", "method": "Pose", "kind": "simulate", "line": 18 }, { "purr": "Poser_Ready", "method": "Ready", "kind": "simulate", "line": 20 }, { "purr": "Poser_Look", "method": "Look", "kind": "simulate", "line": 22 }, { "purr": "Poser_Peek", "method": "Peek", "kind": "simulate", "line": 24 }, { "purr": "Poser_Late", "method": "Late", "kind": "simulate", "line": 26 }, { "purr": "Poser_Glimpse", "method": "Glimpse", "kind": "simulate", "line": 29 }, { "purr": "Poser_Tilt", "method": "Tilt", "kind": "simulate", "line": 31 }, { "purr": "Poser_Finish", "method": "Finish", "kind": "simulate", "line": 33 }],
+      "methods": [{ "purr": "Poser_Count", "method": "Count", "kind": "simulate", "line": 17 }, { "purr": "Poser_Pose", "method": "Pose", "kind": "simulate", "line": 19 }, { "purr": "Poser_Ready", "method": "Ready", "kind": "simulate", "line": 21 }, { "purr": "Poser_Look", "method": "Look", "kind": "simulate", "line": 23 }, { "purr": "Poser_Peek", "method": "Peek", "kind": "simulate", "line": 25 }, { "purr": "Poser_Late", "method": "Late", "kind": "simulate", "line": 27 }, { "purr": "Poser_Glimpse", "method": "Glimpse", "kind": "simulate", "line": 30 }, { "purr": "Poser_Tilt", "method": "Tilt", "kind": "simulate", "line": 32 }, { "purr": "Poser_Finish", "method": "Finish", "kind": "simulate", "line": 34 }, { "purr": "Poser_Settle", "method": "Settle", "kind": "simulate", "line": 36 }, { "purr": "Poser_Prepare", "method": "Prepare", "kind": "simulate", "line": 38 }],
       "commands": [] }
   ],
   "shapes": [
@@ -77,9 +77,9 @@
     { "class": "Fighter", "kind": "state", "name": "Kick", "type": null, "layer": -1, "at": "Fighter.cs:41" },
     { "class": "Fighter", "kind": "state", "name": "Jab", "type": null, "layer": 0, "at": "Fighter.cs:51" },
     { "class": "Fighter", "kind": "layer", "name": "Upper", "type": null, "layer": -1, "at": "Fighter.cs:66" },
-    { "class": "Poser", "kind": "parameter", "name": "Speed", "type": "Float", "layer": -1, "at": "Poser.cs:18" },
-    { "class": "Poser", "kind": "parameter", "name": "Ready", "type": "Bool", "layer": -1, "at": "Poser.cs:20" },
-    { "class": "Poser", "kind": "parameter", "name": "Done", "type": "Bool", "layer": -1, "at": "Poser.cs:33" },
+    { "class": "Poser", "kind": "parameter", "name": "Speed", "type": "Float", "layer": -1, "at": "Poser.cs:19" },
+    { "class": "Poser", "kind": "parameter", "name": "Ready", "type": "Bool", "layer": -1, "at": "Poser.cs:21" },
+    { "class": "Poser", "kind": "parameter", "name": "Done", "type": "Bool", "layer": -1, "at": "Poser.cs:34" },
     { "class": "Aimer", "kind": "bone", "name": "Hips/LeftUpperLeg/LeftLowerLeg/LeftFoot", "type": null, "layer": -1, "at": "Aimer.cs:41" }
   ],
   "clipEvents": [

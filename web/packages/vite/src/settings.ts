@@ -41,7 +41,15 @@ export function settingOrigins(file: string | false | undefined, overrides?: Par
     };
 }
 
-const SETTINGS = new Set(["title", "tickRate", "maxPlayers", "timeout", "maxRewind", "hostMigration", "propagateOwnership"]);
+const SETTINGS = new Set(["title", "tickRate", "maxPlayers", "timeout", "maxRewind", "prediction", "predictionRange", "hostMigration", "propagateOwnership"]);
+
+/** What `prediction` takes, Purr's Prediction. */
+export const PREDICTIONS: readonly unknown[] = ["rollback", "delay", "owned"];
+
+/** Whether `predictionRange` can be this: a number Purr reads as one, which it holds in 32 bits. */
+export function isRange(value: unknown): boolean {
+    return typeof value === "number" && Math.fround(value) > 0 && Number.isFinite(Math.fround(value));
+}
 
 /** The options the config's one call of purr() is written with. */
 function setupOf(file: string): ts.ObjectLiteralExpression | undefined {
@@ -80,6 +88,11 @@ export function simulationSettings(root: string, options: Partial<Settings>, def
     const maxPlayers = options.maxPlayers ?? defaults.maxPlayers;
     const timeout = options.timeout ?? defaults.timeout;
     const maxRewind = options.maxRewind ?? defaults.maxRewind;
+    const prediction = options.prediction ?? defaults.prediction;
+    const predictionRange = options.predictionRange ?? defaults.predictionRange;
+    if (predictionRange !== undefined && prediction !== undefined && prediction !== "rollback") {
+        throw new Error(`purr: predictionRange needs prediction: "rollback". Remove it, as "${prediction}" ${prediction === "delay" ? "predicts nothing" : "predicts what the player owns, wherever it is"}`);
+    }
     const hostMigration = options.hostMigration ?? defaults.hostMigration;
     const propagateOwnership = options.propagateOwnership ?? defaults.propagateOwnership;
     return {
@@ -88,6 +101,8 @@ export function simulationSettings(root: string, options: Partial<Settings>, def
         ...(maxPlayers !== undefined ? { maxPlayers } : {}),
         ...(timeout !== undefined ? { timeout } : {}),
         ...(maxRewind !== undefined ? { maxRewind } : {}),
+        ...(prediction !== undefined ? { prediction } : {}),
+        ...(predictionRange !== undefined ? { predictionRange } : {}),
         ...(hostMigration !== undefined ? { hostMigration } : {}),
         ...(propagateOwnership !== undefined ? { propagateOwnership } : {}),
     };

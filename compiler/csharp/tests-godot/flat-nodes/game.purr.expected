@@ -71,6 +71,7 @@ event(PlayerJoined) Turret_Turn(query (with Turret) everyTurret, query (with She
         world.Edit<Transform>(turret.entity, purrEd) { purrEd.localPosition = Godot.Place(float2(purrEd.localPosition.xy.x, 4.0)); }
         world.Edit<Transform>(turret.entity, purrEd) { purrEd.position = Godot.Place(purrEd.position.xy + (float2(0, -1))); }
         world.Edit<Transform>(turret.entity, purrEd) { purrEd.localRotation = Godot.Turn(1.0); }
+        world.Edit<Transform>(turret.entity, purrEd) { purrEd.localRotation = Godot.Turn(Godot.Angle(purrEd.localRotation) + (0.25)); }
     }
     foreach (var shell in everyShell)
     {

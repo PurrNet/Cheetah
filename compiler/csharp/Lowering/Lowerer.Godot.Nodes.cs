@@ -1566,7 +1566,7 @@ namespace PurrNet.Cheetah.CSharp
                         case "Rotation":
                             // A number in 2D; in 3D Godot's angles, which make its rotation whole
                             if (b2) { comp = "Box2D.Body"; field = "angle"; }
-                            else if (!assign.IsKind(SyntaxKind.SimpleAssignmentExpression))
+                            else if (!assign.IsKind(SyntaxKind.SimpleAssignmentExpression) && !assign.IsKind(SyntaxKind.AddAssignmentExpression) && !assign.IsKind(SyntaxKind.SubtractAssignmentExpression))
                             {
                                 From(at);
                                 Line(depth, RefuseAt(assign, "PCS0515", $"Set all of `{assign.Left}` at once: `{assign.Left} = ...;`. Calculate the new angle first.") + ";");
@@ -1595,11 +1595,19 @@ namespace PurrNet.Cheetah.CSharp
                         if (comp == "Transform")
                             godotTransformEdit = (ent, ev);
                         string rhs;
-                        try { rhs = Expression(assign.Right); }
+                        string op = assign.OperatorToken.Text;
+                        try
+                        {
+                            rhs = Expression(assign.Right);
+                            if (assignLeftSym.Name == "Rotation" && !b2 && op != "=") // The angles it has, with these on them
+                            {
+                                rhs = (b3 ? "Godot.Euler(" + ev + ".rotation)" : Expression(assign.Left)) + " " + op.TrimEnd('=') + " (" + rhs + ")";
+                                op = "=";
+                            }
+                        }
                         finally { godotTransformEdit = outerEdit; }
                         if (assignLeftSym.Name == "Rotation" && !b2)
                             rhs = (IsGodotFlat(rtype) ? "Godot.Turn" : "quaternion.Euler") + "(" + rhs + ")";
-                        string op = assign.OperatorToken.Text;
                         if (comp == "Transform" && field is "position" or "localPosition" && IsGodotFlat(rtype))
                         {
                             if (op != "=")

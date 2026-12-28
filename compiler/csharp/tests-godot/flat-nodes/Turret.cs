@@ -60,6 +60,7 @@ public partial class Turret : SimulatedIdentity2D
             turret.Position = new Vector2(turret.Position.X, 4f);
             turret.GlobalPosition += Vector2.Up;
             turret.Rotation = 1f;
+            turret.Rotation += 0.25f;
         }
         foreach (var shell in FindAll<Shell>())
             shell.Rotation = 0f;

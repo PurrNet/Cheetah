@@ -1,0 +1,228 @@
+// More components than fit in a byte. The ones the match moves come after 260 others, and those
+// 256 before them have entities of their own, to show it if one took another's place: each is told apart in what a tick
+// runs, saves, sends and shows. More singletons than that too, each with a Random of its own. With HIDDEN one runner is
+// one player's alone, so each machine is sent its own part. many_components_test.c checks it.
+
+settings { maxPlayers = 2; }
+
+scene Main { }
+
+component Low0 { int value; } component Low1 { int value; } component Low2 { int value; } component Low3 { int value; } component Low4 { int value; }
+component Low5 { int value; } component Low6 { int value; } component Low7 { int value; } component Low8 { int value; } component Low9 { int value; }
+component Low10 { int value; } component Low11 { int value; } component Low12 { int value; } component Low13 { int value; } component Low14 { int value; }
+component Low15 { int value; } component Low16 { int value; } component Low17 { int value; } component Low18 { int value; } component Low19 { int value; }
+component Low20 { int value; } component Low21 { int value; } component Low22 { int value; } component Low23 { int value; } component Low24 { int value; }
+component Low25 { int value; } component Low26 { int value; } component Low27 { int value; } component Low28 { int value; } component Low29 { int value; }
+component Low30 { int value; } component Low31 { int value; } component Low32 { int value; } component Low33 { int value; } component Low34 { int value; }
+component Low35 { int value; } component Low36 { int value; } component Low37 { int value; } component Low38 { int value; } component Low39 { int value; }
+component Low40 { int value; } component Low41 { int value; } component Low42 { int value; } component Low43 { int value; } component Low44 { int value; }
+component Low45 { int value; } component Low46 { int value; } component Low47 { int value; } component Low48 { int value; } component Low49 { int value; }
+component Low50 { int value; } component Low51 { int value; } component Low52 { int value; } component Low53 { int value; } component Low54 { int value; }
+component Low55 { int value; } component Low56 { int value; } component Low57 { int value; } component Low58 { int value; } component Low59 { int value; }
+component Low60 { int value; } component Low61 { int value; } component Low62 { int value; } component Low63 { int value; } component Low64 { int value; }
+component Low65 { int value; } component Low66 { int value; } component Low67 { int value; } component Low68 { int value; } component Low69 { int value; }
+component Low70 { int value; } component Low71 { int value; } component Low72 { int value; } component Low73 { int value; } component Low74 { int value; }
+component Low75 { int value; } component Low76 { int value; } component Low77 { int value; } component Low78 { int value; } component Low79 { int value; }
+component Low80 { int value; } component Low81 { int value; } component Low82 { int value; } component Low83 { int value; } component Low84 { int value; }
+component Low85 { int value; } component Low86 { int value; } component Low87 { int value; } component Low88 { int value; } component Low89 { int value; }
+component Low90 { int value; } component Low91 { int value; } component Low92 { int value; } component Low93 { int value; } component Low94 { int value; }
+component Low95 { int value; } component Low96 { int value; } component Low97 { int value; } component Low98 { int value; } component Low99 { int value; }
+component Low100 { int value; } component Low101 { int value; } component Low102 { int value; } component Low103 { int value; } component Low104 { int value; }
+component Low105 { int value; } component Low106 { int value; } component Low107 { int value; } component Low108 { int value; } component Low109 { int value; }
+component Low110 { int value; } component Low111 { int value; } component Low112 { int value; } component Low113 { int value; } component Low114 { int value; }
+component Low115 { int value; } component Low116 { int value; } component Low117 { int value; } component Low118 { int value; } component Low119 { int value; }
+component Low120 { int value; } component Low121 { int value; } component Low122 { int value; } component Low123 { int value; } component Low124 { int value; }
+component Low125 { int value; } component Low126 { int value; } component Low127 { int value; } component Low128 { int value; } component Low129 { int value; }
+component Low130 { int value; } component Low131 { int value; } component Low132 { int value; } component Low133 { int value; } component Low134 { int value; }
+component Low135 { int value; } component Low136 { int value; } component Low137 { int value; } component Low138 { int value; } component Low139 { int value; }
+component Low140 { int value; } component Low141 { int value; } component Low142 { int value; } component Low143 { int value; } component Low144 { int value; }
+component Low145 { int value; } component Low146 { int value; } component Low147 { int value; } component Low148 { int value; } component Low149 { int value; }
+component Low150 { int value; } component Low151 { int value; } component Low152 { int value; } component Low153 { int value; } component Low154 { int value; }
+component Low155 { int value; } component Low156 { int value; } component Low157 { int value; } component Low158 { int value; } component Low159 { int value; }
+component Low160 { int value; } component Low161 { int value; } component Low162 { int value; } component Low163 { int value; } component Low164 { int value; }
+component Low165 { int value; } component Low166 { int value; } component Low167 { int value; } component Low168 { int value; } component Low169 { int value; }
+component Low170 { int value; } component Low171 { int value; } component Low172 { int value; } component Low173 { int value; } component Low174 { int value; }
+component Low175 { int value; } component Low176 { int value; } component Low177 { int value; } component Low178 { int value; } component Low179 { int value; }
+component Low180 { int value; } component Low181 { int value; } component Low182 { int value; } component Low183 { int value; } component Low184 { int value; }
+component Low185 { int value; } component Low186 { int value; } component Low187 { int value; } component Low188 { int value; } component Low189 { int value; }
+component Low190 { int value; } component Low191 { int value; } component Low192 { int value; } component Low193 { int value; } component Low194 { int value; }
+component Low195 { int value; } component Low196 { int value; } component Low197 { int value; } component Low198 { int value; } component Low199 { int value; }
+component Low200 { int value; } component Low201 { int value; } component Low202 { int value; } component Low203 { int value; } component Low204 { int value; }
+component Low205 { int value; } component Low206 { int value; } component Low207 { int value; } component Low208 { int value; } component Low209 { int value; }
+component Low210 { int value; } component Low211 { int value; } component Low212 { int value; } component Low213 { int value; } component Low214 { int value; }
+component Low215 { int value; } component Low216 { int value; } component Low217 { int value; } component Low218 { int value; } component Low219 { int value; }
+component Low220 { int value; } component Low221 { int value; } component Low222 { int value; } component Low223 { int value; } component Low224 { int value; }
+component Low225 { int value; } component Low226 { int value; } component Low227 { int value; } component Low228 { int value; } component Low229 { int value; }
+component Low230 { int value; } component Low231 { int value; } component Low232 { int value; } component Low233 { int value; } component Low234 { int value; }
+component Low235 { int value; } component Low236 { int value; } component Low237 { int value; } component Low238 { int value; } component Low239 { int value; }
+component Low240 { int value; } component Low241 { int value; } component Low242 { int value; } component Low243 { int value; } component Low244 { int value; }
+component Low245 { int value; } component Low246 { int value; } component Low247 { int value; } component Low248 { int value; } component Low249 { int value; }
+component Low250 { int value; } component Low251 { int value; } component Low252 { int value; } component Low253 { int value; } component Low254 { int value; }
+component Low255 { int value; } component Low256 { int value; } component Low257 { int value; } component Low258 { int value; } component Low259 { int value; }
+
+#if !HIDDEN
+singleton Deck0 { Random random; } singleton Deck1 { Random random; } singleton Deck2 { Random random; } singleton Deck3 { Random random; } singleton Deck4 { Random random; }
+singleton Deck5 { Random random; } singleton Deck6 { Random random; } singleton Deck7 { Random random; } singleton Deck8 { Random random; } singleton Deck9 { Random random; }
+singleton Deck10 { Random random; } singleton Deck11 { Random random; } singleton Deck12 { Random random; } singleton Deck13 { Random random; } singleton Deck14 { Random random; }
+singleton Deck15 { Random random; } singleton Deck16 { Random random; } singleton Deck17 { Random random; } singleton Deck18 { Random random; } singleton Deck19 { Random random; }
+singleton Deck20 { Random random; } singleton Deck21 { Random random; } singleton Deck22 { Random random; } singleton Deck23 { Random random; } singleton Deck24 { Random random; }
+singleton Deck25 { Random random; } singleton Deck26 { Random random; } singleton Deck27 { Random random; } singleton Deck28 { Random random; } singleton Deck29 { Random random; }
+singleton Deck30 { Random random; } singleton Deck31 { Random random; } singleton Deck32 { Random random; } singleton Deck33 { Random random; } singleton Deck34 { Random random; }
+singleton Deck35 { Random random; } singleton Deck36 { Random random; } singleton Deck37 { Random random; } singleton Deck38 { Random random; } singleton Deck39 { Random random; }
+singleton Deck40 { Random random; } singleton Deck41 { Random random; } singleton Deck42 { Random random; } singleton Deck43 { Random random; } singleton Deck44 { Random random; }
+singleton Deck45 { Random random; } singleton Deck46 { Random random; } singleton Deck47 { Random random; } singleton Deck48 { Random random; } singleton Deck49 { Random random; }
+singleton Deck50 { Random random; } singleton Deck51 { Random random; } singleton Deck52 { Random random; } singleton Deck53 { Random random; } singleton Deck54 { Random random; }
+singleton Deck55 { Random random; } singleton Deck56 { Random random; } singleton Deck57 { Random random; } singleton Deck58 { Random random; } singleton Deck59 { Random random; }
+singleton Deck60 { Random random; } singleton Deck61 { Random random; } singleton Deck62 { Random random; } singleton Deck63 { Random random; } singleton Deck64 { Random random; }
+singleton Deck65 { Random random; } singleton Deck66 { Random random; } singleton Deck67 { Random random; } singleton Deck68 { Random random; } singleton Deck69 { Random random; }
+singleton Deck70 { Random random; } singleton Deck71 { Random random; } singleton Deck72 { Random random; } singleton Deck73 { Random random; } singleton Deck74 { Random random; }
+singleton Deck75 { Random random; } singleton Deck76 { Random random; } singleton Deck77 { Random random; } singleton Deck78 { Random random; } singleton Deck79 { Random random; }
+singleton Deck80 { Random random; } singleton Deck81 { Random random; } singleton Deck82 { Random random; } singleton Deck83 { Random random; } singleton Deck84 { Random random; }
+singleton Deck85 { Random random; } singleton Deck86 { Random random; } singleton Deck87 { Random random; } singleton Deck88 { Random random; } singleton Deck89 { Random random; }
+singleton Deck90 { Random random; } singleton Deck91 { Random random; } singleton Deck92 { Random random; } singleton Deck93 { Random random; } singleton Deck94 { Random random; }
+singleton Deck95 { Random random; } singleton Deck96 { Random random; } singleton Deck97 { Random random; } singleton Deck98 { Random random; } singleton Deck99 { Random random; }
+singleton Deck100 { Random random; } singleton Deck101 { Random random; } singleton Deck102 { Random random; } singleton Deck103 { Random random; } singleton Deck104 { Random random; }
+singleton Deck105 { Random random; } singleton Deck106 { Random random; } singleton Deck107 { Random random; } singleton Deck108 { Random random; } singleton Deck109 { Random random; }
+singleton Deck110 { Random random; } singleton Deck111 { Random random; } singleton Deck112 { Random random; } singleton Deck113 { Random random; } singleton Deck114 { Random random; }
+singleton Deck115 { Random random; } singleton Deck116 { Random random; } singleton Deck117 { Random random; } singleton Deck118 { Random random; } singleton Deck119 { Random random; }
+singleton Deck120 { Random random; } singleton Deck121 { Random random; } singleton Deck122 { Random random; } singleton Deck123 { Random random; } singleton Deck124 { Random random; }
+singleton Deck125 { Random random; } singleton Deck126 { Random random; } singleton Deck127 { Random random; } singleton Deck128 { Random random; } singleton Deck129 { Random random; }
+singleton Deck130 { Random random; } singleton Deck131 { Random random; } singleton Deck132 { Random random; } singleton Deck133 { Random random; } singleton Deck134 { Random random; }
+singleton Deck135 { Random random; } singleton Deck136 { Random random; } singleton Deck137 { Random random; } singleton Deck138 { Random random; } singleton Deck139 { Random random; }
+singleton Deck140 { Random random; } singleton Deck141 { Random random; } singleton Deck142 { Random random; } singleton Deck143 { Random random; } singleton Deck144 { Random random; }
+singleton Deck145 { Random random; } singleton Deck146 { Random random; } singleton Deck147 { Random random; } singleton Deck148 { Random random; } singleton Deck149 { Random random; }
+singleton Deck150 { Random random; } singleton Deck151 { Random random; } singleton Deck152 { Random random; } singleton Deck153 { Random random; } singleton Deck154 { Random random; }
+singleton Deck155 { Random random; } singleton Deck156 { Random random; } singleton Deck157 { Random random; } singleton Deck158 { Random random; } singleton Deck159 { Random random; }
+singleton Deck160 { Random random; } singleton Deck161 { Random random; } singleton Deck162 { Random random; } singleton Deck163 { Random random; } singleton Deck164 { Random random; }
+singleton Deck165 { Random random; } singleton Deck166 { Random random; } singleton Deck167 { Random random; } singleton Deck168 { Random random; } singleton Deck169 { Random random; }
+singleton Deck170 { Random random; } singleton Deck171 { Random random; } singleton Deck172 { Random random; } singleton Deck173 { Random random; } singleton Deck174 { Random random; }
+singleton Deck175 { Random random; } singleton Deck176 { Random random; } singleton Deck177 { Random random; } singleton Deck178 { Random random; } singleton Deck179 { Random random; }
+singleton Deck180 { Random random; } singleton Deck181 { Random random; } singleton Deck182 { Random random; } singleton Deck183 { Random random; } singleton Deck184 { Random random; }
+singleton Deck185 { Random random; } singleton Deck186 { Random random; } singleton Deck187 { Random random; } singleton Deck188 { Random random; } singleton Deck189 { Random random; }
+singleton Deck190 { Random random; } singleton Deck191 { Random random; } singleton Deck192 { Random random; } singleton Deck193 { Random random; } singleton Deck194 { Random random; }
+singleton Deck195 { Random random; } singleton Deck196 { Random random; } singleton Deck197 { Random random; } singleton Deck198 { Random random; } singleton Deck199 { Random random; }
+singleton Deck200 { Random random; } singleton Deck201 { Random random; } singleton Deck202 { Random random; } singleton Deck203 { Random random; } singleton Deck204 { Random random; }
+singleton Deck205 { Random random; } singleton Deck206 { Random random; } singleton Deck207 { Random random; } singleton Deck208 { Random random; } singleton Deck209 { Random random; }
+singleton Deck210 { Random random; } singleton Deck211 { Random random; } singleton Deck212 { Random random; } singleton Deck213 { Random random; } singleton Deck214 { Random random; }
+singleton Deck215 { Random random; } singleton Deck216 { Random random; } singleton Deck217 { Random random; } singleton Deck218 { Random random; } singleton Deck219 { Random random; }
+singleton Deck220 { Random random; } singleton Deck221 { Random random; } singleton Deck222 { Random random; } singleton Deck223 { Random random; } singleton Deck224 { Random random; }
+singleton Deck225 { Random random; } singleton Deck226 { Random random; } singleton Deck227 { Random random; } singleton Deck228 { Random random; } singleton Deck229 { Random random; }
+singleton Deck230 { Random random; } singleton Deck231 { Random random; } singleton Deck232 { Random random; } singleton Deck233 { Random random; } singleton Deck234 { Random random; }
+singleton Deck235 { Random random; } singleton Deck236 { Random random; } singleton Deck237 { Random random; } singleton Deck238 { Random random; } singleton Deck239 { Random random; }
+singleton Deck240 { Random random; } singleton Deck241 { Random random; } singleton Deck242 { Random random; } singleton Deck243 { Random random; } singleton Deck244 { Random random; }
+singleton Deck245 { Random random; } singleton Deck246 { Random random; } singleton Deck247 { Random random; } singleton Deck248 { Random random; } singleton Deck249 { Random random; }
+singleton Deck250 { Random random; } singleton Deck251 { Random random; } singleton Deck252 { Random random; } singleton Deck253 { Random random; } singleton Deck254 { Random random; }
+singleton Deck255 { Random random; } singleton Deck256 { Random random; } singleton Deck257 { Random random; } singleton Deck258 { Random random; } singleton Deck259 { Random random; }
+#endif
+
+component Runner
+{
+    [Position] float2 position;
+    int id;
+    Random random;
+    int rolled;
+    int hits;
+    int ticks;
+    local int shown = 3;
+}
+
+component Health { int value = 100; }
+component Carried { int by; }
+[Sparse] component Marked { int stamp; }
+component Tail { List<int> path; }
+
+singleton Totals
+{
+    int carried;
+    int marked;
+    int runners;
+    int low;
+    int lows;
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+#if HIDDEN
+    var secret = Visibility.CreateGroup(Audience.Only(PlayerID(1)));
+#endif
+    for (var i = 0; i < 12; i++)
+    {
+#if HIDDEN
+        if (i == 7) Spawn(Runner { id = i }, Health, Visibility { group = secret });
+        else
+#endif
+        if (i % 2 == 0) Spawn(Runner { id = i }, Health, Tail);
+        else Spawn(Runner { id = i }, Health);
+    }
+    // The ones 256 before the runners' five, and the last
+    Spawn(Low4 { value = 1004 }); Spawn(Low5 { value = 1005 }); Spawn(Low6 { value = 1006 }); Spawn(Low7 { value = 1007 });
+    Spawn(Low8 { value = 1008 }); Spawn(Low259 { value = 1259 });
+}
+
+system Run(mut Runner runner)
+{
+    runner.position.x += runner.id;
+    runner.rolled = runner.random.NextInt(1000000);
+    runner.ticks += 1;
+}
+
+system Hurt(mut Health health, Runner runner, Time time)
+{
+    if (time.tick % 4 == runner.id % 4) health.value -= 1;
+}
+
+event(Changed<Health.value> change) Hit(mut Runner runner)
+{
+    runner.hits += change.old - change.value;
+}
+
+// Given at one tick, taken at another: entities move from layout to layout by components of a high number
+system Give(Runner runner, Time time, without Carried)
+{
+    if (time.tick == 5 && runner.id % 2 == 0) this.Add(Carried { by = runner.id });
+}
+
+system Take(Carried carried, Time time)
+{
+    if (time.tick == 40 && carried.by % 4 == 0) this.Remove(Carried);
+}
+
+system Mark(Runner runner, Time time, without Marked)
+{
+    if (time.tick == 6 && runner.id % 3 == 0) this.Add(Marked { stamp = runner.id * 10 });
+}
+
+system Trace(mut Tail tail, Runner runner, with Carried)
+{
+    if (tail.path.count < 20) tail.path.Add(int(runner.position.x));
+}
+
+system Count(mut Totals totals, query (Carried carried) carriers, query (Marked marked) marks, query (with Runner) runners,
+             query (Low4 low) four, query (Low5 low) five, query (Low6 low) six, query (Low7 low) seven, query (Low8 low) eight,
+             query (Low259 low) last)
+{
+    totals.carried = 0;
+    totals.marked = 0;
+    totals.runners = 0;
+    totals.low = 0;
+    totals.lows = 0;
+    foreach (var row in carriers) totals.carried += 1 + row.carried.by * 100;
+    foreach (var row in marks) totals.marked += 1 + row.marked.stamp * 100;
+    foreach (var row in runners) totals.runners += 1;
+    foreach (var row in four) { totals.low += row.low.value; totals.lows += 1; }
+    foreach (var row in five) { totals.low += row.low.value; totals.lows += 1; }
+    foreach (var row in six) { totals.low += row.low.value; totals.lows += 1; }
+    foreach (var row in seven) { totals.low += row.low.value; totals.lows += 1; }
+    foreach (var row in eight) { totals.low += row.low.value; totals.lows += 1; }
+    foreach (var row in last) { totals.low += row.low.value; totals.lows += 1; }
+}
+
+local singleton Panel { int seen; int ids; int hits; }
+
+view Show(Runner runner, mut Panel panel)
+{
+    panel.seen += runner.shown;
+    panel.ids += runner.id;
+}
+
+local event(Changed<Health.value> change) Flash(mut Panel panel) { panel.hits += 1; }

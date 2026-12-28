@@ -7,6 +7,7 @@ public partial class RootWalker : SimulatedCharacterBody3D
     [Export] public Marker3D Point; // with no script, where Held is
     [Export] public Marker3D Deep; // under it, and moved there by code
     [Export] public Node3D Hand; // the BoneAttachment3D over the actor's Grip
+    [Export] public Node3D Mast; // the BoneAttachment3D of a bone, which Raise turns
     public bool Walking;
     public Vector3 Aimed, Pointed, Deepest, Handed;
 
@@ -22,5 +23,12 @@ public partial class RootWalker : SimulatedCharacterBody3D
             Deepest = Deep.GlobalPosition;
             Handed = Hand.GlobalPosition;
         }
+    }
+
+    // From where the animation has the bone, each tick anew: it never adds up
+    [Simulate, After(Stages.Animation)]
+    void Raise()
+    {
+        if (Mast != null) Mast.Quaternion = Mast.Quaternion * new Quaternion(new Vector3(0, 0, 1), 0.5f);
     }
 }

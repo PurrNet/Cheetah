@@ -6,7 +6,7 @@
 
 // Components and archetypes a game can have. Components are bits of a mask,
 // which spawn sites, filters and archetypes are made of.
-#define MAX_COMPONENTS 256
+#define MAX_COMPONENTS 320
 #define MAX_ARCHETYPES 1024
 #define COMP_WORDS (MAX_COMPONENTS / 64)
 #define MAX_RESIDENT_FIELDS 8 // Match singleton fields, matching purr/resident.h's resident kinds
@@ -2118,6 +2118,7 @@ typedef struct transform_site {
     const struct decl *code;
     bool local;
     bool anyone;
+    bool writes; // A Set or an Edit
     loc at;
     const char *what; // "world.Get<Transform>", "SetParent", ...: what the code says there
     const struct decl *of; // The T of the Entity<T> the call reads its entity through, or NULL: one with no T is none
