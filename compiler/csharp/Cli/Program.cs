@@ -1786,7 +1786,10 @@ public partial class Ball : SimulatedRigidBody3D
                     File.WriteAllText(Path.ChangeExtension(source, ".identities.json"), identities);
             }
             var arguments = new[] { source }.Concat(purr ?? new List<string>()).Concat(new[] { option, "--name", "game" })
-                .Select(a => Directory.Exists(a) || File.Exists(a) ? Path.GetFullPath(a) : a);
+                .ToArray();
+            for (int i = 0; i < arguments.Length; i++) // (A name is no path, whatever folder is beside it)
+                if ((i == 0 || arguments[i - 1] is not ("--package" or "--name")) && (Directory.Exists(arguments[i]) || File.Exists(arguments[i])))
+                    arguments[i] = Path.GetFullPath(arguments[i]);
             var schedule = Run(purrc, arguments, out var said);
             if (schedule == null && !quiet) // (what stops the Purr is said where it is compiled)
             {
