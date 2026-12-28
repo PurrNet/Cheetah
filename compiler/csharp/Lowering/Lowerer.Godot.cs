@@ -140,7 +140,7 @@ namespace PurrNet.Cheetah.CSharp
         // Godot's own nodes that stand for an entity, and the simulated ones the game's classes derive from
         static bool IsGodotEntityNode(ITypeSymbol type) =>
             IsGodotNodeBase(type) || type is INamedTypeSymbol n && IsGodot(n)
-            && (n.Name is "GodotObject" or "Node3D" or "Node2D" or "Node" or "Marker3D" or "Marker2D" or "CollisionObject3D" or "PhysicsBody3D" or "RigidBody3D" or "VehicleBody3D" or "VehicleWheel3D"
+            && (n.Name is "GodotObject" or "Node3D" or "Node2D" or "Node" or "Marker3D" or "Marker2D" or "RayCast3D" or "RayCast2D" or "CollisionObject3D" or "PhysicsBody3D" or "RigidBody3D" or "VehicleBody3D" or "VehicleWheel3D"
                 or "CollisionShape3D" or "CollisionShape2D" or "CollisionPolygon2D" or "AnimatableBody3D" or "StaticBody3D" or "CharacterBody3D" or "Area3D" or "CollisionObject2D" or "PhysicsBody2D"
                 or "RigidBody2D" or "AnimatableBody2D" or "StaticBody2D" or "CharacterBody2D" or "Area2D");
 
@@ -183,7 +183,8 @@ namespace PurrNet.Cheetah.CSharp
                 bool contact = name is "IsOnFloor" or "IsOnWall" or "IsOnCeiling" or "IsOnFloorOnly"
                     or "IsOnWallOnly" or "IsOnCeilingOnly" or "GetFloorNormal" or "GetWallNormal" or "GetPlatformVelocity";
                 bool car = GodotSaid.ContainsKey(name) || GodotWheelStates.ContainsKey(name) || name == "GetContactBody";
-                if (!contact && !car && !(name is "Velocity" or "LinearVelocity" or "AngularVelocity")) continue;
+                bool ray = GodotRayMet.ContainsKey(name);
+                if (!contact && !car && !ray && !(name is "Velocity" or "LinearVelocity" or "AngularVelocity")) continue;
                 ExpressionSyntax access = id;
                 ITypeSymbol receiver = method.ContainingType;
                 if (id.Parent is MemberAccessExpressionSyntax member && member.Name == id)
@@ -200,13 +201,19 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 var symbol = model.GetSymbolInfo(access).Symbol;
                 if (symbol == null || !IsGodot(symbol.ContainingType) || IsWritten(access)) continue;
-                if (contact || car && !(symbol is IPropertySymbol) ? !(symbol is IMethodSymbol && access.Parent is InvocationExpressionSyntax)
+                if (contact || ray || car && !(symbol is IPropertySymbol) ? !(symbol is IMethodSymbol && access.Parent is InvocationExpressionSyntax)
                             : !(symbol is IPropertySymbol)) continue;
                 if (access.Parent is ArgumentSyntax arg && arg.Parent?.Parent is InvocationExpressionSyntax invocation
                     && invocation.Expression is IdentifierNameSyntax op && op.Identifier.ValueText == "nameof") continue;
+                var on = (access as MemberAccessExpressionSyntax)?.Expression ?? access.Ancestors().OfType<ConditionalAccessExpressionSyntax>().FirstOrDefault()?.Expression;
+                if (ray)
+                {
+                    if (IsGodotRay(symbol.ContainingType) && GodotRayRead(on, model))
+                        Report(id, "PGC0010", $"`{name}` is what Godot's own physics has here, which the match doesn't use. Save the match value in a simulated field in [Simulate] (`Sample = {on}.{name}();`) and read that field here.");
+                    continue;
+                }
                 if (car)
                 {
-                    var on = (access as MemberAccessExpressionSyntax)?.Expression ?? access.Ancestors().OfType<ConditionalAccessExpressionSyntax>().FirstOrDefault()?.Expression;
                     if (GodotVehicleRead(name, on, receiver, model))
                         Report(id, "PGC0010", $"`{name}` is what Godot's own physics has here, which the match doesn't use. Save the match value in a simulated field in [Simulate] (`Sample = {(IsGodotWheel(receiver) ? on + "." : "")}{name}{(symbol is IMethodSymbol ? "()" : "")};`) and read that field here.");
                     continue;

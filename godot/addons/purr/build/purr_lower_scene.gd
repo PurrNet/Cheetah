@@ -36,6 +36,8 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 			continue
 		if n.has("wheel"):
 			joined[n.wheel.car] = true
+		if n.has("ray"):
+			joined[n.ray.parent] = true
 		var over := PurrLowerCarried.up(n)
 		if over != "":
 			above[over] = true
@@ -119,6 +121,8 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 		parts.append_array(says.values.call(n))
 		if n.has("spawner"):
 			parts.append(PurrLowerSpawner.component(lower, n.spawner))
+		if n.has("ray"):
+			parts.append(PurrLowerRay.component(lower, n.ray, names))
 		var on_bone: bool = n.has("bone") and names.has(n.bone.animator)   # (above it in the scene, so spawned before)
 		if on_bone:
 			parts.append("Animator.OnBone { animated = %s, %s }" % [names[n.bone.animator], n.bone.on])

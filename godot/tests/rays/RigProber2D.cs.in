@@ -1,0 +1,88 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// prober2d.gd in C#: asks the RayCast2D nodes under it, by each way a script names one
+public partial class RigProber2D : SimulatedCharacterBody2D
+{
+    [Export] public RayCast2D Down;
+    [Export] public RayCast2D[] Others;
+    [Export] public StaticBody2D Ground;
+    [Export] public Area2D Area;
+    public int Ticks;
+    public Vector2 Fell, FellNormal, Stale, Moved, Kept, Through, Own, Far, Near, Side, Zone, CaughtAt;
+    public Vector2 WithinNormal = Vector2.One;
+    public bool FellOnFloor, OwnIsSelf, ZoneIsMet, Within, Forced, Caught;
+    public bool Short = true, Outside = true, WasOff = true, TurnedOff = true;
+    public int Looks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        foreach (var ray in Others)
+            if (ray != null && ray.IsColliding())
+                Looks++;
+        if (Ticks == 10)
+        {
+            Fell = Down.GetCollisionPoint();
+            FellNormal = Down.GetCollisionNormal();
+            FellOnFloor = Down.GetCollider() == Ground;
+            var through = GetNode<RayCast2D>("Through");
+            Through = through.GetCollisionPoint();
+            through.ExcludeParent = false;
+            through.ForceRaycastUpdate();
+            Own = through.GetCollisionPoint();
+            OwnIsSelf = through.GetCollider() == this;
+            Far = GetNode<RayCast2D>("Masked").GetCollisionPoint();
+            GetNode<RayCast2D>("Masked").CollisionMask = 1;
+            GetNode<RayCast2D>("Masked").ForceRaycastUpdate();
+            Near = GetNode<RayCast2D>("Masked").GetCollisionPoint();
+            Side = GetNode<RayCast2D>("Side").GetCollisionPoint();
+            GetNode<RayCast2D>("Side").CollideWithAreas = true;
+            GetNode<RayCast2D>("Side").CollideWithBodies = false;
+            Outside = GetNode<RayCast2D>("Inside").IsColliding();
+            GetNode<RayCast2D>("Inside").HitFromInside = true;
+            WasOff = GetNode<RayCast2D>("Off").IsColliding();
+            GetNode<RayCast2D>("Off").ForceRaycastUpdate();
+            Forced = GetNode<RayCast2D>("Off").IsColliding();
+        }
+        if (Ticks == 12)
+        {
+            if (GetNode<RayCast2D>("Side").IsColliding())
+            {
+                Zone = GetNode<RayCast2D>("Side").GetCollisionPoint();
+                ZoneIsMet = GetNode<RayCast2D>("Side").GetCollider() == Area;
+            }
+            Within = GetNode<RayCast2D>("Inside").IsColliding();
+            WithinNormal = GetNode<RayCast2D>("Inside").GetCollisionNormal();
+        }
+        if (Ticks == 20)
+        {
+            Position = new Vector2(200, -40);
+            Stale = Down.GetCollisionPoint();
+            Down.ForceRaycastUpdate();
+            Moved = Down.GetCollisionPoint();
+        }
+        if (Ticks == 30)
+        {
+            Down.TargetPosition = new Vector2(0, 10);
+            Down.ForceRaycastUpdate();
+            Short = Down.IsColliding() || Down.GetCollider() != null;
+            Kept = Down.GetCollisionPoint();
+        }
+        if (Ticks == 40)
+        {
+            GetNode<RayCast2D>("Through").Enabled = false;
+            TurnedOff = GetNode<RayCast2D>("Through").IsColliding();
+        }
+        if (Ticks > 40)
+        {
+            if (!Caught && Down.IsColliding())
+            {
+                Caught = true;
+                CaughtAt = Down.GetCollisionPoint();
+            }
+            Position += new Vector2(0, 5);
+        }
+    }
+}

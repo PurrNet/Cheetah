@@ -1,0 +1,258 @@
+## A RayCast3D or a RayCast2D that simulated code asks: `@onready var ground: RayCast3D = $Ground`, an exported field,
+## a list of them, or `$Ground.is_colliding()` where it's used.
+## One that code names is an entity of the match, under what its node is under, with a Godot.RayCast
+## (packages/godot/rays.purr); any other stays this machine's. PurrLowerCtx asks here of what a line reads, sets or calls
+## of one; `ctx` is one and `lower` its PurrLower, neither named, as a cycle of names leaks the scripts at exit
+@tool
+class_name PurrLowerRay
+extends RefCounted
+
+## `RayCast` is the type of a field the parser makes for a node written where it's used (PurrGDParser.RAY_FIELD)
+const TYPES := ["RayCast3D", "RayCast2D", "RayCast"]
+
+## What code reads and sets of one: [the component's field, its type; "" for the game's vector]
+const SETTINGS := {"enabled": ["enabled", "bool"], "target_position": ["target", ""], "collision_mask": ["mask", "int"],
+	"exclude_parent": ["excludeParent", "bool"], "collide_with_areas": ["areas", "bool"], "collide_with_bodies": ["bodies", "bool"],
+	"hit_from_inside": ["inside", "bool"]}
+
+## What it met: [what reads it, its type; "" for the game's vector]
+const MET := {"is_colliding": ["Godot.RayOf(world, %s).met", "bool"], "get_collision_point": ["Godot.RayOf(world, %s).point", ""],
+	"get_collision_normal": ["Godot.RayOf(world, %s).normal", ""], "get_collider": ["Godot.ColliderOf(world, %s)", "Entity"]}
+
+const HAS := "Simulated code can call `force_raycast_update()`, `is_colliding()`, `get_collision_point()`, `get_collision_normal()` and `get_collider()`, and set `enabled`, `target_position`, `collision_mask`, `exclude_parent`, `collide_with_areas`, `collide_with_bodies` and `hit_from_inside`."
+
+
+static func is_ray(type: String) -> bool:
+	return type.begins_with("Entity:") and type.substr(7) in TYPES
+
+
+## Whether a field's type holds a ray, or several
+static func holds(type: String) -> bool:
+	return type.trim_prefix("Array[").trim_suffix("]") in TYPES
+
+
+static func _vector(ctx: RefCounted, type: String) -> String:
+	return type if type != "" else "Vector2" if ctx.lower.flat else "Vector3"
+
+
+static func _uses(ctx: RefCounted, how := 1) -> void:
+	ctx.needs.world = maxi(ctx.needs.world, how)
+	ctx.lower.physics = true
+
+
+static func _unknown(ctx: RefCounted, e: Dictionary, name: String) -> Array:
+	var how := ""
+	if name.trim_suffix("()") in ["add_exception", "add_exception_rid", "remove_exception", "remove_exception_rid", "clear_exceptions"]:
+		how = " To pass a body by, give it a collision layer that the ray's `collision_mask` leaves out."
+	ctx.err(e, "PGD0130", "`%s` of a RayCast isn't part of the match. %s%s" % [name, HAS, how])
+	return ["", ""]
+
+
+## A ray's member read, `o` the ray as [text, type]: [] for another node's, and for its place, which any node has
+static func read(ctx: RefCounted, e: Dictionary, o: Array, name: String) -> Array:
+	if not is_ray(o[1]):
+		return []
+	if SETTINGS.has(name):
+		_uses(ctx)
+		var its: String = "Godot.RayOf(world, %s).%s" % [o[0], SETTINGS[name][0]]
+		return ["int(%s)" % its if name == "collision_mask" else its, _vector(ctx, SETTINGS[name][1])]
+	if name in ["hit_back_faces", "debug_shape_custom_color", "debug_shape_thickness", "collision_layer"]:
+		return _unknown(ctx, e, name)
+	return []
+
+
+## A ray's method called on it: [] for another node's, and for one any node has
+static func call_on(ctx: RefCounted, e: Dictionary, o: Array, name: String) -> Array:
+	if not is_ray(o[1]):
+		return []
+	if MET.has(name) or name == "force_raycast_update":
+		if not e.args.is_empty():
+			ctx.err(e, "PGD0130", "`%s()` takes no arguments." % name)
+			return ["", ""]
+		if MET.has(name):
+			_uses(ctx)
+			return [MET[name][0] % o[0], _vector(ctx, MET[name][1])]
+		_uses(ctx, 2)
+		ctx.needs.physics = true
+		return ["Godot.UpdateRay(world, physics, %s%s)" % [o[0], _own_place(ctx)], "void"]
+	if ClassDB.class_has_method("RayCast2D" if ctx.lower.flat else "RayCast3D", name, true):
+		return _unknown(ctx, e, name + "()")
+	return []
+
+
+# The node the code runs for and its place as the code has it, for a ray under it to look from where the code put it
+static func _own_place(ctx: RefCounted) -> String:
+	if ctx.info.is_empty():
+		if ctx.sys_body_base == "":   # A system that hasn't moved its body
+			return ""
+		var its: String = ctx.sys_body_param if ctx.sys_body_param != "" else "body"
+		ctx._mark_sys_body(its, ctx.sys_body_base, false)
+		return ", %s, %s" % [ctx.me(), its]
+	if ctx.info.get("base", "") in ["", "SimulatedComponent"]:
+		return ""
+	ctx.needs.xf = maxi(ctx.needs.xf, 1)
+	return ", %s, %s" % [ctx.me(), "body" if ctx.body_class else "transform"]
+
+
+## `ray.enabled = false`, `ray.target_position.y = -2.0`, `ray.collision_mask |= 4`: its line goes in `out`. False, with
+## nothing said, for any other assignment
+static func assign(ctx: RefCounted, s: Dictionary, pad: String, out: Array) -> bool:
+	var t: Dictionary = s.target
+	var part := ""   # One axis of it
+	if t.k == "attr" and t.obj.k == "attr" and t.obj.name == "target_position" and _named(ctx, t.obj.obj):
+		part = t.name
+		t = t.obj
+	if t.k != "attr" or not _named(ctx, t.obj):
+		return false
+	if not SETTINGS.has(t.name):
+		if ClassDB.class_get_property_list("RayCast2D" if ctx.lower.flat else "RayCast3D", true).any(func(p: Dictionary) -> bool: return p.name == t.name):
+			_unknown(ctx, t, t.name)
+			return true
+		return false
+	var o: Array = ctx.expr(t.obj)
+	var v: Array = ctx.expr(s.value)
+	if o[0] == "" or v[0] == "":
+		return true
+	var type := _vector(ctx, SETTINGS[t.name][1])
+	if part != "" and not part in (["x", "y"] if type == "Vector2" else ["x", "y", "z"]):
+		ctx.err(t, "PGD0130", "`target_position` is a %s, which has no `%s`." % [type, part])
+		return true
+	var takes := ["int", "float"] if part != "" else [type]
+	if type.begins_with("Vector") and part == "" and s.op in ["*=", "/="]:
+		takes = ["int", "float", type]
+	if not v[1] in takes or type == "bool" and s.op != "=":
+		ctx.err(s.value, "PGD0130", "`%s` is a %s. This is %s %s." % [t.name + ("." + part if part != "" else ""), "float" if part != "" else type,
+			"an" if v[1].left(1) in "aeiouAEIOU" else "a", v[1]])
+		return true
+	_uses(ctx, 2)
+	if t.name == "enabled":
+		out.append({"text": "%sGodot.EnableRay(world, %s, %s);" % [pad, o[0], v[0]], "line": s.line})
+		return true
+	var change := "edited.%s%s %s %%s;" % [SETTINGS[t.name][0], "." + part if part != "" else "", s.op]
+	if t.name == "collision_mask":
+		ctx.lower.rays_masked = true
+		change = "edited.mask = long(%s) & 0xFFFFFFFFL;" % ("%s" if s.op == "=" else "int(edited.mask) %s (%%s)" % s.op.trim_suffix("="))
+	out.append({"text": pad + ctx._edited("Godot.RayCast", o[0], change, [v[0]]), "line": s.line})
+	return true
+
+
+# Whether an expression is a ray, asked before anything is written of it
+static func _named(ctx: RefCounted, e: Dictionary) -> bool:
+	while e.k == "paren":
+		e = e.e
+	if e.k == "binary" and e.op == "as":
+		return e.r.k == "name" and e.r.id in TYPES
+	if e.k == "index":
+		return holds(PurrLowerVehicle._type_of(ctx, e.obj).replace("Entity:", "")) and PurrLowerVehicle._type_of(ctx, e.obj).begins_with("Array[")
+	return is_ray(PurrLowerVehicle._type_of(ctx, e))
+
+
+## A ray as the scene has it, for the build: `parent` the path of the body right above it, "" where that's none
+static func describe(root: Node, ray: Node) -> Dictionary:
+	var above := ray.get_parent() if ray != root else null
+	return {"enabled": ray.enabled, "target": ray.target_position, "mask": ray.collision_mask, "areas": ray.collide_with_areas,
+		"bodies": ray.collide_with_bodies, "inside": ray.hit_from_inside, "excludeParent": ray.exclude_parent,
+		"parent": str(root.get_path_to(above)) if above is CollisionObject3D or above is CollisionObject2D else "",
+		"unique": ray.unique_name_in_owner}
+
+
+## Whether a script's text may name a node, by the last part of its path
+static func may_name(script: Script, node: Node) -> bool:
+	while script != null:
+		if script.source_code.contains(str(node.name)):
+			return true
+		script = script.get_base_script()
+	return false
+
+
+## Fills each field that names its ray by where the node is (the parser's `rays`), and leaves out of `nodes`, a scene's,
+## those that no field names. `root`: what they're under, where it isn't one of them
+static func link(lower: RefCounted, nodes: Array, file: String, root := {}) -> void:
+	var at := {}   # a ray's path: its node
+	for n: Dictionary in nodes:
+		if n.has("ray"):
+			at[n.path] = n
+	var named := {}
+	for n: Dictionary in ([root] if not root.is_empty() else []) + nodes:
+		for holder: Dictionary in [n] + n.get("components", []):
+			for c: String in lower._classes.get(holder.get("class", ""), {}).get("chain", []):
+				var fields: Dictionary = lower._classes[c].fields
+				for name: String in fields:
+					if fields[name].has("rays"):
+						_fill(lower, at, holder, fields[name], name, c, file)
+		for path: String in lower._linked(n):
+			named[path] = true
+	settle(nodes, named, func(problem: Dictionary) -> void: lower.errors.append(problem))
+	if nodes.any(func(n: Dictionary) -> bool: return n.has("ray")):
+		lower.physics = true
+
+
+## Leaves out of a scene's nodes the rays that are there only as code might name them, where it doesn't: what was under one
+## is under what that was. `say`: takes what's wrong with where one is, of those that stay
+static func settle(nodes: Array, named: Dictionary, say: Callable) -> void:
+	for n: Dictionary in nodes.duplicate():
+		if not n.has("ray") or not n.ray.has("asked"):
+			continue
+		if named.has(n.path):
+			if n.ray.has("moved"):
+				say.call(n.ray.moved)
+			continue
+		nodes.erase(n)
+		for other: Dictionary in nodes:
+			for key: String in ["parent", "above", "carried"]:
+				if other.get(key, "") == n.path:
+					other[key] = n.get("parent", "")
+
+
+static func _fill(lower: RefCounted, at: Dictionary, holder: Dictionary, field: Dictionary, name: String, cls: String, file: String) -> void:
+	var found := []
+	for path: String in field.rays:
+		var to := find(at, holder.get("path", "."), path)
+		if to == "":
+			var was: String = lower._file
+			lower._file = lower._classes[cls].file
+			lower._error(field.line, field.col, "PGD0130", not_found(at.keys(), holder.get("path", "."), path if path.begins_with("%") else "$" + path, file))
+			lower._file = was
+			return
+		found.append(to)
+	if not holder.has("links"):
+		holder["links"] = {}
+	holder.links[name] = found if field.type.begins_with("Array") else found[0]
+
+
+## The path in the scene of the ray that `path` names from the node at `from`, "" for none. `at`: each ray's node by its path
+static func find(at: Dictionary, from: String, path: String) -> String:
+	var to := ""
+	if not path.begins_with("%"):
+		to = (from + "/" + path).simplify_path().trim_prefix("./")
+		return to if at.has(to) else ""
+	for p: String in at:   # The scene's own first, a unique name being unique in the scene it was saved in
+		if at[p].ray.unique and p.get_file() == path.substr(1):
+			to = p if to == "" or p.begins_with(from + "/") else to
+	return to
+
+
+## What's said of a path that names no ray of `there`, the scene's
+static func not_found(there: Array, from: String, asked: String, file: String) -> String:
+	return "`%s` names no RayCast in %s from %s. %s" % [asked, file, "its root" if from == "." else from,
+		"Add a RayCast3D or a RayCast2D there." if there.is_empty()
+		else "The scene's rays are %s. Name one by its path from there." % ", ".join(PackedStringArray(there))]
+
+
+## The component of a ray's entity: `names` each path's variable
+static func component(lower: RefCounted, ray: Dictionary, names: Dictionary) -> String:
+	var its := PackedStringArray()
+	if not ray.enabled:
+		its.append("enabled = false")
+	its.append("target = " + (lower._float2(ray.target) if ray.target is Vector2 else lower._float3(ray.target)))
+	if ray.areas:
+		its.append("areas = true")
+	if not ray.bodies:
+		its.append("bodies = false")
+	if ray.inside:
+		its.append("inside = true")
+	if not ray.excludeParent:
+		its.append("excludeParent = false")
+	if names.get(ray.parent, "") != "":
+		its.append("parent = " + names[ray.parent])
+	return "Godot.RayCast { %s%s }" % [", ".join(its), PurrLowerLayers.raycast(int(ray.mask))]

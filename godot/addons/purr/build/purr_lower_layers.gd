@@ -30,6 +30,11 @@ static func wheel(mask: int) -> String:
 	return "@@wheel:%d@@" % mask
 
 
+## ...and of a RayCast node's (Godot.RayCast), with the comma before it
+static func raycast(mask: int) -> String:
+	return ", @@raycast:%d@@" % mask
+
+
 ## `text` with its marks written, and in `lower` what that takes of packages/godot. Nothing is written where every body is
 ## on layer 1 with mask 1, as Godot's are at first, which is Box's own filter. What the match's code does of layers: it
 ## reads or sets them (`kept`: each body has its own too), a query's mask may leave layer 1 out, which the scenes don't say
@@ -58,7 +63,7 @@ static func resolve(lower, text: String, code := {}) -> String:
 		var lines := RegEx.create_from_string("(?m)^( *)this\\.Add\\(%s\\);\\n" % mark)
 		text = lines.sub(text, "".join(Array(has).map(func(c: String) -> String: return "$1this.Add(%s);\n" % c)), true)
 		text = text.replace(", " + mark, "" if has.is_empty() else ", " + ", ".join(has))
-	for m in RegEx.create_from_string(", @@(ray|character|wheel):(-?\\d+)@@").search_all(text):
+	for m in RegEx.create_from_string(", @@(ray|character|wheel|raycast):(-?\\d+)@@").search_all(text):
 		var mask := int(m.get_string(2)) & 0xFFFFFFFF
 		var written := ""
 		# Where no body has a filter they're all on layer 1: a query that meets it meets them all, as it does with none of its
@@ -67,7 +72,7 @@ static func resolve(lower, text: String, code := {}) -> String:
 			mask = 0
 		if active or mask == 0:
 			written = {"ray": ", %s.QueryFilter { category = -1, mask = %s }" % [lower.box(), literal(mask)], "character": ", meets = " + literal(mask),
-				"wheel": ", category = -1, mask = " + literal(mask)}[m.get_string(1)]
+				"wheel": ", category = -1, mask = " + literal(mask), "raycast": "" if mask == 1 else ", mask = " + literal(mask)}[m.get_string(1)]
 		text = text.replace(m.get_string(0), written)
 	return text
 

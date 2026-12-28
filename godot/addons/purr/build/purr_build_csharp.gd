@@ -338,11 +338,21 @@ static func _chain_components(node: Node, ident: Dictionary, by_name: Dictionary
 				links[str(s.name)] = found
 			else:
 				lost.append(s)
+		# ...and the rays (Lowerer.Godot.Rays.cs)
+		var lost_rays := []
+		for r: Dictionary in of.get("rays", []):
+			var found := node.get_node_or_null(NodePath(str(r.path)))
+			if found is RayCast3D or found is RayCast2D:
+				links[str(r.name)] = found
+			else:
+				lost_rays.append(r)
 		out.push_front({"class": str(of.get("name", "")), "fields": fields, "links": links, "scenes": scenes, "requires": of.get("requires", [])})
 		if not empty_slots.is_empty():
 			out[0]["empty_slots"] = empty_slots
 		if not lost.is_empty():
 			out[0]["lost_shapes"] = lost
+		if not lost_rays.is_empty():
+			out[0]["lost_rays"] = lost_rays
 		var base := str(of.get("base", ""))
 		if base == "" or seen.has(base):
 			break
@@ -458,6 +468,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 		_read_scene(root, by_path, by_name, shapes, scene_nodes, fixed_nodes, joint_nodes, export_scenes)
 		_check_unresolved_links(packed, scene_nodes)
 		_link_shapes(scene_nodes + fixed_nodes, main_path, true)
+		_link_rays(scene_nodes, main_path)
 		_settle(scene_nodes, fixed_nodes, {}, moves)
 		_build().free_instance(root)
 
@@ -581,6 +592,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 					_root_component_links(sroot, sdesc)
 					_link_shapes([{"path": ".", "body": sdesc.body, "flat": sdesc.flat, "chain_comps": sdesc.root.get("chain_comps", []),
 						"components": sdesc.root.get("components", [])}] + sdesc.nodes + sdesc.fixed, spath)
+					_link_rays(sdesc.nodes, spath, sdesc.root.merged({"path": "."}, true))
 					for comp in sdesc.root.get("chain_comps", []):
 						_scene_values["%d %s" % [i, comp["class"]]] = comp.fields
 					_build().free_instance(sroot)
@@ -809,6 +821,7 @@ func _levels_of(game_text: String, main_path: String, export_scenes: Dictionary,
 				_read_scene(root, by_path, by_name, shapes, lv.nodes, lv.fixed, lv.joints, {})
 				_check_unresolved_links(packed, lv.nodes)
 				_link_shapes(lv.nodes + lv.fixed, lv.path, true)
+				_link_rays(lv.nodes, lv.path)
 				_build().free_instance(root)
 		# A node's number is the main scene's path's hash there; a level's, its scene's and its path's
 		for n in lv.nodes + lv.fixed:
@@ -870,6 +883,23 @@ func _link_shapes(nodes: Array, file: String, once := false) -> void:
 					diagnostics.append({"file": "res://" + str(s.file).replace("\\", "/").trim_prefix("/"), "line": int(s.line), "col": 0, "severity": "error",
 						"code": "PGD0121", "message": PurrLowerShape.not_found(there.keys(), holder.path, "GetNode(\"%s\")" % s.path, file), "notes": []})
 	PurrLowerShape.mark(nodes, wanted, file if once else "")
+
+
+# Leaves out of `nodes`, a scene's, the rays that no code of the match names (PurrLowerRay.settle), and says each path of
+# `GetNode<RayCast3D>("Ground")` that finds none at its line. `root`: what they're under, where it isn't one of them
+func _link_rays(nodes: Array, file: String, root := {}) -> void:
+	var there := nodes.filter(func(n: Dictionary) -> bool: return n.has("ray")).map(func(n: Dictionary) -> String: return n.path)
+	var named := {}
+	for n: Dictionary in ([root] if not root.is_empty() else []) + nodes:
+		for holder: Dictionary in [n] + n.get("components", []):
+			for comp: Dictionary in holder.get("chain_comps", []):
+				for held in comp.links.values():
+					for path: String in held if held is Array else [held]:
+						named[path] = true
+				for r: Dictionary in comp.get("lost_rays", []):
+					diagnostics.append({"file": "res://" + str(r.file).replace("\\", "/").trim_prefix("/"), "line": int(r.line), "col": 0, "severity": "error",
+						"code": "PGD0130", "message": PurrLowerRay.not_found(there, holder.path, "GetNode(\"%s\")" % r.path, file), "notes": []})
+	PurrLowerRay.settle(nodes, named, func(problem: Dictionary) -> void: diagnostics.append(problem))
 
 
 # The shapes code can reach, after the nodes the runner is given: each shows the `disabled` of its Godot.CollisionShape.
@@ -1640,10 +1670,10 @@ func _link_name(cc: Dictionary, field: String, path: String, names: Dictionary, 
 
 
 static func _body_physics(nodes: Array, scenes: Array, fixed: Array) -> String:
-	# A plain identity may cast rays against only unscripted scenery.
+	# A plain identity may cast rays against only unscripted scenery, and its RayCast nodes look with none there
 	for group in [nodes, scenes, fixed]:
 		for n in group:
-			if not (n.body as Dictionary).is_empty():
+			if not (n.body as Dictionary).is_empty() or n.has("ray"):
 				return "2d" if n.flat else "3d"
 	for scene in scenes:
 		for n in scene.fixed:
