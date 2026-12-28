@@ -280,6 +280,12 @@ test("tools/release.mjs stamps all registry versionFiles, purr.json, and nativeL
     }
 });
 
+test("purr.gdextension names the libraries of Android and iOS lib*, as Godot's exports for them take", () => {
+    const listed = [...readFileSync(join(ROOT, "godot/addons/purr/purr.gdextension"), "utf8").matchAll(/^(android|ios)[\w.]*\s*=\s*"([^"]+)"/gm)];
+    assert.deepEqual([...new Set(listed.map(([, system]) => system))].sort(), ["android", "ios"]);
+    for (const [line, , path] of listed) assert.match(path, /\/lib[^/]+$/, line);
+});
+
 // A zip of empty files with these names, as cmake -E tar writes one: each file's local header, then the central
 // directory and its end record (which is all tools/release.mjs reads)
 function zipOf(names) {

@@ -2638,9 +2638,9 @@ static void generated_lto_flags(args *a, const build *b, char **cache_flag, char
 // something other than what it made there last time: <output>.stamp says what
 // that was made of.
 // Runs a link whose arguments may be more than a command line holds (Windows': 32,767 characters, which a big
-// game's objects' paths pass): then they go in a file beside the output, `<output>.rsp`, that the compiler reads
-// (@file), each quoted as its command line's reader takes it.
-static int run_link(const char *const *items, const char *output)
+// game's objects' paths pass): then they go in a file, `<beside>.rsp`, that the compiler reads (@file), each quoted as
+// its command line's reader takes it.
+static int run_link(const char *const *items, const char *beside)
 {
     size_t length = 0;
     int count = 0;
@@ -2677,7 +2677,7 @@ static int run_link(const char *const *items, const char *output)
         text[at++] = 10;
     }
     text[at] = 0;
-    char *file = format("%s.rsp", output, NULL);
+    char *file = format("%s.rsp", beside, NULL);
     char *named = format("@%s", file, NULL);
     int code = -1;
     if (sys_write_text(file, text)) {
@@ -8590,7 +8590,9 @@ static bool link_android(const build *b, const file_list *objects, const c_side 
     for (int i = 0; i < keep.count; i++) arg(&a, keep.items[i]);
     arg_list(&a, flags);
     arg(&a, build_target.builtins);
-    const int code = sys_run(a.items, NULL, false);
+    char *beside = path_join(b->cache, "libpurr_game.so"); // What the output's folder has goes in the app
+    const int code = run_link(a.items, beside);
+    free(beside);
     free_files(&keep);
     free(abi_dir);
     free(platform_lib);

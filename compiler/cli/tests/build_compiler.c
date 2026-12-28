@@ -8,8 +8,33 @@
 #include <string.h>
 #include "sys.h"
 
+// The arguments of a link too long for a command line, which purr gives in a file: each on a line of its own, quoted
+// (build.c, run_link). The fixture's paths have no quote, so what's between a line's quotes is the argument.
+static char **listed(const char *path, char *program, int *argc)
+{
+    char *text = sys_read_file(path, NULL);
+    if (!text) return NULL;
+    size_t lines = 0;
+    for (const char *c = text; *c; c++) lines += *c == 10;
+    char **items = calloc(lines + 2u, sizeof *items);
+    if (!items) return NULL;
+    items[0] = program;
+    *argc = 1;
+    for (char *line = strtok(text, "\n"); line; line = strtok(NULL, "\n")) {
+        const size_t length = strlen(line);
+        if (length < 2u || line[0] != '"' || line[length - 1u] != '"') return NULL;
+        line[length - 1u] = 0;
+        items[(*argc)++] = line + 1;
+    }
+    return items;
+}
+
 int main(int argc, char **argv)
 {
+    if (argc == 2 && argv[1][0] == '@') {
+        argv = listed(argv[1] + 1, argv[0], &argc);
+        if (!argv) return 14;
+    }
     const char *output = NULL, *source = NULL;
     for (int i = 1; i + 1 < argc; i++) {
         if (strcmp(argv[i], "-o") == 0) output = argv[i + 1];
