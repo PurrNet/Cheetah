@@ -5055,11 +5055,28 @@ func _spawners(scene: Array) -> Dictionary:
 	return {"any": any, "made": made.values()}
 
 
+# What a scene code instantiates holds, joined and looked over once, whatever classes code makes it as
+func _link_scene(i: int, info: Dictionary) -> void:
+	var path: String = scenes[i].path
+	var nested: Array = info.get("nested", [])
+	PurrLowerVehicle.link(self, [info] + nested, path)
+	PurrLowerShape.link(self, [info] + nested, path)
+	PurrLowerRay.link(self, nested, path, info)
+	PurrLowerCarried.settle(nested, info.merged({"path": "."}, true), moves, _classes_on, _linked)
+	_on_a_body(info, path)
+	_check_unresolved_links(info, path)
+	for under in nested:
+		_keeps_nested(under, path, true)
+		_on_a_body(under, path)
+		_check_unresolved_links(under, path)
+
+
 # For each class code instantiates: its scenes' values, and the Spawn of each (Godot.Scenes)
 func _scenes_code() -> void:
 	if _spawned.is_empty():
 		return
 	_emit("\n// The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it\nnamespace Godot.Scenes\n{", "", 0)
+	var held := {}   # each scene looked at: whether its shapes are right
 	for cls in _spawned:
 		var values := PackedStringArray()
 		var spawns := PackedStringArray()
@@ -5070,32 +5087,26 @@ func _scenes_code() -> void:
 		var pose_out := "out float2 position, out float rotation" if flat else "out float3 position, out quaternion rotation"
 		for i in scenes.size():
 			var info: Dictionary = _scene_info[i]
-			if info.get("class", "") != cls:
+			# One whose root's class extends this one is one of these too: `as Enemy` of a scene with a Ghost
+			var root: String = info.get("class", "")
+			if not _classes.has(root) or not _classes[root].chain.has(cls):
 				continue
 			_placing = scenes[i].path
-			PurrLowerVehicle.link(self, [info] + info.get("nested", []), scenes[i].path)
-			PurrLowerShape.link(self, [info] + info.get("nested", []), scenes[i].path)
-			PurrLowerRay.link(self, info.get("nested", []), scenes[i].path, info)
-			PurrLowerCarried.settle(info.get("nested", []), info.merged({"path": "."}, true), moves, _classes_on, _linked)
-			_on_a_body(info, scenes[i].path)
-			_check_unresolved_links(info, scenes[i].path)
-			for under in info.get("nested", []):
-				_keeps_nested(under, scenes[i].path, true)
-				_on_a_body(under, scenes[i].path)
-				_check_unresolved_links(under, scenes[i].path)
+			if not held.has(i):
+				_link_scene(i, info)
+				held[i] = _shapes_held(info, scenes[i].path)
 			var at := _float2(info.get("position", Vector2.ZERO)) if flat else _float3(info.get("position", Vector3.ZERO))
 			var turn := _float(info.get("angle", 0.0)) if flat else _quat(info.get("rotation", Quaternion.IDENTITY))
 			values.append("        if (scene == %d)\n        {\n            position = %s;\n            rotation = %s;\n            return %s { %s };\n        }" % [
 				i, at, turn, cls, ", ".join(_field_values(cls, info.get("fields", {})))])
-			if not _shapes_held(info, scenes[i].path):
+			if not held[i]:
 				continue
 			var parts := _place(info, "position", "rotation")
-			for anc in _classes[cls].chain.slice(0, -1):   # its ancestors', as the scene has them
-				parts.append("%s { %s }" % [anc, ", ".join(_field_values(anc, info.get("fields", {})))])
-			parts.append("value")
+			for c in _classes[root].chain:   # the other classes it is, as the scene has them
+				parts.append("value" if c == cls else "%s { %s }" % [c, ", ".join(_field_values(c, info.get("fields", {})))])
 			var anim_desc: Dictionary = info.get("animator", {})
-			if _animator_classes.has(cls) or not anim_desc.is_empty():
-				parts.append(_animated(cls, anim_desc))
+			if _animator_classes.has(root) or not anim_desc.is_empty():
+				parts.append(_animated(root, anim_desc))
 			var scene_comps := []
 			for comp in info.get("components", []):
 				var ccls: String = comp.get("class", "")
@@ -5111,10 +5122,11 @@ func _scenes_code() -> void:
 				owned.append_array(its)
 				parts.append_array(its)
 			var nest := _nest(i, info, scene_comps)
+			var nest_name := "Nest%d" % i if root == cls else "Nest%d_%s" % [i, cls]
 			if not scene_comps.is_empty():
 				scenes[i]["components"] = scene_comps
 			if not nest.is_empty():
-				nests.append("    void Nest%d(Entity root, %s value, %s, bool owned, PlayerID owner)\n    {\n%s\n    }" % [i, cls,
+				nests.append("    void %s(Entity root, %s value, %s, bool owned, PlayerID owner)\n    {\n%s\n    }" % [nest_name, cls,
 					place, "\n".join(nest)])
 				if not info.get("body", {}).is_empty() and PurrLowerCarried.any_under_root(info.nested):
 					# A body a simulated node is nested under: its Transform follows it (Godot_FollowBody)
@@ -5140,8 +5152,8 @@ func _scenes_code() -> void:
 				mine.append("                Spawn(%s.Part { of = ownedBody }, %s);" % [box(), ", ".join(p)])
 				theirs.append("            Spawn(%s.Part { of = body }, %s);" % [box(), ", ".join(p)])
 			if not nest.is_empty():
-				mine.append("                Nest%d(ownedBody, value, position, rotation, owned, owner);" % i)
-				theirs.append("            Nest%d(body, value, position, rotation, owned, owner);" % i)
+				mine.append("                %s(ownedBody, value, position, rotation, owned, owner);" % nest_name)
+				theirs.append("            %s(body, value, position, rotation, owned, owner);" % nest_name)
 			spawns.append("        if (scene == %d)\n        {\n            if (owned)\n            {\n                var ownedBody = Spawn(%s);\n%s\n                return ownedBody;\n            }\n            var body = Spawn(%s);\n%s\n            return body;\n        }" % [
 				i, ", ".join(owned), "\n".join(mine), ", ".join(parts), "\n".join(theirs)])
 			if unders.is_empty() or not unders[-1].begins_with("        if (scene == %d)" % i):   # what's under it has bodies, in the world
