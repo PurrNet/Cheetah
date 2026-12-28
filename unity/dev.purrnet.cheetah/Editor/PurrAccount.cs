@@ -227,9 +227,9 @@ namespace PurrNet.Cheetah.Editor
             public Project project = null;
         }
 
-        static async Task Make()
+        internal static async Task Make(string name = null)
         {
-            var name = string.IsNullOrWhiteSpace(Application.productName) ? Path.GetFileName(PurrSettings.ProjectFolder) : Application.productName;
+            if (string.IsNullOrWhiteSpace(name)) name = string.IsNullOrWhiteSpace(Application.productName) ? Path.GetFileName(PurrSettings.ProjectFolder) : Application.productName;
             var made = await Ask<Made>(HttpMethod.Post, "/api/projects", JsonUtility.ToJson(new Asked { name = name }));
             if (made != null) Use(made.project);
         }
