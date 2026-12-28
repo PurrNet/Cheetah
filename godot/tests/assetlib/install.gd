@@ -7,7 +7,8 @@ extends EditorPlugin
 const FILE := "res://addons/purr/plugin.cfg"
 
 
-var _still := 0   # frames since the addon's files are there and the editor reads none
+var _put := false  # Install has put every file in: Godot draws frames between them
+var _still := 0   # frames since then in which the editor reads none
 
 
 func _enter_tree() -> void:
@@ -16,7 +17,7 @@ func _enter_tree() -> void:
 
 # The second half, by frames: the files put in make the editor read its scripts again, which ends any function waiting
 func _process(_delta: float) -> void:
-	if not FileAccess.file_exists(FILE):
+	if not _put:
 		return
 	_still = 0 if EditorInterface.get_resource_filesystem().is_scanning() else _still + 1
 	if _still == 60 and not EditorInterface.is_plugin_enabled("purr"):
@@ -57,7 +58,8 @@ func _install() -> void:
 	await _frames(2)
 	installer.get_ok_button().pressed.emit()
 	if not FileAccess.file_exists(FILE):
-		_fail("Install put no %s in the project: %s" % [FILE, DirAccess.get_directories_at("res://")])
+		return _fail("Install put no %s in the project: %s" % [FILE, DirAccess.get_directories_at("res://")])
+	_put = true
 
 
 # The one node of this class of Godot's under another
