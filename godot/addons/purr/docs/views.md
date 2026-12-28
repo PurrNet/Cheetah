@@ -141,7 +141,7 @@ var turn := Quaternion.IDENTITY
 
 
 func _process(_delta: float) -> void:
-	var hook := $Hook as Node3D
+	var hook: Node3D = $Hook
 	hook.position = tip
 	hook.quaternion = turn
 ```

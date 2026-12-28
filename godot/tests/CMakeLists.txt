@@ -79,8 +79,6 @@
 #   purr_godot_animator2d, purr_godot_csharp_animator2d: a 2D rig of Bone2D and other Node2D nodes (animator2d/), with bodies
 #     and simulated nodes on its bones: where the pose has them in the match and on the screen, and what the bake refuses
 #   purr_godot_attributes: what each `#@...` above a function runs (attributes/), on two machines (attributes_host.gd)
-#   purr_godot_oldest: the same in the oldest Godot the addon is for, where the configure names one
-#     (-DPURR_GODOT_OLDEST=<Godot 4.5 console executable>): each of the addon's scripts loads there, and a match plays
 #   purr_godot_vehicles, purr_godot_csharp_vehicles: a VehicleBody3D and its VehicleWheel3D nodes (vehicles/) in the
 #     match, held to the same scene on Godot's own (twin_vehicles.gd): off, a turn and the brakes; a car code makes, and a
 #     plain one, in both languages
@@ -93,11 +91,10 @@
 #     (export_players.mjs), where the configure names Godot's export templates (-DPURR_GODOT_TEMPLATES=<folder>)
 #   purr_godot_web_export: getting started's game exported by Godot for the web and played in a headless browser, its time
 #     travel driven from GDScript (export_web.mjs), where the configure names the templates
-#   purr_godot_marks, purr_godot_oldest_marks: what the script editor offers and colours of `#@simulate`, and Update Scripts
+#   purr_godot_marks: what the script editor offers and colours of `#@simulate`, and Update Scripts
 #   purr_godot_panel: the editor with no window: a script with a problem saved, its row in the Cheetah panel
 #     double-clicked, the script opened at the line
 set(PURR_GODOT "" CACHE FILEPATH "A Godot 4.5 or later, by its console executable, that the Godot addon's tests run in")
-set(PURR_GODOT_OLDEST "" CACHE FILEPATH "The oldest Godot the addon is for (4.5), by its console executable, that purr_godot_oldest runs in")
 set(PURR_GODOT_DOTNET "" CACHE FILEPATH "A Godot 4.5+ .NET (Mono) console executable for live Godot C# addon tests (auto-detected when PURR_GODOT has GodotSharp beside it)")
 set(PURR_GODOT_TEMPLATES "" CACHE PATH "The export templates of PURR_GODOT's version, unpacked, that the exported players' test exports with")
 if(PURR_GODOT AND NOT PURR_GODOT_DOTNET)
@@ -257,15 +254,7 @@ if(PURR_TEST_INSTALLATION)
     add_test(NAME purr_godot_attributes
         COMMAND ${purr_godot_run} -DMODE=attributes "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/attributes" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
-    set_tests_properties(purr_godot_attributes PROPERTIES TIMEOUT 600 LABELS godot RESOURCE_LOCK purr_godot_attributes_port)
-    if(PURR_GODOT_OLDEST)
-        add_test(NAME purr_godot_oldest
-            COMMAND "${CMAKE_COMMAND}" "-DGODOT=${PURR_GODOT_OLDEST}" "-DADDON=${CMAKE_BINARY_DIR}/godot/addons/purr"
-                "-DDEMO=${PROJECT_SOURCE_DIR}/godot/Demo" "-DTESTS=${CMAKE_CURRENT_SOURCE_DIR}" -DMODE=attributes
-                "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
-                "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/oldest" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
-        set_tests_properties(purr_godot_oldest PROPERTIES TIMEOUT 600 LABELS godot RESOURCE_LOCK purr_godot_attributes_port)
-    endif()
+    set_tests_properties(purr_godot_attributes PROPERTIES TIMEOUT 600 LABELS godot)
     add_test(NAME purr_godot_scenes
         COMMAND ${purr_godot_run} -DMODE=scenes "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/scenes" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
@@ -332,14 +321,6 @@ if(PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_run} -DMODE=marks "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/marks" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_marks PROPERTIES TIMEOUT 300 LABELS godot)
-    if(PURR_GODOT_OLDEST)
-        add_test(NAME purr_godot_oldest_marks
-            COMMAND "${CMAKE_COMMAND}" "-DGODOT=${PURR_GODOT_OLDEST}" "-DADDON=${CMAKE_BINARY_DIR}/godot/addons/purr"
-                "-DDEMO=${PROJECT_SOURCE_DIR}/godot/Demo" "-DTESTS=${CMAKE_CURRENT_SOURCE_DIR}" -DMODE=marks
-                "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
-                "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/oldest_marks" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
-        set_tests_properties(purr_godot_oldest_marks PROPERTIES TIMEOUT 300 LABELS godot)
-    endif()
     add_test(NAME purr_godot_panel
         COMMAND ${purr_godot_run} -DMODE=panel "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/panel" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")

@@ -393,9 +393,9 @@ func _follow(delta: float, input: VrInput) -> void:     # the owner's, on every 
 
 
 func _process(_delta: float) -> void:                   # this machine, every frame
-	var head := $Head as Node3D                         # three children, the models other players see
-	var left_hand := $LeftHand as Node3D
-	var right_hand := $RightHand as Node3D
+	var head: Node3D = $Head                               # three children, the models other players see
+	var left_hand: Node3D = $LeftHand
+	var right_hand: Node3D = $RightHand
 	head.visible = not is_owner
 	left_hand.visible = not is_owner
 	right_hand.visible = not is_owner

@@ -256,7 +256,26 @@ func begin(full: bool) -> bool:
 		_general("Purr: can't find the purr command%s, which builds the game. Set Editor Settings > Cheetah > Purr Path to purr%s." % [
 			(" at " + purr_path) if purr_path != "" else "", ".exe" if OS.get_name() == "Windows" else ""])
 		return false
+	_read_again()
 	return true
+
+
+static var _as_read := {}   # The scenes and resources Godot has in memory: what each file had as this last looked
+
+
+# Godot goes on with the scene it has in memory where git or a text editor changed the file, and the game would be built of
+# that one while Play loads the new: each that changed is read again first, in place, so what names it has the new one too
+static func _read_again() -> void:
+	var paths := []
+	_scene_files("res://", paths, ["tscn", "scn", "tres", "res"])
+	for path: String in paths:
+		if not ResourceLoader.has_cached(path):
+			_as_read.erase(path)
+			continue
+		var has := FileAccess.get_md5(path)
+		if _as_read.get(path, "") != has:
+			_as_read[path] = has
+			ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE)
 
 
 func compile_csharp(exe: String, release := false) -> bool:
@@ -902,16 +921,16 @@ static func _scenes_have_pedals() -> bool:
 	return paths.any(func(path: String) -> bool: return FileAccess.get_file_as_string(path).contains(its))
 
 
-static func _scene_files(dir: String, out: Array) -> void:
+static func _scene_files(dir: String, out: Array, kinds := ["tscn"]) -> void:
 	var d := DirAccess.open(dir)
 	if d == null:
 		return
 	for sub in d.get_directories():
 		if sub.begins_with(".") or (dir == "res://" and sub == "addons") or d.is_link(sub):
 			continue
-		_scene_files(dir.path_join(sub), out)
+		_scene_files(dir.path_join(sub), out, kinds)
 	for file in d.get_files():
-		if file.get_extension() == "tscn":
+		if file.get_extension() in kinds:
 			out.append(dir.path_join(file))
 
 

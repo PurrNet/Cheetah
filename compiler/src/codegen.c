@@ -27901,10 +27901,13 @@ static int rows_arrays(const decl *sys, const int c, const bool apart)
 
 // A rows function's parameters with every component's lanes passed as arrays:
 // reserve those, its filters' presence columns, and its leading parameters
-// before spreading lanes. Even the most components fit this way.
+// before spreading lanes. Even the most components a system can use fit this
+// way (MAX_SYSTEM_PARAMS).
 static int rows_parameters(const gen *g, const decl *sys, const int a, const bool apart)
 {
-    int count = 4 + (g->prog->uses_text ? 1 : 0) + (arch_scene_column(g, a) ? 1 : 0);
+    // purr_w, purr_from, purr_to and purr_ent, then what a variant can have: purr_xq_c, purr_xo, purr_selection and the
+    // live one's two
+    int count = 9 + (g->prog->uses_text ? 1 : 0) + (arch_scene_column(g, a) ? 1 : 0);
     for (int c = 0; c < g->prog->components.count; c++) {
         if (comp_sparse(g, c) && arch_stores(g, a, c) && (mask_has(sys->need_mask, c) || mask_has(sys->without_mask, c))) count++;
         if (rows_take(g, sys, a, c)) count += rows_arrays(sys, c, apart);
@@ -28102,11 +28105,11 @@ typedef struct sys_arch_table {
     int arch_count;
     int *arches;
     int col_count;
-    int col_slot[MAX_COMPONENTS];
-    int col_comp[MAX_COMPONENTS];
+    int *col_slot; // By component: its place, or -1
+    int *col_comp;
     int pres_count;
-    int pres_slot[MAX_COMPONENTS];
-    int pres_comp[MAX_COMPONENTS];
+    int *pres_slot;
+    int *pres_comp;
     const char *struct_name;
     const char *array_name;
     const char *slot_name;
@@ -30727,11 +30730,14 @@ static bool build_sys_arch_table(gen *g, const decl *sys, const rows_set *rows, 
     out->rep = rep;
     out->arch_count = count;
     out->arches = arches;
-    for (int c = 0; c < MAX_COMPONENTS; c++) {
+    const int components = prog->components.count;
+    out->col_slot = arena_alloc(4 * sizeof(int) * (size_t)components);
+    out->col_comp = out->col_slot + components;
+    out->pres_slot = out->col_comp + components;
+    out->pres_comp = out->pres_slot + components;
+    for (int c = 0; c < components; c++) {
         out->col_slot[c] = -1;
         out->pres_slot[c] = -1;
-    }
-    for (int c = 0; c < prog->components.count; c++) {
         if (rows_take(g, sys, rep, c) || (arch_stores(g, rep, c) && changes_component(sys, c, false))) {
             out->col_slot[c] = out->col_count;
             out->col_comp[out->col_count++] = c;

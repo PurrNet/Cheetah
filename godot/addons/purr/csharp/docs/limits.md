@@ -23,6 +23,8 @@ refused before Play, at its line, with what to write. This page is for what you 
 - A dedicated server runs on Windows, Linux or macOS.
 - The editor side runs on Windows 10, Ubuntu 20.04 or macOS 14 on Apple silicon, and newer.
 
+- Cheetah is tested on **Godot 4.5, 4.6, 4.7 and 4.8**. It doesn't load in Godot 4.4 or older.
+
 - The **Web** row is for GDScript: Godot 4 can't export a C# game to the web.
 
 ## Online play

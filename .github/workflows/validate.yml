@@ -795,7 +795,7 @@ jobs:
   # Godot and Unreal's engine-independent tests share the Windows toolchain and installed purr: Unreal's and Godot's in
   # shards (Godot's one test at a time in each: some share ports and folders) and every front end compared, side by side.
   windows-frontends:
-    name: Windows frontend tests (${{ matrix.part }}${{ matrix.shard && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }})
+    name: Windows frontend tests (${{ matrix.part }}${{ matrix.godot && format(' {0}', matrix.godot) || '' }}${{ matrix.shard && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }})
     needs: plan
     if: needs.plan.outputs.godot == 'yes' || needs.plan.outputs.unreal == 'yes'
     strategy:
@@ -804,8 +804,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 120
     env:
-      GODOT_VERSION: 4.7.2
-      GODOT_OLDEST: 4.5.1
+      GODOT_VERSION: ${{ matrix.godot }}
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
       CCACHE_DIR: ${{ github.workspace }}/build/ccache
@@ -828,7 +827,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         if: matrix.part != 'unreal'
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: |
+            8.0.x
+            ${{ matrix.dotnet }}
       - name: LLVM version
         run: |
           version=$(sed -nE 's/^set\(PURR_LLVM_VERSION ([0-9.]+)\).*/\1/p' cmake/LLVM.cmake)
@@ -900,13 +901,6 @@ jobs:
           console=$(cygpath -m "$RUNNER_TEMP/godot/Godot_v$GODOT_VERSION-stable_win64_console.exe")
           test -f "$console"
           echo "GODOT=$console" >> "$GITHUB_ENV"
-          # The oldest one the addon is for (purr.gdextension), for purr_godot_oldest
-          curl -fsSL -o "$RUNNER_TEMP/godot-oldest.zip" \
-            "https://github.com/godotengine/godot/releases/download/$GODOT_OLDEST-stable/Godot_v$GODOT_OLDEST-stable_win64.exe.zip"
-          (cd "$RUNNER_TEMP/godot" && cmake -E tar xf "$(cygpath -m "$RUNNER_TEMP/godot-oldest.zip")")
-          console=$(cygpath -m "$RUNNER_TEMP/godot/Godot_v$GODOT_OLDEST-stable_win64_console.exe")
-          test -f "$console"
-          echo "GODOT_OLDEST_EXE=$console" >> "$GITHUB_ENV"
       - name: Build
         run: |
           cmake --preset mingw-release
@@ -922,7 +916,7 @@ jobs:
           else
             cmake --install build/mingw-release --prefix "$purr" --component purr
           fi
-          cmake --preset release "-DPURR_GODOT=${GODOT:-}" "-DPURR_GODOT_OLDEST=${GODOT_OLDEST_EXE:-}" "-DPURR_GODOT_DOTNET=${GODOT_DOTNET:-}" "-DPURR_TEST_INSTALLATION=$purr"
+          cmake --preset release "-DPURR_GODOT=${GODOT:-}" "-DPURR_GODOT_DOTNET=${GODOT_DOTNET:-}" "-DPURR_TEST_INSTALLATION=$purr"
       - name: Unreal C++ compiler and native bridge
         if: matrix.part == 'unreal'
         run: |

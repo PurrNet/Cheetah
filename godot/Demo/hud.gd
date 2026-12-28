@@ -3,9 +3,9 @@ extends CanvasLayer
 # The panel: match status, scores and buttons. It only runs on this machine: Restart sends the arena's command, and
 # Open, Connect and Leave call Session.
 
-@onready var _status := $Panel/Box/Status as Label
-@onready var _scores := $Panel/Box/Scores as Label
-@onready var _address := $Panel/Box/Row/Address as LineEdit
+@onready var _status: Label = $Panel/Box/Status
+@onready var _scores: Label = $Panel/Box/Scores
+@onready var _address: LineEdit = $Panel/Box/Row/Address
 @onready var _purr := get_node("/root/Purr") as PurrRunner
 
 # The UDP port Open also listens on. Connect takes the room code from the status line, or "<address>:<port>".

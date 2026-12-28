@@ -6,6 +6,7 @@ extends EditorPlugin
 
 const SETTING := "cheetah/purr_path"
 const CS_SETTING := "cheetah/purr_cs_path"
+const OLDEST := 0x040500   # The Godot the addon needs, as purr.gdextension's compatibility_minimum
 
 var _dock: PurrDock
 var _schedule: PurrScheduleWindow
@@ -16,6 +17,9 @@ var _edits: RefCounted   # the host's edits in every editor of its match
 
 
 func _enter_tree() -> void:
+	if Engine.get_version_info().hex < OLDEST:   # Most of the addon's scripts don't compile there
+		push_error("Purr: Cheetah needs Godot 4.5 or newer, and this is Godot %s. Open the project in a newer Godot." % Engine.get_version_info().string)
+		return
 	var copies: String = load(PurrBuild.RUNNER).other_copies()
 	if copies != "":
 		push_error(copies)
@@ -166,6 +170,9 @@ var _scanning: PurrBuild.Shared._Watch
 
 # The addon's own purr on its way, and any background save/hot-reload build: polled without blocking the editor thread
 func _process(_delta: float) -> void:
+	if _edits == null:   # A Godot too old
+		set_process(false)
+		return
 	_edits.poll()
 	if not _settled and not _settle():
 		return
@@ -234,6 +241,8 @@ func _settle() -> bool:
 
 
 func _exit_tree() -> void:
+	if _edits == null:   # A Godot too old
+		return
 	if _scan_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_scan_task)
 		_scan_task = -1
@@ -273,6 +282,8 @@ func _disable_plugin() -> void:
 
 ## Before Play: the game is built, or Play doesn't start and the dock says why
 func _build() -> bool:
+	if _edits == null:   # A Godot too old
+		return false
 	# `godot --headless --build-solutions`: no panel to show a problem in and no Play to start later, so the build
 	# waits for the addon's purr where it's on its way and says each problem on the console, or Godot says only that
 	# "an EditorPlugin build callback failed"

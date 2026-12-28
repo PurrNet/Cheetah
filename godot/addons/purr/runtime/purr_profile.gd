@@ -13,8 +13,6 @@ const TICK_MONITOR := "Purr/Tick (ms)"
 const SYSTEMS_MONITOR := "Purr/Systems (ms)"
 ## ...and the milliseconds a second a client's rollbacks take, restoring the world included
 const AGAIN_MONITOR := "Purr/Rerun (ms a second)"
-const SENT_MONITOR := "Purr/Sent a second"
-const RECEIVED_MONITOR := "Purr/Received a second"
 const Monitors = _Monitors   # inner classes start with _ so no project class_name can clash with one
 const Profiler = _Profiler
 
@@ -76,15 +74,21 @@ class _Monitors extends RefCounted:
 		_runner = runner
 
 	func add() -> void:
-		for id: String in [TICK_MONITOR, SYSTEMS_MONITOR, AGAIN_MONITOR, "Purr/Ticks ahead", "Purr/Ping (ms)", "Purr/Resyncs",
-				"Purr/Repairs", SENT_MONITOR, RECEIVED_MONITOR]:
+		# Before Godot 4.6 a monitor is a plain number, and add_custom_monitor takes no type
+		var typed := ClassDB.class_has_integer_constant(&"Performance", &"MONITOR_TYPE_MEMORY")
+		var bytes := ClassDB.class_get_integer_constant(&"Performance", &"MONITOR_TYPE_MEMORY") if typed else 0
+		var quantity := ClassDB.class_get_integer_constant(&"Performance", &"MONITOR_TYPE_QUANTITY") if typed else 0
+		for entry in [[TICK_MONITOR, quantity], [SYSTEMS_MONITOR, quantity], [AGAIN_MONITOR, quantity],
+				["Purr/Ticks ahead", quantity],
+				["Purr/Ping (ms)", quantity], ["Purr/Resyncs", quantity], ["Purr/Repairs", quantity],
+				["Purr/Sent a second", bytes], ["Purr/Received a second", bytes]]:
+			var id: String = entry[0]
 			if Performance.has_custom_monitor(id):   # another runner's
 				continue
-			var asked := [id, value.bind(id), []]
-			# Bytes shown as bytes: Godot 4.6 has kinds of monitors, and 4.5 no word for them
-			if id in [SENT_MONITOR, RECEIVED_MONITOR] and ClassDB.class_has_integer_constant(&"Performance", &"MONITOR_TYPE_MEMORY"):
-				asked.append(ClassDB.class_get_integer_constant(&"Performance", &"MONITOR_TYPE_MEMORY"))
-			Performance.callv(&"add_custom_monitor", asked)
+			var given := [id, value.bind(id), []]
+			if typed:
+				given.append(entry[1])
+			Performance.callv(&"add_custom_monitor", given)
 			_ids.append(id)
 
 	func remove() -> void:
@@ -122,8 +126,8 @@ class _Monitors extends RefCounted:
 			"Purr/Ping (ms)": int(status.get("ping_ms", 0)),
 			"Purr/Resyncs": int(status.get("resyncs", 0)),
 			"Purr/Repairs": int(status.get("repairs", 0)),
-			SENT_MONITOR: int(status.get("sent_rate", 0)),
-			RECEIVED_MONITOR: int(status.get("received_rate", 0)),
+			"Purr/Sent a second": int(status.get("sent_rate", 0)),
+			"Purr/Received a second": int(status.get("received_rate", 0)),
 		}
 		_at = now
 
