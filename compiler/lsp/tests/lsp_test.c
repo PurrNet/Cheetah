@@ -7289,6 +7289,44 @@ PURR_TEST(lsp_changes_wait_to_be_analysed_together)
     PURR_CHECK(sent_count == 2 && has(sent[0], "Body has no field 'pos'") && has(sent[1], "\"diagnostics\":[]"));
 }
 
+// A game of many components has its sets of them in the analysis' memory, which each change lets go of, and what a
+// request makes of it goes as it's answered: the same questions have the same answers after both
+PURR_TEST(lsp_a_game_of_many_components)
+{
+    start();
+    open_document("component First { int value; }\n");
+    jbuf text = {0};
+    for (int i = 0; i < 1000; i++) {
+        char line[64];
+        snprintf(line, sizeof line, "component Kind%d { int value; }\n", i);
+        jb_put(&text, line);
+    }
+    jb_put(&text, "scene Main { }\nevent(EarlySpawned) Setup(with Main) { Spawn(Kind3, Kind990 { value = 2 }); Spawn(Kind990); }\n"
+                  "system Move(mut Kind990 kind, without Kind3)\n{\n    kind.value += 1;\n    this.Add(Kind700);\n}\n");
+    static const char *const asked[] = {"textDocument/hover", "textDocument/codeLens", "textDocument/references", "textDocument/completion"};
+    char *first[sizeof asked / sizeof asked[0]] = {0};
+    for (int round = 0; round < 3; round++) {
+        clear_sent();
+        change_document(text.data);
+        PURR_CHECK(has(last_sent(), "publishDiagnostics") && !has(last_sent(), "\"severity\":1"));
+        cursor_line = 1002; // The system's name
+        cursor_character = 9;
+        for (size_t i = 0; i < sizeof asked / sizeof asked[0]; i++) {
+            const char *reply = request(asked[i]);
+            if (round == 0) {
+                first[i] = malloc(strlen(reply) + 1);
+                strcpy(first[i], reply);
+            }
+            PURR_CHECK(has(reply, "\"result\"") && strcmp(reply, first[i]) == 0);
+        }
+        PURR_CHECK(has(first[0], "Kind990"));
+    }
+    for (size_t i = 0; i < sizeof asked / sizeof asked[0]; i++) free(first[i]);
+    jb_free(&text);
+    clear_sent();
+    lsp_free(&server);
+}
+
 PURR_TEST(lsp_cancelled_requests_are_skipped)
 {
     start();

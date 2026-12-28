@@ -4,7 +4,7 @@
 #include "game.h"
 #include "purr_test.h"
 
-// many_components.purr: components with a number past 255 are the components they say they are, in a tick, a query, a
+// many_components.purr: components with numbers up to 1016 are the components they say they are, in a tick, a query, a
 // change, a move between layouts, a save, a delta, a view and what a client is sent, and so is every one 256 before.
 
 #define RUNNERS 12
@@ -17,11 +17,11 @@
 
 #ifdef HIDDEN // A game that hides state has their numbers in its header
 #define APART(high, low) _Static_assert(PURR_COMPONENT_ID_##high == PURR_COMPONENT_ID_##low + 256u, #high " isn't 256 after " #low)
-APART(Runner, Low4);
-APART(Health, Low5);
-APART(Carried, Low6);
-APART(Marked, Low7);
-APART(Tail, Low8);
+APART(Runner, Low754);
+APART(Health, Low755);
+APART(Carried, Low756);
+APART(Marked, Low757);
+APART(Tail, Low758);
 #endif
 
 static purr_world world;
@@ -79,15 +79,15 @@ static void check_runners(const purr_world *w, const int at, const int hidden)
         PURR_CHECK(purr_has_Carried(w, e) == carries && (!carries || purr_get_Carried(w, e).by == r.id));
         const bool marks = r.id % 3 == 0 && at > 6;
         PURR_CHECK(purr_has_Marked(w, e) == marks && (!marks || purr_get_Marked(w, e).stamp == r.id * 10));
-        PURR_CHECK(!purr_has_Low4(w, e) && !purr_has_Low5(w, e) && !purr_has_Low6(w, e) && !purr_has_Low7(w, e) && !purr_has_Low8(w, e)
-                   && !purr_has_Low259(w, e));
+        PURR_CHECK(!purr_has_Low754(w, e) && !purr_has_Low755(w, e) && !purr_has_Low756(w, e) && !purr_has_Low757(w, e) && !purr_has_Low758(w, e)
+                   && !purr_has_Low1009(w, e));
         carried += carries ? 1 + r.id * 100 : 0;
         marked += marks ? 1 + r.id * 1000 : 0;
     }
     PURR_CHECK(seen == RUNNERS - (hidden >= 0));
     if (hidden >= 0) return; // What the server counted has the one this world isn't told of
     PURR_CHECK(w->Totals.runners == RUNNERS && w->Totals.carried == carried && w->Totals.marked == marked);
-    PURR_CHECK(w->Totals.lows == 6 && w->Totals.low == 1004 + 1005 + 1006 + 1007 + 1008 + 1259);
+    PURR_CHECK(w->Totals.lows == 6 && w->Totals.low == 1754 + 1755 + 1756 + 1757 + 1758 + 2009);
 }
 
 PURR_TEST(many_components_tick)

@@ -6,6 +6,14 @@
 #include "purr/devices.h" // purr_devices' size, which the input holds when match code reads devices
 #include "purr/embed_game.h"
 
+#define MASK_BIT(b) [b] = {[MAX_COMPONENTS / 64 - 1] = UINT64_C(1) << (b)}
+#define MASK_BITS(b) MASK_BIT(b), MASK_BIT((b) + 1), MASK_BIT((b) + 2), MASK_BIT((b) + 3), MASK_BIT((b) + 4), MASK_BIT((b) + 5), MASK_BIT((b) + 6), MASK_BIT((b) + 7)
+const uint64_t mask_bits[64][MAX_COMPONENTS / 64] = {
+    MASK_BITS(0), MASK_BITS(8), MASK_BITS(16), MASK_BITS(24), MASK_BITS(32), MASK_BITS(40), MASK_BITS(48), MASK_BITS(56),
+};
+#undef MASK_BITS
+#undef MASK_BIT
+
 static const struct {
     const char *name;
     type_kind kind;
