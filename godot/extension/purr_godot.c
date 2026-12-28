@@ -498,6 +498,7 @@ typedef struct purr_simulation {
     purr_embed_session_event told; // What became of the session that session_next() gives next, while has_told
     bool has_told;
     char *error; // What last went wrong, as last_error() says it
+    char lost[PURR_EMBED_CHECKPOINT_LOST]; // What the checkpoint loaded last had and this build couldn't take
 #if PURR_GODOT_GETS
     purr_get *get; // The addon's own purr, in the one of these the editor's PurrToolchain has
 #endif
@@ -5045,8 +5046,15 @@ static void m_load_checkpoint(purr_simulation *self, const void *const *args, vo
     const bool ok = running(self, "load_checkpoint()") &&
                     process.api.checkpoint_load_bytes(self->embed, bytes, size <= UINT32_MAX ? (uint32_t)size : 0u, &made);
     if (self->embed && !ok) say(self, "Purr: %s.", made.said);
+    snprintf(self->lost, sizeof self->lost, "%s", ok ? made.lost : "");
     gd.destroy[GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY](&value);
     set_bool(ret, ok);
+}
+
+static void m_checkpoint_lost(purr_simulation *self, const void *const *args, void *ret)
+{
+    (void)args;
+    set_text(ret, self->lost, strlen(self->lost));
 }
 
 static void m_travel_status(purr_simulation *self, const void *const *args, void *ret)
@@ -5803,6 +5811,7 @@ static const method methods[] = {
     {"replay", m_replay, T(BOOL), 1, {T(PACKED_BYTE_ARRAY)}, {"bytes"}},
     {"save_checkpoint", m_save_checkpoint, T(PACKED_BYTE_ARRAY), 0, {0}, {0}},
     {"load_checkpoint", m_load_checkpoint, T(BOOL), 1, {T(PACKED_BYTE_ARRAY)}, {"bytes"}},
+    {"checkpoint_lost", m_checkpoint_lost, T(STRING), 0, {0}, {0}},
     {"travel_status", m_travel_status, T(DICTIONARY), 0, {0}, {0}},
     {"inspect_packet", m_inspect_packet, T(PACKED_BYTE_ARRAY), 0, {0}, {0}},
     {"network_supply", m_network_supply, T(NIL), 2, {T(BOOL), T(INT)}, {"supplied", "datagram"}},

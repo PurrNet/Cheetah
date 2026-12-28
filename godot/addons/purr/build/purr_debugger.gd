@@ -8,10 +8,12 @@ extends EditorDebuggerPlugin
 var _tabs := {}   # session id to its tab
 var _travels := {}   # ...and to its Time Travel tab
 var edits: RefCounted   # purr_edits.gd, whose games speak here too
+var told := ""   # Whether the last Play's match went on from where Play was stopped, or why not (purr_resume.gd)
+const Resume := preload("res://addons/purr/build/purr_resume.gd")
 
 
 func _has_capture(capture: String) -> bool:
-	return capture == PurrProfile.NAME or capture == PurrTravel.NAME or capture == PurrConsensus.NAME or (edits != null and capture == edits.CAPTURE)
+	return capture == PurrProfile.NAME or capture == PurrTravel.NAME or capture == PurrConsensus.NAME or capture == Resume.NAME or (edits != null and capture == edits.CAPTURE)
 
 
 func _capture(message: String, data: Array, session_id: int) -> bool:
@@ -20,6 +22,10 @@ func _capture(message: String, data: Array, session_id: int) -> bool:
 		return true
 	if message == PurrConsensus.NAME + ":register" and data.size() == 3:
 		_register(session_id, str(data[0]), str(data[1]), int(data[2]))
+		return true
+	if message == Resume.NAME + ":told" and data.size() == 1:
+		told = str(data[0])
+		EditorInterface.get_editor_toaster().push_toast(told, EditorToaster.SEVERITY_INFO)
 		return true
 	if not _tabs.has(session_id):
 		return false
