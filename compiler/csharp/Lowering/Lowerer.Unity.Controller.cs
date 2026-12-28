@@ -138,13 +138,7 @@ namespace PurrNet.Cheetah.CSharp
             receiver != null && BoundOf(receiver, f) == null && HeldOf(receiver, f) is Held held && IsCharacterController(held.Type)
             && (held.Kind is Hold.Reference or Hold.Lookup || held.Kind == Hold.Own && held.Bound == null) ? held : null;
 
-        // The component an assignment of such a member through a reference changes, which its Edit is of
-        // (Identity.References, WriteOf)
-        Held ControllerTarget(ExpressionSyntax left) =>
-            code != null && Strip(left) is MemberAccessExpressionSyntax m && ControllerBeside(model.GetSymbolInfo(m).Symbol) is INamedTypeSymbol type
-            && ControllerHeld(m.Expression, code) is Held held && !held.Previous ? BesideController(held, type) : null;
-
-        // ...as Purr names it: handed to the method, the name an Edit's block has it under, or a copy read through the
+        // That component as Purr names it: handed to the method, the name an Edit's block has it under, or a copy read through the
         // World. Null, said, for a change through a reference that isn't a statement of its own
         string ControllerBesideOf(ExpressionSyntax receiver, SyntaxNode at, INamedTypeSymbol type, string what, bool changes)
         {

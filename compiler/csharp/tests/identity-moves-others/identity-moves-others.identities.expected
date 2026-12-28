@@ -18,7 +18,7 @@
         { "name": "lift", "key": "lift", "kind": "state", "serialized": false, "shape": 5 }
       ],
       "requires": [],
-      "methods": [{ "purr": "Lever_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 19 }, { "purr": "Lever_Throw", "method": "Throw", "kind": "simulate", "line": 29 }, { "purr": "Lever_Hold", "method": "Hold", "kind": "simulate", "line": 37 }, { "purr": "Lever_Look", "method": "Look", "kind": "simulate", "line": 62 }],
+      "methods": [{ "purr": "Lever_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 19 }, { "purr": "Lever_Throw", "method": "Throw", "kind": "simulate", "line": 29 }, { "purr": "Lever_Hold", "method": "Hold", "kind": "simulate", "line": 37 }, { "purr": "Lever_Look", "method": "Look", "kind": "simulate", "line": 64 }],
       "commands": [] },
     { "name": "Slab", "class": "Slab", "file": "Slab.cs", "line": 5, "transform": false,
       "fields": [],

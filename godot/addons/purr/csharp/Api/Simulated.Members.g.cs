@@ -11,19 +11,19 @@ namespace PurrNet.Cheetah
     public abstract partial class SimulatedAnimatableBody2D
     {
         /// <summary>The entity this node shows, or none if it shows none.</summary>
-        public Entity Entity { get; set; }
+        public Entity Entity { get; private set; }
 
         /// <summary>Whether this node shows an entity of the match.</summary>
-        public bool Alive { get; set; }
+        public bool Alive { get; private set; }
 
         /// <summary>The player who owns this entity, or <c>default</c> if nobody does.</summary>
-        public PlayerID OwnerId { get; set; }
+        public PlayerID OwnerId { get; private set; }
 
         /// <summary>
         /// Whether this machine's player owns this entity. Can't be used in simulated code, because it differs between
         /// machines.
         /// </summary>
-        public bool IsOwner { get; set; }
+        public bool IsOwner { get; private set; }
 
         /// <summary>
         /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
@@ -145,19 +145,19 @@ namespace PurrNet.Cheetah
     public abstract partial class SimulatedAnimatableBody3D
     {
         /// <summary>The entity this node shows, or none if it shows none.</summary>
-        public Entity Entity { get; set; }
+        public Entity Entity { get; private set; }
 
         /// <summary>Whether this node shows an entity of the match.</summary>
-        public bool Alive { get; set; }
+        public bool Alive { get; private set; }
 
         /// <summary>The player who owns this entity, or <c>default</c> if nobody does.</summary>
-        public PlayerID OwnerId { get; set; }
+        public PlayerID OwnerId { get; private set; }
 
         /// <summary>
         /// Whether this machine's player owns this entity. Can't be used in simulated code, because it differs between
         /// machines.
         /// </summary>
-        public bool IsOwner { get; set; }
+        public bool IsOwner { get; private set; }
 
         /// <summary>
         /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
@@ -279,19 +279,19 @@ namespace PurrNet.Cheetah
     public abstract partial class SimulatedArea2D
     {
         /// <summary>The entity this node shows, or none if it shows none.</summary>
-        public Entity Entity { get; set; }
+        public Entity Entity { get; private set; }
 
         /// <summary>Whether this node shows an entity of the match.</summary>
-        public bool Alive { get; set; }
+        public bool Alive { get; private set; }
 
         /// <summary>The player who owns this entity, or <c>default</c> if nobody does.</summary>
-        public PlayerID OwnerId { get; set; }
+        public PlayerID OwnerId { get; private set; }
 
         /// <summary>
         /// Whether this machine's player owns this entity. Can't be used in simulated code, because it differs between
         /// machines.
         /// </summary>
-        public bool IsOwner { get; set; }
+        public bool IsOwner { get; private set; }
 
         /// <summary>
         /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
@@ -413,19 +413,19 @@ namespace PurrNet.Cheetah
     public abstract partial class SimulatedArea3D
     {
         /// <summary>The entity this node shows, or none if it shows none.</summary>
-        public Entity Entity { get; set; }
+        public Entity Entity { get; private set; }
 
         /// <summary>Whether this node shows an entity of the match.</summary>
-        public bool Alive { get; set; }
+        public bool Alive { get; private set; }
 
         /// <summary>The player who owns this entity, or <c>default</c> if nobody does.</summary>
-        public PlayerID OwnerId { get; set; }
+        public PlayerID OwnerId { get; private set; }
 
         /// <summary>
         /// Whether this machine's player owns this entity. Can't be used in simulated code, because it differs between
         /// machines.
         /// </summary>
-        public bool IsOwner { get; set; }
+        public bool IsOwner { get; private set; }
 
         /// <summary>
         /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
@@ -547,19 +547,19 @@ namespace PurrNet.Cheetah
     public abstract partial class SimulatedCharacterBody2D
     {
         /// <summary>The entity this node shows, or none if it shows none.</summary>
-        public Entity Entity { get; set; }
+        public Entity Entity { get; private set; }
 
         /// <summary>Whether this node shows an entity of the match.</summary>
-        public bool Alive { get; set; }
+        public bool Alive { get; private set; }
 
         /// <summary>The player who owns this entity, or <c>default</c> if nobody does.</summary>
-        public PlayerID OwnerId { get; set; }
+        public PlayerID OwnerId { get; private set; }
 
         /// <summary>
         /// Whether this machine's player owns this entity. Can't be used in simulated code, because it differs between
         /// machines.
         /// </summary>
-        public bool IsOwner { get; set; }
+        public bool IsOwner { get; private set; }
 
         /// <summary>
         /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
@@ -681,19 +681,19 @@ namespace PurrNet.Cheetah
     public abstract partial class SimulatedCharacterBody3D
     {
         /// <summary>The entity this node shows, or none if it shows none.</summary>
-        public Entity Entity { get; set; }
+        public Entity Entity { get; private set; }
 
         /// <summary>Whether this node shows an entity of the match.</summary>
-        public bool Alive { get; set; }
+        public bool Alive { get; private set; }
 
         /// <summary>The player who owns this entity, or <c>default</c> if nobody does.</summary>
-        public PlayerID OwnerId { get; set; }
+        public PlayerID OwnerId { get; private set; }
 
         /// <summary>
         /// Whether this machine's player owns this entity. Can't be used in simulated code, because it differs between
         /// machines.
         /// </summary>
-        public bool IsOwner { get; set; }
+        public bool IsOwner { get; private set; }
 
         /// <summary>
         /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
@@ -815,19 +815,19 @@ namespace PurrNet.Cheetah
     public abstract partial class SimulatedComponent
     {
         /// <summary>The entity this node shows, or none if it shows none.</summary>
-        public Entity Entity { get; set; }
+        public Entity Entity { get; private set; }
 
         /// <summary>Whether this node shows an entity of the match.</summary>
-        public bool Alive { get; set; }
+        public bool Alive { get; private set; }
 
         /// <summary>The player who owns this entity, or <c>default</c> if nobody does.</summary>
-        public PlayerID OwnerId { get; set; }
+        public PlayerID OwnerId { get; private set; }
 
         /// <summary>
         /// Whether this machine's player owns this entity. Can't be used in simulated code, because it differs between
         /// machines.
         /// </summary>
-        public bool IsOwner { get; set; }
+        public bool IsOwner { get; private set; }
 
         /// <summary>
         /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
@@ -949,19 +949,19 @@ namespace PurrNet.Cheetah
     public abstract partial class SimulatedIdentity
     {
         /// <summary>The entity this node shows, or none if it shows none.</summary>
-        public Entity Entity { get; set; }
+        public Entity Entity { get; private set; }
 
         /// <summary>Whether this node shows an entity of the match.</summary>
-        public bool Alive { get; set; }
+        public bool Alive { get; private set; }
 
         /// <summary>The player who owns this entity, or <c>default</c> if nobody does.</summary>
-        public PlayerID OwnerId { get; set; }
+        public PlayerID OwnerId { get; private set; }
 
         /// <summary>
         /// Whether this machine's player owns this entity. Can't be used in simulated code, because it differs between
         /// machines.
         /// </summary>
-        public bool IsOwner { get; set; }
+        public bool IsOwner { get; private set; }
 
         /// <summary>
         /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
@@ -1083,19 +1083,19 @@ namespace PurrNet.Cheetah
     public abstract partial class SimulatedIdentity2D
     {
         /// <summary>The entity this node shows, or none if it shows none.</summary>
-        public Entity Entity { get; set; }
+        public Entity Entity { get; private set; }
 
         /// <summary>Whether this node shows an entity of the match.</summary>
-        public bool Alive { get; set; }
+        public bool Alive { get; private set; }
 
         /// <summary>The player who owns this entity, or <c>default</c> if nobody does.</summary>
-        public PlayerID OwnerId { get; set; }
+        public PlayerID OwnerId { get; private set; }
 
         /// <summary>
         /// Whether this machine's player owns this entity. Can't be used in simulated code, because it differs between
         /// machines.
         /// </summary>
-        public bool IsOwner { get; set; }
+        public bool IsOwner { get; private set; }
 
         /// <summary>
         /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
@@ -1217,19 +1217,19 @@ namespace PurrNet.Cheetah
     public abstract partial class SimulatedRigidBody2D
     {
         /// <summary>The entity this node shows, or none if it shows none.</summary>
-        public Entity Entity { get; set; }
+        public Entity Entity { get; private set; }
 
         /// <summary>Whether this node shows an entity of the match.</summary>
-        public bool Alive { get; set; }
+        public bool Alive { get; private set; }
 
         /// <summary>The player who owns this entity, or <c>default</c> if nobody does.</summary>
-        public PlayerID OwnerId { get; set; }
+        public PlayerID OwnerId { get; private set; }
 
         /// <summary>
         /// Whether this machine's player owns this entity. Can't be used in simulated code, because it differs between
         /// machines.
         /// </summary>
-        public bool IsOwner { get; set; }
+        public bool IsOwner { get; private set; }
 
         /// <summary>
         /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
@@ -1351,19 +1351,19 @@ namespace PurrNet.Cheetah
     public abstract partial class SimulatedRigidBody3D
     {
         /// <summary>The entity this node shows, or none if it shows none.</summary>
-        public Entity Entity { get; set; }
+        public Entity Entity { get; private set; }
 
         /// <summary>Whether this node shows an entity of the match.</summary>
-        public bool Alive { get; set; }
+        public bool Alive { get; private set; }
 
         /// <summary>The player who owns this entity, or <c>default</c> if nobody does.</summary>
-        public PlayerID OwnerId { get; set; }
+        public PlayerID OwnerId { get; private set; }
 
         /// <summary>
         /// Whether this machine's player owns this entity. Can't be used in simulated code, because it differs between
         /// machines.
         /// </summary>
-        public bool IsOwner { get; set; }
+        public bool IsOwner { get; private set; }
 
         /// <summary>
         /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
@@ -1485,19 +1485,19 @@ namespace PurrNet.Cheetah
     public abstract partial class SimulatedStaticBody2D
     {
         /// <summary>The entity this node shows, or none if it shows none.</summary>
-        public Entity Entity { get; set; }
+        public Entity Entity { get; private set; }
 
         /// <summary>Whether this node shows an entity of the match.</summary>
-        public bool Alive { get; set; }
+        public bool Alive { get; private set; }
 
         /// <summary>The player who owns this entity, or <c>default</c> if nobody does.</summary>
-        public PlayerID OwnerId { get; set; }
+        public PlayerID OwnerId { get; private set; }
 
         /// <summary>
         /// Whether this machine's player owns this entity. Can't be used in simulated code, because it differs between
         /// machines.
         /// </summary>
-        public bool IsOwner { get; set; }
+        public bool IsOwner { get; private set; }
 
         /// <summary>
         /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
@@ -1619,19 +1619,19 @@ namespace PurrNet.Cheetah
     public abstract partial class SimulatedStaticBody3D
     {
         /// <summary>The entity this node shows, or none if it shows none.</summary>
-        public Entity Entity { get; set; }
+        public Entity Entity { get; private set; }
 
         /// <summary>Whether this node shows an entity of the match.</summary>
-        public bool Alive { get; set; }
+        public bool Alive { get; private set; }
 
         /// <summary>The player who owns this entity, or <c>default</c> if nobody does.</summary>
-        public PlayerID OwnerId { get; set; }
+        public PlayerID OwnerId { get; private set; }
 
         /// <summary>
         /// Whether this machine's player owns this entity. Can't be used in simulated code, because it differs between
         /// machines.
         /// </summary>
-        public bool IsOwner { get; set; }
+        public bool IsOwner { get; private set; }
 
         /// <summary>
         /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
@@ -1753,19 +1753,19 @@ namespace PurrNet.Cheetah
     public abstract partial class SimulatedVehicleBody3D
     {
         /// <summary>The entity this node shows, or none if it shows none.</summary>
-        public Entity Entity { get; set; }
+        public Entity Entity { get; private set; }
 
         /// <summary>Whether this node shows an entity of the match.</summary>
-        public bool Alive { get; set; }
+        public bool Alive { get; private set; }
 
         /// <summary>The player who owns this entity, or <c>default</c> if nobody does.</summary>
-        public PlayerID OwnerId { get; set; }
+        public PlayerID OwnerId { get; private set; }
 
         /// <summary>
         /// Whether this machine's player owns this entity. Can't be used in simulated code, because it differs between
         /// machines.
         /// </summary>
-        public bool IsOwner { get; set; }
+        public bool IsOwner { get; private set; }
 
         /// <summary>
         /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just

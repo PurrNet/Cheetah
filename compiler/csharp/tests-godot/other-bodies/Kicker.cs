@@ -18,6 +18,7 @@ public partial class Kicker : SimulatedIdentity
         Spawn(new Pusher());
         Spawn(new Runner());
         Spawn(new Sitter());
+        Spawn(new Nudger());
     }
 
     [Simulate]

@@ -237,23 +237,51 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // The component `a.b` is a field of, where that is an identity's or another entity's Transform.
-        Held Through(MemberAccessExpressionSyntax access, Facts f)
+        Held Through(ExpressionSyntax access, Facts f)
         {
             var symbol = ModelFor(f).GetSymbolInfo(access).Symbol;
+            var on = ReceiverOf(access);
             // (an event the simulation's code subscribes to is a list of the component's: Identity.Events)
             if (!(symbol is IFieldSymbol || symbol is IPropertySymbol || IsSubscribed(symbol)) || symbol.IsStatic)
                 return null;
             if (IsIdentity(symbol.ContainingType))
-                return Rebase(HeldOf(access.Expression, f), symbol.ContainingType, f) ?? HeldOf(access.Expression, f);
+                return Rebase(HeldOf(on, f), symbol.ContainingType, f) ?? HeldOf(on, f);
             if (IsUnity(symbol.ContainingType) && symbol.ContainingType.Name == "Transform")
-                return TransformOf(access.Expression, f);
+                return TransformOf(on, f);
             // A Rigidbody's member is its Body's (Unity.Physics.Kept); a PurrChunkViewer's is its Chunks.Viewer's
             if (IsKeptBody(symbol.ContainingType) || IsPurrChunkViewer(symbol.ContainingType) || IsPurrMeshCollider(symbol.ContainingType))
-                return HeldOf(access.Expression, f);
+                return HeldOf(on, f);
             // ...and a CharacterController's `enabled`, which Unity's is its Collider's (Unity.Controller)
-            if (IsControllerEnabled(symbol, access.Expression, ModelFor(f)))
-                return HeldOf(access.Expression, f);
+            if (IsControllerEnabled(symbol, on, ModelFor(f)))
+                return HeldOf(on, f);
             return null;
+        }
+
+        // The component `a.b` is kept in, where that is one beside what `a` names: a CharacterController's size is its
+        // entity's capsule's and its `rewind` the body's (Unity.Controller), a Rigidbody2D's mass the Weight's
+        // (Unity.Physics2D.Weight), a Rigidbody's constraints the BodySettings' (Unity.Physics.Beside). A set of one is an
+        // Edit of that component, and a read of one is a read of it: what an Edit's block names, and what may be another
+        // name of the entity it changes, is asked of this as well as of what `a` names. Null for any other member
+        Held KeptBeside(ExpressionSyntax e)
+        {
+            if (code == null || !(e is MemberAccessExpressionSyntax || e is MemberBindingExpressionSyntax))
+                return null;
+            var member = model.GetSymbolInfo(e).Symbol;
+            var type = ControllerBeside(member) ?? (IsWeight2D(member) ? BodyWeight2D : IsRigidbodyLock(member) ? BodySettings : null);
+            if (type == null || !(HeldOf(ReceiverOf(e), code) is Held of))
+                return null;
+            // One the method is handed has its component handed beside it; any other's is reached through the World
+            return of.Kind is Hold.Reference or Hold.Lookup || of.Kind == Hold.Own && of.Bound == null ? BesideBody(of, type)
+                : new Held { Kind = of.Kind, Type = type, Of = of.Type, Variable = of.Variable, Entity = of.Entity };
+        }
+
+        // What an expression names of an entity: the component, and the one a member of it is kept in
+        IEnumerable<Held> NamedIn(ExpressionSyntax e)
+        {
+            if (HeldOf(e, code) is Held held)
+                yield return held;
+            if (KeptBeside(e) is Held beside)
+                yield return beside;
         }
 
         // A parameter of an identity's type is the component the caller holds (its fields are read and written where
@@ -988,6 +1016,8 @@ namespace PurrNet.Cheetah.CSharp
                 return text;
             if (read.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(id => model.GetSymbolInfo(id).Symbol is ISymbol named && edit.Locals.Contains(named)))
                 return text;
+            if (NamesBlock(text, edit))
+                return text;
             if (edit.Hoisted.TryGetValue(text, out var name))
                 return name;
             name = Fresh(wanted);
@@ -996,6 +1026,10 @@ namespace PurrNet.Cheetah.CSharp
             edit.Hoists.Add("var " + name + " = " + text + ";");
             return name;
         }
+
+        // Whether Purr names the component an Edit's block has, which is there only in that block. Asked of the text
+        // itself, whatever its C# was taken for: nothing that names it is ever written before the block.
+        static bool NamesBlock(string text, Editing edit) => NamePlaces(text, edit.Name).Any();
 
         // `a.b` where `a` is an identity: a field of a component the code is handed, of a row's, or read through
         // the World for a reference.
@@ -1063,15 +1097,9 @@ namespace PurrNet.Cheetah.CSharp
                 // `target.transform.parent = ...` changes nothing of the Transform: the entity is given its parent
                 case AssignmentExpressionSyntax a when IsAbove(model.GetSymbolInfo(Strip(a.Left)).Symbol):
                     return null;
-                // `target.mass = ...` changes the Weight of the entity's body (Unity.Physics2D.Weight)
-                case AssignmentExpressionSyntax a when Weight2DTarget(a.Left) is Held weighed:
-                    return weighed;
-                // ...`target.constraints = ...` its BodySettings (Unity.Physics.Beside)
-                case AssignmentExpressionSyntax a when BesideLocked(a.Left) is Held locked:
-                    return locked;
-                // ...and `target.height = ...` the capsule of its CharacterController (Unity.Controller)
-                case AssignmentExpressionSyntax a when ControllerTarget(a.Left) is Held sized:
-                    return sized;
+                // `target.mass = ...`, `target.constraints = ...`, `target.height = ...`: what the member is kept in
+                case AssignmentExpressionSyntax a when KeptBeside(Strip(a.Left)) is Held beside && beside.Kind == Hold.Reference && !beside.Previous:
+                    return beside;
                 case AssignmentExpressionSyntax a:
                     return Target(a.Left) ?? ChangedOn(a.Right);
                 case PrefixUnaryExpressionSyntax u when u.IsKind(SyntaxKind.PreIncrementExpression) || u.IsKind(SyntaxKind.PreDecrementExpression):
@@ -1331,6 +1359,8 @@ namespace PurrNet.Cheetah.CSharp
             working = true;
             string text = Expression(e);
             working = false;
+            if (NamesBlock(text, edit))
+                return null;
             edit.Worked = true;
             return Hoisted(text, e, WorkName(e));
         }
@@ -1391,11 +1421,8 @@ namespace PurrNet.Cheetah.CSharp
                     if (TransformOf(part, code) is Held moved && (EditingOf(moved) != null || edit.Several && !moved.Previous) || edit.Several && IsSelfTransform(part, code))
                         return false;
                 }
-                else if (HeldOf(part, code) is Held held)
-                {
-                    if (EditingOf(held) != null || edit.Several && !held.Previous && Same(held.Type, edit.Of.Type))
-                        return false;
-                }
+                else if (NamedIn(part).Any(held => EditingOf(held) != null || edit.Several && !held.Previous && Same(held.Type, edit.Of.Type)))
+                    return false;
                 if (!edit.Of.Transform && TransformOf(part, code) is Held other && EditingOf(other) != null)
                     return false;
             }
@@ -1475,7 +1502,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             foreach (var part in node.DescendantNodesAndSelf(n => !IsPreviousCall(n)).OfType<ExpressionSyntax>())
             {
-                if (held.Transform ? SameKey(TransformOf(part, code), held) : HeldOf(part, code) is Held other && other.Kind == Hold.Reference && SameKey(other, held))
+                if (held.Transform ? SameKey(TransformOf(part, code), held) : NamedIn(part).Any(other => other.Kind == Hold.Reference && SameKey(other, held)))
                     return true;
             }
             return false;
@@ -1516,15 +1543,17 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // Whether code reads, through another reference, the component type this one is: the two may be one entity,
-        // so the read keeps its place among the writes.
+        // so the read keeps its place among the writes. A Transform's is asked of whatever names one, a method of it
+        // too: where another object is may follow from this one's place, as a child's does
         bool ReadsAnother(SyntaxNode node, Held held)
         {
             if (held.Transform)
-                return false;
-            foreach (var access in node.DescendantNodesAndSelf().OfType<MemberAccessExpressionSyntax>())
-                if (Through(access, code) is Held other && other.Kind == Hold.Reference && !other.Transform && !other.Previous && Same(other.Type, held.Type) && !SameKey(other, held))
-                    return true;
-            return false;
+                return node.DescendantNodesAndSelf(n => !IsPreviousCall(n)).OfType<ExpressionSyntax>()
+                    .Any(part => TransformOf(part, code) is Held at && at.Kind == Hold.Reference && !at.Previous && !SameKey(at, held));
+            bool another(Held other) =>
+                other != null && other.Kind == Hold.Reference && !other.Transform && !other.Previous && Same(other.Type, held.Type) && !SameKey(other, held);
+            return node.DescendantNodesAndSelf().Where(n => n is MemberAccessExpressionSyntax || n is MemberBindingExpressionSyntax).Cast<ExpressionSyntax>()
+                .Any(access => another(Through(access, code)) || another(KeptBeside(access)));
         }
 
         // A condition that only works out a value, of what the block may read: the reference's own fields, what the
@@ -1862,9 +1891,11 @@ namespace PurrNet.Cheetah.CSharp
                 || IsPurr(f.Type, "Grid2") || IsPurr(f.Type, "Grid3")));
 
         readonly HashSet<(IMethodSymbol, ITypeSymbol)> costsSaid = new HashSet<(IMethodSymbol, ITypeSymbol)>();
+        readonly HashSet<(IMethodSymbol, string)> movesSaid = new HashSet<(IMethodSymbol, string)>();
 
         // An Edit Purr can't put off keeps its method on one thread: said where the Edit is, with what to write.
-        // For calls inside expressions (`inline`), once for all of a method's that change one type.
+        // For calls inside expressions (`inline`), once for all of a method's that change one type; and for a Transform,
+        // once for all of a method's that change one entity's, which are several Edits where one reads another's place.
         void Costs(Held held, IReadOnlyList<SyntaxNode> region, bool inline = false)
         {
             if (!Threaded)
@@ -1873,6 +1904,8 @@ namespace PurrNet.Cheetah.CSharp
             string method = code.Said;
             if (held.Transform)
             {
+                if (KeyOf(held) is string moved && !movesSaid.Add((code.Method, moved)))
+                    return;
                 // ...said by the method's name where a call moves it (Identity.Entities, Beyond)
                 if (MovedBy(at) is string moving)
                 {

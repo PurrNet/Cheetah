@@ -103,6 +103,7 @@ system Lever_Hold(mut Lever lever, Box3D.Physics physics, mut World world)
             {
                 UnityConstrain(bodySettings, UnityConstraints(bodySettings) & (~14));
                 UnityFreezeRotation(bodySettings, true);
+                UnityConstrain(bodySettings, Math.Max(UnityConstraints(bodySettings), 16));
             }
         }
     }

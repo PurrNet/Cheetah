@@ -26,6 +26,14 @@
       "switchesController": true,
       "methods": [{ "purr": "Commander_Move", "method": "Move", "kind": "simulate", "line": 22 }, { "purr": "Commander_Set", "method": "Set", "kind": "simulate", "line": 36 }, { "purr": "Commander_Find", "method": "Find", "kind": "simulate", "line": 61 }],
       "commands": [] },
+    { "name": "Fitter", "class": "Fitter", "file": "Fitter.cs", "line": 14, "transform": false,
+      "fields": [
+        { "name": "body", "key": "body", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "same", "key": "same", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Fitter_Fit", "method": "Fit", "kind": "simulate", "line": 19 }],
+      "commands": [] },
     { "name": "Walker", "class": "Walker", "file": "Walker.cs", "line": 7, "transform": false,
       "fields": [
         { "name": "lane", "key": "lane", "kind": "state", "serialized": true, "shape": 6 }
@@ -45,6 +53,9 @@
     { "form": "list", "type": "List<Entity>", "element": 0 }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Fitter", "method": "SetHeight", "file": "Fitter.cs", "line": 40 }
+  ],
   "classes": [
-    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 16, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 19 }], "commands": [] }
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 17, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 20 }], "commands": [] }
   ] }

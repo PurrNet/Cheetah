@@ -1,0 +1,479 @@
+BoxCollider: 4 members, 24 cases
+  center: 6
+  enabled: 6
+  isTrigger: 6
+  size: 6
+  contactOffset left out: PCS0533: `Collider.contactOffset` isn't supported in simulated physics. Remove this line.
+  hasModifiableContacts left out: PCS0533: `Collider.hasModifiableContacts` isn't supported in simulated physics. Remove this line.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  layerOverridePriority left out: PCS0533: `Collider.layerOverridePriority` isn't supported in simulated physics yet. Set the object's layer, and choose what it hits in Project Settings > Physics > Layer Collision Matrix.
+  providesContacts left out: PCS0533: `Collider.providesContacts` isn't supported in simulated physics. Remove this line.
+CapsuleCollider: 6 members, 34 cases
+  center: 4
+  direction: 4
+  enabled: 6
+  height: 7
+  isTrigger: 6
+  radius: 7
+  contactOffset left out: PCS0533: `Collider.contactOffset` isn't supported in simulated physics. Remove this line.
+  hasModifiableContacts left out: PCS0533: `Collider.hasModifiableContacts` isn't supported in simulated physics. Remove this line.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  layerOverridePriority left out: PCS0533: `Collider.layerOverridePriority` isn't supported in simulated physics yet. Set the object's layer, and choose what it hits in Project Settings > Physics > Layer Collision Matrix.
+  providesContacts left out: PCS0533: `Collider.providesContacts` isn't supported in simulated physics. Remove this line.
+PurrAnimator: 2 members, 9 cases
+  applyRootMotion: 4
+  speed: 5
+  enabled left out: PCS0510: `Behaviour.enabled` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+PurrCar: 14 members, 332 cases
+  acceleration: 27
+  antiRoll: 27
+  brake: 27
+  brakeForce: 27
+  downforce: 27
+  drive: 4
+  handbrake: 4
+  reverseSpeed: 27
+  steer: 27
+  steerAngle: 27
+  steerAngleAtTopSpeed: 27
+  steerSpeed: 27
+  throttle: 27
+  topSpeed: 27
+  enabled left out: PCS0510: `Behaviour.enabled` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+PurrCharacterController: 10 members, 118 cases
+  center: 4
+  detectCollisions: 8
+  enabled: 8
+  height: 15
+  minMoveDistance: 15
+  radius: 15
+  rewind: 8
+  skinWidth: 15
+  slopeLimit: 15
+  stepOffset: 15
+  enableOverlapRecovery left out: PCS0533: `CharacterController.enableOverlapRecovery` is always on in simulated code. Remove this line.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+PurrCharacterJoint: 8 members, 66 cases
+  anchor: 10
+  autoConfigureConnectedAnchor: 6
+  axis: 10
+  breakForce: 6
+    a.breakForce *= a.breakForce; refused: PCS0533: Set all of `a.GetComponent<PurrCharacterJoint>().breakForce` at once, in its own statement: `a.GetComponent<PurrCharacterJoint>().breakForce = ...;`
+  breakTorque: 6
+    a.breakTorque *= a.breakTorque; refused: PCS0533: Set all of `a.GetComponent<PurrCharacterJoint>().breakTorque` at once, in its own statement: `a.GetComponent<PurrCharacterJoint>().breakTorque = ...;`
+  connectedAnchor: 10
+  enableCollision: 6
+  swingAxis: 10
+  autoConfigureConnectedOrientation left out: PCS0533: `PurrJoint.autoConfigureConnectedOrientation` isn't supported in simulated physics. Joint orientation is always set automatically.
+  connectedMassScale left out: PCS0533: `PurrJoint.connectedMassScale` isn't supported in simulated physics. Remove this line.
+  connectedOrientation left out: PCS0533: `PurrJoint.connectedOrientation` isn't supported in simulated physics. Joint orientation is always set automatically.
+  enablePreprocessing left out: PCS0533: `PurrJoint.enablePreprocessing` isn't supported in simulated physics. Remove this line.
+  enableProjection left out: PCS0533: `PurrCharacterJoint.enableProjection` isn't needed in simulated physics. Remove this line.
+  enabled left out: PCS0510: `Behaviour.enabled` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  massScale left out: PCS0533: `PurrJoint.massScale` isn't supported in simulated physics. Remove this line.
+  projectionAngle left out: PCS0533: `PurrCharacterJoint.projectionAngle` isn't needed in simulated physics. Remove this line.
+  projectionDistance left out: PCS0533: `PurrCharacterJoint.projectionDistance` isn't needed in simulated physics. Remove this line.
+PurrChunkViewer: 0 members, 0 cases
+  dimension left out: PCS0510: `a` is a PurrChunkViewer, which isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  enabled left out: PCS0510: `Behaviour.enabled` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+PurrConfigurableJoint: 12 members, 118 cases
+  anchor: 14
+  autoConfigureConnectedAnchor: 6
+  axis: 14
+  breakForce: 6
+    a.breakForce *= a.breakForce; refused: PCS0533: Set all of `a.GetComponent<PurrConfigurableJoint>().breakForce` at once, in its own statement: `a.GetComponent<PurrConfigurableJoint>().breakForce = ...;`
+  breakTorque: 6
+    a.breakTorque *= a.breakTorque; refused: PCS0533: Set all of `a.GetComponent<PurrConfigurableJoint>().breakTorque` at once, in its own statement: `a.GetComponent<PurrConfigurableJoint>().breakTorque = ...;`
+  connectedAnchor: 14
+  enableCollision: 6
+  rotationDriveMode: 4
+  targetAngularVelocity: 14
+  targetPosition: 14
+  targetRotation: 4
+  targetVelocity: 14
+  angularXMotion left out: PCS0533: `PurrConfigurableJoint.angularXMotion` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+  angularYMotion left out: PCS0533: `PurrConfigurableJoint.angularYMotion` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+  angularZMotion left out: PCS0533: `PurrConfigurableJoint.angularZMotion` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+  autoConfigureConnectedOrientation left out: PCS0533: `PurrJoint.autoConfigureConnectedOrientation` isn't supported in simulated physics. Joint orientation is always set automatically.
+  configuredInWorldSpace left out: PCS0533: `PurrConfigurableJoint.configuredInWorldSpace` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+  connectedMassScale left out: PCS0533: `PurrJoint.connectedMassScale` isn't supported in simulated physics. Remove this line.
+  connectedOrientation left out: PCS0533: `PurrJoint.connectedOrientation` isn't supported in simulated physics. Joint orientation is always set automatically.
+  enablePreprocessing left out: PCS0533: `PurrJoint.enablePreprocessing` isn't supported in simulated physics. Remove this line.
+  enabled left out: PCS0510: `Behaviour.enabled` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  massScale left out: PCS0533: `PurrJoint.massScale` isn't supported in simulated physics. Remove this line.
+  projectionAngle left out: PCS0533: `PurrConfigurableJoint.projectionAngle` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+  projectionDistance left out: PCS0533: `PurrConfigurableJoint.projectionDistance` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+  projectionMode left out: PCS0533: `PurrConfigurableJoint.projectionMode` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+  secondaryAxis left out: PCS0533: `PurrConfigurableJoint.secondaryAxis` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+  swapBodies left out: PCS0533: `PurrConfigurableJoint.swapBodies` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+  xMotion left out: PCS0533: `PurrConfigurableJoint.xMotion` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+  yMotion left out: PCS0533: `PurrConfigurableJoint.yMotion` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+  zMotion left out: PCS0533: `PurrConfigurableJoint.zMotion` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrFixedJoint: 7 members, 50 cases
+  anchor: 8
+  autoConfigureConnectedAnchor: 6
+  axis: 8
+  breakForce: 6
+    a.breakForce *= a.breakForce; refused: PCS0533: Set all of `a.GetComponent<PurrFixedJoint>().breakForce` at once, in its own statement: `a.GetComponent<PurrFixedJoint>().breakForce = ...;`
+  breakTorque: 6
+    a.breakTorque *= a.breakTorque; refused: PCS0533: Set all of `a.GetComponent<PurrFixedJoint>().breakTorque` at once, in its own statement: `a.GetComponent<PurrFixedJoint>().breakTorque = ...;`
+  connectedAnchor: 8
+  enableCollision: 6
+  autoConfigureConnectedOrientation left out: PCS0533: `PurrJoint.autoConfigureConnectedOrientation` isn't supported in simulated physics. Joint orientation is always set automatically.
+  connectedMassScale left out: PCS0533: `PurrJoint.connectedMassScale` isn't supported in simulated physics. Remove this line.
+  connectedOrientation left out: PCS0533: `PurrJoint.connectedOrientation` isn't supported in simulated physics. Joint orientation is always set automatically.
+  enablePreprocessing left out: PCS0533: `PurrJoint.enablePreprocessing` isn't supported in simulated physics. Remove this line.
+  enabled left out: PCS0510: `Behaviour.enabled` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  massScale left out: PCS0533: `PurrJoint.massScale` isn't supported in simulated physics. Remove this line.
+PurrHingeJoint: 11 members, 122 cases
+  anchor: 8
+  autoConfigureConnectedAnchor: 14
+  axis: 8
+  breakForce: 6
+    a.breakForce *= a.breakForce; refused: PCS0533: Set all of `a.GetComponent<PurrHingeJoint>().breakForce` at once, in its own statement: `a.GetComponent<PurrHingeJoint>().breakForce = ...;`
+  breakTorque: 6
+    a.breakTorque *= a.breakTorque; refused: PCS0533: Set all of `a.GetComponent<PurrHingeJoint>().breakTorque` at once, in its own statement: `a.GetComponent<PurrHingeJoint>().breakTorque = ...;`
+  connectedAnchor: 8
+  enableCollision: 14
+  useAcceleration: 14
+  useLimits: 14
+  useMotor: 14
+  useSpring: 14
+  autoConfigureConnectedOrientation left out: PCS0533: `PurrJoint.autoConfigureConnectedOrientation` isn't supported in simulated physics. Joint orientation is always set automatically.
+  connectedMassScale left out: PCS0533: `PurrJoint.connectedMassScale` isn't supported in simulated physics. Remove this line.
+  connectedOrientation left out: PCS0533: `PurrJoint.connectedOrientation` isn't supported in simulated physics. Joint orientation is always set automatically.
+  enablePreprocessing left out: PCS0533: `PurrJoint.enablePreprocessing` isn't supported in simulated physics. Remove this line.
+  enabled left out: PCS0510: `Behaviour.enabled` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  extendedLimits left out: PCS0533: `PurrHingeJoint.extendedLimits` isn't supported in simulated physics. Hinge limits stop at 178 degrees either way.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  massScale left out: PCS0533: `PurrJoint.massScale` isn't supported in simulated physics. Remove this line.
+PurrJoint: 7 members, 50 cases
+  anchor: 8
+  autoConfigureConnectedAnchor: 6
+  axis: 8
+  breakForce: 6
+    a.breakForce *= a.breakForce; refused: PCS0533: Set all of `a.GetComponent<PurrJoint>().breakForce` at once, in its own statement: `a.GetComponent<PurrJoint>().breakForce = ...;`
+  breakTorque: 6
+    a.breakTorque *= a.breakTorque; refused: PCS0533: Set all of `a.GetComponent<PurrJoint>().breakTorque` at once, in its own statement: `a.GetComponent<PurrJoint>().breakTorque = ...;`
+  connectedAnchor: 8
+  enableCollision: 6
+  autoConfigureConnectedOrientation left out: PCS0533: `PurrJoint.autoConfigureConnectedOrientation` isn't supported in simulated physics. Joint orientation is always set automatically.
+  connectedMassScale left out: PCS0533: `PurrJoint.connectedMassScale` isn't supported in simulated physics. Remove this line.
+  connectedOrientation left out: PCS0533: `PurrJoint.connectedOrientation` isn't supported in simulated physics. Joint orientation is always set automatically.
+  enablePreprocessing left out: PCS0533: `PurrJoint.enablePreprocessing` isn't supported in simulated physics. Remove this line.
+  enabled left out: PCS0510: `Behaviour.enabled` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  massScale left out: PCS0533: `PurrJoint.massScale` isn't supported in simulated physics. Remove this line.
+PurrMeshCollider: 0 members, 0 cases
+  enabled left out: PCS0510: `Behaviour.enabled` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+PurrRigidbody: 17 members, 193 cases
+  angularDamping: 13
+  angularDrag: 13
+  angularVelocity: 12
+  automaticCenterOfMass: 12
+  centerOfMass: 12
+  constraints: 4
+  drag: 13
+  freezeRotation: 12
+  isKinematic: 12
+  linearDamping: 13
+  linearVelocity: 12
+  mass: 13
+  position: 12
+  rewind: 12
+  rotation: 4
+  useGravity: 12
+  velocity: 12
+  automaticInertiaTensor left out: PCS0533: `PurrRigidbody.automaticInertiaTensor` isn't supported in simulated code. The collider shapes and mass decide it.
+  collisionDetectionMode left out: PCS0533: `PurrRigidbody.collisionDetectionMode` can't be read in simulated code. Keep the mode you set in a field and read that.
+  detectCollisions left out: PCS0533: `PurrRigidbody.detectCollisions` isn't supported in simulated code yet. Use a collider with Is Trigger instead.
+  enabled left out: PCS0510: `Behaviour.enabled` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  inertiaTensor left out: PCS0533: `PurrRigidbody.inertiaTensor` isn't supported in simulated code. The collider shapes and mass decide it.
+  inertiaTensorRotation left out: PCS0533: `PurrRigidbody.inertiaTensorRotation` isn't supported in simulated code. The collider shapes and mass decide it.
+  interpolation left out: PCS0533: `PurrRigidbody.interpolation` isn't needed. Simulated objects are always interpolated, so remove this line.
+  maxAngularVelocity left out: PCS0533: `PurrRigidbody.maxAngularVelocity` isn't supported in simulated code. Limit the speed in a [Simulate] method: `if (rb.linearVelocity.magnitude > top) rb.linearVelocity = rb.linearVelocity.normalized * top;`.
+  maxDepenetrationVelocity left out: PCS0533: `PurrRigidbody.maxDepenetrationVelocity` isn't supported in simulated physics. Remove this line.
+  maxLinearVelocity left out: PCS0533: `PurrRigidbody.maxLinearVelocity` isn't supported in simulated code. Limit the speed in a [Simulate] method: `if (rb.linearVelocity.magnitude > top) rb.linearVelocity = rb.linearVelocity.normalized * top;`.
+  sleepThreshold left out: PCS0533: `PurrRigidbody.sleepThreshold` isn't supported in simulated physics. Call `rb.Sleep()` to put the body to sleep.
+  solverIterations left out: PCS0533: `PurrRigidbody.solverIterations` isn't supported in simulated physics. Remove this line.
+  solverVelocityIterations left out: PCS0533: `PurrRigidbody.solverVelocityIterations` isn't supported in simulated physics. Remove this line.
+PurrSpringJoint: 12 members, 155 cases
+  anchor: 8
+  autoConfigureConnectedAnchor: 6
+  axis: 8
+  breakForce: 16
+    a.breakForce *= a.breakForce; refused: PCS0533: Set all of `a.GetComponent<PurrSpringJoint>().breakForce` at once, in its own statement: `a.GetComponent<PurrSpringJoint>().breakForce = ...;`
+  breakTorque: 16
+    a.breakTorque *= a.breakTorque; refused: PCS0533: Set all of `a.GetComponent<PurrSpringJoint>().breakTorque` at once, in its own statement: `a.GetComponent<PurrSpringJoint>().breakTorque = ...;`
+  connectedAnchor: 8
+  damper: 16
+    a.damper *= a.damper; refused: PCS0533: Set all of `a.GetComponent<PurrSpringJoint>().damper` at once, in its own statement: `a.GetComponent<PurrSpringJoint>().damper = ...;`
+  enableCollision: 6
+  maxDistance: 16
+    a.maxDistance *= a.maxDistance; refused: PCS0533: Set all of `a.GetComponent<PurrSpringJoint>().maxDistance` at once, in its own statement: `a.GetComponent<PurrSpringJoint>().maxDistance = ...;`
+  minDistance: 16
+    a.minDistance *= a.minDistance; refused: PCS0533: Set all of `a.GetComponent<PurrSpringJoint>().minDistance` at once, in its own statement: `a.GetComponent<PurrSpringJoint>().minDistance = ...;`
+  spring: 16
+    a.spring *= a.spring; refused: PCS0533: Set all of `a.GetComponent<PurrSpringJoint>().spring` at once, in its own statement: `a.GetComponent<PurrSpringJoint>().spring = ...;`
+  tolerance: 16
+    a.tolerance *= a.tolerance; refused: PCS0533: Set all of `a.GetComponent<PurrSpringJoint>().tolerance` at once, in its own statement: `a.GetComponent<PurrSpringJoint>().tolerance = ...;`
+  autoConfigureConnectedOrientation left out: PCS0533: `PurrJoint.autoConfigureConnectedOrientation` isn't supported in simulated physics. Joint orientation is always set automatically.
+  connectedMassScale left out: PCS0533: `PurrJoint.connectedMassScale` isn't supported in simulated physics. Remove this line.
+  connectedOrientation left out: PCS0533: `PurrJoint.connectedOrientation` isn't supported in simulated physics. Joint orientation is always set automatically.
+  enablePreprocessing left out: PCS0533: `PurrJoint.enablePreprocessing` isn't supported in simulated physics. Remove this line.
+  enabled left out: PCS0510: `Behaviour.enabled` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  massScale left out: PCS0533: `PurrJoint.massScale` isn't supported in simulated physics. Remove this line.
+PurrWheelCollider: 13 members, 246 cases
+  brakeTorque: 23
+  center: 4
+  enabled: 6
+  forceAppPointDistance: 23
+  mass: 23
+  motorTorque: 23
+  radius: 23
+  rotationSpeed: 23
+  sprungMass: 23
+  steerAngle: 23
+  suspensionDistance: 23
+  suspensionExpansionLimited: 6
+  wheelDampingRate: 23
+  contactOffset left out: PCS0533: `PurrWheelCollider.contactOffset` isn't supported in simulated code. A wheel is a ray down to the ground: nothing touches it, and no query finds it.
+  hasModifiableContacts left out: PCS0533: `PurrWheelCollider.hasModifiableContacts` isn't supported in simulated code. A wheel is a ray down to the ground: nothing touches it, and no query finds it.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  isTrigger left out: PCS0533: `PurrWheelCollider.isTrigger` isn't supported in simulated code. A wheel can't be a trigger: it is a ray down to the ground, and nothing touches it.
+  layerOverridePriority left out: PCS0533: `PurrWheelCollider.layerOverridePriority` would do nothing: a wheel stands on every layer that `excludeLayers` doesn't leave out. Remove this line.
+  providesContacts left out: PCS0533: `PurrWheelCollider.providesContacts` isn't supported in simulated code. A wheel is a ray down to the ground: nothing touches it, and no query finds it.
+SphereCollider: 4 members, 21 cases
+  center: 4
+  enabled: 6
+  isTrigger: 6
+  radius: 5
+  contactOffset left out: PCS0533: `Collider.contactOffset` isn't supported in simulated physics. Remove this line.
+  hasModifiableContacts left out: PCS0533: `Collider.hasModifiableContacts` isn't supported in simulated physics. Remove this line.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  layerOverridePriority left out: PCS0533: `Collider.layerOverridePriority` isn't supported in simulated physics yet. Set the object's layer, and choose what it hits in Project Settings > Physics > Layer Collision Matrix.
+  providesContacts left out: PCS0533: `Collider.providesContacts` isn't supported in simulated physics. Remove this line.
+Transform: 10 members, 156 cases
+  eulerAngles: 18
+  forward: 18
+  localEulerAngles: 18
+  localPosition: 18
+  localRotation: 6
+  localScale: 18
+  position: 18
+  right: 18
+  rotation: 6
+  up: 18
+  hasChanged left out: PCS0515: `transform.hasChanged` isn't available in simulated code. Compare with a value kept in a field.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  hierarchyCapacity left out: PCS0515: `transform.hierarchyCapacity` isn't available in simulated code.
+BoxCollider2D: 5 members, 29 cases
+  edgeRadius: 5
+  enabled: 6
+  isTrigger: 6
+  offset: 6
+  size: 6
+  autoTiling left out: PCS0510: `a.autoTiling` isn't part of the match, so `Case0` can't set it. To change only Unity's own collider, set it from a [View] method, through a `BoxCollider2D` field that only Views use.
+  compositeOrder left out: PCS0533: `Collider2D.compositeOrder` isn't supported in simulated code. Set it in the Inspector.
+  density left out: PCS0533: `Collider2D.density` can't be used in simulated code yet. Set it in the Inspector.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  layerOverridePriority left out: PCS0533: `Collider2D.layerOverridePriority` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.
+  usedByComposite left out: PCS0533: `Collider2D.usedByComposite` isn't supported in simulated code. Set the collider's Composite Operation in the Inspector.
+  usedByEffector left out: PCS0533: `Collider2D.usedByEffector` isn't supported in simulated code yet.
+CapsuleCollider2D: 5 members, 28 cases
+  direction: 4
+  enabled: 6
+  isTrigger: 6
+  offset: 6
+  size: 6
+  compositeOrder left out: PCS0533: `Collider2D.compositeOrder` isn't supported in simulated code. Set it in the Inspector.
+  density left out: PCS0533: `Collider2D.density` can't be used in simulated code yet. Set it in the Inspector.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  layerOverridePriority left out: PCS0533: `Collider2D.layerOverridePriority` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.
+  usedByComposite left out: PCS0533: `Collider2D.usedByComposite` isn't supported in simulated code. Set the collider's Composite Operation in the Inspector.
+  usedByEffector left out: PCS0533: `Collider2D.usedByEffector` isn't supported in simulated code yet.
+CircleCollider2D: 4 members, 21 cases
+  enabled: 6
+  isTrigger: 6
+  offset: 4
+  radius: 5
+  compositeOrder left out: PCS0533: `Collider2D.compositeOrder` isn't supported in simulated code. Set it in the Inspector.
+  density left out: PCS0533: `Collider2D.density` can't be used in simulated code yet. Set it in the Inspector.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  layerOverridePriority left out: PCS0533: `Collider2D.layerOverridePriority` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.
+  usedByComposite left out: PCS0533: `Collider2D.usedByComposite` isn't supported in simulated code. Set the collider's Composite Operation in the Inspector.
+  usedByEffector left out: PCS0533: `Collider2D.usedByEffector` isn't supported in simulated code yet.
+PurrAnchoredJoint2D: 4 members, 26 cases
+  breakForce: 6
+    a.breakForce *= a.breakForce; refused: PCS0533: Set all of `a.GetComponent<PurrAnchoredJoint2D>().breakForce` at once, in its own statement: `a.GetComponent<PurrAnchoredJoint2D>().breakForce = ...;`
+  breakTorque: 6
+    a.breakTorque *= a.breakTorque; refused: PCS0533: Set all of `a.GetComponent<PurrAnchoredJoint2D>().breakTorque` at once, in its own statement: `a.GetComponent<PurrAnchoredJoint2D>().breakTorque = ...;`
+  enableCollision: 6
+  enabled: 6
+  anchor left out: PCS0533: `PurrAnchoredJoint2D.anchor` can't be used in simulated code yet. Set it in the Inspector.
+  autoConfigureConnectedAnchor left out: PCS0533: `PurrAnchoredJoint2D.autoConfigureConnectedAnchor` can't be used in simulated code yet. Set it in the Inspector.
+  breakAction left out: PCS0533: `PurrJoint2D.breakAction` can't be used in simulated code. Set it in the Inspector.
+  connectedAnchor left out: PCS0533: `PurrAnchoredJoint2D.connectedAnchor` can't be used in simulated code yet. Set it in the Inspector.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+PurrDistanceJoint2D: 6 members, 51 cases
+  breakForce: 8
+    a.breakForce *= a.breakForce; refused: PCS0533: Set all of `a.GetComponent<PurrDistanceJoint2D>().breakForce` at once, in its own statement: `a.GetComponent<PurrDistanceJoint2D>().breakForce = ...;`
+  breakTorque: 8
+    a.breakTorque *= a.breakTorque; refused: PCS0533: Set all of `a.GetComponent<PurrDistanceJoint2D>().breakTorque` at once, in its own statement: `a.GetComponent<PurrDistanceJoint2D>().breakTorque = ...;`
+  distance: 8
+    a.distance *= a.distance; refused: PCS0533: Set all of `a.GetComponent<PurrDistanceJoint2D>().distance` at once, in its own statement: `a.GetComponent<PurrDistanceJoint2D>().distance = ...;`
+  enableCollision: 8
+  enabled: 8
+  maxDistanceOnly: 8
+  anchor left out: PCS0533: `PurrAnchoredJoint2D.anchor` can't be used in simulated code yet. Set it in the Inspector.
+  autoConfigureConnectedAnchor left out: PCS0533: `PurrAnchoredJoint2D.autoConfigureConnectedAnchor` can't be used in simulated code yet. Set it in the Inspector.
+  autoConfigureDistance left out: PCS0533: `PurrDistanceJoint2D.autoConfigureDistance` can't be used in simulated code. Set `distance` instead.
+  breakAction left out: PCS0533: `PurrJoint2D.breakAction` can't be used in simulated code. Set it in the Inspector.
+  connectedAnchor left out: PCS0533: `PurrAnchoredJoint2D.connectedAnchor` can't be used in simulated code yet. Set it in the Inspector.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+PurrFixedJoint2D: 6 members, 56 cases
+  breakForce: 10
+    a.breakForce *= a.breakForce; refused: PCS0533: Set all of `a.GetComponent<PurrFixedJoint2D>().breakForce` at once, in its own statement: `a.GetComponent<PurrFixedJoint2D>().breakForce = ...;`
+  breakTorque: 10
+    a.breakTorque *= a.breakTorque; refused: PCS0533: Set all of `a.GetComponent<PurrFixedJoint2D>().breakTorque` at once, in its own statement: `a.GetComponent<PurrFixedJoint2D>().breakTorque = ...;`
+  dampingRatio: 10
+    a.dampingRatio *= a.dampingRatio; refused: PCS0533: Set all of `a.GetComponent<PurrFixedJoint2D>().dampingRatio` at once, in its own statement: `a.GetComponent<PurrFixedJoint2D>().dampingRatio = ...;`
+  enableCollision: 6
+  enabled: 6
+  frequency: 10
+    a.frequency *= a.frequency; refused: PCS0533: Set all of `a.GetComponent<PurrFixedJoint2D>().frequency` at once, in its own statement: `a.GetComponent<PurrFixedJoint2D>().frequency = ...;`
+  anchor left out: PCS0533: `PurrAnchoredJoint2D.anchor` can't be used in simulated code yet. Set it in the Inspector.
+  autoConfigureConnectedAnchor left out: PCS0533: `PurrAnchoredJoint2D.autoConfigureConnectedAnchor` can't be used in simulated code yet. Set it in the Inspector.
+  breakAction left out: PCS0533: `PurrJoint2D.breakAction` can't be used in simulated code. Set it in the Inspector.
+  connectedAnchor left out: PCS0533: `PurrAnchoredJoint2D.connectedAnchor` can't be used in simulated code yet. Set it in the Inspector.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+PurrFrictionJoint2D: 6 members, 56 cases
+  breakForce: 10
+    a.breakForce *= a.breakForce; refused: PCS0533: Set all of `a.GetComponent<PurrFrictionJoint2D>().breakForce` at once, in its own statement: `a.GetComponent<PurrFrictionJoint2D>().breakForce = ...;`
+  breakTorque: 10
+    a.breakTorque *= a.breakTorque; refused: PCS0533: Set all of `a.GetComponent<PurrFrictionJoint2D>().breakTorque` at once, in its own statement: `a.GetComponent<PurrFrictionJoint2D>().breakTorque = ...;`
+  enableCollision: 6
+  enabled: 6
+  maxForce: 10
+    a.maxForce *= a.maxForce; refused: PCS0533: Set all of `a.GetComponent<PurrFrictionJoint2D>().maxForce` at once, in its own statement: `a.GetComponent<PurrFrictionJoint2D>().maxForce = ...;`
+  maxTorque: 10
+    a.maxTorque *= a.maxTorque; refused: PCS0533: Set all of `a.GetComponent<PurrFrictionJoint2D>().maxTorque` at once, in its own statement: `a.GetComponent<PurrFrictionJoint2D>().maxTorque = ...;`
+  anchor left out: PCS0533: `PurrAnchoredJoint2D.anchor` can't be used in simulated code yet. Set it in the Inspector.
+  autoConfigureConnectedAnchor left out: PCS0533: `PurrAnchoredJoint2D.autoConfigureConnectedAnchor` can't be used in simulated code yet. Set it in the Inspector.
+  breakAction left out: PCS0533: `PurrJoint2D.breakAction` can't be used in simulated code. Set it in the Inspector.
+  connectedAnchor left out: PCS0533: `PurrAnchoredJoint2D.connectedAnchor` can't be used in simulated code yet. Set it in the Inspector.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+PurrHingeJoint2D: 6 members, 54 cases
+  breakForce: 6
+    a.breakForce *= a.breakForce; refused: PCS0533: Set all of `a.GetComponent<PurrHingeJoint2D>().breakForce` at once, in its own statement: `a.GetComponent<PurrHingeJoint2D>().breakForce = ...;`
+  breakTorque: 6
+    a.breakTorque *= a.breakTorque; refused: PCS0533: Set all of `a.GetComponent<PurrHingeJoint2D>().breakTorque` at once, in its own statement: `a.GetComponent<PurrHingeJoint2D>().breakTorque = ...;`
+  enableCollision: 10
+  enabled: 10
+  useLimits: 10
+  useMotor: 10
+  anchor left out: PCS0533: `PurrAnchoredJoint2D.anchor` can't be used in simulated code yet. Set it in the Inspector.
+  autoConfigureConnectedAnchor left out: PCS0533: `PurrAnchoredJoint2D.autoConfigureConnectedAnchor` can't be used in simulated code yet. Set it in the Inspector.
+  breakAction left out: PCS0533: `PurrJoint2D.breakAction` can't be used in simulated code. Set it in the Inspector.
+  connectedAnchor left out: PCS0533: `PurrAnchoredJoint2D.connectedAnchor` can't be used in simulated code yet. Set it in the Inspector.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  useConnectedAnchor left out: PCS0533: `PurrHingeJoint2D.useConnectedAnchor` can't be used in simulated code yet. Set it in the Inspector.
+PurrJoint2D: 4 members, 26 cases
+  breakForce: 6
+    a.breakForce *= a.breakForce; refused: PCS0533: Set all of `a.GetComponent<PurrJoint2D>().breakForce` at once, in its own statement: `a.GetComponent<PurrJoint2D>().breakForce = ...;`
+  breakTorque: 6
+    a.breakTorque *= a.breakTorque; refused: PCS0533: Set all of `a.GetComponent<PurrJoint2D>().breakTorque` at once, in its own statement: `a.GetComponent<PurrJoint2D>().breakTorque = ...;`
+  enableCollision: 6
+  enabled: 6
+  breakAction left out: PCS0533: `PurrJoint2D.breakAction` can't be used in simulated code. Set it in the Inspector.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+PurrRigidbody2D: 22 members, 449 cases
+  angularDamping: 29
+  angularDrag: 29
+  angularVelocity: 29
+  bodyType: 4
+  constraints: 4
+  drag: 29
+  freezeRotation: 10
+  gravityScale: 29
+  inertia: 29
+  isKinematic: 10
+  linearDamping: 29
+  linearVelocity: 8
+  linearVelocityX: 29
+  linearVelocityY: 29
+  mass: 29
+  position: 8
+  rewind: 10
+  rotation: 29
+  simulated: 10
+  velocity: 8
+  velocityX: 29
+  velocityY: 29
+  centerOfMass left out: PCS0533: `PurrRigidbody2D.centerOfMass` is read-only in simulated code. The collider shapes decide it.
+  collisionDetectionMode left out: PCS0533: `PurrRigidbody2D.collisionDetectionMode` can't be read in simulated code. Keep the mode you set in a field and read that.
+  enabled left out: PCS0510: `Behaviour.enabled` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  interpolation left out: PCS0533: `PurrRigidbody2D.interpolation` isn't needed here. Simulated objects are always interpolated, so remove this line.
+  sleepMode left out: PCS0533: `PurrRigidbody2D.sleepMode` can't be read in simulated code. Keep the mode you set in a field and read that.
+  totalForce left out: PCS0533: `PurrRigidbody2D.totalForce` isn't supported in simulated physics. Store the forces you add in a field.
+  totalTorque left out: PCS0533: `PurrRigidbody2D.totalTorque` isn't supported in simulated physics. Store the torques you add in a field.
+  useAutoMass left out: PCS0533: `PurrRigidbody2D.useAutoMass` can't be used in simulated code yet. Set it in the Inspector. When it's off, code can set `mass`.
+  useFullKinematicContacts left out: PCS0533: `PurrRigidbody2D.useFullKinematicContacts` can't be used in simulated code yet. Remove this line.
+PurrSliderJoint2D: 6 members, 54 cases
+  breakForce: 6
+    a.breakForce *= a.breakForce; refused: PCS0533: Set all of `a.GetComponent<PurrSliderJoint2D>().breakForce` at once, in its own statement: `a.GetComponent<PurrSliderJoint2D>().breakForce = ...;`
+  breakTorque: 6
+    a.breakTorque *= a.breakTorque; refused: PCS0533: Set all of `a.GetComponent<PurrSliderJoint2D>().breakTorque` at once, in its own statement: `a.GetComponent<PurrSliderJoint2D>().breakTorque = ...;`
+  enableCollision: 10
+  enabled: 10
+  useLimits: 10
+  useMotor: 10
+  anchor left out: PCS0533: `PurrAnchoredJoint2D.anchor` can't be used in simulated code yet. Set it in the Inspector.
+  angle left out: PCS0533: `PurrSliderJoint2D.angle` can't be used in simulated code yet. Set it in the Inspector.
+  autoConfigureAngle left out: PCS0533: `PurrSliderJoint2D.autoConfigureAngle` can't be used in simulated code. Set it in the Inspector.
+  autoConfigureConnectedAnchor left out: PCS0533: `PurrAnchoredJoint2D.autoConfigureConnectedAnchor` can't be used in simulated code yet. Set it in the Inspector.
+  breakAction left out: PCS0533: `PurrJoint2D.breakAction` can't be used in simulated code. Set it in the Inspector.
+  connectedAnchor left out: PCS0533: `PurrAnchoredJoint2D.connectedAnchor` can't be used in simulated code yet. Set it in the Inspector.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+PurrSpringJoint2D: 7 members, 77 cases
+  breakForce: 12
+    a.breakForce *= a.breakForce; refused: PCS0533: Set all of `a.GetComponent<PurrSpringJoint2D>().breakForce` at once, in its own statement: `a.GetComponent<PurrSpringJoint2D>().breakForce = ...;`
+  breakTorque: 12
+    a.breakTorque *= a.breakTorque; refused: PCS0533: Set all of `a.GetComponent<PurrSpringJoint2D>().breakTorque` at once, in its own statement: `a.GetComponent<PurrSpringJoint2D>().breakTorque = ...;`
+  dampingRatio: 12
+    a.dampingRatio *= a.dampingRatio; refused: PCS0533: Set all of `a.GetComponent<PurrSpringJoint2D>().dampingRatio` at once, in its own statement: `a.GetComponent<PurrSpringJoint2D>().dampingRatio = ...;`
+  distance: 12
+    a.distance *= a.distance; refused: PCS0533: Set all of `a.GetComponent<PurrSpringJoint2D>().distance` at once, in its own statement: `a.GetComponent<PurrSpringJoint2D>().distance = ...;`
+  enableCollision: 6
+  enabled: 6
+  frequency: 12
+    a.frequency *= a.frequency; refused: PCS0533: Set all of `a.GetComponent<PurrSpringJoint2D>().frequency` at once, in its own statement: `a.GetComponent<PurrSpringJoint2D>().frequency = ...;`
+  anchor left out: PCS0533: `PurrAnchoredJoint2D.anchor` can't be used in simulated code yet. Set it in the Inspector.
+  autoConfigureConnectedAnchor left out: PCS0533: `PurrAnchoredJoint2D.autoConfigureConnectedAnchor` can't be used in simulated code yet. Set it in the Inspector.
+  autoConfigureDistance left out: PCS0533: `PurrSpringJoint2D.autoConfigureDistance` can't be used in simulated code. Set `distance` instead.
+  breakAction left out: PCS0533: `PurrJoint2D.breakAction` can't be used in simulated code. Set it in the Inspector.
+  connectedAnchor left out: PCS0533: `PurrAnchoredJoint2D.connectedAnchor` can't be used in simulated code yet. Set it in the Inspector.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+PurrWheelJoint2D: 5 members, 38 cases
+  breakForce: 6
+    a.breakForce *= a.breakForce; refused: PCS0533: Set all of `a.GetComponent<PurrWheelJoint2D>().breakForce` at once, in its own statement: `a.GetComponent<PurrWheelJoint2D>().breakForce = ...;`
+  breakTorque: 6
+    a.breakTorque *= a.breakTorque; refused: PCS0533: Set all of `a.GetComponent<PurrWheelJoint2D>().breakTorque` at once, in its own statement: `a.GetComponent<PurrWheelJoint2D>().breakTorque = ...;`
+  enableCollision: 8
+  enabled: 8
+  useMotor: 8
+  anchor left out: PCS0533: `PurrAnchoredJoint2D.anchor` can't be used in simulated code yet. Set it in the Inspector.
+  autoConfigureConnectedAnchor left out: PCS0533: `PurrAnchoredJoint2D.autoConfigureConnectedAnchor` can't be used in simulated code yet. Set it in the Inspector.
+  breakAction left out: PCS0533: `PurrJoint2D.breakAction` can't be used in simulated code. Set it in the Inspector.
+  connectedAnchor left out: PCS0533: `PurrAnchoredJoint2D.connectedAnchor` can't be used in simulated code yet. Set it in the Inspector.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.

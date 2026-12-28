@@ -52,3 +52,4 @@ Box2D.Weigh (per entity): on one thread: it changes the singleton Box2D.Physics
 Heavy2D_FixedUpdate (per entity): across threads
 Weigher2D_FixedUpdate (per entity): on one thread: it edits Box2D.Body through its World, on any entity, and it calls C
 Weigher2D_Later (per entity): across threads
+Weigher2D_Lighten (per entity): on one thread: it edits Box2D.Body through its World, on any entity, and it calls C

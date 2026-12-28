@@ -120,10 +120,6 @@ namespace PurrNet.Cheetah.CSharp
             return true;
         }
 
-        // The Weight an assignment through a reference changes, which its Edit is of (Identity.References, WriteOf)
-        Held Weight2DTarget(ExpressionSyntax left) =>
-            code != null && WeighedHeld2D(left, code) is Held held && !held.Previous ? WeightHeld2D(held) : null;
-
         // ---- Lowering ----
 
         // The Weight a Rigidbody2D's mass and inertia are kept in: the own body's, handed to the method, or another's

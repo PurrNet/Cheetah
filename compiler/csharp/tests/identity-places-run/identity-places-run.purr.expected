@@ -33,6 +33,8 @@ event(EarlySpawned) Game_Setup(with Main)
     Spawn(Turner { target = turned });
     Spawn(Leaf { above = under, top = anchor }, Transform);
     Spawn(Leaver, Under { anchor = anchor }, Transform { localPosition = float3(0, 0, 2) });
+    var paired = Spawn(Paired, Transform { localScale = float3(1, 1, 1) });
+    Spawn(Pairer { one = paired, other = paired });
 }
 
 component Leaf
@@ -135,6 +137,51 @@ system Orbiter_Orbit(mut Transform transform, mut Orbiter orbiter, World world)
     var turn = quaternion.AxisAngle(Math.Normalize(float3(0, 1, 0)), 90 * 0.017453292);
     transform.position = float3(10, 0, 0) + Math.Rotate(turn, transform.position - float3(10, 0, 0));
     transform.localRotation = UnityTurned(world.ParentToWorld(this), transform.localRotation, turn);
+}
+
+component Paired { }
+
+component Pairer
+{
+    Entity<Paired> one;
+    Entity<Paired> other;
+    bool done;
+    float3 left;
+    float3 size;
+}
+
+[Tick]
+system Pairer_Pair(mut Pairer pairer, mut World world)
+{
+    if (pairer.done || !world.Has<Paired>(pairer.one) || !world.Has<Paired>(pairer.other)) return;
+    pairer.done = true;
+    world.Edit<Transform>(pairer.one, oneTransform)
+    {
+        oneTransform.localPosition = float3(1, 2, 3);
+    }
+    var otherLocalPosition = world.Get<Transform>(pairer.other).localPosition;
+    world.Edit<Transform>(pairer.one, oneTransform)
+    {
+        oneTransform.localPosition = otherLocalPosition * 2.0;
+    }
+    world.Edit<Transform>(pairer.one, oneTransform)
+    {
+        oneTransform.localScale = float3(4, 1, 1);
+    }
+    var newLocalScale = Math.Max(world.Get<Transform>(pairer.other).localScale, float3(2, 2, 2));
+    world.Edit<Transform>(pairer.one, oneTransform)
+    {
+        oneTransform.localScale = newLocalScale;
+    }
+}
+
+[Tick]
+system Pairer_Look(mut Pairer pairer, World world)
+{
+    if (!world.Has<Paired>(pairer.one)) return;
+    var oneTransform = world.Get<Transform>(pairer.one);
+    pairer.left = oneTransform.localPosition;
+    pairer.size = oneTransform.localScale;
 }
 
 component Placer { }

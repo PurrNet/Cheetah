@@ -37,4 +37,15 @@ public partial class Kicker2D : SimulatedRigidBody2D
         if (Contacts > 0) Crate.Deliver();
         else Crate.Cast();
     }
+
+    // Another's body set from what it is now
+    [Simulate]
+    void Nudge()
+    {
+        if (Crate == null) return;
+        Crate.LinearVelocity = Crate.LinearVelocity * 0.5f;
+        Crate.AngularVelocity = Crate.AngularVelocity * 0.5f;
+        Crate.Position = Crate.Position + Vector2.Up;
+        Crate.Rotation = Crate.Rotation * 0.5f;
+    }
 }
