@@ -614,6 +614,12 @@ func _scan_misplaced(from: int, to: int) -> void:
 # ---------------------------------------------------------------------------
 # Tokens: an indented line's start says INDENT or DEDENT; brackets join lines
 
+# A script's `class_name` and `extends`, up to the name each gives, for a RegEx: at its top, where only comments, text and
+# annotations stand before them, on a line each or on one (`@abstract class_name Enemy extends SimulatedIdentity`)
+const _TEXT := "(?:\"\"\"[\\s\\S]*?\"\"\"|\'\'\'[\\s\\S]*?\'\'\'|\"(?:[^\"\\\\]|\\\\.)*+\"|\'(?:[^\'\\\\]|\\\\.)*+\')"
+const _BEFORE := "(?:[\\s;]++|#[^\\n]*+|@\\w++(?:[ \\t]*+\\((?:[^()\"\']++|" + _TEXT + ")*+\\))?|" + _TEXT + ")*+"
+const CLASS_NAME := "\\A" + _BEFORE + "(?:extends\\s+(?:\\w++|" + _TEXT + ")(?:\\.\\w++)*+" + _BEFORE + ")?class_name\\s+"
+const EXTENDS := "\\A" + _BEFORE + "(?:class_name\\s+\\w++" + _BEFORE + ")?extends\\s+"
 const KEYWORDS := ["var", "const", "func", "static", "class_name", "extends", "if", "elif", "else", "while", "for",
 	"in", "return", "pass", "break", "continue", "and", "or", "not", "true", "false", "null", "self", "signal",
 	"enum", "class", "match", "await", "is", "as"]

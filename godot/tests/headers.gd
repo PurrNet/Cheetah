@@ -1,0 +1,50 @@
+## A simulated script is found however GDScript lets its first lines be written: `class_name` and `extends` on a line each
+## or on one, with an annotation before them or not. Run by purr_godot_lower.
+extends SceneTree
+
+const SCRIPTS := {
+	"enemy.gd": "class_name Enemy extends SimulatedIdentity",
+	"ghost.gd": "class_name Ghost\nextends Enemy",
+	"boss.gd": "@abstract class_name Boss\nextends Enemy",
+	"dragon.gd": "class_name Dragon extends Boss",
+	"door.gd": "@icon(\"res://door.svg\")\n@abstract class_name Door extends SimulatedIdentity",
+	"gate.gd": "extends \"DIR/door.gd\"",
+	"health.gd": "@abstract class_name Health extends SimulatedComponent",
+	"armor.gd": "class_name Armor extends Health",
+	"weather.gd": "class_name Weather extends SimulatedSystem",
+	"crate.gd": "# A crate\n\"\"\"What it is\"\"\"\n@icon(\"res://crate(2).svg\")class_name Crate extends SimulatedIdentity",
+	"barrel.gd": "extends Crate\n\nclass_name Barrel",
+	"keg.gd": "extends Barrel   # rolls",
+	"menu.gd": "class_name Menu extends Control",   # plain, as the next are
+	"note.gd": "extends Node\n# class_name Note extends SimulatedIdentity",
+	"page.gd": "@tool\nextends Node\nconst SHOWN := \"\"\"\nclass_name Example extends SimulatedIdentity2D\n\"\"\"",
+	"inner.gd": "extends Node\nclass Inner extends SimulatedIdentity:\n\tpass",
+}
+const KINDS := {"enemy.gd": true, "ghost.gd": true, "boss.gd": true, "dragon.gd": true, "door.gd": true, "gate.gd": true,
+	"crate.gd": true, "barrel.gd": true, "keg.gd": true,
+	"health.gd": "component", "armor.gd": "component", "weather.gd": "system"}
+
+
+func _init() -> void:
+	var dir: String = OS.get_cmdline_user_args()[0]
+	DirAccess.make_dir_recursive_absolute(dir)
+	for file: String in SCRIPTS:
+		FileAccess.open(dir.path_join(file), FileAccess.WRITE).store_string(SCRIPTS[file].replace("DIR", dir) + "\n")
+	var found := []
+	PurrBuild.new()._find_scripts(dir, found)
+	var kinds := PurrBuild._simulated_paths(found)
+	var wrong := 0
+	for file: String in SCRIPTS:
+		var kind: Variant = kinds.get(dir.path_join(file))
+		if kind != KINDS.get(file):
+			wrong += 1
+			printerr("FAIL: `%s` is %s, not %s" % [SCRIPTS[file].replace("\n", " / "), kind, KINDS.get(file)])
+	# A class that extends one written on one line has its functions: what the base calls is the class's own
+	var lower := PurrLower.new()
+	lower.lower([{"path": "res://enemy.gd", "text": "class_name Enemy extends SimulatedIdentity\n\nvar hp := 1\n\nfunc _ready() -> void:\n\tSimulated.on(tick, _step)\n\nfunc _step(_delta: float) -> void:\n\thp += 1\n"},
+		{"path": "res://ghost.gd", "text": "class_name Ghost extends Enemy\n\nfunc _step(_delta: float) -> void:\n\thp += 2\n"}], [], {}, "Test")
+	if not lower.errors.is_empty() or not "enemy.hp += 2" in lower.text:
+		wrong += 1
+		printerr("FAIL: Ghost's own step isn't what runs for it: %s\n%s" % [lower.errors, lower.text])
+	print("headers: %d scripts, %d wrong" % [SCRIPTS.size(), wrong])
+	quit(1 if wrong else 0)

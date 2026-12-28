@@ -579,6 +579,7 @@ if(MODE STREQUAL "lower")
     godot("view packet text and integer lists" 30 --script res://tests/packet_text.gd)
     godot("data-only presentation skipping" 30 --script res://tests/data_only_view.gd)
     godot("each node's icon" 30 --script res://tests/icons.gd)
+    godot("a script's first lines" 30 --script res://tests/headers.gd -- "${OUT}/headers")
     godot("the packages outside simulated code" 30 --script res://tests/plain_calls.gd)
     godot("shared Purr library" 180 --script res://tests/shared_library.gd -- "${BINDINGS_CLI}"
         "${TESTS}/../../compiler/csharp/tests/shared-library/Combat.purr")
