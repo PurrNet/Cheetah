@@ -48,7 +48,11 @@ namespace Identities.Tests
 
         Cargo Spare()
         {
+#if UNITY_6000_5_OR_NEWER // (which has the search with no sort mode, and says the one with it is obsolete)
+            foreach (var one in Object.FindObjectsByType<Cargo>())
+#else
             foreach (var one in Object.FindObjectsByType<Cargo>(FindObjectsSortMode.None))
+#endif
             {
                 if (one != cargo && one.ticks > 0) return one;
             }
@@ -84,7 +88,11 @@ namespace Identities.Tests
             int ticks = cargo.ticks, lidTicks = lid.ticks, spareTicks = spare.ticks;
             yield return Until(() => cargo.ticks > ticks + 5 && lid.ticks > lidTicks + 5 && spare.ticks > spareTicks + 5, 30, "the three to go on");
             Assert.IsTrue(cargo.gameObject.activeInHierarchy && spare.gameObject.activeInHierarchy);
+#if UNITY_6000_5_OR_NEWER // (which has the search with no sort mode, and says the one with it is obsolete)
+            Assert.AreEqual(2, Object.FindObjectsByType<Cargo>(FindObjectsInactive.Include).Length, "no other is made");
+#else
             Assert.AreEqual(2, Object.FindObjectsByType<Cargo>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length, "no other is made");
+#endif
 
             cargo.CloseScene(); // The Bells, which the match is in now
             yield return Until(() => Gone(cargo) && Gone(spare) && Gone(lid), 30, "them to go with the Bells scene");
