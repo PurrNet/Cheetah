@@ -9,10 +9,7 @@ var child_count := 0
 var seen_x := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	if mode == 1 and rig != null and get_parent() == null:
 		reparent(rig)

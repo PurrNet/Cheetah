@@ -69,6 +69,16 @@ static func _untint(code: CodeEdit) -> void:
 	code.remove_meta(BEFORE)
 
 
+## The text editor of each script open in the script editor, by the script's path
+static func open_codes() -> Dictionary:
+	var out := {}
+	var scripts := EditorInterface.get_script_editor().get_open_scripts()
+	var views := _script_views()
+	for i in mini(scripts.size(), views.size()):
+		out[scripts[i].resource_path] = views[i].get_base_editor()
+	return out
+
+
 # In the order of ScriptEditor.get_open_scripts
 static func _script_views() -> Array[ScriptEditorBase]:
 	return EditorInterface.get_script_editor().get_open_script_editors().filter(

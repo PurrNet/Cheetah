@@ -6,9 +6,7 @@ const SCRIPT := """class_name Fighter\nextends SimulatedIdentity
 var stats: Combat.Stats
 var kind: Combat.Kind
 
-func _ready() -> void:
-	Simulated.on(tick, _tick)
-
+#@simulate
 func _tick(_delta: float) -> void:
 	stats = Combat.create_stats(100)
 	stats.health -= Combat.calculate_damage(10, stats.armor)
@@ -106,9 +104,7 @@ var zones: Dictionary[Combat.Rules.Zone, int] = {}
 var tint: Color
 var score: int = 0
 
-func _ready() -> void:
-	Simulated.on(tick, _tick)
-
+#@simulate
 func _tick(_delta: float) -> void:
 	mark = Combat.Rules.place(mark, Vector2i(1, 2))
 	mark = Combat.Rules.place(mark, Vector2i(1, 2), 3, Combat.Rules.Zone.Far)

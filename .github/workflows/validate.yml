@@ -805,6 +805,7 @@ jobs:
     timeout-minutes: 120
     env:
       GODOT_VERSION: 4.7.2
+      GODOT_OLDEST: 4.5.1
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
       CCACHE_DIR: ${{ github.workspace }}/build/ccache
@@ -899,6 +900,13 @@ jobs:
           console=$(cygpath -m "$RUNNER_TEMP/godot/Godot_v$GODOT_VERSION-stable_win64_console.exe")
           test -f "$console"
           echo "GODOT=$console" >> "$GITHUB_ENV"
+          # The oldest one the addon is for (purr.gdextension), for purr_godot_oldest
+          curl -fsSL -o "$RUNNER_TEMP/godot-oldest.zip" \
+            "https://github.com/godotengine/godot/releases/download/$GODOT_OLDEST-stable/Godot_v$GODOT_OLDEST-stable_win64.exe.zip"
+          (cd "$RUNNER_TEMP/godot" && cmake -E tar xf "$(cygpath -m "$RUNNER_TEMP/godot-oldest.zip")")
+          console=$(cygpath -m "$RUNNER_TEMP/godot/Godot_v$GODOT_OLDEST-stable_win64_console.exe")
+          test -f "$console"
+          echo "GODOT_OLDEST_EXE=$console" >> "$GITHUB_ENV"
       - name: Build
         run: |
           cmake --preset mingw-release
@@ -914,7 +922,7 @@ jobs:
           else
             cmake --install build/mingw-release --prefix "$purr" --component purr
           fi
-          cmake --preset release "-DPURR_GODOT=${GODOT:-}" "-DPURR_GODOT_DOTNET=${GODOT_DOTNET:-}" "-DPURR_TEST_INSTALLATION=$purr"
+          cmake --preset release "-DPURR_GODOT=${GODOT:-}" "-DPURR_GODOT_OLDEST=${GODOT_OLDEST_EXE:-}" "-DPURR_GODOT_DOTNET=${GODOT_DOTNET:-}" "-DPURR_TEST_INSTALLATION=$purr"
       - name: Unreal C++ compiler and native bridge
         if: matrix.part == 'unreal'
         run: |

@@ -17,16 +17,13 @@ static var rage := 1.0                                   # the match's, one for 
 var _flash := 0.0                                        # this machine's
 
 
-func _ready() -> void:
-	Simulated.on(spawned, _on_spawned)                   # once it, and what was made with it, is made
-	Simulated.on(tick, _move)                            # every tick, on every machine
-
-
+#@on(spawned)   # once it, and what was made with it, is made
 func _on_spawned() -> void:
 	if leader != null:
 		speed = leader.speed
 
 
+#@simulate   # every tick, on every machine
 func _move(delta: float) -> void:
 	position += -basis.z * speed * rage * delta
 
@@ -80,7 +77,7 @@ Two more have no node of their own: `SimulatedSystem` (in place of `RefCounted`)
 - **One on a bone goes with the animation** where the match plays it, by a `PurrAnimator`
   ([Where a bone is](animator.md#where-a-bone-is)). What any other `AnimationPlayer` moves can't be such a node, and the
   build says so (PGD0106).
-- **Simulated functions** are the ones you connect with `Simulated.on` or `Simulated.command`, and the helpers they
+- **Simulated functions** are the ones with `#@simulate`, `#@on(...)` or `#@command` above them, and the helpers they
   call. A helper's name doesn't start with `_`.
 
 ### Wiring a node in a text scene
@@ -111,7 +108,6 @@ second `alive`, say):
 | `alive` | For plain code and views. A destroyed node is hidden first because a correction can bring it back. In simulated code, `is_instance_valid(target)`, `target != null` and `if target:` say whether the node is still in the match |
 | `entity` | Which of the match's entities the node shows. Empty until the match makes it |
 | `give_ownership(player)`, `remove_ownership()` | Change the owner, in simulated code |
-| `tick` | The signal of every tick: `Simulated.on(tick, _move)` |
 | `early_spawned`, `spawned`, `destroyed` | Signals: the node is made (before its first tick), is in the match, is gone |
 | `shown`, `hidden` | Signals: this machine starts or stops showing it ([Hiding state from players](visibility.md)) |
 | `joint_broke` | A signal of `SimulatedRigidBody3D`, `SimulatedAnimatableBody3D` and `SimulatedVehicleBody3D`: a joint on it broke ([Physics](physics.md#joints)) |
@@ -120,7 +116,7 @@ A `SimulatedComponent` has `owner_id`, `is_owner`, `alive` and `entity` too.
 
 ## Every tick
 
-A function connected with `Simulated.on(tick, fn)` in `_ready` runs every tick, on every machine, for every object of its class. Name it as you like. Within a
+A function with `#@simulate` above it runs every tick, on every machine, for every object of its class. Name it as you like. Within a
 class, methods run in the order they're written; say otherwise where it matters:
 
 ```gdscript
@@ -130,40 +126,37 @@ extends SimulatedIdentity
 var hunger := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _move)
-	Simulated.on(tick, _bite).after(_move)               # after another function of this script
-	Simulated.on(tick, _chase).after(Enemy)              # after Enemy's
-	Simulated.on(tick, _prep).before(Stages.TICK)        # before every other tick function
-	Simulated.on(tick, _clamp).after(Stages.TICK)        # after every other tick function
-	Simulated.on(tick, _land).after(Stages.PHYSICS)      # after the physics step
-	Simulated.on(tick, _aim).after(Stages.ANIMATION)     # after the animator step, before the physics
-
-
+#@simulate
 func _move(delta: float) -> void:
 	hunger += delta
 
 
+#@simulate @after(_move)   # after another function of this script
 func _bite(_delta: float) -> void:
 	pass
 
 
+#@simulate @after(Enemy)   # after Enemy's
 func _chase(_delta: float) -> void:
 	pass
 
 
+#@simulate @before(Stages.TICK)   # before every other tick function
 func _prep(_delta: float) -> void:
 	pass
 
 
+#@simulate @after(Stages.TICK)   # after every other tick function
 func _clamp(_delta: float) -> void:
 	pass
 
 
+#@simulate @after(Stages.PHYSICS)   # after the physics step
 func _land(_delta: float) -> void:
 	pass
 
 
+#@simulate @after(Stages.ANIMATION)   # after the animator step, before the physics
 func _aim(_delta: float) -> void:
 	pass
 ```
@@ -179,8 +172,24 @@ runs before that step, and skips the ticks after it.
 The match's clock (its tick, the tick's length, pausing) is on `Match`: see
 [The match clock, pausing and slow motion](time-scale.md).
 
-Connect what a script runs at the very top of `_ready()`, one line after another, before anything else. A tick
-function takes the tick's length, `delta`.
+### Attributes
+
+`#@simulate` is one of Cheetah's **attributes**: comments that start with `#@`, on the lines right above what they are for.
+Several go on one line, with an `@` before each, or on lines of their own, and a comment of yours can follow them. The
+script editor offers them as you type `#@`, and a misspelled one is an error as you save. A tick function takes the
+tick's length, `delta`.
+
+| Above a function | It runs |
+|---|---|
+| `#@simulate` | Every tick |
+| `#@on(damaged)` | In the match, as a signal is emitted ([Events](events.md)) |
+| `#@on(damaged) @local` | On this machine, as the signal is emitted. With `@verified` too, once the server confirmed it |
+| `#@on_changed(hp)` | As a field changes, with `@local` and `@verified` as above ([Views](views.md#reacting-when-a-field-changes)) |
+| `#@command @with_ownership`, `#@command @sender` | As a player's machine sends it: the owner's alone, or anyone's ([Commands](commands.md)) |
+| `#@view_call` | On this machine, where simulated code calls it ([Views](views.md)) |
+
+`@after(...)` and `@before(...)` order what the match runs. Above a field go `#@position` and `#@rotation`
+([Smoothing](views.md)), `#@match_result` ([The result](match-result.md)) and those of an [input](input.md).
 
 ## When it is made, and destroyed
 
@@ -188,18 +197,19 @@ Two events start an object. The first comes as it is made; the second once every
 objects, a prefab's parts) has had its first, so another object it names is ready. Then the object ticks until it is
 destroyed.
 
-| Moment | Connect |
+| Moment | Mark |
 |---|---|
-| As it is made | `Simulated.on(early_spawned, fn)` |
-| Everything made with it is ready | `Simulated.on(spawned, fn)` |
-| Destroyed | `Simulated.on(destroyed, fn)` |
+| As it is made | `#@on(early_spawned)` |
+| Everything made with it is ready | `#@on(spawned)` |
+| Destroyed | `#@on(destroyed)` |
 
 Use `early_spawned` to initialize the node's own fields. Read exported links to other scene nodes
 in `spawned`, after the scene has wired them. For example, a puzzle can compute its grid position in
 `early_spawned` and count the mirrors in an exported array in `spawned`.
 
-`_ready()` connects; `_process` is this machine's code. Simulated functions run only once connected: an unconnected
-`_tick` or `_on_<signal>` is refused (PGD0097).
+Godot's `_ready`, `_process` and `_physics_process` stay Godot's: this machine's code, which reads the match and changes
+nothing of it. A function runs in the match only with a mark above it: a `_tick` or `_on_<signal>` with none is refused
+(PGD0097).
 
 ## Methods with no mark
 
@@ -224,7 +234,8 @@ func refill() -> void:
 func flash() -> void:
 	_label.show()           # uses what only this machine has
 
-func _step(_delta: float) -> void:   # connected with Simulated.on
+#@simulate
+func _step(_delta: float) -> void:
 	refill()
 	flash()                 # PGD0021: write Simulated.view(func(): flash())
 
@@ -242,9 +253,9 @@ func buy() -> void:
 To change the match from this machine's code, send a [command](commands.md). What an object
 does as it goes belongs in the method that hears it destroyed ([When it is made, and destroyed](#when-it-is-made-and-destroyed)).
 
-`Simulated.on(tick, _move)` registers a callback, so `_move` can run in the match. Inside it, call
-`advance(direction, delta)` as in [Your first game](getting-started.md). An unregistered
-`_advance` is local: a leading `_` marks a function as this machine's, whatever it does. For PGD0021, rename both the
+With `#@simulate` above it, `_move` runs in the match. Inside it, call
+`advance(direction, delta)` as in [Your first game](getting-started.md). An `_advance` with no mark
+is local: a leading `_` marks a function as this machine's, whatever it does. For PGD0021, rename both the
 helper and its calls if it does simulation work. For display work, call it in a view: `Simulated.view(func(): _flash())`.
 
 ### Constants and grid cells
@@ -262,9 +273,7 @@ extends SimulatedIdentity2D
 const CELL_SIZE := 32
 var cells: Array[Vector2i] = []
 
-func _ready() -> void:
-	Simulated.on(spawned, _fill)
-
+#@on(spawned)
 func _fill() -> void:
 	cells.append(Vector2i(0, 0))
 	cells.append(Vector2i(1, 0))
@@ -298,7 +307,7 @@ match's time, which stops while the match is paused (see [Coroutines](coroutines
 
 ## Code over many objects
 
-A static function connected with `Simulated.on(tick, fn)` in `_ready` that takes several simulated classes runs once for each object that has them all. Use it in
+A static function with `#@simulate` above it that takes several simulated classes runs once for each object that has them all. Use it in
 place of looking up another script of the same object.
 
 Here a `SimulatedComponent` child (`Stunnable`) adds data to the node above it, and a `SimulatedSystem`, which holds no
@@ -309,10 +318,7 @@ class_name StunSystem
 extends SimulatedSystem
 
 
-static func _ready() -> void:
-	Simulated.on(Simulated.tick, recover).before(Stages.PHYSICS)
-
-
+#@simulate @before(Stages.PHYSICS)
 static func recover(guard: Guard, stunnable: Stunnable, delta: float) -> void:   # each node with both
 	stunnable.seconds_left = maxf(0.0, stunnable.seconds_left - delta)
 ```

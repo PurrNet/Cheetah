@@ -59,8 +59,8 @@ func _shown() -> _Shown:
 # Whether the match has this animator, so that a change by this machine's code is left undone, and said
 func _kept(change: String) -> bool:
 	var shown := _shown()
-	return shown != null and shown.kept(self, change, "Change it in simulated code (a function given to Simulated.on or "
-		+ "Simulated.command), and send a command to ask for it from here.")
+	return shown != null and shown.kept(self, change, "Change it in simulated code (a function with #@simulate, #@on(...) or "
+		+ "#@command above it), and send a command to ask for it from here.")
 
 
 static func _hash_of(name_or_hash: Variant) -> int:

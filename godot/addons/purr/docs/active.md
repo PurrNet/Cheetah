@@ -14,10 +14,7 @@ extends SimulatedIdentity
 var ticks := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	ticks += 1
 	if ticks == 30:
@@ -67,10 +64,7 @@ extends SimulatedIdentity
 var ticks := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	ticks += 1
 	if ticks == 60:
@@ -88,10 +82,7 @@ extends SimulatedIdentity
 var ticks := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	ticks += 1
 	if ticks <= 10:

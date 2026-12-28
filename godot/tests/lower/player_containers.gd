@@ -22,13 +22,7 @@ static var global_scores: Dictionary[int, int] = {}
 static var leader := 0
 
 
-func _ready() -> void:
-	Simulated.on(spawned, _open)
-	Simulated.on(awarded, _on_awarded)
-	Simulated.command(score).with_sender()
-	Simulated.command(leave).with_sender()
-
-
+#@on(spawned)
 func _open() -> void:
 	group = Visibility.create_group(Audience.none)
 
@@ -48,11 +42,13 @@ func score_of(table: Dictionary[int, int], who: int) -> int:
 	return table.get(who, 0)
 
 
+#@on(awarded)
 func _on_awarded(who: int, points: int) -> void:
 	if who != 0:
 		scores[who] = scores.get(who, 0) + points
 
 
+#@command @sender
 func score(sender: int) -> void:
 	scores[sender] = scores.get(sender, 0) + 1
 	seen.append(sender)
@@ -105,6 +101,7 @@ func score(sender: int) -> void:
 	Visibility.update_group(group, Audience.from(seen))
 
 
+#@command @sender
 func leave(sender: int) -> void:
 	seen.erase(sender)
 	scores.erase(sender)

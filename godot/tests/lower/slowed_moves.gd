@@ -7,15 +7,12 @@ extends SimulatedCharacterBody2D
 var how := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.command(slow).with_sender()
-
-
+#@command @sender
 func slow(_sender: int, value: float) -> void:
 	Match.time_scale = value
 
 
+#@simulate
 func _step(delta: float) -> void:
 	velocity = Vector2(0.0, 60.0)
 	if how == 2:

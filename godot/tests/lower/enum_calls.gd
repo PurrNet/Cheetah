@@ -28,16 +28,12 @@ var other: EnumCaller
 var total := 0
 
 
-func _ready() -> void:
-	Simulated.on(changed, _on)
-	Simulated.on(tick, _run)
-	Simulated.command(force).with_sender()
-
-
+#@on(changed)
 func _on(_old: int, now: int) -> void:
 	total += now
 
 
+#@command @sender
 func force(_who: int, next: int) -> void:
 	total = next
 
@@ -51,6 +47,7 @@ func pick(n: int) -> Mood:
 	return n
 
 
+#@simulate
 func _run(_delta: float) -> void:
 	brain.go(mood)
 	brain = Brain.new(mood)

@@ -10,10 +10,7 @@ var lastRoll: float = 0.0
 var rolls: int = 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, Tick)
-
-
+#@simulate
 func Tick(_delta: float) -> void:
 	var r: float = randf()
 	lastRoll = r

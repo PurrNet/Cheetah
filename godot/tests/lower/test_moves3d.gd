@@ -14,10 +14,7 @@ var elsewhere := false
 var kept := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	grounded = test_move(global_transform, Vector3.DOWN * 0.1)
 	along = test_move(global_transform, Vector3.RIGHT)

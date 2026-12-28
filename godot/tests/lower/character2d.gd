@@ -13,10 +13,7 @@ var walled := false
 var slope := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y += gravity * delta

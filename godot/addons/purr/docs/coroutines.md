@@ -15,10 +15,7 @@ extends SimulatedIdentity
 var armed := false
 
 
-func _ready() -> void:
-	Simulated.on(spawned, _on_spawned)
-
-
+#@on(spawned)
 func _on_spawned() -> void:
 	arm_and_detonate()
 

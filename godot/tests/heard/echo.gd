@@ -6,9 +6,6 @@ extends SimulatedComponent
 var beat := 0
 
 
-func _ready() -> void:
-	Simulated.changed_local("beat", _beat_changed)
-
-
+#@on_changed(beat) @local
 func _beat_changed(was: int, now: int) -> void:
 	HeardLog.lines.append("echo %d to %d" % [was, now])

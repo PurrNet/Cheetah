@@ -50,9 +50,9 @@ system MoodCounter__step(mut MoodCounter moodCounter, mut MoodCounterStatics moo
     moodCounter.moods.Add(int(MoodCounter_Mood.REST));
     moodCounter.moods = [int(MoodCounter_Mood.REST), int(mood)];
     moodCounter.table[int(MoodCounter_Mood.CHASE)] = int(MoodCounter_Mood.REST);
-    mut Map<int, int> entries__47_10 = [];
-    entries__47_10[int(MoodCounter_Mood.CHASE)] = int(MoodCounter_Mood.REST);
-    moodCounter.table = entries__47_10;
+    mut Map<int, int> entries__44_10 = [];
+    entries__44_10[int(MoodCounter_Mood.CHASE)] = int(MoodCounter_Mood.REST);
+    moodCounter.table = entries__44_10;
     mut List<int> listed = [int(MoodCounter_Mood.CHASE)];
     mut Map<int, int> tabled = [];
     tabled[1] = int(MoodCounter_Mood.CHASE);
@@ -87,8 +87,8 @@ system MoodCounter__step(mut MoodCounter moodCounter, mut MoodCounterStatics moo
     moodCounter.last = Math.Abs(int(mood)) + Math.Clamp(moodCounter.last, int(MoodCounter_Mood.WANDER), int(MoodCounter_Mood.REST)) + Math.Min(moodCounter.last, int(MoodCounter_Mood.CHASE)) + Math.Min(int(mood), int(MoodCounter_Mood.REST));
     float2 at = float2(int(mood), int(MoodCounter_Mood.CHASE));
     moodCounter.last += int(at.x);
-    int i__end_71 = int(MoodCounter_Mood.REST);
-    for (mut int i = 0; i < i__end_71; i++)
+    int i__end_68 = int(MoodCounter_Mood.REST);
+    for (mut int i = 0; i < i__end_68; i++)
     {
         moodCounter.last += i;
     }

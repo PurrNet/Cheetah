@@ -6,10 +6,7 @@ extends SimulatedIdentity
 @export var aimer: PackedScene
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _on_player_joined)
-
-
+#@on(Simulated.player_joined)
 func _on_player_joined(player: int) -> void:
 	var made := aimer.instantiate() as Aimer
 	made.give_ownership(player)

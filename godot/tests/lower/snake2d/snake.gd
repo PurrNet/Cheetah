@@ -6,10 +6,7 @@ extends SimulatedIdentity2D
 var cell := Vector2i.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	position.y = 10.0
 	position.x += 2.0

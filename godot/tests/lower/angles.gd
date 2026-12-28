@@ -8,10 +8,7 @@ var seen := Vector3.ZERO
 var heading := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	rotation = Vector3(0, delta, 0)
 	self.rotation += Vector3(delta, 0, 0)

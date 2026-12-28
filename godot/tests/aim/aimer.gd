@@ -27,10 +27,7 @@ var lens := Vector2.ZERO # Its field of view and its shape
 var planes := Vector2.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float, look: Look) -> void:
 	yaw = look.yaw
 	doubled = look.twice()

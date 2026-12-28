@@ -163,7 +163,6 @@ public class Automaton : SimulatedIdentity
 class_name Automaton
 extends SimulatedIdentity
 
-@warning_ignore("unused_signal")
 signal swing_hit
 
 @onready var anim: PurrAnimator = $PurrAnimator
@@ -174,16 +173,12 @@ var idle := false
 var swing_hits := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _drive)
-	Simulated.on(swing_hit, _on_swing_hit)
-	Simulated.command(swing).with_sender()
-
-
+#@command @sender
 func swing(_sender: int) -> void:
 	swing_queued = true
 
 
+#@simulate
 func _drive(_delta: float) -> void:
 	anim.set_float("speed", move_speed)
 	if swing_queued:
@@ -193,6 +188,7 @@ func _drive(_delta: float) -> void:
 
 
 # A Call Method key on the Swing animation that names swing_hit
+#@on(swing_hit)
 func _on_swing_hit() -> void:
 	swing_hits += 1
 ```
@@ -492,7 +488,7 @@ Assert.AreEqual(before + 1, fighter.swingHits);
 
 :::godot
 A **Call Method** track key that names one of your script's signals emits it in the match, so
-`Simulated.on(swing_hit, _on_swing_hit)` runs at that frame on every machine.
+a function with `#@on(swing_hit)` above it runs at that frame on every machine.
 :::
 
 :::godot-csharp
@@ -565,10 +561,7 @@ extends SimulatedIdentity
 var aimed_from := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _aim)
-
-
+#@simulate
 func _aim(_delta: float) -> void:
 	if muzzle != null:
 		aimed_from = muzzle.global_position
@@ -653,10 +646,7 @@ extends SimulatedIdentity
 @export var kick := 0.0   # radians
 
 
-func _ready() -> void:
-	Simulated.on(tick, _kick).after(Stages.ANIMATION)
-
-
+#@simulate @after(Stages.ANIMATION)
 func _kick(_delta: float) -> void:
 	if upper_arm != null:
 		upper_arm.quaternion = upper_arm.quaternion * Quaternion(Vector3.BACK, kick)

@@ -20,8 +20,8 @@ system SlideContacts__step(mut SlideContacts slideContacts, mut Box3D.Body body,
     for (mut int i = 0; i < character.slid.count; i++)
     {
         Godot.Collision3D c = character.slid[i];
-        int j__end_20 = c.contacts.count;
-        for (mut int j = 0; j < j__end_20; j++)
+        int j__end_17 = c.contacts.count;
+        for (mut int j = 0; j < j__end_17; j++)
         {
             if (c.contacts[j].normal.y < 0.5)
             {

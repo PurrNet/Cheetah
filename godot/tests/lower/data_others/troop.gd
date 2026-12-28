@@ -5,8 +5,7 @@ class Unit:
 	var who := 0
 var units: Array[Unit] = []
 var chosen := 0
-func _ready() -> void:
-	Simulated.on(tick, _step)
+#@simulate
 func _step(_delta: float) -> void:
 	if units.is_empty():
 		units.append(Unit.new())

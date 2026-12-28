@@ -3249,19 +3249,11 @@ static bool meta_of(const GDExtensionObjectPtr object, const char *name, gd_vari
     return has;
 }
 
-// Emits the signal on its node, and on the node's verified copies of it (Simulated._World.verified_of). False, with
-// nothing emitted, for one that is the runner's after all. A handler can do anything: nothing of `self` is held past it.
-static bool raise_signal(purr_simulation *self, const held_event *h, const purr_view_type *t, const event_kind *kind)
+// Emits the signal on an object that has it, and on the object's verified copies of it (Simulated._World.verified_of).
+// values[0] is its name. A handler can do anything.
+static void emit_heard(const uint64_t id, gd_variant *values, const uint32_t count, const uint32_t flags)
 {
-    const GDExtensionObjectPtr object = gd.object_of(self->nodes[h->slot].id);
-    if (!object || !object_says(gd.has_signal, object, &kind->signal)) return true;
-    gd_variant values[1u + MOST_EVENT_FIELDS];
-    if (!signal_arguments(self, h, t, &values[1])) return false;
-    const uint32_t count = 1u + t->field_count;
-    gd.from_type[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&values[0], (GDExtensionTypePtr)&kind->signal);
-    const uint64_t id = self->nodes[h->slot].id;
-    const uint32_t flags = h->event.flags;
-    if (flags & PURR_VIEW_EVENT_PREDICTED) emit(object, values, count);
+    if (flags & PURR_VIEW_EVENT_PREDICTED) emit(gd.object_of(id), values, count);
     const GDExtensionObjectPtr still = flags & PURR_VIEW_EVENT_VERIFIED ? gd.object_of(id) : NULL;
     gd_variant held;
     if (still && meta_of(still, "_purr_verified", &held)) {
@@ -3274,6 +3266,35 @@ static bool raise_signal(purr_simulation *self, const held_event *h, const purr_
         if (copies && object_says(gd.has_user_signal, copies, &signal)) emit(copies, values, count);
         gd.destroy[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&signal);
         gd.variant_destroy(&held);
+    }
+}
+
+// Raises a signal on its node or, where a component declares it, on each component of the node that does. False, with
+// nothing emitted, for one that is the runner's after all. Nothing of `self` is held past a handler.
+static bool raise_signal(purr_simulation *self, const held_event *h, const purr_view_type *t, const event_kind *kind)
+{
+    const uint64_t id = self->nodes[h->slot].id;
+    const GDExtensionObjectPtr object = gd.object_of(id);
+    if (!object) return true;
+    const bool own = object_says(gd.has_signal, object, &kind->signal);
+    if (!own && !self->nodes[h->slot].component_count) return true;
+    gd_variant values[1u + MOST_EVENT_FIELDS];
+    if (!signal_arguments(self, h, t, &values[1])) return false;
+    const uint32_t count = 1u + t->field_count;
+    const uint32_t flags = h->event.flags;
+    gd.from_type[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&values[0], (GDExtensionTypePtr)&kind->signal);
+    if (own) emit_heard(id, values, count, flags);
+    for (uint32_t i = 0; !own; i++) {
+        const shown_node *node = shown_of(self, h->slot);
+        if (!node || node->id != id || i >= node->component_count) break;
+        const uint64_t part = node->components[i].id;
+        const GDExtensionObjectPtr component = part ? gd.object_of(part) : NULL;
+        if (!component) continue;
+        gd_ref signal;
+        gd.to_type[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&signal, &values[0]);
+        const bool its = object_says(gd.has_signal, component, &signal);
+        gd.destroy[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&signal);
+        if (its) emit_heard(part, values, count, flags);
     }
     for (uint32_t i = 0; i < count; i++) gd.variant_destroy(&values[i]);
     return true;
@@ -3308,14 +3329,14 @@ static void call_change(const gd_variant *fn, const gd_variant *was, const gd_va
     if (error.error == GDEXTENSION_CALL_OK) return;
     char why[512];
     snprintf(why, sizeof why,
-             "Purr: can't call what hears the change of %.*s. The function given to Simulated.changed_local or "
-             "Simulated.changed_verified takes nothing, the new value, or the old value and the new one, of the variable's type.",
+             "Purr: can't call what hears the change of %.*s. The function with `#@on_changed(...) @local` above it (Simulated.changed_local, or "
+             "changed_verified) takes nothing, the new value, or the old value and the new one, of the variable's type.",
              (int)kind->field_length, kind->field);
     gd.print_error(why, "Simulated.changed_local", "res://addons/purr/runtime/simulated.gd", 0, true);
 }
 
 // Calls what the script whose field changed, the node's or a component's of it, asked to hear of the change
-// (Simulated.changed_local and changed_verified, which keep it in the meta of their node), in the order it asked. False,
+// (`#@on_changed(...) @local` and Simulated.changed_local, kept in the meta of their node), in the order it asked. False,
 // with nothing called, for one that is the runner's after all.
 static bool raise_change(purr_simulation *self, const held_event *h, const purr_view_type *t, const event_kind *kind)
 {
@@ -4435,7 +4456,7 @@ static void m_send_command(purr_simulation *self, const void *const *args, void 
     bool ok = false;
 
     if (!cmd_name || !purr_view_cmd_begin_named(&self->cmd_builder, self->schema, cmd_name)) {
-        say(self, "Purr: no command `%s`. Declare it with Simulated.command(...) and build again.",
+        say(self, "Purr: no command `%s`. Write `#@command` above it ([Command] in C#) and build again.",
             cmd_name ? cmd_name : "");
         goto done;
     }
@@ -6191,8 +6212,11 @@ PURR_GODOT_EXPORT GDExtensionBool purr_godot_init(const GDExtensionInterfaceGetP
     GET(construct_object, "classdb_construct_object2");
     GET(set_instance, "object_set_instance");
     GET(register_class, "classdb_register_extension_class4");
-    fn = get("classdb_register_extension_class6"); // NULL before 4.7
-    memcpy(&gd.register_class6, &fn, sizeof fn);
+    GDExtensionInterfaceGetGodotVersion2 get_version;
+    LOCAL(get_version, "get_godot_version2");
+    GDExtensionGodotVersion2 godot;
+    get_version(&godot);
+    if (godot.major > 4 || godot.minor >= 7) GET(register_class6, "classdb_register_extension_class6"); // Asking an older one is an error it prints
     GET(register_method, "classdb_register_extension_class_method");
     GET(ptrcall, "object_method_bind_ptrcall");
     GET(bind_call, "object_method_bind_call");

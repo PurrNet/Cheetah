@@ -1,10 +1,10 @@
 @icon("res://addons/purr/icons/SimulatedArea3D.svg")
-## An Area3D simulated in the match. Connect `body_entered` and `body_exited` in `_ready` with
-## `Simulated.on(body_entered, _touched)`.
+## An Area3D simulated in the match. Write `#@on(body_entered)` or `#@on(body_exited)` above the function that
+## handles it.
 class_name SimulatedArea3D
 extends Area3D
 
-var entity: Dictionary = {}
+var entity: Dictionary = preload("res://addons/purr/runtime/simulated_only.gd").entity_of(self)
 var alive := false
 ## Whether this machine's player owns the entity.
 var is_owner := false

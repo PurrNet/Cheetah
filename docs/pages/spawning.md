@@ -51,10 +51,7 @@ extends SimulatedIdentity
 var joined := 0
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _on_player_joined)
-
-
+#@on(Simulated.player_joined)
 func _on_player_joined(player: int) -> void:
 	for body: Player in Simulated.find_all(Player):
 		if body.owner_id == player:
@@ -369,10 +366,7 @@ extends SimulatedIdentity
 var number := 0
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_left, _on_player_left)
-
-
+#@on(Simulated.player_left)
 func _on_player_left(player: int) -> void:
 	if owner_id == player:
 		for board: Scoreboard in Simulated.find_all(Scoreboard):
@@ -539,10 +533,7 @@ var seeker: int                                          # the player who seeks
 var has_seeker := false
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _on_player_joined)
-
-
+#@on(Simulated.player_joined)
 func _on_player_joined(player: int) -> void:
 	if not has_seeker:
 		seeker = player
@@ -732,10 +723,7 @@ extends SimulatedIdentity
 var reach := 8.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _shoot)
-
-
+#@simulate
 func _shoot(_delta: float) -> void:
 	var target: Target = null
 	var best := reach
@@ -1021,10 +1009,7 @@ extends SimulatedIdentity
 @export var seat: Seat
 
 
-func _ready() -> void:
-	Simulated.on(spawned, _mount)
-
-
+#@on(spawned)
 func _mount() -> void:
 	if seat == null:
 		return
@@ -1170,10 +1155,7 @@ extends SimulatedIdentity
 var home := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _fall)
-
-
+#@simulate
 func _fall(_delta: float) -> void:
 	if position.y > -10.0:
 		return

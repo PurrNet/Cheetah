@@ -26,7 +26,7 @@ func says(what: String, line: Callable) -> void:
 	heard.errors.clear()
 	line.call()
 	check(heard.errors.size() == 1 and heard.errors[0].begins_with("Purr: %s only works in simulated code" % what)
-		and heard.errors[0].contains("Simulated.on"), "%s said %s" % [what, heard.errors])
+		and heard.errors[0].contains("#@on"), "%s said %s" % [what, heard.errors])
 
 
 func _initialize() -> void:

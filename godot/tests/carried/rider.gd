@@ -6,10 +6,7 @@ extends SimulatedCharacterBody3D
 var ticks := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	ticks += 1
 	velocity.x = 0.0

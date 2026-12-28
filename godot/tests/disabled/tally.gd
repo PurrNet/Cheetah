@@ -6,9 +6,6 @@ extends SimulatedComponent
 var ticks := 0
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	ticks += 1

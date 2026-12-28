@@ -30,6 +30,8 @@ const PREDICTION := "cheetah/prediction"
 ## The autoload that runs the game (PurrRunner), and its script
 const AUTOLOAD := "Purr"
 const RUNNER := "res://addons/purr/runtime/purr_runner.gd"
+## Godot's warning of a signal its own script never names (allow_signals)
+const UNUSED_SIGNAL := "debug/gdscript/warnings/unused_signal"
 
 ## {file, line, col, severity ("error", "warning"), code, message, notes: [String]}; file a res:// path where it's
 ## the project's, a path on disk where it's purr's own
@@ -132,8 +134,19 @@ static func add_autoload() -> void:
 	if ProjectSettings.has_setting("autoload/" + AUTOLOAD):
 		return
 	ProjectSettings.set_setting("autoload/" + AUTOLOAD, "*" + RUNNER)
+	allow_signals()
 	if ProjectSettings.save() != OK:
 		push_error("Purr: can't save project.godot, so the game has no Purr autoload to run it. Add `%s=\"*%s\"` under [autoload] in project.godot." % [AUTOLOAD, RUNNER])
+
+
+## Turns off Godot's warning of a signal its own script never names, whether it was on: a node's signals are emitted by the
+## nodes that hit it, and `#@on(damaged)` is a comment to Godot, so it warns of good ones. Once, as the addon sets a project
+## up or updates its scripts: a project that turns it on again keeps it. The caller saves the settings.
+static func allow_signals() -> bool:
+	if int(ProjectSettings.get_setting(UNUSED_SIGNAL, 0)) == 0:
+		return false
+	ProjectSettings.set_setting(UNUSED_SIGNAL, 0)
+	return true
 
 
 func _has_gd(dir: String) -> bool:
@@ -578,9 +591,26 @@ func lower_project() -> PurrLower:
 	if FileAccess.file_exists(packages):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(packages))
 	_write(OUT.path_join("godot.json"), JSON.stringify({"scene": PurrLower.main_scene_path(),
-		"nodes": lower.nodes, "scenes": lower.scenes, "levels": _levels_shown(lower.levels), "components": lower.components, "views": lower.views, "system_views": lower.system_views,
+		"nodes": lower.nodes, "scenes": lower.scenes, "levels": _levels_shown(lower.levels), "components": lower.components, "views": lower.views, "system_views": lower.system_views, "here": lower.here,
 		"data": lower.data.shown(), "screen": lower.screen_sampler()}, "  "))
 	return lower
+
+
+## Writes every simulated script's old calls (`Simulated.on(tick, _move)` in `_ready`) as the attributes they are now
+## (`#@simulate` above `func _move`): the text of each it changed, by its path. `open`: the text of those that another
+## program holds, by their paths, which are read from it and left for it to write
+func update_scripts(open := {}) -> Dictionary:
+	var scripts := []
+	_find_scripts("res://", scripts)
+	for script: Dictionary in scripts:
+		script.text = open.get(script.path, script.text)
+	var changed := PurrLower.updated(scripts)
+	for path: String in changed.keys():
+		if not open.has(path) and not _write(path, changed[path]):
+			changed.erase(path)
+	if not changed.is_empty() and allow_signals() and ProjectSettings.save() != OK:
+		_general("Purr: can't save project.godot, so Godot warns of each signal that only other scripts emit. Set %s to Ignore in Project Settings." % UNUSED_SIGNAL)
+	return changed
 
 
 ## A file whose bytes are `text`'s is left alone: purr knows an unchanged game by its files' times.
@@ -671,7 +701,7 @@ func _find_scripts(dir: String, out: Array, plain = null, all := []) -> void:
 	for s in all:
 		if simulated.has(s.path):
 			out.append(s)
-		elif plain != null and (s.text.contains("worker") or s.text.contains("native") or PurrLower.has_physics_read(s.text)
+		elif plain != null and (s.text.contains("worker") or s.text.contains("native") or PurrGDAttributes.may_have(s.text) or PurrLower.has_physics_read(s.text)
 				or simulated_names.any(func(name: String) -> bool: return s.text.contains(name))):
 			plain.append(s)
 

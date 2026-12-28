@@ -3,7 +3,7 @@
 ## case is a scene made here of Godot's nodes, walked and lowered as the build does its main scene. Run by purr_godot_lower.
 extends SceneTree
 
-const HEAD := "class_name %s\nextends %s\n\nvar hp := 3\n\nfunc _ready() -> void:\n\tSimulated.on(tick, _step)\n\n"
+const HEAD := "class_name %s\nextends %s\n\nvar hp := 3\n\n#@simulate\n"
 
 var failed := 0
 var cases := 0
@@ -27,7 +27,7 @@ func _initialize() -> void:
 	_case("a RigidBody2D", _node(RigidBody2D.new(), "Ball", "plain_e", flat), "plain_e:10 PGD0120 ", ["Make PlainE extend SimulatedRigidBody2D instead of SimulatedIdentity2D."])
 	var asks := HEAD % ["PlainF", "SimulatedIdentity"] + "func _step(_delta: float) -> void:\n\tfor b: PlainB in Simulated.find_all(PlainB):\n\t\tb.scale = Vector3.ONE * 2.0\n"
 	_case("another node's scale, set by this one's", _node(RigidBody3D.new(), "Crate", "plain_b", counts, [["plain_f", asks]]), "plain_f:11 PGD0120 ", ["which has PlainB, is a RigidBody3D"])
-	var system := "class_name PlainSystem\nextends SimulatedSystem\n\nstatic func _ready() -> void:\n\tSimulated.on(Simulated.tick, _all)\n\nstatic func _all(b: PlainB) -> void:\n\tb.position.y += 0.1\n"
+	var system := "class_name PlainSystem\nextends SimulatedSystem\n\n#@simulate\nstatic func _all(b: PlainB) -> void:\n\tb.position.y += 0.1\n"
 	_case("a system's, over its nodes", _node(RigidBody3D.new(), "Crate", "plain_b", counts, [["plain_system", system]]), "plain_system:8 PGD0120 ", ["which has PlainB, is a RigidBody3D"])
 	var car := VehicleBody3D.new()
 	car.name = "Car"
@@ -100,6 +100,6 @@ func _made(moves: String) -> void:
 	packed.pack(crate)
 	ResourceSaver.save(packed, "res://tests/plain_crate.tscn")
 	crate.free()
-	var maker := "extends SimulatedIdentity\n\nfunc _ready() -> void:\n\tSimulated.on(tick, _step)\n\nfunc _step(_delta: float) -> void:\n\tvar made := preload(\"res://tests/plain_crate.tscn\").instantiate() as PlainA\n\tadd_sibling(made)\n"
+	var maker := "extends SimulatedIdentity\n\n#@simulate\nfunc _step(_delta: float) -> void:\n\tvar made := preload(\"res://tests/plain_crate.tscn\").instantiate() as PlainA\n\tadd_sibling(made)\n"
 	_case("the root of a scene code instantiates", _node(Node3D.new(), "Maker", "plain_maker", maker, [["plain_a", moves]]), "plain_a:11 PGD0120 ",
 		["the root in res://tests/plain_crate.tscn, which has PlainA, is a RigidBody3D"])

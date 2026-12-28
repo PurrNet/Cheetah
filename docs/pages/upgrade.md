@@ -218,6 +218,44 @@ The next build fetches the new version's `purr` and writes `src/game` again. (If
 `purr({ purr })`, update it to the matching version or take it out so the plugin uses its own.)
 :::
 
+:::godot godot-csharp
+## From 0.56 and older
+:::
+
+:::godot
+What a function is for is written above it now, in a comment that starts with `#@`, where it was a call in `_ready`:
+
+```gdscript godot fragment
+# Before
+func _ready() -> void:
+    Simulated.on(tick, _move)
+    Simulated.on(damaged, _on_damaged)
+    Simulated.command(buy).with_ownership()
+
+# After
+#@simulate
+func _move(delta: float) -> void:
+
+#@on(damaged)
+func _on_damaged(amount: int) -> void:
+
+#@command @with_ownership
+func buy(item: int) -> void:
+```
+
+- **The old calls still work.** Each one is a warning (`PGD0133`) that gives the new line and where it goes.
+- **To change them all at once**, open **Project > Tools > Cheetah: Update Scripts**. It moves every call of the project's
+  scripts to its function or field and leaves the rest of the file as it is. Commit your project first, so you can look
+  through what it changed.
+- **Godot 4.5** is the oldest version the addon runs on.
+- **Godot's `unused_signal` warning** is turned off in the project's settings, once. A signal that is heard by a `#@on(...)` and
+  emitted by another script looks unused to Godot. Turn it back on in **Project Settings > Debug > GDScript** if you want it.
+:::
+
+:::godot-csharp
+**Godot 4.5** is the oldest version the addon runs on.
+:::
+
 ## From 0.55 and older
 
 A match no longer starts by itself as a level loads: it starts when

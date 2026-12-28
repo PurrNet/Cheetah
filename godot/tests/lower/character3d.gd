@@ -6,10 +6,7 @@ var jump_speed: float = 6.0
 var jumped: int = 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	var dir := Input.get_axis("ui_left", "ui_right")
 	velocity.x = dir * speed

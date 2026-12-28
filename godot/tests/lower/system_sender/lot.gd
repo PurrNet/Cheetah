@@ -7,9 +7,6 @@ var buyer := 0
 var price := 0
 
 
-func _ready() -> void:
-	Simulated.command(bid).with_sender()
-
-
+#@command @sender
 func bid(sender: int, amount: int) -> void:
 	requested.emit(sender, amount)

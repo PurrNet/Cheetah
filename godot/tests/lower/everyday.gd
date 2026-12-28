@@ -17,10 +17,7 @@ var living: bool:
 var half: int: get = half_hp
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	if not said.is_empty():
 		return

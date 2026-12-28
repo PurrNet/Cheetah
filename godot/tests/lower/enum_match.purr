@@ -28,15 +28,15 @@ system MoodKeeper__step(mut MoodKeeper moodKeeper)
     {
         moodKeeper.ticks = 0;
     }
-    int matched_24_0 = moodKeeper.state;
-    MoodKeeper_Mood matched_24_1 = moodKeeper.mood;
-    if (MoodKeeper_Mood(matched_24_0) == MoodKeeper_Mood.CHASE && matched_24_1 == MoodKeeper_Mood(0))
+    int matched_21_0 = moodKeeper.state;
+    MoodKeeper_Mood matched_21_1 = moodKeeper.mood;
+    if (MoodKeeper_Mood(matched_21_0) == MoodKeeper_Mood.CHASE && matched_21_1 == MoodKeeper_Mood(0))
     {
         moodKeeper.ticks += 3;
     }
-    else if (MoodKeeper_Mood(matched_24_0) == MoodKeeper_Mood.REST)
+    else if (MoodKeeper_Mood(matched_21_0) == MoodKeeper_Mood.REST)
     {
-        MoodKeeper_Mood other = matched_24_1;
+        MoodKeeper_Mood other = matched_21_1;
         moodKeeper.ticks += int(other);
     }
     if (moodKeeper.mood == MoodKeeper_Mood(0))

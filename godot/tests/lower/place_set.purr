@@ -14,13 +14,13 @@ component Lift
 system Lift__step(Lift lift, Time time, mut World world, query (with Lift) everyLift)
 {
     float delta = time.delta;
-    { mut var placed_15_8 = Godot.LocalPositionOf(world, lift.other); placed_15_8.y = 1.0; Godot.SetLocalPositionOf(world, lift.other, placed_15_8); }
-    { mut var placed_16_8 = Godot.PositionOf(world, lift.other); placed_16_8.x += lift.aim.x * delta; Godot.SetPositionOf(world, lift.other, placed_16_8); }
+    { mut var placed_12_8 = Godot.LocalPositionOf(world, lift.other); placed_12_8.y = 1.0; Godot.SetLocalPositionOf(world, lift.other, placed_12_8); }
+    { mut var placed_13_8 = Godot.PositionOf(world, lift.other); placed_13_8.x += lift.aim.x * delta; Godot.SetPositionOf(world, lift.other, placed_13_8); }
     Godot.SetLocalPositionOf(world, lift.other, lift.aim);
     world.Edit<Lift>(lift.other, edited) { edited.aim.z -= 2.0; }
     foreach (var l in everyLift)
     {
-        { mut var placed_20_5 = Godot.LocalPositionOf(world, l.entity); placed_20_5.z *= 0.5; Godot.SetLocalPositionOf(world, l.entity, placed_20_5); }
+        { mut var placed_17_5 = Godot.LocalPositionOf(world, l.entity); placed_17_5.z *= 0.5; Godot.SetLocalPositionOf(world, l.entity, placed_17_5); }
     }
 }
 

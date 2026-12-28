@@ -9,14 +9,7 @@ var hp := 10
 var rival: Knight
 
 
-func _ready() -> void:
-	Simulated.view_call(_play_hit)
-	Simulated.view_call(_cheer)
-	Simulated.view_call(_flash)
-	Simulated.view_call_verified(_play_death)
-	Simulated.on(struck, _hurt)
-
-
+#@on(struck)
 func _hurt(amount: int) -> void:
 	var e: int = amount
 	hp -= e
@@ -30,18 +23,22 @@ func _hurt(amount: int) -> void:
 		_play_death()
 
 
+#@view_call
 func _play_hit(amount: int, loud := 1.0, kind := "light") -> void:
 	(get_node("Hit") as AudioStreamPlayer).volume_db = loud * amount
 	print(kind)
 
 
+#@view_call
 func _cheer(loud: float, at: Vector3) -> void:
 	print(loud, at)
 
 
+#@view_call
 static func _flash(left: int, low: bool = false) -> void:
 	print(left, low)
 
 
+#@view_call @verified
 func _play_death() -> void:
 	(get_node("AnimationPlayer") as AnimationPlayer).play("death")

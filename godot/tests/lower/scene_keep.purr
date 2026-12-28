@@ -23,7 +23,7 @@ event(EarlySpawned) Score__setup(mut Score score, query (Score score) everyScore
         }
     }
     score.kept = true;
-    Scene.Keep(this, "Score (res://scene_keep.gd:26) keeps itself with `reparent(get_tree().root)`, but it isn't at the top of its scene: it is under another node. Only a node at the top of its scene is kept when the scene changes, so this one stays in its scene. Keep the node at the top that it's under instead, or make this one a child of the scene's root.");
+    Scene.Keep(this, "Score (res://scene_keep.gd:21) keeps itself with `reparent(get_tree().root)`, but it isn't at the top of its scene: it is under another node. Only a node at the top of its scene is kept when the scene changes, so this one stays in its scene. Keep the node at the top that it's under instead, or make this one a child of the scene's root.");
 }
 
 [Tick]

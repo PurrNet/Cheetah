@@ -4,9 +4,7 @@ extends SimulatedRigidBody3D
 @onready var anim: PurrAnimator = $PurrAnimator
 var other: Lamp
 
-func _ready() -> void:
-	Simulated.on(tick, _look)
-
+#@simulate
 func _look(_delta: float) -> void:
 	if other.on_two():
 		other.wave()

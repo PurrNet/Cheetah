@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/attributes/track.gd" id="track"]
+[ext_resource type="Script" path="res://tests/attributes/bystander.gd" id="bystander"]
+[ext_resource type="PackedScene" path="res://tests/attributes/racer.tscn" id="racer"]
+
+[node name="Rig" type="Node3D"]
+
+[node name="Track" type="Node3D" parent="." node_paths=PackedStringArray("bystander")]
+script = ExtResource("track")
+racer = ExtResource("racer")
+bystander = NodePath("../Bystander")
+
+[node name="Bystander" type="Node3D" parent="."]
+script = ExtResource("bystander")

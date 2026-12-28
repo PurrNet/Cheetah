@@ -45,10 +45,7 @@ extends SimulatedVehicleBody3D
 @export var brakes := 30.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _drive)
-
-
+#@simulate
 func _drive(delta: float) -> void:
 	engine_force = Input.get_axis("move_back", "move_forward") * motor
 	steering = move_toward(steering, Input.get_axis("move_right", "move_left") * 0.5, 1.5 * delta)
@@ -66,10 +63,7 @@ extends SimulatedVehicleBody3D
 @onready var wheels: Array[VehicleWheel3D] = [$FrontLeft, $FrontRight, $RearLeft, $RearRight]
 
 
-func _ready() -> void:
-	Simulated.on(spawned, _on_ice)
-
-
+#@on(spawned)
 func _on_ice() -> void:
 	for wheel in wheels:
 		wheel.wheel_friction_slip = 1.0
@@ -89,10 +83,7 @@ extends SimulatedVehicleBody3D
 @onready var car: PurrCar = $PurrCar
 
 
-func _ready() -> void:
-	Simulated.on(tick, _drive)
-
-
+#@simulate
 func _drive(_delta: float) -> void:
 	car.throttle = Input.get_axis("move_back", "move_forward")
 	car.steer = Input.get_axis("move_right", "move_left")
@@ -134,10 +125,7 @@ extends SimulatedVehicleBody3D
 var points := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _score)
-
-
+#@simulate
 func _score(delta: float) -> void:
 	if rear.is_in_contact() and rear.get_skidinfo() < 0.7:
 		points += delta
@@ -157,10 +145,7 @@ extends SimulatedVehicleBody3D
 var rpm := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _measure)
-
-
+#@simulate
 func _measure(_delta: float) -> void:
 	rpm = rear.get_rpm()
 
@@ -174,7 +159,7 @@ func _process(_delta: float) -> void:
 | You wrote | Write instead |
 |---|---|
 | `wheel.position = ...`, `wheel.rotation_degrees = ...` (PGD0118) | Move the `VehicleWheel3D` in the scene, or set its `wheel_rest_length`, `suspension_travel` or `steering` |
-| `$FrontLeft` in `early_spawned` (PGD0118) | `Simulated.on(spawned, ...)`: the whole car is there then, before its first tick |
+| `$FrontLeft` in `early_spawned` (PGD0118) | `#@on(spawned)`: the whole car is there then, before its first tick |
 | `rear.get_rpm()`, `engine_force` in `_process` (PGD0115) | Keep the value in a field in the tick, and read that field |
 | `engine_force = ...` in `_process` (PGD0099) | Set it in the tick, or in a [command](commands.md) |
 

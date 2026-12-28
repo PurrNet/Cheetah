@@ -3,7 +3,6 @@ extends SimulatedCharacterBody2D
 
 # A player. Its owner runs with A and D or the arrows and jumps with Space, W or Up. It can push the crate.
 
-@warning_ignore("unused_signal")   # emitted by the playground
 signal restarted
 
 @export var speed := 260.0
@@ -12,11 +11,7 @@ var number := 0
 var home := Vector2.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.on(restarted, _reset)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y += 980.0 * delta
@@ -26,6 +21,7 @@ func _step(delta: float) -> void:
 	move_and_slide()
 
 
+#@on(restarted)
 func _reset() -> void:
 	position = home
 	velocity = Vector2.ZERO

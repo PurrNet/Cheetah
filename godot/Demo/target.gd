@@ -4,7 +4,6 @@ extends SimulatedAnimatableBody3D
 # A target that slides back and forth. After three hits the shooter scores and the target returns three seconds later.
 
 signal damaged(amount: int, from: Player)
-@warning_ignore("unused_signal")   # emitted by the arena
 signal restarted
 
 @export var sway := 2.0
@@ -16,18 +15,12 @@ var clock := 0.0
 var falls := 0                  # counts resets, so an older fall doesn't bring it back
 
 
-func _ready() -> void:
-	Simulated.on(early_spawned, _setup)
-	Simulated.on(tick, _step)
-	Simulated.on(damaged, _hurt)
-	Simulated.on(restarted, _reset)
-	Simulated.local(damaged, _hit)
-
-
+#@on(early_spawned)
 func _setup() -> void:
 	home = position
 
 
+#@simulate
 func _step(delta: float) -> void:
 	if down:
 		return
@@ -35,6 +28,7 @@ func _step(delta: float) -> void:
 	position = home + Vector3.RIGHT * sin(clock * pace) * sway
 
 
+#@on(damaged)
 func _hurt(amount: int, from: Player) -> void:
 	if down:
 		return
@@ -66,6 +60,7 @@ func swayed() -> float:
 	return position.x - home.x
 
 
+#@on(restarted)
 func _reset() -> void:
 	falls += 1
 	rise()
@@ -75,6 +70,7 @@ func _reset() -> void:
 var _flash := 0.0
 
 
+#@on(damaged) @local
 func _hit(_amount: int, _from: Player) -> void:
 	_flash = 0.2
 

@@ -10,70 +10,39 @@ extends SimulatedIdentity
 @export var all: Array[Health]
 var read := 0.0
 var at := Vector3.ZERO
+#@rotation
 var turn := Quaternion.IDENTITY
 var sees := false
 
 
-func _ready() -> void:
-	Simulated.rotation(turn)
-	Simulated.on(tick, _reads)
-	Simulated.on(tick, _changes)
-	Simulated.on(tick, _calls)
-	Simulated.on(tick, _asks)
-	Simulated.on(tick, _chain)
-	Simulated.on(tick, _elements)
-	Simulated.on(tick, _places)
-	Simulated.on(tick, _turns)
-	Simulated.on(tick, _axes)
-	Simulated.on(tick, _moves)
-	Simulated.on(tick, _bodies)
-	Simulated.on(tick, _owners)
-	Simulated.on(tick, _frees)
-	Simulated.on(tick, _hangs)
-	Simulated.on(tick, _hangs_there)
-	Simulated.on(tick, _counts)
-	Simulated.on(tick, _hides)
-	Simulated.on(tick, _shows)
-	Simulated.on(tick, _if)
-	Simulated.on(tick, _valid)
-	Simulated.on(tick, _returns)
-	Simulated.on(tick, _returns_not)
-	Simulated.on(tick, _both)
-	Simulated.on(tick, _either)
-	Simulated.on(tick, _kept)
-	Simulated.on(tick, _loops)
-	Simulated.on(tick, _walks)
-	Simulated.on(tick, _finds)
-	Simulated.on(tick, _helped)
-	Simulated.on(tick, _tested_places)
-	Simulated.on(tick, _tested_changes)
-	Simulated.on(tick, _looks)
-	Simulated.on(tick, _acts)
-	Simulated.on(tick, _filters)
-
-
+#@simulate
 func _reads(_delta: float) -> void:
 	read = target.hp
 
 
+#@simulate
 func _changes(_delta: float) -> void:
 	target.hp -= 1.0
 	spare.hp = 3.0
 
 
+#@simulate
 func _calls(_delta: float) -> void:
 	target.hurt(1.0)
 
 
+#@simulate
 func _asks(_delta: float) -> void:
 	if target.lives():
 		read = 1.0
 
 
+#@simulate
 func _chain(_delta: float) -> void:
 	read = target.next.hp
 
 
+#@simulate
 func _elements(_delta: float) -> void:
 	for each in all:
 		read += each.hp
@@ -81,63 +50,76 @@ func _elements(_delta: float) -> void:
 		read += all[i].hp
 
 
+#@simulate
 func _places(_delta: float) -> void:
 	at = target.global_position
 	at += plain.position
 
 
+#@simulate
 func _turns(_delta: float) -> void:
 	turn = plain.quaternion
 	turn = target.global_basis.get_rotation_quaternion()
 
 
+#@simulate
 func _axes(_delta: float) -> void:
 	at = plain.to_local(Vector3.ZERO)
 	at += target.global_basis.x
 
 
+#@simulate
 func _moves(_delta: float) -> void:
 	target.global_position = Vector3.UP
 	plain.rotate_y(1.0)
 
 
+#@simulate
 func _bodies(_delta: float) -> void:
 	target.apply_central_impulse(Vector3.UP)
 	spare.linear_velocity = Vector3.ZERO
 
 
+#@simulate
 func _owners(_delta: float) -> void:
 	if plain.owner_id == 1:
 		read = 1.0
 
 
+#@simulate
 func _frees(_delta: float) -> void:
 	target.queue_free()
 
 
+#@simulate
 func _hangs(_delta: float) -> void:
 	plain.reparent(self)
 
 
+#@simulate
 func _hangs_there(_delta: float) -> void:
 	reparent(plain)
 
 
+#@simulate
 func _counts(_delta: float) -> void:
 	read = plain.get_child_count()
 
 
+#@simulate
 func _hides(_delta: float) -> void:
 	Visibility.set_group(plain, Visibility.create_group(Audience.none))
 	Visibility.set_component(target, Health, Audience.none)
 
 
+#@simulate
 func _shows(_delta: float) -> void:
 	Visibility.reset_component(target, Health)
 
 
 # ---- Tested ----
 
+#@simulate
 func _if(_delta: float) -> void:
 	if target:
 		read = target.hp
@@ -145,6 +127,7 @@ func _if(_delta: float) -> void:
 		spare.hp -= 1.0
 
 
+#@simulate
 func _valid(_delta: float) -> void:
 	if is_instance_valid(target):
 		target.hurt(1.0)
@@ -153,6 +136,7 @@ func _valid(_delta: float) -> void:
 	spare.hurt(1.0)
 
 
+#@simulate
 func _returns(_delta: float) -> void:
 	if not target:
 		return
@@ -161,12 +145,14 @@ func _returns(_delta: float) -> void:
 		target.hurt(1.0)
 
 
+#@simulate
 func _returns_not(_delta: float) -> void:
 	if target == null or not is_instance_valid(spare):
 		return
 	read = target.hp + spare.hp
 
 
+#@simulate
 func _both(_delta: float) -> void:
 	if target and target.hp > 0.0:
 		target.hp -= 1.0
@@ -174,10 +160,12 @@ func _both(_delta: float) -> void:
 		read = target.next.hp
 
 
+#@simulate
 func _either(_delta: float) -> void:
 	read = target.hp if target else 0.0
 
 
+#@simulate
 func _kept(_delta: float) -> void:
 	var now := target
 	if now == null:
@@ -188,6 +176,7 @@ func _kept(_delta: float) -> void:
 		read = spare.hp
 
 
+#@simulate
 func _loops(_delta: float) -> void:
 	for each in all:
 		if not is_instance_valid(each):
@@ -195,6 +184,7 @@ func _loops(_delta: float) -> void:
 		read += each.hp
 
 
+#@simulate
 func _walks(_delta: float) -> void:
 	var now := target
 	while is_instance_valid(now):
@@ -202,6 +192,7 @@ func _walks(_delta: float) -> void:
 		now = now.next
 
 
+#@simulate
 func _finds(_delta: float) -> void:
 	var best: Health = null
 	for each: Health in Simulated.find_all(Health):
@@ -211,11 +202,13 @@ func _finds(_delta: float) -> void:
 		best.hurt(1.0)
 
 
+#@simulate
 func _helped(_delta: float) -> void:
 	if has_target():
 		read = target.hp
 
 
+#@simulate
 func _tested_places(_delta: float) -> void:
 	if not is_instance_valid(target) or not plain:
 		return
@@ -225,6 +218,7 @@ func _tested_places(_delta: float) -> void:
 	target.apply_central_impulse(Vector3.UP)
 
 
+#@simulate
 func _tested_changes(_delta: float) -> void:
 	if not is_instance_valid(plain) or not is_instance_valid(target):
 		return
@@ -236,15 +230,18 @@ func _tested_changes(_delta: float) -> void:
 	target.queue_free()
 
 
+#@simulate
 func _looks(_delta: float) -> void:
 	sees = is_instance_valid(target)
 
 
+#@simulate
 func _acts(_delta: float) -> void:
 	if sees:
 		read = target.hp
 
 
+#@simulate
 func _filters(_delta: float) -> void:
 	for each in all.filter(func(one: Health) -> bool: return is_instance_valid(one) and one.hp > 0.0):
 		read += each.hp

@@ -7,10 +7,7 @@ var target := Vector3.ZERO
 var shots := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float, aim: Aim) -> void:
 	look()
 	if aim.fire:

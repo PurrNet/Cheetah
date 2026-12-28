@@ -4,7 +4,7 @@
 ## the folder given, for purrc to check. Run by purr_godot_lower.
 extends SceneTree
 
-const TICKS := "\n\nfunc _ready() -> void:\n\tSimulated.on(tick, _run)\n\n\nfunc _run(_delta: float) -> void:\n"
+const TICKS := "\n\n#@simulate\nfunc _run(_delta: float) -> void:\n"
 
 var failed := 0
 var cases := 0
@@ -179,14 +179,14 @@ func _in_a_view() -> void:
 
 func _component() -> void:
 	var body := _script("extends SimulatedRigidBody3D" + TICKS + "\tapply_central_impulse(Vector3.UP)\n")
-	var s := _script("extends SimulatedComponent" + TICKS.replace("(tick", "(Simulated.tick") + "\t$\"../Door\".disabled = true\n")
+	var s := _script("extends SimulatedComponent" + TICKS + "\t$\"../Door\".disabled = true\n")
 	_case("a component names a shape of the body it's under", _lower(_root([_node(RigidBody3D.new(), "Crate", body,
 		[_shape("Door", BoxShape3D.new()), _node(Node.new(), "Part", s, [])])]), [body, s]), ["godot_shape_0 = body_0_shape_0"])
 
 
 func _system() -> void:
 	var crate := _script("class_name CaseDoor\nextends SimulatedRigidBody3D\n\n@onready var door: CollisionShape3D = $Door\nvar shut := false\n")
-	var s := _script("extends SimulatedSystem\n\nstatic func _ready() -> void:\n\tSimulated.on(Simulated.tick, _run)\n\n\nstatic func _run(_delta: float, crate: CaseDoor) -> void:\n\tcrate.door.disabled = not crate.shut\n")
+	var s := _script("extends SimulatedSystem\n\n#@simulate\nstatic func _run(_delta: float, crate: CaseDoor) -> void:\n\tcrate.door.disabled = not crate.shut\n")
 	_case("a system switches the shapes of the bodies it runs for", _lower(_root([_node(RigidBody3D.new(), "Crate", crate, [_shape("Door", BoxShape3D.new())])]), [crate, s]),
 		["Godot.DisableShape(world, "])
 
@@ -297,7 +297,7 @@ func _layers() -> void:
 
 
 func _early() -> void:
-	var s := _script("extends SimulatedRigidBody3D\n\nfunc _ready() -> void:\n\tSimulated.on(early_spawned, _made)\n\n\nfunc _made() -> void:\n\t$Door.disabled = true\n")
+	var s := _script("extends SimulatedRigidBody3D\n\n#@on(early_spawned)\nfunc _made() -> void:\n\t$Door.disabled = true\n")
 	_case("`early_spawned` has no shapes yet", _lower(_root([_node(RigidBody3D.new(), "Crate", s, [_shape("Door", BoxShape3D.new())])]), [s]), [],
 		[":8 PGD0121 The collision shapes code reaches are made after `early_spawned`"])
 

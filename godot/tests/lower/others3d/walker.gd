@@ -4,9 +4,7 @@ extends SimulatedCharacterBody3D
 var partner: Walker
 var pushes := 0
 
-func _ready() -> void:
-	Simulated.on(tick, _walk)
-
+#@simulate
 func _walk(_delta: float) -> void:
 	velocity.y -= 9.8 * _delta
 	move_and_slide()

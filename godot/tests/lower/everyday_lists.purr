@@ -54,8 +54,8 @@ void EverydayLists_changes() given (mut EverydayLists everydayLists)
     everydayLists.tags = [9, 2];
     everydayLists.tags[everydayLists.tags.count - 1] = 5;
     everydayLists.said.Add(everydayLists.tags[everydayLists.tags.count - 1] * 10 + everydayLists.tags[everydayLists.tags.count - 2]);
-    mut List<int> list__54_20 = EverydayLists_made();
-    everydayLists.said.Add(list__54_20[list__54_20.count - 1]);
+    mut List<int> list__51_20 = EverydayLists_made();
+    everydayLists.said.Add(list__51_20[list__51_20.count - 1]);
     everydayLists.said.Add(everydayLists.asked);
 }
 
@@ -100,32 +100,32 @@ void EverydayLists_functions() given (mut EverydayLists everydayLists)
 {
     everydayLists.tags = [4, 1, 3, 2];
     int least = 2;
-    Godot.AppendAll_int(everydayLists.said, everydayLists.tags.Where(one__96_25) { return one__96_25 > least; });
-    Godot.AppendAll_int(everydayLists.said, everydayLists.tags.Select<int>(one__97_25) { return one__97_25 * one__97_25; });
-    Godot.AppendAll_int(everydayLists.said, everydayLists.tags.Where(one__98_25) { return EverydayLists_even(one__98_25); }.Select<int>(one__98_38) { return EverydayLists_doubled(one__98_38); });
-    everydayLists.said.Add(everydayLists.tags.Reduce(sum__99_19, one__99_19) { return sum__99_19 + one__99_19; });
-    everydayLists.said.Add(everydayLists.tags.Fold<int>(2, sum__100_19, one__100_19) { return sum__100_19 * one__100_19; });
-    everydayLists.said.Add(EverydayLists_made().Fold<int>(0, sum__101_21, one__101_21) { return sum__101_21 + one__101_21; });
+    Godot.AppendAll_int(everydayLists.said, everydayLists.tags.Where(one__93_25) { return one__93_25 > least; });
+    Godot.AppendAll_int(everydayLists.said, everydayLists.tags.Select<int>(one__94_25) { return one__94_25 * one__94_25; });
+    Godot.AppendAll_int(everydayLists.said, everydayLists.tags.Where(one__95_25) { return EverydayLists_even(one__95_25); }.Select<int>(one__95_38) { return EverydayLists_doubled(one__95_38); });
+    everydayLists.said.Add(everydayLists.tags.Reduce(sum__96_19, one__96_19) { return sum__96_19 + one__96_19; });
+    everydayLists.said.Add(everydayLists.tags.Fold<int>(2, sum__97_19, one__97_19) { return sum__97_19 * one__97_19; });
+    everydayLists.said.Add(EverydayLists_made().Fold<int>(0, sum__98_21, one__98_21) { return sum__98_21 + one__98_21; });
     everydayLists.said.Add(everydayLists.asked);
-    everydayLists.said.Add((everydayLists.tags.Any(one__103_24) { return one__103_24 == 3; } ? 1 : 0));
-    everydayLists.said.Add((everydayLists.tags.Any(one__104_24) { return one__104_24 == 8; } ? 1 : 0));
-    everydayLists.said.Add((everydayLists.tags.All(one__105_24) { return one__105_24 > 0; } ? 1 : 0));
-    everydayLists.said.Add((everydayLists.tags.All(one__106_24) { return EverydayLists_even(one__106_24); } ? 1 : 0));
-    everydayLists.said.Add(everydayLists.tags.FindIndex(one__107_19) { return one__107_19 < 3; });
-    everydayLists.said.Add(everydayLists.tags.FindIndex(one__108_19, from: 1) { return EverydayLists_even(one__108_19); });
-    everydayLists.said.Add(everydayLists.tags.FindIndex(one__109_19) { return one__109_19 > 8; });
-    everydayLists.tags.Sort(a__110_7, b__110_7) { return a__110_7 > b__110_7; }
+    everydayLists.said.Add((everydayLists.tags.Any(one__100_24) { return one__100_24 == 3; } ? 1 : 0));
+    everydayLists.said.Add((everydayLists.tags.Any(one__101_24) { return one__101_24 == 8; } ? 1 : 0));
+    everydayLists.said.Add((everydayLists.tags.All(one__102_24) { return one__102_24 > 0; } ? 1 : 0));
+    everydayLists.said.Add((everydayLists.tags.All(one__103_24) { return EverydayLists_even(one__103_24); } ? 1 : 0));
+    everydayLists.said.Add(everydayLists.tags.FindIndex(one__104_19) { return one__104_19 < 3; });
+    everydayLists.said.Add(everydayLists.tags.FindIndex(one__105_19, from: 1) { return EverydayLists_even(one__105_19); });
+    everydayLists.said.Add(everydayLists.tags.FindIndex(one__106_19) { return one__106_19 > 8; });
+    everydayLists.tags.Sort(a__107_7, b__107_7) { return a__107_7 > b__107_7; }
     Godot.AppendAll_int(everydayLists.said, everydayLists.tags);
-    everydayLists.tags.Sort(a__112_7, b__112_7) { return a__112_7 < b__112_7; }
+    everydayLists.tags.Sort(a__109_7, b__109_7) { return a__109_7 < b__109_7; }
     Godot.AppendAll_int(everydayLists.said, everydayLists.tags);
-    if (everydayLists.tags.count > 9 && everydayLists.tags.All(one__114_30) { return EverydayLists_counted(one__114_30); })
+    if (everydayLists.tags.count > 9 && everydayLists.tags.All(one__111_30) { return EverydayLists_counted(one__111_30); })
     {
         everydayLists.said.Add(-1);
     }
     everydayLists.said.Add(everydayLists.asked);
     everydayLists.tags.Clear();
-    everydayLists.said.Add((everydayLists.tags.All(one__118_24) { return EverydayLists_even(one__118_24); } ? 1 : 0));
-    everydayLists.said.Add((everydayLists.tags.Any(one__119_24) { return EverydayLists_even(one__119_24); } ? 1 : 0));
+    everydayLists.said.Add((everydayLists.tags.All(one__115_24) { return EverydayLists_even(one__115_24); } ? 1 : 0));
+    everydayLists.said.Add((everydayLists.tags.Any(one__116_24) { return EverydayLists_even(one__116_24); } ? 1 : 0));
 }
 
 void EverydayLists_chance() given (mut EverydayLists everydayLists)
@@ -139,31 +139,31 @@ void EverydayLists_chance() given (mut EverydayLists everydayLists)
 
 void EverydayLists_maps() given (mut EverydayLists everydayLists)
 {
-    mut Map<int, int> entries__131_10 = [];
-    entries__131_10[1] = 10;
-    entries__131_10[2] = 20;
-    everydayLists.names = entries__131_10;
-    mut Map<int, int> entries__132_14 = [];
-    entries__132_14[2] = 99;
-    entries__132_14[3] = 30;
-    Godot.Merge_int_int(everydayLists.names, entries__132_14, false);
+    mut Map<int, int> entries__128_10 = [];
+    entries__128_10[1] = 10;
+    entries__128_10[2] = 20;
+    everydayLists.names = entries__128_10;
+    mut Map<int, int> entries__129_14 = [];
+    entries__129_14[2] = 99;
+    entries__129_14[3] = 30;
+    Godot.Merge_int_int(everydayLists.names, entries__129_14, false);
     everydayLists.said.Add(everydayLists.names[2]);
     everydayLists.said.Add(everydayLists.names[3]);
-    mut Map<int, int> entries__135_14 = [];
-    entries__135_14[2] = 99;
-    Godot.Merge_int_int(everydayLists.names, entries__135_14, true);
+    mut Map<int, int> entries__132_14 = [];
+    entries__132_14[2] = 99;
+    Godot.Merge_int_int(everydayLists.names, entries__132_14, true);
     everydayLists.said.Add(everydayLists.names[2]);
-    mut Map<int, int> entries__137_27 = [];
-    entries__137_27[4] = 40;
-    Map<int, int> both = Godot.Merged_int_int(everydayLists.names, entries__137_27, false);
+    mut Map<int, int> entries__134_27 = [];
+    entries__134_27[4] = 40;
+    Map<int, int> both = Godot.Merged_int_int(everydayLists.names, entries__134_27, false);
     everydayLists.said.Add(both.count * 10 + everydayLists.names.count);
     everydayLists.said.Add(Godot.GetOrAdd_int_int(everydayLists.names, 5, 50));
     everydayLists.said.Add(Godot.GetOrAdd_int_int(everydayLists.names, 5, 51));
     everydayLists.said.Add((Godot.HasAll_int_int(everydayLists.names, [1, 5]) ? 1 : 0));
     everydayLists.said.Add((Godot.HasAll_int_int(everydayLists.names, [1, 6]) ? 1 : 0));
-    mut Map<int, int> entries__143_15 = [];
-    entries__143_15[8] = 80;
-    everydayLists.names = entries__143_15;
+    mut Map<int, int> entries__140_15 = [];
+    entries__140_15[8] = 80;
+    everydayLists.names = entries__140_15;
     everydayLists.said.Add(everydayLists.names.count * 100 + everydayLists.names[8]);
 }
 
@@ -171,8 +171,8 @@ void EverydayLists_enums() given (mut EverydayLists everydayLists)
 {
     everydayLists.said.Add(EverydayLists_Mode.Count());
     everydayLists.said.Add(int(EverydayLists_Mode.Values()[2]));
-    mut List<string> names__150_19 = ["IDLE", "CHASE", "FLEE"];
-    everydayLists.said.Add(names__150_19[1].length);
+    mut List<string> names__147_19 = ["IDLE", "CHASE", "FLEE"];
+    everydayLists.said.Add(names__147_19[1].length);
     everydayLists.said.Add(($"{everydayLists.mode}" == "CHASE" ? 1 : 0));
     foreach (var each in EverydayLists_Mode.Values())
     {

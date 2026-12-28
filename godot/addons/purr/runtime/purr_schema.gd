@@ -70,7 +70,7 @@ func input_named(name: String) -> int:
 	return -1
 
 
-## The fields of the input named `name` that add up between two ticks (`Simulated.accumulate`), by their names
+## The fields of the input named `name` that add up between two ticks (`#@accumulate`), by their names
 func accumulates(name: String) -> PackedStringArray:
 	if not _accumulates.has(name):
 		var out := PackedStringArray()
