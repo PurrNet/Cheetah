@@ -357,6 +357,9 @@ namespace PurrNet.Cheetah.CSharp
                         return ReceiverOf(e) is ExpressionSyntax of ? IsIdentity(m.GetTypeInfo(of).Type) || IsKeptBody(m.GetTypeInfo(of).Type) || IsAnyCollider(m.GetTypeInfo(of).Type) || IsEntityValue(of, m) : true;
                     // ...and a property that hands such a field on (`Spots => spots`, Identity.Properties), and what a
                     // collection of entities has (`pair.Key`, `marks.Keys`): Identity.Collections
+                    // ...and one whose code gives an entity each way it ends (`First => all.Count > 0 ? all[0] : null`)
+                    if (HasCode(property) && GivesEntity(property))
+                        return true;
                     return objectFields.Contains(symbol) || HandedField(symbol) is IFieldSymbol handed && objectFields.Contains(handed) || TakenFromEntities(e, property, m);
                 case ILocalSymbol local:
                     switch (local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax())
@@ -390,6 +393,25 @@ namespace PurrNet.Cheetah.CSharp
                     return called.IsStatic ? !PlainMethod(called) : IsIdentity(called.ContainingType);
             }
             return false;
+        }
+
+        // Whether each value a property's `get` gives is an entity, or none. One that names itself is judged by the rest.
+        readonly HashSet<ISymbol> givesAsked = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+
+        bool GivesEntity(IPropertySymbol property)
+        {
+            property = property.OriginalDefinition;
+            if (!IsEntityObject(property.Type) || !(GetterOf(property) is SyntaxNode get))
+                return false;
+            if (!givesAsked.Add(property))
+                return true;
+            var m = ModelOf(get.SyntaxTree);
+            var values = (get is ArrowExpressionClauseSyntax arrow ? new[] { arrow.Expression }
+                : get is AccessorDeclarationSyntax { ExpressionBody: ArrowExpressionClauseSyntax body } ? new[] { body.Expression }
+                : get.DescendantNodes(n => !(n is AnonymousFunctionExpressionSyntax || n is LocalFunctionStatementSyntax)).OfType<ReturnStatementSyntax>().Select(r => r.Expression)).ToList();
+            bool gives = values.All(value => value != null && (IsNull(value) || IsEntityValue(value, m)));
+            givesAsked.Remove(property);
+            return gives;
         }
 
         // Whether a field is a struct's of the game's (`slot.shown`, of a field or a list's item): an Entity in the

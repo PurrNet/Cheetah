@@ -248,7 +248,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (discarded)
                     return null;
                 // Every value is an arm's: the last arm is the rest, as Purr's switch says it
-                var arms = sw.Arms.Select((arm, i) => (i == sw.Arms.Count - 1 ? "_" : Expression(((ConstantPatternSyntax)arm.Pattern).Expression)) + " => " + Expression(arm.Expression));
+                var arms = sw.Arms.Select((arm, i) => (i == sw.Arms.Count - 1 ? "_" : Expression(((ConstantPatternSyntax)arm.Pattern).Expression)) + " => " + Arm(arm.Expression));
                 return Expression(sw.GoverningExpression) + " switch { " + string.Join(", ", arms) + " }";
             }
             var value = SwitchValue(sw.GoverningExpression, sw, null, "PCS0148");
@@ -264,7 +264,7 @@ namespace PurrNet.Cheetah.CSharp
                     return "default";
                 if (arm.WhenClause != null)
                     test = JoinedTests(test, Borrowing(designations, () => Condition(arm.WhenClause.Condition)), "&&");
-                string given = Borrowing(designations, () => Expression(arm.Expression));
+                string given = Borrowing(designations, () => Arm(arm.Expression));
                 // The last arm, or one every value meets, is what the rest are
                 if (test == "true" || i == sw.Arms.Count - 1)
                 {

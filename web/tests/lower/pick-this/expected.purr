@@ -1,0 +1,74 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "pick-this";
+}
+
+scene Main { }
+
+component Unit
+{
+    int hp = 10;
+}
+
+component Hero
+{
+    Entity<Hero> near;
+    Entity<Unit> boss;
+    Entity<Hero> last;
+    Entity anyone;
+}
+
+void Unit_hurt(int by) given (mut Unit purrSelf)
+{
+    purrSelf.hp -= by;
+}
+
+event(EarlySpawned) Hero_begin(with Main)
+{
+    Spawn(Hero, Unit, Transform);
+}
+
+[Tick]
+system Hero_step(mut Hero purrSelf, Unit purrUnit, World purrWorld)
+{
+    Entity<Hero> one = purrWorld.Exists(purrSelf.near) ? purrSelf.near : Entity<Hero>(this);
+    Unit_hurt(1) at one;
+    Entity<Hero> two = purrUnit.hp > 2 ? Entity<Hero>(this) : purrSelf.near;
+    if (purrWorld.Exists(two))
+    {
+        Unit_hurt(1) at two;
+    }
+    Entity<Unit> above = purrWorld.Exists(purrSelf.boss) ? purrSelf.boss : Entity<Unit>(this);
+    Unit_hurt(1) at above;
+    Entity<Unit> other = purrUnit.hp > 3 ? Entity<Unit>((this)) : purrSelf.boss;
+    if (purrWorld.Exists(other))
+    {
+        Unit_hurt(1) at other;
+    }
+    Entity<Hero> none = purrUnit.hp > 4 ? Entity<Hero>(this) : default;
+    if (purrWorld.Exists(none))
+    {
+        Unit_hurt(1) at none;
+    }
+    purrSelf.last = purrWorld.Exists(purrSelf.near) ? purrSelf.near : Entity<Hero>(this);
+    purrSelf.anyone = purrWorld.Exists(purrSelf.near) ? purrSelf.near : Entity<Hero>(this);
+    purrSelf.anyone = purrWorld.Exists(purrSelf.anyone) ? purrSelf.anyone : purrSelf.near;
+    purrSelf.anyone = purrWorld.Exists(purrSelf.anyone) ? purrSelf.anyone : this;
+    Hero_heal(Entity<Unit>(purrWorld.Exists(purrSelf.near) ? purrSelf.near : Entity<Hero>(this)));
+    Unit_hurt(1) at Hero_pick();
+}
+
+Entity<Hero> Hero_pick() given (Hero purrSelf, Entity<Hero> purrEntity, World purrWorld)
+{
+    return purrWorld.Exists(purrSelf.near) ? purrSelf.near : purrEntity;
+}
+
+void Hero_heal(Entity<Unit> who) given (mut World purrWorld)
+{
+    purrWorld.Edit<Unit>(who, purrEdit1)
+    {
+        purrEdit1.hp += 1;
+    }
+}

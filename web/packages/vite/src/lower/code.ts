@@ -2585,6 +2585,10 @@ export class Code {
             const a = this.expression(node.whenTrue, want);
             const b = this.expression(node.whenFalse, want ?? a.type);
             const type = this.common(a, b, node);
+            if (type.k === "entity") {
+                const both = this.eitherEntity(a, b, type);
+                return { code: `${condition} ? ${this.arm(a, both, node.whenTrue)} : ${this.arm(b, both, node.whenFalse)}`, type: both };
+            }
             return { code: `${condition} ? ${this.operand(a, type, node.whenTrue)} : ${this.operand(b, type, node.whenFalse)}`,
                      type, rounded: type.k === "float" && isWhole(a) && isWhole(b) };
         }
@@ -6687,6 +6691,19 @@ export class Code {
             throw this.refuse("PTS0002", node, `Both sides need the same type. These are ${spoken(a.type)} and ${spoken(b.type)}.`);
         }
         return a.type;
+    }
+
+    /** What one of two references is, `near ? near : this`: the class above the other's, or any entity where one is untyped. */
+    private eitherEntity(a: Value, b: Value, type: PType & { k: "entity" }): PType & { k: "entity" } {
+        if (a.type.k !== "entity" || b.type.k !== "entity" || a.code === "default" || b.code === "default") return type;
+        if (!a.type.of || !b.type.of) return { k: "entity", of: null };
+        return this.tree.isUnder(a.type.of, b.type.of) ? b.type : a.type;
+    }
+
+    /** One of two references as `type`. A system's own `this` is any entity in Purr, so its class is said: `Entity<Hero>(this)`. */
+    private arm(value: Value, type: PType & { k: "entity" }, node: ts.Expression): string {
+        if (type.of && /^\(*this\)*$/.test(value.code)) return `Entity<${type.of.name}>(${this.coerce(value, { k: "entity", of: null }, node)})`;
+        return this.coerce(value, type, node);
     }
 
     /** A value that may be missing used as a value: what to write instead. */

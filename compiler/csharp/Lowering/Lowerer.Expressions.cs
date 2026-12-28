@@ -307,7 +307,7 @@ namespace PurrNet.Cheetah.CSharp
                 case ConditionalExpressionSyntax c when EitherRefused(c) is string refusedEither:
                     return refusedEither;
                 case ConditionalExpressionSyntax c:
-                    return Expression(c.Condition) + " ? " + Expression(c.WhenTrue) + " : " + Expression(c.WhenFalse);
+                    return Expression(c.Condition) + " ? " + Arm(c.WhenTrue) + " : " + Arm(c.WhenFalse);
                 case IdentifierNameSyntax id:
                     return Identifier(id);
                 case GenericNameSyntax g:
@@ -1243,7 +1243,7 @@ namespace PurrNet.Cheetah.CSharp
                         pattern = "_";
                         break;
                 }
-                arms.Add(pattern + " => " + Expression(arm.Expression));
+                arms.Add(pattern + " => " + Arm(arm.Expression));
             }
             return Expression(sw.GoverningExpression) + " switch { " + string.Join(", ", arms) + " }";
         }

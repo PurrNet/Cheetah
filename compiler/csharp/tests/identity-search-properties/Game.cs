@@ -1,6 +1,5 @@
 // Unity's searches in a property with code: a `get` alone runs as a method does,
-// a function handed the query it searches, and a read of the property is the call. One that hands on another
-// entity's class is refused as any property that does (PCS0517, identity-errors' Properties.Other): a method then.
+// a function handed the query it searches, and a read of the property is the call.
 
 using PurrNet.Cheetah;
 using static PurrNet.Cheetah.Match;
