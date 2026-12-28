@@ -292,6 +292,53 @@ PURR_TEST(gate_waits_for_both_programs_and_gives_up_in_words)
     finish();
 }
 
+// A level that loads for longer than anyone is waited for, as a machine asks to join, as it's checked and as it's let in:
+// nobody was silent meanwhile, as nobody could be heard
+PURR_TEST(gate_a_machine_that_stood_still_has_waited_for_nobody)
+{
+    const double still = 100.0;
+    for (int matches = 0; matches < 2; matches++) {
+        begin((purr_net_conditions){.latency = 0.02});
+        if (matches) serve_matches();
+        else serve();
+        joiner *a = arrive(0, "ok:anna");
+        a->silent = true;
+        if (matches) request_match(a, 5);
+        else join(a, 0);
+        now += still; // Before anything of it was sent
+        run(1);
+        PURR_REQUIRE(a->asked == 1 && !purr_gate_denied(a->gate));
+        now += still; // ...while the program finds out who it is
+        run(0.1);
+        PURR_REQUIRE(!purr_gate_denied(a->gate));
+        deaf = true;
+        PURR_CHECK(purr_gate_prove(a->gate, a->proof, a->size));
+        run(1);
+        now += still; // ...and while the server's does
+        run(1);
+        PURR_REQUIRE(!purr_gate_denied(a->gate) && checks == 0);
+        deaf = false;
+        run(1);
+        PURR_CHECK(checks == 1);
+        PURR_CHECK(matches ? purr_hosting_client_result(a->admission) == PURR_HOSTING_ACCEPTED : in(a));
+        finish();
+    }
+}
+
+// ...but an address nobody answers at is given up on after the ten seconds it could have
+PURR_TEST(gate_a_server_nobody_runs_is_given_up_on)
+{
+    begin((purr_net_conditions){.latency = 0.02});
+    joiner *a = arrive(0, "ok:anna");
+    request_match(a, 5);
+    now += 100.0; // One of them
+    run(8.5);
+    PURR_CHECK(purr_hosting_client_result(a->admission) == PURR_HOSTING_PENDING);
+    run(1);
+    PURR_CHECK(purr_hosting_client_result(a->admission) == PURR_HOSTING_TIMED_OUT);
+    finish();
+}
+
 PURR_TEST(gate_another_account_cannot_take_a_players_slot_and_the_same_one_comes_back)
 {
     begin((purr_net_conditions){.latency = 0.02});

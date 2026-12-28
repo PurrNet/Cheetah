@@ -174,6 +174,7 @@ typedef struct purr_network_match {
     purr_network network; // The network the session's match is on, as it was registered then
     bool on;              // ...while it's on one
     double since;         // Host migration: when this machine went to the place, or 0
+    double now;           // ...and the last frame's, for how long it stood still since (purr_stood_still)
 } purr_network_match;
 
 // `Session.Open()` and `Session.Join(address)` on `network` (not NULL): the

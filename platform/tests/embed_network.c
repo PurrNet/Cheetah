@@ -1254,9 +1254,12 @@ PURR_TEST(embed_network_a_server_with_no_player_checks_its_own)
     PURR_CHECK(status().reason != PURR_DISCONNECT_DENIED && purr_embed_proof_wanted(bench.e));
     checked_run(PURR_GATE_SECONDS + 0.5, accounts);
     PURR_CHECK(said("game: gone Denied: Identifying this player took too long. Try again.\n") && status().player == 0u);
-    // ...or that it can't
+    // ...or that it can't. A frame that took longer than it's given (a level loading) had no turn for it to say so
     said_nothing_yet();
     PURR_REQUIRE(purr_embed_request(bench.e, PURR_REQUEST_JOIN, own_room, 0u) && purr_embed_proof_wanted(bench.e));
+    purr_embed_frame(bench.e, (float)PURR_GATE_SECONDS * 2.0f, &bench.input, 800.0f, 600.0f);
+    checked_run(0.2, accounts);
+    PURR_CHECK(!said("took too long") && status().player == 0u);
     purr_embed_prove_failed(bench.e, "Steam isn't running.");
     checked_run(0.2, accounts);
     PURR_CHECK(said("game: gone Denied: Steam isn't running.\n") && status().player == 0u && status().open);

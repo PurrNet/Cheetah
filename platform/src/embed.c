@@ -3879,7 +3879,7 @@ void purr_embed_prove(purr_embed *e, const uint8_t *proof, const uint32_t size)
         if (size) memcpy(purr_run_opening.proof, proof, size);
         purr_run_opening.size = size;
         purr_run_opening.phase = OPEN_CHECK;
-        purr_run_opening.deadline = purr_run_now + PURR_GATE_SECONDS;
+        purr_run_opening.deadline = purr_run_heard_now + PURR_GATE_SECONDS;
     } else (void)purr_gate_prove(purr_run_join_gate, proof, size);
 }
 

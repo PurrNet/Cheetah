@@ -331,7 +331,6 @@ static double timeout_of(const purr_game *game, const uint32_t said)
 {
     return (double)(said ? said : game->timeout ? game->timeout : PURR_TIMEOUT_DEFAULT);
 }
-#define LISTENED 1.0    // ...of which one update counts this much: longer since the last, and this machine stood still (stood_still)
 #define ENDING_WAIT 1.0 // Seconds a match that ended stays for players who haven't its last tick yet (ending)
 #define HELLO_TIMEOUT 2.0 // ...or on one that said hello and never wrote again: it may not be where it said
 #define ROOM_TIMEOUT 15.0 // ...or on a room's host before it first answers: WebRTC can take a while to connect,
@@ -3225,14 +3224,6 @@ static uint32_t upload_done_published(const purr_server *s, const connection *c)
         return purr_players_has(&p->acked, player) || next_download(s, c) == p ? p->number : 0;
     }
     return 0;
-}
-
-// Seconds of the time since the last update that nobody could be heard in: this machine stood still (a page locked
-// while it compiles shaders, a debugger's break, a computer asleep), and what arrived meanwhile may be handed over only
-// after this update, as a browser does. It isn't the other side's silence, so `last_heard` moves on by it.
-static double stood_still(const double before, const double now)
-{
-    return now - before > LISTENED ? now - before - LISTENED : 0.0;
 }
 
 // A player that was in the match leaves it. One that only said hello never
@@ -6657,7 +6648,7 @@ static void keep_owed(purr_server *s, const uint32_t behind)
 void purr_server_update(purr_server *s, const double now)
 {
     land(s);
-    const double still = stood_still(s->now, now);
+    const double still = purr_stood_still(s->now, now);
     s->now = now;
     s->updates++;
     s->whole_work = 0;
@@ -11523,7 +11514,7 @@ static void update_client(purr_client *c, const double now)
         c->clock_start += lose;
         c->clock_slow -= lose;
     }
-    c->last_heard += stood_still(c->now, now);
+    c->last_heard += purr_stood_still(c->now, now);
     c->now = now;
     c->updates++;
     if (c->state == PURR_SESSION_OFFLINE) return;

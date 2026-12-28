@@ -56,6 +56,15 @@ bool purr_address_parse(const char *text, uint16_t default_port, purr_address *o
 // "network 3:0" into `out`.
 void purr_address_format(purr_address a, char *out, size_t size);
 
+// Seconds of the time since the last update that nobody could be heard in: this machine stood still (a level loading, a
+// page locked while it compiles shaders, a debugger's break, a computer asleep), and what arrived meanwhile may be handed
+// over only after this update, as a browser does. It isn't the other side's silence, so whatever waits to hear from
+// someone waits that much longer. One update counts a second at most.
+static inline double purr_stood_still(const double before, const double now)
+{
+    return now - before > 1.0 ? now - before - 1.0 : 0.0;
+}
+
 // Carries datagrams, unreliably: they can be lost, duplicated or come out of
 // order, and sessions make up for all of it.
 typedef struct purr_transport {
