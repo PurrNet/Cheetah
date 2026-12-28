@@ -95,6 +95,15 @@ func _big_mesh() -> void:
 	f.close()
 	_same("one cut short is written again", [PurrBuild.write_meshes(lower.mesh_files, folder), FileAccess.get_file_as_bytes(path) == bytes], ["", true])
 	_same("one no mesh has is removed", [PurrBuild.write_meshes({}, folder), FileAccess.file_exists(path)], ["", false])
+	# The next build has one that's the same from the last build, and what isn't there any more is kept by neither
+	var again := _lower(floor_shape, 3)
+	_same("the next build has the same text and file", [again.text == lower.text, again.mesh_files == lower.mesh_files], [true, true])
+	PurrLower.last_mesh_fields.values()[0][0] = "baked = AsTheLastBuildHadIt"
+	_same("...from the last one, not worked out again", _lower(floor_shape).text.count("baked = AsTheLastBuildHadIt"), 2)
+	faces[0].y = 1.0
+	floor_shape.set_faces(faces)
+	var changed := _lower(floor_shape)
+	_same("one that changed is worked out, and what it was isn't kept", [changed.mesh_files.size(), changed.mesh_files.has(name), PurrLower.last_mesh_fields.size()], [1, false, 1])
 
 
 func _same(name: String, is_now: Variant, want: Variant) -> void:

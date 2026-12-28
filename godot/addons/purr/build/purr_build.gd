@@ -1,6 +1,6 @@
 ## Builds the project's game: its simulated scripts and main scene lowered to Purr (PurrLower), then purr, which checks
-## it (`purr schedule`, a fraction of a second: as a script is saved) or builds it for the runner (`purr unity`: before
-## Play). Every problem comes back as a diagnostic at a script's own line, what's wrong and what to write instead.
+## it (`purr schedule`, a fraction of a second: as a script or a scene is saved) or builds it for the runner (`purr
+## unity`: before Play). Every problem comes back as a diagnostic at a script's own line, what's wrong and what to write instead.
 @tool
 class_name PurrBuild
 extends RefCounted
@@ -13,6 +13,7 @@ const GAME := "game.purr"
 const Shared = preload("res://addons/purr/build/purr_shared.gd")
 const Said = preload("res://addons/purr/build/purr_said.gd")
 const Wired = preload("res://addons/purr/build/purr_wired.gd")
+const EditorThread = preload("res://addons/purr/build/purr_editor_thread.gd")
 var shared := Shared.new()
 var cs_build: PurrBuildCSharp
 ## Project Settings > Cheetah > Host Migration: a player takes the match over when its host leaves
@@ -198,7 +199,7 @@ func publish_libraries(checked: bool) -> bool:
 	return false
 
 
-## `full`: build the game for the runner (before Play); otherwise only check it (as a script is saved). `release`: an
+## `full`: build the game for the runner (before Play); otherwise only check it (as a script or a scene is saved). `release`: an
 ## export's build, optimized and without DEBUG, into its own folder (RELEASE_OUT), so the editor's Play keeps its own.
 ## `server`: a dedicated server of the match instead, built by purr alone (no Godot), as the program at that path (its
 ## folder holds its .simulation), for `system` ("linux" from any) or this one; Godot games join it with Purr.request(CONNECT, "<address>/0", port)
@@ -438,9 +439,16 @@ func server_args(server: String, release := false, system := "") -> PackedString
 	return args
 
 
-## Runs purr and waits: {code, messages, output} (purr_said.gd). No scene or editor call: safe on a worker thread.
+## Runs purr and waits: {code, messages, output} (purr_said.gd), and where it worked the `schedule` it wrote
+## (PurrSchedule.read), read here as a big game's takes a moment. No scene or editor call: safe on a worker thread.
 static func invoke_purr(exe: String, args: PackedStringArray) -> Dictionary:
-	return Said.run(exe, args)
+	var res := Said.run(exe, args)
+	if res.code == 0:   # none beside a release or a server
+		var out := args.find("-o")
+		var schedule := PurrSchedule.read(args[out + 1].path_join("schedule.json") if out != -1 else PurrSchedule.FILE)
+		schedule.erase("lines")   # nearly all of it, and the Schedule window's alone
+		res.schedule = schedule
+	return res
 
 
 ## What the game just built was made of, as `purr register` takes it for the file its Consensus matches are watched with:
@@ -470,11 +478,10 @@ func finish(res: Dictionary, lower: PurrLower, args: PackedStringArray) -> bool:
 	if why != "":
 		_general(why)
 	ok = code == 0 and why == ""
-	if code == 0:   # by the schedule this wrote: none beside a release or a server
-		var schedule: String = PurrSchedule.FILE if args[0] == "schedule" else args[args.find("-o") + 1].path_join("schedule.json")
-		hints.append_array(PurrSchedule.hints(schedule))
+	if code == 0:
+		hints.append_array(PurrSchedule.hints(res.schedule))
 		if cs_build != null:
-			PurrSchedule.write_ide(schedule)
+			PurrSchedule.write_ide(res.schedule)
 	if ok and not _debug_inputs.is_empty():
 		ok = _write(INPUTS, JSON.stringify(_debug_inputs))
 	return ok
@@ -684,13 +691,16 @@ static func write_meshes(files: Dictionary, source: String) -> String:
 	var folder := source.path_join("meshes")
 	if not files.is_empty():
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
+	var there := {}
+	if DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(folder)):
+		for file in DirAccess.get_files_at(folder):
+			there[file] = true
 	for file: String in files:
 		var path := folder.path_join(file)
 		var bytes: PackedByteArray = files[file]
-		var had := FileAccess.open(path, FileAccess.READ)
-		if had != null and had.get_length() == bytes.size():
+		# (its size asked for, not the file opened, which for a level's hundreds of meshes took a second or more on Windows)
+		if there.has(file) and FileAccess.get_size(path) == bytes.size():
 			continue
-		had = null   # Closed, or Windows won't have it written
 		var f := FileAccess.open(path, FileAccess.WRITE)
 		if f == null:
 			return "Purr: can't write %s: %s. Close what has it open, and build again." % [path, error_string(FileAccess.get_open_error())]
@@ -700,10 +710,9 @@ static func write_meshes(files: Dictionary, source: String) -> String:
 		if err != OK:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 			return "Purr: can't write all of %s: %s. Check the disk has room, and build again." % [path, error_string(err)]
-	if DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(folder)):
-		for file in DirAccess.get_files_at(folder):
-			if file.get_extension() in ["mesh", "terrain"] and not files.has(file):
-				DirAccess.remove_absolute(ProjectSettings.globalize_path(folder.path_join(file)))
+	for file: String in there:
+		if file.get_extension() in ["mesh", "terrain"] and not files.has(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(folder.path_join(file)))
 	return ""
 
 
@@ -865,12 +874,13 @@ func _scene_nodes(path: String, simulated: Dictionary):
 	var packed := load(path) as PackedScene
 	if packed == null:
 		return null
-	var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
-	var out := []
-	_walk(root, root, simulated, out)
-	_record_unresolved_links(packed, out)
-	free_instance(root)
-	return out
+	return EditorThread.run(func() -> Array:
+		var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
+		var out := []
+		_walk(root, root, simulated, out)
+		_record_unresolved_links(packed, out)
+		free_instance(root)
+		return out)
 
 
 ## Frees a scene the build instantiated to read, with the nodes its scripts made as their fields' first values
@@ -935,17 +945,18 @@ func _level_scenes(simulated_in: Callable) -> Array:
 		var packed := load(path) as PackedScene
 		if packed == null:
 			continue
-		var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
-		var simulated: Dictionary = simulated_in.call(root)
-		var script := root.get_script() as Script
-		var plain := script == null or not simulated.has(script.resource_path)
-		var some := []
-		if plain:
-			var said := diagnostics.size()
-			_walk(root, root, simulated, some)
-			diagnostics.resize(said)   # a stray component is said when the level is read for the build, not here too
-		free_instance(root)
-		if plain and some.any(func(n: Dictionary) -> bool: return n.get("class", "") != "" or n.has("spawner") or not n.get("components", []).is_empty()):
+		var some: Array = EditorThread.run(func() -> Array:
+			var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
+			var simulated: Dictionary = simulated_in.call(root)
+			var script := root.get_script() as Script
+			var its := []
+			if script == null or not simulated.has(script.resource_path):
+				var said := diagnostics.size()
+				_walk(root, root, simulated, its)
+				diagnostics.resize(said)   # a stray component is said when the level is read for the build, not here too
+			free_instance(root)
+			return its)
+		if some.any(func(n: Dictionary) -> bool: return n.get("class", "") != "" or n.has("spawner") or not n.get("components", []).is_empty()):
 			out.append(path)
 	return out
 
@@ -1117,6 +1128,10 @@ func _scene_root(path: String, simulated: Dictionary) -> Dictionary:
 	var packed := load(path) as PackedScene if ResourceLoader.exists(path) else null
 	if packed == null:
 		return {}
+	return EditorThread.run(_described_root.bind(packed, path, simulated))
+
+
+func _described_root(packed: PackedScene, path: String, simulated: Dictionary) -> Dictionary:
 	var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
 	if _is_component_node(root, simulated):
 		_stray_component(root, root)

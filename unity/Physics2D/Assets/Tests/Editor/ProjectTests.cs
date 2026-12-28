@@ -4,10 +4,15 @@
 // Console, at its scene.
 
 using System;
+using System.Collections;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using PurrNet.Cheetah.Editor;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.Tilemaps;
 
 namespace Yard2D.EditorTests
 {
@@ -57,5 +62,58 @@ namespace Yard2D.EditorTests
         {
             Assert.AreEqual(0, PurrBuild.Messages.Count, "the build has nothing to say:\n" + string.Join("\n", PurrBuild.Messages.Select(m => m.text)));
         }
+
+        // A tile's Collider Type is in no file purr reads, only in the shapes the editor exports of the scenes that have
+        // the tile: the game is built again for it all the same, so Play has the level as it's shown
+        [Test]
+        public void ATilesChangedColliderOwesABuild()
+        {
+            Assert.IsTrue(PurrBuild.Now(), "the game builds");
+            Assert.IsFalse(PurrBuild.Stale(), "nothing changed since");
+            Assert.Greater(Shapes(), 0, "the levels' tiles have shapes");
+            Ground(Tile.ColliderType.None);
+            Assert.IsTrue(PurrBuild.Stale(), "the tile has no collider now");
+            Assert.IsTrue(PurrBuild.Now(), "the game builds");
+            Assert.AreEqual(0, Shapes(), "the levels have no tile with a collider");
+            Assert.IsFalse(PurrBuild.Stale(), "the build has it");
+        }
+
+        // ...which Play makes as it's pressed, opening the levels that aren't open for it: a match may go to them. (No
+        // local outlives the wait for Play, which may load the scripts)
+        [UnityTest]
+        public IEnumerator PlayStartsWithATilesColliderAsItIs()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            Assert.IsTrue(PurrBuild.Now(), "the game builds");
+            Ground(Tile.ColliderType.None);
+            Assert.Greater(Shapes(), 0, "nothing is exported for it before Play");
+            yield return new EnterPlayMode();
+            Assert.IsTrue(EditorApplication.isPlaying, "the editor entered Play");
+            Assert.AreEqual(0, Shapes(), "Play started with no shape of the tile's");
+        }
+
+        [UnityTearDown]
+        public IEnumerator TheTileIsAsItWas()
+        {
+            if (EditorApplication.isPlaying) yield return new ExitPlayMode();
+            if (AssetDatabase.LoadAssetAtPath<Tile>(GroundPath).colliderType == Tile.ColliderType.Grid) yield break;
+            Ground(Tile.ColliderType.Grid);
+            Assert.IsTrue(PurrBuild.Now(), "put back, it builds");
+        }
+
+        // The tile of every tilemap in the project's scenes, whose Collider Type is Grid
+        const string GroundPath = "Assets/Tiles/Ground.asset";
+
+        static void Ground(Tile.ColliderType type)
+        {
+            var tile = AssetDatabase.LoadAssetAtPath<Tile>(GroundPath);
+            tile.colliderType = type;
+            EditorUtility.SetDirty(tile);
+            AssetDatabase.SaveAssets();
+        }
+
+        // How many shapes the project's tilemaps and composites are exported with
+        static int Shapes() => Directory.GetFiles(Path.Combine(Project, "Library/Purr/meshes"), "*.shapes2d")
+            .Sum(file => File.ReadAllLines(file).Length - 1);
     }
 }

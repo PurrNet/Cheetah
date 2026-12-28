@@ -35,26 +35,13 @@ namespace PurrNet.Cheetah.Editor
     }
 
     // The schedule purr writes beside each build of the editor's (Library/Purr/schedule.json), and says when asked
-    // (`purr schedule --json`): its lines in pieces, in C#'s names, each name and place with where it is written
-    // (compiler/src/schedule_text.h); every system with what it says of its threads; and the hints of what a line costs
-    // its method, held to it. Files are by their paths in the project.
+    // (`purr schedule --json`): every system with what it says of its threads, and the hints of what a line costs its
+    // method, held to it. Its lines, nearly all of the file, are only for who shows them (PurrScheduleLines): each build
+    // reads the rest. Files are by their paths in the project.
     [Serializable]
-    sealed class PurrScheduleFile
+    class PurrScheduleFile
     {
 #pragma warning disable 0649 // Read by JsonUtility
-        [Serializable]
-        public sealed class Line
-        {
-            public Span[] spans;
-        }
-
-        [Serializable]
-        public sealed class Span
-        {
-            public string text, file, tip;
-            public int line, column;
-        }
-
         // A system, a handler or a view: its C# name and place, its name in Purr, and "on one thread: ..." or "across
         // threads: ..." where the schedule says either
         [Serializable]
@@ -83,7 +70,6 @@ namespace PurrNet.Cheetah.Editor
         }
 
         public int format;
-        public Line[] lines;
         public Named[] systems;
         public Hint[] hints, mistakes;
         public Use[] untested;
@@ -94,11 +80,13 @@ namespace PurrNet.Cheetah.Editor
         public static string Written => Path.Combine(PurrLibrary.BuildFolder, "schedule.json");
 
         // The last build's, or null where it left none: it failed, or is writing it
-        public static PurrScheduleFile Read()
+        public static PurrScheduleFile Read() => Read<PurrScheduleFile>();
+
+        protected static T Read<T>() where T : PurrScheduleFile
         {
             try
             {
-                return File.Exists(Written) ? Parse(File.ReadAllText(Written)) : null;
+                return File.Exists(Written) ? Parse<T>(File.ReadAllText(Written)) : null;
             }
             catch (Exception)
             {
@@ -107,40 +95,64 @@ namespace PurrNet.Cheetah.Editor
         }
 
         // Null for a text that is no schedule of this package's purr
-        public static PurrScheduleFile Parse(string json)
+        public static PurrScheduleFile Parse(string json) => Parse<PurrScheduleFile>(json);
+
+        protected static T Parse<T>(string json) where T : PurrScheduleFile
         {
-            PurrScheduleFile made;
+            T made;
             try
             {
-                made = JsonUtility.FromJson<PurrScheduleFile>(json);
+                made = JsonUtility.FromJson<T>(json);
             }
             catch (Exception)
             {
                 return null;
             }
             if (made == null || made.format != Format) return null;
-            foreach (var line in made.lines)
-            {
-                foreach (var span in line.spans) span.file = PurrSchedule.InProject(span.file);
-            }
             foreach (var system in made.systems) system.file = PurrSchedule.InProject(system.file);
             foreach (var hint in made.hints) hint.file = PurrSchedule.InProject(hint.file);
             foreach (var hint in made.mistakes) hint.file = PurrSchedule.InProject(hint.file);
             return made;
         }
+    }
+
+    // The whole of it, its lines in pieces, in C#'s names, each name and place with where it is written
+    // (compiler/src/schedule_text.h)
+    [Serializable]
+    sealed class PurrScheduleLines : PurrScheduleFile
+    {
+#pragma warning disable 0649 // Read by JsonUtility
+        [Serializable]
+        public sealed class Line
+        {
+            public Span[] spans;
+        }
+
+        [Serializable]
+        public sealed class Span
+        {
+            public string text, file, tip;
+            public int line, column;
+        }
+
+        public Line[] lines;
+#pragma warning restore 0649
+
+        public static new PurrScheduleLines Read() => Read<PurrScheduleLines>();
+        public static new PurrScheduleLines Parse(string json) => Parse<PurrScheduleLines>(json);
 
         public PurrSpan[][] Spans()
         {
             return lines.Select(line => line.spans.Select(span => new PurrSpan
             {
                 text = span.text, tip = string.IsNullOrEmpty(span.tip) ? null : span.tip,
-                place = string.IsNullOrEmpty(span.file) ? default : new PurrPlace { file = span.file, line = span.line, column = span.column },
+                place = string.IsNullOrEmpty(span.file) ? default : new PurrPlace { file = PurrSchedule.InProject(span.file), line = span.line, column = span.column },
             }).ToArray()).ToArray();
         }
     }
 
     // The game's schedule as purr says it: the systems a tick runs, each one's stage, what it reads and writes, which it
-    // waits for and why, which it runs alongside, and each event's handlers, all in C#'s names (PurrScheduleFile). It is
+    // waits for and why, which it runs alongside, and each event's handlers, all in C#'s names (PurrScheduleLines). It is
     // read from the file the last build left, and nothing is started. Where there is none (the game didn't build) purr is
     // asked while the editor goes on (Start, then Poll), which is how a window shows it, or waited for (Now): it checks the
     // game, says what is wrong and writes nothing. Under it the window lists what the schedule has nothing of, the lines of
@@ -205,7 +217,7 @@ namespace PurrNet.Cheetah.Editor
         // The schedule as the last build left it. A build that failed leaves none.
         static bool Read()
         {
-            var written = PurrScheduleFile.Read();
+            var written = PurrScheduleLines.Read();
             if (written == null) return false;
             Took(written);
             FromBuild = true;
@@ -325,7 +337,7 @@ namespace PurrNet.Cheetah.Editor
         // purr ended with `code`, having printed `text` and said `errors`
         static void Took(int code, List<string> text, List<string> errors)
         {
-            var made = code == 0 ? PurrScheduleFile.Parse(string.Join("\n", text)) : null;
+            var made = code == 0 ? PurrScheduleLines.Parse(string.Join("\n", text)) : null;
             if (made != null)
             {
                 Took(made);
@@ -342,7 +354,7 @@ namespace PurrNet.Cheetah.Editor
             State = "no schedule, see the errors";
         }
 
-        static void Took(PurrScheduleFile made)
+        static void Took(PurrScheduleLines made)
         {
             Failed = false;
             lines = made.Spans();

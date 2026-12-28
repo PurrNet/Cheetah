@@ -70,8 +70,8 @@ older), also rename the `[purr]` section of `project.godot` to `[cheetah]`, and 
 
 ## What you get in the editor
 
-- **The Cheetah panel**, at the bottom: the PurrNet project your game is linked to, and mistakes in simulated scripts as you save them, each a double-click away from
-  its line.
+- **The Cheetah panel**, at the bottom: the PurrNet project your game is linked to, and mistakes in simulated scripts and in scenes as
+  you save them, each a double-click away from its line.
 - **Project > Tools > Cheetah**: build, check, see the order your code runs in, build a dedicated server.
 - **The debugger's Cheetah tabs**: where each tick's time goes, and time travel.
 - **Export**: your exported game brings its match along. There is nothing to set up.

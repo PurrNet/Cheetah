@@ -49,16 +49,17 @@ namespace PurrNet.Cheetah.Editor
                 if (change == PlayModeStateChange.EnteredEditMode) playing = false;
             };
             EditorSceneManager.sceneSaved += scene => Gone(false);
-            EditorSceneManager.sceneClosed += scene => Gone(true);
+            EditorSceneManager.sceneClosed += scene => Gone(string.IsNullOrEmpty(scene.path));
         }
 
-        // A scene saved or closed: its copy goes now, so nothing reads it (purr run by hand meanwhile). A closed one
-        // may have been the untitled scene, whose copy goes too: the next build writes the one open then.
-        static void Gone(bool closed)
+        // A scene saved or closed: its copy goes now, so nothing reads it (purr run by hand meanwhile). Where it's the
+        // untitled one that closed, its copy goes though another is open: the next build writes that. Any other leaves it,
+        // as a level a build opens and closes for what it exports (PurrMeshes) does: that build has yet to read it.
+        static void Gone(bool untitledClosed)
         {
             if (writing || playing || EditorApplication.isPlayingOrWillChangePlaymode) return;
             var keep = Open(null);
-            if (closed) keep.Remove(Untitled);
+            if (untitledClosed) keep.Remove(Untitled);
             if (Prune(keep)) PurrBuild.Changed();
         }
 

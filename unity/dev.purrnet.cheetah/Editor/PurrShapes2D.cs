@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Reflection;
+using System.Linq;
 using System.Text;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -19,8 +19,10 @@ namespace PurrNet.Cheetah.Editor
     // the bake reads in place of the component, beside a .txt of what it was exported from. A build lists each one of its
     // scenes it met (PurrMeshes' wanted.txt, a line `<guid> <fileID> shapes2d`), and PurrMeshes.Export hands them here
     // before and after each build, as it does its meshes: a scene with one missing, or exported before the scene or what
-    // it depends on (its tiles, their sprites) last changed, or loaded with changes not saved, is exported again. A scene
-    // that isn't loaded is opened beside the others and closed after; in Play, only a loaded one is.
+    // the shapes were made with (MadeWith: its tiles, their sprites and scripts) last changed, or loaded with changes not
+    // saved, is exported again. The .txt names what they were made with, so nothing else the scene has (a script, a
+    // material) opens it. A scene that isn't loaded is opened beside the others and closed after; in Play, only a loaded
+    // one is.
     //
     // The file is a text: "PURRSHAPES2D 1", then a line a shape: "p" a convex polygon, "e" a chain of edges (a
     // composite's Outlines), its radius, its points' count, and each point's x and y in the collider's object's own
@@ -32,10 +34,10 @@ namespace PurrNet.Cheetah.Editor
 #if !PURR_UNITY_PHYSICS2D
         // A project with no Physics 2D module has no collider to ask, and Unity drops a scene's as it loads
         internal static int Export(string folder, Dictionary<string, List<long>> wanted) => 0;
+
+        internal static bool Current(string folder, string guid, long id, string scene) => true;
 #else
         const string Head = "PURRSHAPES2D 1";
-
-        static MethodInfo processTilemap;
 
         /// <summary>
         /// Exports the shapes of the colliders `wanted` names, by their scenes' guids, whose export is missing or stale,
@@ -51,17 +53,16 @@ namespace PurrNet.Cheetah.Editor
                 if (string.IsNullOrEmpty(path) || !path.EndsWith(".unity", StringComparison.OrdinalIgnoreCase)) continue;
                 var scene = SceneManager.GetSceneByPath(path);
                 var loaded = scene.IsValid() && scene.isLoaded;
-                var from = $"{Head} {PurrMeshes.FileHash(path)}";
                 var stale = new List<long>();
                 foreach (var id in pair.Value)
                 {
-                    if ((loaded && scene.isDirty) || !Current(folder, pair.Key, id, from, path)) stale.Add(id);
+                    if ((loaded && scene.isDirty) || !Current(folder, pair.Key, id, path)) stale.Add(id);
                 }
                 if (stale.Count == 0) continue;
                 var opened = false;
                 if (!loaded)
                 {
-                    if (EditorApplication.isPlayingOrWillChangePlaymode) continue; // The next build at rest exports it
+                    if (EditorApplication.isPlaying) continue; // The next build at rest exports it (the one Play makes as it's pressed still does)
                     try
                     {
                         scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
@@ -75,7 +76,7 @@ namespace PurrNet.Cheetah.Editor
                 }
                 try
                 {
-                    exported += ExportScene(scene, path, folder, pair.Key, stale, from);
+                    exported += ExportScene(scene, path, folder, pair.Key, stale, loaded && scene.isDirty);
                 }
                 finally
                 {
@@ -87,13 +88,71 @@ namespace PurrNet.Cheetah.Editor
 
         static string NameOf(string guid, long id) => $"{guid}_{id.ToString(CultureInfo.InvariantCulture)}";
 
-        // ...and no older than the scene's file, which the bake holds it to (a scene saved unchanged is exported again)
-        static bool Current(string folder, string guid, long id, string from, string scene)
+        // What an export is of, the first line of its .txt: the scene's file and what the shapes were made with, the lines
+        // after it, each as the asset database hashes it
+        static string From(string scene, IEnumerable<string> madeWith)
+        {
+            var hash = AssetDatabase.GetAssetDependencyHash(scene);
+            foreach (var path in madeWith)
+            {
+                hash.Append(path);
+                var its = AssetDatabase.GetAssetDependencyHash(path);
+                hash.Append(ref its);
+            }
+            return $"{Head} {hash}";
+        }
+
+        // What the shapes of `c` are made with besides the scene's own file: each tile of its tilemap, or of those a
+        // composite merges, with what that is made with (its sprite; its script, which says its collider as the scene
+        // opens), and each prefab with an instance above it, where its Grid may be, or under a composite, which merges
+        // colliders there
+        static SortedSet<string> MadeWith(Collider2D c)
+        {
+            var paths = new SortedSet<string>(StringComparer.Ordinal);
+            void Prefab(Transform t)
+            {
+                if (!PrefabUtility.IsAnyPrefabInstanceRoot(t.gameObject)) return;
+                var path = PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(t.gameObject);
+                if (!string.IsNullOrEmpty(path)) paths.Add(path);
+            }
+            for (var t = c.transform; t != null; t = t.parent) Prefab(t);
+            var merges = c is CompositeCollider2D;
+            if (merges)
+            {
+                foreach (var t in c.GetComponentsInChildren<Transform>(true)) Prefab(t);
+            }
+#if PURR_UNITY_TILEMAP
+            void Tile(string path)
+            {
+                // (the object a tile puts at its cell is no part of its shape)
+                if (string.IsNullOrEmpty(path) || path.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase) || !paths.Add(path)) return;
+                foreach (var used in AssetDatabase.GetDependencies(path, false)) Tile(used);
+            }
+            foreach (var map in merges ? c.GetComponentsInChildren<UnityEngine.Tilemaps.Tilemap>(true) : c.GetComponents<UnityEngine.Tilemaps.Tilemap>())
+            {
+                var tiles = new UnityEngine.Tilemaps.TileBase[map.GetUsedTilesCount()];
+                map.GetUsedTilesNonAlloc(tiles);
+                foreach (var tile in tiles)
+                {
+                    if (tile != null) Tile(AssetDatabase.GetAssetPath(tile));
+                }
+            }
+#endif
+            return paths;
+        }
+
+        // Whether the export of a scene's collider is there and of what it's made with now, and no older than the scene's
+        // file, which the bake holds it to (a scene saved unchanged is exported again)
+        internal static bool Current(string folder, string guid, long id, string scene)
         {
             var name = Path.Combine(folder, NameOf(guid, id));
             try
             {
-                return File.Exists(name + ".shapes2d") && File.Exists(name + ".txt") && File.ReadAllText(name + ".txt").Split('\n')[0] == from
+                if (!File.Exists(name + ".shapes2d")) return false;
+                var said = Said(name);
+                if (said.Length == 0) return false;
+                var from = From(scene, said.Skip(1));
+                return (said[0] == from || (said[0] == from + PurrMeshes.Unsaved && PurrMeshes.OpenUnsaved(scene)))
                     && File.GetLastWriteTimeUtc(name + ".shapes2d") >= File.GetLastWriteTimeUtc(scene);
             }
             catch (IOException)
@@ -102,7 +161,9 @@ namespace PurrNet.Cheetah.Editor
             }
         }
 
-        static int ExportScene(Scene scene, string path, string folder, string guid, List<long> ids, string from)
+        static string[] Said(string name) => File.Exists(name + ".txt") ? File.ReadAllLines(name + ".txt") : Array.Empty<string>();
+
+        static int ExportScene(Scene scene, string path, string folder, string guid, List<long> ids, bool unsaved)
         {
             var found = new Dictionary<long, Collider2D>();
             foreach (var root in scene.GetRootGameObjects())
@@ -123,14 +184,18 @@ namespace PurrNet.Cheetah.Editor
                 c.enabled = true;
                 off.Add(c);
             }
-            // A tilemap's shapes are made at its next update, which a scene just opened hasn't had: made now (by its name,
-            // as a project may have no Tilemap module)
+#if PURR_UNITY_TILEMAP
+            // A tilemap's shapes are made at its next update, which a scene just opened hasn't had: made now, and a
+            // composite merges them again as they are. It keeps any other collider's as its scene's file has them, however a
+            // prefab changed since: as Unity does in Play, so that's what it has in the match
             foreach (var c in found.Values)
             {
-                if (c.GetType().Name != "TilemapCollider2D") continue;
-                processTilemap ??= c.GetType().GetMethod("ProcessTilemapChanges", Type.EmptyTypes);
-                processTilemap?.Invoke(c, null);
+                foreach (var map in c is CompositeCollider2D ? c.GetComponentsInChildren<UnityEngine.Tilemaps.TilemapCollider2D>(true) : c.GetComponents<UnityEngine.Tilemaps.TilemapCollider2D>())
+                {
+                    map.ProcessTilemapChanges();
+                }
             }
+#endif
             var exported = 0;
             foreach (var id in ids)
             {
@@ -145,7 +210,14 @@ namespace PurrNet.Cheetah.Editor
                 }
                 try
                 {
-                    Write(c, group, Path.Combine(folder, NameOf(guid, id)), from);
+                    var name = Path.Combine(folder, NameOf(guid, id));
+                    var madeWith = MadeWith(c);
+                    // One that was here and is gone counts still, so that the shapes have it again where it's put back
+                    foreach (var was in Said(name).Skip(1))
+                    {
+                        if (AssetDatabase.GetMainAssetTypeAtPath(was) == null) madeWith.Add(was);
+                    }
+                    Write(c, group, name, From(path, madeWith) + (unsaved ? PurrMeshes.Unsaved : "") + "\n" + string.Join("\n", madeWith));
                     exported++;
                 }
                 catch (Exception e)
