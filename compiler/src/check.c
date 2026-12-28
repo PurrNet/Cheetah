@@ -588,6 +588,8 @@ static decl *find_in_folders(const program *prog, const str ns, const str name, 
     return found ? find_in(prog, decl_ns(found), name, kind) : NULL;
 }
 
+static bool add_own_component(program *prog, decl *d, const char *why);
+
 static decl *find_in(const program *prog, const str ns, const str name, const name_kind kind)
 {
     const decl_index *index = decls_by(prog, false);
@@ -598,9 +600,7 @@ static decl *find_in(const program *prog, const str ns, const str name, const na
             if (!prog->quiet_names && (d == prog->visibility || d == prog->visibility_group || d == prog->audience))
                 ensure_visibility((program *)prog);
             if (d == prog->transform && d->index < 0) {
-                program *p = (program *)prog;
-                d->index = p->components.count;
-                vec_push(p->components, d);
+                add_own_component((program *)prog, d, "Transform");
                 d->named = true;
             }
             // Generated C only has these in games that name them
