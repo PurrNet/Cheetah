@@ -48,7 +48,12 @@ namespace PurrNet.Cheetah.Unity
             // entity is no GameObject: what is right under it is at the top of its scene.
             if (parent == null && overIs && !view.Strayed && !IsScene((int)over)) return;
             bool home;
-            if (parent == null) home = asset.scene && above == 0;
+            if (parent == null)
+            {
+                // ...of its own: at the top of another the match moved it to (Scene.Move), it isn't home
+                home = asset.scene && above == 0
+                    && (!overIs || !sceneOf.TryGetValue(new SceneRoot(packet.Entity((int)over)), out var top) || top == (view.Strayed ? view.HomeScene : moved.gameObject.scene));
+            }
             else
             {
                 // (The same node of another instance of its prefab, or of its scene, is another parent)
@@ -76,6 +81,29 @@ namespace PurrNet.Cheetah.Unity
                 one.Collides2D |= view.Collides2D;
                 if (one.JobAt >= 0) RecheckJobViews = true;
             }
+        }
+
+        // Whether the game moves or keeps objects across scenes (SceneManager.MoveGameObjectToScene and DontDestroyOnLoad in
+        // simulated code): its scenes have UnityEngine.SceneContainer then, and in any other game nothing here is asked
+        bool movesScenes;
+
+        // An object at the top of a scene, `over` the scene's row in the packet, is under no GameObject in either of two
+        // scenes: moved from one to the other, it is placed again, which moves its GameObject there. While Unity still
+        // loads the scene it waits, where it is.
+        void AtTop(PurrEntity view, uint over)
+        {
+            if (over >= (uint)packet.EntityCount) return;
+            var root = packet.Entity((int)over);
+            if (view.PlacedIn == root.Key || !sceneOf.ContainsKey(new SceneRoot(root))) return;
+            view.PlacedIn = root.Key;
+            view.Placed = false;
+        }
+
+        // A prefab's instance the match put at the top of a scene: in that one
+        void ToItsScene(Transform moved, uint over)
+        {
+            if (over >= (uint)packet.EntityCount || !sceneOf.TryGetValue(new SceneRoot(packet.Entity((int)over)), out var its)) return;
+            if (its.IsValid() && its.isLoaded && moved.gameObject.scene != its) SceneManager.MoveGameObjectToScene(moved.gameObject, its);
         }
 
         bool IsScene(int row)

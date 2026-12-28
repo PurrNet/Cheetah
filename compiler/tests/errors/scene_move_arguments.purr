@@ -1,0 +1,3 @@
+// expect: Scene.Move takes the entity to move and the scene it goes to: Scene.Move(entity, scene)
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Scene.Move(this); }

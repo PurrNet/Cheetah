@@ -287,7 +287,7 @@ static void walk_expr(pctx *c, const expr *e)
     case CALL_SEND: impure(c, e->at, "sends an event"); return;
     case CALL_FINISH: impure(c, e->at, "finishes the match"); return;
     case CALL_JOIN_AGAIN: impure(c, e->at, "makes players join again"); return;
-    case CALL_ADD: case CALL_REMOVE: case CALL_DESTROY: case CALL_PARENT: case CALL_UNLOAD: case CALL_SNAP: case CALL_KEEP:
+    case CALL_ADD: case CALL_REMOVE: case CALL_DESTROY: case CALL_PARENT: case CALL_UNLOAD: case CALL_SNAP: case CALL_KEEP: case CALL_MOVE_SCENE:
         impure(c, e->at, "changes entities");
         return;
     case CALL_WORLD: case CALL_TRANSFORM: case CALL_EXISTS: case CALL_IS_PREPARED: case CALL_SCENE_OF: case CALL_PLAYER_CAMERA: impure(c, e->at, "reads the World"); return;

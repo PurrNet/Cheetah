@@ -516,7 +516,7 @@ static value_from ev_call(code_ctx *c, const expr *e)
     case CALL_TASK: v = object; break; // Whether another task still waits: told, as every wait is
     case CALL_SPAWN: case CALL_LOAD: // A new entity's handle says nothing of what it's made with
     case CALL_ADD: case CALL_REMOVE: case CALL_DESTROY: case CALL_PARENT: case CALL_UNLOAD: case CALL_FINISH: case CALL_JOIN_AGAIN:
-    case CALL_SNAP: case CALL_KEEP: case CALL_ACTION:
+    case CALL_SNAP: case CALL_KEEP: case CALL_MOVE_SCENE: case CALL_ACTION:
         v = public_value;
         break;
     case CALL_VISIBILITY:
