@@ -9,6 +9,7 @@ import { basename, dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { endTree, kill, killTrees, processes } from "../../tools/test_program.mjs";
 import { unityDiagnostic } from "./unity-diagnostic.mjs";
+import { isNewer, writeNewer } from "./newer.mjs";
 import { isOlder, writeOlder } from "./older.mjs";
 import { bringPurrNet } from "../demo.mjs";
 
@@ -123,6 +124,7 @@ export function copyProject(editor, workFolder, clean, from, purr, role = "") {
     cpSync(join(source, "Assets"), join(copy, "Assets"), { recursive: true });
     cpSync(join(source, "ProjectSettings"), join(copy, "ProjectSettings"), { recursive: true });
     if (isOlder(version)) writeOlder(copy);
+    if (isNewer(version)) writeNewer(copy);
     const listed = join(source, "Packages", "manifest.json");
     const modules = {};
     if (existsSync(listed)) {
