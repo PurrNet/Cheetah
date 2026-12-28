@@ -21,7 +21,7 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync,
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { askedTooMuch } from "../../tools/oldest_systems.mjs";
-import { noLinux, runOnLinux } from "../../tools/on_linux.mjs";
+import { noLinux, OLDEST_LINUX, runOnLinux } from "../../tools/on_linux.mjs";
 
 const tests = dirname(fileURLToPath(import.meta.url));
 const options = {};
@@ -164,7 +164,9 @@ for (const p of presets) {
         console.log(`godot exports: the linux player wasn't run: ${noLinux()}`);
         continue;
     }
-    const run = p.system === "linux" ? runOnLinux(program(p), ["--headless"], { seconds: 90 })
+    // Godot 4.8's own player asks for glibc 2.34, newer than the oldest system a game of purr's runs on
+    const image = p.system === "linux" && readFileSync(program(p)).includes("GLIBC_2.34") ? "debian:12" : OLDEST_LINUX;
+    const run = p.system === "linux" ? runOnLinux(program(p), ["--headless"], { seconds: 90, image })
         : play(starts);
     const player = `${run.stdout}${run.stderr}${run.error ?? ""}`;
     if (run.status !== 0 || !/#played on/.test(run.stdout)) fail(`the ${p.name} player didn't play (${run.status}):\n${player}`);

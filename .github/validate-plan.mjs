@@ -62,10 +62,14 @@ console.log("unity=" + JSON.stringify({ include: unity }));
 console.log("editor=" + imageOf(editors[0]));
 console.log("godot=" + (suites.includes("godot") && systems.includes("windows") ? "yes" : "no"));
 console.log("unreal=" + (suites.includes("unreal") && systems.includes("windows") ? "yes" : "no"));
-// The Windows machines those two run on: how every front end's simulation compares needs what Godot's tests do
+// The Windows machines those two run on: how every front end's simulation compares needs what Godot's tests do. Godot's
+// run in the version the projects are of, the oldest the addon is for (purr.gdextension's compatibility_minimum) and the
+// newest, whose .NET builds are .NET 10's
+const godots = [{ godot: "4.7.2", dotnet: "8.0.x", machines: 3 }, { godot: "4.5.2", dotnet: "8.0.x", machines: 2 }, { godot: "4.8", dotnet: "10.0.x", machines: 2 }];
 const frontends = [];
 if (systems.includes("windows") && suites.includes("godot"))
-    frontends.push({ part: "conformance" }, ...[1, 2, 3].map((shard) => ({ part: "godot", shard, shards: 3 })));
+    frontends.push({ part: "conformance", godot: godots[0].godot, dotnet: godots[0].dotnet }, ...godots.flatMap(({ godot, dotnet, machines }) =>
+        Array.from({ length: machines }, (_, i) => ({ part: "godot", godot, dotnet, shard: i + 1, shards: machines }))));
 if (systems.includes("windows") && suites.includes("unreal")) frontends.push(...[1, 2, 3].map((shard) => ({ part: "unreal", shard, shards: 3 })));
 console.log("frontends=" + JSON.stringify({ include: frontends }));
 console.log("unreal_editor=" + (suites.includes("unreal-editor") ? "yes" : "no"));

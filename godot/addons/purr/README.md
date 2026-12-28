@@ -4,7 +4,7 @@ Your game's GDScript runs as a multiplayer match inside Godot. Every machine run
 charge, your own moves shown at once, and the world checked every tick. You write GDScript as you know it. A script is
 part of the match when it extends `SimulatedIdentity` instead of `Node3D`.
 
-You need Godot 4.4 or newer.
+You need Godot 4.5 or newer.
 
 **Docs**: [purrnet.dev/docs/cheetah](https://purrnet.dev/docs/cheetah)
 

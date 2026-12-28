@@ -27,7 +27,7 @@ func _lowers() -> bool:
 	f.store_buffer(bytes)
 	f.close()
 	var said := []
-	if OS.execute("dotnet", [other, "--help"], said, true) == 0 or not "".join(said).contains("Could not load file or assembly 'purr-cs"):
+	if OS.execute("dotnet", [other, "--help"], said, true) == 0 or not PurrBuildCSharp._of_another_cpu("".join(said)):
 		printerr("FAIL: a purr-cs.dll of another CPU was to be refused, as the addon looks for: " + "".join(said))
 		return false
 	var texts := PackedStringArray()

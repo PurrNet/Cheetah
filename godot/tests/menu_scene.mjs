@@ -16,7 +16,7 @@
 //     [--case plain,over,lobby,uid,rows] [--csharp]     (--csharp: the page's C# scripts and C# ones of the game's, on a Godot .NET)
 
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -360,9 +360,11 @@ ${name === "over" ? `
 testing/start_server_flags=0
 testing/start_client_flags=0
 ` : ""}`);
-    if (csharp) writeFileSync(join(project, "Menus.csproj"), `<Project Sdk="Godot.NET.Sdk/4.7.2">
+    // The SDK of the Godot this runs on, which has it beside it
+    const sdk = csharp && readdirSync(join(dirname(values.godot), "GodotSharp", "Tools", "nupkgs")).map((name) => /^Godot\.NET\.Sdk\.([\d.]+)\.nupkg$/.exec(name)?.[1]).find(Boolean);
+    if (csharp) writeFileSync(join(project, "Menus.csproj"), `<Project Sdk="Godot.NET.Sdk/${sdk}">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>${Number(sdk.split(".")[1]) >= 8 ? "net10.0" : "net8.0"}</TargetFramework>
     <EnableDynamicLoading>true</EnableDynamicLoading>
   </PropertyGroup>
   <Import Project="addons/purr/csharp/PurrNet.Cheetah.Godot.props" />

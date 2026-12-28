@@ -136,7 +136,7 @@ static struct {
     // The scene tree's order (_found)
     GDExtensionInterfaceVariantGetObjectInstanceId object_id_of;
     GDExtensionMethodBindPtr node_index, node_child_count, object_get, get_script;
-    GDExtensionInterfaceClassdbRegisterExtensionClass4 register_class;   // Godot 4.4 to 4.6...
+    GDExtensionInterfaceClassdbRegisterExtensionClass4 register_class;   // Godot 4.5 and 4.6...
     GDExtensionInterfaceClassdbRegisterExtensionClass6 register_class6;  // ...and 4.7 on, where 4's is kept for old ones
     GDExtensionInterfaceClassdbRegisterExtensionClassMethod register_method;
     GDExtensionInterfaceClassdbUnregisterExtensionClass unregister_class;
@@ -6191,8 +6191,16 @@ PURR_GODOT_EXPORT GDExtensionBool purr_godot_init(const GDExtensionInterfaceGetP
     GET(construct_object, "classdb_construct_object2");
     GET(set_instance, "object_set_instance");
     GET(register_class, "classdb_register_extension_class4");
-    fn = get("classdb_register_extension_class6"); // NULL before 4.7
-    memcpy(&gd.register_class6, &fn, sizeof fn);
+    // Godot prints an error for a function it doesn't have, so 4.7's is asked for only there
+    GDExtensionGodotVersion version = {.major = 4, .minor = 7};
+    GDExtensionInterfaceGetGodotVersion get_version;
+    fn = get("get_godot_version");
+    memcpy(&get_version, &fn, sizeof fn);
+    if (get_version) get_version(&version);
+    if (version.major > 4 || version.minor >= 7) {
+        fn = get("classdb_register_extension_class6");
+        memcpy(&gd.register_class6, &fn, sizeof fn);
+    }
     GET(register_method, "classdb_register_extension_class_method");
     GET(ptrcall, "object_method_bind_ptrcall");
     GET(bind_call, "object_method_bind_call");
