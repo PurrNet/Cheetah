@@ -17,6 +17,7 @@
 
 #include "purr/checkpoint.h"
 #include "purr/embed_game.h"
+#include "purr/engine.h"
 #include "purr/gate.h"
 #include "purr/recording.h"
 #include "purr/refusal.h"
@@ -3266,7 +3267,8 @@ static inline int purr_run_frame(void *user, const float frame_seconds)
         purr_event_log_clear(&purr_run_travel_events);
     }
     // The views' parallel loops take the pool's threads, as a tick's do (purr/jobs.h)
-    const purr_jobs *const loops_before = purr_loops_enter(purr_run_views.jobs);
+    const purr_engine *const engine = purr_engine_of(game->game);
+    const purr_jobs *const loops_before = engine->loops_enter(purr_run_views.jobs);
     if (game->frame_shards) { // A sharded match's other shards this machine follows, beside its home's
         purr_view_worlds more[PURR_SESSION_VIEWS];
         uint32_t shards[PURR_SESSION_VIEWS];
@@ -3275,7 +3277,7 @@ static inline int purr_run_frame(void *user, const float frame_seconds)
     }
     purr_run_tweaks_poll(game); // The tweaks' values purr run worked out since: this machine's copy and the match's
     game->frame(match, view.previous, view.alpha, view.verified, view.verified_previous, view.verified_alpha, purr_run_local, &purr_run_views);
-    purr_loops_leave(loops_before);
+    engine->loops_leave(loops_before);
     purr_session_mark_presented(s);
     if (earlier) purr_run_travel_discard(); // What its views sent or asked for goes nowhere
     // A recording shown to its end, or to a tick this build can't make: this was the run's last frame

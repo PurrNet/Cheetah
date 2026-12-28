@@ -413,6 +413,19 @@ if(NOT PURR_WEB AND NOT PURR_IOS AND NOT PURR_ANDROID)
     set_tests_properties(purr_platform_embed_work_one_core PROPERTIES TIMEOUT 120)
 endif()
 
+# A game in a library of its own, whose code runs on that library's copy of the engine: what a host sets for it reaches
+# it there (purr/engine.h)
+if(NOT PURR_WEB AND NOT PURR_IOS AND NOT PURR_ANDROID)
+    purr_add_game(purr_platform_embed_library_game SOURCES tests/embed_library.purr NAME game EMBED LIBRARY
+        HOST tests/embed_library_game.c)
+    target_link_libraries(purr_platform_embed_library_game PRIVATE purr_platform)
+    add_executable(purr_platform_embed_library tests/embed_library.c src/embed_load.c)
+    target_link_libraries(purr_platform_embed_library PRIVATE purr_platform ${CMAKE_DL_LIBS})
+    add_test(NAME purr_platform_embed_library COMMAND purr_platform_embed_library
+        "${CMAKE_CURRENT_BINARY_DIR}/purr_platform_embed_library-run" $<TARGET_FILE:purr_platform_embed_library_game>)
+    set_tests_properties(purr_platform_embed_library PROPERTIES TIMEOUT 120)
+endif()
+
 # A match that changes hands on the supplied network: the embed and three of the engine's own sessions over the
 # same made-up carrier, a host that leaves or stops answering, the machine it named taking the match over and the
 # others following. Built and run as the one above

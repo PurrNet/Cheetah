@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "purr/engine.h"
 #include "purr/hosting.h"
 #include "purr/shard_agent.h"
 #include "purr/shard_coordinator.h"
@@ -97,7 +98,7 @@ static bool replay(purr_shards *s, const uint32_t shard, void *world, uint32_t *
     // (carry_again); its loads and listings were answered in the records, or are asked again by the tasks that wait
     purr_storage asked = {0};
     bool ok = true;
-    if (s->game->stored) purr_storage_bind(world, &asked);
+    if (s->game->stored) purr_engine_of(s->game)->storage_bind(world, &asked);
     for (uint32_t index = 0; ok && s->records && s->records(s->records_user, shard, index, &record, &size); index++) {
         uint32_t tick;
         ok = purr_replay_tick(record, size, &tick);
@@ -119,7 +120,7 @@ static bool replay(purr_shards *s, const uint32_t shard, void *world, uint32_t *
         }
         s->again[s->again_count++] = (again){tick - from, shard, writes};
     }
-    if (s->game->stored) purr_storage_unbind(world);
+    if (s->game->stored) purr_engine_of(s->game)->storage_unbind(world);
     purr_storage_free(&asked);
     return ok;
 }
@@ -196,10 +197,10 @@ static void start(purr_shards *s, const purr_shard_action *a, const double now)
     } else {
         // A shard that starts later starts at the world's tick, the root's. What the start asks of the store (its
         // EarlySpawned handlers' saves and loads) is kept beside the world, for the server to carry out with its first tick
-        if (s->game->stored) purr_storage_bind(world, &asked);
+        if (s->game->stored) purr_engine_of(s->game)->storage_bind(world, &asked);
         s->api->start(world, s->dt, a->shard == PURR_SHARD_ROOT ? s->desc.start : NULL, s->desc.seed, a->tick, a->config,
                       a->config_size);
-        if (s->game->stored) purr_storage_unbind(world);
+        if (s->game->stored) purr_engine_of(s->game)->storage_unbind(world);
     }
     purr_server_desc d = {0};
     d.asked = &asked;

@@ -343,9 +343,11 @@ static bool jm_within(const jm_reads reads, const uint8_t *data, const uint32_t 
 {
     purr_delta_reader d;
     uint64_t hash = 0;
-    purr_budget_begin(most);
+    purr_budget budget = {.left = most};
+    purr_budget_use(&budget);
     const bool ok = purr_delta_open(&d, data, size, false, &hash) && reads(&d);
-    *refused = purr_budget_end();
+    purr_budget_use(NULL);
+    *refused = budget.refused;
     return ok;
 }
 
@@ -433,9 +435,10 @@ PURR_TEST(join_memory_a_machine_says_what_a_world_may_take)
     purr_memory_set_world_most(0);
     const uint64_t most = purr_memory_world_most();
     PURR_CHECK(most >= (uint64_t)256 << 20 && most == purr_memory_world_most());
-    purr_budget_begin(100);
+    purr_budget budget = {.left = 100}, other = {.left = 100};
+    PURR_CHECK(!purr_budget_use(&budget));
     PURR_CHECK(purr_budget_take(60) && purr_budget_take(40) && !purr_budget_take(1) && !purr_budget_take(0));
-    PURR_CHECK(purr_budget_end() && purr_budget_take(UINT64_MAX));
-    purr_budget_begin(100);
-    PURR_CHECK(purr_budget_take(100) && !purr_budget_end());
+    PURR_CHECK(budget.refused && purr_budget_use(&other) == &budget);
+    PURR_CHECK(purr_budget_take(100) && !other.refused);
+    PURR_CHECK(purr_budget_use(NULL) == &other && purr_budget_take(UINT64_MAX) && !other.refused);
 }

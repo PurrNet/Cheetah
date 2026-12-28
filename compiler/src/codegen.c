@@ -36655,12 +36655,13 @@ static void gen_game_api(gen *g)
     vec_push(g->code_at, o->len);
     gen_heap_shape(g);
     gen_collision_room(g);
-    sb_put(o, "const purr_game purr_game_api = {\n");
+    sb_put(o, "#include \"purr/engine.h\"\n\nconst purr_game purr_game_api = {\n");
     sb_put(o, "    .world_tick = purr_game_world_tick,\n");
     if (!g->opts->replay_reactor) sb_printf(o, "    .hash = 0x%016llXull,\n", (unsigned long long)g->game_hash);
     sb_put(o, "    .simulation = purr_game_identity, // In <name>_identity.c alone (write_identity)\n");
     if (!g->opts->replay_reactor)
         sb_put(o, "    .simulation_parts = purr_game_identity_parts,\n    .simulation_names = purr_game_identity_names,\n");
+    sb_put(o, "    .engine = &purr_engine_own,\n");
     sb_put(o, "    .world_size = sizeof(purr_world),\n");
     sb_printf(o, "    .input_size = %s,\n", input ? "sizeof(purr_input)" : "0");
     sb_printf(o, "    .max_input_bytes = %uu,\n", bytes ? bytes : 1u);
