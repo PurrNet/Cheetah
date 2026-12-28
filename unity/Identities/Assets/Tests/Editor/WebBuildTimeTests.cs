@@ -2,6 +2,9 @@
 
 using NUnit.Framework;
 using PurrNet.Cheetah.Editor;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace Identities.EditorTests
 {
@@ -24,6 +27,25 @@ namespace Identities.EditorTests
             foreach (var quick in new[] { "BuildTimes", "RuntimeSpeed", "DiskSize", "", null })
                 Assert.IsNull(PurrPlayerBuild.SlowWebBuild(PurrPlayerBuild.Kind.Web, quick), quick);
             Assert.IsNull(PurrPlayerBuild.SlowWebBuild(PurrPlayerBuild.Kind.Desktop, "DiskSizeLTO"), "the web's setting is no other player's");
+        }
+
+        [Test]
+        public void ItIsAWarningOnceASession()
+        {
+            var said = SessionState.GetBool(PurrPlayerBuild.SlowSaid, false);
+            SessionState.EraseBool(PurrPlayerBuild.SlowSaid);
+            try
+            {
+                LogAssert.Expect(LogType.Warning, "slow");
+                PurrPlayerBuild.SaySlow("slow");
+                PurrPlayerBuild.SaySlow("slow");
+                PurrPlayerBuild.SaySlow(null);
+                LogAssert.NoUnexpectedReceived();
+            }
+            finally
+            {
+                SessionState.SetBool(PurrPlayerBuild.SlowSaid, said);
+            }
         }
     }
 }
