@@ -12,8 +12,7 @@ public partial class Arena : SimulatedIdentity
     [On<Events.PlayerJoined>]
     void OnPlayerJoined(Events.PlayerJoined joined)
     {
-        foreach (var theirs in FindAll<Player>())
-            if (theirs.OwnerId == joined.Player) return;   // They came back, and still have it
+        if (Match.TryGetPlayer<Player>(joined.Player, out _)) return;   // They came back, and still have it
 
         var at = Corner(Joined);
         var body = PlayerScene.Instantiate<Player>();
