@@ -1462,19 +1462,19 @@ class Writer {
     }
 
     /**
-     * Each behavior tree run in the match: `<Class>_<name>_Run`, a `tree` statement over the class's hidden field.
+     * Each behavior tree run in the match: `<Class>_<name>_Run`, a `tree` statement over the class's hidden field. One more
+     * for each class under it whose steps are other bodies: `<Class>_<name>_Run_<Under>`.
      */
     private writeForms(): void {
         const out = this.out;
         for (const cls of this.classes.all) {
-            const call = (m: SimMethod) => `${this.tree.variant(m, cls, "function").purr}()`;
             const given = `given (mut ${cls.name} purrSelf, Time purrTime)`;
-            for (const bt of cls.behaviorTrees) {
-                if (!bt.used) continue;
+            for (const { bt, of, run } of cls.behaviorTrees.flatMap(bt => [...bt.runs].map(([of, run]) => ({ bt, of, run })))) {
+                const call = (m: SimMethod) => `${this.tree.step(m, of).purr}()`;
                 const origin = bt.node.name;
                 out.blank();
-                out.name(bt.run, `${cls.name}.${bt.name}.run`, origin);
-                out.line(0, `BehaviorTrees.Status ${bt.run}() ${given}`, origin);
+                out.name(run, `${cls.name}.${bt.name}.run`, origin);
+                out.line(0, `BehaviorTrees.Status ${run}() ${given}`, origin);
                 out.line(0, "{", null);
                 out.line(1, `tree (purrSelf.${bt.place}, purrTime.tick)`, origin);
                 out.line(1, "{", null);
