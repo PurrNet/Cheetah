@@ -1,0 +1,6 @@
+# What the match does otherwise than Godot
+
+3d/walks_at_slope_of_50: differs: #238
+3d/walks_at_slope_of_60: differs: #238
+3d/walks_at_slope_of_70: differs: #238
+3d/walks_at_slope_of_80: differs: #238
