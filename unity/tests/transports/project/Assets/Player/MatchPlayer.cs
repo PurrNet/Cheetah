@@ -244,6 +244,7 @@ namespace MatchTransportTests
             runner.timeTravel = PurrTimeTravel.EditorAndPlayers;
             runner.keepSeconds = 300;
             runner.KeepTicks();
+            runner.Request(PurrRequest.Start); // The scene has no runner of its own, so no match starts by itself
             yield return Until(() => ShownLauncher() != null, 60, "the match to show the scene's Launcher");
         }
 
@@ -367,6 +368,7 @@ namespace MatchTransportTests
         IEnumerator Joins()
         {
             yield return Begins();
+            var alone = ShownLauncher();
             string room = null;
             yield return Until(() => (room = Peer("room")) != null, Patience, "the host to open its match and say the room");
             Check(runner.Request(PurrRequest.Join, room), "the game's Session.Join(room) is taken");
@@ -381,14 +383,11 @@ namespace MatchTransportTests
             // A command from this machine, which the server's world takes and this one sees come back
             Launcher gun = null;
             yield return Until(() => (gun = ShownLauncher()) != null, 30, "the match to show the scene's Launcher as its own entity");
-            // The scene it played alone in went as the match's came
-            yield return Until(() => Instances() == 1, 30, "the scene this machine played alone in to go");
-            // (A scene on its way out counts as loaded no more from the call that unloads it, and its objects go a
-            // frame or more later, as the unload ends: asked in that frame, its Launcher was still there)
-            yield return Until(() => Launchers() == 1, 30, "the Launcher this machine played alone with to go with its scene");
+            // The scene it played alone in is the match's now, with the Launcher it had
             for (var i = 0; i < 5; i++) yield return null;
             var launchers = Launchers();
-            Check(launchers == 1, $"one Launcher, the match's: the one this machine played alone with went with its scene ({launchers})");
+            Check(Instances() == 1 && launchers == 1, $"one instance of the scene and one Launcher: {Instances()} and {launchers}");
+            Check(gun == alone, "the Launcher is the one this machine played alone with: a match joined is shown in the scene already open");
             Check(ReferenceEquals(gun, ShownLauncher()), "the match's Launcher is shown still");
             var before = gun.fired;
             gun.Fire(new Vector3(0, 0, 1));

@@ -1,0 +1,241 @@
+using Navigation;
+
+scene Main;
+
+// Agents walking the ground of a match: a baked surface, a ferry that moves and turns with one, and rooms code made. The host
+// (agent_test.c) gives an order a tick and reads what each agent did.
+singleton Order
+{
+    int what; // of the switch in Obey, for this tick alone
+    int who;
+    float3 to;
+    float by;
+    bool flag;
+    bool also; // the one turned on is told where to as well
+    // The ferry's, every tick
+    float3 drift;
+    float spin;
+    // ...and what it answered
+    bool said;
+    float3 point;
+}
+
+struct Seen
+{
+    int id;
+    float3 position; // its object's
+    float3 forward;
+    float3 stands; // the agent's own
+    float3 velocity;
+    float3 desired;
+    float3 destination;
+    float3 next;
+    float3 end;
+    float remaining;
+    PathStatus status;
+    bool any;
+    bool placed;
+    int corners;
+    int searched; // how many ticks its path was searched for whole in
+    float lost;
+}
+
+singleton Log { List<Seen> all; int searches; }
+
+component Unit { int id; float3 sought; int searched; }
+component Chases { int whom; }
+component Ferry { }
+component Room { }
+// Moved by its own code, where its follower says
+component Hiker { float speed = 3; bool still; }
+
+// What a follower told, and what it says at the end of a tick
+singleton Told
+{
+    int changed;
+    int corners;
+    int reached;
+    int finished;
+    float3 corner;
+    // Now
+    float3 at;
+    float3 next;
+    float3 final;
+    bool done;
+    bool reachable;
+    int count;
+}
+
+Agent Walker() { return Agent { }; }
+
+// Two rooms of 10 by 10 with a wall between them at x = 5, 0.5 thick, open from z = 8 on
+NavMesh Rooms(bool open)
+{
+    mut Geometry.Mesh floor = default;
+    for (var z = 0; z < 20; z++)
+        for (var x = 0; x < 20; x++)
+        {
+            if (x == 10 && (z < 16 || !open)) continue;
+            floor.AddGrid(float3(float(x) * 0.5 + 0.25, 0, float(z) * 0.5 + 0.25), float2(0.5), int2(1, 1), []);
+        }
+    return FromMesh(floor);
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Surfaces { all = [Surface { baked = Baked.Tiles }] });
+    Spawn(Transform { localPosition = float3(100, 5, 0) }, Ferry, Surfaces { all = [Surface { baked = Baked.Turned, position = float3(-1, 0, -4) }] });
+    SetGround(Spawn(Transform { localPosition = float3(0, 0, 50) }, Room), Rooms(true));
+    // On the first room's floor, on the ferry, in the rooms, and nowhere
+    Spawn(Transform { localPosition = float3(1, 0.5, 1) }, Unit { id = 0 }, Walker());
+    Spawn(Transform { localPosition = float3(100, 5, -3) }, Unit { id = 1 }, Agent { way = Walker { type = "Turned" } });
+    Spawn(Transform { localPosition = float3(2, 1, 52) }, Unit { id = 2 }, Agent { baseOffset = 1 });
+    Spawn(Transform { localPosition = float3(2, 30, 52) }, Unit { id = 3 }, Walker());
+    Spawn(Transform { localPosition = float3(2, 0.5, 52) }, Hiker, Follower { });
+    Spawn(Transform { localPosition = float3(8, 0, 52) }, Unit { id = 4 }, Agent { speed = 5 }, Chases { whom = 2 });
+}
+
+[Tick]
+system Sail(with Ferry, mut Transform at, Order order)
+{
+    at.localPosition += order.drift;
+    at.localRotation = Math.Mul(quaternion.AxisAngle(float3(0, 1, 0), order.spin), at.localRotation);
+}
+
+[Tick, After(Sail)]
+system Obey(Unit unit, mut Agent agent, mut Transform at, mut Order order)
+{
+    if (order.who != unit.id) return;
+    switch (order.what)
+    {
+        case 1: order.said = SetDestination(agent, this, order.to); break;
+        case 2: order.said = Warp(agent, this, order.to); break;
+        case 3: Move(agent, this, order.to); break;
+        case 4: agent.stopped = order.flag; break;
+        case 5: ResetPath(agent); break;
+        case 6: agent.stoppingDistance = order.by; break;
+        case 7: agent.autoBraking = order.flag; break;
+        case 8: at.localPosition = order.to; break;
+        case 9: agent.enabled = order.flag; break;
+        case 10: agent.updatePosition = order.flag; break;
+        case 11: SetPosition(agent, this, order.to); break;
+        case 12: agent.velocity = order.to; break;
+        case 13: this.Add(Off); break;
+        case 14:
+            this.Remove(Off);
+            if (order.also) SetDestination(agent, this, order.to);
+            break;
+        case 15: agent.acceleration = order.by; break;
+        case 16: agent.speed = order.by; break;
+        case 17: agent.updateRotation = order.flag; break;
+    }
+}
+
+// 30: its target. 31: put somewhere. 32: how far it may go off its path, 33: how high its path is, 34: whether it stands still
+[Tick, After(Sail)]
+system Hike(mut Hiker hiker, mut Follower follower, mut Transform at, Order order, Time time)
+{
+    if (order.what == 30) SetTarget(follower, order.to);
+    if (order.what == 31) at.localPosition = order.to;
+    if (order.what == 32) follower.maxDistance = order.by;
+    if (order.what == 33) follower.heightOffset = order.by;
+    if (order.what == 34) hiker.still = order.flag;
+    if (order.what == 35) follower.pathDesired = order.by;
+    if (hiker.still || Finished(follower, this)) return;
+    float3 way = NextPlace(follower, this) - at.localPosition;
+    if (Math.LengthSq(way) > 0) at.localPosition += Math.Normalize(way) * hiker.speed * time.delta;
+}
+
+event(PathChanged) Changed(with Hiker, mut Told told) { told.changed++; }
+event(WaypointReached to) Passed(with Hiker, mut Told told) { told.corners++; told.corner = to.position; }
+event(TargetReached) Reached(with Hiker, mut Told told) { told.reached++; }
+event(PathFinished) Finished(with Hiker, mut Told told) { told.finished++; }
+
+[Tick, After(Hike)]
+system Ask(with Hiker, mut Follower follower, Transform at, mut Told told)
+{
+    told.at = at.localPosition;
+    told.next = NextPlace(follower, this);
+    told.final = LastPlace(follower, this);
+    told.done = Finished(follower, this);
+    told.reachable = Reachable(follower, this);
+    told.count = PathOf(follower, this).count;
+}
+
+// 40: a crowd over a room of its own, 40 by 40 with 81 pillars in it, each sent across it. 41: each chases another from then on
+component Crowd { int n; }
+singleton Chasing { bool on; }
+
+[Tick]
+system Gather(with Main, Order order, mut Chasing chasing)
+{
+    if (order.what == 41) chasing.on = true;
+    if (order.what != 40) return;
+    mut Geometry.Mesh floor = default;
+    for (var z = 0; z < 40; z++)
+        for (var x = 0; x < 40; x++)
+            if (x % 4 != 3 || z % 4 != 3) floor.AddGrid(float3(float(x) - 19.5, 0, float(z) - 19.5), float2(1), int2(1, 1), []);
+    SetGround(Spawn(Transform { localPosition = float3(500, 0, 0) }), FromMesh(floor));
+    for (var i = 0; i < 1000; i++)
+        Spawn(Transform { localPosition = float3(480.5 + float(i % 40), 0, float(i / 40) * 1.5 - 18) }, Crowd { n = i }, Agent { });
+}
+
+[Tick, After(Sail)]
+system Direct(Crowd crowd, mut Agent agent, Transform at, Order order, Chasing chasing)
+{
+    if (order.what == 42) SetDestination(agent, this, float3(519.5 - float(crowd.n % 40), 0, 18 - float(crowd.n / 40) * 1.5));
+    if (!chasing.on) return;
+    if (crowd.n % 2 == 0) SetDestination(agent, this, at.localPosition + float3(Math.Sin(float(crowd.n)), 0, Math.Cos(float(crowd.n))) * 8);
+}
+
+// Ground 20 long and 10 wide, flat but for a hill 2 high across it: up from x = 5 to 8, and down to 12
+float Hill(float x) { return Math.Max(0, Math.Min((x - 5) * 2 / 3, (12 - x) / 2)); }
+
+NavMesh Hills()
+{
+    mut List<float> heights = [];
+    for (var z = 0; z < 3; z++)
+        for (var x = 0; x < 21; x++) heights.Add(Hill(float(x)));
+    mut Geometry.Mesh floor = default;
+    floor.AddGrid(float3(10, 0, 5), float2(20, 10), int2(20, 2), heights);
+    return FromMesh(floor);
+}
+
+[Tick]
+system Rebuild(with Room, Order order)
+{
+    if (order.what == 24) SetGround(this, Hills());
+    if (order.what == 20) SetGround(this, Rooms(order.flag));
+    if (order.what == 21) SetGround(this, default);
+    if (order.what == 22) SetGround(this, NavMesh { vertices = [float3(0)], indices = [0, 1, 2] }); // nothing can walk it
+    if (order.what == 23) this.Destroy();
+}
+
+[Tick, After(Obey)]
+system Chase(Chases chases, mut Agent agent, query (Unit unit, Transform at) units)
+{
+    foreach (var other in units)
+        if (other.unit.id == chases.whom) SetDestination(agent, this, other.at.position);
+}
+
+[After(AgentStages.Walk)]
+system Clear(mut Log log, mut Order order)
+{
+    log.all.Clear();
+    order.what = 0;
+}
+
+[After(Clear)]
+system Tell(mut Unit unit, Agent agent, Transform at, World world, mut Log log)
+{
+    if (agent.way.route.any && agent.way.route.sought != unit.sought)
+    {
+        unit.sought = agent.way.route.sought;
+        unit.searched++;
+    }
+    List<float3> corners = CornersOf(agent);
+    log.all.Add(Seen { id = unit.id, position = at.position, forward = world.LocalToWorld(this).c2.xyz, stands = PositionOf(agent, this),
+        velocity = agent.velocity, desired = agent.desired, destination = Destination(agent, this), next = SteeringTarget(agent, this), end = PathEnd(agent, this),
+        remaining = Remaining(agent), status = StatusOf(agent), any = agent.way.route.any, placed = agent.way.placed, corners = corners.count,
+        searched = unit.searched, lost = agent.lost });
+}

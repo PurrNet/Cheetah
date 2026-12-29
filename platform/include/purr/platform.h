@@ -278,6 +278,9 @@ void purr_platform_room_code(char *out, size_t size);
 void purr_platform_room_invite(const char *room, char *out, size_t size);
 // The room joined turned out not to be one, or its host couldn't be reached.
 bool purr_platform_room_failed(void);
+// A game ends, and maybe no frame comes after it: waits for the relay to hear that this machine left its room, which goes
+// on in the frames after otherwise. A few milliseconds where the relay answers, a few seconds at most.
+void purr_platform_room_finish(void);
 // Why the room this machine hosts or joined last failed, as its line in the log said: "" while it hasn't, where nothing
 // is known, and on the web. A match on a port too goes on without it, so this says it while purr_platform_room_failed
 // doesn't.
@@ -335,6 +338,7 @@ typedef struct purr_consensus_room {
     uint8_t simulation[32];
     uint32_t players; // How many it holds: 2 to 64
     uint32_t tick_rate; // The game's: how many ticks the relay closes a second
+    int32_t late_join;  // How this machine joins a match under way (purr_session_late_join), 0 for PURR_LATE_JOIN_DEFAULT
     const char *region; // Where to open it, as PurrLay names it: "" or NULL for the one that answers first
     bool registers; // The program registers a build the project doesn't know (purr_platform_consensus_registered)
     // What the match of a room opened here opens with, a purr_start's opening (purr_session_join_consensus): sent right

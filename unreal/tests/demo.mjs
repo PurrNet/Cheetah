@@ -2,7 +2,8 @@
 // pressed in its level, its keys move and shoot, its panel opens a room (PurrArenaCheck/ArenaTest.cpp), which a second player
 // joins, in a game of its own (PurrArenaGuest/ArenaGuest.cpp).
 //   node unreal/tests/demo.mjs --unreal <engine folder> --library <purr_unreal> --purr <purr> --work <folder>
-//     --level yes: first makes the demo's level again and puts it in unreal/Demo (PurrArenaCheck/MakeArenaCommandlet.cpp)
+//     --level yes: first makes the demo's level again and puts it in unreal/Demo (PurrArenaCheck/MakeArenaCommandlet.cpp).
+//       With the oldest Unreal supported, as an older one than it was saved by can't open it
 //     --picture <file.png>: draws, and keeps what the player sees
 
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -54,10 +55,13 @@ if (await run("Unreal's build", windows ? join(scripts, "Build.bat") : join(scri
 console.log("ok   the demo builds");
 const editor = editorProgram(engine, system);
 const quiet = ["-unattended", "-nosound", "-nosplash", ...withoutZen(engine), "-notraceserver", "-stdout", "-FullStdOutLogOutput"];
-if (args.get("--level")) {
+const makeLevel = async () => {
     rmSync(join(project, level), { force: true }); // Unreal saves no level over one it hasn't loaded
-    log = join(work, "demo-level.log");
+    const log = join(work, "demo-level.log");
     if (await run("Unreal", editor, [uproject, "-run=MakeArena", "-nullrhi", "-NoShaderCompile", ...quiet], log, 300)) fail("its level is made", log, linesOf(log).filter((l) => /Error:/.test(l)));
+};
+if (args.get("--level")) {
+    await makeLevel();
     mkdirSync(join(demo, "Content"), { recursive: true });
     copy(join(project, level), join(demo, level));
     console.log("ok   its level is made");
@@ -86,6 +90,13 @@ const played = linesOf(log);
 const passed = ["Arena", "ArenaLevel"].every((name) => played.some((l) => l.includes(`Result={Success} Name={${name}}`)));
 const second = joined === null ? [] : linesOf(log2);
 const stray = [...played, ...second].filter((l) => /LogPurr: (Error|Warning)/.test(l));
+if (played.some((l) => l.includes("Package is unloadable") && l.includes("Arena.umap"))) {
+    // A level opens in the Unreal that saved it and in newer ones: the oldest supported saves it. A .log, as Validate keeps those
+    const made = join(work, "Arena.umap.log");
+    await makeLevel();
+    copy(join(project, level), made);
+    fail("this Unreal opens the demo's level", log, [`A newer Unreal saved unreal/Demo/Content/Arena.umap. Put ${made}, saved by this one, in its place.`]);
+}
 if (!passed || stray.length) fail("the demo plays", log, played.filter((l) => /LogAutomation|LogPurr|Fatal/.test(l) && /Error|Warning|Fatal|Result/.test(l)));
 if (joined === null) fail("a second player joins", log, ["There was no room to join"]);
 console.log(second.filter((l) => l.includes("PURR_TEST ")).map((l) => l.slice(l.indexOf("PURR_TEST ") + 10)).join("\n"));

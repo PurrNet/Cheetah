@@ -29,7 +29,7 @@ You need [Node.js](https://nodejs.org) 24.22.1 or newer.
 :::
 
 :::unreal
-You need Unreal Engine 5.8 and its C++ build tools (on Windows, Visual Studio with **Game development with C++**), and a
+You need Unreal Engine 5.8 or 5.9 and its C++ build tools (on Windows, Visual Studio with **Game development with C++**), and a
 C++ project: **Tools > New C++ Class** turns a Blueprint project into one. This guide uses C++. A Blueprint can be
 simulated too, with the same words ([Simulated scripts](scripts.md)).
 :::
@@ -369,8 +369,7 @@ public class Spawner : SimulatedIdentity
     [On<Events.PlayerJoined>]
     void Join(Events.PlayerJoined e)
     {
-        foreach (var mover in FindAll<Mover>())
-            if (mover.owner == e.player) return; // They came back, and still have theirs
+        if (Match.TryGetPlayer<Mover>(e.player, out _)) return; // They came back, and still have theirs
 
         var body = Instantiate(playerPrefab, new Vector3(joined * 2, 0, 0), Quaternion.identity);
         // Set any initial fields here, before giving ownership.
@@ -439,8 +438,7 @@ public partial class Spawner : SimulatedIdentity
     [On<Events.PlayerJoined>]
     void Join(Events.PlayerJoined e)
     {
-        foreach (var mover in FindAll<Mover>())
-            if (mover.OwnerId == e.Player) return;   // They came back, and still have theirs
+        if (Match.TryGetPlayer<Mover>(e.Player, out _)) return;   // They came back, and still have theirs
 
         var body = PlayerScene.Instantiate<Mover>();
         body.Position = new Vector3(Joined * 2f, 0f, 0f);
@@ -708,10 +706,10 @@ public class OnlineMenu : MonoBehaviour
 To know how a join went, await it: `var result = await Session.JoinAsync(code.text);`
 ([Know how a join went](network.md#know-how-a-join-went)).
 
-**Joining loads the match's scene again**, and a menu in that scene is made again with it. This one reads the runner
-each frame, so nothing is lost. A menu that holds something (a typed name, which screen is shown, a handler on
-`PurrRunner.editInput`) calls `DontDestroyOnLoad` on its own root object, destroys the copy a loaded scene brings, and
-removes its handlers in `OnDestroy`. The sample's `HostJoinMenu.cs` shows how.
+**Joining keeps the scene you have open** when the match is in it: your menu, your camera and what points at them stay as
+they are. A match in another scene loads that one, and a menu goes with its own. To keep a menu then too, call
+`DontDestroyOnLoad` on its root object, destroy the copy a loaded scene brings, and remove its handlers in `OnDestroy`.
+The sample's `HostJoinMenu.cs` shows how.
 
 The **Host and Join** sample is this menu, ready made. It uses Unity UI: in a minimal Unity 6 project, install
 **Unity UI** (`com.unity.ugui` 2.0.0) by package name first.
@@ -984,7 +982,7 @@ free PurrNet project in a packaged game: [Link your PurrNet project](link-projec
   a timer that goes from 0.1 back to 60 reads values in between for a frame. What a HUD must show exactly goes in an
   `int` (seconds left), which isn't blended.
 - **A new object's values go on the lines right after `Instantiate`.** `var shot = Instantiate(prefab, ...);
-  shot.direction = facing;` sets them as it is made; a line of something else between them is an error that says so.
+  shot.direction = facing;` sets them as it is made ([Spawning](spawning.md)).
 - **Built-in events are in `Events`**: `[On<Events.PlayerJoined>]`, `Events.PlayerLeft`, `Events.Spawned`,
   `Events.Touched` (a collision or a trigger). Your own are structs that implement `IEvent`, sent with
   `entity.Send(new Hit { damage = 1 })` or `Match.Send(...)` and heard with `[On<Hit>]` at the end of the tick it

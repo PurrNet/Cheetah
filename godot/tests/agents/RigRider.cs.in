@@ -1,0 +1,12 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// rider.gd in C#: walks a raft's ground
+public partial class RigRider : SimulatedIdentity
+{
+    [Export] public RigRaft Raft;
+    public int Arrivals;
+    public float Off;
+
+    public Vector3 Ahead() => Raft.Position + new Vector3(3, 0.5f, Arrivals % 2 == 0 ? 3 : -3);
+}

@@ -48,7 +48,8 @@ export function addInvite(sim: Pick<Simulation, "status">): () => void {
     });
 
     // The room of an old invite is gone, or this player left: the reason is shown, and one with no match left gets their own
-    const heard = Session.onDisconnected(({ message }) => {
+    const heard = Session.onDisconnected(({ reason, message }) => {
+        if (reason === "ended") return; // The match finished, so its result stays on screen until the next one
         said.textContent = `${message || "You left the room."} You're now playing alone.`;
         if (sim.status.state === "offline") Session.start();
     });

@@ -3,6 +3,7 @@
 settings
 {
     title = "hashes";
+    rightHanded = true;
 }
 
 scene Main { }

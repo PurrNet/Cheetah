@@ -4,6 +4,7 @@ using Box2D;
 settings
 {
     title = "body2d-pose";
+    rightHanded = true;
 }
 
 scene Main { }

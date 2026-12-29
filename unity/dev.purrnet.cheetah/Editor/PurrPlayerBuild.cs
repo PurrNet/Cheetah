@@ -118,6 +118,8 @@ namespace PurrNet.Cheetah.Editor
             PurrToolchain.Wait(); // The package's own purr, where it is still being fetched: the build waits for it
             var purr = PurrSettings.Find(out var where);
             if (purr == null) throw new BuildFailedException("Purr: " + where);
+            PurrMatchSettings.Authenticator(out var nobody);
+            if (nobody != null) throw new BuildFailedException("Purr: " + nobody);
             var folder = FolderOf(options.target);
             Directory.CreateDirectory(folder);
             // The C# of the game's types that goes into the player, as the project has it now
@@ -356,14 +358,19 @@ namespace PurrNet.Cheetah.Editor
         // libraries the game's own C links
         static string Ships(string folder) => Path.Combine(folder, "ships");
 
-        // What PurrBuilt has in the player besides the scenes' own: the map, and the project's settings for its rooms
+        static bool Carries(PurrUnityMap.Asset asset) => asset.scene && asset.carried.Length > 0 && !string.IsNullOrEmpty(asset.path);
+
+        // What PurrBuilt has in the player besides the scenes' own: the map, what it copied of other scenes, and the
+        // project's settings for its rooms
         static string BuiltOf(string folder)
         {
             var map = Path.Combine(folder, "unity.json");
             var settings = PurrProjectSettings.instance;
+            var text = File.Exists(map) ? File.ReadAllText(map) : "";
+            var copied = PurrUnityMap.Parse(text.Length > 0 ? text : "{}").assets.Where(Carries).Select(a => AssetDatabase.GetAssetDependencyHash(a.path).ToString());
             return Hash128.Compute(string.Join("\n", (int)settings.Hosting, PurrProjectKey.ResolveForBuild(settings.projectKey) ?? "", settings.region ?? "", PurrRunner.TestRoom, settings.telemetry,
-                PurrTelemetryEditor.Version, PurrTelemetryEditor.Project,
-                File.Exists(map) ? File.ReadAllText(map) : "")).ToString();
+                PurrTelemetryEditor.Version, PurrTelemetryEditor.Project, PurrMatchSettings.PlayersAuthenticator,
+                text, string.Concat(copied))).ToString();
         }
 
         // Unity keeps the last build's scenes when none of their files changed, and calls no OnProcessScene. A project
@@ -418,6 +425,7 @@ namespace PurrNet.Cheetah.Editor
             built.hostingMode = PurrProjectSettings.instance.Hosting;
             built.region = PurrProjectSettings.instance.region ?? "";
             built.testRoom = PurrRunner.TestRoom;
+            built.authenticator = PurrMatchSettings.PlayersAuthenticator;
             built.telemetry = PurrProjectSettings.instance.telemetry;
             built.version = PurrTelemetryEditor.Version;
             built.telemetryProject = PurrTelemetryEditor.Project;
@@ -427,6 +435,20 @@ namespace PurrNet.Cheetah.Editor
                 if (asset.scene) continue;
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(asset.guid));
                 if (prefab != null) built.prefabs.Add(new PurrPrefabLink { guid = asset.guid, prefab = prefab });
+            }
+            // Each scene's object that the match can have without its scene, for a player that joins after the scene went
+            Transform copies = null;
+            foreach (var asset in map.assets)
+            {
+                if (!Carries(asset) || build.scenes != null && !build.scenes.Any(s => s.Replace('\\', '/') == asset.path)) continue;
+                if (copies == null)
+                {
+                    copies = new GameObject("Carried").transform;
+                    copies.gameObject.SetActive(false);
+                    copies.SetParent(held.transform, false);
+                }
+                PurrCarried.Copy(asset.path, asset.carried.Select(node => asset.nodes[node]), copies,
+                    (at, copy) => built.carried.Add(new PurrPrefabLink { guid = PurrCarried.Key(asset.guid, at), prefab = copy }));
             }
             // Each ScriptableObject asset the game's data rows were baked from, which the player then has: plain C# is
             // handed it for its row (PurrIdentities)
@@ -527,7 +549,7 @@ namespace PurrNet.Cheetah.Editor
         static void RegisterConsensus(string project, string folder, BuildTarget target, bool development, string without, string otherwise)
         {
             var editor = PurrConsensusRegistration.CapturePlayer(project, out var why);
-            string word = null;
+            var word = "purr"; // Until it says otherwise
             if (editor != null)
             {
                 var replay = editor.canUpload ? " --replay Assets --assets Assets" + (development ? " --dev" : "") : " --no-replay";
@@ -546,8 +568,9 @@ namespace PurrNet.Cheetah.Editor
                     if (!Application.isBatchMode) EditorUtility.ClearProgressBar();
                 }
             }
-            if (word == "replay") Debug.LogWarning("Purr: " + why); // Its rooms open
-            else if (why != null) Debug.LogWarning($"Purr: this build isn't registered for Consensus, so {without}. {why}{otherwise}");
+            if (why == null) return;
+            if (word is null or "replay") Debug.LogWarning("Purr: " + why); // Its rooms open
+            else Debug.LogWarning($"Purr: this build isn't registered for Consensus, so {without}. {why}{otherwise}");
         }
 
         // A WebGL player's page gets Purr's program (purr-game.js: purr.js, the game's WebAssembly and its pack),

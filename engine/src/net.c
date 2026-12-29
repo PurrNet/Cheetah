@@ -331,6 +331,12 @@ static double conditioned_clock(void *self)
     return c->net->now;
 }
 
+static bool conditioned_reliable(void *self, const purr_address to)
+{
+    const conditioned *c = self;
+    return purr_transport_reliable(&c->inner, to);
+}
+
 static double conditioned_arrived(void *self)
 {
     const conditioned *c = self;
@@ -352,7 +358,10 @@ bool purr_net_conditioned(const purr_transport inner, const purr_net_conditions 
                             .end = inner.end ? conditioned_end : NULL, .clock = conditioned_clock,
                             .arrived = conditioned_arrived,
                             .datagram = inner.datagram, // What it carries is what the transport under it does
-                            .says_lost = inner.says_lost};
+                            .says_lost = inner.says_lost,
+                            // One that loses some isn't, whatever is under it, nor one that has some overtake others
+                            .reliable = conditions.loss > 0.0 || conditions.jitter > 0.0
+                                ? NULL : conditioned_reliable};
     return true;
 }
 

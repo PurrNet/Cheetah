@@ -4,6 +4,7 @@ using Box3D;
 settings
 {
     title = "time-scale";
+    rightHanded = true;
 }
 
 scene Main { }

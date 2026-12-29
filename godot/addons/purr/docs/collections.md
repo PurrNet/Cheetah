@@ -74,18 +74,21 @@ func _use(_delta: float) -> void:
 ```
 
 `slots[i]`, a loop's variable and `var slot := slots[i]` are the object in the array, as in Godot. Another script writes
-`Backpack.Slot`. `_process` and views read the same objects off the node, each with its fields and functions.
+`Backpack.Slot`. `_process` and views read the same objects off the node, each with its fields and functions. A field can
+keep a player, as a script's own does: `var player := 0` in a `class Row:` of a scoreboard.
 
 An object the match changes is in one place at a time. To put it in a second, take it out of the first or make another with
 `Slot.new()`. One that nothing changes after `new()`, like a price, can be in many.
 
-`String`, `Array[T]`, the `Packed*Array`s and `Dictionary[K, V]`. A `Dictionary[K, bool]` is a set: what it holds is
+`String`, `Array[T]`, `Dictionary[K, V]` and five of the Packed arrays: `PackedInt32Array`, `PackedFloat32Array`,
+`PackedVector2Array`, `PackedVector3Array` and `PackedColorArray`. For another, write the `Array[T]`: `Array[String]` for a
+`PackedStringArray`. A `Dictionary[K, bool]` is a set: what it holds is
 its keys. An untyped `Array` or `Dictionary` is refused (`PGD0005`, `PGD0008`): write the typed one, `Array[int]`,
 `Dictionary[int, String]`.
 
 | Collection | What works |
 |---|---|
-| `Array[T]`, `Packed*Array` | `size`, `is_empty`, `append`, `append_array`, `push_back`, `push_front`, `insert`, `assign`, `fill`, `remove_at`, `erase`, `clear`, `has`, `find`, `rfind`, `count`, `front`, `back`, `pop_back`, `pop_front`, `pop_at`, `slice`, `resize`, `reverse`, `sort`, `max`, `min` and `bsearch` (of `int`, `float` and `String`), `sort_custom`, `filter`, `map`, `reduce`, `any`, `all`, `find_custom`, `pick_random`, `shuffle`, `duplicate`, `[i]`, `[-1]`, `in`, `for` |
+| `Array[T]`, the Packed arrays above | `size`, `is_empty`, `append`, `append_array`, `push_back`, `push_front`, `insert`, `assign`, `fill`, `remove_at`, `erase`, `clear`, `has`, `find`, `rfind`, `count`, `front`, `back`, `pop_back`, `pop_front`, `pop_at`, `slice`, `resize`, `reverse`, `sort`, `max`, `min` and `bsearch` (of `int`, `float` and `String`), `sort_custom`, `filter`, `map`, `reduce`, `any`, `all`, `find_custom`, `pick_random`, `shuffle`, `duplicate`, `[i]`, `[-1]`, `in`, `for` |
 | `Dictionary[K, V]` | `size`, `is_empty`, `has`, `has_all`, `get` (with a default too), `get_or_add`, `merge`, `merged`, `assign`, `erase`, `clear`, `keys`, `values`, `duplicate`, `[key]`, `in`, `for` |
 
 The methods that take a function take one `return` written there, `items.filter(func(i: int) -> bool: return i > 3)`, or a
@@ -154,6 +157,7 @@ Unicode, the same on every machine: every capital comes before every small lette
 | `last = hand`, then `hand.append(3)`; `var pick := a if c else b`, then `pick.append(3)` (`PGD0124`) | in Godot both names hold one array or dictionary; the match keeps one in each field | one name for it, or a copy: `last = hand.duplicate()` |
 | `get_hand().append(3)`, where the function returns a field (`PGD0124`) | the match gives the caller a copy | `hand.append(3)` |
 | `other.append(slots[0])` of a data class the match changes (`PGD0124`) | the object would be in two places | `other.append(slots.pop_front())`, or a new one |
+| `low = slots.filter(...)`, `all = slots + more` of one the match changes (`PGD0124`) | both arrays would hold the same objects | their indexes in the second array, or a loop over the first where you need them |
 | `slot.count` after `slots.remove_at(0)`, where `var slot := slots[0]` (`PGD0125`) | the array has moved on | read what you need first, or name `slots[i]` again |
 | `a == b`, `slots.has(slot)` of data classes (`PGD0126`) | it would ask whether they are one object | compare a field that tells them apart: `a.item == b.item` |
 | a data class that `extends` another, or has a `signal` or a `static` (`PGD0123`) | it holds values | a field of the other class, and the rest in the script around it |

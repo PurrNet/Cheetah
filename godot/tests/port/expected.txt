@@ -54,6 +54,26 @@ res://gate.gd
 + 	Simulated.local(opened, _ring)
   
 
+res://mover.gd
+  line 1
+  @abstract
+  class_name Mover
+- extends Node3D
++ extends SimulatedIdentity
+  
+- var way = 1.0
++ var way := 1.0
+  
+  
+  line 11
+  
+  
+- func _physics_process(delta):
++ #@simulate
++ func _tick(delta: float):
+  	position.x += speed() * way * delta
+  
+
 res://pickup.gd   It is in one line of classes with coin.gd, and those are simulated together.
   line 1
 - class_name Pickup extends Area3D
@@ -184,6 +204,42 @@ res://trap.gd
   func _on_body_entered(_body):
   	if not _sprung:
 
+res://walker.gd
+  line 1
+- extends CharacterBody3D
++ extends SimulatedCharacterBody3D
+  
+  @export var _camera: Camera3D
+  line 5
+  
+  
+- func _physics_process(_delta: float) -> void:
+- 	var body := $Body
+- 	if velocity.x != 0.0:
+- 		body.visible = velocity.x < 0.0
+- 	elif velocity.z > 0.0:
+- 		body.visible = true
+- 	else:
+- 		$Dust.hide()
+- 	_steer()
++ #@simulate
++ func _tick(_delta: float) -> void:
++ 	Simulated.view(func():
++ 		var body := $Body
++ 		if velocity.x != 0.0:
++ 			body.visible = velocity.x < 0.0
++ 		elif velocity.z > 0.0:
++ 			body.visible = true
++ 		else:
++ 			$Dust.hide())
++ 	steer()
+  
+  
+- func _steer() -> void:
++ func steer() -> void:
+  	var dir := Vector3(1, 0, 0)
+  	var cam_basis := _camera.global_transform.basis
+
 Check these:
   res://coin.gd:10  What `_ready` set of the match is in `_on_spawned` now, which the match runs once everything made with the node is there.
   res://coin.gd:13  `_process` changed the match, so it is `_update` now and runs every tick, not every frame.
@@ -192,6 +248,7 @@ Check these:
   res://player.gd:10  `_cooldown` is `cooldown` now: the match uses it, and a `_` keeps a field on this machine.
   res://player.gd:22  What `_ready` set of the match is in `_on_spawned` now, which the match runs once everything made with the node is there.
   res://player.gd:43  `_shoot` is `shoot` now: the match calls it, and a `_` keeps a function on this machine.
+  res://walker.gd:20  `_steer` is `steer` now: the match calls it, and a `_` keeps a function on this machine.
 
 Left for you:
   res://pickup.gd:3  Signal `picked` parameter `by` needs a supported simulation type. Try `by: int`.
@@ -200,6 +257,8 @@ Left for you:
   res://player.gd:45  Type the scene root, e.g. `var bullet := scene.instantiate() as Enemy`.
   res://player.gd:61  `take_damage` changes `hp` (line 51), and this code is this machine's. Call it from a simulated handler, or send a command that does.
   res://trap.gd:7  trap.tscn connects `body_entered` to `_on_body_entered` in the editor's Node dock too. Disconnect it there: `#@on(body_entered)` above it has it run now.
+  res://walker.gd:22  `steer` changes `velocity` (line 24), so it is simulated code, and `_camera` is this machine's. Put this line in `Simulated.view(func(): ...)` or in a function of its own.
+  res://walker.gd:26  `steer` changes `velocity` (line 24), so it is simulated code, and `_lean` is this machine's. Put this line in `Simulated.view(func(): ...)` or in a function of its own.
 
 
 res://enemy.gd

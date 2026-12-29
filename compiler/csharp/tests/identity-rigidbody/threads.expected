@@ -55,6 +55,7 @@ Box3D.RegisterShapes (once)
 Box3D.RemoveJoints (once)
 Box3D.Report (once)
 Box3D.RollWheels (once)
+Box3D.SayMeshAlone (per entity, in C)
 Box3D.SealHistory (once, in C)
 Box3D.Simulate (once)
 Box3D.SpendTargets (per entity): across threads

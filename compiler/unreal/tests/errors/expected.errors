@@ -29,14 +29,10 @@ Wrong.cpp:14:34: error: PUE0008: an FQuat has no Yaw
    14 | 	float Yaw = Facing.Quaternion().Yaw;
       | 	                                ^
       = note: write .Rotator().Yaw, which is its angle in degrees
-Wrong.cpp:16:8: error: PUE0010: this Actor spawns at the end of the tick, so it can't be used here yet
-   16 | 	Made->Health += 1;
-      | 	      ^
-      = note: on the lines right after Match::Spawn, set its fields (Bullet->Speed = 5), its location, rotation, scale, owner or life span. Do the rest in an ON(EarlySpawned) method of its own
-Wrong.cpp:17:8: error: PUE0010: this Actor spawns at the end of the tick, so it can't be used here yet
+Wrong.cpp:17:8: error: PUE0010: this Actor spawns at the end of the tick, and its own ON(EarlySpawned) runs then, so Change can't be called on it yet
    17 | 	Made->Change();
       | 	      ^
-      = note: on the lines right after Match::Spawn, set its fields (Bullet->Speed = 5), its location, rotation, scale, owner or life span. Do the rest in an ON(EarlySpawned) method of its own
+      = note: here, set its fields (Bullet->Speed = 5), its location, its body's velocity and the rest of what Unreal says of it, and call Change in its ON(EarlySpawned) method, or here once an FMatchTask has waited: co_await Match::NextTick() (in a Blueprint, after a Delay Until Next Tick)
 Wrong.cpp:18:2: error: PUE0005: Match::Spawn takes the simulated class to put in the match: Match::Spawn<ABullet>(Location), or a TSubclassOf: Match::Spawn(Class, Location)
    18 | 	Match::Spawn<APlain>(FVector::ZeroVector);
       | 	^
@@ -119,10 +115,6 @@ Wrong.cpp:41:2: error: PUE0002: simulated code can't call View
    41 | 	View([this] { Flash = 1; });
       | 	^
       = note: C++ can't run a lambda of a method the match runs. Give the lines a method, VIEW_CALL() UFUNCTION() void PlayHit(int32 Amount), and call it here
-Wrong.cpp:43:8: error: PUE0010: this Actor spawns at the end of the tick, so it can't be used here yet
-   43 | 	Next->Health += 1;
-      | 	      ^
-      = note: on the lines right after Match::Spawn, set its fields (Bullet->Speed = 5), its location, rotation, scale, owner or life span. Do the rest in an ON(EarlySpawned) method of its own
 Wrong.cpp:47:29: error: PUE0005: what's found goes in a TArray of a simulated Actor's class, which says which are looked for
    47 | 	Match::SphereOverlapActors(List, FVector(0, 0, 0), 5);
       | 	                           ^

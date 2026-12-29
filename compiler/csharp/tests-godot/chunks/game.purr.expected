@@ -41,8 +41,14 @@ event(Chunks.ChunkLoading purrHeard) WorldGen_Fill(Chunks.Streaming chunksStream
     Chunks.Chunk chunk = Chunks.ChunkOf(purrHeard.chunk);
     worldGen.LoadedCount += 1;
     Spawn(Tree { At = ((float3(chunk.at) + float3(0.5)) * chunksStreaming.size), ChunkKey = Chunks.Key(chunk) }, Visibility { group = chunk.group });
-    Spawn(ChunkIsland { ChunkKey = Chunks.Key(chunk) }, Box3D.Body { type = Box3D.BodyType.Static, position = ((float3(chunk.at) + float3(0.5)) * chunksStreaming.size), rotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, Visibility { group = chunk.group });
-    Spawn(ChunkIsland, Box3D.Body { type = Box3D.BodyType.Static, position = ((float3(chunk.at) + float3(0.5)) * chunksStreaming.size), rotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, Visibility { group = chunk.group });
+    mut Box3D.Body islandBody = GodotScene0_Box3D_Body();
+    islandBody.position = ((float3(chunk.at) + float3(0.5)) * chunksStreaming.size);
+    islandBody.rotation = GodotScene0__rotation();
+    Spawn(ChunkIsland { ChunkKey = Chunks.Key(chunk) }, islandBody, GodotScene { scene = 0 }, Visibility { group = chunk.group }); // @spawn 0 ChunkIsland
+    mut Box3D.Body island2Body = GodotScene0_Box3D_Body();
+    island2Body.position = ((float3(chunk.at) + float3(0.5)) * chunksStreaming.size);
+    island2Body.rotation = GodotScene0__rotation();
+    Spawn(ChunkIsland, island2Body, GodotScene { scene = 0 }, Visibility { group = chunk.group }); // @spawn 0 ChunkIsland
 }
 
 [Each]
@@ -50,6 +56,8 @@ event(Chunks.ChunkUnloading) WorldGen_Save(mut WorldGen worldGen)
 {
     worldGen.UnloadedCount += 1;
 }
+
+Box3D.Body GodotScene0_Box3D_Body() { return Box3D.Body { type = Box3D.BodyType.Static }; } // @scene 0 Box3D.Body
 
 quaternion GodotScene0__rotation() { return quaternion.identity; } // @scene 0 @rotation quaternion
 

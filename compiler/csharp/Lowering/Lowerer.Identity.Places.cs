@@ -399,6 +399,8 @@ namespace PurrNet.Cheetah.CSharp
                 return sized;
             if (ControllerAssignment(a) is string controller)
                 return controller;
+            if (AgentAssignment(a) is string sent)
+                return sent;
             if (WheelAssignment(a) is string wheel)
                 return wheel;
             if (Rigidbody2DAssignment(a) is string rigidbody2d)

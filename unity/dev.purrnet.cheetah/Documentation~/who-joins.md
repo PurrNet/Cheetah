@@ -9,6 +9,9 @@ it and returns the player's account, or why they can't join.
 That takes a machine that hosts, and rooms have none by default. Set **Project Settings > PurrNet Cheetah > Hosting
 Mode** to **Player Hosted**, or run a [dedicated server](network.md#dedicated-servers).
 
+Name your class with the `Settings` line below, or leave that line out and pick the class in **Project Settings > PurrNet
+Cheetah > Match > Authenticator** ([A game's settings](settings.md)).
+
 ```csharp
 using System;
 using System.Net.Http;

@@ -2419,6 +2419,113 @@ PURR_TEST(unity_own_physics_project_settings)
     free(root);
 }
 
+// The page of the match's settings (Project Settings > PurrNet Cheetah > Match), as the editor saves it
+#define MATCH_HEAD "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!114 &1\nMonoBehaviour:\n  m_ObjectHideFlags: 61\n  m_Name: \n"
+
+// The bake's source of that page in the project at `root`, the caller's to free, or NULL; `read` is whether it baked
+static char *match_of(const char *root, char *said, const size_t capacity, bool *read)
+{
+    char *assets = path_join(root, "Assets"), *out = NULL;
+    unity_sources s;
+    *read = bake_saying(assets, NULL, 0, &s, said, capacity);
+    const char *text = *read ? text_of(&s, UNITY_MATCH_PATH) : NULL;
+    if (text) {
+        const size_t n = strlen(text) + 1;
+        out = malloc(n);
+        if (out) memcpy(out, text, n);
+    }
+    if (*read) unity_sources_free(&s);
+    free(assets);
+    return out;
+}
+
+// Whether that page as `body` gives purrc `expected` (NULL: no source), with `warns` said and nothing else
+static bool match_gives(const char *root, const char *body, const char *expected, const char *warns)
+{
+    static char said[4096];
+    bool read;
+    put(root, UNITY_MATCH_PATH, body);
+    char *text = match_of(root, said, sizeof said, &read);
+    const bool same = read && says(said, warns) && (expected ? text && says(text, expected) : text == NULL);
+    if (!expected && text) printf("    a source of defaults:\n%s\n", text);
+    free(text);
+    return same;
+}
+
+// Each setting is on the line the file has it on, where purrc says what's wrong with it. A default isn't written, so a
+// game that sets nothing there is the simulation it was
+PURR_TEST(unity_match_settings_page)
+{
+    char *root = scratch("match");
+    put(root, "Assets/Game.purr", "scene Main { }\n");
+    static const char all[] = MATCH_HEAD "  maxPlayers: 8\n  timeout: 10\n  hostMigration: 1\n  propagateOwnership: 0\n"
+                              "  maxRewind: 0.25\n  prediction: 0\n  predictionRange: 40.5\n  authenticator: SteamAuth\n";
+    // No Unity project: the page isn't one
+    PURR_CHECK(match_gives(root, all, NULL, ""));
+    put(root, "ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.0.85f2\n");
+    PURR_CHECK(match_gives(root, all, "settings {\n\n\n\n\n\n maxPlayers = 8;\n timeout = 10;\n hostMigration = true;\n"
+                                      " propagateOwnership = false;\n maxRewind = 0.25;\n\n predictionRange = 40.5;\n\n}\n", ""));
+    // As Windows' line ends have it, which a checkout may give the file
+    PURR_CHECK(match_gives(root, MATCH_HEAD "  maxPlayers: 8\r\n  hostMigration: 0\r\n",
+                           "settings {\n\n\n\n\n\n maxPlayers = 8;\n\n}\n", ""));
+    // The defaults, and the authenticator alone, which is no setting of the simulation's
+    PURR_CHECK(match_gives(root, MATCH_HEAD "  maxPlayers: 16\n  timeout: 5\n  hostMigration: 0\n  propagateOwnership: 1\n"
+                                 "  maxRewind: 0\n  prediction: 0\n  predictionRange: 0\n  lateJoiners: 0\n  lateJoinLimit: 20\n  authenticator: \n", NULL, ""));
+    PURR_CHECK(match_gives(root, MATCH_HEAD "  maxPlayers: 16\n  authenticator: Game.SteamAuth\n", NULL, ""));
+    // The range is Rollback's: the page greys it out with the others
+    PURR_CHECK(match_gives(root, MATCH_HEAD "  prediction: 2\n  predictionRange: 40\n",
+                           "settings {\n\n\n\n\n\n prediction = Prediction.Owned;\n\n}\n", ""));
+    // ...as the limit is Checked's
+    PURR_CHECK(match_gives(root, MATCH_HEAD "  lateJoiners: 0\n  lateJoinLimit: 60\n",
+                           "settings {\n\n\n\n\n\n\n lateJoinLimit = 60;\n}\n", ""));
+    PURR_CHECK(match_gives(root, MATCH_HEAD "  lateJoiners: 1\n  lateJoinLimit: 60\n",
+                           "settings {\n\n\n\n\n\n lateJoiners = LateJoiners.AlwaysChecked;\n\n}\n", ""));
+    PURR_CHECK(match_gives(root, MATCH_HEAD "  lateJoiners: 2\n  lateJoinLimit: 20\n",
+                           "settings {\n\n\n\n\n\n lateJoiners = LateJoiners.NeverChecked;\n\n}\n", ""));
+    // What isn't a setting's value goes to purrc as it is, which refuses it at that line
+    PURR_CHECK(match_gives(root, MATCH_HEAD "  maxPlayers: many\n  hostMigration: 3\n  prediction: 7\n",
+                           "settings {\n\n\n\n\n\n maxPlayers = many;\n hostMigration = 3;\n prediction = 7;\n}\n", ""));
+    free(root);
+}
+
+// [assembly: Settings] is all of the game's settings, whatever it leaves out: the page then gives nothing, and what it
+// still holds is said. A file that can't be read is an error, as its settings may be who can join, unless the page
+// isn't used
+PURR_TEST(unity_match_settings_in_code)
+{
+    char *root = scratch("match_code");
+    put(root, "Assets/Game.purr", "scene Main { }\n");
+    put(root, "ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.0.85f2\n");
+    static const char one[] = MATCH_HEAD "  maxPlayers: 8\n  timeout: 5\n";
+    static const char two[] = MATCH_HEAD "  maxPlayers: 8\n  authenticator: SteamAuth\n";
+    static const char conflict[] = MATCH_HEAD "<<<<<<< HEAD\n  maxPlayers: 8\n=======\n  maxPlayers: 4\n>>>>>>> theirs\n";
+    // A block anywhere in an assembly's lowered C#, at its start too, and an empty one, which an attribute with an
+    // authenticator alone is
+    static const char *const blocks[] = {"settings\n{\n    title = \"Arena\";\n}\n", "component A { }\n\nsettings\n{\n}\n"};
+    for (int i = 0; i < 2; i++) {
+        put(root, UNITY_CSHARP_FOLDER "Game.purr", blocks[i]);
+        PURR_CHECK(match_gives(root, one, NULL, "ProjectSettings/PurrCheetahMatch.asset: warning: Max players in Project "
+            "Settings > PurrNet Cheetah > Match does nothing, because the game sets its settings in code. Set it in "
+            "`[assembly: Settings(...)]`, or press Clear on that page\n"));
+        PURR_CHECK(match_gives(root, two, NULL, "ProjectSettings/PurrCheetahMatch.asset: warning: Max players, "
+            "Authenticator in Project Settings > PurrNet Cheetah > Match do nothing, because the game sets its settings in "
+            "code. Set them in `[assembly: Settings(...)]`, or press Clear on that page\n"));
+        PURR_CHECK(match_gives(root, MATCH_HEAD "  maxPlayers: 16\n", NULL, ""));
+        PURR_CHECK(match_gives(root, conflict, NULL, ""));
+    }
+    // A type of the game's whose name ends so is no block
+    put(root, UNITY_CSHARP_FOLDER "Game.purr", "component mysettings\n{\n    int speed;\n}\n");
+    PURR_CHECK(match_gives(root, one, "settings {\n\n\n\n\n\n maxPlayers = 8;\n\n}\n", ""));
+    static char said[4096];
+    bool read;
+    put(root, UNITY_MATCH_PATH, conflict);
+    PURR_CHECK(match_of(root, said, sizeof said, &read) == NULL && !read);
+    PURR_CHECK(says(said, "ProjectSettings/PurrCheetahMatch.asset: error: this file has merge conflict markers, so the build "
+                          "can't tell the match's settings (Project Settings > PurrNet Cheetah > Match). Resolve the "
+                          "conflict and build again\n"));
+    free(root);
+}
+
 static void report(void *user, const char *where, const int line, const char *message, const char *note)
 {
     (void)user;
@@ -2696,12 +2803,12 @@ PURR_TEST(unity_kept_object_not_at_the_top)
     PURR_CHECK(has(said, "Assets/Nested.prefab: error: Score (\"Score\") has Switcher, whose code calls "
                          "DontDestroyOnLoad(gameObject) (Assets/Scripts/Switcher.cs:9), but the object isn't at the top of its "
                          "prefab: it is under Managers (\"\"). Only an object at the top is kept across scene loads, in "
-                         "Unity and in the match. Call DontDestroyOnLoad on Managers instead, or move Score to the top of "
+                         "Unity and in the match. Call transform.SetParent(null) before it, or move Score to the top of "
                          "the prefab\n"));
     PURR_CHECK(has(said, "Assets/Level.unity: error: Score (\"Managers/Score\") has Switcher, whose code calls "
                          "DontDestroyOnLoad(gameObject) (Assets/Scripts/Switcher.cs:9), but the object isn't at the top of "
                          "its scene: it is under Managers (\"Managers\"). Only an object at the top is kept across scene "
-                         "loads, in Unity and in the match. Call DontDestroyOnLoad on Managers instead, or move Score to "
+                         "loads, in Unity and in the match. Call transform.SetParent(null) before it, or move Score to "
                          "the top of the scene\n"));
     PURR_CHECK(lacks(said, "Top"));
     unity_sources_free(&s);
@@ -2717,6 +2824,55 @@ PURR_TEST(unity_kept_object_not_at_the_top)
     PURR_CHECK(has(declared, "[SceneContainer] component SceneContainer { }"));
     PURR_CHECK(has(declared, "Spawn(UnityEngine.SceneContents.Level, UnityEngine.SceneContainer { });"));
     unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
+// ...and one whose code takes it out from under its parent (the facts' `leavesParent`), which can be at the top by then:
+// nothing to say of it, and the map has it among those of the scene that the match can have without the scene. The class
+// that keeps the object and the one that takes it out can each be the object's own or one it inherits from
+PURR_TEST(unity_kept_object_that_leaves_its_parent)
+{
+    static const char keeps[] = "\"keeps\": { \"file\": \"Assets/Scripts/Keeper.cs\", \"line\": 9 }, ";
+    static const char leaves[] = "\"leavesParent\": true, \"taken\": true, ";
+    const struct { const char *keeper[2], *own[2]; bool fine; } cases[] = {
+        {{"", ""}, {keeps, leaves}, true},
+        {{keeps, leaves}, {"", ""}, true},
+        {{keeps, ""}, {"", leaves}, true},
+        {{keeps, ""}, {"", ""}, false},
+    };
+    char *root = scratch("leaves");
+    put(root, "Assets/Scripts/Keeper.cs.meta", "fileFormatVersion: 2\nguid: 7e57000000000000000000000000beef\n");
+    put(root, "Assets/Scripts/Switcher.cs.meta", "fileFormatVersion: 2\nguid: 7e57000000000000000000000000cafe\n");
+    put(root, "Assets/Nested.prefab", KEPT_HEAD KEPT_TOP("\n  - {fileID: 201}", "101"));
+    put(root, "Assets/Nested.prefab.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000001\n");
+    put(root, "Assets/Level.unity", KEPT_HEAD KEPT_TOP("\n  - {fileID: 201}", "101"));
+    put(root, "Assets/Level.unity.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000002\n");
+    char *assets = path_join(root, "Assets");
+    for (int k = 0; k < 4; k++) {
+        char facts[2048];
+        snprintf(facts, sizeof facts,
+                 "{\"version\": 1, \"assembly\": \"Game\", \"identities\": ["
+                 "{\"name\": \"Keeper\", \"class\": \"Game.Keeper\", \"file\": \"Assets/Scripts/Keeper.cs\", \"line\": 4, "
+                 "\"fields\": [], \"requires\": [], %s%s\"methods\": [], \"commands\": []}, "
+                 "{\"name\": \"Switcher\", \"class\": \"Game.Switcher\", \"base\": \"Keeper\", "
+                 "\"file\": \"Assets/Scripts/Switcher.cs\", \"line\": 4, "
+                 "\"fields\": [], \"requires\": [], %s%s\"methods\": [], \"commands\": []}], "
+                 "\"shapes\": [], \"enums\": []}\n",
+                 cases[k].keeper[0], cases[k].keeper[1], cases[k].own[0], cases[k].own[1]);
+        put(root, UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX, facts);
+        unity_sources s;
+        static char said[8192];
+        PURR_CHECK(bake_saying(assets, NULL, 0, &s, said, sizeof said) == cases[k].fine);
+        if (cases[k].fine) {
+            PURR_CHECK(lacks(said, "DontDestroyOnLoad"));
+            PURR_CHECK(s.map && has(s.map, "\"nodes\": [\"\", \"Managers/Score\"], \"carried\": [1]"));
+        } else {
+            PURR_CHECK(has(said, "Score (\"Managers/Score\") has Switcher, whose code calls DontDestroyOnLoad(gameObject) "
+                                 "(Assets/Scripts/Keeper.cs:9)"));
+        }
+        unity_sources_free(&s);
+    }
 #undef KEPT_TOP
 #undef KEPT_HEAD
     free(assets);

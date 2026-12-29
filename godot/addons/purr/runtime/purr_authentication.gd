@@ -1,7 +1,7 @@
 ## Who joins, where the game names an authenticator: the match asks this machine for a proof as it joins, and for a check
 ## of each proof as it hosts (purr/embed.h, "Who the players are"), and the game's script answers both over as many
-## frames as it takes: a MatchAuthenticator the project's settings name, or a C# one its assembly does
-## (csharp/PurrCSharpAuthenticator.cs). With none named nothing here runs.
+## frames as it takes: the C# class its assembly's settings name (csharp/PurrCSharpAuthenticator.cs), or else the
+## MatchAuthenticator script the project's do. With none named nothing here runs.
 class_name PurrAuthentication
 extends RefCounted
 
@@ -45,20 +45,20 @@ static func file_of(authenticator: MatchAuthenticator) -> String:
 ## Before the game's first frame: what the project names, and that the match asks it
 func start(of: Object) -> void:
 	simulation = of
-	var path := named()
-	if path != "":
-		var why := problem(path)
-		if why == "":
-			_script = load(path).new()
-		else:
-			push_error(why)
-	elif ClassDB.class_exists(&"CSharpScript") and ResourceLoader.exists(CSHARP):
+	if ClassDB.class_exists(&"CSharpScript") and ResourceLoader.exists(CSHARP):
 		var script := load(CSHARP) as Script
 		# (A project with no C# of its own has no such class, and can_instantiate would say an error of it)
 		if script != null and script.get_instance_base_type() != &"" and script.can_instantiate():
 			var found: Object = script.new()
 			if bool(found.call(&"Named")):
 				_csharp = found
+	var path := named()
+	if path != "" and _csharp == null:
+		var why := problem(path)
+		if why == "":
+			_script = load(path).new()
+		else:
+			push_error(why)
 	# With a script that can't run, no one is let in rather than anyone
 	if path != "" or _csharp != null:
 		simulation.authenticates(true)

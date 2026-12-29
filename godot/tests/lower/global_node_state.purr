@@ -1,5 +1,5 @@
 // Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
-settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
 scene Main { }
 component GodotSource { int node; } // Which node of the main scene an entity stands for
 component GodotScene { int scene; } // Which scene an entity code instantiated stands for
@@ -21,7 +21,7 @@ event(PlayerJoined e) Gate__on_joined(with Gate, mut Box3D.Body body, World worl
     if (e.player == Godot.OwnerOf(world, this))
     {
         layers.layer = 0x2;
-        Godot.SetFilter(filter, layers.layer, layers.mask, false);
+        Godot.SetFilter(filter, layers.layer, 0, false);
         body.position.y += 1.0;
     }
 }

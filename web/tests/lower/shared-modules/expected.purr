@@ -3,6 +3,7 @@
 settings
 {
     title = "shared-modules";
+    rightHanded = true;
 }
 
 scene Main { }

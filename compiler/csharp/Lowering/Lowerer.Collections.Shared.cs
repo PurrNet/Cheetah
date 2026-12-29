@@ -24,7 +24,8 @@ namespace PurrNet.Cheetah.CSharp
         // Whether an expression is a place that can be found again: not one in what a method of the game's hands back
         // (`Rows()[0]`), which would run once for each use.
         bool IsLastingPlace(ExpressionSyntax e) =>
-            IsPlace(e) && !(Chain(e).Last() is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && method.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(method));
+            // (`Player.allPlayers` is a new list wherever it is read: Identity.Players)
+            IsPlace(e) && PlayerLookupOf(model.GetSymbolInfo(Strip(e)).Symbol, out _) == PlayerLookup.None && !(Chain(e).Last() is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && method.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(method));
 
         // The place a local of a list names, as it is written where the local is read. Null where it was refused, or where
         // the local is a copy (`copied`).
@@ -203,10 +204,35 @@ namespace PurrNet.Cheetah.CSharp
                     list = at;
                 if (list >= 0 && !(part is ElementAccessExpressionSyntax) && Same(model.GetSymbolInfo(part).Symbol, symbol)
                     && (root == null || Same(model.GetSymbolInfo(parts[parts.Count - 1]).Symbol, root)))
-                    return at - list;
+                    return at - list + HandedReach(place);
                 at++;
             }
             return -1;
+        }
+
+        readonly Dictionary<ISymbol, int> handedReach = new Dictionary<ISymbol, int>(SymbolEqualityComparer.Default);
+
+        // How deep in a list it is handed a method of the game's changes one: `Fill(bags)`, whose `bags[0].items.Add(1)`
+        // is two into it. None where the place isn't handed.
+        int HandedReach(ExpressionSyntax place)
+        {
+            if (!IsHanded(place) || !(ParameterOf((ArgumentSyntax)place.Parent) is IParameterSymbol parameter))
+                return 0;
+            if (handedReach.TryGetValue(parameter, out int known))
+                return known;
+            handedReach[parameter] = 0;
+            if (!(parameter.ContainingSymbol.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is BaseMethodDeclarationSyntax syntax))
+                return 0;
+            var saved = model;
+            model = ModelOf(syntax);
+            try
+            {
+                return handedReach[parameter] = ChangedPlaces(syntax).Select(change => ReachOf(change.Place, change.Set, parameter)).DefaultIfEmpty(0).Max(reach => Math.Max(reach, 0));
+            }
+            finally
+            {
+                model = saved;
+            }
         }
 
         Dictionary<ISymbol, int> sharedReach; // How deep any line of the simulation's changes a list in each field
@@ -238,33 +264,39 @@ namespace PurrNet.Cheetah.CSharp
         // ---- One stored in a second place ----
 
         // The values a body stores where C# would have two places share a list, each with where it goes (null: not known).
-        IEnumerable<(ExpressionSyntax Value, SyntaxNode Store, ExpressionSyntax Into, (ISymbol Of, int Level) At)> SharedStored(SyntaxNode body)
+        // `Least`: how far into the value what is stored is, one where only its elements are (`kept.AddRange(bags)`).
+        IEnumerable<(ExpressionSyntax Value, SyntaxNode Store, ExpressionSyntax Into, (ISymbol Of, int Level) At, int Least)> SharedStored(SyntaxNode body)
         {
             foreach (var argument in body.Under<ArgumentSyntax>())
             {
-                if (!Shares(model.GetTypeInfo(argument.Expression).Type) || !argument.RefKindKeyword.IsKind(SyntaxKind.None))
+                var type = model.GetTypeInfo(argument.Expression).Type;
+                if (!Shares(type) && !Shares(Within(type, 1)) || !argument.RefKindKeyword.IsKind(SyntaxKind.None))
                     continue;
                 var made = argument.Parent?.Parent;
                 if (!(made is ExpressionSyntax) || !(model.GetSymbolInfo(made).Symbol is IMethodSymbol method))
                     continue;
                 if (made is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax on } && IsShared(method.ContainingType)
                     && method.Name is "Add" or "Insert" or "TryAdd" or "Enqueue" or "Push")
-                    yield return (argument.Expression, made, on.Expression, Deeper(KeptAt(on.Expression)));
-                else if (method.DeclaringSyntaxReferences.Length > 0 && ParameterOf(argument, method) is IParameterSymbol given && StoredIn(given.OriginalDefinition) is { Of: not null } kept)
-                    yield return (argument.Expression, made, null, kept);
+                    yield return (argument.Expression, made, on.Expression, Deeper(KeptAt(on.Expression)), 0);
+                else if (method.Name is "AddRange" or "InsertRange" && IsShared(method.ContainingType) && made is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax many })
+                    yield return (argument.Expression, made, many.Expression, KeptAt(many.Expression), 1);
+                else if (method.DeclaringSyntaxReferences.Length > 0 && ParameterOf(argument, method) is IParameterSymbol given)
+                    foreach (var kept in StoredIn(given.OriginalDefinition))
+                        yield return (argument.Expression, made, null, kept.At, kept.Least);
             }
             foreach (var set in body.Under<AssignmentExpressionSyntax>())
                 if (set.IsKind(SyntaxKind.SimpleAssignmentExpression) && Shares(model.GetTypeInfo(set.Right).Type))
                     yield return (set.Right, set, set.Parent is InitializerExpressionSyntax ? null : set.Left,
-                        set.Parent is InitializerExpressionSyntax made ? set.Left is ImplicitElementAccessSyntax ? Deeper(GoesTo(made)) : (model.GetSymbolInfo(set.Left).Symbol, 0) : KeptAt(set.Left));
+                        set.Parent is InitializerExpressionSyntax made ? set.Left is ImplicitElementAccessSyntax ? Deeper(GoesTo(made)) : (model.GetSymbolInfo(set.Left).Symbol, 0) : KeptAt(set.Left), 0);
             foreach (var list in body.Under<InitializerExpressionSyntax>())
                 if (!list.IsKind(SyntaxKind.ObjectInitializerExpression))
                     foreach (var value in list.Expressions)
                         if (!(value is AssignmentExpressionSyntax) && !(value is InitializerExpressionSyntax) && Shares(model.GetTypeInfo(value).Type))
-                            yield return (value, value, null, Deeper(GoesTo(list.IsKind(SyntaxKind.ComplexElementInitializerExpression) && list.Parent is InitializerExpressionSyntax whole ? whole : list)));
+                            yield return (value, value, null, Deeper(GoesTo(list.IsKind(SyntaxKind.ComplexElementInitializerExpression) && list.Parent is InitializerExpressionSyntax whole ? whole : list)), 0);
+            // (A local of a list that is a place is another name for it, no copy: BorrowOf)
             foreach (var v in body.Under<VariableDeclaratorSyntax>())
-                if (v.Initializer != null && model.GetDeclaredSymbol(v) is ILocalSymbol local && !local.IsRef && !IsShared(local.Type) && Shares(local.Type))
-                    yield return (v.Initializer.Value, v, null, (local, 0));
+                if (v.Initializer != null && model.GetDeclaredSymbol(v) is ILocalSymbol local && !local.IsRef && Shares(local.Type) && !(IsShared(local.Type) && IsPlace(Strip(v.Initializer.Value))))
+                    yield return (v.Initializer.Value, v, null, (local, 0), 0);
         }
 
         static (ISymbol Of, int Level) Deeper((ISymbol Of, int Level) at) => (at.Of, at.Level + 1);
@@ -291,84 +323,108 @@ namespace PurrNet.Cheetah.CSharp
             return default;
         }
 
-        readonly Dictionary<ISymbol, (ISymbol Of, int Level)> storedIn = new Dictionary<ISymbol, (ISymbol, int)>(SymbolEqualityComparer.Default);
+        // What a body stores, asked of the body whole
+        List<(ExpressionSyntax Value, SyntaxNode Store, ExpressionSyntax Into, (ISymbol Of, int Level) At, int Least)> StoredOnce(SyntaxNode body)
+        {
+            if (!storedOnce.TryGetValue(body, out var stored))
+                storedOnce[body] = stored = SharedStored(body).ToList();
+            return stored;
+        }
 
-        // Where a method of the game's, or a constructor, stores a list it is handed: nothing where it only reads it.
-        (ISymbol Of, int Level) StoredIn(IParameterSymbol parameter)
+        readonly Dictionary<SyntaxNode, List<(ExpressionSyntax Value, SyntaxNode Store, ExpressionSyntax Into, (ISymbol Of, int Level) At, int Least)>> storedOnce = new();
+
+        readonly Dictionary<ISymbol, List<((ISymbol Of, int Level) At, int Least)>> storedIn = new(SymbolEqualityComparer.Default);
+
+        // Where a method of the game's, or a constructor, stores a list it is handed, or what is `Least` elements into it:
+        // nothing where it only reads it.
+        List<((ISymbol Of, int Level) At, int Least)> StoredIn(IParameterSymbol parameter)
         {
             if (storedIn.TryGetValue(parameter, out var known))
                 return known;
-            storedIn[parameter] = default;
+            var kept = storedIn[parameter] = new();
             if (!(parameter.ContainingSymbol.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is BaseMethodDeclarationSyntax syntax))
-                return default;
+                return kept;
             var saved = model;
             model = ModelOf(syntax);
             try
             {
-                foreach (var stored in SharedStored(syntax))
-                    if (Strip(stored.Value) is IdentifierNameSyntax id && Same(model.GetSymbolInfo(id).Symbol, parameter) && stored.At.Of != null && IsKeptOutside(stored.At.Of))
-                        return storedIn[parameter] = stored.At;
+                foreach (var stored in SharedStored(syntax).Where(stored => stored.At.Of != null && IsKeptOutside(stored.At.Of)).ToList())
+                    foreach (var link in HeldFrom(stored.Value).Select(link => link.Deep(stored.Least)).Where(link => Same(link.Of, parameter)))
+                        if (!kept.Any(known => Same(known.At.Of, stored.At.Of) && known.Least == link.Level))
+                            kept.Add(((stored.At.Of, stored.At.Level + link.Depth - link.Level), link.Level));
             }
             finally
             {
                 model = saved;
             }
-            return default;
+            return kept;
         }
 
         // The stores of a body whose two places C# would have share a list, where code after it can tell.
         void SharedStores(SyntaxNode body)
         {
-            foreach (var (value, store, into, at) in SharedStored(body).ToList())
+            foreach (var (value, store, into, at, least) in SharedStored(body).ToList())
             {
                 var place = Strip(value);
-                var type = model.GetTypeInfo(place).Type;
-                // (What a list of the game's own objects holds has no copy that means the same: PCS0534 says so)
-                if (!IsPlace(place) || AnyData() && HoldsChanged(type))
+                bool whole = least == 0 && IsPlace(place);
+                if (whole && SharedPlace(body, value, store, into, at))
                     continue;
-                bool list = IsShared(type);
-                var from = KeptAt(place);
-                var root = model.GetSymbolInfo(ChainThrough(place).Last()).Symbol;
-                if (from.Of == null)
-                    continue;
-                // (`if (!rows.TryGetValue(key, out var row)) { row = new List<int>(); rows[key] = row; }`: Lowerer.Collections.Slots.cs)
-                if (root is ILocalSymbol slot && slot.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is SingleVariableDesignationSyntax && ChangedThrough(slot))
-                    continue;
-                // A struct copied into a local: what the local changes is CopyChanged's to say
-                if (store is VariableDeclaratorSyntax copy)
-                {
-                    CopyMisses(body, copy, place, from, root);
-                    continue;
-                }
-                bool own = root is ILocalSymbol || root is IParameterSymbol { RefKind: RefKind.None };
-                // Two places of the match's are refused as they are written: SharesCollection
-                if (list && store is AssignmentExpressionSyntax { Parent: not InitializerExpressionSyntax } && (!own || Strip(value) is not IdentifierNameSyntax { } name || model.GetSymbolInfo(name).Symbol is IParameterSymbol))
-                    continue;
-                // (`var laps = Result.Laps; laps[id] = 1; Result = new Result { Laps = laps };`: the list goes back where it was)
-                if (at.Level == 0 && ChainThrough(place).Any(part => !(part is ElementAccessExpressionSyntax) && Same(model.GetSymbolInfo(part).Symbol, at.Of)) && store.Ancestors().OfType<AssignmentExpressionSyntax>().LastOrDefault() is AssignmentExpressionSyntax again && Same(PlaceRoot(again.Left), root) && IsWholePlace(again.Left))
-                    continue;
-                var told = own ? ToldApart(body, store, from, root, at) : ReachAnywhere(from.Of) >= from.Level || ReachAnywhere(at.Of) >= at.Level && at.Of != null ? store : null;
-                if (told == null)
-                    continue;
-                string kind = list ? CollectionKind(type) : "struct's lists";
-                string goes = into != null ? $"`{into}`" : at.Of != null ? $"`{at.Of.Name}`" : "it";
-                int line = told.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
-                string after = told == store ? "code changes it later" : $"line {line} (`{Short(told)}`) changes it";
-                if (list)
-                    RefuseAt(value, "PCS0402", $"{goes} and `{place}` can't share one {kind} in simulated code, and {after}. Store a copy: `{CopyOf(type, place.ToString())}`");
-                else
-                    RefuseAt(value, "PCS0401", $"{goes} would be a copy of `{place}` with its own {string.Join(" and ", ((INamedTypeSymbol)type).GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic && Shares(f.Type)).Select(f => "`" + f.Name + "`"))}, "
-                        + $"and {after}. In C# both would change. Copy the list yourself, or keep one `{type.Name}` and its index.");
+                // ...and what it has of other places' (Lowerer.Collections.Held.cs)
+                foreach (var link in HeldFrom(value))
+                    if (!(whole && link.Place == place) && SharedLink(body, value, store, into, at, link.Deep(least)))
+                        break;
             }
         }
 
+        // A place stored as it is: true where that was refused.
+        bool SharedPlace(SyntaxNode body, ExpressionSyntax value, SyntaxNode store, ExpressionSyntax into, (ISymbol Of, int Level) at)
+        {
+            var place = Strip(value);
+            var type = model.GetTypeInfo(place).Type;
+            // (What a list of the game's own objects holds has no copy that means the same: PCS0534 says so)
+            if (AnyData() && HoldsChanged(type))
+                return false;
+            bool list = IsShared(type);
+            var from = KeptAt(place);
+            var root = model.GetSymbolInfo(ChainThrough(place).Last()).Symbol;
+            if (from.Of == null)
+                return false;
+            // (`if (!rows.TryGetValue(key, out var row)) { row = new List<int>(); rows[key] = row; }`: Lowerer.Collections.Slots.cs)
+            if (root is ILocalSymbol slot && slot.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is SingleVariableDesignationSyntax && ChangedThrough(slot))
+                return false;
+            // A struct copied into a local: what the local changes is CopyChanged's to say
+            if (store is VariableDeclaratorSyntax copy)
+                return CopyMisses(body, copy, place, from, root);
+            bool own = root is ILocalSymbol || root is IParameterSymbol { RefKind: RefKind.None };
+            // Two places of the match's are refused as they are written: SharesCollection
+            if (list && store is AssignmentExpressionSyntax { Parent: not InitializerExpressionSyntax } && (!own || Strip(value) is not IdentifierNameSyntax { } name || model.GetSymbolInfo(name).Symbol is IParameterSymbol))
+                return false;
+            // (`var laps = Result.Laps; laps[id] = 1; Result = new Result { Laps = laps };`: the list goes back where it was)
+            if (at.Level == 0 && ChainThrough(place).Any(part => !(part is ElementAccessExpressionSyntax) && Same(model.GetSymbolInfo(part).Symbol, at.Of)) && store.Ancestors().OfType<AssignmentExpressionSyntax>().LastOrDefault() is AssignmentExpressionSyntax again && Same(PlaceRoot(again.Left), root) && IsWholePlace(again.Left))
+                return false;
+            var told = own ? ToldApart(body, store, from, root, at) : ReachAnywhere(from.Of) >= from.Level || ReachAnywhere(at.Of) >= at.Level && at.Of != null ? store : null;
+            // (`kept.Add(bags[i]); bags.RemoveAt(i);`)
+            if (told == null || !own && !list && TakenOut(store, new HeldLink { Place = place, Of = from.Of, Root = root, Level = from.Level }, at.Of))
+                return false;
+            string kind = list ? CollectionKind(type) : "struct's lists";
+            string goes = into != null ? $"`{into}`" : at.Of != null ? $"`{at.Of.Name}`" : "it";
+            int line = told.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+            string after = told == store ? "code changes it later" : $"line {line} (`{Short(told)}`) changes it";
+            if (list)
+                RefuseAt(value, "PCS0402", $"{goes} and `{place}` can't share one {kind} in simulated code, and {after}. Store a copy: `{CopyOf(type, place.ToString())}`");
+            else
+                RefuseAt(value, "PCS0401", $"{goes} would be a copy of `{place}` with its own {string.Join(" and ", ((INamedTypeSymbol)type).GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic && Shares(f.Type)).Select(f => "`" + f.Name + "`"))}, "
+                    + $"and {after}. In C# both would change. Copy the list yourself, or keep one `{type.Name}` and its index.");
+            return true;
+        }
+
         // `var kept = bag; bag.items.Add(1);`, with `kept.items` read after: C#'s is the same list, and the copy's isn't.
-        void CopyMisses(SyntaxNode body, VariableDeclaratorSyntax copy, ExpressionSyntax place, (ISymbol Of, int Level) from, ISymbol root)
+        bool CopyMisses(SyntaxNode body, VariableDeclaratorSyntax copy, ExpressionSyntax place, (ISymbol Of, int Level) from, ISymbol root)
         {
             var local = model.GetDeclaredSymbol(copy);
             var reads = body.Under<MemberAccessExpressionSyntax>().Where(m => m.Expression is IdentifierNameSyntax id && Same(model.GetSymbolInfo(id).Symbol, local) && Shares(model.GetTypeInfo(m).Type)).ToList();
             if (reads.Count == 0)
-                return;
+                return false;
             var changes = ChangedPlaces(body).Where(change => ReachOf(change.Place, change.Set, from.Of, root) >= from.Level).Select(change => change.Node);
             // (by a method it calls too, where it is a field)
             if (IsKeptOutside(from.Of) && ReachAnywhere(from.Of) >= from.Level)
@@ -377,8 +433,9 @@ namespace PurrNet.Cheetah.CSharp
                 if (RunsAfter(change, copy, copy) && reads.FirstOrDefault(read => RunsAfter(read, change, copy)) is MemberAccessExpressionSyntax missed)
                 {
                     RefuseAt(change, "PCS0401", $"`{local.Name}` is a copy of `{place}`, so its `{missed.Name}` misses this change, which C# would show there too. Read `{place}.{missed.Name}` after it, or assign `{local.Name}` after it.");
-                    return;
+                    return true;
                 }
+            return false;
         }
 
         // The line after `store` that tells what was stored from the one it was: a change of the local's own list, or one of

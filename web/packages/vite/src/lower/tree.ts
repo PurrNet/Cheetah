@@ -4,7 +4,7 @@
 // method is compiled once for each such set, and a call through a reference tests the entity's class deepest first.
 
 import ts from "@typescript/typescript6";
-import type { FunctionNames, SimClass, SimField, SimMethod, SimStruct } from "./model.js";
+import type { FunctionNames, SimBehaviorTree, SimClass, SimField, SimMethod, SimStruct } from "./model.js";
 
 /**
  * A method's body compiled for a set of classes, named by the highest of them (`view`): the method's own name for its
@@ -137,6 +137,10 @@ export class Tree {
                 const name = n.expression.name.text;
                 if (object.kind === ts.SyntaxKind.ThisKeyword && this.method(name, m.owner) && !names.includes(name)) {
                     names.push(name);
+                } else if (name === "run" && ts.isPropertyAccessExpression(object) && n.arguments[0]?.kind === ts.SyntaxKind.ThisKeyword) {
+                    // A behavior tree's run calls its steps, which only the tree's own class may write (Code.formPlace)
+                    const steps = m.owner.behaviorTrees.find(b => b.name === object.name.text)?.leaves ?? [];
+                    for (const step of steps) if (!names.includes(step.name)) names.push(step.name);
                 } else if (object.kind === ts.SyntaxKind.SuperKeyword && m.owner.base) {
                     const target = this.method(name, m.owner.base);
                     if (target && !supers.includes(target)) supers.push(target);
@@ -203,6 +207,20 @@ export class Tree {
         const wanted = `${m.purr}${tail}${form === "base" ? "_base" : ""}`;
         const purr = wanted === m.purr ? wanted : this.functions.of(wanted, `${m.purr} of ${at.name}, ${form}`);
         return { method: m, view: at, form, key: `${purr}|${form}`, purr };
+    }
+
+    /** The body a behavior tree's step runs for an entity of `view`. */
+    step(leaf: SimMethod, view: SimClass): Variant {
+        return this.variant(this.method(leaf.name, view) ?? leaf, view, "function");
+    }
+
+    /** A behavior tree's Run for an entity of `view`: that of the highest class whose steps are all the same bodies. */
+    treeRun(bt: SimBehaviorTree, view: SimClass): { readonly cls: SimClass; readonly purr: string } {
+        const steps = (c: SimClass) => bt.leaves.map(leaf => this.step(leaf, c).key).join();
+        const own = steps(view);
+        let cls = view;
+        for (let c: SimClass | null = view; c; c = c === bt.owner ? null : c.base) if (steps(c) === own) cls = c;
+        return { cls, purr: cls === bt.owner ? bt.run : this.functions.of(`${bt.run}_${cls.name}`, `${bt.owner.name}.${bt.name}.run of ${cls.name}`) };
     }
 
     /** The nearest classes under an entry's own that override it: each runs its own system. */

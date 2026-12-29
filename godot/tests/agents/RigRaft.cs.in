@@ -1,0 +1,32 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// raft.gd in C#: a deck with no NavigationRegion3D, whose ground code makes, and which moves as it's walked
+public partial class RigRaft : SimulatedAnimatableBody3D
+{
+    [Export] public float Made = 8f;
+    [Export] public PackedScene Crew;
+    public int Ticks;
+
+    [On<Events.Spawned>]
+    void Start()
+    {
+        var deck = new Geometry.Mesh();
+        deck.AddGrid(new Vector3(0, 0.5f, 0), new Vector2(Made, Made), new Vector2I(2, 2));
+        Navigation.SetGround(this, Navigation.NavMesh.FromMesh(deck));
+    }
+
+    [Simulate]
+    void Drift()
+    {
+        Ticks++;
+        if (Ticks == 20)
+        {
+            var made = Crew.Instantiate<RigRider>();
+            made.Position = Position + new Vector3(1, 0.5f, -2);
+            made.Raft = this;
+            GetParent().AddChild(made);
+        }
+        if (Ticks > 60 && Ticks <= 120) Position += new Vector3(2 * Match.DeltaTime, 0, 0);
+    }
+}

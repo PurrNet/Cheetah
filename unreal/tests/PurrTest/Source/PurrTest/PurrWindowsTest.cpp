@@ -17,6 +17,7 @@
 #include "Tests/AutomationEditorCommon.h"
 #include "ToolMenus.h"
 #include "Widgets/Docking/SDockTab.h"
+#include "Widgets/SViewport.h"
 #include "hero/Hero.h"
 #include "runs/Counter.h"
 

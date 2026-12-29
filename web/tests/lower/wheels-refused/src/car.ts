@@ -67,12 +67,10 @@ export class CarState extends Simulated {
     }
 
     @simulate
-    static queued() {
+    static made() {
         const car = Car.spawn({ body: { mass: 1200 } });
-        car.frontLeft.motorTorque = 100; // expect: PTS0002 includes: Set it in Car.spawn({ frontLeft: { motorTorque: ... } }) instead.
-        car.frontLeft.sidewaysFriction.stiffness = 2; // expect: PTS0002
-        car.frontLeft.resetSprungMasses(); // expect: PTS0002 includes: Call it once Car is there, in @on(Events.Spawned)
-        car.body.velocity = Vec3.zero; // expect: PTS0002
+        car.frontLeft.motorTorque = 100;
+        car.frontLeft.steer = 3; // expect: PTS0010 PTS0002
         // What a refused spawn gives is not said again of each line that uses it
         const other = Car.spawn({ frontLeft: { mesh: "WheelFR" } }); // expect: PTS0010 PTS0002
         other.frontLeft.motorTorque = other.frontLeft.rpm;

@@ -38,7 +38,7 @@ namespace PurrNet.Cheetah.Unity
         // The game's simulated classes on this GameObject while it shows a match entity (a SimulatedIdentity[], which
         // this assembly doesn't know: PurrIdentities sets it and reads it), null for an object with none
         [NonSerialized] internal object Identities;
-        // The PurrRigidbody, PurrRigidbody2D, PurrWheelCollider, PurrCar, PurrAnimator or character controller on it that a simulated
+        // The PurrRigidbody, PurrRigidbody2D, PurrWheelCollider, PurrCar, PurrAnimator, PurrNavMeshAgent or character controller on it that a simulated
         // class's field named, and another of them beside it, as a body on one wheel has (PurrIdentities.BodyOn)
         [NonSerialized] internal Component Body, Beside;
         // A GameObject of a scene, or inside a prefab's instance, that an entity of its UnityEngine.Source shows through:
@@ -52,6 +52,7 @@ namespace PurrNet.Cheetah.Unity
         // What it was made for: its entity's UnityEngine.Source (-1: none), and the prefab it's an instance of (null: a scene's)
         internal int SourceAsset = -1, SourceNode = -1;
         [NonSerialized] internal string Path; // An Authored object's, in its prefab or scene (PurrRunner.Repair.cs)
+        [NonSerialized] internal UnityEngine.SceneManagement.Scene FromScene; // ...and the scene a scene's object is of, wherever it is now
         internal GameObject MadeFrom;
         [NonSerialized] internal int Rule = -1; // The runner's view rule that made it, by its place among them (PurrRunner.RuleFor)
         // Made for an entity this frame and still asleep (inactive), until the runner has placed it (PurrRunner.Wake)

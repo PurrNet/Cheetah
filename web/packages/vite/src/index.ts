@@ -23,7 +23,7 @@ import { optionText } from "./lower/loads.js";
 import { pathKey, PurrFailed, type Read, reads, runPurr, saidAt, shown, type Said } from "./output.js";
 import { PROFILED, PROFILER, PROFILER_PAGE, PROFILER_PLACES, profilerPage, profilerPlaces } from "./profiler.js";
 import { SCHEDULE, schedulePage, scheduleRefused, threadHints } from "./schedule.js";
-import { isRange, PREDICTIONS, settingOrigins, simulationSettings } from "./settings.js";
+import { isRange, LATE_JOINERS, PREDICTIONS, settingOrigins, simulationSettings } from "./settings.js";
 import { prepareShared, sharedFile, type Shared } from "./shared.js";
 import { findPurr, webCommandError } from "./toolchain.js";
 
@@ -55,6 +55,15 @@ export interface PurrOptions {
     readonly maxPlayers?: number;
     /** Seconds a silent player stays in the match before they're dropped, and that players wait for a silent host. Default: 5. */
     readonly timeout?: number;
+    /**
+     * How a player who joins a Consensus match under way gets its state. `"checked"`: their page plays every tick since
+     * the start itself, so a cheater can't give them a false one, and takes a player's copy only if that would take longer
+     * than `lateJoinLimit`. `"always-checked"` never takes a copy, however long the join takes. `"never-checked"` takes one
+     * right away, for the fastest joins. `Simulation.load({ lateJoiners })` overrides it. Default: `"checked"`.
+     */
+    readonly lateJoiners?: "checked" | "always-checked" | "never-checked";
+    /** With `lateJoiners: "checked"`, how many seconds playing the match from its start may take, from 1 to 3600. Default: 20. */
+    readonly lateJoinLimit?: number;
     /** Seconds of collider history for lag compensation. `0` turns it off. */
     readonly maxRewind?: number;
     /**
@@ -80,11 +89,11 @@ export interface PurrOptions {
 }
 
 const MODES = ["debug", "release", "distribution"] as const;
-const OPTIONS = ["out", "mode", "purr", "title", "tickRate", "maxPlayers", "timeout", "maxRewind", "prediction", "predictionRange", "hostMigration", "propagateOwnership", "authenticator"];
+const OPTIONS = ["out", "mode", "purr", "title", "tickRate", "maxPlayers", "timeout", "lateJoiners", "lateJoinLimit", "maxRewind", "prediction", "predictionRange", "hostMigration", "propagateOwnership", "authenticator"];
 
 // The dev server's page hears its game's program fail (@purrnet/cheetah's `purr:failure` event, PWB0005) and says
-// so to the server, which puts it in the terminal and the overlay, as a build's error is; and receives `purr:reload`
-// custom HMR events to live-migrate the running simulation via in-memory checkpoints without a full browser refresh.
+// so to the server, which puts it in the terminal and that page's overlay (a build's error is in every page's); and
+// receives `purr:reload` custom HMR events to live-migrate the running simulation via in-memory checkpoints without a full browser refresh.
 const FAILURES = "/@purrnet/vite/failures.js";
 const FAILURES_CLIENT = `addEventListener("purr:failure", event => {
     const error = event.detail;
@@ -340,7 +349,7 @@ export default function purr(options: PurrOptions = {}): Plugin {
         try {
             const { word, why } = await register(await findPurr(options.purr, config.root),
                 [build, "--players", String(players), "--project", project, "--platform", "web"], config.root);
-            if (word !== "sign-in") return why;
+            if (word !== "sign-in") return word && why;
             const link = await signIn.open(problem => {
                 if (problem) logger.error(prefixed(problem), { timestamp: true });
                 else logger.info(prefixed("signed in to PurrNet. Open the room again."), { timestamp: true });
@@ -376,8 +385,8 @@ export default function purr(options: PurrOptions = {}): Plugin {
         const game = ["--platform", "web", "--replay", generated, ...(shared?.packageArgs ?? []), ...(modeFor("build") === "debug" ? ["--dev"] : [])];
         for (const project of projects) {
             const { word, why } = await register(await findPurr(options.purr, config.root), [out, "--project", project, ...game], config.root, publisher);
-            if (word) registeredBuild = null; // The next build of a `--watch` asks again
-            if (word === "replay") logger.warn(prefixed(why), { timestamp: true });
+            if (why) registeredBuild = null; // The next build of a `--watch` asks again
+            if (why && (word === "" || word === "replay")) logger.warn(prefixed(why), { timestamp: true }); // Its rooms open
             else if (word === "sign-in") {
                 unregistered("Nobody is signed in to PurrNet on this machine. Start the dev server and call Session.open() in the page once, " +
                     `which gives a link to sign in, then build again. On a build machine, set ${PUBLISHER} to the project's publisher token.`);
@@ -425,10 +434,10 @@ export default function purr(options: PurrOptions = {}): Plugin {
         failure = null;
     }
 
-    function showError(error: Said): void {
-        if (!server) return;
+    // In every page's overlay, or in one's
+    function showError(error: Said, page: Pick<WebSocketClient, "send"> | undefined = server?.ws): void {
         const id = error.file;
-        server.ws.send({
+        page?.send({
             type: "error",
             err: {
                 message: error.text,
@@ -712,7 +721,7 @@ export default function purr(options: PurrOptions = {}): Plugin {
                 const build = String(asked?.build ?? "");
                 client.send("purr:consensus", { build, why: await registerPlayed(String(asked?.projectKey ?? ""), build, Number(asked?.players)) });
             });
-            dev.ws.on("purr:failure", (data: { message?: unknown; at?: { file?: unknown; line?: unknown } | null }) => {
+            dev.ws.on("purr:failure", (data: { message?: unknown; at?: { file?: unknown; line?: unknown } | null }, client) => {
                 const text = String(data?.message ?? "");
                 const file = typeof data?.at?.file === "string" ? data.at.file : undefined;
                 const line = typeof data?.at?.line === "number" ? data.at.line : undefined;
@@ -722,7 +731,7 @@ export default function purr(options: PurrOptions = {}): Plugin {
                 const at = origin ? `\n    in the TypeScript: ${shown(origin.file, config.root)}:${origin.line}` : "";
                 logger.error(prefixed(text + at), { timestamp: true });
                 showError(origin ? { kind: "error", text: text + at, file: origin.file, line: origin.line, column: origin.column }
-                    : { kind: "error", text, ...(file && line ? { file, line } : {}) });
+                    : { kind: "error", text, ...(file && line ? { file, line } : {}) }, client);
             });
         },
 
@@ -785,6 +794,12 @@ function check(options: PurrOptions): void {
     }
     if (options.timeout !== undefined && (!Number.isInteger(options.timeout) || options.timeout < 2 || options.timeout > 3600)) {
         throw new Error(prefixed(`purr({ timeout }) must be a whole number of seconds from 2 to 3600, not ${JSON.stringify(options.timeout)}`));
+    }
+    if (options.lateJoiners !== undefined && !LATE_JOINERS.includes(options.lateJoiners)) {
+        throw new Error(prefixed(`purr({ lateJoiners }) must be "checked", "always-checked" or "never-checked", not ${JSON.stringify(options.lateJoiners)}`));
+    }
+    if (options.lateJoinLimit !== undefined && (!Number.isInteger(options.lateJoinLimit) || options.lateJoinLimit < 1 || options.lateJoinLimit > 3600)) {
+        throw new Error(prefixed(`purr({ lateJoinLimit }) must be a whole number of seconds from 1 to 3600, not ${JSON.stringify(options.lateJoinLimit)}. For no limit, use lateJoiners: "always-checked".`));
     }
     if (options.maxRewind !== undefined && (typeof options.maxRewind !== "number" || !Number.isFinite(options.maxRewind) || options.maxRewind < 0)) {
         throw new Error(prefixed(`purr({ maxRewind }) must be a number of seconds of at least 0, not ${JSON.stringify(options.maxRewind)}`));

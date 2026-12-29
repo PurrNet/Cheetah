@@ -434,6 +434,7 @@ static const struct {
                         "all of them."},
     {"Visibility", "Controls which players can see an entity. A scene root's group limits every entity in that scene."},
     {"Prediction", "How clients keep up with the match: the `prediction` setting."},
+    {"LateJoiners", "How a player who joins a Consensus match under way gets its state: the `lateJoiners` setting."},
     {"IOError", "Why a file, storage or web call failed."},
     {"Vertex", "A corner of a 2D mesh."},
     {"Vertex3", "A corner of a 3D mesh."},
@@ -586,8 +587,9 @@ static const struct {
                 "web has no port. With no match running, starts one that others can join, in the scenes loaded or loading.",
      "public static void Open(int port) => PlainCSharp.Ask(PlainCSharp.Open, \"Session.Open\", null, port);"},
     {"Session", "Lets others join this machine's match with a room code of your own, like `Session.Open(code: \"K7QF2M\")`. A code "
-                "has 6 letters and digits, without I, O, 0 and 1. If another room has it, the room doesn't open and the player "
-                "is told to use another code. Codes people choose are easier to guess than random ones.",
+                "has 6 letters and digits, without I, O, 0 and 1. With Purr Transport, it's the room's name: up to 63 letters, "
+                "digits, spaces and symbols. If another room has it, the room doesn't open and the player is told to use another "
+                "code. Codes people choose are easier to guess than random ones.",
      "public static void Open(string code) => PlainCSharp.Ask(PlainCSharp.Open, \"Session.Open\", code, PlainCSharp.NoPort);"},
     {"Session", "Stops new players from joining this machine's match. Players already in it stay.",
      "public static void Close() => PlainCSharp.Ask(PlainCSharp.Close, \"Session.Close\");"},
@@ -1405,7 +1407,7 @@ bool purr_words_print(void)
 // nothing a Godot game has yet
 static bool godot_writes(const char *name)
 {
-    static const char *const types[] = {"SettingsAttribute", "Prediction", "Math", "World", "EditBlock<T>", "LocalEntity", "Wait"};
+    static const char *const types[] = {"SettingsAttribute", "Prediction", "LateJoiners", "Math", "World", "EditBlock<T>", "LocalEntity", "Wait"};
     for (size_t i = 0; i < sizeof types / sizeof types[0]; i++) {
         if (strcmp(types[i], name) == 0) return true;
     }

@@ -1,0 +1,3 @@
+// expect: 'lateJoiners' is LateJoiners, not Prediction
+settings { lateJoiners = Prediction.Delay; }
+scene Main { }

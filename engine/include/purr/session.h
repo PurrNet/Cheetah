@@ -223,11 +223,12 @@ typedef struct purr_game {
     // `base` to `world`'s tick came to: the entities of a group whose sum is
     // the same here are left out of all three, and `apart`
     // (PURR_CLIENT_GROUPS_MOST / 8 bytes) has a bit for each group that isn't.
+    // `ends`, where it isn't NULL, receives each record's byte end, archetype and kind for record-level packing.
     bool (*client_changes)(const void *world, const void *base, const void *lineage, purr_player_id recipient,
                            const purr_client_sums *own, uint8_t *apart, purr_writer *plan, purr_writer *now,
-                           purr_writer *was, uint32_t *changed_size);
+                           purr_writer *was, uint32_t *changed_size, purr_writer *ends);
     uint8_t *(*client_changes_base)(const void *world, purr_player_id recipient, const uint8_t *plan, uint32_t plan_size,
-                                    uint32_t *size);
+                                    uint32_t *size, purr_writer *ends);
     bool (*apply_client_changes)(void *world, const uint8_t *plan, uint32_t plan_size, const uint8_t *now, uint32_t now_size,
                                  const uint8_t *was, uint32_t was_size);
     // Optional, with them: the recipient's side of `own`. The sums of its own
@@ -295,7 +296,9 @@ typedef struct purr_game {
     uint64_t (*client_event_same)(const purr_heard *heard);
     // A snapshot: `to` becomes `from`, sharing its pages until one of them
     // changes. The hash covers what's in use, and only reads what changed since
-    // it was last taken.
+    // it was last taken. Any change changes both of its halves (purr_hash_finish
+    // does that): a server's ticks are sent with the upper one alone. So with
+    // client_hash.
     void (*copy_world)(void *to, const void *from);
     uint64_t (*hash_world)(const void *world);
     // The same hash, with the pages that changed since the last one hashed on
@@ -359,13 +362,23 @@ typedef struct purr_game {
     // server's (the slot after the last player's: purr_game_players). What
     // ticks' inputs go as deltas from.
     void (*world_input)(const void *world, uint32_t slot, void *input);
+    // Optional: passes `input` through the same repair and Sanitize that
+    // set_input runs on an incoming input, in place. NULL: the engine does not
+    // check whether what the world holds comes back the same through Sanitize,
+    // and tells inputs as they were sent.
+    void (*sanitize_input)(void *input);
     // What the game reads of an input as movement, which adds up between two inputs and goes into one tick: its
     // [Accumulate] fields, and the mouse's, the scroll wheel's, the pointer's and the fingers' movement. A tick takes
     // it out of the input of a slot it was given none for, whose other fields stay as they were, so a tick whose input
-    // came too late doesn't turn a player again by what they moved before. spend_input does the same to `input`. False:
-    // an input equal to what's left still has to be given to the world, as the game's Sanitize saw the movement and may
-    // have changed other fields by it. NULL: the game reads no movement, and a tick keeps an input as it was.
+    // came too late doesn't turn a player again by what they moved before. spend_input does the same to `input`. For one
+    // as it was sent, false: an input equal to what's left still has to be given to the world. The game's Sanitize saw the
+    // movement and may have changed other fields by it, or puts movement of its own in what it's given. NULL: the game
+    // reads no movement, and a tick keeps an input as it was.
     bool (*spend_input)(void *input);
+    // Optional, with spend_input: takes the movement out of `input` without
+    // checking Sanitize, for an input the world already holds (what a tick
+    // given none leaves it as). NULL: spend_input is used.
+    void (*clear_movement)(void *input);
     // Adds the movement in `missed` to `input`'s: what a client whose input came too late for its tick does with the
     // next one it samples, so no movement is lost and none counts twice. NULL with spend_input.
     void (*owe_input)(const void *missed, void *input);
@@ -473,6 +486,7 @@ typedef struct purr_game {
 #define PURR_TIMEOUT_LEAST 2u // An update counts a second of silence at most, so one long frame alone is never a timeout
 #define PURR_TIMEOUT_MOST 3600u
     uint32_t timeout;    // timeout: seconds a machine waits for a silent one, unless its desc says. Each machine's own
+    int32_t late_join;   // lateJoiners and lateJoinLimit (purr/player.h's PURR_LATE_JOIN_), 0 for PURR_LATE_JOIN_DEFAULT. Each machine's own
     const char *title;   // title: the game's name, unless the host says
     const char *app_id;  // appId: stable identity for this game's local saves
     bool host_migration; // Whole-world games only: another machine can take over a room's match.
@@ -956,6 +970,7 @@ typedef struct purr_client_desc {
     // (purr_game.tick_rate), or else 60. One it joins says its own, which this client then runs at.
     uint32_t tick_rate;
     uint32_t timeout; // Seconds of the server's silence before it gives up; 0 for the game's (purr_game.timeout), or else 5
+    int32_t late_join; // How it joins a Consensus match under way; 0 for the game's (purr_game.late_join)
     // Ticks its inputs wait at the server at the least, before their tick
     // runs: 0 on the server's machine, 1 or more over a network. The server
     // says how long they waited, and the client keeps the least of that at
@@ -1007,6 +1022,9 @@ typedef struct purr_client_desc {
 
 typedef struct purr_client_status {
     purr_session_state state;
+    // How far it is on its way into the match, 0 to 1, for a loading bar: the world as it comes, and in a Consensus room
+    // the ticks before this player came as they're run. It never goes back while one join lasts. 1 once connected
+    float join_progress;
     purr_disconnect_reason reason; // Once it's offline again
     purr_player_id player;         // This machine's player, once connected
     // The network's round trip to the server: from when this machine sent to
@@ -1146,6 +1164,7 @@ typedef struct purr_session_desc {
     const purr_game *game;
     uint32_t tick_rate; // The matches it starts: 0 for the game's at the time (purr_game.tick_rate), or else 60
     uint32_t timeout;   // Seconds it waits for a silent machine: 0 for the game's (purr_game.timeout), or else 5
+    int32_t late_join;  // How it joins a Consensus match under way: 0 for the game's (purr_game.late_join)
     purr_sample_fn sample;
     void *user;
     const purr_jobs *jobs;    // Threads to run ticks on (purr/jobs.h), or NULL: this one
@@ -1264,6 +1283,10 @@ bool purr_session_carried_joins(const purr_session *s);
 // too, `network` closed and the match as it was, where the game's input can't
 // go on `network` (purr_session_input_fits), which stderr says.
 bool purr_session_open(purr_session *s, purr_transport network);
+// The match this machine runs can't be opened as it was asked to be, which only its network could tell, as where another
+// match has its code: that network goes, the match goes on closed to others, and whoever came by it meanwhile is sent
+// out with `message`. The next purr_session_open takes another network.
+void purr_session_unopen(purr_session *s, const char *message);
 // Associates the local player with the account verified by the game's authenticator: before opening, or before they join
 // the match this machine runs with nobody on it (purr_session_play_here).
 bool purr_session_bind_host(purr_session *s, const void *account, uint32_t size);
@@ -1317,6 +1340,10 @@ void purr_session_set_timeout(purr_session *s, uint32_t seconds);
 // ...and what that comes to in the match it is in: 0 on a network that says itself when a connection is lost
 // (purr_transport.says_lost), where silence drops nobody.
 uint32_t purr_session_timeout(const purr_session *s);
+// How this machine joins a Consensus match under way (0: the game's), from its next join on...
+void purr_session_set_late_join(purr_session *s, int32_t late_join);
+// ...and what that comes to: seconds, or PURR_LATE_JOIN_ALWAYS or _NEVER. The room's adapter tells the relay.
+int32_t purr_session_late_join(const purr_session *s);
 // A match in a consensus room on `network` (PurrLay's relay): the supplied adapter owns admission and provides
 // ordered decisions. This entry point bypasses the server datagram handshake. A player who comes late starts from
 // another player's world: one the relay keeps a copy of, of up to PURR_CONSENSUS_SNAPSHOT_BYTES, or one it passes on
@@ -1379,7 +1406,7 @@ bool purr_session_host_lost(purr_session *s);
 // The room this machine met its match in is gone: the relay closed it, or
 // sent this machine away. Where the match can change hands, it waits to
 // (purr_session_host_lost) and this returns at once; so does a match on its way to
-// its next host, whose room went before this machine reached it, for 30 seconds
+// its next host, whose room went before this machine reached it, for 40 seconds
 // after the first one went. Otherwise a client that was in the match hears
 // Disconnected with _SERVER_LEFT, and one that hosted or was still joining with
 // _FAILED and `why` ("" for a sentence of the session's own), each with a
@@ -1465,7 +1492,8 @@ float purr_session_ease_seconds(const purr_session *s);
 void purr_session_keep_differences(purr_session *s, bool on);
 bool purr_session_difference_of(purr_session *s, purr_client_difference *out);
 // Whether the match this machine runs has its ticks beside the frame from now
-// on (purr_session_desc.alongside), as a new build's settings may say.
+// on (purr_session_desc.alongside), as a new build's settings may say. Turned
+// off, the tick that runs beside this frame has ended when it returns.
 void purr_session_set_alongside(purr_session *s, bool alongside);
 // What the last tick that ran beside the frame took on its thread, in
 // nanoseconds, and how many have ended: for a host that says where a frame's
@@ -1524,6 +1552,10 @@ bool purr_session_can_reload(const purr_session *s);
 // Whether this machine is in a match with no host (purr_session_join_consensus):
 // everyone in it runs the same build.
 bool purr_session_hostless(const purr_session *s);
+// Whether this player came to such a match late and isn't in it yet: the ticks it had before are run first, on the
+// leading thread of a pool that has one (purr_jobs.lead). A host that runs whole updates on that thread runs them on
+// its own while this is true.
+bool purr_session_comes_late(const purr_session *s);
 // Asked each frame by a host that has `next` ready: true once it can take over,
 // which it then does before the next update. In a match with no host it says
 // so to the others, and that is right after the tick by which everyone in it

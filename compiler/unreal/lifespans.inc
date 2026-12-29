@@ -80,6 +80,7 @@ static void put_life_span_body(lowering *l, const method *m)
 {
     const char *it = life_span_of(l, m->owner, NULL, true).s;
     put(l, m->at, "%s.due = 0;", it);
+    put(l, m->at, "%s.seconds = 0;", it);
     expr f = {.kind = E_NAME, .at = m->at, .name = str_from("LifeSpanExpired")}, call = {.kind = E_CALL, .at = m->at, .a = &f};
     lower_expr_stmt(l, &call);
 }
@@ -103,7 +104,8 @@ static void put_life_spans(lowering *l)
         "    life.due = seconds > 0 ? now + UnrealTimerTicks(seconds, time.dt) : 0;",
         "}",
         "",
-        "float UnrealLifeSpanLeft(UnrealLifeSpan life, double now, Time time, float delta) { return life.due > 0 ? float(Math.Max(life.due - now, 0.0)) * time.dt + (life.since == time.tick ? 0.0 : delta) : 0.0; }",
+        "// One that spawns at the end of this tick has all of its own left",
+        "float UnrealLifeSpanLeft(UnrealLifeSpan life, double now, Time time, float delta) { return life.due > 0 ? float(Math.Max(life.due - now, 0.0)) * time.dt + (life.since == time.tick ? 0.0 : delta) : life.seconds; }",
         "",
     };
     if (!l->lives) return;
@@ -122,9 +124,9 @@ static void put_life_spans_end(lowering *l)
     for (int i = 0; i < l->prog.decls.count; i++)
         if (l->prog.decls.items[i]->expires) sb_printf(&but, ", without " STR_FMT, STR_ARG(l->prog.decls.items[i]->name));
     if (l->sets_lives) put_timers_order(l); // One set again in the tick it would end in lasts
-    put(l, (loc){0}, "system UnrealLifeSpans(UnrealLifeSpan life, Time time%s%s)", l->attaches ? ", World world" : "", but.len ? but.data : "");
+    put(l, (loc){0}, "system UnrealLifeSpans(UnrealLifeSpan life, Time time%s)", but.len ? but.data : "");
     put(l, (loc){0}, "{");
-    put(l, (loc){0}, "    if (life.due > 0 && life.due <= time.ticks + 0.001) %s;", l->attaches ? "UnrealDestroy(world, this)" : "this.Destroy()");
+    put(l, (loc){0}, "    if (life.due > 0 && life.due <= time.ticks + 0.001) %s;", l->attaches ? "this.DestroyAlone<ASimulatedActor>()" : "this.Destroy()");
     put(l, (loc){0}, "}");
     put(l, (loc){0}, "");
 }

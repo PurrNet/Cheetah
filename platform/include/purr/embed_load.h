@@ -13,19 +13,20 @@
 // Each of purr/embed.h's functions, purr_embed_<name>, in its order
 // <embed_api list>
 #define PURR_EMBED_API(X) \
-    X(abi) X(create) X(destroy) X(frame) X(player_camera) X(status_of) X(view) X(view_want) X(view_again) \
-    X(hear_again) X(view_more) X(inspect) X(late_views) X(view_pass) X(view_passes) X(view_verified) X(schema) \
-    X(log_next) X(problems) X(built_by) X(reload_check) X(edits_next) X(edits_take) X(carry) X(carried) X(input_kept) \
-    X(input_again) X(command) X(host_command) X(refused) X(opening) X(opening_take) X(local_object) X(local_value) \
-    X(local_field) X(read_local_field) X(workers_create) X(workers_frame) X(work) X(work_again) X(work_result) \
-    X(work_next) X(work_end) X(work_priority) X(request) X(session_next) X(player_at) X(words) X(travel_of) \
-    X(travel_keep) X(pause) X(step) X(show) X(match_field) X(recording) X(replay) X(replay_end) X(checkpoint_save) \
-    X(checkpoint_go) X(checkpoint_save_bytes) X(checkpoint_load_bytes) X(background) X(profile) X(profile_window) \
-    X(profile_clear) X(profile_of) X(desync_check) X(correction_smoothing) X(network_supply) X(tick_rate) X(timeout) \
-    X(network_says_lost) X(consensus_room) X(consensus_roster) X(consensus_registers) X(consensus_unregistered) \
-    X(consensus_registered) X(consensus_refusal) X(network_of) X(network_address) X(network_peer) X(network_failed) \
-    X(network_place) X(network_self) X(network_in) X(network_out) X(authenticates) X(proof_wanted) X(prove) \
-    X(prove_failed) X(check_next) X(check_answer)
+    X(abi) X(create) X(destroy) X(frame) X(frame_begin) X(frame_ready) X(player_camera) X(status_of) X(view) \
+    X(view_want) X(view_again) X(hear_again) X(view_more) X(inspect) X(late_views) X(view_pass) X(view_passes) \
+    X(view_verified) X(schema) X(log_next) X(problems) X(built_by) X(reload_check) X(edits_next) X(edits_take) \
+    X(carry) X(carried) X(input_kept) X(input_again) X(command) X(host_command) X(refused) X(opening) X(opening_take) \
+    X(local_object) X(local_value) X(local_field) X(read_local_field) X(workers_create) X(workers_frame) X(work) \
+    X(work_again) X(work_result) X(work_next) X(work_end) X(work_priority) X(request) X(session_next) X(player_at) \
+    X(words) X(travel_of) X(travel_keep) X(pause) X(step) X(show) X(match_field) X(recording) X(replay) X(replay_end) \
+    X(checkpoint_save) X(checkpoint_go) X(checkpoint_save_bytes) X(checkpoint_load_bytes) X(background) X(profile) \
+    X(profile_window) X(profile_clear) X(profile_of) X(desync_check) X(correction_smoothing) X(network_supply) \
+    X(tick_rate) X(timeout) X(late_join) X(network_says_lost) X(network_reliable) X(network_takes_codes) \
+    X(consensus_room) X(consensus_roster) X(consensus_registers) X(consensus_unregistered) X(consensus_registered) \
+    X(consensus_refusal) X(network_of) X(network_address) X(network_peer) X(network_failed) X(network_place) \
+    X(network_self) X(network_in) X(network_out) X(authenticates) X(proof_wanted) X(prove) X(prove_failed) \
+    X(check_next) X(check_answer)
 // ...the ones whose name is a word of C's: X(field, name)
 #define PURR_EMBED_API_NAMED(X) X(go_on, continue)
 // ...and the ones a player's build may lack, NULL there

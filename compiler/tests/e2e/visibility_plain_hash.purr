@@ -1,0 +1,93 @@
+// Non-heapy game with >256 players exercising heap-allocated audience/hash scratch,
+// raw float/int/zero-byte/padded+[Native] components, overrides, scenes, holes and snaps.
+
+settings { maxPlayers = 300; }
+
+input Controls
+{
+    float2 move;
+    int weapon;
+    bool fire;
+}
+
+component Runner { float x; float y; }
+component Badge { int rank; }
+component Stamp { }
+[Sparse] component Flag { }
+component Note { bool active; float weight; [Native] long scratch; }
+component Secret { int code; }
+
+singleton Control
+{
+    VisibilityGroup allGroup;
+    VisibilityGroup subsetGroup;
+    VisibilityGroup sceneGroup;
+    Entity pub;
+    Entity ovr;
+    Entity sceneChild;
+    Entity victim;
+    Entity snapped;
+    int step;
+}
+
+scene Main { }
+scene HiddenZone { }
+
+event(EarlySpawned) Setup(with Main, mut Control c)
+{
+    c.allGroup = Visibility.CreateGroup(Audience.All);
+    c.subsetGroup = Visibility.CreateGroup(Audience.From([PlayerID(0), PlayerID(150), PlayerID(299)]));
+    c.sceneGroup = Visibility.CreateGroup(Audience.All);
+    c.pub = Spawn(Runner { x = 1.0, y = 2.0 }, Badge { rank = 7 }, Stamp, Flag, Note { active = true, weight = 3.5 });
+    c.ovr = Spawn(Badge { rank = 9 }, Secret { code = 42 }, Visibility { group = c.allGroup });
+    c.victim = Spawn(Runner { x = 5.0, y = 6.0 }, Badge { rank = 11 });
+    c.snapped = Spawn(Runner { x = 9.0, y = 10.0 });
+    Scene.Load(HiddenZone, Visibility { group = c.sceneGroup });
+}
+
+event(Spawned) PopulateZone(with HiddenZone, mut Control c)
+{
+    c.sceneChild = Spawn(Runner { x = 3.0, y = 4.0 }, Badge { rank = 13 });
+}
+
+event(PlayerJoined j) Join(Control c)
+{
+    var p = j.player;
+    Spawn(Owner { player = p }, Runner { x = 0.0, y = 0.0 }, Visibility { group = c.allGroup });
+}
+
+system Drive(with Owner, mut Runner r, Controls input)
+{
+    r.x += input.move.x;
+    r.y += input.move.y;
+}
+
+system StepOverrides(mut Visibility vis, Control c)
+{
+    if (c.step == 1 && this == c.ovr) vis.Set<Secret>(c.subsetGroup);
+    else if (c.step == 4 && this == c.ovr) vis.Set<Secret>(c.allGroup);
+}
+
+system StepOwnerVis(Owner owner, mut Visibility vis, Control c)
+{
+    if (c.step == 5 && owner.player == PlayerID(150)) vis.group = c.subsetGroup;
+}
+
+system StepWorld(mut Control c, World world)
+{
+    if (c.step == 2)
+    {
+        Visibility.Set(c.sceneGroup, Audience.From([PlayerID(0), PlayerID(299)]));
+    }
+    else if (c.step == 3)
+    {
+        if (world.Exists(c.victim)) c.victim.Destroy();
+        c.pub.Remove(Flag);
+    }
+    else if (c.step == 4)
+    {
+        c.victim = Spawn(Runner { x = 50.0, y = 60.0 }, Badge { rank = 99 });
+        Visibility.Set(c.sceneGroup, Audience.All);
+    }
+    c.step = 0;
+}

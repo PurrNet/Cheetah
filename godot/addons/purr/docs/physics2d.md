@@ -63,7 +63,7 @@ func _jump(_delta: float) -> void:
 | **Linear** and **Angular Damp**, Combine or Replace | The project's default (0.1 and 1) plus the body's, or the body's |
 | **Linear** and **Angular Velocity**, **Gravity Scale**, **Lock Rotation**, **Continuous CD**, **Can Sleep** off, **Sleeping** | What it starts at, the same scale, no turn, swept against every body, never sleeps, starts asleep |
 | A `PhysicsMaterial`'s **Friction** and **Bounce** (with none, a friction of 1) | The same, on each shape |
-| A `TileMapLayer` whose TileSet has a physics layer | A static body of that layer and mask. Tiles whose one polygon is the whole square are merged into as few boxes as rows and columns allow; every other tile's polygons are their own, turned and flipped as the cell is |
+| A `TileMapLayer` whose TileSet has a physics layer | A static body of that layer and mask. Tiles whose one polygon is the whole square are one surface, so nothing catches on the seams between tiles that lie flat; every other tile's polygons are their own, turned and flipped as the cell is |
 | **One Way Collision**, on a shape or a tile's polygon | A one-way shape (One-way platforms, below) |
 | **Collision Layer** and **Collision Mask** | The same, met by Godot's rule, as in [3D](physics.md) |
 
@@ -81,6 +81,10 @@ or with arguments that aren't Godot's (PGD0094); `rotation_degrees`, `transform`
 character's `linear_velocity` (PGD0015); a joint of another class, a spring of no stiffness or between bodies none of
 which moves, a pin's limit whose lower is above its upper (PGD0075); a joint whose Node A or B isn't a body (PGD0076); a 3D query or shape in a 2D game (PGD0077,
 PGD0089); a game with 2D bodies and 3D ones (PGD0091; PGC0002 in C#).
+
+**Left out, each with a warning** (PGD0092): a `StaticBody2D`'s **Constant Linear** or **Angular Velocity** (a conveyor belt)
+and an `Area2D`'s **Gravity** or **Damp Space Override**: keep what enters and leaves a `SimulatedArea2D` in a list, and push
+each from its tick. A body an `AnimationPlayer` moves stays where the scene has it: move it from its own script's tick.
 
 ## One-way platforms
 
@@ -192,17 +196,19 @@ func _move(delta: float) -> void:
 It moves as a 3D character does ([A character](physics.md)): its one rectangle, circle or capsule is cast along
 `velocity * delta` and slid along what it met, up to **Max Slides** times; a floor, a wall or a ceiling by **Floor Max
 Angle** against **Up Direction**; put back down within **Floor Snap Length**; carried by what it stands on, and keeping
-that speed as it jumps off (`get_platform_velocity()`). `get_gravity()` is the project's 2D gravity, whatever an area
+that speed as it jumps off (`get_platform_velocity()`), or not, by **Platform On Leave**. `get_gravity()` is the project's 2D gravity, whatever an area
 sets. `is_on_floor()`, `is_on_wall()`, `is_on_ceiling()` and their `_only` forms, `get_floor_normal()`,
 `get_wall_normal()`, `get_slide_collision_count()`, `get_slide_collision(i)`,
 `get_last_slide_collision()` (a `KinematicCollision2D`), `get_real_velocity()`, `get_last_motion()` and
 `move_and_collide(motion)` work as in Godot, `move_and_collide(motion, true)` and `test_move(from, motion)` try a move
-without making it, and so does **Floating** motion mode. It pushes the bodies it walks into.
+without making it, and so does **Floating** motion mode. As in Godot, it doesn't push the bodies it walks into: give what
+it slid into an impulse, as [in 3D](physics.md#moving-platforms-and-pushing-crates).
 
 A collision's `get_collider_velocity`, `get_depth`, shapes and ids, and `move_and_collide`'s margin and recovery, are
 refused (PGD0093), as are `move_and_slide()` and the others on another class, and a character whose shape isn't one
-rectangle, circle or capsule. **Platform On Leave** and the platforms' **Floor** and **Wall Layers** are Godot's
-defaults, whatever the node says.
+rectangle, circle or capsule. **Constant Speed**, **Block On Wall**, **Slide On Ceiling**, **Wall Min Slide Angle** (but in
+Floating) and the platforms' **Floor** and **Wall Layers** do nothing in the match; the build warns where one isn't Godot's
+default (PGD0092).
 
 ## Hitting what a player saw
 
@@ -248,8 +254,8 @@ Set **Project Settings > Cheetah > Max Rewind**, and tick **Rewind** in the Insp
 - **Damping** slows a body by `v / (1 + c dt)` where Godot's slows it by `v (1 - c dt)`, and the physics takes four
   steps a tick.
 - **A body's center of mass is where its shapes are**, as Godot's Auto.
-- **A `TileMapLayer`'s tiles are merged only where a tile's one polygon is its whole square**, in a square TileSet;
-  isometric and hexagonal sets' tiles are each their own. Whole-square one-way tiles are merged along a row only.
+- **A `TileMapLayer`'s tiles are one surface only where a tile's one polygon is its whole square**, in a square TileSet;
+  slopes and isometric and hexagonal sets' tiles are each their own. Whole-square one-way tiles are merged along a row.
 - **A 2D node's `hidden` signal** is sent as the entity goes, as the 3D bases' is; Godot also sends it as the node is
   hidden.
 - **The runner freezes each `RigidBody2D` it shows** and sets each node's place from its body.

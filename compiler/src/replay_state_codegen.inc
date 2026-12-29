@@ -1,7 +1,8 @@
 // The match's state as its replay file says it (purr/replay_state.h): a schema, and a function that writes every
 // singleton's, player's input and entity's component's fields by it. Only for the replay reactor, whose C comes after
 // the simulation's identity is known: a game's own build has none of it, and no identity says there is any. The match's
-// alone, so what only views or the local world have never changes the file.
+// alone, so what only views or the local world have never changes the file. A player's camera, which their input carries
+// beside the game's own fields, is an input of its own, and as a recording has one (purr/replay_world.h).
 
 #define REPLAY_COLUMNS 512 // A row's, at most: the fields past them aren't said
 #define REPLAY_MEMBERS 512 // An enum's whose names the schema has
@@ -134,10 +135,13 @@ static void replay_say(sb *o, const type t, const char *lv, const char *in, cons
     sb_printf(o, "%spurr_replay_tag(o, 12u, NULL, 0u);\n", in);
 }
 
+// A struct, or one of a game's several inputs, which are structs in the one a player sends (send_inputs)
+static bool replay_struct(const decl *d) { return d->kind == DECL_STRUCT || d->kind == DECL_INPUT; }
+
 static void replay_say_head(sb *o, const decl *d)
 {
     if (d->kind == DECL_ENUM) sb_printf(o, "PURR_HELPER void purr_replay_say_%s(purr_replay_writer *o, const int64_t v)", type_cname(d));
-    else if (d->kind == DECL_STRUCT) sb_printf(o, "PURR_HELPER void purr_replay_say_%s(purr_replay_writer *o, const %s *v)", type_cname(d), type_cname(d));
+    else if (replay_struct(d)) sb_printf(o, "PURR_HELPER void purr_replay_say_%s(purr_replay_writer *o, const %s *v)", type_cname(d), type_cname(d));
     else if (d->kind == DECL_LIST) sb_printf(o, "PURR_HELPER void purr_replay_say_list%d(purr_replay_writer *o, const purr_list l)", d->index);
     else sb_printf(o, "PURR_HELPER void purr_replay_say_map%d(purr_replay_writer *o, const purr_map m)", d->index);
 }
@@ -156,12 +160,12 @@ static void gen_replay_say(sb *o, const decl *d)
             sb_put(o, ");\n        return;\n    }\n");
         }
         sb_put(o, "    purr_replay_int(o, v);\n");
-    } else if (d->kind == DECL_STRUCT && d->optional_of) {
+    } else if (replay_struct(d) && d->optional_of) {
         sb value = {0};
         sb_printf(&value, "v->%s", field_cname(&d->fields.items[0]));
         sb_printf(o, "    if (!v->%s) {\n        purr_replay_tag(o, 0u, NULL, 0u);\n        return;\n    }\n", field_cname(&d->fields.items[1]));
         replay_say(o, d->fields.items[0].type, value.data, "    ", 0);
-    } else if (d->kind == DECL_STRUCT) {
+    } else if (replay_struct(d)) {
         int fields = 0;
         for (int i = 0; i < d->fields.count; i++) fields += !d->fields.items[i].hidden;
         sb_printf(o, "    (void)v;\n    purr_replay_map(o, %d);\n", fields);
@@ -323,8 +327,9 @@ static bool replay_singleton(const decl *d)
 static void gen_replay_row(sb *o, sb *schema, const decl *d, const int type, const char *kind, const char *tag)
 {
     const char *name = type_cname(d);
+    const bool several = d->kind == DECL_INPUT && d->builtin; // The one a game's several inputs are sent as, which has no name in it
     const source *from = d->unit ? d->unit->src : NULL;
-    const bool package = from && from->package && !from->authored;
+    const bool package = !several && from && from->package && !from->authored;
     replay_row r = {0};
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
@@ -337,7 +342,8 @@ static void gen_replay_row(sb *o, sb *schema, const decl *d, const int type, con
     }
     if (!r.count && !r.tagged) replay_column(&r, "present", "bool", "uint8_t", 1, "1u", NULL); // A tag, whose row is that it's there
     sb_printf(schema, "%s{\"kind\":\"%s\",\"name\":", type ? "," : "", kind);
-    replay_json_text(schema, d->qualified.ptr, d->qualified.len);
+    if (several) sb_put(schema, "\"Inputs\"");
+    else replay_json_text(schema, d->qualified.ptr, d->qualified.len);
     if (package) sb_put(schema, ",\"package\":true");
     sb_printf(schema, ",\"rowSize\":%d,\"columns\":[%s],\"managed\":[%s]}", r.size, r.columns.data ? r.columns.data : "", r.managed.data ? r.managed.data : "");
     sb_printf(o, "PURR_HELPER void purr_replay_row_%s(purr_replay_writer *o, const purr_entity e, const %s *v)\n{\n    (void)v;\n"
@@ -345,15 +351,49 @@ static void gen_replay_row(sb *o, sb *schema, const decl *d, const int type, con
               name, name, tag, type, r.size, r.row.data ? r.row.data : "", r.values.data ? r.values.data : "");
 }
 
+// The camera every input carries (add_player_camera), of a game whose program can say one: its type in the schema, and the
+// function that writes a player's (purr_replay_camera_row). NULL: the inputs carry none
+static const field *replay_camera(const program *prog)
+{
+    for (int i = 0; prog->input && prog->camera_sent && i < prog->input->fields.count; i++) {
+        const field *f = &prog->input->fields.items[i];
+        if (f->type.kind == TY_STRUCT && f->type.decl == prog->camera_sent && str_eq_c(f->name, "purrCamera")) return f;
+    }
+    return NULL;
+}
+
+static void gen_replay_camera(sb *o, sb *schema, const program *prog, const field *camera, const int type)
+{
+    static const char *const floats[][2] = {{"position.x", "c.position.x"}, {"position.y", "c.position.y"}, {"position.z", "c.position.z"},
+        {"rotation.x", "c.rotation.value.x"}, {"rotation.y", "c.rotation.value.y"}, {"rotation.z", "c.rotation.value.z"},
+        {"rotation.w", "c.rotation.value.w"}, {"fieldOfView", "c.field_of_view"}, {"aspect", "c.aspect"},
+        {"nearClipPlane", "c.near_clip"}, {"farClipPlane", "c.far_clip"}, {"orthographicSize", "c.half_height"}};
+    replay_row r = {0};
+    for (size_t i = 0; i < sizeof floats / sizeof floats[0]; i++) replay_column(&r, floats[i][0], "f32", "float", 4, floats[i][1], NULL);
+    replay_column(&r, "orthographic", "bool", "uint8_t", 1, "c.orthographic ? 1u : 0u", NULL);
+    sb_printf(schema, "%s{\"kind\":\"input\",\"name\":\"PurrPlayerCamera\",\"package\":true,\"camera\":true,\"rowSize\":%d,\"columns\":[%s],\"managed\":[]}",
+              type ? "," : "", r.size, r.columns.data);
+    sb_printf(o, "PURR_HELPER void purr_replay_camera_row(purr_replay_writer *o, const purr_entity e, const %s *in)\n{\n"
+                 "    _Static_assert(sizeof in->%s == sizeof(purr_camera_sent), \"the camera as it's sent\");\n"
+                 "    purr_camera_sent sent;\n    memcpy(&sent, &in->%s, sizeof sent);\n"
+                 "    purr_replay_camera c;\n    if (!purr_replay_camera_of(PURR_REPLAY_WORLD, &sent, &c)) return;\n"
+                 "    uint8_t *r = purr_replay_entry(o, PURR_REPLAY_INPUT, %du, e, %du);\n    if (!r) return;\n%s    purr_replay_entry_end(o);\n}\n\n",
+              type_cname(prog->input), field_cname(camera), field_cname(camera), type, r.size, r.row.data);
+}
+
 static void gen_replay_state(gen *g)
 {
     const program *prog = g->prog;
+    const field *camera = replay_camera(prog);
     // (A game with no input of its own has one of the engine's devices, check.c: nothing of the game's)
     const decl *input = prog->input && !str_eq_c(prog->input->name, "purr_devices_input") ? prog->input : NULL;
     sb *o = &g->c;
     sb schema = {0}, singletons = {0}, components = {0};
     decl_list held = {0};
     int types = 0;
+    sb_printf(&g->h, "\n#include \"purr/replay_world.h\"\n"
+                     "#define PURR_REPLAY_WORLD ((purr_replay_world){.meter = (float)%.9g, .z_up = %s, .right_handed = %s, .y_down = %s})\n",
+              (double)prog->meter, prog->z_up ? "true" : "false", prog->right_handed ? "true" : "false", prog->y_down ? "true" : "false");
     sb_put(&g->h, "\n#define PURR_REPLAY_STATE 1\n#include \"purr/replay_state.h\"\n"
                   "const void *purr_replay_schema_text(void);\n"
                   "void purr_replay_write_state(purr_world *w, purr_replay_writer *o);\n");
@@ -380,11 +420,15 @@ static void gen_replay_state(gen *g)
         gen_replay_row(o, &schema, d, types++, "singleton", "PURR_REPLAY_SINGLETON");
         sb_printf(&singletons, "    purr_replay_row_%s(o, (purr_entity){0}, &w->%s);\n", type_cname(d), type_cname(d));
     }
-    if (input) {
+    if (input || camera) {
+        // By their type in the schema, a player's after another's (purr_replay_state_order)
         sb_put(&g->h, "#define PURR_REPLAY_INPUTS 1\nvoid purr_replay_write_input(purr_world *w, purr_replay_writer *o, uint32_t seat, const void *input);\n");
-        gen_replay_row(o, &schema, input, types++, "input", "PURR_REPLAY_INPUT");
-        sb_printf(o, "void purr_replay_write_input(purr_world *w, purr_replay_writer *o, uint32_t seat, const void *input)\n{\n    (void)w;\n"
-                     "    purr_replay_row_%s(o, (purr_entity){.birth = seat}, input);\n}\n\n", type_cname(input));
+        if (input) gen_replay_row(o, &schema, input, types++, "input", "PURR_REPLAY_INPUT");
+        if (camera) gen_replay_camera(o, &schema, prog, camera, types++);
+        sb_put(o, "void purr_replay_write_input(purr_world *w, purr_replay_writer *o, uint32_t seat, const void *input)\n{\n    (void)w;\n");
+        if (input) sb_printf(o, "    purr_replay_row_%s(o, (purr_entity){.birth = seat}, input);\n", type_cname(input));
+        if (camera) sb_put(o, "    purr_replay_camera_row(o, (purr_entity){.birth = seat}, input);\n");
+        sb_put(o, "}\n\n");
     }
     for (int c = 0; c < prog->components.count; c++) {
         if (!replay_component(g, c)) continue;
@@ -408,7 +452,7 @@ static void gen_replay_state(gen *g)
                                    "    purr_text_use(&w->heap, local);\n");
     sb_put(o, "    const uint64_t mark = purr_scratch_mark();\n");
     if (singletons.data) sb_put(o, singletons.data);
-    if (input) sb_put(o, "    purr_replay_write_inputs(w, o);\n");
+    if (input || camera) sb_put(o, "    purr_replay_write_inputs(w, o);\n");
     if (components.data) {
         sb_put(o, "    uint32_t count;\n    const purr_entity *entities = purr_entities_ordered(&w->entities, &count);\n"
                   "    for (uint32_t i = 0; i < count && !o->failed; i++) {\n        const purr_entity e = entities[i];\n"
@@ -418,5 +462,5 @@ static void gen_replay_state(gen *g)
     }
     if (prog->uses_heap) sb_put(o, "    purr_text_use(match, local);\n");
     sb_put(o, "    purr_scratch_reset(mark);\n}\n\n");
-    if (input) sb_put(&g->h, "void purr_replay_write_inputs(purr_world *w, purr_replay_writer *o); // consensus_replay.h's\n");
+    if (input || camera) sb_put(&g->h, "void purr_replay_write_inputs(purr_world *w, purr_replay_writer *o); // consensus_replay.h's\n");
 }

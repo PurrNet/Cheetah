@@ -4466,6 +4466,8 @@ static void describe(const occurrence *o, sb *out)
                                    "was true, and numbers are added up."},
             {"Snap", "[Snap]", "Views see this field as it is at the latest tick, not blended between the last two. "
                                "Use it for angles that wrap and values that jump."},
+            {"Made", "[Made]", "Says what the one component this function changes starts as in a new entity. Its EarlySpawned handler calls "
+                               "it, and code that has just spawned the entity has it run before it reads or changes that component."},
             {"Kind", "[Kind(\"Hunt\", \"Wander\")]",
                      "For a struct's int field that says what the struct is one of. Where it isn't what it was a tick ago, views see the "
                      "struct's fields as they are, and one kind's values aren't blended into another's. The names are those of 1, 2 and "
@@ -8512,7 +8514,7 @@ static void complete_settings(completion *c, const int open, const int last)
         }
         if (set) continue;
         sb detail = {0};
-        const type t = {all[i].kind, all[i].kind == TY_ENUM ? A.prog->prediction : NULL}; // The one enum setting's
+        const type t = {all[i].kind, setting_enum(A.prog, &all[i])};
         sb_printf(&detail, "%s %s", type_name(t), all[i].name);
         sb snippet = {0};
         sb_printf(&snippet, "%s = $0;", all[i].name);
@@ -10386,6 +10388,10 @@ void analysis_completion(const int line, const int character, jbuf *out)
             item(&c, "Channel", CK_FUNCTION, "[Channel(Channels.Uploads)]",
                  "Puts the command in a channel. Commands in one channel run in order, but not across channels.",
                  "Channel($1)");
+            item(&c, "Made", CK_FUNCTION, "[Made]",
+                 "The function says what the component it changes starts as in a new entity, also for the code that has just "
+                 "spawned it. Call it in an EarlySpawned handler.",
+                 "Made");
             item(&c, "Unordered", CK_FUNCTION, "[Unordered]",
                  "The command has no order. It runs once, in the tick it arrives, before or after commands sent "
                  "earlier.",
@@ -11163,7 +11169,7 @@ static const char *check_new_name(const occurrence *target, const str name)
                                              "fails", "in", "by", "offset", "void"};
     enum { DECL_WORDS = 13 };
     static const char *const reserved[] = {"Math", "Devices", "Time", "Owner", "Visibility", "VisibilityGroup", "Audience", "Spawn", "Send",
-                                           "EarlySpawned", "Spawned", "Destroyed", "Shown", "Hidden", "PlayerJoined", "PlayerLeft", "Scene", "Prediction",
+                                           "EarlySpawned", "Spawned", "Destroyed", "Shown", "Hidden", "PlayerJoined", "PlayerLeft", "Scene", "Prediction", "LateJoiners",
                                            "Debug", "Frame", "Action", "Session", "SessionState", "Clipboard", "Vertex", "Vertex3",
                                            "WorkerPriority", "Random", "DisconnectReason", "Connected", "Disconnected", "Wait", "File",
                                            "Directory", "Path", "Application", "Storage", "IOError", "Json", "List", "Map", "Set", "Grid2",
@@ -11286,7 +11292,7 @@ static const char *check_new_name(const occurrence *target, const str name)
     return NULL;
 }
 
-static void unity_renames(const occurrence *target, const char *new_name, jbuf *out, int *files_written);
+static const char *unity_renames(const occurrence *target, const char *new_name, jbuf *out, int *files_written);
 
 const char *analysis_rename(const char *uri, const int line, const int character, const char *new_name, jbuf *out)
 {
@@ -11320,7 +11326,7 @@ const char *analysis_rename(const char *uri, const int line, const int character
         }
         if (written) jb_put(out, "]");
     }
-    unity_renames(target, new_name, out, &files_written);
+    error = unity_renames(target, new_name, out, &files_written);
     jb_put(out, "}}");
 done:
     arena_rewind(temporary);
@@ -11904,7 +11910,8 @@ static void unity_move(unity_rename *u, const decl *component, const char *type,
     m->which = unity_authored(component) ? unity_guid_index(u, component) : -1;
 }
 
-static void unity_renames(const occurrence *target, const char *new_name, jbuf *out, int *files_written)
+// Returns why it can't, NULL once done
+static const char *unity_renames(const occurrence *target, const char *new_name, jbuf *out, int *files_written)
 {
     const decl *component = NULL, *structure = NULL;
     const field *renamed = NULL;
@@ -11917,7 +11924,7 @@ static void unity_renames(const occurrence *target, const char *new_name, jbuf *
         structure = target->decl;
         renamed = target->field;
     }
-    if (!asset_roots.game_folder) return;
+    if (!asset_roots.game_folder) return NULL;
     // The Unity project the game's folder is in: the folder above it with ProjectSettings and Assets
     char project[1024];
     snprintf(project, sizeof project, "%s", asset_roots.game_folder);
@@ -11927,7 +11934,7 @@ static void unity_renames(const occurrence *target, const char *new_name, jbuf *
         snprintf(probe, sizeof probe, "%s/ProjectSettings/ProjectVersion.txt", project);
         if (folder_file_info(probe, NULL, NULL)) break;
         while (len > 0 && project[len - 1] != '/' && project[len - 1] != '\\') project[--len] = '\0';
-        if (len == 0) return;
+        if (len == 0) return NULL;
     }
     // The project's C#, which uses the game's types' C# twins (csharp.h)
     const decl *d = target->decl;
@@ -11939,15 +11946,17 @@ static void unity_renames(const occurrence *target, const char *new_name, jbuf *
         const str named = target->kind == OCC_FIELD ? target->field->name : target->name;
         snprintf(old_name, sizeof old_name, STR_FMT, STR_ARG(named));
         const csharp_what what = target->kind == OCC_TYPE ? CSHARP_TYPE : target->kind == OCC_FIELD ? CSHARP_FIELD : CSHARP_MEMBER;
-        csharp_renames(project, what, qualified, what == CSHARP_TYPE ? NULL : old_name, new_name, out, files_written);
+        const char *error = csharp_renames(project, what, qualified, what == CSHARP_TYPE ? NULL : old_name, new_name, out, files_written);
+        if (error) return error;
     }
     // A namespace's: every component in it moves, in the project's assets as in its C#
     char space[512] = "";
     if (target->kind == OCC_NAMESPACE && target->name.len) {
         snprintf(space, sizeof space, STR_FMT, STR_ARG(target->name));
-        csharp_renames(project, CSHARP_NAMESPACE, space, NULL, new_name, out, files_written);
+        const char *error = csharp_renames(project, CSHARP_NAMESPACE, space, NULL, new_name, out, files_written);
+        if (error) return error;
     }
-    if (!component && !structure && !space[0]) return;
+    if (!component && !structure && !space[0]) return NULL;
     unity_rename u = {0};
     u.out = out;
     u.files_written = files_written;
@@ -11980,7 +11989,7 @@ static void unity_renames(const occurrence *target, const char *new_name, jbuf *
             snprintf(moved_to, sizeof moved_to, "%s%s", to, qualified + n);
             unity_move(&u, c, qualified, moved_to);
         }
-        if (!u.moved_count) return;
+        if (!u.moved_count) return NULL;
     }
     if (renamed) snprintf(field_name, sizeof field_name, STR_FMT, STR_ARG(renamed->name));
     u.field = field_name;
@@ -12005,7 +12014,7 @@ static void unity_renames(const occurrence *target, const char *new_name, jbuf *
                     for (int k = before; k < u.path_count; k++) u.paths[k].which = which;
                 }
             }
-            if (!u.path_count) return;
+            if (!u.path_count) return NULL;
         }
     }
     char assets[1100];
@@ -12024,6 +12033,7 @@ static void unity_renames(const occurrence *target, const char *new_name, jbuf *
     free(u.paths);
     free(u.guids);
     free(u.moved);
+    return NULL;
 }
 
 // ---------------------------------------------------------------------------
@@ -14245,7 +14255,7 @@ void analysis_graph_names(jbuf *out)
     int count;
     const setting *all = settings_list(&count);
     for (int i = 0; i < count; i++) {
-        const type t = {all[i].kind, all[i].kind == TY_ENUM && A.prog ? A.prog->prediction : NULL};
+        const type t = {all[i].kind, A.prog ? setting_enum(A.prog, &all[i]) : NULL};
         jb_put(out, i ? "," : "");
         jb_string(out, all[i].name);
         jb_put(out, ":{\"type\":");

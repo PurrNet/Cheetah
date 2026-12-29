@@ -1,0 +1,74 @@
+// Session frame-reuse test: exercises inline vs heap stored_frame transitions,
+// all_empty, all_full, partial/changing input masks, per-player local events on
+// shared_ready ticks, and pack_server_inputs with and without a server journal.
+
+settings { maxPlayers = 4; }
+
+input Controls
+{
+    float2 move;
+    int action;
+    bool ping;
+}
+
+component Runner { float x; float y; int pings; }
+component HiddenPet { int steps; }
+
+event Pinged { int by; }
+
+local singleton Heard { int count; }
+
+singleton Control
+{
+    VisibilityGroup[4] privateGroups;
+    Entity[4] pets;
+}
+
+scene Main { }
+
+event(PlayerJoined j) Join(mut Control c)
+{
+    var p = j.player;
+    Spawn(Owner { player = p }, Runner { });
+    for (var i = 0; i < 4; i++)
+    {
+        if (p == PlayerID(i)) c.privateGroups[i] = Visibility.CreateGroup(Audience.Only(p));
+    }
+}
+
+system Move(with Owner, mut Runner r, Controls input)
+{
+    r.x += input.move.x;
+    r.y += input.move.y;
+    if (input.ping)
+    {
+        r.pings += 1;
+        this.Send(Pinged { by = r.pings });
+    }
+}
+
+system MovePet(with Owner, mut HiddenPet pet, Controls input)
+{
+    pet.steps += input.action;
+}
+
+system TogglePets(Owner owner, with Runner, Controls input, mut Control c, World world)
+{
+    for (var i = 0; i < 4; i++)
+    {
+        if (owner.player != PlayerID(i)) continue;
+        if (input.action == 1 && !world.Exists(c.pets[i]))
+        {
+            c.pets[i] = Spawn(Owner { player = owner.player }, HiddenPet { }, Visibility { group = c.privateGroups[i] });
+        }
+        else if (input.action == 2 && world.Exists(c.pets[i]))
+        {
+            c.pets[i].Destroy();
+        }
+    }
+}
+
+local event(Pinged e) OnPing(mut Heard h)
+{
+    h.count += e.by;
+}

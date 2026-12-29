@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Godot;
 using PurrNet.Cheetah;
 using static PurrNet.Cheetah.Match;
@@ -10,6 +11,8 @@ public partial class Maker : SimulatedIdentity
     [Export] public Box Other;
     public int Seen;
     public Box Last;
+    public Crate Pushes;
+    public List<Crate> Crates = new();
 
     [On<Events.Spawned>]
     void Places()
@@ -52,6 +55,60 @@ public partial class Maker : SimulatedIdentity
         crate.Hp = Seen;
         var next = CrateScene.Instantiate<Crate>();
         AddSibling(next);
+    }
+
+    // What any body can be asked and told, one just made can too: before it's added and after, by another name, and in a method
+    // that is given it
+    [On<Events.Spawned>]
+    void Pushed()
+    {
+        var crate = CrateScene.Instantiate<Crate>();
+        crate.Position = Vector3.Up;
+        crate.LinearVelocity = Vector3.Up;
+        crate.ApplyCentralImpulse(Vector3.Right);
+        crate.CollisionLayer = 4;
+        crate.LinearVelocity += Vector3.Right;
+        float up = crate.Position.Y;
+        crate.Hp = Seen;
+        AddSibling(crate);
+        crate.ApplyCentralImpulse(Vector3.Up * up);
+        crate.LinearVelocity *= 0.5f;
+        crate.CollisionMask = 2;
+        Pushes = crate;
+        Pushes.AngularVelocity = Vector3.Up;
+        if (crate.Hp > 3) Slow(crate);
+        Seen = crate.Hp + (int)crate.LinearVelocity.Length();
+    }
+
+    static void Slow(Crate crate) => crate.LinearVelocity = crate.LinearVelocity * 0.5f;
+
+    // Used by another name, by a list and by a method before it's added: made there, and added where the code adds it
+    [On<Events.Spawned>]
+    void KeptFirst()
+    {
+        var crate = CrateScene.Instantiate<Crate>();
+        crate.LinearVelocity = Vector3.Up;
+        Pushes = crate;
+        Crates.Add(crate);
+        Slow(crate);
+        Seen = crate.Hp;
+        crate.Hp++;
+        crate.Position = Vector3.Up;
+        AddChild(crate);
+        Pushes.Hp += 1;
+    }
+
+    // A place under the node it's added to, moved before it's there and after
+    [On<Events.Spawned>]
+    void Moved()
+    {
+        var box = BoxScene.Instantiate<Box>();
+        box.Position = Vector3.Up;
+        box.Position += Vector3.Right;
+        AddChild(box);
+        box.Position += Vector3.Right;
+        box.GlobalPosition += Vector3.Up;
+        Seen = box.Position.X > 0f ? 1 : 0;
     }
 
     // The last value of a field is the one it's made with, and its fields read back are what it's made with

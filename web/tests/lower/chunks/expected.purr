@@ -3,6 +3,7 @@
 settings
 {
     title = "chunks";
+    rightHanded = true;
 }
 
 scene Main { }

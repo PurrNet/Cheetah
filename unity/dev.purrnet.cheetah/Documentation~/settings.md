@@ -11,12 +11,17 @@ the one every player uses.
 | Tick rate | Ticks per second, from 1 to 1000. The match's delta time is one tick. A change takes effect in the next match |
 | Max players | The most players in a match. Network traffic grows with the square of it. Players need builds with the same value to play together |
 | Timeout | How many seconds a player can go silent before they're dropped, and how long players wait for a silent host, from 2 to 3600 ([When a player's game freezes](network.md#when-a-players-game-freezes)). It can change without a new build for the others: each machine goes by its own |
+| Late joiners | How a player who joins a [Consensus](consensus.md#late-joiners) match under way gets its state: checked by their own machine, or a player's copy. Each machine goes by its own |
 | Max rewind | How many seconds back physics queries can look, for lag compensation ([Physics](physics.md)). `0` keeps no collider history |
 | Host migration | When the host leaves, another player's machine takes the match over ([Where a match is played](network.md#when-the-host-leaves)). It can only restore what that player could see, so leave it off in a game that hides state from players ([Visibility](visibility.md)) |
 | Propagate ownership | An owner given to an object is given to its children too, and taken from them with it ([Owners](spawning.md#its-children-get-the-owner-too)). Turn it off to give each child its own |
 | Authenticator | Who may join ([Who may join a match](who-joins.md)). Without one, anyone can join |
 
-One line of C#, once, in any script of the game:
+**Edit > Project Settings > PurrNet Cheetah > Match** has all of them but the tick rate, which is on the
+`PurrRunner` ([below](#the-tick-rate)). It is saved in `ProjectSettings/PurrCheetahMatch.asset`: commit that file.
+
+Or set them in C#, with one line in any script of the game. That line is then all its settings: a field it leaves out has
+its default, not the page's value, and the page shows what the line says.
 
 ```csharp
 using PurrNet.Cheetah;
@@ -40,6 +45,8 @@ A field you leave out keeps its default.
 | `tickRate` | Godot only: ticks per second. `Match.DeltaTime` is one tick. Unity sets it in the Inspector (below) | `60` |
 | `maxPlayers` | Max players, from 1 to 65536 | `16` |
 | `timeout` | Timeout, in whole seconds. In Unity the `PurrRunner` can override it (below) | `5` |
+| `lateJoiners` | How a player who joins a [Consensus](consensus.md#late-joiners) match under way gets its state: `LateJoiners.Checked`, `LateJoiners.AlwaysChecked` or `LateJoiners.NeverChecked`. In Unity the `PurrRunner` can override it | `LateJoiners.Checked` |
+| `lateJoinLimit` | With `LateJoiners.Checked`, how many seconds a late joiner's machine may take to play the match from its start, from 1 to 3600. If it would take longer, they take a player's copy | `20` |
 | `prediction` | How clients keep up. `Prediction.Rollback` has little or no input delay: a client guesses others' inputs and runs ticks again when a guess was wrong. `Prediction.Delay` never guesses, and delays input until it reaches the host in time. `Prediction.Owned` predicts what this player owns (and its children), and shows everything else from the host's confirmed ticks | `Prediction.Rollback` |
 | `predictionRange` | With `Prediction.Rollback`, how far from this player's objects a client predicts, in world units; objects farther away show their last confirmed state. Needs a place (a `Transform`, a node's position) | everything is predicted |
 | `maxRewind` | Max rewind, in seconds | `0` |
@@ -69,8 +76,8 @@ built with the rate of the build's scenes, and `--tick-rate <n>` starts it at an
 
 ## The timeout
 
-`[assembly: Settings(timeout = 10)]` sets it for the game. The `PurrRunner`'s Inspector shows it as **Timeout**; turn
-on **Override Timeout** there to use another. From plain C#, `PurrRunner.current.timeout = 30` changes it at once, in a
+**Timeout** in **Project Settings > PurrNet Cheetah > Match**, or `[assembly: Settings(timeout = 10)]`, sets it for the
+game. The `PurrRunner`'s Inspector shows it too; turn on **Override Timeout** there to use another. From plain C#, `PurrRunner.current.timeout = 30` changes it at once, in a
 running match too, and `0` goes back to the game's.
 
 **On PurrNet, its transport's timeout is used instead.** When the transport disconnects a player, they leave the match
@@ -96,3 +103,30 @@ see them go a little too far and ease back. Your own player never does this. To 
   in the past. So is everything else you don't own: a ball you push moves once the host has confirmed it.
 - **Guess less**: give your own input an `Extrapolate` method ([Input](input.md#guess-less-of-another-players-input)).
 - **Ease back more softly**: set **Correction Smoothing** to `2`. They still go as far.
+
+## Run the simulation on its own thread
+
+A tick that takes long holds up the frame it runs in. That shows most on a client, which runs several ticks again when a
+guess was wrong. With a **separate thread**, your game keeps drawing while the simulation works.
+
+It is off by default, as it has a cost: everything you see is one frame later, your own input included, and later still
+while ticks are slow. Turn it on if the profiler shows frames held up by the simulation. A game whose ticks are short
+gains nothing from it. Each player can have their own setting.
+
+```csharp
+using PurrNet.Cheetah.Unity;
+using UnityEngine;
+
+public class ThreadOption : MonoBehaviour
+{
+    // A toggle in your options menu calls this
+    public void Set(bool on) => PurrRunner.current.separateThread = on;
+}
+```
+
+The value it starts with is **Separate Thread** on the `PurrRunner`, under **Advanced Settings**. It does nothing in a web
+build.
+
+Your own scripts work as before. A command you send while a tick runs goes out right after it. Most other calls on the
+session wait for that tick, so call them only when something happens, and not every frame. A component your code reads for
+the first time can take a frame more to have its values.

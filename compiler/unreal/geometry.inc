@@ -160,6 +160,41 @@ static const struct {
         "    hit = found.xzy * 100;\n"
         "    return blocked;\n"
         "}"},
+    {"UnrealAgentFor(",
+        "string UnrealAgentFor(Navigation.AgentType agent, float radius, float height)\n"
+        "{\n"
+        "    string name = UnrealAgentNamed(agent);\n"
+        "    return name.length > 0 ? name : Navigation.AgentThatFits(radius / 100, height / 100);\n"
+        "}"},
+    {"UnrealSends(", "void UnrealSends(mut Navigation.Walker way, float3 to) { Navigation.Sends(way, to.xzy / 100); }"},
+    {"UnrealHeads(",
+        "bool UnrealHeads(mut Navigation.Walker way, float3 feet, float height, float near) { return Navigation.Heads(way, feet.xzy / 100, height / 100, near / 100); }"},
+    {"UnrealWayPoints(",
+        "List<float3> UnrealWayPoints(Navigation.Walker way, bool goes)\n"
+        "{\n"
+        "    mut List<float3> points = [];\n"
+        "    for (var i = 0; goes && i < way.route.corners.count; i++) points.Add(Navigation.OutOf(way, way.route.corners[i]).xzy * 100);\n"
+        "    return points;\n"
+        "}"},
+    {"UnrealCapsuleOf(", // Its radius, half its height, and how far its feet are under its Actor's place
+        "float3 UnrealCapsuleOf(World world, Entity e)\n"
+        "{\n"
+        "    if (!world.TryGet<Box3D.Capsule>(e, out var capsule)) return float3(0);\n"
+        "    return float3(capsule.radius, capsule.height * 0.5, capsule.height * 0.5 - capsule.offset.z);\n"
+        "}"},
+    {"UnrealSayNoWay(",
+        "void UnrealSayNoWay(Entity e, Navigation.AgentType agent, int mask, float3 feet, float3 to)\n"
+        "{\n"
+        "    string name = UnrealAgentNamed(agent);\n"
+        "    string whose = name.length > 0 ? $\" for the agent {agent.name}\" : \"\";\n"
+        "    var ground = Navigation.NearestSurface(name, feet.xzy / 100, mask);\n"
+        "    if (!Navigation.Finite(to))\n"
+        "        Debug.Log($\"Error: the Purr Path Following of entity {e} was sent to {to}, which is no place. It stays where it is\");\n"
+        "    else if (ground.found)\n"
+        "        Debug.Log($\"Error: the Purr Path Following of entity {e} has no way to {to}: its feet are at {feet}, and the nearest ground{whose} is at {ground.point.xzy * 100}. Put the Actor on the ground\");\n"
+        "    else\n"
+        "        Debug.Log($\"Error: the Purr Path Following of entity {e} has no way to {to}: the match has no ground{whose}. Add a Nav Mesh Bounds Volume to the level, choose Build > Build Paths and save, or give an Actor ground made in code with FMatchNavigation::SetGround\");\n"
+        "}"},
     // texts.inc's
     {"UnrealName(", "string UnrealName(string name) { return name.ToLower() == \"none\" ? \"\" : name; }"},
     {"UnrealNumbered(", "string UnrealNumbered(string name, int number) { return number == 0 ? name : name + \"_\" + (number - 1); }"},
@@ -322,7 +357,7 @@ typedef struct returned {
 static bool component_at(lowering *l, const expr *e, const method *m, const type *t, value *at)
 {
     const value v = lower_expr(l, e);
-    if (v.type->kind == K_BAD || too_early(l, v, e->at)) return false;
+    if (v.type->kind == K_BAD) return false;
     if (v.type->kind != K_OBJECT || !v.type->of || !is_a(v.type->of, t->of)) {
         SAY(l, e->at, "PUE0005: " STR_FMT " takes a " STR_FMT ", a component of an Actor's, and this is " STR_FMT, STR_ARG(m->name), STR_ARG(said_name(t)),
             STR_ARG(v.type->kind == K_NULL ? str_from("nullptr") : said_name(v.type)));

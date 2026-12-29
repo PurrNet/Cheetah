@@ -1,5 +1,5 @@
 // Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
-settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
 scene Main { }
 component GodotSource { int node; } // Which node of the main scene an entity stands for
 component GodotScene { int scene; } // Which scene an entity code instantiated stands for
@@ -34,7 +34,7 @@ event(Chunks.ChunkLoading purrHeard) ChunkVault__fill(with ChunkVault, mut World
     b__grouped = true;
     b__group = group;
     b__grouped = true;
-    var b__ent = Godot.Scenes.SpawnChunkVaultUnder(world, this, 0, b__position, b__rotation, b, false, default);
+    var b__ent = Entity<ChunkVault>(Godot.Scenes.SpawnChunkVaultUnder(world, this, 0, b__position, b__rotation, b, false, default));
     if (b__grouped) b__ent.PatchVisibility(Visibility { group = b__group });
     b__ent.PatchVisibility(Visibility { group = chunk.group });
 }

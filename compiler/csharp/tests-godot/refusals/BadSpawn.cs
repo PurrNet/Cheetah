@@ -1,7 +1,7 @@
 using Godot;
 using PurrNet.Cheetah;
 
-// What a node code makes can't be given before it is in the match
+// What a node code makes can't be given, and what its spawn can't be written with
 public partial class BadSpawn : SimulatedIdentity
 {
     [Export] public PackedScene CrateScene;
@@ -11,9 +11,9 @@ public partial class BadSpawn : SimulatedIdentity
     {
         var crate = CrateScene.Instantiate<BadSlides>();
         crate.Velocity = Vector3.One;
-        crate.Position = Position + crate.Velocity * 1.5f; // expect: PGC0003
         crate.Scale = Vector3.One; // expect: PGC0003
-        crate.CollisionLayer = 2; // expect: PGC0003
+        crate.Position = Position + crate.Velocity * 1.5f;
+        crate.Scale = Vector3.One; // expect: PCS0510
         AddSibling(crate);
     }
 

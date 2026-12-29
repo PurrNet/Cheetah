@@ -221,6 +221,8 @@ namespace PurrNet.Cheetah.CSharp
                 return wheel;
             if (CarProperty(m, symbol) is string car) // (Unity.Physics.Cars)
                 return car;
+            if (AgentProperty(m, symbol) is string agent) // The match's NavMesh agent (Unity.Agents)
+                return agent;
             if (Rigidbody2DProperty(m, symbol) is string body2d)
                 return body2d;
             if (RigidbodyProperty(m, symbol) is string body)
@@ -246,7 +248,7 @@ namespace PurrNet.Cheetah.CSharp
                     return kind;
                 if (GamesObject(owner) is INamedTypeSymbol games)
                     return RefuseAt(m, "PCS0510", $"`{owner.Name}.{symbol.Name}` can't be read here. " + GamesObjectAdvice(games));
-                return RefuseAt(m, "PCS0510", NavigationWords(owner, $"`{owner.Name}.{symbol.Name}`")
+                return RefuseAt(m, "PCS0510", AgentSignalWords(m, symbol) ?? NavigationWords(owner, $"`{owner.Name}.{symbol.Name}`")
                     ?? InputActionWords(owner, $"`{owner.Name}.{symbol.Name}` is part of")
                         ?? $"`{owner.Name}.{symbol.Name}` is a {(IsGodotHost ? "Godot" : "Unity")} API and isn't available in simulated code. {PlainInstead}");
             }
@@ -448,6 +450,8 @@ namespace PurrNet.Cheetah.CSharp
             var api = ApiOf(method);
             var receiver = ReceiverOf(call);
             var arguments = call.ArgumentList.Arguments;
+            if (PlayerCall(call, method) is string player) // (Identity.Players)
+                return player;
             // A prefab is no entity: nothing is asked of it (Identity.Prefabs); what is made from one is
             if (prefabs.Count > 0 && receiver != null && IsPrefabValue(receiver, model))
                 return NotAnEntity(call, receiver);
@@ -553,6 +557,8 @@ namespace PurrNet.Cheetah.CSharp
                 return moved;
             if (WheelCall(call, method) is string rolled)
                 return rolled;
+            if (AgentCall(call, method) is string walked) // (Unity.Agents)
+                return walked;
             if (Rigidbody2DCall(call, method) is string pushed2d)
                 return pushed2d;
             if (RigidbodyCall(call, method) is string pushed)

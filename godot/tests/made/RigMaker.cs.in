@@ -1,0 +1,129 @@
+using System.Collections.Generic;
+using Godot;
+using PurrNet.Cheetah;
+
+// maker.gd in C#: makes crates and asks of each, in the tick that makes it, what a body can be asked. play_made.gd knows each
+// by its Kind
+public partial class RigMaker : SimulatedIdentity
+{
+    [Export] public PackedScene Crate;
+    [Export] public PackedScene Hero;
+    public int Ticks;
+    public RigCrate Kept;
+    public List<RigCrate> Many = new();
+    public Vector3 Before;
+    public Vector3 After;
+    public Vector3 Pushed;
+    public Vector3 Stood;
+    public Vector3 Walked;
+    public int Layer;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 5)
+        {
+            Make();
+            MakeMore();
+        }
+        if (Ticks == 20)
+        {
+            Kept.LinearVelocity = new Vector3(-2, 0, 0);
+            foreach (var each in Many) each.LinearVelocity = new Vector3(2, 0, 0);
+        }
+    }
+
+    void Make()
+    {
+        // Its velocity before it's added, and read back
+        var a = Crate.Instantiate<RigCrate>();
+        a.Kind = 1;
+        a.Position = new Vector3(0, 3, 0);
+        a.LinearVelocity = new Vector3(1, 0, 0);
+        Before = a.LinearVelocity;
+        AddSibling(a);
+        // Once it's added, on what its scene gave it
+        var b = Crate.Instantiate<RigCrate>();
+        b.Position = new Vector3(0, 6, 0);
+        AddSibling(b);
+        b.Kind = 2;
+        b.LinearVelocity += new Vector3(2, 0, 0);
+        After = b.LinearVelocity;
+        // Pushed, by a method it's handed to
+        var c = Crate.Instantiate<RigCrate>();
+        c.Position = new Vector3(0, 9, 0);
+        AddSibling(c);
+        c.Kind = 3;
+        Push(c);
+        c.ApplyCentralImpulse(new Vector3(3, 0, 0));
+        Pushed = c.LinearVelocity;
+        // Told to stand still
+        var d = Crate.Instantiate<RigCrate>();
+        d.Kind = 4;
+        d.Position = new Vector3(0, 12, 0);
+        AddSibling(d);
+        d.LinearVelocity = Vector3.Zero;
+        // Kept in a field, and asked by that name
+        var e = Crate.Instantiate<RigCrate>();
+        e.Position = new Vector3(0, 15, 0);
+        Kept = e;
+        AddSibling(e);
+        Kept.Kind = 5;
+        Kept.LinearVelocity = Vector3.Zero;
+    }
+
+    void MakeMore()
+    {
+        // Off the wall's layers, and on them as its scene has it
+        var f = Crate.Instantiate<RigCrate>();
+        f.Position = new Vector3(0, 18, 0);
+        AddSibling(f);
+        f.Kind = 6;
+        f.CollisionLayer = 8;
+        f.SetCollisionMaskValue(2, false);
+        f.SetCollisionMaskValue(4, true);
+        Layer = (int)f.CollisionLayer;
+        f.LinearVelocity = new Vector3(4, 0, 0);
+        var g = Crate.Instantiate<RigCrate>();
+        g.Position = new Vector3(0, 21, 0);
+        AddSibling(g);
+        g.Kind = 7;
+        g.LinearVelocity = new Vector3(4, 0, 0);
+        // A character, going on from there
+        var h = Hero.Instantiate<RigHero>();
+        h.Position = new Vector3(0, 42, 0);
+        AddSibling(h);
+        h.Kind = 10;
+        h.Velocity = new Vector3(1, 0, 0);
+        h.Velocity += new Vector3(1, 0, 0);
+        Walked = h.Velocity;
+        // A few, put once they're added
+        for (int i = 0; i < 3; i++)
+        {
+            var each = Crate.Instantiate<RigCrate>();
+            AddSibling(each);
+            each.Kind = 8;
+            each.LinearVelocity = Vector3.Zero;
+            each.Position = new Vector3(0, 27, 0);
+            each.Position += new Vector3(0, 3 * i, 0);
+            Stood = each.Position;
+            Many.Add(each);
+        }
+    }
+
+    // From a task, before it waits and after
+    [On<Events.Spawned>]
+    async void Later()
+    {
+        var w = Crate.Instantiate<RigCrate>();
+        w.Position = new Vector3(0, 36, 0);
+        AddSibling(w);
+        w.Kind = 9;
+        w.LinearVelocity = new Vector3(1, 0, 0);
+        await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+        w.LinearVelocity += new Vector3(1, 0, 0);
+    }
+
+    static void Push(RigCrate other) => other.ApplyCentralImpulse(new Vector3(3, 0, 0));
+}

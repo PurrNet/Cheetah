@@ -121,7 +121,7 @@ static unsigned does(const lowering *l, const method *m)
     return does_too(l, (method *)(uintptr_t)m);
 }
 
-static bool changes_match(const unsigned done) { return done & (N_SETS | N_PLACE_SET | N_BODY_SET | N_ANIMATOR_SET | N_WORLD_SET); }
+static bool changes_match(const unsigned done) { return done & (N_SETS | N_PLACE_SET | N_BODY_SET | N_ANIMATOR_SET | N_WORLD_SET | N_JUMP); }
 
 // Whether `m` is given its Actor's body whatever class it's of: by a line of its own, or one of what it calls by name
 static bool has_body_too(method *m)

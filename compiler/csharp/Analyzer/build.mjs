@@ -137,6 +137,7 @@ function porterSources() {
     return digestOf([
         ...walk(join(csharp, "PortTool"), true, []),
         ...walk(join(csharp, "Porter"), false, []),
+        join(csharp, "CodeFixes", "AgentSwap.cs"),
         join(csharp, "CodeFixes", "FixOffers.cs"),
         ...walk(join(csharp, "Lowering"), false, []),
         ...shared,
@@ -146,7 +147,7 @@ function porterSources() {
 // ...and the IDEs' fixes: the fixes' two sources and the project that builds them for the package
 function fixesSources() {
     const codeFixes = join(csharp, "CodeFixes");
-    return digestOf([join(codeFixes, "FixOffers.cs"), join(codeFixes, "Fixes.cs"), ...walk(join(codeFixes, "Ide"), true, [])]);
+    return digestOf([join(codeFixes, "AgentSwap.cs"), join(codeFixes, "FixOffers.cs"), join(codeFixes, "Fixes.cs"), ...walk(join(codeFixes, "Ide"), true, [])]);
 }
 
 // ...and the authenticators' program

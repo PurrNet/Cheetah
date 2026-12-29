@@ -45,8 +45,6 @@ public:
 		Duel::Hurt(nullptr, 1);
 		Duel::Hurt(Player);
 		Duel::Fresh();
-		AFighter* Next = Match::Spawn<AFighter>(GetActorLocation());
-		Duel::Hurt(Next->Player, 1);
 		for (UPurrDuel* One : Match::FindAll<UPurrDuel>()) One->x++;
 		for (UPurrSettings* One : Match::FindAll<UPurrSettings>()) One->volume++;
 	}

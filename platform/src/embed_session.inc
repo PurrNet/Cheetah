@@ -225,7 +225,7 @@ static uint32_t ask_taken(session_ask ask)
 
 bool purr_embed_session_next(purr_embed *e, purr_embed_session_event *out)
 {
-    if (e != &the_embed || !running || !purr_run_session || !purr_run_game) return false;
+    if (!here(e) || !purr_run_session || !purr_run_game) return false;
     if (tells.next == tells.event_count) look_at_session();
     if (tells.next == tells.event_count) return false;
     *out = tells.events[tells.next++];
@@ -234,5 +234,5 @@ bool purr_embed_session_next(purr_embed *e, purr_embed_session_event *out)
 
 uint32_t purr_embed_player_at(const purr_embed *e, const uint32_t place)
 {
-    return e == &the_embed && running && place < tells.player_count ? tells.players[place] : 0u;
+    return here(e) && place < tells.player_count ? tells.players[place] : 0u;
 }

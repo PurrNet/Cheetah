@@ -1,0 +1,91 @@
+// Box3D's unity_made.purr in 2D: a Unity project's game whose code looks at bodies it has just spawned, and puts one somewhere
+// before its first step (packages/test/unity_made_test.c)
+
+using Box2D;
+
+scene Main { }
+
+prefab Puck
+{
+    Body { gravityScale = 0 };
+    Box;
+    Transform { localPosition = float3(1, 2, 3), localRotation = quaternion.AxisAngle(float3(0, 0, 1), 1) };
+    entity Blade { Body { gravityScale = 0 }; Box; Transform { localPosition = float3(4, 0, 0) }; }
+}
+
+prefab Plain { Body { gravityScale = 0 }; Box; Transform { }; }
+
+component Maker
+{
+    int step;
+    Entity<Body> puck;
+    float2 seen;
+    float turned;
+    float2 blade;
+    float2 follows;
+    Entity<Body> put;
+    Entity<Body> home;
+    float2 homeSeen;
+    Entity<Body> under;
+    float2 underSeen;
+    Entity<Body> left;
+    Entity<Body> pushed;
+}
+
+component Self { float2 spot = float2(7, 80); bool done; }
+
+component Starts { float2 at; }
+
+singleton Board { Entity<Maker> maker; Entity<Body> self; }
+
+event(EarlySpawned) Build(mut Board board, with Main) { board.maker = Spawn(Maker, Transform { localPosition = float3(10, 0, 0) }); }
+
+[Before(PhysicsStages.Step)]
+system Make(mut Maker maker, mut Transform transform, mut Board board, mut World world)
+{
+    maker.step++;
+    if (maker.step != 1) return;
+    var puck = Spawn(Puck);
+    maker.puck = Entity<Body>(puck);
+    maker.seen = world.Get<Body>(puck).position;
+    maker.turned = world.Get<Body>(puck).angle;
+    maker.blade = world.Get<Body>(world.Child(puck, 0)).position;
+    world.Edit<Transform>(puck, at) { at.position = float3(1, 20, 3); }
+    maker.follows = world.Get<Body>(puck).position;
+
+    var put = Spawn(Plain);
+    maker.put = Entity<Body>(put);
+    world.Edit<Body>(put, body) { body.position = float2(4, 50); body.position += float2(0, 1); }
+
+    var home = Spawn(Plain, Transform { localPosition = float3(20, 0, 0) });
+    maker.home = Entity<Body>(home);
+    world.Edit<Body>(home, body) { body.position = float2(0, 0); }
+    maker.homeSeen = world.Get<Body>(home).position;
+
+    transform.localPosition = float3(10, 50, 0);
+    var under = Spawn(Plain, Starts, Transform { localPosition = float3(1, 0, 0) });
+    under.SetParent(this, false);
+    maker.under = Entity<Body>(under);
+    maker.underSeen = world.Get<Body>(under).position;
+
+    var left = Spawn(Plain, Transform { localPosition = float3(-20, 0, 0) });
+    maker.left = Entity<Body>(left);
+    if (world.Get<Body>(left).position.x != -20) return;
+    world.Edit<Transform>(left, at) { at.localPosition = float3(-30, 0, 0); }
+
+    var pushed = Spawn(Plain, Transform { localPosition = float3(0, -40, 0), localRotation = quaternion.AxisAngle(float3(0, 0, 1), Math.PI / 2) });
+    maker.pushed = Entity<Body>(pushed);
+    world.Edit<Body>(pushed, body) { body.velocity = float2(Math.Cos(body.angle), Math.Sin(body.angle)) * 3; }
+
+    board.self = Spawn(Plain, Self, Transform { localPosition = float3(0, 60, 0) });
+}
+
+event(Spawned) Began(mut Starts starts, Body body) { starts.at = body.position; }
+
+[Before(PhysicsStages.Step)]
+system Start(mut Self self, mut Body body)
+{
+    if (self.done) return;
+    self.done = true;
+    body.position = self.spot;
+}

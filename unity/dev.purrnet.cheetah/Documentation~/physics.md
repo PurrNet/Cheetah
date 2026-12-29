@@ -257,6 +257,11 @@ public class Lifter : SimulatedIdentity
 }
 ```
 
+The code that makes an object can use its body at once, and keep it in a field: `puck = made.GetComponent<PurrRigidbody>();`
+right after `Instantiate`, then `puck.isKinematic = true;` ([Spawning](spawning.md) has the whole class). It is `null` for a
+prefab with no `PurrRigidbody`. A method that sets the new body's values on the lines right after `Instantiate` keeps its
+threads. One that pushes it, or changes it further down, runs on one thread.
+
 ### Unity's own `Rigidbody` and joints in simulated code
 
 Unity's `Rigidbody` and joints are the bodies and joints of Unity's own physics, which the match doesn't have, and
@@ -1112,7 +1117,8 @@ public class Shooter : SimulatedIdentity
 }
 ```
 
-`[assembly: Settings(maxRewind = 0.5f)]` keeps half a second. Tick **Rewind** on each `PurrRigidbody` or
+`[assembly: Settings(maxRewind = 0.5f)]`, or **Max rewind** in **Project Settings > PurrNet Cheetah > Match**, keeps half a
+second. Tick **Rewind** on each `PurrRigidbody` or
 `PurrCharacterController` that can be shot (or set `rb.rewind = true` in simulated code). `PurrPhysics.Rewind(out var
 world)` takes the owning player's view time; `PurrPhysics.Rewind(time, out var world)` one your input carries (a
 `ViewTime` parameter of the method). The rewound `world` asks `Raycast`, `RaycastAll`, `Linecast`, `SphereCast`,

@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/made/hero2d.gd" id="hero"]
+
+[sub_resource type="RectangleShape2D" id="box"]
+size = Vector2(10, 10)
+
+[node name="Hero" type="CharacterBody2D"]
+collision_layer = 2
+collision_mask = 2
+motion_mode = 1
+script = ExtResource("hero")
+
+[node name="Box" type="CollisionShape2D" parent="."]
+shape = SubResource("box")

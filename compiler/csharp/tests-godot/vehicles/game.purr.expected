@@ -93,7 +93,10 @@ system Marshal_Step(mut Marshal marshal, query (Car car) everyCar, mut World wor
     marshal.Slowest = world.Get<Vehicles.Vehicle>(marshal.Parked).engineForce;
     if (marshal.Slowest > 100.0)
     {
-        Spawn(GodotScene0_Car(), Box3D.Body { position = float3(5, 1, 0), rotation = GodotScene0__rotation() }, Vehicles.Vehicle, GodotScene { scene = 0 });
+        mut Box3D.Body spareBody = GodotScene0_Box3D_Body();
+        spareBody.position = float3(5, 1, 0);
+        spareBody.rotation = GodotScene0__rotation();
+        Spawn(GodotScene0_Car(), spareBody, Vehicles.Vehicle, GodotScene { scene = 0 }); // @spawn 0 Car
     }
     foreach (var car in everyCar)
     {
@@ -141,6 +144,8 @@ void GodotCarSteeringSubtract(mut World world, Entity car, float value)
 {
     world.Edit<Vehicles.Vehicle>(car, edited) { Vehicles.SetSteering(edited, edited.steering - value); }
 }
+
+Box3D.Body GodotScene0_Box3D_Body() { return Box3D.Body { }; } // @scene 0 Box3D.Body
 
 Car GodotScene0_Car() { return Car { }; } // @scene 0 Car
 

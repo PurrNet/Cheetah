@@ -134,3 +134,504 @@ export class It extends Simulated {
         }
     }
 }
+
+### SpreadField: refused PTS0002
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; a: ItCell[] = [{ hp: 3 }]; b: ItCell[] = [];
+    @on(Events.Spawned) run() {
+        this.b = [...this.a];
+        this.a[0]!.hp = 9;
+        this.out.push(`${this.b[0]!.hp}`);
+    }
+}
+
+### FilterField: refused PTS0002
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; a: ItCell[] = [{ hp: 3 }]; b: ItCell[] = [];
+    @on(Events.Spawned) run() {
+        this.b = this.a.filter(c => c.hp > 1);
+        this.a[0]!.hp = 9;
+        this.out.push(`${this.b[0]!.hp}`);
+    }
+}
+
+### StructNestedList: refused PTS0002
+type ItBag = { n: i32; items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; a: ItBag = { n: 1, items: [1] }; b: ItBag = { n: 1, items: [] };
+    @on(Events.Spawned) run() {
+        this.b = { ...this.a };
+        this.a.items.push(4);
+        this.out.push(`${this.b.items.length}`);
+    }
+}
+
+### LocalNestedList: refused PTS0002
+type ItBag = { n: i32; items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; a: ItBag = { n: 1, items: [1] };
+    @on(Events.Spawned) run() {
+        const b: ItBag = { ...this.a };
+        b.items.push(4);
+        this.out.push(`${this.a.items.length}`);
+    }
+}
+
+### ReturnFilter: refused PTS0002
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; a: ItCell[] = [{ hp: 3 }]; b: ItCell[] = [];
+    low(): ItCell[] { return this.a.filter(c => c.hp < 5); }
+    @on(Events.Spawned) run() {
+        this.b = this.low();
+        this.a[0]!.hp = 9;
+        this.out.push(`${this.b[0]!.hp}`);
+    }
+}
+
+### ReturnFilterLocal: refused PTS0002
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; a: ItCell[] = [{ hp: 3 }];
+    low(): ItCell[] { return this.a.filter(c => c.hp < 5); }
+    @on(Events.Spawned) run() {
+        const l = this.low();
+        l[0]!.hp = 9;
+        this.out.push(`${this.a[0]!.hp}`);
+    }
+}
+
+### GivenKept: refused PTS0002
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; a: ItCell[] = [{ hp: 3 }]; b: ItCell[] = [];
+    take(l: ItCell[]) { this.b = [...l]; }
+    @on(Events.Spawned) run() {
+        this.take(this.a);
+        this.a[0]!.hp = 9;
+        this.out.push(`${this.b[0]!.hp}`);
+    }
+}
+
+### LetReassigned: refused PTS0002
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; a: ItCell[] = [{ hp: 3 }];
+    @on(Events.Spawned) run() {
+        let l: ItCell[] = [];
+        l = this.a.filter(c => c.hp < 5);
+        l[0]!.hp = 9;
+        this.out.push(`${this.a[0]!.hp}`);
+    }
+}
+
+### LocalKept: refused PTS0002
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; b: ItCell[] = [];
+    @on(Events.Spawned) run() {
+        const l: ItCell[] = [{ hp: 3 }];
+        this.b = [...l];
+        l[0]!.hp = 9;
+        this.out.push(`${this.b[0]!.hp}`);
+    }
+}
+
+### StaticConst: refused PTS0002
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; static readonly level: ItCell[] = [{ hp: 3 }]; b: ItCell[] = [];
+    @on(Events.Spawned) run() {
+        this.b = [...It.level];
+        this.b[0]!.hp = 9;
+        this.b = [...It.level];
+        this.out.push(`${this.b[0]!.hp}`);
+    }
+}
+
+### StructGiven: refused PTS0002
+type ItBag = { n: i32; items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; a: ItBag = { n: 1, items: [1] }; b: ItBag[] = [];
+    take(c: ItBag) { this.b.push({ ...c }); }
+    @on(Events.Spawned) run() {
+        this.take(this.a);
+        this.a.items.push(4);
+        this.out.push(`${this.b[0]!.items.length}`);
+    }
+}
+
+### ClassMaps: refused PTS0002
+class ItCell { hp: i32 = 3; hit(n: i32): void { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; a: Map<i32, ItCell> = new Map(); b: Map<i32, ItCell> = new Map();
+    @on(Events.Spawned) run() {
+        this.a.set(1, new ItCell());
+        this.b = new Map(this.a);
+        this.a.get(1)!.hit(1);
+        this.out.push(`${this.b.get(1)!.hp}`);
+    }
+}
+
+### MovedTooLate: refused PTS0002
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; a: ItCell[] = [{ hp: 3 }]; b: ItCell[] = []; n: i32 = 0;
+    @on(Events.Spawned) run() {
+        this.b = [...this.a];
+        this.b[0]!.hp = 9;
+        this.n = this.a[0]!.hp;
+        this.a = [];
+        this.out.push(`${this.n}`);
+    }
+}
+
+### MaybeMoved: refused PTS0002
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; a: ItCell[] = [{ hp: 3 }]; b: ItCell[] = []; n: i32 = 0;
+    @on(Events.Spawned) run() {
+        this.b = [...this.a];
+        if (this.n > 0) this.a = [];
+        this.b[0]!.hp = 9;
+        this.out.push(`${this.a[0]!.hp}`);
+    }
+}
+
+### NotApart: refused PTS0002
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; a: ItCell[] = [{ hp: 3 }, { hp: 0 }]; b: ItCell[] = [];
+    @on(Events.Spawned) run() {
+        this.b = this.a.filter(c => c.hp <= 3);
+        this.a = this.a.filter(c => c.hp > 0);
+        this.a[0]!.hp = 9;
+        this.out.push(`${this.b[0]!.hp}`);
+    }
+}
+
+### OwnPartHalf: refused PTS0002
+type ItAt = { x: i32 }; type ItBag = { a: i32; b: i32; c: i32; d: i32; at: ItAt; more: ItAt[] };
+export class It extends Simulated {
+    out: string[] = []; one: ItBag = { a: 1, b: 2, c: 3, d: 4, at: { x: 1 }, more: [{ x: 1 }] }; m: Map<i32, ItBag> = new Map();
+    @on(Events.Spawned) run() {
+        const copy: ItBag = { ...this.one };
+        copy.at = { ...copy.at };
+        copy.more = [...copy.more];
+        this.m.set(1, { ...copy });
+        this.one.more[0]!.x = 5;
+        this.out.push(`${this.m.get(1)!.more[0]!.x}`);
+    }
+}
+
+### OwnPartLate: refused PTS0002
+type ItBag = { n: i32; items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; a: ItBag = { n: 1, items: [1] }; b: ItBag = { n: 1, items: [] };
+    @on(Events.Spawned) run() {
+        const c: ItBag = { ...this.a };
+        this.b = { ...c };
+        c.items = [...c.items];
+        this.a.items.push(3);
+        this.out.push(`${this.b.items.length}`);
+    }
+}
+
+### PlainGetter: refused PTS0002
+type ItCell = { hp: i32 };
+class ItTeam { cells: ItCell[] = [{ hp: 3 }]; get low(): ItCell[] { return this.cells.filter(c => c.hp > 1); } }
+export class It extends Simulated {
+    out: string[] = []; t: ItTeam = new ItTeam(); b: ItCell[] = [];
+    @on(Events.Spawned) run() {
+        this.b = [...this.t.low];
+        this.t.cells[0]!.hp = 9;
+        this.out.push(`${this.b[0]!.hp}`);
+    }
+}
+
+### Super: refused PTS0002
+type ItCell = { hp: i32 };
+abstract class ItBase { cells: ItCell[]; constructor(cells: ItCell[]) { this.cells = [...cells]; } }
+class ItTeam extends ItBase { n: i32 = 0; constructor(cells: ItCell[]) { super(cells); this.n = 1; } }
+export class It extends Simulated {
+    out: string[] = []; a: ItCell[] = [{ hp: 3 }]; t: ItBase | null = null;
+    @on(Events.Spawned) run() {
+        this.t = new ItTeam(this.a);
+        this.a[0]!.hp = 9;
+        this.out.push(`${this.t!.cells[0]!.hp}`);
+    }
+}
+
+### ParamProperty: refused PTS0002
+type ItCell = { hp: i32 };
+class ItTeam { constructor(public cells: ItCell[]) { } }
+export class It extends Simulated {
+    out: string[] = []; a: ItCell[] = [{ hp: 3 }]; t: ItTeam | null = null;
+    @on(Events.Spawned) run() {
+        this.t = new ItTeam([...this.a]);
+        this.a[0]!.hp = 9;
+        this.out.push(`${this.t!.cells[0]!.hp}`);
+    }
+}
+
+### WaitStruct: refused PTS0002
+type ItBag = { n: i32; items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; a: ItBag = { n: 1, items: [] };
+    grow() { this.a.items.push(1); }
+    @simulate tick() { this.grow(); }
+    @on(Events.Spawned) async run() {
+        const was: ItBag = { ...this.a };
+        await Match.nextTick();
+        this.out.push(`${was.items.length}`);
+    }
+}
+
+### MapCopies
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; a: ItCell[] = [{ hp: 3 }]; b: ItCell[] = [];
+    @on(Events.Spawned) run() {
+        this.b = this.a.map(c => ({ ...c }));
+        this.a[0]!.hp = 9;
+        this.out.push(`${this.b[0]!.hp}`);
+    }
+}
+
+### WrittenOutMap
+type ItAt = { x: i32 }; type ItBag = { n: i32; items: i32[]; at: ItAt; seen: Set<i32>; by: Map<i32, i32>; ats: ItAt[] };
+export class It extends Simulated {
+    out: string[] = []; a: ItBag[] = [{ n: 1, items: [1], at: { x: 2 }, seen: new Set(), by: new Map(), ats: [{ x: 1 }] }]; b: ItBag[] = [];
+    @on(Events.Spawned) run() {
+        this.b = this.a.map(c => ({ n: c.n, items: [...c.items], at: { ...c.at }, seen: new Set(c.seen), by: new Map(c.by), ats: c.ats.map(x => ({ ...x })) }));
+        this.a[0]!.at.x = 9;
+        this.out.push(`${this.b[0]!.items.length} ${this.b[0]!.at.x} ${this.b[0]!.ats.length}`);
+    }
+}
+
+### SameField
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; a: ItCell[] = [{ hp: 3 }, { hp: 0 }];
+    @on(Events.Spawned) run() {
+        this.a = this.a.filter(c => c.hp > 1);
+        this.a[0]!.hp = 9;
+        this.a = [...this.a, { hp: 4 }];
+        this.a[1]!.hp += 1;
+        this.out.push(`${this.a[0]!.hp} ${this.a[1]!.hp}`);
+    }
+}
+
+### MovedOut
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; a: ItCell[] = [{ hp: 3 }]; b: ItCell[] = [];
+    @on(Events.Spawned) run() {
+        this.b = [...this.a];
+        this.a = [];
+        this.b[0]!.hp = 9;
+        this.a.push({ hp: 1 });
+        this.a[0]!.hp = 2;
+        this.out.push(`${this.b[0]!.hp} ${this.a[0]!.hp}`);
+    }
+}
+
+### NothingChanges
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; a: ItCell[] = [{ hp: 3 }]; b: ItCell[] = [];
+    @on(Events.Spawned) run() {
+        this.b = this.a.filter(c => c.hp > 1);
+        this.a = [{ hp: 5 }];
+        this.out.push(`${this.b[0]!.hp} ${this.a[0]!.hp}`);
+    }
+}
+
+### Partition
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; a: ItCell[] = [{ hp: 3 }, { hp: 0 }]; b: ItCell[] = [];
+    @on(Events.Spawned) run() {
+        this.b = this.a.filter(c => c.hp <= 0);
+        this.a = this.a.filter(c => c.hp > 0);
+        this.a[0]!.hp = 9;
+        this.b[0]!.hp = 4;
+        this.out.push(`${this.a[0]!.hp} ${this.b[0]!.hp}`);
+    }
+}
+
+### ApartNot
+type ItCell = { hp: i32; open: boolean };
+export class It extends Simulated {
+    out: string[] = []; a: ItCell[] = [{ hp: 3, open: true }, { hp: 0, open: false }]; b: ItCell[] = [];
+    @on(Events.Spawned) run() {
+        const gone = this.a.filter(x => x.open);
+        this.a = this.a.filter(y => !y.open);
+        this.b = [...gone];
+        this.a[0]!.hp = 9;
+        this.b[0]!.hp = 1;
+        this.out.push(`${this.a[0]!.hp} ${this.b[0]!.hp}`);
+    }
+}
+
+### CopyEditBack
+type ItBag = { n: i32; items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; a: ItBag = { n: 1, items: [1] }; l: ItBag[] = [{ n: 1, items: [1] }]; m: Map<i32, ItBag> = new Map();
+    @on(Events.Spawned) run() {
+        const c: ItBag = { ...this.a };
+        c.items.push(3);
+        this.a = { ...c };
+        const d: ItBag = { ...this.l[0]! };
+        d.items.push(3);
+        this.l[0] = { ...d };
+        this.m.set(1, { n: 1, items: [] });
+        const e: ItBag = { ...this.m.get(1)! };
+        e.items.push(3);
+        this.m.set(1, { ...e });
+        this.out.push(`${this.a.items.length} ${this.l[0]!.items.length} ${this.m.get(1)!.items.length}`);
+    }
+}
+
+### OwnPart
+type ItBag = { n: i32; items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; a: ItBag = { n: 1, items: [1] }; b: ItBag[] = [];
+    @on(Events.Spawned) run() {
+        const c: ItBag = { ...this.a };
+        c.items = [...c.items];
+        c.items.push(3);
+        this.b.push({ ...c });
+        this.out.push(`${this.a.items.length} ${this.b[0]!.items.length}`);
+    }
+}
+
+### OwnPartKept
+type ItAt = { x: i32 }; type ItBag = { a: i32; b: i32; c: i32; d: i32; at: ItAt; more: ItAt[] };
+export class It extends Simulated {
+    out: string[] = []; one: ItBag = { a: 1, b: 2, c: 3, d: 4, at: { x: 1 }, more: [{ x: 1 }] }; m: Map<i32, ItBag> = new Map();
+    @on(Events.Spawned) run() {
+        const copy: ItBag = { ...this.one };
+        copy.at = { ...copy.at };
+        copy.more = copy.more.map(c => ({ ...c }));
+        this.m.set(1, { ...copy });
+        this.one.at.x = 4;
+        this.one.more[0]!.x = 5;
+        this.out.push(`${this.m.get(1)!.at.x} ${this.m.get(1)!.more[0]!.x}`);
+    }
+}
+
+### ElementBack
+type ItBag = { n: i32; items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; l: ItBag[] = [{ n: 1, items: [1] }, { n: 2, items: [] }];
+    @on(Events.Spawned) run() {
+        for (let i: i32 = 0; i < this.l.length; i++) { const c: ItBag = { ...this.l[i]! }; c.items.push(3); c.n += 1; this.l[i] = { ...c }; }
+        this.out.push(`${this.l[0]!.items.length} ${this.l[1]!.items.length} ${this.l[1]!.n}`);
+    }
+}
+
+### ReturnNew
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; a: ItCell[] = []; b: ItCell[] = [];
+    make(n: i32): ItCell[] {
+        const l: ItCell[] = [];
+        for (let i: i32 = 0; i < n; i++) l.push({ hp: i });
+        return l;
+    }
+    @on(Events.Spawned) run() {
+        this.a = this.make(3);
+        this.b = this.make(3);
+        this.a[1]!.hp = 9;
+        this.b[1]!.hp += 1;
+        const l = this.make(2);
+        l[0]!.hp = 4;
+        this.out.push(`${this.a[1]!.hp} ${this.b[1]!.hp} ${l[0]!.hp}`);
+    }
+}
+
+### SortedSelf
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; a: ItCell[] = [{ hp: 3 }, { hp: 7 }];
+    @on(Events.Spawned) run() {
+        const l = [...this.a];
+        l.sort((x, y) => y.hp - x.hp);
+        this.a = [...l];
+        this.a[0]!.hp += 1;
+        this.out.push(`${this.a[0]!.hp} ${this.a[1]!.hp}`);
+    }
+}
+
+### Swap
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; now: ItCell[] = [{ hp: 3 }]; next: ItCell[] = [];
+    step() {
+        this.next = [];
+        for (const c of this.now) this.next.push({ hp: c.hp + 1 });
+        this.now = [...this.next];
+        this.next = [];
+        this.now[0]!.hp += 1;
+    }
+    @on(Events.Spawned) run() {
+        this.step();
+        this.step();
+        this.out.push(`${this.now[0]!.hp} ${this.next.length}`);
+    }
+}
+
+### ScalarOnly
+type ItBag = { n: i32; items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; a: ItBag = { n: 1, items: [1] };
+    @on(Events.Spawned) run() {
+        const was: ItBag = { ...this.a };
+        this.a.items.push(3);
+        this.a.n = 7;
+        this.out.push(`${was.n} ${this.a.n} ${this.a.items.length}`);
+    }
+}
+
+### StaticHelper
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; a: ItCell[] = [{ hp: 3 }]; b: ItCell[] = [];
+    static copies(l: ItCell[]): ItCell[] { return l.map(c => ({ ...c })); }
+    @on(Events.Spawned) run() {
+        this.b = It.copies(this.a);
+        this.b[0]!.hp = 9;
+        const l = It.copies(this.b);
+        l[0]!.hp = 1;
+        this.out.push(`${this.a[0]!.hp} ${this.b[0]!.hp} ${l[0]!.hp}`);
+    }
+}
+
+### LocalGivenLast
+type ItBag = { n: i32; items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; b: ItBag[] = [];
+    take(c: ItBag) {
+        this.b.push({ ...c });
+        this.b[0]!.n += 1;
+    }
+    @on(Events.Spawned) run() {
+        const c: ItBag = { n: 1, items: [] };
+        c.items.push(1);
+        this.take(c);
+        this.out.push(`${this.b[0]!.items.length} ${this.b[0]!.n}`);
+    }
+}
+
+### BuiltThenPut
+type ItBag = { n: i32; items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; bags: ItBag[] = [];
+    @on(Events.Spawned) run() {
+        for (let i: i32 = 0; i < 2; i++) { const c: ItBag = { n: i, items: [] }; c.items.push(i); this.bags.push({ ...c }); this.bags[i]!.n += 1; }
+        this.out.push(`${this.bags[1]!.n} ${this.bags[1]!.items.length}`);
+    }
+}

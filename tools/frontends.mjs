@@ -94,6 +94,12 @@ const SHOWN_DEFAULTS = [
     { setting: "timeout", path: "unreal/Purr/Source/Purr/Public/PurrSettings.h", pattern: /^\tint32 Timeout = (\d+);\r?$/m },
     { setting: "timeout", path: "compiler/unreal/command.c", pattern: /\.timeout = (\d+)/ },
     { setting: "timeout", path: "unity/dev.purrnet.cheetah/Runtime/PurrRunner.Timeout.cs", pattern: /DefaultTimeout = (\d+)/ },
+    { setting: "lateJoinLimit", path: "godot/addons/purr/build/purr_lower.gd", pattern: /^const DEFAULT_LATE_JOIN_LIMIT := (\d+)\r?$/m },
+    { setting: "lateJoinLimit", path: "godot/addons/purr/runtime/purr_runner.gd", pattern: /^var late_join_limit := (\d+):\r?$/m },
+    { setting: "lateJoinLimit", path: "unreal/Purr/Source/Purr/Public/PurrSettings.h", pattern: /^\tint32 LateJoinLimit = (\d+);\r?$/m },
+    { setting: "lateJoinLimit", path: "compiler/unreal/command.c", pattern: /\.late_join_limit = (\d+)/ },
+    { setting: "lateJoinLimit", path: "unity/dev.purrnet.cheetah/Runtime/PurrRunner.LateJoin.cs", pattern: /DefaultLateJoinLimit = (\d+)/ },
+    { setting: "lateJoinLimit", path: "web/packages/cheetah/src/simulation.ts", pattern: /LATE_JOIN_LIMIT = (\d+)/ },
     { setting: "tickRate", path: "unreal/Purr/Source/Purr/Public/PurrSettings.h", pattern: /^\tint32 TickRate = (\d+);\r?$/m },
     { setting: "tickRate", path: "compiler/unreal/command.c", pattern: /\.tick_rate = (\d+)/ },
 ];

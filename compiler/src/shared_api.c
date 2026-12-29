@@ -172,8 +172,8 @@ static const char *const cpp_component[] = {"PrimaryComponentTick", "ComponentTa
 // ...the plugin's own classes, which a component in no namespace would be called as
 static const char *const cpp_plugin[] = {"UPurrActorTemplate", "UPurrAnimInstance", "UPurrAnimatorComponent", "UPurrAuthenticatorCommandlet", "UPurrBodyComponent",
     "UPurrCarComponent", "UPurrCharacterMovement", "UPurrChunkViewerComponent", "UPurrClassTemplate", "UPurrComponentTemplate", "UPurrEditorSettings",
-    "UPurrInputNodes", "UPurrJoinMatch", "UPurrMatch", "UPurrMatchNodes", "UPurrOpenMatch", "UPurrPlainGraphs", "UPurrServerCommandlet", "UPurrSessionNode",
-    "UPurrSettings", "UPurrWheelComponent", NULL};
+    "UPurrInputNodes", "UPurrJoinMatch", "UPurrMatch", "UPurrMatchNodes", "UPurrOpenMatch", "UPurrPathFollowing", "UPurrPlainGraphs", "UPurrServerCommandlet",
+    "UPurrSessionNode", "UPurrSettings", "UPurrWheelComponent", NULL};
 // ...and the namespaces Simulated.h has
 static const char *const cpp_spaces[] = {"Match", "Input", "Visibility", "Chunks", "Purr", "Stages", "Super", NULL};
 // GDScript's words. What Godot's classes are called, the plugin asks the editor it runs in (purr_shared.gd)

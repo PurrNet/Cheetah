@@ -12,7 +12,7 @@ namespace Godot
         public ExportAttribute(PropertyHint hint = PropertyHint.None, string hintString = "") { }
     }
 
-    public enum PropertyHint : long { None = 0, Range = 1 }
+    public enum PropertyHint : long { None = 0, Range = 1, Layers3DNavigation = 14 }
 
     [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
     public sealed class ExportGroupAttribute : Attribute
@@ -111,6 +111,8 @@ namespace Godot
         public string AsString() => value?.ToString() ?? "";
         public Vector2 AsVector2() => value is Vector2 v ? v : default;
         public Vector3 AsVector3() => value is Vector3 v ? v : default;
+        public Vector3[] AsVector3Array() => value as Vector3[] ?? System.Array.Empty<Vector3>();
+        public uint AsUInt32() => value is uint u ? u : 0;
         public GodotObject AsGodotObject() => value as GodotObject;
         public Collections.Dictionary AsGodotDictionary() => value as Collections.Dictionary;
         public byte[] AsByteArray() => value as byte[] ?? System.Array.Empty<byte>();
@@ -475,6 +477,13 @@ namespace Godot
         public bool Editable { get; set; } = true;
         public void Clear() => Text = "";
     }
+    public class Range : Control
+    {
+        public double MinValue { get; set; }
+        public double MaxValue { get; set; } = 100;
+        public double Value { get; set; }
+    }
+    public class ProgressBar : Range { }
     public class BaseButton : Control
     {
         public event Action Pressed;
@@ -547,6 +556,13 @@ namespace Godot
 
     public class Marker3D : Node3D { }
     public class Marker2D : Node2D { }
+
+    public class NavigationRegion3D : Node3D { }
+    public class NavigationAgent3D : Node
+    {
+        public Vector3 TargetPosition { get; set; }
+        public Vector3 GetNextPathPosition() => default;
+    }
 
     public class RayCast3D : Node3D
     {

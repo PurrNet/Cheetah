@@ -11,13 +11,15 @@ func _initialize() -> void:
 	_mesh()
 	_big_mesh()
 	_heights()
+	_polygon()
+	_csg()
+	_grid()
 	print("%d of %d scenes of ground as they should be" % [cases - failed, cases])
 	quit(1 if failed > 0 else 0)
 
 
 func _lower(shape: Shape3D, bodies := 1) -> PurrLower:
-	var root := Node3D.new()
-	root.name = "Level"
+	var root := _level()
 	for i in bodies:
 		var ground := StaticBody3D.new()
 		ground.name = "Ground%d" % i
@@ -26,6 +28,18 @@ func _lower(shape: Shape3D, bodies := 1) -> PurrLower:
 		var collision := CollisionShape3D.new()
 		collision.shape = shape.duplicate()
 		ground.add_child(collision)
+	return _lowered(root)
+
+
+func _level(under: Node = null) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Level"
+	if under:
+		root.add_child(under)
+	return root
+
+
+func _lowered(root: Node3D) -> PurrLower:
 	var scene := []
 	PurrBuild.new()._walk(root, root, {}, scene)
 	var lower := PurrLower.new()
@@ -57,6 +71,73 @@ func _mesh() -> void:
 	_case("a ConcavePolygonShape3D: a MeshCollider whose triangles share the points they have in common", _lower(square),
 		["vertices = [float3(0.0, 0.0, 0.0), float3(0.0, 0.0, 1.0), float3(1.0, 0.0, 0.0), float3(1.0, 0.0, 1.0)]",
 			"indices = [0, 1, 2, 2, 1, 3]"])
+
+
+# An L of a CollisionPolygon3D: its convex pieces, as deep as it is; one that's disabled is not there
+func _polygon() -> void:
+	var wall := StaticBody3D.new()
+	wall.name = "Wall"
+	for off: bool in [false, true]:
+		var shape := CollisionPolygon3D.new()
+		shape.polygon = PackedVector2Array([Vector2(0, 0), Vector2(2, 0), Vector2(2, 1), Vector2(1, 1), Vector2(1, 2), Vector2(0, 2)])
+		shape.depth = 4.0
+		shape.position.y = 3.0
+		shape.disabled = off
+		wall.add_child(shape)
+	var lower := _lowered(_level(wall))
+	_case("a CollisionPolygon3D: a hull for each convex piece, both its faces", lower, ["Box3D.HullCollider { vertices = [", ", 2.0)", ", -2.0)", "offset = float3(0.0, 3.0, 0.0)"])
+	_same("an L is two pieces, written for the start and for a load", lower.text.count("Box3D.HullCollider { vertices"), 4)
+
+
+# A CSG shape collides as the whole of what it is made of, where it's told to; one inside another has none of its own
+func _csg() -> void:
+	var made := func(collides: bool) -> PurrLower:
+		var whole := CSGCombiner3D.new()
+		whole.name = "Room"
+		whole.use_collision = collides
+		whole.collision_layer = 2
+		whole.position = Vector3(5, 0, 0)
+		var block := CSGBox3D.new()
+		block.size = Vector3(4, 1, 4)
+		block.use_collision = true
+		whole.add_child(block)
+		return _lowered(_level(whole))
+	var lower: PurrLower = made.call(true)
+	_case("a CSGCombiner3D that uses collision: one static mesh, on its layer", lower,
+		["type = Box3D.BodyType.Static, position = float3(5.0, 0.0, 0.0)", "Box3D.MeshCollider { vertices = [", "float3(2.0, 0.5, 2.0)", "category = 0x2"])
+	_same("one body of it", lower.text.count("Box3D.MeshCollider {"), 2)
+	_same("one that doesn't use collision has none", (made.call(false) as PurrLower).text.count("Box3D.Body {"), 0)
+
+
+# A GridMap's cells: boxes side by side are one, another shape is each cell's own, turned as the cell is
+func _grid() -> void:
+	var library := MeshLibrary.new()
+	var slab := BoxShape3D.new()
+	slab.size = Vector3(2, 0.5, 2)
+	var ball := SphereShape3D.new()
+	ball.radius = 0.75
+	var wedge := ConcavePolygonShape3D.new()
+	wedge.set_faces(PackedVector3Array([Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(-1, 1, 1)]))
+	for shape: Shape3D in [slab, ball, wedge]:
+		var id := library.get_last_unused_item_id()
+		library.create_item(id)
+		library.set_item_shapes(id, [shape, Transform3D(Basis.IDENTITY, Vector3(0, -0.75, 0)) if shape == slab else Transform3D.IDENTITY])
+	var grid := GridMap.new()
+	grid.name = "Floor"
+	grid.mesh_library = library
+	grid.cell_size = Vector3(2, 2, 2)
+	grid.collision_layer = 4
+	for x in 6:
+		for z in 3:
+			grid.set_cell_item(Vector3i(x, 0, z), 0, 0 if x < 4 else 10)   # Turned half about, a slab is as it was
+	grid.set_cell_item(Vector3i(0, 1, 0), 1)
+	grid.set_cell_item(Vector3i(2, 1, 0), 2, grid.get_orthogonal_index_from_basis(Basis(Vector3.UP, PI)))
+	grid.set_cell_item(Vector3i(3, 1, 0), 2)
+	var lower := _lowered(_level(grid))
+	_case("a GridMap: its 18 slabs one box, a ball where its cell is, and its meshes one mesh, each turned as its cell is", lower,
+		["Box3D.Box { size = float3(12.0, 0.5, 6.0), offset = float3(6.0, 0.25, 3.0)", "Box3D.Sphere { radius = 0.75, offset = float3(1.0, 3.0, 1.0)",
+			"category = 0x4", "Box3D.MeshCollider { vertices = ["])
+	_same("one box, one ball, one mesh", [lower.text.count("Box3D.Box {"), lower.text.count("Box3D.Sphere {"), lower.text.count("Box3D.MeshCollider {")], [2, 2, 2])
 
 
 # A big one is a file, once however many bodies have it: as Unity's export writes one

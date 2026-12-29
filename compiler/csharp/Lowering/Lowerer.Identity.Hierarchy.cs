@@ -253,6 +253,7 @@ namespace PurrNet.Cheetah.CSharp
         // uses of `self` stay plain: References, Said.)
         string ChildOf(SyntaxNode at, ExpressionSyntax transform)
         {
+            NoteTaken(transform);
             string entity = AboveOf(at, transform);
             bool own = transform == null || code != null && IsSelfTransform(transform, code);
             return own && code != null && !code.HasThis && code.Self != null && entity == code.Own
@@ -310,6 +311,7 @@ namespace PurrNet.Cheetah.CSharp
             if (!a.IsKind(SyntaxKind.SimpleAssignmentExpression) || !(a.Parent is ExpressionStatementSyntax || a.Parent is ArrowExpressionClauseSyntax || IsChainLine(a)))
                 return RefuseAt(a, "PCS0528", $"Put `{up} = ...;` on its own line.");
             LocalPlaceLost(a, up.Expression, a.Right, null);
+            NoteFreed(up.Expression, a.Right);
             return ChildOf(a, up.Expression) + ".SetParent(" + OrNone(a.Right, ParentOf(a.Right, a.Right)) + ")";
         }
 
@@ -328,6 +330,7 @@ namespace PurrNet.Cheetah.CSharp
                 return UnityIsChildOf() + "(" + TheWorld(call) + ", " + entity + ", " + parent + ")";
             }
             LocalPlaceLost(call, receiver, arguments[0].Expression, arguments.Count > 1 ? arguments[1].Expression : null);
+            NoteFreed(receiver, arguments[0].Expression);
             return ChildOf(call, receiver) + ".SetParent(" + OrNone(arguments[0].Expression, parent) + (arguments.Count > 1 ? ", " + Expression(arguments[1].Expression) : "") + ")";
         }
     }

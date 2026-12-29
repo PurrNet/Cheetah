@@ -1,0 +1,125 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "physics-names";
+    rightHanded = true;
+}
+
+scene Main { }
+
+event Hit
+{
+    int damage = 1;
+}
+
+event Touched
+{
+    int by = 1;
+}
+
+component Part
+{
+    int a = 1;
+}
+
+component Box
+{
+    int size = 3;
+}
+
+component Body
+{
+    int limbs = 4;
+}
+
+component Ball
+{
+    int bumps;
+    int hurt;
+    float fast;
+    int meets;
+    int near;
+    BodyType kind = BodyType.Wide;
+    RayHit last;
+}
+
+component Floor { }
+
+component Tower { }
+
+event(Box3D.Hit h) Ball_bump(mut Ball purrSelf)
+{
+    purrSelf.bumps += 1;
+    purrSelf.fast = h.speed;
+    this.Send(Hit { damage = 2 });
+}
+
+event(Box3D.Touched) Ball_meet(mut Ball purrSelf)
+{
+    purrSelf.meets += 1;
+    this.Send(Touched { by = 1 });
+}
+
+event(Hit h) Ball_hit(mut Ball purrSelf)
+{
+    purrSelf.hurt += h.damage;
+}
+
+[Tick, Before(PhysicsStages.Step)]
+system Ball_look(mut Ball purrSelf, Box3D.Body body, Physics purrPhysics, query (with Part) purrAllPart, mut World purrWorld)
+{
+    float3 down = float3(0.0, -20.0, 0.0);
+    Box3D.RayHit ray = purrRaycast3D(purrPhysics, body.position, down, body, false, QueryFilter { category = -1 });
+    if (ray.entity != default)
+    {
+        purrSelf.last = RayHit { far = ray.fraction };
+    }
+    purrSelf.near = purrOverlapBox3D(purrPhysics, Box3D.Box { size = float3(1.0, 1.0, 1.0) }, body.position, quaternion.identity, false, QueryFilter { category = -1 }).count;
+    foreach (var purrRow1 in purrAllPart)
+    {
+        purrWorld.Edit<Part>(purrRow1.entity, purrEdit2)
+        {
+            purrEdit2.a += 1;
+        }
+    }
+}
+
+event(EarlySpawned) Ball_start(with Main)
+{
+    Spawn(Floor, Box3D.Body { type = Box3D.BodyType.Static }, Box3D.Box { size = float3(20.0, 1.0, 20.0) });
+    purrAttachParts_Tower(Spawn(Tower, Ball, Box3D.Body { position = float3(0.0, 3.0, 0.0) }, Box3D.Box));
+    Spawn(Part, Transform);
+    Spawn(Box, Transform);
+    Spawn(Body, Transform);
+}
+
+Entity<Tower> purrAttachParts_Tower(Entity<Tower> owner)
+{
+    Spawn(Box3D.Part { of = owner }, Box3D.Box { offset = float3(0.0, 1.0, 0.0) });
+    return owner;
+}
+
+List<Entity> purrOverlapBox3D(Physics physics, Box3D.Box shape, float3 at, quaternion rotation, bool includeSensors, QueryFilter filter)
+{
+    if (physics.Overlap(shape, at, rotation, out var found, includeSensors, filter)) return found;
+    return [];
+}
+
+Box3D.RayHit purrRaycast3D(Physics physics, float3 from, float3 to, Box3D.Body ignore, bool includeSensors, QueryFilter filter)
+{
+    if (physics.Raycast(from, to, out var hit, ignore, includeSensors, filter)) return hit;
+    return default;
+}
+
+enum BodyType
+{
+    Thin = 0,
+    Wide = 1
+}
+
+struct RayHit
+{
+    float far;
+}

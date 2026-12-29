@@ -94,7 +94,7 @@ for (const name of only ? [only] : readdirSync(cases).sort().filter((_, i) => i 
         let own = false; // In a declaration the lowering wrote by itself, whose name says so (purrChunkKey, PurrPageCamera)
         const unplaced = lines.findIndex((line, i) => {
             if (/^[^\s{}/]/.test(line)) own = /\bpurr\w*/i.test(line.split('(')[0]);
-            return !own && line.trim() && !originAt(lowered.map, i + 1) && !/^(\/\/|settings|scene|\{|\}|title|tickRate|maxPlayers)/.test(line.trim());
+            return !own && line.trim() && !originAt(lowered.map, i + 1) && !/^(\/\/|settings|scene|\{|\}|title|tickRate|maxPlayers|rightHanded)/.test(line.trim());
         });
         if (unplaced >= 0) fail(`${name}'s Purr lines know their TypeScript`, `line ${unplaced + 1}: ${lines[unplaced]}`);
         // ...and each function the TypeScript's name for it, where the TypeScript wrote it

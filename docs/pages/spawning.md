@@ -32,8 +32,7 @@ public class Arena : SimulatedIdentity
     [On<Events.PlayerJoined>]
     void Join(Events.PlayerJoined e)
     {
-        foreach (var body in FindAll<Player>())
-            if (body.owner == e.player) return;          // they still have theirs
+        if (Match.TryGetPlayer<Player>(e.player, out _)) return;   // they still have theirs
 
         var player = Instantiate(playerPrefab, new Vector3(joined * 4, 1, 0), Quaternion.identity);
         player.number = joined;                          // its values: the lines right after Instantiate
@@ -74,8 +73,7 @@ public partial class Arena : SimulatedIdentity
     [On<Events.PlayerJoined>]
     void Join(Events.PlayerJoined e)
     {
-        foreach (var body in FindAll<Player>())
-            if (body.OwnerId == e.Player) return;        // they still have theirs
+        if (Match.TryGetPlayer<Player>(e.Player, out _)) return;   // they still have theirs
 
         var player = PlayerScene.Instantiate<Player>();  // 1. give it its type
         player.Position = new Vector3(Joined * 4f, 1f, 0f);   // 2. set it up: its place, its fields, its owner
@@ -163,14 +161,29 @@ public:
 ```
 
 :::unity
-`Instantiate` takes a prefab set in the Inspector (`public Player playerPrefab;`, or a `GameObject` field). The lines
-right after it that set the new object's fields and its transform are what it is made with; a line of something else
-between them is an error that says so. Its `[On<Events.EarlySpawned>]` and `[On<Events.Spawned>]` methods run at the
-end of the tick, after those lines (Unity runs `Awake` inside `Instantiate`, before them).
+`Instantiate` takes a prefab set in the Inspector (`public Player playerPrefab;`, or a `GameObject` field). For the rest
+of its run, the code that made an object can set its fields, its transform and its body, and keep it or its body in a
+field. All of that is part of the spawn:
 
-You can read a saved struct field here (`island.stock = saved.stock;`). If a value needs a helper you wrote,
-compute it before `Instantiate` and assign the local afterwards. A call such as `island.seed = MakeSeed(x, z);`
-ends the initializer sequence, so PCS0524 can also appear on the field assignments that follow.
+```csharp unity
+public class Rink : SimulatedIdentity
+{
+    public GameObject puckPrefab;
+    public PurrRigidbody puck;
+
+    [On<Events.EarlySpawned>]
+    void Begin()
+    {
+        var spawnedPuck = Instantiate(puckPrefab, transform.position, Quaternion.identity);
+        puck = spawnedPuck.GetComponent<PurrRigidbody>();
+        puck.isKinematic = true;
+    }
+}
+```
+
+Its `[On<Events.EarlySpawned>]` and `[On<Events.Spawned>]` methods run at the end of the tick, after those lines (Unity
+runs `Awake` inside `Instantiate`, before them). Until then its fields can't be read and its methods can't be called
+(PCS0524).
 
 An object of the match can't be copied: `Instantiate` of one is refused (PCS0523). Instantiate a prefab asset.
 
@@ -271,12 +284,12 @@ when you override only its position. If you override only the rotation, its loca
 :::
 
 :::godot
-In simulated GDScript, the local returned by `instantiate()` is only for setting up and adding the node.
-You can write `p.number = joined` before adding it. You can't save the node itself in a field
-(`last_player = p`), either before or after `add_child(p)` or `add_sibling(p)` (PGD0065).
+Before `add_child(p)` or `add_sibling(p)`, a new node can only be set up: `p.number = joined`. After that line, and for the
+rest of its run, the code that made the node can keep it in a field (`last_player = p`) and read and set its fields, its
+place and its body (`p.linear_velocity = Vector3.UP`). All of that is part of the spawn.
 
-To find that player later, save its number when you spawn it. On a later tick, loop over
-`Simulated.find_all(Player)` and compare each player's `number` with the saved number.
+Its own functions can't be called before its `#@on(early_spawned)` has run, at the end of the tick, and the nodes under it
+can't be used before that either (PGD0065).
 :::
 
 :::godot-csharp
@@ -292,13 +305,11 @@ The bake can't follow another node's field such as `arena.PlayerScene` (PGC0003)
 Keep `Instantiate<T>()`, the assignments and `AddSibling` or `AddChild` together in one block. Decide whether to
 spawn before calling `Instantiate<T>()`. If a value depends on a condition, compute it first.
 
-In Godot C#, you can save the reference after adding the node. GDScript doesn't support this step. For example, a crane with a `public Cargo Hooked;`
-field can write `AddSibling(crate); Hooked = crate;` and use `Hooked` on later ticks.
+After that line, and for the rest of its run, the code that made the node can keep it in a field (`Hooked = crate;`) and
+read and set its fields, its place and its body (`crate.GlobalPosition = hookPoint;`). All of that is part of the spawn.
 
-What you set on the lines right after `AddSibling(crate);` is part of the spawn too, as in Godot:
-`AddSibling(crate); crate.GlobalPosition = hookPoint;`. The node is in the match from the end of the tick, so moving it
-or calling its methods later in the same method is refused (PCS0524). Do that in the node's own
-`[On<Events.EarlySpawned>]` method.
+Its own methods can't be called before its `[On<Events.EarlySpawned>]` has run, at the end of the tick, and the nodes under
+it can't be used before that either (PCS0524).
 
 Where it goes is the line that adds it, as in Godot:
 
@@ -326,20 +337,24 @@ stays at the top of the scene, where its `position` put it.
 :::
 
 :::web
-`spawn` takes the class's fields, `position`, `rotation`, `owner` and `parent`. You can pass the returned
-reference into another spawn immediately. The new object's fields become available at the end of the tick.
-Set initial values in the call, as in `Player.spawn({ owner: e.player, number: Arena.joined })` above.
-A separate assignment to `player.number` immediately after spawning would arrive before the field exists.
+`spawn` takes the class's fields, `position`, `rotation`, `owner` and `parent`. For the rest of its run, the code that
+spawned an entity can also keep it in a field, and read and set its fields, its place and its body
+(`puck.body.velocity = new Vec3(3, 0, 0)`). All of that is part of the spawn.
+
+Its class's methods can't be called before its `@on(Events.EarlySpawned)` has run, at the end of the tick (PTS0002).
 :::
 
 :::unreal
 `Match::Spawn` takes a `TSubclassOf` set in Details, or the C++ class itself (`Match::Spawn<ABullet>(At)`), where it goes and
-how it's turned (`Match::Spawn<ABullet>(At, GetActorRotation())`), or an `FTransform`. What it gives is a simulated
-Actor: set its fields, its scale and its owner on the lines right after it, before anything else happens. A Blueprint's
-Details, and what a class's constructor sets, are what it starts with.
+how it's turned (`Match::Spawn<ABullet>(At, GetActorRotation())`), or an `FTransform`. A Blueprint graph spawns with
+**Match Spawn**. A Blueprint's Details, and what a class's constructor sets, are what the Actor starts with.
 
-It's in the match from the end of the tick, so its methods, its place and what it touches can't be asked before that: an
-`ON(Spawned)` method of its own does what it starts with. A Blueprint graph spawns with **Match Spawn**.
+For the rest of its run, the code that spawned an Actor can keep it in a field, and read and set its fields, its place, its
+owner and its body (`Puck->Body->SetPhysicsLinearVelocity(Aim * 1200)`). All of that is part of the spawn.
+
+Its own methods can't be called before its `ON(EarlySpawned)` has run, at the end of the tick, and its wheels, colliders and
+constraints can't be used before that either (PUE0010). `co_await Match::NextTick();`, or a Blueprint's **Delay Until Next
+Tick**, waits for it.
 :::
 
 ## Removing it when they leave
@@ -658,7 +673,12 @@ simulated code reads that player's input too, with nothing to write.
   one when you do, as when a player picks up a weapon.
 - A child gets an owner if it has simulated code of its own. One that is only a model or a collider needs none.
 
-:::unity godot-csharp
+:::unity
+To give each child its own owner instead, turn off **Project Settings > PurrNet Cheetah > Match > Propagate ownership**,
+or write `[assembly: Settings(propagateOwnership = false)]` ([A game's settings](settings.md)).
+:::
+
+:::godot-csharp
 To give each child its own owner instead, turn it off for the whole game with
 `[assembly: Settings(propagateOwnership = false)]` ([A game's settings](settings.md)).
 :::
@@ -676,6 +696,204 @@ Children here are the Actors [attached](#changing-the-parent) to it. To give eac
 :::web
 To give each child its own owner instead, set `purr({ propagateOwnership: false })` in `vite.config.ts`
 ([A game's settings](settings.md)).
+:::
+
+### A player's own object
+
+:::unity
+Give the object that stands for a player the base `SimulatedPlayerIdentity<T>`, and you can get it from the player. A
+command gets the one of whoever sent it:
+
+```csharp unity project=wallet
+public class Player : SimulatedPlayerIdentity<Player>
+{
+    public int coins = 100;
+}
+```
+
+The shop then takes the buyer's coins:
+
+```csharp unity project=wallet
+public class Shop : SimulatedIdentity
+{
+    public int sold;
+
+    [Command]
+    public void Buy(int price, [Sender] Player buyer = null)   // a button calls shop.Buy(5)
+    {
+        if (buyer == null || buyer.coins < price) return;
+        buyer.coins -= price;
+        sold++;
+    }
+}
+```
+
+| To get | Write | Where |
+|---|---|---|
+| Who sent a command | `[Sender] Player buyer = null` | A `[Command]`, last |
+| A player's | `Player.TryGetPlayer(id, out var player)` | Anywhere |
+| Everyone's, the oldest first | `Player.allPlayers` | Anywhere |
+| This machine's | `Player.TryGetLocal(out var player)` | A `[View]`, an `[On<T>, Local]` or plain C# |
+
+For a class with another base, write `Match.TryGetPlayer<Mover>(id, out var mover)`, `Match.AllPlayers<Mover>()` and
+`Match.TryGetLocalPlayer<Mover>(out var mover)`. `[Sender]` takes any simulated class.
+:::
+
+:::godot-csharp
+Get the node that stands for a player from the player. A command gets the one of whoever sent it:
+
+```csharp godot-csharp project=wallet file=Player.cs
+public partial class Player : SimulatedIdentity
+{
+    public int Coins = 100;
+}
+```
+
+The shop then takes the buyer's coins:
+
+```csharp godot-csharp project=wallet file=Shop.cs
+public partial class Shop : SimulatedIdentity
+{
+    public int Sold;
+
+    [Command]
+    public void Buy(int price, [Sender] Player buyer = null)   // a button calls shop.Buy(5)
+    {
+        if (buyer == null || buyer.Coins < price) return;
+        buyer.Coins -= price;
+        Sold++;
+    }
+}
+```
+
+| To get | Write | Where |
+|---|---|---|
+| Who sent a command | `[Sender] Player buyer = null` | A `[Command]`, last |
+| A player's | `Match.TryGetPlayer<Player>(id, out var player)` | Anywhere |
+| Everyone's, the oldest first | `Match.AllPlayers<Player>()` | Anywhere |
+| This machine's | `Match.TryGetLocalPlayer<Player>(out var player)` | A `[View]`, an `[On<T>, Local]` or plain C# |
+:::
+
+:::unity godot-csharp
+- There is nothing to register: it's the object of that class the player owns now. Give it to someone else, and it's
+  theirs.
+- A player with none gives `null` (or `false`): before their object is spawned, and after it's destroyed. Test it.
+- If a player owns several of the class, you get the oldest, the same one on every machine.
+- An object that is turned off still counts.
+:::
+
+:::godot
+To get the node that stands for a player, look through its class for the one whose `owner_id` is that player:
+
+```gdscript godot project=wallet file=wallet_player.gd
+class_name WalletPlayer
+extends SimulatedIdentity
+
+var coins := 100
+```
+
+The shop then takes the buyer's coins:
+
+```gdscript godot project=wallet file=shop.gd
+class_name Shop
+extends SimulatedIdentity
+
+var sold := 0
+
+
+#@command @sender
+func buy(sender: int, price: int) -> void:
+	for buyer: WalletPlayer in Simulated.find_all(WalletPlayer):
+		if buyer.owner_id != sender:
+			continue
+		if buyer.coins >= price:
+			buyer.coins -= price
+			sold += 1
+		return
+```
+:::
+
+:::web
+To get the object that stands for a player, look through its class for the one whose `owner` is that player:
+
+```ts web project=wallet file=player.ts
+import { Simulated, type i32 } from "@purrnet/cheetah";
+
+export class Player extends Simulated {
+    coins: i32 = 100;
+}
+```
+
+The shop then takes the buyer's coins:
+
+```ts web project=wallet file=shop.ts
+import { command, Simulated, type i32, type Sender } from "@purrnet/cheetah";
+import { Player } from "./player.js";
+
+export class Shop extends Simulated {
+    sold: i32 = 0;
+
+    @command buy(price: i32, sender?: Sender) {
+        for (const buyer of Player.findAll()) {
+            if (buyer.owner !== sender) continue;
+            if (buyer.coins >= price) {
+                buyer.coins -= price;
+                this.sold += 1;
+            }
+            return;
+        }
+    }
+}
+```
+:::
+
+:::unreal
+To get the Actor that stands for a player, look through its class for the one whose `OwnerId` is that player:
+
+```cpp unreal project=wallet file=WalletPlayer.h
+UCLASS()
+class AWalletPlayer : public ASimulatedActor
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY() int32 Coins = 100;
+};
+```
+
+The shop then takes the buyer's coins:
+
+```cpp unreal project=wallet file=Shop.h
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Simulated.h"
+#include "WalletPlayer.h"
+#include "Shop.generated.h"
+
+UCLASS()
+class AShop : public ASimulatedActor
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY() int32 Sold = 0;
+
+	COMMAND(WithSender) void Buy(FPlayerID Sender, int32 Price)
+	{
+		for (AWalletPlayer* Buyer : Match::FindAll<AWalletPlayer>())
+		{
+			if (Buyer->OwnerId != Sender) continue;
+			if (Buyer->Coins >= Price)
+			{
+				Buyer->Coins -= Price;
+				Sold++;
+			}
+			return;
+		}
+	}
+};
+```
 :::
 
 A player takes or hands back an object by sending a command: see [Commands](commands.md).

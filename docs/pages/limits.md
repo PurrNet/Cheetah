@@ -37,7 +37,7 @@ refused before Play, at its line, with what to write. This page is for what you 
 :::unreal
 - **Packages are for Windows and Linux, x64.** Mac is written for and hasn't been run: if something fails there,
   [report it](https://github.com/PurrNet/Cheetah/issues). There is nothing for Android, iOS, consoles or the web.
-- **Unreal Engine 5.8**, with Visual Studio's C++ compiler on Windows: the plugin comes as source and Unreal compiles it in
+- **Unreal Engine 5.8 or 5.9**, with Visual Studio's C++ compiler on Windows: the plugin comes as source and Unreal compiles it in
   your project.
 :::
 
@@ -54,15 +54,15 @@ refused before Play, at its line, with what to write. This page is for what you 
 - **Physics isn't your engine's own.** The match steps Box3D, which gives every machine the same result. Weights, friction
   and stacking feel close to your engine's and aren't equal to them: tune by playing. [Physics](physics.md) has the
   differences.
-- **Paths, but no agent.** The match [finds paths](navigation.md), and nothing steers a crowd for you: your code follows the
-  path. The ground is as it was baked, and links between pieces of it aren't walked.
+- **Agents don't steer round each other.** They [walk where they're sent](navigation.md#an-agent), through one another. The
+  ground is as it was baked, and links between pieces of it aren't walked.
 - **The match can slow down and pause, and can't run faster** than real time.
 
 :::unity
 ## In Unity
 
 - Unity's own `NavMeshAgent`, `Rigidbody` and joints move only this machine's copy of an object. For what the match moves, use
-  the package's components, such as `PurrRigidbody` and its joints.
+  the package's components, such as `PurrNavMeshAgent`, `PurrRigidbody` and its joints.
 - A terrain's trees have no colliders in the match. Put colliders on objects of their own.
 - Tiles changed by code while the game runs don't change a tilemap's colliders in the match.
 - A prefab loaded from an asset bundle or Addressables isn't in the match. Keep simulated prefabs in `Assets`.

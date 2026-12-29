@@ -1,0 +1,66 @@
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Faceoff2D);
+}
+
+component Faceoff2D
+{
+    Prefab puckPrefab;
+    Entity<Faceoff2D> rival;
+    Entity<Box2D.Body> puck;
+    Entity<Box2D.Body> second;
+    Entity<Box2D.Body> late;
+    Entity<Box2D.Body> either;
+    Entity<Box2D.Body> frozen;
+    int ticks;
+}
+
+[Tick]
+system Faceoff2D_Run(mut Faceoff2D faceoff2D, World world)
+{
+    faceoff2D.ticks++;
+    if (faceoff2D.ticks != 1) return;
+    var spawned = Spawn(faceoff2D.puckPrefab);
+    faceoff2D.puck = UnityRigidbody2DOn(world, spawned);
+    faceoff2D.second = UnityRigidbody2DOn(world, Spawn(faceoff2D.puckPrefab));
+    faceoff2D.frozen = UnityRigidbody2DOn(world, Spawn(faceoff2D.puckPrefab, ifPresent: Box2D.Body { velocity = float2(0, 1), spin = Math.Radians(90), type = UnityKinematic2D(true), paused = !(false) }));
+    Faceoff2D_Late();
+}
+
+[Tick]
+system Faceoff2D_Either(mut Faceoff2D faceoff2D, World world)
+{
+    if (faceoff2D.ticks != 2) return;
+    mut var spawned = Spawn(faceoff2D.puckPrefab);
+    if (world.Has<Faceoff2D>(faceoff2D.rival)) spawned = faceoff2D.rival;
+    faceoff2D.either = UnityRigidbody2DOn(world, spawned);
+}
+
+async void Faceoff2D_Late() given (mut Faceoff2D faceoff2D, World world)
+{
+    var spawned = Spawn(faceoff2D.puckPrefab);
+    await Wait.Ticks(1);
+    faceoff2D.late = UnityRigidbody2DOn(world, spawned);
+}
+
+// Unity's Rigidbody2D.isKinematic as the body's type: Kinematic, or Dynamic, as Unity's sets it. A body made
+// Kinematic goes on at the speed it had, as Unity's 2D one does.
+Box2D.BodyType UnityKinematic2D(bool kinematic)
+{
+    if (kinematic)
+    {
+        return Box2D.BodyType.Kinematic;
+    }
+    return Box2D.BodyType.Dynamic;
+}
+
+// Unity's GetComponent<Rigidbody2D>() of an object: its entity, where it has a body of its own (one that moves, or a
+// Static one the object is marked as having), and none where it has none or is scenery.
+Entity<Box2D.Body> UnityRigidbody2DOn(World world, Entity entity)
+{
+    if (world.TryGet<Box2D.Body>(entity, out var body) && (body.type != Box2D.BodyType.Static || world.Has<Box2D.OwnBody>(entity)))
+        return Entity<Box2D.Body>(entity);
+    return default;
+}

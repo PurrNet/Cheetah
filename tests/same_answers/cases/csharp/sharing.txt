@@ -1,0 +1,408 @@
+### HeldCopied: refused PCS0401
+public struct ItBag { public int n; public List<int> items; }
+public class It
+{
+    List<ItBag> a = new List<ItBag>();
+    List<ItBag> b = new List<ItBag>();
+    void Run()
+    {
+        a.Add(new ItBag { n = 1, items = new List<int> { 1 } });
+        b = new List<ItBag>(a);
+        a[0].items.Add(4);
+        Say($"{b[0].items.Count}");
+    }
+}
+
+### HeldOtherChanged: refused PCS0401
+public struct ItBag { public int n; public List<int> items; }
+public class It
+{
+    List<ItBag> a = new List<ItBag>();
+    List<ItBag> b = new List<ItBag>();
+    void Run()
+    {
+        a.Add(new ItBag { n = 1, items = new List<int> { 1 } });
+        b = new List<ItBag>(a);
+        b[0].items.Add(4);
+        Say($"{a[0].items.Count}");
+    }
+}
+
+### HeldFiltered: refused PCS0401
+public struct ItBag { public int n; public List<int> items; }
+public class It
+{
+    List<ItBag> a = new List<ItBag>();
+    List<ItBag> b = new List<ItBag>();
+    void Run()
+    {
+        a.Add(new ItBag { n = 1, items = new List<int> { 1 } });
+        b = a.Where(x => x.n > 0).ToList();
+        a[0].items.Add(4);
+        Say($"{b[0].items.Count}");
+    }
+}
+
+### HeldInBrackets: refused PCS0401
+public struct ItBag { public int n; public List<int> items; }
+public class It
+{
+    List<ItBag> a = new List<ItBag>();
+    List<ItBag> b = new List<ItBag>();
+    void Run()
+    {
+        a.Add(new ItBag { n = 1, items = new List<int> { 1 } });
+        b = [..a];
+        a[0].items.Add(4);
+        Say($"{b[0].items.Count}");
+    }
+}
+
+### HeldAddRange: refused PCS0401
+public struct ItBag { public int n; public List<int> items; }
+public class It
+{
+    List<ItBag> a = new List<ItBag>();
+    List<ItBag> b = new List<ItBag>();
+    void Run()
+    {
+        a.Add(new ItBag { n = 1, items = new List<int> { 1 } });
+        b.AddRange(a);
+        a[0].items.Add(4);
+        Say($"{b[0].items.Count}");
+    }
+}
+
+### HeldInLoop: refused PCS0401
+public struct ItBag { public int n; public List<int> items; }
+public class It
+{
+    List<ItBag> a = new List<ItBag>();
+    List<ItBag> b = new List<ItBag>();
+    void Run()
+    {
+        a.Add(new ItBag { n = 1, items = new List<int> { 1 } });
+        foreach (var x in a) b.Add(x);
+        a[0].items.Add(4);
+        Say($"{b[0].items.Count}");
+    }
+}
+
+### HeldBuilt: refused PCS0401
+public struct ItBag { public int n; public List<int> items; }
+public class It
+{
+    List<ItBag> a = new List<ItBag>();
+    List<ItBag> b = new List<ItBag>();
+    void Run()
+    {
+        a.Add(new ItBag { n = 1, items = new List<int> { 1 } });
+        var l = new List<ItBag>();
+        foreach (var x in a) if (x.n > 0) l.Add(x);
+        b = l;
+        a[0].items.Add(4);
+        Say($"{b[0].items.Count}");
+    }
+}
+
+### HeldFirst: refused PCS0401
+public struct ItBag { public int n; public List<int> items; }
+public class It
+{
+    List<ItBag> a = new List<ItBag>();
+    List<ItBag> b = new List<ItBag>();
+    void Run()
+    {
+        a.Add(new ItBag { n = 1, items = new List<int> { 1 } });
+        b.Add(a.First(x => x.n > 0));
+        a[0].items.Add(4);
+        Say($"{b[0].items.Count}");
+    }
+}
+
+### HeldGiven: refused PCS0401
+public struct ItBag { public int n; public List<int> items; }
+public class It
+{
+    List<ItBag> a = new List<ItBag>();
+    List<ItBag> b = new List<ItBag>();
+    void Take(List<ItBag> x) { b = new List<ItBag>(x); }
+    void Run()
+    {
+        a.Add(new ItBag { n = 1, items = new List<int> { 1 } });
+        Take(a);
+        a[0].items.Add(4);
+        Say($"{b[0].items.Count}");
+    }
+}
+
+### HeldReturned: refused PCS0401
+public struct ItBag { public int n; public List<int> items; }
+public class It
+{
+    List<ItBag> a = new List<ItBag>();
+    List<ItBag> b = new List<ItBag>();
+    List<ItBag> All() => new List<ItBag>(a);
+    void Run()
+    {
+        a.Add(new ItBag { n = 1, items = new List<int> { 1 } });
+        b = All();
+        a[0].items.Add(4);
+        Say($"{b[0].items.Count}");
+    }
+}
+
+### HeldOneReturned: refused PCS0401
+public struct ItBag { public int n; public List<int> items; }
+public class It
+{
+    List<ItBag> a = new List<ItBag>();
+    List<ItBag> b = new List<ItBag>();
+    ItBag One() { var x = a[0]; return x; }
+    void Run()
+    {
+        a.Add(new ItBag { n = 1, items = new List<int> { 1 } });
+        b.Add(One());
+        a[0].items.Add(4);
+        Say($"{b[0].items.Count}");
+    }
+}
+
+### HeldInLocal: refused PCS0401
+public struct ItBag { public int n; public List<int> items; }
+public class It
+{
+    List<ItBag> a = new List<ItBag>();
+    void Run()
+    {
+        a.Add(new ItBag { n = 1, items = new List<int> { 1 } });
+        var l = a.Where(x => x.n > 0).ToList();
+        a[0].items.Add(4);
+        int n = 0;
+        foreach (var x in l) n += x.items.Count;
+        Say($"{n}");
+    }
+}
+
+### HeldChangedByCall: refused PCS0401
+public struct ItBag { public int n; public List<int> items; }
+public class It
+{
+    List<ItBag> a = new List<ItBag>();
+    void Fill(List<ItBag> x) { x[0].items.Add(4); }
+    void Run()
+    {
+        a.Add(new ItBag { n = 1, items = new List<int> { 1 } });
+        var l = new List<ItBag>(a);
+        Fill(l);
+        Say($"{a[0].items.Count}");
+    }
+}
+
+### HeldInMap: refused PCS0401
+public struct ItBag { public int n; public List<int> items; }
+public class It
+{
+    Dictionary<int, ItBag> a = new Dictionary<int, ItBag>();
+    List<ItBag> b = new List<ItBag>();
+    void Run()
+    {
+        a[1] = new ItBag { n = 1, items = new List<int> { 1 } };
+        b = a.Values.ToList();
+        a[1].items.Add(4);
+        Say($"{b[0].items.Count}");
+    }
+}
+
+### HeldLists: refused PCS0402
+public class It
+{
+    List<List<int>> a = new List<List<int>> { new List<int> { 1 } };
+    List<List<int>> b = new List<List<int>>();
+    void Run()
+    {
+        b = new List<List<int>>(a);
+        a[0].Add(4);
+        Say($"{b[0].Count}");
+    }
+}
+
+### ListReturned: refused PCS0402
+public class It
+{
+    List<int> a = new List<int> { 1 };
+    List<int> b = new List<int>();
+    List<int> Rows() { return a; }
+    void Run()
+    {
+        b = Rows();
+        a.Add(3);
+        Say($"{b.Count}");
+    }
+}
+
+### HeldNeverChanged
+public struct ItBag { public int n; public List<int> items; }
+public class It
+{
+    List<ItBag> a = new List<ItBag>();
+    List<ItBag> b = new List<ItBag>();
+    void Run()
+    {
+        a.Add(new ItBag { n = 1, items = new List<int> { 1 } });
+        b = new List<ItBag>(a);
+        Say($"{b[0].items.Count}");
+    }
+}
+
+### HeldInItsPlace
+public struct ItBag { public int n; public List<int> items; }
+public class It
+{
+    List<ItBag> a = new List<ItBag>();
+    void Run()
+    {
+        a.Add(new ItBag { n = 1, items = new List<int> { 1 } });
+        a.Add(new ItBag { n = 2, items = new List<int> { 2 } });
+        a = a.Where(x => x.n > 1).ToList();
+        a[0].items.Add(4);
+        Say($"{a.Count} {a[0].items.Count}");
+    }
+}
+
+### HeldBuiltInItsPlace
+public struct ItBag { public int n; public List<int> items; }
+public class It
+{
+    List<ItBag> a = new List<ItBag>();
+    void Run()
+    {
+        a.Add(new ItBag { n = 1, items = new List<int> { 1 } });
+        a.Add(new ItBag { n = 2, items = new List<int> { 2 } });
+        var l = new List<ItBag>();
+        foreach (var x in a) if (x.n > 1) l.Add(x);
+        a = l;
+        a[0].items.Add(4);
+        Say($"{a.Count} {a[0].items.Count}");
+    }
+}
+
+### HeldMoved
+public struct ItBag { public int n; public List<int> items; }
+public class It
+{
+    List<ItBag> a = new List<ItBag>();
+    List<ItBag> b = new List<ItBag>();
+    void Run()
+    {
+        a.Add(new ItBag { n = 1, items = new List<int> { 1 } });
+        a.Add(new ItBag { n = 2, items = new List<int> { 2 } });
+        b.AddRange(a);
+        a.Clear();
+        b[0].items.Add(4);
+        b[1].items.Add(5);
+        Say($"{a.Count} {b[0].items.Count} {b[1].items.Count}");
+    }
+}
+
+### HeldOneMoved
+public struct ItBag { public int n; public List<int> items; }
+public class It
+{
+    List<ItBag> a = new List<ItBag>();
+    List<ItBag> b = new List<ItBag>();
+    void Run()
+    {
+        a.Add(new ItBag { n = 1, items = new List<int> { 1 } });
+        a.Add(new ItBag { n = 2, items = new List<int> { 2 } });
+        var x = a[0];
+        a.RemoveAt(0);
+        b.Add(x);
+        b.Add(a[0]);
+        a.RemoveAt(0);
+        b[0].items.Add(4);
+        b[1].items.Add(5);
+        Say($"{a.Count} {b[0].items.Count} {b[1].items.Count}");
+    }
+}
+
+### HeldApart
+public struct ItBag { public int n; public List<int> items; }
+public class It
+{
+    List<ItBag> a = new List<ItBag>();
+    List<ItBag> b = new List<ItBag>();
+    void Run()
+    {
+        a.Add(new ItBag { n = 1, items = new List<int> { 1 } });
+        a.Add(new ItBag { n = 2, items = new List<int> { 2 } });
+        b = a.Where(x => x.n > 1).ToList();
+        a.RemoveAll(x => x.n > 1);
+        b[0].items.Add(4);
+        a[0].items.Add(4);
+        Say($"{a.Count} {a[0].items.Count} {b[0].items.Count}");
+    }
+}
+
+### HeldSwapped
+public struct ItBag { public int n; public List<int> items; }
+public class It
+{
+    List<ItBag> a = new List<ItBag>();
+    void Run()
+    {
+        a.Add(new ItBag { n = 1, items = new List<int> { 1 } });
+        a.Add(new ItBag { n = 2, items = new List<int> { 2 } });
+        var t = a[0];
+        a[0] = a[1];
+        a[1] = t;
+        a[0].items.Add(4);
+        Say($"{a[0].n} {a[0].items.Count} {a[1].items.Count}");
+    }
+}
+
+### HeldWrittenOut
+public struct ItBag { public int n; public List<int> items; }
+public class It
+{
+    List<ItBag> a = new List<ItBag>();
+    List<ItBag> b = new List<ItBag>();
+    void Run()
+    {
+        a.Add(new ItBag { n = 1, items = new List<int> { 1 } });
+        foreach (var x in a) b.Add(new ItBag { n = x.n, items = new List<int>(x.items) });
+        a[0].items.Add(4);
+        Say($"{b[0].items.Count}");
+    }
+}
+
+### HeldLocalNumbers
+public struct ItBag { public int n; public List<int> items; }
+public class It
+{
+    List<ItBag> a = new List<ItBag>();
+    void Run()
+    {
+        a.Add(new ItBag { n = 1, items = new List<int> { 1 } });
+        a.Add(new ItBag { n = 2, items = new List<int> { 2 } });
+        var l = a.OrderByDescending(x => x.n).ToList();
+        a[0].items.Add(4);
+        foreach (var x in l) Say($"{x.n} {l.Count}");
+    }
+}
+
+### HeldMadeAndReturned
+public struct ItBag { public int n; public List<int> items; }
+public class It
+{
+    List<ItBag> a = new List<ItBag>();
+    List<ItBag> b = new List<ItBag>();
+    List<ItBag> Make() { var r = new List<ItBag>(); r.Add(new ItBag { n = 1, items = new List<int> { 1 } }); return r; }
+    void Run()
+    {
+        b = Make();
+        a = Make();
+        a[0].items.Add(4);
+        Say($"{b[0].items.Count}");
+    }
+}

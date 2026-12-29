@@ -26,11 +26,14 @@ namespace PurrNet.Cheetah.Unity
     {
         public List<PurrPrefabLink> prefabs = new List<PurrPrefabLink>();
         public List<PurrAssetLink> assets = new List<PurrAssetLink>();
+        // A copy, asleep under this object, of each scene's object the match can have without its scene (PurrCarried.Key)
+        public List<PurrPrefabLink> carried = new List<PurrPrefabLink>();
         [HideInInspector] public string map = "";
         [HideInInspector] public string projectKey = "";
         [HideInInspector] public PurrHostingMode hostingMode;
         [HideInInspector] public string region = "";
         [HideInInspector] public string testRoom = ""; // The building computer's, used by a development build (PurrRunner.TestRoom)
+        [SerializeField, HideInInspector] internal string authenticator = ""; // The class Project Settings names to check who joins (PurrAuthentication.Project)
         [SerializeField, HideInInspector] internal bool telemetry; // Whether it sends any, and what it says of the project (PurrTelemetry)
         [SerializeField, HideInInspector] internal string version = "", telemetryProject = "";
         [SerializeField, HideInInspector] internal Object consolePanel, consoleStyle;
@@ -51,11 +54,13 @@ namespace PurrNet.Cheetah.Unity
         // build processor
         internal static List<PurrPrefabLink> Prefabs;
         internal static List<PurrAssetLink> Assets;
+        static PurrBuilt carrier; // The one whose copies are used, which stays as its scene goes
         internal static string Map;
         internal static string ProjectKey;
         internal static PurrHostingMode HostingMode;
         internal static string Region;
         internal static string TestRoom;
+        internal static string Authenticator;
         internal static bool Telemetry;
         internal static string Version, TelemetryProject;
         static Dictionary<(string, long), Object> assetByKey; // Assets by GUID and ID, made as the first is asked for
@@ -64,12 +69,19 @@ namespace PurrNet.Cheetah.Unity
         {
             Prefabs = prefabs;
             Assets = assets;
+            if (carried.Count > 0)
+            {
+                if (carrier != null) Destroy(carrier.gameObject); // The first scene is loaded again: its copies are these now
+                carrier = this;
+                DontDestroyOnLoad(gameObject);
+            }
             assetByKey = null;
             Map = map;
             ProjectKey = projectKey;
             HostingMode = hostingMode;
             Region = region;
             TestRoom = testRoom;
+            Authenticator = authenticator;
             Telemetry = telemetry;
             Version = version;
             TelemetryProject = telemetryProject;
@@ -100,6 +112,17 @@ namespace PurrNet.Cheetah.Unity
                 if (one != null && UnityEditor.AssetDatabase.TryGetGUIDAndLocalFileIdentifier(one, out _, out long id) && id == file) return one;
             }
 #endif
+            return null;
+        }
+
+        // The copy of a scene's object the player's build brought, by PurrCarried.Key, or null
+        internal static GameObject CarriedOf(string key)
+        {
+            if (carrier == null) return null;
+            foreach (var link in carrier.carried)
+            {
+                if (link.guid == key) return link.prefab;
+            }
             return null;
         }
 

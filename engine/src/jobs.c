@@ -268,6 +268,7 @@ static uint32_t pieces_for(const uint32_t chunks, const uint64_t work, const uin
 
 static PURR_THREAD_LOCAL task_context *running;
 PURR_THREAD_LOCAL purr_queue *purr_task_queue;
+PURR_THREAD_LOCAL purr_made_run *purr_made_now;
 PURR_THREAD_LOCAL purr_gather *purr_task_gather;
 
 // A done system's tasks' logs, while its `done` runs (purr_gathered)
@@ -1515,22 +1516,35 @@ void purr_job_wake(const uint32_t *word)
 
 #endif
 
-// The tick this thread handed over to run beside its frame, by where it says it's done (purr/jobs.h)
+// The ticks this thread handed over to run beside its frame, by where they say they're done and where they're asked to
+// be, NULL for a single one (purr/jobs.h)
+static PURR_THREAD_LOCAL const purr_jobs *beside_jobs;
 static PURR_THREAD_LOCAL const uint32_t *beside_done;
+static PURR_THREAD_LOCAL uint32_t *beside_stop;
 
-void purr_tick_beside(const uint32_t *done)
+void purr_tick_beside(const purr_jobs *jobs, const uint32_t *done, uint32_t *stop)
 {
+    beside_jobs = jobs;
     beside_done = done;
+    beside_stop = stop;
+}
+
+void purr_tick_ended(const purr_jobs *jobs, const uint32_t *done)
+{
+    const bool last = beside_done == done;
+    // With others handed over since this one returned, the pool's thread is on theirs
+    if (last || !__atomic_load_n(done, __ATOMIC_ACQUIRE)) jobs->led(jobs->self);
+    if (!last) return;
+    beside_jobs = NULL;
+    beside_done = NULL;
+    beside_stop = NULL;
 }
 
 void purr_ticks_settle(void)
 {
-    const uint32_t *done = beside_done;
-    if (!done) return;
-    for (uint32_t looks = 0; !__atomic_load_n(done, __ATOMIC_ACQUIRE); looks++) {
-        if (looks < IDLE_LOOKS) relax();
-        else purr_yield();
-    }
+    if (!beside_done || __atomic_load_n(beside_done, __ATOMIC_ACQUIRE)) return;
+    if (beside_stop) __atomic_store_n(beside_stop, 1u, __ATOMIC_RELEASE);
+    beside_jobs->led(beside_jobs->self);
 }
 
 // Each task's queue, kept from tick to tick by the thread that runs ticks, so

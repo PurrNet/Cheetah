@@ -32,6 +32,7 @@
 #include "purr/session.h"
 #include "purr/time.h"
 #include "purrlay.h"
+#include "relay_rtc.h"
 #include "rtc/rtc.h" // Its JSON
 
 #define ASK_SECONDS 10.0f  // A balancer's answer
@@ -112,6 +113,7 @@ typedef struct lay_room {
     char balancer[256], project[128], relay[320], build[65], ticket[65];
     uint8_t simulation[32];
     uint32_t players, tick_rate;
+    int32_t late; // How it joins a match under way, as the relay takes it (say_hello)
     lay_region regions[REGIONS_MOST];
     uint32_t region_count, region; // `region`: the one asked for the room
     uint32_t answers;              // How many of them have answered
@@ -392,15 +394,10 @@ static void read_direct(lay_room *r, const rtc_json m, const char *host)
             d->certificate[i / 2] = (uint8_t)(d->certificate[i / 2] << 4 | digit);
         }
     }
-    // The balancer passes a page's offer on to its relay: at its own address and nowhere else
-    const size_t length = strlen(r->balancer);
+    // The balancer passes a page's offer on to its relay
     char offer[320];
-    if (rtc_json_string(rtc_json_get(m, "webRtcUrl"), offer, sizeof offer) && strncmp(offer, r->balancer, length) == 0
-        && strncmp(offer + length, "/relay/", 7) == 0) {
-        const char *at = offer + length + 7;
-        size_t n = 0;
-        while ((at[n] >= '0' && at[n] <= '9') || (at[n] >= 'a' && at[n] <= 'f')) n++;
-        if (n == 32 && strcmp(at + n, "/webrtc/offer") == 0) memcpy(d->offer, offer, sizeof d->offer);
+    if (rtc_json_string(rtc_json_get(m, "webRtcUrl"), offer, sizeof offer) && purr_relay_rtc_url(r->balancer, offer)) {
+        memcpy(d->offer, offer, sizeof d->offer);
     }
 }
 
@@ -759,9 +756,11 @@ static void say_hello(lay_room *r)
     char hello[768], token[65];
     int n = snprintf(hello, sizeof hello,
                      "{\"protocol\":2,\"room\":\"%s\",\"build\":\"%s\",\"create\":%s,\"recovery\":3,\"capacity\":%u,"
-                     "\"inline\":%u,\"rate\":%u,\"snapshotBytes\":%u,\"worlds\":1,\"ready\":1,\"omit\":1" MARGIN,
+                     "\"inline\":%u,\"rate\":%u,\"snapshotBytes\":%u,\"worlds\":1,\"ready\":1,\"omit\":1,"
+                     "\"late\":%d" MARGIN,
                      r->code, r->build, r->create ? "true" : "false", (unsigned)r->players,
-                     (unsigned)INPUT_MOST, (unsigned)r->tick_rate, (unsigned)PURR_CONSENSUS_SNAPSHOT_BYTES);
+                     (unsigned)INPUT_MOST, (unsigned)r->tick_rate, (unsigned)PURR_CONSENSUS_SNAPSHOT_BYTES,
+                     (int)r->late);
     if (r->ticket[0]) n += snprintf(hello + n, sizeof hello - (size_t)n, ",\"batch\":1,\"ticket\":\"%s\"", r->ticket);
     if (r->claims) {
         to_hex(token, r->token);
@@ -1123,6 +1122,8 @@ bool purr_platform_consensus_begin(const purr_consensus_room *want, purr_transpo
     r->registers = want->registers;
     r->players = want->players < PLAYERS_MOST ? want->players : PLAYERS_MOST;
     r->tick_rate = want->tick_rate;
+    // The relay's: the seconds it may take to run every tick since the start, 0 for no such time, -1 for as long as it takes
+    r->late = want->late_join == PURR_LATE_JOIN_NEVER ? 0 : want->late_join ? want->late_join : PURR_LATE_JOIN_DEFAULT;
     r->began = lay_now();
     memcpy(r->simulation, want->simulation, 32);
     to_hex(r->build, want->simulation);
@@ -1460,11 +1461,7 @@ void purr_platform_consensus_finish(void)
     while (leaving) {
         step_leaving(false);
         if (!leaving) break;
-#ifdef _WIN32
-        Sleep(1);
-#else
-        nanosleep(&(struct timespec){0, 1000000}, NULL);
-#endif
+        rtc_nap();
     }
 }
 

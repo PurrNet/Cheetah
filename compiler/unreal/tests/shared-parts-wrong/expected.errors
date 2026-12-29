@@ -50,13 +50,9 @@ Fighter.h:46:3: error: PUE0005: it takes 2 values, not 1
 Fighter.h:47:3: error: PUE0007: Duel.Fresh of Duel.purr, line 18, isn't in C++: C++ can't have what it gives, a component by itself, which is an Actor's (Duel.Player). Give a struct with the values, or the Entity that has it.
    47 | 		Duel::Fresh();
       | 		^
-Fighter.h:49:20: error: PUE0010: this Actor spawns at the end of the tick, so it can't be used here yet
-   49 | 		Duel::Hurt(Next->Player, 1);
-      | 		                 ^
-      = note: on the lines right after Match::Spawn, set its fields (Bullet->Speed = 5), its location, rotation, scale, owner or life span. Do the rest in an ON(EarlySpawned) method of its own
-Fighter.h:50:25: error: PUE0004: Duel of Settings.purr, line 3, isn't in C++: C++ can't have it beside the namespace Duel. Rename one of them.
-   50 | 		for (UPurrDuel* One : Match::FindAll<UPurrDuel>()) One->x++;
+Fighter.h:48:25: error: PUE0004: Duel of Settings.purr, line 3, isn't in C++: C++ can't have it beside the namespace Duel. Rename one of them.
+   48 | 		for (UPurrDuel* One : Match::FindAll<UPurrDuel>()) One->x++;
       | 		                      ^
-Fighter.h:51:29: error: PUE0004: Settings of Settings.purr, line 1, isn't in C++: the plugin has a 'UPurrSettings' of its own. Rename it, or put it in a namespace.
-   51 | 		for (UPurrSettings* One : Match::FindAll<UPurrSettings>()) One->volume++;
+Fighter.h:49:29: error: PUE0004: Settings of Settings.purr, line 1, isn't in C++: the plugin has a 'UPurrSettings' of its own. Rename it, or put it in a namespace.
+   49 | 		for (UPurrSettings* One : Match::FindAll<UPurrSettings>()) One->volume++;
       | 		                          ^

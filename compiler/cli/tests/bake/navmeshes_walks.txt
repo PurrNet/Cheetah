@@ -1,0 +1,1 @@
+PUE0088: Guard has a Purr Path Following that walks a baked NavMesh, and the match has none. Add a Nav Mesh Bounds Volume to the match's level, choose Build > Build Paths and save, or give an Actor ground made in code with FMatchNavigation::SetGround.

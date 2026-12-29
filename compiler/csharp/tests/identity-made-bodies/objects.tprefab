@@ -1,0 +1,16 @@
+prefab Puck
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Disc;
+    Box3D.Body { gravityScale = 0, mass = 2 };
+}
+prefab Sign
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Disc;
+}
+prefab Rink
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Faceoff { puckPrefab = Puck, discPrefab = Puck, signPrefab = Sign };
+}

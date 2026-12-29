@@ -1,0 +1,261 @@
+// Code that spawns an entity reads and changes it through the World for the rest of its run, before the tick's end gives
+// it its row: a system's run, a handler's, a task's from one wait to the next and a view's, in their own text and in the
+// functions they call. made_test.c drives it a tick at a time.
+
+component Hot
+{
+    int hp = 5;
+    float3 away;
+}
+
+component Named
+{
+    string name;
+    List<int> marks;
+}
+
+component Cold { int by; }
+component Tag { }
+[Sparse] component Rare { int worth; }
+
+component Rink
+{
+    Prefab puckPrefab;
+    int step;
+    Entity<Hot> puck;   // Kept in a field, and read back from it in the same run
+    Entity<Hot> bare;   // What has no Hot: none
+    List<Entity> all;
+    int hp;
+    int after;          // The same, a tick later
+    int readBack;
+    int tried;
+    bool triedNamed;
+    bool hasCold;
+    bool hasTag;
+    bool hasRare;
+    int worth;
+    string name;
+    int marks;
+    int kids;
+    int kidHp;
+    int deepHp;
+    float3 at;
+    float3 kidAt;
+    float3 kidFrom;
+    bool parented;
+    bool under;
+    bool typed;         // Asked for by the component each must have
+}
+
+component Loose { int n; Entity mine; int seen; }
+
+singleton Board
+{
+    Entity rink;
+    Entity shared;      // Made by Share, read by Other the same tick
+    int sharedSeen;
+    int heard;          // What the handler gave what it spawned
+    Entity heardMade;
+    int task;
+    Entity taskMade;
+    int taskLater;
+    int put;
+    int total;          // Over the loose ones
+    int called;         // By functions called at it
+}
+
+local singleton Shed { LocalEntity tool; int uses; bool made; }
+component Tool { int uses = 3; }
+
+prefab Puck
+{
+    Hot { hp = 7 };
+    Named { name = "puck" };
+    Transform { localPosition = float3(1, 0, 0) };
+    Tag;
+    entity Kid
+    {
+        Hot { hp = 70 };
+        Transform { localPosition = float3(0, 2, 0) };
+        entity Deep { Hot { hp = 700 }; Transform { localPosition = float3(0, 0, 3) }; }
+    }
+    entity Plain { Transform { }; }
+}
+
+prefab Bare { Cold { by = 1 }; }
+
+event Go { }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Board board)
+{
+    board.rink = Spawn(Rink { puckPrefab = Puck });
+    for (var i = 0; i < 300; i++) Spawn(Loose { n = i });
+}
+
+// Unity's GetComponent<T>(): the entity, where it has one
+Entity<Hot> HotOn(World world, Entity entity)
+{
+    if (world.TryGet<Hot>(entity, out var hot) && hot.hp > 0) return Entity<Hot>(entity);
+    return default;
+}
+
+Entity FirstHotUnder(World world, Entity from)
+{
+    mut var at = world.NextUnder(from, from, true);
+    while (at != default)
+    {
+        if (world.Has<Hot>(at)) return at;
+        at = world.NextUnder(from, at, true);
+    }
+    return default;
+}
+
+float3 WhereIs(World world, Entity entity)
+{
+    var at = world.LocalToWorld(entity);
+    return float3(at.c3.x, at.c3.y, at.c3.z);
+}
+
+void Heat(mut World world, Entity<Hot> target, int by)
+{
+    world.Edit<Hot>(target, hot) { hot.hp += by; }
+}
+
+[Tick]
+system Play(mut Rink rink, mut World world)
+{
+    rink.step++;
+    if (rink.step == 2)
+    {
+        rink.after = world.Get<Hot>(rink.puck).hp;
+        rink.at = world.Get<Transform>(rink.puck).localPosition;
+    }
+    if (rink.step != 1) return;
+    var made = Spawn(rink.puckPrefab, Hot { hp = 9 });
+    // Kept in a field through a function, changed through the field, by a block and by another function
+    rink.puck = HotOn(world, made);
+    world.Edit<Hot>(rink.puck, hot) { hot.hp += 1; hot.away = float3(0, 0, 4); }
+    Heat(world, rink.puck, 10);
+    rink.hp = world.Get<Hot>(rink.puck).hp;
+    if (world.TryGet<Hot>(made, out var hot)) rink.tried = hot.hp;
+    // A Set, which reads back whole
+    world.Set<Hot>(made, Hot { hp = hot.hp + 100, away = hot.away });
+    rink.readBack = world.Get<Hot>(made).hp;
+    // Text and lists: what the entity is made with, changed and grown before it is made
+    world.Edit<Named>(made, named)
+    {
+        named.name = $"{named.name} {rink.step}";
+        for (var i = 0; i < 20; i++) named.marks.Add(i);
+        rink.name = named.name;
+    }
+    rink.marks = world.Get<Named>(made).marks.count;
+    rink.hasTag = world.Has<Tag>(made);
+    rink.hasCold = world.Has<Cold>(made);
+    rink.hasRare = world.Has<Rare>(made);
+    var rare = Spawn(Hot, Rare { worth = 6 });
+    rink.worth = world.Get<Rare>(rare).worth;
+    // One without the component is none, as one with a row is
+    var bare = Spawn(Bare);
+    rink.bare = HotOn(world, bare);
+    rink.triedNamed = world.TryGet<Named>(bare, out _);
+    // Every one of several, from a list
+    for (var i = 0; i < 5; i++) rink.all.Add(Spawn(Hot { hp = i }));
+    for (var i = 0; i < rink.all.count; i++) world.Edit<Hot>(rink.all[i], each) { each.hp *= 2; }
+    // What is under it, and where it is
+    rink.kids = world.ChildCount(made);
+    var kid = FirstHotUnder(world, made);
+    rink.kidHp = world.Get<Hot>(kid).hp;
+    rink.deepHp = world.Get<Hot>(FirstHotUnder(world, kid)).hp;
+    rink.parented = world.Parent(kid) == made && world.Child(made, 0) == kid && world.NextSibling(kid) == world.Child(made, 1);
+    var deep = world.FirstChild(kid);
+    rink.kidFrom = WhereIs(world, deep);
+    world.Edit<Transform>(made, transform) { transform.position = float3(5, 0, 0); }
+    rink.kidAt = WhereIs(world, deep);
+    // Under another it made: the child is there, where its own Transform puts it
+    var above = Spawn(Transform { localPosition = float3(100, 0, 0) });
+    var below = Spawn(Transform { localPosition = float3(1, 1, 1) });
+    below.SetParent(above, false);
+    rink.under = world.Parent(below) == above && WhereIs(world, below).x == 101 && world.ChildCount(above) == 1;
+    // As an entity that must have a component: there with it, and none without
+    Entity<Cold> cold = Entity<Cold>(bare);
+    Entity<Hot> none = Entity<Hot>(bare);
+    bare.SetParent(made, false);
+    rink.typed = world.Exists(cold) && world.Has<Cold>(cold) && world.Parent(cold) == made && !world.Exists(none) && !world.Has<Cold>(none) && world.Parent(none) == default;
+}
+
+// Called for what it made, a function reads and changes that entity's own
+int Warmth() given (Hot self) { return self.hp; }
+void Warm(int by) given (mut Hot self) { self.hp += by; }
+
+[Tick]
+system Call(mut Board board, with Main)
+{
+    if (board.called != 0) return;
+    var made = Spawn(Hot { hp = 3 });
+    Warm(4) at Entity<Hot>(made);
+    board.called = Warmth() at Entity<Hot>(made);
+    Warm(1) at Entity<Hot>(Spawn(Hot { hp = 12345 }));
+}
+
+// A run of another system reads nothing of what this one has made, whichever comes first
+[Tick]
+system Share(mut Board board, with Main)
+{
+    board.shared = Spawn(Hot { hp = 1000 });
+    if (board.heard == 0) Send(Go);
+}
+
+[After(Share)]
+[Tick]
+system Other(mut Board board, World world, with Main)
+{
+    var mine = Spawn(Hot { hp = 1 });
+    board.sharedSeen = world.Get<Hot>(board.shared).hp + world.Get<Hot>(mine).hp;
+}
+
+// Rows of a system on threads: each finds its own
+[Tick]
+system Lay(mut Loose loose, World world)
+{
+    loose.mine = Spawn(Cold { by = loose.n });
+    loose.seen = world.Get<Cold>(loose.mine).by;
+    if (loose.n % 2 == 0) loose.mine.Destroy();
+}
+
+[Tick]
+system Count(mut Board board, query (Loose loose) all, with Main)
+{
+    foreach (var row in all) board.total += row.loose.seen;
+}
+
+event(Go) Heard(mut Board board, mut World world)
+{
+    var made = Spawn(Hot { hp = 2 });
+    Heat(world, Entity<Hot>(made), 3);
+    board.heard = world.Get<Hot>(made).hp;
+    board.heardMade = made;
+    Later(board, world);
+}
+
+async void Later(mut Board board, mut World world)
+{
+    var made = Spawn(Hot { hp = 20 });
+    world.Edit<Hot>(made, hot) { hot.hp++; }
+    board.task = world.Get<Hot>(made).hp;
+    board.taskMade = made;
+    await Wait.Ticks(2);
+    var next = Spawn(Hot { hp = 30 });
+    world.Edit<Hot>(next, hot) { hot.hp += world.Get<Hot>(made).hp; }
+    board.taskLater = world.Get<Hot>(next).hp;
+}
+
+view Use(mut Shed shed, mut World world)
+{
+    if (shed.made) return;
+    shed.made = true;
+    shed.tool = local Spawn(Tool);
+    world.Edit<Tool>(shed.tool, tool) { tool.uses += 4; }
+    shed.uses = world.Get<Tool>(shed.tool).uses;
+}

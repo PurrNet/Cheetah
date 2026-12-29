@@ -57,7 +57,7 @@ typedef struct repair {
 static bool made(repair *r, const purr_world *server, const purr_world *before, const purr_player_id player, const purr_client_sums *own)
 {
     *r = (repair){.plan = {.grows = true}, .now = {.grows = true}, .was = {.grows = true}};
-    return purr_game_api.client_changes(server, before, server, player, own, own ? r->apart : NULL, &r->plan, &r->now, &r->was, &r->changed);
+    return purr_game_api.client_changes(server, before, server, player, own, own ? r->apart : NULL, &r->plan, &r->now, &r->was, &r->changed, NULL);
 }
 
 // What it is on the wire: the plan, and what of `now` isn't in `was`
@@ -81,7 +81,7 @@ static bool taken(purr_world *to, const purr_world *confirmed, const purr_world 
                   const repair *r, const uint32_t groups, const uint64_t hash)
 {
     uint32_t was_size = 0;
-    uint8_t *was = purr_game_api.client_changes_base(confirmed, player, r->plan.data, r->plan.size, &was_size);
+    uint8_t *was = purr_game_api.client_changes_base(confirmed, player, r->plan.data, r->plan.size, &was_size, NULL);
     bool ok = was && was_size == r->was.size && !memcmp(was, r->was.data, was_size);
     if (ok) {
         purr_game_api.copy_world(to, groups ? own : confirmed);
@@ -168,7 +168,7 @@ PURR_TEST(visibility_own_run_ends_as_the_servers_world_whatever_it_predicted)
                 else of->data[roll(of->size)] ^= (uint8_t)(1u << roll(8u));
                 // (`was` is what it has of what the plan names, so a bent plan's is another: not compared)
                 uint32_t was_size = 0;
-                uint8_t *was = purr_game_api.client_changes_base(&confirmed, player, bent.plan.data, bent.plan.size, &was_size);
+                uint8_t *was = purr_game_api.client_changes_base(&confirmed, player, bent.plan.data, bent.plan.size, &was_size, NULL);
                 bool same = false;
                 if (was) {
                     purr_game_api.copy_world(&repaired, &own);

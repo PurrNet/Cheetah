@@ -207,6 +207,11 @@ can read the previous owner. The first claim sets `taken` immediately, so the se
 and returns. For a repeatable swap, use a [revision](#two-players-changing-one-switch) instead.
 :::
 
+:::unity godot-csharp
+To change something of the sender's own, take their object: `[Sender] Player buyer = null`
+([A player's own object](spawning.md#a-players-own-object)).
+:::
+
 ## Sending a command from this machine's code
 
 An unowned scene object can receive a command from any player when the command takes the sender.
@@ -317,8 +322,9 @@ with zero scaled delta. Use `Purr.pause()` for local time travel when inspecting
 :::
 
 :::web
-The page calls a command on an object from `sim.entities(Racer)`. Write the sender as an optional last parameter,
-`sender?: Sender`, so the page calls it with the values alone. Write it `sender: Sender` where only the match calls it.
+The page calls a command on an object from `sim.entities(Racer)`, and a static one on its class, `Score.add(5)`.
+Write the sender as an optional last parameter, `sender?: Sender`, so the page calls it with the values alone. Write
+it `sender: Sender` where only the match calls it.
 
 The match also supplies physics components and `PurrAnimator`. Mark those optional before the sender.
 A `Simulated` parameter such as `ballot: Ballot` is a reference the caller sends. Validate it in the match.

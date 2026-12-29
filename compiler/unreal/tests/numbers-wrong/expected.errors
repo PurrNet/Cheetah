@@ -22,3 +22,19 @@ Numbers.cpp:23:15: error: PUE0004: this is a uint32 in C++, as 5u and 0x80000000
    23 | 		auto Kept = 0xFF000000;
       | 		            ^
       = note: write a number with no u: 5. Past 0x7FFFFFFF, write (int32)0x80000000 for the int32 with those bits, and 0x80000000LL for the number itself, an int64
+Numbers.cpp:24:9: error: PUE0004: simulated code can't hold uint16
+   24 | 		Hp += static_cast<uint16>(Hp);
+      | 		      ^
+      = note: write int32, int64 or uint8
+Numbers.cpp:25:23: error: PUE0004: simulated code can't hold int16
+   25 | 		const int32 Small = static_cast<int16>(Hp * 1000);
+      | 		                    ^
+      = note: write int32, int64 or uint8
+Numbers.cpp:26:40: error: PUE0004: simulated code can't hold int8
+   26 | 		UE_LOG(LogTemp, Display, TEXT("%d"), static_cast<int8>(Hp));
+      | 		                                     ^
+      = note: write int32, int64 or uint8
+Numbers.cpp:27:8: error: PUE0004: simulated code can't hold uint32
+   27 | 		Hp = static_cast<uint32>(Hp) + 1;
+      | 		     ^
+      = note: write int32, int64 or uint8

@@ -1,0 +1,3 @@
+// expect: yDown must be written as true or false
+settings { yDown = !false; }
+scene Main { }

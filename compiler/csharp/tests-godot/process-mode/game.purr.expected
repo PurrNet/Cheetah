@@ -31,7 +31,7 @@ system Lantern_Burn(mut Lantern lantern, query (with Lantern) everyLantern, mut 
     }
     if (lantern.Ticks == 30)
     {
-        Entity<Lantern> made = Spawn(GodotScene0_Lantern(), Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = this }, Godot.ProcessMode { process_mode = 4 });
+        Entity<Lantern> made = Spawn(GodotScene0_Lantern(), Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = this }, Godot.ProcessMode { process_mode = 4 }); // @spawn 0 Lantern
         made.SetParent(this, false);
     }
     foreach (var one in everyLantern)

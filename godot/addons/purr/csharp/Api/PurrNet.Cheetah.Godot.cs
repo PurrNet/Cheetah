@@ -166,6 +166,22 @@ namespace PurrNet.Cheetah
             public Vector3 Force;
             public Vector3 Torque;
         }
+
+        /// <summary>The path of this node's <see cref="PurrNavigationAgent3D"/> changed: it was given somewhere to go, or strayed from the way there. Like <c>path_changed</c>, in the match.</summary>
+        public struct PathChanged : IEvent { }
+
+        /// <summary>This node's <see cref="PurrNavigationAgent3D"/> came near enough to a corner of its path to go for the next. Like <c>waypoint_reached</c>, in the match.</summary>
+        public struct WaypointReached : IEvent
+        {
+            /// <summary>The corner, on the ground.</summary>
+            public Vector3 Position;
+        }
+
+        /// <summary>This node came as near to the target of its <see cref="PurrNavigationAgent3D"/> as <c>TargetDesiredDistance</c>. Like <c>target_reached</c>, in the match.</summary>
+        public struct TargetReached : IEvent { }
+
+        /// <summary>This node came to the target of its <see cref="PurrNavigationAgent3D"/>, or as near as can be walked. Like <c>navigation_finished</c>, in the match.</summary>
+        public struct NavigationFinished : IEvent { }
     }
 
     namespace Builtins
@@ -390,6 +406,44 @@ namespace PurrNet.Cheetah
         {
             get => PurrGodotBridge.CorrectionSmoothing;
             set => PurrGodotBridge.CorrectionSmoothing = value;
+        }
+
+        /// <summary>
+        /// How this machine joins a Consensus match that's under way, over the game's <c>lateJoiners</c> setting, or null
+        /// for that. It applies to the next join, so a game can always check its ranked matches and never those among
+        /// friends.
+        /// </summary>
+        public static LateJoiners? LateJoiners
+        {
+            get => PurrGodotBridge.LateJoiners;
+            set => PurrGodotBridge.LateJoiners = value;
+        }
+
+        /// <summary>
+        /// With <c>LateJoiners.Checked</c>, how many seconds this machine may take to play the match from its start before
+        /// it takes a player's copy instead: 1 to 3600, 20 unless you set it. Set <c>LateJoiners</c> to <c>Checked</c>
+        /// first: the others have no limit.
+        /// </summary>
+        public static int LateJoinLimit
+        {
+            get => PurrGodotBridge.LateJoinLimit;
+            set => PurrGodotBridge.LateJoinLimit = value;
+        }
+
+        /// <summary>
+        /// How far this machine is on its way into the match, from 0 to 1, for a loading bar: 1 once it's in, and 0
+        /// outside a match. It never goes back during a join.
+        /// </summary>
+        public static float JoinProgress => PurrGodotBridge.JoinProgress;
+
+        /// <summary>
+        /// Runs the simulation on its own thread, so a slow tick doesn't hold up the frame. What you see is one frame
+        /// later, or more while ticks are slow. Starts as Project Settings &gt; Cheetah &gt; Separate Thread.
+        /// </summary>
+        public static bool SeparateThread
+        {
+            get => PurrGodotBridge.SeparateThread;
+            set => PurrGodotBridge.SeparateThread = value;
         }
 
         public static void SetDesyncCheck(bool on) => PurrGodotBridge.SetDesyncCheck(on);

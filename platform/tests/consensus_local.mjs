@@ -41,10 +41,11 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods
 // grant: what a ticket says instead of what it would.
 // older: the relay takes whoever comes with no ticket and has matches of two players and 600 ticks, as one on this machine
 // started with --consensus-local has them, whose welcome is an older one. late: how many hellos it answers only once their player closes.
+// lates: how each player said it joins. refuses: the reason a late player hears instead of the ticks.
 // A test changes any of them as it goes. `over` counts the players of each way in.
 export async function createConsensus(options = {}) {
     const lay = { projects: [], registered: null, unlinked: true, regions: ['local'], without: [], says: false, slow: [], away: {}, taken: 0, batches: true, sized: true, piece: 1200, warmup: 150, strays: Infinity,
-        redirect: null, down: false, kept: [], tools: true, matches: {}, udp: null, webrtc: null, older: false, late: 0, over: { udp: 0, websocket: 0, webrtc: 0 }, ...options, asked: [], rooms: new Map(), batched: 0, plain: 0, reports: 0, apart: undefined, farewells: 0, parted: 0, claims: 0, whispers: 0 };
+        redirect: null, down: false, kept: [], tools: true, matches: {}, udp: null, webrtc: null, older: false, late: 0, over: { udp: 0, websocket: 0, webrtc: 0 }, ...options, asked: [], lates: [], rooms: new Map(), batched: 0, plain: 0, reports: 0, apart: undefined, farewells: 0, parted: 0, claims: 0, whispers: 0 };
     const tickets = new Map();
 
     const relay = createServer((request, response) => response.writeHead(404).end());
@@ -200,6 +201,7 @@ export async function createConsensus(options = {}) {
             conn.token = randomBytes(32).toString('hex');
             conn.sequence = 0;
         }
+        lay.lates.push(hello.late);
         Object.assign(conn, { room, slot, came: room.came++, inputs: new Map(), live: false, lost: false, farewell: false, history: room.tick,
             batches: lay.batches && hello.batch === 1, tools: lay.tools && hello.tools === 1, runs: null });
         room.seats[slot] = conn;
@@ -270,6 +272,9 @@ export async function createConsensus(options = {}) {
             if (at !== m.length) conn.close();
         } else if (m[0] === 0x13) {
             report(conn, number, m.subarray(5, 13));
+        } else if (m[0] === 0x15 && lay.refuses !== undefined) {
+            conn.send(Buffer.from([0x89, lay.refuses]));
+            conn.close();
         } else if (m[0] === 0x15) {
             pull(conn, number);
         } else if (m[0] === 0x19) {

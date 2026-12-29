@@ -254,6 +254,36 @@ namespace PurrNet.Cheetah.Unity
 #endif
         }
 
+        // What `before`, a frame the simulation had no step for, read once, put before `input`'s own: its presses,
+        // scroll, movement, text and touches
+        internal static unsafe void Add(ref PurrEmbedInput input, ref PurrEmbedInput before)
+        {
+            for (var i = 0; i < 16; i++)
+            {
+                input.keys[i] |= before.keysPressed[i]; // Let go since: held for this one all the same
+                input.keysPressed[i] |= before.keysPressed[i];
+            }
+            input.mouseButtons |= before.mousePressed;
+            input.mousePressed |= before.mousePressed;
+            input.gamepadButtons |= before.gamepadPressed;
+            input.gamepadPressed |= before.gamepadPressed;
+            input.wheelX += before.wheelX;
+            input.wheelY += before.wheelY;
+            input.movedX += before.movedX;
+            input.movedY += before.movedY;
+            var now = input;
+            input.textCount = before.textCount;
+            for (var i = 0; i < PurrEmbedInput.TextMax; i++) input.text[i] = before.text[i];
+            for (var i = 0; i < now.textCount && input.textCount < PurrEmbedInput.TextMax; i++) input.text[input.textCount++] = now.text[i];
+            input.touchCount = before.touchCount;
+            fixed (byte* bytes = input.touches, first = before.touches)
+            {
+                var touches = (PurrEmbedTouch*)bytes;
+                for (var i = 0; i < before.touchCount; i++) touches[i] = ((PurrEmbedTouch*)first)[i];
+                for (var i = 0; i < now.touchCount && input.touchCount < PurrEmbedInput.TouchMax; i++) touches[input.touchCount++] = ((PurrEmbedTouch*)now.touches)[i];
+            }
+        }
+
         // `pressed`: it went down since the last frame, so it counts as held for this one if it was let go since
         static unsafe void Hold(ref PurrEmbedInput input, int key, bool pressed)
         {

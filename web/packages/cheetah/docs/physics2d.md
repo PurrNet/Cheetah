@@ -58,8 +58,9 @@ rounding `radius`), `SegmentCollider` (`a`, `b`), `ChainCollider` (`points`, `lo
 `density`, `friction`, `bounce` and `trigger` (a segment, a chain and a tilemap have no density).
 
 `Physics2D.TilemapCollider` is a level of square tiles: cell `(col, row)` is `solid[row * columns + col]`, with its
-lowest corner at `offset + (col, row) * tileSize`. The build merges the solid cells into as few boxes as it can, so a
-level of a thousand tiles is a handful of shapes.
+lowest corner at `offset + (col, row) * tileSize`. The build merges the solid cells into a few shapes, however many there
+are. On a static or kinematic body their surface is one outline, so nothing catches on the seams between tiles that lie
+flat; a trigger's tiles, and a dynamic body's, are boxes side by side.
 
 ## One-way platforms
 

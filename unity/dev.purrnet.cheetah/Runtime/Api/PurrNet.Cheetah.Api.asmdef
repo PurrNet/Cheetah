@@ -39,6 +39,11 @@
             "name": "com.unity.modules.vehicles",
             "expression": "1.0.0",
             "define": "PURR_UNITY_VEHICLES"
+        },
+        {
+            "name": "com.unity.modules.ai",
+            "expression": "1.0.0",
+            "define": "PURR_UNITY_AI"
         }
     ],
     "noEngineReferences": false

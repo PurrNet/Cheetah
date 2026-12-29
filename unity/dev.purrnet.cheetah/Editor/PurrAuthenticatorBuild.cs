@@ -15,7 +15,7 @@ using UnityEngine;
 
 namespace PurrNet.Cheetah.Editor
 {
-    // The game's check of who joins (`[assembly: Settings(authenticator = typeof(SteamAuth))]`) where no editor runs it:
+    // The game's check of who joins (PurrMatchSettings.Authenticator, the attribute's or the page's) where no editor runs it:
     // beside a dedicated server, as a program of its own (compiler/csharp/Authenticator, shipped in
     // Editor/Authenticator~), and in a player whose unused code Unity strips.
     internal static class PurrAuthenticatorBuild
@@ -27,27 +27,6 @@ namespace PurrNet.Cheetah.Editor
         static readonly ScriptCompilationOptions DevelopmentOption =
             Enum.TryParse("DevelopmentBuild", out ScriptCompilationOptions development) ? development : ScriptCompilationOptions.None;
 
-        /// <summary>The class the game names, or null for a game that names none.</summary>
-        internal static Type Named()
-        {
-            // As the runtime finds it (PurrAuthenticators.Kind), by the attribute's name: this assembly doesn't
-            // reference the API the game's classes derive from
-            foreach (var type in TypeCache.GetTypesDerivedFrom<Attribute>())
-            {
-                if (type.FullName != "PurrNet.Cheetah.SettingsAttribute") continue;
-                var field = type.GetField("authenticator");
-                foreach (var assembly in PurrLoadedAssemblies.All)
-                {
-                    if (assembly.IsDynamic || !assembly.IsDefined(type, false)) continue;
-                    foreach (var settings in assembly.GetCustomAttributes(type, false))
-                    {
-                        if (field?.GetValue(settings) is Type named) return named;
-                    }
-                }
-            }
-            return null;
-        }
-
         /// <summary>
         /// Puts the game's check beside the built <paramref name="server"/>: `&lt;server&gt;.auth` and
         /// `&lt;server&gt;.authenticator`, where the game names one, and has <paramref name="purr"/>, which built the server
@@ -57,8 +36,9 @@ namespace PurrNet.Cheetah.Editor
         internal static bool Publish(string server, bool release, string purr, bool linux, List<string> said, out string warning)
         {
             warning = null;
-            var kind = Named();
-            if (kind == null) return true;
+            var kind = PurrMatchSettings.Authenticator(out var wrong);
+            if (wrong != null) said.Add($"purr: error: {wrong}");
+            if (kind == null) return wrong == null;
             var package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(PurrAuthenticatorBuild).Assembly);
             var tool = package != null ? Path.Combine(package.resolvedPath, "Editor", "Authenticator~", "purr-auth.dll") : null;
             if (tool == null || !File.Exists(tool))
@@ -166,7 +146,7 @@ namespace PurrNet.Cheetah.Editor
 
         public string GenerateAdditionalLinkXmlFile(BuildReport report, UnityLinkerBuildPipelineData data)
         {
-            var kind = PurrAuthenticatorBuild.Named();
+            var kind = PurrMatchSettings.Authenticator(out _);
             if (kind == null) return null;
             var kept = new HashSet<Type>();
             for (var at = kind; at != null && at.FullName?.StartsWith("PurrNet.Cheetah.MatchAuthenticator", StringComparison.Ordinal) == false; at = at.BaseType)

@@ -199,6 +199,36 @@ namespace PurrNet.Cheetah
         public static void Finish() => throw new System.InvalidOperationException(
             "Match.Finish() needs simulated code. Call it from a [Simulate] method. To leave this machine's session, use Session.Leave().");
 
+        /// <summary>
+        /// The <typeparamref name="T"/> that <paramref name="id"/> owns, in simulated code and in plain C#. If they own
+        /// several, the oldest. <c>false</c> and <c>null</c> if they own none.
+        /// </summary>
+#if GODOT
+        public static bool TryGetPlayer<T>(PlayerID id, out T player) where T : class, ISimulatedNode => PurrGodotBridge.TryGetPlayer(id, out player);
+#else
+        public static bool TryGetPlayer<T>(PlayerID id, out T player) where T : SimulatedIdentity => IdentityHost.TryGetPlayer(id, out player);
+#endif
+
+        /// <summary>
+        /// The <typeparamref name="T"/> that this machine's player owns, in <c>[View]</c> methods and plain C#. Can't be
+        /// used in simulated code, because it differs between machines: take <c>[Sender]</c> in a <c>[Command]</c>.
+        /// </summary>
+#if GODOT
+        public static bool TryGetLocalPlayer<T>(out T player) where T : class, ISimulatedNode => PurrGodotBridge.TryGetLocalPlayer(out player);
+#else
+        public static bool TryGetLocalPlayer<T>(out T player) where T : SimulatedIdentity => IdentityHost.TryGetLocalPlayer(out player);
+#endif
+
+        /// <summary>
+        /// Each player's <typeparamref name="T"/>, the oldest first, in simulated code and in plain C#. One for each
+        /// player, and none for objects nobody owns.
+        /// </summary>
+#if GODOT
+        public static T[] AllPlayers<T>() where T : class, ISimulatedNode => PurrGodotBridge.AllPlayers<T>();
+#else
+        public static T[] AllPlayers<T>() where T : SimulatedIdentity => IdentityHost.AllPlayers<T>();
+#endif
+
         // Every entity that has the identity, in a foreach: a query over it, each row a typed handle. In plain C#, the
         // rows of a component struct this frame shows (Found).
 #if GODOT

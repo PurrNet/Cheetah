@@ -1,7 +1,8 @@
 // The NavMeshes baked in Unity's editor (unity_navmeshes.inc), for simulated code that asks them: what the bake writes of
 // each NavMeshSurface's of a scene, a prefab and a prefab placed in a scene and baked there, and of the one the older
 // Navigation window baked for a scene; what it says of each it leaves out and why, and in a player's build; the ones it
-// lists for the editor to export; the calls that ask an agent type no NavMesh is for; and none of it where no code asks.
+// lists for the editor to export; the calls that ask an agent type no NavMesh is for; and none of it where no code asks. And
+// the package's PurrNavMeshAgent, which walks them.
 
 #if !defined(_WIN32)
 #define _POSIX_C_SOURCE 200809L // fileno, dup, utime's time_t
@@ -65,6 +66,14 @@
 #define SIMULATED(id, n) \
     "--- !u!114 &" #id "0" #n "\nMonoBehaviour:\n  m_GameObject: {fileID: " #id "00}\n  m_Enabled: 1\n" \
     "  m_Script: {fileID: 11500000, guid: " THING ", type: 3}\n"
+// A PurrNavMeshAgent, `fields` being what isn't as it starts
+#define AGENT(id, n, enabled, fields) \
+    "--- !u!114 &" #id "0" #n "\nMonoBehaviour:\n  m_GameObject: {fileID: " #id "00}\n  m_Enabled: " enabled "\n" \
+    "  m_Script: {fileID: 11500000, guid: " PURR_NAVMESH_AGENT_GUID ", type: 3}\n" fields
+#define BODY(id, n, kinematic) \
+    "--- !u!114 &" #id "0" #n "\nMonoBehaviour:\n  m_GameObject: {fileID: " #id "00}\n  m_Enabled: 1\n" \
+    "  m_Script: {fileID: 11500000, guid: " PURR_RIGIDBODY_GUID ", type: 3}\n  m_Mass: 1\n  m_IsKinematic: " kinematic "\n"
+#define BOX(id, n) "--- !u!65 &" #id "0" #n "\nBoxCollider:\n  m_GameObject: {fileID: " #id "00}\n  m_Enabled: 1\n  m_Size: {x: 1, y: 1, z: 1}\n"
 #define WINDOW(data) "--- !u!196 &4\nNavMeshSettings:\n  serializedVersion: 2\n  m_NavMeshData: " data "\n"
 #define ISLAND(id, modifications) \
     "--- !u!1001 &" #id "\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 0}\n    m_Modifications:" modifications "\n" \
@@ -221,7 +230,8 @@ static bool bake_saying(unity_sources *s, char *said, const size_t capacity)
     fflush(stderr);
     const int saved = test_dup(test_fileno(stderr));
     test_dup2(test_fileno(capture), test_fileno(stderr));
-    const bool read = unity_assets_read(SCRATCH "/Assets", NULL, 0, s);
+    static const unity_package packages[] = {{PURR_BOX3D_PACKAGE, "Box3D"}};
+    const bool read = unity_assets_read(SCRATCH "/Assets", packages, 1, s);
     fflush(stderr);
     test_dup2(saved, test_fileno(stderr));
     test_close(saved);
@@ -357,7 +367,10 @@ PURR_TEST(unity_navmeshes_asked_for_an_agent_type_there_is_none_for)
     sys_remove(SCRATCH "/Assets/Island.prefab.meta");
     PURR_CHECK(!bake_saying(&s, said, sizeof said));
     PURR_CHECK(has(said, "Assets/Thing.cs:5: error: Navigation.FindPath asks a baked NavMesh, and the match has none. Add a NavMeshSurface to a scene or "
-                         "prefab of the match, press Bake on it and save, or make one in code with NavMesh.FromMesh\n"));
+                         "prefab of the match, press Bake on it and save, or give an object ground made in code with Navigation.SetGround\n"));
+    unity_sources_free(&s);
+    make_project(none, FACTS(FIND "], \"navigation_ground\": [\"Raft\"], \"unused\": [")); // Which such a call walks too
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
     unity_sources_free(&s);
     make_project(unseen, FACTS(ASK("Navigation.For(\\\"Large\\\").FindPath", "\"Large\"", "9")));
     PURR_CHECK(bake_saying(&s, said, sizeof said) && lacks(said, "error"));
@@ -398,6 +411,143 @@ PURR_TEST(unity_navmeshes_without_settings)
     static char said[32768];
     PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
     PURR_CHECK(has(text_of(&s, UNITY_NAVMESHES_PATH), "areas = [0, 3], neighbors") && has(text_of(&s, UNITY_NAVMESHES_PATH), "agent = \"Humanoid\", first = true"));
+    unity_sources_free(&s);
+    sys_remove_tree(SCRATCH);
+}
+
+// ---- The agents that walk them ----
+
+#define AGENTS(more) FACTS("], \"navigation_agents\": true" more ", \"unused\": [")
+
+// A PurrNavMeshAgent is the package's Agent, with what isn't as that starts: its agent type by its name, and its areas'
+// bits whichever way they were saved
+PURR_TEST(unity_agents_carried)
+{
+    static const char *const agents[] = {
+        OBJECT(10, "Ground") SURFACE(10, 2, "1", DATA(FLOOR)) SURFACE(10, 3, "1", DATA(LARGE)),
+        OBJECT(11, "Plain") AGENT(11, 2, "1", "  m_AgentTypeID: 0\n  m_BaseOffset: 0\n  m_Speed: 3.5\n  m_AngularSpeed: 120\n  m_Acceleration: 8\n"
+                                  "  m_StoppingDistance: 0\n  m_AutoBraking: 1\n  m_Radius: 0.5\n  m_Height: 2\n  m_WalkableMask: -1\n"
+                                  "  m_UpdatePosition: 1\n  m_UpdateRotation: 1\n"),
+        OBJECT(12, "Troll") SIMULATED(12, 2) AGENT(12, 3, "1", "  m_AgentTypeID: -1372625422\n  m_BaseOffset: 0.25\n  m_Speed: 2\n  m_AngularSpeed: 90\n"
+                                                   "  m_Acceleration: 4\n  m_StoppingDistance: 1.5\n  m_AutoBraking: 0\n  m_Radius: 1.5\n  m_Height: 4\n"
+                                                   "  m_WalkableMask: 4294967287\n  m_UpdatePosition: 0\n  m_UpdateRotation: 0\n"),
+        OBJECT(13, "Asleep") AGENT(13, 2, "0", "  m_WalkableMask: 9\n"),
+        OBJECT(14, "Cart") BODY(14, 2, "1") AGENT(14, 3, "1", ""),
+        OBJECT(15, "Crate") BODY(15, 2, "0") BOX(15, 4) AGENT(15, 3, "1", "  m_UpdatePosition: 0\n"),
+        NULL,
+    };
+    make_project(agents, AGENTS(""));
+    unity_sources s;
+    static char said[32768];
+    unity_assets_set_meshes(false);
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    const char *text = text_of(&s, "Assets/Level.unity");
+    PURR_CHECK(times(text, "        Navigation.Agent;\n") == 2 && times(text, "Navigation.Agent") == 5);
+    PURR_CHECK(has(text, "        Navigation.Agent { way = Navigation.Walker { type = \"Large\", mask = -9 }, speed = 2, angularSpeed = 90, acceleration = 4, "
+                         "stoppingDistance = 1.5, autoBraking = false, baseOffset = 0.25, radius = 1.5, height = 4, updatePosition = false, "
+                         "updateRotation = false };\n"));
+    PURR_CHECK(has(text, "        Navigation.Agent { way = Navigation.Walker { mask = 9 }, enabled = false };\n"));
+    PURR_CHECK(has(text, "        Navigation.Agent { updatePosition = false };\n"));
+    // The NavMeshes are the match's for them, though no call asks one
+    PURR_CHECK(has(text, "    Navigation.Surfaces { all = [" BAKED(FLOOR) " }, " BAKED(LARGE) " }] };\n"));
+    PURR_CHECK(has(s.meshes, FLOOR " 23800000 navmesh\n"));
+    unity_sources_free(&s);
+}
+
+// One saved off is out of the walk until it's on
+PURR_TEST(unity_agents_of_an_object_thats_off)
+{
+    static const char *const off[] = {
+        OBJECT(10, "Ground") SURFACE(10, 2, "1", DATA(FLOOR)),
+        NODE(11, "Late", "0", ZERO, 0, " []") SIMULATED(11, 2) AGENT(11, 3, "1", "") SURFACE(11, 4, "1", DATA(FLOOR)),
+        NODE(12, "Later", "0", ZERO, 0, " []") SIMULATED(12, 2) AGENT(12, 3, "1", ""), NULL,
+    };
+    make_project(off, AGENTS(", \"active\": true"));
+    unity_sources s;
+    static char said[32768];
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    const char *text = text_of(&s, "Assets/Level.unity");
+    PURR_CHECK(has(text, "        Navigation.Agent;\n        Navigation.Surfaces { all = [" BAKED(FLOOR) " }] };\n        Navigation.Off;\n"));
+    PURR_CHECK(has(text, "        Navigation.Agent;\n        Navigation.Off;\n") && times(text, "Navigation.Off;") == 2);
+    unity_sources_free(&s);
+}
+
+// What an agent can't do is an error with what to do: nothing to walk for its agent type, an agent type that's gone, and a
+// body the physics moves. And a class whose code reaches its own object's needs one there
+PURR_TEST(unity_agents_that_cant_walk)
+{
+    static const char *const wrong[] = {
+        OBJECT(10, "Ground") SURFACE(10, 2, "1", DATA(FLOOR)),
+        OBJECT(11, "Troll") AGENT(11, 2, "1", "  m_AgentTypeID: -1372625422\n"),
+        OBJECT(12, "Troll two") AGENT(12, 2, "1", "  m_AgentTypeID: -1372625422\n"),
+        OBJECT(13, "Lost") AGENT(13, 2, "1", "  m_AgentTypeID: 77\n"),
+        OBJECT(14, "Crate") BODY(14, 2, "0") BOX(14, 4) AGENT(14, 3, "1", ""),
+        OBJECT(15, "Crate off") BODY(15, 2, "0") BOX(15, 4) AGENT(15, 3, "0", ""),
+        NULL,
+    };
+    unity_sources s;
+    static char said[32768];
+    make_project(wrong, AGENTS(""));
+    PURR_CHECK(!bake_saying(&s, said, sizeof said));
+    PURR_CHECK(has(said, "Assets/Level.unity: error: Troll (\"Troll\") has a PurrNavMeshAgent that walks the NavMesh of the agent type \"Large\", and the match "
+                         "has none baked for it. The match has \"Humanoid\". Use one of those, or bake a NavMesh for \"Large\"\n"));
+    PURR_CHECK(has(said, "Assets/Level.unity: error: Lost (\"Lost\") has a PurrNavMeshAgent whose agent type isn't in the Navigation window any more, so no "
+                         "NavMesh is for it. Pick another Agent Type in its Inspector\n"));
+    PURR_CHECK(has(said, "Assets/Level.unity: error: Crate (\"Crate\") has a PurrNavMeshAgent and a PurrRigidbody that isn't kinematic, and both would move it. "
+                         "Turn on Is Kinematic on the PurrRigidbody, or turn off Update Position on the PurrNavMeshAgent and move the object to its "
+                         "`nextPosition` in a [Simulate] method\n"));
+    PURR_CHECK(times(said, "error") == 3);
+    unity_sources_free(&s);
+    // Any agent walks the ground the game's code makes
+    static const char *const alone[] = {OBJECT(11, "Troll") AGENT(11, 2, "1", "  m_AgentTypeID: -1372625422\n"), NULL};
+    make_project(alone, AGENTS(", \"navigation_ground\": [\"Raft\"]"));
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    unity_sources_free(&s);
+    make_project(alone, AGENTS(""));
+    sys_remove(SCRATCH "/Assets/Island.prefab");
+    sys_remove(SCRATCH "/Assets/Island.prefab.meta");
+    PURR_CHECK(!bake_saying(&s, said, sizeof said));
+    PURR_CHECK(has(said, "Assets/Level.unity: error: Troll (\"Troll\") has a PurrNavMeshAgent that walks a baked NavMesh, and the match has none. Add a "
+                         "NavMeshSurface to a scene or prefab of the match, press Bake on it and save, or give an object ground made in code with "
+                         "Navigation.SetGround\n"));
+    unity_sources_free(&s);
+}
+
+PURR_TEST(unity_agents_a_class_needs)
+{
+    static const char needs[] =
+        "{\"version\": 1, \"assembly\": \"Game\", \"identities\": [{\"name\": \"Thing\", \"class\": \"Thing\", "
+        "\"file\": \"Assets/Thing.cs\", \"line\": 1, \"fields\": [], \"requires\": [\"Navigation.Agent\"], \"methods\": [], \"commands\": []}], "
+        "\"navigation_agents\": true, \"navigation_ground\": [null]}\n";
+    static const char *const without[] = {
+        OBJECT(11, "Bare") SIMULATED(11, 2),
+        OBJECT(12, "Unitys") SIMULATED(12, 2) "--- !u!195 &1203\nNavMeshAgent:\n  m_GameObject: {fileID: 1200}\n  m_Enabled: 1\n  m_Speed: 3.5\n",
+        OBJECT(13, "Has") SIMULATED(13, 2) AGENT(13, 3, "0", ""), NULL,
+    };
+    unity_sources s;
+    static char said[32768];
+    make_project(without, needs);
+    sys_remove(SCRATCH "/Assets/Island.prefab");
+    sys_remove(SCRATCH "/Assets/Island.prefab.meta");
+    PURR_CHECK(!bake_saying(&s, said, sizeof said));
+    PURR_CHECK(has(said, "Assets/Level.unity: error: Bare (\"Bare\") has Thing, which needs a PurrNavMeshAgent on the same object. Add a PurrNavMeshAgent to it\n"));
+    PURR_CHECK(has(said, "Assets/Level.unity: error: Unitys (\"Unitys\") has Thing, which needs a PurrNavMeshAgent on the same object. Its NavMeshAgent is Unity's "
+                         "own. To convert it, right-click it in the Inspector and pick Make Simulated (PurrNavMeshAgent)\n"));
+    PURR_CHECK(times(said, "error") == 2);
+    unity_sources_free(&s);
+}
+
+// Where no simulated code uses an agent, nobody sends it: it's left out, and said
+PURR_TEST(unity_agents_nobody_sends)
+{
+    static const char *const idle[] = {OBJECT(11, "Idle") AGENT(11, 2, "1", ""), NULL};
+    make_project(idle, FACTS(""));
+    unity_sources s;
+    static char said[32768];
+    PURR_CHECK(bake_saying(&s, said, sizeof said));
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Idle (\"Idle\") has a PurrNavMeshAgent, and no simulated code sends one anywhere, so it stays where it is. "
+                         "Call SetDestination on it in a [Simulate] method of a simulated class\n"));
+    PURR_CHECK(lacks(text_of(&s, "Assets/Level.unity"), "Navigation") && has(text_of(&s, "Assets/Level.unity"), "Idle"));
     unity_sources_free(&s);
     sys_remove_tree(SCRATCH);
 }

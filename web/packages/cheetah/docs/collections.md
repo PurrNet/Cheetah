@@ -95,6 +95,7 @@ emoji is one character here, two units there).
 | You write | Why | Write instead |
 |---|---|---|
 | `const pick = this.items; pick.push(2);` | in TypeScript `pick` is the field; in the match it would be a copy | `this.items.push(2);`, or copy it on purpose: `const pick = [...this.items];` |
+| `this.low = this.slots.filter(s => s.count < 2); this.slots[0]!.count++;`, or `[...this.slots]`, `{ ...bag }` with a list in it (`PTS0002`) | in TypeScript both hold the same objects; in the match each has its own | a copy of each, `.map(s => ({ ...s }))`, their indexes, or a `Simulated` class, whose objects are the same ones everywhere |
 | `items.push(...more)`, `const n = items.push(x)` | `push` takes values one at a time, and gives nothing back | `this.items = [...this.items, ...more];`, or push each in a loop, on a line of its own |
 | `items.splice(i, 2)`, `items.splice(i, 1, x)` | `splice` takes one out or puts one in | one `splice` for each |
 | `items.sort()` of a list that isn't of text | it would sort numbers as text | `items.sort((a, b) => a - b)` |

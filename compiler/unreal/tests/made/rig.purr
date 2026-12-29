@@ -1,0 +1,43 @@
+// The puck's Blueprint: a body 1 meter wide that no gravity pulls
+prefab Class_APuck
+{
+    ASimulatedActor;
+    APuck;
+    UnrealLifeSpan;
+    Transform;
+    Box3D.Body { mass = 10, gravityScale = 0 };
+    Box3D.Target;
+    Box3D.Box { size = float3(100, 100, 100), density = 0.001 };
+}
+
+// ...and the post's, as PurrBodies.cpp writes one of two shapes whose channels code changes
+prefab Class_APost
+{
+    ASimulatedActor;
+    APost;
+    UnrealLifeSpan;
+    Transform;
+    Box3D.Body { };
+    Box3D.Target;
+    Box3D.Box { size = float3(100, 100, 100), density = 0.001 };
+    Box3D.CollisionFilter { category = 32, mask = 0x400000003FFFFFFF };
+    UnrealShapes;
+    PurrParts;
+}
+
+component PurrParts { }
+
+event(EarlySpawned) PurrAddParts(mut World world, with PurrParts)
+{
+    Entity part0 = Spawn(Box3D.Part { of = this }, Box3D.Box { size = float3(100, 100, 100), offset = float3(0, 0, 100), density = 0.001 },
+        Box3D.CollisionFilter { category = 32, mask = 0x400000003FFFFFFF });
+    world.Edit<UnrealShapes>(this, its) { its.all.Add(part0); }
+}
+
+// The floor stops every kind but pawns
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(-3500, 0, -500) }, Box3D.Box { size = float3(3000, 1000, 1000), density = 0.001 },
+        Box3D.CollisionFilter { category = 1, mask = 0x400000003FFFFFFB });
+    Spawn(ASimulatedActor, AThrower { Kind = Class_APuck, PostKind = Class_APost }, Transform { });
+}

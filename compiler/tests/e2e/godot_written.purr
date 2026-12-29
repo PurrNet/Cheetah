@@ -1,0 +1,17 @@
+// The match of godot/tests/lower/written.gd's lowered Purr (godot_written_test.c): one Sign, whose answers a singleton
+// copies for the test to read
+
+singleton Answers
+{
+    List<int> said;
+}
+
+event(EarlySpawned) Start(with Main)
+{
+    Spawn(Sign { });
+}
+
+system Copy(Sign s, mut Answers a)
+{
+    a.said = s.said;
+}

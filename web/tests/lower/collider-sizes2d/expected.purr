@@ -4,6 +4,7 @@ using Box2D;
 settings
 {
     title = "collider-sizes2d";
+    rightHanded = true;
 }
 
 scene Main { }

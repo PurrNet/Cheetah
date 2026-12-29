@@ -31,8 +31,7 @@ public partial class Arena : SimulatedIdentity
     [On<Events.PlayerJoined>]
     void Join(Events.PlayerJoined e)
     {
-        foreach (var body in FindAll<Player>())
-            if (body.OwnerId == e.Player) return;        // they still have theirs
+        if (Match.TryGetPlayer<Player>(e.Player, out _)) return;   // they still have theirs
 
         var player = PlayerScene.Instantiate<Player>();  // 1. give it its type
         player.Position = new Vector3(Joined * 4f, 1f, 0f);   // 2. set it up: its place, its fields, its owner
@@ -64,13 +63,11 @@ The bake can't follow another node's field such as `arena.PlayerScene` (PGC0003)
 Keep `Instantiate<T>()`, the assignments and `AddSibling` or `AddChild` together in one block. Decide whether to
 spawn before calling `Instantiate<T>()`. If a value depends on a condition, compute it first.
 
-In Godot C#, you can save the reference after adding the node. GDScript doesn't support this step. For example, a crane with a `public Cargo Hooked;`
-field can write `AddSibling(crate); Hooked = crate;` and use `Hooked` on later ticks.
+After that line, and for the rest of its run, the code that made the node can keep it in a field (`Hooked = crate;`) and
+read and set its fields, its place and its body (`crate.GlobalPosition = hookPoint;`). All of that is part of the spawn.
 
-What you set on the lines right after `AddSibling(crate);` is part of the spawn too, as in Godot:
-`AddSibling(crate); crate.GlobalPosition = hookPoint;`. The node is in the match from the end of the tick, so moving it
-or calling its methods later in the same method is refused (PCS0524). Do that in the node's own
-`[On<Events.EarlySpawned>]` method.
+Its own methods can't be called before its `[On<Events.EarlySpawned>]` has run, at the end of the tick, and the nodes under
+it can't be used before that either (PCS0524).
 
 Where it goes is the line that adds it, as in Godot:
 
@@ -171,6 +168,47 @@ simulated code reads that player's input too, with nothing to write.
 
 To give each child its own owner instead, turn it off for the whole game with
 `[assembly: Settings(propagateOwnership = false)]` ([A game's settings](settings.md)).
+
+### A player's own object
+
+Get the node that stands for a player from the player. A command gets the one of whoever sent it:
+
+```csharp
+public partial class Player : SimulatedIdentity
+{
+    public int Coins = 100;
+}
+```
+
+The shop then takes the buyer's coins:
+
+```csharp
+public partial class Shop : SimulatedIdentity
+{
+    public int Sold;
+
+    [Command]
+    public void Buy(int price, [Sender] Player buyer = null)   // a button calls shop.Buy(5)
+    {
+        if (buyer == null || buyer.Coins < price) return;
+        buyer.Coins -= price;
+        Sold++;
+    }
+}
+```
+
+| To get | Write | Where |
+|---|---|---|
+| Who sent a command | `[Sender] Player buyer = null` | A `[Command]`, last |
+| A player's | `Match.TryGetPlayer<Player>(id, out var player)` | Anywhere |
+| Everyone's, the oldest first | `Match.AllPlayers<Player>()` | Anywhere |
+| This machine's | `Match.TryGetLocalPlayer<Player>(out var player)` | A `[View]`, an `[On<T>, Local]` or plain C# |
+
+- There is nothing to register: it's the object of that class the player owns now. Give it to someone else, and it's
+  theirs.
+- A player with none gives `null` (or `false`): before their object is spawned, and after it's destroyed. Test it.
+- If a player owns several of the class, you get the oldest, the same one on every machine.
+- An object that is turned off still counts.
 
 A player takes or hands back an object by sending a command: see [Commands](commands.md).
 

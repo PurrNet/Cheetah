@@ -304,13 +304,14 @@ public partial class Runner : SimulatedCharacterBody3D
 | `_input(event)`, `_unhandled_input(event)` | Read `Input` in a tick. For mouse look, see [Input](input.md) |
 | `body_entered.connect(_hit)` | `#@on(body_entered)` above `_hit`. A signal connected in the editor's Node dock: disconnect it there |
 | `$HitBox.body_entered.connect(...)` | A script that extends `SimulatedArea3D` on `HitBox`, which calls its parent's |
-| `scene.instantiate()` | `scene.instantiate() as Enemy`, with everything set before `add_child` ([Spawning](spawning.md)) |
+| `scene.instantiate()` | `scene.instantiate() as Enemy` ([Spawning](spawning.md)) |
 | `get_tree().get_nodes_in_group("enemies")` | `Simulated.find_all(Enemy)` |
 | `await get_tree().create_timer(1.0).timeout` | The same, in the match's time |
 | A `Timer` node | A field counted down in a tick, or the `await` above |
 | A tween or an `AnimationPlayer` that shows | In a `Simulated.view(func(): ...)` |
 | A tween that moves a platform or a door | Move it in a tick: `position = position.move_toward(target, speed * delta)` |
 | An `AnimationPlayer` the game depends on | [PurrAnimator](animator.md) |
+| A `NavigationAgent3D` that leads a body | [PurrNavigationAgent3D](navigation.md#an-agent) |
 | A button that changes the match | A [command](commands.md) |
 | `visible = false`, to turn an object off | `process_mode`, in the match ([Active](active.md)) |
 | A game manager autoload | A simulated node in the main scene. Its `static var`s are one for the whole match |
@@ -337,13 +338,14 @@ public partial class Runner : SimulatedCharacterBody3D
 | `_Ready()` that sets the match's fields | An `[On<Events.Spawned>]` method ([When it is made](scripts.md#when-it-is-made-and-destroyed)) |
 | `_Input`, `_UnhandledInput` | Read `Input` in a tick. For mouse look, see [Input](input.md) |
 | `BodyEntered += Hit` | A handler of the match's contact events ([Physics](physics.md)) |
-| `scene.Instantiate<Enemy>()` | The same, with everything set before `AddChild` ([Spawning](spawning.md)) |
+| `scene.Instantiate<Enemy>()` | The same ([Spawning](spawning.md)) |
 | `GetTree().GetNodesInGroup("enemies")` | `FindAll<Enemy>()` |
 | `await ToSignal(GetTree().CreateTimer(1), ...)` | The same, in the match's time, in an `async PurrTask` method ([Waiting](coroutines.md)) |
 | A `Timer` node | A field counted down in a tick, or the `await` above |
 | A tween or an `AnimationPlayer` that shows | In a `View(() => ...)` |
 | A tween that moves a platform or a door | Move it in a tick |
 | An `AnimationPlayer` the game depends on | [PurrAnimator](animator.md) |
+| A `NavigationAgent3D` that leads a body | [PurrNavigationAgent3D](navigation.md#an-agent) |
 | A button that changes the match | A [command](commands.md) |
 | A game manager autoload | A simulated node in the main scene. Its statics are one for the whole match |
 

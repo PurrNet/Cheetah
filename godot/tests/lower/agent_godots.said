@@ -1,0 +1,3 @@
+4:14 Simulated code can't use Godot's own navigation (`NavigationAgent3D`), which every machine would work out differently. Put a PurrNavigationAgent3D, which has the same members, under this node in its place, and write `PurrNavigationAgent3D` here.
+6:13 The match's is 3D: for a 2D game, keep a `Navigation.NavMesh` that code makes in a field
+13:33 Ask the baked regions with `Navigation.find_path(position, goal, corners)`

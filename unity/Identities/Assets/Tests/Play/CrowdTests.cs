@@ -1663,9 +1663,11 @@ namespace Identities.Tests
             yield return null;
             Assert.AreEqual(0, runner.WaitingSourceCount, "settled scene has no waiting sources");
 
-            // Hide the scene object so its UnityEngine.Source (node 1) waits like an async-loading scene object
+            // Hide the scene object so its UnityEngine.Source (node 1) waits like an async-loading scene object: by its
+            // name, and from what the runner has shown, which finds an object whatever it's called now
             var originalName = crowd.gameObject.name;
             crowd.gameObject.name = "Crowd_Hidden";
+            runner.showedIn.Clear();
             Object.Destroy(crowd.GetComponent<PurrEntity>());
             try
             {

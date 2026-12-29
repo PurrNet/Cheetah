@@ -176,12 +176,12 @@ try {
     assert.match(by, /^\S+ \([0-9a-f]{16}\)$/, "made-by says which purr built the game");
     assert(readFileSync(join(out, "gen", "library.c"), "utf8").includes(`return "${by}";`), "...as the game's library says it of itself");
     assert.equal(readFileSync(join(out, "game-hash"), "utf8").length, 16);
-    // The build's schema says the game's hash and its types'; the project's copy, which Unity imports and source
-    // control keeps, says the types' alone (build.c, write_unity_package)
-    const inPackage = readFileSync(join(project, "Packages", "dev.purrnet.cheetah.generated", "schema.json"), "utf8");
+    // The build's schema says the game's hash and its types'; the one the project's C# was written from says the types'
+    // alone (build.c, write_unity_package)
+    const keptSchema = readFileSync(join(out, "package", "schema.json"), "utf8");
     assert.match(readFileSync(join(out, "schema.json"), "utf8"), /^\{"abi":2,"hash":"[0-9A-F]{16}","typesHash":"[0-9A-F]{16}",/);
-    assert.match(inPackage, /^\{"abi":2,"typesHash":"[0-9A-F]{16}","game":/, "the package's schema has no hash of the game's own");
-    JSON.parse(inPackage);
+    assert.match(keptSchema, /^\{"abi":2,"typesHash":"[0-9A-F]{16}","game":/, "the C#'s schema has no hash of the game's own");
+    JSON.parse(keptSchema);
     // The schedule is beside the build, as purr schedule says it of the same project: Unity's windows and its hints
     // read it. The build's own compile writes it (build.c, keep_schedule): no other purr is asked, so nothing of an
     // answer is ever beside it
@@ -255,7 +255,8 @@ try {
         ["the editor's record of each object went", () => rmSync(objects)],
         ["the newest library went", () => rmSync(join(out, libraries().at(-1)))],
         ["the host library went", () => rmSync(join(out, embedLibrary))],
-        ["the C# written of the game into the project went", () => rmSync(join(project, "Packages", "dev.purrnet.cheetah.generated", "schema.json"))],
+        ["the C# written of the game into the project went", () => rmSync(join(project, "Packages", "dev.purrnet.cheetah.generated", "PurrGame.cs"))],
+        ["what purr keeps of that C# went", () => rmSync(join(out, "package"), { recursive: true })],
         ["the installation changed", () => put(join(installation, "lib", "native", "libpurr_platform.a"), "!<arch>\nnew\n")],
     ];
     for (const [what, change] of steps) {

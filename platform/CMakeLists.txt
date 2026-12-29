@@ -208,6 +208,22 @@ if(NOT PURR_WEB)
     set_tests_properties(purr_platform_embed PROPERTIES TIMEOUT 60)
 endif()
 
+# Its frames on a thread beside the program's (purr_embed_frame_begin), which a page has none of
+if(NOT PURR_WEB)
+    purr_add_game(purr_platform_embed_beside SOURCES tests/embed.purr tests/embed.tprefab NAME game EMBED
+        HOST tests/embed_beside.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+    # ...and in a game whose ticks run beside its views (ticksAlongsideViews)
+    purr_add_game(purr_platform_embed_beside_views SOURCES tests/embed.purr tests/embed.tprefab NAME game EMBED DEFINES ALONGSIDE
+        HOST tests/embed_beside.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+    foreach(beside purr_platform_embed_beside purr_platform_embed_beside_views)
+        target_include_directories(${beside} PRIVATE "${PROJECT_SOURCE_DIR}/tests" src)
+        target_link_libraries(${beside} PRIVATE purr_platform)
+        add_test(NAME ${beside} COMMAND ${beside})
+        set_tests_properties(${beside} PROPERTIES TIMEOUT 120)
+        purr_threads_test(${beside})
+    endforeach()
+endif()
+
 # The desync check: a match whose C reads something besides its world, found when its ticks are run again
 purr_add_game(purr_platform_embed_desync SOURCES tests/embed_desync.purr NAME game EMBED
     HOST tests/embed_desync.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
@@ -501,6 +517,18 @@ if(NOT PURR_WEB)
     add_test(NAME purr_platform_alongside COMMAND purr_platform_alongside)
     set_tests_properties(purr_platform_alongside PROPERTIES TIMEOUT 300)
     purr_threads_test(purr_platform_alongside)
+
+    # ...and the ticks a player who comes late to a Consensus room missed, which that thread runs too
+    add_executable(purr_platform_consensus_late "${PROJECT_SOURCE_DIR}/tests/test_session_consensus.c"
+        "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+    target_compile_definitions(purr_platform_consensus_late PRIVATE PURR_CONSENSUS_REAL_POOL=1)
+    target_include_directories(purr_platform_consensus_late PRIVATE "${PROJECT_SOURCE_DIR}/tests"
+        "${PROJECT_SOURCE_DIR}/engine/src")
+    target_link_libraries(purr_platform_consensus_late PRIVATE purr_platform)
+    add_test(NAME purr_platform_consensus_late COMMAND purr_platform_consensus_late
+        consensus_session_joins_late_on_the_pools_own_thread)
+    set_tests_properties(purr_platform_consensus_late PROPERTIES TIMEOUT 120)
+    purr_threads_test(purr_platform_consensus_late)
 endif()
 
 # Time travel inside another program (purr/embed.h) and the timeline under it (purr/timeline.h): pausing,
@@ -714,10 +742,17 @@ if(NOT PURR_WEB)
         # compiles on every core, stalled Chrome's page
         set_tests_properties(purr_platform_rooms PROPERTIES TIMEOUT 180 RUN_SERIAL TRUE)
         # The same players through PurrLay, PurrNet's relay: a balancer and relay of
-        # its protocol on this machine (tests/purrlay.mjs).
+        # its protocol on this machine (tests/purrlay.mjs), its WebRTC gateway
+        # on our own (tests/gateway.c).
+        add_executable(purr_platform_gateway tests/gateway.c)
+        target_include_directories(purr_platform_gateway PRIVATE src)
+        target_link_libraries(purr_platform_gateway PRIVATE purr_platform)
         add_test(NAME purr_platform_purrlay
-            COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/purrlay.mjs" $<TARGET_FILE:purr_platform_rooms>)
-        set_tests_properties(purr_platform_purrlay PROPERTIES TIMEOUT 240)
+            COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/purrlay.mjs" $<TARGET_FILE:purr_platform_rooms>
+                $<TARGET_FILE:purr_platform_gateway>)
+        # (Six cases at once)
+        set_tests_properties(purr_platform_purrlay PROPERTIES TIMEOUT 400 PROCESSORS 6)
+        purr_threads_test(purr_platform_purrlay purr_platform_rooms purr_platform_gateway) # The way there's own thread
     endif()
 
     # Sessions over real UDP, on this machine.
@@ -968,9 +1003,10 @@ if(PURR_WEB)
             "${CMAKE_CURRENT_BINARY_DIR}/purr_platform_web_rooms_purrlay-browser" purrlay)
     set_tests_properties(purr_platform_web_rooms_purrlay PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:" TIMEOUT 120
         PROCESSORS ${PURR_WEB_TEST_PROCESSORS})
-    # ...and on PurrLay, the match changes hands, its host leaving or its machine losing its power, one its host ended stays
-    # ended, and a host that loses the relay keeps its match and its room.
-    foreach(purrlay_mode handover vanish ended reopen)
+    # ...and on PurrLay, the match changes hands, its host leaving, its page closing or its machine losing its power, one its
+    # host ended stays ended, a host that loses the relay keeps its match and its room, and one alone in it keeps telling the
+    # relay it's there. All of it on WebRTC to the relay, and some on WebSockets too, for a relay that has none free.
+    foreach(purrlay_mode handover vanish quiet ended reopen closed websocket handover+websocket reopen+websocket)
         add_test(NAME purr_platform_web_rooms_purrlay_${purrlay_mode}
             COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/web_rooms.mjs" "${PURR_BROWSER}"
                 "$<TARGET_FILE_DIR:purr_platform_web_rooms>/purr_platform_web_rooms.html"

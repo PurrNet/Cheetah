@@ -5,7 +5,7 @@ class_name PurrWebSimulation
 extends Object
 
 # <embed_api abi>
-const EMBED_ABI := 67
+const EMBED_ABI := 70
 # </embed_api>
 const TEXT_MAX := 32
 
@@ -40,7 +40,7 @@ class _InputAt: # purr_embed_input
 	const GAMEPAD_PRESSED := 744
 
 class _StatusAt: # purr_embed_status
-	const SIZE := 408
+	const SIZE := 416
 	const STATE := 0
 	const REASON := 4
 	const PLAYER := 8
@@ -67,6 +67,7 @@ class _StatusAt: # purr_embed_status
 	const RECEIVED_RATE := 396
 	const AGAIN_RATE := 400
 	const AHEAD_TICKS := 404
+	const JOIN_PROGRESS := 408
 
 class _SessionEventAt: # purr_embed_session_event
 	const SIZE := 336
@@ -458,6 +459,8 @@ func status() -> Dictionary:
 		"quit": s[_StatusAt.QUIT] != 0, "disconnects": s.decode_u32(_StatusAt.DISCONNECTS), "again_ticks": s.decode_u32(_StatusAt.AGAIN_TICKS),
 		"sent_rate": s.decode_u32(_StatusAt.SENT_RATE), "received_rate": s.decode_u32(_StatusAt.RECEIVED_RATE),
 		"again_rate": s.decode_u32(_StatusAt.AGAIN_RATE), "ahead_ticks": s.decode_u32(_StatusAt.AHEAD_TICKS),
+		"match": s.decode_u16(_StatusAt.MATCH),
+		"join_progress": s.decode_float(_StatusAt.JOIN_PROGRESS),
 	}
 
 
@@ -1166,8 +1169,20 @@ func timeout(seconds: int) -> void:
 	_keep("timeout", str(seconds))
 
 
+func late_join(how: int) -> void:
+	_keep("late_join", str(how))
+
+
 func network_says_lost(says: bool) -> void:
 	_keep("network_says_lost", str(int(says)))
+
+
+func network_reliable(serial: int, reliable: bool) -> void:
+	_keep("network_reliable", str(serial) + "," + str(int(reliable)))
+
+
+func network_takes_codes(takes: bool) -> void:
+	_keep("network_takes_codes", str(int(takes)))
 # </embed_api>
 
 

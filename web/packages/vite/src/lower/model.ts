@@ -5,6 +5,12 @@ import ts from "@typescript/typescript6";
 import { BUILTIN, ENGINE, GENERIC, LEADING, WORDS } from "./words.g.js";
 
 /** A type the match holds. */
+/**
+ * Goes before each name of the physics package's that the lowering writes, so that a game's own `Hit` or `Box` isn't
+ * taken for it: Out.settle writes the name alone, or with its package where the game has one of that name.
+ */
+export const PACKAGE = "purrPackage__";
+
 export type PType =
     | { readonly k: "shared"; readonly name: string }
     /** A struct declared in TypeScript, `type Cell = { x: i32; y: i32 }`: a value the match copies where TypeScript would share it. */
@@ -26,6 +32,7 @@ export type PType =
     | { readonly k: "navPath" }
     | { readonly k: "navHit" }
     | { readonly k: "navNearest" }
+    | { readonly k: "navGround" }
     | { readonly k: "chunk" }
     | { readonly k: "audience" }
     | { readonly k: "visibilityGroup" }
@@ -63,6 +70,8 @@ export type PType =
     | { readonly k: "physicsComp"; readonly dim: 2 | 3; readonly name: string; readonly purr: string }
     /** A Physics3D.WheelCollider: a part of its car, an entity of its own, so a value of it is a reference (wheels.ts). */
     | { readonly k: "wheel" }
+    /** A PurrNavMeshAgent: a reference to the entity it's on (agents.ts). */
+    | { readonly k: "agent" }
     /** A handle to an entity of a `defineEntity` bundle. */
     | { readonly k: "defined"; readonly of: SimEntity };
 
@@ -85,6 +94,7 @@ export const NAV_PATH_STATUS: PType = { k: "navPathStatus" };
 export const NAV_PATH: PType = { k: "navPath" };
 export const NAV_HIT: PType = { k: "navHit" };
 export const NAV_NEAREST: PType = { k: "navNearest" };
+export const NAV_GROUND: PType = { k: "navGround" };
 export const CHUNK: PType = { k: "chunk" };
 export const AUDIENCE: PType = { k: "audience" };
 export const VISIBILITY_GROUP: PType = { k: "visibilityGroup" };
@@ -94,6 +104,7 @@ export const ANIM_STATE_INFO: PType = { k: "animStateInfo" };
 export const ANIM_TRANSITION_INFO: PType = { k: "animTransitionInfo" };
 export const PLAYER_CAMERA: PType = { k: "playerCamera" };
 export const WHEEL: PType = { k: "wheel" };
+export const AGENT: PType = { k: "agent" };
 
 /** A Map or Set key type as Purr writes it (entities are plain `Entity`, not `Entity<T>`). */
 export function purrKeyType(type: PType): string {
@@ -122,6 +133,7 @@ export function purrType(type: PType): string {
     case "navPath": return "PurrNavPath";
     case "navHit": return "PurrNavHit";
     case "navNearest": return "PurrNavNearest";
+    case "navGround": return "PurrNavGround";
     case "chunk": return "Chunks.Chunk";
     case "audience": return "Audience";
     case "visibilityGroup": return "VisibilityGroup";
@@ -139,12 +151,13 @@ export function purrType(type: PType): string {
     case "ray": return "PurrRay";
     case "playerCamera": return "PurrPlayerCamera";
     case "input": return type.of.name;
-    case "event": return type.name;
-    case "bodyType": return "BodyType";
+    case "event": return type.physics ? PACKAGE + type.name : type.name;
+    case "bodyType": return `${PACKAGE}BodyType`;
     case "carDrive": return "Box3D.CarDrive";
-    case "rayHit": return type.wheel ? "Box3D.WheelGround" : "RayHit";
-    case "physicsComp": return type.purr;
+    case "rayHit": return type.wheel ? "Box3D.WheelGround" : `${PACKAGE}RayHit`;
+    case "physicsComp": return PACKAGE + type.purr;
     case "wheel": return "Entity<Box3D.Wheel>";
+    case "agent": return "Entity<Navigation.Agent>";
     case "defined": return `Entity<${type.of.name}>`;
     }
 }
@@ -171,6 +184,7 @@ export function spoken(type: PType): string {
     case "navPath": return "a Navigation.Path";
     case "navHit": return "a Navigation.Hit";
     case "navNearest": return "a Navigation.NearestPoint";
+    case "navGround": return "a Navigation.GroundPoint";
     case "chunk": return "a Chunk";
     case "audience": return "an Audience";
     case "visibilityGroup": return "a VisibilityGroup";
@@ -195,6 +209,7 @@ export function spoken(type: PType): string {
     case "rayHit": return `a Physics${type.dim}D.${type.wheel ? "WheelHit" : "RayHit"}`;
     case "physicsComp": return `a Physics${type.dim}D.${type.name}`;
     case "wheel": return "a Physics3D.WheelCollider";
+    case "agent": return "a PurrNavMeshAgent";
     case "defined": return `a ${type.of.name}`;
     }
 }
@@ -281,13 +296,13 @@ export interface SimStructField {
     readonly doc: string;
 }
 
-/** Whether a wheel is anywhere in `type`: what the match can't keep, since a wheel is asked for by its name. */
-export function holdsWheel(type: PType): boolean {
+/** Whether a wheel or an agent is anywhere in `type`, and which: what the match can't keep, since a method asks for its own and has another's from its entity. */
+export function holdsPart(type: PType): "wheel" | "agent" | null {
     switch (type.k) {
-    case "wheel": return true;
-    case "list": case "set": return holdsWheel(type.of);
-    case "map": return holdsWheel(type.key) || holdsWheel(type.value);
-    default: return false;
+    case "wheel": case "agent": return type.k;
+    case "list": case "set": return holdsPart(type.of);
+    case "map": return holdsPart(type.key) ?? holdsPart(type.value);
+    default: return null;
     }
 }
 
@@ -369,7 +384,7 @@ export interface SimParam {
     readonly node: ts.ParameterDeclaration;
     readonly type: PType;
     /** Sibling / ECS component parameter injected on a @simulate, @on or @command method. */
-    readonly component?: "simulated" | "physics" | "animator";
+    readonly component?: "simulated" | "physics" | "animator" | "agent";
     /**
      * For a collider that is a part of the entity (a wheel, a second collider of a kind): the entity's component that
      * keeps the part, `PurrWheel_frontLeft`, asked for by the name defineEntity gives it.
@@ -464,6 +479,12 @@ export type SimEntitySlot =
         readonly kind: "animator";
         readonly options: ReadonlyMap<string, ts.Expression>;
         readonly node: ts.Node;
+    }
+    | {
+        readonly key: string;
+        readonly kind: "agent";
+        readonly options: ReadonlyMap<string, ts.Expression>;
+        readonly node: ts.Node;
     };
 
 /** A top-level `export const Name = defineEntity({ ... })` declaration. */
@@ -498,8 +519,8 @@ export interface SimBehaviorTree {
     readonly run: string;
     readonly root: SimTreeNode;
     readonly leaves: readonly SimMethod[];
-    /** Run somewhere, so its Run is written. */
-    used: boolean;
+    /** The Runs written: each class one is for (Tree.treeRun), and its name. */
+    readonly runs: Map<SimClass, string>;
 }
 
 export interface SimClass {

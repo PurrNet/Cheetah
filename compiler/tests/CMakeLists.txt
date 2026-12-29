@@ -43,6 +43,7 @@ purr_add_game(purrc_e2e_scene_readiness SOURCES e2e/scene_preparation_empty.purr
 target_include_directories(purrc_e2e_scene_readiness PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_scene_readiness COMMAND purrc_e2e_scene_readiness)
 purr_e2e_test(move_clamp)
+purr_e2e_test(entity_order)
 purr_e2e_test(map_iteration)
 purr_e2e_test(structural)
 purr_e2e_test(reach)
@@ -184,6 +185,7 @@ add_test(NAME purrc_e2e_entity_of_kept_all COMMAND purrc_e2e_entity_of_kept_all)
 purr_e2e_test(prefab_value)
 # ...and in a game with no prefab it can name: it makes nothing, and its components are checked and passed
 purr_e2e_test(prefab_value_none)
+purr_e2e_test(prefab_if_present)
 purr_e2e_test(prefab_value_alias)
 # Data rows read through a value of their type, and the same game written by hand as an enum and functions: one hash
 set(PURR_DATA_ROWS_HASH 234471794609232356ull)
@@ -224,12 +226,20 @@ purr_e2e_test(flags)
 purr_e2e_test(properties)
 purr_e2e_test(transforms) # Shared component placement, checked parenting and hierarchy state
 purr_e2e_test(children) # What is under an entity, in the order its children were given their parent
+purr_e2e_test(destroy_alone) # What is under an entity as it is destroyed: who has the component stays, where it is
 # Whether an entity is there (world.Exists), of one spawned in the same tick by a row on a thread too
 purr_e2e_test(exists)
 purr_test_parallel_work(purrc_e2e_exists 1u)
 if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_exists PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_exists PRIVATE PURR_EXISTS_THREADS=1)
+endif()
+# Code reads and changes what it has just spawned, for the rest of its run (compiler/src/made.h), on a thread too
+purr_e2e_test(made)
+purr_test_parallel_work(purrc_e2e_made 1u)
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_made PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_made PRIVATE PURR_MADE_THREADS=1)
 endif()
 # Transform.position reads its entity's ancestors' Transform: the schedule counts it, and the world on threads is one thread's
 purr_e2e_test(position_roots SOURCES e2e/position_roots.purr e2e/position_roots.tprefab)
@@ -476,6 +486,19 @@ foreach(host IN ITEMS csharp godot web)
     purr_e2e_test(two_trees_${host} SOURCES "${CMAKE_CURRENT_BINARY_DIR}/two_trees_${host}/game.purr" ${rig}
         PACKAGES BehaviorTrees "${PROJECT_SOURCE_DIR}/packages/behaviortrees/behaviortrees.purr")
 endforeach()
+# ...and a tree of a class others are under: each step runs as the class of the entity has it
+set(PURR_TREES_INHERIT_csharp "compiler/csharp/tests/behavior-trees-inherit/behavior-trees-inherit.purr.expected")
+set(PURR_TREES_INHERIT_godot "godot/tests/lower/behavior_trees_inherit.purr")
+set(PURR_TREES_INHERIT_web "web/tests/lower/behavior-trees-inherit/expected.purr")
+foreach(host IN ITEMS csharp godot web)
+    configure_file("${PROJECT_SOURCE_DIR}/${PURR_TREES_INHERIT_${host}}" "${CMAKE_CURRENT_BINARY_DIR}/trees_inherit_${host}/game.purr" COPYONLY)
+    set(rig)
+    if(host STREQUAL "godot")
+        set(rig e2e/trees_inherit_godot.purr)
+    endif()
+    purr_e2e_test(trees_inherit_${host} SOURCES "${CMAKE_CURRENT_BINARY_DIR}/trees_inherit_${host}/game.purr" ${rig}
+        PACKAGES BehaviorTrees "${PROJECT_SOURCE_DIR}/packages/behaviortrees/behaviortrees.purr")
+endforeach()
 # A list's methods that take a block
 purr_e2e_test(list_blocks)
 # The `machine` and `tree` statements those are lowered to
@@ -487,6 +510,10 @@ purr_e2e_test(machines_and_trees
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-heard/identity-heard.purr.expected"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_heard_run/game.purr" COPYONLY)
 purr_e2e_test(identity_heard_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_heard_run/game.purr")
+# A player's object by the player who owns it: a command's sender, Player.TryGetPlayer and Player.allPlayers
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-player-objects/identity-player-objects.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_player_objects_run/game.purr" COPYONLY)
+purr_e2e_test(identity_player_objects_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_player_objects_run/game.purr")
 # A class given to an entity later, by AddComponent<T>(): its handler of EarlySpawned runs for an entity made with it,
 # not as it is given later (compiler/csharp/tests/identity-added, PCS0512's advice)
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-added/identity-added.purr.expected"
@@ -732,6 +759,14 @@ foreach(file identity-under-run.purr.expected objects.tprefab)
 endforeach()
 purr_e2e_test(identity_under_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_under_run/game.purr"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_under_run/objects.tprefab" e2e/identity_under_run_scene.purr)
+# Objects their own code keeps across scene loads from under a parent (compiler/csharp/tests/identity-keep-nested):
+# transform.SetParent(null), then DontDestroyOnLoad(gameObject), as the scene that made them goes
+foreach(file identity-keep-nested.purr.expected objects.tprefab)
+    string(REPLACE "identity-keep-nested.purr.expected" "game.purr" to "${file}")
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-keep-nested/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_keep_nested_run/${to}" COPYONLY)
+endforeach()
+purr_e2e_test(identity_keep_nested_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_keep_nested_run/game.purr"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_keep_nested_run/objects.tprefab" e2e/identity_keep_nested_run_scene.purr)
 # Unity's objects in the simulation's collections (compiler/csharp/tests/identity-pool): the corpus's ObjectPool, a
 # queue of GameObjects for each kind in a dictionary, taken from and given back to by a User
 foreach(file identity-pool.purr.expected objects.tprefab)
@@ -833,6 +868,17 @@ if(NOT PURR_TOOLS_ONLY)
         "${CMAKE_CURRENT_BINARY_DIR}/identity_kept_bodies_run/game.purr"
         PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
     target_link_libraries(purrc_e2e_identity_kept_bodies_run PRIVATE purr_box3d)
+    # ...and that of an object the same tick made, kept on the line after its Instantiate: there from that line on, and
+    # none for a prefab with no body (compiler/csharp/tests/identity-made-bodies)
+    foreach(file identity-made-bodies.purr.expected objects.tprefab)
+        string(REPLACE "identity-made-bodies.purr.expected" "game.purr" to "${file}")
+        configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-made-bodies/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_made_bodies_run/${to}" COPYONLY)
+    endforeach()
+    purr_e2e_test(identity_made_bodies_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_made_bodies_run/game.purr"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_made_bodies_run/objects.tprefab" e2e/identity_made_bodies_run_scene.purr
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+    target_link_libraries(purrc_e2e_identity_made_bodies_run PRIVATE purr_box3d)
     # ...and a method of another object that uses that object's own PurrRigidbody (kept in a field, or asked with
     # GetComponent), called through a reference and through an interface: each handed that entity's Box3D.Body
     # (compiler/csharp/tests/identity-reach-bodies)
@@ -886,6 +932,9 @@ if(NOT PURR_TOOLS_ONLY)
         PACKAGES Godot ${godot_package})
     # Rect2, Rect2i and AABB, each answer Godot's own (godot/tests/lower/rects.gd and .answers)
     purr_e2e_test(godot_rects SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/rects.purr" e2e/godot_rects.purr
+        PACKAGES Godot ${godot_package})
+    # Colors, rects and stripped strings as text, each answer Godot's own (godot/tests/lower/written.gd and .answers)
+    purr_e2e_test(godot_written SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/written.purr" e2e/godot_written.purr
         PACKAGES Godot ${godot_package})
     # Functions a local keeps, each answer Godot's own (godot/tests/lower/kept.gd and .answers)
     purr_e2e_test(godot_kept SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/kept.purr" e2e/godot_kept.purr
@@ -941,6 +990,24 @@ if(NOT PURR_TOOLS_ONLY)
     purr_e2e_test(web_sweeps2d_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_sweeps2d_run/game.purr"
         PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
     target_link_libraries(purrc_e2e_web_sweeps2d_run PRIVATE purr_box2d)
+    # ...what a method does with an entity it has just spawned (web/tests/lower/made)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/made/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_made_run/game.purr" COPYONLY)
+    purr_e2e_test(web_made_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_made_run/game.purr"
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+    target_link_libraries(purrc_e2e_web_made_run PRIVATE purr_box3d)
+    # ...and a class whose objects have a body, all or some of them (web/tests/lower/body-under-base, body-on-some)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/body-under-base/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_body_under_base_run/game.purr" COPYONLY)
+    purr_e2e_test(web_body_under_base_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_body_under_base_run/game.purr"
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+    target_link_libraries(purrc_e2e_web_body_under_base_run PRIVATE purr_box3d)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/body-on-some/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_body_on_some_run/game.purr" COPYONLY)
+    purr_e2e_test(web_body_on_some_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_body_on_some_run/game.purr"
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+    target_link_libraries(purrc_e2e_web_body_on_some_run PRIVATE purr_box3d)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/physics-names/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_physics_names_run/game.purr" COPYONLY)
+    purr_e2e_test(web_physics_names_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_physics_names_run/game.purr"
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+    target_link_libraries(purrc_e2e_web_physics_names_run PRIVATE purr_box3d)
     # ...and its other queries (web/tests/lower/queries, queries2d)
     configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/queries/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_queries_run/game.purr" COPYONLY)
     purr_e2e_test(web_queries_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_queries_run/game.purr"
@@ -950,6 +1017,10 @@ if(NOT PURR_TOOLS_ONLY)
     purr_e2e_test(web_queries2d_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_queries2d_run/game.purr"
         PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
     target_link_libraries(purrc_e2e_web_queries2d_run PRIVATE purr_box2d)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/tilemap-seams/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_seams_run/game.purr" COPYONLY)
+    purr_e2e_test(web_tilemap_seams_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_seams_run/game.purr"
+        PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
+    target_link_libraries(purrc_e2e_web_tilemap_seams_run PRIVATE purr_box2d)
     # Physics2D.IgnoreCollision from code, in Unity: a pair ignored falls through, and one said to meet again is pushed out
     # (compiler/csharp/tests/identity-ignore2d)
     configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-ignore2d/identity-ignore2d.purr.expected"
@@ -1129,6 +1200,18 @@ if(NOT PURR_TOOLS_ONLY)
         "${CMAKE_CURRENT_BINARY_DIR}/identity_car_run/game.purr"
         PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
     target_link_libraries(purrc_e2e_identity_car_run PRIVATE purr_box3d)
+    # ...and the package's PurrNavMeshAgent: one that chases by its own object's class, one its class moves, three another
+    # object sends through its references, and one whose maker keeps it in the tick that makes it, on ground the game's code makes (compiler/csharp/tests/identity-agent)
+    foreach(file identity-agent.purr.expected objects.tprefab)
+        string(REPLACE "identity-agent.purr.expected" "game.purr" to "${file}")
+        configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-agent/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_agent_run/${to}" COPYONLY)
+    endforeach()
+    purr_e2e_test(identity_agent_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_agent_run/game.purr"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_agent_run/objects.tprefab" e2e/identity_agent_run_scene.purr
+        PACKAGES Navigation "${PROJECT_SOURCE_DIR}/packages/navigation/navigation.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/walker.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/agent.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/follower.purr"
+        Geometry "${PROJECT_SOURCE_DIR}/packages/geometry/geometry.purr")
     # ...and Unity's NonAlloc queries into an array the class keeps: the corpus's separation, read to the count the call
     # returns, a ray into an array as long as what it meets and one shorter, and the other forms
     # (compiler/csharp/tests/identity-query-buffers)
@@ -1741,7 +1824,28 @@ foreach(variant checked memo_off)
 endforeach()
 target_compile_definitions(purrc_e2e_visibility_projection_checked PRIVATE PURR_CLIENT_SPANS_CHECK)
 target_compile_definitions(purrc_e2e_visibility_projection_memo_off PRIVATE PURR_CLIENT_MEMO_OFF)
+purr_e2e_test(visibility_inputs) # Whose inputs a player is told: nothing hidden that they have nothing to do with keeps one back
+foreach(variant HIDES SHUTS BLASTS WATCHED) # ...but where they change who sees what, or any object; and with cameras read, in a game built for an engine
+    string(TOLOWER "purrc_e2e_visibility_inputs_${variant}" target)
+    set(embed)
+    if(variant STREQUAL WATCHED)
+        set(embed EMBED)
+    endif()
+    purr_add_game(${target} ${embed} SOURCES e2e/visibility_inputs.purr NAME game DEFINES ${variant}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/visibility_inputs_test.c)
+    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(${target} PRIVATE ${variant})
+    add_test(NAME ${target} COMMAND ${target})
+endforeach()
 purr_e2e_test(visibility_lists) # A projection's lists read back in runs, the heap as element by element left it
+purr_e2e_test(visibility_plain_hash) # Non-heapy projection hashes and input masks past 256 players, NaNs, [Native], overrides, holes and snaps
+purr_e2e_test(visibility_route_all) # Heapy route_all_sum/route_all_seen transitions, holes, scene toggles and rollbacks
+purr_add_game(purrc_e2e_visibility_route_all_checked SOURCES e2e/visibility_route_all.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/visibility_route_all_test.c")
+target_include_directories(purrc_e2e_visibility_route_all_checked PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_compile_definitions(purrc_e2e_visibility_route_all_checked PRIVATE PURR_CLIENT_SPANS_CHECK)
+add_test(NAME purrc_e2e_visibility_route_all_checked COMMAND purrc_e2e_visibility_route_all_checked)
+purr_e2e_test(visibility_frame_reuse) # Session stored_frame inline/heap reuse, all_empty/all_full/changing masks, local events and journals
 purr_e2e_test(stable_main)
 
 purr_e2e_test(stable_async)
@@ -1875,6 +1979,12 @@ endforeach()
 target_compile_definitions(purrc_e2e_visibility_traffic_open PRIVATE VISIBILITY_TRAFFIC=0)
 target_compile_definitions(purrc_e2e_visibility_traffic_seen PRIVATE VISIBILITY_TRAFFIC=1)
 target_compile_definitions(purrc_e2e_visibility_traffic_part PRIVATE VISIBILITY_TRAFFIC=2)
+# ...and of a match whose players see only what is near, in the public prediction benchmark's arena: bots that chase,
+# push and shoot whoever is nearest, so what's shown is touched by what isn't all the time. Its Purr is what
+# compiler/csharp/tests/identity-arena-sight lowers to
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-arena-sight/identity-arena-sight.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/visibility_arena/game.purr" COPYONLY)
+purr_e2e_test(visibility_arena SOURCES "${CMAKE_CURRENT_BINARY_DIR}/visibility_arena/game.purr" e2e/visibility_arena.purr)
 # The _checked variants read every check's rows in parts, a piece a part, here in order (client_spans_codegen.inc,
 # purr_client_part): what the parts keep and merge is worked out again from the rows each check, with the same pins
 foreach(fixture runs pieces blocks walks trees repairs)
@@ -2169,6 +2279,13 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_I
     target_compile_definitions(purr_perf_arena_search PRIVATE ARENA_SEARCH=1)
     purr_add_game(purr_perf_arena EMBED SOURCES e2e/perf_arena.purr NAME game
         HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/perf_arena.c")
+    # What a game's Sanitize costs a match, on a server and in a room: with movement in the input, without, and hiding state
+    purr_add_game(purr_perf_sanitize SOURCES e2e/perf_sanitize.purr NAME game DEFINES MOVES HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/perf_sanitize.c")
+    purr_add_game(purr_perf_sanitize_plain SOURCES e2e/perf_sanitize.purr NAME game HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/perf_sanitize.c")
+    purr_add_game(purr_perf_sanitize_hidden SOURCES e2e/perf_sanitize.purr NAME game DEFINES MOVES HIDDEN HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/perf_sanitize.c")
+    target_compile_definitions(purr_perf_sanitize PRIVATE MOVES)
+    target_compile_definitions(purr_perf_sanitize_hidden PRIVATE MOVES HIDDEN)
+    set_target_properties(purr_perf_sanitize purr_perf_sanitize_plain purr_perf_sanitize_hidden PROPERTIES EXCLUDE_FROM_ALL TRUE)
     # What a use of a reference nothing tested costs where it names something: with nothing marked, as a developer's
     # build marks it, and as a release does
     foreach(name IN ITEMS untested untested_marked untested_stripped untested_marked_stripped)
@@ -2691,6 +2808,7 @@ purr_e2e_test(lists)
 purr_e2e_test(lists_held) # Lists in structs, and what stands in for lists inside lists
 purr_e2e_test(lists_big SOURCES e2e/lists_big.purr e2e/lists_big_c.c) # Lists in chunks, and C reading them
 purr_e2e_test(lists_resize) # Resize: a list sized in one call, a few elements or chunks of them
+purr_e2e_test(inner_lists) # A list in a list's element or a map's value, handed to a function that changes it, and sorted
 purr_e2e_test(lists_in_place) # A list read where it is written, whose type is its values'
 purr_e2e_test(lists_own) # A function's own lists added to and removed from where they are
 purr_e2e_test(lists_out SOURCES e2e/lists_out.purr e2e/lists_out_c.c) # `out List<T>`: lists C makes
@@ -3040,6 +3158,15 @@ foreach(variant HIDDEN SANITIZED) # ...in a game that hides state, and one whose
     string(TOLOWER "purrc_e2e_accumulate_${variant}" target)
     purr_add_game(${target} SOURCES e2e/accumulate.purr NAME game DEFINES ${variant}
         HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/accumulate_test.c)
+    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(${target} PRIVATE ${variant})
+    add_test(NAME ${target} COMMAND ${target})
+endforeach()
+purr_e2e_test(sanitize_input) # What Sanitize made of an input, on every machine: in rooms with no server and matches with one
+foreach(variant MOVES HIDDEN) # ...where it goes by movement and makes some, and in a game that hides state
+    string(TOLOWER "purrc_e2e_sanitize_input_${variant}" target)
+    purr_add_game(${target} SOURCES e2e/sanitize_input.purr NAME game DEFINES ${variant}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/sanitize_input_test.c)
     target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     target_compile_definitions(${target} PRIVATE ${variant})
     add_test(NAME ${target} COMMAND ${target})

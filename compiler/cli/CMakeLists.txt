@@ -68,6 +68,7 @@ target_compile_definitions(purr_cli_tests PRIVATE "PURR_UNITY_FIXTURE=\"${CMAKE_
     "PURR_UNITY_COMPONENTS_FIXTURE=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/unity_components/Assets\""
     "PURR_UNITY_IDENTITIES_FIXTURE=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/unity_identities\""
     "PURR_UNITY_SAMPLE_PACKAGE=\"${PROJECT_SOURCE_DIR}/unity/Sample/Packages/dev.purrnet.cheetah.generated\""
+    "PURR_UNITY_SAMPLE_RECORDS=\"${PROJECT_SOURCE_DIR}/unity/Sample/Library/Purr/package\""
     "PURR_UNITY_SCRATCH=\"${CMAKE_CURRENT_BINARY_DIR}/unity_unsaved_test\""
     "PURR_UNITY_PHYSICS_FIXTURE=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/unity_physics/Assets\""
     "PURR_UNITY_OWN_PHYSICS_FIXTURE=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/unity_own_physics\""
@@ -195,7 +196,7 @@ if(PURR_NODE AND NOT PURR_EMBED_LLVM)
     endif()
     add_test(NAME purr_cli_build_overlap COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_overlap_test.mjs"
         "$<TARGET_FILE:purr_cli>" "$<TARGET_FILE:purr_cli_build_compiler>" "${CMAKE_CURRENT_BINARY_DIR}/build overlap test"
-        "$<TARGET_FILE:purr_cli_unity_schema_library>" "${PROJECT_SOURCE_DIR}/unity/Sample/Packages/dev.purrnet.cheetah.generated/schema.json")
+        "$<TARGET_FILE:purr_cli_unity_schema_library>" "${PROJECT_SOURCE_DIR}/unity/Sample/Library/Purr/package/schema.json")
     add_test(NAME purr_cli_build_report COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_report_test.mjs"
         "$<TARGET_FILE:purr_cli>" "$<TARGET_FILE:purr_cli_build_compiler>" "${CMAKE_CURRENT_BINARY_DIR}/build report test")
     add_test(NAME purr_cli_generation COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/generation_test.mjs"
@@ -204,7 +205,7 @@ if(PURR_NODE AND NOT PURR_EMBED_LLVM)
     # in --staged's folder
     add_test(NAME purr_cli_messages COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/messages_test.mjs"
         "$<TARGET_FILE:purr_cli>" "$<TARGET_FILE:purr_cli_build_compiler>" "$<TARGET_FILE:purr_cli_unity_schema_library>"
-        "${PROJECT_SOURCE_DIR}/unity/Sample/Packages/dev.purrnet.cheetah.generated/schema.json" "${CMAKE_CURRENT_BINARY_DIR}/messages test")
+        "${PROJECT_SOURCE_DIR}/unity/Sample/Library/Purr/package/schema.json" "${CMAKE_CURRENT_BINARY_DIR}/messages test")
     set_tests_properties(purr_cli_messages PROPERTIES TIMEOUT 180)
     # purr unity's host and games say which purr built them, and its host is built again when the installation changes
     add_test(NAME purr_cli_unity_made_by COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/unity_made_by_test.mjs"
@@ -217,7 +218,7 @@ if(PURR_NODE AND NOT PURR_EMBED_LLVM)
     set_tests_properties(purr_cli_register PROPERTIES TIMEOUT 600 LABELS "cli;godot;unity;unreal;web")
     # purr unity's schema.json and the player's game's schema name the Unity project's simulated classes: the build's
     # own path, with a library the controlled compiler links in the game's place, which gives a schema as a game's does
-    add_library(purr_cli_unity_schema_library MODULE tests/unity_schema_library.c sys.c)
+    add_library(purr_cli_unity_schema_library SHARED tests/unity_schema_library.c sys.c)
     target_include_directories(purr_cli_unity_schema_library PRIVATE . ../src "${PROJECT_SOURCE_DIR}/engine/include")
     target_link_libraries(purr_cli_unity_schema_library PRIVATE purr_flags)
     if(NOT WIN32)
@@ -226,7 +227,7 @@ if(PURR_NODE AND NOT PURR_EMBED_LLVM)
     add_test(NAME purr_cli_unity_schema COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/unity_schema_test.mjs"
         "$<TARGET_FILE:purr_cli>" "$<TARGET_FILE:purr_cli_build_compiler>" "$<TARGET_FILE:purr_cli_unity_schema_library>"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/unity_identities/project"
-        "${PROJECT_SOURCE_DIR}/unity/Sample/Packages/dev.purrnet.cheetah.generated/schema.json"
+        "${PROJECT_SOURCE_DIR}/unity/Sample/Library/Purr/package/schema.json"
         "${CMAKE_CURRENT_BINARY_DIR}/unity schema test")
     set_tests_properties(purr_cli_unity_schema PROPERTIES TIMEOUT 180)
     # purr unity with nothing changed writes nothing and says so, builds again for each thing a build is made
@@ -234,14 +235,14 @@ if(PURR_NODE AND NOT PURR_EMBED_LLVM)
     add_test(NAME purr_cli_unity_once COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/unity_once_test.mjs"
         "$<TARGET_FILE:purr_cli>" "$<TARGET_FILE:purr_cli_build_compiler>" "$<TARGET_FILE:purr_cli_unity_schema_library>"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/unity_identities/project"
-        "${PROJECT_SOURCE_DIR}/unity/Sample/Packages/dev.purrnet.cheetah.generated/schema.json"
+        "${PROJECT_SOURCE_DIR}/unity/Sample/Library/Purr/package/schema.json"
         "${CMAKE_CURRENT_BINARY_DIR}/unity once test")
     set_tests_properties(purr_cli_unity_once PROPERTIES TIMEOUT 1800) # 25 to 600 s seen, alone to loaded
     # An editor's build, Unity's, the other engines' and a page's, leaves what its compile read for `purr edits`
     add_test(NAME purr_cli_built_of COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/built_of_test.mjs"
         "$<TARGET_FILE:purr_cli>" "$<TARGET_FILE:purr_cli_build_compiler>" "$<TARGET_FILE:purr_cli_unity_schema_library>"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/unity_identities/project"
-        "${PROJECT_SOURCE_DIR}/unity/Sample/Packages/dev.purrnet.cheetah.generated/schema.json"
+        "${PROJECT_SOURCE_DIR}/unity/Sample/Library/Purr/package/schema.json"
         "${CMAKE_CURRENT_BINARY_DIR}/built of test")
     set_tests_properties(purr_cli_built_of PROPERTIES TIMEOUT 300 LABELS "cli;godot;unity;unreal;web")
     # What a project shares in .purr, as each language is told of it, refused in the same words, and copied for a match
@@ -466,6 +467,10 @@ if(PURR_TEST_INSTALLATION AND PURR_NODE)
         add_test(NAME purr_cli_replay
             COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/replay_test.mjs" "${installed_purr}" "${CMAKE_CURRENT_BINARY_DIR}/replay_test")
         set_tests_properties(purr_cli_replay PROPERTIES TIMEOUT 900 LABELS installation)
+        # ...and what it's made of builds it again, alone (replay_source.inc)
+        add_test(NAME purr_cli_replay_source
+            COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/replay_source_test.mjs" "${installed_purr}" "${CMAKE_CURRENT_BINARY_DIR}/replay_source_test")
+        set_tests_properties(purr_cli_replay_source PROPERTIES TIMEOUT 900 LABELS installation)
     endif()
     # A page's game (purr web) with web/'s packages, @purrnet/cheetah and @purrnet/three, in a browser
     # (web/tests/run.mjs): it skips until `npm ci` has run in web/

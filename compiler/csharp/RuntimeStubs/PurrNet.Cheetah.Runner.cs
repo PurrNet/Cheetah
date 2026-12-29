@@ -9,6 +9,8 @@ namespace PurrNet.Cheetah.Unity
 
     public enum PurrTimeTravel { Off, Editor, EditorAndPlayers }
 
+    public enum PurrLateJoiners { ProjectDefault, Checked, AlwaysChecked, NeverChecked }
+
     public struct PurrEmbedStatus
     {
         public uint state, verifiedTick;
@@ -55,6 +57,10 @@ namespace PurrNet.Cheetah.Unity
         public PurrEmbedStatus status => default;
         public PurrTimeTravel timeTravel = PurrTimeTravel.Editor;
         public float correctionSmoothing = 1f;
+        public bool separateThread;
+        public PurrLateJoiners lateJoiners { get; set; }
+        public int lateJoinLimit { get; set; } = 20;
+        public float joinProgress => 0f;
         public int timeout { get; set; }
         public void KeepTicks() { }
         public bool running => false;

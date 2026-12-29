@@ -199,8 +199,7 @@ namespace MatchTransportTests
             return SceneObjects.All<Identities.Launcher>(inactive: true).Length;
         }
 
-        // The scene's Launcher as the match shows it now. A machine that joins another's match is shown that match's
-        // own instance of the scene, which the runner loads; the instance it played alone in goes as that one comes.
+        // The scene's Launcher as the match shows it now
         protected static Identities.Launcher ShownLauncher()
         {
             foreach (var one in SceneObjects.All<Identities.Launcher>())

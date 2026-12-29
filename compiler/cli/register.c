@@ -194,13 +194,29 @@ static answer ask(const registration *r, const char *path, const char *seconds, 
     return a;
 }
 
+// ...and watching them works too: what waits is only what purrnet.dev does with the source of the match, so it's no
+// failure of the command
+static void unsourced(const char *why)
+{
+    say_warning("The build is registered and its matches can be watched, but purrnet.dev has no copy of the code they run, so it "
+                "can't hotfix a match that breaks. %s", why);
+}
+
 // ---------------------------------------------------------------------------
-// The file a match is watched with
+// The file a match is watched with, and the source it's made of (purr replay --source)
 
 typedef struct replay_offer {
     char token[65];
     int64_t limit;
 } replay_offer;
+
+typedef struct upload_kind {
+    const char *format, *name; // purrnet.dev's word for it, and the file's name here
+    const char *what, *fix;    // What's in it, and what makes it smaller
+} upload_kind;
+
+static const upload_kind replay_kind = {"wasm-v1", "replay.prw", "the match with the assets it reads", "Read smaller assets in simulated code"};
+static const upload_kind source_kind = {"source-v1", "replay.prs", "the game's code as Purr with the files it names", "Make the biggest of those files smaller"};
 
 static bool is_true(const json *object, const char *key)
 {
@@ -216,23 +232,28 @@ static bool is_text(const json *object, const char *key, const char *text)
 
 // Whether purrnet.dev wants the build's file. An answer without all of an offer is none: it has the file already, or
 // takes none now.
-static bool offered(const json *said, const registration *r, replay_offer *out)
+static bool offered_file(const json *said, const registration *r, const upload_kind *kind, replay_offer *out)
 {
     const char *token = json_str(json_get(said, "uploadToken"));
     const json *limit = json_get(said, "uploadLimit");
     if (!is_key(token, "") || !limit || limit->kind != JSON_NUMBER || !(limit->number >= 1 && limit->number <= 4e9)
-        || !r->platform || !is_text(said, "platform", r->platform) || !is_text(said, "format", "wasm-v1")
-        || !is_true(said, "independentReplay") || !is_true(said, "uploadsAvailable")) return false;
+        || !r->platform || !is_text(said, "platform", r->platform) || !is_text(said, "format", kind->format)) return false;
     snprintf(out->token, sizeof out->token, "%s", token);
     out->limit = (int64_t)limit->number;
     return true;
 }
 
-// Builds the file with a purr of its own (purr replay), as its words are this one's to give, and never the token's
-static bool build_replay(const registration *r, const char *file)
+static bool offered(const json *said, const registration *r, replay_offer *out)
+{
+    return is_true(said, "independentReplay") && is_true(said, "uploadsAvailable") && offered_file(said, r, &replay_kind, out);
+}
+
+// Builds what's wanted of the two with a purr of its own (purr replay), as its words are this one's to give, and never the
+// token's. False where `file` was and couldn't be; `source` can fail alone, and then there's none.
+static bool build_replay(const registration *r, const char *file, const char *source)
 {
     char *purr = sys_exe_path();
-    const char **argv = malloc((size_t)(r->replay_arg_count + 8) * sizeof *argv);
+    const char **argv = malloc((size_t)(r->replay_arg_count + 10) * sizeof *argv);
     if (!argv) abort();
     int n = 0;
     argv[n++] = purr;
@@ -240,70 +261,90 @@ static bool build_replay(const registration *r, const char *file)
     argv[n++] = r->replay;
     argv[n++] = "--simulation";
     argv[n++] = r->build;
-    argv[n++] = "-o";
-    argv[n++] = file;
+    if (file) {
+        argv[n++] = "-o";
+        argv[n++] = file;
+    }
+    if (source) {
+        argv[n++] = "--source";
+        argv[n++] = source;
+    }
     for (int i = 0; i < r->replay_arg_count; i++) argv[n++] = r->replay_args[i];
     argv[n] = NULL;
     int code = -1;
     char *said = NULL;
     sys_process *build = sys_start_kept(argv);
     if (build) sys_wait_any(&build, 1, &code, &said);
+    const bool built = code == 0 || !file || (source && sys_exists(file));
     if (code != 0) {
-        unwatched("purr couldn't build the file they're watched with. Fix what it says and build the game again:");
+        if (built) unsourced("purr couldn't put that code together. Fix what it says and build the game again:");
+        else unwatched("purr couldn't build the file they're watched with. Fix what it says and build the game again:");
         for (size_t n = said ? strlen(said) : 0; n && (said[n - 1] == '\n' || said[n - 1] == '\r');) said[--n] = '\0';
         say_note("%s", said ? said : "purr couldn't start itself");
     }
     free(said);
     free(argv);
     free(purr);
-    return code == 0;
+    return built;
 }
 
-static int send_replay(const registration *r, const replay_offer *offer)
+// Sends the file of its kind in `work`, as the offer it was made for takes it. False with why in `why`.
+static bool send_file(const registration *r, const replay_offer *offer, const upload_kind *kind, const char *work, char *why, const size_t why_size)
 {
-    char *work = fetch_work_folder(), *file = path_join(work, "replay.prw"), *data = NULL;
-    int result = 1;
-    if (!build_replay(r, file)) goto done;
+    char *file = path_join(work, kind->name), *data = NULL;
     const int64_t bytes = sys_file_size(file);
-    char why[256];
-    if (bytes > offer->limit) {
-        snprintf(why, sizeof why, "The file for it, the match with the assets it reads, is %.1f MB, and purrnet.dev takes %.1f MB. "
-                 "Read smaller assets in simulated code.", (double)bytes / 1048576.0, (double)offer->limit / 1048576.0);
-        result = unwatched(why);
-        goto done;
-    }
     size_t size = 0;
-    data = sys_read_file(file, &size);
+    if (bytes <= offer->limit) data = sys_read_file(file, &size);
+    free(file);
+    if (bytes > offer->limit) {
+        snprintf(why, why_size, "The file for it, %s, is %.1f MB, and purrnet.dev takes %.1f MB. %s.", kind->what, (double)bytes / 1048576.0,
+                 (double)offer->limit / 1048576.0, kind->fix);
+        return false;
+    }
     if (!data) {
-        result = unwatched("purr couldn't read the file it built for it. Build the game again.");
-        goto done;
+        snprintf(why, why_size, "purr couldn't read the file it built for it. Build the game again.");
+        return false;
     }
     uint8_t hash[32];
-    char digest[65];
+    char digest[65], from[32];
     purr_sha256_of(data, size, hash);
+    free(data);
     for (int i = 0; i < 32; i++) snprintf(digest + 2 * i, 3, "%02x", hash[i]);
+    snprintf(from, sizeof from, "@%s", kind->name);
     char *more = calloc(1, SYS_FED_MOST + 1);
     if (!more) abort();
     // The file is named from its own folder: curl reads its config in the system's own code page
     if (!put_header(more, "Content-Type", "application/octet-stream") || !put_header(more, "project_key", r->project)
         || !put_header(more, "build", r->build) || !put_header(more, "x-purr-platform", r->platform)
-        || !put_header(more, "x-purr-format", "wasm-v1") || !put_header(more, "x-purr-upload", offer->token)
-        || !put_header(more, "x-purr-sha256", digest) || !put(more, "data-binary", "@replay.prw")) abort();
+        || !put_header(more, "x-purr-format", kind->format) || !put_header(more, "x-purr-upload", offer->token)
+        || !put_header(more, "x-purr-sha256", digest) || !put(more, "data-binary", from)) abort();
     const answer a = ask(r, "/editor/consensus/player", "90", work, more);
     free(more);
-    if (a.code == 201 && strcmp(a.body, digest) == 0) result = 0;
-    else if (a.code == 409) result = 0; // Another machine that built the same game sent it first
-    else if (a.code == 413) result = unwatched("purrnet.dev said its file is too big. Read smaller assets in simulated code and build again.");
-    else {
-        if (a.code) snprintf(why, sizeof why, "purrnet.dev didn't take the file for it (HTTP %d). Build again to send it.", a.code);
-        else snprintf(why, sizeof why, "Couldn't send the file for it: %s (curl's error %d). Check the connection and build again.",
-                      problem_of(a.problem), a.problem);
-        result = unwatched(why);
-    }
+    const bool sent = (a.code == 201 && strcmp(a.body, digest) == 0) || a.code == 409; // Another machine that built the same game sent it first
+    if (!sent && a.code == 413) snprintf(why, why_size, "purrnet.dev said its file is too big. %s and build again.", kind->fix);
+    else if (!sent && a.code) snprintf(why, why_size, "purrnet.dev didn't take the file for it (HTTP %d). Build again to send it.", a.code);
+    else if (!sent) snprintf(why, why_size, "Couldn't send the file for it: %s (curl's error %d). Check the connection and build again.",
+                             problem_of(a.problem), a.problem);
     free(a.body);
+    return sent;
+}
+
+// Builds and sends what purrnet.dev offered to take: the replay file, its source, or both (NULL for not). Without its
+// source a replay file is as good; without the file there's nothing to keep a source beside.
+static int send_replay(const registration *r, const replay_offer *offer, const replay_offer *source_offer)
+{
+    char *work = fetch_work_folder(), *file = path_join(work, replay_kind.name), *source = path_join(work, source_kind.name), why[256];
+    int result = 1;
+    if (!build_replay(r, offer ? file : NULL, source_offer ? source : NULL)) goto done;
+    if (offer && !send_file(r, offer, &replay_kind, work, why, sizeof why)) {
+        unwatched(why);
+        goto done;
+    }
+    result = 0;
+    if (source_offer && sys_exists(source) && !send_file(r, source_offer, &source_kind, work, why, sizeof why)) unsourced(why);
 done:
     sys_remove_tree(work);
-    free(data);
+    free(source);
     free(file);
     free(work);
     return result;
@@ -316,14 +357,16 @@ static int registered(const registration *r, const answer *a)
 {
     json *said = json_parse(a->body, strlen(a->body));
     const json *players = json_get(said, "maxPlayers");
-    replay_offer offer;
+    replay_offer offer, source;
     int result = 0;
     if (!is_text(said, "build", r->build) || !players || players->kind != JSON_NUMBER || players->number != (double)r->most) {
         result = refused("answer", "purrnet.dev answered without the registered build. Try again in a moment.");
-    } else if (r->replay && offered(said, r, &offer)) {
+    } else if (r->replay) {
+        const bool file = offered(said, r, &offer), code = offered_file(json_get(said, "source"), r, &source_kind, &source);
         json_release();
-        result = send_replay(r, &offer);
+        if (file || code) result = send_replay(r, file ? &offer : NULL, code ? &source : NULL);
         forget(&offer, sizeof offer);
+        forget(&source, sizeof source);
         return result;
     }
     json_release();
@@ -337,7 +380,8 @@ static int register_build(const registration *r)
     snprintf(body, sizeof body, "{\"projectKey\":\"%s\",\"build\":\"%s\",\"maxPlayers\":%u}", r->project, r->build, r->most);
     if (!put_header(more, "Content-Type", "application/json") || !put_header(more, "Accept", "application/json")
         || (r->platform && !put_header(more, "x-purr-platform", r->platform))
-        || (r->replay && !put_header(more, "x-purr-replay-accept", "wasm-v1")) || !put(more, "data-raw", body)) abort();
+        || (r->replay && (!put_header(more, "x-purr-replay-accept", replay_kind.format) || !put_header(more, "x-purr-source-accept", source_kind.format)))
+        || !put(more, "data-raw", body)) abort();
     answer a = ask(r, "/editor/consensus/builds", "15", NULL, more);
     free(more);
     int result = 1;

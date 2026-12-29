@@ -1,0 +1,196 @@
+settings
+{
+    title = "TreesInherit";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Animal
+{
+    int Marches;
+    int Did;
+    int Rested;
+    int Called;
+    BehaviorTrees.Mind purrTree_Brain;
+}
+
+event(EarlySpawned) Animal_Setup(with Main)
+{
+    Spawn(Dog, Animal);
+    Spawn(Cat, Animal);
+    Spawn(Kitten, Cat, Animal);
+    Spawn(Hen, Animal);
+}
+
+[Tick]
+system Cat_Think(mut Animal animal, Time time, with Cat, without Kitten)
+{
+    Animal_Brain_Run_Cat();
+}
+
+[Tick]
+system Dog_Think(mut Animal animal, Time time, with Dog)
+{
+    Animal_Brain_Run_Dog();
+}
+
+[Tick]
+system Hen_Think(mut Animal animal, Time time, with Hen)
+{
+    Animal_Brain_Run_Hen();
+}
+
+[Tick]
+system Kitten_Think(mut Animal animal, Time time, with Kitten)
+{
+    Animal_Brain_Run_Kitten();
+}
+
+component Cat
+{
+    int Purrs;
+    BehaviorTrees.Mind purrTree_Prowl;
+}
+
+[Tick]
+system Cat_Stalk(mut Cat cat, Time time)
+{
+    Cat_Prowl_Run();
+}
+
+component Dog { }
+
+component Hen { }
+
+component Kitten { }
+
+BehaviorTrees.Status Animal_Rest() given (mut Animal animal)
+{
+    animal.Rested = 1;
+    return BehaviorTrees.Status.Success;
+}
+
+BehaviorTrees.Status Cat_Call() given (mut Cat cat, mut Animal animal)
+{
+    animal.Called = 2;
+    cat.Purrs++;
+    return BehaviorTrees.Status.Success;
+}
+
+BehaviorTrees.Status Animal_March() given (mut Animal animal)
+{
+    animal.Marches++;
+    Animal_Act();
+    return BehaviorTrees.Status.Success;
+}
+
+BehaviorTrees.Status Dog_Call() given (mut Animal animal)
+{
+    animal.Called = 1;
+    return BehaviorTrees.Status.Success;
+}
+
+BehaviorTrees.Status Hen_Rest() given (mut Animal animal)
+{
+    animal.Rested = 4;
+    return BehaviorTrees.Status.Failure;
+}
+
+BehaviorTrees.Status Hen_Call() given (mut Animal animal)
+{
+    animal.Called = 4;
+    return BehaviorTrees.Status.Success;
+}
+
+BehaviorTrees.Status Kitten_Rest() given (mut Animal animal)
+{
+    Animal_Rest();
+    animal.Rested += 2;
+    return BehaviorTrees.Status.Success;
+}
+
+void Animal_Act() given (mut Animal animal)
+{
+    animal.Did = 1;
+}
+
+BehaviorTrees.Status Cat_March() given (mut Animal animal)
+{
+    animal.Marches++;
+    Cat_Act();
+    return BehaviorTrees.Status.Success;
+}
+
+void Cat_Act() given (mut Animal animal)
+{
+    animal.Did = 2;
+}
+
+BehaviorTrees.Status Animal_Brain_Run_Cat() given (mut Animal purrSelf, Time purrTime)
+{
+    tree (purrSelf.purrTree_Brain, purrTime.tick)
+    {
+        Sequence
+        {
+            Cat_March();
+            Animal_Rest();
+            Cat_Call();
+        }
+    }
+    return purrSelf.purrTree_Brain.last;
+}
+
+BehaviorTrees.Status Animal_Brain_Run_Dog() given (mut Animal purrSelf, Time purrTime)
+{
+    tree (purrSelf.purrTree_Brain, purrTime.tick)
+    {
+        Sequence
+        {
+            Animal_March();
+            Animal_Rest();
+            Dog_Call();
+        }
+    }
+    return purrSelf.purrTree_Brain.last;
+}
+
+BehaviorTrees.Status Animal_Brain_Run_Hen() given (mut Animal purrSelf, Time purrTime)
+{
+    tree (purrSelf.purrTree_Brain, purrTime.tick)
+    {
+        Sequence
+        {
+            Animal_March();
+            Hen_Rest();
+            Hen_Call();
+        }
+    }
+    return purrSelf.purrTree_Brain.last;
+}
+
+BehaviorTrees.Status Animal_Brain_Run_Kitten() given (mut Animal purrSelf, Time purrTime)
+{
+    tree (purrSelf.purrTree_Brain, purrTime.tick)
+    {
+        Sequence
+        {
+            Cat_March();
+            Kitten_Rest();
+            Cat_Call();
+        }
+    }
+    return purrSelf.purrTree_Brain.last;
+}
+
+BehaviorTrees.Status Cat_Prowl_Run() given (mut Cat purrSelf, Time purrTime)
+{
+    tree (purrSelf.purrTree_Prowl, purrTime.tick)
+    {
+        Selector
+        {
+            Cat_March();
+        }
+    }
+    return purrSelf.purrTree_Prowl.last;
+}

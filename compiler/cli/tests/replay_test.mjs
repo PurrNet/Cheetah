@@ -106,6 +106,37 @@ function stated(file) {
     return out;
 }
 
+// The file with a match played by hand in it, of the one player: what it's told is JSON
+function byHand(bytes) {
+    const { wasm, pack } = parts(bytes);
+    const file = new WebAssembly.Instance(new WebAssembly.Module(wasm), { wasi_snapshot_preview1: new Proxy({}, { get: () => () => { throw new Error("no host"); } }) }).exports;
+    const read = at => { const m = Buffer.from(file.memory.buffer); return m.toString("utf8", (at >>>= 0) + 4, at + 4 + m.readUInt32LE(at)); };
+    const did = at => { assert(at, read(file.purr_play_error())); return at >>> 0; };
+    const at = did(file.purr_play_begin(37, pack.length));
+    pack.copy(Buffer.from(file.memory.buffer), at + 64);
+    did(file.purr_play_open());
+    did(file.purr_play_seat(0, 1));
+    return { file, schema: JSON.parse(read(file.purr_play_schema())), types: JSON.parse(read(file.purr_replay_schema())).types,
+        tell(input) { const said = Buffer.from(JSON.stringify(input)), to = did(file.purr_play_text(said.length)); said.copy(Buffer.from(file.memory.buffer), to); did(file.purr_play_input(0)); },
+        /** Runs a tick: its poses and its shapes, as {place, turn, size, kind} each */
+        tick() {
+            const at = did(file.purr_play_tick()), m = Buffer.from(file.memory.buffer), floats = (o, n) => Array.from({ length: n }, (_, i) => m.readFloatLE(o + i * 4));
+            const row = o => ({ place: floats(o + 16, 3), turn: floats(o + 28, 4), size: floats(o + 44, 3), kind: m.readUInt32LE(o + 56) }), poses = at + 32 + 64 * 256;
+            return { poses: Array.from({ length: m.readUInt16LE(at + 8) }, (_, i) => row(poses + i * 64)),
+                shapes: Array.from({ length: m.readUInt16LE(at + 12) }, (_, i) => row(poses + (4096 * 64) + i * 80)) };
+        } };
+}
+
+const near = (got, want, what) => {
+    assert.equal(got.length, want.length, what);
+    got.forEach((v, i) => assert(Math.abs(v - want[i]) < 1e-4, `${what}: ${got} is not ${want}`));
+};
+// `v` turned by `q`
+const turned = ([x, y, z, w], v) => {
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], t = cross([x, y, z], v).map(n => n * 2), u = cross([x, y, z], t);
+    return v.map((n, i) => n + w * t[i] + u[i]);
+};
+
 // The result it has now
 function result(file) {
     const at = file.purr_replay_result() >>> 0, memory = Buffer.from(file.memory.buffer);
@@ -175,6 +206,81 @@ event(EarlySpawned) Setup(with Main) { Spawn(Transform, Runner { title = "The on
     }
     assert(hashes(match()).includes(frames[4]), "...and verification comes to the same");
 
+    // What a player sees through is an input beside the game's own, once their program has said one, and never one of the
+    // game's own fields; of a game that takes no input too
+    const camera = { position: [1.5, 2, -3.25], angles: [0, 90, 0], fieldOfView: 60, aspect: 1.5, nearClipPlane: 0.3, farClipPlane: 1000 };
+    for (const [folder, own] of [[states, ["Controls"]], [plain, []]]) {
+        const id = await built(folder, "web", "--release"), file = await replay(folder, id);
+        assert.equal(file.code, 0, file.said);
+        const hand = byHand(file.bytes);
+        assert.deepEqual(hand.types.filter(t => t.kind === "input").map(t => [t.name, t.camera ?? false]), [...own.map(n => [n, false]), ["PurrPlayerCamera", true]]);
+        hand.tick();
+        assert.equal(stated(hand.file).PurrPlayerCamera, undefined, "nobody has said a camera");
+        hand.tell({ camera });
+        hand.tick();
+        const { PurrPlayerCamera: seen, ...rest } = stated(hand.file);
+        near([seen["position.x"], seen["position.y"], seen["position.z"]], camera.position, "its place");
+        near(turned(["x", "y", "z", "w"].map(n => seen[`rotation.${n}`]), [0, 0, 1]), [1, 0, 0], "a quarter turn right, of one looking along +z");
+        near([seen.fieldOfView, seen.aspect, seen.nearClipPlane, seen.farClipPlane], [60, 1.5, 0.3, 1000], "its lens");
+        assert.equal(seen.orthographic, false);
+        assert(!Object.keys(rest).includes("Controls"), "the game's own input is as it was");
+        hand.tick();
+        assert.equal(stated(hand.file).PurrPlayerCamera, undefined, "it's said again where it changes");
+    }
+
+    // Several inputs are one, each field under the name of its own
+    const several = game("several", `enum Wield : byte { Bow, Axe }
+input Walk { float2 way; bool jump; }
+input Fight { Wield wield; int? target; }
+component Fighter { int aimed; }
+event(PlayerJoined joined) Come() { Spawn(Fighter, Owner { player = joined.player }); }
+system Aim(with Owner, Walk walk, Fight fight, mut Fighter fighter) { if (walk.jump && fight.wield == Wield.Axe) fighter.aimed = fight.target ?? 0; }`);
+    const severalId = await built(several, "web", "--release"), both = await replay(several, severalId);
+    assert.equal(both.code, 0, both.said);
+    const two = byHand(both.bytes);
+    assert.deepEqual(two.schema.input.slice(0, 2).map(f => [f.name, f.fields.map(i => i.name)]), [["Walk", ["way", "jump"]], ["Fight", ["wield", "target"]]]);
+    two.tick();
+    two.tell({ Walk: { way: [0.5, -1], jump: true }, Fight: { wield: "Axe", target: 7 }, camera });
+    two.tick();
+    const { Inputs: sent, Fighter: fighter, PurrPlayerCamera: from } = stated(two.file);
+    assert.deepEqual(sent, { "Walk.way.x": 0.5, "Walk.way.y": -1, "Walk.jump": true, "Fight.wield": "Axe", "Fight.target.value": 7, "Fight.target.hasValue": true });
+    assert.equal(fighter.aimed, 7);
+    near([from["position.x"], from["position.y"], from["position.z"]], camera.position, "the camera beside them");
+
+    // The same place in each engine's own world, in the axes and the units of a recording: what's ahead of a player and on
+    // their right is so in it, and a crate and a capsule stand as they stood
+    const worlds = {
+        Unity: ["", [2, 1, 5], [1, 2, 3], [0, 0, 0, 1], [1.5, 2, 1], [0, 0, 0]],
+        Godot: ["rightHanded = true;", [2, 1, -5], [1, 2, 3], [0, 0, 0, 1], [1.5, 2, -1], [0, 180, 0]],
+        Unreal: ["zUp = true; meter = 100;", [500, 200, 100], [300, 100, 200], [Math.SQRT1_2, 0, 0, Math.SQRT1_2], [1, 1.5, 2], [0, 0, 0]],
+    };
+    await Promise.all(Object.entries(worlds).map(async ([name, [settings, at, size, up, eye, angles]]) => {
+        const big = name === "Unreal" ? 100 : 1, folder = join(root, `world-${name}`);
+        mkdirSync(folder);
+        writeFileSync(join(folder, "purr.packages"), "box3d\n");
+        writeFileSync(join(folder, "game.purr"), `using Box3D;
+settings { maxPlayers = 2; title = "World"; appId = "tests.world"; ${settings} }
+scene Main { }
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Body { type = BodyType.Static, position = float3(${at}) }, Box { size = float3(${size}) });
+    Spawn(Body { type = BodyType.Static }, Capsule { radius = ${0.5 * big}, height = ${2 * big}, rotation = quaternion(${up}) });
+}
+`);
+        const id = await built(folder, "web", "--release"), file = await replay(folder, id);
+        assert.equal(file.code, 0, file.said);
+        const hand = byHand(file.bytes);
+        hand.tell({ camera: { ...camera, position: eye, angles } });
+        const { poses, shapes } = hand.tick(), said = stated(hand.file).PurrPlayerCamera, turn = ["x", "y", "z", "w"].map(n => said[`rotation.${n}`]);
+        const box = shapes.find(s => s.kind === 1), pill = shapes.find(s => s.kind === 3), crate = poses.find(p => p.place.some(v => v));
+        near(crate.place, [2, 1, 5], `${name}'s crate`);
+        near(box.size, [1, 2, 3], `${name}'s crate's size`);
+        near([...pill.size, ...turned(pill.turn, [0, 1, 0]).map(Math.abs)], [0.5, 2, 0, 0, 1, 0], `${name}'s capsule stands`);
+        near(["x", "y", "z"].map(n => said[`position.${n}`]), [1.5, 2, 1], `${name}'s camera's place`);
+        near([...turned(turn, [0, 0, 1]), ...turned(turn, [0, 1, 0])], [0, 0, 1, 0, 1, 0], `${name}'s camera looks ahead, up its up`);
+        assert.deepEqual(hand.schema.world, { meter: big, zUp: name === "Unreal", rightHanded: name === "Godot", yDown: false });
+    }));
+
     // One that marks what its match comes to says it, the finishing tick's own changes in it
     const marked = game("marked", `struct Outcome { PlayerID winner; int score; string said = "a \\"tie\\""; }
 singleton Ending { [MatchResult] Outcome outcome; }
@@ -197,7 +303,7 @@ event(PlayerJoined joined) First(mut Ending ending) { ending.outcome.winner = jo
     const other = await replay(plain, desktop, "--dev");
     assert.equal(other.code, 1);
     assert.equal(other.bytes, null);
-    assert.match(other.said, new RegExp(`is simulation ${dev}, not ${desktop}, so no replay file was written\\. Build the game again`));
+    assert.match(other.said, new RegExp(`is simulation ${dev}, not ${desktop}, so nothing was written\\. Build the game again`));
 
     // A game with a package's C, and one that doesn't compile
     const solid = game("solid", "", "box3d\n");

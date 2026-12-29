@@ -42,10 +42,9 @@ namespace PurrNet.Cheetah.CSharp
             return false;
         }
 
-        // What a line after `var node = Scene.Instantiate<T>();` gives the node: the member it sets, or the call that gives
-        // it an owner or a chunk, or adds it (`attaches`). null for a line that is none of these. The lines right after it's
-        // added are part of it too, as Godot's code writes them (`AddChild(node); node.GlobalPosition = at;`): it's made at
-        // the end of the tick, with what they say.
+        // What a line after `var node = Scene.Instantiate<T>();` says the node is made with: the member it sets, or the call that
+        // gives it an owner or a chunk, or adds it (`attaches`). null for a line that is none of these, and for one whose value
+        // asks something of the node itself, which the Spawn's own line can't.
         static ExpressionSyntax GodotSpawnPart(StatementSyntax line, ILocalSymbol local, CachedModel m, out bool attaches)
         {
             attaches = false;
@@ -53,68 +52,126 @@ namespace PurrNet.Cheetah.CSharp
             var said = (line as ExpressionStatementSyntax)?.Expression;
             if (said is AssignmentExpressionSyntax assign && assign.IsKind(SyntaxKind.SimpleAssignmentExpression)
                 && Strip(assign.Left) is MemberAccessExpressionSyntax set && names(set.Expression))
-                return assign.Left;
+                return IsGodotChanged(m.GetSymbolInfo(set).Symbol) || ReferencesLocal(assign.Right, local, m) ? null : assign.Left;
             if (!(said is InvocationExpressionSyntax call && m.GetSymbolInfo(call).Symbol is IMethodSymbol method))
                 return null;
             var arguments = call.ArgumentList.Arguments;
-            if (method.Name == "GiveOwnership" && arguments.Count == 1 && names(ReceiverOf(call))
-                || method.Name == "Attach" && IsChunksType(method.ContainingType) && arguments.Count == 2 && names(arguments[0].Expression))
+            if (method.Name == "GiveOwnership" && arguments.Count == 1 && names(ReceiverOf(call)) && !ReferencesLocal(arguments[0], local, m)
+                || method.Name == "Attach" && IsChunksType(method.ContainingType) && arguments.Count == 2 && names(arguments[0].Expression) && !ReferencesLocal(arguments[1], local, m))
                 return call;
             attaches = method.Name is "AddSibling" or "AddChild" && IsGodot(method.ContainingType) && arguments.Count >= 1 && names(arguments[0].Expression);
             return attaches ? call : null;
         }
 
-        // Whether a node made in this method may be in the match by `at`: the method waited since, for a tick or more
-        static bool GodotWaited(ILocalSymbol local, SyntaxNode at) =>
-            local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is SyntaxNode made
-            && at.Ancestors().OfType<BaseMethodDeclarationSyntax>().FirstOrDefault() is SyntaxNode method
-            && method.DescendantNodes().OfType<AwaitExpressionSyntax>().Any(wait => wait.SpanStart > made.SpanStart && (wait.Span.End <= at.SpanStart || InLoopWith(wait, at, made)));
+        // A member of a node that is changed in a line of its own, whoever's node it is, and isn't among what one is made with
+        static bool IsGodotChanged(ISymbol member) =>
+            member is IFieldSymbol { Name: "Rewind" } && IsGodotNodeBase(member.ContainingType)
+            || member is IPropertySymbol { Name: "CollisionLayer" or "CollisionMask" } && IsGodot(member.ContainingType);
 
-        // ...or waits in a loop around the line, which comes again after it
-        static bool InLoopWith(SyntaxNode wait, SyntaxNode at, SyntaxNode made) =>
-            at.Ancestors().Any(n => n is ForStatementSyntax or ForEachStatementSyntax or WhileStatementSyntax or DoStatementSyntax && n.Span.Contains(wait.Span) && !n.Span.Contains(made.Span));
-
-        // The class whose field `node.Field` reads, of a node this method added in this tick: what it's made with has it,
-        // and the match doesn't yet. null for anything else
-        INamedTypeSymbol GodotMadeRead(MemberAccessExpressionSyntax read, ILocalSymbol local, CachedModel m)
+        // Whether a line only asks something of the new node, changes it or hands it on, as it would any other node there is:
+        // `node.CollisionLayer = 4;`, `node.ApplyCentralImpulse(push);`, `float speed = node.LinearVelocity.Length();`, `Target = node;`,
+        // `Push(node);`. A method of its own script's is none of these: that runs once the node is there
+        static bool IsOfGodotNode(StatementSyntax line, ILocalSymbol local, CachedModel m)
         {
-            if (!(Strip(read.Expression) is IdentifierNameSyntax id && id.Identifier.ValueText == local.Name && Same(m.GetSymbolInfo(id).Symbol, local)))
-                return null;
-            var field = m.GetSymbolInfo(read).Symbol;
-            if (!(field is IFieldSymbol { IsStatic: false } || field is IPropertySymbol { IsStatic: false } property && IsAutoProperty(property)) || !IsIdentity(field.ContainingType)
-                || FieldKind(field) != "state" || IsWritten(read) || read.Parent is MemberAccessExpressionSyntax or ElementAccessExpressionSyntax && IsChanged(read) || GodotWaited(local, read))
-                return null;
-            return field.ContainingType;
+            bool names(ExpressionSyntax e) => e != null && Same(m.GetSymbolInfo(Strip(e)).Symbol, local);
+            if (line is LocalDeclarationStatementSyntax declared)
+                return ReferencesLocal(declared, local, m);
+            var said = (line as ExpressionStatementSyntax)?.Expression;
+            if (said == null || !ReferencesLocal(said, local, m) || said.DescendantNodesAndSelf().Any(at => at is AwaitExpressionSyntax))
+                return false;
+            if (said is InvocationExpressionSyntax call && names(ReceiverOf(call)))
+                return m.GetSymbolInfo(call).Symbol is IMethodSymbol { IsStatic: false } method && (IsGodot(method.ContainingType) || ApiOf(method) == Api.GiveOwnership);
+            return said is AssignmentExpressionSyntax or InvocationExpressionSyntax or PostfixUnaryExpressionSyntax or PrefixUnaryExpressionSyntax;
         }
 
-        // The component a node added in this tick is made with, by the node's local and the class (GodotSpawnStatements)
-        readonly Dictionary<ISymbol, Dictionary<INamedTypeSymbol, string>> godotMadeWith = new Dictionary<ISymbol, Dictionary<INamedTypeSymbol, string>>(SymbolEqualityComparer.Default);
-
-        // `node.Field` of a node added in this tick, from what it's made with. null for any other
-        string GodotMadeField(MemberAccessExpressionSyntax m, ISymbol symbol)
+        // The lines of a spawn, after the one that instantiates (`index`)
+        sealed class GodotSpawn
         {
-            if (godotMadeWith.Count == 0 || !(model.GetSymbolInfo(Strip(m.Expression)).Symbol is ILocalSymbol local) || !godotMadeWith.TryGetValue(local, out var with)
-                || !(GodotMadeRead(m, local, model) is INamedTypeSymbol of) || !with.TryGetValue(of, out string name))
-                return null;
-            return IdentityField(m, symbol, name);
+            public int Last;                                                // The last of them, `index` where there are none
+            public bool Added;                                              // One of them adds the node: without it there is no spawn
+            public readonly List<StatementSyntax> With = new List<StatementSyntax>();   // What the node is made with, and where it's added
+            public readonly List<StatementSyntax> Then = new List<StatementSyntax>();   // What comes after its Spawn, as any node's
+            public readonly List<ExpressionSyntax> Parts = new List<ExpressionSyntax>(); // The part of each line it's made with (GodotSpawnPart)
+            public StatementSyntax Interruption;                            // The line that is none of a spawn's before one adds the node
         }
 
-        // Says what a method does with a node it added in this tick that can't be done yet: the match has it from the
-        // tick's end. What is given to it then is fine: a component, an owner, a parent, its end
-        void GodotMadeUses(IEnumerable<StatementSyntax> after, ILocalSymbol local, string attach)
+        // What the node is made with is said by the lines up to the one that adds it, and by those right after that one, as
+        // Godot's code writes them (`AddChild(node); node.GlobalPosition = at;`): it's made at the end of the tick, with what they
+        // say. A line before it's added that is of the node as it is by then (IsOfGodotNode) comes after the Spawn, and the rest up to
+        // that one with it, in the order they are in.
+        static GodotSpawn GodotSpawnLines(IReadOnlyList<StatementSyntax> lines, int index, ILocalSymbol local, CachedModel m)
         {
-            foreach (var id in after.SelectMany(s => s.DescendantNodesAndSelf()).OfType<IdentifierNameSyntax>())
+            var spawn = new GodotSpawn { Last = index };
+            var between = new List<StatementSyntax>();   // Plain locals (`float angle = ...;`), which are a spawn's only where a line of it follows
+            for (int j = index + 1; j < lines.Count; j++)
             {
-                if (id.Identifier.ValueText != local.Name || !Same(model.GetSymbolInfo(id).Symbol, local) || GodotWaited(local, id))
+                bool then = spawn.Then.Count > 0 && !spawn.Added;
+                if (lines[j] is LocalDeclarationStatementSyntax plain && !IsGodotInstantiateDecl(plain, m) && !ReferencesLocal(plain, local, m))
+                {
+                    if (then) spawn.Then.Add(lines[j]);
+                    else between.Add(lines[j]);
                     continue;
-                if (!(id.Parent is MemberAccessExpressionSyntax asked && asked.Expression == id && model.GetSymbolInfo(asked).Symbol is ISymbol member)
-                    || !IsGodot(member.ContainingType) && !IsGodotNodeBase(member.ContainingType)
-                    || member.Name is "QueueFree" or "Reparent" or "AddChild" or "Entity"
-                    || ApiOf(member as IMethodSymbol) is Api.AddComponent or Api.AddComponentValue or Api.RemoveComponent or Api.GiveOwnership or Api.RemoveOwnership)
-                    continue;
-                RefuseAt(asked, "PCS0524", $"`{local.Name}` is in the match from the end of the tick, so `{Short(asked)}` can't be used here yet. Set it up before `{attach}({local.Name});` or on the lines right after that, and do the rest in its own `[On<Events.EarlySpawned>] void OnEarlySpawned()`.");
+                }
+                var part = GodotSpawnPart(lines[j], local, m, out bool attaches);
+                if (part != null && (attaches ? !spawn.Added : !then && !(spawn.Added && spawn.Then.Count > 0)))
+                {
+                    spawn.With.AddRange(between);
+                    spawn.With.Add(lines[j]);
+                    spawn.Parts.Add(part);
+                    spawn.Added |= attaches;
+                }
+                else if (!spawn.Added && !IsGodotInstantiateLine(lines[j], m) && (part != null || IsOfGodotNode(lines[j], local, m)))
+                {
+                    spawn.With.AddRange(between);
+                    spawn.Then.Add(lines[j]);
+                }
+                else
+                {
+                    spawn.Interruption = spawn.Added ? null : lines[j];
+                    break;
+                }
+                between.Clear();
+                spawn.Last = j;
             }
+            return spawn;
         }
+
+        static bool IsGodotInstantiateLine(StatementSyntax line, CachedModel m) => line is LocalDeclarationStatementSyntax declared && IsGodotInstantiateDecl(declared, m);
+
+        // Says what a method asks of a node it added in this tick that isn't there yet: what is under it comes with it, at the
+        // end of the tick
+        void GodotMadeUses(IEnumerable<StatementSyntax> lines, ILocalSymbol local)
+        {
+            foreach (var id in lines.SelectMany(s => s.DescendantNodesAndSelf()).OfType<IdentifierNameSyntax>())
+                if (id.Identifier.ValueText == local.Name && Same(model.GetSymbolInfo(id).Symbol, local) && !WaitedSince(local, id)
+                    && id.Parent is MemberAccessExpressionSyntax asked && asked.Expression == id
+                    && (model.GetSymbolInfo(asked).Symbol is IMethodSymbol { Name: "GetChild" or "GetChildCount" } under && IsGodot(under.ContainingType)
+                        || IsGodotNodeUnder(asked) && !lines.TakeWhile(s => s.SpanStart < id.SpanStart).Any(s => SetsMember(s, asked))))
+                    RefuseAt(asked, "PCS0524", GodotUnderMade(local, asked));
+        }
+
+        string GodotUnderMade(ILocalSymbol local, ExpressionSyntax asked) =>
+            $"The nodes under `{local.Name}` spawn with it at the end of the tick, so `{Short(asked)}` can't be used here yet. Set a field of `{local.Name}`'s own here (`{local.Name}.Goal = ...;`), and use it in its own `[On<Events.EarlySpawned>] void OnEarlySpawned()`.";
+
+        // `node.GetNode<T>("Path")` of a node this code has just made. null for any other
+        ILocalSymbol GodotMadeChild(InvocationExpressionSyntax call) =>
+            model.GetSymbolInfo(call).Symbol is IMethodSymbol { Name: "GetNode" or "GetNodeOrNull" } method && IsGodot(method.ContainingType)
+            && ReceiverOf(call) is ExpressionSyntax receiver && model.GetSymbolInfo(Strip(receiver)).Symbol is ILocalSymbol local && !WaitedSince(local, call)
+            && local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax { Parent.Parent: LocalDeclarationStatementSyntax decl } && IsGodotInstantiateDecl(decl, model)
+                ? local : null;
+
+        readonly HashSet<SyntaxNode> godotChildrenTold = new HashSet<SyntaxNode>(); // (each said once, however often its line is read)
+
+        // `node.Muzzle`: a field the Inspector set to a node under it
+        bool IsGodotNodeUnder(MemberAccessExpressionSyntax asked) =>
+            !IsWritten(asked) && model.GetSymbolInfo(asked).Symbol is ISymbol field && (field is IFieldSymbol || field is IPropertySymbol)
+            && IsIdentity(field.ContainingType) && field.GetAttributes().Any(a => a.AttributeClass?.Name == "ExportAttribute")
+            && FieldKind(field) == "state" && (field is IFieldSymbol f ? f.Type : ((IPropertySymbol)field).Type) is ITypeSymbol type
+            && (IsIdentity(type) || IsGodotEntityNode(type) || type is IArrayTypeSymbol many && (IsIdentity(many.ElementType) || IsGodotEntityNode(many.ElementType)));
+
+        bool SetsMember(StatementSyntax line, MemberAccessExpressionSyntax asked) =>
+            line.DescendantNodesAndSelf().OfType<AssignmentExpressionSyntax>().Any(set => Strip(set.Left) is MemberAccessExpressionSyntax left
+                && Same(model.GetSymbolInfo(left).Symbol, model.GetSymbolInfo(asked).Symbol) && Strip(left.Expression).ToString() == Strip(asked.Expression).ToString());
 
         void GodotLearnSpawns(Facts f)
         {
@@ -140,30 +197,12 @@ namespace PurrNet.Cheetah.CSharp
                         && IsGodotPackedScene(aim.ContainingType) && aim.Name == "Instantiate";
                     if (!isInst) continue;
                     if (!(m.GetDeclaredSymbol(v) is ILocalSymbol local)) continue;
-                    bool attached = false;
-                    int end = i + 1;
-                    for (int j = i + 1; j < stmts.Count; j++)
-                    {
-                        if (stmts[j] is LocalDeclarationStatementSyntax interDecl
-                            && !IsGodotInstantiateDecl(interDecl, m)
-                            && !ReferencesLocal(interDecl, local, m))
-                        {
-                            continue;
-                        }
-                        if (GodotSpawnPart(stmts[j], local, m, out bool attaches) is not ExpressionSyntax part || attaches && attached)
-                            break;
-                        f.SetInSpawn.Add(part);
-                        attached |= attaches;
-                        end = j + 1;
-                        // Where it is in the world, once it's under another node (GodotSpawnStatements)
-                        if (attached && part is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "GlobalPosition" or "GlobalRotation" } } } && !IsGodotBodyNode(local.Type))
-                            f.World = Max(f.World, Access.Read);
-                    }
-                    // What it was made with, read back
-                    for (int j = end; attached && j < stmts.Count; j++)
-                        foreach (var read in stmts[j].DescendantNodesAndSelf().OfType<MemberAccessExpressionSyntax>())
-                            if (GodotMadeRead(read, local, m) != null)
-                                f.SetInSpawn.Add(read);
+                    var spawn = GodotSpawnLines(stmts, i, local, m);
+                    f.SetInSpawn.UnionWith(spawn.Parts);
+                    // Where it is in the world, once it's under another node (GodotSpawnStatements)
+                    if (!IsGodotBodyNode(local.Type) && spawn.Parts.SkipWhile(part => !(part is InvocationExpressionSyntax call && m.GetSymbolInfo(call).Symbol?.Name is "AddChild" or "AddSibling"))
+                            .Any(part => part is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "GlobalPosition" or "GlobalRotation" } } }))
+                        f.World = Max(f.World, Access.Read);
                 }
             }
             model = saved;
@@ -291,6 +330,7 @@ namespace PurrNet.Cheetah.CSharp
                 }
             }
             else if (receiver != null && (symbol.Name is "Position" or "GlobalPosition" or "Quaternion" or "Rotation" or "GlobalRotation" or "LinearVelocity" or "AngularVelocity"
+                || symbol.Name == "Velocity" && GodotCharacterOf(f.Model.GetTypeInfo(receiver).Type) != null
                 || GodotBasisPart(node, symbol) || GodotTransformWhole(node, symbol)))
             {
                 f.World = Max(f.World, IsWritten(node) ? Access.Write : Access.Read);
@@ -558,6 +598,14 @@ namespace PurrNet.Cheetah.CSharp
             return TheWorld(at) + ".Get<" + component + ">(" + entity + ")";
         }
 
+        // Where the match has how a character goes, null for any other node
+        static string GodotCharacterOf(ITypeSymbol node) => GodotBodyKind(node) switch
+        {
+            "Character3D" => "Godot.Character3D",
+            "Character2D" => "Godot.Character2D",
+            _ => null,
+        };
+
         string GodotTransformRead(ExpressionSyntax receiver, SyntaxNode at, string entity) => GodotRead("Transform", receiver, at, entity);
 
         // The value a member of another entity's `component` is given, as the Edit named `label` has it
@@ -820,6 +868,9 @@ namespace PurrNet.Cheetah.CSharp
                             if (b3) return GodotRead("Box3D.Body", ReceiverOf(m), m, ent) + ".angularVelocity";
                             if (b2) return GodotRead("Box2D.Body", ReceiverOf(m), m, ent) + ".spin";
                             break;
+                        case "Velocity":
+                            if (GodotCharacterOf(rtype) is string walks) return GodotRead(walks, ReceiverOf(m), m, ent) + ".velocity";
+                            break;
                         case "CollisionLayer":
                             return "int(" + TheWorld(m) + ".Get<" + "Godot.Layers>(" + ent + ").layer)";
                         case "CollisionMask":
@@ -832,6 +883,13 @@ namespace PurrNet.Cheetah.CSharp
 
         // ---- Godot calls on nodes (QueueFree, Apply*, CharacterBody2D, Layers, Queries, Input, Authority) ----
 
+        // What any Godot node has, asked of a child node that is a part of the one above it in the match, a PurrAnimator or an
+        // agent: said, null for any other type
+        string GodotPartRefused(ExpressionSyntax at, ITypeSymbol type, ExpressionSyntax receiver) =>
+            !IsPurrAnimator(type) && !IsAgent(type) ? null
+                : RefuseAt(at, "PGC0003", $"`{Brief(at)}` asks for a node that the match doesn't have: `{receiver}` is a part of the simulated node above it, and is there as long as that is. Ask that node instead"
+                    + (at is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "QueueFree" } } } } ? ", which frees both: `QueueFree()`." : "."));
+
         string GodotNodeCall(InvocationExpressionSyntax call, IMethodSymbol method)
         {
             if (!IsGodotHost || method == null) return null;
@@ -842,6 +900,10 @@ namespace PurrNet.Cheetah.CSharp
             var receiver = ReceiverOf(call);
             bool self = code != null && SelfEntity(receiver, code);
 
+            if (GodotMadeChild(call) is ILocalSymbol made)
+                return godotChildrenTold.Add(call) ? RefuseAt(call, "PCS0524", GodotUnderMade(made, call.Expression)) : "default";
+            if (receiver != null && IsGodot(owner) && GodotPartRefused(call, model.GetTypeInfo(receiver).Type, receiver) is string part)
+                return part;
             if (GodotProcessCall(call, method) is string turned)
                 return turned;
             if (receiver != null && code != null && IsGodot(owner) && IsGodotWheel(model.GetTypeInfo(receiver).Type)
@@ -969,33 +1031,6 @@ namespace PurrNet.Cheetah.CSharp
         // ---- PackedScene.Instantiate<T>() + property assignments + AddSibling/AddChild ----
         const string GodotSpawnAdvice = "Use the spawning node's exported PackedScene field directly. In each branch, declare a new local with `var node = Scene.Instantiate<T>();`, set its properties, then call `AddSibling(node);` or `AddChild(node);` in that block.";
 
-        int GodotSpawnLastTouch(IReadOnlyList<StatementSyntax> statements, int index, ILocalSymbol local, out StatementSyntax interruption)
-        {
-            // Pre-scan to find the last statement belonging to this spawn (properties, GiveOwnership, Chunks.Attach, AddChild/AddSibling),
-            // allowing intervening plain local declarations (e.g. `float angle = ...;`) that don't reference `local`.
-            interruption = null;
-            int lastTouch = index;
-            bool attached = false;
-            for (int j = index + 1; j < statements.Count; j++)
-            {
-                if (statements[j] is LocalDeclarationStatementSyntax interDecl
-                    && !IsGodotInstantiateDecl(interDecl, model)
-                    && !ReferencesLocal(interDecl, local, model))
-                {
-                    continue;
-                }
-                if (GodotSpawnPart(statements[j], local, model, out bool attaches) != null && !(attaches && attached))
-                {
-                    lastTouch = j;
-                    attached |= attaches;
-                    continue;
-                }
-                interruption = attached ? null : statements[j];
-                break;
-            }
-            return lastTouch;
-        }
-
         // The lines of a block, or of a `case`
         static SyntaxList<StatementSyntax> StatementsIn(SyntaxNode at) =>
             at is BlockSyntax block ? block.Statements : at is SwitchSectionSyntax section ? section.Statements : default;
@@ -1009,9 +1044,10 @@ namespace PurrNet.Cheetah.CSharp
                 && variable.Parent?.Parent is LocalDeclarationStatementSyntax decl && decl.Parent == block
                 && decl.Declaration.Variables.Count == 1 && IsGodotInstantiateDecl(decl, model))
             {
-                GodotSpawnLastTouch(StatementsIn(block), StatementsIn(block).IndexOf(decl), local, out var interruption);
-                if (interruption is ExpressionStatementSyntax statement && statement.SpanStart < attach.SpanStart)
+                if (GodotSpawnLines(StatementsIn(block), StatementsIn(block).IndexOf(decl), local, model).Interruption is ExpressionStatementSyntax statement && statement.SpanStart < attach.SpanStart)
                 {
+                    if (statement.DescendantNodes().OfType<InvocationExpressionSyntax>().Any(asked => GodotMadeChild(asked) != null))
+                        return "default"; // (told on that line)
                     if (statement.Expression is InvocationExpressionSyntax call && call.Expression is MemberAccessExpressionSyntax member
                         && Same(model.GetSymbolInfo(Strip(member.Expression)).Symbol, local)
                         && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && ApiOf(method) != Api.GiveOwnership)
@@ -1054,20 +1090,21 @@ namespace PurrNet.Cheetah.CSharp
             var local = model.GetDeclaredSymbol(variable) as ILocalSymbol;
             if (local == null) return 0;
 
-            int lastTouch = GodotSpawnLastTouch(statements, index, local, out _);
+            var spawn = GodotSpawnLines(statements, index, local, model);
+            int consumed = spawn.Last - index + 1;
 
             // The bake resolves exported names, not an expression selecting a node at run time.
             var scene = ReceiverOf(instCall);
             if (Strip(scene) is ConditionalExpressionSyntax)
             {
                 RefuseAt(scene, "PGC0003", GodotSpawnAdvice);
-                return lastTouch - index + 1;
+                return consumed;
             }
             if (Strip(scene) is MemberAccessExpressionSyntax access && !(Strip(access.Expression) is ThisExpressionSyntax)
                 && model.GetSymbolInfo(access).Symbol is { IsStatic: false })
             {
                 RefuseAt(access, "PGC0003", $"`{access}` reads a PackedScene through another node. Put `[Export] public PackedScene {access.Name};` on the spawning node, assign the .tscn in the Inspector and call `{access.Name}.Instantiate<{spawnedType.Name}>()` here.");
-                return lastTouch - index + 1;
+                return consumed;
             }
             string sceneKey = scene?.ToString() ?? spawnedType.Name;
             int sceneId = GodotSceneIndex(sceneKey);
@@ -1078,40 +1115,20 @@ namespace PurrNet.Cheetah.CSharp
             string spawnParent = null, attachedBy = null;
             bool worldPosition = false, worldRotation = false;   // set as the world has it, once it was added
             string posExpr = null, rotExpr = null, speedExpr = null, spinExpr = null, ownerExpr = null, chunkExpr = null, modeExpr = null;
-            var pendingValues = new Dictionary<string, string>(StringComparer.Ordinal);
-            string SpawnValue(ExpressionSyntax value)
+            foreach (var line in spawn.With)
             {
-                if (ReferencesLocal(value, local, model))
-                    return RefuseAt(value, "PGC0003", $"`{local.Name}` isn't in the match yet. Compute the value in a local before Instantiate, then use that local instead of reading `{local.Name}` before AddSibling or AddChild.");
-                return Expression(value);
-            }
-            int consumed = lastTouch - index + 1;
-            for (int j = index + 1; j <= lastTouch; j++)
-            {
-                if (statements[j] is LocalDeclarationStatementSyntax interDecl)
+                if (line is LocalDeclarationStatementSyntax interDecl)
                 {
                     Statement(interDecl, depth);
                     continue;
                 }
-                if (statements[j] is ExpressionStatementSyntax es)
+                if (line is ExpressionStatementSyntax es)
                 {
                     if (es.Expression is AssignmentExpressionSyntax assign && assign.IsKind(SyntaxKind.SimpleAssignmentExpression)
                         && Strip(assign.Left) is MemberAccessExpressionSyntax ma
                         && Same(model.GetSymbolInfo(Strip(ma.Expression)).Symbol, local))
                     {
-                        string memberName = ma.Name.Identifier.ValueText;
-                        string rhs;
-                        if (Strip(assign.Right) is MemberAccessExpressionSyntax rhsMa
-                            && Same(model.GetSymbolInfo(Strip(rhsMa.Expression)).Symbol, local)
-                            && pendingValues.TryGetValue(rhsMa.Name.Identifier.ValueText, out var prevVal))
-                        {
-                            rhs = prevVal;
-                        }
-                        else
-                        {
-                            rhs = SpawnValue(assign.Right);
-                        }
-                        pendingValues[memberName] = rhs;
+                        string memberName = ma.Name.Identifier.ValueText, rhs = Expression(assign.Right);
                         if (memberName is "Position" or "GlobalPosition") worldPosition = attachedBy != null && memberName == "GlobalPosition";
                         else if (memberName is "Quaternion" or "Rotation" or "GlobalRotation") worldRotation = attachedBy != null && memberName == "GlobalRotation";
                         if (memberName is "Position" or "GlobalPosition") posExpr = rhs;
@@ -1141,20 +1158,22 @@ namespace PurrNet.Cheetah.CSharp
                         if (cm.Name == "GiveOwnership" && call.ArgumentList.Arguments.Count == 1
                             && Same(model.GetSymbolInfo(Strip(ReceiverOf(call))).Symbol, local))
                         {
-                            ownerExpr = SpawnValue(call.ArgumentList.Arguments[0].Expression);
+                            ownerExpr = Expression(call.ArgumentList.Arguments[0].Expression);
                             continue;
                         }
                         if (IsChunksType(cm.ContainingType) && cm.Name == "Attach"
                             && call.ArgumentList.Arguments.Count == 2
                             && Same(model.GetSymbolInfo(Strip(call.ArgumentList.Arguments[0].Expression)).Symbol, local))
                         {
-                            chunkExpr = SpawnValue(call.ArgumentList.Arguments[1].Expression);
+                            chunkExpr = Expression(call.ArgumentList.Arguments[1].Expression);
                             continue;
                         }
                         if (IsGodot(cm.ContainingType) && (cm.Name == "AddSibling" || cm.Name == "AddChild")
                             && call.ArgumentList.Arguments.Count >= 1
                             && Same(model.GetSymbolInfo(Strip(call.ArgumentList.Arguments[0].Expression)).Symbol, local))
                         {
+                            if (GodotParentAfter(call, spawn.Then, local) is string late)
+                                RefuseAt(call, "PGC0003", $"`{late}` is worked out after a line that already uses `{local.Name}`, so `{local.Name}` can't be made under it. Work out `{late}` above `var {local.Name} = ...Instantiate<{spawnedType.Name}>();`.");
                             spawnParent = GodotAddedUnder(call, cm, spawnedType);
                             attachedBy = cm.Name;
                             continue;
@@ -1164,46 +1183,26 @@ namespace PurrNet.Cheetah.CSharp
             }
 
             From(statements[index]);
-            var after = statements.Skip(index + consumed).ToList();
-            var read = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
-            if (attachedBy != null)
-            {
-                read.UnionWith(after.SelectMany(s => s.DescendantNodesAndSelf()).OfType<MemberAccessExpressionSyntax>().Select(m => GodotMadeRead(m, local, model)).Where(c => c != null));
-                GodotMadeUses(after, local, attachedBy);
-                made.Add(local);
-            }
             var comps = new List<string>();
-            var with = new Dictionary<INamedTypeSymbol, string>(SymbolEqualityComparer.Default);
+            // A component as the scene's root has it, which the addon's bake knows, and over it what the code sets
+            string OfScene(string component, string named, List<string> sets, string otherwise = "", string whole = null)
+            {
+                string inScene = GodotSceneValues(sceneId, whole ?? component, otherwise) + "()";
+                if (sets.Count == 0) return inScene;
+                named = FreshName(statements[index], local.Name + named);
+                Line(depth, "mut " + component + " " + named + " = " + inScene + ";");
+                foreach (string set in sets)
+                    Line(depth, named + "." + set + ";");
+                return named;
+            }
             foreach (var c in chain)
             {
                 string compName = ComponentName(c);
                 var cf = fieldsByComp[c];
-                // What the Inspector sets on the scene's root, which the addon's bake knows, and over it what the code sets
-                if (c.GetMembers().Any(m => m is IFieldSymbol or IPropertySymbol && m.GetAttributes().Any(a => a.AttributeClass?.Name == "ExportAttribute") && FieldKind(m) == "state"))
-                {
-                    string inScene = GodotSceneValues(sceneId, Qualified(c)) + "()";
-                    if (cf.Count > 0 || read.Contains(c))
-                    {
-                        string named = FreshName(statements[index], local.Name + compName.Replace(".", "_"));
-                        Line(depth, (cf.Count > 0 ? "mut " : "") + compName + " " + named + " = " + inScene + ";");
-                        foreach (string set in cf)
-                            Line(depth, named + "." + set + ";");
-                        with[c] = inScene = named;
-                    }
-                    comps.Add(inScene);
-                    continue;
-                }
-                string values = cf.Count == 0 ? compName : compName + " { " + string.Join(", ", cf) + " }";
-                if (read.Contains(c))
-                {
-                    with[c] = FreshName(statements[index], local.Name + compName.Replace(".", "_"));
-                    Line(depth, compName + " " + with[c] + " = " + (cf.Count == 0 ? compName + " { }" : values) + ";");
-                    values = with[c];
-                }
-                comps.Add(values);
+                comps.Add(c.GetMembers().Any(m => m is IFieldSymbol or IPropertySymbol && m.GetAttributes().Any(a => a.AttributeClass?.Name == "ExportAttribute") && FieldKind(m) == "state")
+                    ? OfScene(compName, compName.Replace(".", "_"), cf, whole: Qualified(c))
+                    : cf.Count == 0 ? compName : compName + " { " + string.Join(", ", cf) + " }");
             }
-            if (with.Count > 0)
-                godotMadeWith[local] = with;
             // The scene supplies each omitted member independently, even when code explicitly sets the other to zero.
             bool flat = IsGodotFlat(spawnedType);
             bool is2D = flat || IsGodot2DBody(spawnedType);
@@ -1214,30 +1213,17 @@ namespace PurrNet.Cheetah.CSharp
                 if (flat) rotExpr = "Godot.Turn(" + rotExpr + ")";
             }
             string kind = GodotBodyKind(spawnedType);
-            if (kind is "Dynamic3D" or "Static3D" or "Kinematic3D" or "Character3D" or "Area3D")
+            if (kind != "")
             {
-                var bodyParts = new List<string>();
-                if (kind == "Static3D") bodyParts.Add("type = Box3D.BodyType.Static");
-                bodyParts.Add("position = " + posExpr);
-                bodyParts.Add("rotation = " + rotExpr);
-                if (speedExpr != null && kind != "Character3D") bodyParts.Add("velocity = " + speedExpr);
-                if (spinExpr != null) bodyParts.Add("angularVelocity = " + spinExpr);
-                comps.Add("Box3D.Body { " + string.Join(", ", bodyParts) + " }");
+                string box = is2D ? "Box2D" : "Box3D";
+                var sets = new List<string> { "position = " + posExpr, (is2D ? "angle = " : "rotation = ") + rotExpr };
+                bool walks = kind.StartsWith("Character", StringComparison.Ordinal);
+                if (speedExpr != null && !walks) sets.Add("velocity = " + speedExpr);
+                if (spinExpr != null) sets.Add((is2D ? "spin = " : "angularVelocity = ") + spinExpr);
+                comps.Add(OfScene(box + ".Body", "Body", sets, kind.StartsWith("Static", StringComparison.Ordinal) ? "type = " + box + ".BodyType.Static" : ""));
                 if (IsGodotCar(spawnedType)) comps.Add("Vehicles.Vehicle");
-                if (kind == "Character3D")
-                    comps.Add(speedExpr == null ? "Godot.Character3D" : "Godot.Character3D { velocity = " + speedExpr + " }");
-            }
-            else if (kind is "Dynamic2D" or "Static2D" or "Kinematic2D" or "Character2D" or "Area2D")
-            {
-                var bodyParts = new List<string>();
-                if (kind == "Static2D") bodyParts.Add("type = Box2D.BodyType.Static");
-                bodyParts.Add("position = " + posExpr);
-                bodyParts.Add("angle = " + rotExpr);
-                if (speedExpr != null && kind != "Character2D") bodyParts.Add("velocity = " + speedExpr);
-                if (spinExpr != null) bodyParts.Add("spin = " + spinExpr);
-                comps.Add("Box2D.Body { " + string.Join(", ", bodyParts) + " }");
-                if (kind == "Character2D")
-                    comps.Add(speedExpr == null ? "Godot.Character2D" : "Godot.Character2D { velocity = " + speedExpr + " }");
+                if (walks)
+                    comps.Add(OfScene("Godot." + kind, "Character", speedExpr == null ? new List<string>() : new List<string> { "velocity = " + speedExpr }));
             }
             else
             {
@@ -1261,27 +1247,39 @@ namespace PurrNet.Cheetah.CSharp
             if (chunkExpr != null)
                 comps.Add($"Visibility {{ group = {chunkExpr}.group }}");
 
-            bool usedAfter = false;
-            for (int k = index + consumed; k < statements.Count && !usedAfter; k++)
-            {
-                foreach (var id in statements[k].Under<IdentifierNameSyntax>())
-                {
-                    if (id.Identifier.ValueText == local.Name && Same(model.GetSymbolInfo(id).Symbol, local)
-                        && !(id.Parent is MemberAccessExpressionSyntax back && attachedBy != null && GodotMadeRead(back, local, model) != null))
-                    {
-                        usedAfter = true;
-                        break;
-                    }
-                }
-            }
-            // A scene's root can be of a class that extends this one, which only the addon knows: it adds what else that is
-            // to this line (godot/addons/purr/build/purr_build_csharp.gd, with_scene_values)
-            string whole = IdentityTypes().Any(t => !Same(t, spawnedType) && Lineage(t).Any(c => Same(c, spawnedType))) ? $" // @spawn {sceneId} {Qualified(spawnedType)}" : "";
-            string spawnCall = "Spawn(" + string.Join(", ", comps) + ");" + whole;
+            var after = spawn.Then.Concat(statements.Skip(index + consumed)).ToList();
+            bool usedAfter = after.Any(line => ReferencesLocal(line, local, model));
+            // What the scene's root has besides, which only the addon knows, goes on this line too: the shapes, layers and mode the
+            // Inspector gave it, and where the root is of a class that extends this one, that class
+            // (godot/addons/purr/build/purr_build_csharp.gd, with_scene_values)
+            string spawnCall = $"Spawn({string.Join(", ", comps)}); // @spawn {sceneId} {Qualified(spawnedType)}";
             Line(depth, usedAfter || spawnParent != null ? $"Entity<{ComponentName(spawnedType)}> {local.Name} = {spawnCall}" : spawnCall);
+            if (attachedBy != null)
+            {
+                GodotMadeUses(spawn.With.Concat(after), local);
+                made.Add(local);
+            }
+            // (its place in the world is its own until it's added)
+            Statements(spawn.Then, depth);
             if (spawnParent != null)
+            {
+                From(statements[index]);
                 Line(depth, $"{local.Name}.SetParent({spawnParent}, false);");
+            }
             return consumed;
+        }
+
+        // What the node that `add` puts another under is found by, where a line after the Spawn (`then`) says what that is
+        string GodotParentAfter(InvocationExpressionSyntax add, List<StatementSyntax> then, ILocalSymbol local)
+        {
+            if (!(ReceiverOf(add) is ExpressionSyntax under)) return null;
+            foreach (var id in under.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
+                if (model.GetSymbolInfo(id).Symbol is ILocalSymbol by && !Same(by, local)
+                    && then.TakeWhile(line => line.SpanStart < add.SpanStart).Any(line => line.DescendantNodesAndSelf().Any(at =>
+                        at is VariableDeclaratorSyntax declared && Same(model.GetDeclaredSymbol(declared), by)
+                        || at is AssignmentExpressionSyntax set && Same(model.GetSymbolInfo(Strip(set.Left)).Symbol, by))))
+                    return by.Name;
+            return null;
         }
 
         // A place and a turn in the world as what is put under another node has them, for `GlobalPosition` and `GlobalRotation`
@@ -1317,10 +1315,11 @@ namespace PurrNet.Cheetah.CSharp
         // A scene's root's component as the Inspector has it. The addon writes the line again with the values
         // (godot/addons/purr/build/purr_build_csharp.gd, with_scene_values), by the mark at its end; here, the script's own.
         // It is outside every namespace, so `component` is the full name, which the addon knows the class by too.
-        string GodotSceneValues(int scene, string component)
+        // `otherwise`: what it has where the addon says nothing of the scene.
+        string GodotSceneValues(int scene, string component, string otherwise = "")
         {
-            string name = $"GodotScene{scene}_{component.Replace(".", "_")}";
-            return Use(name, $"{component} {name}() {{ return {component} {{ }}; }} // @scene {scene} {component}\n");
+            string name = $"GodotScene{scene}_{component.Replace(".", "_")}", values = otherwise == "" ? "{ }" : "{ " + otherwise + " }";
+            return Use(name, $"{component} {name}() {{ return {component} {values}; }} // @scene {scene} {component}\n");
         }
 
         // ---- Godot `is Player p` / `is RigidBody3D rb` pattern matching on Entity / Node3D / Node2D ----
@@ -1457,7 +1456,7 @@ namespace PurrNet.Cheetah.CSharp
             if (!(written is IPropertySymbol p) || !IsGodot(p.ContainingType))
                 return false;
             return p.Name is "CollisionLayer" or "CollisionMask" || IsGodotProcessMode(p) || IsGodotRay(p.ContainingType)
-                || p.Name is "Position" or "GlobalPosition" or "Quaternion" or "Rotation" or "LinearVelocity" or "AngularVelocity"
+                || p.Name is "Position" or "GlobalPosition" or "Quaternion" or "Rotation" or "LinearVelocity" or "AngularVelocity" or "Velocity"
                 && Strip(set.Left) is MemberAccessExpressionSyntax other && !SelfEntity(other.Expression, code) && !IsGodotWheel(model.GetTypeInfo(other.Expression).Type) && !IsGodotShape(model.GetTypeInfo(other.Expression).Type);
         }
 
@@ -1470,7 +1469,9 @@ namespace PurrNet.Cheetah.CSharp
             {
                 string kind = GodotBodyKind(code.Identity);
                 Line(depth, $"layers.{field} = {value("layers." + field)};");
-                Line(depth, $"Godot.SetFilter(filter, layers.layer, layers.mask, {(kind is "Area2D" or "Area3D" ? "true" : "false")});");
+                // A body physics doesn't move has no mask in its filter: Godot's holds nothing up
+                string asked = kind is "Kinematic2D" or "Kinematic3D" or "Character2D" or "Character3D" or "Static2D" or "Static3D" ? "0" : "layers.mask";
+                Line(depth, $"Godot.SetFilter(filter, layers.layer, {asked}, {(kind is "Area2D" or "Area3D" ? "true" : "false")});");
                 if (!isLayer && kind is "Character2D" or "Character3D") Line(depth, "character.meets = layers.mask;");
                 return;
             }
@@ -1480,13 +1481,26 @@ namespace PurrNet.Cheetah.CSharp
 
         // Godot exposes uint masks. A signed 32-bit value widened to long must not set our private filter bits.
         // `(uint)layers` is how C# gives them an int, whose bits these are.
-        string GodotLayerBits(ExpressionSyntax value)
+        string GodotLayerBits(ExpressionSyntax value) => $"long({Expression(GodotLayersGiven(value))}) & 0xFFFFFFFFL";
+
+        // ...and in the int that NavigationLayers are
+        string GodotLayerInt(ExpressionSyntax value)
+        {
+            value = GodotLayersGiven(value);
+            return model.GetTypeInfo(value).Type?.SpecialType == SpecialType.System_Int32 || Strip(value) is LiteralExpressionSyntax ? Expression(value) : $"int({Expression(value)})";
+        }
+
+        ExpressionSyntax GodotLayersGiven(ExpressionSyntax value)
         {
             while (Strip(value) is CastExpressionSyntax cast && model.GetTypeInfo(cast.Type).Type?.SpecialType == SpecialType.System_UInt32
                 && model.GetTypeInfo(cast.Expression).Type?.SpecialType is SpecialType.System_Int32 or SpecialType.System_Int64 or SpecialType.System_UInt32)
                 value = cast.Expression;
-            return $"long({Expression(value)}) & 0xFFFFFFFFL";
+            return value;
         }
+
+        // A property whose uint is the bits of layers: a body's, or an agent's
+        static bool IsGodotLayers(ISymbol symbol) => symbol is IPropertySymbol layers
+            && (layers.Name is "CollisionLayer" or "CollisionMask" && IsGodot(layers.ContainingType) || layers.Name == "NavigationLayers" && IsAgent(layers.ContainingType));
 
         // Layers, and layers kept, added, flipped or left out by their bits: the same bits as an int's
         bool IsGodotLayerBits(ExpressionSyntax value) => Strip(value) switch
@@ -1494,7 +1508,7 @@ namespace PurrNet.Cheetah.CSharp
             BinaryExpressionSyntax { RawKind: (int)SyntaxKind.BitwiseAndExpression or (int)SyntaxKind.BitwiseOrExpression or (int)SyntaxKind.ExclusiveOrExpression } both =>
                 IsGodotLayerBits(both.Left) && (IsGodotLayerBits(both.Right) || model.GetConstantValue(both.Right).HasValue) || model.GetConstantValue(both.Left).HasValue && IsGodotLayerBits(both.Right),
             PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.BitwiseNotExpression } not => IsGodotLayerBits(not.Operand),
-            var one => model.GetSymbolInfo(one).Symbol is IPropertySymbol { Name: "CollisionLayer" or "CollisionMask" } layers && IsGodot(layers.ContainingType),
+            var one => IsGodotLayers(model.GetSymbolInfo(one).Symbol),
         };
 
         // `(int)(CollisionLayer >> 1)`: the simulation has no uint, whose sum or shift isn't an int's
@@ -1502,11 +1516,10 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (!IsGodotHost || from?.SpecialType != SpecialType.System_UInt32)
                 return null;
-            var layers = cast.Expression.DescendantNodesAndSelf().OfType<ExpressionSyntax>().FirstOrDefault(e => e is not ParenthesizedExpressionSyntax &&
-                model.GetSymbolInfo(e).Symbol is IPropertySymbol { Name: "CollisionLayer" or "CollisionMask" } p && IsGodot(p.ContainingType));
+            var layers = cast.Expression.DescendantNodesAndSelf().OfType<ExpressionSyntax>().FirstOrDefault(e => e is not ParenthesizedExpressionSyntax && IsGodotLayers(model.GetSymbolInfo(e).Symbol));
             if (layers == null)
                 return null;
-            string name = model.GetSymbolInfo(layers).Symbol.Name, on = layers is MemberAccessExpressionSyntax of ? of.Expression + "." : "";
+            string name = model.GetSymbolInfo(layers).Symbol.Name.Replace("Layers", "Layer"), on = layers is MemberAccessExpressionSyntax of ? of.Expression + "." : "";
             Report(cast, "PCS0300", $"`{layers}` is a `uint`, which can't be cast in simulated code. Use it as it is, `({layers} & 2) != 0`, or ask for one layer: `{on}Get{name}Value(2)`.");
             return "0";
         }
@@ -1561,7 +1574,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             // Another entity's Godot transform/body property assignment (`other.Position = ...;`, `other.Quaternion = ...;`)
             if (assignLeftSym != null && IsGodot(assignLeftSym.ContainingType)
-                && assignLeftSym.Name is "Position" or "GlobalPosition" or "Quaternion" or "Rotation" or "GlobalRotation" or "LinearVelocity" or "AngularVelocity"
+                && assignLeftSym.Name is "Position" or "GlobalPosition" or "Quaternion" or "Rotation" or "GlobalRotation" or "LinearVelocity" or "AngularVelocity" or "Velocity"
                 && Strip(assign.Left) is MemberAccessExpressionSyntax otherMa
                 && !SelfEntity(otherMa.Expression, code) && !IsGodotWheel(model.GetTypeInfo(otherMa.Expression).Type) && !IsGodotShape(model.GetTypeInfo(otherMa.Expression).Type))
             {
@@ -1601,6 +1614,10 @@ namespace PurrNet.Cheetah.CSharp
                             break;
                         case "AngularVelocity":
                             if (b3 || b2) { comp = b3 ? "Box3D.Body" : "Box2D.Body"; field = b3 ? "angularVelocity" : "spin"; }
+                            break;
+                        case "Velocity":
+                            comp = GodotCharacterOf(rtype);
+                            field = "velocity";
                             break;
                     }
                     if (comp != null && field != null)

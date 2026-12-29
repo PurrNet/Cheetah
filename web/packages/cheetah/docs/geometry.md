@@ -8,7 +8,7 @@ has the same bits on every machine. Hand it to a mesh collider to make it the gr
 `Navigation.NavMesh` to walk AI over it (see [Navigation](navigation.md)).
 
 ```ts
-import { Events, Geometry, on, PurrMeshCollider, Simulated, Vec2, Vec3, type f32, type i32 } from "@purrnet/cheetah";
+import { defineEntity, Events, Geometry, on, Physics3D, PurrMeshCollider, Simulated, Vec2, Vec3, type f32, type i32 } from "@purrnet/cheetah";
 
 export class Island extends Simulated {
     triangles: i32 = 0;
@@ -32,6 +32,12 @@ export class Island extends Simulated {
         PurrMeshCollider.set(this, mesh);
     }
 }
+
+// Land.spawn() makes it: the mesh collides as the static body beside it
+export const Land = defineEntity({
+    island: Island,
+    body: new Physics3D.Body({ type: "static" }),
+});
 ```
 
 A grid of 8 by 8 cells has 9 by 9 corners: its heights are one a corner, a row along x, then the next along z (or
@@ -68,5 +74,6 @@ A triangle's front is the side from which its corners go counterclockwise.
 A mesh collider is a static body's shape: dynamic and kinematic bodies don't collide with one. Set it again whenever
 the mesh changes, or clear it.
 
+- Give the entity a static `Physics3D.Body`. Without one everything falls through the mesh, and the console says so.
 - `PurrMeshCollider.set(entity, mesh)` sets it (`set(entity, vertices, indices)` from your own lists), and
   `PurrMeshCollider.clear(entity)` removes it.

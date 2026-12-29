@@ -24,12 +24,12 @@ public abstract class Pickup : SimulatedIdentity
 ```
 
 ```gdscript godot file=pickup.gd
+@abstract
 class_name Pickup
 extends SimulatedIdentity
 
 
-func points() -> int:
-	return 0
+@abstract func points() -> int
 
 
 #@simulate

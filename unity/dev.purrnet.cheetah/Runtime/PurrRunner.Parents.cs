@@ -9,7 +9,8 @@ namespace PurrNet.Cheetah.Unity
     // through it (GetComponentInParent, a parent's SetActive) and what an object drawn as a child depends on are the
     // match's. As its file has it, an object stays where it is in Unity, under GameObjects that are no entities too;
     // so only one whose parent entity is another than its file's is moved, and it is put back, under the GameObject
-    // its file has it under and at its place among that one's children, as the match puts it back or lets it go.
+    // its file has it under and at its place among that one's children, as the match puts it back or lets it go. One
+    // under such GameObjects alone is under its scene's own entity in the match: taken out from there it is under none.
     public sealed unsafe partial class PurrRunner
     {
         // The objects under another parent than their files'
@@ -22,10 +23,48 @@ namespace PurrNet.Cheetah.Unity
         readonly Dictionary<Scene, Dictionary<string, Transform>> homesOf = new Dictionary<Scene, Dictionary<string, Transform>>();
         readonly Dictionary<Transform, Dictionary<string, Transform>> homesIn = new Dictionary<Transform, Dictionary<string, Transform>>();
 
+        // The objects of each scene a match has shown its entities through, by those paths: the next match in that scene
+        // shows its own through the same ones, whatever a script renamed them to, or moved them under or out to, since
+        internal readonly Dictionary<Scene, Dictionary<string, Transform>> showedIn = new Dictionary<Scene, Dictionary<string, Transform>>();
+
         Transform FoundInScene(Scene scene, string path)
         {
-            if (homesOf.Count > 0 && homesOf.TryGetValue(scene, out var homes)) return homes.TryGetValue(path, out var found) ? found : null;
-            return PurrUnityMap.FindInScene(scene, path);
+            if (showedIn.TryGetValue(scene, out var showed) && showed.TryGetValue(path, out var had) && had != null) return had;
+            Transform found;
+            if (homesOf.Count > 0 && homesOf.TryGetValue(scene, out var homes)) homes.TryGetValue(path, out found);
+            else found = PurrUnityMap.FindInScene(scene, path);
+            // (Known by another path: the next of its name, once one before it was destroyed or renamed)
+            return found != null && found.TryGetComponent<PurrEntity>(out var view) && view.Path != null && view.Path != path && view.FromScene == scene ? null : found;
+        }
+
+        void ShowedIn(Scene scene, string path, Transform found)
+        {
+            if (!showedIn.TryGetValue(scene, out var showed)) showedIn[scene] = showed = new Dictionary<string, Transform>(System.StringComparer.Ordinal);
+            showed[path] = found;
+        }
+
+        // Whether every object of a scene that a match showed something through is still there. One that a script
+        // destroyed leaves a hole for the next match, as Unity can't make a scene's object again
+        bool Whole(Scene scene)
+        {
+            if (!showedIn.TryGetValue(scene, out var showed)) return true;
+            foreach (var one in showed.Values)
+            {
+                if (one == null) return false;
+            }
+            return true;
+        }
+
+        // A scene that no match takes again: its objects that a script moved out of it (DontDestroyOnLoad) and that wait
+        // for the next match, hidden, go with it. One a match still shows is let go as its entity goes (Release)
+        void OutsideGo(Scene scene)
+        {
+            if (!showedIn.TryGetValue(scene, out var showed)) return;
+            foreach (var one in showed.Values)
+            {
+                if (one == null || one.gameObject.scene == scene) continue;
+                if (one.TryGetComponent<PurrEntity>(out var view) && ReferenceEquals(view.runner, null)) Destroy(one.gameObject);
+            }
         }
 
         Transform FoundIn(Transform instance, string path)
@@ -50,9 +89,13 @@ namespace PurrNet.Cheetah.Unity
             bool home;
             if (parent == null)
             {
-                // ...of its own: at the top of another the match moved it to (Scene.Move), it isn't home
+                // ...of its own: at the top of another the match moved it to (Scene.Move), it isn't home. Where a script
+                // put it (DontDestroyOnLoad) while the match has it in its own scene, it is
+                // One the match has under nothing at all was taken out: from under what its file has it under, if that is
+                // a GameObject that is no entity
                 home = asset.scene && above == 0
-                    && (!overIs || !sceneOf.TryGetValue(new SceneRoot(packet.Entity((int)over)), out var top) || top == (view.Strayed ? view.HomeScene : moved.gameObject.scene));
+                    && (!overIs ? (view.Strayed ? view.HomeTop : moved.parent == null) : !sceneOf.TryGetValue(new SceneRoot(packet.Entity((int)over)), out var top)
+                        || (view.Strayed ? top == view.HomeScene : top == view.FromScene || top == moved.gameObject.scene));
             }
             else
             {
@@ -67,7 +110,9 @@ namespace PurrNet.Cheetah.Unity
             if (under == null)
             {
                 // At the top of the scene the match has it in, or its own: not of the last parent's, which may go
-                var scene = view.HomeScene;
+                // (A part of an instance that is yet to wake comes out of the pool's root into the scene that's active, as
+                // the instance does)
+                var scene = view.Waking && !view.KeptAcross ? SceneManager.GetActiveScene() : view.HomeScene;
                 if (overIs && sceneOf.TryGetValue(new SceneRoot(packet.Entity((int)over)), out var its)) scene = its;
                 if (scene.IsValid() && scene.isLoaded && moved.gameObject.scene != scene) SceneManager.MoveGameObjectToScene(moved.gameObject, scene);
                 return;
@@ -221,10 +266,13 @@ namespace PurrNet.Cheetah.Unity
             foreach (var view in partless)
             {
                 if (view == null) continue;
-                if (spawner != null) LetGo(view);
+                if (spawner != null) Ends(() => LetGo(view));
                 else Destroy(view.gameObject);
             }
             partless.Clear();
+            foreach (var scene in showedIn.Keys) OutsideGo(scene);
+            showedIn.Clear();
+            noneOutside.Clear();
             homesOf.Clear();
             homesIn.Clear();
         }

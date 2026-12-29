@@ -448,9 +448,8 @@ PCS0524 `two` spawns at the end of the tick, so `Arm` can only be called right a
 PCS0524 `five` spawns at the end of the tick, so `Arm` can only be called right after the Spawn. Put these calls and the object's field sets under one `if`, and any other line after it.
 PCS0524 `four` spawns at the end of the tick, so `Arm` can only be called right after the Spawn. Move this call above `count += 1`.
 PCS0524 `copy.left` can't read `copy.capacity` yet >> Store the initial value in a local before `Instantiate` >> assign that local to both fields
-PCS0524 `Initial(count)` calls code >> Store the result in a local before `Instantiate` >> `bad.left`
-PCS0524 `shield` spawns at the end of the tick >> Set its fields right after `Instantiate`
-PCS0524 `Initial(count)` calls code >> `plank.mass` and the following fields >> Store the result in a local before `Instantiate`
+PCS0524 `shield` spawns at the end of the tick, so its fields can't be read and its methods can't be called here yet. Set fields here (`shield.health = 50;`)
+PCS0903 Changing the `transform` of an object this code has just spawned keeps `AtOnce` on one thread. If that's too slow, spawn it in its place: `Instantiate(prefab, position, rotation)`.
 PCS0506 `Rearm` changes simulation state (`left = to`, Shield.cs line 24), and `OnMouseDown` runs only on this machine. Make `Rearm` a command
 
 # A function handed another object's component calls a method of it that reaches more of the object than its fields
@@ -461,7 +460,7 @@ PCS0522 `Guard` needs the object's `Shield`, and `Raise` only gets the `Carton` 
 # An effect prefab (Makes.cs): what makes one, said where an
 # `Instantiate` of one of Unity's own makes none, with the line that kept it from being one; and a field tested on a
 # line of the simulation's, which keeps no such field, told at the test with the effect's line to write.
-PCS0523 `sparks` is a `ParticleSystem`, which simulated code can't spawn. Use a prefab whose root has a simulated class (`public Enemy enemyPrefab;`). For a local effect, use a field set in the Inspector (`public GameObject hitEffect;`) and make it in a View: `View(() => Instantiate(hitEffect, transform.position, Quaternion.identity));`. `sparks` can't be an effect here, because Makes.cs line 250 uses it in simulated code (`made.sparks = null`).
+PCS0523 `sparks` is a `ParticleSystem`, which simulated code can't spawn. Use a prefab whose root has a simulated class (`public Enemy enemyPrefab;`). For a local effect, use a field set in the Inspector (`public GameObject hitEffect;`) and make it in a View: `View(() => Instantiate(hitEffect, transform.position, Quaternion.identity));`. `sparks` can't be an effect here, because Makes.cs line 267 uses it in simulated code (`made.sparks = null`).
 PCS0523 `made` uses features only Unity has, so simulated code can't spawn it. For a local effect, use a field set in the Inspector (`public GameObject hitEffect;`) and make it in a View: `View(() => Instantiate(hitEffect, transform.position, Quaternion.identity));`.
 PCS0523 `blastEffect` is a local effect, so simulated code can't test it. Test it in the View: `View(() => { if (blastEffect != null) Instantiate(blastEffect).GetComponent<ParticleSystem>().Play(); });`. If its prefab has a simulated class, type the field as that class: `public Enemy blastEffect;`
 PCS0523 `smokeEffect` is a local effect, so simulated code can't test it. Test it in the View: `View(() => { if (smokeEffect != null) { var fx = Instantiate(smokeEffect, ...); ... } });`. If its prefab has a simulated class, type the field as that class: `public Enemy smokeEffect;`
@@ -523,8 +522,7 @@ PCS0506 `Session.OpenAsync` is for plain C#, such as a menu. In simulated code, 
 PCS0506 `Session.JoinAsync` is for plain C#, such as a menu. In simulated code, call `Session.Join(code)`, and handle `Events.Connected` and `Events.Disconnected` in `[On<T>, Local]` methods.
 
 # An entity a Spawn made, reached through another name before the tick ends (Spawner.cs)
-PCS0524 `kept` is `made`, which spawns at the end of the tick, so it can't be used here yet. Set its fields right after the Spawn (`made.health = 50;`)
-PCS0524 `viewer` is `made`, which spawns at the end of the tick
+PCS0524 `kept` is `made`, which spawns at the end of the tick, so its fields can't be read and its methods can't be called here yet. Set fields here (`made.health = 50;`)
 
 # A touch event's handler under a name of its own, handed Unity's value (Touchy.cs)
 PCS0017 `Touch` hears `Events.Touched2D`, not a `Collider2D`: name it `OnTriggerEnter2D`, or take `Events.Touched2D e` and read `e.collider`.

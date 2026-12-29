@@ -1,0 +1,4 @@
+11:8 `avoidance_enabled` of a PurrNavigationAgent3D isn't part of the match, whose agents walk through each other. Move the node by its own velocity, to `get_next_path_position()`.
+13:8 `set_target_position()` of a PurrNavigationAgent3D isn't part of the match. Write `agent.target_position = ...`.
+20:8 `target_reached` of a PurrNavigationAgent3D is a signal the match sends. Write `#@on(agent.target_reached)` above the function that hears it.
+25:12 `velocity_computed` is no signal of the match's PurrNavigationAgent3D, whose agents walk through each other. It has `path_changed`, `waypoint_reached`, `target_reached` and `navigation_finished`.

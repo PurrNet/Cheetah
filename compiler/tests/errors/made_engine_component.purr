@@ -1,0 +1,6 @@
+// expect: [Made] can't be on a function that changes 'Transform', which is the engine's own
+[Made] void Place(mut Transform at)
+{
+    at.position.y = 1.0;
+}
+scene Main { }

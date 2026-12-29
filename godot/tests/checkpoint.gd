@@ -7,6 +7,7 @@ var saved_at := 0
 var rewinding := false
 var passes := 0
 var joins := []   # Each join this machine heard: whether the player was in the match before
+var threaded := false # A frame ran on the simulation's own thread
 var players := [] # ...and who, heard by a function that takes the player alone
 
 
@@ -39,6 +40,7 @@ func _process(_delta: float) -> bool:
 		return _fail("timeout at tick %d after %d restores" % [tick, passes])
 	if runner and runner.error != "":
 		return _fail(runner.error)
+	threaded = threaded or runner._stepping
 	if tick < 10:
 		return false
 	if saved.is_empty():
@@ -56,6 +58,17 @@ func _process(_delta: float) -> bool:
 			runner.correction_smoothing = 0.5
 		if runner.correction_smoothing != 0.5:
 			return _fail("the runner's correction smoothing isn't what it was set to")
+		if runner.late_joiners != PurrRunner.LateJoiners.PROJECT_SETTING or Session.join_progress != 1.0:
+			return _fail("a match it's in is %s joined, and late joiners are %d before anything set them" % [Session.join_progress, runner.late_joiners])
+		if helper:
+			if helper.call("LateJoin", -1, 0) != "null 20 1" or helper.call("LateJoin", 0, 60) != "Checked 60 1" or helper.call("LateJoin", 1, 0) != "AlwaysChecked 60 1":
+				return _fail("Session.LateJoiners and LateJoinLimit aren't what they were set to")
+		else:
+			runner.late_joiners = PurrRunner.LateJoiners.CHECKED
+			runner.late_join_limit = 60
+			runner.late_joiners = PurrRunner.LateJoiners.ALWAYS_CHECKED
+		if runner.late_joiners != PurrRunner.LateJoiners.ALWAYS_CHECKED or runner.late_join_limit != 60:
+			return _fail("the runner's late joiners are %d and %d s, not what they were set to" % [runner.late_joiners, runner.late_join_limit])
 		saved_at = tick
 		saved = _save(runner)
 		if saved.is_empty():
@@ -64,6 +77,13 @@ func _process(_delta: float) -> bool:
 		if tick < saved_at + 60:
 			passes += 1
 			rewinding = false
+			# The second restore and the ticks after it on the simulation's own thread, the third on Godot's again
+			if threaded != (passes > 1):
+				return _fail("frames ran on the simulation's own thread: %s, with separate_thread %s" % [threaded, runner.separate_thread])
+			if helper:
+				helper.call("SetSeparateThread", passes == 1)
+			else:
+				runner.separate_thread = passes == 1
 	elif tick >= saved_at + 60:
 		if passes == 3:
 			if helper:

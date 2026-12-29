@@ -145,7 +145,10 @@ system ADuelist_Fight(mut ADuelist self, mut Duel.Player self_UDuelPlayer, mut W
         Duel.Trade(self_UDuelPlayer, purrAt1);
         purrWorld.Edit<Duel.Player>(self.Rival, purrOther) { purrOther = purrAt1; }
         Debug.Log($"{self_UDuelPlayer.health} and {purrWorld.Get<Duel.Player>(self.Rival).health} after a trade, {double(Duel.Turned(purrWorld.Get<Spin>(self.Rival), self_UDuelPlayer)):F6} turned");
-        Spawn(Class_ADuelist, Duel.Player { health = 7 }, Spin { speed = 100 }, Transform { localPosition = float3(5, 0, 0) });
+        Entity Third = Spawn(Class_ADuelist, Duel.Player { health = 7 }, Spin { speed = 100 }, Transform { localPosition = float3(5, 0, 0) });
+        mut int purrAt2 = 0;
+        purrWorld.Edit<Duel.Player>(Third, purrOther) { purrAt2 = Duel.Hurt(purrOther, 4); }
+        Debug.Log($"a third with {purrAt2}, worth {Duel.Worth(purrWorld.Get<Duel.Player>(Third), 2)}");
     }
     if (self.Ticks == 4)
     {
@@ -153,28 +156,28 @@ system ADuelist_Fight(mut ADuelist self, mut Duel.Player self_UDuelPlayer, mut W
         self_UDuelPlayer.tint.a = 0.25;
         self_UDuelPlayer.worn[0].g = 2;
         purrWorld.Edit<Duel.Player>(self.Rival, purrOther) { purrOther.tint = FLinearColor_CopyWithNewOpacity(self_UDuelPlayer.tint, Now.r); }
-        Entity purrAt2 = self.Rival;
-        Debug.Log($"painted {FLinearColor_ToString(Now)}, and {FColor_ToHex(FLinearColor_ToFColor(purrWorld.Get<Duel.Player>(purrAt2).tint, false))}");
+        Entity purrAt3 = self.Rival;
+        Debug.Log($"painted {FLinearColor_ToString(Now)}, and {FColor_ToHex(FLinearColor_ToFColor(purrWorld.Get<Duel.Player>(purrAt3).tint, false))}");
     }
     if (self.Ticks == 5)
     {
         mut int All = 0;
         mut int Tanks = 0;
-        foreach (var purrRow3 in everyUDuelPlayer)
+        foreach (var purrRow4 in everyUDuelPlayer)
         {
-            All += purrRow3.purrUDuelPlayer.health;
-            if ((purrWorld.Has<UTank>(purrRow3.entity) ? purrRow3.entity : default) != default)
+            All += purrRow4.purrUDuelPlayer.health;
+            if ((purrWorld.Has<UTank>(purrRow4.entity) ? purrRow4.entity : default) != default)
             {
                 Tanks++;
             }
             else
             {
-                purrWorld.Edit<Duel.Player>(purrRow3.entity, purrOther) { Duel.Hurt(purrOther, 1); }
+                purrWorld.Edit<Duel.Player>(purrRow4.entity, purrOther) { Duel.Hurt(purrOther, 1); }
             }
         }
-        foreach (var purrRow4 in everyUPurrSpin)
+        foreach (var purrRow5 in everyUPurrSpin)
         {
-            All = int(All + purrRow4.purrUPurrSpin.speed);
+            All = int(All + purrRow5.purrUPurrSpin.speed);
         }
         Debug.Log($"{All} in all, {Tanks} tanks, {self_UDuelPlayer.hits.count} hits of mine");
     }

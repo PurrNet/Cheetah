@@ -1,0 +1,6 @@
+# What each says to write instead (compiler/csharp/Cli/Program.cs, CheckErrors). Wrong.cs raises each.
+
+PCS0533 `new PurrNavMeshAgent()` isn't supported in simulated code >> Add the PurrNavMeshAgent to the object in the Inspector.
+PCS0515 is the agent from the start of the tick, which has no place in the world >> Drop `.Previous()` for the current value.
+PCS0533 Set `agent.destination` in its own statement
+PCS0553 changes the match's agent, which a view can't do

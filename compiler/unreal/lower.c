@@ -23,7 +23,8 @@ typedef struct local {
     const type *type;
     int slot;  // In method.changed
     bool constant;
-    bool fresh; // Spawned in this method: in the match from the tick's end on
+    bool fresh; // Spawned in this method: in the match from the tick's end on...
+    int made_at; // ...which is so until the method waits (lowering.waited)
     bool chosen; // ...by a TSubclassOf, which may name none
     const struct value *is; // Another name of this, which is read and written where it is
     const struct value *among; // ...and the list this is an item of, a loop's T&
@@ -154,7 +155,11 @@ typedef struct lowering {
     const decl *in;   // Whose fields' defaults are, outside a method
     VEC(local) locals;
     methods none_of;  // Those a call may be of, where none takes what it's handed
-    VEC(str) fresh;   // Names set to an Actor spawned earlier in the code being written
+    VEC(struct fresh_name {
+        str name;
+        int at;
+    }) fresh; // Names set to an Actor spawned earlier in the code being written, and when, by `waited`
+    int waited; // How often that code has waited for the next tick by here, where nothing says it may not have
     VEC(struct linked {
         const char *who;
         bool world;
@@ -478,6 +483,8 @@ static void use(lowering *l, decl *d)
     l->physics |= str_eq_c(d->name, "UPurrCarComponent"); // Which is over the package's Car (cars.inc)
     if (!d->library) return;
     if (d->parent) use(l, d->parent);
+    for (int i = 0; i < d->fields.count; i++) // UPurrPathFollowing walks the UPurrCharacterMovement beside it
+        if (is_part(&d->fields.items[i])) use(l, d->fields.items[i].type->of);
     run_marked(d);
 }
 
@@ -1261,8 +1268,22 @@ static const field *plain_of(const decl *d, str name);
 
 static bool says_unshared(lowering *l, const decl *d, str n, loc at);
 
+// What one of the plugin's own components has to call, where a line names what it hasn't
+static void note_calls(const decl *d)
+{
+    sb all = {0};
+    int left = 0;
+    for (int i = 0; i < d->methods.count; i++) left += d->methods.items[i]->is_function;
+    for (int i = 0; i < d->methods.count; i++) {
+        const method *m = d->methods.items[i];
+        if (m->is_function) sb_printf(&all, "%s" STR_FMT, !all.len ? "" : left == 1 ? " and " : ", ", STR_ARG(m->name)), left--;
+    }
+    if (all.len) diag_note("a " STR_FMT " has %s", STR_ARG(d->name), all.data);
+}
+
 static const char *unreal_only(const str name)
 {
+    static const char walks_by_path[] = "the match walks an Actor by its UPurrPathFollowing, which has an AI Controller's names, beside its UPurrCharacterMovement: Path->MoveToActor(Target, 150)";
     static const struct {
         const char *name, *instead;
     } known[] = {
@@ -1298,6 +1319,7 @@ static const char *unreal_only(const str name)
         {"PlaySound", "play it in a method of this class marked VIEW_CALL() UFUNCTION(), and call that here: it runs on each machine, after the tick"},
         {"SetInput", "this machine sets its player's input, in Tick or where a device is read: Session::SetInput(Aim). Simulated code takes it: void Move(const FAim& In)"},
         {"AddMovementInput", "move the Actor with AddActorWorldOffset, by what Input says"},
+        {"MoveToActor", walks_by_path}, {"MoveToLocation", walks_by_path}, {"SimpleMoveToActor", walks_by_path}, {"SimpleMoveToLocation", walks_by_path}, {"GetAIController", walks_by_path},
         {"IsValid", "write IsValid(Pointer)"},
         {"AsNumber", "FText writes in the machine's own language. Write FString::FormatAsNumber(Points), or FString::Printf(TEXT(\"%.2f\"), Speed)"},
         {"AsPercent", "FText writes in the machine's own language. Write FString::Printf(TEXT(\"%.0f%%\"), Share * 100)"},
@@ -1389,11 +1411,17 @@ static value lone_value(lowering *l, const expr *e, decl *d)
     return lower_constant(l, d, &d->fields.items[0], lone_name(l, d));
 }
 
+// Whether `name`, or a local, is an Actor this tick's end makes: one spawned in this code, which hasn't waited since
 static bool is_fresh(const lowering *l, const str name)
 {
-    for (int i = 0; i < l->fresh.count; i++)
-        if (str_eq(l->fresh.items[i], name)) return true;
+    for (int i = l->fresh.count - 1; i >= 0; i--)
+        if (str_eq(l->fresh.items[i].name, name)) return l->fresh.items[i].at == l->waited;
     return false;
+}
+
+static bool made_now(const lowering *l, const local *v)
+{
+    return v && v->fresh && v->made_at == l->waited;
 }
 
 static bool is_chosen(const lowering *l, const str name)
@@ -1401,6 +1429,12 @@ static bool is_chosen(const lowering *l, const str name)
     for (int i = 0; i < l->chosen.count; i++)
         if (str_eq(l->chosen.items[i], name)) return true;
     return false;
+}
+
+static void name_fresh(lowering *l, const str name, const bool chosen)
+{
+    vec_push(l->fresh, ((struct fresh_name){name, l->waited}));
+    if (chosen) vec_push(l->chosen, name);
 }
 
 // FHitResult::BoneName, where the match has no animator: no trace of it meets a bone, and a hit keeps no name
@@ -1461,7 +1495,7 @@ static value lower_name(lowering *l, const expr *e)
         if (!is.through) is.through = v->slot + 1;
         return is;
     }
-    if (v) return (value){.s = v->out, .type = v->type, .simple = true, .place = !v->constant, .local = v, .fresh = v->fresh || is_fresh(l, e->name), .chosen = v->chosen || is_chosen(l, e->name),
+    if (v) return (value){.s = v->out, .type = v->type, .simple = true, .place = !v->constant, .local = v, .fresh = made_now(l, v) || is_fresh(l, e->name), .chosen = v->chosen || is_chosen(l, e->name),
         .state = is_changed(l, v->slot) ? NULL : v->state};
     const decl *of_it = NULL;
     const field *const its = l->within ? field_of(l->within, e->name, &of_it) : NULL;
@@ -1677,12 +1711,22 @@ static void say_no_constraint(lowering *l, loc at, str n);
 static void say_no_collider(lowering *l, loc at, str n);
 static void say_no_scene(lowering *l, loc at, const type *t, str n);
 
-static bool too_early(lowering *l, const value v, const loc at)
+// An Actor is as any other from the line that spawns it on, but its own methods' code runs once it's in the match, after
+// its ON(EarlySpawned), and what's under it comes with it
+static bool too_early(lowering *l, const value v, const loc at, const str n)
 {
     if (!v.fresh) return false;
-    SAY(l, at, "PUE0010: this Actor spawns at the end of the tick, so it can't be used here yet");
-    NOTE(l, "on the lines right after Match::Spawn, set its fields (Bullet->Speed = 5), its location, rotation, scale, owner or life span. "
-            "Do the rest in an ON(EarlySpawned) method of its own");
+    SAY(l, at, "PUE0010: this Actor spawns at the end of the tick, and its own ON(EarlySpawned) runs then, so " STR_FMT " can't be called on it yet", STR_ARG(n));
+    NOTE(l, "here, set its fields (Bullet->Speed = 5), its location, its body's velocity and the rest of what Unreal says of it, "
+            "and call " STR_FMT " in its ON(EarlySpawned) method, or here once an FMatchTask has waited: co_await Match::NextTick() (in a Blueprint, after a Delay Until Next Tick)", STR_ARG(n));
+    return true;
+}
+
+static bool under_too_early(lowering *l, const value v, const loc at, const str n)
+{
+    if (!v.fresh) return false;
+    SAY(l, at, "PUE0010: this Actor's wheels, colliders and constraints spawn with it at the end of the tick, so " STR_FMT " can't be used here yet", STR_ARG(n));
+    NOTE(l, "use it in the Actor's own ON(EarlySpawned) method, or here once an FMatchTask has waited: co_await Match::NextTick() (in a Blueprint, after a Delay Until Next Tick)");
     return true;
 }
 
@@ -1738,7 +1782,6 @@ static value lower_member(lowering *l, const expr *e)
     if (a.row) a = *a.row; // (*Row).Damage
     const type *t = a.type;
     const str n = e->name;
-    if (too_early(l, a, e->at)) return lost(l);
     if (t->kind == K_OBJECT && t->of && tree_named(l, t->of, n)) return tree_held(l, e->at, n); // One called is tree_of's
     if (t->kind == K_PAIR && a.entry && str_eq_c(n, "Key")) return entry_key(a.entry);
     if (t->kind == K_PAIR && a.entry && str_eq_c(n, "Value")) return entry_value(l, a.entry);
@@ -1830,7 +1873,8 @@ static value lower_member(lowering *l, const expr *e)
             const char *const who = named_once(l, a, e->at);
             return (value){.s = (char *)(uintptr_t)who, .entity = (char *)(uintptr_t)who, .type = &t_animator, .of = t->of, .simple = true};
         }
-        if (f && is_part(f)) return (value){.s = a.s, .type = f->type, .simple = a.simple};
+        if (f && is_part(f)) return (value){.s = a.s, .type = f->type, .simple = a.simple, .fresh = a.fresh, .chosen = a.chosen};
+        if (f && (is_apart(f->type) || (f->type->kind == K_LIST && is_apart(f->type->item))) && under_too_early(l, a, e->at, n)) return lost(l);
         if (f && holds_constraint(f->type)) use_constraints(l);
         if (f) asks(l, f);
         if (f && !f->constant && unheld(f->type)) {
@@ -2897,6 +2941,23 @@ static value push_call(lowering *l, const expr *call)
     return made("", &t_void);
 }
 
+// The path following's Purr::CapsuleOf(Actor), and its Purr::SayNoWay(Agent, AreaMask, Feet, To)
+static value walker_call(lowering *l, const expr *call, const bool says)
+{
+    if (!takes(l, call, says ? 4 : 1, says ? 4 : 1)) return lost(l);
+    l->physics = true;
+    if (!says) {
+        const value who = lower_expr(l, call->args.items[0]);
+        if (who.type->kind == K_BAD) return lost(l);
+        own_need(l, "UnrealCapsuleOf(");
+        return made(text("UnrealCapsuleOf(%s, %s)", world(l, false), who.s), &t_vec3);
+    }
+    own_need(l, "UnrealSayNoWay(");
+    const char *const agent = arg(l, call, 0, &t_name), *const mask = arg(l, call, 1, &t_int), *const feet = arg(l, call, 2, &t_vec3);
+    put(l, call->at, "UnrealSayNoWay(%s, Navigation.AgentType { name = %s }, %s, %s, %s);", me(l), agent, mask, feet, arg(l, call, 3, &t_vec3));
+    return made("", &t_void);
+}
+
 static value level_time(lowering *l, const expr *call);
 static value match_call(lowering *l, const expr *call, const str n)
 {
@@ -3391,8 +3452,10 @@ static void write_to(lowering *l, const value to)
     const str name = to.local ? to.local->name : (str){NULL, 0};
     if (to.through) changes(l, to.through - 1);
     for (int i = 0; i < l->fresh.count; i++)
-        if (to.fresh && (str_eq(l->fresh.items[i], name) || (!to.local && to.of && !to.entity && strcmp(to.s, text("self." STR_FMT, STR_ARG(l->fresh.items[i]))) == 0)))
-            l->fresh.items[i] = (str){NULL, 0};
+        if (to.fresh && (str_eq(l->fresh.items[i].name, name) || (!to.local && to.of && !to.entity && strcmp(to.s, text("self." STR_FMT, STR_ARG(l->fresh.items[i].name))) == 0)))
+            l->fresh.items[i].name = (str){NULL, 0};
+    for (int i = 0; i < l->locals.count; i++)
+        if (to.local == &l->locals.items[i]) l->locals.items[i].fresh = false;
     if (to.local) changes(l, to.local->slot);
     else if (to.of && to.of->is_result) {
         reach(l, N_RESULT | N_RESULT_SET);
@@ -3511,6 +3574,7 @@ static char *default_of(lowering *l, const type *t, const loc at)
 
 static void lower_stmt(lowering *l, const stmt *s);
 static void lower_list(lowering *l, const stmt *block);
+static void lower_lines(lowering *l, const stmt *body);
 static bool stmt_has(const stmt *s, str name, bool reads);
 static void lower_body(lowering *l, const stmt *s);
 static value lower_operator(lowering *l, const expr *e, value a, value b, const char *sign);
@@ -3547,6 +3611,7 @@ static value static_call(lowering *l, const expr *call, const expr *f)
     if (str_eq_c(of, "Purr") && str_eq_c(n, "StepsNow")) return steps_now(l, call);
     if (str_eq_c(of, "Purr") && str_eq_c(n, "FloorMotion")) return floor_call(l, call, true);
     if (str_eq_c(of, "Purr") && str_eq_c(n, "PushBeside")) return push_call(l, call);
+    if (str_eq_c(of, "Purr") && (str_eq_c(n, "CapsuleOf") || str_eq_c(n, "SayNoWay"))) return walker_call(l, call, str_eq_c(n, "SayNoWay"));
     if (str_eq_c(of, "UGameplayStatics") && str_eq_c(n, "OpenLevel")) return open_level(l, call);
     if (str_eq_c(of, "UGameplayStatics") && (str_eq_c(n, "LoadStreamLevel") || str_eq_c(n, "UnloadStreamLevel")))
         return stream_level(l, call, str_eq_c(n, "LoadStreamLevel"));
@@ -3938,7 +4003,6 @@ static value lower_call(lowering *l, const expr *e)
                 use(l, t->of);
                 return attach_call(l, e, on, t->of);
             }
-            if (too_early(l, on, e->at)) return lost(l);
             if (is_wheel(t)) return wheel_call(l, e, n, on);
             if (is_collider(t)) return collider_call(l, e, n, on);
             if (is_scene(t)) return scene_call(l, e, n, on);
@@ -3948,6 +4012,7 @@ static value lower_call(lowering *l, const expr *e)
             if (script_interface_call(l, e, n, on, &v)) return v;
             const methods all = methods_named(l, of, n);
             if (all.count) {
+                if (too_early(l, on, e->at, n)) return lost(l);
                 method *const m = pick(l, &all, e, NULL);
                 if (says_executes(l, e, m)) return lost(l);
                 return call_method(l, e, m, own && !l->within ? NULL : &on, of);
@@ -3961,7 +4026,11 @@ static value lower_call(lowering *l, const expr *e)
                 if (l->said) suggest_note(&near);
                 return lost(l);
             }
-            if (entity_call(l, e, n, t->of, own ? NULL : on.s, on.simple, &v)) return v;
+            if (((e->type && e->type->of && e->type->of->apart) || str_eq_c(n, "GetComponents")) && under_too_early(l, on, e->at, n)) return lost(l);
+            if (entity_call(l, e, n, t->of, own ? NULL : on.s, on.simple, &v)) {
+                v.fresh = on.fresh && v.type->kind == K_OBJECT;
+                return v;
+            }
             if (str_eq_c(n, "Send") && takes(l, e, 1, 1)) {
                 const value sent = lower_expr(l, e->args.items[0]);
                 if (sent.type->kind != K_STRUCT || !sent.type->of->is_event) {
@@ -3994,7 +4063,8 @@ static value lower_call(lowering *l, const expr *e)
         const char *instead = unreal_only(n);
         if (!instead && shows(l, e->at, n, false)) return lost(l);
         SAY(l, e->at, "PUE0002: simulated code can't call " STR_FMT " here", STR_ARG(n));
-        NOTE(l, "%s", instead ? instead : "what Unreal alone has is reached from Tick, which runs every frame on this machine");
+        if (instead || t->kind != K_OBJECT || !t->of || !t->of->library) NOTE(l, "%s", instead ? instead : "what Unreal alone has is reached from Tick, which runs every frame on this machine");
+        else if (l->said) note_calls(t->of);
         return lost(l);
     }
     if (f->kind != E_NAME) {
@@ -4049,7 +4119,10 @@ static value lower_call(lowering *l, const expr *e)
             SAY(l, e->at, "PUE0005: Cast here is to a simulated class, or an interface one implements, and " STR_FMT " isn't one", STR_ARG(e->type->name));
             return lost(l);
         }
-        return v.type->plain && e->type->of == every_actor(l) && !e->type->plain ? simulated_one(l, v) : seen_as(l, v.s, e->type->of);
+        value as_one = v.type->plain && e->type->of == every_actor(l) && !e->type->plain ? simulated_one(l, v) : seen_as(l, v.s, e->type->of);
+        as_one.fresh = v.fresh;
+        as_one.chosen = true; // Whether it's one is asked
+        return as_one;
     }
     value gives;
     if (named_call(l, e, n, &gives)) return gives;
@@ -4338,6 +4411,10 @@ static value lower_cast(lowering *l, const expr *e)
 {
     const value v = lower_expr(l, e->a);
     if (!e->type) return lost(l);
+    if (e->type->kind == K_BAD) { // A type simulated code doesn't have, like uint16
+        type_name(l, e->type, e->at);
+        return lost(l);
+    }
     if (v.type->kind == K_ASSET && e->type->kind == K_ASSET && is_a(e->type->of, v.type->of)) return made(v.s, e->type); // static_cast<UGun*>(Weapon), which C++ takes at its word
     return cast_to(l, v, e->type, e->at);
 }
@@ -4709,6 +4786,11 @@ static value lower_scope(lowering *l, const expr *e)
     decl *const lone = lone_constant(l, e);
     if (lone) return lone_value(l, e, lone);
     SAY(l, e->at, "PUE0007: simulated code can't read " STR_FMT "::" STR_FMT, STR_ARG(e->scope), STR_ARG(e->name));
+    static const struct {
+        const char *unreals, *ours;
+    } moves[] = {{"EPathFollowingResult", "EMoveResult"}, {"EPathFollowingRequestResult", "EMoveRequestResult"}, {"EPathFollowingStatus", "EMoveStatus"}};
+    for (size_t i = 0; i < sizeof moves / sizeof *moves; i++)
+        if (str_eq_c(e->scope, moves[i].unreals)) NOTE(l, "a UPurrPathFollowing says it as an %s, whose names are the same: %s::" STR_FMT, moves[i].ours, moves[i].ours, STR_ARG(e->name));
     return lost(l);
 }
 
@@ -4888,6 +4970,13 @@ static bool can_change(lowering *l, const expr *e, const value v)
 {
     if (sets_constraint(l, e->at, v)) return false;
     if (v.place) return true;
+    const expr *bare = e;
+    while (bare->kind == E_PAREN) bare = bare->a;
+    const local *named = v.own && v.type->kind == K_OBJECT && bare->kind == E_NAME ? find_local(l, bare->name) : NULL;
+    if (named && named->is) { // ALink* At = this; At = At->Next;, a local of its own from here on (the method is lowered again)
+        changes(l, named->slot);
+        return true;
+    }
     if (v.type->kind == K_BAD) return false;
     if (v.asset) {
         say_asset(l, e->at);
@@ -4930,6 +5019,12 @@ static bool can_change(lowering *l, const expr *e, const value v)
     if (e->kind == E_MEMBER && e->a->kind == E_NAME && lower_expr(l, e->a).type->kind == K_PAIR) {
         SAY(l, e->at, "PUE0005: " STR_FMT " is const, or a copy of what the map has: its value can't be changed by it", STR_ARG(e->a->name));
         NOTE(l, "write for (auto& " STR_FMT " : ...) to change the map's own, or keep the value in a local and change that", STR_ARG(e->a->name));
+        return false;
+    }
+    if (v.type->kind == K_BODY || v.type->kind == K_ANIMATOR) {
+        const char *const what = v.type->kind == K_BODY ? "a body" : "an animator";
+        SAY(l, e->at, "PUE0005: a pointer to %s names the one its Actor has, and can't be set to another's in simulated code", what);
+        NOTE(l, "keep the Actor in a TObjectPtr to its class, and use the one it has from there: %s", v.type->kind == K_BODY ? "Puck->Body->SetPhysicsLinearVelocity(Velocity)" : "Dancer->Animator->SetBool(TEXT(\"Running\"), true)");
         return false;
     }
     SAY(l, e->at, "PUE0005: this can't be changed");
@@ -4989,6 +5084,7 @@ static void lower_change(lowering *l, const expr *e)
         l->keeps_timer = to.type->kind == K_TIMER && names_own(l, to) && !to.entity && keeps_own(l, v, handle_class(l, to));
         put_change(l, e->at, to, "", text(" = %s", as(l, v, to.type, e->b->at)));
         l->keeps_timer = false;
+        if (v.fresh && e->a->kind == E_NAME) name_fresh(l, e->a->name, v.chosen);
         return;
     }
     char *sign = str_to_cstr(e->name);
@@ -5049,6 +5145,7 @@ static void lower_wait(lowering *l, const expr *e)
         const str n = on->a->name;
         if (str_eq_c(n, "NextTick") && takes(l, on, 0, 0)) {
             put(l, e->at, "await Wait.Ticks(1);");
+            l->waited++;
             return;
         }
         if (str_eq_c(n, "WaitUntil") || str_eq_c(n, "WaitWhile")) {
@@ -5061,6 +5158,7 @@ static void lower_wait(lowering *l, const expr *e)
             const value v = lower_for(l, given, &t_float);
             const char *seconds = as(l, v, &t_float, given->at);
             if (v.type->kind != K_BAD) put(l, e->at, "await Wait.Seconds(%s);", seconds);
+            l->waited++;
             return;
         }
     }
@@ -5176,6 +5274,9 @@ static void lower_local(lowering *l, const stmt *s)
     made_local->constant = s->constant;
     made_local->asked = v.asked && t->kind == K_OBJECT;
     made_local->state = v.state;
+    made_local->fresh = v.fresh && t->kind == K_OBJECT;
+    made_local->made_at = l->waited;
+    made_local->chosen = v.chosen;
     made_local->bare = !s->e || (t->kind == K_TIMER && keeps_own(l, v, timers_of(l->m->owner)));
     const int slot = made_local->slot;
     put(l, s->at, "%s%s %s = %s;", is_changed(l, slot) ? "mut " : "", name, made_local->out, from);
@@ -5361,17 +5462,6 @@ static bool keep_named(stmts *named, const stmt *block, const int from, const st
     return false;
 }
 
-static void lower_named(lowering *l, const stmts *named, const bool chosen)
-{
-    for (int i = 0; i < named->count; i++) {
-        str other = {0};
-        renames(named->items[i], &other);
-        lower_stmt(l, named->items[i]);
-        vec_push(l->fresh, other);
-        if (chosen) vec_push(l->chosen, other);
-    }
-}
-
 static void lower_list(lowering *l, const stmt *block)
 {
     const int had = l->fresh.count, had_chosen = l->chosen.count;
@@ -5383,14 +5473,7 @@ static void lower_list(lowering *l, const stmt *block)
         const bool sets = s->kind == S_EXPR && s->e->kind == E_ASSIGN && op(s->e, "=") && s->e->a->kind == E_NAME;
         const expr *e = s->kind == S_LOCAL ? s->e : sets ? s->e->b : NULL;
         if (!e || e->kind != E_CALL || e->a->kind != E_SCOPE || !str_eq_c(e->a->scope, "Match") || !str_eq_c(e->a->name, "Spawn")) {
-            str other;
-            const expr *of = renames(s, &other);
-            const local *had_by = of ? find_local(l, of->name) : NULL;
-            const bool fresh = of && ((had_by && had_by->fresh) || is_fresh(l, of->name));
-            const bool chosen = fresh && ((had_by && had_by->chosen) || is_chosen(l, of->name));
             lower_stmt(l, s);
-            if (fresh) vec_push(l->fresh, other);
-            if (chosen) vec_push(l->chosen, other);
             continue;
         }
         spawn with = {0};
@@ -5421,10 +5504,9 @@ static void lower_list(lowering *l, const stmt *block)
             const value to = lower_expr(l, s->e->a);
             if (!can_change(l, s->e->a, to)) continue;
             put_change(l, s->at, to, "", text(" = %s", as(l, made(spawn_text(l, &with), t), to.type, e->at)));
-            vec_push(l->fresh, name);
-            if (with.chosen) vec_push(l->chosen, name);
+            name_fresh(l, name, with.chosen != NULL);
             keep_named(&named, block, i + 1, name);
-            lower_named(l, &named, with.chosen != NULL);
+            for (int k = 0; k < named.count; k++) lower_stmt(l, named.items[k]);
             continue;
         }
         const bool used = keep_named(&named, block, i + 1, name);
@@ -5432,14 +5514,26 @@ static void lower_list(lowering *l, const stmt *block)
         char *made_text = spawn_text(l, &with);
         local *v = add_local(l, s->name, t);
         v->constant = v->fresh = true;
+        v->made_at = l->waited;
         v->chosen = with.chosen != NULL;
         if (used) put(l, s->at, "Entity %s = %s;", v->out, made_text);
         else put(l, s->at, "%s;", made_text);
-        lower_named(l, &named, with.chosen != NULL);
+        for (int k = 0; k < named.count; k++) lower_stmt(l, named.items[k]);
     }
     l->block = around;
     l->fresh.count = had;
     l->chosen.count = had_chosen;
+}
+
+// Those of a body, which may not have run: what it spawned and waited for says nothing of the lines after it
+static void lower_lines(lowering *l, const stmt *body)
+{
+    const int fresh = l->fresh.count, chosen = l->chosen.count, waited = l->waited;
+    if (body->kind == S_BLOCK) lower_list(l, body);
+    else lower_stmt(l, body);
+    l->fresh.count = fresh;
+    l->chosen.count = chosen;
+    l->waited = waited;
 }
 
 static void lower_body(lowering *l, const stmt *s)
@@ -5447,8 +5541,7 @@ static void lower_body(lowering *l, const stmt *s)
     put(l, (loc){0}, "{");
     l->depth++;
     const int had = l->locals.count, had_linked = l->linked.count;
-    if (s->kind == S_BLOCK) lower_list(l, s);
-    else lower_stmt(l, s);
+    lower_lines(l, s);
     l->locals.count = had;
     l->linked.count = had_linked;
     l->depth--;
@@ -5478,8 +5571,7 @@ static void lower_each(lowering *l, const stmt *s)
         l->depth++;
         if (is_changed(l, v->slot)) put(l, s->at, "mut Entity %s = %s.entity;", v->out, row);
         else v->out = text("%s.entity", row); // Nothing else is needed of it, and an Edit there finds its row at once
-        if (s->body->kind == S_BLOCK) lower_list(l, s->body);
-        else lower_stmt(l, s->body);
+        lower_lines(l, s->body);
         l->depth--;
         put(l, (loc){0}, "}");
         l->locals.count = had;
@@ -5559,8 +5651,7 @@ static void lower_each(lowering *l, const stmt *s)
         put(l, (loc){0}, "{");
         l->depth++;
         put(l, s->at, "mut %s %s = %s;", type_name(l, item->type, s->at), own, one);
-        if (s->body->kind == S_BLOCK) lower_list(l, s->body);
-        else lower_stmt(l, s->body);
+        lower_lines(l, s->body);
         l->depth--;
         put(l, (loc){0}, "}");
         l->locals.count = had;
@@ -5583,8 +5674,7 @@ static void lower_round(lowering *l, const stmt *s, const taken its, const char 
     put_back(l, its);
     l->depth++;
     put(l, s->e->at, "if (!(%s)) break;", test);
-    if (s->body->kind == S_BLOCK) lower_list(l, s->body);
-    else lower_stmt(l, s->body);
+    lower_lines(l, s->body);
     l->depth--;
     put(l, (loc){0}, "}");
     l->locals.count = had;
@@ -5792,6 +5882,7 @@ static void lower_one(lowering *l, const stmt *s)
             l->depth++;
             // Its lines, and where they run into the next case's, those too: Purr's cases each end by themselves
             bool ends = false;
+            const int fresh = l->fresh.count, chosen = l->chosen.count, waited = l->waited; // As lower_lines
             for (int k = is_label(one) ? all : i; k < all && !ends; k++) {
                 const stmt *const line = s->body->list.items[k];
                 if (is_label(line)) continue;
@@ -5801,6 +5892,9 @@ static void lower_one(lowering *l, const stmt *s)
             if (is_label(one) ? i + 1 == all : !ends) put(l, one->at, "break;");
             while (!is_label(one) && i + 1 < all && !is_label(s->body->list.items[i + 1])) i++;
             l->locals.count = had;
+            l->fresh.count = fresh;
+            l->chosen.count = chosen;
+            l->waited = waited;
             l->depth -= 2;
         }
         l->locals.count = had;
@@ -5849,7 +5943,8 @@ static char *needs_of(const lowering *l, const method *m, const decl *of)
     if (n->bits & N_ACTIONS || (n->bits & N_INPUT && l->takes_inputs < 2)) ADD("%s purrInput", input_name(l));
     for (int i = 0; of && l->takes_inputs > 1 && i < m->params.count; i++)
         if (is_input(m->params.items[i].type)) ADD(STR_FMT " %s", STR_ARG(m->params.items[i].type->of->name), input_param(l, m->params.items[i].type->of));
-    if (n->bits & N_WORLD) ADD("%sWorld purrWorld", n->bits & N_WORLD_SET ? "mut " : "");
+    const bool jumps = n->bits & N_JUMP && !has_body((method *)(uintptr_t)m);
+    if (n->bits & N_WORLD || jumps) ADD("%sWorld purrWorld", n->bits & N_WORLD_SET || jumps ? "mut " : "");
     for (int i = 0; i < n->queries.count; i++) ADD("%s", query_of(n, n->queries.items[i]));
 #undef ADD
     return out.data;
@@ -6592,11 +6687,14 @@ static void put_physics(lowering *l)
         "[Before(Box3D.PhysicsStages.Step)]",
         "system UnrealUnits() { Box3D.UseLengthUnits(100); }",
         "",
-        "event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at$W)",
+        "event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at$W) { UnrealPutBody(body, at$V); }",
+        "",
+        "// The code that spawned it finds it there at once",
+        "[Made] void UnrealPutBody(mut Box3D.Body body, Transform at$X)",
         "{",
         "    body.position = at.$P;",
         "|    body.rotation = at.localRotation;",
-        "&    body.rotation = UnrealTurnOf(world, this, at);",
+        "&    body.rotation = UnrealTurnOf(world, me, at);",
         "}",
         "",
         "// One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way",
@@ -7416,8 +7514,9 @@ static void pass(lowering *l, const unreal_game *game)
     l->any_methods.count = 0;
     settle_all_versions(l, false);
     put(l, (loc){0}, "// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.");
-    put(l, (loc){0}, "settings { title = \"%s\"; tickRate = %d; maxPlayers = %d; zUp = true; meter = 100;%s%s%s%s%s%s }", game->title, game->tick_rate, game->max_players,
-        game->host_migration ? " hostMigration = true;" : "", game->owners_alone ? " propagateOwnership = false;" : "", game->timeout != 5 ? text(" timeout = %d;", game->timeout) : "", game->max_rewind > 0 ? text(" maxRewind = %.6f;", (double)game->max_rewind) : "",
+    put(l, (loc){0}, "settings { title = \"%s\"; tickRate = %d; maxPlayers = %d; zUp = true; meter = 100;%s%s%s%s%s%s%s }", game->title, game->tick_rate, game->max_players,
+        game->host_migration ? " hostMigration = true;" : "", game->owners_alone ? " propagateOwnership = false;" : "", game->timeout != 5 ? text(" timeout = %d;", game->timeout) : "",
+        game->late_joiners ? text(" lateJoiners = LateJoiners.%s;", game->late_joiners) : game->late_join_limit != 20 ? text(" lateJoinLimit = %d;", game->late_join_limit) : "", game->max_rewind > 0 ? text(" maxRewind = %.6f;", (double)game->max_rewind) : "",
         game->prediction ? text(" prediction = Prediction.%s;", game->prediction) : "", game->prediction_range > 0 ? text(" predictionRange = %.6f;", (double)game->prediction_range) : "");
     put(l, (loc){0}, "scene Main { }");
     put(l, (loc){0}, "");
@@ -8247,7 +8346,7 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
         if (!i) l.scene = one;
     }
     l.collider->parent = l.scene; // A pointer to a component takes one
-    char *const headers[] = {text("%s%s%s%s", transform_fields, transform_ways, transform_sums, matrix_types), text("%s%s%s", matrix_makers, math_library(), collision_types), text("%s%s%s%s%s%s%s", color_fields, color_ways, color_turns, byte_colors, color_gamma, color_linear, color_power), text("%s%s%s%s%s", curve_types, curve_at, curve_kinds, timeline_types, table_types), text("%s%s", mesh_types, baked_types), chunk_types, text("%s%s%s", tracked_types, animator_types, animator_poses), declared};
+    char *const headers[] = {text("%s%s%s%s", transform_fields, transform_ways, transform_sums, matrix_types), text("%s%s%s", matrix_makers, math_library(), collision_types), text("%s%s%s%s%s%s%s", color_fields, color_ways, color_turns, byte_colors, color_gamma, color_linear, color_power), text("%s%s%s%s%s", curve_types, curve_at, curve_kinds, timeline_types, table_types), text("%s%s%s", mesh_types, baked_types, way_types), chunk_types, text("%s%s%s", tracked_types, animator_types, animator_poses), declared};
     for (size_t i = 0; i < sizeof headers / sizeof *headers; i++) {
         l.prog.names_purr = i > 3; // The methods of a transform's, a curve's and a Timeline's are lowered, and what the others have is purr's
         source *own = NEW(source);

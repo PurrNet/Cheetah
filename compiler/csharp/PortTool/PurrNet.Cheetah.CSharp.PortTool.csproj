@@ -29,6 +29,7 @@
   <ItemGroup>
     <Compile Include="*.cs" />
     <Compile Include="../Porter/*.cs" Link="Porter/%(Filename)%(Extension)" />
+    <Compile Include="../CodeFixes/AgentSwap.cs" Link="CodeFixes/AgentSwap.cs" />
     <Compile Include="../CodeFixes/FixOffers.cs" Link="CodeFixes/FixOffers.cs" />
     <Compile Include="../Lowering/**/*.cs" Exclude="../Lowering/obj/**;../Lowering/bin/**" Link="Lowering/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../../../unity/dev.purrnet.cheetah/Editor/CodeGen/KeptLowerings.cs" Link="Shared/KeptLowerings.cs" />

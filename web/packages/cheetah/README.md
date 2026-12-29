@@ -336,11 +336,13 @@ Controls)` reads `controls.aim`, and on every machine it's that player's.
 
   It's a Three.js camera, or anything with Three.js's `matrixWorld` and `projectionMatrixInverse`, read each frame as
   it was last drawn. Pass the canvas you draw on as `LoadOptions.canvas`, so the pointer and the screen are measured on
-  what the camera shows. Until a camera is known the answers are zero (`pointAtHeight` gives `null`), and the console
-  says so once.
+  what the camera shows. Until a camera is known the answers are zero (`pointAtHeight` gives `null`). A page that has
+  named none two seconds in is told so in the console, whether or not its input reads `devices.camera`.
 - **Keep what it means, not the pixels**: another player's screen is another size. Keep a place in the world, a ray
   or a fraction of the screen (`across` above); a pixel place read in `sample` is fine for working those out.
-- Only what `sample` keeps in the input's fields is sent; the camera itself never is.
+- **What is sent**: the camera itself, in every input, whatever `sample` reads. `PlayerCamera.of(player)` has it in
+  simulated code, and a replay shows the match through that player's eyes with it. The pointer and the screen are the
+  player's own machine's: of those, only what `sample` keeps in the input's fields is sent.
 
 ## Multiplayer sessions
 
@@ -525,11 +527,12 @@ along −Z and on the left when it looks along +Z.
 |---|---|
 | `start` | `true` starts a match of this page's own as it loads. Default: the page is in no match until it calls `Session` |
 | `canvas` | The element the game is played on (`renderer.domElement`): the mouse, touches and screen size are measured on it. Default: the window |
-| `camera` | The camera the page draws with, which `devices.camera` asks in an input's `sample` ([Aiming with the pointer](#aiming-with-the-pointer)). `@purrnet/three` needs none |
+| `camera` | The camera the page draws with. Every input carries it, for `PlayerCamera.of` and for replays seen through the player's eyes, and `devices.camera` asks it in an input's `sample` ([Aiming with the pointer](#aiming-with-the-pointer)). Only a page that draws the game itself needs it: `@purrnet/three` and the other renderers' packages hear theirs |
 | `relay` | Address of another relay to use instead of PurrLay |
 | `projectKey` | The PurrNet project's public key, for rooms on PurrLay. Without it, rooms work on the dev server's pages and on a [temporary link](https://purrnet.github.io/Cheetah/share-link.html?engine=web) only |
 | `hosting` | `"consensus"` (default), a room no player hosts ([Consensus rooms](#consensus-rooms)), `"player-hosted"`, `"dedicated-server"` or `"single-player"` |
 | `region` | Where a Consensus room opens, like `"france"`. Default: the region that answers first |
+| `lateJoiners`, `lateJoinLimit` | How this page joins a Consensus match under way, over the game's own setting ([Late joiners](https://purrnet.github.io/Cheetah/consensus.html?engine=web#late-joiners)): `"checked"` with a limit in seconds, `"always-checked"` or `"never-checked"` |
 | `correctionSmoothing` | How softly objects move to their right place after a wrong prediction: `1` (default) adapts to the player's ping, `2` takes twice as long, `0` jumps at once. Only what this page shows |
 | `desyncCheck` | Runs every tick twice and reports fields that differ as errors in the console, to find nondeterministic code |
 | `timeTravel` | `{ keepSeconds }`: keeps recent ticks for `pause()`, `showTick(...)`, `recording()` |
@@ -546,6 +549,7 @@ The simulation, on the page:
 | `camera(camera)` | Names the camera the page draws with from the next frame on, as the `camera` option; call it again to switch |
 | `status` | The session ([above](#multiplayer-sessions)) |
 | `correctionSmoothing` | As the option: read it, or set it while running |
+| `lateJoiners`, `lateJoinLimit` | As the options: read them, or set them for the next join |
 | `setDesyncCheck(on)`, `setTimeTravel(keepSeconds)` | As the options, while running |
 | `pause()`, `resume()`, `step()`, `showTick(tick)`, `continueFromHere()`, `travel` | Time travel |
 | `recording()`, `replay(bytes)`, `endReplay()` | A `.purrrec` recording |

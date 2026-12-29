@@ -1,0 +1,178 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "made";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component PuckState
+{
+    int number;
+    int hits;
+    /// What it finds as it begins.
+    float3 began;
+    int hitsThen;
+}
+
+component Mark
+{
+    int hp = 1;
+    Entity<Mark> next;
+}
+
+component Thrower
+{
+    int ticks;
+    Entity<PuckState> puck;
+    Entity<Mark> mark;
+    List<Entity<Mark>> marks;
+    int seen;
+    float speed;
+    float3 place;
+    float torque;
+    int later;
+}
+
+component Puck { }
+
+component Cart { }
+
+/// The wheel of an entity: a WheelCollider that is a part of it, on an entity of its own
+component PurrWheel_wheel { Entity<Box3D.Wheel> of; }
+
+event(EarlySpawned) PuckState_begin(mut PuckState purrSelf, Body body)
+{
+    purrSelf.began = body.velocity;
+    purrSelf.hitsThen = purrSelf.hits;
+}
+
+void PuckState_hit() given (mut PuckState purrSelf)
+{
+    purrSelf.hits += 1;
+}
+
+[Tick]
+system Thrower_go(mut Thrower purrSelf, mut World purrWorld)
+{
+    purrSelf.ticks += 1;
+    if (purrSelf.ticks != 1)
+    {
+        return;
+    }
+    Entity<Puck> puck = Spawn(Puck, PuckState, Body { position = float3(0.0, 0.0, 0.0), mass = 10.0, gravityScale = 0.0 }, Box { size = float3(1.0, 1.0, 1.0) });
+    purrSelf.puck = Entity<PuckState>(puck);
+    purrWorld.Edit<PuckState>(puck, purrEdit1)
+    {
+        purrEdit1.number = 1;
+    }
+    float3 purrValue2 = float3(3.0, 0.0, 0.0);
+    purrWorld.Edit<Body>(puck, purrEdit2)
+    {
+        purrEdit2.velocity = purrValue2;
+    }
+    purrWorld.Edit<PuckState>(purrSelf.puck, purrEdit3)
+    {
+        purrEdit3.hits += 2;
+    }
+    purrSelf.seen = purrWorld.Get<PuckState>(purrSelf.puck).hits;
+    purrSelf.speed = purrWorld.Get<Body>(puck).velocity.x;
+    Entity<Puck> still = Spawn(Puck, PuckState { number = 2 }, Body { position = float3(0.0, 10.0, 0.0), mass = 10.0, gravityScale = 0.0 }, Box { size = float3(1.0, 1.0, 1.0) });
+    float3 purrValue4 = float3(9.0, 0.0, 0.0);
+    purrWorld.Edit<Body>(still, purrEdit4)
+    {
+        purrEdit4.velocity = purrValue4;
+    }
+    Thrower_stop(Entity<PuckState>(still));
+    purrWorld.Edit<Body>(still, purrEdit5)
+    {
+        purrEdit5.type = BodyType.Kinematic;
+    }
+    float3 purrValue6 = float3(0.0, 20.0, 0.0);
+    purrWorld.Edit<Body>(still, purrEdit6)
+    {
+        purrEdit6.position = purrValue6;
+    }
+    purrSelf.place = purrWorld.Get<Body>(still).position;
+    Entity<Cart> cart = purrAttachParts_Cart(Spawn(Cart, PuckState { number = 3 }, Body { position = float3(0.0, 40.0, 0.0), mass = 100.0, gravityScale = 0.0 }, Box { size = float3(1.0, 1.0, 1.0) }, PurrWheel_wheel { of = purrPart_Wheel(Box3D.Wheel { center = float3(0.0, -0.5, 0.0), category = 1 }, out var purrPart7) }), purrPart7);
+    purrWorld.Edit<Box3D.Wheel>(purrWorld.Get<PurrWheel_wheel>(cart).of, purrEdit8)
+    {
+        purrEdit8.motorTorque = 25.0;
+    }
+    purrSelf.torque = purrWorld.Get<Box3D.Wheel>(purrWorld.Get<PurrWheel_wheel>(cart).of).motorTorque;
+    for (float i = 0.0; i < 3.0; i++)
+    {
+        purrSelf.marks.Add(Spawn(Mark { hp = int(i) }, Transform));
+    }
+    foreach (var mark in purrSelf.marks)
+    {
+        purrWorld.Edit<Mark>(mark, purrEdit10)
+        {
+            purrEdit10.hp += 10;
+        }
+    }
+    purrSelf.mark = purrSelf.marks[2];
+    Entity<Mark> purrValue11 = Spawn(Mark, Transform);
+    purrWorld.Edit<Mark>(purrSelf.mark, purrEdit11)
+    {
+        purrEdit11.next = purrValue11;
+    }
+    purrWorld.Edit<Mark>(purrWorld.Get<Mark>(purrSelf.mark).next, purrEdit12)
+    {
+        purrEdit12.hp = 50;
+    }
+    float3 purrValue13 = float3(7.0, 0.0, 0.0);
+    purrWorld.Edit<Transform>(purrSelf.mark, purrEdit13)
+    {
+        purrEdit13.localPosition = purrValue13;
+    }
+    Entity<Mark> alias = purrSelf.mark;
+    purrWorld.Edit<Mark>(alias, purrEdit14)
+    {
+        purrEdit14.hp += 1;
+    }
+    purrWorld.Edit<Mark>(Spawn(Mark, Transform), purrEdit15)
+    {
+        purrEdit15.hp = 90;
+    }
+}
+
+void Thrower_stop(Entity<PuckState> puck) given (mut World purrWorld)
+{
+    purrWorld.Edit<PuckState>(puck, purrEdit1)
+    {
+        purrEdit1.hits = 100;
+    }
+}
+
+async event(EarlySpawned) Thrower_then(mut Thrower purrSelf, mut World purrWorld)
+{
+    Entity<Puck> puck = Spawn(Puck, PuckState { number = 4 }, Body { position = float3(0.0, 60.0, 0.0), mass = 10.0, gravityScale = 0.0 }, Box { size = float3(1.0, 1.0, 1.0) });
+    purrWorld.Edit<PuckState>(puck, purrEdit1)
+    {
+        purrEdit1.hits = 5;
+    }
+    await Wait.Ticks(1);
+    PuckState_hit() at Entity<PuckState>(puck);
+    purrSelf.later = purrWorld.Get<PuckState>(Entity<PuckState>(puck)).hits;
+}
+
+event(EarlySpawned) Thrower_start(with Main)
+{
+    Spawn(Thrower, Transform);
+}
+
+Entity<Cart> purrAttachParts_Cart(Entity<Cart> owner, Entity<Box3D.Wheel> wheel)
+{
+    wheel.Add(Part { of = owner });
+    return owner;
+}
+
+Entity<Box3D.Wheel> purrPart_Wheel(Box3D.Wheel shape, out Entity<Box3D.Wheel> part)
+{
+    part = Spawn(Part, shape);
+    return part;
+}

@@ -62,6 +62,11 @@ const sim = await Simulation.load(game, { scene, start: true, timeTravel: { keep
 sim.correctionSmoothing = -1;
 check("a correction smoothing that can't be is said by the match itself", told.some(line => line.includes("can't be -1, so it stays 0.5")));
 sim.correctionSmoothing = 1;
+refused("a limit for late joiners that have none", "PWB0010", () => { sim.lateJoinLimit = 60; }, "lateJoiners is the game's own setting");
+sim.lateJoiners = "checked";
+sim.lateJoinLimit = 60;
+sim.lateJoiners = "always-checked";
+check("how late joiners get the match, set while it runs", sim.lateJoiners === "always-checked" && sim.lateJoinLimit === 60);
 check("independent result survives starting a match", await pending === 14.25);
 const models: Group[] = [];
 let given: unknown = null;
@@ -397,6 +402,9 @@ try {
     check("the next inner iteration reads the previous write", Board.sum === 25, String(Board.sum));
     ball.countSeats();
     await frames("the nested helper visited both seats", () => sim.entities(Board)[0]?.score === 17);
+    Ball.addSum(-5);
+    await frames("the static command ran", () => Board.sum === 20);
+    check("a static @command is called on its class", Board.sum === 20, String(Board.sum));
     check("a helper on another entity sees seats in spawn order", Board.order === 12, String(Board.order));
     check("the outer query sees the nested helper's writes", Board.observed === 1417, String(Board.observed));
     const board = sim.entities(Board)[0]!;

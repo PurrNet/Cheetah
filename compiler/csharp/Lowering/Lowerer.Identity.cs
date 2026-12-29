@@ -244,6 +244,11 @@ namespace PurrNet.Cheetah.CSharp
                 return CarComponent;
             if (IsPurrAnimator(type))
                 return AnimatorComponent;
+            if (IsAgent(type))
+            {
+                asksForAgents = true;
+                return AgentOf(type).Component;
+            }
             if (IsPurrMeshCollider(type))
             {
                 usesPurrMeshCollider = true;
@@ -712,6 +717,14 @@ namespace PurrNet.Cheetah.CSharp
                     Report(p.DeclaringSyntaxReferences[0].GetSyntax(), "PCS0017", ParameterError(p, kind));
                     return null;
                 }
+                if (IsSenderObject(p)) // Who sent the command, whose object its body starts with (Identity.Players)
+                {
+                    if (kind != "command")
+                        SenderMisplaced(p, kind);
+                    else if (SenderBinding(p) is string sent)
+                        list.Add(sent);
+                    continue;
+                }
                 if (FilterFor(body, p) is string unread)
                 {
                     filters.Add(unread);
@@ -971,6 +984,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 PlainWrites(body, m, method, name, state, named);
                 PlainDestroys(body, m, method, name);
+                PlainKeeps(body, m, method, name); // (Identity.Woken)
                 PlainStatics(body, m, method, name, statically);
                 PlainRaises(body, m, method, name);
                 PlainTurns(body, m, method); // (Identity.Active.Plain)
@@ -1274,7 +1288,7 @@ namespace PurrNet.Cheetah.CSharp
         // For each identity: its component, where its class is, its fields (the simulation's, this machine's and
         // Unity's own) as Unity serializes them, the components its entities need, whether its code reaches the
         // Transform, and the methods the simulation runs under their Purr names. Shapes and enums are as
-        // dev.purrnet.cheetah.generated's components.json has them.
+        // purr's components.json has them (compiler/cli/unity_code.h).
         string IdentitiesFile(Func<string, string> path)
         {
             var shapes = new List<Shape>();
@@ -1364,6 +1378,8 @@ namespace PurrNet.Cheetah.CSharp
                 json.Append(TouchesKey(symbol)); // ...and the touches its handlers hear (Touches)
                 json.Append(InterfacesKey(symbol));
                 json.Append(KeepsKey(symbol, path)); // ...and whether it keeps its own object across scene loads (Identity.Statics)
+                json.Append(LeavesParentKey(symbol, path)); // ...and whether it can be out from under its parent by then (Identity.Woken)
+                json.Append(MovesSceneKey(symbol)); // ...or code moves it to another scene (Identity.Scenes)
                 json.Append(GodotShapesKey(symbol, path)); // ...and the collision shapes its code finds by path (Godot.Shapes)
                 json.Append(PlaceKey(symbol, path)); // ...and where its code has its node's own place (Godot.Nodes)
 
@@ -1545,6 +1561,8 @@ namespace PurrNet.Cheetah.CSharp
                 return CarDriveEnum;
             if (IsPurrAnimator(symbol as ITypeSymbol))
                 return AnimatorComponent;
+            if (AgentOf(symbol as ITypeSymbol) is AgentWords agent)
+                return agent.Component;
             if (IsPurrMeshCollider(symbol as ITypeSymbol))
                 return MeshColliderComponent;
             if (IsPurrChunkViewer(symbol as ITypeSymbol))

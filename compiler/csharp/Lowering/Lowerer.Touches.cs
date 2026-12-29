@@ -27,6 +27,11 @@ namespace PurrNet.Cheetah.CSharp
             ["Touched2D"] = "Box2D.Touched",
             ["Parted2D"] = "Box2D.Parted",
             ["Hit2D"] = "Box2D.Hit",
+            // ...and what an agent of Godot's is told on its way, which are its signals (Unity.Agents)
+            ["PathChanged"] = "Navigation.PathChanged",
+            ["WaypointReached"] = "Navigation.WaypointReached",
+            ["TargetReached"] = "Navigation.TargetReached",
+            ["NavigationFinished"] = "Navigation.PathFinished",
         };
 
         // ...of a type. Null for any other
@@ -76,6 +81,7 @@ namespace PurrNet.Cheetah.CSharp
         // [On<T>, Local] is taken (PlainTouch): the event `heard`, by the package's name, where it is a touch's
         void NoteTouchHeard(INamedTypeSymbol identity, string heard, string message = null)
         {
+            asksForAgents |= heard?.StartsWith("Navigation.", StringComparison.Ordinal) == true;
             if (identity == null || heard == null)
                 return;
             int at = heard.IndexOf(' ');

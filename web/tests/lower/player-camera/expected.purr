@@ -3,6 +3,7 @@
 settings
 {
     title = "player-camera";
+    rightHanded = true;
 }
 
 scene Main { }

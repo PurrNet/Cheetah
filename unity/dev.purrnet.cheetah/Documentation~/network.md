@@ -215,8 +215,9 @@ public class JoinMenu : MonoBehaviour
   can be open without a room code: `result.room` is empty then, and `result.message` says why.
 - **From a menu scene**, name the level: `await Session.JoinAsync(code, scene: "Race")`. The menu stays if it fails
   ([A menu before the match](scenes.md#a-menu-before-the-match)).
-- **From the match's own scene**, a join that works loads the scene again, and the menu in it with it. So write in the menu
-  after a failure only, or keep it with `DontDestroyOnLoad`.
+- **From the match's own scene**, a join that works keeps the scene, and the menu in it. If the host is in another scene,
+  that one is loaded and the menu goes: check that it's still there (`if (this == null) return;`) before you write in it,
+  or keep it with `DontDestroyOnLoad`.
 
 ### Show who is in the match
 
@@ -336,6 +337,7 @@ These are fields of `PurrEmbedStatus` in `PurrNet.Cheetah.Unity`.
 | `player` | This machine's match player number, zero if unassigned |
 | `server`, `open` | Nonzero when this machine runs the server and when the match accepts joins, respectively. Solo play has `server != 0` and `open == 0` |
 | `verifiedTick`, `predictedTick` | Ticks confirmed by the server and ticks run locally including prediction |
+| `joinProgress` | How far this machine is on its way into the match, 0 to 1: 1 once it's in |
 | `delayTicks`, `pingMs` | Local input delay in ticks and network round trip in milliseconds |
 | `sentBytes`, `receivedBytes` | Bytes sent and received by the session |
 | `againTicks` | Predicted ticks run again after a correction or wrong guess |
@@ -349,7 +351,8 @@ alone can be normal. For a refused join, read `(PurrDisconnect)status.reason` an
 
 ## How many can play
 
-`[assembly: Settings(maxPlayers = 8)]`, once in any script. 16 unless you set it.
+**Project Settings > PurrNet Cheetah > Match > Max players**, or `[assembly: Settings(maxPlayers = 8)]` once in any
+script. 16 unless you set it.
 
 Every machine in a match needs a build with the same number. The game's other settings are in
 [A game's settings](settings.md).
@@ -358,7 +361,9 @@ Every machine in a match needs a build with the same number. The game's other se
 
 Call `Session.Open()` with the default transport to open a room on PurrNet's relay.
 
-A player anywhere can join with the room code. Nobody needs to forward a port.
+A player anywhere can join with the room code. Nobody needs to forward a port. The match goes through the relay, so
+players don't see each other's IP address. They reach it over WebRTC, or over a secure WebSocket where a network blocks
+WebRTC.
 
 Until you [link your PurrNet project](link-project.md), Player Hosted rooms are on PurrNet's shared test relay, which is
 not for a released game.
@@ -386,6 +391,10 @@ Session.Open(code: "FRXDAY");
   public, like a player's name. To decide who comes in, use a Player Hosted room and
   [check who joins](who-joins.md). A Consensus room has no host to run that check.
 - It's for rooms on PurrNet's relay. On your own network, matches have that network's names.
+
+With [PurrNet Lion's](index.md#cheetah-and-lion) **Purr Transport** and no `NetworkManager`, the code is the room's
+name: up to 63 letters, digits, spaces and symbols, like `Session.Open(code: "Friday Night")`. There, players join with
+the exact name, capitals included.
 
 ## Your own network, no relay
 
@@ -448,7 +457,8 @@ A clean departure or a disconnect reported by the transport can start the handov
 If the host simply goes silent, connected guests wait for the [timeout](settings.md) (five seconds unless you
 change it) after the last message before starting the handover. Reconnecting to the new host takes additional time.
 
-`[assembly: Settings(hostMigration = true)]`. It works in relay rooms, on a `NetworkManager` or a UDP Transport whose
+**Project Settings > PurrNet Cheetah > Match > Host migration**, or `[assembly: Settings(hostMigration = true)]` once in
+any script. It works in relay rooms, on a `NetworkManager` or a UDP Transport whose
 players can reach each other (one network, or the port forwarded), and not for a machine joined with
 `Session.Connect`. On a `NetworkManager`, the new host's manager starts as a host by itself and the others' reconnect
 to it: your game calls nothing.

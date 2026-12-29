@@ -302,8 +302,8 @@ static const char *part_text(const double part)
     return out.data;
 }
 
-// The host's world: `zUp` and `meter`, which the camera's text below is written by. So each is a literal, as nothing is
-// checked yet; check_settings says it of one that isn't
+// The host's world: `zUp` and `meter`, which the camera's text below is written by, and what a replay is shown by with them
+// (purr/replay_world.h). So each is a literal, as nothing is checked yet; check_settings says it of one that isn't
 static void read_frame(program *prog)
 {
     prog->meter = 1.0f;
@@ -313,6 +313,8 @@ static void read_frame(program *prog)
             const expr *value = f->default_value;
             if (!value) continue;
             if (str_eq_c(f->name, "zUp") && value->kind == E_BOOL) prog->z_up = value->bool_value;
+            if (str_eq_c(f->name, "rightHanded") && value->kind == E_BOOL) prog->right_handed = value->bool_value;
+            if (str_eq_c(f->name, "yDown") && value->kind == E_BOOL) prog->y_down = value->bool_value;
             if (!str_eq_c(f->name, "meter") || (value->kind != E_INT && value->kind != E_FLOAT)) continue;
             const float units = value->kind == E_INT ? (float)value->int_value : strtof(str_to_cstr(value->text), NULL);
             if (units > 0.0f && units - units == 0.0f) prog->meter = units;
@@ -330,7 +332,6 @@ static void read_frame(program *prog)
 // game's text, as the players' are: Purr-prefixed, so a game's own PlayerCamera is still its own.
 static bool add_player_camera(program *prog)
 {
-    read_frame(prog);
     const char *const tenths = part_text(10000.0 / (double)prog->meter), *const mm = part_text(1000.0 / (double)prog->meter);
     sb text = {0};
     sb_printf(&text, ""
@@ -504,6 +505,8 @@ void compile_symbols(const compile_input *inputs, const int count, const codegen
     for (int i = 0; i < count; i++) {
         if (inputs[i].package) lex_define_package(inputs[i].package);
     }
+    // What another language is given of the packages: a part that waits for a game to name it is there to be named
+    if (opts->declarations_only || opts->csharp_data || opts->bindings) lex_define_package("DECLARED");
     static game_files game; // Outlives this: check reads symbols too, and a reset forgets it
     game = (game_files){inputs, count};
     lex_define_named(game_names, &game);
@@ -645,6 +648,7 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
         if (opts->dev && !embedding && (!tweaks_prelude(prog) || !inspect_prelude(prog))) return false;
     }
     if (opts->declarations_only) keep_declarations(prog);
+    read_frame(prog);
     if (embedding && (!add_embed_taps(prog) || !add_embed_players(prog))) return false;
     // ...and the player's camera: in every input there; elsewhere only its types, for a game that names it (zeros)
     const int camera_named = names_player_camera(texts, lens, count);

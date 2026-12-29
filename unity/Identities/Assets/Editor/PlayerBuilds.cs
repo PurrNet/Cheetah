@@ -12,7 +12,8 @@ namespace Identities.Editor
     // (unity/tests/players.mjs):
     //   Unity -batchmode -nographics -quit -projectPath <project> -executeMethod Identities.Editor.PlayerBuilds.Build
     //       -purr-player <output> [-purr-target windows|linux|webgl|android|ios] [-purr-backend mono|il2cpp|coreclr] [-purr-menu]
-    // -purr-menu puts an empty Menu scene first in the list, for the build alone (Assets/Record/MenuRecord.cs)
+    // -purr-menu puts an empty Menu scene first in the list, for the build alone (Assets/Record/MenuRecord.cs), and
+    // -purr-kept with it the Attic and Loft scenes last (Assets/Record/KeptRecord.cs)
     // Nothing of the game is placed by hand: the package's build processor does it (PurrPlayerBuild). Managed code is
     // stripped at Unity's highest level, so what the game needs kept is kept by the package or isn't there.
     public static class PlayerBuilds
@@ -93,10 +94,13 @@ namespace Identities.Editor
             if (opensInMenu)
             {
                 EditorSceneManager.SaveScene(EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single), menu);
-                var with = new EditorBuildSettingsScene[listed.Length + 1];
-                with[0] = new EditorBuildSettingsScene(menu, true);
-                listed.CopyTo(with, 1);
-                EditorBuildSettings.scenes = with;
+                var with = new System.Collections.Generic.List<EditorBuildSettingsScene> { new EditorBuildSettingsScene(menu, true) };
+                with.AddRange(listed);
+                if (Array.IndexOf(Environment.GetCommandLineArgs(), "-purr-kept") >= 0)
+                {
+                    foreach (var scene in new[] { "Attic", "Loft", "Office" }) with.Add(new EditorBuildSettingsScene($"Assets/Scenes/{scene}.unity", true));
+                }
+                EditorBuildSettings.scenes = with.ToArray();
                 AssetDatabase.SaveAssets(); // purr reads the file
             }
             var scenes = Array.ConvertAll(Array.FindAll(EditorBuildSettings.scenes, scene => scene.enabled), scene => scene.path);

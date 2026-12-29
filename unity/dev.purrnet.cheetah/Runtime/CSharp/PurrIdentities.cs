@@ -414,6 +414,26 @@ namespace PurrNet.Cheetah.Unity
                 return owned ?? any;
             }
 
+            readonly Dictionary<Type, (SimulatedIdentity[] All, int Binds)> shownOf = new Dictionary<Type, (SimulatedIdentity[], int)>();
+            readonly List<SimulatedIdentity> showing = new List<SimulatedIdentity>();
+
+            internal override SimulatedIdentity[] ShownOf(Type type)
+            {
+                if (Runner == null) return Array.Empty<SimulatedIdentity>();
+                if (shownOf.TryGetValue(type, out var kept) && kept.Binds == Binds) return kept.All;
+                showing.Clear();
+                foreach (var view in Runner.Views)
+                {
+                    if (view == null || !(view.Identities is SimulatedIdentity[] beside)) continue;
+                    foreach (var one in beside)
+                        if (type.IsInstanceOfType(one)) showing.Add(one);
+                }
+                var all = showing.ToArray();
+                showing.Clear();
+                shownOf[type] = (all, Binds);
+                return all;
+            }
+
             // Whether the object `of` is on shows an entity of this game this frame (the package's physics components'
             // writes from plain C#, which the match's own are left by: PurrKept)
             internal override bool Shows(global::UnityEngine.Component of)
@@ -639,7 +659,8 @@ namespace PurrNet.Cheetah.Unity
             internal uint Stamp;
             internal PurrEntity[] RowViews = Array.Empty<PurrEntity>();
             internal int RowCount;
-            // Address for comparison only. A complete fill resolved every slot against this section.
+            // Where the class's rows were when a complete fill resolved every slot against them. For address
+            // arithmetic only: that section may be gone (Rebase).
             internal IntPtr RowBase;
             internal bool Moved = true;
             internal int Shown = -1, Listing = -1, Held = -1;
@@ -687,6 +708,7 @@ namespace PurrNet.Cheetah.Unity
             StopSwitched();
             IdentityWeave.Forget(); // ...and nothing it wrote is waiting to be sent
             PurrRunner.ViewBound = Bound;
+            PurrRunner.ClassesFit = Fit;
             PurrRunner.ViewUnbound = Unbound;
             PurrRunner.ViewDestroyed = Destroyed;
             PurrRunner.SchemaBound = Numbered;
@@ -871,6 +893,19 @@ namespace PurrNet.Cheetah.Unity
             Tell(view);
         }
 
+        // How the classes on an object go with an entity (PurrRunner.ClassesFit)
+        static int Fit(PurrRunner runner, UnityEngine.Transform at, int row)
+        {
+            at.GetComponents(found);
+            var fit = found.Count == 0 ? 0 : row < 0 ? 1 : -1;
+            for (var i = 0; i < found.Count && fit < 0; i++)
+            {
+                if (IdentityWeave.Classes.TryGetValue(found[i].GetType(), out var c) && c.Schema >= 0 && runner.RowOf(c.Schema, row) >= 0) fit = 1;
+            }
+            found.Clear();
+            return fit;
+        }
+
         // Each class in `found` (the ones on `view`'s GameObject) is told the entity and which classes are beside
         // it, and listed where the frame goes through its class. One whose [Local] fields plain C# wrote before it
         // showed an entity (its Awake, say) has them sent now that there is one to write them to.
@@ -892,6 +927,7 @@ namespace PurrNet.Cheetah.Unity
                 PurrShown.Told(one); // Its lines kept true run once its fields are stored
             }
             found.Clear();
+            Binds++; // What was found of a class before these were told is found again
         }
 
         // Lists an instance where the frame goes through its class, and through each class above its own (a
@@ -1229,7 +1265,7 @@ namespace PurrNet.Cheetah.Unity
             }
             var placed = stamped || Is(kept.Places, kept.PlacesSize, (byte*)entities, (long)n * 4);
             kept.Stamp = stamp; // Whichever way it goes from here (Forget says none again)
-            if (!still || !placed || kept.Moved || kept.RowBase != (IntPtr)values) kept.RowBase = IntPtr.Zero;
+            if (!still || !placed || kept.Moved) kept.RowBase = IntPtr.Zero;
             if (c.FillsHeld)
             {
                 // Looked at where the rest says nothing changed, and where the rows that did are to be told: a class
@@ -1319,6 +1355,20 @@ namespace PurrNet.Cheetah.Unity
             keptSize = (int)size;
         }
 
+        // The same rows in the same order, somewhere else in memory: another class's grew before them in the packet, or
+        // separateThread, whose packets take turns in two buffers. Every slot's row moved by as much.
+        static void Rebase(IdentityClass c, Followed kept, IntPtr values)
+        {
+            if (kept.RowBase == IntPtr.Zero || kept.RowBase == values) return;
+            var by = (long)values - (long)kept.RowBase;
+            var rows = c.Rows;
+            for (var i = 0; i < c.Count; i++)
+            {
+                if (rows[i] != IntPtr.Zero) rows[i] = (IntPtr)((long)rows[i] + by);
+            }
+            kept.RowBase = values;
+        }
+
         static void Fill(PurrRunner runner, IdentityClass c, int count)
         {
             var kept = followed[c.Index];
@@ -1328,6 +1378,7 @@ namespace PurrNet.Cheetah.Unity
             var n = runner.packet.Rows((uint)c.Schema, out var stride, out var entities, out var values);
             if (n > 0 && stride != (uint)c.Size) return;
             if (Unchanged(runner, c, kept, n, count, stride, entities, values, out var rowwise)) return;
+            Rebase(c, kept, (IntPtr)values);
             if (rowwise)
             {
                 // A class found to have changed all over is gone through whole the next few times it changes,

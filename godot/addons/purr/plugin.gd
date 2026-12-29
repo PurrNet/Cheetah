@@ -65,6 +65,17 @@ func _enter_tree() -> void:
 	ProjectSettings.set_initial_value(PurrBuild.TIMEOUT, PurrLower.DEFAULT_TIMEOUT)
 	ProjectSettings.set_as_basic(PurrBuild.TIMEOUT, true)
 	ProjectSettings.add_property_info({"name": PurrBuild.TIMEOUT, "type": TYPE_INT, "hint": PROPERTY_HINT_RANGE, "hint_string": "2,3600,1,suffix:s"})
+	if not ProjectSettings.has_setting(PurrBuild.LATE_JOINERS):
+		ProjectSettings.set_setting(PurrBuild.LATE_JOINERS, 0)
+	ProjectSettings.set_initial_value(PurrBuild.LATE_JOINERS, 0)
+	ProjectSettings.set_as_basic(PurrBuild.LATE_JOINERS, true)
+	ProjectSettings.add_property_info({"name": PurrBuild.LATE_JOINERS, "type": TYPE_INT, "hint": PROPERTY_HINT_ENUM, "hint_string": ",".join(PurrLower.LATE_JOINERS.map(func(one: String) -> String: return one.capitalize()))})
+	if not ProjectSettings.has_setting(PurrBuild.LATE_JOIN_LIMIT):
+		ProjectSettings.set_setting(PurrBuild.LATE_JOIN_LIMIT, PurrLower.DEFAULT_LATE_JOIN_LIMIT)
+	ProjectSettings.set_initial_value(PurrBuild.LATE_JOIN_LIMIT, PurrLower.DEFAULT_LATE_JOIN_LIMIT)
+	ProjectSettings.set_as_basic(PurrBuild.LATE_JOIN_LIMIT, true)
+	ProjectSettings.add_property_info({"name": PurrBuild.LATE_JOIN_LIMIT, "type": TYPE_INT, "hint": PROPERTY_HINT_RANGE, "hint_string": "1,3600,1,suffix:s"})
+	_show_late_join_limit()
 	# Consensus unless one was picked (hosting_of reads the same where nothing is saved)
 	if not ProjectSettings.has_setting(PurrRunner.HOSTING_SETTING):
 		ProjectSettings.set_setting(PurrRunner.HOSTING_SETTING, PurrRunner.HOSTING_DEFAULT)
@@ -91,6 +102,11 @@ func _enter_tree() -> void:
 	ProjectSettings.set_initial_value(PurrRunner.CORRECTION_SMOOTHING_SETTING, 1.0)
 	ProjectSettings.set_as_basic(PurrRunner.CORRECTION_SMOOTHING_SETTING, true)
 	ProjectSettings.add_property_info({"name": PurrRunner.CORRECTION_SMOOTHING_SETTING, "type": TYPE_FLOAT, "hint": PROPERTY_HINT_RANGE, "hint_string": "0.0,4.0,0.05,or_greater"})
+	if not ProjectSettings.has_setting(PurrRunner.SEPARATE_THREAD_SETTING):
+		ProjectSettings.set_setting(PurrRunner.SEPARATE_THREAD_SETTING, false)
+	ProjectSettings.set_initial_value(PurrRunner.SEPARATE_THREAD_SETTING, false)
+	ProjectSettings.set_as_basic(PurrRunner.SEPARATE_THREAD_SETTING, true)
+	ProjectSettings.add_property_info({"name": PurrRunner.SEPARATE_THREAD_SETTING, "type": TYPE_BOOL})
 	# The games that start a match by themselves: with none ticked, one starts once the game calls Session
 	for flags: Array in [[PurrStarts.SERVER_SETTING, PurrStarts.SERVER_DEFAULT], [PurrStarts.CLIENT_SETTING, PurrStarts.CLIENT_DEFAULT]]:
 		if not ProjectSettings.has_setting(flags[0]):
@@ -354,7 +370,8 @@ func _discard_saved_match() -> void:
 # The dedicated server Play runs on this computer (purr_local_server.gd), of the game as it was just built. True where the
 # project has none
 func _build_local_server() -> bool:
-	if not _runs_server() or (LocalServer.is_current() and PurrAuthentication.named() == ""):   # (An authenticator is beside it)
+	# (An authenticator is beside it, and no part of the game it's current with)
+	if not _runs_server() or LocalServer.is_current() and not LocalServer.has_check() and PurrAuthentication.named() == "" and not PurrServerAuth.in_csharp():
 		return true
 	var program := LocalServer.next()
 	if not _run(true, program):
@@ -508,7 +525,13 @@ func _scene_saved(_path: String) -> void:
 
 
 # The InputMap changed (Project Settings > Input Map): the actions the match reads are written from it, so check again
+# Late Join Limit is Checked's: with another it does nothing, and isn't shown
+func _show_late_join_limit() -> void:
+	ProjectSettings.set_as_internal(PurrBuild.LATE_JOIN_LIMIT, int(ProjectSettings.get_setting(PurrBuild.LATE_JOINERS, 0)) != 0)
+
+
 func _settings_changed() -> void:
+	_show_late_join_limit()
 	var actions := _input_map()
 	if actions == _actions or _checking:
 		return

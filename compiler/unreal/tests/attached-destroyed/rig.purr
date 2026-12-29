@@ -1,0 +1,4 @@
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, AGarage, Transform);
+}

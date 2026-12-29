@@ -109,7 +109,7 @@ static func describe(node: Node, node_key := "") -> Dictionary:
 		var is_any := from_name == "Any" or from_name == "AnyState"
 		var is_exit := to_name == "End" or to_name == "Exit"
 		if (not is_any and not state_index.has(from_name)) or (not is_exit and not state_index.has(to_name)) \
-				or tr.advance_mode == AnimationNodeStateMachineTransition.ADVANCE_MODE_DISABLED:
+				or tr.advance_mode != AnimationNodeStateMachineTransition.ADVANCE_MODE_AUTO:   # (an Enabled one is travel()'s alone)
 			continue
 		var t := {"conditions": []}
 		if is_exit:
@@ -120,11 +120,10 @@ static func describe(node: Node, node_key := "") -> Dictionary:
 		if adv_cond != "":
 			t.conditions.append({"mode": "If", "parameter": _parameter(d, adv_cond, "Flag")})
 		_read_advance_expression(d, str(tr.advance_expression).strip_edges(), "%s to %s" % [from_name, to_name], t.conditions)
-		if tr.switch_mode == AnimationNodeStateMachineTransition.SWITCH_MODE_AT_END \
-				or (tr.advance_mode == AnimationNodeStateMachineTransition.ADVANCE_MODE_AUTO and t.conditions.is_empty()):
-			t["hasExitTime"] = true
-			t["exitTime"] = 1.0
 		t["duration"] = maxf(float(tr.xfade_time), 0.0)
+		if tr.switch_mode == AnimationNodeStateMachineTransition.SWITCH_MODE_AT_END \
+				and not _at_end(t.conditions, null if is_any else sm.get_node(from_name), d.player, from_name, t.duration, tr.break_loop_at_end):
+			continue
 		if is_any:
 			t["canTransitionToSelf"] = false
 			anys.append(t)
@@ -215,6 +214,52 @@ static func _scene_of(node: Node) -> String:
 	return at.scene_file_path.trim_prefix("res://") if at != null else ""
 
 
+# Adds when a transition At End of a state goes: once no more of its animation is left than it fades for, and from then on.
+# False for a loop's that never does, having no end without Break Loop At End
+static func _at_end(conditions: Array, state: AnimationNode, player: AnimationPlayer, called: String, fade: float, breaks: bool) -> bool:
+	var loop := _loop_of(state, player, called)
+	if loop != Animation.LOOP_NONE:
+		if not breaks:
+			return false
+		fade = maxf(fade, 1.0 / Engine.physics_ticks_per_second)   # Before it starts over
+	fade += 0.0001   # (the time left is a float's)
+	if loop == Animation.LOOP_PINGPONG:   # Its end is where it turns, halfway through its clip
+		var turn: float = _pieces(state, _lookup_animation(player, _animation_of(state, called)))[-1][1] * 0.5
+		conditions.append({"mode": "GreaterOrEqual", "of": "Seconds", "threshold": turn - fade})
+		conditions.append({"mode": "LessOrEqual", "of": "Seconds", "threshold": turn + fade})
+	else:
+		conditions.append({"mode": "LessOrEqual", "of": "Ending", "threshold": fade})
+	return true
+
+
+# How a state loops; a blend space as its first point does, as the match has it (MotionLoops)
+static func _loop_of(state: AnimationNode, player: AnimationPlayer, called: String) -> int:
+	if state is AnimationNodeBlendSpace1D or state is AnimationNodeBlendSpace2D:
+		if state.call("get_blend_point_count") == 0:
+			return Animation.LOOP_NONE
+		return mini(_loop_of(state.call("get_blend_point_node", 0), player, called + "_0"), Animation.LOOP_LINEAR)
+	if not (state is AnimationNodeAnimation):
+		return Animation.LOOP_NONE
+	if state.use_custom_timeline:
+		return state.loop_mode
+	var anim := _lookup_animation(player, _animation_of(state, called))
+	return anim.loop_mode if anim != null else Animation.LOOP_NONE
+
+
+## What to say of a node's transitions Godot never takes by itself, and that a condition says were meant to be taken
+static func never_taken(node: Node) -> Array[String]:
+	var said: Array[String] = []
+	var purr_anim := _find_purr_animator(node)
+	var tree := _find_animation_tree(node, purr_anim) if purr_anim != null else null
+	var sm := _find_state_machine(tree.tree_root) if tree != null else null
+	for i in (sm.get_transition_count() if sm != null else 0):
+		var tr := sm.get_transition(i)
+		if tr.advance_mode == AnimationNodeStateMachineTransition.ADVANCE_MODE_ENABLED and (str(tr.advance_condition) != "" or tr.advance_expression.strip_edges() != ""):
+			said.append("The transition from %s to %s of `%s`'s AnimationTree has a condition and is never taken: its Advance Mode is Enabled, which Godot takes only when code calls travel(). Set its Advance Mode to Auto." % [
+				sm.get_transition_from(i), sm.get_transition_to(i), node.name])
+	return said
+
+
 # Blend Parameters as {state: [its parameter for X, for Y]}: a Dictionary's, `"Move": "Speed"` or `"Move": "X,Y"` or a list,
 # and C#'s list of `Move=Speed`
 static func _blend_parameters(given: Variant) -> Dictionary:
@@ -244,18 +289,18 @@ static func _bake_motion(d: Dictionary, anim_node: AnimationNode, sname: String)
 		d.faults.append([UNPLAYED, "The state `%s` of `%s`'s AnimationTree is %s, which the match doesn't play. Make it an Animation, a BlendSpace1D or a BlendSpace2D." % [
 			sname, d.node, "an " + anim_node.get_class() if anim_node != null else "empty"]])
 		return -1
-	var anim_name := str((anim_node as AnimationNodeAnimation).animation)
-	if anim_name == "":
-		anim_name = sname
-	if not d.clip_of.has(anim_name):
+	var anim_name := _animation_of(anim_node, sname)
+	var how := _how(anim_node)
+	var called := anim_name + how
+	if not d.clip_of.has(called):
 		var anim := _lookup_animation(d.player, anim_name)
 		if anim == null:
 			d.faults.append([UNPLAYED, ("The state `%s` of `%s`'s AnimationTree plays the animation `%s`, which its AnimationPlayer doesn't have. " + \
 				"Choose one of its animations, or add it to the AnimationPlayer.") % [sname, d.node, anim_name] if d.player != null else \
 				"The AnimationTree of `%s` has no AnimationPlayer to play `%s` with. Set its Anim Player." % [d.node, anim_name]])
 			return -1
-		d.clip_of[anim_name] = _bake_clip(d, anim, anim_name)
-	d.motions.append({"clip": d.clip_of[anim_name]})
+		d.clip_of[called] = _bake_clip(d, anim, anim_name, anim_node)
+	d.motions.append({"clip": d.clip_of[called]})
 	return d.motions.size() - 1
 
 
@@ -306,12 +351,79 @@ static func _bake_blend(d: Dictionary, space: AnimationNode, sname: String) -> i
 	return d.motions.size() - 1
 
 
-# The clip's row among the bake's, by its name
-static func _bake_clip(d: Dictionary, anim: Animation, anim_name: String) -> String:
-	var row := "C_%s_%s_%d" % [d.id, _sanitize_ident(anim_name), d.clips.size()]
+# The animation a node plays: with none chosen, its own name's
+static func _animation_of(node: AnimationNodeAnimation, called: String) -> String:
+	return called if str(node.animation) == "" else str(node.animation)
+
+
+# What a node says of how it plays its animation, as text: "" where it plays it as it is
+static func _how(node: AnimationNodeAnimation) -> String:
+	var said := "" if node.play_mode == AnimationNodeAnimation.PLAY_MODE_FORWARD else " backward"
+	if node.use_custom_timeline:
+		said += " timeline %s %s %s %s" % [node.timeline_length, node.start_offset, node.stretch_time_scale, node.loop_mode]
+	return said
+
+
+# When a node plays which part of its animation, from the clip's start to its end: [from, to, the animation's time at each] a
+# piece, as AnimationNodeAnimation has it. The clip is as long as its timeline, and there and back where that's Ping-Pong
+static func _pieces(node: AnimationNodeAnimation, anim: Animation) -> Array:
 	var length := maxf(float(anim.length), 0.001)
-	var clip := {"name": row, "called": anim_name, "length": length, "loop": anim.loop_mode != Animation.LOOP_NONE, "events": _extract_clip_events(anim)}
-	clip.merge(_sample_clip(anim, length, d.bones, _moves_2d(d, anim, anim_name) if d.flat else _moves_3d(anim, d.bones, d.bone_of, d.root), d.root))
+	var custom := node.use_custom_timeline
+	var timeline := maxf(node.timeline_length, 0.001) if custom else length
+	var speed := length / timeline if custom and node.stretch_time_scale else 1.0
+	var offset := node.start_offset if custom else 0.0
+	var loop := node.loop_mode if custom else anim.loop_mode
+	var pieces := []
+	var from := offset * speed
+	var to := (timeline + offset) * speed
+	var cuts := [from]   # where the animation comes to one of its ends
+	for k in range(floori(from / length) + 1, ceili(to / length)):
+		if loop != Animation.LOOP_NONE or k == 0 or k == 1:
+			cuts.append(k * length)
+	cuts.append(to)
+	for i in cuts.size() - 1:
+		var a: float = cuts[i]
+		var b: float = cuts[i + 1]
+		if b - a < 0.000001:
+			continue
+		var turn := floori((a + b) * 0.5 / length)
+		var at := [a - turn * length, b - turn * length]
+		if loop == Animation.LOOP_NONE:
+			at = [clampf(a, 0.0, length), clampf(b, 0.0, length)]
+		elif loop == Animation.LOOP_PINGPONG and turn % 2 != 0:
+			at = [length - at[0], length - at[1]]
+		if node.play_mode == AnimationNodeAnimation.PLAY_MODE_BACKWARD:
+			at = [length - at[0], length - at[1]]
+		pieces.append([a / speed - offset, b / speed - offset, at[0], at[1]])
+	pieces[0][0] = 0.0
+	pieces[-1][1] = timeline
+	if loop == Animation.LOOP_PINGPONG:
+		for i in range(pieces.size() - 1, -1, -1):
+			var there: Array = pieces[i]
+			pieces.append([2.0 * timeline - there[1], 2.0 * timeline - there[0], there[3], there[2]])
+	return pieces
+
+
+# The animation's time at one of the clip's, in the piece that is played then
+static func _time_in(piece: Array, time: float) -> float:
+	return remap(clampf(time, piece[0], piece[1]), piece[0], piece[1], piece[2], piece[3])
+
+
+static func _piece_at(pieces: Array, time: float) -> Array:
+	for piece: Array in pieces:
+		if time < piece[1]:
+			return piece
+	return pieces[-1]
+
+
+# The clip's row among the bake's, by its name
+static func _bake_clip(d: Dictionary, anim: Animation, anim_name: String, node: AnimationNodeAnimation) -> String:
+	var row := "C_%s_%s_%d" % [d.id, _sanitize_ident(anim_name), d.clips.size()]
+	var pieces := _pieces(node, anim)
+	var length: float = pieces[-1][1]
+	var loops := (node.loop_mode if node.use_custom_timeline else anim.loop_mode) != Animation.LOOP_NONE
+	var clip := {"name": row, "called": anim_name, "length": length, "loop": loops, "events": _extract_clip_events(anim, pieces, loops)}
+	clip.merge(_sample_clip(anim, pieces, d.bones, _moves_2d(d, anim, anim_name) if d.flat else _moves_3d(anim, d.bones, d.bone_of, d.root), d.root))
 	if clip.has("bytes"):
 		clip["file"] = "clips/%s.clip" % row
 	d.clips.append(clip)
@@ -671,6 +783,11 @@ static func _posed_2d(root: Node, node: Node2D, up: Node) -> Dictionary:
 			_fmt_turn(Quaternion(Vector3.BACK, held.get_rotation())), _fmt_vector(Vector3(size.x, size.y, 1.0))]}
 
 
+## Whether a 2D node is a bone the match plays
+static func is_bone_2d(root: Node, node: Node2D) -> bool:
+	return _held_by_2d(root, node, null).get("at", {}).has(node)
+
+
 # The 2D bone a node is or is held on: {object (whose PurrAnimator plays it), at ({bone's node: its number}), bone, held (the
 # node in the bone's frame)}. {} with none, or where `under`, a node above it, is as near
 static func _held_by_2d(root: Node, node: Node2D, under: Node) -> Dictionary:
@@ -775,7 +892,7 @@ static func _moves_3d(anim: Animation, bones: Array, bone_of: Dictionary, root: 
 	for t in anim.get_track_count():
 		var path := anim.track_get_path(t)
 		var type := anim.track_get_type(t)
-		if type in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D, Animation.TYPE_SCALE_3D] and path.get_subname_count() > 0 \
+		if anim.track_is_enabled(t) and type in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D, Animation.TYPE_SCALE_3D] and path.get_subname_count() > 0 \
 				and bone_of.has(str(path.get_subname(0))) and (root.is_empty() or path != root.path):
 			by.get_or_add(bone_of[str(path.get_subname(0))], {})[type] = t
 	var out := {}
@@ -794,10 +911,11 @@ static func _moves_3d(anim: Animation, bones: Array, bone_of: Dictionary, root: 
 
 # {frames, tracks, trackOf, rooted, bytes}: the poses of the bones the animation moves and how far its root motion goes
 # from its start, evenly spaced from its start to its end, 60 a second or more. {} where it moves nothing
-static func _sample_clip(anim: Animation, length: float, bones: Array, moves: Dictionary, root: Dictionary) -> Dictionary:
+static func _sample_clip(anim: Animation, pieces: Array, bones: Array, moves: Dictionary, root: Dictionary) -> Dictionary:
+	var length: float = pieces[-1][1]
 	var goes := {}   # the root motion's, type: track
 	for t in anim.get_track_count():
-		if not root.is_empty() and anim.track_get_path(t) == root.path and anim.track_get_type(t) in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D]:
+		if anim.track_is_enabled(t) and not root.is_empty() and anim.track_get_path(t) == root.path and anim.track_get_type(t) in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D]:
 			goes[anim.track_get_type(t)] = t
 	var track_of := []
 	var moved := []
@@ -810,11 +928,14 @@ static func _sample_clip(anim: Animation, length: float, bones: Array, moves: Di
 
 	var rate := maxf(60.0, 1.0 / float(anim.step)) if float(anim.step) > 0.0001 else 60.0
 	var frames := maxi(2, ceili(length * rate - 0.001) + 1)
+	if pieces.size() > 1 and frames % 2 == 0:   # one where a clip that goes back turns
+		frames += 1
 	var samples := PackedFloat32Array()
 	samples.resize(frames * (moved.size() * 10 + (0 if goes.is_empty() else 7)))
 	var o := 0
 	for f in frames:
-		var tm := length * f / (frames - 1)
+		var clock := length * f / (frames - 1)
+		var tm := _time_in(_piece_at(pieces, clock), clock)
 		for bi: int in moved:
 			var pose: Array = moves[bi].call(tm)
 			var p: Vector3 = pose[0]
@@ -835,9 +956,16 @@ static func _sample_clip(anim: Animation, length: float, bones: Array, moves: Di
 	if not goes.is_empty():
 		var above: Transform3D = root.above
 		var under := above.affine_inverse()
-		var start := _root_at(anim, goes, root.rest, 0.0).affine_inverse()
+		var before := Transform3D.IDENTITY   # how far the pieces before this one took it
+		var piece: Array = pieces[0]
+		var start := _root_at(anim, goes, root.rest, piece[2]).affine_inverse()
 		for f in frames:
-			var gone := above * _root_at(anim, goes, root.rest, length * f / (frames - 1)) * start * under
+			var clock := length * f / (frames - 1)
+			while clock >= piece[1] and piece != pieces[-1]:
+				before = before * _root_at(anim, goes, root.rest, piece[3]) * start
+				piece = pieces[pieces.find(piece) + 1]
+				start = _root_at(anim, goes, root.rest, piece[2]).affine_inverse()
+			var gone := above * before * _root_at(anim, goes, root.rest, _time_in(piece, clock)) * start * under
 			var turned := gone.basis.get_rotation_quaternion().normalized()
 			for v: float in [gone.origin.x, gone.origin.y, gone.origin.z, turned.x, turned.y, turned.z, turned.w]:
 				samples[o] = v
@@ -858,14 +986,27 @@ static func _root_at(anim: Animation, goes: Dictionary, rest: Transform3D, time:
 	return rest
 
 
-# The animation's method keys: each an event of the method's name, with its last float, int and text
-static func _extract_clip_events(anim: Animation) -> Array:
+# When the clip meets a key of its animation. Two pieces that share the time they meet at meet it once, and so do a loop's ends
+static func _met(pieces: Array, key: float, loops: bool) -> Array:
+	var out := []
+	for piece: Array in pieces:
+		if piece[2] == piece[3] or key < minf(piece[2], piece[3]) or key > maxf(piece[2], piece[3]):
+			continue
+		var time := remap(key, piece[2], piece[3], piece[0], piece[1])
+		if (out.is_empty() or time - out[-1] > 0.000001) and not (loops and not out.is_empty() and out[0] < 0.000001 and time > pieces[-1][1] - 0.000001):
+			out.append(time)
+	return out
+
+
+# The animation's method keys: each an event of the method's name, with its last float, int and text, each time the clip
+# meets it
+static func _extract_clip_events(anim: Animation, pieces: Array, loops: bool) -> Array:
 	var events := []
 	for t in anim.get_track_count():
-		if anim.track_get_type(t) != Animation.TYPE_METHOD:
+		if anim.track_get_type(t) != Animation.TYPE_METHOD or not anim.track_is_enabled(t):
 			continue
 		for k in anim.track_get_key_count(t):
-			var event := {"time": float(anim.track_get_key_time(t, k)), "function": str(anim.method_track_get_name(t, k))}
+			var event := {"time": 0.0, "function": str(anim.method_track_get_name(t, k))}
 			if event.function == "":
 				continue
 			for a in anim.method_track_get_params(t, k):
@@ -873,7 +1014,8 @@ static func _extract_clip_events(anim: Animation) -> Array:
 					TYPE_FLOAT: event["float"] = a
 					TYPE_INT: event["int"] = a
 					TYPE_STRING, TYPE_STRING_NAME: event["string"] = str(a)
-			events.append(event)
+			for time: float in _met(pieces, float(anim.track_get_key_time(t, k)), loops):
+				events.append(event.merged({"time": time}, true))
 	return events
 
 

@@ -201,6 +201,43 @@ namespace PurrNet.Cheetah
             }
         }
 
+        // PurrRunner.LateJoiners has the project's setting first
+        internal static LateJoiners? LateJoiners
+        {
+            get => (Runner()?.Get("late_joiners").AsInt32() ?? 0) is var how and > 0 ? (LateJoiners)(how - 1) : null;
+            set
+            {
+                var runner = Runner();
+                if (runner == null) GD.PushError("Purr: Session.LateJoiners can't be set, as " + NoRunner());
+                else runner.Set("late_joiners", value is LateJoiners how ? (int)how + 1 : 0);
+            }
+        }
+
+        internal static int LateJoinLimit
+        {
+            get => Runner()?.Get("late_join_limit").AsInt32() ?? 20;
+            set
+            {
+                var runner = Runner();
+                if (runner == null) GD.PushError("Purr: Session.LateJoinLimit can't be set, as " + NoRunner());
+                else runner.Set("late_join_limit", value);
+            }
+        }
+
+        internal static float JoinProgress => Runner()?.Get("status").AsGodotDictionary() is { } status
+            && status.TryGetValue("join_progress", out var part) ? part.AsSingle() : 0f;
+
+        internal static bool SeparateThread
+        {
+            get => Runner()?.Get("separate_thread").AsBool() ?? false;
+            set
+            {
+                var runner = Runner();
+                if (runner == null) GD.PushError("Purr: Session.SeparateThread can't be set, as " + NoRunner());
+                else runner.Set("separate_thread", value);
+            }
+        }
+
         internal static void SetDesyncCheck(bool on) => Runner()?.Call("set_desync_check", on);
         internal static byte[] SaveCheckpoint()
         {

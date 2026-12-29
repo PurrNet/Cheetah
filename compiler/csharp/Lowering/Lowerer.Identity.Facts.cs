@@ -402,12 +402,12 @@ namespace PurrNet.Cheetah.CSharp
 
         static bool IsIdentityBase(ITypeSymbol type) =>
             type is INamedTypeSymbol n && NamespaceEquals(n.ContainingNamespace, "PurrNet.Cheetah")
-            && (n.Name == "SimulatedIdentity" || IsGodotNodeBase(n));
+            && (n.Name == "SimulatedIdentity" || n.Name == "SimulatedPlayerIdentity" || IsGodotNodeBase(n));
 
         // A class that derives from SimulatedIdentity: a component, and the code that runs for the entities that have it.
         static bool IsIdentity(ITypeSymbol type)
         {
-            if (type == null || type.TypeKind != TypeKind.Class)
+            if (type == null || type.TypeKind != TypeKind.Class || IsIdentityBase(type))
                 return false;
             for (var b = type.BaseType; b != null; b = b.BaseType)
                 if (IsIdentityBase(b))
@@ -1070,6 +1070,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (!OfAction(call.Key, m))
                     Asked(f, call.Key, call.Value);
             TagsUsed(f);
+            PlayersUsed(f); // (Identity.Players)
             foreach (var call in calls)
                 Call(f, call.Key, call.Value);
             foreach (var node in Seen(f))
@@ -1205,6 +1206,8 @@ namespace PurrNet.Cheetah.CSharp
             ControllerFacts(f, call, original);
             WheelFacts(f, call, original); // (Unity.Physics.Wheels)
             AnimatorCallFacts(f, call, original); // (Unity.Animator)
+            AgentCallFacts(f, call, original); // (Unity.Agents)
+            NavigationCallFacts(f, call, original);
             GodotLearnCall(f, call, original);
             ChunksNoteCall(f, call, original);
             BehaviorTreeNoteCall(f, call, original, f.Model);
@@ -1364,6 +1367,9 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             // ...and a car's (Unity.Physics.Cars)
             if (CarMemberFacts(f, node, symbol, receiver))
+                return;
+            // ...and a NavMesh agent's (Unity.Agents)
+            if (AgentMemberFacts(f, node, symbol, receiver))
                 return;
             // ...and a PurrAnimator's, and a bone's place (Unity.Animator)
             if (AnimatorMemberFacts(f, node, symbol, receiver))

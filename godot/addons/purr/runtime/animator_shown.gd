@@ -1,60 +1,10 @@
 ## What the match shows of its animators, for this machine's own code that asks one: a PurrAnimator's reads, in GDScript
-## (purr_animator.gd) and C# (csharp/Api/PurrAnimator.cs) alike, which the runner's one of these answers. A field is read
-## from the frame's view where it's first asked, and kept until the next frame.
-extends RefCounted
-
-const TYPE := "Animator.Animated"
-
-var _runner: Node   # Without its type: the runner names this script
-var _read := {}     # an animator's instance id: {field: value}, of this frame
-var _said := {}     # What this game was told it can't change
+## (purr_animator.gd) and C# (csharp/Api/PurrAnimator.cs) alike.
+extends "res://addons/purr/runtime/part_shown.gd"
 
 
 func _init(runner: Node) -> void:
-	_runner = runner
-
-
-## A frame of the match was shown: what was read is the one's before
-func next_frame() -> void:
-	if not _read.is_empty():
-		_read.clear()
-
-
-## A game opened: it is told again what it can't change
-func next_game() -> void:
-	_read.clear()
-	_said.clear()
-
-
-# A field of the match's Animated of the node `animator` is a child of, null where the match shows none
-func _field(animator: Node, field: String) -> Variant:
-	var id := animator.get_instance_id()
-	var read: Dictionary = _read.get(id, {})
-	if read.has(field):
-		return read[field]
-	var value = null
-	var key := _entity_of(animator)
-	if key != "" and _runner.simulation != null and _runner.schema != null:
-		var ids := key.split(":")
-		var got: Array = _runner.simulation._shown_field(int(ids[0]), int(ids[1]), _runner.schema.type_named(TYPE), field)
-		if not got.is_empty():
-			value = got[0]
-	read[field] = value
-	_read[id] = read
-	return value
-
-
-# Its node's entity, by the key the runner's _by_entity has it by: looked for once, and kept on the animator
-func _entity_of(animator: Node) -> String:
-	var node := animator.get_parent()
-	if node == null:
-		return ""
-	var key: String = animator.get_meta(&"purr_entity", "")
-	if key == "" or not is_same(_runner._by_entity.get(key), node):
-		var found = _runner._by_entity.find_key(node)
-		key = found if found != null else ""
-		animator.set_meta(&"purr_entity", key)
-	return key
+	super(runner, "Animator.Animated")
 
 
 ## Whether the match shows the node `animator` is a child of, with its animator
@@ -133,13 +83,5 @@ func has_state(animator: Node, layer: int, id: int) -> bool:
 	return false
 
 
-## Whether the match has `animator`, whose `member` this machine's code would change ("call set_float", "set speed"): it
-## is the same on every machine, so the change is left undone and said, once each member a game, with what to write
-func kept(animator: Node, change: String, instead: String) -> bool:
-	if not shows(animator):
-		return false
-	if not _said.has(change):
-		_said[change] = true
-		push_error("Purr: this machine's code can't %s on %s's PurrAnimator, which the match's animator plays. %s" \
-			% [change, animator.get_parent().name, instead])
-	return true
+func _whose() -> String:
+	return "PurrAnimator, which the match's animator plays"

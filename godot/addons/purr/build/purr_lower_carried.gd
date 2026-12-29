@@ -61,17 +61,27 @@ static func scaled_how(base: String) -> String:
 
 
 ## What a game's own code moves or takes away, read from the Purr it became: {names: the words of every signature that
-## changes a place or ends its own (its class's among them), others: whether any changes another node's, ends: whether any
-## frees another, under: whether any puts a node under another, scales: whether any scales a node}
+## changes a place or ends its own (its class's among them), others: whether any changes another node's, gives:
+## whether any puts a node there is under another, ends: whether any frees another, under: whether any puts a node under
+## another, scales: whether any scales a node}. One the same code has just made is no other: it's where it begins that is
+## changed
 static func moves(code: String) -> Dictionary:
-	var out := {"names": {}, "others": false, "ends": false, "under": false, "scales": false}
+	var out := {"names": {}, "others": false, "gives": false, "ends": false, "under": false, "scales": false}
 	var word := RegEx.create_from_string("[A-Za-z_][\\w.]*")
-	var spawns := RegEx.create_from_string("^\\s*Entity(?:<[^>]*>)? (\\w+) = Spawn\\(")
+	var given := RegEx.create_from_string("\\b(\\w+) = (Spawn\\()?|\\bvar (\\w+)")
+	var placed := RegEx.create_from_string("world\\.Edit<(?:Transform|Box[23]D\\.Body)>\\(([^,]*),|Godot\\.Set\\w*(?:Position|Rotation|Angle)Of\\w*\\(world, ([^,]*),|(\\S*)\\.SetParent\\(")
 	var of := ""   # the signature a line is under
-	var made := ""   # the variable of what the line before it made, in a C# game's
+	var made := {}   # the variables of what the code under it has made, in a C# game's
+	var began := false   # whether it has said where one of those begins
+	var put_own := false   # ...by putting it under another
+	var waits := false   # whether it has waited since: what it made is a node like any other
 	for line in code.split("\n"):
 		if line.contains("(") and not line[0] in [" ", "\t", "[", "/"]:
 			of = line
+			made.clear()
+			began = false
+			put_own = false
+			waits = false
 		var ends := line.contains(".Destroy(")
 		out.ends = out.ends or ends and not line.contains("this.Destroy(")
 		if line.contains("mut Transform ") or line.contains("mut Box3D.Body ") or line.contains("mut Box2D.Body ") or ends:
@@ -81,10 +91,25 @@ static func moves(code: String) -> Dictionary:
 			out.under = true
 		if line.contains(".SetParent("):
 			out.under = true
-			out.others = out.others or not (line.contains("__ent.SetParent(") or made != "" and line.strip_edges().begins_with(made + ".SetParent("))   # (one it just made)
-		var spawned := spawns.search(line)
-		made = spawned.get_string(1) if spawned != null else ""
-	out.others = out.others or RegEx.create_from_string("world\\.Edit<(Transform|Box[23]D\\.Body)>|Godot\\.Set\\w*(Position|Rotation|Angle)Of").search(code) != null
+		for gets in given.search_all(line):
+			if gets.get_string(2) != "":
+				made[gets.get_string(1)] = true
+			else:
+				made.erase(gets.get_string(1) + gets.get_string(3))
+		for one in placed.search_all(line):
+			var its_own := made.has(one.get_string(1) + one.get_string(2) + one.get_string(3)) and not waits
+			var put := one.get_string(3) != ""
+			if its_own:
+				began = true
+				put_own = put_own or put
+			else:
+				out.gives = out.gives or put
+				if not one.get_string(3).ends_with("__ent"):   # (GDScript's, put under a node as it's made)
+					out.others = true
+		if line.contains("await "):
+			waits = true
+			out.others = out.others or began   # (the line before the wait may be in a loop, and come again after it)
+			out.gives = out.gives or put_own
 	out.scales = RegEx.create_from_string("\\.localScale(\\.\\w+)?\\s*[-+*/]?=[^=]").search(code) != null
 	return out
 

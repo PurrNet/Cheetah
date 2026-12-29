@@ -47,6 +47,7 @@ void ADuelist::Fight()
 		ADuelist* Third = Match::Spawn<ADuelist>(FVector(5, 0, 0));
 		Third->Player->health = 7;
 		Third->Spin->speed = 100;
+		UE_LOG(LogTemp, Display, TEXT("a third with %d, worth %d"), Duel::Hurt(Third->Player, 4), Duel::Worth(Third->Player));
 	}
 	if (Ticks == 4)
 	{

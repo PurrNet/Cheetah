@@ -1,0 +1,88 @@
+// Characters that jump off a lift going across and up or down, by each Platform On Leave: how fast each is then, and how far
+// it goes (leaving_test.c)
+
+scene Main { }
+
+component Rider { int lane; int step; float vy; Entity lift; }
+
+struct Left { float2 at; float2 went; float2 velocity; bool stood; }
+
+singleton Leaving { List<Left> lanes; }
+
+const int JumpsAt = 30;
+
+event(EarlySpawned) SetUp(with Main, mut Leaving leaving)
+{
+    Box2D.UseLengthUnits(100.0);
+    for (int i = 0; i < 12; i++)
+    {
+        leaving.lanes.Add(default);
+        float vy = i % 2 == 0 ? 1.0 : -1.0;
+        int mode = i / 2 % 3;
+        if (i < 6)
+        {
+            float2 at = float2(0.0, i * 5000.0);
+            var lift = Spawn(Box2D.Body { type = Box2D.BodyType.Kinematic, position = at }, Box2D.Box { size = float2(1000, 100) });
+            Spawn(Rider { lane = i, vy = vy, lift = lift }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = at + float2(0, -130.2) },
+                Godot.Character2D { shape = 0, size = float2(80, 160), onLeave = mode });
+            continue;
+        }
+        float3 from = float3(0.0, 0.0, i * 30.0);
+        var solid = Spawn(Box3D.Body { type = Box3D.BodyType.Kinematic, position = from }, Box3D.Box { size = float3(10, 1, 10) });
+        Spawn(Rider { lane = i, vy = vy, lift = solid }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = from + float3(0, 1.302, 0) },
+            Godot.Character3D { shape = 0, size = float3(0.8, 1.6, 0.8), onLeave = mode });
+    }
+}
+
+float2 Speed(Rider rider, float2 velocity, bool onFloor, float dt)
+{
+    mut float2 v = velocity;
+    if (!onFloor) v.y -= 9.8 * dt;
+    else if (rider.step == JumpsAt) v.y = 5.0;
+    return v;
+}
+
+void Note(mut Leaving leaving, Rider rider, float2 at, float2 velocity, bool onFloor)
+{
+    mut var left = leaving.lanes[rider.lane];
+    if (rider.step == JumpsAt - 1) left.stood = onFloor;
+    if (rider.step == JumpsAt + 1) left.at = at;
+    if (rider.step == JumpsAt + 20)
+    {
+        left.went = at - left.at;
+        left.velocity = velocity;
+    }
+    leaving.lanes[rider.lane] = left;
+}
+
+[Before(Box2D.PhysicsStages.Step)]
+system Ride2D(mut Rider rider, mut Box2D.Body body, mut Godot.Character2D c, Box2D.Physics physics, mut World world, mut Leaving leaving, Time time)
+{
+    rider.step += 1;
+    if (world.TryGet<Box2D.Body>(rider.lift, out mut var lift))
+    {
+        lift.velocity = float2(200.0, -rider.vy * 100.0);
+        world.Set<Box2D.Body>(rider.lift, lift);
+    }
+    float2 v = Speed(rider, float2(c.velocity.x, -c.velocity.y) / 100.0, c.onFloor, time.dt);
+    c.velocity = float2(v.x, -v.y) * 100.0;
+    Godot.MoveAndSlide(physics, body, c, time.dt);
+    float2 at = body.position + body.velocity * time.dt;
+    Note(leaving, rider, float2(at.x, -at.y) / 100.0, float2(c.velocity.x, -c.velocity.y) / 100.0, c.onFloor);
+}
+
+[Before(Box3D.PhysicsStages.Step)]
+system Ride3D(mut Rider rider, mut Box3D.Body body, mut Godot.Character3D c, Box3D.Physics physics, mut World world, mut Leaving leaving, Time time)
+{
+    rider.step += 1;
+    if (world.TryGet<Box3D.Body>(rider.lift, out mut var lift))
+    {
+        lift.velocity = float3(2.0, rider.vy, 0.0);
+        world.Set<Box3D.Body>(rider.lift, lift);
+    }
+    float2 v = Speed(rider, c.velocity.xy, c.onFloor, time.dt);
+    c.velocity = float3(v.x, v.y, 0.0);
+    Godot.MoveAndSlide(physics, body, c, time.dt);
+    float3 at = body.position + body.velocity * time.dt;
+    Note(leaving, rider, at.xy, c.velocity.xy, c.onFloor);
+}

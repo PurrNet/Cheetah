@@ -584,6 +584,8 @@ namespace PurrNet.Cheetah.CSharp
         // that is set has no declaration Purr reads, so its use is the error in any class but a simulated one.
         string ChangingStatic(ExpressionSyntax at, ISymbol symbol)
         {
+            if (PlayersProperty(at, symbol) is string players) // (Identity.Players)
+                return players;
             if (symbol == null || !symbol.IsStatic || symbol.DeclaringSyntaxReferences.Length == 0 || symbol.ContainingType == null || IsGenerated(symbol))
                 return null;
             // A static property with code: its expression, written here (Identity.Statics)

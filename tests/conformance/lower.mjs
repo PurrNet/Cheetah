@@ -113,7 +113,7 @@ export async function lowerWebTypeScript(workDir, source, title, library) {
     return { status: "ok", purrPath: outPurr, purr: lowered.purr };
 }
 
-// These scripts of the addon and every one they name, by class or preloaded, themselves or through another
+// These scripts of the addon and every one they name, by class, preloaded or extended, themselves or through another
 function withNamed(addon, from) {
     const all = {}, classes = {}, found = new Set();
     for (const folder of ["build", "runtime"]) for (const file of readdirSync(join(addon, folder)).filter(f => f.endsWith(".gd"))) {
@@ -122,7 +122,7 @@ function withNamed(addon, from) {
         if (name) classes[name] = path;
         all[path] = {
             path, name, tool: /^@tool\b/m.test(text), base: /^extends (\w+)/m.exec(text)?.[1] ?? "RefCounted", classes: text.match(/\b[A-Z]\w+/g) ?? [],
-            loads: [...text.matchAll(/preload\("(res:\/\/addons\/purr\/)?([^":]+\.gd)"\)/g)].map(m => m[1] ? m[2] : `${folder}/${m[2]}`),
+            loads: [...text.matchAll(/(?:preload\(|^extends )"(res:\/\/addons\/purr\/)?([^":]+\.gd)"/gm)].map(m => m[1] ? m[2] : `${folder}/${m[2]}`),
         };
     }
     for (let path; (path = from.pop());) {

@@ -59,9 +59,9 @@ on:
         description: The Unreal Engine unreal-linux runs in
         default: '5.8'
         type: choice
-        options: ['5.8', '5.9']
+        options: ['5.6', '5.7', '5.8', '5.9']
       unreal_machine:
-        description: Where unreal-linux runs, one larger machine (paid) or three standard ones (free)
+        description: Where unreal-linux runs, one larger machine (paid) or several standard ones (free)
         default: larger
         type: choice
         options: [larger, standard]
@@ -949,7 +949,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(needs.plan.outputs.unreal_linux == 'smoke' && '["smoke"]' || inputs.unreal_machine == 'standard' && '["smoke","editor","demo","package"]' || '["all"]') }}
+        part: ${{ fromJSON(needs.plan.outputs.unreal_linux == 'smoke' && '["smoke"]' || inputs.unreal_machine == 'standard' && '["smoke","play-1","play-2","play-3","pressed","demo","package"]' || '["all"]') }}
     runs-on: ${{ fromJSON(inputs.unreal_machine == 'standard' && '"ubuntu-24.04"' || '{"group":"Cheetah Unreal"}') }}
     timeout-minutes: ${{ needs.plan.outputs.unreal_linux == 'smoke' && 60 || inputs.unreal_machine == 'standard' && 180 || 120 }}
     env:

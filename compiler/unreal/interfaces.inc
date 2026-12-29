@@ -241,6 +241,7 @@ static bool face_call(lowering *l, const expr *call, const str of, const str n, 
                 if (on.type->kind != K_BAD) SAY(l, call->args.items[0]->at, "PUE0005: this is " STR_FMT ", and what implements " STR_FMT " goes here, an Actor or a component of the match's", STR_ARG(said_name(on.type)), STR_ARG(of));
                 return *gives = lost(l), true;
             }
+            if (too_early(l, on, call->at, event)) return *gives = lost(l), true;
             if (!on.type->of->face && !is_a(on.type->of, face)) { // Its Actor's or a component's, where both have it
                 const by who = kind_of(on.type->of);
                 if (!any_to(l, face, who)) {

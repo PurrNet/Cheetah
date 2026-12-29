@@ -1,0 +1,86 @@
+// What a game's Sanitize costs a match (perf_sanitize.c): one that keeps inputs in bounds, as games' do, over a world with
+// bodies in it, so that a tick run again costs something. With MOVES the input has movement, and its Sanitize adds some of
+// its own where `autoStep` is on. With HIDDEN each player has something only they see, so each is sent their own part.
+
+settings { maxPlayers = 64; }
+
+input Controls
+{
+    float2 move;
+    int weapon;
+    bool fire;
+#if MOVES
+    bool autoStep;
+    [Accumulate] float2 look;
+    [Accumulate] int steps;
+#endif
+
+    Sanitize()
+    {
+        if (Math.Dot(move, move) > 1) move = Math.Normalize(move);
+        weapon = Math.Clamp(weapon, 0, 7);
+        if (weapon == 0) fire = false;
+#if MOVES
+        if (autoStep) steps = 1;
+#endif
+    }
+}
+
+component Runner
+{
+    float2 at;
+    float2 aim;
+    int steps;
+    int shots;
+}
+
+#if HIDDEN
+component Secret { int ticks; }
+
+system Count(mut Secret secret) { secret.ticks += 1; }
+#endif
+
+component Body
+{
+    float2 at;
+    float2 speed;
+}
+
+singleton Bodies { int wanted; int made; }
+
+scene Main { }
+
+event(PlayerJoined joined) Join()
+{
+    Spawn(Runner { }, Owner { player = joined.player });
+#if HIDDEN
+    Spawn(Secret { }, Owner { player = joined.player }, Visibility { group = Visibility.CreateGroup(Audience.Only(joined.player)) });
+#endif
+}
+
+system Fill(mut Bodies bodies)
+{
+    while (bodies.made < bodies.wanted)
+    {
+        var i = bodies.made;
+        Spawn(Body { at = float2(i % 100, i / 100), speed = float2(1 + i % 3, 2 - i % 5) });
+        bodies.made += 1;
+    }
+}
+
+system Run(Controls input, mut Runner runner, with Owner)
+{
+    runner.at += input.move * 0.1;
+    if (input.fire) runner.shots += 1;
+#if MOVES
+    runner.aim += input.look;
+    runner.steps += input.steps;
+#endif
+}
+
+system Drift(mut Body body)
+{
+    body.at += body.speed * 0.016;
+    if (body.at.x > 100 || body.at.x < 0) body.speed.x = -body.speed.x;
+    if (body.at.y > 100 || body.at.y < 0) body.speed.y = -body.speed.y;
+}

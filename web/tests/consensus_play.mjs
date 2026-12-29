@@ -240,6 +240,7 @@ older3.control(2).run(3);
 assert.deepEqual([older3.players, older3.singleton('State').score, older3.recordingOver, older3.result()], [[1, 2], 45, true, null]);
 says(() => older3.input(1, {}), /don't control this player/);
 older3.input(2, { camera: { position: [1, 2, 3], angles: { y: 90 }, fieldOfView: 70 } }).run();
+assert.equal(older3.inputOf(2), undefined, "a camera is no input of the game's own");
 says(() => older3.input(2, { camera: { position: [1] } }), /^camera\.position wants 3 numbers\.$/);
 says(() => older3.command(2, 'Any'), /no commands/);
 console.log(`a match played from code: ${ticks} ticks, taken over at 6 of them, to the same hash each`);

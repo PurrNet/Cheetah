@@ -14,12 +14,13 @@ const { values } = parseArgs({ options: {
     arena: { type: "boolean" }, ticks: { type: "string" },
 } });
 assert.ok(values.purr && values.site && values.work, "Supply --purr, --site and --work");
-const purr = resolve(values.purr), work = resolve(values.work);
-const { runWasm, createReplayWorker } = await import(pathToFileURL(resolve(values.site, "src/lib/server/consensus-wasm.mjs")));
-const { replayMemoryBytes } = await import(pathToFileURL(resolve(values.site, "src/lib/server/consensus-wasm-format.mjs")));
-const { readRecording, worldPoseAt } = await import(pathToFileURL(resolve(values.site, "static/recordings-viewer/purrrec.js")));
+const purr = resolve(values.purr), work = resolve(values.work), site = resolve(values.site);
+process.chdir(site); // Its replay worker is started from the website's own folder
+const { runWasm, createReplayWorker } = await import(pathToFileURL(resolve(site, "src/lib/server/consensus-wasm.mjs")));
+const { replayMemoryBytes } = await import(pathToFileURL(resolve(site, "src/lib/server/consensus-wasm-format.mjs")));
+const { readRecording, worldPoseAt } = await import(pathToFileURL(resolve(site, "static/recordings-viewer/purrrec.js")));
 const start = values.container
-    ? (await import(pathToFileURL(resolve(values.site, "scripts/consensus-container.mjs")))).startContainer : undefined;
+    ? (await import(pathToFileURL(resolve(site, "scripts/consensus-container.mjs")))).startContainer : undefined;
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 mkdirSync(work, { recursive: true });
 const root = mkdtempSync(join(work, "private-"));
@@ -57,7 +58,7 @@ function compile(out, build, refused = false) {
     });
     if (result.error) throw result.error;
     assert.equal(result.status, refused ? 1 : 0, result.stdout + result.stderr);
-    if (refused) assert.match(result.stderr, /no replay file was written|error:/);
+    if (refused) assert.match(result.stderr, /nothing was written|error:/);
 }
 
 function refuses(build) {
@@ -95,7 +96,9 @@ function replay(build, rules) {
     // Inspect only this test's own compiler output. Execution belongs to the isolated worker.
     const module = new WebAssembly.Module(wasm);
     assert.deepEqual(WebAssembly.Module.exports(module).map(entry => entry.name).sort(),
-        ["memory", "purr_replay_begin", "purr_replay_next", "purr_replay_rate",
+        ["memory", "purr_play_begin", "purr_play_command", "purr_play_error", "purr_play_input", "purr_play_open",
+            "purr_play_row", "purr_play_schema", "purr_play_seat", "purr_play_state", "purr_play_text", "purr_play_tick",
+            "purr_replay_begin", "purr_replay_next", "purr_replay_rate",
             "purr_replay_schema", "purr_replay_state", "purr_replay_verify"]);
     for (const section of ["name", ".debug_info", ".debug_line", "sourceMappingURL"])
         assert.equal(WebAssembly.Module.customSections(module, section).length, 0, section);

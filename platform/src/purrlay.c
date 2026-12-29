@@ -6,14 +6,24 @@
 // headers: the host lists the relays (/servers), takes the region whose relay
 // answers first (/ping), checks the code is free (/join) and opens the room
 // (/allocate_ws); a player joining asks for it by its code (/join). Both then
-// open a WebSocket to the relay the balancer named and say who they are, one
-// binary message of JSON: the room's name as the balancer gave it back and the
-// secret it handed out, the host's or the players'. The relay takes binary
-// messages only. Then it's a star: the host hears players join, leave and send
+// go to the relay the balancer named and say who they are, one binary message
+// of JSON: the room's name as the balancer gave it back and the secret it
+// handed out, the host's or the players'. The relay takes binary messages
+// only. Then it's a star: the host hears players join, leave and send
 // ([0][id...], [1][id], [2][id][datagram], each id an int32 little-endian) and
 // sends to one ([1][id][datagram]); a player sends and hears bare datagrams,
-// all to and from the host. Over a WebSocket everything is reliable and in
-// order.
+// all to and from the host.
+//
+// The way there is WebRTC where the relay has it (relay_rtc.h), and otherwise,
+// or where the network lets none through in DIRECT_SECONDS, a WebSocket. Over
+// a WebSocket everything is reliable and in order, and one lost packet holds
+// up all that's behind it. Over WebRTC what a machine sends says its kind of
+// delivery first ([1][id][4][datagram], a player's [4][datagram]): datagrams
+// are like UDP's, and the rest is reliable. The two come apart there, so a
+// player's datagram can be here before word of the player, or after it left:
+// it's dropped, as over a network that lost it. The players of a room can each
+// be there either way. A network that let no WebRTC through isn't asked again
+// as the room changes hands or opens again.
 //
 // Host migration: a host that leaves its players behind leaves its room too,
 // hostless, and PurrLay sends the players away. The room's key is the secret
@@ -51,19 +61,8 @@ bool purrlay_is_balancer(const char *url)
 
 #include "fetch.h"
 #include "purr/platform.h"
+#include "relay_rtc.h"
 #include "rtc/rtc.h"
-
-#ifdef _WIN32
-#include <windows.h>
-static void nap(void) { Sleep(1); }
-#else
-#include <time.h>
-static void nap(void)
-{
-    struct timespec t = {0, 1000000};
-    nanosleep(&t, NULL);
-}
-#endif
 
 #define NUMBERS_FROM 0x40000000u // Its rooms' numbers, apart from rooms.c's own
 #define ASK_SECONDS 10.0f        // A balancer's answer
@@ -77,8 +76,13 @@ static void nap(void)
 #define REOPEN_SECONDS 3.0       // A host that lost the relay: between one try to have its room again and the next...
 #define REOPEN_CONNECT 10.0      // ...and how long the relay has to take it, in one
 #define END_SECONDS 2.0          // A host ending its match: its players, to be out of the room, and the relay to answer
+#define CLAIM_SECONDS 0.25       // ...and between two times a player asks for that room, refused by the relay in between
+#define HELD_SECONDS 2.0         // ...and between two that it left unanswered, as it does those in a room with no host
+#define STAY_SECONDS 0.25        // How long a player stays in the room it left, for its match to change hands
+#define DIRECT_SECONDS 4.0       // How long WebRTC has to open, before the WebSocket
 #define REGIONS_MOST 32
 #define MESSAGE_MOST 65535 // The relay's WebSocket messages
+#define LIKE_UDP 4         // PurrNet's transport's kind of delivery that is
 
 enum {
     SERVERS,  // Host: listing the relays
@@ -88,7 +92,7 @@ enum {
     JOIN,     // Player: finding it
     CLAIM,    // Host migration: claiming the room
     CURRENT,  // ...claimed already: where its new host is
-    CONNECT,  // Both: on the relay's WebSocket, saying who they are
+    CONNECT,  // Both: on the way to the relay, saying who they are
     LIVE,     // The relay said yes
 };
 
@@ -126,8 +130,12 @@ typedef struct lay_room {
     region regions[REGIONS_MOST];
     int region_count;
     int region; // The one picked
+    char offer[320];       // Where the relay takes WebRTC offers, "" for nowhere
+    purr_relay_rtc *direct; // The way there, NULL for `ws`
     rtc_ws ws;
-    bool ws_live;
+    bool live; // One of the two is there
+    double tried;  // How long WebRTC was given (DIRECT_SECONDS), and when that was last added to
+    double looked;
     bool said_hello;
     lay_player players[PURR_PLAYERS_MOST];
     int player_count;
@@ -143,12 +151,14 @@ typedef struct lay_room {
     uint32_t key_ask;                     // A host's /migration/current, for the room's key
     char room_key[PURR_ROOM_KEY_LENGTH + 1];
     double ending;  // When its match ended, with players in its room: its goodbye goes on since (purrlay_end)
+    double staying; // A player's that closed it: until when it's in the room yet (purrlay_close), 0 for not
     bool finishing; // ...and it closes as RFC 6455 does, the players out
 } lay_room;
 
 static lay_room *room;
-static lay_room *ended; // A room whose match ended, closed by the game, its goodbye to the relay going on
+static lay_room *ended; // A room closed by the game, its goodbye to the relay going on
 static uint32_t rooms_opened;
+static bool no_direct; // This network lets no WebRTC through: known until the game opens or joins another room
 
 bool purrlay_owns(const uint32_t number)
 {
@@ -158,6 +168,35 @@ bool purrlay_owns(const uint32_t number)
 uint32_t purrlay_current(void)
 {
     return room ? room->number : 0;
+}
+
+// The way to the relay, whichever it is
+static int link_state(lay_room *r) // RTC_WS_CONNECTING, RTC_WS_OPEN, or RTC_WS_CLOSED once it's lost
+{
+    if (!r->live) return RTC_WS_CLOSED;
+    if (!r->direct) return r->ws.state == RTC_WS_OPEN || r->ws.state == RTC_WS_CLOSED ? r->ws.state : RTC_WS_CONNECTING;
+    const int state = purr_relay_rtc_state(r->direct);
+    return state == PURR_RELAY_RTC_OPEN ? RTC_WS_OPEN : state == PURR_RELAY_RTC_CLOSED ? RTC_WS_CLOSED : RTC_WS_CONNECTING;
+}
+
+// What the room says to its relay: reliable
+static void link_say(lay_room *r, const void *data, const size_t size)
+{
+    if (r->direct) purr_relay_rtc_send(r->direct, true, data, (uint32_t)size);
+    else rtc_ws_send_binary(&r->ws, data, size);
+}
+
+static void link_update(lay_room *r, const double now)
+{
+    if (r->live && !r->direct) rtc_ws_update(&r->ws, now); // The other has a thread of its own
+}
+
+static void link_close(lay_room *r)
+{
+    if (r->direct) (void)purr_relay_rtc_finish(r->direct, true);
+    else if (r->live) rtc_ws_close(&r->ws);
+    r->direct = NULL;
+    r->live = false;
 }
 
 static void fail(lay_room *r, const char *why)
@@ -196,8 +235,7 @@ static bool for_good(const int32_t status)
 static void reopen(lay_room *r)
 {
     const double now = rtc_now();
-    if (r->ws_live) rtc_ws_close(&r->ws);
-    r->ws_live = false;
+    link_close(r);
     r->said_hello = false;
     if (r->ask) purr_fetch_forget(r->ask);
     if (r->key_ask) purr_fetch_forget(r->key_ask);
@@ -208,6 +246,23 @@ static void reopen(lay_room *r)
     r->reopening = true;
     snprintf(r->claim, sizeof r->claim, "%s", r->secret);
     r->stage = CLAIM;
+}
+
+// A player on its way back to a match, refused by the relay, let go, or left waiting: the host it was to join went, and
+// no one hosts the room, or another player took the match over since the room said how to join, and it has other
+// secrets now. It asks again, up to MOVE_SECONDS in all.
+static void claim_again(lay_room *r)
+{
+    link_close(r);
+    r->said_hello = false;
+    r->ask_again = rtc_now() + CLAIM_SECONDS;
+    r->stage = CLAIM;
+}
+
+// The room `code` that this player closed, and stays in yet, is left now
+static void leave_now(const char *code)
+{
+    if (ended && ended->staying > 0.0 && strcmp(ended->code, code) == 0) ended->staying = ended->ending = rtc_now();
 }
 
 static uint32_t ask(lay_room *r, const char *url, const bool with_code, const bool with_region, const bool with_claim)
@@ -289,41 +344,57 @@ static bool read_room(lay_room *r, const char *text)
     }
     char host[256];
     if (rtc_json_string(rtc_json_get(m, "host"), host, sizeof host) && host[0]) snprintf(r->host, sizeof r->host, "%s", host);
+    char offer[320];
+    r->offer[0] = '\0';
+    if (rtc_json_string(rtc_json_get(m, "webRtcUrl"), offer, sizeof offer) && purr_relay_rtc_url(r->balancer, offer)) {
+        memcpy(r->offer, offer, sizeof offer);
+    }
     return r->host[0] != '\0';
+}
+
+static void use_websocket(lay_room *r)
+{
+    char url[320];
+    snprintf(url, sizeof url, "%s://%s:%u/", r->ssl ? "wss" : "ws", r->host, (unsigned)r->port);
+    link_close(r);
+    r->connecting = rtc_now();
+    r->live = rtc_ws_open(&r->ws, url, r->connecting);
+    if (r->live) return;
+    if (r->reopening) {
+        reopen(r);
+        return;
+    }
+    char why[400];
+    snprintf(why, sizeof why, "can't reach PurrLay's relay at %s", url);
+    fail(r, why);
 }
 
 static void connect_relay(lay_room *r)
 {
-    char url[320];
-    snprintf(url, sizeof url, "%s://%s:%u/", r->ssl ? "wss" : "ws", r->host, (unsigned)r->port);
-    r->connecting = rtc_now();
-    r->ws_live = rtc_ws_open(&r->ws, url, r->connecting);
-    if (!r->ws_live && r->reopening) {
-        reopen(r);
-        return;
-    }
-    if (!r->ws_live) {
-        char why[400];
-        snprintf(why, sizeof why, "can't reach PurrLay's relay at %s", url);
-        fail(r, why);
-        return;
-    }
     // The room's name and secret are the balancer's, in JSON: neither holds a quote or a backslash it would have to escape
     if (strpbrk(r->name, "\"\\") || strpbrk(r->secret, "\"\\")) {
         fail(r, "PurrLay's balancer sent a room name or secret this program can't use");
         return;
     }
     r->stage = CONNECT;
+    link_close(r);
+    r->direct = r->offer[0] && !no_direct ? purr_relay_rtc_open(r->offer) : NULL;
+    r->live = r->direct != NULL;
+    r->connecting = r->looked = rtc_now();
+    r->tried = 0.0;
+    if (!r->direct) use_websocket(r);
 }
 
-// Who this machine is, once the WebSocket is open: not sent with the upgrade
-// request, which a server may read up to its headers only.
+// Who this machine is, once the way there is open: not sent with a WebSocket's
+// upgrade request, which a server may read up to its headers only.
 static void say_hello(lay_room *r)
 {
+    // A host promises to say something every KEEP_ALIVE seconds: once it says nothing for longer, though its machine still
+    // answers, the relay lets a player take the room over
     char hello[768];
-    const int n = snprintf(hello, sizeof hello, "{\"roomName\":\"%s\",\"clientSecret\":\"%s\",\"nat\":false,\"webRtcP2P\":false}",
-                           r->name, r->secret);
-    rtc_ws_send_binary(&r->ws, hello, (size_t)n);
+    const int n = snprintf(hello, sizeof hello, "{\"roomName\":\"%s\",\"clientSecret\":\"%s\",\"nat\":false,\"webRtcP2P\":false%s}",
+                           r->name, r->secret, r->hosting ? ",\"keepAlive\":true" : "");
+    link_say(r, hello, (size_t)n);
     r->said_hello = true;
     r->sent = rtc_now();
 }
@@ -479,11 +550,13 @@ static void advance(lay_room *r)
             if (now < r->ask_again) return;
             r->ask_again = 0.0;
             r->ask = ask_balancer(r, "/migration/claim", true, false);
-            if (!r->ask) reopen(r);
+            if (!r->ask && r->reopening) reopen(r);
+            else if (!r->ask) fail(r, "couldn't ask PurrLay's balancer for the room");
             return;
         }
         if (!answer(r->ask, &status, &text)) return;
         r->ask = 0;
+        leave_now(r->code);
         if (status == 200) { // This machine hosts the room now, with the secret the claim gave
             r->hosting = true;
             if (read_room(r, text)) connect_relay(r);
@@ -573,7 +646,13 @@ static int64_t read_relay(lay_room *r, uint32_t *from, void *data, const uint32_
 {
     static uint8_t message[MESSAGE_MOST + 1];
     size_t size = 0;
-    if (!rtc_ws_next_binary(&r->ws, message, sizeof message, &size)) return -1;
+    bool reliable = true;
+    double arrived = 0.0;
+    if (r->direct) size = purr_relay_rtc_receive(r->direct, message, sizeof message, &reliable, &arrived);
+    else if (!rtc_ws_next_binary(&r->ws, message, sizeof message, &size)) return -1;
+    else arrived = rtc_now();
+    if (r->direct && !size) return -1;
+    if (r->stage == CONNECT && !reliable) return 0; // The host's, ahead of the relay's yes
     if (r->stage == CONNECT) {
         if (size == 1 && message[0] == 3) {
             r->stage = LIVE; // Authenticated
@@ -586,6 +665,9 @@ static int64_t read_relay(lay_room *r, uint32_t *from, void *data, const uint32_
         } else if (size == 1 && message[0] == 4 && r->reopening) {
             reopen(r);
             return -1; // Its connection went with it
+        } else if (size == 1 && message[0] == 4 && r->moving && !r->hosting) {
+            claim_again(r);
+            return -1;
         } else if (size == 1 && message[0] == 4) {
             fail(r, r->hosting ? "PurrLay's relay refused this machine as the room's host"
                                : "PurrLay's relay refused this machine as a player of the room");
@@ -596,7 +678,7 @@ static int64_t read_relay(lay_room *r, uint32_t *from, void *data, const uint32_
         if (size > capacity) return 0;
         memcpy(data, message, size);
         *from = 0;
-        r->arrived = rtc_now();
+        r->arrived = arrived;
         return (int64_t)size;
     }
     if (size < 5) return 0;
@@ -615,7 +697,7 @@ static int64_t read_relay(lay_room *r, uint32_t *from, void *data, const uint32_
         if (!p || size - 5 > capacity) return 0;
         memcpy(data, message + 5, size - 5);
         *from = p->number;
-        r->arrived = rtc_now();
+        r->arrived = arrived;
         return (int64_t)(size - 5);
     }
     return 0;
@@ -631,18 +713,37 @@ static void pump(lay_room *r)
         fail(r, "the match's new host didn't reach PurrLay's relay in time");
         return;
     }
-    if (!r->ws_live) return;
+    if (!r->live) return;
     if (r->hosting && r->stage == LIVE && now - r->sent > KEEP_ALIVE) {
         static const uint8_t keep_alive[] = {0};
-        rtc_ws_send_binary(&r->ws, keep_alive, sizeof keep_alive);
+        link_say(r, keep_alive, sizeof keep_alive);
         r->sent = now;
     }
-    rtc_ws_update(&r->ws, now);
-    if (r->stage == CONNECT && !r->said_hello && r->ws.state == RTC_WS_OPEN) {
-        say_hello(r);
-        rtc_ws_update(&r->ws, now); // On its way at once
+    link_update(r, now);
+    if (r->stage == CONNECT && r->said_hello && r->moving && !r->hosting
+        && (link_state(r) == RTC_WS_CLOSED || now - r->sent > HELD_SECONDS)) {
+        claim_again(r);
+        return;
     }
-    const bool lost = r->ws.state == RTC_WS_CLOSED && (r->stage == LIVE || r->reopening);
+    if (r->stage == CONNECT && r->direct) {
+        // The gateway has none free, or this network lets no WebRTC through
+        const int state = link_state(r);
+        // A game that stood still meanwhile, loading, didn't pass its answer on: that doesn't count
+        r->tried += now - r->looked < 1.0 ? now - r->looked : 1.0;
+        r->looked = now;
+        const bool late = state == RTC_WS_CONNECTING && r->tried > DIRECT_SECONDS;
+        if (late) no_direct = true;
+        if (late || state == RTC_WS_CLOSED) {
+            r->said_hello = false;
+            use_websocket(r);
+            if (!r->live) return;
+        }
+    }
+    if (r->stage == CONNECT && !r->said_hello && link_state(r) == RTC_WS_OPEN) {
+        say_hello(r);
+        link_update(r, now); // On its way at once
+    }
+    const bool lost = link_state(r) == RTC_WS_CLOSED && (r->stage == LIVE || r->reopening);
     if (r->ending > 0.0) return; // Its match ended: it goes for good
     if (r->hosting && (lost || (r->reopening && r->stage == CONNECT && now - r->connecting > REOPEN_CONNECT))) reopen(r);
 }
@@ -700,11 +801,13 @@ static uint32_t open_room(const bool hosting, const char *balancer, const char *
 
 uint32_t purrlay_host(const char *balancer, const char *project_key, const char *code)
 {
+    no_direct = false;
     return open_room(true, balancer, project_key, code);
 }
 
 uint32_t purrlay_join(const char *balancer, const char *project_key, const char *code)
 {
+    no_direct = false;
     return open_room(false, balancer, project_key, code);
 }
 
@@ -725,6 +828,9 @@ uint32_t purrlay_migrate(const char *balancer, const char *project_key, const ch
         return number;
     }
     snprintf(r->claim, sizeof r->claim, "%s", key);
+    if (ended && ended->staying > 0.0 && strcmp(ended->code, r->code) == 0) {
+        ended->staying = ended->ending = rtc_now() + (double)ASK_SECONDS; // Until it's answered (leave_now)
+    }
     r->ask = ask_balancer(r, "/migration/claim", true, false);
     r->stage = CLAIM;
     if (!r->ask) fail(r, "couldn't ask PurrLay's balancer for the room");
@@ -739,8 +845,8 @@ int purrlay_moved(const uint32_t number)
     // The relay's answer to who this machine is: read here, as nothing receives on the room until it's handed over
     uint32_t from = 0;
     uint8_t none[1];
-    while (r->ws_live && r->stage == CONNECT && !r->failed && read_relay(r, &from, none, 0) >= 0) {}
-    if (r->ws_live && r->ws.state == RTC_WS_CLOSED && r->moved == 0) {
+    while (r->live && r->stage == CONNECT && !r->failed && read_relay(r, &from, none, 0) >= 0) {}
+    if (r->live && link_state(r) == RTC_WS_CLOSED && !r->direct && r->moved == 0) {
         fail(r, "PurrLay's relay closed the room while this machine was reconnecting");
     }
     return r->moved;
@@ -753,34 +859,49 @@ void purrlay_key(char *out, const size_t size)
     if (size) snprintf(out, size, "%s", shown ? room->room_key : "");
 }
 
-// A room whose match ended, its goodbye a step further (see purrlay_end): true
-// once it's done, or END_SECONDS passed since the match ended, and freed.
+// A room's goodbye a step further (see purrlay_end and purrlay_close): true
+// once it's done, or END_SECONDS passed since it began, and the room's freed.
 static bool goodbye_step(lay_room *r)
 {
     const double now = rtc_now();
     const bool late = now - r->ending >= END_SECONDS;
-    rtc_ws_update(&r->ws, now);
+    link_update(r, now);
+    if (now < r->staying && link_state(r) == RTC_WS_OPEN) {
+        uint32_t from = 0;
+        uint8_t none[1];
+        while (read_relay(r, &from, none, 0) >= 0) {
+        }
+        return false;
+    }
+    if (r->staying > 0.0 && !r->direct) { // A player's: the relay sees it closed
+        rtc_ws_close(&r->ws);
+        free(r);
+        return true;
+    }
     if (!r->finishing) {
         uint32_t from = 0;
         uint8_t none[1];
         while (r->player_count > 0 && read_relay(r, &from, none, 0) >= 0) {
         }
-        if (r->player_count > 0 && r->ws.state == RTC_WS_OPEN && !late) return false;
-        rtc_ws_finish(&r->ws, now);
-        rtc_ws_update(&r->ws, now); // On its way at once
+        if (r->player_count > 0 && link_state(r) == RTC_WS_OPEN && !late) return false;
+        if (!r->direct) {
+            rtc_ws_finish(&r->ws, now);
+            rtc_ws_update(&r->ws, now); // On its way at once
+        }
         r->finishing = true;
     }
-    if (r->ws.state != RTC_WS_CLOSED && !late) return false;
-    rtc_ws_close(&r->ws);
+    if (r->direct && !purr_relay_rtc_finish(r->direct, late)) return false;
+    if (!r->direct && r->ws.state != RTC_WS_CLOSED && !late) return false;
+    if (r->direct) r->direct = NULL; // Freed with its goodbye
+    else rtc_ws_close(&r->ws);
     free(r);
     return true;
 }
 
-// The goodbye of a room whose match ended, finished as the program ends: a game
-// may quit right after its End.
-static void finish_goodbye(void)
+void purrlay_finish(void)
 {
-    while (ended && !goodbye_step(ended)) nap();
+    if (ended) leave_now(ended->code);
+    while (ended && !goodbye_step(ended)) rtc_nap();
     ended = NULL;
 }
 
@@ -797,15 +918,26 @@ void purrlay_close(const uint32_t number)
     for (int i = 0; i < room->region_count; i++) {
         if (room->regions[i].ping) purr_fetch_forget(room->regions[i].ping);
     }
-    if (room->ending > 0.0 && room->ws_live) { // Its goodbye goes on: purrlay_settle, or as the program ends
+    // Over WebRTC every room says goodbye: nothing else tells the relay for 20 s, where a socket's closing does. A host
+    // that hands its match over leaves its players in the room, and PurrLay takes away one it left with none: a player
+    // sent on to another host may be out before the relay knows its host is, whose goodbye is on its way yet. So a
+    // player stays a moment, and one that goes on (purrlay_migrate) until PurrLay answered what it asked.
+    if (room->ending <= 0.0 && link_state(room) == RTC_WS_OPEN && !room->hosting && room->stage == LIVE) {
+        room->ending = room->staying = rtc_now() + STAY_SECONDS;
+    } else if (room->direct && room->ending <= 0.0 && link_state(room) == RTC_WS_OPEN) {
+        room->ending = rtc_now();
+        room->player_count = 0;
+        (void)purr_relay_rtc_finish(room->direct, false); // Its first goes at once
+    }
+    if (room->ending > 0.0 && room->live) { // Its goodbye goes on: purrlay_settle, or as the program ends
         static bool registered;
-        finish_goodbye(); // A goodbye still going on from before: rare, and over by END_SECONDS
+        purrlay_finish(); // A goodbye still going on from before: rare, and over by END_SECONDS
         ended = room;
         room = NULL;
-        if (!registered) registered = atexit(finish_goodbye) == 0;
+        if (!registered) registered = atexit(purrlay_finish) == 0;
         return;
     }
-    if (room->ws_live) rtc_ws_close(&room->ws);
+    link_close(room);
     free(room);
     room = NULL;
 }
@@ -818,26 +950,26 @@ void purrlay_close(const uint32_t number)
 // the host stays until it heard each one left. A game may quit right after,
 // and a socket closed on what it didn't read is reset, which loses what the
 // relay hadn't read yet: so it then closes as RFC 6455 does (rtc_ws_finish),
-// for the relay's answer. Neither waits in this frame: the room's goodbye goes
+// for the relay's answer, and WebRTC as SCTP does. Neither waits in this frame: the room's goodbye goes
 // on after the game closes it, a step each frame (purrlay_settle, which
 // rooms.c calls with its own goodbyes), and is finished as the program ends
 // (atexit). All of it up to END_SECONDS; only a host with players in its room
 // says goodbye so.
 void purrlay_end(const uint32_t number)
 {
-    if (!room || room->number != number || !room->ws_live) return;
+    if (!room || room->number != number || !room->live) return;
     if (room->hosting && room->stage == LIVE && room->player_count > 0) {
         for (int i = 0; i < room->player_count; i++) {
             uint8_t away[5] = {2};
             for (int b = 0; b < 4; b++) away[1 + b] = (uint8_t)((uint32_t)room->players[i].id >> (8 * b));
-            rtc_ws_send_binary(&room->ws, away, sizeof away);
+            link_say(room, away, sizeof away);
         }
-        rtc_ws_update(&room->ws, rtc_now()); // On their way at once
+        link_update(room, rtc_now()); // On their way at once
         room->ending = rtc_now();
         return;
     }
-    rtc_ws_close(&room->ws);
-    room->ws_live = false;
+    if (room->direct && link_state(room) == RTC_WS_OPEN) return; // Closing the room says goodbye
+    link_close(room);
 }
 
 void purrlay_code(char *out, const size_t size)
@@ -851,7 +983,8 @@ bool purrlay_failed(void)
 {
     if (!room) return false;
     pump(room);
-    if (room->ws_live && room->ws.state == RTC_WS_CLOSED && !room->failed) {
+    const bool trying = room->direct && room->stage == CONNECT; // It has a WebSocket to go over yet
+    if (room->live && !trying && link_state(room) == RTC_WS_CLOSED && !room->failed) {
         // The relay's gone, or sent this machine away: the host left, or the room closed.
         // A live client losing its host may migrate quietly (no info logs on stderr).
         if (!room->hosting && room->stage == LIVE) room->failed = true;
@@ -869,26 +1002,28 @@ const char *purrlay_why(void)
 void purrlay_send(const uint32_t number, const uint32_t to, const void *data, const uint32_t size)
 {
     lay_room *r = room;
-    if (!r || r->number != number || r->stage != LIVE || !r->ws_live || size > MESSAGE_MOST - 5) return;
+    if (!r || r->number != number || r->stage != LIVE || !r->live || size > MESSAGE_MOST - 6) return;
+    static uint8_t message[MESSAGE_MOST];
+    uint32_t front = 0; // What the relay reads before the datagram
     if (!r->hosting) {
         if (size <= 1) { // The relay drops a player's message of one byte
             if (!r->warned_tiny) fprintf(stderr, "purr: a datagram of %u byte can't go through PurrLay\n", (unsigned)size);
             r->warned_tiny = true;
             return;
         }
-        rtc_ws_send_binary(&r->ws, data, size);
     } else {
         int32_t id = -1;
         for (int i = 0; i < r->player_count; i++) {
             if (r->players[i].number == to) id = r->players[i].id;
         }
         if (id < 0) return;
-        static uint8_t message[MESSAGE_MOST];
-        message[0] = 1; // Send to one
-        for (int i = 0; i < 4; i++) message[1 + i] = (uint8_t)((uint32_t)id >> (8 * i));
-        memcpy(message + 5, data, size);
-        rtc_ws_send_binary(&r->ws, message, (size_t)size + 5);
+        message[front++] = 1; // Send to one
+        for (int i = 0; i < 4; i++) message[front++] = (uint8_t)((uint32_t)id >> (8 * i));
     }
+    if (r->direct) message[front++] = LIKE_UDP;
+    memcpy(message + front, data, size);
+    if (r->direct) purr_relay_rtc_send(r->direct, false, message, front + size);
+    else rtc_ws_send_binary(&r->ws, message, (size_t)front + size);
     r->sent = rtc_now();
 }
 
@@ -896,7 +1031,7 @@ uint32_t purrlay_receive(const uint32_t number, uint32_t *from, void *data, cons
 {
     if (!room || room->number != number) return 0;
     for (int attempt = 0; attempt < 2; attempt++) {
-        if (room->ws_live) {
+        if (room->live) {
             int64_t got;
             while ((got = read_relay(room, from, data, capacity)) >= 0) {
                 if (got > 0) return (uint32_t)got;
@@ -906,6 +1041,11 @@ uint32_t purrlay_receive(const uint32_t number, uint32_t *from, void *data, cons
         if (!room || room->number != number) return 0;
     }
     return 0;
+}
+
+bool purrlay_reliable(const uint32_t number)
+{
+    return room && room->number == number && room->stage == LIVE && room->live && !room->direct;
 }
 
 double purrlay_arrived(void)

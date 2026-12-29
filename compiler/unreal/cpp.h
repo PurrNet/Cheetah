@@ -130,6 +130,7 @@ enum {
     N_BODY = 256, N_BODY_SET = 512, N_PHYSICS = 1024, N_SCALE = 2048, N_SCALE_SET = 4096, N_CHUNKS = 8192, N_CHUNKS_SET = 16384,
     N_ANIMATOR = 1 << 15, N_ANIMATOR_SET = 1 << 16,
     N_SCENES = 1 << 17, N_RESULT = 1 << 18, N_RESULT_SET = 1 << 19, N_INPUT = 1 << 20,
+    N_JUMP = 1 << 21, // It moves its Actor's body through the World, where a later line or call of it hasn't the body itself (put_jump)
 };
 
 // What a FindAll loop reads at its own row: a component of the entity it's at
