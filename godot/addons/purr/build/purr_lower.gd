@@ -4826,6 +4826,8 @@ func _character_3d(n: Dictionary) -> String:
 	])
 	if not c.get("stop_on_slope", true):
 		f.append("stopOnSlope = false")
+	if c.get("on_leave", 0) != 0:
+		f.append("onLeave = %d" % c.on_leave)
 	if c.get("floating", false):
 		f.append_array(["floating = true", "wallMinSlide = " + _float(c.get("wall_min_slide", 0.261799))])
 	var shapes: Array = n.body.get("shapes", [])
@@ -5072,6 +5074,8 @@ func _character(n: Dictionary) -> String:
 		"margin = " + _float(c.margin), "slides = %d" % c.slides])
 	if not c.stop_on_slope:
 		f.append("stopOnSlope = false")
+	if c.get("on_leave", 0) != 0:
+		f.append("onLeave = %d" % c.on_leave)
 	if c.get("floating", false):
 		f.append_array(["floating = true", "wallMinSlide = " + _float(c.get("wall_min_slide", 0.261799))])
 	var shapes: Array = n.body.get("shapes", [])

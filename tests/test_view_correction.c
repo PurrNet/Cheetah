@@ -63,7 +63,7 @@ static uint64_t correction_hash(const void *world)
     const uint64_t hash = purr_hash(world, sizeof(correction_world));
     if (world != correction_bad_hash) return hash;
     correction_bad_hash = NULL; // One deliberate divergence asks for a new snapshot.
-    return hash ^ 1u;
+    return ~hash;
 }
 
 static uint8_t *correction_pack(const void *world, const void *base, const uint8_t *need,

@@ -74,6 +74,16 @@ public struct Taken : IEvent
 public partial class Holder : SimulatedIdentity
 {
     [Export] public Holder Friend;
+    // Each set to something else in the Inspector (rig.tscn)
+    [Export] public Color Fur = Colors.White;
+    [Export] public Vector2I Spot;
+    [Export] public Vector3I Slab;
+    [Export] public Vector4 Broad;
+    [Export] public Rect2 Plot;
+    [Export] public Basis Aim = Basis.Identity;
+    [Export] public Color[] Coats = { };
+    [Export] public int[] Bones = { 1, 2 };
+    [Export] public string[] Tags = { "a" };
     public static int Rounds;
     public static List<string> Notices = new List<string>();
     public static Dictionary<int, List<Gem>> Shared = new Dictionary<int, List<Gem>>();

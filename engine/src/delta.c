@@ -206,6 +206,18 @@ static bool get_bytes(purr_reader *r, uint8_t *out, const uint32_t size, const u
     return got;
 }
 
+void purr_delta_put_raw_bytes(purr_delta_writer *d, const uint8_t *now, const uint32_t size,
+                              const uint8_t *base, const uint32_t base_size, const uint32_t stride)
+{
+    put_bytes(d, now, size, base, base_size, stride);
+}
+
+bool purr_delta_get_raw_bytes(purr_reader *r, uint8_t *out, const uint32_t size,
+                              const uint8_t *base, const uint32_t base_size)
+{
+    return get_bytes(r, out, size, base, base_size);
+}
+
 // ---------------------------------------------------------------------------
 // Writing
 

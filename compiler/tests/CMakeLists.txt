@@ -1941,6 +1941,12 @@ endforeach()
 target_compile_definitions(purrc_e2e_visibility_traffic_open PRIVATE VISIBILITY_TRAFFIC=0)
 target_compile_definitions(purrc_e2e_visibility_traffic_seen PRIVATE VISIBILITY_TRAFFIC=1)
 target_compile_definitions(purrc_e2e_visibility_traffic_part PRIVATE VISIBILITY_TRAFFIC=2)
+# ...and of a match whose players see only what is near, in the public prediction benchmark's arena: bots that chase,
+# push and shoot whoever is nearest, so what's shown is touched by what isn't all the time. Its Purr is what
+# compiler/csharp/tests/identity-arena-sight lowers to
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-arena-sight/identity-arena-sight.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/visibility_arena/game.purr" COPYONLY)
+purr_e2e_test(visibility_arena SOURCES "${CMAKE_CURRENT_BINARY_DIR}/visibility_arena/game.purr" e2e/visibility_arena.purr)
 # The _checked variants read every check's rows in parts, a piece a part, here in order (client_spans_codegen.inc,
 # purr_client_part): what the parts keep and merge is worked out again from the rows each check, with the same pins
 foreach(fixture runs pieces blocks walks trees repairs)

@@ -1110,6 +1110,8 @@ func _animated(root: Node, node: Node, d: Dictionary, field: String) -> Dictiona
 # What Godot does of a body or an area that the match doesn't, and that a game would only find by playing it: said, as a
 # warning, since the rest of the node is as it should be
 func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
+	for said in PurrBuildAnimator.never_taken(node):
+		_warn(root, said)
 	if not (node is CollisionObject3D or node is CollisionObject2D):
 		return
 	var path := str(root.get_path_to(node))
@@ -1122,6 +1124,12 @@ func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
 	if (node is Area3D or node is Area2D) and (node.gravity_space_override != Area3D.SPACE_OVERRIDE_DISABLED
 			or node.linear_damp_space_override != Area3D.SPACE_OVERRIDE_DISABLED or node.angular_damp_space_override != Area3D.SPACE_OVERRIDE_DISABLED):
 		_warn(root, "%s has a Gravity or Damp Space Override, which the match doesn't apply: what's inside falls as it does everywhere. Set it to Disabled and make it a SimulatedArea%s: keep what enters and leaves it in a list, and push each from its tick." % [path, dim])
+	if node is CharacterBody3D or node is CharacterBody2D:
+		var left_out := _unplayed_of_character(node)
+		if not left_out.is_empty():
+			var one := left_out.size() == 1
+			_warn(root, "%s's %s nothing in the match. Set %s back to Godot's default, and change its velocity in its script instead." % [path,
+				left_out[0] + " does" if one else ", ".join(left_out.slice(0, -1)) + " and " + left_out[-1] + " do", "it" if one else "each"])
 	if d.is_empty() or d.has("bone") or not d.get("body", {}).get("type", "") in ["Static", "Kinematic", "Area"]:
 		return
 	var moved := _animations_move(root)
@@ -1139,6 +1147,19 @@ func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
 		if at == root or at.get("top_level"):
 			return
 		at = at.get_parent()
+
+
+# A character's settings that aren't Godot's defaults and that the match moves it without. In Floating none of them counts
+static func _unplayed_of_character(node: Node) -> Array[String]:
+	var out: Array[String] = []
+	if node.motion_mode == CharacterBody3D.MOTION_MODE_FLOATING:
+		return out
+	for one: Array in [["Constant Speed", node.floor_constant_speed], ["Block On Wall", not node.floor_block_on_wall],
+			["Slide On Ceiling", not node.slide_on_ceiling], ["Wall Min Slide Angle", absf(node.wall_min_slide_angle - deg_to_rad(15.0)) > 0.001],
+			["Platform Floor Layers", node.platform_floor_layers != 0xFFFFFFFF], ["Platform Wall Layers", node.platform_wall_layers != 0]]:
+		if one[1]:
+			out.append(one[0])
+	return out
 
 
 func _warn(root: Node, message: String) -> void:
@@ -1682,6 +1703,7 @@ static func _body(node: Node) -> Dictionary:
 				"stop_on_slope": cb.floor_stop_on_slope,
 				"floating": cb.motion_mode == CharacterBody3D.MOTION_MODE_FLOATING,
 				"wall_min_slide": cb.wall_min_slide_angle,
+				"on_leave": cb.platform_on_leave,
 			}
 		}
 	elif node is AnimatableBody3D:

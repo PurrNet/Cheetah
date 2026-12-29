@@ -109,7 +109,7 @@ static func describe(node: Node, node_key := "") -> Dictionary:
 		var is_any := from_name == "Any" or from_name == "AnyState"
 		var is_exit := to_name == "End" or to_name == "Exit"
 		if (not is_any and not state_index.has(from_name)) or (not is_exit and not state_index.has(to_name)) \
-				or tr.advance_mode == AnimationNodeStateMachineTransition.ADVANCE_MODE_DISABLED:
+				or tr.advance_mode != AnimationNodeStateMachineTransition.ADVANCE_MODE_AUTO:   # (an Enabled one is travel()'s alone)
 			continue
 		var t := {"conditions": []}
 		if is_exit:
@@ -244,6 +244,20 @@ static func _loop_of(state: AnimationNode, player: AnimationPlayer, called: Stri
 		return state.loop_mode
 	var anim := _lookup_animation(player, _animation_of(state, called))
 	return anim.loop_mode if anim != null else Animation.LOOP_NONE
+
+
+## What to say of a node's transitions Godot never takes by itself, and that a condition says were meant to be taken
+static func never_taken(node: Node) -> Array[String]:
+	var said: Array[String] = []
+	var purr_anim := _find_purr_animator(node)
+	var tree := _find_animation_tree(node, purr_anim) if purr_anim != null else null
+	var sm := _find_state_machine(tree.tree_root) if tree != null else null
+	for i in (sm.get_transition_count() if sm != null else 0):
+		var tr := sm.get_transition(i)
+		if tr.advance_mode == AnimationNodeStateMachineTransition.ADVANCE_MODE_ENABLED and (str(tr.advance_condition) != "" or tr.advance_expression.strip_edges() != ""):
+			said.append("The transition from %s to %s of `%s`'s AnimationTree has a condition and is never taken: its Advance Mode is Enabled, which Godot takes only when code calls travel(). Set its Advance Mode to Auto." % [
+				sm.get_transition_from(i), sm.get_transition_to(i), node.name])
+	return said
 
 
 # Blend Parameters as {state: [its parameter for X, for Y]}: a Dictionary's, `"Move": "Speed"` or `"Move": "X,Y"` or a list,
