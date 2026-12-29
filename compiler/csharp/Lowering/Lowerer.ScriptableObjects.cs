@@ -49,6 +49,12 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     var entry = new AssetField { Member = field };
                     layout.Add(entry);
+                    // (a class by its name, which the bake doesn't write yet: Lowerer.Values.Hierarchy.cs)
+                    if (FilledByAsset(field) is string filled)
+                    {
+                        entry.Why = filled;
+                        continue;
+                    }
                     if (!Serialized(field, null))
                     {
                         entry.Why = $"`{field.Name}` isn't saved with the asset. Make it public or mark it [SerializeField]";
