@@ -67,6 +67,8 @@ from the body after each step.
 | `CollisionShape3D` children: `BoxShape3D`, `SphereShape3D`, `CapsuleShape3D` | A box, a sphere, a capsule |
 | `ConvexPolygonShape3D`; `CylinderShape3D` | A convex hull; a cylinder as a hull of its two rims, 16 points each |
 | `ConcavePolygonShape3D`, `HeightMapShape3D` on a `StaticBody3D` | A triangle mesh; a height field |
+| `CollisionPolygon3D` | A convex hull for each convex piece of it |
+| A CSG shape with **Use Collision** on, a `GridMap` | A static body: the shape's triangles; the shapes of the grid's tiles, boxes side by side joined into one |
 | A second shape of a kind | One more part of the body |
 | The node's scale and the shape's | In the shape: a box's size by each axis, a sphere's radius by the largest, a capsule's radius by x and z and its height by y |
 | Collision Layer and Collision Mask | The same, met by Godot's rule: two meet where either one's mask has the other's layer (Layers, below) |

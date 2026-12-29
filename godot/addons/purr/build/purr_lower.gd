@@ -5035,7 +5035,7 @@ func _shapes_held(n: Dictionary, scene := "") -> bool:
 			problem = "%s's %s is a %s, which isn't supported. Use a box, sphere, capsule, cylinder, convex, concave polygon or height map shape." % [path, s.path, s["class"]]
 		elif s.kind in ["Mesh", "HeightField"] and body.type != "Static":
 			code = "PGD0088"
-			problem = "%s has a %s, which only a StaticBody3D supports. Use ConvexPolygonShape3D, boxes, spheres or capsules on moving bodies." % [path, "ConcavePolygonShape3D" if s.kind == "Mesh" else "HeightMapShape3D"]
+			problem = "%s has a %s, which only a StaticBody3D supports. Use ConvexPolygonShape3D, boxes, spheres or capsules on moving bodies." % [path, "%s's mesh" % s.from if s.has("from") else "ConcavePolygonShape3D" if s.kind == "Mesh" else "HeightMapShape3D"]
 		elif s.kind == "HeightField" and scene != "":
 			code = "PGD0088"
 			problem = "%s can't contain a HeightMapShape3D, because code instantiates it. Put the terrain in the main scene." % scene

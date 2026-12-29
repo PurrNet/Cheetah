@@ -1569,7 +1569,7 @@ static func dampings(body: Node, kind: String, angular: float) -> Array[float]:
 	return out
 
 
-# A physics node as Box3D's body: its kind, its settings, its CollisionShape3D children's shapes
+# A physics node as Box3D's body: its kind, its settings, its CollisionShape3D and CollisionPolygon3D children's shapes
 static func _body(node: Node) -> Dictionary:
 	var b := {}
 	if node is RigidBody3D:
@@ -1625,7 +1625,7 @@ static func _body(node: Node) -> Dictionary:
 	elif node is Area3D:
 		b = {"type": "Area"}
 	else:
-		return {}
+		return PurrBuildFloors.body(node)
 	var co := node as CollisionObject3D
 	b["native_class"] = node.get_class()
 	b["layer"] = co.collision_layer
@@ -1636,36 +1636,21 @@ static func _body(node: Node) -> Dictionary:
 	var shapes := []
 	var shapes_off := []   # those disabled in the scene, which only code that names one can turn on (PurrLowerShape.link)
 	for child in node.get_children():
+		if child is CollisionPolygon3D:
+			for s in PurrBuildFloors.polygon(child):
+				if material:
+					s["friction"] = material.friction
+					s["bounce"] = material.bounce
+				shapes.append(s)
 		var c := child as CollisionShape3D
 		if c == null or c.shape == null:
 			continue
 		# Its scale and turn as its basis has them, which go together where it's mirrored (its Scale in the Inspector may not)
 		var s := {"offset": c.position, "rotation": c.basis.get_rotation_quaternion(), "scale": c.basis.get_scale(), "node": str(c.name),
 			"unique": c.unique_name_in_owner, "at": shapes.size() + shapes_off.size(), "sized": PurrLowerShape.sized(c, c.shape)}
-		if c.shape is BoxShape3D:
-			s.merge({"kind": "Box", "size": (c.shape as BoxShape3D).size})
-		elif c.shape is SphereShape3D:
-			s.merge({"kind": "Sphere", "radius": (c.shape as SphereShape3D).radius})
-		elif c.shape is CapsuleShape3D:
-			s.merge({"kind": "Capsule", "radius": (c.shape as CapsuleShape3D).radius, "height": (c.shape as CapsuleShape3D).height})
-		elif c.shape is ConvexPolygonShape3D:
-			s.merge({"kind": "Hull", "points": Array((c.shape as ConvexPolygonShape3D).points)})
-		elif c.shape is CylinderShape3D:
-			# Box3D has no cylinder: a hull of its two rims, 16 points each
-			var cy := c.shape as CylinderShape3D
-			var points := []
-			for i in 16:
-				var a := TAU * i / 16.0
-				for y in [-cy.height / 2.0, cy.height / 2.0]:
-					points.append(Vector3(cos(a) * cy.radius, y, sin(a) * cy.radius))
-			s.merge({"kind": "Hull", "points": points})
-		elif c.shape is ConcavePolygonShape3D:
-			s.merge({"kind": "Mesh", "faces": (c.shape as ConcavePolygonShape3D).get_faces()})
-		elif c.shape is HeightMapShape3D:
-			var h := c.shape as HeightMapShape3D
-			s.merge({"kind": "HeightField", "columns": h.map_width, "rows": h.map_depth, "heights": h.map_data})
-		else:
-			s.merge({"kind": "Unsupported", "class": c.shape.get_class(), "path": str(c.name)})
+		s.merge(PurrBuildFloors.shape(c.shape))
+		if s.kind == "Unsupported":
+			s["path"] = str(c.name)
 		if material:
 			s["friction"] = material.friction
 			s["bounce"] = material.bounce

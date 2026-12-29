@@ -2,7 +2,7 @@
 ## the match made of Godot's physics nodes: a crate scaled 2x rests on the floor as a 2 m box and keeps its scale on
 ## screen, a body of two spheres has both (a ray finds the second), a ray past the floor finds nothing, and a bob on a
 ## PinJoint3D and one on a HingeJoint3D swing on their joints, the hinge's about its z; a convex hull and a cylinder rest
-## on the floor, and boxes on a concave pad, on a big one and on a height map; a pendulum scene code instantiates swings on its pins
+## on the floor, and boxes on a concave pad, on a big one and on a height map, a CSG box, a GridMap and a CollisionPolygon3D; a pendulum scene code instantiates swings on its pins
 ## where the code put it, and the one it freed goes with what's under its root.
 extends SceneTree
 
@@ -238,7 +238,10 @@ func _process(_delta: float) -> bool:
 				["Can", Vector3(7, 0.5, -7), "a cylinder standing on the floor"],
 				["Block", Vector3(7, 2.5, 7), "a box on a concave pad at y 2"],
 				["Bale", Vector3(-30, 20.5, 0), "a box on a concave shape of 288 triangles, which is a file of its own"],
-				["Pebble", Vector3(-7, 1.5, 7), "a box on a height map of height 1"]]:
+				["Pebble", Vector3(-7, 1.5, 7), "a box on a height map of height 1"],
+				["OnCsg", Vector3(-50, 20.5, 0), "a box on a CSGBox3D that uses collision"],
+				["OnGrid", Vector3(-60, 20.5, 0), "a box where four cells of a GridMap meet"],
+				["OnPolygon", Vector3(-70, 20.5, 0), "a box on a CollisionPolygon3D"]]:
 			var at := (scene.get_node(rest[0]) as Node3D).global_position
 			if at.distance_to(rest[1]) > 0.05:
 				failures.append("the %s (%s) should rest at %s, and is at %s" % [rest[0], rest[2], rest[1], at])
