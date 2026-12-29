@@ -4,6 +4,7 @@
 #include "Camera/CameraTypes.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/GameViewportClient.h"
+#include "Misc/EngineVersionComparison.h"
 #include "Slate/SceneViewport.h"
 #include "PurrCamerasTest.generated.h"
 
@@ -42,7 +43,12 @@ struct FScreen
 {
 	struct FStandIn : FSceneViewport
 	{
-		explicit FStandIn(FIntPoint Pixels) : FSceneViewport(TSharedPtr<SViewport>())
+		explicit FStandIn(FIntPoint Pixels) :
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
+			FSceneViewport(nullptr, TSharedPtr<SViewport>())
+#else
+			FSceneViewport(TSharedPtr<SViewport>())
+#endif
 		{
 			SizeX = Pixels.X;
 			SizeY = Pixels.Y;

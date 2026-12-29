@@ -1130,6 +1130,8 @@ func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
 	var at := node
 	while at != null:
 		if moved.has(at):
+			if at is Node2D and PurrBuildAnimator.is_bone_2d(root, at):   # the match plays that one
+				return
 			if at == node or not (at is CollisionObject3D or at is CollisionObject2D):   # (what goes with a body that's said needs no word of its own)
 				_warn(root, "%s is moved by the animations of %s%s, which the match doesn't play: in the match it stays where the scene has it. Move it from the tick of a script that extends Simulated%s%s." % [
 					path, moved[at], "" if at == node else " with %s" % root.get_path_to(at), "Area" if node is Area3D or node is Area2D else "AnimatableBody", dim])

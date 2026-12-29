@@ -3,12 +3,14 @@
 #include "AI/NavigationSystemConfig.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetRegistry/IAssetRegistry.h"
+#include "Detour/DetourCommon.h"
 #include "Detour/DetourNavMesh.h"
 #include "Engine/Blueprint.h"
 #include "Engine/Level.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/WorldSettings.h"
+#include "Misc/EngineVersionComparison.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "NavAreas/NavArea.h"
@@ -269,7 +271,11 @@ void FPurrNavBake::Read(ARecastNavMesh& Nav, const UWorld& Level, FMesh& Out)
 					if (Point == INDEX_NONE)
 					{
 						dtReal At[3];
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
+						dtVcopy(At, Corner < Head.vertCount ? &Tile.verts[Corner * 3] : &Tile.detailVerts[(Corner - Head.vertCount) * 3]);
+#else
 						(Corner < Head.vertCount ? Tile.verts[Corner] : Tile.detailVerts[Corner - Head.vertCount]).toWorld(Head.bmin, At);
+#endif
 						Point = Out.Points.Add(Recast2UnrealPoint(At));
 					}
 					Out.Corners.Add(Point);

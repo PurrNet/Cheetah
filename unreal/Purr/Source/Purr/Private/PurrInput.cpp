@@ -11,6 +11,7 @@
 #include "EnhancedPlayerInput.h"
 #include "InputAction.h"
 #include "InputCoreTypes.h"
+#include "Misc/EngineVersionComparison.h"
 #include "Misc/FileHelper.h"
 #include "PurrMatch.h"
 #include "PurrModule.h"
@@ -23,6 +24,18 @@
 #include "Null/NullPlatformApplicationMisc.h"
 #include "Windows/WindowsApplication.h"
 #endif
+
+// A finger on the screen: where it is in the viewport, and how hard it presses
+static TPair<FVector2f, float> TouchOf(const UPlayerInput& Input, int32 Finger)
+{
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
+	const FVector& Touch = Input.Touches[Finger];
+	return { FVector2f(float(Touch.X), float(Touch.Y)), float(Touch.Z) };
+#else
+	const UE::FTouchState& Touch = Input.GetTouchStates()[Finger];
+	return { Touch.ViewportRelativeLocation, Touch.Pressure };
+#endif
+}
 
 // Slate gives no one but the focused widget a character, and Unreal's game viewport keeps it to itself (InputChar):
 // Windows' own messages are heard instead, as Windows sends them, beside Slate
@@ -247,11 +260,10 @@ void FPurrInput::ReadDevices(const APlayerController* Player, purr_unreal_input&
 		Out.right_trigger || (FSlateApplication::IsInitialized() && FSlateApplication::Get().IsGamepadAttached());
 
 	Out.touchscreen = FPlatformMisc::SupportsTouchInput();
-	const TArrayView<const UE::FTouchState> Touches = Input->GetTouchStates();
-	for (int32 i = 0; i < FMath::Min<int32>(PURR_UNREAL_TOUCHES, Touches.Num()); i++)
+	for (int32 i = 0; i < FMath::Min<int32>(PURR_UNREAL_TOUCHES, EKeys::NUM_TOUCH_KEYS); i++)
 	{
-		const FVector2f At = Touches[i].ViewportRelativeLocation;
-		const bool bDown = Touches[i].Pressure > 0.0f, bJust = Input->WasJustPressed(EKeys::TouchKeys[i]);
+		const auto [At, Pressure] = TouchOf(*Input, i);
+		const bool bDown = Pressure > 0.0f, bJust = Input->WasJustPressed(EKeys::TouchKeys[i]);
 		purr_unreal_touch& Touch = Out.touches[i];
 		Touch.began = !bTouching[i] && (bDown || bJust);
 		Touch.ended = !bDown && (bTouching[i] || bJust);
@@ -351,12 +363,12 @@ void FPurrInput::ReadScreen(const purr_unreal_api& Api, purr_unreal_match* Match
 		{
 			continue;
 		}
-		const bool bDown = Input && Input->GetTouchStates()[i].Pressure > 0, bJust = Input && Input->WasJustPressed(EKeys::TouchKeys[i]);
+		const bool bDown = Input && TouchOf(*Input, i).Value > 0, bJust = Input && Input->WasJustPressed(EKeys::TouchKeys[i]);
 		Finger.bHeld |= bDown || bJust;
 		Write(Finger.Held, uint8(Finger.bHeld));
 		if (bDown || bJust)
 		{
-			const FVector2f At = Input->GetTouchStates()[i].ViewportRelativeLocation;
+			const FVector2f At = TouchOf(*Input, i).Key;
 			Write(Finger.At, FIntPoint(FMath::TruncToInt32(At.X) - Seen.Min.X, FMath::TruncToInt32(At.Y) - Seen.Min.Y));
 		}
 	}
@@ -469,6 +481,17 @@ const UInputAction* FPurrInput::AssetOf(FAction& Action, UWorld* World)
 	return Found;
 }
 
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
+// Only what's derived from it is given its mappings there
+struct FMappingsOf : UEnhancedPlayerInput
+{
+	static const TArray<FEnhancedActionKeyMapping>& Get(const UEnhancedPlayerInput& Input)
+	{
+		return (Input.*&FMappingsOf::GetEnhancedActionMappings)();
+	}
+};
+#endif
+
 // Whether a mouse's movement or its wheel is what drives the action now: how far since the last frame, not where something is
 static bool Moves(const UEnhancedPlayerInput& Input, const UInputAction* Action)
 {
@@ -477,7 +500,12 @@ static bool Moves(const UEnhancedPlayerInput& Input, const UInputAction* Action)
 	{
 		return false;
 	}
-	for (const FEnhancedActionKeyMapping& One : Input.GetEnhancedActionMappingsView())
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
+	const TConstArrayView<FEnhancedActionKeyMapping> Mappings = FMappingsOf::Get(Input);
+#else
+	const TConstArrayView<FEnhancedActionKeyMapping> Mappings = Input.GetEnhancedActionMappingsView();
+#endif
+	for (const FEnhancedActionKeyMapping& One : Mappings)
 	{
 		if (One.Action == Action && ((bX && (One.Key == EKeys::MouseX || One.Key == EKeys::Mouse2D)) || (bY && (One.Key == EKeys::MouseY || One.Key == EKeys::Mouse2D)) || (bWheel && One.Key == EKeys::MouseWheelAxis)))
 		{
@@ -534,7 +562,7 @@ void FPurrInput::Miss(const APlayerController* Player, UWorld* World, bool bDevi
 	const UPlayerInput* Any = Player ? Player->PlayerInput.Get() : nullptr;
 	for (int32 i = 0; Any && i < PURR_UNREAL_TOUCHES; i++)
 	{
-		Fingers[i].bLater |= Any->GetTouchStates()[i].Pressure > 0 || Any->WasJustPressed(EKeys::TouchKeys[i]);
+		Fingers[i].bLater |= TouchOf(*Any, i).Value > 0 || Any->WasJustPressed(EKeys::TouchKeys[i]);
 	}
 	if (!bDevices)
 	{
