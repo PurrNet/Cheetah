@@ -460,6 +460,10 @@ namespace
 				for (const FPurrAssetRows::FRow& One : Kind.Rows)
 				{
 					const FString Row = FPurrAssetRows::RowOf(One.Path);
+					if (Ground)
+					{
+						Ground->Writes(Row);
+					}
 					TArray<FString> Has;
 					if (Kind.bNamed)
 					{
@@ -638,6 +642,10 @@ namespace
 						UE_LOG(LogPurr, Error, TEXT("%s is set to %s, which is part of %s and no asset of its own, so the match has nothing there. Make it an asset in the Content Browser, and pick that one."),
 							*Property->GetName(), *Is->GetName(), *GetNameSafe(Is->GetOuter()));
 					}
+					if (Ground && Is)
+					{
+						Ground->Names(FPurrAssetRows::RowOf(*Is));
+					}
 					return Named;
 				}
 				if (Is && HoldsChildren(Property))
@@ -790,13 +798,22 @@ namespace
 				return FString();
 			}
 			Classes.AddUnique(Class);
-			return TEXT("Class_") + Purr::CodeName(*Class);
+			const FString Name = TEXT("Class_") + Purr::CodeName(*Class);
+			if (Ground)
+			{
+				Ground->Names(Name);
+			}
+			return Name;
 		}
 
 		// `prefab Class_ABullet { ASimulatedActor; ABullet { Speed = 2000 }; ... }`: as its constructor, and a Blueprint its
 		// Details, leave one
 		FString Declare(const UClass* Class)
 		{
+			if (Ground)
+			{
+				Ground->Writes(TEXT("Class_") + Purr::CodeName(*Class));
+			}
 			const AActor* As = Class->GetDefaultObject<AActor>();
 			Writing = Bodies.Make(Class);
 			const FShaped Its = Writing ? Shape(Writing) : FShaped();
@@ -1271,7 +1288,7 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 			Tags.Add(FName(Words.Last().ReplaceEscapedCharWithChar()), Count == 3 ? Words[1] : FString());
 			continue;
 		}
-		if (Count != 3 || Words[0] == TEXT("navigation") || Words[0] == TEXT("navarea")) // FPurrNavBake's
+		if (Count != 3 || Words[0] == TEXT("navigation") || Words[0] == TEXT("navarea") || Words[0] == TEXT("spawns")) // FPurrNavBake's
 		{
 			continue;
 		}
@@ -1375,6 +1392,10 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 	for (const FString& Missing : Assets.Missing)
 	{
 		Stop(FString::Printf(TEXT("Unreal has no class %s, whose data assets the project's C++ reads. Build the project in your IDE, and press Play again."), *Missing));
+	}
+	if (Ground)
+	{
+		Ground->Writes(TEXT("*")); // The code's, which its `spawns` lines say whose
 	}
 	for (TObjectIterator<UClass> It; It; ++It)
 	{
