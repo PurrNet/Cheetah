@@ -18,10 +18,11 @@ export function summary(name, results, groups) {
     const whole = results.filter((one) => one.whole.ok).length;
     // A refusal by its shape (what is said, whatever the names in it) and by the engine's name it is about, counted by the
     // projects it hits, then by its lines
-    const shapes = new Map(), names = new Map(), counts = Object.fromEntries(Object.keys(groups).map((group) => [group, 0])), whys = new Map();
+    const shapes = new Map(), names = new Map(), kinds = new Map(), counts = Object.fromEntries(Object.keys(groups).map((group) => [group, 0])), wrong = new Map();
     const count = (into, key, problem, project) => {
-        if (!into.has(key)) into.set(key, { key, projects: new Set(), lines: 0, group: new Map(), example: null });
+        if (!into.has(key)) into.set(key, { key, projects: new Set(), lines: 0, group: new Map(), members: new Set(), written: problem.example, example: null });
         const one = into.get(key);
+        if (problem.member) one.members.add(problem.member);
         one.projects.add(project);
         one.lines++;
         one.group.set(problem.group, (one.group.get(problem.group) ?? 0) + 1);
@@ -32,7 +33,8 @@ export function summary(name, results, groups) {
     for (const result of results) {
         for (const problem of refusals(result).values()) {
             counts[problem.group]++;
-            if (problem.why) whys.set(`${problem.group}: ${problem.why}`, (whys.get(`${problem.group}: ${problem.why}`) ?? 0) + 1);
+            if (problem.wrong) wrong.set(problem.wrong, (wrong.get(problem.wrong) ?? 0) + 1);
+            count(kinds, `${problem.group}: ${problem.what}`, problem, result.id);
             count(shapes, problem.shape, problem, result.id);
             if (problem.name) count(names, problem.name, problem, result.id);
         }
@@ -41,23 +43,30 @@ export function summary(name, results, groups) {
     const mostly = (one) => [...one.group].sort((a, b) => b[1] - a[1]).map(([group, n]) => (one.group.size > 1 ? `${group} ${n}` : group)).join(", ");
     const said = [
         `${name}: ${alone} of ${scripts} scripts build untouched (${percent(alone, scripts)}), and ${whole} of ${results.length} projects whole.`,
-        `Refused lines: ${Object.entries(counts).map(([group, n]) => `${n} ${groups[group].short}`).join(", ")}.`,
+        `Refused lines: ${Object.entries(counts).map(([group, n]) => `${n} ${groups[group].short}`).join(", ")}. Of all of them, ${[...wrong.values()].reduce((sum, n) => sum + n, 0)} have a message that is wrong or of no use.`,
     ].join("\n");
     const cell = (words) => words.replaceAll("|", "\\|").replaceAll("\n", " ");
+    // What a front end could take, first: the kinds of a group, each with the example its rule has for it
+    const kindsOf = (group, more = () => "") => ranked(kinds).filter((one) => one.key.startsWith(`${group}: `)).map((one) =>
+        `| ${one.projects.size} | ${one.lines} | ${cell(one.key.slice(group.length + 2))}${one.members.size ? cell(` (${[...one.members].sort().join(", ")})`) : ""} |${more(one)}`);
+    const written = (one) => ` ${one.written ? `\`${cell(one.written)}\`` : ""} |`;
     const page = [
         `# ${name}`, "", said, "",
         "| Project | Scripts made simulated | Build alone | Whole | Refused lines | Left plain | The engine doesn't take |", "|---|---|---|---|---|---|---|",
         ...results.map((one) => `| ${one.id} | ${one.gameplay.length} of ${one.scripts} | ${one.gameplay.filter((path) => one.alone[path].ok).length} | ${one.whole.ok ? "builds" : one.gameplay.length ? "refused" : "none made simulated"} | ${refusals(one).size} | ${one.whole.plain.length} | ${one.broken.length} |`),
+        ...[["language", "Plain code of the language"], ["engine", "Of the engine, and a match could have it"]].flatMap(([group, title]) =>
+            ["", `## ${title}`, "", "| Projects | Lines | What is refused | Such as |", "|---|---|---|---|", ...kindsOf(group, written)]),
         "", "## By what is said", "", "| Projects | Lines | Group | What is said | A line |", "|---|---|---|---|---|",
         ...ranked(shapes).map((one) => `| ${one.projects.size} | ${one.lines} | ${mostly(one)} | ${cell(one.key)} | \`${cell(short(one.example.text, 110))}\` (${one.example.project}, ${one.example.file}:${one.example.line}) |`),
         "", "## By the name it is about, where more than one project has it", "", "| Projects | Lines | Group | Name | A line |", "|---|---|---|---|---|",
         ...ranked(names).filter((one) => one.projects.size > 1).map((one) => `| ${one.projects.size} | ${one.lines} | ${mostly(one)} | ${cell(one.key)} | \`${cell(short(one.example.text, 110))}\` |`),
-        "", "## By the rule that sorted it", "", "| Rule | Lines |", "|---|---|", ...[...whys].sort((a, b) => b[1] - a[1]).map(([why, lines]) => `| ${why} | ${lines} |`),
+        "", "## The other groups", "", "| Projects | Lines | What it is |", "|---|---|---|", ...Object.keys(groups).filter((group) => !["language", "engine"].includes(group)).flatMap((group) => kindsOf(group).map((row) => row.replace(/^((?:\| \d+ ){2}\| )/, `$1${group}: `))),
+        "", "## Messages that are wrong or of no use", "", "| Lines | What is wrong with them |", "|---|---|", ...[...wrong].sort((a, b) => b[1] - a[1]).map(([what, lines]) => `| ${lines} | ${what} |`),
         "", "## Left plain by the port tool", "", ...results.flatMap((one) => one.whole.plain.map(({ path, why }) => `- ${one.id} ${path}: ${short((why ?? "").replaceAll("\n", " "), 200)}`)),
         "", "## Not taken by the engine or its language as they came, and left out", "", ...results.flatMap((one) => one.broken.map(({ path, why }) => `- ${one.id} ${path}${why ? `: ${short(why, 200)}` : ""}`)),
         "", "## Every refusal", "",
         ...results.flatMap((one) => [`### ${one.id}`, "", ...[...refusals(one).values()].map((problem) =>
-            `- ${problem.code || problem.stage} (${problem.group}${problem.why ? `: ${problem.why}` : ""}) ${problem.file}:${problem.line} \`${short(problem.text, 200)}\`\n  ${problem.message.replaceAll("\n", "\n  ")}`), ""]),
+            `- ${problem.code || problem.stage} (${problem.group}: ${problem.what}${problem.wrong ? `; ${problem.wrong}` : ""}) ${problem.file}:${problem.line} \`${short(problem.text, 200)}\`\n  ${problem.message.replaceAll("\n", "\n  ")}`), ""]),
     ].join("\n");
     return { said, page };
 }

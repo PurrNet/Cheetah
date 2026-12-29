@@ -65,10 +65,15 @@ test("each refusal falls under one group", () => {
     const of = (code, message, text, more = {}) => groupOf({ code, message, text, stage: "lowering", ...more }, more.frontend ?? "unity").group;
     assert.equal(of("", "expected ';'", "", { stage: "purr" }), "bug");
     assert.equal(of("CS0104", "'Math' is an ambiguous reference", "Math.Abs(a)", { stage: "csharp" }), "bug");
-    assert.equal(of("PGD0005", "`gun` needs a supported simulation type. Try `var gun: int = 0`.", "var gun: Gun"), "message");
+    assert.equal(of("PGD0005", "`gun` needs a supported simulation type. Try `var gun: int = 0`.", "var gun: Gun"), "language");
+    assert.equal(of("PCS9999", "A code no rule has.", "area.size.x"), "not sorted");
+    assert.equal(of("PCS0200", "`Bounds.size` has no simulated version.", "area.size.x"), "engine");
+    assert.equal(of("PCS0548", "`Hit` changes simulation state (`lives = 2`, Foe.cs line 9) and also uses Unity's objects (`body.mass`).", "body.mass = 2;"), "design");
+    assert.equal(of("PCS0510", "`Foe` isn't a SimulatedIdentity, so simulated code can't use it.", "foe.lives--;"), "knock-on");
+    assert.equal(of("PCS0510", "`Foe` isn't a SimulatedIdentity, so simulated code can't use it.", "foe.lives--;", { file: "Assets/MainMenu.cs" }), "outside");
     assert.equal(of("PCS0548", "Simulated code can't use Unity's objects (`hit.Play()`).", "hitSound.Play();"), "outside");
-    assert.equal(of("PCS0300", "`uint` isn't supported in simulated code. Use `int`.", "uint mask = 1;"), "refused");
-    assert.equal(of("PCS0300", "`uint` isn't supported in simulated code. Use `int`.", 'uint mask = 1; Log("sound");'), "refused"); // A text's words are of no API
+    assert.equal(of("PCS0300", "`uint` isn't supported in simulated code. Use `int`.", "uint mask = 1;"), "language");
+    assert.equal(of("PCS0548", "Simulated code can't use Unity's objects (`body.mass`).", 'body.mass = 2; Log("sound");'), "design"); // A text's words are of no API
 });
 
 test("one refusal of two projects has one shape, and the engine's name it is about", () => {
