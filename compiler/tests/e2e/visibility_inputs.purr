@@ -1,0 +1,203 @@
+// Whose inputs a player is told in a match that hides state: those of each player they see all of that the input has to
+// do with. Each player owns a runner everyone sees and one thing only they see, another kind each, by their number. With
+// HIDES the code that takes the input also changes who sees a group, and with SHUTS who sees a scene: anything hidden
+// keeps an input back then. With BLASTS it destroys any object at all, which anything hidden may be. With WATCHED something reads players' cameras, which their inputs hold, of whoever has
+// anything to see.
+
+settings { maxPlayers = 20; }
+
+input Controls
+{
+    int move;
+    bool fire;
+}
+
+component Runner
+{
+    int at;
+    int shots;
+    Entity mine; // The thing only its player sees, where they have one
+}
+
+component Seen { int count; }   // Every runner's, which nothing hides
+component Locker { int held; }  // Nothing that takes an input has to do with it
+component Pet { int at; }       // Takes its owner's input itself
+component Vault { int coins; }  // Set by what takes the input
+component Map { int marks; }    // Looked at by what takes the input
+component Door { int opened; }  // Changed by a handler of what the taking code sends
+component Trap { int set; }     // Made hidden by what takes the input
+[Sparse] component Rider { int rode; } // On a thing for as long as it's ridden, which takes an input then
+component Crate { int left; }
+component Pack { int used; }    // A part of a runner only its player sees, which the taking code uses
+component Badge { int number; } // ...and one it doesn't
+component Fuel { int litres; }  // Set by what takes the input, of carts alone: what it's told of says so
+component Cart { }
+component Barrel { }
+component Waxed { }             // What the taking code gives a cart
+component Bomb { }              // Goes by a handler of what the taking code sends
+component Kite { }              // Destroyed by what takes the input...
+component Flag { }              // ...given its first Raised by it...
+component Raised { }
+component Boat { }              // ...tied to a runner...
+component Sign { }              // ...and turned at once, each by a reference that says which it is
+component Table { int cards; }  // Has a handler for all that's spawned, as doors do for what's sent
+
+event Knock { }
+
+singleton Seats
+{
+    Entity[20] runners;
+    Entity[20] things;
+    VisibilityGroup[20] groups; // Who sees each
+    VisibilityGroup shared;
+    Entity<Cart> cart;
+    Entity<Kite> kite;
+    Entity<Flag> flag;
+    Entity<Boat> boat;
+    Entity<Sign> sign;
+    Entity any;
+    int step; // The test's: what Change does next
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Seats seats)
+{
+    seats.shared = Visibility.CreateGroup(Audience.All);
+    seats.cart = Spawn(Cart, Fuel { });
+}
+
+event(PlayerJoined joined) Join(mut Seats seats)
+{
+    var player = joined.player;
+    var own = Owner { player = player };
+    var group = Visibility.CreateGroup(Audience.Only(player));
+    var hidden = Visibility { group = group };
+    for (var i = 0; i < 20; i++)
+    {
+        if (player != PlayerID(i)) continue;
+        seats.groups[i] = group;
+        if (i == 1) seats.things[i] = Spawn(Locker { }, own, hidden);
+        if (i == 2) seats.things[i] = Spawn(Pet { }, own, hidden);
+        if (i == 3) seats.things[i] = Spawn(Vault { }, own, hidden);
+        if (i == 4) seats.things[i] = Spawn(Map { marks = 3 }, own, hidden);
+        if (i == 5) seats.things[i] = Spawn(Door { }, own, hidden);
+        if (i == 8) seats.things[i] = Spawn(Crate { }, own, hidden);
+        if (i == 9) seats.things[i] = Spawn(Crate { }, Rider { }, own, hidden);
+        if (i == 13) seats.things[i] = Spawn(Barrel, Fuel { }, own, hidden);
+        if (i == 15) seats.things[i] = Spawn(Bomb, own, hidden);
+        if (i == 16) { seats.kite = Spawn(Kite, own, hidden); seats.things[i] = seats.kite; }
+        if (i == 17) { seats.flag = Spawn(Flag, own, hidden); seats.things[i] = seats.flag; }
+        if (i == 18) { seats.boat = Spawn(Boat, Transform { }, own, hidden); seats.things[i] = seats.boat; }
+        if (i == 19) { seats.sign = Spawn(Sign, own, hidden); seats.things[i] = seats.sign; }
+        if (i == 11) seats.things[i] = Spawn(Table { }, own, hidden);
+        if (i == 10) seats.things[i] = Spawn(Locker { }, own, hidden); // Has nothing else, so nobody sees any of theirs
+        else seats.runners[i] = Spawn(Runner { mine = seats.things[i] }, Seen, own);
+        if (i == 6 || i == 7)
+        {
+            mut var parts = Visibility { };
+            if (i == 6) parts.Set<Pack>(Audience.Only(player));
+            else parts.Set<Badge>(Audience.Only(player));
+            if (i == 6) seats.runners[i].Add(Pack { }, parts);
+            else seats.runners[i].Add(Badge { }, parts);
+        }
+    }
+}
+
+system Run(Controls input, mut Runner runner, with Owner, mut World world)
+{
+    runner.at += input.move;
+    if (world.TryGet<Map>(runner.mine, out var map)) runner.shots += map.marks;
+    if (!input.fire) return;
+    runner.shots += 1;
+    if (world.Has<Vault>(runner.mine))
+    {
+        mut var vault = world.Get<Vault>(runner.mine);
+        vault.coins += input.move;
+        world.Set<Vault>(runner.mine, vault);
+    }
+    runner.mine.Send(Knock { });
+}
+
+system Walk(Controls input, mut Pet pet, with Owner) { pet.at += input.move; }
+
+system Ride(Controls input, mut Rider rider, with Owner) { rider.rode += input.move; }
+
+system Carry(Controls input, mut Pack pack, with Runner, with Owner) { pack.used += input.move; }
+
+system Lay(Controls input, with Runner, Owner owner)
+{
+    if (!input.fire || owner.player != PlayerID(12)) return;
+    Spawn(Trap { set = input.move }, Owner { player = owner.player },
+          Visibility { group = Visibility.CreateGroup(Audience.Only(owner.player)) });
+}
+
+system Burn(Controls input, with Runner, with Owner, Seats seats, mut World world)
+{
+    if (input.fire && world.Exists(seats.cart)) world.Set<Fuel>(seats.cart, Fuel { litres = input.move });
+}
+
+// Changes a thing without a word of what it holds
+system Reach(Controls input, with Runner, with Owner, Seats seats, World world)
+{
+    if (input.move != 88) return;
+    if (world.Exists(seats.cart)) seats.cart.Add(Waxed { });
+    if (world.Exists(seats.kite)) seats.kite.Destroy();
+    if (world.Exists(seats.flag)) seats.flag.Add(Raised { });
+    if (world.Exists(seats.boat)) seats.boat.SetParent(this);
+    if (world.Exists(seats.sign)) seats.sign.Snap();
+}
+
+event(Knock) Blow(with Bomb) { this.Destroy(); }
+
+event(Knock) Open(mut Door door) { door.opened += 1; }
+
+event(Spawned) Dealt(mut Table table) { table.cards = 5; }
+
+// What takes no input has to do with nothing of one, whatever it changes
+system Change(mut Seats seats)
+{
+    if (seats.step == 1)
+    {
+        seats.things[9].Remove(Rider);
+        seats.things[8].Add(Rider { });
+    }
+    if (seats.step == 2)
+        for (var i = 0; i < 20; i++) Visibility.Set(seats.groups[i], Audience.Only(PlayerID(0)));
+    seats.step = 0;
+}
+system Count(mut Seen seen) { seen.count += 1; }
+system Fill(mut Locker locker) { locker.held += 1; }
+system Number(mut Badge badge) { badge.number += 1; }
+system Leave(mut Crate crate) { crate.left += 1; }
+
+#if HIDES
+system Reveal(Controls input, with Runner, with Owner, Seats seats)
+{
+    if (input.move == 77) Visibility.Set(seats.shared, Audience.None);
+}
+#endif
+
+#if BLASTS
+system Blast(Controls input, with Runner, with Owner, Seats seats, World world)
+{
+    if (input.move == 99 && world.Exists(seats.any)) seats.any.Destroy();
+}
+#endif
+
+#if SHUTS
+// What takes the input hides a scene, and so whatever is in it
+scene Room { }
+component Lights { int on; }
+event(Spawned) Build(with Main) { Scene.Load(Room, Lights { on = 1 }, Visibility { }); }
+system Shut(Controls input, with Lights, mut Visibility visibility)
+{
+    if (input.move == 77) visibility.group = Visibility.CreateGroup(Audience.None);
+}
+#endif
+
+#if WATCHED
+// Anyone's camera, wherever they are and whatever of theirs takes an input
+singleton Screen { float zoom; }
+system Film(mut Screen screen) { screen.zoom = PurrPlayerCamera.Of(PlayerID(10)).fieldOfView; }
+#endif

@@ -1414,6 +1414,13 @@ typedef struct decl {
     comp_mask touches, touches_beyond;
     bool changes_visibility;
     VEC(comp_mask) makes;
+    // ...and of what it changes, for whose inputs a player is told (settle_inputs): something of the entity it runs for,
+    // or of others, those that have all of one of `changes` as far as its references say (none: any), and who sees the
+    // one it runs for, others (a group's audience among them), and what it makes
+    bool changes_own;
+    VEC(comp_mask) changes;
+    bool hides_own, hides_others;
+    VEC(comp_mask) hides_made;
 
     // Systems in the tick, from analyze_parallelism
     VEC(system_wait) waits;       // Earlier systems it must wait for: every one that's its own, and the first few through others
@@ -2119,6 +2126,16 @@ struct stmt {
 
 typedef VEC(comp_mask) mask_list;
 
+// Entities a player's input can have to do with, by what the code that takes inputs does and leads to: those `code`
+// runs for, or with none those it makes or changes (program.input_works)
+typedef struct input_work {
+    const decl *code;
+    bool takes;    // `code` takes the input of the player whose entity it runs for
+    comp_mask own; // ...and uses these of it, of the components some player may lack
+    comp_mask with; // With no `code`: those made with these components, and hidden as they are
+    bool changed;   // ...or those that have them, which it changes (decl.changes)
+} input_work;
+
 // A use of a reference nothing on its path tested (untested.h), the first of each reference in its code: for an editor
 typedef struct untested_use {
     loc at;
@@ -2445,6 +2462,15 @@ typedef struct program {
     bool through_changes[2];
     bool lets_go;            // Something says DestroyAlone
     change_sites removes;      // Every Remove, likewise
+    // In a match that hides state: what of a player's a recipient must see to be told that player's input
+    // (settle_inputs in visibility_check.inc). `input_uses`: the components some player may lack that the code that
+    // takes inputs uses of entities it doesn't run for. `input_hides`: that code changes who sees what of any, so all
+    // of a player's counts. `input_of_server`: some of it runs for no entity, and takes the server's input
+    VEC(input_work) input_works;
+    comp_mask input_uses;
+    bool input_hides;
+    bool input_of_server;
+    bool input_cameras; // Something reads any player's camera (PurrPlayerCamera.Of), whatever it runs for
     VEC(parent_site) parent_sites; // Every place an entity is given a parent
     // Per archetype: 1 + the parent_site that can put its entities under an entity that holds a Transform, now or
     // once either has moved to another archetype, or 0 where nothing can: their position is their localPosition

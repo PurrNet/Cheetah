@@ -42,10 +42,30 @@ static void gen_visibility(gen *g)
         sb_printf(o, "    a.%s &= b.%s;\n", name, name);
     }
     sb_put(o, "    return a;\n}\n\n");
+    if (prog->input_cameras) { // (gen_client_input_filter)
+        sb_put(o, "PURR_HELPER Audience purr_audience_unite(Audience a, Audience b)\n{\n");
+        for (int i = 0; i < prog->audience->fields.count; i++) {
+            const char *name = str_to_cstr(prog->audience->fields.items[i].name);
+            sb_printf(o, "    a.%s |= b.%s;\n", name, name);
+        }
+        sb_put(o, "    return a;\n}\n\n");
+    }
     sb_put(o, "PURR_HELPER bool purr_audience_equal(Audience a, Audience b)\n{\n    return ");
     for (int i = 0; i < prog->audience->fields.count; i++) {
         const char *name = str_to_cstr(prog->audience->fields.items[i].name);
         sb_printf(o, "%sa.%s == b.%s", i ? " && " : "", name, name);
+    }
+    sb_put(o, ";\n}\n\n");
+    sb_put(o, "PURR_HELPER bool purr_audience_any(Audience a)\n{\n    return (");
+    for (int i = 0; i < prog->audience->fields.count; i++) {
+        const char *name = str_to_cstr(prog->audience->fields.items[i].name);
+        sb_printf(o, "%s(uint32_t)a.%s", i ? " | " : "", name);
+    }
+    sb_put(o, ") != 0;\n}\n\n");
+    sb_put(o, "PURR_HELPER bool purr_audience_covers(Audience a, Audience b)\n{\n    return ");
+    for (int i = 0; i < prog->audience->fields.count; i++) {
+        const char *name = str_to_cstr(prog->audience->fields.items[i].name);
+        sb_printf(o, "%s((uint32_t)a.%s & (uint32_t)b.%s) == (uint32_t)b.%s", i ? " && " : "", name, name, name);
     }
     sb_put(o, ";\n}\n\n");
     // In a sharded game the directory is the root's: another shard's code
@@ -251,7 +271,19 @@ static void gen_visibility(gen *g)
               "    const purr_entity scene = purr_visibility_scene(w, e);\n"
               "    if (!purr_entity_is_null(scene) && !purr_entity_equal(scene, e) && purr_load_Visibility(w, scene, &visibility)\n"
               "        && visibility.group.id < 0) return true;\n"
-              "    return purr_load_Visibility(w, e, &visibility) && visibility.group.id < 0;\n}\n\n");
+              "    return purr_load_Visibility(w, e, &visibility) && visibility.group.id < 0;\n}\n\n"
+              "PURR_HELPER bool purr_visibility_client_hidden_at(const purr_world *w, const purr_entity e, const purr_location loc,\n"
+              "                                                  purr_visibility_walk *walk)\n{\n"
+              "    const purr_entity scene = purr_visibility_scene_at(w, loc);\n"
+              "    if (!purr_entity_is_null(scene) && !purr_entity_equal(scene, e)) {\n"
+              "        if (!purr_entity_equal(scene, walk->scene)) {\n"
+              "            Visibility root = {0};\n            walk->scene = scene;\n"
+              "            const bool rooted = purr_load_Visibility(w, scene, &root);\n"
+              "            walk->scene_group = rooted ? root.group.id : 0;\n"
+              "            walk->audience = rooted && root.group.id < 0 ? (Audience){0} : PURR_AUDIENCE_ALL;\n"
+              "        }\n        if (walk->scene_group < 0) return true;\n    }\n"
+              "    Visibility visibility = {0};\n"
+              "    return purr_load_Visibility_at(w, loc, &visibility) && visibility.group.id < 0;\n}\n\n");
     sb_put(o, "PURR_HELPER bool purr_visibility_entity(const purr_world *w, purr_entity e, purr_player_id player)\n{\n"
               "    if (w->purr_visibility_state.client) return purr_entity_alive(&w->entities, e) && !purr_visibility_client_hidden(w, e);\n"
               "    return purr_audience_contains(purr_visibility_audience(w, e, -1), player);\n}\n\n"

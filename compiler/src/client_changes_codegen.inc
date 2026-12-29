@@ -196,7 +196,7 @@ static void gen_client_changes(gen *g)
                   "    // (A player's world has no groups: what it holds is what the player may have, but what its own ticks hid from it)\n"
                   "    const bool client = w->purr_visibility_state.client != 0;\n"
                   "    const Audience base = !client ? purr_visibility_base_at(w, e, loc, &policy, &has_policy, walk, groups)\n"
-                  "        : purr_visibility_client_hidden(w, e) ? (Audience){0} : PURR_AUDIENCE_ALL;\n"
+                  "        : purr_visibility_client_hidden_at(w, e, loc, walk) ? (Audience){0} : PURR_AUDIENCE_ALL;\n"
                   "    if (!purr_audience_contains(base, recipient)) return;\n");
         sb_printf(o, "    uint64_t mask = 0, terms[%d];\n", n ? n : 1);
         for (int k = 0; k < n; k++) {
