@@ -177,6 +177,17 @@ func _join(player: int) -> void:
 			% alone.text.get_slice("\n", 1))
 	else:
 		print("ok   propagate ownership, on and off")
+	# ...and whether players hear each other's inputs before their tick (Early Inputs, cheetah/early_inputs), on by default
+	var late := PurrLower.new()
+	late.set("early_inputs", false)
+	late.lower(stick, [], actions, "Test")
+	cases += 1
+	if "earlyInputs" in off.text or not "earlyInputs = false;" in late.text.get_slice("\n", 1):
+		failed += 1
+		printerr("FAIL early inputs: the game's settings should say earlyInputs = false only when it's off: off, '%s'"
+			% late.text.get_slice("\n", 1))
+	else:
+		print("ok   early inputs, on and off")
 	# The inherited tick still runs on the base system when no override or copy is needed.
 	var ordered := PurrLower.new()
 	ordered.lower([{"path": "res://skater.gd", "text": """class_name Skater

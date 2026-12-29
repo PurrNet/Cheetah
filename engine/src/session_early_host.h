@@ -43,15 +43,26 @@ static void early_came(purr_server *s, const connection *c, const uint32_t tick)
     s->early[s->early_count++ % EARLY_KEPT] = (early_came_input){.player = (uint32_t)(c - s->connections), .tick = tick};
 }
 
-// Whose inputs each player may have, by the world the last tick left (purr_game.client_input_masks): a row of slots each
+// Whose inputs each player may have, by the world the last tick left (purr_game.client_input_masks): a row of slots each,
+// for those who are here alone, as a match can be for thousands
 static void early_masks(purr_server *s, const uint8_t *allowed, const purr_player_id *recipients, const uint32_t count)
 {
-    const size_t slots = (size_t)s->players + 1u;
     if (!purr_game_hears_early(s->game)) return;
-    if (!s->early_allowed) s->early_allowed = purr_alloc_zeroed(s->players, slots);
-    memset(s->early_allowed, 0, s->players * slots);
-    for (uint32_t i = 0; allowed && i < count; i++)
-        memcpy(s->early_allowed + (size_t)purr_player_index(recipients[i]) * slots, allowed + i * slots, slots);
+    s->early_masks++; // Nobody has a row of these yet
+    if (!allowed || !count) return;
+    const size_t size = count * ((size_t)s->players + 1u);
+    if (size > s->early_allowed_room) {
+        uint8_t *grown = realloc(s->early_allowed, size);
+        if (!grown) purr_out_of_memory();
+        s->early_allowed = grown;
+        s->early_allowed_room = size;
+    }
+    memcpy(s->early_allowed, allowed, size);
+    for (uint32_t i = 0; i < count; i++) {
+        connection *c = &s->connections[purr_player_index(recipients[i])];
+        c->early_row = i;
+        c->early_masked = s->early_masks;
+    }
 }
 
 // The input of the `at`th that came, where it still waits for its tick and `c` can be told it: NULL otherwise
@@ -60,11 +71,12 @@ static const uint8_t *early_input_for(const purr_server *s, const connection *c,
 {
     *came = s->early[at % EARLY_KEPT];
     const connection *of = &s->connections[came->player];
-    const uint32_t slot = came->tick % s->w.inputs, me = (uint32_t)(c - s->connections);
+    const uint32_t slot = came->tick % s->w.inputs;
     if (of == c || !of->used || came->tick < s->tick || of->input_tick[slot] != came->tick) return NULL;
     const purr_game *g = s->game;
     if (g->client_state && (g->client_input_masks || g->filter_client_inputs || g->filter_client_input)
-        && (!s->early_allowed || !s->early_allowed[(size_t)me * (s->players + 1u) + came->player])) return NULL;
+        && (!s->early_masks || c->early_masked != s->early_masks
+            || !s->early_allowed[(size_t)c->early_row * (s->players + 1u) + came->player])) return NULL;
     *size = of->input_size[slot];
     return of->inputs + (size_t)slot * g->max_input_bytes;
 }

@@ -63,7 +63,7 @@ static bool send_arrival(purr_server *server, peer *p, const cr_arrival *a, doub
         p->acked = p->own.number = p->down.number = 0;
         const uint8_t assets[32] = {0};
         purr_write_u16(&w, 0x5449u);
-        purr_write_u8(&w, 38); // PROTOCOL
+        purr_write_u8(&w, 39); // PROTOCOL
         purr_write_u8(&w, 1); // HELLO
         purr_write_u64(&w, purr_game_api.hash);
         purr_write_bytes(&w, purr_game_simulation(&purr_game_api), 32);

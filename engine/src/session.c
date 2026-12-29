@@ -1628,6 +1628,7 @@ typedef struct connection {
     double server_sent_at;
     uint32_t early_told; // How many of the inputs that came early (purr_server.early_count) it was told or passed over...
     uint32_t early_tick, early_in_tick; // ...and how many of them since the server's last tick
+    uint32_t early_row, early_masked; // Its row of purr_server.early_allowed, and of which of those: another is somebody else's
     uint16_t server_echoed;
     uint8_t server_said[SERVER_SAID_MOST];
     uint8_t server_said_size;
@@ -2081,10 +2082,12 @@ struct purr_server {
     uint32_t server_last_size;
     uint8_t *scratch; // scratch_size: inputs and their deltas
     // The players' inputs that came before their ticks and that the others don't guess, in a game that hears them early
-    // (session_early_host.h): the last EARLY_KEPT, by how many came. With visibility, whose each player may have, too
+    // (session_early_host.h): the last EARLY_KEPT, by how many came. With visibility, whose each player here may have
+    // too: a row of slots each (connection.early_row), as the `early_masks`th tick left it
     struct early_came *early;
-    uint32_t early_count;
+    uint32_t early_count, early_masks;
     uint8_t *early_allowed;
+    size_t early_allowed_room;
     purr_writer received_inputs; // Reused staging: no packet changes a connection until every input is valid.
     // Each player's cookie, kept after they leave so they can come back, and
     // since when they're away (0: here, or never was)
