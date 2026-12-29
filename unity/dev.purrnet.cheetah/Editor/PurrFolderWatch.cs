@@ -13,13 +13,15 @@ namespace PurrNet.Cheetah.Editor
     // tells nothing of (some network drives), it is still a FileSystemWatcher, which tells from a thread of its own.
     sealed class PurrFolderWatch : IDisposable
     {
-        // The file's path in the folder, its whole path, and whether it's gone from there (deleted, or renamed from it)
+        // The file's path in the folder, its whole path, and whether it's gone from there (deleted, or renamed from it).
+        // Of a folder that's gone with what was in it, Windows says no more than its own name: both paths end with '/'
         public delegate void Change(string name, string path, bool gone);
 
         const uint ListDirectory = 0x1, ShareAll = 0x7, OpenExisting = 3;
         const uint BackupSemantics = 0x02000000, Overlapped = 0x40000000; // The first is what opens a folder
-        const uint FileNames = 0x1, LastWrite = 0x10;
-        const int Removed = 2, RenamedFrom = 4;
+        const uint FileNames = 0x1, FolderNames = 0x2, LastWrite = 0x10;
+        const int Removed = 2, Modified = 3, RenamedFrom = 4;
+        const int Extended = 2; // FILE_NOTIFY_EXTENDED_INFORMATION, which has the attributes, of what's gone too
         const int Pending = 0x103;
         const int BufferBytes = 64 * 1024; // The most a network drive takes
         static readonly IntPtr invalid = new IntPtr(-1);
@@ -98,21 +100,47 @@ namespace PurrNet.Cheetah.Editor
         bool Ask()
         {
             Marshal.StructureToPtr(new NativeOverlapped(), overlapped, false);
-            asked = ReadDirectoryChangesW(directory, buffer, BufferBytes, true, FileNames | LastWrite, IntPtr.Zero, overlapped, IntPtr.Zero);
+            try
+            {
+                asked = ReadDirectoryChangesExW(directory, buffer, BufferBytes, true, FileNames | FolderNames | LastWrite, IntPtr.Zero, overlapped, IntPtr.Zero, Extended);
+            }
+            catch (EntryPointNotFoundException)
+            {
+                asked = false; // A Windows from before 2017
+            }
             return asked;
         }
 
-        // FILE_NOTIFY_INFORMATION: where the next one is from this one, what happened, the name's bytes, the name
+        // FILE_NOTIFY_EXTENDED_INFORMATION: where the next one is from this one, what happened, the attributes, the
+        // name's bytes, the name
         void Read()
         {
             for (var at = buffer;;)
             {
                 var next = Marshal.ReadInt32(at);
                 var action = Marshal.ReadInt32(at, 4);
-                var name = Marshal.PtrToStringUni(at + 12, Marshal.ReadInt32(at, 8) / 2);
-                changed(name, Path.Combine(folder, name), action == Removed || action == RenamedFrom);
+                var name = Marshal.PtrToStringUni(at + 84, Marshal.ReadInt32(at, 80) / 2);
+                var path = Path.Combine(folder, name);
+                var gone = action == Removed || action == RenamedFrom;
+                if (((FileAttributes)Marshal.ReadInt32(at, 56) & FileAttributes.Directory) == 0) changed(name, path, gone);
+                else if (gone) changed(name + "/", path + "/", true);
+                else if (action != Modified) TellFiles(name, path);
                 if (next == 0) return;
                 at += next;
+            }
+        }
+
+        // A folder that came with files in it, moved here or renamed: Windows tells of the folder alone
+        void TellFiles(string name, string path)
+        {
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+                    changed(name + file.Substring(path.Length), file, false);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                // Gone again already, which is told next
             }
         }
 
@@ -142,8 +170,8 @@ namespace PurrNet.Cheetah.Editor
 
         [DllImport("kernel32", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        static extern bool ReadDirectoryChangesW(IntPtr directory, IntPtr buffer, int length, [MarshalAs(UnmanagedType.Bool)] bool subtree,
-            uint filter, IntPtr returned, IntPtr overlapped, IntPtr completion);
+        static extern bool ReadDirectoryChangesExW(IntPtr directory, IntPtr buffer, int length, [MarshalAs(UnmanagedType.Bool)] bool subtree,
+            uint filter, IntPtr returned, IntPtr overlapped, IntPtr completion, int information);
 
         [DllImport("kernel32", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]

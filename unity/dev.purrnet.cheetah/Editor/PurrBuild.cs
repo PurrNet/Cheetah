@@ -476,12 +476,14 @@ namespace PurrNet.Cheetah.Editor
              string.Equals(Path.GetFileName(path), "purr.packages", StringComparison.OrdinalIgnoreCase)) && !BuildCache(path);
 
         // Whether purr reads the file: `name` is its path in the folder that's watched. Also a package's C and assets,
-        // wherever the package is
+        // wherever the package is. Of a folder that's gone (it ends with '/'), whether it may have read one of its files
         static bool Reads(string name, string path)
         {
             if (name == null || BuildCache(name)) return false;
             path = path.Replace('\\', '/');
-            return LibrarySource(name) || Array.Exists(packageReads, read => read.Has(path));
+            if (!path.EndsWith("/", StringComparison.Ordinal)) return LibrarySource(name) || Array.Exists(packageReads, read => read.Has(path));
+            // (A checkout's .git loses folders at any git command)
+            return !("/" + name.Replace('\\', '/')).Contains("/.") && Array.Exists(packageReads, read => read.In(path));
         }
 
         static void LibraryChanged(string name, string path, bool gone)
