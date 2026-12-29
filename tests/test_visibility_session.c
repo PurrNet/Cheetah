@@ -691,7 +691,8 @@ static uint32_t visibility_wire_receive(void *self, purr_address *from, void *da
     uint32_t size = w->inner.receive(w->inner.self, from, data, capacity);
     const uint8_t *bytes = data;
     // Protocol 38 connected packets: 3-byte header (magic2, 0x80|type) + 8-byte session tag (11 bytes total).
-    // CHUNK (4): u8 flags at 11 (bits 0..1: repair kind 1..3), u32 number, optional varint tick & total_size, u32 index.
+    // CHUNK (4): u8 flags at 11 (bits 0..1: repair kind 1..3, bit 3: multi-chunk, bit 4: has_index), varint number,
+    // optional varint tick & total_size, optional varint index, then payload bytes to end of datagram.
     // SPARE (14): u32 number at 11, u32 first at 15, stride at 19, group at 20.
     // SERVER is connected type 6.
     for (; size >= 4u; size = w->inner.receive(w->inner.self, from, data, capacity)) {
@@ -701,25 +702,33 @@ static uint32_t visibility_wire_receive(void *self, purr_address *from, void *da
             const uint8_t flags = bytes[11];
             const uint8_t repair_code = flags & 3u;
             purr_reader r = {bytes, size, 12u, false};
-            number = purr_read_u32(&r);
-            const uint32_t tick = repair_code ? purr_read_varint(&r) : 0u;
-            const uint32_t total_size = repair_code ? purr_read_varint(&r) : 0u;
-            index = purr_read_u32(&r);
-            if (!r.failed && repair_code) {
-                const uint8_t transfer_kind = (uint8_t)(3u + repair_code - 1u);
-                if (number > w->number) {
-                    w->number = number;
-                    w->tick = tick;
-                    w->kind = transfer_kind;
-                    if (w->lose_hashes && w->kind == 4u) w->lose_number = number;
-                    if (number == w->watch) w->watch_chunks = total_size / (PURR_NET_MTU - 200u) + (total_size % (PURR_NET_MTU - 200u) != 0u);
+            if (repair_code) {
+                const bool multi = (flags & 8u) != 0;
+                const bool has_index = (flags & 16u) != 0;
+                number = purr_read_varint(&r);
+                const uint32_t tick = purr_read_varint(&r);
+                const uint32_t declared_total = multi ? purr_read_varint(&r) : 0u;
+                index = has_index ? purr_read_varint(&r) : 0u;
+                const uint32_t total_size = multi ? declared_total : (r.at < size ? size - r.at : 0u);
+                if (!r.failed) {
+                    const uint8_t transfer_kind = (uint8_t)(3u + repair_code - 1u);
+                    if (number > w->number) {
+                        w->number = number;
+                        w->tick = tick;
+                        w->kind = transfer_kind;
+                        if (w->lose_hashes && w->kind == 4u) w->lose_number = number;
+                        if (number == w->watch) w->watch_chunks = total_size / (PURR_NET_MTU - 200u) + (total_size % (PURR_NET_MTU - 200u) != 0u);
+                    }
+                    if (number && transfer_kind == w->hold && number >= w->held_number && size <= sizeof w->held) {
+                        memcpy(w->held, bytes, size);
+                        w->held_size = size;
+                        w->held_number = number;
+                        w->held_from = *from;
+                    }
                 }
-                if (number && transfer_kind == w->hold && number >= w->held_number && size <= sizeof w->held) {
-                    memcpy(w->held, bytes, size);
-                    w->held_size = size;
-                    w->held_number = number;
-                    w->held_from = *from;
-                }
+            } else {
+                number = purr_read_u32(&r);
+                index = purr_read_u32(&r);
             }
         } else if (kind == 14u && size >= 19u) {
             memcpy(&number, bytes + 11, 4);
@@ -1938,21 +1947,21 @@ PURR_TEST(visibility_repairs_send_no_welcome_and_reject_bad_repair_chunks)
         if (!wire.joined && status.state == PURR_SESSION_CONNECTED && status.verified_tick > 10u) wire.joined = true;
         if (!injected && step >= 180u && wire.joined && wire.tag) {
             injected = true;
-            // Authenticated hostile self-describing repair chunks (bad flags, zero size, bad index, past tick,
-            // trailing bytes, mismatched chunk length) must all be ignored without corrupting state.
+            // Authenticated hostile self-describing repair chunks (bad flags, non-canonical multi/index,
+            // zero total_size, bad index, past tick, empty payload) must all be ignored without corrupting state.
             for (uint32_t bad = 0; bad < 6u; bad++) {
                 purr_writer w = {wire.inject, sizeof wire.inject, 0, false, false};
                 purr_write_u16(&w, 0x5449u);
                 purr_write_u8(&w, (uint8_t)(0x80u | 4u));
                 purr_write_u64(&w, wire.tag);
-                purr_write_u8(&w, bad == 0u ? 0x80u : 1u);
-                purr_write_u32(&w, 9999u);
+                const uint8_t flags = bad == 0u ? 0x80u : bad == 1u ? (1u | 8u) : bad == 2u ? (1u | 16u)
+                    : bad == 4u ? (1u | 8u | 16u) : 1u;
+                purr_write_u8(&w, flags);
+                purr_write_varint(&w, 9999u);
                 purr_write_varint(&w, bad == 3u ? 1u : status.verified_tick + 5u);
-                purr_write_varint(&w, bad == 1u ? 0u : bad == 5u ? 20u : 10u);
-                purr_write_u32(&w, bad == 2u ? 5u : 0u);
-                purr_write_u16(&w, 10u);
-                for (uint32_t k = 0; k < 10u; k++) purr_write_u8(&w, 0u);
-                if (bad == 4u) purr_write_u8(&w, 0u);
+                if (flags & 8u) purr_write_varint(&w, bad == 1u ? 10u : 2500u);
+                if (flags & 16u) purr_write_varint(&w, bad == 4u ? 5u : 1u);
+                if (bad != 5u) for (uint32_t k = 0; k < 10u; k++) purr_write_u8(&w, 0u);
                 wire.inject_size = w.size;
                 purr_client_update(client, now);
             }

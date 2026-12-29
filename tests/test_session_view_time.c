@@ -563,12 +563,8 @@ static uint32_t delayed_receive(void *self, purr_address *from, void *bytes, uin
         const uint8_t *head = bytes;
         bool hold = size >= 4u && !(head[2] & 0x80u) && head[3] == 2u;
         if (!hold && size >= 12u && (head[2] & 0x80u) && (head[2] & 0x7Fu) == 4u && (head[11] & 3u)) {
-            purr_reader r = {head, size, 12u, false};
-            (void)purr_read_u32(&r);
-            (void)purr_read_varint(&r);
-            (void)purr_read_varint(&r);
-            const uint32_t index = purr_read_u32(&r);
-            hold = !r.failed && index == 0u;
+            const uint8_t flags = head[11];
+            hold = !(flags & 16u); // CHUNK_HAS_INDEX clear means chunk 0
         }
         if (!hold) return size;
         // Hold metadata across an update while its authenticated chunks pass.

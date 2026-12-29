@@ -168,3 +168,39 @@ PURR_TEST(recipient_delta_large_baseline_keeps_early_matches)
     free(now);
     free(base);
 }
+
+PURR_TEST(recipient_delta_raw_round_trips_and_rejects_truncation_and_trailing)
+{
+    uint8_t base[20000], now[20000], out[20000];
+    uint32_t x = 0x51a3c9e7u;
+    for (uint32_t i = 0; i < sizeof base; i++) {
+        x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+        base[i] = (uint8_t)x;
+    }
+    const uint32_t lengths[] = {0u, 1u, 16u, 512u, 16384u, 20000u};
+    for (uint32_t k = 0; k < sizeof lengths / sizeof lengths[0]; k++) {
+        const uint32_t n = lengths[k];
+        memcpy(now, base, n);
+        if (n >= 4u) { now[0] ^= 0x3Cu; now[n - 1u] ^= 0x5Au; }
+        uint32_t size = 0;
+        uint8_t *bytes = purr_recipient_delta_pack_raw(now, n, base, n, &size, NULL);
+        PURR_REQUIRE(bytes && size >= 1u);
+        memset(out, 0xA5, n);
+        PURR_CHECK(purr_recipient_delta_unpack_raw(out, n, base, n, bytes, size));
+        PURR_CHECK(!n || memcmp(out, now, n) == 0);
+        for (uint32_t cut = 0; cut < size; cut++) {
+            uint8_t *shortened = malloc(cut ? cut : 1u);
+            PURR_REQUIRE(shortened);
+            memcpy(shortened, bytes, cut);
+            PURR_CHECK(!purr_recipient_delta_unpack_raw(out, n, base, n, shortened, cut));
+            free(shortened);
+        }
+        uint8_t *trailing = malloc((size_t)size + 1u);
+        PURR_REQUIRE(trailing);
+        memcpy(trailing, bytes, size);
+        trailing[size] = 0;
+        PURR_CHECK(!purr_recipient_delta_unpack_raw(out, n, base, n, trailing, size + 1u));
+        free(trailing);
+        free(bytes);
+    }
+}
