@@ -141,7 +141,7 @@ func emit() -> void:
 		lower._cur_class = d.owner
 		lower._emit("\nstruct %s\n{" % type, d.file, d.line)
 		for f in d.fields.values():
-			var line := lower._field_decl_line({"name": d.owner}, f, false)
+			var line := lower._field_decl_line({"name": d.owner, "slot": "data:" + type}, f, false)
 			if line != "":
 				lower._emit(line, d.file, f.line)
 		lower._emit("}", d.file, d.line)

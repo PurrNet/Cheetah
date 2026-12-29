@@ -362,7 +362,8 @@ func _use(_delta: float) -> void:
 ```
 
 `slots[i]`, a loop's variable and `var slot := slots[i]` are the object in the array, as in Godot. Another script writes
-`Backpack.Slot`. `_process` and views read the same objects off the node, each with its fields and functions.
+`Backpack.Slot`. `_process` and views read the same objects off the node, each with its fields and functions. A field can
+keep a player, as a script's own does: `var player := 0` in a `class Row:` of a scoreboard.
 
 An object the match changes is in one place at a time. To put it in a second, take it out of the first or make another with
 `Slot.new()`. One that nothing changes after `new()`, like a price, can be in many.

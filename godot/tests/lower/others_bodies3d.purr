@@ -1,0 +1,72 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Pad
+{
+    Entity ball;
+    float top = 0.0;
+}
+
+event(Box3D.Touched t) Pad__entered(mut Pad pad, mut World world)
+{
+    if (world.Has<Godot.RigidBody>(t.other))
+    {
+        world.Edit<Box3D.Body>(t.other, edited) { edited.velocity = float3(0, 1, 0) * 5.0; }
+        world.Edit<Box3D.Body>(t.other, edited) { edited.velocity.x += 1.0; }
+        world.Edit<Box3D.Body>(t.other, edited) { edited.angularVelocity = float3(0, 0, 0); }
+        pad.top = Math.Max(pad.top, Math.Length(world.Get<Box3D.Body>((t.other)).velocity));
+    }
+    else if (world.Has<Godot.CharacterBody>(t.other))
+    {
+        world.Edit<Godot.Character3D>(t.other, edited) { edited.velocity += float3(0, 1, 0); }
+    }
+}
+
+event(Box3D.Parted t) Pad__exited(with Pad, mut World world)
+{
+    mut Entity it = t.other;
+    if (world.Exists(it))
+    {
+        world.Edit<Box3D.Body>(it, edited) { edited.velocity *= 0.5; }
+    }
+}
+
+[Tick]
+system Pad__step(Pad pad, mut World world)
+{
+    if (world.Exists(pad.ball) && world.Get<Box3D.Body>(pad.ball).velocity.y > 9.0)
+    {
+        world.Edit<Box3D.Body>(pad.ball, edited) { edited.velocity.y = 9.0; }
+        Godot.Impulse(world, pad.ball, float3(0, -1, 0));
+    }
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    component RigidBody { }
+    component CharacterBody { }
+    void Impulse(mut World world, Entity e, float3 impulse)
+    {
+        Expected(e);
+        if (world.Has<Box3D.Body>(e)) world.Edit<Box3D.Body>(e, b) { b.impulse += impulse; }
+    }
+}
