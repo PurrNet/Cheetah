@@ -1963,7 +1963,36 @@ PURR_TEST(embed_log_is_the_other_programs)
     PURR_CHECK(purr_embed_create(&(purr_embed_desc){.library_dir = "no-such-folder-of-builds", .argc = 1, .argv = argv,
                                                     .build_hint = "press Play"}) == NULL);
     PURR_CHECK(said(PURR_EMBED_LOG_PROBLEM, "no build of the game in no-such-folder-of-builds yet; press Play"));
+    PURR_CHECK(purr_embed_create(&(purr_embed_desc){.argc = 1, .argv = argv}) == NULL);
+    PURR_CHECK(said(PURR_EMBED_LOG_PROBLEM, "there's no game to start"));
+    PURR_CHECK(purr_embed_create(NULL) == NULL);
+    PURR_CHECK(said(PURR_EMBED_LOG_PROBLEM, "there's no game to start"));
 #endif
+}
+
+// One game at a time. A second is refused with what to do, as an error of the program's (Unity's Console had only "the
+// game didn't start. See the errors above", with none above it): the first goes on, and once it ends another starts
+PURR_TEST(embed_says_why_a_second_game_is_refused)
+{
+    char *argv[] = {program, (char *)"--start"};
+    purr_embed *e = start(2, argv);
+    PURR_REQUIRE(e != NULL);
+    frames(e, 5, NULL);
+    const int ticks = seen_ticks;
+    (void)purr_embed_problems(e); // What was said before
+    PURR_CHECK(purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = 2, .argv = argv}) == NULL);
+#if !defined(__wasm__) // (A page's console has it)
+    const char *why = purr_embed_problems(NULL);
+    PURR_CHECK(strstr(why, "already runs a game") != NULL);
+    PURR_CHECK(strstr(why, "restart this program") != NULL);
+#endif
+    frames(e, 5, NULL);
+    PURR_CHECK(seen_ticks > ticks);
+    purr_embed_destroy(e);
+    e = start(2, argv);
+    PURR_REQUIRE(e != NULL);
+    PURR_CHECK(strcmp(purr_embed_problems(e), "") == 0);
+    purr_embed_destroy(e);
 }
 
 // Main's match held for an opening (purr_embed_desc.start_held): the commands given it run as it starts, before Main's
