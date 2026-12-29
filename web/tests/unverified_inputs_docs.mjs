@@ -1,11 +1,12 @@
-// The Consensus page's own example of others' inputs over WebRTC (docs/pages/consensus.md), as it's written there: three
-// pages in frames of one page. Ana and Ben pass each other their inputs; Cy, who isn't in the room, says to be Ben and
-// neither gets Ana's inputs nor is heard; Cy comes into the room and says to have Ben's certificate, and a
-// connection Ana makes for Cy that ends at Ben isn't used by either; Ben, whose page closes no connection of its own, leaves and takes his seat again
-// with the same certificate while Ana's page stands still, and only a new connection counts; and Ana goes straight to Cy's room, with no leave, where the channel and an
-// offer of the last room are over, and the connection to Cy that she makes as she hears she's in is used. Last, Cy and Dee
-// in another room say to have the certificates of Ben and Ana, and a connection between those two rooms isn't used. The pages pass on the offers and answers here, as the example
-// leaves that to the game.
+// The Consensus page's own example of others' inputs over WebRTC (docs/pages/consensus.md), as it's written there: four
+// pages in frames of one page. Ana and Ben pass each other their inputs. Cy, who isn't in the room, says to be Ben, and Ana
+// closes the connection. Cy comes into the room and says to have Ben's certificate, and both ends refuse a connection that
+// Ana makes for Cy and that ends at Ben. Ben, whose page closes no connection of its own, leaves and takes his seat again
+// with the same certificate while Ana's page stands still, and only a new connection counts. Ana goes straight to Cy's room,
+// with no leave: the channel and an offer of the last room are over, and the connection to Cy that she makes as she hears
+// she's in is used, until he opens a second channel on it. Last, Cy and Dee, in another room, say to have the certificates
+// of Ben and Ana, and both ends refuse a connection between the two rooms. The pages pass on the offers and answers here, as
+// the example leaves that to the game.
 //
 //   node web/tests/unverified_inputs_docs.mjs <an installed purr> <chrome or edge>   (after `npm --prefix web run build`)
 import { createServer } from 'vite';
@@ -57,20 +58,24 @@ else {
         channels.set(this, channel);
         return channel;
     };
-    if (who === "ben") RTCPeerConnection.prototype.close = () => {}; // So it's the others' pages that have to
+    // What a page closes is noted. Ben's closes nothing, so that the others' have to, and neither end of a held one goes, so
+    // that each has to refuse it by itself
+    const closed = new Set<RTCPeerConnection>(), held = new Set<RTCPeerConnection>(), closes = RTCPeerConnection.prototype.close;
+    RTCPeerConnection.prototype.close = function () {
+        closed.add(this);
+        if (who !== "ben" && !held.has(this)) closes.call(this);
+    };
     const { connectTo, sim } = await import("./example");
     const { Peer } = await import("./peer");
     // Its connections to the other pages, each by a name of its own, and the room each was made in
     const connections = new Map<string, { peer: RTCPeerConnection; channel: RTCDataChannel; room: string }>();
-    const says = { room: "", player: 0, players: 0, left: 0, went: 0, kept: 0, paused: false, taken: 0, forged: 0,
+    const says = { room: "", player: 0, players: 0, left: 0, went: 0, kept: 0, paused: false, taken: 0,
         calls: {} as Record<number, number>, claims: {} as Record<number, string>, named: {} as Record<string, string>,
         got: {} as Record<string, number>, state: {} as Record<string, string>, over: {} as Record<string, boolean> };
     Session.onDisconnected(() => { says.left++; });
     Session.onPlayerLeft(() => { says.went++; });
-    // One that says it's of this tick is of the test's own making, and no input
-    const FORGED = 0x7fffffff, add = sim.addUnverifiedInput.bind(sim);
+    const add = sim.addUnverifiedInput.bind(sim);
     sim.addUnverifiedInput = unverified => {
-        if (unverified.tick === FORGED) says.forged++;
         says.calls[unverified.player] = (says.calls[unverified.player] ?? 0) + 1; // Used or not
         const taken = add(unverified);
         if (taken) says.taken++;
@@ -89,6 +94,7 @@ else {
         if (!peer) throw new Error("no connection to player " + as);
         const channel = as ? channels.get(peer)! : peer.createDataChannel(name);
         connections.set(id, { peer, channel, room: sim.status.room });
+        if (id === "copied" || id === "rooms") held.add(peer);
         says.got[id] = 0;
         peer.addEventListener("datachannel", ({ channel: theirs }) => {
             says.named[id] = theirs.label;
@@ -100,7 +106,7 @@ else {
         const peer = make(id, as);
         await peer.setLocalDescription();
         await settled(peer);
-        if (other !== "nobody") send(other, id, { offer: peer.localDescription!.toJSON(), as: here, name: [sim.status.room, as, sim.status.player].join(" ") });
+        if (other !== "nobody") send(other, id, { offer: peer.localDescription!.toJSON(), as: here, name: channels.get(peer)!.label.split(" ").reverse().join(" ") });
     }
     // Whom to connect to as soon as the page is in the next room, and by which id
     let greet: [string, string] | null = null;
@@ -128,16 +134,12 @@ else {
             sim.setInput(steer);
             sim.frame();
             // Whatever the frame said, none is left of a room the page isn't in any more
-            for (const { peer, room } of connections.values()) if (room !== sim.status.room && peer.signalingState !== "closed") says.kept++;
+            for (const { peer, room } of connections.values()) if (room !== sim.status.room && !closed.has(peer)) says.kept++;
         }
         if (++count % 6) return;
         for (const [id, { peer, channel }] of connections) {
             says.state[id] = channel.readyState;
-            says.over[id] = peer.signalingState === "closed";
-            if (id !== "forged" || channel.readyState !== "open" || who !== "cy") continue;
-            const message = new Uint8Array(8);
-            new DataView(message.buffer).setUint32(0, FORGED);
-            channel.send(message);
+            says.over[id] = closed.has(peer);
         }
         says.room = sim.status.room;
         says.player = sim.status.player;
@@ -152,6 +154,7 @@ else {
         }
         else if (what === "leave") Session.leave();
         else if (what === "claim") sim.entities(Peer).find(peer => peer.isOwner)!.connectsWith(decodeURIComponent(rest[0]!));
+        else if (what === "twice") connections.get(rest[0]!)!.peer.createDataChannel(connections.get(rest[0]!)!.channel.label);
         else if (what === "pause") says.paused = !says.paused;
         else if (what === "connect") { // To whom, by which id, as which player they are here, and as which this one is there
             const [other, id, as, here] = rest as [string, string, string, string];
@@ -190,11 +193,11 @@ try {
     step('two players predict with what they send each other');
 
     ana.orders.push(`connect cy forged ${ben.now.player} 0`);
-    await until('cy connected to ana', () => cy.now.state.forged === 'open' && ana.now.got.forged > 20);
+    await until('ana closed the one to cy', () => ana.now.over.forged);
     const { taken } = ana.now;
-    await until("and ana still has ben's", () => ana.now.taken > taken + 60);
-    assert.deepEqual([ana.now.forged, cy.now.got.forged], [0, 0], sees());
-    step("another's connection in a player's name is neither heard nor told");
+    await until("and still has ben's", () => ana.now.taken > taken + 60);
+    assert.equal(cy.now.got.forged, 0, sees());
+    step("another's connection in a player's name is closed");
 
     // Ana's connection for Cy ends at Ben, as when Cy passes her offer on to him and his answer back
     cy.orders.push('join ' + ana.now.room);
@@ -202,7 +205,7 @@ try {
     cy.orders.push('claim ' + encodeURIComponent(ana.now.claims[ben.now.player]));
     await until("cy says to have ben's certificate", () => [ana, ben].every(p => p.now.claims[cy.now.player] === p.now.claims[ben.now.player]));
     ana.orders.push(`connect ben copied ${cy.now.player} ${ana.now.player}`);
-    await until('it is connected, and closed', () => ana.now.named.copied && ben.now.named.copied && ana.now.over.copied);
+    await until('it is connected, and both refuse it', () => [ana, ben].every(p => p.now.named.copied && p.now.over.copied));
     const used = { ana: ana.now.taken, ben: ben.now.taken };
     await until('the one between them is still used', () => ana.now.taken > used.ana + 60 && ben.now.taken > used.ben + 60);
     assert.deepEqual([ana.now.calls[cy.now.player], ana.now.got.copied, ben.now.got.copied], [undefined, 0, 0], sees());
@@ -238,11 +241,14 @@ try {
     await until("each has the other's inputs in it", () => ana.now.got.cy > 60 && ana.now.taken > before.ana + 60 && cy.now.taken > before.cy + 60);
     assert.equal(ana.now.over.cy, false, 'and the room told after it left the connection made as she came in');
     assert.equal(ben.now.got.again, last, sees());
-    assert.equal(ana.now.forged, 0, sees());
     assert.ok(lay.apart === undefined, `the worlds differ for ${lay.apart}`);
     step('a room joined from another starts with no connection of the last');
 
-    // The two rooms have the same seats, so that only the room tells the one connection from the other
+    cy.orders.push('twice cy');
+    await until('ana closed a connection with a second channel', () => ana.now.over.cy);
+    step('a page gets one channel from another');
+
+    // The two rooms have the same seats
     ben.orders.push('leave');
     await until('ben gone again', () => !ben.now.room);
     ben.orders.push('open');
@@ -256,7 +262,7 @@ try {
     await until("cy and dee say to have the others' certificates", () => ana.now.claims[cy.now.player] === bens && ben.now.claims[dee.now.player] === anas);
     const calls = [ana.now.calls[cy.now.player], ben.now.calls[dee.now.player]];
     ana.orders.push(`connect ben rooms ${cy.now.player} ${dee.now.player}`);
-    await until('the rooms are connected, and it is closed', () => ana.now.named.rooms && ben.now.named.rooms && ana.now.over.rooms);
+    await until('the rooms are connected, and both refuse it', () => [ana, ben].every(p => p.now.named.rooms && p.now.over.rooms));
     await new Promise(done => setTimeout(done, 500));
     assert.deepEqual([ana.now.calls[cy.now.player], ben.now.calls[dee.now.player], ana.now.got.rooms, ben.now.got.rooms], [...calls, 0, 0], sees());
     step('a connection between two rooms is not used');

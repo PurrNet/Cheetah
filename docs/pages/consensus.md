@@ -309,8 +309,11 @@ import { command, Events, on, Simulated, withOwnership } from "@purrnet/cheetah"
 // One for each player, for as long as they're in the room
 export class Peer extends Simulated {
     fingerprint = "";
+    stay = 0;   // rolled by the match, so no other stay has it, in this room or another
 
-    @on(Events.PlayerJoined) static joined(e: Events.PlayerJoined) { Peer.spawn({ owner: e.player }); }
+    @on(Events.PlayerJoined) static joined(e: Events.PlayerJoined) {
+        Peer.spawn({ owner: e.player, stay: Math.random() });
+    }
 
     @on(Events.PlayerLeft) static left(e: Events.PlayerLeft) {
         for (const peer of Peer.findAll()) if (peer.owner === e.player) peer.destroy();
@@ -321,7 +324,8 @@ export class Peer extends Simulated {
 ```
 
 A player could give another's fingerprint there, and pass your offer on to them. So each page also names its channel after
-the room, itself and the player it's for. The name goes through the connection, where nobody between the two can change it.
+its own player's stay in the room and the other's. The name goes through the connection, where nobody between the two can
+change it.
 
 The page makes each connection for one player's `Peer`, and uses it only once the other page's channel has the right name,
 and while that `Peer` is there and has the fingerprint the connection proved:
@@ -332,12 +336,12 @@ import { game } from "./game/game.js";
 import { Peer } from "./peer.js";
 
 const sim = await Simulation.load(game);
-interface Link { room: string; peer: Peer; connection: RTCPeerConnection; channel: RTCDataChannel; named: boolean; proven: boolean }
+interface Link { room: string; peer: Peer; connection: RTCPeerConnection; channel: RTCDataChannel; named: boolean }
 const links = new Set<Link>();
 
 // "" for a description that names no fingerprint, or more than one: it could prove either
-function fingerprintOf(description: RTCSessionDescriptionInit | null) {
-    const named = new Set((description?.sdp?.match(/^a=fingerprint:.*$/gim) ?? []).map(line => line.trim().toLowerCase()));
+function fingerprintOf(description: RTCSessionDescriptionInit) {
+    const named = new Set((description.sdp?.match(/^a=fingerprint:.*$/gim) ?? []).map(line => line.trim().toLowerCase()));
     return named.size === 1 ? [...named][0]! : "";
 }
 
@@ -355,13 +359,11 @@ function drop(link: Link) {
     link.connection.close();
 }
 
-// Whether both the other page and the room say that it's theirs. Once it was and no longer is, it's over for good
+// Whether both the other page and the room say that it's theirs. Once the room says it isn't, it's over for good
 function isTheirs(link: Link) {
-    const { peer, connection } = link, proves = fingerprintOf(connection.currentRemoteDescription);
-    const theirs = link.named && peer.alive && proves !== "" && proves === peer.fingerprint;
-    if (theirs) link.proven = true;
-    else if (link.proven || !peer.alive) drop(link);
-    return theirs;
+    const { peer, connection: { currentRemoteDescription: description } } = link;
+    if (!peer.alive || description && peer.fingerprint && fingerprintOf(description) !== peer.fingerprint) drop(link);
+    return link.named && peer.fingerprint !== "";
 }
 
 // Joining another room from this one says no onDisconnected
@@ -381,23 +383,25 @@ sim.onInput(({ tick, input }) => {                      // each of your inputs, 
 });
 
 // A connection to `player`, whom Session.players has. Both pages call it, and your game passes on the offer, the answer and
-// the candidates, only between players in the same room. It closes when either leaves the room: whoever takes the seat next
-// needs another
+// the candidates, only between players whom its server knows to be in the same room. It closes when either leaves the room:
+// whoever takes the seat next needs another
 export function connectTo(player: PlayerID): RTCPeerConnection | null {
     const peer = sim.entities(Peer).find(peer => peer.owner === player);
-    const { room } = Session, me = sim.status.player;
-    if (!room || !peer || peer.isOwner) return null;
+    const mine = sim.entities(Peer).find(peer => peer.isOwner);
+    if (!Session.room || !peer || !mine || peer.isOwner) return null;
+    const name = `${mine.stay} ${peer.stay}`, others = `${peer.stay} ${mine.stay}`;
     const connection = new RTCPeerConnection({ certificates: [certificate] });
-    const channel = connection.createDataChannel(`${room} ${me} ${player}`, { ordered: false, maxRetransmits: 0 });
-    const link: Link = { room, peer, connection, channel, named: false, proven: false };
+    const channel = connection.createDataChannel(name, { ordered: false, maxRetransmits: 0 });
+    const link: Link = { room: Session.room, peer, connection, channel, named: false };
     links.add(link);
     channel.onclose = () => drop(link);
     connection.ondatachannel = ({ channel: theirs }) => {   // each page sends on its own channel, and hears the other's
-        if (theirs.label !== `${room} ${player} ${me}`) return drop(link);
+        if (link.named || theirs.label !== others) return drop(link);
         link.named = true;
         theirs.binaryType = "arraybuffer";
         theirs.onmessage = ({ data }: MessageEvent<unknown>) => {
-            if (!(data instanceof ArrayBuffer) || data.byteLength < 5 || data.byteLength > 258) return;   // a tick, and 1 to 254 bytes
+            // A tick, and 1 to 254 bytes
+            if (!(data instanceof ArrayBuffer) || data.byteLength < 5 || data.byteLength > 258) return;
             if (!isTheirs(link)) return;
             const tick = new DataView(data).getUint32(0);
             sim.addUnverifiedInput({ player, tick, input: new Uint8Array(data, 4) });
@@ -421,7 +425,9 @@ does: the page corrects itself once the tick closes. So the channel needs neithe
   came or went, as it still shows who had the seat before.
 - The others get your input before its tick closes, so a changed game could react to it in the same tick. Don't send
   inputs this way in a game where that matters.
-- A direct connection shows the players each other's IP address.
+- A direct connection shows the players each other's IP address. Someone in two rooms can also pass offers on between them,
+  and the page only closes such a connection once it's made. If players shouldn't see each other's address, use a TURN
+  server and give the connection `iceTransportPolicy: "relay"`.
 :::
 
 :::unity godot godot-csharp unreal
