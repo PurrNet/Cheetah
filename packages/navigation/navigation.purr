@@ -1357,6 +1357,8 @@ data Baked
     NavMesh mesh;
     string agent; // the agent type it's for, by the project's name for it
     bool first; // ...which is the one code that names none asks for
+    float radius; // that agent's size, where who names none is given the ground that fits them (AgentThatFits)
+    float height; // ...0 where only how wide they are counts
     List<int> layers; // the bits of a query's mask that walk each area, where they aren't 1 << area
 }
 

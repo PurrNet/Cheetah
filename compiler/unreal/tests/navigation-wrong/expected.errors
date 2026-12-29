@@ -8,7 +8,7 @@ Wrong.h:20:66: error: PUE0005: FindPath fills this in, so it's a TArray of yours
 Wrong.h:21:3: error: PUE0007: FMatchNavigation has no FindNearest simulated code can call
    21 | 		FMatchNavigation::FindNearest(FVector(0, 0, 0), Ground);
       | 		^
-      = note: it has FindPath, Nearest, Raycast, For and MaskOf
+      = note: it has FindPath, Nearest, Raycast, For, MaskOf and SetGround
 Wrong.h:22:25: error: PUE0005: this is int32, and FName goes here
    22 | 		FMatchNavigation::For(3).FindPath(FVector(0, 0, 0), FVector(1, 1, 1), Corners);
       | 		                      ^

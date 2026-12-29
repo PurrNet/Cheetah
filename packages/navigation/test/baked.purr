@@ -22,9 +22,12 @@ singleton Ask
     bool built; // each row is as Build makes it, but for the edges the baker joined and Build doesn't
     int joined; // ...and how many of those Tiles has
     int gridJoined; // ...and Grid, whose triangles share their corners
+    float radius; // someone this size, who walks the ground of an agent they fit in
+    float height;
+    int fits; // whose that is, of Agent's
 }
 
-component Walker { }
+component Stroller { }
 component Late { }
 component Switched { }
 
@@ -43,7 +46,7 @@ string Agent(int i)
 
 event(EarlySpawned) Setup(with Main)
 {
-    Spawn(Walker);
+    Spawn(Stroller);
     Spawn(Surfaces { all = [Surface { baked = Baked.Tiles }, Surface { baked = Baked.Grid }, Surface { baked = Baked.Apart }, Surface { baked = Baked.Toll }, Surface { baked = Baked.Regions }, Surface { baked = Baked.Deck }, Surface { baked = Baked.Slant }] });
     // One NavMesh in two places: on an object turned a quarter, so that it runs along -x from (100, 5, 0), 1 along that object's
     // own x and as big as it was baked; and where the scene has it
@@ -59,7 +62,7 @@ int Asked()
     return BakedPath("", float3(1, 0, 1), float3(7, 0, 3), -1, corners) == PathStatus.Complete ? corners.count : -1;
 }
 
-event(Spawned) First(with Walker, mut Ask ask) { ask.first = Asked(); }
+event(Spawned) First(with Stroller, mut Ask ask) { ask.first = Asked(); }
 event(EarlySpawned) Early(with Late, mut Ask ask) { ask.early = Asked(); }
 
 [Tick]
@@ -83,6 +86,10 @@ system Answer(mut Ask ask)
     ask.hit = hit;
     ask.found = BakedNearest(agent, ask.from, ask.mask, out var near);
     ask.near = near;
+    string whose = AgentThatFits(ask.radius, ask.height);
+    ask.fits = -1;
+    for (var i = 0; i < 9; i++)
+        if (whose == (i == 0 ? "Walker" : Agent(i))) ask.fits = i;
 }
 
 bool Same(List<int> a, List<int> b)

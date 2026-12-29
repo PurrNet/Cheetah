@@ -1,12 +1,12 @@
 // Where someone walks and how they get there: what Agent (agent.purr), which moves its own object, and Follower
-// (follower.purr), which tells who moves theirs where to, both go by.
+// (follower.purr), which tells who moves theirs where to, both go by. A game that has a Walker of its own leads it itself (Heads).
 //
 // Where a walker stands and its path are kept in the space of the ground it's on, so both go along with ground that moves.
 // No path goes from one surface over to another.
 
 namespace Navigation;
 
-#if PACKAGE_NAMED_Agent || PACKAGE_NAMED_Follower || PACKAGE_DECLARED
+#if PACKAGE_NAMED_Agent || PACKAGE_NAMED_Follower || PACKAGE_NAMED_Walker || PACKAGE_DECLARED
 
 // A path someone walks, in the space of the ground it's on
 struct Route
@@ -68,6 +68,9 @@ bool IsOn(Walker way, SurfaceNear ground) { return ground.found && ground.entity
 
 // A point of its ground's space in the world, as the ground was when it last walked
 float3 OutOf(Walker way, float3 p) { return Math.Rotate(way.groundRotation, p) + way.groundPosition; }
+
+// How far off the ground someone may be put on it, by how tall they are: as far as Unity's agent of the same size finds it, and no less
+float ReachOf(float height) { return Math.Max(height, 2) * 4; }
 
 // Puts it on the ground nearest `feet`: false, and on none, where that's further off than `reach`
 bool Settle(mut Walker way, float3 feet, float reach) given (World purrWorld)
@@ -320,4 +323,90 @@ void SetType(mut Walker way, string type)
     way.route = default;
     way.placed = false;
 }
+
+#if PACKAGE_NAMED_Walker || PACKAGE_DECLARED
+// ---------------------------------------------------------------- one whose object something else walks, as Unreal's Purr Path Following
+//
+//     Sends(way, target);
+//     ...every tick
+//     if (Heads(way, feet, 1.8, 0.35)) walk straight to NextCorner(way)
+
+// The agent whose ground is for one of this size, as Unreal picks it for a pawn (UNavigationSystemV1::GetNavDataForProps): the
+// smallest it fits in, or where it's larger than each the one nearest to it. "" where nothing is baked
+string AgentThatFits(float radius, float height) given (query (Surfaces surfaces) purrSurfaces)
+{
+    mut string best = "";
+    mut bool any = false;
+    mut bool bestFits = false;
+    mut float bestWide = 0;
+    mut float bestTall = 0;
+    foreach (var row in purrSurfaces)
+    {
+        for (var i = 0; i < row.surfaces.all.count; i++)
+        {
+            Baked baked = row.surfaces.all[i].baked;
+            float wide = baked.radius - radius;
+            float tall = baked.height > 0 ? baked.height - height : 0;
+            bool fits = wide >= 0 && tall >= 0;
+            if (any && (fits != bestFits ? bestFits : !(FitsBetter(wide, bestWide) || wide == bestWide && FitsBetter(tall, bestTall)))) continue;
+            any = true;
+            bestFits = fits;
+            best = baked.agent;
+            bestWide = wide;
+            bestTall = tall;
+        }
+    }
+    return best;
+}
+
+// Of two that are so much larger than someone, or below 0 smaller
+bool FitsBetter(float by, float than)
+{
+    if (by >= 0) return than < 0 || by < than;
+    return than < 0 && by > than;
+}
+
+void Sends(mut Walker way, float3 to)
+{
+    way.destination = to;
+    way.wants = true;
+}
+
+// Leads it on from where its object's feet are now. `height` is how tall it is, and `near` how close it comes to a corner before
+// it looks past it. False where it has no ground under it, or no way
+bool Heads(mut Walker way, float3 feet, float height, float near) given (World purrWorld)
+{
+    if (!way.wants || !Finite(feet) || !Finite(way.destination)) return false;
+    mut SurfaceNear ground = GroundOf(way);
+    if (ground.found) Carry(way, ground, out _);
+    float3 was = way.at;
+    if (!Settle(way, feet, ReachOf(height))) return false;
+    ground = GroundOf(way);
+    if (ground.index < 0) HeadOn(way, ground, purrWorld.Get<Ground>(ground.entity).mesh, was, near);
+    else HeadOn(way, ground, ground.baked.mesh, was, near);
+    return way.route.any;
+}
+
+void HeadOn(mut Walker way, SurfaceNear ground, NavMesh mesh, float3 was, float near) given (World purrWorld)
+{
+    bool had = way.route.any; // `was` is of this ground, and not of one it left
+    if (!had || Into(ground, way.destination) != way.route.asked) Lead(way, ground, mesh);
+    if (!way.route.any) return;
+    Follow(way, ground, mesh, had ? was : way.at, near);
+    if (!way.route.any || way.route.status == PathStatus.Complete || way.route.next < way.route.corners.count - 1) return;
+    if (Across(way.at, way.route.corners[way.route.next]) <= Math.Max(near, 0.02)) Ends(way, ground, mesh);
+}
+
+// The place on the ground to walk straight to, and its path's end
+float3 NextCorner(Walker way) { return way.route.any ? OutOf(way, way.route.corners[way.route.next]) : way.position; }
+float3 LastCorner(Walker way) { return way.route.any ? OutOf(way, way.route.corners[way.route.corners.count - 1]) : way.position; }
+
+// How long its path is past the next corner
+float Beyond(Walker way)
+{
+    mut float left = 0;
+    for (var i = way.route.next + 1; i < way.route.corners.count; i++) left += Math.Distance(way.route.corners[i - 1], way.route.corners[i]);
+    return left;
+}
+#endif
 #endif

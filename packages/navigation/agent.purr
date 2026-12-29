@@ -83,8 +83,8 @@ float3 FeetOf(Agent agent, Entity self) given (World purrWorld)
     return place.c3.xyz - float3(0, Lift(agent, place), 0);
 }
 
-// How far off the ground it's put on may be: as far as Unity's agent of the same size finds it, and no less
-float Reach(Agent agent) { return Math.Max(agent.height, 2) * 4; }
+// How far off the ground it's put on may be
+float Reach(Agent agent) { return ReachOf(agent.height); }
 
 bool Settle(mut Agent agent, float3 feet) given (World purrWorld)
 {

@@ -78,7 +78,7 @@ target_compile_definitions(purr_navigation_calls PRIVATE NAVIGATION_CALLS)
 add_test(NAME purr_navigation_calls COMMAND purr_navigation_calls)
 # ...and the NavMeshes baked in an engine's editor: a .purrbake's, in a match that asks them
 purr_add_game(purr_navigation_baked SOURCES navigation/test/baked.purr navigation/test/levels.purrbake NAME baked
-    PACKAGES Navigation navigation/navigation.purr
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/baked_test.c)
 target_include_directories(purr_navigation_baked PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purr_navigation_baked COMMAND purr_navigation_baked)
