@@ -39,6 +39,9 @@ namespace
 			bSays &= Words.Contains(Part, ESearchCase::CaseSensitive);
 		}
 		Files.FindFiles(Found, *(Root / TEXT("*")), true, true);
+#if !PLATFORM_WINDOWS
+		Found.RemoveAll([](const FString& File) { return File.EndsWith(TEXT(".lock")); }); // The lock's empty file stays, except on Windows
+#endif
 		const bool bReady = Phase == TEXT("ready"), bThere = FPaths::FileExists(One.GetCommand());
 		const int32 Leaves = Is.GetIntegerField(TEXT("leaves"));
 		const bool bLeft = Found.Num() == int32(bReady) + Leaves && (Leaves == 0 || Found[0].EndsWith(TEXT(".part")));
