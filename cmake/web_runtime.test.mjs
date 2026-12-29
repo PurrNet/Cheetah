@@ -276,14 +276,14 @@ for (const variant of ['debug', 'release']) test(variant + ': a page without thr
     const headers = /Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: require-corp/;
     assert.deepEqual(await warned({ crossOriginIsolated: true }), [], 'a page with threads says nothing');
     for (const [page, why] of [
-        [{}, /can't start outside a match\. Serve this page with the headers/],
+        [{}, /can't start outside a match\. Serve this page with the headers .*look for a SharedArrayBuffer option/],
         [{ isSecureContext: false, location: { protocol: 'http:' } }, /on http:\/\/\. Serve it over https:\/\/ or from localhost/],
         [{ isSecureContext: false, location: { protocol: 'file:' } }, /opened from disk\. Serve its folder/],
-        [{ parent: {} }, /in a frame\. .*allow="cross-origin-isolated"\. On itch\.io, turn on SharedArrayBuffer support/],
+        [{ parent: {} }, /in a frame\. .*allow="cross-origin-isolated"\. .*look for a SharedArrayBuffer option/],
     ]) {
         const said = await warned(page);
         assert.equal(said.length, 1, said.join('\n'));
-        assert.match(said[0], /^purr: the game runs on one thread here/);
+        assert.match(said[0], /^purr: this page has no shared memory \(SharedArrayBuffer\), so the game runs on one thread/);
         assert.match(said[0], why);
         assert.match(said[0], headers);
     }

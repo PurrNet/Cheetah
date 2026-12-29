@@ -1998,13 +1998,15 @@
         if (saidOneThread) return;
         saidOneThread = true;
         const headers = 'the headers Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: require-corp';
-        const why = globalThis.crossOriginIsolated === true ? 'This browser has no SharedArrayBuffer. Use a current one.'
+        const hosted = 'If a site hosts the game for you, look for a SharedArrayBuffer option in its settings.';
+        const why = globalThis.crossOriginIsolated === true ? 'This browser doesn\'t have it. Use a current one.'
             : location.protocol === 'file:' ? `This page was opened from disk. Serve its folder with ${headers}.`
             : globalThis.isSecureContext === false ? `This page is on http://. Serve it over https:// or from localhost, with ${headers}.`
             : globalThis.parent && globalThis.parent !== globalThis ? `This page is in a frame. It and the page around it both need ${headers}, `
-                + 'and the iframe needs allow="cross-origin-isolated". On itch.io, turn on SharedArrayBuffer support in the game\'s embed options.'
-            : `Serve this page with ${headers}.`;
-        console.warn(`purr: the game runs on one thread here, so it's slower, and compiled workers can't start outside a match. ${why}`);
+                + `and the iframe needs allow="cross-origin-isolated". ${hosted}`
+            : `Serve this page with ${headers}. ${hosted}`;
+        console.warn('purr: this page has no shared memory (SharedArrayBuffer), so the game runs on one thread: it\'s slower, and '
+            + `compiled workers can't start outside a match. ${why}`);
     }
 
     function endThreads() {

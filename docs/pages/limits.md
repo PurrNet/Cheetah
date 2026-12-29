@@ -84,7 +84,8 @@ refused before Play, at its line, with what to write. This page is for what you 
 - There is no level editor. Your code makes the entities, and glTF files are read for the shapes the match collides with.
 - WebAssembly threads need the page served with two headers: `Cross-Origin-Opener-Policy: same-origin` and
   `Cross-Origin-Embedder-Policy: require-corp`. The project's dev server and [a shared link](share-link.md) send them.
-  On your own server, set them yourself. Without them the game runs on one thread, slower, and the browser's console says why.
+  On your own server, set them yourself. On itch.io, turn on **SharedArrayBuffer support** in the game's embed options.
+  Without them the game runs on one thread, slower, and the browser's console says why.
 - Phones' browsers haven't been tested on real devices.
 :::
 

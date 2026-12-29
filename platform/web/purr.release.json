@@ -8,12 +8,12 @@
     }
   },
   "inputs": {
-    "platform/web/purr.js": "ba517775e7de8678088c555d9a8ee34be68c18ba4b920f4fcc8d8f3ff1087ee8",
+    "platform/web/purr.js": "724dea21e4b6b070f2adc3064aa36697067613a7638fa7163fa79da78fe502ba",
     "platform/web/inflate.mjs": "90b7231efa06b5dbc285babecd9fc496f6bad66aba2e188c58af226df7cb951d",
     "platform/third_party/fflate/browser.js": "b7ca4450b19559a1d50eb381adcee94b82449674be4cd17789d9beba7e6122a1",
     "platform/third_party/fflate/LICENSE": "0a1df3a083d0c010560aa342e87959c8c1070e6fd54545741f083f22d0c8b551",
     "cmake/web_runtime.mjs": "7a202012a9e4139dfe396633b2d9a8e8ac498af67804a77d4094eb90a5597074",
     "cmake/WebRuntime.cmake": "b8a1b8613837404b2cc8f6d3c30073888a534df23a5836917065fd6d0060935e"
   },
-  "output": "88a5ae130c8bb2c17dcf0305f9c95bcdf4572c7560c01fd195a6160025ab7890"
+  "output": "879128f005f546762c0c17eb026d16a3731eb93ebf84d09651df59b33e35ee05"
 }
