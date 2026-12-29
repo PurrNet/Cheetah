@@ -1,0 +1,43 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "swap-past-end"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component ABag
+{
+    List<int> Items;
+}
+
+[Tick]
+system ABag_Swaps(mut ABag self, Time purrTime)
+{
+    if (purrTime.tick != 1)
+    {
+        return;
+    }
+    self.Items = [1, 2, 3, 4];
+    int purrAt1 = self.Items[1];
+    if (9 < self.Items.count) self.Items[1] = self.Items[9];
+    if (1 < self.Items.count) self.Items[9] = purrAt1;
+    int purrAt2 = self.Items[9];
+    if (2 < self.Items.count) self.Items[9] = self.Items[2];
+    if (9 < self.Items.count) self.Items[2] = purrAt2;
+    int Past = self.Items.count;
+    int purrAt3 = self.Items[0];
+    if (Past >= 0 && Past < self.Items.count) self.Items[0] = self.Items[Past];
+    if (0 < self.Items.count) self.Items[Past] = purrAt3;
+    int purrAt4 = self.Items.IndexOf(7);
+    int purrAt5 = self.Items[purrAt4];
+    if (3 < self.Items.count) self.Items[purrAt4] = self.Items[3];
+    if (purrAt4 >= 0 && purrAt4 < self.Items.count) self.Items[3] = purrAt5;
+    Debug.Log($"{self.Items[0]} {self.Items[1]} {self.Items[2]} {self.Items[3]}");
+    int purrAt6 = Past - 1;
+    int purrAt7 = self.Items[0];
+    if (purrAt6 >= 0 && purrAt6 < self.Items.count) self.Items[0] = self.Items[purrAt6];
+    if (0 < self.Items.count) self.Items[purrAt6] = purrAt7;
+    Debug.Log($"{self.Items[0]} {self.Items[1]} {self.Items[2]} {self.Items[3]}");
+}
+
