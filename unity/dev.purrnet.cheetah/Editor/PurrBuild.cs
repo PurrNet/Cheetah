@@ -820,9 +820,9 @@ namespace PurrNet.Cheetah.Editor
             if (PurrSaid.Kept(SessionState.GetString(ErrorsKey, "")).Exists(RefusedForLack)) SessionState.SetBool(ChangedKey, true);
         }
 
-        // The project's settings purr reads (compiler/cli/unity_physics.inc, unity_physics2d.inc, unity_input.inc and
-        // unity_assets.c), which Unity imports nothing for as they change
-        static readonly string[] settingsRead = { "DynamicsManager", "Physics2DSettings", "TagManager", "InputManager", "EditorBuildSettings" };
+        // The project's settings purr reads (compiler/cli/unity_physics.inc, unity_physics2d.inc, unity_input.inc,
+        // unity_match.inc and unity_assets.c), which Unity imports nothing for as they change
+        static readonly string[] settingsRead = { "DynamicsManager", "Physics2DSettings", "TagManager", "InputManager", "EditorBuildSettings", "PurrCheetahMatch" };
 
         // What a build is of, in a few bytes: purr itself, the project's settings, and what the compile wrote of the
         // game's C# (by what it says, so a compile that writes the same again is no change). The project's own files

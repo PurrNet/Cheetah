@@ -2169,6 +2169,13 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_I
     target_compile_definitions(purr_perf_arena_search PRIVATE ARENA_SEARCH=1)
     purr_add_game(purr_perf_arena EMBED SOURCES e2e/perf_arena.purr NAME game
         HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/perf_arena.c")
+    # What a game's Sanitize costs a match, on a server and in a room: with movement in the input, without, and hiding state
+    purr_add_game(purr_perf_sanitize SOURCES e2e/perf_sanitize.purr NAME game DEFINES MOVES HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/perf_sanitize.c")
+    purr_add_game(purr_perf_sanitize_plain SOURCES e2e/perf_sanitize.purr NAME game HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/perf_sanitize.c")
+    purr_add_game(purr_perf_sanitize_hidden SOURCES e2e/perf_sanitize.purr NAME game DEFINES MOVES HIDDEN HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/perf_sanitize.c")
+    target_compile_definitions(purr_perf_sanitize PRIVATE MOVES)
+    target_compile_definitions(purr_perf_sanitize_hidden PRIVATE MOVES HIDDEN)
+    set_target_properties(purr_perf_sanitize purr_perf_sanitize_plain purr_perf_sanitize_hidden PROPERTIES EXCLUDE_FROM_ALL TRUE)
     # What a use of a reference nothing tested costs where it names something: with nothing marked, as a developer's
     # build marks it, and as a release does
     foreach(name IN ITEMS untested untested_marked untested_stripped untested_marked_stripped)
@@ -3040,6 +3047,15 @@ foreach(variant HIDDEN SANITIZED) # ...in a game that hides state, and one whose
     string(TOLOWER "purrc_e2e_accumulate_${variant}" target)
     purr_add_game(${target} SOURCES e2e/accumulate.purr NAME game DEFINES ${variant}
         HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/accumulate_test.c)
+    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(${target} PRIVATE ${variant})
+    add_test(NAME ${target} COMMAND ${target})
+endforeach()
+purr_e2e_test(sanitize_input) # What Sanitize made of an input, on every machine: in rooms with no server and matches with one
+foreach(variant MOVES HIDDEN) # ...where it goes by movement and makes some, and in a game that hides state
+    string(TOLOWER "purrc_e2e_sanitize_input_${variant}" target)
+    purr_add_game(${target} SOURCES e2e/sanitize_input.purr NAME game DEFINES ${variant}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/sanitize_input_test.c)
     target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     target_compile_definitions(${target} PRIVATE ${variant})
     add_test(NAME ${target} COMMAND ${target})

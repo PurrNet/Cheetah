@@ -14,7 +14,7 @@ namespace PurrNet.Cheetah
     {
         static readonly GUIContent AutomaticCenterOfMass = new GUIContent("Automatic Center Of Mass", "Compute the center of mass from the object's colliders. When off, it uses Center Of Mass, in local space.");
         static readonly GUIContent Constraints = new GUIContent("Constraints", "Axes the body never moves along or turns around.");
-        static readonly GUIContent Rewind = new GUIContent("Rewind", "Keep this body's collider history for lag-compensated PurrPhysics.Rewind queries. Needs [assembly: Settings(maxRewind = ...)].");
+        static readonly GUIContent Rewind = new GUIContent("Rewind", "Keep this body's collider history for lag-compensated PurrPhysics.Rewind queries. Needs Max rewind in Project Settings > PurrNet Cheetah > Match.");
         static readonly GUIContent FreezePosition = new GUIContent("Freeze Position");
         static readonly GUIContent FreezeRotation = new GUIContent("Freeze Rotation");
         static readonly string[] Axes = { "X", "Y", "Z" };

@@ -2991,7 +2991,8 @@ public:
 ```
 
 :::unity
-`[assembly: Settings(maxRewind = 0.5f)]` keeps half a second. Tick **Rewind** on each `PurrRigidbody` or
+`[assembly: Settings(maxRewind = 0.5f)]`, or **Max rewind** in **Project Settings > PurrNet Cheetah > Match**, keeps half a
+second. Tick **Rewind** on each `PurrRigidbody` or
 `PurrCharacterController` that can be shot (or set `rb.rewind = true` in simulated code). `PurrPhysics.Rewind(out var
 world)` takes the owning player's view time; `PurrPhysics.Rewind(time, out var world)` one your input carries (a
 `ViewTime` parameter of the method). The rewound `world` asks `Raycast`, `RaycastAll`, `Linecast`, `SphereCast`,

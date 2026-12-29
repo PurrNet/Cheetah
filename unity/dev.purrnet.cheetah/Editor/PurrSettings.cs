@@ -230,7 +230,8 @@ namespace PurrNet.Cheetah.Editor
         [SettingsProvider]
         static SettingsProvider Create()
         {
-            return new PurrSettingsProvider { keywords = new[] { "Purr", "PurrNet", "simulation", "purr command", "netcode", "Consensus", "hosting", "region", "desync", "telemetry", "privacy" } };
+            return new PurrSettingsProvider { keywords = new[] { "Purr", "PurrNet", "simulation", "purr command", "netcode", "Consensus", "hosting", "region", "desync", "telemetry", "privacy",
+                "match", "max players", "timeout", "host migration", "propagate ownership", "max rewind", "prediction", "prediction range", "authenticator" } };
         }
 
         public override void OnGUI(string searchContext)
@@ -251,6 +252,8 @@ namespace PurrNet.Cheetah.Editor
                                 if (GUILayout.Button("Move to Packages", GUILayout.ExpandWidth(false)) && PurrInAssets.Move()) GUIUtility.ExitGUI();
                         }
                         Online();
+                        Title("Match");
+                        PurrMatchPage.Draw();
                         Building();
                         Playing();
                         Debugging();
