@@ -839,6 +839,14 @@ static bool decl_needs_own(const decl *d)
     return decl_has_text(d) || decl_has_shared(d);
 }
 
+// Whether a place that holds a struct, a component, a singleton or an event
+// whole takes and lets go of its value with functions of the type's own.
+static bool whole_needs_own(const type t)
+{
+    if (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_SINGLETON && t.kind != TY_EVENT) return false;
+    return t.decl && (t.decl->is_shared || decl_needs_own(t.decl));
+}
+
 // Whether `e` is a field of an object in a store: `item.count`, or `count` in a method of its class
 static bool stored_field(const expr *e)
 {
@@ -7795,7 +7803,7 @@ static void gen_spill(gen *g, const char *slot, const char *value, const type t,
     case TY_COMPONENT:
     case TY_SINGLETON:
     case TY_EVENT:
-        if (type_needs_own(t)) {
+        if (whole_needs_own(t)) {
             line(g, o, "purr_assign_%s(&%s, %s, %s);", type_cname(t.decl), slot, value, where);
             return;
         }
@@ -11480,10 +11488,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
         }
         const bool field = is_text_field(target);
         const bool ref = is_text_ref(target);
-        const bool holder = (target->type.kind == TY_STRUCT && target->type.decl
-                             && (decl_needs_own(target->type.decl) || target->type.decl->is_shared))
-                         || ((target->type.kind == TY_COMPONENT || target->type.kind == TY_SINGLETON)
-                             && decl_needs_own(target->type.decl));
+        const bool holder = target->type.kind != TY_EVENT && whole_needs_own(target->type);
         if (field || ref || holder) {
             if (!field && !ref && s->op == T_ASSIGN && target->type.kind == TY_STRUCT && target->type.decl
                 && target->type.decl->is_shared && !decl_needs_own(target->type.decl) && !target->type.decl->can_cycle
@@ -26167,8 +26172,7 @@ static void gen_frame_release(gen *g, const decl *frame)
         else if (t.kind == TY_GRID) sb_printf(o, "    purr_grid_release(&v->%s, &%s, where);\n", fc, grid_shape_name(t.decl));
         else if (t.kind == TY_ARRAY && array_needs_own(t.decl)) sb_printf(o, "    purr_array%d_release(&v->%s, where);\n", t.decl->index, fc);
         else if (t.kind == TY_STRUCT && is_frame(g, t.decl)) sb_printf(o, "    purr_release_%s(&v->%s, where);\n", type_cname(t.decl), fc);
-        else if ((t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_EVENT)
-                 && type_needs_own(t)) {
+        else if (whole_needs_own(t)) {
             sb_printf(o, "    purr_release_%s(&v->%s, where);\n", type_cname(t.decl), fc);
         }
     }
