@@ -1203,6 +1203,45 @@ PURR_TEST(unity_simulated_class_value_saved_as_another_type)
     sys_remove_tree(PURR_UNITY_SCRATCH);
 }
 
+// The project read by another components.json than its own (unity_assets_set_components), as a build does where the
+// project's is another game's: a component's fields are what the other says, one only the project's has is a component by
+// its name alone, for the compile to say it's gone, and with none ("") the components are scripts of Unity's own. The
+// kept bake is by the file it was read by. And which scripts a prefab or a scene holds, before any of it.
+PURR_TEST(unity_components_read_by_another_list)
+{
+    static const char other[] = PURR_UNITY_SCRATCH "/components.json";
+    sys_remove_tree(PURR_UNITY_SCRATCH);
+    PURR_REQUIRE(sys_mkdirs(PURR_UNITY_SCRATCH "/kept"));
+    PURR_REQUIRE(sys_write_text(other, "{\"components\": [{\"name\": \"Cargo\", \"guid\": \"22222222222222222222222222222222\", "
+                                       "\"fields\": [{\"name\": \"weight\", \"key\": \"mass\", \"shape\": 0}]}], "
+                                       "\"shapes\": [{\"form\": \"number\", \"type\": \"int\"}], \"enums\": []}\n"));
+    unity_assets_set_kept(PURR_UNITY_SCRATCH "/kept", "this purr");
+    for (int again = 0; again < 2; again++) { // Read, then as it was kept
+        unity_sources s;
+        unity_assets_set_components(other);
+        PURR_REQUIRE(unity_assets_read(PURR_UNITY_COMPONENTS_FIXTURE, NULL, 0, &s));
+        const char *ship = text_of(&s, "Assets/Ship.prefab");
+        PURR_CHECK(has(ship, "        Cargo { weight = 4 };\n"));
+        PURR_CHECK(has(ship, "    PurrGame.Ship.Type;\n"));
+        unity_sources_free(&s);
+        unity_assets_set_components("");
+        PURR_REQUIRE(unity_assets_read(PURR_UNITY_COMPONENTS_FIXTURE, NULL, 0, &s));
+        ship = text_of(&s, "Assets/Ship.prefab");
+        PURR_CHECK(ship && !has(ship, "Cargo") && !has(ship, "PurrGame.Ship"));
+        unity_sources_free(&s);
+        unity_assets_set_components(NULL);
+        PURR_REQUIRE(unity_assets_read(PURR_UNITY_COMPONENTS_FIXTURE, NULL, 0, &s));
+        PURR_CHECK(has(text_of(&s, "Assets/Ship.prefab"), "        Cargo { mass = 4 };\n"));
+        unity_sources_free(&s);
+    }
+    unity_assets_set_kept(NULL, NULL);
+    static const char held[][33] = {"0123456789abcdef0123456789abcdef", "22222222222222222222222222222222"};
+    PURR_CHECK(unity_assets_hold(PURR_UNITY_COMPONENTS_FIXTURE, held, 2));
+    PURR_CHECK(!unity_assets_hold(PURR_UNITY_COMPONENTS_FIXTURE, held, 1));
+    PURR_CHECK(!unity_assets_hold(PURR_UNITY_COMPONENTS_FIXTURE, held, 0));
+    sys_remove_tree(PURR_UNITY_SCRATCH);
+}
+
 // An enum's member renamed in the C# since the last build, whose components.json still has it by its old name: the value
 // is written by the name the C# has now, or the build would name a member that isn't there, and never get to write the
 // file again.

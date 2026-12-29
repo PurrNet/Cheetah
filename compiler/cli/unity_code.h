@@ -25,12 +25,28 @@
 // text fields' defaults; NULL for none), each file only where it changed, and takes away component scripts the game
 // no longer has. `packages` are the game's: what their unity.json says of their components (unity_mapping.h) is in
 // their C# (fields hidden, components kept from Add Component, shapes the Scene view draws, fields by the scale).
-// False after saying what's wrong.
-bool unity_code_write(const char *dir, const char *schema, const char *outline, const unity_package *packages, int package_count);
+// components.json says what it was written `of` (declared.h's; NULL says nothing), so a build knows whether it is of
+// the game's components as they are. False after saying what's wrong.
+bool unity_code_write(const char *dir, const char *schema, const char *outline, const unity_package *packages, int package_count,
+                      const char *of);
 
 // The same, but taking no component script away: from a build of the game's declarations alone (purr unity
 // --declarations), which leaves out components only its code gives entities (Owner), whose scripts then stay.
-bool unity_code_add(const char *dir, const char *schema, const char *outline, const unity_package *packages, int package_count);
+bool unity_code_add(const char *dir, const char *schema, const char *outline, const unity_package *packages, int package_count,
+                    const char *of);
+
+// components.json alone, into `dir`: for a build that reads the project before its package has it (build.c)
+bool unity_code_components(const char *dir, const char *schema, const char *outline, const unity_package *packages,
+                           int package_count, const char *of);
+
+// What a components.json says it was written of, "" where there's none, it doesn't say or doesn't read (one left with
+// a merge's marks in it), and its components' scripts. Free `guids`.
+typedef struct unity_components {
+    char of[17];
+    char (*guids)[33];
+    int count;
+} unity_components;
+unity_components unity_code_read_components(const char *path);
 
 // What became of the C# names of the game's types the last C# had (`was`, the schema it was written from) in the C#
 // of `schema` (both as unity_code_write takes them), into the record at `record` (Library/Purr/renamed.json, local to

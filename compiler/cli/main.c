@@ -623,6 +623,7 @@ static int command_main(const int argc, char **argv)
         else if ((unity || page) && strcmp(a, "--token-stdin") == 0) token_fed = true;
         else if (unity && strcmp(a, "--batch") == 0) opts.batch = true;
         else if (unity && strcmp(a, "--declarations") == 0) opts.declarations = true;
+        else if (unity && strcmp(a, "--components") == 0) opts.declarations = opts.components = true;
         else if (replay && strcmp(a, "--simulation") == 0 && left) simulation = argv[++i];
         else if ((unity || build || run || schedule || replay) && strcmp(a, "--assets") == 0 && i + 1 < argc) opts.unity_assets = argv[++i];
         else if ((unity || build || page || schedule || run || replay) && strcmp(a, "--project-packages") == 0) {
@@ -730,13 +731,19 @@ static int command_main(const int argc, char **argv)
         free(defines);
         return 2;
     }
+    if (opts.components && !opts.unity_assets) {
+        say_error("--components needs --assets, like `purr unity Assets -o Library/Purr/components --components --assets Assets`");
+        free(defines);
+        return 2;
+    }
     if (token_fed && !project_said) {
         say_error("--token-stdin goes with --project, the PurrNet project the build is registered with");
         free(defines);
         return 2;
     }
     if (project_said && (!opts.release || opts.declarations)) {
-        say_error(opts.declarations ? "--declarations builds no game to register; remove --project"
+        say_error(opts.components ? "--components builds no game to register; remove --project"
+                  : opts.declarations ? "--declarations builds no game to register; remove --project"
                                     : "--project registers a build that players get; add --release or --distribution");
         free(defines);
         return 2;

@@ -100,6 +100,16 @@ void unity_assets_set_listeners(bool write, bool held, bool strict);
 // schema names neither it nor a [Dev] command.
 void unity_assets_set_dev(bool dev);
 
+// How Unity saves the game's .purr components, which their values in the prefabs and scenes are read by: the project's
+// own UNITY_COMPONENTS_FILE, from the project's folder, which the last build wrote (unity_code.h). A build for which that
+// isn't of the game as it is names another here, "" for none; a script neither has is one of Unity's own, and no part
+// of the match. One only the project's has is still read as a component: the game has it no more, and compiling the
+// prefab that does says so. NULL, the default, is the project's.
+#define UNITY_COMPONENTS_FILE "Packages/dev.purrnet.cheetah.generated/components.json"
+void unity_assets_set_components(const char *path);
+// Whether a prefab or a scene under `assets`, or an unsaved copy of one, names one of these scripts
+bool unity_assets_hold(const char *assets, const char (*scripts)[33], int count);
+
 // Where a build keeps what it reads of the project, for the next to take as it is where nothing it was read from has
 // changed (unity_kept.inc): `folder` is the build's own, and `made_by` says which purr this is.
 // NULL, the default, keeps nothing. PURR_KEPT_CHECK=1 reads the project all the same, and fails where what was kept

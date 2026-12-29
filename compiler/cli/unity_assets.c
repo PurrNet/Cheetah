@@ -1228,32 +1228,53 @@ static void index_component_guids(project *p)
     build_scan_guids(&p->scan_guids, p->scripts, p->script_count);
 }
 
-// The project's Packages/dev.purrnet.cheetah.generated/components.json, if purr unity has written it, and its simulated classes, if
-// its C# has been lowered (each assembly's identities.json, in name order).
-static void read_components(project *p)
+static char *components_file; // unity_assets_set_components
+
+void unity_assets_set_components(const char *path)
 {
-    char *path = grab(p->project_length + 64);
-    memcpy(path, p->assets, p->project_length);
-    strcpy(path + p->project_length, "Packages/dev.purrnet.cheetah.generated/components.json");
+    free(components_file);
+    components_file = path ? dup(path) : NULL;
+}
+
+// The components of the components.json at `path`, for the caller to read. With `gone`, only those there are none of yet,
+// and by their names alone: the game has them no more, and a prefab that does is told so as it compiles
+static void read_components_file(project *p, const char *path, const bool gone)
+{
     size_t size = 0;
-    char *body = disk_read(path, &size);
-    free(path);
+    char *body = path[0] ? disk_read(path, &size) : NULL;
     const json *map = body ? json_parse(body, size) : NULL;
     const json *components = json_get(map, "components"), *enums = json_get(map, "enums"), *shapes = json_get(map, "shapes");
-    const int shape_count = shapes && shapes->kind == JSON_ARRAY ? shapes->count : 0;
-    p->shapes = grab(sizeof *p->shapes * (size_t)(shape_count + 1));
-    for (int i = 0; i < shape_count; i++) read_shape(shapes->items[i], &p->shapes[p->shape_count++]);
+    if (!gone) {
+        const int shape_count = shapes && shapes->kind == JSON_ARRAY ? shapes->count : 0;
+        p->shapes = grab(sizeof *p->shapes * (size_t)(shape_count + 1));
+        for (int i = 0; i < shape_count; i++) read_shape(shapes->items[i], &p->shapes[p->shape_count++]);
+        for (int i = 0; enums && enums->kind == JSON_ARRAY && i < enums->count; i++) read_enum(p, enums->items[i]);
+    }
+    const int had = p->component_count;
     for (int i = 0; components && components->kind == JSON_ARRAY && i < components->count; i++) {
         const json *c = components->items[i];
         const char *name = json_str(json_get(c, "name")), *guid = json_str(json_get(c, "guid"));
-        if (!name || !guid) continue;
+        bool there = !name || !guid;
+        for (int k = 0; gone && !there && k < had; k++) there = strcmp(p->components[k].guid, guid) == 0;
+        if (there) continue;
         map_component *m = add_component(p, name);
         snprintf(m->guid, sizeof m->guid, "%s", guid);
-        m->fields = read_fields(json_get(c, "fields"), &m->field_count);
+        m->fields = read_fields(gone ? NULL : json_get(c, "fields"), &m->field_count);
     }
-    for (int i = 0; enums && enums->kind == JSON_ARRAY && i < enums->count; i++) read_enum(p, enums->items[i]);
     if (map) json_release();
     free(body);
+}
+
+// The game's .purr components, as the build found them (unity_assets_set_components) or the project's package has them, and
+// its simulated classes, if its C# has been lowered (each assembly's identities.json, in name order).
+static void read_components(project *p)
+{
+    text packaged = {0};
+    put(&packaged, p->assets, p->project_length);
+    puts_(&packaged, UNITY_COMPONENTS_FILE);
+    read_components_file(p, components_file ? components_file : packaged.s, false);
+    if (components_file && components_file[0]) read_components_file(p, packaged.s, true);
+    free(packaged.s);
     text folder = {0};
     put(&folder, p->assets, p->project_length);
     puts_(&folder, UNITY_CSHARP_FOLDER);
@@ -6187,11 +6208,11 @@ static const char *const stamped_extensions[] = {".prefab", ".unity", ".meta", "
 #define STAMPED_EXTENSIONS ((int)(sizeof stamped_extensions / sizeof stamped_extensions[0]))
 
 // Build Settings, whose first scene the match starts with; Physics' and Physics 2D's settings, which the match falls by
-// (unity_physics.inc, unity_physics2d.inc); the Input Manager's, whose names the code reads (unity_input.inc); the
-// NavMeshes' agent types and areas (unity_navmeshes.inc); and the
-// game's components as Unity has them, which their YAML is read by
+// (unity_physics.inc, unity_physics2d.inc); the Input Manager's, whose names the code reads (unity_input.inc); and the
+// NavMeshes' agent types and areas (unity_navmeshes.inc). Not the game's components as Unity has them, which their YAML
+// is read by: a build writes those, and reads what the .purr files say of them (build.c, find_components)
 static const char *const stamped_files[] = {"ProjectSettings/EditorBuildSettings.asset", "ProjectSettings/DynamicsManager.asset",
-    "ProjectSettings/Physics2DSettings.asset", "ProjectSettings/InputManager.asset", "ProjectSettings/NavMeshAreas.asset", "Packages/dev.purrnet.cheetah.generated/components.json"};
+    "ProjectSettings/Physics2DSettings.asset", "ProjectSettings/InputManager.asset", "ProjectSettings/NavMeshAreas.asset"};
 #define STAMPED_FILES ((int)(sizeof stamped_files / sizeof stamped_files[0]))
 
 void unity_assets_say_reads(const char *assets)
@@ -6201,7 +6222,7 @@ void unity_assets_say_reads(const char *assets)
     char *absolute = path_absolute(assets);
     char *project = path_dir(absolute);
     say_read(absolute, kinds.s);
-    for (int i = 0; i < STAMPED_FILES - 1; i++) { // The last is written by purr
+    for (int i = 0; i < STAMPED_FILES; i++) {
         char *file = path_join(project, stamped_files[i]);
         say_read(file, NULL);
         free(file);
