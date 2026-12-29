@@ -294,6 +294,9 @@ const MATH: Record<string, { readonly purr: string; readonly args: number; reado
 /** What to write for a remainder where the match's % has none. */
 const WHOLE_REMAINDER = "For fractional values, use a - Math.trunc(a / b) * b.";
 
+/** A component as a value: one with no option is written `Sphere { }`, as its name alone is only its type. */
+const componentValue = (made: string) => /^[\w.]+$/.test(made) ? `${made} { }` : made;
+
 /** A list's methods that change it, each a statement of its own. */
 const LIST_CHANGES = new Set(["push", "pop", "shift", "splice", "sort"]);
 /** A list's methods that take a function, as they're written: each is a block of Purr's list. */
@@ -5381,8 +5384,7 @@ export class Code {
                     opts.set(p.name.text, ts.isPropertyAssignment(p) ? p.initializer : p.name);
                 }
             }
-            const rendered = this.renderPhysicsComponent(physSpec.dim, physSpec.tsName, physSpec.purr, opts);
-            const code = rendered.includes("{") ? rendered : `${rendered} { }`;
+            const code = componentValue(this.renderPhysicsComponent(physSpec.dim, physSpec.tsName, physSpec.purr, opts));
             return { code, type: { k: "physicsComp", dim: physSpec.dim, name: physSpec.tsName, purr: physSpec.purr } };
         }
         const own = ts.isIdentifier(node.expression)
@@ -5749,8 +5751,7 @@ export class Code {
     private keptPart(slot: PhysicsSlot, component: string, made: string, names: string[]): string {
         const part = `purrPart${++this.temps}`;
         names.push(part);
-        const value = /^[\w.]+$/.test(made) ? `${made} { }` : made; // One with no option: a component's name alone is no value
-        return `${component} { of = ${this.partMaker(slot)}(${value}, out var ${part}) }`;
+        return `${component} { of = ${this.partMaker(slot)}(${componentValue(made)}, out var ${part}) }`;
     }
 
     /** The function that spawns a kind of collider as a part, and hands it back twice: to the component that keeps it, and by `out`. */
@@ -5962,7 +5963,7 @@ export class Code {
                     opts.set(p.name.text, ts.isPropertyAssignment(p) ? p.initializer : p.name);
                 }
             }
-            return { purrType: spec.purr, code: this.renderPhysicsComponent(dim, spec.tsName, spec.purr, opts) };
+            return { purrType: spec.purr, code: componentValue(this.renderPhysicsComponent(dim, spec.tsName, spec.purr, opts)) };
         }
         const v = this.expression(expr);
         if (v.type.k === "physicsComp" && v.type.dim === dim && allowed.includes(v.type.purr)) {
