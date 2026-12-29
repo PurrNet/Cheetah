@@ -43,6 +43,7 @@ purr_add_game(purrc_e2e_scene_readiness SOURCES e2e/scene_preparation_empty.purr
 target_include_directories(purrc_e2e_scene_readiness PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_scene_readiness COMMAND purrc_e2e_scene_readiness)
 purr_e2e_test(move_clamp)
+purr_e2e_test(entity_order)
 purr_e2e_test(map_iteration)
 purr_e2e_test(structural)
 purr_e2e_test(reach)
@@ -485,6 +486,19 @@ foreach(host IN ITEMS csharp godot web)
     purr_e2e_test(two_trees_${host} SOURCES "${CMAKE_CURRENT_BINARY_DIR}/two_trees_${host}/game.purr" ${rig}
         PACKAGES BehaviorTrees "${PROJECT_SOURCE_DIR}/packages/behaviortrees/behaviortrees.purr")
 endforeach()
+# ...and a tree of a class others are under: each step runs as the class of the entity has it
+set(PURR_TREES_INHERIT_csharp "compiler/csharp/tests/behavior-trees-inherit/behavior-trees-inherit.purr.expected")
+set(PURR_TREES_INHERIT_godot "godot/tests/lower/behavior_trees_inherit.purr")
+set(PURR_TREES_INHERIT_web "web/tests/lower/behavior-trees-inherit/expected.purr")
+foreach(host IN ITEMS csharp godot web)
+    configure_file("${PROJECT_SOURCE_DIR}/${PURR_TREES_INHERIT_${host}}" "${CMAKE_CURRENT_BINARY_DIR}/trees_inherit_${host}/game.purr" COPYONLY)
+    set(rig)
+    if(host STREQUAL "godot")
+        set(rig e2e/trees_inherit_godot.purr)
+    endif()
+    purr_e2e_test(trees_inherit_${host} SOURCES "${CMAKE_CURRENT_BINARY_DIR}/trees_inherit_${host}/game.purr" ${rig}
+        PACKAGES BehaviorTrees "${PROJECT_SOURCE_DIR}/packages/behaviortrees/behaviortrees.purr")
+endforeach()
 # A list's methods that take a block
 purr_e2e_test(list_blocks)
 # The `machine` and `tree` statements those are lowered to
@@ -496,6 +510,10 @@ purr_e2e_test(machines_and_trees
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-heard/identity-heard.purr.expected"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_heard_run/game.purr" COPYONLY)
 purr_e2e_test(identity_heard_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_heard_run/game.purr")
+# A player's object by the player who owns it: a command's sender, Player.TryGetPlayer and Player.allPlayers
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-player-objects/identity-player-objects.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_player_objects_run/game.purr" COPYONLY)
+purr_e2e_test(identity_player_objects_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_player_objects_run/game.purr")
 # A class given to an entity later, by AddComponent<T>(): its handler of EarlySpawned runs for an entity made with it,
 # not as it is given later (compiler/csharp/tests/identity-added, PCS0512's advice)
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-added/identity-added.purr.expected"

@@ -11418,6 +11418,8 @@ static type binary_result(const program *prog, const tok_kind op, const type l, 
         if (is_scalar_number(l) && is_scalar_number(r)) return T_BOOL_;
         // Two values of one enum, by their numbers: Phase.Warmup < Phase.Playing as 0 < 5
         if (l.kind == TY_ENUM && same_type(l, r)) return T_BOOL_;
+        // Two entities, by age: the older is the lesser
+        if (l.kind == TY_ENTITY && r.kind == TY_ENTITY) return T_BOOL_;
         break;
     case T_EQ:
     case T_NE:

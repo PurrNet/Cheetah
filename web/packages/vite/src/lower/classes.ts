@@ -3002,8 +3002,8 @@ export class Classes {
             const leaves: SimMethod[] = [];
             const root = this.treeNode(node.initializer, cls, leaves);
             if (!root) continue;
-            cls.behaviorTrees.push({ owner: cls, name, node, place: `purrTree_${name}`, run: this.functions.of(`${cls.name}_${name}_Run`, `${cls.name}.${name}.run`), root, leaves, used: false });
-            this.formMethods(cls, name, new Set(leaves));
+            cls.behaviorTrees.push({ owner: cls, name, node, place: `purrTree_${name}`, run: this.functions.of(`${cls.name}_${name}_Run`, `${cls.name}.${name}.run`), root, leaves, runs: new Map() });
+            this.formName(cls, name);
         }
     }
 
@@ -3032,8 +3032,9 @@ export class Classes {
                 && ts.isPropertyAccessExpression(body.expression) && ts.isIdentifier(body.expression.expression)
                 && body.expression.expression.text === pname) {
                 const mname = body.expression.name.text;
-                const method = agent.methods.find(m => m.name === mname && !m.isStatic && m.kind === "helper" && m.params.length === 0 && m.returns.k === "behaviorStatus");
-                if (method) {
+                let method: SimMethod | undefined;
+                for (let c: SimClass | null = agent; c && !method; c = c.base) method = c.methods.find(m => m.name === mname && !m.isStatic);
+                if (method?.kind === "helper" && method.params.length === 0 && method.returns.k === "behaviorStatus") {
                     if (!leaves.includes(method)) leaves.push(method);
                     return { head: "", leaf: method, children: [], node: expr };
                 }
@@ -3069,25 +3070,11 @@ export class Classes {
         return no(expr, "Expected a BehaviorTree node: selector, sequence, inverter, succeeder, repeat, cooldown, wait or g => g.method()");
     }
 
-    /**
-     * What a tree of `cls` runs is its class's own methods: an override under it wouldn't run, so it's
-     * refused. So is a method with the name of its Run, which is the class's in the match and would be written twice.
-     */
-    private formMethods(cls: SimClass, name: string, methods: ReadonlySet<SimMethod>): void {
+    /** A method with the name of a tree's Run, which is the class's in the match and would be written twice. */
+    private formName(cls: SimClass, name: string): void {
         const clash = cls.methods.find(m => m.name === `${name}_Run`);
         if (clash) {
             this.problems.push(problemAt("PTS0004", clash.node.name, `${cls.name}.${clash.name} has the name of ${name}'s own function in the match. Rename one of them.`));
-        }
-        for (const under of this.all) {
-            let above = under.base;
-            while (above && above !== cls) above = above.base;
-            if (!above) continue;
-            for (const m of methods) {
-                const over = under.methods.find(x => x.name === m.name && !x.isStatic);
-                if (!over) continue;
-                this.problems.push(problemAt("PTS0004", over.node.name, `${cls.name}.${name} runs ${cls.name}'s own ${m.name}: this override wouldn't run there. ` +
-                    `Give ${under.name}'s method its own name.`));
-            }
         }
     }
 

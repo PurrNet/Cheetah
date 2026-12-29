@@ -49,7 +49,8 @@ func patrol() -> BehaviorTree.Status:
 ```
 
 A step returns one of three answers: **success**, **failure**, or **running** (not done yet: ask me again next tick).
-A step can read and write the entity's fields, find other entities and cast rays, as any simulated code does.
+A step can read and write the entity's fields, find other entities and cast rays, as any simulated code does. A class
+under the guard's can override a step, or a method a step calls: the same tree then runs the override for its entities.
 
 ## The nodes
 

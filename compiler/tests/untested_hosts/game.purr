@@ -391,6 +391,19 @@ void Seeker_Tested(mut Seeker seeker, World world, Entity<Health> who)
     seeker.kept = world.Get<Health>(who).hp + world.Get<Health>(seeker.target).hp;
 }
 
+// What a method says it found, it found
+bool Seeker_Finds(Seeker seeker, out Entity<Health> found)
+{
+    found = seeker.target;
+    return found != default;
+}
+
+void Seeker_Found(mut Seeker seeker, World world)
+{
+    if (!Seeker_Finds(seeker, out var found)) return;
+    seeker.kept = world.Get<Health>(found).hp;
+}
+
 // A new object given a value of a component its prefab has, and one whose prefab has none
 prefab Stocked { Health { hp = 5 }; }
 
@@ -419,6 +432,9 @@ event(Later later) Own_Later() { later.entity.Destroy(); }
 void Own_Cut(Entity e) { e.Destroy(); }
 
 void Own_Hang(Entity e, Entity under) { e.SetParent(under, false); }
+
+// By age, which tests neither
+Entity Own_Older(Entity a, Entity b) { return a < b ? a : b; }
 
 Entity Own_Placed(Entity made, Entity parent)
 {

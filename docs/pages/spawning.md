@@ -32,8 +32,7 @@ public class Arena : SimulatedIdentity
     [On<Events.PlayerJoined>]
     void Join(Events.PlayerJoined e)
     {
-        foreach (var body in FindAll<Player>())
-            if (body.owner == e.player) return;          // they still have theirs
+        if (Match.TryGetPlayer<Player>(e.player, out _)) return;   // they still have theirs
 
         var player = Instantiate(playerPrefab, new Vector3(joined * 4, 1, 0), Quaternion.identity);
         player.number = joined;                          // its values: the lines right after Instantiate
@@ -74,8 +73,7 @@ public partial class Arena : SimulatedIdentity
     [On<Events.PlayerJoined>]
     void Join(Events.PlayerJoined e)
     {
-        foreach (var body in FindAll<Player>())
-            if (body.OwnerId == e.Player) return;        // they still have theirs
+        if (Match.TryGetPlayer<Player>(e.Player, out _)) return;   // they still have theirs
 
         var player = PlayerScene.Instantiate<Player>();  // 1. give it its type
         player.Position = new Vector3(Joined * 4f, 1f, 0f);   // 2. set it up: its place, its fields, its owner
@@ -698,6 +696,204 @@ Children here are the Actors [attached](#changing-the-parent) to it. To give eac
 :::web
 To give each child its own owner instead, set `purr({ propagateOwnership: false })` in `vite.config.ts`
 ([A game's settings](settings.md)).
+:::
+
+### A player's own object
+
+:::unity
+Give the object that stands for a player the base `SimulatedPlayerIdentity<T>`, and you can get it from the player. A
+command gets the one of whoever sent it:
+
+```csharp unity project=wallet
+public class Player : SimulatedPlayerIdentity<Player>
+{
+    public int coins = 100;
+}
+```
+
+The shop then takes the buyer's coins:
+
+```csharp unity project=wallet
+public class Shop : SimulatedIdentity
+{
+    public int sold;
+
+    [Command]
+    public void Buy(int price, [Sender] Player buyer = null)   // a button calls shop.Buy(5)
+    {
+        if (buyer == null || buyer.coins < price) return;
+        buyer.coins -= price;
+        sold++;
+    }
+}
+```
+
+| To get | Write | Where |
+|---|---|---|
+| Who sent a command | `[Sender] Player buyer = null` | A `[Command]`, last |
+| A player's | `Player.TryGetPlayer(id, out var player)` | Anywhere |
+| Everyone's, the oldest first | `Player.allPlayers` | Anywhere |
+| This machine's | `Player.TryGetLocal(out var player)` | A `[View]`, an `[On<T>, Local]` or plain C# |
+
+For a class with another base, write `Match.TryGetPlayer<Mover>(id, out var mover)`, `Match.AllPlayers<Mover>()` and
+`Match.TryGetLocalPlayer<Mover>(out var mover)`. `[Sender]` takes any simulated class.
+:::
+
+:::godot-csharp
+Get the node that stands for a player from the player. A command gets the one of whoever sent it:
+
+```csharp godot-csharp project=wallet file=Player.cs
+public partial class Player : SimulatedIdentity
+{
+    public int Coins = 100;
+}
+```
+
+The shop then takes the buyer's coins:
+
+```csharp godot-csharp project=wallet file=Shop.cs
+public partial class Shop : SimulatedIdentity
+{
+    public int Sold;
+
+    [Command]
+    public void Buy(int price, [Sender] Player buyer = null)   // a button calls shop.Buy(5)
+    {
+        if (buyer == null || buyer.Coins < price) return;
+        buyer.Coins -= price;
+        Sold++;
+    }
+}
+```
+
+| To get | Write | Where |
+|---|---|---|
+| Who sent a command | `[Sender] Player buyer = null` | A `[Command]`, last |
+| A player's | `Match.TryGetPlayer<Player>(id, out var player)` | Anywhere |
+| Everyone's, the oldest first | `Match.AllPlayers<Player>()` | Anywhere |
+| This machine's | `Match.TryGetLocalPlayer<Player>(out var player)` | A `[View]`, an `[On<T>, Local]` or plain C# |
+:::
+
+:::unity godot-csharp
+- There is nothing to register: it's the object of that class the player owns now. Give it to someone else, and it's
+  theirs.
+- A player with none gives `null` (or `false`): before their object is spawned, and after it's destroyed. Test it.
+- If a player owns several of the class, you get the oldest, the same one on every machine.
+- An object that is turned off still counts.
+:::
+
+:::godot
+To get the node that stands for a player, look through its class for the one whose `owner_id` is that player:
+
+```gdscript godot project=wallet file=wallet_player.gd
+class_name WalletPlayer
+extends SimulatedIdentity
+
+var coins := 100
+```
+
+The shop then takes the buyer's coins:
+
+```gdscript godot project=wallet file=shop.gd
+class_name Shop
+extends SimulatedIdentity
+
+var sold := 0
+
+
+#@command @sender
+func buy(sender: int, price: int) -> void:
+	for buyer: WalletPlayer in Simulated.find_all(WalletPlayer):
+		if buyer.owner_id != sender:
+			continue
+		if buyer.coins >= price:
+			buyer.coins -= price
+			sold += 1
+		return
+```
+:::
+
+:::web
+To get the object that stands for a player, look through its class for the one whose `owner` is that player:
+
+```ts web project=wallet file=player.ts
+import { Simulated, type i32 } from "@purrnet/cheetah";
+
+export class Player extends Simulated {
+    coins: i32 = 100;
+}
+```
+
+The shop then takes the buyer's coins:
+
+```ts web project=wallet file=shop.ts
+import { command, Simulated, type i32, type Sender } from "@purrnet/cheetah";
+import { Player } from "./player.js";
+
+export class Shop extends Simulated {
+    sold: i32 = 0;
+
+    @command buy(price: i32, sender?: Sender) {
+        for (const buyer of Player.findAll()) {
+            if (buyer.owner !== sender) continue;
+            if (buyer.coins >= price) {
+                buyer.coins -= price;
+                this.sold += 1;
+            }
+            return;
+        }
+    }
+}
+```
+:::
+
+:::unreal
+To get the Actor that stands for a player, look through its class for the one whose `OwnerId` is that player:
+
+```cpp unreal project=wallet file=WalletPlayer.h
+UCLASS()
+class AWalletPlayer : public ASimulatedActor
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY() int32 Coins = 100;
+};
+```
+
+The shop then takes the buyer's coins:
+
+```cpp unreal project=wallet file=Shop.h
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Simulated.h"
+#include "WalletPlayer.h"
+#include "Shop.generated.h"
+
+UCLASS()
+class AShop : public ASimulatedActor
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY() int32 Sold = 0;
+
+	COMMAND(WithSender) void Buy(FPlayerID Sender, int32 Price)
+	{
+		for (AWalletPlayer* Buyer : Match::FindAll<AWalletPlayer>())
+		{
+			if (Buyer->OwnerId != Sender) continue;
+			if (Buyer->Coins >= Price)
+			{
+				Buyer->Coins -= Price;
+				Sold++;
+			}
+			return;
+		}
+	}
+};
+```
 :::
 
 A player takes or hands back an object by sending a command: see [Commands](commands.md).

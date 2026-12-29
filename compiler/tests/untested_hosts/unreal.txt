@@ -40,7 +40,7 @@
 192: 'target' names no Health here: it was never set, it was spawned this tick (it is there once the tick ends), its Actor was destroyed, or it is one of another class, so this read gave zeros. Set it before this line, or test it first: if (!IsValid(target)) return;
 198: 'spare' names no Health here: it was never set, it was spawned this tick (it is there once the tick ends), its Actor was destroyed, or it is one of another class, so this read gave zeros. Set it before this line, or test it first: if (!IsValid(spare)) return;
 386: 'who' names no Health here: it was never set, it was spawned this tick (it is there once the tick ends), its Actor was destroyed, or it is one of another class, so this read gave zeros. Test it first: if (!IsValid(who)) return;
-402: The prefab 'Bare' has no Health, so setting it on the new object did nothing. Add a Health to it, or remove the line that sets it.
+415: The prefab 'Bare' has no Health, so setting it on the new object did nothing. Add a Health to it, or remove the line that sets it.
 ---- hints ----
 30: Seeker.Reads: 'target' may have no Health here. If so, this read gives zeros and logs an error once. Test it first: if (!IsValid(target)) return;
 35: Seeker.Changes: 'target' may have no Health here. If so, this change does nothing and logs an error once. Test it first: if (!IsValid(target)) return;

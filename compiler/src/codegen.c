@@ -4760,6 +4760,14 @@ static void gen_binary(gen *g, sb *o, const tok_kind op, expr *l, expr *r, const
         return;
     }
 
+    if (lt.kind == TY_ENTITY && op != T_EQ && op != T_NE) {
+        sb_put(o, "(purr_entity_compare(");
+        gen_expr(g, o, l);
+        sb_put(o, ", ");
+        gen_expr(g, o, r);
+        sb_printf(o, ") %s 0)", c_op(op));
+        return;
+    }
     if (lt.kind == TY_ENTITY || lt.kind == TY_LOCAL_ENTITY || lt.kind == TY_PLAYER) {
         const char *fn = lt.kind == TY_PLAYER ? "purr_player_equal(" : "purr_entity_equal(";
         if (op == T_NE) sb_put(o, "!");

@@ -8046,10 +8046,11 @@ func _form_place(e: Dictionary, form: Dictionary, name: String, what: String, an
 	return "%s.%s" % [PurrLower._comp_name(form.cls), form.place]
 
 
-# A call of its Run
+# A call of its Run, as it runs for this script. It calls each step, as the code would (_plan_copies)
 func _form_run(form: Dictionary) -> String:
-	form.used = true
-	return form.run + "()"
+	for step: String in form.leaves:
+		called[step] = true
+	return "" if planning else lower.behavior_tree_run(form, info.name) + "()"
 
 
 # ---------------------------------------------------------------------------
