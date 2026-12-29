@@ -200,7 +200,8 @@ sets. `is_on_floor()`, `is_on_wall()`, `is_on_ceiling()` and their `_only` forms
 `get_wall_normal()`, `get_slide_collision_count()`, `get_slide_collision(i)`,
 `get_last_slide_collision()` (a `KinematicCollision2D`), `get_real_velocity()`, `get_last_motion()` and
 `move_and_collide(motion)` work as in Godot, `move_and_collide(motion, true)` and `test_move(from, motion)` try a move
-without making it, and so does **Floating** motion mode. It pushes the bodies it walks into.
+without making it, and so does **Floating** motion mode. As in Godot, it doesn't push the bodies it walks into: give what
+it slid into an impulse, as [in 3D](physics.md#moving-platforms-and-pushing-crates).
 
 A collision's `get_collider_velocity`, `get_depth`, shapes and ids, and `move_and_collide`'s margin and recovery, are
 refused (PGD0093), as are `move_and_slide()` and the others on another class, and a character whose shape isn't one
