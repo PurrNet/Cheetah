@@ -683,6 +683,7 @@ namespace PurrNet.Cheetah.CSharp
             public ISymbol Symbol;
             public string Field;
             public ExpressionSyntax Value;
+            public Func<string, string> As;         // How a body keeps the value (Unity.Physics.Made): null, as it is
             public CachedModel Model;             // What the value is read with, where it is a called method's (null: the code's own)
             public StatementSyntax At;
             public IfStatementSyntax Under;         // A test of the maker's own it is set under (MakerTested): null, set whatever
@@ -692,10 +693,12 @@ namespace PurrNet.Cheetah.CSharp
         // `body.GiveOwnership(player);` right after a Spawn or an Instantiate: `Owner { player = ... }` on the Spawn.
         readonly Dictionary<SyntaxNode, string> spawnedOwner = new Dictionary<SyntaxNode, string>();
 
-        // `Bullet bullet = made.GetComponent<Bullet>();` right after a making call: the new entity by its Bullet.
+        // `Bullet bullet = made.GetComponent<Bullet>();` right after a making call: the new entity by its Bullet. And its
+        // body, in a field too: `puck = made.GetComponent<PurrRigidbody>();`
         sealed class MadeAlias
         {
-            public ILocalSymbol Local;
+            public ISymbol Name;
+            public ILocalSymbol Local => Name as ILocalSymbol;
             public INamedTypeSymbol Component;
             public StatementSyntax Declaration;
         }
@@ -714,7 +717,7 @@ namespace PurrNet.Cheetah.CSharp
             var method = (IMethodSymbol)model.GetSymbolInfo(spawn).Symbol;
             if (named is ILocalSymbol local)
                 made.Add(local);
-            foreach (var alias in aliases)
+            foreach (var alias in aliases.Where(alias => alias.Local != null))
                 made.Add(alias.Local);
             if (sets.Count == 0 && count == 1)
                 return 0;
@@ -755,7 +758,7 @@ namespace PurrNet.Cheetah.CSharp
                             placed[spawn] = (placed.TryGetValue(spawn, out var place) ? place + ", " : "") + Word(set.Field) + " = " + MadeValue(set);
                         continue;
                     }
-                    string kind = FieldKind(set.Symbol);
+                    string kind = set.As != null ? "state" : FieldKind(set.Symbol);
                     if (kind == "unity")
                         RefuseAt(set.At, "PCS0510", NotMade(set.Field, set.Symbol));
                     if (kind != "state" && kind != "local" && kind != "prefab")
@@ -784,7 +787,7 @@ namespace PurrNet.Cheetah.CSharp
             // written.)
             bool after(ISymbol symbol) => statements[at].Parent.Under<IdentifierNameSyntax>()
                 .Any(id => id.SpanStart > statements[at + count - 1].Span.End && id.Identifier.ValueText == symbol.Name && Same(model.GetSymbolInfo(id).Symbol, symbol));
-            var kept = named == null ? new List<MadeAlias>() : aliases.Where(alias => after(alias.Local) || NamedByMadeTurns(spawn, alias.Local)).ToList();
+            var kept = named == null ? new List<MadeAlias>() : aliases.Where(alias => alias.Local == null || after(alias.Local) || NamedByMadeTurns(spawn, alias.Local)).ToList();
             bool alone = named == null || statements[at] is LocalDeclarationStatementSyntax && kept.Count == 0 && !after(named) && !NamedByMadeTurns(spawn, named);
             if (alone)
                 spawnStatements.Add(spawn);
@@ -849,7 +852,9 @@ namespace PurrNet.Cheetah.CSharp
 
         // A value the new object is made with, read where it is written: in the maker's code, or, for a constant of a
         // called method's (`state = UnitState.Moving;`), in that method's.
-        string MadeValue(SetLater set)
+        string MadeValue(SetLater set) => set.As != null ? set.As(MadeGiven(set)) : MadeGiven(set);
+
+        string MadeGiven(SetLater set)
         {
             if (set.Model == null || set.Model == model)
                 return Expression(set.Value);
@@ -941,6 +946,7 @@ namespace PurrNet.Cheetah.CSharp
             named = declared;
             var made = spawn;
             var also = aliases = new List<MadeAlias>();
+            bool prefab = TakesPrefab(spawn, (IMethodSymbol)model.GetSymbolInfo(spawn).Symbol);
             bool parented = false, placed = false;
             if (model.GetSymbolInfo(spawn).Symbol is IMethodSymbol making && making.Name == "Instantiate")
             {
@@ -950,7 +956,8 @@ namespace PurrNet.Cheetah.CSharp
 
             bool isNamed(ExpressionSyntax e) => e != null && (Strip(e) is IdentifierNameSyntax || Strip(e) is MemberAccessExpressionSyntax own && own.Expression is ThisExpressionSyntax)
                 && Same(model.GetSymbolInfo(Strip(e)).Symbol, declared);
-            MadeAlias aliasOf(ExpressionSyntax e) => e != null && Strip(e) is IdentifierNameSyntax id && model.GetSymbolInfo(id).Symbol is ILocalSymbol local ? also.FirstOrDefault(a => Same(a.Local, local)) : null;
+            MadeAlias aliasOf(ExpressionSyntax e) => e != null && (Strip(e) is IdentifierNameSyntax || Strip(e) is MemberAccessExpressionSyntax own && own.Expression is ThisExpressionSyntax)
+                && model.GetSymbolInfo(Strip(e)).Symbol is ISymbol name ? also.FirstOrDefault(a => Same(a.Name, name)) : null;
             // The component of the new object a name for it is (`e`, `bullet`, `e.GetComponent<Bullet>()`): null for any
             // other value
             INamedTypeSymbol componentOf(ExpressionSyntax on)
@@ -963,9 +970,9 @@ namespace PurrNet.Cheetah.CSharp
                     component = through.Component;
                 else if (on is InvocationExpressionSyntax get && model.GetSymbolInfo(get).Symbol is IMethodSymbol asked && ApiOf(asked) == Api.GetComponent && isNamed(ReceiverOf(get)))
                     component = asked.TypeArguments[0] as INamedTypeSymbol;
-                return component != null && IsIdentity(component) ? component : null;
+                return component != null && (IsIdentity(component) || prefab && IsMovedBody(component)) ? component : null;
             }
-            bool namesMade(SyntaxNode value) => value.DescendantNodesAndSelf().Any(n => n is IdentifierNameSyntax id && model.GetSymbolInfo(id).Symbol is ISymbol read && (Same(read, declared) || also.Any(a => Same(a.Local, read))));
+            bool namesMade(SyntaxNode value) => value.DescendantNodesAndSelf().Any(n => n is IdentifierNameSyntax id && model.GetSymbolInfo(id).Symbol is ISymbol read && (Same(read, declared) || also.Any(a => Same(a.Name, read))));
             var found = sets = new List<SetLater>();
             var passed = skipped = new List<SyntaxNode>();
 
@@ -995,6 +1002,13 @@ namespace PurrNet.Cheetah.CSharp
                             .Any(first => first.Left is IdentifierNameSyntax name && name.Identifier.ValueText == field.Name && (CallsCode(first.Right) || Writes(first.Right).Any())))
                         return false;
                     found.Add(new SetLater { Component = component, Symbol = field, Field = field.Name, Value = set.Right, At = line });
+                }
+                // ...or a value of its body's, over what the prefab's has (Unity.Physics.Made)
+                else if (IsMovedBody(field.ContainingType))
+                {
+                    if (!(componentOf(on) is INamedTypeSymbol body) || !IsMovedBody(body) || !(BodySetOfMade(field, set.Right, line, found) is SetLater ofBody))
+                        return false;
+                    found.Add(ofBody);
                 }
                 else if (IsUnity(field.ContainingType) && field.ContainingType.Name == "Transform" && on is MemberAccessExpressionSyntax transform && transform.Name.Identifier.ValueText == "transform"
                          && (isNamed(transform.Expression) || aliasOf(transform.Expression) != null)
@@ -1110,9 +1124,20 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (statements[at + count] is LocalDeclarationStatementSyntax names && names.Declaration.Variables.Count == 1 && names.Declaration.Variables[0].Initializer?.Value is ExpressionSyntax from
                     && Strip(from) is InvocationExpressionSyntax its && model.GetSymbolInfo(its).Symbol is IMethodSymbol asks && ApiOf(asks) == Api.GetComponent && isNamed(ReceiverOf(its))
-                    && asks.TypeArguments[0] is INamedTypeSymbol part && IsIdentity(part) && model.GetDeclaredSymbol(names.Declaration.Variables[0]) is ILocalSymbol alias)
+                    && asks.TypeArguments[0] is INamedTypeSymbol part && (IsIdentity(part) || prefab && IsMovedBody(part)) && model.GetDeclaredSymbol(names.Declaration.Variables[0]) is ILocalSymbol alias)
                 {
-                    also.Add(new MadeAlias { Local = alias, Component = part, Declaration = names });
+                    also.Add(new MadeAlias { Name = alias, Component = part, Declaration = names });
+                    continue;
+                }
+                // `puck = made.GetComponent<PurrRigidbody>();`: its body, kept in a field of the maker's or a local declared before
+                if (prefab && statements[at + count] is ExpressionStatementSyntax keeps && keeps.Expression is AssignmentExpressionSyntax keep && keep.IsKind(SyntaxKind.SimpleAssignmentExpression)
+                    && (Strip(keep.Left) is IdentifierNameSyntax || Strip(keep.Left) is MemberAccessExpressionSyntax mine && mine.Expression is ThisExpressionSyntax)
+                    && Strip(keep.Right) is InvocationExpressionSyntax gets && model.GetSymbolInfo(gets).Symbol is IMethodSymbol got && ApiOf(got) == Api.GetComponent && isNamed(ReceiverOf(gets))
+                    && got.TypeArguments[0] is INamedTypeSymbol held && IsMovedBody(held)
+                    && model.GetSymbolInfo(Strip(keep.Left)).Symbol is ISymbol keeper && (keeper is ILocalSymbol || keeper is IFieldSymbol { IsStatic: false }) && aliasOf(keep.Left) == null
+                    && !found.Any(set => set.Value.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(id => Same(model.GetSymbolInfo(id).Symbol, keeper))))
+                {
+                    also.Add(new MadeAlias { Name = keeper, Component = held, Declaration = keeps });
                     continue;
                 }
                 if (!takeSet(statements[at + count]) && !takeCall(statements[at + count]) && !takeOwner(statements[at + count]) && !takeTested(statements[at + count]) && !takeMakerTested(statements[at + count])
@@ -1327,6 +1352,17 @@ namespace PurrNet.Cheetah.CSharp
                 set = new SetLater { Component = component, Symbol = field, Field = field.Name, Value = value, At = at };
                 return true;
             }
+            // `Instantiate(puckPrefab).GetComponent<PurrRigidbody>().isKinematic = true;`
+            if (IsMovedBody(field.ContainingType))
+            {
+                if (!(MakingCall(on, out var body) is InvocationExpressionSyntax thrown) || !(body is INamedTypeSymbol) || !IsMovedBody(body)
+                    || !TakesPrefab(thrown, (IMethodSymbol)model.GetSymbolInfo(thrown).Symbol) || CallsCode(value) || Writes(value).Any())
+                    return false;
+                set = BodySetOfMade(field, value, at, new List<SetLater>());
+                if (set != null)
+                    spawn = thrown;
+                return set != null;
+            }
             if (IsUnity(field.ContainingType) && field.ContainingType.Name == "Transform" && on is MemberAccessExpressionSyntax transform && transform.Name.Identifier.ValueText == "transform"
                 && MakingCall(transform.Expression, out _) is InvocationExpressionSyntax placing
                 && (field.Name == "localPosition" || field.Name == "localRotation" || field.Name == "localScale" || field.Name == "position" || field.Name == "rotation"))
@@ -1526,6 +1562,8 @@ namespace PurrNet.Cheetah.CSharp
                 return false;
             if (Uncast(held.Entity) is IdentifierNameSyntax id && model.GetSymbolInfo(id).Symbol is ILocalSymbol local && made.Contains(local) && !(IsGodotHost && GodotWaited(local, at)))
             {
+                if (IsMovedBody(held.Type))
+                    return BodyTooSoon(held.Entity, at);
                 if (MadeCallRefused(at, local))
                     return true;
                 string after = LocalMaker(local) is InvocationExpressionSyntax maker && model.GetSymbolInfo(maker).Symbol?.Name == "Instantiate"
@@ -1539,10 +1577,13 @@ namespace PurrNet.Cheetah.CSharp
             if (MadeThrough(held.Entity, at, 0) is ILocalSymbol spawned)
             {
                 string through = Strip(held.Entity).ToString();
+                if (IsMovedBody(held.Type))
+                    return BodyTooSoon(held.Entity, at);
                 RefuseAt(at, "PCS0524", $"`{through}` is `{spawned.Name}`, which spawns at the end of the tick, so it can't be used here yet. Set its fields right after the Spawn (`{spawned.Name}.health = 50;`), and do the rest in its own `[On<Events.EarlySpawned>] void OnEarlySpawned()`.");
                 return true;
             }
-            return false;
+            // ...and a body kept from the call itself (`puck = Instantiate(prefab).GetComponent<PurrRigidbody>();`)
+            return IsMovedBody(held.Type) && !held.Previous && MadeHere(held.Entity, at, 0) && BodyTooSoon(held.Entity, at);
         }
 
         // The local a Spawn of this method made that `e` names at `at` through another name: a field or a local the

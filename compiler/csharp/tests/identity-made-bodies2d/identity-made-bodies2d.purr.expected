@@ -13,6 +13,7 @@ component Faceoff2D
     Entity<Box2D.Body> second;
     Entity<Box2D.Body> late;
     Entity<Box2D.Body> either;
+    Entity<Box2D.Body> frozen;
     int ticks;
 }
 
@@ -24,6 +25,7 @@ system Faceoff2D_Run(mut Faceoff2D faceoff2D, World world)
     var spawned = Spawn(faceoff2D.puckPrefab);
     faceoff2D.puck = Entity<Box2D.Body>(spawned);
     faceoff2D.second = Entity<Box2D.Body>(Spawn(faceoff2D.puckPrefab));
+    faceoff2D.frozen = Entity<Box2D.Body>(Spawn(faceoff2D.puckPrefab, ifPresent: Box2D.Body { velocity = float2(0, 1), spin = Math.Radians(90), type = UnityKinematic2D(true), paused = !(false) }));
     Faceoff2D_Late();
 }
 
@@ -41,6 +43,17 @@ async void Faceoff2D_Late() given (mut Faceoff2D faceoff2D, World world)
     var spawned = Spawn(faceoff2D.puckPrefab);
     await Wait.Ticks(1);
     faceoff2D.late = UnityRigidbody2DOn(world, spawned);
+}
+
+// Unity's Rigidbody2D.isKinematic as the body's type: Kinematic, or Dynamic, as Unity's sets it. A body made
+// Kinematic goes on at the speed it had, as Unity's 2D one does.
+Box2D.BodyType UnityKinematic2D(bool kinematic)
+{
+    if (kinematic)
+    {
+        return Box2D.BodyType.Kinematic;
+    }
+    return Box2D.BodyType.Dynamic;
 }
 
 // Unity's GetComponent<Rigidbody2D>() of an object: its entity, where it has a body of its own (one that moves, or a

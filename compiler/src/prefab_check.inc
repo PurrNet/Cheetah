@@ -519,6 +519,13 @@ static decl *prefab_scene_marker(program *prog, const bool local)
     return d;
 }
 
+// `ifPresent: Component { ... }` among a Spawn's components: set over the root's where the prefab has one, and never
+// added where it has none, so a Spawn through a value makes no combination of components its prefabs don't have
+static bool set_if_present(const expr *e, const int arg)
+{
+    return arg < e->arg_names.count && str_eq_c(e->arg_names.items[arg], "ifPresent");
+}
+
 // `again`: one more prefab of a Spawn through a value (check_prefab_choice), whose components after the first are
 // those of the Spawn before it, checked there
 static type check_prefab_spawn(checker *c, expr *e, decl *d, const bool load, const bool again)
@@ -545,8 +552,9 @@ static type check_prefab_spawn(checker *c, expr *e, decl *d, const bool load, co
     for (int i = 1; i < e->args.count; i++) {
         expr *arg = e->args.items[i];
         const str named = i < e->arg_names.count ? e->arg_names.items[i] : (str){0};
-        if (named.len && !again) diag_error(arg->at, "prefab root components don't take argument names. Remove the "
-                                            "name");
+        const bool if_present = set_if_present(e, i);
+        if (named.len && !if_present && !again) diag_error(arg->at, "prefab root components take no argument name but "
+                                                                    "'ifPresent'. Remove the name");
         decl *comp = !again ? check_component_arg(c, arg, load ? "Scene.Load prefab overrides" : "Spawn prefab overrides")
             : arg->type_decl && arg->type_decl->kind == DECL_COMPONENT && !arg->type_decl->is_scene ? arg->type_decl : NULL;
         if (!comp) continue;
@@ -558,7 +566,7 @@ static type check_prefab_spawn(checker *c, expr *e, decl *d, const bool load, co
             const decl *has = root->args.items[j]->type_decl;
             present |= has == comp || (local && has == comp->local_placement);
         }
-        if (!present) {
+        if (!present && !if_present) {
             expr *value = NEW(expr); value->kind = E_LITERAL; value->at = arg->at; value->name = comp->qualified; value->type_decl = comp;
             vec_push(root->args, value);
         }
@@ -633,7 +641,7 @@ static void check_choice_overrides(checker *c, expr *e)
     for (int i = 1; i < e->args.count; i++) {
         expr *arg = e->args.items[i];
         const str named = i < e->arg_names.count ? e->arg_names.items[i] : (str){0};
-        if (named.len) diag_error(arg->at, "prefab root components don't take argument names. Remove the name");
+        if (named.len && !set_if_present(e, i)) diag_error(arg->at, "prefab root components take no argument name but 'ifPresent'. Remove the name");
         decl *comp = check_component_arg(c, arg, "Spawn prefab overrides");
         if (!comp) continue;
         for (int j = 1; j < i; j++) {

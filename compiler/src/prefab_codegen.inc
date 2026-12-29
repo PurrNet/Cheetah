@@ -301,6 +301,9 @@ static void gen_prefab_command(gen *g, sb *o, const prefab_instance *p, const in
         const expr *value = p->overrides.items[j];
         const decl *comp = value->type_decl;
         const decl *placed = comp->local_placement && local ? comp->local_placement : comp;
+        bool held = false; // (One given `ifPresent:` that the prefab's root has none of is set nowhere)
+        for (int k = 0; k < spawn->args.count && !held; k++) held = spawn->args.items[k]->type_decl == placed;
+        if (!held) continue;
         if (value->kind != E_LITERAL) {
             sb_printf(o, "    %s.%s = override%d;\n", at, type_cname(placed), j);
         } else {
