@@ -1,7 +1,8 @@
 // Random programs over lists, maps and objects, for the proof of which places keep objects nobody else keeps
 // (compiler/src/sharing.h). Each runs twice, here: as C#, GDScript and TypeScript mean it, where every name is the object's,
-// and as the proof says it can be kept, where a place it proved holds its object inline, a name for one is the place's own,
-// and only the others hold handles. Another answer is a wrong proof.
+// and as the proof says it can be kept, where a place it proved holds its object inline and only the others hold handles,
+// and each local is, line by line, what the proof says it is: a place's own name, a copy, or the one that has the object.
+// Another answer is a wrong proof.
 //
 //   node compiler/tests/sharing_fuzz.mjs --purrc <purrc> --work <folder> [--from <seed>] [--count <n>] [--small] [--teeth]
 //
@@ -195,7 +196,12 @@ function text({ fns, main }) {
         case "call": return `${e.f.name}(${[...(e.f.c === true ? ["c"] : []), ...e.args.map(x)].join(", ")})`;
         }
     };
+    let ids = 0;
     const lines = (body, pad) => body.map(s => {
+        s.id_ = ++ids;
+        return line(s, pad).replace("\n", ` //@${s.id_}\n`);
+    }).join("");
+    const line = (s, pad) => {
         switch (s.k) {
         case "var": return `${pad}mut ${TYPES[s.t]} ${s.id} = ${x(s.v)};\n`;
         case "push": return `${pad}${x(s.of)}.Add(${s.n});\n`;
@@ -214,20 +220,20 @@ function text({ fns, main }) {
         case "say": return s.of.t === "LI" ? `${pad}foreach (var q in ${x(s.of)}) Debug.Log($"{q.n} {q.mods.count}");\n` : `${pad}Debug.Log($"{${x(s.of)}.${s.of.t === "I" || s.of.t === "V" ? "n" : "count"}}");\n${s.of.t === "I" || s.of.t === "V" ? `${pad}Debug.Log($"{${x(s.of)}.mods.count}");\n` : ""}`;
         case "return": return `${pad}return ${x(s.v)};\n`;
         }
-    }).join("");
+    };
     return `struct Item\n{\n    int n; List<int> mods;\n    mut void Take(List<int> x) { mods = x; }\n    List<int> Mine() { return mods; }\n}\nstruct Pack\n{\n    int n; List<int> mods;\n}\ncomponent C\n{\n    int flag;\n${Object.entries(FIELDS).map(([f, t]) => `    ${TYPES[t]} ${f};\n`).join("")}}\nint Flag() given (C c) { return c.flag; }\nscene Main { }\nevent(EarlySpawned) Setup(with Main) { Spawn(C); }\n\n`
         + fns.map(f => `${f.ret ? TYPES[f.ret] : "void"} ${f.name}(${[...(f.c === true ? ["mut C c"] : []), ...f.params.map(p => `${p.mut ? "mut " : ""}${TYPES[p.t]} ${p.id}`)].join(", ")})${f.c === "given" ? " given (C c)" : ""}\n{\n${lines(f.body, "    ")}}\n\n`).join("")
         + `event(Spawned) Go(mut C c)\n{\n${lines(main, "    ")}}\n`;
 }
 
 // Runs it. `twice(place)`: whether a place holds handles; without it everything does
-function play({ fns, main }, flag, twice) {
+function play({ fns, main }, flag, twice, does) {
     const out = [], ref = !twice, is = p => ref || twice(p), plain = twice?.("Item is plain");
     let steps = 0;
     class Stop extends Error {}
     const get = r => {
         if (!r.base) return r.obj;
-        if (r.box && r.base.obj.moved) return get(r.base.obj.moved); // Its object went to a place, which the name is of since
+        if (r.box && r.base.obj.away) out.push("!a name for what has moved");
         const b = get(r.base), v = r.i === undefined ? b[r.f] : b.v[r.i];
         if (v === undefined) throw new Stop();
         return v;
@@ -261,7 +267,7 @@ function play({ fns, main }, flag, twice) {
         case "at": {
             const l = ev(e.of, env), o = get(l);
             if (o.v[e.i] === undefined) throw new Stop();
-            return !inline(o.t) && (ref || o.by !== false) ? { obj: o.v[e.i], held: true } : { base: l, i: e.i };
+            return !inline(o.t) && (ref || o.by !== false) ? { obj: o.v[e.i], held: true, made: o.by === undefined } : { base: l, i: e.i };
         }
         case "mods": { const l = ev(e.of, env); return mods(get(l)) ? { obj: get(l).mods, held: true } : { base: l, f: "mods" }; }
         case "list": return { obj: { t: "L", v: [...e.items] } };
@@ -273,20 +279,18 @@ function play({ fns, main }, flag, twice) {
         case "call": {
             const own = new Map();
             e.f.params.forEach((p, i) => {
-                const r = ev(e.args[i], env);
-                let a = p.mut && (p.t === "V" || e.args[i].k === "var") ? r : copied(r);
-                while (a.box && a.base.obj.moved) a = a.base.obj.moved;
+                const r = ev(e.args[i], env), a = p.mut && (p.t === "V" || e.args[i].k === "var") ? r : copied(r);
                 // Made for the call, or handed as a value: the parameter's own, as it was then
                 const box = !ref && !a.held && p.t !== "V" && (!a.base || !p.mut) && { obj: a.base ? value(get(a)) : a.obj, id: p.id, from: a.base && a };
-                if (box) own.set("box " + p.id, box), own.set("path " + p.id, null);
+                if (box) own.set("box " + p.id, box);
                 own.set(p.id, box ? { base: { obj: box }, f: "obj", box: true } : a);
             });
             if (e.f.c === "given" && !ref) own.set("given", { obj: Object.defineProperties({}, Object.fromEntries(Object.keys(FIELDS).map(f => [f, asGiven(f)]))) });
             const r = run(e.f.body, own);
             if (!r) return null;
-            while (r.v.box && (r.v.base.obj.moved || r.v.base.obj.from)) {
+            while (r.v.box && r.v.base.obj.from) {
                 const box = r.v.base.obj;
-                r.v = box.moved ?? (say(box.obj) === say(get(box.from)) ? box.from : { obj: box.obj, held: true });
+                r.v = say(box.obj) === say(get(box.from)) ? box.from : { obj: box.obj, held: true };
             }
             if (!r.v.box || ![...own.values()].includes(r.v.base.obj)) return r.v; // (What it was handed is the caller's still)
             const given = get(r.v); // A function is compiled for each way its lists are kept, as a generic one is
@@ -295,12 +299,6 @@ function play({ fns, main }, flag, twice) {
         }
         }
     }
-    // What a call names is read as it was: no line says where it is
-    const spot = (e, r, id) => {
-        while (r?.box && r.base.obj.moved) r = r.base.obj.moved;
-        if (r?.box && r.base.obj.id === id) return { obj: r.base.obj.obj }; // (The local's own, which it still is)
-        return !ref && (e.k === "call" || e.k === "mine") && r?.base ? { obj: clone(get(r)), held: true, copy: true } : r;
-    };
     // How a parameter that is only read has it: what a list has room for is where it was
     const value = o => (o.t === "I" || o.t === "V" ? { t: o.t, n: o.n, mods: mods(o) ? o.mods : value(o.mods) } : { ...o, v: [...o.v] });
     // ...and a component. (A number of its own, or a handle, that has two names is another matter, which the proof lists by itself)
@@ -313,108 +311,111 @@ function play({ fns, main }, flag, twice) {
     };
     const plainly = r => ({ base: { obj: { obj: clone(get(r)) } }, f: "obj" });
     const copied = r => (get(r).t === "V" ? plainly(r) : plain && get(r).t === "I" ? { obj: clone(get(r)), held: true, copy: true } : r);
-    function bind(id, r, env) { // A local's name
+    // A local is given what a line says: what the proof says it is from there on, for as long as that isn't in the store
+    function bind(s, id, r, env) {
         if (get(r).t === "V") { const is = env.get(id); if (is) is.base.obj.obj = clone(get(r)); else env.set(id, plainly(r)); return; }
-        if (plain && get(r).t === "I") { env.set(id, copied(r)); return; }
-        const kind = ref || r.copy ? null : r.held ? "a handle" : r.base && !r.box ? "a place" : null; // One name is always one or the other
+        if (ref) { env.set(id, r); return; }
+        const said = does(s, id).filter(d => ["own", "name", "copy", "either"].includes(d));
+        if (said.length !== 1) out.push(`!${id} is ${said}`);
+        if (said[0] === "copy" && (!r.held || r.made || (plain && get(r).t === "I"))) { env.set(id, { obj: clone(get(r)), held: true, copy: true }); return; }
+        const kind = r.copy ? null : r.held ? "a handle" : r.base ? "a place" : null; // One name is always one or the other
         if (kind) { if ((env.get("kind " + id) ?? kind) !== kind) out.push(`!${id} is both`); env.set("kind " + id, kind); }
-        if (ref || r.base) { env.set(id, r); return; }
-        // Its own object, or a handle: in its slot unless that is one of the store's
+        if (r.base) { if (said[0] === "own") out.push(`!${id} has another's`); env.set(id, r); return; }
+        if (!r.held && said[0] === "name") out.push(`!${id} names nothing`);
+        has(id, r, env);
+    }
+    // Its own object, or a handle: in its slot unless that is one of the store's
+    function has(id, r, env) {
         const o = r.obj, handles = twice(id);
         if (inner[o.t] && !inline(o.t)) { const by = twice(id + "[]"); if (by !== undefined && o.by !== undefined && o.by !== by && o.v.length && env.main) out.push(`!insides of ${id}`); if (by !== undefined && o.by === undefined) o.by = by; }
-        if (handles === undefined || handles || r.held) { env.set(id, r); return; }
+        if (handles === undefined || handles || r.held) { env.set(id, handles ? { obj: o, held: true } : r); return; }
         let box = env.get("box " + id);
-        if (!box || box.moved) env.set("box " + id, box = { obj: null, id });
+        if (!box || box.away) env.set("box " + id, box = { obj: null, id });
         box.obj = o;
         env.set(id, { base: { obj: box }, f: "obj", box: true });
     }
-    // Which place a local names, by its text, for as long as that says the same
-    const named = (id, e, env) => {
-        if (ref) return;
-        for (const k of env.keys()) if (k.startsWith("path ") && env.get(k)?.includes(`"id":"${id}"`)) env.set(k, null);
-        const text = !e || e.t === "V" ? null : e.k === "var" ? env.get("path " + e.id) : ["field", "at", "mods"].includes(e.k) ? JSON.stringify(e) : null;
-        env.set("path " + id, text?.includes(`"id":"${id}"`) ? null : text);
+    const turned = (s, env, kind) => (ref ? [] : [...env.keys()].filter(id => !id.includes(" ") && does(s, id).includes(kind)));
+    // Something else is about to be where the line says, or nothing: a local that names it has the object alone
+    const taken = (s, there, env) => {
+        for (const id of turned(s, env, "takes")) {
+            const r = env.get(id);
+            if (r.held) continue;
+            let o;
+            try { o = get(r); } catch { continue; } // (Nothing there)
+            if (o !== get(there)) out.push(`!${id} takes another's`);
+            has(id, { obj: o }, env);
+        }
     };
-    const own = (id, env) => { const r = env.get(id); return r.base && (!r.box || r.base.obj.moved?.base); }; // (A name for a place kept inline)
-    const locals = env => [...env.keys()].filter(k => k.startsWith("path ")).map(k => k.slice(5));
-    // Something else is about to be where `at` says, or nothing: the first local that names it has the object alone
-    const taken = (at, env) => {
-        if (ref) return;
-        const text = JSON.stringify(at), id = locals(env).findLast(n => env.get("path " + n) === text && own(n, env));
-        if (!id) return;
-        let o;
-        try { o = get(env.get(id)); } catch { return; } // (Nothing there)
-        env.set("path " + id, null);
-        bind(id, { obj: o }, env);
+    // The object it puts somewhere is there from here on, and what the locals name with it
+    const moved = (s, v, there, env) => {
+        const goes = turned(s, env, "goes"), whole = [];
+        for (const id of turned(s, env, "puts")) {
+            const r = env.get(id);
+            if (!r.box || r.base.obj !== v.base?.obj) continue; // (Another one is what it puts)
+            const box = r.base.obj, from = x => (!x.base ? x : x.base.obj === box ? there : { ...x, base: from(x.base) });
+            env.set(id, there);
+            for (const one of goes) if (env.get(one) !== from(env.get(one))) env.set(one, from(env.get(one))), whole.push(one);
+            for (const one of env.get("over") ?? []) one.r = from(one.r);
+            if (!there.held) env.set("kind " + id, "a place");
+            box.away = true;
+        }
+        for (const id of goes) if (!whole.includes(id) && env.get(id).base && !env.get(id).box) env.set(id, there);
     };
-    // A local's own object has gone to the place `to`
-    const moved = (v, to, text, env) => { if (ref || !v.box || v.base.obj.moved) return; v.base.obj.moved = to; if (env.has("path " + v.base.obj.id)) env.set("path " + v.base.obj.id, text); };
-    const left = (body, env) => { for (const s of body) if (s.k === "var" || s.k === "tryget") env.set("path " + s.id, null); };
-    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-    const empties = (next, from) => next && ((next.k === "set" && same(next.into, from) && (next.v.k === "var" || (next.v.k === "list" && !next.v.items.length)))
-        || (next.k === "remove" && from.k === "at" && from.i === 0 && same(next.of, from.of)));
     const say = o => (o.t === "L" ? `[${o.v}]` : o.t === "I" || o.t === "V" ? `{${o.n} ${say(o.mods)}}` : `[${Array.from(o.v, e => (e ? say(e) : "-")).join().replace(/(,-)+$/, "").replace(/^-$/, "")}]`);
     function run(body, env) {
         for (const [n, s] of body.entries()) {
             if (++steps > 20000) throw new Stop();
             switch (s.k) {
-            case "var": { const v = spot(s.v, ev(s.v, env), s.id); named(s.id, s.v, env); bind(s.id, v, env); break; }
+            case "var": bind(s, s.id, ev(s.v, env), env); break;
             case "push": get(ev(s.of, env)).v.push(s.n); break;
             case "bump": get(ev(s.of, env)).n += s.n; break;
             case "set": {
-                if (s.into.k === "var") { const v = spot(s.v, ev(s.v, env), s.into.id); named(s.into.id, s.v, env); bind(s.into.id, v, env); break; }
+                if (s.into.k === "var") { bind(s, s.into.id, ev(s.v, env), env); break; }
                 // C# works out what it's in first, then the value
                 const of = s.into.k === "field" ? cr : ev(s.into.of, env);
                 if (s.into.k === "at" && get(of).t !== "MI" && get(of).v[s.into.i] === undefined) throw new Stop();
-                const v = ev(s.v, env), o = get(of), text = JSON.stringify(s.into), from = ref ? null : s.v.k === "var" ? env.get("path " + s.v.id) : JSON.stringify(s.v);
-                if (from === text && !v.held) break; // Back where it came from
+                const v = ev(s.v, env), o = get(of), handles = ref || (s.into.k === "at" ? o.by !== false : s.into.k === "field" ? is("C." + s.into.f) : mods(o));
                 const there = s.into.k === "at" ? { base: of, i: s.into.i } : { base: of, f: s.into.k === "field" ? s.into.f : "mods" };
-                const kept = ref ? null : get(v), leaves = from && v.base && (!v.box || v.base.obj.moved?.base) && empties(body[n + 1], JSON.parse(from)); // What it was in is filled again at once
-                taken(s.into, env);
-                if (s.into.k === "field") c[s.into.f] = keep(v, is("C." + s.into.f), "C." + s.into.f);
-                else if (s.into.k === "mods") o.mods = keep(v, mods(o));
-                else { if (o.t !== "MI" && o.v[s.into.i] === undefined) throw new Stop(); o.v[s.into.i] = keep(v, ref || o.by !== false); }
-                const handles = s.into.k === "at" ? o.by !== false : s.into.k === "field" ? is("C." + s.into.f) : mods(o);
-                moved(v, handles ? { obj: kept, held: true } : there, handles ? null : text, env);
-                if (leaves) for (const id of locals(env)) if (env.get("path " + id) === from && own(id, env)) env.set(id, handles ? { obj: s.into.k === "at" ? o.v[s.into.i] : s.into.k === "field" ? c[s.into.f] : o.mods, held: true } : there), env.set("path " + id, handles ? null : text);
+                if (handles) { if (v.base && !v.box) get(v); } // (It may be there no more)
+                const k = keep(v, handles, s.into.k === "field" ? "C." + s.into.f : undefined);
+                taken(s, there, env);
+                if (s.into.k === "field") c[s.into.f] = k;
+                else if (s.into.k === "mods") o.mods = k;
+                else { if (o.t !== "MI" && o.v[s.into.i] === undefined) throw new Stop(); o.v[s.into.i] = k; }
+                moved(s, v, handles ? { obj: k, held: true } : there, env);
                 break;
             }
             case "add": case "insert": {
                 const l = ev(s.of, env), v = ev(s.v, env), o = get(l), k = keep(v, ref || o.by !== false);
-                const from = ref ? null : s.v.k === "var" ? env.get("path " + s.v.id) : JSON.stringify(s.v), names = from && empties(body[n + 1], JSON.parse(from)) ? locals(env).filter(id => env.get("path " + id) === from && own(id, env)) : [];
                 if (s.k === "add") o.v.push(k); else o.v.unshift(k);
-                const there = o.by !== false ? { obj: k, held: true } : { base: l, i: s.k === "add" ? o.v.length - 1 : 0 };
-                moved(v, there, null, env);
-                for (const id of names) env.set(id, there), env.set("path " + id, null);
+                moved(s, v, ref || o.by !== false ? { obj: k, held: true } : { base: l, i: s.k === "add" ? o.v.length - 1 : 0 }, env);
                 break;
             }
             case "take": { const l = ev(s.of, env), v = ev(s.v, env); get(l).mods = keep(v, is("Item.mods")); break; }
             case "tryget": {
                 const l = ev(s.of, env), o = get(l);
                 if (o.v[s.i] === undefined) break;
-                named(s.id, { k: "at", of: s.of, i: s.i, t: "I", mut: s.of.mut }, env);
-                env.set(s.id, copied(ref || o.by !== false ? { obj: o.v[s.i], held: true } : { base: l, i: s.i }));
+                bind(s, s.id, ref || o.by !== false ? { obj: o.v[s.i], held: true } : { base: l, i: s.i }, env);
                 const r = run(s.body, env);
                 if (r) return r;
-                left(s.body, env);
                 break;
             }
-            case "remove": { taken({ k: "at", of: s.of, i: 0, t: inner[s.of.t], mut: s.of.mut }, env); const o = get(ev(s.of, env)); if (o.t === "MI") { delete o.v[0]; break; } if (!o.v.length) throw new Stop(); o.v.shift(); break; }
+            case "remove": { const l = ev(s.of, env), o = get(l); if (o.v[0] !== undefined) taken(s, { base: l, i: 0 }, env); if (o.t === "MI") { delete o.v[0]; break; } if (!o.v.length) throw new Stop(); o.v.shift(); break; }
             case "clear": get(ev(s.of, env)).v.length = 0; break;
-            case "if": { const r = test(s.test, env) ? run(s.a, env) : s.b ? run(s.b, env) : null; if (r) return r; left(s.a, env), left(s.b ?? [], env); break; }
-            case "for": for (let i = 0; i < 2; i++) { env.set(s.id, i); const r = run(s.body, env); if (r) return r; left(s.body, env); } break;
+            case "if": { const r = test(s.test, env) ? run(s.a, env) : s.b ? run(s.b, env) : null; if (r) return r; break; }
+            case "for": for (let i = 0; i < 2; i++) { env.set(s.id, i); const r = run(s.body, env); if (r) return r; } break;
             case "each": {
-                const l = ev(s.of, env), o = get(l), n = o.v.length, was = [...o.v];
+                const over = { r: ev(s.of, env) }, o = get(over.r), n = o.v.length, was = [...o.v], outer = env.get("over") ?? [];
+                env.set("over", [...outer, over]);
                 for (let i = 0; i < n; i++) {
                     if (ref && (o.v.length !== n || o.v.some((e, k) => e !== was[k]))) throw new Stop(); // C# throws
-                    const at = get(l);
+                    const at = get(over.r);
                     if (at.v[i] === undefined) throw new Stop();
-                    named(s.id, null, env);
-                    bind(s.id, ref || at.by !== false ? { obj: at.v[i], held: true } : { base: l, i }, env);
+                    bind(s, s.id, ref || at.by !== false ? { obj: at.v[i], held: true } : { base: over.r, i }, env);
                     const r = run(s.body, env);
                     if (r) return r;
-                    left(s.body, env);
                 }
+                env.set("over", outer);
                 break;
             }
             case "do": ev(s.c, env); break;
@@ -441,7 +442,8 @@ function play({ fns, main }, flag, twice) {
     for (let i = 0; i < seeds.length; i += PER) games.push(seeds.slice(i, i + PER));
     const one = async list => {
         const file = join(work, `g${list[0]}.purr`), alone = seed => text(make(seed)).replace(/^scene Main.*\n.*\n/m, "").replace(/\b(Item|Pack|C|F\d+|Go|Flag|[vpi]\d+)\b/g, `$1_${seed}`);
-        writeFileSync(file, `scene Main { }\nevent(EarlySpawned) Setup(with Main) { ${list.map(n => `Spawn(C_${n});`).join(" ")} }\n` + list.map(alone).join("\n"));
+        const game = `scene Main { }\nevent(EarlySpawned) Setup(with Main) { ${list.map(n => `Spawn(C_${n});`).join(" ")} }\n` + list.map(n => alone(n).replace(/\/\/@/g, `//@${n}_`)).join("\n");
+        writeFileSync(file, game);
         const r = await prove(file, join(work, "og" + list[0]), list.map(n => "Pack_" + n).join());
         if (r.failed) { refused += list.length; const m = /error: (.*)/.exec(r.failed)?.[1]?.replace(/'[^']*'/g, "'_'") ?? r.failed.slice(0, 100); why.set(m, [(why.get(m)?.[0] ?? 0) + 1, list[0]]); return; }
         const kept = new Map();
@@ -449,15 +451,20 @@ function play({ fns, main }, flag, twice) {
         for (const q of r.said.locals) kept.set(q.name + q.path, q.twice);
         for (const q of [...r.said.places, ...r.said.locals]) if (q.copied) kept.set(q.type + " is plain", true), copied++;
         for (const q of r.said.places) { allPlaces++; if (!q.twice) provedPlaces++; }
+        const at = new Map(), lines = new Map(); // What it says of each line's locals
+        game.split("\n").forEach((l, i) => { const id = /\/\/@(\S+)$/.exec(l)?.[1]; if (id) at.set(id, i + 1); });
+        for (const l of r.said.lines) lines.set(l.line + l.name, [...(lines.get(l.line + l.name) ?? []), l.does]);
         for (const seed of list) {
-            const p = make(seed), of = n => kept.get(n.replace(/^(Item|Pack|C|[vpi]\d+)\b/, `$1_${seed}`));
+            const p = make(seed), does = (s, id) => lines.get(at.get(seed + "_" + s.id_) + `${id}_${seed}`) ?? [];
+            text(p);
+            const of = n => kept.get(n.replace(/^(Item|Pack|C|[vpi]\d+)\b/, `$1_${seed}`));
             if (TEETH) for (const name of ["Item.mods", "Pack.mods", ...Object.entries(FIELDS).flatMap(([f, t]) => (inner[t] && !inline(t) ? ["C." + f, "C." + f + "[]"] : ["C." + f]))]) {
                 if (!of(name)) continue;
                 flips++;
-                if ([0, 2, 4].some(flag => { const a = play(p, flag), b = play(p, flag, n => (n === name ? false : of(n))); return a.out.some((l, i) => l !== b.out[i]) || b.out.some(l => l[0] === "!"); })) seen++;
+                if ([0, 2, 4].some(flag => { const a = play(p, flag), b = play(p, flag, n => (n === name ? false : of(n)), does); return a.out.some((l, i) => l !== b.out[i]) || b.out.some(l => l[0] === "!"); })) seen++;
             }
             for (const flag of [0, 2, 4]) {
-                const a = play(p, flag), b = play(p, flag, of);
+                const a = play(p, flag), b = play(p, flag, of, does);
                 if (a.ended) whole++;
                 const same = a.ended ? a.out.join() === b.out.join() : a.out.every((l, i) => l === b.out[i]) && !b.out.some(l => l[0] === "!");
                 if (!same) { wrong++; bad.push({ seed, flag, a: a.out, b: b.out }); break; }
