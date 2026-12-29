@@ -28,7 +28,10 @@ static void lower_answer(lowering *l, const stmt *s)
     asked *a = l->asked;
     if (s->e && a->to && a->to->kind == K_VOID) { // Nothing takes what it gives
         if (s->e->kind == E_CALL) lower_expr_stmt(l, s->e);
-        else lower_expr(l, s->e);
+        else {
+            lower_expr(l, s->e);
+            because(l, "nothing takes what it gives");
+        }
         if (a->once) return;
     } else if (s->e) {
         value v = a->to && a->to->kind != K_VOID ? lower_for(l, s->e, a->to) : lower_expr(l, s->e);
@@ -36,13 +39,20 @@ static void lower_answer(lowering *l, const stmt *s)
         if (!a->to) a->to = v.type;
         if (a->once) {
             a->answer = v;
+            because(l, in_the_line);
             return;
         }
         if (v.type->kind == K_VOID) {
             if (v.s[0]) put(l, s->at, "%s;", v.s);
         } else put(l, s->at, a->blocks ? "return %s;" : "%s = %s;", a->blocks ? v.s : a->gives, v.s);
-    } else if (a->once) return;
-    if (a->blocks || a->straight) return;
+    } else if (a->once) {
+        because(l, ends_there);
+        return;
+    }
+    if (a->blocks || a->straight) {
+        because(l, ends_there);
+        return;
+    }
     if (a->loops) {
         a->leaves = true;
         put(l, s->at, "%s = true;", a->left);

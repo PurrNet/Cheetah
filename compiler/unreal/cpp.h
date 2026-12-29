@@ -101,6 +101,7 @@ typedef struct stmt {
     expr *e, *step;   // A local's value, a condition, what is returned; a for's step
     struct stmt *init, *body, *other;
     VEC(struct stmt *) list;
+    int settled; // Which body being written had what came of it settled last (settle)
 } stmt;
 
 #define CPP_UNUSED "purrUnused" // What the parser names a parameter that has no name, before a number

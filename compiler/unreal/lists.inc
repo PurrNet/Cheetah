@@ -304,8 +304,15 @@ static bool list_change(lowering *l, const expr *call, const value v, const str 
         return true;
     }
     const char *in = v.entity ? text("purrOther.%s", v.path) : v.s; // Where the change is made
-    if (IS("Reserve") || IS("Shrink")) return true; // The match keeps room by itself
-    if (clears) put_change(l, at, v, "", ".Clear()");
+    if (IS("Reserve") || IS("Shrink")) {
+        room_asked(l, call);
+        because(l, keeps_room);
+        return true;
+    }
+    if (clears) {
+        room_asked(l, call);
+        put_change(l, at, v, "", ".Clear()");
+    }
     else if (IS("Sort") || IS("StableSort") || IS("HeapSort")) sort_list(l, at, v, args ? call->args.items[0] : NULL, NULL);
     else if (IS("RemoveAll") || IS("RemoveAllSwap")) *gives = (value){.s = (swaps ? remove_all_swap : remove_all)(l, call, v, call->args.items[0], NULL), .type = &t_int, .simple = true};
     else if (cuts && args == 1 && !swaps) put_change(l, at, v, "", text(".RemoveAt(%s)", arg(l, call, 0, &t_int)));

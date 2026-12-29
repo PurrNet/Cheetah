@@ -10,6 +10,7 @@ at 0: 1 2, 0 -1, last 3 at 10
 no 3 9 7 16 15 8 4 0 0 1 2 7 5 6
 1 and 0
 no 9 6 7 16 15 8 4 0 0 1 2 7 5
+room 3, shelves 3
 0
 zeros 0 0 0 0 0
 stacks gold:1 coal:7 iron:3 dust:1

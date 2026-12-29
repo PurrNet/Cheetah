@@ -364,6 +364,21 @@ if(PURR_NODE AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT CMAKE_CROSSCOMPILING)
         # Also builds and runs each game with an expected log, serially. Each child still has its 180 s limit.
         set_tests_properties(purr_unreal_lower PROPERTIES TIMEOUT 2700)
     endif()
+    # ...and no line of it is lost without a word: purr with its Unreal lowerer broken on purpose, a way at a time
+    # (compiler/unreal/lost_lines), says which lines the match would be without. All but that one file is purr's own
+    set(broken_lower "${CMAKE_CURRENT_BINARY_DIR}/unreal_lost_lines/lower.c")
+    file(GLOB lower_parts CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/compiler/unreal/*.inc" "${PROJECT_SOURCE_DIR}/compiler/unreal/*.h")
+    add_custom_command(OUTPUT "${broken_lower}"
+        COMMAND "${PURR_NODE}" "${PROJECT_SOURCE_DIR}/compiler/unreal/lost_lines/run.mjs" --write "${broken_lower}"
+        DEPENDS "${PROJECT_SOURCE_DIR}/compiler/unreal/lost_lines/run.mjs" "${PROJECT_SOURCE_DIR}/compiler/unreal/lower.c" "${PROJECT_SOURCE_DIR}/tools/lost_lines.mjs")
+    set_source_files_properties("${broken_lower}" PROPERTIES OBJECT_DEPENDS "${lower_parts}")
+    add_executable(purr_unreal_lost "${broken_lower}" "$<FILTER:$<TARGET_OBJECTS:purr_cli>,EXCLUDE,unreal/lower[.]c[.]>")
+    target_include_directories(purr_unreal_lost PRIVATE "${PROJECT_SOURCE_DIR}/compiler/unreal" "${PROJECT_SOURCE_DIR}/compiler/cli")
+    target_link_libraries(purr_unreal_lost PRIVATE $<TARGET_PROPERTY:purr_cli,LINK_LIBRARIES>)
+    purr_deep_stack(purr_unreal_lost)
+    add_test(NAME purr_unreal_lost_lines COMMAND "${PURR_NODE}" "${PROJECT_SOURCE_DIR}/compiler/unreal/lost_lines/run.mjs"
+        --purr "$<TARGET_FILE:purr_unreal_lost>" --purrc "$<TARGET_FILE:purrc>" --work "${CMAKE_CURRENT_BINARY_DIR}/unreal_lost_lines")
+    set_tests_properties(purr_unreal_lost_lines PROPERTIES TIMEOUT 120 LABELS "unreal;cli")
     # The developer pages' C++ examples (docs/README.md), each lowered and compiled with this purrc
     add_test(NAME purr_docs_unreal COMMAND "${PURR_NODE}" "${PROJECT_SOURCE_DIR}/tools/docs.mjs" --check-unreal
         --purr "$<TARGET_FILE:purr_cli>" --purrc "$<TARGET_FILE:purrc>" --out "${CMAKE_CURRENT_BINARY_DIR}/docs unreal")

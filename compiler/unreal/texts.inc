@@ -442,7 +442,11 @@ static bool text_change(lowering *l, const expr *given, const value on, const st
     in.s = on.entity ? text("purrOther.%s", on.path) : on.s;
     const bool line = l->line == given;
     *gives = made("", &t_void);
-    if ((str_eq_c(n, "Reserve") && args == 1) || (str_eq_c(n, "Shrink") && !args)) return true; // The match keeps room by itself, as for an array
+    if ((str_eq_c(n, "Reserve") && args == 1) || (str_eq_c(n, "Shrink") && !args)) { // As for an array
+        room_asked(l, call);
+        because(l, keeps_room);
+        return true;
+    }
 #define CHANGES() (can_change(l, e, on) || (*gives = lost(l), false))
 #define SETS(...)                                                              \
     do {                                                                       \
@@ -459,7 +463,9 @@ static bool text_change(lowering *l, const expr *given, const value on, const st
         return true;
     }
     if ((str_eq_c(n, "Empty") || str_eq_c(n, "Reset")) && args <= 1) {
-        if (CHANGES()) put_change(l, call->at, on, "", " = \"\"");
+        if (!CHANGES()) return true;
+        room_asked(l, call);
+        put_change(l, call->at, on, "", " = \"\"");
         return true;
     }
     if ((str_eq_c(n, "Append") || str_eq_c(n, "AppendChar") || str_eq_c(n, "AppendInt")) && args == 1) {

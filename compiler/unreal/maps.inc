@@ -112,10 +112,18 @@ static bool whole_map_call(lowering *l, const expr *call, const value v, const s
     const int args = call->args.count;
     const loc at = call->at;
     *gives = made("", &t_void);
-    if ((IS("Reserve") && args == 1) || ((IS("Shrink") || IS("Compact") || IS("CompactStable")) && !args)) return true; // The match keeps room by itself
+    if ((IS("Reserve") && args == 1) || ((IS("Shrink") || IS("Compact") || IS("CompactStable")) && !args)) {
+        room_asked(l, call);
+        because(l, keeps_room);
+        return true;
+    }
     if ((IS("Empty") || IS("Reset")) && args <= 1) {
-        if (!can_change(l, call->a->a, v)) *gives = lost(l);
-        else put_change(l, at, v, "", ".Clear()");
+        if (!can_change(l, call->a->a, v)) {
+            *gives = lost(l);
+            return true;
+        }
+        room_asked(l, call);
+        put_change(l, at, v, "", ".Clear()");
         return true;
     }
     const bool to_keys = IS("GenerateKeyArray") || IS("GetKeys");
