@@ -33,12 +33,12 @@ namespace EngineAgainstMatch
                     Run.Step = "making";
                     Cases.MakeAll(null);
                     Run.Step = "playing";
-                    if (Kept.Read(Run.File_).scenarios.Count == 0) Run.Done();
+                    if (Kept.Read().scenarios.Count == 0) Run.Done(traces);
                     else EditorApplication.EnterPlaymode();
                     return;
                 case "playing":
                     if (!Application.isPlaying || scenarios != null) return;
-                    scenarios = Kept.Read(Run.File_).scenarios;
+                    scenarios = Kept.Read().scenarios;
                     Time.captureDeltaTime = Time.fixedDeltaTime;
                     Loops.First<UnityEngine.PlayerLoop.FixedUpdate>(new UnityEngine.LowLevel.PlayerLoopSystem.UpdateFunction(Run.OrFail(Step)));
                     Next();
@@ -68,8 +68,7 @@ namespace EngineAgainstMatch
         {
             if (++at == scenarios.Count)
             {
-                Trace.Write(Run.Traces, traces);
-                Run.Done();
+                Run.Done(traces);
                 return;
             }
             loading = true;

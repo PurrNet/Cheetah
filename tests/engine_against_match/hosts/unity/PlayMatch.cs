@@ -1,7 +1,8 @@
-// The match's run, in one editor: the simulated scripts are compiled, the scenarios' scenes made of them with the bodies
-// made the package's by its own menu's functions, the game built, and each scene played as a match of its own, paused and
-// stepped a tick at a time, so that a frame shows a tick as it is, and nothing between two. What the compiler or the build
-// refuses is said with its codes and left out, and the rest is built again.
+// The match's run, in one editor. Each case file is a game: purr has a limit to how many kinds of object one game makes, which
+// no real game comes near and all scenarios together are past. A game's scripts are compiled, its scenarios' scenes made of
+// them with the bodies made the package's by its own menu's functions, the game built, and each scene played as a match of
+// its own, paused and stepped a tick at a time, so that a frame shows a tick as it is, and nothing between two. What the
+// compiler or the build refuses is said with its codes and left out, and the rest is built again.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -21,9 +22,9 @@ namespace EngineAgainstMatch
     [InitializeOnLoad]
     static class PlayMatch
     {
-        const string Refusals = "refusals.txt"; // <script>\t<error or warning>\t<code>\t<message>, each the compiler gave
         const int LongFrames = 3000;            // A match that hasn't come to its next tick by then won't
 
+        static string Refusals => Run.Folder + "/refusals.txt"; // <script>\t<error or warning>\t<code>\t<message>, each the compiler gave
         static readonly List<CompilerMessage> compiled = new List<CompilerMessage>();
         static Kept kept;
         static readonly List<string> traces = new List<string>();
@@ -46,18 +47,21 @@ namespace EngineAgainstMatch
             switch (Run.Step)
             {
                 case "":
+                case "next":
                     // The scripts come once this has loaded: a project whose scripts don't compile as the editor opens
                     // runs nothing of it
+                    if (EditorApplication.isPlayingOrWillChangePlaymode) return;
                     PurrSettings.instance.buildWhileEditing = false;
-                    File.Delete(Refusals);
+                    EditorBuildSettings.scenes = new EditorBuildSettingsScene[0];
+                    EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                    foreach (var folder in new[] { "Assets/Game", "Assets/Scenes", "Assets/Made" }) AssetDatabase.DeleteAsset(folder);
                     Directory.CreateDirectory("Assets/Game");
-                    foreach (var file in Directory.GetFiles("Game")) File.Copy(file, "Assets/Game/" + Path.GetFileName(file), true);
+                    foreach (var file in Directory.GetFiles(Run.Folder, "*.cs")) File.Copy(file, "Assets/Game/" + Path.GetFileName(file), true);
                     Run.Step = "compiling";
                     AssetDatabase.Refresh();
                     if (!EditorApplication.isCompiling) Run.Fail("the scripts were copied in, and nothing was compiled");
                     return;
                 case "compiled":
-                    Run.Say("the scripts are compiled");
                     Run.Step = "making";
                     Cases.MakeAll(Simulate);
                     Refused();
@@ -123,7 +127,7 @@ namespace EngineAgainstMatch
         // Each scenario that has a script the compiler refused, which its scene was made without
         static void Refused()
         {
-            var all = Kept.Read(Run.File_);
+            var all = Kept.Read();
             var lines = File.Exists(Refusals) ? File.ReadAllLines(Refusals).Select(l => l.Split('\t')).ToList() : new List<string[]>();
             foreach (var one in all.scenarios.ToArray())
             {
@@ -131,7 +135,7 @@ namespace EngineAgainstMatch
                 foreach (var l in its) Said(all, one, l[1] == "error" ? l[2].Length == 7 && l[2].StartsWith("PCS") ? "refused" : "broken" : "warned", l[2], l[3]);
                 if (its.Any(l => l[1] == "error")) Drop(all, one);
             }
-            all.Write(Run.File_);
+            all.Write();
         }
 
         static void Said(Kept all, Scenario one, string state, string code, string message)
@@ -162,11 +166,10 @@ namespace EngineAgainstMatch
 
         static void Build()
         {
-            var all = Kept.Read(Run.File_);
+            var all = Kept.Read();
             if (all.scenarios.Count == 0)
             {
-                Trace.Write(Run.Traces, traces);
-                Run.Done();
+                Run.Done(traces);
                 return;
             }
             EditorBuildSettings.scenes = all.scenarios.Select(s => new EditorBuildSettingsScene(s.scene, true)).ToArray();
@@ -191,7 +194,7 @@ namespace EngineAgainstMatch
                 Run.Fail("the build failed, of no scenario:\n" + string.Join("\n", PurrBuild.Messages.Where(m => m.error).Select(m => $"{m.file}:{m.line}: {m.text}")));
                 return;
             }
-            all.Write(Run.File_);
+            all.Write();
             if (built) Run.Step = "built"; // (once the C# purr wrote of the game is compiled: Update waits for it)
         }
 
@@ -201,7 +204,7 @@ namespace EngineAgainstMatch
         {
             if (kept == null)
             {
-                kept = Kept.Read(Run.File_);
+                kept = Kept.Read();
                 var later = typeof(PurrRunner).GetField("LaterRunners", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
                 later.SetValue(null, false); // Each match's runner is made here
                 Time.captureDeltaTime = Time.fixedDeltaTime;
@@ -218,8 +221,8 @@ namespace EngineAgainstMatch
             waited = 0;
             if (++at == kept.scenarios.Count)
             {
-                Trace.Write(Run.Traces, traces);
-                Run.Done();
+                state = "";
+                Run.Done(traces);
                 return;
             }
             state = "loading";

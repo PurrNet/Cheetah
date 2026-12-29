@@ -4,12 +4,12 @@
 //                      SimulatedIdentity, Rigidbody for PurrRigidbody, and FixedUpdate calls what [Simulate] is above
 //   as a match         A project with the package, its bodies made simulated as the package's menu makes them, built by an
 //                      installed purr
-// Each project is one start of an editor, in batch mode with no graphics.
+// Each project is one start of an editor, in batch mode with no graphics. The second plays a game of each case file.
 //
 //   node tests/engine_against_match/run.mjs --engine unity --work <folder> --unity <a Unity editor, 6000.0 or later>
-//        --purr <an installed purr> [--only ...]
+//        --purr <an installed purr> [--editors <how many at once for the matches, 1 with nothing said>] [--only ...]
 //
-// In --work, a folder's `engine` and `match` are those projects, kept from one run to the next for Unity's import of them.
+// In --work, a folder's `engine` and `match` (`match2`...) are those projects, kept from one run to the next for Unity's import of them.
 // match.log and engine.log are what the editors said.
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -82,53 +82,89 @@ export default function unity(options) {
     }
     const work = join(options.work, editorVersion(options.unity));
 
-    const scripts = () => folders.flatMap(f => {
+    const scripts = new Map(folders.flatMap(f => {
         const at = join(cases, f, "scripts");
-        return existsSync(at) ? readdirSync(at).filter(n => n.endsWith(".cs")).map(n => [n, readFileSync(join(at, n), "utf8")]) : [];
-    });
+        return existsSync(at) ? readdirSync(at).filter(n => n.endsWith(".cs")).map(n => [n.slice(0, -3), readFileSync(join(at, n), "utf8")]) : [];
+    }));
 
-    // A project of its own, its Library kept: the harness and the cases in an editor's assembly, and the scripts by `put`
-    function project(name, only, references, harness, put) {
+    // Scripts with those they name
+    function withTheirs(names) {
+        const all = new Set(names);
+        for (const name of all) for (const word of scripts.get(name).match(/\b[A-Z]\w+/g)) if (scripts.has(word)) all.add(word);
+        return [...all].sort();
+    }
+
+    // A project of its own, its Library kept: the harness and the cases in an editor's assembly, and the scripts by `put`.
+    // `games`: each has a folder of Games/, by its name, with the scenarios asked for
+    function project(name, games, references, harness) {
         const at = join(work, name);
-        for (const folder of ["Assets", "ProjectSettings", "Game", "Temp"]) rmSync(join(at, folder), { recursive: true, force: true });
-        for (const folder of ["Assets/Harness", "Assets/Game", "ProjectSettings", "Packages", "Game"]) mkdirSync(join(at, folder), { recursive: true });
-        for (const file of ["traces.json", "scenarios.json"]) rmSync(join(at, file), { force: true });
+        for (const folder of ["Assets", "ProjectSettings", "Games", "Temp"]) rmSync(join(at, folder), { recursive: true, force: true });
+        for (const folder of ["Assets/Harness", "Assets/Game", "ProjectSettings", "Packages"]) mkdirSync(join(at, folder), { recursive: true });
         for (const file of harness) cpSync(join(here, "unity", file), join(at, "Assets/Harness", file));
         for (const folder of folders) for (const file of existsSync(join(cases, folder)) ? readdirSync(join(cases, folder)) : [])
             if (file.endsWith(".cs")) cpSync(join(cases, folder, file), join(at, "Assets/Harness", `${folder}_${file}`));
         writeFileSync(join(at, "Assets/Harness/EngineAgainstMatch.asmdef"), JSON.stringify({ name: "EngineAgainstMatch", references, includePlatforms: ["Editor"] }));
         writeFileSync(join(at, "Assets/csc.rsp"), "-langversion:preview\n");
         writeFileSync(join(at, "ProjectSettings/ProjectVersion.txt"), `m_EditorVersion: ${editorVersion(options.unity)}\n`);
-        writeFileSync(join(at, "only.txt"), (only ?? ["*"]).join("\n") + "\n");
+        for (const [game, only] of games) {
+            mkdirSync(join(at, "Games", game), { recursive: true });
+            writeFileSync(join(at, "Games", game, "only.txt"), only.join("\n") + "\n");
+        }
         const modules = ["physics", "physics2d", "animation", "imgui", "jsonserialize", "vehicles", "terrain", "terrainphysics", "tilemap"];
         writeFileSync(join(at, "Packages/manifest.json"), JSON.stringify({ dependencies: {
             ...(references.length ? { "dev.purrnet.cheetah": "file:" + packageFolder.replaceAll("\\", "/"), "com.unity.mathematics": builtIn(options.unity, "com.unity.mathematics", "1.3.2") } : {}),
             ...Object.fromEntries(modules.map(m => [`com.unity.modules.${m}`, "1.0.0"])),
         } }, null, 2));
-        for (const [file, text] of scripts()) {
-            const its = file.slice(0, -3);
-            writeFileSync(join(at, put, file), put === "Game" ? text : plain(text, file));
-            writeFileSync(join(at, put, its + "Read.cs"), reader(text, its));
-        }
         return at;
     }
 
-    async function play(at, name) {
+    function put(at, name, text) {
+        writeFileSync(join(at, `${name}.cs`), text);
+        writeFileSync(join(at, `${name}Read.cs`), reader(scripts.get(name), name));
+    }
+
+    // What the editor made of the project's games
+    async function play(at, name, games) {
         const ran = await launch(options.unity, ["-projectPath", at], { log: join(work, `${name}.log`), limit, what: `${name} on Unity`, env: { PURR_COMMAND: options.purr } });
         const said = existsSync(ran.log) ? readFileSync(ran.log, "utf8").replace(/\r/g, "") : "";
         const failed = /^\[against\] FAIL ([^]*?)(?=\n\n|$(?![^]))/m.exec(said)?.[1] ?? [...new Set(said.match(/^(Assets\S+\(\d+,\d+\): error .*|\w*Exception: .*(\n  at .*){0,4})$/gm))].slice(0, 20).join("\n");
-        if (ran.code !== 0 || !existsSync(join(at, "traces.json"))) throw Error(`Unity's ${name} run ended with ${ran.code}:\n${failed || explain(ran)}`);
-        const read = file => JSON.parse(readFileSync(join(at, file), "utf8"));
-        return { ...read("scenarios.json"), traces: read("traces.json") };
+        const read = (game, file) => JSON.parse(readFileSync(join(at, "Games", game, file), "utf8"));
+        if (ran.code !== 0 || !games.every(([game]) => existsSync(join(at, "Games", game, "traces.json")))) throw Error(`Unity's ${name} run ended with ${ran.code}:\n${failed || explain(ran)}`);
+        const all = games.map(([game]) => ({ ...read(game, "scenarios.json"), traces: read(game, "traces.json") }));
+        return { scenarios: all.flatMap(g => g.scenarios), said: all.flatMap(g => g.said), traces: Object.assign({}, ...all.map(g => g.traces)) };
+    }
+
+    // As plain Unity: every scenario in one game
+    async function playEngine(only, harness) {
+        const games = [["all", only ?? ["*"]]];
+        const at = project("engine", games, [], [...harness, "PlayEngine.cs"]);
+        for (const [name, text] of scripts) put(join(at, "Assets/Game"), name, plain(text, `${name}.cs`));
+        return play(at, "engine", games);
+    }
+
+    // As matches: a game of each case file, in --editors editors
+    async function playMatch(scenarios, harness) {
+        const games = new Map();
+        for (const s of scenarios) games.set(s.game, [...games.get(s.game) ?? [], s]);
+        const editors = Array.from({ length: Math.min(games.size, Number(options.editors ?? 1)) }, () => []);
+        const size = its => its.reduce((sum, [, all]) => sum + all.length + 40, 0); // A game takes as long as some forty of its scenarios to compile and build
+        for (const game of [...games].sort((a, b) => b[1].length - a[1].length)) editors.sort((a, b) => size(a) - size(b))[0].push(game);
+        const all = await Promise.all(editors.map((its, i) => {
+            const name = i ? `match${i + 1}` : "match";
+            const each = its.map(([game, all]) => [game, all.map(s => s.name)]);
+            const at = project(name, each, ["PurrNet.Cheetah.Api", "PurrNet.Cheetah.Runtime", "PurrNet.Cheetah.Editor"], [...harness, "PlayMatch.cs"]);
+            for (const [game, all] of its) for (const script of withTheirs(all.flatMap(s => s.scripts))) put(join(at, "Games", game), script, scripts.get(script));
+            return play(at, name, each);
+        }));
+        return { said: all.flatMap(g => g.said), traces: Object.assign({}, ...all.map(g => g.traces)) };
     }
 
     return {
         async play(only) {
             mkdirSync(work, { recursive: true });
-            const harness = ["Scenario.cs", "Trace.cs", "Cases.cs", "Cases2D.cs", "Cases3D.cs", "PlayEngine.cs"].filter(f => existsSync(join(here, "unity", f)));
-            const alone = project("engine", only, [], harness, "Assets/Game");
-            const both = project("match", only, ["PurrNet.Cheetah.Api", "PurrNet.Cheetah.Runtime", "PurrNet.Cheetah.Editor"], [...harness.filter(f => f !== "PlayEngine.cs"), "PlayMatch.cs"], "Game");
-            const engine = await play(alone, "engine"), match = await play(both, "match"); // An editor at a time: each takes gigabytes
+            const harness = ["Scenario.cs", "Trace.cs", "Cases.cs", "Cases2D.cs", "Cases3D.cs"].filter(f => existsSync(join(here, "unity", f)));
+            // One after the other: an editor takes gigabytes
+            const engine = await playEngine(only, harness), match = await playMatch(engine.scenarios, harness);
             const scenarios = engine.scenarios.map(s => ({
                 name: s.name, says: s.says, ticks: s.ticks, from: s.from, unit: s.unit,
                 watch: Object.fromEntries(s.watch.map(w => [w.value, w.kind])), allow: Object.fromEntries(s.allow.map(({ kind, within, ticks }) => [kind, { within, ticks }])),

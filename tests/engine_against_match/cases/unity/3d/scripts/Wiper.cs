@@ -7,7 +7,8 @@ public class Wiper : SimulatedIdentity
     public float angle, way = 90;
     PurrHingeJoint hinge;
 
-    void Awake() { hinge = GetComponent<PurrHingeJoint>(); }
+    [On<Events.EarlySpawned>]
+    void OnEarlySpawned() { hinge = GetComponent<PurrHingeJoint>(); }
 
     [Simulate]
     void FixedUpdate()

@@ -6,7 +6,8 @@ public class Winch : SimulatedIdentity
 {
     PurrSpringJoint rope;
 
-    void Awake() { rope = GetComponent<PurrSpringJoint>(); }
+    [On<Events.EarlySpawned>]
+    void OnEarlySpawned() { rope = GetComponent<PurrSpringJoint>(); }
 
     [Simulate]
     void FixedUpdate() { rope.maxDistance = Mathf.Max(1, rope.maxDistance - Match.deltaTime); }

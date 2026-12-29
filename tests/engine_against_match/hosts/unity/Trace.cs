@@ -2,7 +2,6 @@
 // in the match's alike.
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
@@ -115,8 +114,6 @@ namespace EngineAgainstMatch
         public string Json() => $"{Quoted(scenario.name)}:{{{string.Join(",", all.Select(one => $"{Quoted(one.of.value)}:[{one.text}]"))}}}";
 
         public static string Broken(Scenario scenario, string why) => $"{Quoted(scenario.name)}:{{\"broken\":{Quoted(why)}}}";
-
-        public static void Write(string file, IEnumerable<string> traces) => File.WriteAllText(file, "{" + string.Join(",\n", traces) + "}");
     }
 
     // A function of this harness's, called as a part of Unity's frame begins: no object of the scene's

@@ -40,19 +40,19 @@ namespace EngineAgainstMatch
         {
             simulate = asSimulated;
             kept = new Kept();
-            only = File.ReadAllLines(Run.Only).Select(l => new Regex("^" + Regex.Escape(l).Replace("\\*", ".*") + "$")).ToArray();
+            only = File.ReadAllLines(Run.Folder + "/only.txt").Select(l => new Regex("^" + Regex.Escape(l).Replace("\\*", ".*") + "$")).ToArray();
             foreach (var folder in new[] { "Scenes", "Made" }) Directory.CreateDirectory("Assets/" + folder);
             AssetDatabase.Refresh();
             Settings();
-            foreach (var type in TypeCache.GetTypesDerivedFrom<Cases>().Where(t => !t.IsAbstract).OrderBy(t => t.Name, StringComparer.Ordinal))
+            foreach (var type in TypeCache.GetTypesDerivedFrom<Cases>().Where(t => !t.IsAbstract && (Run.Game == "all" || Run.Game == t.Name)).OrderBy(t => t.Name, StringComparer.Ordinal))
             {
                 ((Cases)Activator.CreateInstance(type)).Make();
                 Finish();
             }
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             AssetDatabase.SaveAssets();
-            kept.Write(Run.File_);
-            Run.Say($"{kept.scenarios.Count} scenes made");
+            kept.Write();
+            Run.Say($"{Run.Game}: {kept.scenarios.Count} scenes made");
         }
 
         // The project's own settings, in both runs: layers and their matrix. All else is as a new project has it
@@ -86,7 +86,7 @@ namespace EngineAgainstMatch
         {
             Finish();
             scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            now = new Scenario { name = $"{Folder}/{name}", says = says, unit = "m", ticks = Mathf.RoundToInt(seconds * Rate) };
+            now = new Scenario { name = $"{Folder}/{name}", says = says, unit = "m", game = GetType().Name, ticks = Mathf.RoundToInt(seconds * Rate) };
             now.scene = $"Assets/Scenes/{now.name.Replace('/', '_')}.unity";
             now.allow = Allowances.Where(a => allow.All(b => b.kind != a.kind)).Concat(allow).ToList();
         }

@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 
@@ -12,6 +13,7 @@ namespace EngineAgainstMatch
     public class Scenario
     {
         public string name, says, unit, scene;
+        public string game; // The case file's class, whose scenarios are a game of their own as a match
         public int ticks, from = 1;
         public List<Watched> watch = new List<Watched>();
         public List<Allowed> allow = new List<Allowed>();
@@ -50,14 +52,25 @@ namespace EngineAgainstMatch
         public List<Scenario> dropped = new List<Scenario>(); // Refused, or left out: none of them is played
         public List<Said> said = new List<Said>();
 
-        public static Kept Read(string file) => JsonUtility.FromJson<Kept>(File.ReadAllText(file));
-        public void Write(string file) => File.WriteAllText(file, JsonUtility.ToJson(this));
+        public static Kept Read() => JsonUtility.FromJson<Kept>(File.ReadAllText(Run.Folder + "/scenarios.json"));
+        public void Write() => File.WriteAllText(Run.Folder + "/scenarios.json", JsonUtility.ToJson(this));
     }
 
-    // A step of a run is a line in Unity's SessionState, which stays as scripts load again
+    // A run plays a project's games one after another, each a folder of Games/: only.txt has the names of its scenarios,
+    // scenarios.json and traces.json what came of it. Its place is in Unity's SessionState, which stays as scripts load again
     static class Run
     {
-        public const string File_ = "scenarios.json", Traces = "traces.json", Only = "only.txt";
+        /// <summary>The game's class, or "all" of them in one.</summary>
+        public static string Game => Games[Now];
+        public static string Folder => "Games/" + Game;
+
+        static string[] Games => Directory.GetDirectories("Games").Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+
+        static int Now
+        {
+            get => SessionState.GetInt("EngineAgainstMatch.Game", 0);
+            set => SessionState.SetInt("EngineAgainstMatch.Game", value);
+        }
 
         public static string Step
         {
@@ -83,9 +96,18 @@ namespace EngineAgainstMatch
             EditorApplication.Exit(3);
         }
 
-        public static void Done()
+        /// <summary>Goes on to the next game, or ends the run after the last.</summary>
+        public static void Done(IEnumerable<string> traces)
         {
-            Say("done");
+            File.WriteAllText(Folder + "/traces.json", "{" + string.Join(",\n", traces) + "}");
+            Say(Game + " is done");
+            if (Now + 1 < Games.Length)
+            {
+                Now++;
+                Step = "next";
+                if (EditorApplication.isPlaying) EditorApplication.ExitPlaymode();
+                return;
+            }
             Step = "over";
             EditorApplication.Exit(0);
         }
