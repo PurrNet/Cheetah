@@ -1,6 +1,262 @@
-# What the match does otherwise than Godot
+# What a scene does otherwise in the match than in Godot 4.7.2. Nobody wrote it from the issues: a scenario that differs fails
+# until it's here, and one that's here fails once it no longer differs (the top of judge.mjs has the form of a line). Where
+# no issue is open of it, a line says what differs. "The page says so" is what docs/pages/physics.md tells players itself.
 
+# Characters: slopes and steps too steep to be a floor
+2d/walks_at_slope_of_50: differs: #238
+2d/walks_at_slope_of_60: differs: #238
+2d/walks_at_slope_of_70: differs: #238
+2d/walks_at_slope_of_80: differs: #238
+2d/floor_max_angle_20: differs: #238
 3d/walks_at_slope_of_50: differs: #238
 3d/walks_at_slope_of_60: differs: #238
 3d/walks_at_slope_of_70: differs: #238
 3d/walks_at_slope_of_80: differs: #238
+3d/floor_max_angle_20: differs: #238
+2d/walks_at_step_of_5: differs: #238
+2d/walks_at_step_of_12: differs: #238
+3d/walks_at_step_of_20: differs: #238
+3d/walks_at_step_of_35: differs: #238
+3d/block_on_wall_off: differs: #238
+2d/starts_on_slope_of_55: differs: a too steep slope is slid down at one slow speed, where Godot's character goes faster and faster
+2d/starts_on_slope_of_70: differs: a too steep slope is slid down at one slow speed, where Godot's character goes faster and faster
+3d/starts_on_slope_of_55: differs: a too steep slope is slid down at one slow speed, where Godot's character goes faster and faster
+3d/starts_on_slope_of_70: differs: a too steep slope is slid down at one slow speed, where Godot's character goes faster and faster
+
+# Characters in 2D that stand on a slope
+2d/stands_on_slope_of_10: differs: #239
+2d/stands_on_slope_of_20: differs: #239
+2d/stands_on_slope_of_30: differs: #239
+2d/stands_on_slope_of_40: differs: #239
+2d/stands_pulled: differs: #239
+2d/slides_with_stop_on_slope_off: differs: #239
+2d/rides_a_turning_platform: differs: #239
+2d/deck_that_turns: differs: #239
+2d/lands_on_a_character: differs: #239
+
+# Characters in 2D that walk up a slope
+2d/walks_at_slope_of_10: differs: #240
+2d/walks_at_slope_of_20: differs: #240
+2d/walks_at_slope_of_30: differs: #240
+2d/walks_at_slope_of_40: differs: #240
+2d/walks_at_step_of_2: differs: #240
+2d/floor_max_angle_60: differs: #240
+2d/stops_on_slope: differs: #240
+2d/jumps_on_slope: differs: #240
+2d/over_a_ridge: differs: #240
+2d/feels_a_slope: differs: #240
+
+# ...and down one
+2d/walks_down_slope_of_10_snap_1: differs: a 2D character goes down a slope faster than Godot's, and keeps to it where Godot's leaves it
+2d/walks_down_slope_of_10_snap_10: differs: a 2D character goes down a slope faster than Godot's, and keeps to it where Godot's leaves it
+2d/walks_down_slope_of_25_snap_1: differs: a 2D character goes down a slope faster than Godot's, and keeps to it where Godot's leaves it
+2d/walks_down_slope_of_25_snap_10: differs: a 2D character goes down a slope faster than Godot's, and keeps to it where Godot's leaves it
+2d/walks_down_slope_of_40_snap_1: differs: a 2D character goes down a slope faster than Godot's, and keeps to it where Godot's leaves it
+2d/walks_down_slope_of_40_snap_10: differs: a 2D character goes down a slope faster than Godot's, and keeps to it where Godot's leaves it
+
+# Characters: settings that do nothing
+2d/constant_speed_up: differs: #244
+2d/constant_speed_down: differs: #244
+2d/jumps_off_a_platform_do_nothing: differs: #244
+2d/platform_floor_layers_none: differs: #244
+3d/constant_speed_up: differs: #244
+3d/constant_speed_down: differs: #244
+3d/jumps_off_a_platform_do_nothing: differs: #244
+3d/platform_floor_layers_none: differs: #244
+3d/walks_at_wall_10: differs: #244
+3d/wall_min_slide_angle_60: differs: #244
+3d/jumps_at_a_sloped_ceiling_slide_off: differs: #244
+3d/jumps_off_a_sinking_platform: differs: #244
+3d/platform_wall_layers: differs: #244
+
+# Characters: the rest
+2d/walks_into_a_crate_of_1: differs: is_on_floor() is no for a tick (in 2D again and again) as a character goes against a crate or into a corner
+2d/walks_into_a_crate_of_50: differs: is_on_floor() is no for a tick (in 2D again and again) as a character goes against a crate or into a corner
+3d/walks_into_a_crate_of_1: differs: is_on_floor() is no for a tick (in 2D again and again) as a character goes against a crate or into a corner
+3d/walks_into_a_crate_of_50: differs: is_on_floor() is no for a tick (in 2D again and again) as a character goes against a crate or into a corner
+3d/walks_into_a_corner: differs: is_on_floor() is no for a tick (in 2D again and again) as a character goes against a crate or into a corner
+2d/stands_on_a_crate: differs: a 2D character that stands on a crate squeezes it out from under itself
+2d/feels_a_platform: differs: get_real_velocity() leaves out the platform's speed
+3d/feels_a_platform: differs: get_real_velocity() leaves out the platform's speed
+3d/rides_what_goes_and_turns: differs: a platform with Sync To Physics whose script sets its position and then its rotation: Godot keeps the last alone
+3d/character_under_scaled: differs: a character under a scaled node keeps its unscaled size
+2d/on_a_conveyor: differs: PGD0092
+2d/stands_on_a_conveyor: differs: PGD0092
+3d/on_a_conveyor: differs: PGD0092
+3d/stands_on_a_conveyor: differs: PGD0092
+
+# Layers and masks
+2d/body_on_0_1_1: differs: #222
+2d/body_on_0_2_1: differs: #222
+2d/body_on_1_2_1: differs: #222
+2d/body_on_2_1_1: differs: #222
+2d/body_at_door_0_1_1: differs: #222
+2d/body_at_door_0_2_1: differs: #222
+2d/body_at_door_1_2_1: differs: #222
+2d/body_at_door_2_1_1: differs: #222
+2d/bodies_meet_0_1_1: differs: #222
+2d/bodies_meet_1_1_0: differs: #222
+2d/bodies_meet_2_1_1: differs: #222
+2d/bodies_meet_0_2_1: differs: #222
+2d/bodies_meet_1_2_1: differs: #222
+2d/bodies_meet_2_2_0: differs: #222
+3d/body_on_0_1_1: differs: #222
+3d/body_on_0_2_1: differs: #222
+3d/body_on_1_2_1: differs: #222
+3d/body_on_2_1_1: differs: #222
+3d/body_at_door_0_1_1: differs: #222
+3d/body_at_door_0_2_1: differs: #222
+3d/body_at_door_1_2_1: differs: #222
+3d/body_at_door_2_1_1: differs: #222
+3d/bodies_meet_0_1_1: differs: #222
+3d/bodies_meet_1_1_0: differs: #222
+3d/bodies_meet_2_1_1: differs: #222
+3d/bodies_meet_0_2_1: differs: #222
+3d/bodies_meet_1_2_1: differs: #222
+3d/bodies_meet_2_2_0: differs: #222
+
+# Rigid bodies
+2d/both_bounce: differs: two bounces add up in Godot, and the match takes the larger. The page says so
+3d/both_bounce: differs: two bounces add up in Godot, and the match takes the larger. The page says so
+2d/absorbent_floor: differs: Absorbent does nothing
+3d/absorbent_floor: differs: Absorbent does nothing
+2d/slides_5_1: differs: Godot takes the lower of two frictions, and the match one between them. The page says so
+2d/slides_2_8: differs: Godot takes the lower of two frictions, and the match one between them. The page says so
+3d/slides_5_1: differs: Godot takes the lower of two frictions, and the match one between them. The page says so
+3d/slides_2_8: differs: Godot takes the lower of two frictions, and the match one between them. The page says so
+3d/slides_1_5: differs: Godot takes the lower of two frictions, and the match one between them. The page says so
+2d/slides_rough: differs: Rough does nothing. The page says so
+3d/slides_rough: differs: Rough does nothing. The page says so
+2d/fast_at_a_thin_wall: differs: nothing goes through a thin wall in the match, also without Continuous CD
+3d/fast_at_a_thin_wall: differs: nothing goes through a thin wall in the match, also without Continuous CD
+2d/fast_at_a_thin_wall_ccd: differs: Godot 2D's Continuous CD (Cast Shape) lets a fast ball through a thin wall
+3d/center_of_mass: differs: apply_impulse()'s place counts from the center of mass, and in Godot from where the body is
+3d/spins_long: differs: a long box that spins about its length begins to wobble
+2d/starts_asleep: differs: Godot 2D wakes a body that starts asleep in the air
+2d/body_under_scaled: differs: Godot 2D takes away a body's scale, and the match keeps it
+2d/custom_inertia: refused: PGD0092
+2d/constant_force: refused: PGD0092
+3d/custom_inertia: refused: PGD0092
+3d/constant_force: refused: PGD0092
+2d/center_of_mass: refused: PGD0092
+
+# Joints
+3d/hinge_limits_m6_70: differs: #221
+3d/hinge_limits_m70_6: differs: #221
+3d/hinge_limits_m200_30: differs: #221
+3d/hinge_limits_swapped_m6_70: differs: #221
+3d/hinge_limits_swapped_m70_6: differs: #221
+3d/hinge_limits_swapped_m200_30: differs: #221
+3d/hinge_motor_up: differs: #221
+3d/hinge_motor_down: differs: #221
+3d/hinge_motor_with_limits: differs: #221
+3d/six_hinge_m10_60: differs: #221
+3d/six_hinge_m60_10: differs: #221
+3d/six_hinge_motor_up: differs: #221
+3d/six_hinge_motor_down: differs: #221
+2d/pin_motor_on_with_limits: differs: a PinJoint2D's motor pushes past its limit
+2d/pin_motor_back_with_limits: differs: a PinJoint2D's motor pushes past its limit
+2d/pin_limits_of_1_kg: differs: a PinJoint2D's limit and motor are too weak in Godot to hold 1 kg, and strong enough in the match
+2d/pin_motor_of_1_kg: differs: a PinJoint2D's limit and motor are too weak in Godot to hold 1 kg, and strong enough in the match
+2d/spring_soft: differs: a DampedSpringJoint2D's Damping stops it many times sooner in Godot
+2d/spring_damped: differs: a DampedSpringJoint2D's Damping stops it many times sooner in Godot
+2d/spring_rest_length: differs: a DampedSpringJoint2D's Damping stops it many times sooner in Godot
+
+# Areas and rays
+2d/area_with_two_shapes: differs: an area hears a body again for each more pair of shapes that meets
+2d/area_and_body_of_two_shapes: differs: an area hears a body again for each more pair of shapes that meets
+3d/area_with_two_shapes: differs: an area hears a body again for each more pair of shapes that meets
+3d/area_and_body_of_two_shapes: differs: an area hears a body again for each more pair of shapes that meets
+2d/area_monitoring_off: differs: Monitoring off does nothing
+3d/area_monitoring_off: differs: Monitoring off does nothing
+2d/area_gravity: differs: PGD0092
+3d/area_gravity: differs: PGD0092
+2d/ray_on_the_first_tick: differs: a scene's first tick meets nothing. The page says so
+3d/ray_on_the_first_tick: differs: a scene's first tick meets nothing. The page says so
+
+# Animation: directions, offsets and switched-off tracks
+2d/anim_once_backward: differs: #242
+2d/anim_round_backward: differs: #242
+2d/anim_pingpong_backward: differs: #242
+2d/anim_once_start_offset: differs: #242
+2d/anim_round_start_offset: differs: #242
+2d/anim_pingpong_start_offset: differs: #242
+2d/anim_pingpong: differs: #242
+2d/anim_timeline_stretched: differs: #242
+3d/anim_once_backward: differs: #242
+3d/anim_round_backward: differs: #242
+3d/anim_pingpong_backward: differs: #242
+3d/anim_once_start_offset: differs: #242
+3d/anim_round_start_offset: differs: #242
+3d/anim_pingpong_start_offset: differs: #242
+3d/anim_pingpong: differs: #242
+3d/anim_timeline_stretched: differs: #242
+3d/anim_track_off: differs: #242
+3d/anim_one_track_off: differs: #242
+
+# Animation: transitions
+2d/anim_at_end_fade: differs: #243
+2d/anim_at_once: differs: #243
+2d/anim_at_once_fade: differs: #243
+2d/anim_condition_at_end_fade: differs: #243
+2d/anim_combo: differs: #243
+3d/anim_at_end_fade: differs: #243
+3d/anim_at_once: differs: #243
+3d/anim_at_once_fade: differs: #243
+3d/anim_condition_at_end_fade: differs: #243
+3d/anim_combo: differs: #243
+2d/anim_enabled_only: differs: a transition whose Advance Mode is Enabled goes by itself, and in Godot only for travel()
+2d/anim_enabled_condition: differs: a transition whose Advance Mode is Enabled goes by itself, and in Godot only for travel()
+3d/anim_enabled_only: differs: a transition whose Advance Mode is Enabled goes by itself, and in Godot only for travel()
+3d/anim_enabled_condition: differs: a transition whose Advance Mode is Enabled goes by itself, and in Godot only for travel()
+2d/anim_at_end_of_a_loop: differs: At End goes from an animation that loops, and in Godot only with Break Loop At End
+3d/anim_at_end_of_a_loop: differs: At End goes from an animation that loops, and in Godot only with Break Loop At End
+2d/anim_fade_curve: differs: Xfade Curve does nothing
+3d/anim_fade_curve: differs: Xfade Curve does nothing
+2d/anim_blend_1d_interpolated: differs: the match keeps a blend space's animations in step, and Godot does with Sync alone
+2d/anim_blend_1d_lengths: differs: the match keeps a blend space's animations in step, and Godot does with Sync alone
+3d/anim_blend_1d_interpolated: differs: the match keeps a blend space's animations in step, and Godot does with Sync alone
+3d/anim_blend_1d_lengths: differs: the match keeps a blend space's animations in step, and Godot does with Sync alone
+2d/anim_part_left: differs: Godot puts what the playing animation leaves out at 0, 0 where there's no RESET, and the match where the scene has it
+3d/hitbox_on_a_bone_synced: differs: a body with Sync To Physics on a bone stays behind in Godot, and goes along in the match
+2d/anim_blend_1d_discrete: refused: PGD0204
+2d/anim_blend_1d_carry: refused: PGD0204
+2d/anim_no_state_machine: refused: PGD0204
+3d/anim_blend_1d_discrete: refused: PGD0204
+3d/anim_blend_1d_carry: refused: PGD0204
+3d/anim_no_state_machine: refused: PGD0204
+
+# Nodes under a plain one (with no simulated script) that is turned, scaled or mirrored
+2d/position_under_turned: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+2d/position_under_scaled: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+2d/position_under_mirrored: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+2d/position_under_uneven: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+3d/position_under_turned: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+3d/position_under_scaled: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+3d/position_under_mirrored: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+3d/position_under_uneven: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+2d/translate_under_turned: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+2d/translate_under_scaled: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+2d/translate_under_mirrored: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+2d/forward_under_scaled: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+3d/position_under_tilted: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+2d/rotate_under_mirrored: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
+2d/rotate_under_uneven: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
+2d/turret_under_mirrored: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
+3d/rotate_under_mirrored: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
+3d/rotate_under_uneven: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
+3d/turret_under_mirrored: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
+2d/rotation_under_mirrored: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
+3d/rotate_under_tilted: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
+3d/rotate_x_under_turned: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
+3d/rotate_x_under_tilted: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
+3d/rotate_x_under_scaled: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
+3d/rotate_x_under_mirrored: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
+2d/look_at_under_uneven: differs: an uneven parent's shear is left out of size and global_transform
+3d/look_at_under_uneven: differs: an uneven parent's shear is left out of size and global_transform
+3d/global_position_under_uneven: differs: an uneven parent's shear is left out of size and global_transform
+
+# What Node2D has and simulated code doesn't
+2d/to_global_of_a_node: refused: PGD0021
+2d/goes_along_transform_x: refused: PGD0015
+2d/global_translate_of_a_node: broken: global_translate() of a node without a body is written as Purr that purrc refuses
