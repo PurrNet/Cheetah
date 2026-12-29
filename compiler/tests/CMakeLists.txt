@@ -57,6 +57,11 @@ add_test(NAME purrc_archetype_tables_codegen
         "-DTAG_FALLBACK_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_tag_fallback/game.c"
         "-DLOOP_KINDS_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_loop_kinds/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/archetype_tables_codegen.cmake")
+foreach(sharing names code) # Which places keep objects nobody else keeps (compiler/src/sharing.h)
+    add_test(NAME purrc_sharing_${sharing}
+        COMMAND "${CMAKE_COMMAND}" "-DPURRC=$<TARGET_FILE:purrc>" "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/sharing/${sharing}.purr"
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/sharing/${sharing}" -DVALUES=Pair -P "${CMAKE_CURRENT_SOURCE_DIR}/sharing.cmake")
+endforeach()
 purr_e2e_test(remove_unadded) # A Remove of a component no entity can have compiles (no unused world in its C) and does nothing
 purr_e2e_test(rows) # A system's loop over a chunk's rows: pages shared with a snapshot or not, rows left out, chunks in pieces
 purr_e2e_test(sparse_rows) # Mixed sparse/scene filters preserve row order, block bounds and snapshot writes
@@ -2241,6 +2246,8 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_I
         purr_perf_arena purr_perf_arena_search PROPERTIES EXCLUDE_FROM_ALL TRUE)
 endif()
 if(PURR_NODE)
+    add_test(NAME purrc_sharing_fuzz COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/sharing_fuzz.mjs"
+        --purrc "$<TARGET_FILE:purrc>" --work "${CMAKE_CURRENT_BINARY_DIR}/sharing/fuzz" --small)
     add_test(NAME purr_performance_tools COMMAND "${PURR_NODE}" --test "${PROJECT_SOURCE_DIR}/tools/performance.test.mjs")
     set(PURR_DIFFERENTIAL_SEED 104729 CACHE STRING "Seed for generated differential tests")
     set(PURR_DIFFERENTIAL_HOST purr CACHE STRING "Source for generated differential tests: purr, unity or godot-csharp")

@@ -1,0 +1,199 @@
+// Which places keep objects nobody else keeps (compiler/src/sharing.h). Each field says what is found of it: `nobody's`,
+// or the forms that make it count as kept twice. After a `|`, the same of what the list or the map in it holds.
+//
+// The programs are those of tests/same_answers/cases/*/one_object.txt, with their names as they are in the language: a
+// front end that refuses one, or writes a place where the program has a name, has no Purr to ask of.
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(CallRef, CallElement, Reset, WaitWrite, WaitElement, SlotRemoved, SlotReplaced, Choice, ChoiceWrite, FindElse, TwoOfOne, LoopRows); }
+
+struct Slot
+{
+    int item;
+    int count;
+}
+
+struct Row
+{
+    int n;
+    List<int> xs; // changed
+}
+
+// `Refill(ref a)`, which gives it another list, and the name from before
+component CallRef
+{
+    List<int> a; // changed
+}
+void CallRef_Fill(mut List<int> x) { x = [7, 8, 9]; }
+event(Spawned) CallRef_Run(mut CallRef c)
+{
+    mut var old = c.a;
+    CallRef_Fill(c.a);
+    old.Add(1);
+    Debug.Log($"{c.a.count}");
+}
+
+component CallElement
+{
+    List<int> a; // nobody's
+}
+void CallElement_More(mut int n) { n += 5; }
+event(Spawned) CallElement_Run(mut CallElement c)
+{
+    c.a = [1];
+    mut int n = c.a[0];
+    CallElement_More(n);
+    c.a[0] = n;
+}
+
+component Reset
+{
+    List<int> a; // changed
+}
+void Reset_Clear() given (mut Reset c) { c.a = []; }
+event(Spawned) Reset_Run(mut Reset c)
+{
+    mut var old = c.a;
+    Reset_Clear();
+    old.Add(1);
+}
+
+component WaitWrite
+{
+    List<int> a; // waited
+}
+async void WaitWrite_Later() given (mut WaitWrite c)
+{
+    mut var x = c.a;
+    await Wait.Ticks(1);
+    x.Add(5);
+}
+event(Spawned) WaitWrite_Run(mut WaitWrite c)
+{
+    WaitWrite_Later();
+    c.a = [];
+}
+
+component WaitElement
+{
+    List<Slot> bag; // nobody's | waited
+}
+async void WaitElement_Later() given (mut WaitElement c)
+{
+    mut var x = c.bag[0];
+    await Wait.Ticks(1);
+    x.count += 5;
+}
+event(Spawned) WaitElement_Run(mut WaitElement c)
+{
+    c.bag.Add(Slot { count = 1 });
+    WaitElement_Later();
+    c.bag.RemoveAt(0);
+}
+
+component SlotRemoved
+{
+    List<Row> rows; // nobody's | changed
+}
+event(Spawned) SlotRemoved_Run(mut SlotRemoved c)
+{
+    c.rows = [Row { n = 1, xs = [] }, Row { n = 2, xs = [] }];
+    mut var row = c.rows[0];
+    c.rows.RemoveAt(0);
+    row.n += 2;
+}
+
+// (The list out of the row before is what has two places)
+component SlotReplaced
+{
+    List<Row> rows; // nobody's | nobody's
+}
+event(Spawned) SlotReplaced_Run(mut SlotReplaced c)
+{
+    c.rows = [Row { n = 1, xs = [] }];
+    mut var x = c.rows[0].xs;
+    c.rows[0] = Row { n = 2, xs = [] };
+    x.Add(2);
+}
+
+// A name for one of two is read...
+component Choice
+{
+    bool once;
+    List<int> a; // nobody's
+}
+event(Spawned) Choice_Run(mut Choice c)
+{
+    mut List<int> x = [1];
+    var y = c.once ? x : c.a;
+    x.Add(2);
+    Debug.Log($"{y.count}");
+}
+
+// ...and not changed
+component ChoiceWrite
+{
+    bool once;
+    List<int> a; // choice
+    List<int> b; // choice
+}
+event(Spawned) ChoiceWrite_Run(mut ChoiceWrite c)
+{
+    mut var y = c.once ? c.a : c.b;
+    y.Add(2);
+}
+
+component FindElse
+{
+    List<Slot> bag; // nobody's | changed
+}
+int FindElse_Take(int item) given (mut FindElse c)
+{
+    for (int i = 0; i < c.bag.count; i++)
+    {
+        if (c.bag[i].item != item) continue;
+        mut var s = c.bag[i];
+        s.count -= 1;
+        if (s.count == 0) c.bag.RemoveAt(i);
+        return s.count;
+    }
+    return -1;
+}
+event(Spawned) FindElse_Run(mut FindElse c)
+{
+    c.bag.Add(Slot { item = 1, count = 2 });
+    Debug.Log($"{FindElse_Take(1)}");
+}
+
+// Two elements of one list, which may be the same
+component TwoOfOne
+{
+    int i;
+    int j;
+    List<Slot> bag; // nobody's | call
+}
+void TwoOfOne_Pour(mut Slot from, mut Slot to)
+{
+    to.count += from.count;
+    from.count = 0;
+}
+event(Spawned) TwoOfOne_Run(mut TwoOfOne c)
+{
+    c.bag = [Slot { count = 4 }, Slot { count = 1 }];
+    mut var from = c.bag[c.i];
+    mut var to = c.bag[c.j];
+    TwoOfOne_Pour(from, to);
+}
+
+component LoopRows
+{
+    List<List<int>> rows; // nobody's | nobody's
+}
+event(Spawned) LoopRows_Run(mut LoopRows c)
+{
+    c.rows.Add([1]);
+    for (int i = 0; i < c.rows.count; i++)
+    {
+        mut var row = c.rows[i];
+        row.Add(2);
+    }
+}
