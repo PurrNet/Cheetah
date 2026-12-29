@@ -23,7 +23,7 @@ namespace PurrNet.Cheetah.Unity
             public string path;
             public bool scene;
             public string[] nodes;
-            // A scene's nodes at its top that the match can have without the scene, kept or moved out of it (PurrCarried)
+            // A scene's nodes that the match can have without the scene, kept, moved or taken out of it (PurrCarried)
             public int[] carried = Array.Empty<int>();
 
             [NonSerialized] int[] above;
@@ -294,7 +294,7 @@ namespace PurrNet.Cheetah.Unity
             return "";
         }
 
-        static Transform Child(Transform parent, string part)
+        internal static Transform Child(Transform parent, string part)
         {
             Split(part, out var name, out var nth);
             for (var i = 0; i < parent.childCount; i++)
@@ -306,7 +306,7 @@ namespace PurrNet.Cheetah.Unity
         }
 
         // A path's parts, split at each '/' that has no '\' before it, escapes kept.
-        static List<string> Parts(string path)
+        internal static List<string> Parts(string path)
         {
             var parts = new List<string>();
             var start = 0;
@@ -325,7 +325,7 @@ namespace PurrNet.Cheetah.Unity
 
         // A part's name, unescaped, and which of its name among its siblings it is: the number after its last '#'
         // that has no '\' before it, or 0.
-        static void Split(string part, out string name, out int nth)
+        internal static void Split(string part, out string name, out int nth)
         {
             nth = 0;
             var hash = -1;

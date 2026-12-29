@@ -1,0 +1,173 @@
+settings
+{
+    title = "Kept";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Bell
+{
+    int rung;
+}
+
+[Tick]
+system Bell_Tick(mut Bell bell)
+{
+    bell.rung++;
+}
+
+component Candle { }
+
+component Gong
+{
+    int rung;
+}
+
+[Tick]
+system Gong_Tick(mut Gong gong)
+{
+    gong.rung++;
+}
+
+component Lamp
+{
+    int lit;
+}
+
+[Tick]
+system Lamp_Tick(mut Lamp lamp)
+{
+    lamp.lit++;
+}
+
+component Lantern { }
+
+component Moth
+{
+    bool stays;
+    int age;
+}
+
+[Tick]
+system Moth_Tick(mut Moth moth)
+{
+    moth.age++;
+    if (moth.age == 1 && moth.stays) this.SetParent(default);
+    if (moth.age == 2 && moth.stays) Scene.Keep(this, "Moth (Moth.cs:15) keeps its object with `DontDestroyOnLoad(gameObject)`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene is kept across scene loads, so this one stays in its scene. Keep the object at the top that it's under instead, move this one to the top of the scene, or call `transform.SetParent(null)` before it.");
+    else if (moth.age == 3 && moth.stays)
+    {
+        Scene.Keep(this, "Moth (Moth.cs:18) keeps its object with `DontDestroyOnLoad(gameObject)`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene is kept across scene loads, so this one stays in its scene. Keep the object at the top that it's under instead, move this one to the top of the scene, or call `transform.SetParent(null)` before it.");
+    }
+}
+
+scene Main { }
+
+scene Next { }
+
+component Staff
+{
+    Prefab hires;
+    int here;
+}
+
+[Tick]
+system Staff_Tick(mut Staff staff)
+{
+    staff.here++;
+    if (staff.here == 2 && staff.hires != default) Spawn(staff.hires).SetParent(this, false);
+}
+
+component Steward
+{
+    int score;
+}
+
+event(EarlySpawned) Steward_Setup(with Steward)
+{
+    this.SetParent(default);
+    Scene.Keep(this, "Steward (Steward.cs:14) keeps its object with `DontDestroyOnLoad(gameObject)`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene is kept across scene loads, so this one stays in its scene. Keep the object at the top that it's under instead, move this one to the top of the scene, or call `transform.SetParent(null)` before it.");
+}
+
+[Tick]
+system Steward_Tick(mut Steward steward)
+{
+    steward.score++;
+}
+
+component Usher
+{
+    int score;
+}
+
+[Tick]
+system Usher_Tick(mut Usher usher)
+{
+    usher.score++;
+}
+
+component Warden
+{
+    int score;
+}
+
+[Tick]
+system Warden_Tick(mut Warden warden)
+{
+    warden.score++;
+}
+
+// The statics of `Usher` that the simulation's code reads or writes: one value each for the match
+singleton UsherStatics
+{
+    Entity<Usher> First;
+}
+
+// `First = this;` in `Usher`'s `Awake`, which Unity runs on each machine for plain C#: what it means to the simulation, as a `Usher` is made
+event(EarlySpawned) Usher_KeepsFirst(World world, mut UsherStatics usherStatics, with Usher)
+{
+    if (!world.Has<Usher>(usherStatics.First)) usherStatics.First = this;
+    if (usherStatics.First == this)
+    {
+        this.SetParent(default);
+        Scene.Keep(this, "Usher (Usher.cs:17) keeps its object with `DontDestroyOnLoad(gameObject)`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene is kept across scene loads, so this one stays in its scene. Keep the object at the top that it's under instead, move this one to the top of the scene, or call `transform.SetParent(null)` before it.");
+    }
+}
+
+// The statics of `Warden` that the simulation's code reads or writes: one value each for the match
+singleton WardenStatics
+{
+    Entity<Warden> Instance;
+}
+
+// `Instance = this;` in `Warden`'s `Awake`, which Unity runs on each machine for plain C#: what it means to the simulation, as a `Warden` is made, with its guard
+event(EarlySpawned) Warden_KeepsInstance(World world, mut WardenStatics wardenStatics, with Warden)
+{
+    if (world.Has<Warden>(wardenStatics.Instance) && wardenStatics.Instance != this)
+    {
+        this.Destroy();
+        return;
+    }
+    wardenStatics.Instance = this;
+    this.SetParent(default);
+    Scene.Keep(this, "Warden (Warden.cs:20) keeps its object with `DontDestroyOnLoad(gameObject)`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene is kept across scene loads, so this one stays in its scene. Keep the object at the top that it's under instead, move this one to the top of the scene, or call `transform.SetParent(null)` before it.");
+}
+
+// `DontDestroyOnLoad(this.gameObject)` in `Bell`'s `OnEnable`, which Unity runs on each machine: the match keeps a `Bell` too, as it is made
+event(EarlySpawned) Bell_Keeps(with Bell)
+{
+    this.SetParent(default, false);
+    Scene.Keep(this, "Bell (Bell.cs:14) keeps its object with `DontDestroyOnLoad(gameObject)`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene is kept across scene loads, so this one stays in its scene. Keep the object at the top that it's under instead, move this one to the top of the scene, or call `transform.SetParent(null)` before it.");
+}
+
+// `DontDestroyOnLoad(this)` in `Gong`'s `Start`, which Unity runs on each machine: the match keeps a `Gong` too, as it is made
+event(EarlySpawned) Gong_Keeps(with Gong)
+{
+    Scene.Keep(this, "Gong (Gong.cs:8) keeps its object with `DontDestroyOnLoad(gameObject)`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene is kept across scene loads, so this one stays in its scene. Keep the object at the top that it's under instead, move this one to the top of the scene, or call `transform.SetParent(null)` before it.");
+}
+
+// `DontDestroyOnLoad(gameObject)` in `Lamp`'s `Awake`, which Unity runs on each machine: the match keeps a `Lamp` too, as it is made
+event(EarlySpawned) Lamp_Keeps(with Lamp, without Candle)
+{
+    this.SetParent(default);
+    Scene.Keep(this, "Lamp (Lamp.cs:13) keeps its object with `DontDestroyOnLoad(gameObject)`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene is kept across scene loads, so this one stays in its scene. Keep the object at the top that it's under instead, move this one to the top of the scene, or call `transform.SetParent(null)` before it.");
+}

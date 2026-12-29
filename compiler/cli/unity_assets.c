@@ -202,6 +202,7 @@ typedef struct map_component {
     int keeps_line; // the C# file and line of the first, which an object not at the top of its scene can't (check_identities)
     bool moves_scene; // ...or code moves its objects to another scene (MoveGameObjectToScene, the facts' `movesScene`)
     bool taken; // ...or puts them under another object, which may be of another scene (SetParent, the facts' `taken`)
+    bool leaves_parent; // ...or takes them out from under theirs (SetParent(null), the facts' `leavesParent`)
     char *assembly; // ...and the assembly its facts are of (unity_listeners.inc)
     unsigned touches; // ...and the physics' touches its methods hear (the facts' `touches`, TOUCHES_3D...): physics_hears
     char **collisions; // ...and Unity's 3D collision messages it has (the facts' `collisions`): physics_part_unheard
@@ -924,6 +925,8 @@ static void read_identities(void *user, const char *path)
             m->moves_scene = scene && scene->kind == JSON_TRUE;
             const json *taken = json_get(j, "taken");
             m->taken = taken && taken->kind == JSON_TRUE;
+            const json *leaves = json_get(j, "leavesParent");
+            m->leaves_parent = leaves && leaves->kind == JSON_TRUE;
             const json *touches = json_get(j, "touches"); // The physics' touch events its methods hear (physics_hears)
             m->touches = 0;
             for (int k = 0; touches && touches->kind == JSON_ARRAY && k < touches->count; k++) {
@@ -3343,6 +3346,17 @@ static const map_component *keeper(const map_component *c)
     return NULL;
 }
 
+// ...on an object that isn't at the top of its scene or prefab, where Unity keeps nothing. Not where code takes the
+// class's objects out from under their parent (`transform.SetParent(null)`, the facts' `leavesParent`): the object may be
+// at the top by then, and where it isn't, the match says so as it runs (Scene.Keep's words)
+static const map_component *keeps_nested(const map_component *c)
+{
+    for (const map_component *at = c; at; at = at->above) {
+        if (at->leaves_parent) return NULL;
+    }
+    return keeper(c);
+}
+
 // Another class of the object's own (a script of it, not one above another's) that implements an interface the code
 // reaches entities through that `o`'s class implements too, and the interface in `face`; NULL for none. The object would
 // be both to a call through it, which runs one class's method: Unity's GetComponent<I>() gives the first in the
@@ -3415,7 +3429,7 @@ static uint64_t identity_faults(const node *n, const owned *o)
 {
     const char *face = NULL;
     uint64_t faults = (o->twice ? FAULT_TWICE : 0) | (o->unread ? FAULT_UNREAD : 0) | (both_with(n, o, &face) ? FAULT_BOTH : 0)
-                      | (!o->as && keeper(o->component) && n->parent ? FAULT_KEEP : 0); // Under the prefab's root
+                      | (!o->as && keeps_nested(o->component) && n->parent ? FAULT_KEEP : 0); // Under the prefab's root
     for (int i = 0; i < o->component->require_count && i < FAULT_NEEDS; i++) {
         if (lacks(n, o->component, i) && !needed_below(o, o->component->requires[i])) faults |= 1ull << i;
     }
@@ -5345,15 +5359,20 @@ static void check_identities(emitter *e, const node *n)
         const node *top = n;
         while (top->parent && top->parent != e->root) top = top->parent;
         const bool nested = e->scene ? n->parent && n->parent != e->root : n != e->root;
-        const map_component *keeps = o->as ? NULL : keeper(c);
+        const map_component *keeps = o->as ? NULL : keeps_nested(c);
         if (keeps && nested && !(o->said & FAULT_KEEP)) {
-            char *above = object_said(e, e->scene ? top : e->root);
+            const node *over = e->scene ? top : e->root;
+            const char *of = e->scene ? "scene" : "prefab";
+            char *above = object_said(e, over);
+            // (One with no simulated class can keep itself in Unity alone, which the match wouldn't hear of)
+            bool simulated = false;
+            for (int k = 0; k < over->owned_count; k++) simulated = simulated || (!over->owned[k].removed && over->owned[k].component->identity);
             say_error_at(e->file->local, 0, 0,
                          "%s has %s, whose code calls DontDestroyOnLoad(gameObject) (%s:%d), but the object isn't at "
                          "the top of its %s: it is under %s. Only an object at the top is kept across scene loads, in Unity "
-                         "and in the match. Call DontDestroyOnLoad on %s instead, or move %s to the top of the %s",
-                         object, c->name, keeps->keeps, keeps->keeps_line, e->scene ? "scene" : "prefab", above,
-                    e->scene ? top->name : e->root->name, n->name, e->scene ? "scene" : "prefab");
+                         "and in the match. Call transform.SetParent(null) before it%s move %s to the top of the %s%s%s%s",
+                         object, c->name, keeps->keeps, keeps->keeps_line, of, above, simulated ? "," : ", or", n->name, of,
+                         simulated ? ", or call DontDestroyOnLoad on " : "", simulated ? over->name : "", simulated ? " instead" : "");
             free(above);
             e->p->failed = true;
         }
@@ -5602,8 +5621,10 @@ static bool carried(const emitter *e, const node *n)
     if (!e->scene || n == e->root) return false;
     const bool top = !n->parent || n->parent == e->root;
     for (int i = 0; i < n->owned_count; i++) {
-        const owned *o = &n->owned[i];
-        if (!o->removed && ((top && (o->component->keeps || o->component->moves_scene)) || o->component->taken)) return true;
+        if (n->owned[i].removed) continue;
+        for (const map_component *c = n->owned[i].component; c; c = c->above) { // (One above it can be another assembly's)
+            if ((top && (c->keeps || c->moves_scene)) || c->taken) return true;
+        }
     }
     return false;
 }

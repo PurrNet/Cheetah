@@ -734,6 +734,14 @@ foreach(file identity-under-run.purr.expected objects.tprefab)
 endforeach()
 purr_e2e_test(identity_under_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_under_run/game.purr"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_under_run/objects.tprefab" e2e/identity_under_run_scene.purr)
+# Objects their own code keeps across scene loads from under a parent (compiler/csharp/tests/identity-keep-nested):
+# transform.SetParent(null), then DontDestroyOnLoad(gameObject), as the scene that made them goes
+foreach(file identity-keep-nested.purr.expected objects.tprefab)
+    string(REPLACE "identity-keep-nested.purr.expected" "game.purr" to "${file}")
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-keep-nested/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_keep_nested_run/${to}" COPYONLY)
+endforeach()
+purr_e2e_test(identity_keep_nested_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_keep_nested_run/game.purr"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_keep_nested_run/objects.tprefab" e2e/identity_keep_nested_run_scene.purr)
 # Unity's objects in the simulation's collections (compiler/csharp/tests/identity-pool): the corpus's ObjectPool, a
 # queue of GameObjects for each kind in a dictionary, taken from and given back to by a User
 foreach(file identity-pool.purr.expected objects.tprefab)
