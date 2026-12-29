@@ -461,6 +461,13 @@ namespace Godot
         public bool Editable { get; set; } = true;
         public void Clear() => Text = "";
     }
+    public class Range : Control
+    {
+        public double MinValue { get; set; }
+        public double MaxValue { get; set; } = 100;
+        public double Value { get; set; }
+    }
+    public class ProgressBar : Range { }
     public class BaseButton : Control
     {
         public event Action Pressed;

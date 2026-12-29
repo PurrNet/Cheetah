@@ -257,35 +257,182 @@ static void gen_client_hierarchy_codec(gen *g)
     sb_put(o, "    free(colors);\n    return valid;\n}\n\n");
 }
 
+// The components of archetype `a` a recipient can be denied while it has the
+// entity (visibility.Set<T>), in component order: bit k of a mask is the k-th
+static int client_deniable(const gen *g, const int a, int *out)
+{
+    int n = 0;
+    for (int c = 0; c < g->prog->components.count; c++) {
+        if (arch_stores(g, a, c) && g->prog->components.items[c]->visibility_optional) out[n++] = c;
+    }
+    return n;
+}
+
+// What an entity of archetype `a` has to do with the input of the player who owns it, or with the server's where nobody
+// does (program.input_works, settle_inputs in visibility_check.inc)
+typedef struct input_rows {
+    bool takes;       // Some of its rows are run for with that input...
+    const char *took; // ...those this says, or every one (NULL)
+    bool whole;       // A player who can't see one isn't told the input...
+    const char *held; // ...of those this says, or every one (NULL)
+    comp_mask uses;   // ...nor one who lacks one of these that it has
+} input_rows;
+
+// Which rows of archetype `a` have the sparse components `code` needs, as C: added to `said`, a test for each code that
+// runs for some of them, or true where it runs for them all
+static bool input_rows_of(const gen *g, const int a, const decl *code, sb *said)
+{
+    sb row = {0};
+    for (int c = 0; c < g->prog->components.count; c++) {
+        if (!mask_has(code->need_mask, c) || !comp_sparse(g, c)) continue;
+        sb_printf(&row, "%s%s", row.len ? " && " : "(", presence_cell(g, "w", a, c, "row", false));
+    }
+    if (!row.len) return true;
+    sb_put(&row, ")");
+    if (!said->len || !strstr(said->data, row.data)) sb_printf(said, "%s%s", said->len ? " || " : "", row.data);
+    return false;
+}
+
+static input_rows client_input_rows(const gen *g, const int a)
+{
+    const program *prog = g->prog;
+    input_rows of = {.uses = prog->input_uses};
+    bool every_took = false, every_held = false;
+    sb took = {0}, held = {0};
+    for (int i = 0; i < prog->input_works.count; i++) {
+        const input_work *w = &prog->input_works.items[i];
+        if (!w->code) {
+            // (What was made with one may have had it taken off since)
+            const comp_mask with = w->changed ? w->with : mask_andnot(w->with, prog->removed_mask);
+            if (mask_subset(with, mask_or(prog->archetypes.items[a], prog->possible.items[a]))) of.whole = every_held = true;
+            continue;
+        }
+        if (!filters_admit(prog, w->code, a)) continue;
+        of.whole = true;
+        every_held |= input_rows_of(g, a, w->code, &held);
+        if (!w->takes) continue;
+        of.takes = true;
+        every_took |= input_rows_of(g, a, w->code, &took);
+        of.uses = mask_or(of.uses, w->own);
+    }
+    if (prog->input_hides) { // All a player owns counts
+        of.takes = of.whole = every_took = every_held = true;
+        for (int c = 0; c < prog->components.count; c++) of.uses = mask_or(of.uses, mask_bit(c));
+    }
+    comp_mask uses = mask_none();
+    for (int c = 0; c < prog->components.count; c++) {
+        if (mask_has(of.uses, c) && arch_stores(g, a, c) && prog->components.items[c]->visibility_optional) uses = mask_or(uses, mask_bit(c));
+    }
+    of.uses = uses;
+    of.took = every_took || !of.takes ? NULL : took.data;
+    of.held = every_held || !of.whole ? NULL : held.data;
+    return of;
+}
+
+// Something reads any player's camera: who sees anything of a player's is told their input (short of what's held back),
+// whatever takes it
+static bool input_told_by_sight(const program *prog)
+{
+    return prog->input_cameras && !prog->input_hides;
+}
+
+// Whether the server's input is one to tell before any row is looked at
+static const char *server_input_found(const program *prog)
+{
+    return !prog->input_hides && (prog->input_cameras || prog->input_of_server) ? "true" : "false";
+}
+
+// Archetype `a`'s part of who is told each slot's input: into <prefix>audience, who sees all that slot's input has to do
+// with, <prefix>found, whether there's any of it, and <prefix>seen, who sees anything of that player's
+// (input_told_by_sight). `kept`: who may have each row, and each component of it, is worked out already, in the hashes'
+// audience<a> and denied<a>. The one place that says it for the masks and the hashes, which have to agree
+static void gen_input_walk(gen *g, const int a, const char *prefix, const bool kept)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    const input_rows of = client_input_rows(g, a);
+    const bool owned = arch_stores(g, a, prog->owner->index), all = input_told_by_sight(prog) && owned;
+    if (!of.takes && !of.whole && !mask_any(of.uses) && !all) return; // Nothing of an input's
+    sb_printf(o, "    for (uint32_t row = 0; row < w->%s.count; row++) {\n", arch_name(g, a));
+    sb_printf(o, "        if (purr_row_gone(%s)) continue; // A hole (purr_table_remove)\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
+    if (owned) {
+        sb_printf(o, "        %s owner;\n        memset(&owner, 0, sizeof owner);\n        (void)purr_load_%s_at(w, (purr_location){%du, row}, &owner);\n"
+                     "        const int32_t owner_index = purr_player_index(owner.player);\n", type_cname(prog->owner), type_cname(prog->owner), a);
+        sb_put(o, "        const uint32_t slot = owner_index >= 0 && (uint32_t)owner_index < PURR_GAME_PLAYERS ? (uint32_t)owner_index : PURR_GAME_PLAYERS;\n");
+    } else sb_put(o, "        const uint32_t slot = PURR_GAME_PLAYERS;\n");
+    if (of.took) sb_printf(o, "        if (%s) %sfound[slot] = true;\n", of.took, prefix);
+    else if (of.takes) sb_printf(o, "        %sfound[slot] = true;\n", prefix);
+    // (A slot nobody may have already stays so: the rest of an archetype of unowned rows changes nothing)
+    sb_printf(o, "        if (memcmp(&%saudience[slot], &(Audience){0}, sizeof(Audience)) == 0) %s;\n", prefix, owned ? "continue" : "break");
+    const bool some = of.whole && of.held; // (Rows that hold nothing back are passed by where that's all they're for)
+    if (some && !all && !mask_any(of.uses)) sb_printf(o, "        if (!(%s)) continue;\n", of.held);
+    if (kept) {
+        if (of.whole || all) sb_printf(o, "        const Audience base = audience%d[row];\n", a);
+    } else {
+        sb_printf(o, "        const purr_entity e = *%s;\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
+        sb_printf(o, "        Visibility policy = {0};\n        bool has_policy = false;\n        int64_t groups[2];\n"
+                     "        const Audience base = purr_visibility_base_at(w, e, (purr_location){%du, row}, &policy, &has_policy, &walk, groups);\n", a);
+    }
+    if (all) sb_printf(o, "        %sseen[slot] = purr_audience_unite(%sseen[slot], base);\n", prefix, prefix);
+    if (of.whole) {
+        if (some && (all || mask_any(of.uses))) sb_printf(o, "        if (%s) ", of.held);
+        else sb_put(o, "        ");
+        sb_printf(o, "%saudience[slot] = purr_audience_intersect(%saudience[slot], base);\n", prefix, prefix);
+    }
+    int *deniable = arena_alloc(sizeof *deniable * ((size_t)prog->components.count + 1u));
+    const int n = client_deniable(g, a, deniable);
+    for (int k = 0; k < n; k++) {
+        const int c = deniable[k];
+        if (!mask_has(of.uses, c)) continue;
+        if (kept) {
+            sb_printf(o, "        %saudience[slot] = purr_audience_intersect(%saudience[slot], denied%d[row * %du + %du]);\n",
+                      prefix, prefix, a, (unsigned)n, (unsigned)k);
+        } else {
+            sb_printf(o, "        if (%s) %saudience[slot] = purr_audience_intersect(%saudience[slot], purr_visibility_denied_at(w, &policy, has_policy, base, %du));\n",
+                      comp_sparse(g, c) ? presence_cell(g, "w", a, c, "row", false) : "true", prefix, prefix, (unsigned)c);
+        }
+    }
+    sb_put(o, "    }\n");
+}
+
+// A player's input is told to who sees all of that player's it has to do with, and some of it
 static void gen_client_input_filter(gen *g)
 {
     const program *prog = g->prog;
     if (!prog->input) return;
     sb *o = &g->c;
+    const bool sees = input_told_by_sight(prog);
     sb_put(o, "PURR_HELPER void purr_client_input_mask(const purr_world *w, purr_player_id recipient, bool allowed[PURR_GAME_PLAYERS + 1u])\n{\n"
               "    for (uint32_t slot = 0; slot <= PURR_GAME_PLAYERS; slot++) allowed[slot] = true;\n"
               "    if (w->purr_visibility_state.client) return;\n"
               "    purr_text_use((purr_heaps *)&w->heap, NULL);\n"
               "    bool found[PURR_GAME_PLAYERS + 1u] = {0};\n");
+    sb_printf(o, "    found[PURR_GAME_PLAYERS] = %s;\n", server_input_found(prog));
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (arch_local(g, a)) continue;
+        const input_rows rows = client_input_rows(g, a), *of = &rows;
+        const bool owned = arch_stores(g, a, prog->owner->index);
+        if (!of->takes && !of->whole && !mask_any(of->uses) && !(sees && owned)) continue; // Nothing of an input's
         sb_printf(o, "    for (uint32_t row = 0; row < w->%s.count; row++) {\n", arch_name(g, a));
         sb_printf(o, "        if (purr_row_gone(%s)) continue; // A hole (purr_table_remove)\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
         sb_printf(o, "        const purr_entity e = *%s;\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
-        if (arch_stores(g, a, prog->owner->index)) {
+        if (owned) {
             sb_printf(o, "        const %s owner = purr_get_%s(w, e);\n", type_cname(prog->owner), type_cname(prog->owner));
             sb_put(o, "        const int32_t owner_index = purr_player_index(owner.player);\n"
                       "        const uint32_t slot = owner_index >= 0 && (uint32_t)owner_index < PURR_GAME_PLAYERS ? (uint32_t)owner_index : PURR_GAME_PLAYERS;\n");
         } else sb_put(o, "        const uint32_t slot = PURR_GAME_PLAYERS;\n");
-        sb_put(o, "        found[slot] = true;\n"
-                  "        if (slot == (uint32_t)purr_player_index(recipient) || !allowed[slot]) continue;\n"
-                  "        if (!purr_visibility_entity(w, e, recipient)) { allowed[slot] = false; continue; }\n");
+        if (sees) sb_put(o, "        found[slot] = found[slot] || purr_visibility_entity(w, e, recipient);\n");
+        else if (of->took) sb_printf(o, "        if (%s) found[slot] = true;\n", of->took);
+        else if (of->takes) sb_put(o, "        found[slot] = true;\n");
+        if (of->whole || mask_any(of->uses)) sb_put(o, "        if (slot == (uint32_t)purr_player_index(recipient) || !allowed[slot]) continue;\n");
+        if (of->whole) {
+            sb_printf(o, "        if (%s%s%s!purr_visibility_entity(w, e, recipient)) { allowed[slot] = false; continue; }\n",
+                      of->held ? "(" : "", of->held ? of->held : "", of->held ? ") && " : "");
+        }
         for (int c = 0; c < prog->components.count; c++) {
-            if (!arch_stores(g, a, c)) continue;
-            const decl *d = prog->components.items[c];
-            if (!d->visibility_optional) continue;
+            if (!mask_has(of->uses, c)) continue;
             sb_printf(o, "        if (purr_has_%s(w, e) && !purr_visibility_component(w, e, %du, recipient)) allowed[slot] = false;\n",
-                      type_cname(d), c);
+                      type_cname(prog->components.items[c]), c);
         }
         sb_put(o, "    }\n");
     }
@@ -307,48 +454,64 @@ static void gen_client_input_filter(gen *g)
     gen_value(g, o, prog->input, NULL, 0);
     sb_put(o, ";\n    const uint32_t slots = PURR_GAME_PLAYERS + 1u;\n"
               "    if (w->purr_visibility_state.client) {\n        memset(allowed, 1, (size_t)count * slots);\n        return;\n    }\n"
-              "    purr_text_use((purr_heaps *)&w->heap, NULL);\n"
-              "    // On the heap: an audience of the most players a game takes is 8 KiB\n"
-              "    Audience *audience = malloc((size_t)slots * sizeof *audience);\n    bool *found = malloc(slots);\n"
-              "    if (!audience || !found) purr_out_of_memory();\n"
-              "    for (uint32_t slot = 0; slot < slots; slot++) {\n        audience[slot] = PURR_AUDIENCE_ALL;\n        found[slot] = false;\n    }\n"
-              "    // Each row where it is, the directory through one view; and a slot nobody may have already is left alone (a\n"
-              "    // world of chunks each a few players have withholds the server's slot after two of them)\n"
-              "    static const Audience nobody = {0};\n"
-              "    purr_visibility_walk walk = {0};\n    purr_map_view_none(&walk.groups);\n");
-    for (int a = 0; a < prog->archetypes.count; a++) {
-        if (arch_local(g, a)) continue;
-        const bool owned = arch_stores(g, a, prog->owner->index);
-        sb_printf(o, "    for (uint32_t row = 0; row < w->%s.count; row++) {\n", arch_name(g, a));
-        sb_printf(o, "        if (purr_row_gone(%s)) continue; // A hole (purr_table_remove)\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
-        sb_printf(o, "        const purr_entity e = *%s;\n        const purr_location loc = {%du, row};\n",
-                  arch_cell(g, "w", a, 0, "purr_entity", "row", false), a);
-        if (owned) {
-            sb_printf(o, "        %s owner;\n        memset(&owner, 0, sizeof owner);\n        (void)purr_load_%s_at(w, loc, &owner);\n"
-                         "        const int32_t owner_index = purr_player_index(owner.player);\n", type_cname(prog->owner), type_cname(prog->owner));
-            sb_put(o, "        const uint32_t slot = owner_index >= 0 && (uint32_t)owner_index < PURR_GAME_PLAYERS ? (uint32_t)owner_index : PURR_GAME_PLAYERS;\n");
-        } else sb_put(o, "        const uint32_t slot = PURR_GAME_PLAYERS;\n");
-        sb_printf(o, "        found[slot] = true;\n"
-                     "        if (memcmp(&audience[slot], &nobody, sizeof nobody) == 0) %s;\n"
-                     "        Visibility policy = {0};\n        bool has_policy = false;\n        int64_t groups[2];\n"
-                     "        const Audience base = purr_visibility_base_at(w, e, loc, &policy, &has_policy, &walk, groups);\n"
-                     "        audience[slot] = purr_audience_intersect(audience[slot], base);\n",
-                  owned ? "continue" : "break");
-        for (int c = 0; c < prog->components.count; c++) {
-            if (!arch_stores(g, a, c)) continue;
-            const decl *d = prog->components.items[c];
-            if (!d->visibility_optional) continue;
-            sb_printf(o, "        if (%s) audience[slot] = purr_audience_intersect(audience[slot], purr_visibility_denied_at(w, &policy, has_policy, base, %du));\n",
-                      comp_sparse(g, c) ? presence_cell(g, "w", a, c, "row", false) : "true", (unsigned)c);
+              "    purr_text_use((purr_heaps *)&w->heap, NULL);\n");
+    const bool small_players = prog->audience->fields.count <= 8;
+    if (small_players) {
+        sb_put(o, "    Audience audience[PURR_GAME_PLAYERS + 1u];\n    bool found[PURR_GAME_PLAYERS + 1u];\n");
+        if (sees) {
+            sb_put(o, "    Audience seen[PURR_GAME_PLAYERS + 1u];\n"
+                      "    memset(seen, 0, sizeof seen);\n    seen[PURR_GAME_PLAYERS] = PURR_AUDIENCE_ALL;\n");
         }
-        sb_put(o, "    }\n");
+    } else {
+        sb_put(o, "    // On the heap: an audience of the most players a game takes is 8 KiB\n"
+                  "    Audience *audience = malloc((size_t)slots * sizeof *audience);\n    bool *found = malloc(slots);\n"
+                  "    if (!audience || !found) purr_out_of_memory();\n");
+        if (sees) {
+            sb_put(o, "    // Who sees anything of each slot's owner's\n"
+                      "    Audience *seen = malloc((size_t)slots * sizeof *seen);\n    if (!seen) purr_out_of_memory();\n"
+                      "    memset(seen, 0, (size_t)slots * sizeof *seen);\n    seen[PURR_GAME_PLAYERS] = PURR_AUDIENCE_ALL;\n");
+        }
     }
-    sb_put(o, "    for (uint32_t i = 0; i < count; i++) {\n"
-              "        const int32_t own = purr_player_index(recipients[i]);\n"
-              "        for (uint32_t slot = 0; slot < slots; slot++)\n"
-              "            allowed[(size_t)i * slots + slot] = (own >= 0 && slot == (uint32_t)own)\n"
-              "                || (found[slot] && purr_audience_contains(audience[slot], recipients[i]));\n    }\n"
-              "    free(audience);\n    free(found);\n}\n\n");
+    sb_put(o, "    for (uint32_t slot = 0; slot < slots; slot++) {\n        audience[slot] = PURR_AUDIENCE_ALL;\n        found[slot] = false;\n    }\n");
+    sb_printf(o, "    found[PURR_GAME_PLAYERS] = %s;\n", server_input_found(prog));
+    sb_put(o, "    // Each row where it is, the directory through one view\n"
+              "    purr_visibility_walk walk = {0};\n    purr_map_view_none(&walk.groups);\n    (void)walk;\n");
+    for (int a = 0; a < prog->archetypes.count; a++) {
+        if (!arch_local(g, a)) gen_input_walk(g, a, "", false);
+    }
+    // Where every slot's effective audience is either all players or none, copy one row per recipient instead of testing each bit
+    if (small_players) sb_put(o, "    uint8_t uniform_row[PURR_GAME_PLAYERS + 1u];\n");
+    else sb_put(o, "    uint8_t *uniform_row = malloc(slots);\n    if (!uniform_row) purr_out_of_memory();\n");
+    sb_printf(o, "    bool all_uniform = true;\n"
+                 "    for (uint32_t slot = 0; slot < slots; slot++) {\n"
+                 "        const Audience eff = %s;\n"
+                 "        if (!purr_audience_any(eff)) uniform_row[slot] = 0u;\n"
+                 "        else if (purr_audience_equal(eff, PURR_AUDIENCE_ALL)) uniform_row[slot] = 1u;\n"
+                 "        else { all_uniform = false; break; }\n"
+                 "    }\n"
+                 "    if (all_uniform) {\n"
+                 "        for (uint32_t i = 0; i < count; i++) {\n"
+                 "            const int32_t own = purr_player_index(recipients[i]);\n"
+                 "            uint8_t *row = allowed + (size_t)i * slots;\n"
+                 "            if (own >= 0 && (uint32_t)own < PURR_GAME_PLAYERS) {\n"
+                 "                memcpy(row, uniform_row, slots);\n"
+                 "                row[(uint32_t)own] = 1u;\n"
+                 "            } else {\n"
+                 "                memset(row, 0, slots);\n"
+                 "                if (own >= 0 && (uint32_t)own < slots) row[(uint32_t)own] = 1u;\n"
+                 "            }\n"
+                 "        }\n"
+                 "    } else {\n"
+                 "        for (uint32_t i = 0; i < count; i++) {\n"
+                 "            const int32_t own = purr_player_index(recipients[i]);\n"
+                 "            for (uint32_t slot = 0; slot < slots; slot++)\n"
+                 "                allowed[(size_t)i * slots + slot] = (own >= 0 && slot == (uint32_t)own)\n"
+                 "                    || (%s && purr_audience_contains(audience[slot], recipients[i]));\n"
+                 "        }\n    }\n",
+              sees ? "purr_audience_intersect(seen[slot], audience[slot])" : "found[slot] ? audience[slot] : (Audience){0}",
+              sees ? "purr_audience_contains(seen[slot], recipients[i])" : "found[slot]");
+    if (!small_players) sb_printf(o, "    free(uniform_row);\n    free(audience);\n    free(found);\n%s", sees ? "    free(seen);\n" : "");
+    sb_put(o, "}\n\n");
     sb_printf(o, "static void purr_game_filter_client_inputs(const void *world, purr_player_id recipient, void *all_slots)\n{\n"
                  "    %s *inputs = all_slots;\n"
                  "    bool allowed[PURR_GAME_PLAYERS + 1u];\n"
@@ -357,17 +520,6 @@ static void gen_client_input_filter(gen *g)
                  "        if (!allowed[slot]) inputs[slot] = ", type_cname(prog->input));
     gen_value(g, o, prog->input, NULL, 0);
     sb_put(o, ";\n    }\n}\n\n");
-}
-
-// The components of archetype `a` a recipient can be denied while it has the
-// entity (visibility.Set<T>), in component order: bit k of a mask is the k-th
-static int client_deniable(const gen *g, const int a, int *out)
-{
-    int n = 0;
-    for (int c = 0; c < g->prog->components.count; c++) {
-        if (arch_stores(g, a, c) && g->prog->components.items[c]->visibility_optional) out[n++] = c;
-    }
-    return n;
 }
 
 // The projection hash of the singletons, as a tree (purr_client_hv<id>): a
@@ -1130,6 +1282,55 @@ static bool client_hash_heapy(const gen *g)
     return false;
 }
 
+// Whether a raw type (client_codec_raw) can be hashed directly from memory without invoking purr_client_put
+// (no task handle noting). NaNs are folded identically by purr_hash_inline.
+static bool client_codec_raw_hashable(const program *prog, const type t)
+{
+    if (!client_codec_raw(prog, t)) return false;
+    if (t.kind == TY_ARRAY) return client_codec_raw_hashable(prog, t.decl->fields.items[0].type);
+    if (t.kind == TY_STRUCT) {
+        if (t.decl->task_handle) return false;
+        for (int i = 0; i < t.decl->fields.count; i++) {
+            const field *f = &t.decl->fields.items[i];
+            if (f->typed || recipient_private_field(prog, t.decl, f)) continue;
+            if (!client_codec_raw_hashable(prog, f->type)) return false;
+        }
+    }
+    return true;
+}
+
+// Whether a type may contain floating-point values whose NaNs need canonical folding when hashed.
+static bool client_type_has_float(const program *prog, const type t)
+{
+    switch (t.kind) {
+    case TY_BOOL: case TY_BYTE: case TY_CHAR: case TY_INT: case TY_LONG:
+    case TY_INT2: case TY_INT3: case TY_INT4:
+    case TY_ENTITY: case TY_LOCAL_ENTITY: case TY_PLAYER: case TY_ENUM: return false;
+    case TY_ARRAY: return client_type_has_float(prog, t.decl->fields.items[0].type);
+    case TY_STRUCT: case TY_COMPONENT: case TY_INPUT:
+        for (int i = 0; i < t.decl->fields.count; i++) {
+            const field *f = &t.decl->fields.items[i];
+            if (f->typed || f->native || recipient_private_field(prog, t.decl, f)) continue;
+            if (client_type_has_float(prog, f->type)) return true;
+        }
+        return false;
+    default: return true;
+    }
+}
+
+// Whether a component's codec bytes are its exact in-memory bytes (no padding, private, native, or typed fields).
+static bool client_codec_raw_comp(const program *prog, const decl *d)
+{
+    if (!d || d->task_handle || !d->fields.count) return false;
+    int64_t bytes = 0;
+    for (int i = 0; i < d->fields.count; i++) {
+        const field *f = &d->fields.items[i];
+        if (f->typed || f->native || recipient_private_field(prog, d, f) || !client_codec_raw_hashable(prog, f->type)) return false;
+        bytes += type_layout(f->type).size;
+    }
+    return bytes > 0 && bytes == decl_layout(d).size && bytes < LAYOUT_MOST;
+}
+
 // An entity's hash is the sum of a term for what says which entity it is and a term for each component it has (0
 // for one it hasn't), so what it hashes to for a recipient denied some of its components is that sum less their
 // terms, and a term can be kept while its component's lanes are as they were (client_spans_codegen.inc). Generated
@@ -1141,22 +1342,80 @@ static void gen_client_entity_parts(gen *g, const client_codec *codec, const int
 {
     const program *prog = g->prog;
     sb *o = &g->c;
-    sb_printf(o, "PURR_HELPER uint64_t purr_client_entity_id%d(const purr_world *w, const purr_entity e, const purr_location loc, purr_writer *out)\n{\n"
-                 "    (void)loc;\n    out->size = 0;\n    purr_write_u32(out, %du);\n"
-                 "    purr_write_u64(out, e.birth);\n    purr_write_u64(out, e.lineage);\n"
-                 "    purr_write_u32(out, purr_entity_snaps(&w->entities, e));\n", a, (unsigned)a);
-    if (arch_scene_column(g, a)) {
-        sb_printf(o, "    {\n        const purr_entity scene = *%s;\n", arch_cell(g, "w", a, 1, "purr_entity", "loc.row", false));
-        sb_put(o, "        purr_write_bytes(out, &scene, sizeof scene);\n    }\n");
+    const bool has_scene = arch_scene_column(g, a);
+    sb_printf(o, "PURR_HELPER uint64_t purr_client_entity_id_of%d(const purr_entity e, const uint32_t snaps%s)\n{\n",
+              a, has_scene ? ", const purr_entity scene" : "");
+    if (heapy) {
+        sb_printf(o, "    uint8_t buf[%u];\n    const uint32_t arch = %du;\n"
+                     "    memcpy(buf, &arch, 4u);\n    memcpy(buf + 4, &e.birth, 8u);\n    memcpy(buf + 12, &e.lineage, 8u);\n"
+                     "    memcpy(buf + 20, &snaps, 4u);\n",
+                  has_scene ? 40u : 24u, (unsigned)a);
+        if (has_scene) sb_put(o, "    memcpy(buf + 24, &scene, 16u);\n");
+        sb_printf(o, "    return purr_hash_inline(buf, %uu);\n}\n\n", has_scene ? 40u : 24u);
+    } else if (has_scene) {
+        sb_printf(o, "    const uint64_t has_s = (scene.birth | scene.lineage) != 0 ? 1ull : 0ull;\n"
+                     "    uint64_t h = purr_hash_add_word(PURR_HASH_START ^ (has_s << 63), ((uint64_t)%du << 32) | snaps);\n"
+                     "    h = purr_hash_add_word(h, e.birth);\n    h = purr_hash_add_word(h, e.lineage);\n"
+                     "    if (has_s) {\n        h = purr_hash_add_word(h, scene.birth);\n        h = purr_hash_add_word(h, scene.lineage);\n    }\n"
+                     "    return purr_hash_finish(h);\n}\n\n", (unsigned)a);
+    } else {
+        sb_printf(o, "    uint64_t h = purr_hash_add_word(PURR_HASH_START, ((uint64_t)%du << 32) | snaps);\n"
+                     "    h = purr_hash_add_word(h, e.birth);\n    h = purr_hash_add_word(h, e.lineage);\n"
+                     "    return purr_hash_finish(h);\n}\n\n", (unsigned)a);
     }
-    sb_put(o, "    if (out->overflow) purr_out_of_memory();\n    return purr_hash(out->data, out->size);\n}\n\n");
+    sb_printf(o, "PURR_HELPER uint64_t purr_client_entity_id%d(const purr_world *w, const purr_entity e, const purr_location loc, purr_writer *out)\n{\n"
+                 "    (void)loc;\n    (void)out;\n    const uint32_t snaps = w->entities.correction_marks ? purr_entity_snaps(&w->entities, e) : 0u;\n", a);
+    if (has_scene) {
+        sb_printf(o, "    const purr_entity scene = *%s;\n    return purr_client_entity_id_of%d(e, snaps, scene);\n}\n\n",
+                  arch_cell(g, "w", a, 1, "purr_entity", "loc.row", false), a);
+    } else sb_printf(o, "    return purr_client_entity_id_of%d(e, snaps);\n}\n\n", a);
     for (int c = 0; c < prog->components.count; c++) {
         if (!arch_stores(g, a, c)) continue;
         const decl *d = prog->components.items[c];
-        const bool tree = heapy && client_codec_heapy(prog, (type){TY_COMPONENT, (decl *)d}, 0);
+        const type ct = (type){TY_COMPONENT, (decl *)d};
+        const bool comp_heapy = client_codec_heapy(prog, ct, 0);
+        const bool tree = heapy && comp_heapy;
+        const uint64_t fixed = comp_heapy ? UINT64_MAX : client_codec_minbytes(prog, ct);
+        const bool has_float = client_type_has_float(prog, ct);
         sb_printf(o, "PURR_HELPER uint64_t purr_client_term%d_%d(const purr_world *w, const purr_entity e, const purr_location loc, const bool present, %s)\n{\n"
                      "    (void)e;\n    if (!present) return 0;\n",
                   a, c, tree ? "purr_client_hasher *hs" : "purr_writer *out");
+        if (!tree && fixed == 0) {
+            sb_put(o, "    (void)w;\n    (void)loc;\n    (void)out;\n");
+            if (heapy) sb_printf(o, "    return purr_client_mix(purr_hash_inline(NULL, 0u) + 0x9e3779b97f4a7c15ull * %du);\n}\n\n", (unsigned)c + 1u);
+            else sb_printf(o, "    return purr_hash_finish(purr_hash_add_word(PURR_HASH_START ^ (0x9e3779b97f4a7c15ull * %du), 0ull));\n}\n\n", (unsigned)c + 1u);
+            continue;
+        }
+        if (!tree && client_codec_raw_comp(prog, d)) {
+            sb_printf(o, "    (void)out;\n    _Static_assert(sizeof(%s) == %d, \"raw component hash matches codec bytes\");\n"
+                         "    %s value;\n    memset(&value, 0, sizeof value);\n    (void)purr_load_%s_at(w, loc, &value);\n",
+                      type_cname(d), decl_layout(d).size, type_cname(d), type_cname(d));
+            if (heapy) {
+                sb_printf(o, "    return purr_client_mix(purr_hash_inline(&value, sizeof value) + 0x9e3779b97f4a7c15ull * %du);\n}\n\n", (unsigned)c + 1u);
+            } else {
+                sb_printf(o, "    return purr_hash_inline_seeded(PURR_HASH_START ^ (0x9e3779b97f4a7c15ull * %du), &value, sizeof value, %s);\n}\n\n",
+                          (unsigned)c + 1u, has_float ? "true" : "false");
+            }
+            continue;
+        }
+        if (!tree && fixed <= 256u) {
+            sb_printf(o, "    (void)out;\n    uint8_t buf[%u];\n    purr_writer local = {buf, %uu, 0, false, false};\n"
+                         "    %s value;\n    memset(&value, 0, sizeof value);\n    (void)purr_load_%s_at(w, loc, &value);\n",
+                      (unsigned)fixed, (unsigned)fixed, type_cname(d), type_cname(d));
+            for (int f = 0; f < d->fields.count; f++) {
+                const field *fd = &d->fields.items[f];
+                if (fd->native) sb_printf(o, "    memset(&value.%s, 0, sizeof value.%s);\n", field_cname(fd), field_cname(fd));
+            }
+            sb_printf(o, "    purr_client_put%d(&local, &value, 0);\n    if (local.overflow) purr_out_of_memory();\n",
+                      client_codec_id(codec, ct));
+            if (heapy) {
+                sb_printf(o, "    return purr_client_mix(purr_hash_inline(buf, local.size) + 0x9e3779b97f4a7c15ull * %du);\n}\n\n", (unsigned)c + 1u);
+            } else {
+                sb_printf(o, "    return purr_hash_inline_seeded(PURR_HASH_START ^ (0x9e3779b97f4a7c15ull * %du), buf, local.size, %s);\n}\n\n",
+                          (unsigned)c + 1u, has_float ? "true" : "false");
+            }
+            continue;
+        }
         if (tree) sb_put(o, "    purr_writer *out = &hs->out;\n");
         sb_printf(o, "    out->size = 0;\n    %s value;\n    memset(&value, 0, sizeof value);\n    (void)purr_load_%s_at(w, loc, &value);\n",
                   type_cname(d), type_cname(d));
@@ -1164,8 +1423,8 @@ static void gen_client_entity_parts(gen *g, const client_codec *codec, const int
             const field *fd = &d->fields.items[f];
             if (fd->native) sb_printf(o, "    memset(&value.%s, 0, sizeof value.%s);\n", field_cname(fd), field_cname(fd));
         }
-        if (tree) sb_printf(o, "    purr_client_hv%d(hs, &value, 1u);\n", client_codec_id(codec, (type){TY_COMPONENT, (decl *)d}));
-        else sb_printf(o, "    purr_client_put%d(out, &value, 0);\n", client_codec_id(codec, (type){TY_COMPONENT, (decl *)d}));
+        if (tree) sb_printf(o, "    purr_client_hv%d(hs, &value, 1u);\n", client_codec_id(codec, ct));
+        else sb_printf(o, "    purr_client_put%d(out, &value, 0);\n", client_codec_id(codec, ct));
         sb_printf(o, "    if (out->overflow) purr_out_of_memory();\n"
                      "    return purr_client_mix(purr_hash(out->data, out->size) + 0x9e3779b97f4a7c15ull * %du);\n}\n\n", (unsigned)c + 1u);
     }
@@ -1191,6 +1450,232 @@ static void gen_client_entity_parts(gen *g, const client_codec *codec, const int
     sb_put(o, "    return sum;\n}\n\n");
 }
 
+// Hoists column pointers for a chunk's narrow raw components and sparse presence columns,
+// and emits the inline term expression for each component of archetype `a` in a non-heapy game.
+static void gen_client_hash_arch_plain_hoist(gen *g, const int a, const bool need_owner)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    const char *table = arch_name(g, a), *columns = arch_columns(g, a);
+    for (int c = 0; c < prog->components.count; c++) {
+        if (!arch_stores(g, a, c)) continue;
+        const decl *d = prog->components.items[c];
+        if (comp_sparse(g, c)) {
+            sb_printf(o, "                const uint8_t *const pres_%d = purr_table_column(&w->%s, %s, chunk, %du);\n",
+                      c, table, columns, (unsigned)arch_presence(g, a, c));
+        }
+        const bool want = client_codec_raw_comp(prog, d) || (need_owner && !comp_sparse(g, c) && c == prog->owner->index);
+        if (want && comp_lanes(d) > 0 && comp_lanes(d) < LANES_LOOPED) {
+            const int from = arch_column(g, a, c), lanes = comp_lanes(d);
+            sb_printf(o, "                const uint8_t *const lanes_%d[%d] = {", c, lanes);
+            for (int k = 0; k < lanes; k++) {
+                sb_printf(o, "%spurr_table_column(&w->%s, %s, chunk, %du)", k ? ", " : "", table, columns, (unsigned)(from + k));
+            }
+            sb_put(o, "};\n");
+        }
+    }
+}
+
+static void gen_client_hash_arch_plain_terms(gen *g, const int a, const int *deniable, const int n, const bool save_terms)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    for (int c = 0; c < prog->components.count; c++) {
+        if (!arch_stores(g, a, c)) continue;
+        const decl *d = prog->components.items[c];
+        const type ct = (type){TY_COMPONENT, (decl *)d};
+        const uint64_t fixed = client_codec_minbytes(prog, ct);
+        const bool has_float = client_type_has_float(prog, ct);
+        int k = -1;
+        for (int i = 0; i < n; i++) if (deniable[i] == c) k = i;
+        char present[64];
+        if (comp_sparse(g, c)) snprintf(present, sizeof present, "pres_%d[r] != 0", c);
+        else snprintf(present, sizeof present, "true");
+        sb_put(o, "                    {\n");
+        if (fixed == 0) {
+            sb_printf(o, "                        const uint64_t term = (%s) ? purr_hash_finish(purr_hash_add_word(PURR_HASH_START ^ (0x9e3779b97f4a7c15ull * %du), 0ull)) : 0u;\n",
+                      present, (unsigned)c + 1u);
+        } else if (client_codec_raw_comp(prog, d) && comp_lanes(d) > 0 && comp_lanes(d) < LANES_LOOPED) {
+            sb_printf(o, "                        uint64_t term = 0;\n                        if (%s) {\n"
+                         "                            %s val;\n                            purr_lanes_gather(lanes_%d, r, %du, %du, &val);\n"
+                         "                            term = purr_hash_inline_seeded(PURR_HASH_START ^ (0x9e3779b97f4a7c15ull * %du), &val, sizeof val, %s);\n                        }\n",
+                      present, type_cname(d), c, (unsigned)comp_lanes(d), (unsigned)comp_width(d), (unsigned)c + 1u, has_float ? "true" : "false");
+        } else {
+            sb_printf(o, "                        const uint64_t term = purr_client_term%d_%d(w, e, (purr_location){%du, row}, %s, &scratch);\n",
+                      a, c, (unsigned)a, present);
+        }
+        sb_put(o, "                        sum += term;\n");
+        if (save_terms && k >= 0) sb_printf(o, "                        terms[%d] = term;\n", k);
+        sb_put(o, "                    }\n");
+    }
+}
+
+// Single-pass chunk walk for archetype `a` in a non-heapy game: hashes each visible row inline and routes it
+// directly into `all_sum`/`all_seen` or `sums` without per-row heap allocations.
+static void gen_client_hash_arch_plain(gen *g, const int a, const int *deniable, const int n)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    const char *table = arch_name(g, a), *columns = arch_columns(g, a);
+    const bool has_scene = arch_scene_column(g, a);
+    const bool has_vis = arch_stores(g, a, prog->visibility->index);
+    const int groups_map = prog->visibility_state->fields.items[1].type.decl->index;
+    const input_rows of = prog->input ? client_input_rows(g, a) : (input_rows){0};
+    const bool owned = prog->input && arch_stores(g, a, prog->owner->index);
+    const bool sees = prog->input && input_told_by_sight(prog);
+    const bool all_in = sees && owned;
+    const bool does_input = prog->input && (of.takes || of.whole || mask_any(of.uses) || all_in);
+
+    sb_printf(o, "    if (w->%s.count) {\n"
+                 "        if (client) {\n"
+                 "            if (valid_asked) for (uint32_t chunk = 0; chunk < w->%s.chunks; chunk++) {\n"
+                 "                const uint32_t first = chunk << (%s)->shift, here = purr_table_rows(&w->%s, (%s)->shift, chunk);\n"
+                 "                const purr_entity *const entities = purr_table_column(&w->%s, %s, chunk, 0u);\n",
+              table, table, columns, table, columns, table, columns);
+    if (has_scene) sb_printf(o, "                const purr_entity *const scenes = purr_table_column(&w->%s, %s, chunk, 1u);\n", table, columns);
+    gen_client_hash_arch_plain_hoist(g, a, false);
+    sb_put(o, "                uint32_t slot_hint = 0;\n"
+              "                for (uint32_t r = 0; r < here; r++) {\n"
+              "                    const purr_entity e = entities[r];\n"
+              "                    if (purr_row_gone(&e)) continue;\n"
+              "                    const uint32_t row = first + r;\n                    (void)row;\n");
+    if (has_scene) {
+        sb_put(o, "                    const purr_entity scene = scenes[r];\n"
+                  "                    if (!purr_entity_is_null(scene) && !purr_entity_equal(scene, e)) {\n"
+                  "                        if (!purr_entity_equal(scene, walk.scene)) {\n"
+                  "                            Visibility root = {0};\n                            walk.scene = scene;\n"
+                  "                            const bool rooted = purr_load_Visibility(w, scene, &root);\n"
+                  "                            walk.scene_group = rooted ? root.group.id : 0;\n"
+                  "                            walk.audience = rooted && root.group.id < 0 ? (Audience){0} : PURR_AUDIENCE_ALL;\n"
+                  "                        }\n                        if (walk.scene_group < 0) continue;\n                    }\n");
+    }
+    if (has_vis) {
+        sb_printf(o, "                    {\n                        Visibility vis = {0};\n"
+                     "                        if (purr_load_Visibility_at(w, (purr_location){%du, row}, &vis) && vis.group.id < 0) continue;\n                    }\n",
+                  (unsigned)a);
+    }
+    sb_printf(o, "                    const uint32_t snaps = has_snaps ? purr_entity_snaps_hinted(&w->entities, e, &slot_hint) : 0u;\n"
+                 "                    uint64_t sum = purr_client_entity_id_of%d(e, snaps%s);\n",
+              a, has_scene ? ", scene" : "");
+    gen_client_hash_arch_plain_terms(g, a, deniable, n, false);
+    sb_put(o, "                    all_sum += purr_client_mix(sum);\n                    all_seen++;\n                }\n            }\n"
+              "        } else {\n");
+    sb_printf(o, "            if (%svalid_asked) for (uint32_t chunk = 0; chunk < w->%s.chunks; chunk++) {\n"
+                 "                const uint32_t first = chunk << (%s)->shift, here = purr_table_rows(&w->%s, (%s)->shift, chunk);\n"
+                 "                const purr_entity *const entities = purr_table_column(&w->%s, %s, chunk, 0u);\n",
+              does_input ? "true || " : "", table, columns, table, columns, table, columns);
+    if (has_scene) sb_printf(o, "                const purr_entity *const scenes = purr_table_column(&w->%s, %s, chunk, 1u);\n", table, columns);
+    gen_client_hash_arch_plain_hoist(g, a, does_input && owned);
+    sb_put(o, "                uint32_t slot_hint = 0;\n"
+              "                for (uint32_t r = 0; r < here; r++) {\n"
+              "                    const purr_entity e = entities[r];\n"
+              "                    if (purr_row_gone(&e)) continue;\n"
+              "                    const uint32_t row = first + r;\n                    (void)row;\n"
+              "                    Audience base = PURR_AUDIENCE_ALL;\n");
+    if (has_scene) {
+        sb_put(o, "                    const purr_entity scene = scenes[r];\n"
+                  "                    if (!purr_entity_is_null(scene) && !purr_entity_equal(scene, e)) {\n"
+                  "                        if (!purr_entity_equal(scene, walk.scene)) {\n"
+                  "                            Visibility root = {0};\n                            walk.scene = scene;\n"
+                  "                            const bool rooted = purr_load_Visibility(w, scene, &root);\n"
+                  "                            walk.scene_group = rooted ? root.group.id : 0;\n"
+                  "                            walk.audience = rooted\n"
+                  "                                ? purr_audience_intersect(PURR_AUDIENCE_ALL, purr_visibility_group_audience(w, root.group)) : PURR_AUDIENCE_ALL;\n"
+                  "                        }\n                        base = walk.audience;\n                    }\n");
+    }
+    if (has_vis) {
+        sb_printf(o, "                    Visibility policy = {0};\n"
+                     "                    const bool has_policy = purr_load_Visibility_at(w, (purr_location){%du, row}, &policy);\n"
+                     "                    if (has_policy && policy.group.id) {\n"
+                     "                        base = purr_audience_intersect(base, policy.group.id > 0\n"
+                     "                            ? purr_map%d_cget(&walk.groups, w->purr_visibility_state.groups, policy.group.id) : (Audience){0});\n"
+                     "                    }\n",
+                  (unsigned)a, groups_map);
+    }
+    if (n > 0 && has_vis) {
+        sb_printf(o, "                    uint64_t mask = 0;\n                    Audience denied[%d];\n", n);
+        for (int k = 0; k < n; k++) {
+            if (comp_sparse(g, deniable[k])) sb_printf(o, "                    if (pres_%d[r]) mask |= 1ull << %d;\n", deniable[k], k);
+            else sb_printf(o, "                    mask |= 1ull << %d;\n", k);
+        }
+        sb_put(o, "                    const bool has_overrides = has_policy && policy.overrides.live != 0;\n"
+                  "                    if (has_overrides) {\n");
+        for (int k = 0; k < n; k++) {
+            sb_printf(o, "                        denied[%d] = ((mask >> %d) & 1u) ? purr_visibility_denied_at(w, &policy, true, base, %du) : PURR_AUDIENCE_ALL;\n",
+                      k, k, (unsigned)deniable[k]);
+        }
+        sb_put(o, "                    }\n");
+    }
+    if (does_input) {
+        sb_put(o, "                    {\n");
+        if (owned) {
+            const decl *od = prog->owner;
+            if (!comp_sparse(g, od->index) && comp_lanes(od) > 0 && comp_lanes(od) < LANES_LOOPED) {
+                sb_printf(o, "                        %s owner;\n                        purr_lanes_gather(lanes_%d, r, %du, %du, &owner);\n",
+                          type_cname(od), od->index, (unsigned)comp_lanes(od), (unsigned)comp_width(od));
+            } else {
+                sb_printf(o, "                        %s owner;\n                        memset(&owner, 0, sizeof owner);\n"
+                             "                        (void)purr_load_%s_at(w, (purr_location){%du, row}, &owner);\n",
+                          type_cname(od), type_cname(od), (unsigned)a);
+            }
+            sb_put(o, "                        const int32_t owner_index = purr_player_index(owner.player);\n"
+                      "                        const uint32_t slot = owner_index >= 0 && (uint32_t)owner_index < PURR_GAME_PLAYERS ? (uint32_t)owner_index : PURR_GAME_PLAYERS;\n");
+        } else sb_put(o, "                        const uint32_t slot = PURR_GAME_PLAYERS;\n");
+        if (of.took) sb_printf(o, "                        if (%s) slot_found[slot] = true;\n", of.took);
+        else if (of.takes) sb_put(o, "                        slot_found[slot] = true;\n");
+        sb_put(o, "                        if (purr_audience_any(slot_audience[slot])) {\n");
+        if (all_in) sb_put(o, "                            slot_seen[slot] = purr_audience_unite(slot_seen[slot], base);\n");
+        if (of.whole) {
+            if (of.held) sb_printf(o, "                            if (%s) slot_audience[slot] = purr_audience_intersect(slot_audience[slot], base);\n", of.held);
+            else sb_put(o, "                            slot_audience[slot] = purr_audience_intersect(slot_audience[slot], base);\n");
+        }
+        for (int k = 0; k < n; k++) {
+            if (!mask_has(of.uses, deniable[k])) continue;
+            if (has_vis) {
+                sb_printf(o, "                            if ((mask >> %d) & 1u) slot_audience[slot] = purr_audience_intersect(slot_audience[slot], has_overrides ? denied[%d] : base);\n",
+                          k, k);
+            } else if (comp_sparse(g, deniable[k])) {
+                sb_printf(o, "                            if (pres_%d[r]) slot_audience[slot] = purr_audience_intersect(slot_audience[slot], base);\n", deniable[k]);
+            } else {
+                sb_put(o, "                            slot_audience[slot] = purr_audience_intersect(slot_audience[slot], base);\n");
+            }
+        }
+        sb_put(o, "                        }\n                    }\n");
+    }
+    sb_put(o, "                    const Audience reach = purr_audience_intersect(base, asked_mask);\n"
+              "                    if (!purr_audience_any(reach)) continue;\n");
+    if (n > 0 && has_vis) sb_printf(o, "                    uint64_t terms[%d];\n", n);
+    sb_printf(o, "                    const uint32_t snaps = has_snaps ? purr_entity_snaps_hinted(&w->entities, e, &slot_hint) : 0u;\n"
+                 "                    uint64_t sum = purr_client_entity_id_of%d(e, snaps%s);\n",
+              a, has_scene ? ", scene" : "");
+    gen_client_hash_arch_plain_terms(g, a, deniable, n, n > 0 && has_vis);
+    sb_put(o, "                    bool all_full = purr_audience_equal(reach, asked_mask);\n");
+    if (n > 0 && has_vis) {
+        sb_put(o, "                    if (all_full && has_overrides) {\n");
+        for (int k = 0; k < n; k++) {
+            sb_printf(o, "                        if (((mask >> %d) & 1u) && !purr_audience_covers(denied[%d], reach)) all_full = false;\n", k, k);
+        }
+        sb_put(o, "                    }\n");
+    }
+    sb_put(o, "                    if (all_full) {\n                        all_sum += purr_client_mix(sum);\n                        all_seen++;\n                    } else {\n"
+              "                        uint32_t words[sizeof(Audience) / sizeof(uint32_t)];\n                        memcpy(words, &reach, sizeof words);\n"
+              "                        for (uint32_t word = 0; word < sizeof words / sizeof words[0]; word++) {\n"
+              "                            for (uint32_t bits = words[word]; bits; bits &= bits - 1u) {\n"
+              "                                const uint32_t p = word * 32u + (uint32_t)__builtin_ctz(bits);\n"
+              "                                if (p >= PURR_GAME_PLAYERS || asked[p] < 0) continue;\n"
+              "                                const uint32_t i = (uint32_t)asked[p];\n                                const purr_player_id recipient = recipients[i];\n                                (void)recipient;\n"
+              "                                uint64_t h = sum;\n");
+    if (n > 0 && has_vis) {
+        sb_put(o, "                                if (has_overrides) {\n");
+        for (int k = 0; k < n; k++) {
+            sb_printf(o, "                                    if (((mask >> %d) & 1u) && !purr_audience_contains(denied[%d], recipient)) h -= terms[%d];\n", k, k, k);
+        }
+        sb_put(o, "                                }\n");
+    }
+    sb_put(o, "                                sums[i * 2u] += purr_client_mix(h);\n                                sums[i * 2u + 1u]++;\n"
+              "                            }\n                        }\n                    }\n                }\n            }\n        }\n    }\n");
+}
+
 // Every recipient's projection hash at once (purr_game.client_hashes), and one
 // recipient's as the same sum. What's alike for every recipient is worked out
 // once: the singletons, each input slot, and each entity, both its audiences
@@ -1211,6 +1696,7 @@ static void gen_client_hashes(gen *g)
               "    h ^= h >> 33;\n    h *= 0xff51afd7ed558ccdull;\n    h ^= h >> 33;\n    h *= 0xc4ceb9fe1a85ec53ull;\n"
               "    h ^= h >> 33;\n    return h;\n}\n\n");
     const bool heapy = client_hash_heapy(g);
+    const bool small_players = prog->audience->fields.count <= 8;
     if (heapy) gen_client_hvs(g, &codec);
     if (heapy) gen_client_span_helpers(g);
     for (int a = 0; a < prog->archetypes.count; a++) {
@@ -1238,6 +1724,19 @@ static void gen_client_hashes(gen *g)
               "    const bool client = w->purr_visibility_state.client != 0;\n"
               "    purr_writer scratch = {.grows = true};\n"
               "    // The singletons, alike for every recipient but the commands, which are each one's own\n");
+    const decl *commands = NULL;
+    const uint32_t max_players = prog->max_players ? prog->max_players : PURR_PLAYERS_DEFAULT;
+    uint64_t singletons_fixed = 4u + 8u + 8u + (uint64_t)max_players * 8u;
+    for (int i = 0; i < prog->singletons.count; i++) {
+        const decl *d = prog->singletons.items[i];
+        if (!client_singleton(prog, d)) continue;
+        if (d->builtin && str_eq_c(d->name, "purr_command_state")) {
+            commands = d;
+            continue;
+        }
+        if (!heapy) singletons_fixed += client_codec_minbytes(prog, (type){TY_SINGLETON, (decl *)d});
+    }
+    const bool shared_on_stack = !heapy && singletons_fixed <= 1024u;
     if (heapy) {
         // A player's machine hashes a different world each tick, the one it confirmed, of the worlds it keeps: they
         // share their pages, and a kept hash goes by its pages alone, so they share one memo, the player's
@@ -1246,32 +1745,34 @@ static void gen_client_hashes(gen *g)
                   "    purr_client_hasher *hs = &hasher;\n    const uint32_t depth = 0;\n"
                   "#ifdef PURR_CLIENT_COUNTS\n    purr_client_counting = !client && !again;\n    PURR_CLIENT_COUNT(0);\n    PURR_CLIENT_MARK(-1);\n#endif\n"
                   "    purr_write_u32(&hs->out, 0x33564954u);\n    purr_write_u64(&hs->out, w->purr_identity_clock);\n    for (uint32_t i = 0; i < PURR_GAME_PLAYERS; i++) purr_write_u64(&hs->out, w->purr_lifecycle_occurrences[i]);\n    purr_write_u64(&hs->out, w->purr_main_occurrence);\n");
+    } else if (shared_on_stack) {
+        sb_printf(o, "    uint8_t shared_buf[%u];\n    purr_writer shared_w = {shared_buf, %uu, 0, false, false};\n"
+                     "    purr_write_u32(&shared_w, 0x32564954u);\n    purr_write_u64(&shared_w, w->purr_identity_clock);\n"
+                     "    for (uint32_t i = 0; i < PURR_GAME_PLAYERS; i++) purr_write_u64(&shared_w, w->purr_lifecycle_occurrences[i]);\n"
+                     "    purr_write_u64(&shared_w, w->purr_main_occurrence);\n",
+                  (unsigned)singletons_fixed, (unsigned)singletons_fixed);
     } else {
         sb_put(o, "    purr_write_u32(&scratch, 0x32564954u);\n    purr_write_u64(&scratch, w->purr_identity_clock);\n    for (uint32_t i = 0; i < PURR_GAME_PLAYERS; i++) purr_write_u64(&scratch, w->purr_lifecycle_occurrences[i]);\n    purr_write_u64(&scratch, w->purr_main_occurrence);\n");
     }
-    const decl *commands = NULL;
     for (int i = 0; i < prog->singletons.count; i++) {
         const decl *d = prog->singletons.items[i];
-        if (!client_singleton(prog, d)) continue;
-        if (d->builtin && str_eq_c(d->name, "purr_command_state")) {
-            commands = d;
-            continue;
-        }
+        if (!client_singleton(prog, d) || d == commands) continue;
         char place[256];
         snprintf(place, sizeof place, "&w->%s", type_cname(d));
         // (depth + 1u, as the codecs' fields are: 1). A tree hash leaves [Native] fields out (gen_client_hv)
         if (heapy) gen_client_hv_call(g, &codec, (type){TY_SINGLETON, (decl *)d}, place, "    ");
-        else gen_client_put_singleton(g, &codec, d, "&scratch");
+        else gen_client_put_singleton(g, &codec, d, shared_on_stack ? "&shared_w" : "&scratch");
     }
     if (heapy) {
         sb_put(o, "    if (hs->out.overflow) purr_out_of_memory();\n"
                   "    const uint64_t shared = purr_hash(hs->out.data, hs->out.size);\n    PURR_CLIENT_MARK(0);\n");
+    } else if (shared_on_stack) {
+        sb_put(o, "    if (shared_w.overflow) purr_out_of_memory();\n    const uint64_t shared = purr_hash_inline(shared_buf, shared_w.size);\n");
     } else {
         sb_put(o, "    if (scratch.overflow) purr_out_of_memory();\n"
                   "    const uint64_t shared = purr_hash(scratch.data, scratch.size);\n");
     }
-    sb_put(o, ""
-              "    for (uint32_t i = 0; i < count; i++) out[i] = purr_client_mix(shared + 0x9e3779b97f4a7c15ull * ((uint64_t)recipients[i].id + 1u));\n");
+    sb_put(o, "    for (uint32_t i = 0; i < count; i++) out[i] = purr_client_mix(shared + 0x9e3779b97f4a7c15ull * ((uint64_t)recipients[i].id + 1u));\n");
     if (commands) {
         sb_put(o, "    for (uint32_t i = 0; i < count; i++) {\n        const purr_player_id recipient = recipients[i];\n"
                   "        scratch.size = 0;\n");
@@ -1290,15 +1791,46 @@ static void gen_client_hashes(gen *g)
         sb_put(o, "        if (scratch.overflow) purr_out_of_memory();\n"
                   "        out[i] = purr_client_mix(out[i] ^ purr_hash(scratch.data, scratch.size));\n    }\n");
     }
+    // Where each requested player sits in `recipients` (its first place), and the bitmask of requested players
+    sb_put(o, "    uint64_t sums_stack[512];\n"
+              "    uint64_t *const sums = count <= 256u ? sums_stack : calloc(count, 2u * sizeof *sums);\n"
+              "    if (!sums) purr_out_of_memory();\n"
+              "    if (count <= 256u && count) memset(sums, 0, (size_t)count * 2u * sizeof *sums);\n");
+    if (small_players) {
+        sb_put(o, "    int32_t asked[PURR_GAME_PLAYERS];\n");
+    } else {
+        sb_put(o, "    int32_t *const asked = malloc(PURR_GAME_PLAYERS * sizeof *asked);\n    if (!asked) purr_out_of_memory();\n");
+    }
+    sb_put(o, "    for (uint32_t p = 0; p < PURR_GAME_PLAYERS; p++) asked[p] = -1;\n"
+              "    Audience asked_mask = {0};\n    uint32_t valid_asked = 0;\n"
+              "    for (uint32_t i = 0; i < count; i++) {\n        const int32_t p = purr_player_index(recipients[i]);\n"
+              "        if (p >= 0 && (uint32_t)p < PURR_GAME_PLAYERS && asked[p] < 0) {\n"
+              "            asked[p] = (int32_t)i;\n            purr_audience_add(&asked_mask, recipients[i]);\n            valid_asked++;\n        }\n    }\n"
+              "    (void)asked_mask;\n    (void)valid_asked;\n"
+              "    uint64_t all_sum = 0, all_seen = 0;\n");
     if (prog->input) {
-        sb_put(o, "    // Each input slot's owner's entities, and who may have all of them: who's sent that slot's input.\n"
-                  "    // On the heap: an audience of the most players a game takes is 8 KiB\n"
-                  "    Audience *slot_audience = malloc((PURR_GAME_PLAYERS + 1u) * sizeof *slot_audience);\n"
-                  "    bool *slot_found = malloc(PURR_GAME_PLAYERS + 1u);\n"
-                  "    uint64_t *slot_hash = malloc((PURR_GAME_PLAYERS + 1u) * sizeof *slot_hash);\n"
-                  "    if (!slot_audience || !slot_found || !slot_hash) purr_out_of_memory();\n"
-                  "    for (uint32_t slot = 0; slot <= PURR_GAME_PLAYERS; slot++) {\n"
-                  "        slot_audience[slot] = PURR_AUDIENCE_ALL;\n        slot_found[slot] = false;\n    }\n");
+        if (small_players) {
+            sb_put(o, "    Audience slot_audience[PURR_GAME_PLAYERS + 1u];\n    bool slot_found[PURR_GAME_PLAYERS + 1u];\n"
+                      "    uint64_t slot_hash[PURR_GAME_PLAYERS + 1u];\n");
+            if (input_told_by_sight(prog)) sb_put(o, "    Audience slot_seen[PURR_GAME_PLAYERS + 1u];\n");
+        } else {
+            sb_put(o, "    // On the heap: an audience of the most players a game takes is 8 KiB\n"
+                      "    Audience *slot_audience = malloc((PURR_GAME_PLAYERS + 1u) * sizeof *slot_audience);\n"
+                      "    bool *slot_found = malloc(PURR_GAME_PLAYERS + 1u);\n"
+                      "    uint64_t *slot_hash = malloc((PURR_GAME_PLAYERS + 1u) * sizeof *slot_hash);\n"
+                      "    if (!slot_audience || !slot_found || !slot_hash) purr_out_of_memory();\n");
+            if (input_told_by_sight(prog)) {
+                sb_put(o, "    Audience *slot_seen = malloc((PURR_GAME_PLAYERS + 1u) * sizeof *slot_seen);\n    if (!slot_seen) purr_out_of_memory();\n");
+            }
+        }
+        sb_put(o, "    if (!client) {\n        for (uint32_t slot = 0; slot <= PURR_GAME_PLAYERS; slot++) {\n"
+                  "            slot_audience[slot] = PURR_AUDIENCE_ALL;\n            slot_found[slot] = false;\n        }\n");
+        sb_printf(o, "        slot_found[PURR_GAME_PLAYERS] = %s;\n", server_input_found(prog));
+        if (input_told_by_sight(prog)) {
+            sb_put(o, "        memset(slot_seen, 0, (PURR_GAME_PLAYERS + 1u) * sizeof *slot_seen);\n"
+                      "        slot_seen[PURR_GAME_PLAYERS] = PURR_AUDIENCE_ALL;\n");
+        }
+        sb_put(o, "    }\n");
     }
     if (heapy) {
         sb_put(o, "    // What the rows came to last time, with the world's memo: its own, or nothing kept where it has none\n"
@@ -1310,148 +1842,221 @@ static void gen_client_hashes(gen *g)
         if (!parts) abort();
         gen_client_hash_rows(g, deniable, parts);
         free(parts);
-    } else sb_put(o, "    // Each entity once: who may have it, who may have each component that can be denied, and its hash with all it has\n"
-              "    purr_visibility_walk walk = {0};\n    purr_map_view_none(&walk.groups);\n");
-    for (int a = 0; a < prog->archetypes.count && !heapy; a++) {
-        if (arch_local(g, a)) continue;
-        const int n = client_deniable(g, a, deniable);
-        sb_printf(o, "    const uint32_t rows%d = w->%s.count;\n", a, arch_name(g, a));
-        sb_printf(o, "    Audience *audience%d = rows%d ? malloc((size_t)rows%d * sizeof *audience%d) : NULL;\n"
-                     "    uint64_t *has%d = rows%d ? malloc((size_t)rows%d * 2u * sizeof *has%d) : NULL;\n"
-                     "    if (rows%d && (!audience%d || !has%d)) purr_out_of_memory();\n", a, a, a, a, a, a, a, a, a, a, a);
-        if (n) {
-            sb_printf(o, "    Audience *denied%d = rows%d ? malloc((size_t)rows%d * %du * sizeof *denied%d) : NULL;\n"
-                         "    uint64_t *terms%d = rows%d ? malloc((size_t)rows%d * %du * sizeof *terms%d) : NULL;\n"
-                         "    if (rows%d && (!denied%d || !terms%d)) purr_out_of_memory();\n", a, a, a, (unsigned)n, a, a, a, a, (unsigned)n, a,
-                      a, a, a);
-        }
-        sb_printf(o, "    for (uint32_t row = 0; row < rows%d; row++) {\n", a);
-        sb_printf(o, "        if (purr_row_gone(%s)) continue; // A hole (purr_table_remove)\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
-        sb_printf(o, "        const purr_entity e = *%s;\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
-        sb_printf(o, "        const purr_location loc = {%du, row};\n        uint64_t mask = 0;\n", a);
-        for (int k = 0; k < n; k++) {
-            if (comp_sparse(g, deniable[k])) sb_printf(o, "        if (%s) mask |= 1ull << %d;\n", presence_cell(g, "w", a, deniable[k], "row", false), k);
-            else sb_printf(o, "        mask |= 1ull << %d;\n", k);
-        }
-        char terms[64];
-        if (n) snprintf(terms, sizeof terms, "&terms%d[row * %du]", a, (unsigned)n);
-        else snprintf(terms, sizeof terms, "NULL");
-        sb_printf(o, "        // What it has, and its hash's sum with all of it\n"
-                     "        has%d[row * 2u] = mask;\n        has%d[row * 2u + 1u] = purr_client_entity_hash%d(w, e, loc, mask, %s, %s);\n",
-                  a, a, a, heapy ? "hs" : "&scratch", terms);
-        sb_printf(o, "        Visibility policy = {0};\n        bool has_policy = false;\n        int64_t groups[2];\n"
-                     "        audience%d[row] = !client ? purr_visibility_base_at(w, e, loc, &policy, &has_policy, &walk, groups)\n"
-                     "            : purr_visibility_client_hidden(w, e) ? (Audience){0} : PURR_AUDIENCE_ALL;\n", a);
-        for (int k = 0; k < n; k++) {
-            sb_printf(o, "        denied%d[row * %du + %du] = client || !((mask >> %d) & 1u) ? PURR_AUDIENCE_ALL\n"
-                         "            : purr_visibility_denied_at(w, &policy, has_policy, audience%d[row], %du);\n",
-                      a, (unsigned)n, (unsigned)k, k, a, (unsigned)deniable[k]);
-        }
-        if (prog->input) {
-            if (arch_stores(g, a, prog->owner->index)) {
-                sb_printf(o, "        const int32_t owner_index = purr_player_index(purr_get_%s(w, e).player);\n", type_cname(prog->owner));
-                sb_put(o, "        const uint32_t slot = owner_index >= 0 && (uint32_t)owner_index < PURR_GAME_PLAYERS ? (uint32_t)owner_index : PURR_GAME_PLAYERS;\n");
-            } else sb_put(o, "        const uint32_t slot = PURR_GAME_PLAYERS;\n");
-            sb_printf(o, "        slot_found[slot] = true;\n        slot_audience[slot] = purr_audience_intersect(slot_audience[slot], audience%d[row]);\n", a);
-            for (int k = 0; k < n; k++) {
-                sb_printf(o, "        slot_audience[slot] = purr_audience_intersect(slot_audience[slot], denied%d[row * %du + %du]);\n", a, (unsigned)n, (unsigned)k);
-            }
-        }
-        sb_put(o, "    }\n");
-    }
-    if (prog->input) {
-        const int input = client_codec_id(&codec, (type){TY_INPUT, prog->input});
-        sb_put(o, "    // Each slot's input as any recipient but its own player gets it (its previous input the current one), and none\n"
-                  "    for (uint32_t slot = 0; slot <= PURR_GAME_PLAYERS; slot++) {\n        scratch.size = 0;\n");
-        sb_printf(o, "        purr_client_put%d(&scratch, &w->inputs[slot], 0);\n        purr_client_put%d(&scratch, &w->inputs[slot], 0);\n", input, input);
-        sb_put(o, "        if (scratch.overflow) purr_out_of_memory();\n        slot_hash[slot] = purr_hash(scratch.data, scratch.size);\n    }\n"
-                  "    uint64_t none_hash;\n    {\n        scratch.size = 0;\n");
-        sb_printf(o, "        const %s none = ", type_cname(prog->input));
-        gen_value(g, o, prog->input, NULL, 0);
-        sb_printf(o, ";\n        purr_client_put%d(&scratch, &none, 0);\n        purr_client_put%d(&scratch, &none, 0);\n", input, input);
-        sb_put(o, "        if (scratch.overflow) purr_out_of_memory();\n        none_hash = purr_hash(scratch.data, scratch.size);\n    }\n");
-    }
-    // Each row goes to the recipients who may have it, found from its audience's bits: a world of chunks a few
-    // players each have costs its rows, not its rows for every player
-    sb_put(o, "    uint64_t *sums = calloc(count ? count : 1u, 2u * sizeof *sums);\n"
-              "    int32_t *asked = malloc(PURR_GAME_PLAYERS * sizeof *asked); // Where each player is in `recipients`, its first place\n"
-              "    if (!sums || !asked) purr_out_of_memory();\n"
-              "    for (uint32_t p = 0; p < PURR_GAME_PLAYERS; p++) asked[p] = -1;\n"
-              "    for (uint32_t i = 0; i < count; i++) {\n        const int32_t p = purr_player_index(recipients[i]);\n"
-              "        if (p >= 0 && (uint32_t)p < PURR_GAME_PLAYERS && asked[p] < 0) asked[p] = (int32_t)i;\n    }\n");
-    // Where rows are kept 64 at a time, what a piece's rows add to each player's sum is kept with it while none of
-    // them was read again or had its audience worked out again (client_spans_codegen.inc): a piece adds what it
-    // kept, for the players asked
-    if (heapy) {
         // (In parts, each piece was routed as its audiences were worked out: purr_client_parts_seen)
         sb_put(o, "    if (!parted && !kept->route_sums) {\n"
                   "        kept->route_sums = calloc(PURR_GAME_PLAYERS, 2u * sizeof *kept->route_sums);\n"
                   "        kept->route_touched = malloc(PURR_GAME_PLAYERS * sizeof *kept->route_touched);\n"
                   "        if (!kept->route_sums || !kept->route_touched) purr_out_of_memory();\n    }\n");
+        for (int a = 0; a < prog->archetypes.count; a++) {
+            if (arch_local(g, a)) continue;
+            const char *table = arch_name(g, a);
+            sb_printf(o, "    for (uint32_t chunk = 0; chunk < w->%s.chunks; chunk++) {\n"
+                         "        const uint32_t pieces = purr_client_span_pieces(&kept%d->spans[chunk], purr_table_rows(&w->%s, (%s)->shift, chunk));\n"
+                         "        if (!parted) purr_client_route_chunk%d(w, kept, client, chunk, 0u, pieces, kept->route_sums, kept->route_touched);\n"
+                         "        for (uint32_t p = 0; p < pieces; p++) {\n"
+                         "            const purr_client_piece *piece = &kept%d->spans[chunk].pieces[p];\n"
+                         "            all_sum += piece->route_all_sum;\n"
+                         "            all_seen += piece->route_all_seen;\n"
+                         "            for (uint32_t j = 0; j < piece->route_count; j++) {\n"
+                         "                const int32_t i = asked[piece->route_players[j]];\n"
+                         "                if (i < 0) continue;\n"
+                         "                sums[(uint32_t)i * 2u] += piece->route_sums[j * 2u];\n"
+                         "                sums[(uint32_t)i * 2u + 1u] += piece->route_sums[j * 2u + 1u];\n"
+                         "            }\n        }\n    }\n",
+                      table, a, table, arch_columns(g, a), a, a);
+        }
+        sb_put(o, "    if (parted) purr_client_parts_end(&split);\n");
+    } else {
+        sb_put(o, "    const bool has_snaps = w->entities.correction_marks != 0;\n    (void)has_snaps;\n"
+                  "    purr_visibility_walk walk = {0};\n    purr_map_view_none(&walk.groups);\n    (void)walk;\n");
+        for (int a = 0; a < prog->archetypes.count; a++) {
+            if (arch_local(g, a)) continue;
+            const int n = client_deniable(g, a, deniable);
+            gen_client_hash_arch_plain(g, a, deniable, n);
+        }
     }
-    for (int a = 0; a < prog->archetypes.count && heapy; a++) {
-        if (arch_local(g, a)) continue;
-        const char *table = arch_name(g, a);
-        sb_printf(o, "    for (uint32_t chunk = 0; chunk < w->%s.chunks; chunk++) {\n"
-                     "        const uint32_t pieces = purr_client_span_pieces(&kept%d->spans[chunk], purr_table_rows(&w->%s, (%s)->shift, chunk));\n"
-                     "        if (!parted) purr_client_route_chunk%d(w, kept, client, chunk, 0u, pieces, kept->route_sums, kept->route_touched);\n"
-                     "        for (uint32_t p = 0; p < pieces; p++) {\n"
-                     "            const purr_client_piece *piece = &kept%d->spans[chunk].pieces[p];\n"
-                     "            for (uint32_t j = 0; j < piece->route_count; j++) {\n"
-                     "                const int32_t i = asked[piece->route_players[j]];\n"
-                     "                if (i < 0) continue;\n"
-                     "                sums[(uint32_t)i * 2u] += piece->route_sums[j * 2u];\n"
-                     "                sums[(uint32_t)i * 2u + 1u] += piece->route_sums[j * 2u + 1u];\n"
-                     "            }\n        }\n    }\n",
-                  table, a, table, arch_columns(g, a), a, a);
-    }
-    if (heapy) sb_put(o, "    if (parted) purr_client_parts_end(&split);\n");
-    for (int a = 0; a < prog->archetypes.count && !heapy; a++) {
-        if (arch_local(g, a)) continue;
-        const int n = client_deniable(g, a, deniable);
-        sb_printf(o, "    for (uint32_t row = 0; row < rows%d; row++) {\n", a);
-        sb_printf(o, "        if (purr_row_gone(%s)) continue; // A hole (purr_table_remove): nothing kept of it above\n",
-                  arch_cell(g, "w", a, 0, "purr_entity", "row", false));
-        sb_printf(o, "        uint32_t words[sizeof(Audience) / sizeof(uint32_t)];\n        memcpy(words, &audience%d[row], sizeof words);\n", a);
-        sb_put(o, "        for (uint32_t word = 0; word < sizeof words / sizeof words[0]; word++) {\n"
-                  "            for (uint32_t bits = words[word]; bits; bits &= bits - 1u) {\n"
-                  "                const uint32_t p = word * 32u + (uint32_t)__builtin_ctz(bits);\n"
-                  "                if (p >= PURR_GAME_PLAYERS || asked[p] < 0) continue;\n"
-                  "                const uint32_t i = (uint32_t)asked[p];\n                const purr_player_id recipient = recipients[i];\n"
-                  "                (void)recipient;\n");
-        sb_printf(o, "                uint64_t h = has%d[row * 2u + 1u];\n", a);
-        int stride = n;
+    if (prog->input) {
+        const type it = (type){TY_INPUT, prog->input};
+        const int input = client_codec_id(&codec, it);
+        const bool input_heapy = client_codec_heapy(prog, it, 0);
+        const bool input_raw = !heapy && !input_heapy && client_codec_raw_comp(prog, prog->input);
+        const bool input_float = client_type_has_float(prog, it);
+        const uint64_t input_fixed = input_heapy ? UINT64_MAX : client_codec_minbytes(prog, it);
+        const bool input_stack = !input_heapy && !input_raw && (heapy ? input_fixed <= 128u : input_fixed <= 256u);
+        const bool sees = input_told_by_sight(prog);
+        sb_printf(o, "    const %s none_in = ", type_cname(prog->input));
+        gen_value(g, o, prog->input, NULL, 0);
+        sb_put(o, ";\n    uint64_t none_one = 0, none_hash;\n    (void)none_one;\n");
         if (heapy) {
-            stride = 0;
-            for (int c = 0; c < prog->components.count; c++) stride += arch_stores(g, a, c);
-            if (!stride) stride = 1;
+            if (input_stack) {
+                sb_printf(o, "    {\n        uint8_t ibuf[%u];\n        purr_writer iw = {ibuf, %uu, 0, false, false};\n"
+                             "        purr_client_put%d(&iw, &none_in, 0);\n        purr_client_put%d(&iw, &none_in, 0);\n"
+                             "        if (iw.overflow) purr_out_of_memory();\n"
+                             "        none_hash = purr_hash_inline(ibuf, iw.size);\n    }\n",
+                          (unsigned)(input_fixed ? input_fixed * 2u : 1u), (unsigned)(input_fixed ? input_fixed * 2u : 1u), input, input);
+            } else {
+                sb_printf(o, "    {\n        scratch.size = 0;\n"
+                             "        purr_client_put%d(&scratch, &none_in, 0);\n        purr_client_put%d(&scratch, &none_in, 0);\n"
+                             "        if (scratch.overflow) purr_out_of_memory();\n        none_hash = purr_hash(scratch.data, scratch.size);\n    }\n",
+                          input, input);
+            }
+        } else {
+            if (input_raw) {
+                sb_printf(o, "    _Static_assert(sizeof(%s) == %d, \"raw input hash matches codec bytes\");\n"
+                             "    none_one = purr_hash_inline_seeded(PURR_HASH_START, &none_in, sizeof none_in, %s);\n",
+                          type_cname(prog->input), decl_layout(prog->input).size, input_float ? "true" : "false");
+            } else if (input_stack) {
+                sb_printf(o, "    {\n        uint8_t ibuf[%u];\n        purr_writer iw = {ibuf, %uu, 0, false, false};\n"
+                             "        purr_client_put%d(&iw, &none_in, 0);\n        if (iw.overflow) purr_out_of_memory();\n"
+                             "        none_one = purr_hash_inline_seeded(PURR_HASH_START, ibuf, iw.size, %s);\n    }\n",
+                          (unsigned)(input_fixed ? input_fixed : 1u), (unsigned)(input_fixed ? input_fixed : 1u), input, input_float ? "true" : "false");
+            } else {
+                sb_printf(o, "    {\n        scratch.size = 0;\n"
+                             "        purr_client_put%d(&scratch, &none_in, 0);\n"
+                             "        if (scratch.overflow) purr_out_of_memory();\n        none_one = purr_hash(scratch.data, scratch.size);\n    }\n",
+                          input);
+            }
+            sb_put(o, "    none_hash = purr_hash_finish(purr_hash_add_word(purr_hash_add_word(PURR_HASH_START, none_one), none_one));\n");
         }
-        for (int k = 0; k < n; k++) {
-            const int part = heapy ? client_part_of(g, a, deniable[k]) : k;
-            sb_printf(o, "                if (!client && ((has%d[row * 2u] >> %d) & 1u) && !purr_audience_contains(denied%d[row * %du + %du], recipient)) h -= terms%d[(size_t)row * %du + %du];\n",
-                      a, k, a, (unsigned)n, (unsigned)k, a, (unsigned)stride, (unsigned)part);
+        // Hash each slot's input once (reusing none_one or the prior slot's hash when identical),
+        // then fold the shared input sums in O(slots) instead of O(recipients * slots)
+        sb_put(o, "    uint64_t rec_inputs_stack[256];\n"
+                  "    uint64_t *const rec_inputs = count <= 256u ? rec_inputs_stack : calloc(count, sizeof *rec_inputs);\n"
+                  "    if (!rec_inputs) purr_out_of_memory();\n"
+                  "    if (count <= 256u && count) memset(rec_inputs, 0, (size_t)count * sizeof *rec_inputs);\n");
+        if (small_players) {
+            sb_put(o, "    uint64_t slot_one[PURR_GAME_PLAYERS + 1u], slot_nt[PURR_GAME_PLAYERS + 1u], slot_vt[PURR_GAME_PLAYERS + 1u];\n"
+                      "    Audience slot_who[PURR_GAME_PLAYERS + 1u];\n    (void)slot_one;\n");
+        } else {
+            sb_put(o, "    uint64_t *const slot_one = malloc((PURR_GAME_PLAYERS + 1u) * sizeof *slot_one);\n"
+                      "    uint64_t *const slot_nt = malloc((PURR_GAME_PLAYERS + 1u) * sizeof *slot_nt);\n"
+                      "    uint64_t *const slot_vt = malloc((PURR_GAME_PLAYERS + 1u) * sizeof *slot_vt);\n"
+                      "    Audience *const slot_who = malloc((PURR_GAME_PLAYERS + 1u) * sizeof *slot_who);\n"
+                      "    if (!slot_one || !slot_nt || !slot_vt || !slot_who) purr_out_of_memory();\n");
         }
-        sb_put(o, "                sums[i * 2u] += purr_client_mix(h);\n                sums[i * 2u + 1u]++;\n            }\n        }\n    }\n");
+        sb_put(o, "    uint64_t base_inputs = 0, none_inputs = 0, all_val_inputs = 0;\n"
+                  "    for (uint32_t slot = 0; slot <= PURR_GAME_PLAYERS; slot++) {\n"
+                  "        if (memcmp(&w->inputs[slot], &none_in, sizeof none_in) == 0) { slot_one[slot] = none_one; slot_hash[slot] = none_hash; }\n"
+                  "        else if (slot > 0u && memcmp(&w->inputs[slot], &w->inputs[slot - 1u], sizeof none_in) == 0) { slot_one[slot] = slot_one[slot - 1u]; slot_hash[slot] = slot_hash[slot - 1u]; }\n"
+                  "        else {\n");
+        if (heapy) {
+            if (input_stack) {
+                sb_printf(o, "            uint8_t ibuf[%u];\n            purr_writer iw = {ibuf, %uu, 0, false, false};\n"
+                             "            purr_client_put%d(&iw, &w->inputs[slot], 0);\n            purr_client_put%d(&iw, &w->inputs[slot], 0);\n"
+                             "            if (iw.overflow) purr_out_of_memory();\n"
+                             "            slot_one[slot] = 0;\n            slot_hash[slot] = purr_hash_inline(ibuf, iw.size);\n",
+                          (unsigned)(input_fixed ? input_fixed * 2u : 1u), (unsigned)(input_fixed ? input_fixed * 2u : 1u), input, input);
+            } else {
+                sb_printf(o, "            scratch.size = 0;\n"
+                             "            purr_client_put%d(&scratch, &w->inputs[slot], 0);\n            purr_client_put%d(&scratch, &w->inputs[slot], 0);\n"
+                             "            if (scratch.overflow) purr_out_of_memory();\n"
+                             "            slot_one[slot] = 0;\n            slot_hash[slot] = purr_hash(scratch.data, scratch.size);\n",
+                          input, input);
+            }
+        } else if (input_raw) {
+            sb_printf(o, "            const uint64_t one = purr_hash_inline_seeded(PURR_HASH_START, &w->inputs[slot], sizeof none_in, %s);\n"
+                         "            slot_one[slot] = one;\n"
+                         "            slot_hash[slot] = purr_hash_finish(purr_hash_add_word(purr_hash_add_word(PURR_HASH_START, one), one));\n",
+                      input_float ? "true" : "false");
+        } else if (input_stack) {
+            sb_printf(o, "            uint8_t ibuf[%u];\n            purr_writer iw = {ibuf, %uu, 0, false, false};\n"
+                         "            purr_client_put%d(&iw, &w->inputs[slot], 0);\n            if (iw.overflow) purr_out_of_memory();\n"
+                         "            const uint64_t one = purr_hash_inline_seeded(PURR_HASH_START, ibuf, iw.size, %s);\n"
+                         "            slot_one[slot] = one;\n"
+                         "            slot_hash[slot] = purr_hash_finish(purr_hash_add_word(purr_hash_add_word(PURR_HASH_START, one), one));\n",
+                      (unsigned)(input_fixed ? input_fixed : 1u), (unsigned)(input_fixed ? input_fixed : 1u), input, input_float ? "true" : "false");
+        } else {
+            sb_printf(o, "            scratch.size = 0;\n"
+                         "            purr_client_put%d(&scratch, &w->inputs[slot], 0);\n"
+                         "            if (scratch.overflow) purr_out_of_memory();\n"
+                         "            const uint64_t one = purr_hash(scratch.data, scratch.size);\n"
+                         "            slot_one[slot] = one;\n"
+                         "            slot_hash[slot] = purr_hash_finish(purr_hash_add_word(purr_hash_add_word(PURR_HASH_START, one), one));\n",
+                      input);
+        }
+        sb_printf(o, "        }\n"
+                     "        const uint64_t k = 0x94d049bb133111ebull * (slot + 1u);\n"
+                     "        const uint64_t nt = purr_client_mix(none_hash + k);\n"
+                     "        const uint64_t vt = slot_hash[slot] == none_hash ? nt : purr_client_mix(slot_hash[slot] + k);\n"
+                     "        slot_nt[slot] = nt;\n        slot_vt[slot] = vt;\n"
+                     "        none_inputs += nt;\n        all_val_inputs += vt;\n"
+                     "        const Audience who = client ? PURR_AUDIENCE_ALL : (%s);\n"
+                     "        slot_who[slot] = who;\n"
+                     "        if (vt == nt) { base_inputs += nt; continue; }\n"
+                     "        const Audience reach = purr_audience_intersect(who, asked_mask);\n"
+                     "        if (!purr_audience_any(reach)) { base_inputs += nt; continue; }\n"
+                     "        if (purr_audience_equal(reach, asked_mask)) { base_inputs += vt; continue; }\n"
+                     "        base_inputs += nt;\n        const uint64_t diff = vt - nt;\n"
+                     "        uint32_t words[sizeof(Audience) / sizeof(uint32_t)];\n        memcpy(words, &reach, sizeof words);\n"
+                     "        for (uint32_t word = 0; word < sizeof words / sizeof words[0]; word++) {\n"
+                     "            for (uint32_t bits = words[word]; bits; bits &= bits - 1u) {\n"
+                     "                const uint32_t p = word * 32u + (uint32_t)__builtin_ctz(bits);\n"
+                     "                if (p < PURR_GAME_PLAYERS && asked[p] >= 0) rec_inputs[(uint32_t)asked[p]] += diff;\n"
+                     "            }\n        }\n    }\n",
+                  sees ? "purr_audience_intersect(slot_seen[slot], slot_audience[slot])"
+                       : "slot_found[slot] ? slot_audience[slot] : (Audience){0}");
     }
     if (prog->hierarchy[0]) sb_put(o, "    uint32_t hierarchy_count;\n    purr_entity *hierarchy_keys = purr_client_hierarchy_keys(w, &hierarchy_count);\n");
     sb_put(o, "    for (uint32_t i = 0; i < count; i++) {\n        const purr_player_id recipient = recipients[i];\n"
               "        // A player asked for twice has its first's\n"
               "        const int32_t p = purr_player_index(recipient);\n"
-              "        const uint32_t first = p >= 0 && (uint32_t)p < PURR_GAME_PLAYERS ? (uint32_t)asked[p] : i;\n"
-              "        const uint64_t sum = sums[first * 2u], seen = sums[first * 2u + 1u];\n"
+              "        const bool valid_p = p >= 0 && (uint32_t)p < PURR_GAME_PLAYERS;\n"
+              "        const uint32_t first = valid_p ? (uint32_t)asked[p] : i;\n"
+              "        const uint64_t sum = sums[first * 2u] + (valid_p ? all_sum : 0u);\n"
+              "        const uint64_t seen = sums[first * 2u + 1u] + (valid_p ? all_seen : 0u);\n"
               "        out[i] = purr_client_mix(out[i] ^ purr_client_mix(sum + 0xbf58476d1ce4e5b9ull * seen));\n");
     if (prog->input) {
-        const int input = client_codec_id(&codec, (type){TY_INPUT, prog->input});
-        sb_put(o, "        const int32_t own = purr_player_index(recipient);\n        uint64_t inputs = 0;\n"
-                  "        for (uint32_t slot = 0; slot <= PURR_GAME_PLAYERS; slot++) {\n            uint64_t h;\n"
-                  "            if (own >= 0 && slot == (uint32_t)own) {\n                scratch.size = 0;\n");
-        sb_printf(o, "                purr_client_put%d(&scratch, &w->inputs[slot], 0);\n                purr_client_put%d(&scratch, &w->previous_inputs[slot], 0);\n",
-                  input, input);
-        sb_put(o, "                if (scratch.overflow) purr_out_of_memory();\n                h = purr_hash(scratch.data, scratch.size);\n"
-                  "            } else {\n"
-                  "                h = client || (slot_found[slot] && purr_audience_contains(slot_audience[slot], recipient)) ? slot_hash[slot] : none_hash;\n"
-                  "            }\n"
-                  "            inputs += purr_client_mix(h + 0x94d049bb133111ebull * (slot + 1u));\n        }\n"
+        const type it = (type){TY_INPUT, prog->input};
+        const int input = client_codec_id(&codec, it);
+        const bool input_heapy = client_codec_heapy(prog, it, 0);
+        const bool input_raw = !heapy && !input_heapy && client_codec_raw_comp(prog, prog->input);
+        const bool input_float = client_type_has_float(prog, it);
+        const uint64_t input_fixed = input_heapy ? UINT64_MAX : client_codec_minbytes(prog, it);
+        const bool input_stack = !input_heapy && !input_raw && (heapy ? input_fixed <= 128u : input_fixed <= 256u);
+        sb_put(o, "        uint64_t inputs = valid_p ? base_inputs + rec_inputs[first] : (client ? all_val_inputs : none_inputs);\n"
+                  "        if (p >= 0 && (uint32_t)p <= PURR_GAME_PLAYERS) {\n"
+                  "            const uint32_t own = (uint32_t)p;\n"
+                  "            uint64_t own_h;\n"
+                  "            if (memcmp(&w->inputs[own], &w->previous_inputs[own], sizeof none_in) == 0) own_h = slot_hash[own];\n"
+                  "            else {\n");
+        if (heapy) {
+            if (input_stack) {
+                sb_printf(o, "                uint8_t ibuf[%u];\n                purr_writer iw = {ibuf, %uu, 0, false, false};\n"
+                             "                purr_client_put%d(&iw, &w->inputs[own], 0);\n                purr_client_put%d(&iw, &w->previous_inputs[own], 0);\n"
+                             "                if (iw.overflow) purr_out_of_memory();\n"
+                             "                own_h = purr_hash_inline(ibuf, iw.size);\n",
+                          (unsigned)(input_fixed ? input_fixed * 2u : 1u), (unsigned)(input_fixed ? input_fixed * 2u : 1u), input, input);
+            } else {
+                sb_printf(o, "                scratch.size = 0;\n"
+                             "                purr_client_put%d(&scratch, &w->inputs[own], 0);\n                purr_client_put%d(&scratch, &w->previous_inputs[own], 0);\n"
+                             "                if (scratch.overflow) purr_out_of_memory();\n                own_h = purr_hash(scratch.data, scratch.size);\n",
+                          input, input);
+            }
+        } else {
+            sb_put(o, "                uint64_t prev_h;\n"
+                      "                if (memcmp(&w->previous_inputs[own], &none_in, sizeof none_in) == 0) prev_h = none_one;\n"
+                      "                else {\n");
+            if (input_raw) {
+                sb_printf(o, "                    prev_h = purr_hash_inline_seeded(PURR_HASH_START, &w->previous_inputs[own], sizeof none_in, %s);\n",
+                          input_float ? "true" : "false");
+            } else if (input_stack) {
+                sb_printf(o, "                    uint8_t ibuf[%u];\n                    purr_writer iw = {ibuf, %uu, 0, false, false};\n"
+                             "                    purr_client_put%d(&iw, &w->previous_inputs[own], 0);\n                    if (iw.overflow) purr_out_of_memory();\n"
+                             "                    prev_h = purr_hash_inline_seeded(PURR_HASH_START, ibuf, iw.size, %s);\n",
+                          (unsigned)(input_fixed ? input_fixed : 1u), (unsigned)(input_fixed ? input_fixed : 1u), input, input_float ? "true" : "false");
+            } else {
+                sb_printf(o, "                    scratch.size = 0;\n"
+                             "                    purr_client_put%d(&scratch, &w->previous_inputs[own], 0);\n"
+                             "                    if (scratch.overflow) purr_out_of_memory();\n                    prev_h = purr_hash(scratch.data, scratch.size);\n",
+                          input);
+            }
+            sb_put(o, "                }\n"
+                      "                own_h = purr_hash_finish(purr_hash_add_word(purr_hash_add_word(PURR_HASH_START, slot_one[own]), prev_h));\n");
+        }
+        sb_put(o, "            }\n"
+                  "            const uint64_t got_t = (client || (valid_p && purr_audience_contains(slot_who[own], recipient))) ? slot_vt[own] : slot_nt[own];\n"
+                  "            const uint64_t own_t = purr_client_mix(own_h + 0x94d049bb133111ebull * (own + 1u));\n"
+                  "            inputs += own_t - got_t;\n        }\n"
                   "        out[i] = purr_client_mix(out[i] ^ inputs);\n");
     }
     if (prog->hierarchy[0]) {
@@ -1463,16 +2068,20 @@ static void gen_client_hashes(gen *g)
     }
     sb_put(o, "    }\n");
     if (prog->hierarchy[0]) sb_put(o, "    free(hierarchy_keys);\n");
-    for (int a = 0; a < prog->archetypes.count && !heapy; a++) {
-        if (arch_local(g, a)) continue;
-        sb_printf(o, "    free(audience%d);\n    free(has%d);\n", a, a);
-        if (client_deniable(g, a, deniable)) sb_printf(o, "    free(denied%d);\n    free(terms%d);\n", a, a);
+    if (prog->input) {
+        sb_put(o, "    if (count > 256u) free(rec_inputs);\n");
+        if (!small_players) {
+            sb_put(o, "    free(slot_audience);\n    free(slot_found);\n    free(slot_hash);\n"
+                      "    free(slot_one);\n    free(slot_nt);\n    free(slot_vt);\n    free(slot_who);\n");
+            if (input_told_by_sight(prog)) sb_put(o, "    free(slot_seen);\n");
+        }
     }
-    if (prog->input) sb_put(o, "    free(slot_audience);\n    free(slot_found);\n    free(slot_hash);\n");
     if (heapy) sb_put(o, "    if (own) {\n        purr_client_kept_free(own);\n        free(own);\n    }\n"
                          "    PURR_CLIENT_MARK(4);\n    purr_client_memo_done(hs->memo, hs->heaps);\n    free(hs->out.data);\n    free(hs->reach);\n"
                          "#ifdef PURR_CLIENT_COUNTS\n    purr_client_counting = false;\n#endif\n");
-    sb_put(o, "    free(sums);\n    free(asked);\n    free(scratch.data);\n}\n\n"
+    sb_put(o, "    if (count > 256u) free(sums);\n");
+    if (!small_players) sb_put(o, "    free(asked);\n");
+    sb_put(o, "    free(scratch.data);\n}\n\n"
               "static void purr_game_client_hashes(const void *world, const purr_player_id *recipients, const uint32_t count, uint64_t *out,\n"
               "                                    const uint64_t *world_hash)\n{\n"
               "    purr_client_hashes_work(world, recipients, count, out, world_hash, false);\n"

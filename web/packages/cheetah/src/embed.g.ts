@@ -23,9 +23,9 @@ export const STATUS_AT = {
     state: 0, reason: 4, player: 8, pingMs: 12, verifiedTick: 16, predictedTick: 20, delayTicks: 24, resyncs: 28,
     worldResends: 32, repairs: 36, sentBytes: 40, receivedBytes: 48, server: 56, open: 57, consensus: 58, room: 60,
     message: 124, quit: 380, startHeld: 381, match: 382, disconnects: 384, againTicks: 388, sentRate: 392,
-    receivedRate: 396, againRate: 400, aheadTicks: 404,
+    receivedRate: 396, againRate: 400, aheadTicks: 404, joinProgress: 408,
 } as const;
-export const STATUS_SIZE = 408;
+export const STATUS_SIZE = 416;
 /** How many each of its arrays holds. */
 export const STATUS_ROOM = { room: 64, message: 256 } as const;
 

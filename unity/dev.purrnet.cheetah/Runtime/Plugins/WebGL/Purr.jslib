@@ -345,6 +345,10 @@ var PurrWebLibrary = {
     PurrWebTimeout: function (seconds) {
         PurrWeb.host().keep('timeout', seconds);
     },
+    PurrWebLateJoin__deps: ['$PurrWeb'],
+    PurrWebLateJoin: function (how) {
+        PurrWeb.host().keep('late_join', how);
+    },
     PurrWebNetworkSaysLost__deps: ['$PurrWeb'],
     PurrWebNetworkSaysLost: function (says) {
         PurrWeb.host().keep('network_says_lost', says);

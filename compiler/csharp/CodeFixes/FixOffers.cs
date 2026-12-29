@@ -527,7 +527,7 @@ namespace PurrNet.Cheetah.CSharp.CodeFixes
             ExpressionSyntax named = null;
             for (var e = target; e != null && field == null; e = e is MemberAccessExpressionSyntax access ? access.Expression : (e as ElementAccessExpressionSyntax)?.Expression)
             {
-                if (model.GetSymbolInfo(e).Symbol is IFieldSymbol f && f.ContainingType?.BaseType?.Name == "SimulatedIdentity")
+                if (model.GetSymbolInfo(e).Symbol is IFieldSymbol f && IsIdentity(f.ContainingType))
                 {
                     field = f;
                     named = e;

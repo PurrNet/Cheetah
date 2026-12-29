@@ -1,0 +1,206 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "behavior-trees-inherit";
+    rightHanded = true;
+}
+
+scene Main { }
+
+/// A tree of a class others are under: each step runs as the class of the entity has it, and so does what a step calls.
+component Animal
+{
+    int marches;
+    int did;
+    int rested;
+    int called;
+    BehaviorTrees.Mind purrTree_brain;
+}
+
+component Dog
+{
+}
+
+component Cat
+{
+    int purrs;
+    BehaviorTrees.Mind purrTree_prowl;
+}
+
+component Kitten
+{
+}
+
+component Hen
+{
+}
+
+event(EarlySpawned) Animal_start(with Main)
+{
+    Spawn(Dog, Animal, Transform);
+    Spawn(Cat, Animal, Transform);
+    Spawn(Kitten, Cat, Animal, Transform);
+    Spawn(Hen, Animal, Transform);
+}
+
+[Tick]
+system Dog_think(mut Animal purrSelf, with Dog)
+{
+    Animal_brain_Run_Dog();
+}
+
+[Tick]
+system Cat_think(mut Animal purrSelf, with Cat, without Kitten)
+{
+    Animal_brain_Run_Cat();
+}
+
+[Tick]
+system Kitten_think(mut Animal purrSelf, with Kitten)
+{
+    Animal_brain_Run_Kitten();
+}
+
+[Tick]
+system Hen_think(mut Animal purrSelf, with Hen)
+{
+    Animal_brain_Run_Hen();
+}
+
+BehaviorTrees.Status Animal_march() given (mut Animal purrSelf)
+{
+    purrSelf.marches += 1;
+    Animal_act();
+    return BehaviorTrees.Status.Success;
+}
+
+void Animal_act() given (mut Animal purrSelf)
+{
+    purrSelf.did = 1;
+}
+
+BehaviorTrees.Status Animal_rest() given (mut Animal purrSelf)
+{
+    purrSelf.rested = 1;
+    return BehaviorTrees.Status.Success;
+}
+
+BehaviorTrees.Status Dog_call() given (mut Animal purrAnimal)
+{
+    purrAnimal.called = 1;
+    return BehaviorTrees.Status.Success;
+}
+
+[Tick]
+system Cat_stalk(mut Cat purrSelf)
+{
+    Cat_prowl_Run();
+}
+
+void Cat_act() given (mut Animal purrAnimal)
+{
+    purrAnimal.did = 2;
+}
+
+BehaviorTrees.Status Cat_call() given (mut Cat purrSelf, mut Animal purrAnimal)
+{
+    purrAnimal.called = 2;
+    purrSelf.purrs += 1;
+    return BehaviorTrees.Status.Success;
+}
+
+BehaviorTrees.Status Kitten_rest() given (mut Animal purrAnimal)
+{
+    Animal_rest();
+    purrAnimal.rested += 2;
+    return BehaviorTrees.Status.Success;
+}
+
+BehaviorTrees.Status Hen_rest() given (mut Animal purrAnimal)
+{
+    purrAnimal.rested = 4;
+    return BehaviorTrees.Status.Failure;
+}
+
+BehaviorTrees.Status Hen_call() given (mut Animal purrAnimal)
+{
+    purrAnimal.called = 4;
+    return BehaviorTrees.Status.Success;
+}
+
+/// Animal.march, run for Cat: its calls on this run Cat's overrides
+BehaviorTrees.Status Animal_march_Cat() given (mut Animal purrSelf)
+{
+    purrSelf.marches += 1;
+    Cat_act();
+    return BehaviorTrees.Status.Success;
+}
+
+BehaviorTrees.Status Animal_brain_Run_Dog() given (mut Animal purrSelf, Time purrTime)
+{
+    tree (purrSelf.purrTree_brain, purrTime.tick)
+    {
+        Sequence
+        {
+            Animal_march();
+            Animal_rest();
+            Dog_call();
+        }
+    }
+    return purrSelf.purrTree_brain.last;
+}
+
+BehaviorTrees.Status Animal_brain_Run_Cat() given (mut Animal purrSelf, Time purrTime)
+{
+    tree (purrSelf.purrTree_brain, purrTime.tick)
+    {
+        Sequence
+        {
+            Animal_march_Cat();
+            Animal_rest();
+            Cat_call();
+        }
+    }
+    return purrSelf.purrTree_brain.last;
+}
+
+BehaviorTrees.Status Animal_brain_Run_Kitten() given (mut Animal purrSelf, Time purrTime)
+{
+    tree (purrSelf.purrTree_brain, purrTime.tick)
+    {
+        Sequence
+        {
+            Animal_march_Cat();
+            Kitten_rest();
+            Cat_call();
+        }
+    }
+    return purrSelf.purrTree_brain.last;
+}
+
+BehaviorTrees.Status Animal_brain_Run_Hen() given (mut Animal purrSelf, Time purrTime)
+{
+    tree (purrSelf.purrTree_brain, purrTime.tick)
+    {
+        Sequence
+        {
+            Animal_march();
+            Hen_rest();
+            Hen_call();
+        }
+    }
+    return purrSelf.purrTree_brain.last;
+}
+
+BehaviorTrees.Status Cat_prowl_Run() given (mut Cat purrSelf, Time purrTime)
+{
+    tree (purrSelf.purrTree_prowl, purrTime.tick)
+    {
+        Selector
+        {
+            Animal_march_Cat();
+        }
+    }
+    return purrSelf.purrTree_prowl.last;
+}

@@ -58,6 +58,10 @@ export interface Settings {
     readonly maxPlayers?: number;
     /** Seconds a silent player stays in the match (5 when left out). */
     readonly timeout?: number;
+    /** How players join a Consensus match under way ("checked" when left out). */
+    readonly lateJoiners?: "checked" | "always-checked" | "never-checked";
+    /** With "checked", the seconds that may take (20 when left out). */
+    readonly lateJoinLimit?: number;
     /** Lag-compensation collider history window in seconds (`0` disables history). */
     readonly maxRewind?: number;
     /** How clients keep up ("rollback" when left out). */
@@ -489,6 +493,9 @@ class Writer {
         if (this.settings.tickRate !== undefined) out.raw(1, `tickRate = ${this.settings.tickRate};`);
         if (this.settings.maxPlayers !== undefined) out.raw(1, `maxPlayers = ${this.settings.maxPlayers};`);
         if (this.settings.timeout !== undefined) out.raw(1, `timeout = ${this.settings.timeout};`);
+        if (this.settings.lateJoiners === "always-checked") out.raw(1, "lateJoiners = LateJoiners.AlwaysChecked;");
+        if (this.settings.lateJoiners === "never-checked") out.raw(1, "lateJoiners = LateJoiners.NeverChecked;");
+        if (this.settings.lateJoinLimit !== undefined) out.raw(1, `lateJoinLimit = ${this.settings.lateJoinLimit};`);
         if (this.settings.maxRewind !== undefined && this.settings.maxRewind > 0) out.raw(1, `maxRewind = ${this.settings.maxRewind};`);
         if (this.settings.prediction === "delay") out.raw(1, "prediction = Prediction.Delay;");
         if (this.settings.prediction === "owned") out.raw(1, "prediction = Prediction.Owned;");
@@ -1455,19 +1462,19 @@ class Writer {
     }
 
     /**
-     * Each behavior tree run in the match: `<Class>_<name>_Run`, a `tree` statement over the class's hidden field.
+     * Each behavior tree run in the match: `<Class>_<name>_Run`, a `tree` statement over the class's hidden field. One more
+     * for each class under it whose steps are other bodies: `<Class>_<name>_Run_<Under>`.
      */
     private writeForms(): void {
         const out = this.out;
         for (const cls of this.classes.all) {
-            const call = (m: SimMethod) => `${this.tree.variant(m, cls, "function").purr}()`;
             const given = `given (mut ${cls.name} purrSelf, Time purrTime)`;
-            for (const bt of cls.behaviorTrees) {
-                if (!bt.used) continue;
+            for (const { bt, of, run } of cls.behaviorTrees.flatMap(bt => [...bt.runs].map(([of, run]) => ({ bt, of, run })))) {
+                const call = (m: SimMethod) => `${this.tree.step(m, of).purr}()`;
                 const origin = bt.node.name;
                 out.blank();
-                out.name(bt.run, `${cls.name}.${bt.name}.run`, origin);
-                out.line(0, `BehaviorTrees.Status ${bt.run}() ${given}`, origin);
+                out.name(run, `${cls.name}.${bt.name}.run`, origin);
+                out.line(0, `BehaviorTrees.Status ${run}() ${given}`, origin);
                 out.line(0, "{", null);
                 out.line(1, `tree (purrSelf.${bt.place}, purrTime.tick)`, origin);
                 out.line(1, "{", null);

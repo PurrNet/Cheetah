@@ -43,6 +43,7 @@ purr_add_game(purrc_e2e_scene_readiness SOURCES e2e/scene_preparation_empty.purr
 target_include_directories(purrc_e2e_scene_readiness PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_scene_readiness COMMAND purrc_e2e_scene_readiness)
 purr_e2e_test(move_clamp)
+purr_e2e_test(entity_order)
 purr_e2e_test(map_iteration)
 purr_e2e_test(structural)
 purr_e2e_test(reach)
@@ -485,6 +486,19 @@ foreach(host IN ITEMS csharp godot web)
     purr_e2e_test(two_trees_${host} SOURCES "${CMAKE_CURRENT_BINARY_DIR}/two_trees_${host}/game.purr" ${rig}
         PACKAGES BehaviorTrees "${PROJECT_SOURCE_DIR}/packages/behaviortrees/behaviortrees.purr")
 endforeach()
+# ...and a tree of a class others are under: each step runs as the class of the entity has it
+set(PURR_TREES_INHERIT_csharp "compiler/csharp/tests/behavior-trees-inherit/behavior-trees-inherit.purr.expected")
+set(PURR_TREES_INHERIT_godot "godot/tests/lower/behavior_trees_inherit.purr")
+set(PURR_TREES_INHERIT_web "web/tests/lower/behavior-trees-inherit/expected.purr")
+foreach(host IN ITEMS csharp godot web)
+    configure_file("${PROJECT_SOURCE_DIR}/${PURR_TREES_INHERIT_${host}}" "${CMAKE_CURRENT_BINARY_DIR}/trees_inherit_${host}/game.purr" COPYONLY)
+    set(rig)
+    if(host STREQUAL "godot")
+        set(rig e2e/trees_inherit_godot.purr)
+    endif()
+    purr_e2e_test(trees_inherit_${host} SOURCES "${CMAKE_CURRENT_BINARY_DIR}/trees_inherit_${host}/game.purr" ${rig}
+        PACKAGES BehaviorTrees "${PROJECT_SOURCE_DIR}/packages/behaviortrees/behaviortrees.purr")
+endforeach()
 # A list's methods that take a block
 purr_e2e_test(list_blocks)
 # The `machine` and `tree` statements those are lowered to
@@ -496,6 +510,10 @@ purr_e2e_test(machines_and_trees
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-heard/identity-heard.purr.expected"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_heard_run/game.purr" COPYONLY)
 purr_e2e_test(identity_heard_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_heard_run/game.purr")
+# A player's object by the player who owns it: a command's sender, Player.TryGetPlayer and Player.allPlayers
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-player-objects/identity-player-objects.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_player_objects_run/game.purr" COPYONLY)
+purr_e2e_test(identity_player_objects_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_player_objects_run/game.purr")
 # A class given to an entity later, by AddComponent<T>(): its handler of EarlySpawned runs for an entity made with it,
 # not as it is given later (compiler/csharp/tests/identity-added, PCS0512's advice)
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-added/identity-added.purr.expected"
@@ -1798,7 +1816,28 @@ foreach(variant checked memo_off)
 endforeach()
 target_compile_definitions(purrc_e2e_visibility_projection_checked PRIVATE PURR_CLIENT_SPANS_CHECK)
 target_compile_definitions(purrc_e2e_visibility_projection_memo_off PRIVATE PURR_CLIENT_MEMO_OFF)
+purr_e2e_test(visibility_inputs) # Whose inputs a player is told: nothing hidden that they have nothing to do with keeps one back
+foreach(variant HIDES SHUTS BLASTS WATCHED) # ...but where they change who sees what, or any object; and with cameras read, in a game built for an engine
+    string(TOLOWER "purrc_e2e_visibility_inputs_${variant}" target)
+    set(embed)
+    if(variant STREQUAL WATCHED)
+        set(embed EMBED)
+    endif()
+    purr_add_game(${target} ${embed} SOURCES e2e/visibility_inputs.purr NAME game DEFINES ${variant}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/visibility_inputs_test.c)
+    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(${target} PRIVATE ${variant})
+    add_test(NAME ${target} COMMAND ${target})
+endforeach()
 purr_e2e_test(visibility_lists) # A projection's lists read back in runs, the heap as element by element left it
+purr_e2e_test(visibility_plain_hash) # Non-heapy projection hashes and input masks past 256 players, NaNs, [Native], overrides, holes and snaps
+purr_e2e_test(visibility_route_all) # Heapy route_all_sum/route_all_seen transitions, holes, scene toggles and rollbacks
+purr_add_game(purrc_e2e_visibility_route_all_checked SOURCES e2e/visibility_route_all.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/visibility_route_all_test.c")
+target_include_directories(purrc_e2e_visibility_route_all_checked PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_compile_definitions(purrc_e2e_visibility_route_all_checked PRIVATE PURR_CLIENT_SPANS_CHECK)
+add_test(NAME purrc_e2e_visibility_route_all_checked COMMAND purrc_e2e_visibility_route_all_checked)
+purr_e2e_test(visibility_frame_reuse) # Session stored_frame inline/heap reuse, all_empty/all_full/changing masks, local events and journals
 purr_e2e_test(stable_main)
 
 purr_e2e_test(stable_async)

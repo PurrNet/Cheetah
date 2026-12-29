@@ -215,18 +215,18 @@ func _settings_in_code() -> void:
 	var migrates: Variant = ProjectSettings.get_setting(PurrBuild.HOST_MIGRATION)   # The demo's
 	ProjectSettings.set_setting(PurrBuild.HOST_MIGRATION, false)
 	var none := PurrBuildCSharp.settings_unused("settings\n{\n}", false)
-	var had := {PurrBuild.MAX_PLAYERS: 8, PurrBuild.PROPAGATE_OWNERSHIP: false, PurrBuild.PREDICTION: 2}
+	var had := {PurrBuild.MAX_PLAYERS: 8, PurrBuild.PROPAGATE_OWNERSHIP: false, PurrBuild.PREDICTION: 2, PurrBuild.LATE_JOINERS: 1}
 	var before := {}
 	for name: String in had:
 		before[name] = ProjectSettings.get_setting(name)
 		ProjectSettings.set_setting(name, had[name])
 	var written := PurrBuildCSharp.new()._emit_scene_purr(empty, [], [], [], [], [], "none")
-	_check("settings in code: none of the project's are written", not RegEx.create_from_string("title|tickRate|maxPlayers|propagateOwnership|prediction").search(written), written)
+	_check("settings in code: none of the project's are written", not RegEx.create_from_string("title|tickRate|maxPlayers|propagateOwnership|prediction|lateJoin").search(written), written)
 	var said := PurrBuildCSharp.settings_unused("settings\n{\n}", false)
 	_check("settings in code: the project's that do nothing are said", none.is_empty() and said.size() == 1 \
-			and said[0].begins_with("Max Players (8), Propagate Ownership (off), Prediction (Owned) in Project Settings > Cheetah do nothing, because"), str(none) + str(said))
-	var agreed := PurrBuildCSharp.settings_unused("settings\n{\n    maxPlayers = 8;\n    propagateOwnership = false;\n    prediction = Prediction.Owned;\n}", false)
-	var other := PurrBuildCSharp.settings_unused("settings\n{\n    maxPlayers = 4;\n    propagateOwnership = false;\n    prediction = Prediction.Owned;\n}", false)
+			and said[0].begins_with("Max Players (8), Late Joiners (Always Checked), Propagate Ownership (off), Prediction (Owned) in Project Settings > Cheetah do nothing, because"), str(none) + str(said))
+	var agreed := PurrBuildCSharp.settings_unused("settings\n{\n    maxPlayers = 8;\n    propagateOwnership = false;\n    prediction = Prediction.Owned;\n    lateJoiners = LateJoiners.AlwaysChecked;\n}", false)
+	var other := PurrBuildCSharp.settings_unused("settings\n{\n    maxPlayers = 4;\n    propagateOwnership = false;\n    prediction = Prediction.Owned;\n    lateJoiners = LateJoiners.AlwaysChecked;\n}", false)
 	_check("settings in code: a value the code has too isn't said, and one it has otherwise is", agreed.is_empty() and other.size() == 1 \
 			and other[0].begins_with("Max Players (8) in Project Settings > Cheetah does nothing, because"), str(agreed) + str(other))
 	for name: String in had:

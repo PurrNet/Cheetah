@@ -55,6 +55,9 @@ public partial class Racer : SimulatedIdentity
 }
 ```
 
+To change something of the sender's own, take their object: `[Sender] Player buyer = null`
+([A player's own object](spawning.md#a-players-own-object)).
+
 ## Sending a command from this machine's code
 
 An unowned scene object can receive a command from any player when the command takes the sender.

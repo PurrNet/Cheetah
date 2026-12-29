@@ -143,6 +143,55 @@ simulated code reads that player's input too, with nothing to write.
 Children here are the Actors [attached](#changing-the-parent) to it. To give each one its own owner instead, turn off
 **Project Settings > Plugins > PurrNet Cheetah > Propagate Ownership** ([A game's settings](settings.md)).
 
+### A player's own object
+
+To get the Actor that stands for a player, look through its class for the one whose `OwnerId` is that player:
+
+```cpp
+UCLASS()
+class AWalletPlayer : public ASimulatedActor
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY() int32 Coins = 100;
+};
+```
+
+The shop then takes the buyer's coins:
+
+```cpp
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Simulated.h"
+#include "WalletPlayer.h"
+#include "Shop.generated.h"
+
+UCLASS()
+class AShop : public ASimulatedActor
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY() int32 Sold = 0;
+
+	COMMAND(WithSender) void Buy(FPlayerID Sender, int32 Price)
+	{
+		for (AWalletPlayer* Buyer : Match::FindAll<AWalletPlayer>())
+		{
+			if (Buyer->OwnerId != Sender) continue;
+			if (Buyer->Coins >= Price)
+			{
+				Buyer->Coins -= Price;
+				Sold++;
+			}
+			return;
+		}
+	}
+};
+```
+
 A player takes or hands back an object by sending a command: see [Commands](commands.md).
 
 ## Finding objects, and other objects' fields

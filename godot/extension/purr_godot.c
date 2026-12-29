@@ -374,6 +374,13 @@ static void put_int(gd_ref *d, const char *key, const int64_t value)
     dictionary_put(d, key, &v);
 }
 
+static void put_float(gd_ref *d, const char *key, const float value)
+{
+    gd_variant v;
+    set_float(&v, value);
+    dictionary_put(d, key, &v);
+}
+
 static void put_bool(gd_ref *d, const char *key, const bool value)
 {
     gd_variant v;
@@ -966,6 +973,7 @@ static void m_status(purr_simulation *self, const void *const *args, void *ret)
         put_int(&d, "again_rate", s.again_rate);
         put_int(&d, "ahead_ticks", s.ahead_ticks);
         put_int(&d, "match", s.match);
+        put_float(&d, "join_progress", s.join_progress);
     }
     gd.from_type[GDEXTENSION_VARIANT_TYPE_DICTIONARY](ret, &d);
     gd.destroy[GDEXTENSION_VARIANT_TYPE_DICTIONARY](&d);
@@ -5069,6 +5077,13 @@ static void m_timeout(purr_simulation *self, const void *const *args, void *ret)
     gd.variant_new_nil(ret);
 }
 
+static void m_late_join(purr_simulation *self, const void *const *args, void *ret)
+{
+    const int64_t how = variant_int(args[0]);
+    if (self->embed && how >= INT32_MIN && how <= INT32_MAX) process.api.late_join(self->embed, (int32_t)how);
+    gd.variant_new_nil(ret);
+}
+
 static void m_network_says_lost(purr_simulation *self, const void *const *args, void *ret)
 {
     if (self->embed) process.api.network_says_lost(self->embed, variant_bool(args[0]));
@@ -5848,6 +5863,7 @@ static const method methods[] = {
     {"desync_check", m_desync_check, T(NIL), 1, {T(BOOL)}, {"on"}},
     {"correction_smoothing", m_correction_smoothing, T(NIL), 1, {T(FLOAT)}, {"scale"}},
     {"timeout", m_timeout, T(NIL), 1, {T(INT)}, {"seconds"}},
+    {"late_join", m_late_join, T(NIL), 1, {T(INT)}, {"how"}},
     {"network_says_lost", m_network_says_lost, T(NIL), 1, {T(BOOL)}, {"says"}},
     {"network_reliable", m_network_reliable, T(NIL), 2, {T(INT), T(BOOL)}, {"serial", "reliable"}},
     {"network_takes_codes", m_network_takes_codes, T(NIL), 1, {T(BOOL)}, {"takes"}},

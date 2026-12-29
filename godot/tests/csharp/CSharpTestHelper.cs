@@ -105,6 +105,20 @@ public partial class CSharpTestHelper : Node
         return n;
     }
 
+    // This machine's player node, by each way to ask for it, after Arena.Praise(4) from this machine
+    public string PlayerFailure(Arena arena)
+    {
+        if (!Match.TryGetLocalPlayer<Player>(out var mine)) return "Match.TryGetLocalPlayer found no player";
+        if (!Match.TryGetPlayer<Player>(mine.OwnerId, out var owned) || owned != mine) return "Match.TryGetPlayer did not find the local player by its owner";
+        if (Match.TryGetPlayer<Player>(default, out _)) return "Match.TryGetPlayer found a player for nobody";
+        var all = Match.AllPlayers<Player>();
+        if (System.Array.IndexOf(all, mine) < 0) return $"Match.AllPlayers gave {all.Length} players and not the local one";
+        if (all != Match.AllPlayers<Player>()) return "Match.AllPlayers made a new array of the same players";
+        if (arena.Praised != 1 || mine.Score != 4) return $"[Sender] Player did not give the command its sender's player: praised {arena.Praised}, score {mine.Score}";
+        return "";
+    }
+    public void Praise(Arena arena) => arena.Praise(4);
+
     public int TargetCount() => Match.FindAll<Target>().Count;
     static readonly System.Collections.Generic.HashSet<Crate> Viewed = new();
     [View] static void Show(Crate crate) => Viewed.Add(crate);
@@ -188,6 +202,12 @@ public partial class CSharpTestHelper : Node
     public byte[] InspectPacket() => Session.InspectPacket();
     public void SetCorrectionSmoothing(float scale) => Session.CorrectionSmoothing = scale;
     public float GetCorrectionSmoothing() => Session.CorrectionSmoothing;
+    public string LateJoin(int how, int limit)
+    {
+        Session.LateJoiners = how < 0 ? null : (LateJoiners)how;
+        if (limit > 0) Session.LateJoinLimit = limit;
+        return $"{(Session.LateJoiners is LateJoiners now ? now.ToString() : "null")} {Session.LateJoinLimit} {Session.JoinProgress}";
+    }
     public void SetSeparateThread(bool on) => Session.SeparateThread = on;
     public void SetDesyncCheck(bool on) => Session.SetDesyncCheck(on);
     public byte[] SaveCheckpoint() => Session.SaveCheckpoint();

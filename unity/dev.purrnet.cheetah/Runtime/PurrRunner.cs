@@ -1266,6 +1266,7 @@ namespace PurrNet.Cheetah.Unity
             }
             TickRateWords(words);
             TimeoutWords(words);
+            LateJoinWords(words);
             // The embed keeps what it's given (its arguments, its save folder's path): they last as long as it does
             FreeCreated();
             var strings = created;
@@ -1683,11 +1684,57 @@ namespace PurrNet.Cheetah.Unity
             return true;
         }
 
+        // A step of the end that runs others' code: a spawner's, a network's, whoever awaits the session. One that throws
+        // is in the Console, and the end goes on. The embed has to end above all: its library runs one game at a time and
+        // stays loaded, so one left running had every later Play refused until the editor was restarted.
+        void Ends(Action step)
+        {
+            try
+            {
+                step();
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e, this);
+            }
+        }
+
+        // The runner ends, and `view` shows nothing: one that stays (a scene's, a spawner's) shows none from here, one
+        // destroyed knows its entity to its end, as Release has them
+        void EndView(PurrEntity view, bool ofMatch)
+        {
+            if (ofMatch && networkNow is IPurrNetworkViews shows) shows.Unbound(this, view);
+            view.Waking = false;
+            view.Row = -1;
+            view.Placed = false;
+            view.PlacedUnder = null;
+            view.Posed = false;
+            view.Rule = -1;
+            if (spawner != null && view.MadeFrom != null)
+            {
+                Home(view);
+                spawner.Release(view.MadeFrom, view.gameObject);
+            }
+            else if (PersistentSceneView(view))
+            {
+                view.runner = null;
+                ViewDestroyed?.Invoke(view);
+                Destroy(view.gameObject);
+                return;
+            }
+            else if (!view.Authored)
+            {
+                Destroy(view.gameObject);
+                return;
+            }
+            if (view != null) ViewUnbound?.Invoke(view);
+        }
+
         void OnDisable()
         {
             if (borrowed != 0) { disableAfterRead = true; return; }
 #if PURR_HAS_CONSOLE_PANEL
-            DestroyConsole();
+            Ends(DestroyConsole);
 #endif
             if (waitingNow)
             {
@@ -1696,46 +1743,20 @@ namespace PurrNet.Cheetah.Unity
                 dedicatedConnect = dedicatedSeenActive = false;
                 pendingConnect = null;
                 waitingNetwork = null;
-                if (networkNow != null && (!(networkNow is UnityEngine.Object went) || went != null)) networkNow.Stop(this);
+                if (networkNow != null && (!(networkNow is UnityEngine.Object went) || went != null)) Ends(() => networkNow.Stop(this));
                 if (current == this) current = null;
                 return;
             }
             UnityEngine.SceneManagement.SceneManager.sceneLoaded -= SceneLoaded;
             UnityEngine.SceneManagement.SceneManager.sceneUnloaded -= SceneUnloaded;
-            if (current == this) LocalServer?.Stop(); // The one it ran for itself: another's starts its own
-            AllHome();
+            if (current == this) Ends(() => LocalServer?.Stop()); // The one it ran for itself: another's starts its own
+            Ends(AllHome);
             foreach (var byId in new[] { shown, shownLocal })
             {
-                foreach (var view in byId.Values)
+                // A copy: what a spawner or a handler does may end a view of these
+                foreach (var view in new List<PurrEntity>(byId.Values))
                 {
-                    if (view == null) continue;
-                    if (byId == shown && networkNow is IPurrNetworkViews shows) shows.Unbound(this, view);
-                    view.Waking = false;
-                    view.Row = -1;
-                    view.Placed = false;
-                    view.PlacedUnder = null;
-                    view.Posed = false;
-                    view.Rule = -1;
-                    // As Release: one that stays (a scene's, a spawner's) shows none from here, one destroyed knows
-                    // its entity to its end
-                    if (spawner != null && view.MadeFrom != null)
-                    {
-                        Home(view);
-                        spawner.Release(view.MadeFrom, view.gameObject);
-                    }
-                    else if (PersistentSceneView(view))
-                    {
-                        view.runner = null;
-                        ViewDestroyed?.Invoke(view);
-                        Destroy(view.gameObject);
-                        continue;
-                    }
-                    else if (!view.Authored)
-                    {
-                        Destroy(view.gameObject);
-                        continue;
-                    }
-                    if (view != null) ViewUnbound?.Invoke(view);
+                    if (view != null) Ends(() => EndView(view, byId == shown));
                 }
                 byId.Clear();
             }
@@ -1755,9 +1776,9 @@ namespace PurrNet.Cheetah.Unity
             {
                 // The match ends here, and its goodbyes go out on the network that carried it while there is one
                 library.Request(embed, (uint)PurrRequest.Leave, null, 0);
-                if (!(networkNow is UnityEngine.Object gone) || gone != null) networkNow.Stop(this);
+                if (!(networkNow is UnityEngine.Object gone) || gone != null) Ends(() => networkNow.Stop(this));
             }
-            else if (networkNow is IConsensusNetwork pending) pending.Stop(this);
+            else if (networkNow is IConsensusNetwork pending) Ends(() => pending.Stop(this));
             if (embed != IntPtr.Zero) library.Destroy(embed);
             embed = IntPtr.Zero;
             stepping = inputMissed = false;
@@ -1793,7 +1814,7 @@ namespace PurrNet.Cheetah.Unity
             activeAll = true;
             activeTurned.Clear();
             FreeCreated();
-            ConsensusStop();
+            Ends(ConsensusStop);
             effectiveProjectKey = "";
             library = null;
             pendingConnect = null;
@@ -1809,10 +1830,10 @@ namespace PurrNet.Cheetah.Unity
             if (current == this)
             {
                 current = null;
-                Stopped?.Invoke(this);
-                AwaitedEnd(true); // What plain C# asked of the session and no frame took too: the game it asked is over
+                Ends(() => Stopped?.Invoke(this));
+                Ends(() => AwaitedEnd(true)); // What plain C# asked of the session and no frame took too: the game it asked is over
             }
-            else AwaitedEnd(false);
+            else Ends(() => AwaitedEnd(false));
         }
 
         void OnApplicationPause(bool paused)

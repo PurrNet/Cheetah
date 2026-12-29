@@ -128,6 +128,40 @@ simulated code reads that player's input too, with nothing to write.
 To give each child its own owner instead, set `purr({ propagateOwnership: false })` in `vite.config.ts`
 ([A game's settings](settings.md)).
 
+### A player's own object
+
+To get the object that stands for a player, look through its class for the one whose `owner` is that player:
+
+```ts
+import { Simulated, type i32 } from "@purrnet/cheetah";
+
+export class Player extends Simulated {
+    coins: i32 = 100;
+}
+```
+
+The shop then takes the buyer's coins:
+
+```ts
+import { command, Simulated, type i32, type Sender } from "@purrnet/cheetah";
+import { Player } from "./player.js";
+
+export class Shop extends Simulated {
+    sold: i32 = 0;
+
+    @command buy(price: i32, sender?: Sender) {
+        for (const buyer of Player.findAll()) {
+            if (buyer.owner !== sender) continue;
+            if (buyer.coins >= price) {
+                buyer.coins -= price;
+                this.sold += 1;
+            }
+            return;
+        }
+    }
+}
+```
+
 A player takes or hands back an object by sending a command: see [Commands](commands.md).
 
 ## Finding objects, and other objects' fields

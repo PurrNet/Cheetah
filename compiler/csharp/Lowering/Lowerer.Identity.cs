@@ -712,6 +712,14 @@ namespace PurrNet.Cheetah.CSharp
                     Report(p.DeclaringSyntaxReferences[0].GetSyntax(), "PCS0017", ParameterError(p, kind));
                     return null;
                 }
+                if (IsSenderObject(p)) // Who sent the command, whose object its body starts with (Identity.Players)
+                {
+                    if (kind != "command")
+                        SenderMisplaced(p, kind);
+                    else if (SenderBinding(p) is string sent)
+                        list.Add(sent);
+                    continue;
+                }
                 if (FilterFor(body, p) is string unread)
                 {
                     filters.Add(unread);

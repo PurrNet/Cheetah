@@ -266,7 +266,7 @@
     function programHost({ exports, natives, frame, failure, stop, kept = new Map() }) {
         // Bytes of purr/embed.h's structs
         // <embed_api sizes>
-        const SIZE = { input: 748, status: 408, session_event: 336, travel: 336, checkpoint: 788, profile_totals: 48, network: 276 };
+        const SIZE = { input: 748, status: 416, session_event: 336, travel: 336, checkpoint: 788, profile_totals: 48, network: 276 };
         // </embed_api>
         const MOST = 64 << 20; // purr_page_buffer's limit
         const HIGH = 4294967296; // A work's number is 64 bits, and crosses in halves
@@ -2957,7 +2957,7 @@
                 throw new Error(location.protocol === 'file:'
                     ? `a page opened from disk can't download ${file.url}. Serve its folder (npx serve or `
                       + 'python -m http.server), or build one page with purr build --web --single-file'
-                    : `couldn't download ${file.url}: ${error && error.message || error}`);
+                    : `couldn't download ${file.url}: ${error && error.message || error}`, { cause: error });
             }
             if (!response.ok) throw new Error(`couldn't download ${file.url}: ${response.status} ${response.statusText}`);
             const parts = [];
@@ -3200,12 +3200,14 @@
     // </purr run>
 
     // A page that's loaded again or left stops what it still downloads, which is no failure of the game's. It's said a
-    // moment later: by then the page is gone, unless it stayed after all
+    // moment later: by then the page is gone, unless it stayed after all. A page may have been told it goes before its game
+    // began to load, and a browser may stop the download before it says `pagehide`: any that broke off waits for that
     let leaving = false;
     const leaves = () => { leaving = true; };
-    globalThis.addEventListener?.('beforeunload', leaves);
+    for (const left of ['beforeunload', 'pagehide']) globalThis.addEventListener?.(left, leaves);
     const { program, error } = await loaded || { error: new Error('the page has no program (PURR_PROGRAM or PURR_FILES)') };
-    globalThis.removeEventListener?.('beforeunload', leaves);
+    if (error instanceof TypeError || error?.cause instanceof TypeError) await new Promise(next => setTimeout(next, 500));
+    for (const left of ['beforeunload', 'pagehide']) globalThis.removeEventListener?.(left, leaves);
     if (error && leaving) await new Promise(next => setTimeout(next, 2000));
     if (disposed) return;
     if (error) {
