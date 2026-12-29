@@ -1012,6 +1012,7 @@ func _walk(root: Node, node: Node, simulated: Dictionary, out: Array, above := {
 	if _is_component_node(node, simulated) and (above.is_empty() or above.has("joint")):
 		_stray_component(root, node)
 	var d := describe(root, node, simulated, pointed)
+	_unplayed(root, node, d)
 	if not d.is_empty():
 		if d.get("pointed", false):
 			var moved := _animated(root, node, d, pointed[node] if pointed[node] != "" else "A field of simulated code")
@@ -1106,23 +1107,79 @@ func _animated(root: Node, node: Node, d: Dictionary, field: String) -> Dictiona
 			"" if fields_held.is_valid() else ": start the field's name with `_`"), "notes": []}
 
 
+# What Godot does of a body or an area that the match doesn't, and that a game would only find by playing it: said, as a
+# warning, since the rest of the node is as it should be
+func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
+	if not (node is CollisionObject3D or node is CollisionObject2D):
+		return
+	var path := str(root.get_path_to(node))
+	var dim := "2D" if node is Node2D else "3D"
+	if path == ".":
+		path = str(node.name)
+	if node is StaticBody3D and (node.constant_linear_velocity != Vector3.ZERO or node.constant_angular_velocity != Vector3.ZERO) \
+			or node is StaticBody2D and (node.constant_linear_velocity != Vector2.ZERO or node.constant_angular_velocity != 0.0):
+		_warn(root, "%s has a Constant Linear or Angular Velocity, which the match doesn't apply: what's on it stays put. Set it to 0 and put a SimulatedArea%s over it: keep what enters and leaves that in a list, and push each from its tick." % [path, dim])
+	if (node is Area3D or node is Area2D) and (node.gravity_space_override != Area3D.SPACE_OVERRIDE_DISABLED
+			or node.linear_damp_space_override != Area3D.SPACE_OVERRIDE_DISABLED or node.angular_damp_space_override != Area3D.SPACE_OVERRIDE_DISABLED):
+		_warn(root, "%s has a Gravity or Damp Space Override, which the match doesn't apply: what's inside falls as it does everywhere. Set it to Disabled and make it a SimulatedArea%s: keep what enters and leaves it in a list, and push each from its tick." % [path, dim])
+	if d.is_empty() or d.has("bone") or not d.get("body", {}).get("type", "") in ["Static", "Kinematic", "Area"]:
+		return
+	var moved := _animations_move(root)
+	if moved.is_empty():
+		return
+	var at := node
+	while at != null:
+		if moved.has(at):
+			if at == node or not (at is CollisionObject3D or at is CollisionObject2D):   # (what goes with a body that's said needs no word of its own)
+				_warn(root, "%s is moved by the animations of %s%s, which the match doesn't play: in the match it stays where the scene has it. Move it from the tick of a script that extends Simulated%s%s." % [
+					path, moved[at], "" if at == node else " with %s" % root.get_path_to(at), "Area" if node is Area3D or node is Area2D else "AnimatableBody", dim])
+			return
+		if at == root or at.get("top_level"):
+			return
+		at = at.get_parent()
+
+
+func _warn(root: Node, message: String) -> void:
+	var one := {"file": root.scene_file_path if root.scene_file_path != "" else PurrLower.main_scene_path(), "line": 0, "col": 0,
+		"severity": "warning", "code": "PGD0092", "message": message, "notes": []}
+	if not diagnostics.has(one):
+		diagnostics.append(one)
+
+
+const ANIMATIONS_MOVE := &"purr_animations_move"
+
+
+# The nodes of a scene that its AnimationPlayers have tracks to move: {node: the player's path}. Every body asks, so they're
+# looked for once, and kept on the root, which the build made to read its scene
+static func _animations_move(root: Node) -> Dictionary:
+	if not root.has_meta(ANIMATIONS_MOVE):
+		var moved := {}
+		for player: AnimationPlayer in ([root] if root is AnimationPlayer else []) + root.find_children("*", "AnimationPlayer", true, false):
+			var from := player.get_node_or_null(player.root_node)
+			if from == null:
+				continue
+			for name in player.get_animation_list():
+				var animation := player.get_animation(name)
+				for t in animation.get_track_count():
+					var path := animation.track_get_path(t)
+					if _moves(animation.track_get_type(t), path):
+						var node := from.get_node_or_null(NodePath(path.get_concatenated_names()))
+						if node != null and not moved.has(node):
+							moved[node] = str(root.get_path_to(player))
+		root.set_meta(ANIMATIONS_MOVE, moved)
+	return root.get_meta(ANIMATIONS_MOVE)
+
+
+# Whether an animation's track of a kind moves the node its path names
+static func _moves(kind: int, path: NodePath) -> bool:
+	if kind in [Animation.TYPE_VALUE, Animation.TYPE_BEZIER] and path.get_subname_count() > 0:
+		return str(path.get_subname(0)) in MOVED_BY_TRACK
+	return kind in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D, Animation.TYPE_SCALE_3D] and path.get_subname_count() == 0
+
+
 # The AnimationPlayer of a scene that has a track which moves `node`, by its path; "" for none
 static func _moved_by_animation(root: Node, node: Node) -> String:
-	for player: AnimationPlayer in ([root] if root is AnimationPlayer else []) + root.find_children("*", "AnimationPlayer", true, false):
-		var from := player.get_node_or_null(player.root_node)
-		if from == null:
-			continue
-		for name in player.get_animation_list():
-			var animation := player.get_animation(name)
-			for t in animation.get_track_count():
-				var path := animation.track_get_path(t)
-				var kind := animation.track_get_type(t)
-				var moves := kind in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D, Animation.TYPE_SCALE_3D] and path.get_subname_count() == 0
-				if kind in [Animation.TYPE_VALUE, Animation.TYPE_BEZIER] and path.get_subname_count() > 0:
-					moves = str(path.get_subname(0)) in MOVED_BY_TRACK
-				if moves and from.get_node_or_null(NodePath(path.get_concatenated_names())) == node:
-					return str(root.get_path_to(player))
-	return ""
+	return _animations_move(root).get(node, "")
 
 
 # Whether a node's script is a SimulatedComponent's
@@ -1156,6 +1213,7 @@ func _described_root(packed: PackedScene, path: String, simulated: Dictionary) -
 	if _is_component_node(root, simulated):
 		_stray_component(root, root)
 	var d := describe(root, root, simulated)
+	_unplayed(root, root, d)
 	if not d.is_empty():
 		# Its nodes under the root the match has (bodies, simulated nodes, joints), each placed in the root's own frame,
 		# as code puts the root where it wants it

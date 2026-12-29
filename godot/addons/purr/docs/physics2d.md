@@ -82,6 +82,10 @@ character's `linear_velocity` (PGD0015); a joint of another class, a spring of n
 which moves, a pin's limit whose lower is above its upper (PGD0075); a joint whose Node A or B isn't a body (PGD0076); a 3D query or shape in a 2D game (PGD0077,
 PGD0089); a game with 2D bodies and 3D ones (PGD0091; PGC0002 in C#).
 
+**Left out, each with a warning** (PGD0092): a `StaticBody2D`'s **Constant Linear** or **Angular Velocity** (a conveyor belt)
+and an `Area2D`'s **Gravity** or **Damp Space Override**: keep what enters and leaves a `SimulatedArea2D` in a list, and push
+each from its tick. A body an `AnimationPlayer` moves stays where the scene has it: move it from its own script's tick.
+
 ## One-way platforms
 
 A one-way platform lets a body jump up through it from below and stands it on top. One that stops inside it falls
