@@ -7037,7 +7037,7 @@ export class Code {
         }
         const place = this.formPlace(bt, name, node, "A tree runs for the entity whose method calls it.");
         if (name === "reset") return { code: `${place}.Reset()`, type: VOID };
-        return { code: this.formRun(bt, bt.leaves), type: BEHAVIOR_STATUS };
+        return { code: this.formRun(bt), type: BEHAVIOR_STATUS };
     }
 
     /** `Guard.tree.reset(other)`: that entity's place in the tree, through the World. */
@@ -7080,11 +7080,12 @@ export class Code {
         return `${this.componentName(form.owner)}.${form.place}`;
     }
 
-    /** A call of its Run, and that each of the `methods` it runs is written. */
-    private formRun(form: SimBehaviorTree, methods: readonly (SimMethod | null)[]): string {
-        form.used = true;
-        for (const m of methods) if (m) this.ctx.use(this.tree.variant(m, form.owner, "function"));
-        return `${form.run}()`;
+    /** A call of its Run for the class this code runs for, and that each step it runs is written. */
+    private formRun(form: SimBehaviorTree): string {
+        const run = this.tree.treeRun(form, this.runsFor);
+        form.runs.set(run.cls, run.purr);
+        for (const leaf of form.leaves) this.ctx.use(this.tree.step(leaf, run.cls));
+        return `${run.purr}()`;
     }
 
     /**

@@ -479,6 +479,19 @@ foreach(host IN ITEMS csharp godot web)
     purr_e2e_test(two_trees_${host} SOURCES "${CMAKE_CURRENT_BINARY_DIR}/two_trees_${host}/game.purr" ${rig}
         PACKAGES BehaviorTrees "${PROJECT_SOURCE_DIR}/packages/behaviortrees/behaviortrees.purr")
 endforeach()
+# ...and a tree of a class others are under: each step runs as the class of the entity has it
+set(PURR_TREES_INHERIT_csharp "compiler/csharp/tests/behavior-trees-inherit/behavior-trees-inherit.purr.expected")
+set(PURR_TREES_INHERIT_godot "godot/tests/lower/behavior_trees_inherit.purr")
+set(PURR_TREES_INHERIT_web "web/tests/lower/behavior-trees-inherit/expected.purr")
+foreach(host IN ITEMS csharp godot web)
+    configure_file("${PROJECT_SOURCE_DIR}/${PURR_TREES_INHERIT_${host}}" "${CMAKE_CURRENT_BINARY_DIR}/trees_inherit_${host}/game.purr" COPYONLY)
+    set(rig)
+    if(host STREQUAL "godot")
+        set(rig e2e/trees_inherit_godot.purr)
+    endif()
+    purr_e2e_test(trees_inherit_${host} SOURCES "${CMAKE_CURRENT_BINARY_DIR}/trees_inherit_${host}/game.purr" ${rig}
+        PACKAGES BehaviorTrees "${PROJECT_SOURCE_DIR}/packages/behaviortrees/behaviortrees.purr")
+endforeach()
 # A list's methods that take a block
 purr_e2e_test(list_blocks)
 # The `machine` and `tree` statements those are lowered to
