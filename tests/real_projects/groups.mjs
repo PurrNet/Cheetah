@@ -40,9 +40,9 @@ const OUTSIDE = {
     animation: /\b(\w*([aA]nimationController|Animator|AnimationPlayer|AnimationTree|AnimInstance|AnimMontage|Montage|AnimatedSprite)\w*|\w*(Anim|Animation|animator|anim|animation|animations|animated_sprite\w*)|_?anim[A-Z]\w*|\w*[pP]layable[A-Z]\w*|anims|SetTrigger|SetBool|SetFloat|CrossFade)\b/,
     files: /\b(File|Directory|StreamReader|StreamWriter|PlayerPrefs|FileAccess|DirAccess|ConfigFile|ResourceSaver|USaveGame\w*|\w*SaveGame\w*|FFileHelper|localStorage|sessionStorage|JsonUtility|BinaryFormatter|user:\/\/)\b/,
     network: /\b(UnityWebRequest|HTTPRequest|HttpClient|multiplayer|rpc\w*|Rpc\w*|NetMulticast|Replicated|ReplicatedUsing|DOREPLIFETIME\w*|GetLifetimeReplicatedProps|HasAuthority|GetLocalRole|SetReplicates\w*|bReplicates|ForceNetUpdate|MultiplayerPeer|WebSocket|socket|Photon\w*|NetworkBehaviour|OnRep_\w+|FHttp\w*|\w*Analytics\w*|OnlineSession\w*|OnlineSubsystem\w*)\b/,
-    loading: /\b(Addressable\w*|AsyncOperation\w*|AssetReference\w*|SceneInstance|OperationHandle|LoadSceneAsync)\b/,
+    loading: /\b(Addressable\w*|AsyncOperation\w*|AssetReference\w*|SceneInstance|OperationHandle|LoadSceneAsync|FSoftObjectPath)\b/,
     "the editor": /\b(Undo|EditorUtility|AssetDatabase|Handles|Gizmos)\b/,
-    "the page or the window": /\b(document|_?window|HTML\w*|(?:Mouse|Keyboard|Wheel|Touch|Pointer)Event|DisplayServer|IConsole\w+|Screen|Resolution|get_viewport|GetViewport|ViewportClient|GameViewport|Application|URL|OpenURL|navigator|UGameUserSettings|GameUserSettings)\b/,
+    "the window or the device": /\b(document|_?window|HTML\w*|(?:Mouse|Keyboard|Wheel|Touch|Pointer)Event|DisplayServer|IConsole\w+|Screen|Resolution|get_viewport|GetViewport|ViewportClient|GameViewport|Application|URL|OpenURL|navigator|UGameUserSettings|FPlatform\w+|vibrate\w*|Vibrate\w*|get_connected_joypads|GetJoystickNames|GameUserSettings)\b/,
 };
 
 // A script that is one of these by its own name, a word of it, or by its folder's: `CameraFollow`, `ui_popup`, `SaveData`, `UI/Card`
