@@ -1,12 +1,11 @@
 // Private to session.c, which includes it: how a server tells players the others' inputs before their ticks run. It holds
-// each until its tick, which is as long as that player's connection needs for its inputs to come in time. They go in the
-// datagrams it sends anyway, and in a few more where one would wait. The tick itself has every input all the same, as a
-// datagram can be lost: what's told early only says what a player predicts (session_early.h).
+// each until its tick, which is as long as that player's connection needs for its inputs to come in time. They go only in
+// the datagrams it sends anyway: more of them brought nothing. The tick itself has every input all the same, as a datagram
+// can be lost: what's told early only says what a player predicts (session_early.h).
 #pragma once
 
 #define EARLY_KEPT 256u         // Those a player who was told nothing for a while is told at most
 #define EARLY_TOLD_MOST 32u     // ...and in a tick: a big match's ticks take most of what a connection has already
-#define EARLY_SENDS_A_TICK 4.0  // Datagrams a tick that go for nothing else, at the most
 
 typedef struct early_came {
     uint32_t player, tick;
@@ -85,20 +84,6 @@ static const uint8_t *early_input_for(const purr_server *s, const connection *c,
 static uint32_t early_from_for(const purr_server *s, const connection *c)
 {
     return s->early_count - c->early_told > EARLY_KEPT ? s->early_count - EARLY_KEPT : c->early_told;
-}
-
-// Whether a datagram goes to `c` for what came alone
-static bool early_waits(const purr_server *s, const connection *c)
-{
-    if (c->early_told == s->early_count || !c->greeted || c->catching_up) return false;
-    if (s->now - c->server_sent_at < 0.99 / (EARLY_SENDS_A_TICK * (double)s->desc.tick_rate)) return false;
-    if (c->early_tick == s->tick && c->early_in_tick >= EARLY_TOLD_MOST) return false;
-    for (uint32_t at = early_from_for(s, c); at != s->early_count; at++) {
-        early_came_input came;
-        uint32_t size;
-        if (early_input_for(s, c, at, &came, &size)) return true;
-    }
-    return false;
 }
 
 // Tells `c` what came since it was last told, at the end of a datagram, as far as there's room: how many ticks from the

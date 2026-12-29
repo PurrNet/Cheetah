@@ -3,10 +3,10 @@
 //
 //   node capacity-rooms.mjs <PurrRelay.dll> [<rooms>x<players>x<input bytes>[@<early sends>]]...
 //
-// With early sends, players hear each other's inputs before their tick closes, so many times a second at most (the
+// With early sends, players hear each other's inputs before their tick closes, so many times a second (the
 // relay's RELAY_CONSENSUS_EARLY_SENDS); without, only the closed ticks. A line of JSON a size: the relay's CPU (100 is
-// one core), its memory, the inputs it missed, what a player hears, how many ticks before its tick closed an input
-// came, and what the relay came down to by its own load, which it goes by on Linux, where it has those two CPUs alone.
+// one core), its memory, the inputs it missed, what a player hears, and how many ticks before its tick closed an input
+// came.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -195,7 +195,6 @@ async function play(relay, [count, players, size], early) {
     console.log(JSON.stringify({ rooms: count, players, inputBytes: size, earlySends: early, cpuPercent: Math.round(1000 * cpu / seconds) / 10,
         cpuPercentPerRoom: Math.round(1000 * 100 * cpu / seconds / count) / 1000, ticksHeard: Math.round(1000 * sums.heard / (seats * RATE * SECONDS)) / 1000,
         packetsPerSecondPerPlayer: Math.round(sums.packets / seats / SECONDS), ticksAhead: Math.round(100 * sums.ahead / sums.heard) / 100,
-        earlySendsAtTheEnd: status.consensusEarlySends,
         missedPercent: Math.round(10000 * sums.missed / Math.max(1, sums.heard)) / 100, chargedMiBPerRoom: Math.round(100 * status.consensusReservedBytes / MiB / count) / 100,
         kilobytesPerSecondPerPlayer: Math.round(sums.bytes / seats / SECONDS / 10) / 100,
         megabytesPerPlayerHour: Math.round(sums.bytes / seats / SECONDS * 3600 / 1e6) }));

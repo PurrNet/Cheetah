@@ -6545,7 +6545,7 @@ static void send_frames(purr_server *s, connection *c)
     }
     finish_server_packet(s, &meta, pieces);
     // One at the least, for the times and its inputs' wait: unless nothing went, and it would say nothing new
-    if (server_said_nothing_new(s, c, &w, &meta, pieces || packets || early_waits(s, c))) {
+    if (server_said_nothing_new(s, c, &w, &meta, pieces || packets)) {
         c->said = said_before; // No datagram says this update's time
         return;
     }
