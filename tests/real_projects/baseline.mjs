@@ -12,7 +12,7 @@ export function refusals(result) {
 
 const percent = (some, all) => (all ? `${Math.round((some / all) * 100)}%` : "none");
 
-export function summary(id, name, results, groups) {
+export function summary(name, results, groups) {
     const scripts = results.reduce((sum, one) => sum + one.gameplay.length, 0);
     const alone = results.reduce((sum, one) => sum + one.gameplay.filter((path) => one.alone[path].ok).length, 0);
     const whole = results.filter((one) => one.whole.ok).length;

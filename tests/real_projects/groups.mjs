@@ -68,11 +68,14 @@ export function groupOf(problem, frontend) {
 // A line without its texts and comments, whose words are of no API
 const bare = (line) => line.replace(/("|')(?:\\.|(?!\1).)*\1/g, '""').replace(/(\/\/|\s#\s).*$/, "");
 
+// Words of the messages' own that a line may have too
+const PLAIN = new Set("the this and for with here into from out its value values type types field fields match simulated class function method number list machine page set use new call code read state view name null event command local put plain input spawn time static struct change changes write a an is as in it of to on constructor".split(" "));
+
 /** What is refused, whatever the names in it: the code, and the message with every name taken out. */
 export function shapeOf(problem) {
-    const own = new Set(problem.text.match(/[A-Za-z_]\w{2,}/g) ?? []);
+    const own = new Set(problem.text.match(/[A-Za-z_]\w+/g) ?? []);
     const said = problem.message.split("\n")[0].replace(/`[^`]*`|(?<!\w)'[^']*'(?!\w)|"[^"]*"/g, "_").replace(/\([^()]*\.\w+:\d+\)/g, "")
-        .replace(/[A-Za-z_][\w:.<>]*\w/g, (word) => (/::|_|[a-z][A-Z]|\w\.\w/.test(word) || own.has(word) && /[A-Z]/.test(word) ? "_" : word)).replace(/\d+/g, "n");
+        .replace(/[A-Za-z_][\w:.<>]*\w/g, (word) => (/::|_|[a-z][A-Z]|\w\.\w/.test(word) || own.has(word) && !PLAIN.has(word.toLowerCase()) ? "_" : word)).replace(/^[A-Z]\w+ has no /, "_ has no ").replace(/\b(field|method) \w\b/, "$1 _").replace(/\d+/g, "n");
     return `${problem.code || problem.stage} ${said.length > 110 ? `${said.slice(0, 109)}…` : said}`;
 }
 

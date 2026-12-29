@@ -8,7 +8,7 @@
  {"id":"unity/tower-defense","frontend":"unity","kind":"tower defense","licence":"Unlicense","from":"https://github.com/Brackeys/Tower-Defense-Tutorial","commit":"166b442b516ca5f2dd09838b355ba0c96438f598","folder":"Tower Defense Unity Project"},
  {"id":"unity/rts","frontend":"unity","kind":"strategy","licence":"MIT","from":"https://github.com/MinaPecheux/UnityTutorials-RTS","commit":"152128b8dde0c87fa09e2f915957e9b81f4510e0","folder":".","code":["Assets/Scripts"]},
  {"id":"unity/ui-card","frontend":"unity","kind":"cards","licence":"MIT","from":"https://github.com/ycarowr/UiCard","commit":"6e95449e62806a018ae806b22c5ed9a9efc13327","folder":".","code":["Assets/Scripts"]},
- {"id":"unity/nodulus","frontend":"unity","kind":"puzzle","licence":"MIT","from":"https://github.com/Hyperparticle/nodulus","commit":"fbf9ee50e86dc22b95332edd292721e51f4812bf","folder":".","code":["Assets/Scripts"]},
+ {"id":"unity/undead-survivor","frontend":"unity","kind":"survivors","licence":"MIT","from":"https://github.com/Ryshcyn/undead-survivor","commit":"f17aa0550298ca084bc8cc867137f21bb6a18d46","folder":"."},
  {"id":"unity/arcade-car-physics","frontend":"unity","kind":"racing","licence":"MIT","from":"https://github.com/SergeyMakeev/ArcadeCarPhysics","commit":"d3e519eeeaa97cf36f8197d25d07ccebb73e4279","folder":"."},
  {"id":"unity/mario-kart-drift","frontend":"unity","kind":"racing","licence":"MIT","from":"https://github.com/mixandjam/MarioKart-Drift","commit":"14bcc053a54d0c351460b1fee2d4ee6cd7e9d6e0","folder":"."},
  {"id":"godot/dodge-the-creeps","frontend":"godot","kind":"official, arcade","licence":"MIT","from":"https://github.com/godotengine/godot-demo-projects","commit":"64e8cd6dd1495acf1dfa1461d632b9b18abeab0e","folder":"2d/dodge_the_creeps"},

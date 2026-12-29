@@ -41,6 +41,7 @@ const fail = (text) => {
     console.error(`real projects: ${text}`);
     process.exit(2);
 };
+process.on("uncaughtException", (error) => fail(error.stack)); // Never 1, which says worse
 if (!FRONTENDS[options.frontend]) fail(`--frontend is one of ${Object.keys(FRONTENDS).join(", ")}`);
 const frontend = await import(`./${options.frontend.replace("-", "_")}.mjs`);
 for (const needed of frontend.needs) if (!options[needed]) fail(`--${needed} is needed for ${FRONTENDS[options.frontend]}`);
@@ -125,9 +126,9 @@ await Promise.all(list.map(async (project) => {
 }));
 results.sort((a, b) => (a.id < b.id ? -1 : 1));
 
-const report = summary(options.frontend, FRONTENDS[options.frontend], results, GROUPS);
 mkdirSync(work, { recursive: true });
 writeFileSync(join(work, `${options.frontend}.json`), JSON.stringify(results, null, 1));
+const report = summary(FRONTENDS[options.frontend], results, GROUPS);
 writeFileSync(join(work, `${options.frontend}.md`), report.page);
 console.log(`\n${report.said}\nEvery refusal with its line: ${join(work, `${options.frontend}.md`)}`);
 if (options.mine) process.exit(unmeasured.length ? 2 : 0);
