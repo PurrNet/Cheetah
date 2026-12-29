@@ -296,7 +296,9 @@ typedef struct purr_game {
     uint64_t (*client_event_same)(const purr_heard *heard);
     // A snapshot: `to` becomes `from`, sharing its pages until one of them
     // changes. The hash covers what's in use, and only reads what changed since
-    // it was last taken.
+    // it was last taken. Any change changes both of its halves (purr_hash_finish
+    // does that): a server's ticks are sent with the upper one alone. So with
+    // client_hash.
     void (*copy_world)(void *to, const void *from);
     uint64_t (*hash_world)(const void *world);
     // The same hash, with the pages that changed since the last one hashed on
