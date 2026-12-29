@@ -138,6 +138,8 @@ public class NavigationTests
         SameWalks("Humanoid out of the mud", new NavMeshQueryFilter { agentTypeID = 0, areaMask = ~Asker.Mud }, asker.dryStatuses, asker.dryCorners, asker.dryEnds);
         SameWalks("Large", new NavMeshQueryFilter { agentTypeID = AgentType("Large"), areaMask = NavMesh.AllAreas }, asker.largeStatuses, asker.largeCorners, asker.largeEnds);
         SameRays("Level");
+        // The project has its match's settings in Project Settings, and none in code
+        Assert.AreEqual(250, asker.rewind, "Max rewind, from ProjectSettings/PurrCheetahMatch.asset");
     }
 
     [UnityTest]

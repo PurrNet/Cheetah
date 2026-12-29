@@ -244,6 +244,7 @@ namespace MatchTransportTests
             runner.timeTravel = PurrTimeTravel.EditorAndPlayers;
             runner.keepSeconds = 300;
             runner.KeepTicks();
+            runner.Request(PurrRequest.Start); // The scene has no runner of its own, so no match starts by itself
             yield return Until(() => ShownLauncher() != null, 60, "the match to show the scene's Launcher");
         }
 

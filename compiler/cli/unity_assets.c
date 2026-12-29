@@ -5428,6 +5428,7 @@ static void hints_note(const emitter *e, const node *n, const char *what, const 
 #include "unity_moved.inc"
 #include "unity_physics2d.inc"
 #include "unity_joints2d.inc"
+#include "unity_match.inc"
 
 static void indent(text *t, const int depth)
 {
@@ -6208,11 +6209,12 @@ static const char *const stamped_extensions[] = {".prefab", ".unity", ".meta", "
 #define STAMPED_EXTENSIONS ((int)(sizeof stamped_extensions / sizeof stamped_extensions[0]))
 
 // Build Settings, whose first scene the match starts with; Physics' and Physics 2D's settings, which the match falls by
-// (unity_physics.inc, unity_physics2d.inc); the Input Manager's, whose names the code reads (unity_input.inc); and the
-// NavMeshes' agent types and areas (unity_navmeshes.inc). Not the game's components as Unity has them, which their YAML
-// is read by: a build writes those, and reads what the .purr files say of them (build.c, find_components)
+// (unity_physics.inc, unity_physics2d.inc); the Input Manager's, whose names the code reads (unity_input.inc); the
+// NavMeshes' agent types and areas (unity_navmeshes.inc); and the package's own page of the match's settings
+// (unity_match.inc). Not the game's components as Unity has them, which their YAML is read by: a build writes those, and
+// reads what the .purr files say of them (build.c, find_components)
 static const char *const stamped_files[] = {"ProjectSettings/EditorBuildSettings.asset", "ProjectSettings/DynamicsManager.asset",
-    "ProjectSettings/Physics2DSettings.asset", "ProjectSettings/InputManager.asset", "ProjectSettings/NavMeshAreas.asset"};
+    "ProjectSettings/Physics2DSettings.asset", "ProjectSettings/InputManager.asset", "ProjectSettings/NavMeshAreas.asset", UNITY_MATCH_PATH};
 #define STAMPED_FILES ((int)(sizeof stamped_files / sizeof stamped_files[0]))
 
 void unity_assets_say_reads(const char *assets)
@@ -6582,6 +6584,12 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     if (settings) {
         grow((void **)&out->items, &capacity, out->count, sizeof *out->items);
         out->items[out->count++] = (unity_source){dup(UNITY_PROJECT_PATH), settings, NULL};
+    }
+    // ...and the package's own page of them (unity_match.inc)
+    char *match = packages_unity_assets(p.assets) ? match_settings_source(&p) : NULL;
+    if (match) {
+        grow((void **)&out->items, &capacity, out->count, sizeof *out->items);
+        out->items[out->count++] = (unity_source){dup(UNITY_MATCH_PATH), match, NULL};
     }
     // The meshes its MeshColliders have, as assets of the game's
     if (mesh_assets) {

@@ -7,6 +7,7 @@ const isBig = (n: number) => n > 5;
 export class Squad extends Simulated {
     scores: i32[] = [];
     slots: Slot[] = [];
+    seen: Set<i32> = new Set<i32>();
     best: Slot = { id: 0, weight: 0 };
 
     big(n: i32): boolean { return n > 5; }
@@ -30,6 +31,10 @@ export class Squad extends Simulated {
         light[0]!.weight = 1; // expect: PTS0002 includes: this.slots's own Slot in TypeScript and a copy in the match
         const again = [...this.slots];
         again[0]!.weight = 1; // expect: PTS0002 includes: so changing it wouldn't change this.slots
+        const joined = [{ id: 1, weight: 1 }, ...this.slots];
+        joined[1]!.weight = 1; // expect: PTS0002 includes: so changing it wouldn't change this.slots
+        const ids: i32[] = [...this.seen, 1]; // expect: PTS0002 includes: Loop over it, and push what it has
+        this.scores.push(...ids); // expect: PTS0002 includes: items = [...items, ...more]
         this.slots.some(s => { s.weight = 1; return false; }); // expect: PTS0002 includes: s can't be changed
 
         // One that may not be there, and a fraction where a whole number goes

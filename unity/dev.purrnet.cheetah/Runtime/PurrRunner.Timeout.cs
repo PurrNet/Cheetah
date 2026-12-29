@@ -19,7 +19,7 @@ namespace PurrNet.Cheetah.Unity
         [Min(LeastTimeout)]
         [SerializeField] int ownTimeout = DefaultTimeout;
 
-        [Tooltip("On: this runner's Timeout is used. Off: the game's, from [assembly: Settings(timeout = ...)], or 5 seconds.")]
+        [Tooltip("On: this runner's Timeout is used. Off: the game's, from Project Settings > PurrNet Cheetah > Match or [assembly: Settings].")]
         [SerializeField] bool overrideTimeout;
 
         /// <summary>

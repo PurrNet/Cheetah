@@ -2419,6 +2419,106 @@ PURR_TEST(unity_own_physics_project_settings)
     free(root);
 }
 
+// The page of the match's settings (Project Settings > PurrNet Cheetah > Match), as the editor saves it
+#define MATCH_HEAD "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!114 &1\nMonoBehaviour:\n  m_ObjectHideFlags: 61\n  m_Name: \n"
+
+// The bake's source of that page in the project at `root`, the caller's to free, or NULL; `read` is whether it baked
+static char *match_of(const char *root, char *said, const size_t capacity, bool *read)
+{
+    char *assets = path_join(root, "Assets"), *out = NULL;
+    unity_sources s;
+    *read = bake_saying(assets, NULL, 0, &s, said, capacity);
+    const char *text = *read ? text_of(&s, UNITY_MATCH_PATH) : NULL;
+    if (text) {
+        const size_t n = strlen(text) + 1;
+        out = malloc(n);
+        if (out) memcpy(out, text, n);
+    }
+    if (*read) unity_sources_free(&s);
+    free(assets);
+    return out;
+}
+
+// Whether that page as `body` gives purrc `expected` (NULL: no source), with `warns` said and nothing else
+static bool match_gives(const char *root, const char *body, const char *expected, const char *warns)
+{
+    static char said[4096];
+    bool read;
+    put(root, UNITY_MATCH_PATH, body);
+    char *text = match_of(root, said, sizeof said, &read);
+    const bool same = read && says(said, warns) && (expected ? text && says(text, expected) : text == NULL);
+    if (!expected && text) printf("    a source of defaults:\n%s\n", text);
+    free(text);
+    return same;
+}
+
+// Each setting is on the line the file has it on, where purrc says what's wrong with it. A default isn't written, so a
+// game that sets nothing there is the simulation it was
+PURR_TEST(unity_match_settings_page)
+{
+    char *root = scratch("match");
+    put(root, "Assets/Game.purr", "scene Main { }\n");
+    static const char all[] = MATCH_HEAD "  maxPlayers: 8\n  timeout: 10\n  hostMigration: 1\n  propagateOwnership: 0\n"
+                              "  maxRewind: 0.25\n  prediction: 0\n  predictionRange: 40.5\n  authenticator: SteamAuth\n";
+    // No Unity project: the page isn't one
+    PURR_CHECK(match_gives(root, all, NULL, ""));
+    put(root, "ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.0.85f2\n");
+    PURR_CHECK(match_gives(root, all, "settings {\n\n\n\n\n\n maxPlayers = 8;\n timeout = 10;\n hostMigration = true;\n"
+                                      " propagateOwnership = false;\n maxRewind = 0.25;\n\n predictionRange = 40.5;\n\n}\n", ""));
+    // As Windows' line ends have it, which a checkout may give the file
+    PURR_CHECK(match_gives(root, MATCH_HEAD "  maxPlayers: 8\r\n  hostMigration: 0\r\n",
+                           "settings {\n\n\n\n\n\n maxPlayers = 8;\n\n}\n", ""));
+    // The defaults, and the authenticator alone, which is no setting of the simulation's
+    PURR_CHECK(match_gives(root, MATCH_HEAD "  maxPlayers: 16\n  timeout: 5\n  hostMigration: 0\n  propagateOwnership: 1\n"
+                                 "  maxRewind: 0\n  prediction: 0\n  predictionRange: 0\n  authenticator: \n", NULL, ""));
+    PURR_CHECK(match_gives(root, MATCH_HEAD "  maxPlayers: 16\n  authenticator: Game.SteamAuth\n", NULL, ""));
+    // The range is Rollback's: the page greys it out with the others
+    PURR_CHECK(match_gives(root, MATCH_HEAD "  prediction: 2\n  predictionRange: 40\n",
+                           "settings {\n\n\n\n\n\n prediction = Prediction.Owned;\n\n}\n", ""));
+    // What isn't a setting's value goes to purrc as it is, which refuses it at that line
+    PURR_CHECK(match_gives(root, MATCH_HEAD "  maxPlayers: many\n  hostMigration: 3\n  prediction: 7\n",
+                           "settings {\n\n\n\n\n\n maxPlayers = many;\n hostMigration = 3;\n prediction = 7;\n}\n", ""));
+    free(root);
+}
+
+// [assembly: Settings] is all of the game's settings, whatever it leaves out: the page then gives nothing, and what it
+// still holds is said. A file that can't be read is an error, as its settings may be who can join, unless the page
+// isn't used
+PURR_TEST(unity_match_settings_in_code)
+{
+    char *root = scratch("match_code");
+    put(root, "Assets/Game.purr", "scene Main { }\n");
+    put(root, "ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.0.85f2\n");
+    static const char one[] = MATCH_HEAD "  maxPlayers: 8\n  timeout: 5\n";
+    static const char two[] = MATCH_HEAD "  maxPlayers: 8\n  authenticator: SteamAuth\n";
+    static const char conflict[] = MATCH_HEAD "<<<<<<< HEAD\n  maxPlayers: 8\n=======\n  maxPlayers: 4\n>>>>>>> theirs\n";
+    // A block anywhere in an assembly's lowered C#, at its start too, and an empty one, which an attribute with an
+    // authenticator alone is
+    static const char *const blocks[] = {"settings\n{\n    title = \"Arena\";\n}\n", "component A { }\n\nsettings\n{\n}\n"};
+    for (int i = 0; i < 2; i++) {
+        put(root, UNITY_CSHARP_FOLDER "Game.purr", blocks[i]);
+        PURR_CHECK(match_gives(root, one, NULL, "ProjectSettings/PurrCheetahMatch.asset: warning: Max players in Project "
+            "Settings > PurrNet Cheetah > Match does nothing, because the game sets its settings in code. Set it in "
+            "`[assembly: Settings(...)]`, or press Clear on that page\n"));
+        PURR_CHECK(match_gives(root, two, NULL, "ProjectSettings/PurrCheetahMatch.asset: warning: Max players, "
+            "Authenticator in Project Settings > PurrNet Cheetah > Match do nothing, because the game sets its settings in "
+            "code. Set them in `[assembly: Settings(...)]`, or press Clear on that page\n"));
+        PURR_CHECK(match_gives(root, MATCH_HEAD "  maxPlayers: 16\n", NULL, ""));
+        PURR_CHECK(match_gives(root, conflict, NULL, ""));
+    }
+    // A type of the game's whose name ends so is no block
+    put(root, UNITY_CSHARP_FOLDER "Game.purr", "component mysettings\n{\n    int speed;\n}\n");
+    PURR_CHECK(match_gives(root, one, "settings {\n\n\n\n\n\n maxPlayers = 8;\n\n}\n", ""));
+    static char said[4096];
+    bool read;
+    put(root, UNITY_MATCH_PATH, conflict);
+    PURR_CHECK(match_of(root, said, sizeof said, &read) == NULL && !read);
+    PURR_CHECK(says(said, "ProjectSettings/PurrCheetahMatch.asset: error: this file has merge conflict markers, so the build "
+                          "can't tell the match's settings (Project Settings > PurrNet Cheetah > Match). Resolve the "
+                          "conflict and build again\n"));
+    free(root);
+}
+
 static void report(void *user, const char *where, const int line, const char *message, const char *note)
 {
     (void)user;

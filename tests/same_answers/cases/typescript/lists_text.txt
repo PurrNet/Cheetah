@@ -77,3 +77,85 @@ export class It extends Simulated {
         }
     }
 }
+
+### ListJoined
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [4, 5]; none: i32[] = []; f: number[] = [0.5]; names: string[] = ["a"]; at: Vec3[] = [];
+    said(xs: i32[]): string { let t = `${xs.length}:`; for (const x of xs) t += ` ${x}`; return t; }
+    both(a: i32[], b: i32[]): i32[] { return [...a, ...b]; }
+    grow(n: i32): i32 { this.l.push(n); return this.l.length; }
+    @on(Events.Spawned) run() {
+        const more: i32[] = [...this.l, 3];
+        const round: i32[] = [0, ...this.l, 7, 8, ...this.none, ...more, 9];
+        this.out.push(`${this.said(more)} | ${this.said(round)} | ${this.said(this.both(this.l, more))}`);
+        this.l = [...this.l, 6];
+        this.l = [this.l.length, ...this.l];
+        this.out.push(`${this.said(this.l)} | ${this.said([...this.l, ...this.l])} | ${this.said([...this.none, ...this.none])}`);
+        for (const x of [...this.l, 1]) this.out.push(`${x}`);
+        this.out.push(`${[...this.l, 11].includes(11)} ${[1, ...this.l].length} ${[...this.l, 12][4]} ${[...this.l, 13].filter(x => x > 5).length}`);
+        const kept: i32[] = [...this.l, this.grow(20), ...this.l, this.grow(21)];
+        this.out.push(`${this.said(kept)} | ${this.said(this.l)}`);
+        const picked: i32[] = this.l.length > 3 ? [...this.l, 2] : [1, ...this.l];
+        this.out.push(`${this.said(picked)} ${this.said(this.l.length > 90 ? [...this.l, 2] : [])}`);
+        this.f = [...this.f, 1, 2.25];
+        this.names = [...this.names, "b", `${this.f.length}`];
+        this.at = [...this.at, new Vec3(1, 2, 3)];
+        this.out.push(`${this.f[1]! + this.f[2]!} ${this.names[1]}${this.names[2]} ${this.at[0]!.y}`);
+    }
+}
+
+### ListJoinedOfObjects
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; cells: ItCell[] = [{ hp: 3 }];
+    @on(Events.Spawned) run() {
+        this.cells = [...this.cells, { hp: 4 }];
+        this.cells = [{ hp: 2 }, ...this.cells];
+        this.cells[1]!.hp += 10;
+        const seen = [...this.cells, { hp: 9 }];
+        this.out.push(`${this.cells.length} ${this.cells[0]!.hp} ${this.cells[1]!.hp} ${this.cells[2]!.hp} ${seen.length} ${seen[3]!.hp}`);
+    }
+}
+
+### ListJoinedThenChanged: refused PTS0002
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; cells: ItCell[] = [{ hp: 3 }];
+    @on(Events.Spawned) run() {
+        const all = [...this.cells, { hp: 4 }];
+        all[0]!.hp = 9;
+        this.out.push(`${this.cells[0]!.hp}`);
+    }
+}
+
+### ListJoinedStale: refused PTS0002
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; cells: ItCell[] = [{ hp: 3 }];
+    @on(Events.Spawned) run() {
+        const all = [{ hp: 4 }, ...this.cells];
+        this.cells[0]!.hp = 9;
+        this.out.push(`${all[1]!.hp}`);
+    }
+}
+
+### ListJoinedShared: refused PTS0002
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; cells: ItCell[] = [{ hp: 3 }]; one: ItCell = { hp: 5 };
+    @on(Events.Spawned) run() { this.cells = [...this.cells, this.one]; this.out.push(`${this.cells.length}`); }
+}
+
+### ListJoinedAfterWait: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [1];
+    async one(): Promise<i32> { await Match.nextTick(); return 5; }
+    async go() { const all: i32[] = [...this.l, await this.one()]; this.out.push(`${all.length}`); }
+    @on(Events.Spawned) run() { this.go(); this.l.push(2); }
+}
+
+### ListJoinedOfASet: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; s: Set<i32> = new Set<i32>([1, 2]);
+    @on(Events.Spawned) run() { const all: i32[] = [...this.s, 3]; this.out.push(`${all.length}`); }
+}
