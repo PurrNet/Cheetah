@@ -5131,9 +5131,9 @@ func _called(e: Dictionary) -> Array:
 				needs.world = 2
 				lower._helpers_used["Impulse"] = true
 				return ["Godot.Impulse(world, %s, %s)" % [o[0], joined], "void"]
-			"apply_central_force", "apply_torque", "apply_torque_impulse", "apply_impulse", "apply_force" when not lower.flat:
+			"apply_central_force", "apply_torque", "apply_torque_impulse", "apply_impulse", "apply_force":
 				needs.world = 2
-				return _force_3d(e, name, "edited.", o[0])
+				return _force_2d(e, name, "edited.", o[0]) if lower.flat else _force_3d(e, name, "edited.", o[0])
 			"give_ownership":
 				if args.size() != 1:
 					err(e, "PGD0100", "`give_ownership` takes one player: `give_ownership(player)`.")
@@ -5945,56 +5945,62 @@ func _force_3d(e: Dictionary, name: String, of: String, other := "") -> Array:
 	return [change % values, "void"]
 
 
-# Godot's own methods of a 2D body this node is: a RigidBody2D's forces and impulses (a force is the step's: its
-# impulse over the tick, as Godot's apply_force lasts one physics frame), a CharacterBody2D's move_and_slide and what
-# its last move met. [] for none of these
+# The same of a 2D rigid body, whose turns are amounts
 #
 #     apply_central_impulse(j)          body.impulse += j
 #     apply_impulse(j, at)              body.impulse += j; body.turn += at.x * j.y - at.y * j.x
 #     apply_force(f, at)                ... the same, times time.dt
 #     apply_torque_impulse(t)           body.turn += t
+func _force_2d(e: Dictionary, name: String, of: String, other := "") -> Array:
+	var f: Array = FORCES[name]
+	var n: int = e.args.size()
+	var torque := "torque" in name
+	if n < f[0] or n > f[1]:
+		err(e, "PGD0094", "`%s` needs %s." % [name, "a Vector2 and an offset from the body's center (`%s(Vector2(0, -100), Vector2(8, 0))`)" % name if f[1] == 2 else ("an amount (float)" if torque else "a Vector2")])
+		return ["", ""]
+	var a := expr(e.args[0])
+	if a[0] == "":
+		return ["", ""]
+	if a[1] != ("float" if torque else "Vector2") and not (torque and a[1] == "int"):
+		err(e.args[0], "PGD0094", "`%s` needs %s. This is a %s." % [name, "a float" if torque else "a Vector2", a[1]])
+		return ["", ""]
+	var amount: String = a[0]
+	if f[2]:
+		needs.time = true
+		amount = "(%s) * time.dt" % amount
+	if torque or n == 1:
+		var field := "turn" if torque else "impulse"
+		return ["%s%s += %s" % [of, field, amount] if other == "" else _edited("Box2D.Body", other, "edited.%s += %%s;" % field, [amount]), "void"]
+	var at := expr(e.args[1])
+	if at[0] == "":
+		return ["", ""]
+	if at[1] != "Vector2":
+		err(e.args[1], "PGD0094", "The position in `%s` must be a Vector2 offset from the body's center. This is a %s." % [name, at[1]])
+		return ["", ""]
+	# Its turn: where it pushes across the push (Godot's position is from the body's middle, in the world's axes)
+	if other != "":
+		return [_edited("Box2D.Body", other, "var push = %s; var at = %s; edited.impulse += push; edited.turn += at.x * push.y - at.y * push.x;", [amount, at[0]]), "void"]
+	var j := "(%s)" % amount
+	return ["%simpulse += %s; %sturn += (%s).x * %s.y - (%s).y * %s.x" % [of, j, of, at[0], j, at[0], j], "void"]
+
+
+# Godot's own methods of a 2D body this node is: a RigidBody2D's forces and impulses (a force is the step's: its
+# impulse over the tick, as Godot's apply_force lasts one physics frame), a CharacterBody2D's move_and_slide and what
+# its last move met. [] for none of these
+#
+#     apply_impulse(j, at)              _force_2d
 #     move_and_slide()                  Godot.MoveAndSlide(physics, body, character, time.dt)
 #     is_on_floor()                     character.onFloor
 func _own_call_2d(e: Dictionary, name: String) -> Array:
 	var rigid: bool = info.base == "SimulatedRigidBody2D"
 	var character: bool = info.base == "SimulatedCharacterBody2D"
 	var n: int = e.args.size()
-	var forces := {"apply_central_impulse": [1, 1, false, false], "apply_impulse": [1, 2, true, false],
-		"apply_central_force": [1, 1, false, true], "apply_force": [1, 2, true, true],
-		"apply_torque_impulse": [1, 1, false, false], "apply_torque": [1, 1, false, true]}
-	if forces.has(name):
+	if FORCES.has(name):
 		if not rigid:
 			err(e, "PGD0094", "`%s` is only for a RigidBody2D. %s extends %s%s." % [name, info.name, info.base, ", which moves with `velocity` and `move_and_slide()`" if character else ""])
 			return ["", ""]
-		var f: Array = forces[name]
-		if n < f[0] or n > f[1]:
-			err(e, "PGD0094", "`%s` needs %s." % [name, "a Vector2 and an offset from the body's center (`%s(Vector2(0, -100), Vector2(8, 0))`)" % name if f[2] else ("an amount (float)" if "torque" in name else "a Vector2")])
-			return ["", ""]
-		var a := expr(e.args[0])
-		if a[0] == "":
-			return ["", ""]
-		var torque := "torque" in name
-		if a[1] != ("float" if torque else "Vector2"):
-			err(e.args[0], "PGD0094", "`%s` needs %s. This is a %s." % [name, "a float" if torque else "a Vector2", a[1]])
-			return ["", ""]
 		needs.xf = 2
-		var amount: String = a[0]
-		if f[3]:
-			needs.time = true
-			amount = "(%s) * time.dt" % amount
-		if torque:
-			return ["body.turn += %s" % amount, "void"]
-		if n == 2:
-			var at := expr(e.args[1])
-			if at[0] == "":
-				return ["", ""]
-			if at[1] != "Vector2":
-				err(e.args[1], "PGD0094", "The position in `%s` must be a Vector2 offset from the body's center. This is a %s." % [name, at[1]])
-				return ["", ""]
-			# Its turn: where it pushes across the push (Godot's position is from the body's middle, in the world's axes)
-			var j := "(%s)" % amount
-			return ["body.impulse += %s; body.turn += (%s).x * %s.y - (%s).y * %s.x" % [j, at[0], j, at[0], j], "void"]
-		return ["body.impulse += %s" % amount, "void"]
+		return _force_2d(e, name, "body.")
 	var states := {"is_on_floor": ["character.onFloor", "bool"], "is_on_wall": ["character.onWall", "bool"],
 		"is_on_ceiling": ["character.onCeiling", "bool"], "is_on_floor_only": ["(character.onFloor && !character.onWall && !character.onCeiling)", "bool"],
 		"is_on_wall_only": ["(character.onWall && !character.onFloor && !character.onCeiling)", "bool"],
@@ -7515,36 +7521,12 @@ func _sys_param_call(e: Dictionary, pid: String, name: String) -> Array:
 	if is_flat:
 		var rigid: bool = sp.base == "SimulatedRigidBody2D"
 		var character: bool = sp.base == "SimulatedCharacterBody2D"
-		var forces := {"apply_central_impulse": [1, 1, false, false], "apply_impulse": [1, 2, true, false],
-			"apply_central_force": [1, 1, false, true], "apply_force": [1, 2, true, true],
-			"apply_torque_impulse": [1, 1, false, false], "apply_torque": [1, 1, false, true]}
-		if forces.has(name):
+		if FORCES.has(name):
 			if not rigid:
 				err(e, "PGD0094", "`%s` is only for a RigidBody2D. `%s` is %s." % [name, pid, sp.base])
 				return ["", ""]
-			var f: Array = forces[name]
-			var n_args: int = e.args.size()
-			if n_args < f[0] or n_args > f[1]:
-				err(e, "PGD0094", "`%s` takes %s." % [name, "one or two arguments" if f[2] else "one argument"])
-				return ["", ""]
-			var a := expr(e.args[0])
-			if a[0] == "":
-				return ["", ""]
-			var torque := "torque" in name
 			_mark_sys_body(bvar, sp.base, true)
-			var amount: String = a[0]
-			if f[3]:
-				needs.time = true
-				amount = "(%s) * time.dt" % amount
-			if torque:
-				return ["%s.turn += %s" % [bvar, amount], "void"]
-			if n_args == 2:
-				var at := expr(e.args[1])
-				if at[0] == "":
-					return ["", ""]
-				var j := "(%s)" % amount
-				return ["%s.impulse += %s; %s.turn += (%s).x * %s.y - (%s).y * %s.x" % [bvar, j, bvar, at[0], j, at[0], j], "void"]
-			return ["%s.impulse += %s" % [bvar, amount], "void"]
+			return _force_2d(e, name, bvar + ".")
 		var states := {"is_on_floor": ["character.onFloor", "bool"], "is_on_wall": ["character.onWall", "bool"],
 			"is_on_ceiling": ["character.onCeiling", "bool"], "is_on_floor_only": ["(character.onFloor && !character.onWall && !character.onCeiling)", "bool"],
 			"is_on_wall_only": ["(character.onWall && !character.onFloor && !character.onCeiling)", "bool"],
