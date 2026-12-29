@@ -12,6 +12,7 @@ event(EarlySpawned) Game_Setup(with Main)
     Spawn(More);
     Spawn(Tables);
     Spawn(Made);
+    Spawn(Purse);
 }
 
 component Made
@@ -341,6 +342,114 @@ system More_Numbers(mut More more)
     if (DotNetIntTryParse("12" + more.ticks % 10, out int parsed)) more.spread += parsed;
 }
 
+component Purse
+{
+    int ticks;
+    int total;
+    int most;
+    int many;
+    int worth;
+    int spent;
+    bool rich;
+    bool allSmall;
+    List<int> coins = [];
+    Pouch pouch;
+
+    int Total
+    {
+        get
+        {
+            mut int sum = 0;
+            foreach (int coin in coins) sum += coin;
+            return sum;
+        }
+        set
+        {
+            mut int left = Total;
+            while (left > value)
+            {
+                left -= coins[0];
+                coins.RemoveAt(0);
+            }
+        }
+    }
+
+    int Most
+    {
+        get
+        {
+            mut int greatest = -2147483647 - 1;
+            foreach (var item in coins)
+            {
+                greatest = Math.Max(greatest, item);
+            }
+            return greatest;
+        }
+    }
+
+    int Many
+    {
+        get
+        {
+            mut int count = 0;
+            foreach (var coin in coins)
+            {
+                if (coin > 2) count += 1;
+            }
+            return count;
+        }
+    }
+
+    bool Rich
+    {
+        get
+        {
+            mut int sum = 0;
+            foreach (var coin in coins)
+            {
+                sum += coin;
+            }
+            return sum > 40;
+        }
+    }
+
+    bool AllSmall
+    {
+        get
+        {
+            mut bool all = true;
+            foreach (var coin in coins)
+            {
+                if (!(coin < 9))
+                {
+                    all = false;
+                    break;
+                }
+            }
+            return all;
+        }
+    }
+}
+
+[Tick]
+system Purse_Fill(mut Purse purse)
+{
+    purse.ticks++;
+    purse.coins.Add(purse.ticks * 7 % 10);
+    purse.coins.Add(purse.ticks % 4);
+    purse.total = purse.Total;
+    purse.most = purse.Most;
+    purse.many = purse.Many;
+    purse.rich = purse.Rich;
+    purse.allSmall = purse.AllSmall;
+    if (purse.rich) purse.Total = purse.total / 2;
+    purse.spent = purse.total - purse.Total;
+    purse.pouch.Worth = purse.total + purse.ticks;
+    purse.worth = purse.pouch.Worth * 1000 + purse.pouch.silver * 100 + purse.pouch.copper;
+    purse.pouch.Half += 3;
+    purse.worth += purse.pouch.Half;
+}
+
 component Tables
 {
     int ticks;
@@ -589,6 +698,45 @@ Tuple2<int, int> More_Ends(List<int> list)
 int More_Numbers_Letter(char c)
 {
     return c - 'a' + 1;
+}
+
+struct Pouch
+{
+    int copper;
+    int silver;
+
+    int Worth
+    {
+        get
+        {
+            mut int worth = 0;
+            for (int i = 0; i < silver; i++) worth += 10;
+            return worth + copper;
+        }
+        set
+        {
+            mut int left = value;
+            silver = 0;
+            while (left >= 10)
+            {
+                left -= 10;
+                silver++;
+            }
+            copper = left;
+        }
+    }
+
+    int Half
+    {
+        get
+        {
+            return Worth / 2;
+        }
+        set
+        {
+            Worth = value * 2;
+        }
+    }
 }
 
 enum Team

@@ -23,6 +23,7 @@ static purr_world world;
 FIND(More)
 FIND(Tables)
 FIND(Made)
+FIND(Purse)
 
 #define SAME(field) PURR_CHECK((long long)f.field == (long long)c->field)
 
@@ -51,6 +52,13 @@ static void same_made(const csharp_Made *c)
     PURR_CHECK(f.half == (float)c->half && f.wide == c->wide && f.moved == (float)c->moved);
 }
 
+static void same_purse(const csharp_Purse *c)
+{
+    Purse f = {0};
+    PURR_REQUIRE(find_Purse(&f));
+    SAME(ticks); SAME(total); SAME(most); SAME(many); SAME(worth); SAME(spent); SAME(rich); SAME(allSmall);
+}
+
 PURR_TEST(more_idioms_are_what_csharp_gives_tick_by_tick)
 {
     purr_world_init(&world, 1.0f / 30.0f);
@@ -60,12 +68,13 @@ PURR_TEST(more_idioms_are_what_csharp_gives_tick_by_tick)
     PURR_CHECK(find_More(&f) && f.ticks == 1);
     const int ticks = (int)(sizeof CSHARP_More / sizeof CSHARP_More[0]);
     PURR_CHECK(ticks == 40 && sizeof CSHARP_Tables / sizeof CSHARP_Tables[0] == 40);
-    PURR_CHECK(sizeof CSHARP_Made / sizeof CSHARP_Made[0] == 40);
+    PURR_CHECK(sizeof CSHARP_Made / sizeof CSHARP_Made[0] == 40 && sizeof CSHARP_Purse / sizeof CSHARP_Purse[0] == 40);
     for (int k = 1; k <= ticks; k++) {
         if (k > 1) purr_world_tick(&world);
         same_made(&CSHARP_Made[k - 1]);
         same_more(&CSHARP_More[k - 1]);
         same_tables(&CSHARP_Tables[k - 1]);
+        same_purse(&CSHARP_Purse[k - 1]);
     }
     purr_world_free(&world);
 }

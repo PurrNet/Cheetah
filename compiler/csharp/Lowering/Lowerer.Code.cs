@@ -729,12 +729,12 @@ namespace PurrNet.Cheetah.CSharp
                         Line(depth + 1, count);
                     Statements(method.Body.Statements, depth + 1);
                     break;
-                // A property's `get`, as a function: its `=>`, or its accessor
+                // A property's `get` or `set`: its `=>`, or its accessor
                 case ArrowExpressionClauseSyntax arrow:
                     ExpressionBody(arrow.Expression, true, depth + 1);
                     break;
                 case AccessorDeclarationSyntax accessor when accessor.ExpressionBody != null:
-                    ExpressionBody(accessor.ExpressionBody.Expression, true, depth + 1);
+                    ExpressionBody(accessor.ExpressionBody.Expression, accessor.IsKind(SyntaxKind.GetAccessorDeclaration), depth + 1);
                     break;
                 case AccessorDeclarationSyntax accessor when accessor.Body != null:
                     Statements(accessor.Body.Statements, depth + 1);

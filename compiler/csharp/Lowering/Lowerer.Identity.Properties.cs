@@ -257,7 +257,7 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var tree in compilation.SyntaxTrees)
             {
                 foreach (var property in tree.Declared<PropertyDeclarationSyntax>())
-                    if (property.Parent is ClassDeclarationSyntax type && type.BaseList != null && AccessorsOf(property).Any())
+                    if (property.Parent is ClassDeclarationSyntax type && (type.BaseList != null || type.Modifiers.Any(SyntaxKind.PartialKeyword)) && AccessorsOf(property).Any())
                         names.Add(property.Identifier.ValueText);
                 foreach (var method in tree.Declared<MethodDeclarationSyntax>())
                     methods.Add(method.Identifier.ValueText);
