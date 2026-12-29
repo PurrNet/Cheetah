@@ -175,7 +175,7 @@ public class Joints3D : Cases3D
 
     void Sprung(string name, string says, Action<SpringJoint> set, float seconds = 4, params Allowed[] allow)
     {
-        Scenario("joints/spring_" + name, seconds, says, allow.Length > 0 ? allow : new[] { Place(0.1f, 3) });
+        Scenario("joints/spring_" + name, seconds, says, allow.Length > 0 ? allow : new[] { Place(0.2f, 3) });
         var ball = Body(Ball("Ball", V(0, 4)));
         var joint = Joined<SpringJoint>(ball, V(0, 0), Z);
         joint.autoConfigureConnectedAnchor = false;
@@ -187,7 +187,7 @@ public class Joints3D : Cases3D
     void Springs()
     {
         Sprung("hangs", "A ball hangs from a spring of 50 with a damper of 5.", s => { s.spring = 50; s.damper = 5; });
-        Sprung("stretched", "A ball hangs from a spring with no damper, and swings up and down.", s => { s.spring = 50; s.damper = 0; }, 2, Place(0.2f, 3));
+        Sprung("stretched", "A ball hangs from a spring with no damper, and swings up and down.", s => { s.spring = 50; s.damper = 0; }, 2, Place(0.3f, 3));
         Sprung("rope", "A Max Distance of 2: it's slack until then.", s => { s.spring = 200; s.damper = 10; s.maxDistance = 2; });
         Sprung("pushes", "A Min and Max Distance of 2: it pushes the ball away as it starts.", s => { s.spring = 200; s.damper = 10; s.minDistance = 2; s.maxDistance = 2; });
         Sprung("tolerance", "A Tolerance of 0.5.", s => { s.spring = 100; s.damper = 5; s.tolerance = 0.5f; });

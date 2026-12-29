@@ -350,7 +350,7 @@ public class Bodies3D : Cases3D
         Scenario("told/sleeps", 3, "A box lands and falls asleep, and IsSleeping says so.", Flag(15));
         Ground();
         Watch(Script(Body(Box("Box", V(0, 0.6f), Vector3.one)), "SleepReader"), "asleep");
-        Scenario("told/sleeps_in_the_air", 2, "A falling ball is put to sleep with Sleep, and woken.", Flag(3));
+        Scenario("told/sleeps_in_the_air", 1.6f, "A falling ball is put to sleep with Sleep, and woken.", Place(0.1f), Flag(3));
         Watch(Script(Body(Ball("Ball", V(0, 5))), "SleepReader", "sleepAt", 20, "when", 50), "place asleep");
     }
 

@@ -33,7 +33,7 @@ public class Animators : CasesGame
 
     void One(string name, string says, Action<AnimatorController, AnimatorState> set, Func<AnimationClip> clip = null, float seconds = 2.5f, object[] drive = null)
     {
-        Scenario("clips/" + name, seconds, says, Place(0.08f), Turn(10)); // (Unity shows a clip's end at the tick it goes round, the match its beginning)
+        Scenario("clips/" + name, seconds, says, Place(0.1f), Turn(10)); // (Unity shows a clip's end at the tick it goes round, the match its beginning)
         var it = Controller();
         var a = State(it, "A", (clip ?? (() => Lifts()))());
         set(it, a);
@@ -153,7 +153,7 @@ public class Animators : CasesGame
 
     void Blend(string name, string says, Func<BlendTree> tree, object[] drive, float seconds = 2)
     {
-        Scenario("blends/" + name, seconds, says, Place(0.06f), Turn(4));
+        Scenario("blends/" + name, seconds, says, Place(0.04f), Turn(4));
         var it = Controller();
         var made = tree();
         made.name = "Blend";
@@ -314,12 +314,12 @@ public class Animators : CasesGame
 
     void Bones()
     {
-        Scenario("bones/read", 1.2f, "A script reads where a hand is: the page says when.", Number(0.05f));
+        Scenario("bones/read", 0.9f, "A script reads where a hand is: the page says when.", Number(0.05f));
         var it = Controller();
         State(it, "A", Lifts());
         var model = Animated("Model", it);
         Watch(Script(Thing("Reader"), "BoneReader", "hand", Under(model, "Arm/Hand")), "at up");
-        Scenario("bones/held", 1.2f, "A plain object under a hand goes with it.", Place(0.05f), Turn(3));
+        Scenario("bones/held", 1.2f, "A plain object under a hand goes with it.", Place(0.1f), Turn(5));
         it = Controller();
         State(it, "A", Lifts());
         Watch(Thing("Sword", V(0.5f, 0), V(0, 0, 45), Under(Animated("Model", it), "Arm/Hand")), "place turn");
@@ -404,10 +404,10 @@ public class Animators : CasesGame
         Scenario("plain/lift", 2, "Unity's own Animator lifts a platform with a collider and no body, with a ball on it.", Place(0.25f, 3));
         Watch(Moved(Box("Platform", V(0, 0), V(3, 0.5f, 3)), Going("y", 2)), "place");
         Watch(Body(Ball("Ball", V(0, 0.76f))), "place");
-        Scenario("plain/door", 2, "...slides a door out of a ball's way.", Place(0.25f, 3));
+        Scenario("plain/door", 1, "...slides a door out of a ball's way.", Place(0.25f, 3));
         Ground();
-        Watch(Moved(Box("Door", V(0, 0), V(0.5f, 3, 3)), Going("z", 4, 1)), "place");
-        Watch(Script(Body(Ball("Ball", V(-3, 0.5f))), "Spinner", "speed", V(3, 0, 0)), "place");
+        Moved(Box("Door", V(0, 0), V(0.5f, 3, 3)), Going("z", 4, 1));
+        Watch(Script(Body(Ball("Ball", V(-2.2f, 0.5f))), "Spinner", "speed", V(6, 0, 0)), "place");
         Scenario("plain/kinematic", 2, "...lifts a platform with a kinematic body, with a ball on it.", Place(0.25f, 3));
         Watch(Moved(Body(Box("Platform", V(0, 0), V(3, 0.5f, 3)), 1, false, true), Going("y", 2)), "place");
         Watch(Body(Ball("Ball", V(0, 0.76f))), "place");

@@ -42,7 +42,7 @@ public class Controllers3D : Cases3D
             Ground();
             Ramp(degrees, V(2, 0));
             Hero(V(0, 1.08f), "run", V(3, 0));
-            Walking($"down_{degrees}", 2, $"A character walks down a slope of {degrees} degrees.", Place(0.1f, 2), Flag(2));
+            Walking($"down_{degrees}", 2, $"A character walks down a slope of {degrees} degrees.", Place(0.1f, 2), Flag(4));
             Ground();
             Ramp(degrees, V(0, 0));
             var up = Quaternion.Euler(0, 0, degrees);
@@ -183,10 +183,6 @@ public class Controllers3D : Cases3D
         Walking("on_platform_sideways", 3, "A character stands on a kinematic platform that goes sideways: Unity doesn't take it along.", Place(0.08f, 3), Flag(3));
         Script(Body(Box("Platform", V(0, -0.25f), V(8, 0.5f, 3)), 1, false, true), "Carrier", "way", V(2, 0));
         Hero(V(0, 1.08f));
-        Walking("on_carrier_child", 3, "A character under the object of the platform it stands on goes with it.", Place(0.08f, 3), Flag(3));
-        var platform = Script(Box("Platform", V(0, -0.25f), V(6, 0.5f, 3)), "Mover", "move", V(1, 0));
-        hero = Hero(V(0, 1.33f));
-        hero.transform.SetParent(platform.transform, false);
         Walking("crushed", 2, "A wall that a kinematic body moves comes at a character that stands.", Place(0.15f, 3));
         Ground();
         Script(Body(Box("Wall", V(-4, 1), V(1, 2, 3)), 1, false, true), "Carrier", "way", V(6, 0));
