@@ -1,0 +1,5 @@
+// A garage of nobody's
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, AGarage, Transform { });
+}
