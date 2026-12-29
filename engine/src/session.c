@@ -21,6 +21,7 @@
 #include "event_pack.h"
 #include "recipient_delta.h"
 #include "recipient_needs.h"
+#include "recipient_records.h"
 #include "share_stream.h"
 
 // Every datagram starts with a header: "PU", the protocol version and a type.
@@ -203,13 +204,20 @@ enum {
     CLIENT_REPAIR_STREAM = 64, // Continuation of a bounded coalesced repair stream.
     CLIENT_JOURNALS = 128,  // It's to be sent what each tick journals for it whole: see FRAME_LOCAL_EVENTS
 };
-// What a CLIENT says, after the tick it asks a repair of (CLIENT_REPAIR), of its own run of the ticks since the world
-// it confirmed (own_run), which the server then sends no more of than came out otherwise: nothing (OWN_NONE: it's to be
-// sent all that changed); that it was said before (OWN_SAID), as it's some hundred bytes and a CLIENT goes every tick,
-// so a server that wasn't told waits until it's said again; or, OWN_FOLLOWS, how many ticks past the one asked for it
-// goes to, a hash of what each of its ticks journaled (JOURNAL_DIGEST bytes, 0: not known), a byte that says
-// 1 << it is how many groups its entities are in, and each group's sum (purr_client_sums), two bytes.
-enum { OWN_NONE = 0, OWN_SAID = 1, OWN_FOLLOWS = 2 };
+// What a CLIENT says, when asking for a repair (CLIENT_REPAIR, always of frame_ack + 1), of its own run of the ticks
+// since the world it confirmed (own_run), which the server then sends no more of than came out otherwise:
+// OWN_NONE (0): nothing, send all that changed; OWN_SAID (1): already sent, wait until resent; otherwise a header byte
+// whose low 4 bits encode 2 + log2(groups) (2..10 for 1..256 groups), with optional multi-tick span, sparse non-zero
+// journal digests, and sparse non-zero 16-bit group sums.
+enum {
+    OWN_NONE = 0,
+    OWN_SAID = 1,
+    OWN_FOLLOWS = 2,
+    OWN_GROUPS_MASK = 0x0Fu,
+    OWN_HAS_JOURNALS = 0x10u,
+    OWN_SPARSE_SUMS = 0x20u,
+    OWN_MULTI_TICK = 0x40u,
+};
 #define OWN_TICKS 32u // The most ticks such a run goes over
 // Compact top-level CLIENT flags (protocol 30): omits optional fields when idle/equal.
 // Bits 6..7 encode input count 0/1/2 inline, or 3 when a u8 count follows; bit 5 (INPUT_DELTA)
@@ -883,7 +891,7 @@ static void read_room_free(read_room *s)
 // can come an update later (connection.making).
 typedef struct repair_made {
     purr_writer env;                // The envelope up to plan/now/apart/packed
-    purr_writer plan, now, was;     // What was read (purr_game.client_changes)
+    purr_writer plan, now, was, ends; // What was read (purr_game.client_changes) and record boundaries
     uint32_t changed;               // Bytes of `now` that are another value of an entity the player had
     uint32_t groups;                // Of the player's own run, which it's made against; 0 where it isn't
     uint8_t apart[PURR_CLIENT_GROUPS_MOST / 8u]; // ...those of them that came out otherwise
@@ -897,6 +905,7 @@ static void free_repair_made(repair_made *m)
     read_room_give(m->rooms, &m->plan);
     read_room_give(m->rooms, &m->now);
     read_room_give(m->rooms, &m->was);
+    read_room_give(m->rooms, &m->ends);
     memset(m, 0, sizeof *m);
 }
 
@@ -910,12 +919,13 @@ static bool client_changes_read(const purr_game *g, const void *world, const voi
     m->plan = read_room_take(rooms);
     m->now = read_room_take(rooms);
     m->was = read_room_take(rooms);
+    m->ends = read_room_take(rooms);
     if (own) {
         m->groups = own->sums.count;
         m->alike = alike;
     }
     if (!g->client_changes(world, base, lineage, player, own ? &own->sums : NULL, m->apart, &m->plan, &m->now, &m->was,
-                           &m->changed)) {
+                           &m->changed, &m->ends)) {
         free_repair_made(m);
         return false;
     }
@@ -943,23 +953,39 @@ static bool may_be_mostly_changed(const repair_made *m)
 static uint8_t *client_changes_pack(repair_made *m, uint32_t *size, bool *mostly_changed)
 {
     uint32_t packed_size = 0;
-    // (Its index of spans in kept room too: half a megabyte fresh from the system for each, as players' repairs are
-    // packed on several threads at once, had them wait on each other for it)
-    purr_writer index = read_room_take(m->rooms);
-    if (index.capacity < PURR_RECIPIENT_INDEX_BYTES) {
-        free(index.data);
-        index.data = malloc(PURR_RECIPIENT_INDEX_BYTES);
-        if (!index.data) purr_out_of_memory();
-        index.capacity = PURR_RECIPIENT_INDEX_BYTES;
+    uint8_t *packed = NULL;
+    bool record_coded = false;
+    if (m->ends.size && m->now.size && m->now.size <= PURR_RECIPIENT_RECORDS_MAX) {
+        uint32_t rc_size = 0;
+        uint8_t *rc = purr_recipient_records_pack(m->now.data, m->now.size, m->was.data, m->was.size,
+                                                  m->ends.data, m->ends.size, &rc_size);
+        if (rc && rc_size + 1u < m->now.size) {
+            packed = rc;
+            packed_size = rc_size;
+            record_coded = true;
+        } else {
+            free(rc);
+        }
     }
-    uint8_t *packed = purr_recipient_delta_pack_raw(m->now.data, m->now.size, m->was.data, m->was.size, &packed_size,
-                                                    (uint32_t *)(void *)index.data);
-    read_room_give(m->rooms, &index);
     if (!packed) {
-        free_repair_made(m);
-        return NULL;
+        // (Its index of spans in kept room too: half a megabyte fresh from the system for each, as players' repairs are
+        // packed on several threads at once, had them wait on each other for it)
+        purr_writer index = read_room_take(m->rooms);
+        if (index.capacity < PURR_RECIPIENT_INDEX_BYTES) {
+            free(index.data);
+            index.data = malloc(PURR_RECIPIENT_INDEX_BYTES);
+            if (!index.data) purr_out_of_memory();
+            index.capacity = PURR_RECIPIENT_INDEX_BYTES;
+        }
+        packed = purr_recipient_delta_pack_raw(m->now.data, m->now.size, m->was.data, m->was.size, &packed_size,
+                                               (uint32_t *)(void *)index.data);
+        read_room_give(m->rooms, &index);
+        if (!packed) {
+            free_repair_made(m);
+            return NULL;
+        }
     }
-    *mostly_changed = packed_size > 32u * 1024u && may_be_mostly_changed(m);
+    *mostly_changed = (packed_size + (record_coded ? 1u : 0u)) > 32u * 1024u && may_be_mostly_changed(m);
     purr_write_varint(&m->env, m->plan.size);
     purr_write_bytes(&m->env, m->plan.data, m->plan.size);
     purr_write_varint(&m->env, m->now.size);
@@ -967,6 +993,7 @@ static uint8_t *client_changes_pack(repair_made *m, uint32_t *size, bool *mostly
         purr_write_bytes(&m->env, m->apart, (m->groups + 7u) / 8u);
         if (m->alike) purr_write_varint64(&m->env, m->alike);
     }
+    if (record_coded) purr_write_u8(&m->env, PURR_RECIPIENT_MODE_RECORDS);
     purr_write_bytes(&m->env, packed, packed_size);
     free(packed);
     if (m->env.overflow) purr_out_of_memory();
@@ -1110,12 +1137,18 @@ static bool unpack_client_state(const purr_game *g, void *world, const void *bas
         const uint32_t packed_size = in.failed ? 0u : in.size - in.at;
         const uint8_t *packed = purr_read_bytes(&in, packed_size);
         uint32_t was_size = 0;
+        purr_writer was_ends = {.grows = true};
+        const bool record_coded = packed && packed_size >= 1u && packed[0] == PURR_RECIPIENT_MODE_RECORDS;
         uint8_t *was = base && plan && packed && !in.failed && g->client_changes_base && g->apply_client_changes
             && (codec == 2u || (apart && !(alike & ~own->had)))
-            ? g->client_changes_base(base, player, plan, plan_size, &was_size) : NULL;
+            ? g->client_changes_base(base, player, plan, plan_size, &was_size, record_coded ? &was_ends : NULL) : NULL;
         uint8_t *now = was && purr_budget_take(CLIENT_STATE_ROOM * (uint64_t)now_size) ? calloc(now_size ? now_size : 1u, 1) : NULL;
         ok = now && in.at == size
-            && purr_recipient_delta_unpack_raw(now, now_size, was, was_size, packed, packed_size);
+            && (record_coded
+                    ? purr_recipient_records_unpack(now, now_size, was, was_size, was_ends.data, was_ends.size,
+                                                    packed + 1u, packed_size - 1u)
+                    : purr_recipient_delta_unpack_raw(now, now_size, was, was_size, packed, packed_size));
+        free(was_ends.data);
         if (ok) {
             g->copy_world(world, apart ? own->world : base);
             ok = (!apart || g->client_changes_back(world, base, player, apart, own->sums.count))
@@ -3850,20 +3883,54 @@ static void on_client(purr_server *s, connection *c, purr_reader *r)
     }
     const uint64_t frame_mask = (cflags & CLIENT_PKT_MASK) ? purr_read_varint64(r) : 0u;
     const uint8_t servers = purr_read_u8(r); // SERVERs it has read so far
-    const uint32_t repair_tick = flags & CLIENT_REPAIR ? purr_read_varint(r) : 0u;
-    const uint8_t own_run_said = flags & CLIENT_REPAIR ? purr_read_u8(r) : OWN_NONE;
-    if (own_run_said > OWN_FOLLOWS) return;
+    if ((flags & CLIENT_REPAIR) && frame_ack == UINT32_MAX) return;
+    const uint32_t repair_tick = flags & CLIENT_REPAIR ? frame_ack + 1u : 0u;
+    const uint8_t own_head = flags & CLIENT_REPAIR ? purr_read_u8(r) : OWN_NONE;
+    const uint8_t own_run_said = own_head <= OWN_SAID ? own_head : OWN_FOLLOWS;
     said_run run;
     if (own_run_said == OWN_FOLLOWS) {
+        if (own_head & 0x80u) return;
+        const uint32_t groups_code = own_head & OWN_GROUPS_MASK;
+        if (groups_code < 2u || groups_code > 10u) return;
+        const uint32_t groups_log2 = groups_code - 2u;
+        if ((1u << groups_log2) > PURR_CLIENT_GROUPS_MOST) return;
         run.from = frame_ack;
-        const uint32_t past = purr_read_varint(r);
-        if (r->failed || repair_tick != frame_ack + 1u || past >= OWN_TICKS || past > UINT32_MAX - repair_tick) return;
+        const uint32_t past = (own_head & OWN_MULTI_TICK) ? purr_read_varint(r) : 0u;
+        if (r->failed || ((own_head & OWN_MULTI_TICK) && !past) || past >= OWN_TICKS
+            || past > UINT32_MAX - repair_tick) return;
         run.to = repair_tick + past;
-        for (uint32_t i = 0; i < OWN_TICKS; i++) run.journals[i] = i <= past ? purr_read_u32(r) : 0u;
-        const uint8_t groups = purr_read_u8(r);
-        if (r->failed || groups > 31u || 1u << groups > PURR_CLIENT_GROUPS_MOST) return;
-        run.sums.count = 1u << groups;
-        for (uint32_t i = 0; i < PURR_CLIENT_GROUPS_MOST; i++) run.sums.of[i] = i < run.sums.count ? purr_read_u16(r) : 0u;
+        const uint32_t ticks = past + 1u;
+        uint32_t jmask = 0;
+        if (own_head & OWN_HAS_JOURNALS) {
+            jmask = purr_read_varint(r);
+            if (r->failed || !jmask || (ticks < 32u && (jmask >> ticks) != 0u)) return;
+        }
+        for (uint32_t i = 0; i < OWN_TICKS; i++) {
+            if (i < ticks && ((jmask >> i) & 1u)) {
+                run.journals[i] = purr_read_u32(r);
+                if (r->failed || !run.journals[i]) return;
+            } else {
+                run.journals[i] = 0u;
+            }
+        }
+        run.sums.count = 1u << groups_log2;
+        if (own_head & OWN_SPARSE_SUMS) {
+            const uint32_t mask_bytes = (run.sums.count + 7u) / 8u;
+            const uint8_t *mask = purr_read_bytes(r, mask_bytes);
+            if (!mask) return;
+            if (run.sums.count < 8u && (mask[0] >> run.sums.count) != 0u) return;
+            for (uint32_t i = 0; i < PURR_CLIENT_GROUPS_MOST; i++) {
+                if (i < run.sums.count && ((mask[i >> 3] >> (i & 7u)) & 1u)) {
+                    run.sums.of[i] = purr_read_u16(r);
+                    if (r->failed || !run.sums.of[i]) return;
+                } else {
+                    run.sums.of[i] = 0u;
+                }
+            }
+        } else {
+            for (uint32_t i = 0; i < PURR_CLIENT_GROUPS_MOST; i++)
+                run.sums.of[i] = i < run.sums.count ? purr_read_u16(r) : 0u;
+        }
         if (r->failed || !s->game->client_changes) return;
     }
     uint32_t lacks_number = 0;
@@ -9736,7 +9803,16 @@ static bool settle_own_run(purr_client *c, const uint32_t room)
             return false;
         }
     }
-    const uint32_t before = 1u + 5u + JOURNAL_DIGEST * (own->to - own->from) + 1u;
+    const uint32_t ticks = own->to - own->from;
+    uint32_t jmask = 0, jcount = 0;
+    for (uint32_t i = 0; i < ticks; i++) {
+        if ((own->had >> i & 1u) && purr_events_digest(&own->journals[i])) {
+            jmask |= 1u << i;
+            jcount++;
+        }
+    }
+    const uint32_t before = 1u + (ticks > 1u ? varint_size(ticks - 1u) : 0u)
+        + (jmask ? varint_size(jmask) + JOURNAL_DIGEST * jcount : 0u);
     own->sums.count = room > before ? (room - before) / 2u : 0u;
     own->summed = g->client_changes_sums(own->world, world_at(c, own->from), purr_player_from_index(c->player), &own->sums);
     return own->summed;
@@ -9757,19 +9833,45 @@ static uint32_t say_own_run(purr_client *c, purr_writer *w, const uint32_t room)
         return w->size - at;
     }
     const uint32_t ticks = own->to - own->from;
-    const uint32_t size = 1u + 5u + JOURNAL_DIGEST * ticks + 1u + 2u * own->sums.count;
+    uint32_t digests[OWN_TICKS] = {0};
+    uint32_t jmask = 0, jcount = 0;
+    for (uint32_t i = 0; i < ticks; i++) {
+        digests[i] = own->had >> i & 1u ? purr_events_digest(&own->journals[i]) : 0u;
+        if (digests[i]) {
+            jmask |= 1u << i;
+            jcount++;
+        }
+    }
+    uint32_t nz = 0;
+    for (uint32_t i = 0; i < own->sums.count; i++) nz += own->sums.of[i] != 0u;
+    const uint32_t mask_bytes = (own->sums.count + 7u) / 8u;
+    const bool sparse = mask_bytes + 2u * nz < 2u * own->sums.count;
+    const uint32_t sums_bytes = sparse ? mask_bytes + 2u * nz : 2u * own->sums.count;
+    const uint32_t size = 1u + (ticks > 1u ? varint_size(ticks - 1u) : 0u)
+        + (jmask ? varint_size(jmask) + JOURNAL_DIGEST * jcount : 0u) + sums_bytes;
     if (size > room || (own->said >= 0.0 && (c->receiving || c->now - own->said < resend_after(c->rtt_ms)))) {
         purr_write_u8(w, OWN_SAID);
         return w->size - at;
     }
     own->said = c->now;
-    purr_write_u8(w, OWN_FOLLOWS);
-    purr_write_varint(w, ticks - 1u);
-    for (uint32_t i = 0; i < ticks; i++) purr_write_u32(w, own->had >> i & 1u ? purr_events_digest(&own->journals[i]) : 0u);
     uint8_t groups = 0;
     while (1u << groups < own->sums.count) groups++;
-    purr_write_u8(w, groups);
-    for (uint32_t i = 0; i < own->sums.count; i++) purr_write_u16(w, own->sums.of[i]);
+    const uint8_t head = (uint8_t)((2u + groups) | (jmask ? OWN_HAS_JOURNALS : 0u)
+        | (sparse ? OWN_SPARSE_SUMS : 0u) | (ticks > 1u ? OWN_MULTI_TICK : 0u));
+    purr_write_u8(w, head);
+    if (ticks > 1u) purr_write_varint(w, ticks - 1u);
+    if (jmask) {
+        purr_write_varint(w, jmask);
+        for (uint32_t i = 0; i < ticks; i++) if (digests[i]) purr_write_u32(w, digests[i]);
+    }
+    if (sparse) {
+        uint8_t mask[PURR_CLIENT_GROUPS_MOST / 8u] = {0};
+        for (uint32_t i = 0; i < own->sums.count; i++) if (own->sums.of[i]) mask[i >> 3] |= (uint8_t)(1u << (i & 7u));
+        purr_write_bytes(w, mask, mask_bytes);
+        for (uint32_t i = 0; i < own->sums.count; i++) if (own->sums.of[i]) purr_write_u16(w, own->sums.of[i]);
+    } else {
+        for (uint32_t i = 0; i < own->sums.count; i++) purr_write_u16(w, own->sums.of[i]);
+    }
     return w->size - at;
 }
 
@@ -11343,9 +11445,10 @@ static void send_client(purr_client *c, const uint32_t fresh)
     const bool wants = c->need_snapshot || !c->loaded || c->receiving || c->repair_tick;
     const bool has = !c->base_failed && (c->loaded || c->base);
     const bool lacks = c->answered && !c->receiving;
+    const bool send_assets = !g->client_state && g->pack_digest && (wants || lacks);
     const uint8_t ext_flags = (uint8_t)((wants ? CLIENT_WANTS_WORLD : 0u) | (wants && has ? CLIENT_HAS_WORLD : 0u)
         | (lacks ? CLIENT_LACKS : 0u) | (wants && can_start(c) ? CLIENT_CAN_START : 0u)
-        | (wants || lacks ? CLIENT_ASSETS : 0u) | (c->repair_tick ? CLIENT_REPAIR : 0u)
+        | (send_assets ? CLIENT_ASSETS : 0u) | (c->repair_tick ? CLIENT_REPAIR : 0u)
         | (c->repair_stream ? CLIENT_REPAIR_STREAM : 0u)
         | (g->client_state && g->tick_own_events && c->journals_whole && c->desc.events && c->desc.events->taken
            ? CLIENT_JOURNALS : 0u));
@@ -11353,7 +11456,7 @@ static void send_client(purr_client *c, const uint32_t fresh)
         cflags |= CLIENT_PKT_EXT;
         purr_write_u8(&w, ext_flags);
     }
-    if (wants || lacks) {
+    if (send_assets) {
         uint8_t asset_pack[32] = {0};
         if (!c->asset_failed) assets_of(c->game, asset_pack);
         purr_write_bytes(&w, asset_pack, 32);
@@ -11417,7 +11520,6 @@ static void send_client(purr_client *c, const uint32_t fresh)
     purr_write_u8(&w, c->servers_read); // How many SERVERs it has read, for the server to tell how many are lost
     uint32_t own_bytes = 0;
     if (c->repair_tick) {
-        purr_write_varint(&w, c->repair_tick);
         // In what the rest of a CLIENT and a few inputs leave
         const uint32_t kept = CLIENT_PLAYING_MOST + 3u * (g->max_input_bytes + 2u);
         own_bytes = say_own_run(c, &w, !lacks && c->limit > kept ? c->limit - kept : 0u);
