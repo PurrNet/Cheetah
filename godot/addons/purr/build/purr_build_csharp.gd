@@ -2073,7 +2073,7 @@ static func shape_problems(nodes: Array, scene: String) -> Array[Dictionary]:
 static func _purr_literal(val, shape: int, shapes: Array = []) -> String:
 	if typeof(val) >= TYPE_ARRAY: # ...and each packed array
 		var of: Dictionary = shapes[shape] if shape >= 0 and shape < shapes.size() else {}
-		if val.is_empty() or str(of.get("form", "")) != "list" and int(of.get("length", -1)) != val.size():
+		if str(of.get("form", "")) != "list" and (val.is_empty() or int(of.get("length", -1)) != val.size()):
 			return ""
 		var each := PackedStringArray()
 		for v in val:
@@ -2099,6 +2099,15 @@ static func _purr_literal(val, shape: int, shapes: Array = []) -> String:
 			return PurrLower._float3(val as Vector3)
 		TYPE_QUATERNION:
 			return PurrLower._quat(val as Quaternion)
+		TYPE_VECTOR2I, TYPE_VECTOR3I, TYPE_COLOR:
+			return PurrLower._value(val)
+		# ...and as the C# lowering has these (Lowerer.Godot.Math.cs, GodotValueTypes)
+		TYPE_VECTOR4:
+			return "float4(%s, %s, %s, %s)" % [_field_float(val.x), _field_float(val.y), _field_float(val.z), _field_float(val.w)]
+		TYPE_RECT2:
+			return "Rect(%s, %s, %s, %s)" % [_field_float(val.position.x), _field_float(val.position.y), _field_float(val.size.x), _field_float(val.size.y)]
+		TYPE_BASIS:
+			return "float3x3(%s, %s, %s)" % [PurrLower._float3(val.x), PurrLower._float3(val.y), PurrLower._float3(val.z)]
 		TYPE_STRING:
 			var is_string := shape == -1
 			if not is_string and shape >= 0 and shape < shapes.size():
