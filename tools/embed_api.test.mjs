@@ -18,6 +18,24 @@ test("every engine's part is the header's", () => {
     }
 });
 
+// A frame may run on the simulation's own thread (purr_embed_frame_begin): a call that takes the match waits for it, by
+// `here` or `work_live`, unless it is safe without
+test("every call waits for a frame on the simulation's own thread, or says why it needn't", () => {
+    const SAFE = {
+        frame_ready: "it is what says so", log_next: "the log has its own lock", problems: "reads the log",
+        console: "takes the schema first, which waits", workers_frame: "of a workers' match alone, which has no frames",
+    };
+    const code = ["platform/src/embed.c", "platform/src/embed_session.inc"].map(read).join("\n").replaceAll("\r\n", "\n");
+    let found = 0;
+    for (const [, name] of read(HEADER).matchAll(/^[\w* ]+?\**purr_embed_(\w+)\((?:const )?purr_embed \*e\b/gm)) {
+        const body = new RegExp(`^[\\w* ]+?\\**purr_embed_${name}\\([^;{]*\\)\\n\\{(.*?)^\\}`, "ms").exec(code)?.[1];
+        const waits = body !== undefined && /\b(here|work_live)\(e\)/.test(body);
+        assert(waits !== name in SAFE, waits ? `purr_embed_${name} waits: take it off SAFE` : `purr_embed_${name} doesn't wait for a frame on its own thread: ask \`here(e)\` first`);
+        found++;
+    }
+    assert(found > 80, `${found} calls were found: ${HEADER}'s lines aren't as this test reads them`);
+});
+
 // A C# file's lines that are compiled with `symbols` defined
 function compiled(text, symbols) {
     const defined = new Set(symbols), open = [], lines = [];

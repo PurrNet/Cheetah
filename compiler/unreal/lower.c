@@ -4293,6 +4293,10 @@ static value lower_cast(lowering *l, const expr *e)
 {
     const value v = lower_expr(l, e->a);
     if (!e->type) return lost(l);
+    if (e->type->kind == K_BAD) { // A type simulated code doesn't have, like uint16
+        type_name(l, e->type, e->at);
+        return lost(l);
+    }
     if (v.type->kind == K_ASSET && e->type->kind == K_ASSET && is_a(e->type->of, v.type->of)) return made(v.s, e->type); // static_cast<UGun*>(Weapon), which C++ takes at its word
     return cast_to(l, v, e->type, e->at);
 }

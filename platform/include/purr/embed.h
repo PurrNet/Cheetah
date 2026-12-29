@@ -23,7 +23,7 @@ typedef struct purr_embed purr_embed;
 
 // What another language binds against: a change to anything here that it lays
 // out or calls changes the number, and purr_embed_abi says it.
-#define PURR_EMBED_ABI 67u
+#define PURR_EMBED_ABI 68u
 uint32_t purr_embed_abi(void);
 
 typedef struct purr_embed_desc {
@@ -193,6 +193,22 @@ void purr_embed_destroy(purr_embed *e);
 // `seconds` is the frame's length: the session's clock is their sum. Returns
 // the seconds until the match next needs a frame.
 double purr_embed_frame(purr_embed *e, float seconds, const purr_embed_input *input, float width, float height);
+
+// The same frame on a thread of its own, so a slow one (ticks run again) doesn't hold up the program's: begin one,
+// go on, and show it once purr_embed_frame_ready says it's done. `input` is copied. False where it isn't begun, and
+// purr_embed_frame is to be called instead: on the web, on a machine of one core, and while the ticks a Consensus room
+// had before this player came are run, which that thread is for then. No tick runs beside the views of a frame begun so
+// (ticksAlongsideViews): the whole of it is beside the program's already.
+// Until frame_ready has said so, every call here is safe from the program's own thread, and is of the frame before:
+//   - purr_embed_view gives the packet it gave last, whose bytes stay as they are until the next one is taken;
+//   - purr_embed_status_of says what it said as the frame began;
+//   - purr_embed_command keeps the command, sent once the frame is done;
+//   - any other waits for the frame first. That's correct, but the program's frame is held up: call it before begin.
+// The game's own C (extern) and its views run on that thread.
+bool purr_embed_frame_begin(purr_embed *e, float seconds, const purr_embed_input *input, float width, float height);
+// Whether the frame begun is done: what's called from here on is of that frame. `wait`: waits until it is. True with none
+// begun
+bool purr_embed_frame_ready(purr_embed *e, bool wait);
 
 // This machine's camera, which every input of the game carries, whatever its code reads: said
 // before each frame that has one, and kept for the frames that have none and by a build that comes in. By one convention

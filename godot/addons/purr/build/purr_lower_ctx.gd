@@ -228,6 +228,8 @@ func _block(stmts: Array, depth: int) -> Array:
 		match s.k:
 			"pass":
 				pass
+			"abstract":   # an `@abstract` function's body, which never runs
+				out.append({"text": pad + "return default;", "line": s.line})
 			"loop_copy":   # the loop's number in a local its body changes (_counted_loop)
 				out.append({"text": "%smut int %s = %s;" % [pad, s.name, s.from], "line": s.line})
 			"data_alias":   # another name for an object where it is: read where a view's text names it (_view_call)
@@ -348,6 +350,8 @@ func _block(stmts: Array, depth: int) -> Array:
 						lower._type_error(s.line, s.col, "PGD0008", "`%s`" % s.name, type, "var %s: Dictionary[int, int] = {}" % s.name)
 					elif r[1] != "":
 						err(s, "PGD0008", "`%s` can't hold %s in simulated code. Keep a number, a vector, a String, a simulated node or an `Array[T]` of them." % [s.name, "a " + r[1] if type == "" else "a " + type])
+					elif lower.instead("", type) != "":
+						err(s, "PGD0008", lower.instead("`%s`" % s.name, type))
 					else:
 						err(s, "PGD0008", "Give `%s` a supported type, e.g. `var %s: float = 0.0`." % [s.name, s.name])
 					locals[s.name] = "Failed"
@@ -2420,6 +2424,9 @@ func _slot_type(e: Dictionary) -> String:
 			var fo := lower.declaring(owner_cls, "fields", cur.name)
 			if fo != "":
 				return lower.field_ctx_type(lower._classes[fo].fields[cur.name], fo)
+		var held := _data_class_of(cur.obj)
+		if held != "":
+			return lower.shared_types[held].fields.get(cur.name, "")
 	elif cur.k == "index":
 		var ot := _slot_type(cur.obj)
 		var g := PurrLower.parse_generic(ot)
@@ -2466,7 +2473,16 @@ func _slot_key(t: Dictionary) -> String:
 		if owner_cls != "":
 			var fo := lower.declaring(owner_cls, "fields", cur.name)
 			return "field:%s.%s" % [fo, cur.name] if fo != "" else ""
+		var held := _data_class_of(cur.obj)
+		if held != "":
+			return "data:%s.%s" % [held, cur.name]
 	return ""
+
+
+# The data class an expression is an object of (`rows[i]`, `best`), or ""
+func _data_class_of(e: Dictionary) -> String:
+	var t := _slot_type(e).trim_suffix("?")
+	return t if lower.data != null and lower.data.types.has(t) else ""
 
 
 # Records a player-type observation on a slot expression (including nested indexing `groups[k]`).
@@ -2723,7 +2739,13 @@ func _expr(e: Dictionary, target := false) -> Array:
 		"data_make":
 			var given := PackedStringArray()
 			for f in e.fields:
-				var v := _kept_as(expr(f[1]), lower.shared_types.get(e.type, {}).get("fields", {}).get(f[0], ""))
+				var of: String = lower.shared_types.get(e.type, {}).get("fields", {}).get(f[0], "")
+				var first := expr(f[1])
+				if PurrLower.has_player_type(of):
+					note_nobody("data:%s.%s" % [e.type, f[0]], f[0], f[1])
+				elif PurrLower.has_player_type(first[1]) and not planning:
+					lower.note_player("data:%s.%s" % [e.type, f[0]], of, first[1])
+				var v := _as_player_id(first) if of == "PlayerID" else _kept_as(first, of)
 				if v == "":
 					return ["", ""]
 				given.append("%s = %s" % [PurrLower.word(f[0]), v])
@@ -3439,9 +3461,9 @@ func _edited(component: String, entity: String, change: String, values: Array) -
 ## A CharacterBody's `velocity` and a node's `scale` are Godot's properties of any node, so another
 ## node's are read and set as its own are, whole or one axis.
 func _other_body(type: String, name: String) -> Array:
-	if not type.begins_with("Entity:") or not lower._classes.has(type.substr(7)):
+	if not type.begins_with("Entity:"):
 		return []
-	var base: String = lower._classes[type.substr(7)].base
+	var base: String = lower._classes[type.substr(7)].base if lower._classes.has(type.substr(7)) else PurrLower.moving_body(type.substr(7))
 	match base:
 		"SimulatedRigidBody3D", "SimulatedVehicleBody3D":
 			return {"linear_velocity": ["velocity", "Vector3", "Box3D.Body"], "angular_velocity": ["angularVelocity", "Vector3", "Box3D.Body"], "mass": ["mass", "float", "Box3D.Body"]}.get(name, [])
@@ -3475,7 +3497,7 @@ func _is_as(e: Dictionary, op: String) -> Array:
 		if l[1] == "Instance" or l[1].begins_with("Instance:"):
 			return [l[0], "Instance:" + cls]
 		if l[1].begins_with("Entity"):
-			return [l[0], "Entity:" + cls if lower._classes.has(cls) or cls in ["VehicleBody3D", "VehicleWheel3D"] or cls in PurrLowerShape.TYPES or cls in PurrLowerRay.TYPES else "Entity"]
+			return [l[0], "Entity:" + cls if lower._classes.has(cls) or cls == "VehicleWheel3D" or PurrLower.moving_body(cls) != "" or cls in PurrLowerShape.TYPES or cls in PurrLowerRay.TYPES else "Entity"]
 		return l
 	if not l[1].begins_with("Entity"):
 		if l[1] != "":
@@ -3670,6 +3692,9 @@ func _name(e: Dictionary, target: bool) -> Array:
 		return ["", ""]
 	if lower.outside.has(id):
 		err(e, "PGD0123", lower.outside_said(id), id)
+		return ["", ""]
+	if PurrLower.INSTEAD.has(id):
+		err(e, "PGD0018", lower.instead("This", id), id)
 		return ["", ""]
 	err(e, "PGD0018", "Unknown simulation value `%s`. Declare a field or read local values in a view." % id, id)
 	return ["", ""]
@@ -4413,7 +4438,7 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			needs.world = maxi(needs.world, 1)
 			return ["world.Get<%s>(%s).%s%s" % [of_body[2], o[0], of_body[0], ".xy" if of_body.size() > 3 else ""], of_body[1]]
 		# Another node of a simulated class: its field as the match has it (its class's default when it's gone)
-		var other: String = o[1].substr(7) if o[1].begins_with("Entity:") else ""
+		var other: String = o[1].substr(7) if o[1].begins_with("Entity:") and PurrLower.moving_body(o[1].substr(7)) == "" else ""
 		var owner := lower.declaring(other, "fields", name)   # its class or the ancestor that declares it
 		if owner != "":
 			if target:
@@ -5091,7 +5116,7 @@ func _called(e: Dictionary) -> Array:
 			"get_multiplayer_authority":
 				err(e, "PGD0100", "Read `owner_id` instead of `get_multiplayer_authority()` on a simulated node.")
 				return ["", ""]
-		if o[1].begins_with("Entity:"):
+		if o[1].begins_with("Entity:") and PurrLower.moving_body(o[1].substr(7)) == "":
 			var target: String = o[1].substr(7)
 			var call := _other_call(e, o[0], target, name, texts, args)
 			if not call.is_empty():
@@ -5804,7 +5829,7 @@ func _keep_call(e: Dictionary, target_expr: String, target_type: String, is_self
 		if k[1] != "bool":
 			err(e.args[1], "PGD0104", "`keep_global_transform`, the second argument of `reparent`, must be a bool. This is a %s." % k[1])
 			return ["", ""]
-	var cls := target_type.substr(7) if target_type.begins_with("Entity:") else ""
+	var cls := target_type.substr(7) if target_type.begins_with("Entity:") and PurrLower.moving_body(target_type.substr(7)) == "" else ""
 	if lower._classes.has(cls) and lower._classes[cls].base == "SimulatedComponent":
 		err(e, "PGD0114", "A SimulatedComponent can't be kept when the scene changes: it is part of its node. Keep the node, `get_parent().reparent(get_tree().root)` in its script.")
 		return ["", ""]
@@ -6709,7 +6734,7 @@ func _view_call_target(e: Dictionary) -> Array:
 	if not lower._classes.values().any(func(c): return c.view_calls.has(name)):
 		return []
 	var o := expr(callee.obj)
-	var other: String = o[1].substr(7) if o[1].begins_with("Entity:") else o[1].substr(4) if o[1].begins_with("Row:") else ""
+	var other: String = "" if PurrLower.moving_body(o[1].trim_prefix("Entity:")) != "" else o[1].substr(7) if o[1].begins_with("Entity:") else o[1].substr(4) if o[1].begins_with("Row:") else ""
 	var theirs: Dictionary = lower.view_call_of(other, name) if other != "" else {}
 	if theirs.is_empty():
 		if other != "":

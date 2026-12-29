@@ -111,20 +111,22 @@ int32 UPurrBridgeCommandlet::Main(const FString& Params)
 	}
 	if (FParse::Param(*Params, TEXT("Play")))
 	{
-		FString Only;
+		FString Only, Share;
 		FParse::Value(*Params, TEXT("Only="), Only, false);
+		FParse::Value(*Params, TEXT("Share="), Share, false);
+		const bool bFirst = Only.IsEmpty() && (Share.IsEmpty() || Share.StartsWith(TEXT("1/")));
 		SaveStreamedLevel(); // What the project's C++ streams
-		if (Only.IsEmpty())
+		if (bFirst)
 		{
 			CheckPackages();
 		}
 		World->InitializeActorsForPlay(FURL()); // Else no Actor of it runs a script
 		World->BeginPlay();
-		if (Only.IsEmpty())
+		if (bFirst)
 		{
 			CheckPlay(Game, World);
 		}
-		CheckBlueprints(Game, World, Only);
+		CheckBlueprints(Game, World, Only, Share);
 		Game->Shutdown();
 		GEngine->DestroyWorldContext(World);
 		World->DestroyWorld(false);

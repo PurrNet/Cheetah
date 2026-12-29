@@ -156,6 +156,10 @@ namespace PurrNet.Cheetah.Unity
         [Tooltip("How softly objects move to their right place after a wrong prediction. 1 adapts to the player's ping, 2 takes twice as long, 0 jumps at once. Changes only what this machine shows.")]
         [Range(0f, 4f)]
         public float correctionSmoothing = 1f;
+
+        [Tooltip("Run the simulation on its own thread, so a slow tick doesn't hold up the frame. What you see is one frame later, or more while ticks are slow. Has no effect on the web.")]
+        public bool separateThread;
+
         float smoothingApplied; // What the embed has, which is 1 as it starts
 
         // Makes and lets go of the GameObjects of the prefabs entities show through, in place of Instantiate and
@@ -348,6 +352,7 @@ namespace PurrNet.Cheetah.Unity
         // packet in hand isn't written again then (Reread): a type asked for meanwhile (RowOf, Get, Read) is read from
         // the next frame's (Ask). Nothing a reader calls can move the packet under it.
         internal int Reading;
+        bool Held => Reading > 0 || stepping; // ...nor while the next is on its way (separateThread)
         int borrowed;
         bool disableAfterRead;
 
@@ -1751,6 +1756,8 @@ namespace PurrNet.Cheetah.Unity
             else if (networkNow is IConsensusNetwork pending) pending.Stop(this);
             if (embed != IntPtr.Zero) library.Destroy(embed);
             embed = IntPtr.Zero;
+            stepping = inputMissed = false;
+            stepOwed = 0f;
             givenTickRate = 0;
             PurrPacketMoves.At++;
             inHearing = heardKept = false;
@@ -1825,7 +1832,22 @@ namespace PurrNet.Cheetah.Unity
             // status before startup is not a consensus disconnect.
             if (networkNow is IConsensusNetwork && schema == null && PurrLibrary.PurrWebLoaded() == 0) return;
 #endif
-            Frame(Time.unscaledDeltaTime);
+            if (separateThread && PurrLibrary.Steps)
+            {
+                if (stepLast == null)
+                {
+                    stepLast = gameObject.AddComponent<PurrStepLast>();
+                    stepLast.hideFlags = HideFlags.HideAndDontSave;
+                    stepLast.runner = this;
+                }
+                stepOwed += Time.unscaledDeltaTime;
+                if (!StepShown(stepOwed > StepBehindMost)) return;
+            }
+            else
+            {
+                Frame(stepOwed + Time.unscaledDeltaTime);
+                stepOwed = 0f; // What separateThread owed, where it was turned off
+            }
             ConsensusFrame();
             // Manager callbacks may inspect this frame's views, leave or start another room.
             if (embed != IntPtr.Zero && networkNow is IConsensusNetwork consensus) consensus.Applied(this, in statusNow);
@@ -2043,14 +2065,96 @@ namespace PurrNet.Cheetah.Unity
         // One frame of the game, `seconds` after the last: Unity's Update calls it.
         internal void Frame(float seconds)
         {
+            StepShown(true); // One of separateThread's still on its way
+            if (!FrameStarts(seconds, out var width, out var height)) return;
+            var started = Timed ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+            fixed (PurrEmbedInput* p = &input)
+            {
+                library.Frame(embed, seconds, p, width, height);
+            }
+            written = false;
+            if (Timed) GameTicks += System.Diagnostics.Stopwatch.GetTimestamp() - started;
+            FrameEnds();
+        }
+
+        // separateThread: Update shows the step that ended, and the next begins once every script had its LateUpdate
+        // (PurrStepLast). One that isn't ready leaves what is shown as it is, until the match is StepBehindMost seconds
+        // behind: that is waited for.
+        const float StepBehindMost = 0.1f;
+        bool stepping;
+        internal int Steps; // How many began
+        float stepOwed; // Seconds since the last step began
+        PurrStepLast stepLast;
+
+        // Whether the step on its way has ended and is shown now, `wait`: once it has. True without one
+        bool StepShown(bool wait)
+        {
+            if (!stepping) return true;
+            if (embed != IntPtr.Zero && library.FrameReady(embed, (byte)(wait ? 1 : 0)) == 0) return false;
+            stepping = false;
+            if (embed == IntPtr.Zero) return true;
+            frameMarker.Begin();
+            FrameEnds();
+            return true;
+        }
+
+        internal void BeginStep()
+        {
+            if (!separateThread || waitingNow || embed == IntPtr.Zero) return;
+            if (stepping)
+            {
+                // No step for this frame: the next one is given what it read
+                ReadInput();
+                missed = input;
+                inputMissed = true;
+                return;
+            }
+            var seconds = stepOwed;
+            stepOwed = 0f;
+            if (!FrameStarts(seconds, out var width, out var height)) return;
+            fixed (PurrEmbedInput* p = &input)
+            {
+                stepping = library.FrameBegin(embed, seconds, p, width, height) != 0;
+                if (!stepping) library.Frame(embed, seconds, p, width, height); // The system has no thread for it
+            }
+            written = false; // What is written from here on isn't in the step's packet
+            if (stepping)
+            {
+                Steps++;
+                frameMarker.End();
+            }
+            else FrameEnds();
+        }
+
+        PurrEmbedInput missed;
+        bool inputMissed;
+
+        void ReadInput()
+        {
+            PurrInputReader.Read(ref input, 1f, readFrame != Time.frameCount);
+            readFrame = Time.frameCount;
+            editInput?.Invoke(ref input);
+#if PURR_HAS_CONSOLE_PANEL
+            if (ConsoleCapturesInput()) input = default;
+            else if (boundKeys != 0) ConsoleShortcuts(ref input);
+#endif
+            if (inputMissed) PurrInputReader.Add(ref input, ref missed);
+            inputMissed = false;
+            input.PressedAreHeld();
+        }
+
+        // What comes before the game's own part of a frame. False where there's no frame to run
+        bool FrameStarts(float seconds, out float width, out float height)
+        {
+            width = height = 0f;
             if (borrowed != 0) throw new InvalidOperationException("Advance the match after FindAll.Read or CopyTo returns.");
-            if (embed == IntPtr.Zero) return;
+            if (embed == IntPtr.Zero) return false;
             if (networkNow is IPurrNetworkReceive hears)
             {
                 networkMarker.Begin();
                 hears.Receive();
                 networkMarker.End();
-                if (!enabled || embed == IntPtr.Zero) return; // A handler may have ended the runner
+                if (!enabled || embed == IntPtr.Zero) return false; // A handler may have ended the runner
             }
             var asks = sessionAsked.Count > 0;
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -2067,19 +2171,13 @@ namespace PurrNet.Cheetah.Unity
             if (asks)
             {
                 TakeAsked(); // What plain C# asked of the session since the last frame began
-                if (embed == IntPtr.Zero) return;
+                if (embed == IntPtr.Zero) return false;
             }
             ServerFrame();
             SayMade(seconds);
-            PurrInputReader.Read(ref input, 1f, readFrame != Time.frameCount);
-            readFrame = Time.frameCount;
-            editInput?.Invoke(ref input);
-#if PURR_HAS_CONSOLE_PANEL
-            if (ConsoleCapturesInput()) input = default;
-            else if (boundKeys != 0) ConsoleShortcuts(ref input);
-#endif
-            input.PressedAreHeld();
-            float width = Screen.width, height = Screen.height; // The screen the game's views are told of
+            ReadInput();
+            width = Screen.width;
+            height = Screen.height; // The screen the game's views are told of
             if (schema != null)
             {
                 Bind();
@@ -2106,12 +2204,12 @@ namespace PurrNet.Cheetah.Unity
                 library.ReloadCheck(embed);
             }
             ApplyProfiling();
-            var started = Timed ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-            fixed (PurrEmbedInput* p = &input)
-            {
-                library.Frame(embed, seconds, p, width, height);
-            }
-            if (Timed) GameTicks += System.Diagnostics.Stopwatch.GetTimestamp() - started;
+            return true;
+        }
+
+        // ...and after it: what it said, and what the match shows
+        void FrameEnds()
+        {
             Count();
             frameMarker.End();
             Authenticate();
@@ -2133,7 +2231,6 @@ namespace PurrNet.Cheetah.Unity
             var bytes = library.View(embed, &size);
             frames++;
             MovePacket();
-            written = false;
             if (!packet.Read(bytes, size))
             {
                 Show(false);
@@ -2791,7 +2888,7 @@ namespace PurrNet.Cheetah.Unity
         // (ViewsPlaced), so the next plain views read what the pass wrote. False where it didn't run.
         internal bool ViewPass(uint pass)
         {
-            if (Reading > 0 || embed == IntPtr.Zero) return false;
+            if (Held || embed == IntPtr.Zero) return false;
             timeWrite.Begin();
             BeforeFrame?.Invoke(this);
             if (inHearing && !heardKept) KeepHeard();
@@ -2819,7 +2916,7 @@ namespace PurrNet.Cheetah.Unity
 
         bool Reread(bool late)
         {
-            if (Reading > 0 || embed == IntPtr.Zero) return false;
+            if (Held || embed == IntPtr.Zero) return false;
             if (inHearing && !heardKept) KeepHeard();
             if ((late ? library.LateViews(embed, null, 0, 1) : library.ViewAgain(embed)) == 0) return false;
             if (late) written = false; // Written again from the game's local state, what was written since included
@@ -2899,7 +2996,7 @@ namespace PurrNet.Cheetah.Unity
         bool Ask(int type)
         {
             if (schema == null || (uint)type >= (uint)asked.Length) return false;
-            if (written && Reading == 0)
+            if (written && !Held)
             {
                 // A script wrote local state since the packet in hand was: what's read now has it
                 written = false;
@@ -2913,7 +3010,7 @@ namespace PurrNet.Cheetah.Unity
                 readsStale = true;
             }
             if (InPacket(type)) return true;
-            if (Reading > 0) return false; // Not tried: a later ask this frame, outside the reader, writes it again
+            if (Held) return false; // Not tried: a later ask this frame, outside the reader, writes it again
             if (askedAt[type] == packetSerial) return false; // Tried for this packet
             askedAt[type] = packetSerial;
             SendReads();
@@ -5074,7 +5171,7 @@ namespace PurrNet.Cheetah.Unity
         // reader holds the packet's bytes (Reading): the next ask after it writes it again.
         internal void LocalFresh()
         {
-            if (!written || Reading > 0) return;
+            if (!written || Held) return;
             written = false;
             Reread();
         }
@@ -5486,7 +5583,11 @@ namespace PurrNet.Cheetah.Unity
         {
             if (embed == IntPtr.Zero) return 0;
             PurrEmbedStatus before = default;
-            if (kind == PurrRequest.Open) library.Status(embed, &before); // A start held already has its scenes
+            if (kind == PurrRequest.Open) // A start held already has its scenes
+            {
+                library.FrameReady(embed, 1);
+                library.Status(embed, &before);
+            }
             uint request;
             if (text == null) request = library.Request(embed, (uint)kind, null, number);
             else

@@ -373,7 +373,16 @@ static int frame(void *user, const float seconds)
     (void)user;
     purr_embed_input input = {0};
     if (holding) input.keys[SPACE / 8u] |= (uint8_t)(1u << SPACE % 8u);
-    purr_embed_frame(embed, seconds, &input, 640.0f, 360.0f);
+    // A thread of the match's own (Separate Thread, purr_embed_frame_begin), where the test asks for it
+    static int asks = -1, beside, here;
+    if (asks < 0) asks = getenv("PURR_TEST_BESIDE") != NULL;
+    if (asks && purr_embed_frame_begin(embed, seconds, &input, 640.0f, 360.0f)) {
+        purr_embed_frame_ready(embed, true);
+        beside++;
+    } else {
+        purr_embed_frame(embed, seconds, &input, 640.0f, 360.0f);
+        here++;
+    }
     name_room();
     say_log();
     say_told();
@@ -411,6 +420,7 @@ static int frame(void *user, const float seconds)
     fflush(stdout);
     if (step < step_count) return PURR_KEEP_RUNNING;
     purr_embed_destroy(embed);
+    if (asks) printf("frames: %d beside, %d here\n", beside, here);
     printf("done\n");
     fflush(stdout);
     return 0;

@@ -1497,6 +1497,11 @@ extern system AttachMeshes(mut Body body, mut MeshCollider shape, mut Physics ph
 [NativeName("b3t_live_mesh_parts")]
 extern system AttachMeshesParts(Part part, mut MeshCollider shape, mut Physics physics);
 
+// A mesh that code set on an entity with no body: a body falls through it, and nothing else says why
+[Stage(PhysicsStages.Step, 13)]
+[NativeName("b3t_say_mesh_alone")]
+extern system SayMeshAlone(MeshCollider shape, without Body, without Part);
+
 [Stage(PhysicsStages.Step, 14)]
 [NativeName("b3t_live_hull")]
 extern system AttachHulls(mut Body body, mut HullCollider shape, mut Physics physics, without Part);

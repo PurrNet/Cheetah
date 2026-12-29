@@ -3,6 +3,7 @@
 // its hints at the TypeScript's lines and in its names.
 
 import ts from "@typescript/typescript6";
+import { PACKAGE } from "./model.js";
 
 /** Where a line of the Purr came from. */
 export interface Origin {
@@ -52,6 +53,14 @@ export class Out {
         this.lines.push(...other.lines);
         this.origins.push(...other.origins);
         for (const [purr, line] of other.names) this.names.set(purr, line);
+    }
+
+    /** Writes each name of the physics package's, marked till now: with its package where the game has one of that name (`taken`). `PurrTiles` is the lowering's own. */
+    settle(space: string, taken: ReadonlySet<string>): void {
+        const marked = new RegExp(`${PACKAGE}(\\w+)`, "g");
+        this.lines.forEach((text, i) => {
+            if (text.includes(PACKAGE)) this.lines[i] = text.replace(marked, (_, name: string) => (taken.has(name) && !name.startsWith("Purr") ? `${space}.${name}` : name));
+        });
     }
 
     text(): string {

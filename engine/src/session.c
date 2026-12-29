@@ -5695,6 +5695,7 @@ static void server_tick(purr_server *s)
 {
     ticking t;
     tick_begin(s, &t);
+    purr_engine_of(s->game)->ticks_settle(); // One tick at a time: a game's C keeps what one tick makes, whoever's it is
     tick_run(s, &t);
     tick_end(s, &t);
 }
@@ -5733,8 +5734,12 @@ static void fly_tick(purr_server *s, const double now)
     __atomic_store_n(&s->flight_done, 0u, __ATOMIC_RELEASE);
     s->flying = true;
     s->flight_led = jobs->lead(jobs->self, flight_work, s);
-    if (s->flight_led) purr_tick_beside(&s->flight_done); // For C the tick and this thread's local code share
-    else flight_work(s); // No thread for it after all: here, and it ends at the next update all the same
+    if (s->flight_led) {
+        purr_engine_of(s->game)->tick_beside(jobs, &s->flight_done, NULL); // For C a tick and local code share
+    } else { // No thread for it after all: here, and it ends at the next update all the same
+        purr_engine_of(s->game)->ticks_settle(); // As in server_tick
+        flight_work(s);
+    }
 }
 
 // Ends the tick that runs beside the frame, waiting for it where it hasn't returned. Nothing without one.
@@ -5742,10 +5747,7 @@ static void land(purr_server *s)
 {
     if (!s->flying) return;
     const purr_jobs *jobs = s->desc.jobs;
-    if (s->flight_led) {
-        jobs->led(jobs->self);
-        purr_tick_beside(NULL);
-    }
+    if (s->flight_led) purr_engine_of(s->game)->tick_ended(jobs, &s->flight_done);
     s->flying = false;
     s->flights++;
     s->landed_ns = s->flight_ns;
@@ -6009,6 +6011,7 @@ static bool replay_record(const purr_game *g, void *world, const uint8_t *record
     }
     if (parts & FRAME_LOCAL_EVENTS) purr_read_bytes(&r, purr_read_varint(&r));
     if (r.failed || r.at != r.size) return false;
+    purr_engine_of(g)->ticks_settle(); // As in server_tick
     // With `heard`, as the server's own machine's tick records what it sent (tick_run)
     if (heard && g->client_state && g->tick_client_events) {
         purr_event_log *journals = calloc(players, sizeof *journals);
@@ -7698,8 +7701,11 @@ static void say_unanswered(purr_client *c, const double patience)
     copy_message(c->message, said, PURR_MESSAGE_BYTES - 1u);
 }
 
+static void consensus_rest(purr_client *c);
+
 static void go_offline(purr_client *c, const purr_disconnect_reason reason)
 {
+    consensus_rest(c);
     purr_preparation_free(c->preparation);
     c->preparation = NULL;
     purr_event_log_clear(&c->preparation_events);
@@ -7982,6 +7988,7 @@ static void compare_difference(purr_client *c, const void *theirs, const uint32_
             ran = d && download_whole(d);
         }
         ran = ran && !(g->prepare_pending && g->prepare_pending(c->differed_mine));
+        purr_engine_of(g)->ticks_settle(); // As in server_tick
         ran = ran && apply_frame_to(c, c->differed_mine, frame, false, NULL) >= 0;
         if (ran) c->differed_mine_tick++;
     }
@@ -8072,6 +8079,7 @@ static const void *base_for(purr_client *c, const uint32_t tick, const uint8_t k
 static void run_base(purr_client *c)
 {
     const purr_game *g = c->game;
+    purr_engine_of(g)->ticks_settle(); // As in server_tick
     while (c->base_ticks && c->snapshot_tick > BASE_TICKS - c->base_ticks) {
         if (g->prepare_pending && g->prepare_pending(c->base)) break; // It loads a scene: no tick runs before that's in
         g->tick(c->base, c->desc.jobs);
@@ -9255,6 +9263,7 @@ static void mirror_tick(purr_server *s, const uint32_t tick, const bool heard)
 static void run_tick(purr_client *c, void *world, const uint32_t tick)
 {
     const purr_game *g = c->game;
+    purr_engine_of(g)->ticks_settle(); // As in server_tick
     c->ran++;
     purr_event_log *events = g->tick_events ? purr_hearing_begin(&c->hearing, tick) : NULL;
     if (events) purr_event_log_take(events, &c->preparation_events);
@@ -9511,6 +9520,7 @@ static quiet_run run_quietly(purr_client *c, void *world, const uint32_t tick)
         if (c->ran_now == 0u) c->began_now = now;
         else if (c->ran_now >= c->room.least && now - c->began_now >= c->room.time) return QUIET_WAITS;
     }
+    purr_engine_of(g)->ticks_settle(); // As in server_tick
     if (apply_frame_to(c, world, frame, false, NULL) < 0) return QUIET_FAILED;
     c->ran++;
     c->ran_now++;
@@ -11733,6 +11743,7 @@ void purr_client_destroy(purr_client *c)
     free(c->scratch);
     free(c->packet);
     if (c->consensus) {
+        consensus_missed_free(c);
         purr_preparation_free(c->consensus->preparation);
         free_world(c->game, c->consensus->replay);
         free(c->consensus->replay);
@@ -13510,7 +13521,9 @@ const void *purr_session_over(const purr_session *s)
 
 void purr_session_set_alongside(purr_session *s, const bool on)
 {
-    if (s) s->desc.alongside = on;
+    if (!s) return;
+    if (!on) settle(s);
+    s->desc.alongside = on;
 }
 
 uint64_t purr_session_alongside_ns(const purr_session *s, uint32_t *ended)
@@ -13779,6 +13792,11 @@ struct purr_shards *purr_session_shards(const purr_session *s)
 bool purr_session_hostless(const purr_session *s)
 {
     return s->client && s->client->consensus && s->client->state != PURR_SESSION_OFFLINE;
+}
+
+bool purr_session_comes_late(const purr_session *s)
+{
+    return purr_session_hostless(s) && s->client->consensus->missed;
 }
 
 bool purr_session_can_reload(const purr_session *s)

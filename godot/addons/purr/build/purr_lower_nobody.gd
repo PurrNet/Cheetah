@@ -219,7 +219,11 @@ func settle(lower: PurrLower) -> void:
 				_hold(c.file, name, type)
 				if type.begins_with("Player:"):
 					signals["Changed<%s%s.%s>" % [cls, "Statics" if table == "statics" else "", name]] = {"0": type, "1": type}
-		for f in c.funcs:
+	for type: String in lower.data.types:   # a data class's own
+		for name: String in lower.data.types[type].fields:
+			_hold(type, name, _typed(lower.data.types[type].fields[name].type, "data:%s.%s" % [type, name]))
+	for cls: String in lower._classes:
+		for f in lower._classes[cls].funcs:
 			var key := "%s.%s" % [cls, f.name]
 			if not lower._workers.has(key):
 				continue
@@ -229,7 +233,7 @@ func settle(lower: PurrLower) -> void:
 				returns[worker] = type
 			for i in f.params.size():
 				var given := lower.param_ctx_type(cls, f.name, i, f.params[i].type)
-				if given.contains("PlayerID"):
+				if given.contains("PlayerID") or lower.data.types.keys().any(func(one: String) -> bool: return held.has(one) and given.contains(one)):
 					takes[worker] = takes.get(worker, {}).merged({str(i): given})
 
 	for sig: String in lower._signals:
@@ -374,6 +378,10 @@ func _guess(lower: PurrLower, name: String) -> Array:
 				if lower._classes[cls].get(table, {}).has(name):
 					places.append("%s:%s.%s" % [table.trim_suffix("s"), cls, name])
 					types[lower._classes[cls][table][name].type] = true
+		for type: String in lower.data.types:
+			if lower.data.types[type].fields.has(name):
+				places.append("data:%s.%s" % [type, name])
+				types[lower.data.types[type].fields[name].type] = true
 		var its := RegEx.create_from_string("\\b(?:var|const|func|signal|enum)\\s+%s\\b|[\"']%s[\"']|[{,]\\s*%s\\s*=" % [name, name, name])   # a field, or a dictionary's key
 		if types.size() != 1 or not str(types.keys()[0]).contains("PlayerID") \
 				or Array(ClassDB.get_class_list()).any(func(cls: String) -> bool: return ClassDB.class_get_property_getter(cls, name) != &"") \

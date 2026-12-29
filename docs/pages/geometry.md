@@ -42,6 +42,7 @@ public class Island : SimulatedIdentity
 ```
 
 ```gdscript godot file=island.gd
+# On a StaticBody3D: that is the body the mesh collides as
 class_name Island
 extends SimulatedIdentity
 
@@ -101,7 +102,7 @@ public partial class Island : SimulatedStaticBody3D
 ```
 
 ```ts web
-import { Events, Geometry, on, PurrMeshCollider, Simulated, Vec2, Vec3, type f32, type i32 } from "@purrnet/cheetah";
+import { defineEntity, Events, Geometry, on, Physics3D, PurrMeshCollider, Simulated, Vec2, Vec3, type f32, type i32 } from "@purrnet/cheetah";
 
 export class Island extends Simulated {
     triangles: i32 = 0;
@@ -125,6 +126,12 @@ export class Island extends Simulated {
         PurrMeshCollider.set(this, mesh);
     }
 }
+
+// Land.spawn() makes it: the mesh collides as the static body beside it
+export const Land = defineEntity({
+    island: Island,
+    body: new Physics3D.Body({ type: "static" }),
+});
 ```
 
 ```cpp unreal
@@ -291,6 +298,8 @@ mesh changes, or clear it.
 :::
 
 :::godot
+- Put the script on a `StaticBody3D`. On a plain `Node3D` the mesh has no body, so everything falls through it, and the
+  Output panel says so.
 - `PurrMeshCollider.set_mesh(node, mesh)` sets it on a `StaticBody3D` (`set_triangles(node, vertices, indices)` from
   your own lists), and `PurrMeshCollider.clear(node)` removes it.
 - To spawn pieces of ground, make a scene with a `SimulatedIdentity` root, a `StaticBody3D` child and a
@@ -299,6 +308,7 @@ mesh changes, or clear it.
 :::
 
 :::web
+- Give the entity a static `Physics3D.Body`. Without one everything falls through the mesh, and the console says so.
 - `PurrMeshCollider.set(entity, mesh)` sets it (`set(entity, vertices, indices)` from your own lists), and
   `PurrMeshCollider.clear(entity)` removes it.
 :::

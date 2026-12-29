@@ -91,20 +91,29 @@ const levels = p => p.lines.filter(l => l.startsWith('level ')).join('; ');
 const to = (lay, key = KEY, regions = ['local']) => 'route:' + [lay.url, key, ...regions].join('|');
 const network = ['--network', '1200', '--consensus'];
 
-test('two players meet, a third comes late, and each hears the others', { regions: ['far', 'local'], slow: ['far'] }, async (lay, player) => {
+for (const beside of web ? [false] : [false, true]) test('two players meet, a third comes late, and each hears the others' + (beside ? ', each with a thread for the match' : ''),
+    { regions: ['far', 'local'], slow: ['far'] }, async (lay, player) => {
+    const env = beside ? { PURR_TEST_BESIDE: '1' } : {};
     // From a solo match that has run a while: the room's match is a fresh one. Each bumps once it saw three players, and
     // nobody leaves before all did, so that one slow to a frame can't miss the third's whole visit
     const a = player('opener', mode, ['ticks:60', 'open', 'opening', 'in', 'players:2', 'hold', 'held:60', 'release',
-        'players:3', 'bump', 'bumps:4', 'players:1', 'leave']);
+        'players:3', 'bump', 'bumps:4', 'players:1', 'leave'], env);
     const [, code, number, server, ticks] = await a.line(/^room (\w{6}) player (\d) server (\d) ticks (\d+)/);
     check(server === '0' && Number(ticks) < 50, `the room's match isn't a fresh one with no host: server ${server}, ${ticks} ticks`);
     const b = player('joiner', mode, [`join: ${code.toLowerCase()} `, 'in', 'players:2', 'bump', 'hold', 'held:60', 'players:3',
-        'bump', 'bumps:4', 'leave']);
+        'bump', 'bumps:4', 'leave'], env);
     await b.line(/^did held/);
-    const c = player('late', [...mode, '--join', code], ['in', 'held:60', 'players:3', 'bump', 'bumps:4', 'leave']);
+    const c = player('late', [...mode, '--join', code], ['in', 'held:60', 'players:3', 'bump', 'bumps:4', 'leave'], env);
     const [, , second] = await b.line(/^room (\w{6}) player (\d)/), [, , third] = await c.line(/^room (\w{6}) player (\d)/);
     check(new Set([number, second, third]).size === 3, 'two players have one number');
     await Promise.all([a.done(), b.done(), c.done()]);
+    if (beside) {
+        // The late one's thread has the ticks it missed first, and its frames after
+        const [, on, off] = await c.line(/^frames: (\d+) beside, (\d+) here$/);
+        check(Number(on) > 0 && Number(off) > 0, `the late one had ${on} frames on the match's thread and ${off} off it`);
+        const [, , none] = await a.line(/^frames: (\d+) beside, (\d+) here$/);
+        check(none === '0', `the opener had ${none} frames off the match's thread`);
+    }
     check(lay.farewells === 3 && lay.rooms.size === 0, `the relay heard ${lay.farewells} players leave, ${lay.rooms.size} rooms are left`);
     check(lay.batched > 0, 'no frame sent its messages as one');
     const grants = lay.asked.filter(x => x.path.startsWith('/consensus/'));

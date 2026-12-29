@@ -228,6 +228,25 @@ event(EarlySpawned) Setup(with Main) { Spawn(Transform, Runner { title = "The on
         assert.equal(stated(hand.file).PurrPlayerCamera, undefined, "it's said again where it changes");
     }
 
+    // Several inputs are one, each field under the name of its own
+    const several = game("several", `enum Wield : byte { Bow, Axe }
+input Walk { float2 way; bool jump; }
+input Fight { Wield wield; int? target; }
+component Fighter { int aimed; }
+event(PlayerJoined joined) Come() { Spawn(Fighter, Owner { player = joined.player }); }
+system Aim(with Owner, Walk walk, Fight fight, mut Fighter fighter) { if (walk.jump && fight.wield == Wield.Axe) fighter.aimed = fight.target ?? 0; }`);
+    const severalId = await built(several, "web", "--release"), both = await replay(several, severalId);
+    assert.equal(both.code, 0, both.said);
+    const two = byHand(both.bytes);
+    assert.deepEqual(two.schema.input.slice(0, 2).map(f => [f.name, f.fields.map(i => i.name)]), [["Walk", ["way", "jump"]], ["Fight", ["wield", "target"]]]);
+    two.tick();
+    two.tell({ Walk: { way: [0.5, -1], jump: true }, Fight: { wield: "Axe", target: 7 }, camera });
+    two.tick();
+    const { Inputs: sent, Fighter: fighter, PurrPlayerCamera: from } = stated(two.file);
+    assert.deepEqual(sent, { "Walk.way.x": 0.5, "Walk.way.y": -1, "Walk.jump": true, "Fight.wield": "Axe", "Fight.target.value": 7, "Fight.target.hasValue": true });
+    assert.equal(fighter.aimed, 7);
+    near([from["position.x"], from["position.y"], from["position.z"]], camera.position, "the camera beside them");
+
     // The same place in each engine's own world, in the axes and the units of a recording: what's ahead of a player and on
     // their right is so in it, and a crate and a capsule stand as they stood
     const worlds = {

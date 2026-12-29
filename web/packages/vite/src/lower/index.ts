@@ -17,7 +17,7 @@ import {
     type SimPlain, type SimStruct, type SimTreeNode,
 } from "./model.js";
 import { loadsOf, opensRooms, type Load } from "./loads.js";
-import { TILES } from "./physics.js";
+import { markPhysics, PACKAGE, TILE_OUTLINES, TILES } from "./physics.js";
 import { Out, type Origin } from "./out.js";
 import { Tree, type Dispatch, type Picked, type Region, type Variant } from "./tree.js";
 import { Helpers, MATCH_CLOCKS } from "./helpers.js";
@@ -538,7 +538,7 @@ class Writer {
         }
         for (const name of [...this.support].sort()) {
             out.blank();
-            for (const line of SUPPORT[name]!) out.line(0, line, null);
+            for (const line of SUPPORT[name]!) out.line(0, markPhysics(line), null);
         }
         for (const name of [...this.customSupport.keys()].sort()) {
             out.blank();
@@ -580,6 +580,8 @@ class Writer {
             }
         }
         this.writeStructs();
+        const declared = out.lines.flatMap(line => /^(?:component|singleton|struct|event|enum|input) @?(\w+)/.exec(line)?.[1] ?? []);
+        out.settle(`Box${this.classes.physics}D`, new Set(declared));
         return out;
     }
 
@@ -645,14 +647,16 @@ class Writer {
                 if (slot.tsName === "TilemapCollider" && !declared.has("PurrTiles")) {
                     declared.add("PurrTiles");
                     this.out.blank();
-                    for (const line of TILES) this.out.line(0, line, slot.node);
+                    for (const line of TILES) this.out.line(0, markPhysics(line), slot.node);
                 }
                 this.out.blank();
                 this.out.line(0, `/// The ${slot.key} of an entity: a ${slot.tsName} that is a part of it, on an entity of its own`, slot.node);
-                this.out.line(0, `component ${slot.part.kept} { Entity<${isWheel(slot) ? WHEEL_COMPONENT : slot.purr}> of; }`, slot.node);
+                this.out.line(0, `component ${slot.part.kept} { Entity<${isWheel(slot) ? WHEEL_COMPONENT : PACKAGE + slot.purr}> of; }`, slot.node);
             }
         }
     }
+
+    private tileOutlines = false;
 
     /** Attaches extra compound / tilemap `Part` shapes to a spawned `defineEntity`. */
     private attachPartsFunction(ent: SimEntity): void {
@@ -673,6 +677,11 @@ class Writer {
         }, dummyMethod, new Out(), this.problems);
         const { params, lines } = helper.compileEntityParts(ent);
         if (!lines.length) return;
+        if (!this.tileOutlines && lines.some(line => line.includes(`${PACKAGE}Chain {`) && line.includes(" PurrTile {"))) {
+            this.tileOutlines = true;
+            out.blank();
+            for (const line of TILE_OUTLINES) out.line(0, markPhysics(line), ent.node.name);
+        }
         out.blank();
         out.line(0, `Entity<${ent.name}> purrAttachParts_${ent.name}(${[`Entity<${ent.name}> owner`, ...params].join(", ")})`, ent.node.name);
         out.line(0, "{", null);
@@ -1390,7 +1399,7 @@ class Writer {
             out.line(0, `system ${purr}(${params.join(", ")})`, method.node.name);
         } else if (method.kind === "on") {
             const event = method.event === "Started" ? "EarlySpawned"
-                : method.eventChunk && each ? method.event!.replace("Chunks.", "Chunks.Chunk") : method.event!;
+                : method.eventChunk && each ? method.event!.replace("Chunks.", "Chunks.Chunk") : `${method.eventPhysics ? PACKAGE : ""}${method.event!}`;
             if (method.changedField) {
                 out.line(0, `${method.isAsync ? "async " : ""}event(${event} purrChange) ${purr}(${params.join(", ")})`,
                          method.node.name);

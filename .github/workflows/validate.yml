@@ -949,7 +949,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(needs.plan.outputs.unreal_linux == 'smoke' && '["smoke"]' || inputs.unreal_machine == 'standard' && '["smoke","editor","demo","package"]' || '["all"]') }}
+        part: ${{ fromJSON(needs.plan.outputs.unreal_linux == 'smoke' && '["smoke"]' || inputs.unreal_machine == 'standard' && '["smoke","play-1","play-2","play-3","pressed","demo","package"]' || '["all"]') }}
     runs-on: ${{ fromJSON(inputs.unreal_machine == 'standard' && '"ubuntu-24.04"' || '{"group":"Cheetah Unreal"}') }}
     timeout-minutes: ${{ needs.plan.outputs.unreal_linux == 'smoke' && 60 || inputs.unreal_machine == 'standard' && 180 || 120 }}
     env:

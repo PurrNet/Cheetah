@@ -392,6 +392,16 @@ namespace PurrNet.Cheetah
             set => PurrGodotBridge.CorrectionSmoothing = value;
         }
 
+        /// <summary>
+        /// Runs the simulation on its own thread, so a slow tick doesn't hold up the frame. What you see is one frame
+        /// later, or more while ticks are slow. Starts as Project Settings &gt; Cheetah &gt; Separate Thread.
+        /// </summary>
+        public static bool SeparateThread
+        {
+            get => PurrGodotBridge.SeparateThread;
+            set => PurrGodotBridge.SeparateThread = value;
+        }
+
         public static void SetDesyncCheck(bool on) => PurrGodotBridge.SetDesyncCheck(on);
         public static byte[] SaveCheckpoint() => PurrGodotBridge.SaveCheckpoint();
         public static bool LoadCheckpoint(byte[] bytes) => PurrGodotBridge.LoadCheckpoint(bytes);

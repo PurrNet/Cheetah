@@ -1475,7 +1475,8 @@ float purr_session_ease_seconds(const purr_session *s);
 void purr_session_keep_differences(purr_session *s, bool on);
 bool purr_session_difference_of(purr_session *s, purr_client_difference *out);
 // Whether the match this machine runs has its ticks beside the frame from now
-// on (purr_session_desc.alongside), as a new build's settings may say.
+// on (purr_session_desc.alongside), as a new build's settings may say. Turned
+// off, the tick that runs beside this frame has ended when it returns.
 void purr_session_set_alongside(purr_session *s, bool alongside);
 // What the last tick that ran beside the frame took on its thread, in
 // nanoseconds, and how many have ended: for a host that says where a frame's
@@ -1534,6 +1535,10 @@ bool purr_session_can_reload(const purr_session *s);
 // Whether this machine is in a match with no host (purr_session_join_consensus):
 // everyone in it runs the same build.
 bool purr_session_hostless(const purr_session *s);
+// Whether this player came to such a match late and isn't in it yet: the ticks it had before are run first, on the
+// leading thread of a pool that has one (purr_jobs.lead). A host that runs whole updates on that thread runs them on
+// its own while this is true.
+bool purr_session_comes_late(const purr_session *s);
 // Asked each frame by a host that has `next` ready: true once it can take over,
 // which it then does before the next update. In a match with no host it says
 // so to the others, and that is right after the tick by which everyone in it

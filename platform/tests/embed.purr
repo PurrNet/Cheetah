@@ -1,5 +1,9 @@
 // platform/tests/embed.c runs this through purr/embed.h, as another program would.
+#if ALONGSIDE // platform/tests/embed_beside.c, built twice
+settings { tickRate = 30; ticksAlongsideViews = true; }
+#else
 settings { tickRate = 30; }
+#endif
 
 scene Main { }
 scene Arena { int rounds = 3; }

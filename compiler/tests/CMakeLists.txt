@@ -962,6 +962,10 @@ if(NOT PURR_TOOLS_ONLY)
     purr_e2e_test(web_body_on_some_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_body_on_some_run/game.purr"
         PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
     target_link_libraries(purrc_e2e_web_body_on_some_run PRIVATE purr_box3d)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/physics-names/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_physics_names_run/game.purr" COPYONLY)
+    purr_e2e_test(web_physics_names_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_physics_names_run/game.purr"
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+    target_link_libraries(purrc_e2e_web_physics_names_run PRIVATE purr_box3d)
     # ...and its other queries (web/tests/lower/queries, queries2d)
     configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/queries/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_queries_run/game.purr" COPYONLY)
     purr_e2e_test(web_queries_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_queries_run/game.purr"
@@ -971,6 +975,10 @@ if(NOT PURR_TOOLS_ONLY)
     purr_e2e_test(web_queries2d_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_queries2d_run/game.purr"
         PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
     target_link_libraries(purrc_e2e_web_queries2d_run PRIVATE purr_box2d)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/tilemap-seams/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_seams_run/game.purr" COPYONLY)
+    purr_e2e_test(web_tilemap_seams_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_seams_run/game.purr"
+        PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
+    target_link_libraries(purrc_e2e_web_tilemap_seams_run PRIVATE purr_box2d)
     # Physics2D.IgnoreCollision from code, in Unity: a pair ignored falls through, and one said to meet again is pushed out
     # (compiler/csharp/tests/identity-ignore2d)
     configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-ignore2d/identity-ignore2d.purr.expected"

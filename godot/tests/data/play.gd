@@ -107,6 +107,9 @@ func _nobody(n: DataNobody) -> String:
 	var one := n.someone
 	if not n.seeker in [one, -1] or n.seats != ([-1, n.seeker] as Array[int]) or DataNobody.last != n.seeker:
 		return "seeker is %d, seats %s, last %d" % [n.seeker, n.seats, DataNobody.last]
+	var chair := n.chairs[0]
+	if chair.who != n.seeker or chair.sat() != (n.seeker != -1) or chair.last != 0:
+		return "seeker is %d, and the chair %s" % [n.seeker, inst_to_dict(chair)]
 	var had := one if n.seeker == -1 else -1
 	if n.ticks >= 30 and n.after != ({one: -1, -1: one} as Dictionary[int, int]):
 		return "after is %s" % n.after
@@ -117,7 +120,7 @@ func _nobody(n: DataNobody) -> String:
 		return "seeker is %d, and this machine's code was handed %s" % [n.seeker, n._said]
 	if n.told > 0 and n.asked != -1 or n.told == 0 and n.ticks > 200:
 		return "a command handed nobody ran %d times, with %d" % [n.told, n.asked]
-	told = n.told > 0 and n._said.size() == 5 and n._said.worker == one
+	told = n.told > 0 and n._said.size() == 6 and n._said.worker == one and n._said.empty == 1
 	return "" if told or n.ticks < 200 else "this machine's code was handed only %s" % n._said
 
 

@@ -1223,10 +1223,45 @@ func outside_said(written: String) -> String:
 	return ""
 
 
+## Godot's types the match has no value of, and what keeps the same there
+const INSTEAD := {
+	"Transform3D": "keep its place in a Vector3 and its rotation in a Quaternion",
+	"Transform2D": "keep its place in a Vector2 and its rotation in a float",
+	"Basis": "use a Quaternion, such as `Quaternion.IDENTITY` or `Quaternion(Vector3.UP, angle)`",
+	"Plane": "keep its normal in a Vector3 and its distance in a float",
+	"NodePath": "export the node itself: `@export var door: %s`",
+	"Callable": "keep an enum of what there is to do, and `match` it where it's done",
+}
+
+
+## What to use where a type is or has in it one of INSTEAD, or ""
+func instead(what: String, gd_type: String) -> String:
+	for type: String in INSTEAD:
+		if RegEx.create_from_string("\\b%s\\b" % type).search(gd_type) == null:
+			continue
+		var how: String = INSTEAD[type]
+		if type == "NodePath":
+			how = how % ("Node2D" if flat else "Node3D")
+		if gd_type == type:
+			return "%s can't be a %s in the match. %s." % [what, type, how[0].to_upper() + how.substr(1)]
+		return "%s can't have type `%s` in the match. For each, %s." % [what, gd_type, how]
+	return ""
+
+
+# The type of INSTEAD that a value written out is, `Transform3D.IDENTITY` or `Basis(...)`, or ""
+static func unheld(e) -> String:
+	while e is Dictionary and e.k in ["call", "attr", "paren"]:
+		e = e.callee if e.k == "call" else e.obj if e.k == "attr" else e.e
+	return e.id if e is Dictionary and e.k == "name" and INSTEAD.has(e.id) else ""
+
+
 func _type_error(line: int, col: int, code: String, what: String, gd_type: String, example: String) -> void:
 	var plain := outside_said(gd_type)
 	if plain != "":
 		_error(line, col, "PGD0123", plain)
+		return
+	if instead(what, gd_type) != "":
+		_error(line, col, code, instead(what, gd_type))
 		return
 	var named: Array = _inputs.keys().filter(func(own): return RegEx.create_from_string("\\b%s\\b" % own).search(gd_type) != null)
 	if not named.is_empty():
@@ -1343,6 +1378,12 @@ func _purr_type(t: String, ctx_cls := "") -> String:
 	return ""
 
 
+## The simulated base with the speed of one of Godot's own bodies (`RigidBody3D`), or "": a script on it isn't known
+static func moving_body(cls: String) -> String:
+	var base := "Simulated" + cls.trim_prefix("Simulated")
+	return base if base in ["SimulatedRigidBody3D", "SimulatedVehicleBody3D", "SimulatedCharacterBody3D", "SimulatedRigidBody2D", "SimulatedCharacterBody2D"] else ""
+
+
 ## The lowering's own type of a GDScript type: TYPES' names, "Entity:<Class>" or "Entity", "PackedScene",
 ## "Enum:<Class>.<Enum>", "Array[<ctx>]", "Dictionary[<ctx>, <ctx>]"
 func _ctx_type(t: String, ctx_cls := "") -> String:
@@ -1371,6 +1412,8 @@ func _ctx_type(t: String, ctx_cls := "") -> String:
 		return PurrLowerVehicle.CAR
 	if t in ["VehicleBody3D", "VehicleWheel3D"] or t in PurrLowerShape.TYPES or PurrLowerShape.SHAPES.has(t) or t in PurrLowerRay.TYPES:
 		return "Entity:" + t   # Whose members simulated code has with no class of the game's (PurrLowerVehicle, PurrLowerShape, PurrLowerRay)
+	if moving_body(t) != "":
+		return "Entity:" + t   # ...and a body's speed
 	if t in NODE_TYPES:
 		return "Entity"
 	if t == ("KinematicCollision2D" if flat else "KinematicCollision3D"):
@@ -2695,6 +2738,16 @@ func _field_decl_line(c: Dictionary, f: Dictionary, is_static: bool) -> String:
 				_type_error(f.line, f.col, "PGD0005", "`%s`" % f.name, "Dictionary", "var %s: Dictionary[int, int] = {}" % f.name)
 			elif f.value != null and outside_said(_written_new(f.value)) != "":
 				_error(f.line, f.col, "PGD0123", outside_said(_written_new(f.value)))
+			elif unheld(f.value) != "":
+				_error(f.line, f.col, "PGD0005", instead("`%s`" % f.name, unheld(f.value)))
+			elif f.value != null and f.value.k == "call" and f.value.callee.k == "name" and f.value.callee.id in ["preload", "load"]:
+				var path: String = f.value.args[0].text if f.value.args.size() == 1 and f.value.args[0].k == "str" else ""
+				if path.get_extension() in ["tscn", "scn"]:
+					_error(f.line, f.col, "PGD0003", "Write `%svar %s: PackedScene = %s(\"%s\")`, with its type." % ["static " if is_static else "", f.name, f.value.callee.id, path])
+				else:
+					_error(f.line, f.col, "PGD0005", "`%s` can't hold a Resource in the match. Name it `_%s` to use it outside simulated code." % [f.name, f.name])
+			elif f.value != null and f.get("inferred", false):
+				_error(f.line, f.col, "PGD0003", "The type of `%s` can't be told from its value. Write it, for example `%svar %s: int = 0`, and set it in `spawned` where it takes a function." % [f.name, "static " if is_static else "", f.name])
 			else:
 				_error(f.line, f.col, "PGD0003", "Give `%s` a type or infer it with `%svar %s := value`." % [f.name, "static " if is_static else "", f.name])
 		elif _resource_in(f.type) != "":
@@ -2714,7 +2767,7 @@ func _field_decl_line(c: Dictionary, f: Dictionary, is_static: bool) -> String:
 	if f.value != null and has_player_type(f.type):   # an int field that holds a player: its first value, a player's number or nobody's
 		var ctx := _ctx_of({}, "const")
 		ctx.const_class = c.name
-		ctx.note_nobody("%s:%s.%s" % ["static" if is_static else "field", c.name, f.name], f.name, f.value)
+		ctx.note_nobody("%s.%s" % [c.get("slot", "%s:%s" % ["static" if is_static else "field", c.name]), f.name], f.name, f.value)
 		var number = ctx.nobody_number(f.value)
 		if f.type == "PlayerID" and number is int:
 			return line + (" = PlayerID(%d);" % (number - 1) if number > 0 else ";")
@@ -4238,7 +4291,7 @@ func _on_a_body(n: Dictionary, scene_file: String) -> void:
 	for c: String in _classes[cls].chain:
 		if not _place_asked.has(c):
 			continue
-		var at: Dictionary = _place_lines.get(c, {"file": _classes[c].file, "line": 0, "col": 0})
+		var at: Dictionary = _place_lines.get(c, {"file": _classes.get(c, {}).get("file", ""), "line": 0, "col": 0})
 		var native: String = body.get("native_class", "")
 		var own := "Simulated" + native
 		var first: String = _classes[cls].chain[0]   # what extends the simulated base itself
@@ -5035,7 +5088,7 @@ func _shapes_held(n: Dictionary, scene := "") -> bool:
 			problem = "%s's %s is a %s, which isn't supported. Use a box, sphere, capsule, cylinder, convex, concave polygon or height map shape." % [path, s.path, s["class"]]
 		elif s.kind in ["Mesh", "HeightField"] and body.type != "Static":
 			code = "PGD0088"
-			problem = "%s has a %s, which only a StaticBody3D supports. Use ConvexPolygonShape3D, boxes, spheres or capsules on moving bodies." % [path, "ConcavePolygonShape3D" if s.kind == "Mesh" else "HeightMapShape3D"]
+			problem = "%s has a %s, which only a StaticBody3D supports. Use ConvexPolygonShape3D, boxes, spheres or capsules on moving bodies." % [path, "%s's mesh" % s.from if s.has("from") else "ConcavePolygonShape3D" if s.kind == "Mesh" else "HeightMapShape3D"]
 		elif s.kind == "HeightField" and scene != "":
 			code = "PGD0088"
 			problem = "%s can't contain a HeightMapShape3D, because code instantiates it. Put the terrain in the main scene." % scene
@@ -6701,7 +6754,7 @@ func is_worker_type(t: String, ctx_cls := "") -> bool:
 		return true
 	if data.types.has(t.trim_suffix("?")):
 		var of: Dictionary = data.types[t.trim_suffix("?")]
-		return of.fields.values().all(func(f: Dictionary) -> bool: return is_worker_type(f.type if f.type != "" else "int", of.owner))
+		return of.fields.values().all(func(f: Dictionary) -> bool: return is_worker_type(f.type.replace("PlayerID", "int") if f.type != "" else "int", of.owner))
 	if t == "" or shared_types.has(t):
 		return false
 	var g := parse_generic(t)

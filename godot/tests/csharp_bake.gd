@@ -1331,6 +1331,8 @@ func _plain_places() -> void:
 	_check("a plain node's place on a body is refused where the code has it", said.size() == 2 and said[0].begins_with("Crate.cs:12 PGD0120 ")
 		and said[0].contains("A in res://main.tscn, which has Crate, is a RigidBody3D") and said[0].contains("Make Crate extend SimulatedRigidBody3D instead of SimulatedIdentity.")
 		and said[1].contains("D in res://main.tscn, which has Sub, is a StaticBody3D") and said[1].contains("Make Crate extend SimulatedStaticBody3D"), "\n    ".join(said))
+	var based := PurrBuildCSharp.place_problems([nodes[3]], "res://main.tscn", by_name).map(func(d: Dictionary) -> String: return "%s:%d %s %s" % [d.file, d.line, d.code, d.message])
+	_check("...and where only the class under it is in the scene", based.size() == 1 and based[0].begins_with("Crate.cs:12 PGD0120 ") and based[0].contains("Make Crate extend SimulatedStaticBody3D"), "\n    ".join(based))
 	var root := Node3D.new()
 	var car := VehicleBody3D.new()
 	car.name = "Car"

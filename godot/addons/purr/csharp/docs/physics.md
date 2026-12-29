@@ -78,6 +78,8 @@ Or move a simulated node the deck is under, and [the deck goes with it](#a-body-
 | `CollisionShape3D` children: `BoxShape3D`, `SphereShape3D`, `CapsuleShape3D` | A box, a sphere, a capsule |
 | `ConvexPolygonShape3D`; `CylinderShape3D` | A convex hull; a cylinder as a hull of its two rims, 16 points each |
 | `ConcavePolygonShape3D`, `HeightMapShape3D` on a `StaticBody3D` | A triangle mesh; a height field |
+| `CollisionPolygon3D` | A convex hull for each convex piece of it |
+| A CSG shape with **Use Collision** on, a `GridMap` | A static body: the shape's triangles; the shapes of the grid's tiles, boxes side by side joined into one |
 | A second shape of a kind | One more part of the body |
 | The node's scale and the shape's | In the shape: a box's size by each axis, a sphere's radius by the largest, a capsule's radius by x and z and its height by y |
 | Collision Layer and Collision Mask | The same, met by Godot's rule: two meet where either one's mask has the other's layer (Layers, below) |
@@ -94,6 +96,10 @@ or a height map in a scene code instantiates (PGD0088: use a convex shape on wha
 **Constant Force** or **Constant Torque** (PGD0092: push it from its script's tick); a physics body's own `scale` set by
 code (PGD0015; PGC0003 in C#: scale a node it's under). A game has 2D physics or 3D, not both (PGD0091 in GDScript,
 PGC0002 in C#).
+
+**Left out, each with a warning** (PGD0092): a `StaticBody3D`'s **Constant Linear** or **Angular Velocity** (a conveyor belt)
+and an `Area3D`'s **Gravity** or **Damp Space Override**: keep what enters and leaves a `SimulatedArea3D` in a list, and push
+each from its tick. A body an `AnimationPlayer` moves stays where the scene has it: move it from its own script's tick.
 
 ### A body under a node that moves
 

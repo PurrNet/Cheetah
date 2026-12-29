@@ -194,6 +194,8 @@ that's how many ticks the player is ahead.
   [hitting what a player saw](physics.md#hitting-what-a-player-saw) and
   [your own check of who joins](who-joins.md) need a Player Hosted game or a dedicated server.
 - No [native functions](native-functions.md) while the match starts.
+- C of your own (`extern` functions) that both the match and your frames call has to be thread safe. Whoever joins
+  late runs the ticks they missed on another thread, so their game doesn't stutter.
 - Every player's machine has the whole match, so a changed game could read what another player should not see.
 
 A game that asks for more hears which limit it met when it opens a room.

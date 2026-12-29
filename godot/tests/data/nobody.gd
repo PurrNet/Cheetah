@@ -8,6 +8,14 @@ signal passed(to: int, had: int)
 
 const NOBODY := -1
 
+class Chair:
+	var who := -1
+	var last := 0
+
+	func sat() -> bool:
+		return who != -1
+
+
 static var last := NOBODY
 
 var someone := -1
@@ -15,6 +23,7 @@ var seeker := -1
 var holder := 0
 var seats: Array[int] = [-1, -1]
 var after: Dictionary[int, int] = {}
+var chairs: Array[Chair] = [Chair.new()]
 var wrote := ""
 var asked := -1
 var told := 0
@@ -47,6 +56,8 @@ func _step(_delta: float) -> void:
 	seats[1] = seeker
 	after[seeker] = had
 	last = seeker
+	chairs[0].who = seeker
+	chairs[0].last = holder
 	wrote = str(seeker) + " %d" % someone
 	passed.emit(seeker, had)
 	_play(seeker)
@@ -73,6 +84,11 @@ func _process(_delta: float) -> void:
 		_asked = 1
 		Simulated.send_command(ask, [seeker])
 		_said.worker = await Simulated.worker(next_of, seeker, someone)
+		_said.empty = await Simulated.worker(empty_of, chairs)
+
+
+func empty_of(all: Array[Chair]) -> int:
+	return all.filter(func(c: Chair) -> bool: return c.who == -1).size()
 
 
 func next_of(whom: int, other: int) -> int:

@@ -201,6 +201,17 @@ namespace PurrNet.Cheetah
             }
         }
 
+        internal static bool SeparateThread
+        {
+            get => Runner()?.Get("separate_thread").AsBool() ?? false;
+            set
+            {
+                var runner = Runner();
+                if (runner == null) GD.PushError("Purr: Session.SeparateThread can't be set, as " + NoRunner());
+                else runner.Set("separate_thread", value);
+            }
+        }
+
         internal static void SetDesyncCheck(bool on) => Runner()?.Call("set_desync_check", on);
         internal static byte[] SaveCheckpoint()
         {

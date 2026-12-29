@@ -29,6 +29,10 @@ typedef struct purr_engine {
     // purr/jobs.h: the pool this thread's parallel loops outside a tick take
     const purr_jobs *(*loops_enter)(const purr_jobs *jobs);
     void (*loops_leave)(const purr_jobs *previous);
+    // ...and the ticks this thread handed over to run beside its frame, which C a tick and local code share waits for
+    void (*tick_beside)(const purr_jobs *jobs, const uint32_t *done, uint32_t *stop);
+    void (*tick_ended)(const purr_jobs *jobs, const uint32_t *done);
+    void (*ticks_settle)(void);
     // purr/page.h: what a world another machine sent may take
     purr_budget *(*budget_use)(purr_budget *budget);
     // purr/text.h: this thread's heaps for text, before the game's code sets them to its worlds' and after

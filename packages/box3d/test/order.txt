@@ -35,6 +35,7 @@ Box3D.AttachSpheresParts
 Box3D.AttachCapsulesParts
 Box3D.AttachMeshes
 Box3D.AttachMeshesParts
+Box3D.SayMeshAlone
 Box3D.AttachHulls
 Box3D.AttachHullsParts
 Box3D.AttachHeightFields
