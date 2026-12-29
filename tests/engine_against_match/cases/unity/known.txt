@@ -1,7 +1,8 @@
-# What a scene does otherwise in the match than in Unity 6000.3. Nobody wrote it from the issues: a scenario that differs fails
-# until it's here, and one that's here fails once it no longer differs (the top of judge.mjs has the form of a line). Where
-# no issue is open of it, a line says what differs. "The page says so" is what docs/pages (physics.md, physics2d.md,
-# active.md, animator.md, scenes.md) tells players itself, and "Unity's own" is what Unity does that few would call right.
+# What a scene does otherwise in the match than in Unity 6000.3, and as much in 6000.0. Nobody wrote it from the issues: a
+# scenario that differs fails until it's here, and one that's here fails once it no longer differs (the top of judge.mjs has
+# the form of a line). Where no issue is open of it, a line says what differs. "The page says so" is what docs/pages
+# (physics.md, physics2d.md, active.md, animator.md, scenes.md) tells players itself, and "Unity's own" is what Unity does
+# that few would call right.
 
 # Transforms under a plain parent, an object of the scene with no script
 game/transforms/reads_moved: differs: localPosition and the local turn read as the world's

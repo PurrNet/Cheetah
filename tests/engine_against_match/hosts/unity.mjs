@@ -1,4 +1,4 @@
-// Unity: cases/unity/2d and 3d, in one game. A case is made of Unity's own objects in C# (hosts/unity/Cases.cs), which saves a
+// Unity: cases/unity/2d, 3d and game. A case is made of Unity's own objects in C# (hosts/unity/Cases.cs), which saves a
 // scene of each. Those lines are run in two projects, and each plays its scenes in an editor's Play, one after another:
 //   by Unity alone     A project with no Cheetah in it. The simulated scripts are made plain here (`plain`): MonoBehaviour for
 //                      SimulatedIdentity, Rigidbody for PurrRigidbody, and FixedUpdate calls what [Simulate] is above
