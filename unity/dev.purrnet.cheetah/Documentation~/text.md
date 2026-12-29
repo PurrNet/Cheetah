@@ -71,6 +71,8 @@ a half rounds away from zero. `0.125f.ToString("F2")` is `0.13`, as in the Edito
 C# in Unity writes a number in the machine's language where none is given: in Unity set to German,
 `0.125.ToString("F2")` is `0,13`. A simulated game's text is `0.13` everywhere.
 
+A color is written `RGBA(0.25, 0.5, 1, 1)`, where Unity writes three decimals: `RGBA(0.250, 0.500, 1.000, 1.000)`.
+
 ## What is refused, and what to write
 
 | You write | Why | Write instead |

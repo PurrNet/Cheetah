@@ -3311,6 +3311,13 @@ func _same_parts(e: Dictionary, op: String, l: Array, r: Array) -> Array:
 # A value as `print` and `str` write it: an enum's as its number, and an array or a dictionary by what it holds
 func _written_out(e: Dictionary, r: Array) -> Array:
 	r = _player_number(e, _number(r))
+	if r[1] == "Color":
+		lower._extra_helpers["ColorText"] = "    string ColorText(Color c)\n    {\n        return $\"({c.r}, {c.g}, {c.b}, {c.a})\";\n    }"
+		return ["Godot.ColorText(%s)" % r[0], "String"]
+	if r[1] in ["Rect2", "Rect2i", "AABB"]:
+		var fn: String = r[1] + "Text"
+		lower._extra_helpers[fn] = "    string %s(Godot.%s box)\n    {\n        return $\"[P: {box.position}, S: {box.size}]\";\n    }" % [fn, r[1]]
+		return ["Godot.%s(%s)" % [fn, r[0]], "String"]
 	if not _by_parts(r[1]):
 		return r
 	if r[1].begins_with("Empty"):
@@ -7124,7 +7131,15 @@ func _string_method(e: Dictionary, recv: String, name: String, args: Array, text
 		"to_lower":
 			return ["%s.ToLower()" % recv, "String"]
 		"strip_edges":
-			return ["%s.Trim()" % recv, "String"]
+			if args.size() > 2:
+				return _bad_arity(e, "String.strip_edges", 2)
+			var sides := [texts[0] if args.size() > 0 else "true", texts[1] if args.size() > 1 else "true"]
+			match sides:
+				["true", "true"]: return ["%s.Trim()" % recv, "String"]
+				["true", "false"]: return ["%s.TrimStart()" % recv, "String"]
+				["false", "true"]: return ["%s.TrimEnd()" % recv, "String"]
+			lower._extra_helpers["StripEdges"] = "    string StripEdges(string text, bool left, bool right)\n    {\n        string rest = left ? text.TrimStart() : text;\n        return right ? rest.TrimEnd() : rest;\n    }"
+			return ["Godot.StripEdges(%s, %s, %s)" % [recv, sides[0], sides[1]], "String"]
 		"replace":
 			return ["%s.Replace(%s, %s)" % [recv, texts[0], texts[1]], "String"] if args.size() == 2 else _bad_arity(e, "String.replace", 2)
 		"split":

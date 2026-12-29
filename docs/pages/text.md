@@ -152,12 +152,16 @@ A zero is written `0`, where .NET writes `-0` for the one that `-x` gives, and a
 a half rounds away from zero. `0.125f.ToString("F2")` is `0.13`, as in the Editor (a .NET 8 program writes `0.12`).
 C# in Unity writes a number in the machine's language where none is given: in Unity set to German,
 `0.125.ToString("F2")` is `0,13`. A simulated game's text is `0.13` everywhere.
+
+A color is written `RGBA(0.25, 0.5, 1, 1)`, where Unity writes three decimals: `RGBA(0.250, 0.500, 1.000, 1.000)`.
 :::
 
 :::godot-csharp
 **Rounding is the match's own**: a double's first 15 digits (a float's 7), then a half rounds away from zero.
 `0.125f.ToString("F2")` is `0.13` in the match, where .NET 8 writes `0.12`. .NET writes a number in the machine's
 language where none is given (`0,13` on a machine set to German); the match writes `0.13` everywhere.
+
+A color is written `RGBA(0.25, 0.5, 1, 1)`, where Godot writes `(0.25, 0.5, 1, 1)`.
 :::
 
 :::godot
@@ -176,8 +180,8 @@ You write it as in GDScript: `str()`, `+` and a `%` format, `"%.2f s" % seconds`
 | `%%` | a `%` | `"%d%%" % 40` is `40%` |
 
 The format is written right before `%`, so its places are known when the game is built. A whole float is written
-without `.0`: `str(3.0)` and `"%s" % 3.0` are `3` in the match, where Godot writes `3.0`. So are a vector's parts and
-an array's floats: `(1, 2.5)`, `[1, 2.5]`. A float is written with the digits 32 bits have, `0.33333334`, and a very small
+without `.0`: `str(3.0)` and `"%s" % 3.0` are `3` in the match, where Godot writes `3.0`. So are the parts of
+a vector, a color and a rect, and an array's floats: `(1, 2.5)`, `[1, 2.5]`, `[P: (1, 2), S: (3, 4)]`. A float is written with the digits 32 bits have, `0.33333334`, and a very small
 one with an exponent: `1E-7`.
 :::
 
@@ -188,7 +192,8 @@ Godot writes `-0.00`.
 
 What a `String` can do in the match: `length`, `is_empty`, `contains`, `begins_with`, `ends_with`, `find`, `substr`,
 `to_upper`, `to_lower`, `strip_edges`, `replace`, `split`, `casecmp_to`, `nocasecmp_to`, `to_int`, `to_float`, `+`,
-`in`, and `<`, `>` (ordinal, by each character's number in Unicode). Another `String` method (`pad_decimals`,
+`in`, and `<`, `>` (ordinal, by each character's number in Unicode). `to_upper` and `to_lower` change the letters A to Z
+only: `"José".to_upper()` is `JOSé`, where Godot gives `JOSÉ`. Another `String` method (`pad_decimals`,
 `num_scientific`) is refused (`PGD0022`), with where to move it.
 :::
 

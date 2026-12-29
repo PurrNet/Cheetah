@@ -70,6 +70,8 @@ A zero is written `0`, where .NET writes `-0` for the one that `-x` gives, and a
 `0.125f.ToString("F2")` is `0.13` in the match, where .NET 8 writes `0.12`. .NET writes a number in the machine's
 language where none is given (`0,13` on a machine set to German); the match writes `0.13` everywhere.
 
+A color is written `RGBA(0.25, 0.5, 1, 1)`, where Godot writes `(0.25, 0.5, 1, 1)`.
+
 ## What is refused, and what to write
 
 | You write | Why | Write instead |
