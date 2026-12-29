@@ -103,252 +103,211 @@ static void shared_hands_out(decl *fn, const expr *place)
     fn->shared_rcs = mask_or(fn->shared_rcs, shared_type_mask_in(place->type, 0));
 }
 
+// The program analyzed, and every store it has
+static const program *shared_prog;
+static comp_mask shared_every;
+
+// `fn` runs code that isn't followed: it may do anything to any object
+static void shared_note_unknown(decl *fn)
+{
+    fn->shared_reads = fn->shared_writes = fn->shared_allocs = fn->shared_rcs = shared_every;
+    shared_add_match_heap(fn);
+}
+
+static void shared_note_writes(decl *fn, const decl *owner, const bool reads)
+{
+    if (owner->shared_index < 0) return;
+    fn->shared_writes = mask_or(fn->shared_writes, mask_bit(owner->shared_index));
+    if (reads) shared_note_reads(fn, owner);
+}
+
 static void shared_walk_stmt(decl *fn, const stmt *s);
+static void shared_walk_expr(decl *fn, const expr *e, bool write_target, bool compound);
+
+static void shared_note_object(decl *fn, const decl *d)
+{
+    if (d->shared_index >= 0) fn->shared_allocs = mask_or(fn->shared_allocs, mask_bit(d->shared_index));
+    fn->shared_rcs = mask_or(fn->shared_rcs, shared_decl_fields_mask(d));
+    if (decl_holds_text(d)) shared_add_match_heap(fn);
+}
+
+// `fn` makes a value of type `t` with nothing said of it, so with what its fields start as
+static void shared_note_default(decl *fn, const type t, const int depth)
+{
+    if (!t.decl || depth > 32 || (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_EVENT && t.kind != TY_SINGLETON)) return;
+    if (t.decl->optional_of || (t.decl->is_shared && !t.decl->is_object)) return;
+    if (t.decl->is_shared) shared_note_object(fn, t.decl);
+    for (int i = 0; i < t.decl->fields.count; i++) {
+        const field *f = &t.decl->fields.items[i];
+        if (f->default_value) shared_walk_expr(fn, f->default_value, false, false);
+        else shared_note_default(fn, f->type, depth + 1);
+    }
+}
+
+// ...and the values an entity's new component, an event or a World's Set puts in the match, which hold what's in them
+static void shared_note_put(decl *fn, const decl *d)
+{
+    if (d) fn->shared_rcs = mask_or(fn->shared_rcs, shared_decl_fields_mask(d));
+}
+
+// `fn` calls `to`: what that does to objects is done by `fn` (analyze_shared_structs), and it's anything where the code
+// that runs may be other code than `to`'s own
+static void shared_note_call(decl *fn, decl *to)
+{
+    if (to->is_virtual || to->is_override || to->replaced_by || to->takes_action) shared_note_unknown(fn);
+    for (int i = 0; i < fn->shared_calls.count; i++) if (fn->shared_calls.items[i] == to) return;
+    vec_push(fn->shared_calls, to);
+}
+
+// A list's, map's, set's, grid's or generator's own methods that leave it as it is: any other is taken to change it
+static bool shared_leaves(const expr *e)
+{
+    static const char *const leaves[] = {"Contains", "Copy", "Get", "Has", "IndexOf", "Split", "ToBytes", "TryGet"};
+    for (size_t i = 0; i < sizeof leaves / sizeof leaves[0]; i++) if (str_eq_c(e->name, leaves[i])) return true;
+    return false;
+}
 
 static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, const bool compound)
 {
     if (!e) return;
-    switch (e->kind) {
-    case E_NAME:
-        if (e->bind == BIND_FIELD && fn->owner && fn->owner->is_shared && fn->owner->shared_index >= 0) {
-            const int idx = fn->owner->shared_index;
-            if (write_target) {
-                fn->shared_writes = mask_or(fn->shared_writes, mask_bit(idx));
-                if (compound) fn->shared_reads = mask_or(fn->shared_reads, mask_bit(idx));
-            } else {
-                fn->shared_reads = mask_or(fn->shared_reads, mask_bit(idx));
-            }
-        }
-        break;
-    case E_LITERAL:
-        if (e->type.kind == TY_STRUCT && e->type.decl && e->type.decl->is_shared && e->type.decl->shared_index >= 0) {
-            fn->shared_allocs = mask_or(fn->shared_allocs, mask_bit(e->type.decl->shared_index));
-            fn->shared_rcs = mask_or(fn->shared_rcs, shared_decl_fields_mask(e->type.decl));
-            if (decl_holds_text(e->type.decl)) shared_add_match_heap(fn);
-        }
-        for (int i = 0; i < e->inits.count; i++) shared_walk_expr(fn, e->inits.items[i].value, false, false);
-        if (e->of_value && !e->type.decl->is_shared) shared_note_reads(fn, e->inits.items[0].value->type.decl); // The plain value of an object
-        break;
-    case E_MEMBER:
-        if (e->object && e->object->type.kind == TY_STRUCT && e->object->type.decl && e->object->type.decl->is_shared) {
-            const int idx = e->object->type.decl->shared_index;
-            if (idx >= 0) {
-                if (write_target) {
-                    fn->shared_writes = mask_or(fn->shared_writes, mask_bit(idx));
-                    if (compound) fn->shared_reads = mask_or(fn->shared_reads, mask_bit(idx));
-                } else {
-                    fn->shared_reads = mask_or(fn->shared_reads, mask_bit(idx));
-                }
-            }
-            // The object handle expression itself is always read, never written.
-            shared_walk_expr(fn, e->object, false, false);
-        } else {
-            shared_walk_expr(fn, e->object, write_target, compound);
-        }
-        break;
-    case E_INDEX:
+    if (e->kind == E_NAME || e->kind == E_MEMBER) {
+        const decl *owner = e->kind == E_NAME ? (e->bind == BIND_FIELD && fn->owner && fn->owner->is_shared ? fn->owner : NULL)
+                          : e->object->type.kind == TY_STRUCT && e->object->type.decl->is_shared ? e->object->type.decl : NULL;
+        if (owner && write_target) shared_note_writes(fn, owner, compound);
+        else if (owner) shared_note_reads(fn, owner);
+        if (e->property && e->property->get) shared_note_call(fn, e->property->get);
+        // (Which object it is of is read, never written)
+        if (e->kind == E_MEMBER) shared_walk_expr(fn, e->object, write_target && !owner, compound && !owner);
+        return;
+    }
+    if (e->kind == E_INDEX) {
         shared_walk_expr(fn, e->object, write_target, compound);
-        for (int i = 0; i < e->args.count; i++) shared_walk_expr(fn, e->args.items[i], false, false);
-        if (e->lhs) shared_walk_expr(fn, e->lhs, false, false);
-        if (e->rhs) shared_walk_expr(fn, e->rhs, false, false);
-        break;
-    case E_BINARY:
         shared_walk_expr(fn, e->lhs, false, false);
-        shared_walk_expr(fn, e->rhs, false, false);
-        break;
-    case E_UNARY:
-        shared_walk_expr(fn, e->lhs, false, false);
-        break;
-    case E_CONDITIONAL:
-        shared_walk_expr(fn, e->cond, false, false);
-        shared_walk_expr(fn, e->lhs, false, false);
-        shared_walk_expr(fn, e->rhs, false, false);
-        break;
-    case E_LIST:
-        for (int i = 0; i < e->args.count; i++) shared_walk_expr(fn, e->args.items[i], false, false);
-        break;
-    case E_CALL:
-    case E_METHOD: {
-        const bool is_mut_container = e->kind == E_METHOD && e->object
-            && (e->object->type.kind == TY_LIST || e->object->type.kind == TY_MAP || e->object->type.kind == TY_SET)
-            && (str_eq_c(e->name, "Add") || str_eq_c(e->name, "Insert") || str_eq_c(e->name, "RemoveAt")
-                || str_eq_c(e->name, "Remove") || str_eq_c(e->name, "Clear") || str_eq_c(e->name, "Resize"));
-        if (is_mut_container && is_world_stored_place(e->object)) {
-            fn->shared_rcs = mask_or(fn->shared_rcs, shared_type_mask_in(e->object->type, 0));
-            const decl *owner = shared_member_owner(fn, e->object);
-            if (owner && owner->shared_index >= 0) {
-                fn->shared_writes = mask_or(fn->shared_writes, mask_bit(owner->shared_index));
-                fn->shared_reads = mask_or(fn->shared_reads, mask_bit(owner->shared_index));
-                shared_add_match_heap(fn);
-            }
+        return;
+    }
+    if (e->lambda) shared_note_unknown(fn);
+    if (e->method) shared_note_call(fn, e->method);
+    if (e->kind == E_LITERAL) {
+        const decl *d = e->type_decl ? e->type_decl : e->type.decl;
+        if (d->is_shared) shared_note_object(fn, d);
+        if (e->of_value && !d->is_shared) shared_note_reads(fn, e->inits.items[0].value->type.decl); // The plain value of an object
+        for (int i = 0; !e->of_value && i < d->fields.count; i++) {
+            const field *f = &d->fields.items[i];
+            bool said = false;
+            for (int k = 0; k < e->inits.count && !said; k++) said = e->inits.items[k].field == f;
+            if (said) continue;
+            if (f->default_value) shared_walk_expr(fn, f->default_value, false, false);
+            else shared_note_default(fn, f->type, 0);
         }
-        // Spawn/Add/Send/world.Set/world.Edit of components/events holding shared structs retain/release immediately.
-        if (e->call == CALL_SPAWN || e->call == CALL_ADD || (e->kind == E_CALL && (str_eq_c(e->name, "Spawn") || str_eq_c(e->name, "Add")))) {
+    } else if (e->kind == E_DEFAULT) {
+        shared_note_default(fn, e->type, 0);
+    } else if (e->kind == E_STEP) {
+        shared_walk_expr(fn, e->lhs, true, true);
+        shared_walk_stmt(fn, e->step);
+        return;
+    }
+    if (e->kind == E_CALL || e->kind == E_METHOD) {
+        const bool routine = e->call == CALL_FUNCTION || e->call == CALL_METHOD;
+        if ((routine && !e->method) || e->call == CALL_ACTION) shared_note_unknown(fn); // A function value, or its caller's block
+        if (e->call == CALL_SPAWN || e->call == CALL_LOAD) {
+            for (int i = 0; i < shared_prog->components.count; i++) {
+                if (!mask_has(e->spawn_mask, i)) continue;
+                shared_note_put(fn, shared_prog->components.items[i]);
+                shared_note_default(fn, (type){TY_COMPONENT, shared_prog->components.items[i]}, 0);
+            }
+            if (e->spawns_value || e->call == CALL_LOAD) shared_note_unknown(fn);
+        }
+        if (e->call == CALL_SPAWN || e->call == CALL_ADD) {
             for (int i = 0; i < e->args.count; i++) {
-                fn->shared_rcs = mask_or(fn->shared_rcs, shared_type_mask_in(e->args.items[i]->type, 0));
-                if (e->args.items[i]->type_decl) {
-                    fn->shared_rcs = mask_or(fn->shared_rcs, shared_decl_fields_mask(e->args.items[i]->type_decl));
-                }
+                const expr *arg = e->args.items[i];
+                fn->shared_rcs = mask_or(fn->shared_rcs, shared_type_mask_in(arg->type, 0));
+                shared_note_put(fn, arg->type_decl);
+                if (arg->type_decl && arg->kind != E_LITERAL) shared_note_default(fn, (type){TY_COMPONENT, arg->type_decl}, 0);
             }
         }
-        if (e->call == CALL_SEND && e->type_decl) {
-            fn->shared_rcs = mask_or(fn->shared_rcs, shared_decl_fields_mask(e->type_decl));
-        }
-        if (e->call == CALL_WORLD && e->type_decl
-            && (str_eq_c(e->name, "Set") || str_eq_c(e->name, "Edit") || str_eq_c(e->name, "TryGet"))) {
-            fn->shared_rcs = mask_or(fn->shared_rcs, shared_decl_fields_mask(e->type_decl));
-        }
-        if (e->object) {
-            const bool mut_recv = e->method && e->method->is_mut_method;
-            if (mut_recv) shared_hands_out(fn, e->object);
-            shared_walk_expr(fn, e->object, mut_recv, mut_recv);
+        if (e->call == CALL_SEND || e->call == CALL_WORLD) shared_note_put(fn, e->type_decl);
+        const type_kind held = e->kind == E_METHOD && e->object && !e->method ? e->object->type.kind : TY_ERROR;
+        const bool changes = e->method ? e->method->is_mut_method
+                           : e->call == CALL_RANDOM || e->call == CALL_SKINNED || e->call == CALL_VISIBILITY
+                             || ((held == TY_LIST || held == TY_MAP || held == TY_SET || held == TY_GRID || held == TY_ARRAY) && !shared_leaves(e));
+        if (e->kind == E_METHOD && e->object) {
+            if (changes) shared_hands_out(fn, e->object);
+            shared_walk_expr(fn, e->object, changes, changes);
         }
         for (int i = 0; i < e->args.count; i++) {
-            const bool is_mut_arg = e->method && i < e->method->params.count
-                && (e->method->params.items[i].mode == PARAM_MUT || e->method->params.items[i].is_out);
-            if (is_mut_arg) shared_hands_out(fn, e->args.items[i]);
-            shared_walk_expr(fn, e->args.items[i], is_mut_arg, is_mut_arg);
+            const param *p = e->method && i < e->method->params.count ? &e->method->params.items[i] : NULL;
+            const bool changed = e->args.items[i]->is_out || (p ? p->mode == PARAM_MUT : ((e->arg_mut | e->arg_out) >> (i < 31 ? i : 31) & 1u) != 0);
+            if (changed) shared_hands_out(fn, e->args.items[i]);
+            shared_walk_expr(fn, e->args.items[i], changed, changed);
         }
-        if (e->block) shared_walk_stmt(fn, e->block);
-        break;
-    }
-    case E_INTERP:
-    case E_IS:
-    case E_TRY:
-    case E_COALESCE:
-    case E_DEFAULTED:
-    case E_AWAIT:
-    case E_SWITCH:
-        shared_walk_expr(fn, e->lhs, false, false);
-        shared_walk_expr(fn, e->rhs, false, false);
+    } else {
         shared_walk_expr(fn, e->object, false, false);
         for (int i = 0; i < e->args.count; i++) shared_walk_expr(fn, e->args.items[i], false, false);
-        for (int i = 0; i < e->inits.count; i++) shared_walk_expr(fn, e->inits.items[i].value, false, false);
-        break;
-    default:
-        break;
     }
+    shared_walk_expr(fn, e->lhs, false, false);
+    shared_walk_expr(fn, e->rhs, false, false);
+    shared_walk_expr(fn, e->cond, false, false);
+    shared_walk_expr(fn, e->priority_arg, false, false);
+    for (int i = 0; i < e->inits.count; i++) shared_walk_expr(fn, e->inits.items[i].value, false, false);
+    shared_walk_stmt(fn, e->block);
+    shared_walk_stmt(fn, e->step);
+    for (int i = 0; i < 2; i++) shared_walk_stmt(fn, e->compare[i]);
 }
 
 static void shared_walk_stmt(decl *fn, const stmt *s)
 {
     if (!s) return;
-    switch (s->kind) {
-    case S_BLOCK:
-        for (int i = 0; i < s->stmts.count; i++) shared_walk_stmt(fn, s->stmts.items[i]);
-        break;
-    case S_VAR:
-        if (s->type.kind != TY_VOID) fn->shared_locals = mask_or(fn->shared_locals, shared_type_mask_in(s->type, 0));
-        shared_walk_expr(fn, s->value, false, false);
-        break;
-    case S_ASSIGN: {
-        const bool compound = s->op != T_ASSIGN;
-        shared_walk_expr(fn, s->target, true, compound);
-        shared_walk_expr(fn, s->value, false, false);
+    if ((s->kind == S_VAR || s->kind == S_FOREACH || s->kind == S_PARALLEL) && s->type.kind != TY_VOID) {
+        fn->shared_locals = mask_or(fn->shared_locals, shared_type_mask_in(s->type, 0));
+    }
+    if (s->operator_decl) shared_note_call(fn, s->operator_decl);
+    if (s->kind == S_ASSIGN) {
+        shared_walk_expr(fn, s->target, true, s->op != T_ASSIGN || s->property_set);
         const decl *owner = shared_member_owner(fn, s->target);
-        if (owner && owner->shared_index >= 0) {
-            fn->shared_writes = mask_or(fn->shared_writes, mask_bit(owner->shared_index));
-            if (compound) fn->shared_reads = mask_or(fn->shared_reads, mask_bit(owner->shared_index));
-            if (type_in_heap(s->target->type, 0) || decl_holds_text(owner)) shared_add_match_heap(fn);
-        }
-        if (is_world_stored_place(s->target)) {
-            fn->shared_rcs = mask_or(fn->shared_rcs, shared_type_mask_in(s->target->type, 0));
-            if (s->target->type.kind == TY_STRUCT && s->target->type.decl && s->target->type.decl->is_shared
-                && decl_holds_text(s->target->type.decl)) {
-                shared_add_match_heap(fn);
-            }
-        }
-        break;
+        if (owner && (type_in_heap(s->target->type, 0) || decl_holds_text(owner))) shared_add_match_heap(fn);
+        if (is_world_stored_place(s->target)) shared_hands_out(fn, s->target);
+        if (is_world_stored_place(s->target) && s->target->type.kind == TY_STRUCT && s->target->type.decl->is_shared
+            && decl_holds_text(s->target->type.decl)) shared_add_match_heap(fn); // The object it had may go, with its text
+    } else {
+        shared_walk_expr(fn, s->target, false, false);
     }
-    case S_EXPR:
-    case S_RETURN:
-    case S_FAIL:
-        shared_walk_expr(fn, s->value, false, false);
-        break;
-    case S_IF:
-        shared_walk_expr(fn, s->cond, false, false);
-        shared_walk_stmt(fn, s->then_stmt);
-        shared_walk_stmt(fn, s->else_stmt);
-        break;
-    case S_WHILE:
-        shared_walk_expr(fn, s->cond, false, false);
-        shared_walk_stmt(fn, s->then_stmt);
-        break;
-    case S_FOR:
-        shared_walk_stmt(fn, s->init);
-        shared_walk_expr(fn, s->cond, false, false);
-        shared_walk_stmt(fn, s->step);
-        shared_walk_stmt(fn, s->then_stmt);
-        break;
-    case S_FOREACH:
-    case S_PARALLEL:
-        if (s->type.kind != TY_VOID) fn->shared_locals = mask_or(fn->shared_locals, shared_type_mask_in(s->type, 0));
-        shared_walk_expr(fn, s->value, false, false);
-        shared_walk_stmt(fn, s->then_stmt);
-        break;
-    case S_SWITCH:
-        shared_walk_expr(fn, s->value, false, false);
-        for (int i = 0; i < s->cases.count; i++) {
-            for (int k = 0; k < s->cases.items[i].body.count; k++) {
-                shared_walk_stmt(fn, s->cases.items[i].body.items[k]);
-            }
-        }
-        break;
-    default:
-        break;
-    }
-}
-
-static bool shared_propagate_stmt(decl *fn, const stmt *s);
-
-static bool shared_propagate_expr(decl *fn, const expr *e)
-{
-    if (!e) return false;
-    bool changed = false;
-    if ((e->kind == E_CALL || e->kind == E_METHOD) && e->method) {
-        const decl *cal = e->method;
-        const comp_mask r = mask_or(fn->shared_reads, cal->shared_reads);
-        const comp_mask w = mask_or(fn->shared_writes, cal->shared_writes);
-        const comp_mask a = mask_or(fn->shared_allocs, cal->shared_allocs);
-        const comp_mask c = mask_or(fn->shared_rcs, cal->shared_rcs);
-        if (!mask_eq(r, fn->shared_reads)) { fn->shared_reads = r; changed = true; }
-        if (!mask_eq(w, fn->shared_writes)) { fn->shared_writes = w; changed = true; }
-        if (!mask_eq(a, fn->shared_allocs)) { fn->shared_allocs = a; changed = true; }
-        if (!mask_eq(c, fn->shared_rcs)) { fn->shared_rcs = c; changed = true; }
-        for (int i = 0; i < cal->heap_owners.count; i++) {
-            if (cal->heap_owners.items[i] == NULL) {
-                bool had = false;
-                for (int j = 0; j < fn->heap_owners.count; j++) had |= fn->heap_owners.items[j] == NULL;
-                if (!had) { shared_add_match_heap(fn); changed = true; }
-                break;
-            }
-        }
-    }
-    changed |= shared_propagate_expr(fn, e->object);
-    changed |= shared_propagate_expr(fn, e->lhs);
-    changed |= shared_propagate_expr(fn, e->rhs);
-    changed |= shared_propagate_expr(fn, e->cond);
-    for (int i = 0; i < e->args.count; i++) changed |= shared_propagate_expr(fn, e->args.items[i]);
-    for (int i = 0; i < e->inits.count; i++) changed |= shared_propagate_expr(fn, e->inits.items[i].value);
-    if (e->block) changed |= shared_propagate_stmt(fn, e->block);
-    return changed;
-}
-
-static bool shared_propagate_stmt(decl *fn, const stmt *s)
-{
-    if (!s) return false;
-    bool changed = false;
-    changed |= shared_propagate_expr(fn, s->value);
-    changed |= shared_propagate_expr(fn, s->target);
-    changed |= shared_propagate_expr(fn, s->cond);
-    changed |= shared_propagate_stmt(fn, s->init);
-    changed |= shared_propagate_stmt(fn, s->step);
-    changed |= shared_propagate_stmt(fn, s->then_stmt);
-    changed |= shared_propagate_stmt(fn, s->else_stmt);
-    for (int i = 0; i < s->stmts.count; i++) changed |= shared_propagate_stmt(fn, s->stmts.items[i]);
+    shared_walk_expr(fn, s->value, false, false);
+    shared_walk_expr(fn, s->cond, false, false);
+    shared_walk_expr(fn, s->property_set, false, false);
+    shared_walk_expr(fn, s->by, false, false);
+    shared_walk_expr(fn, s->offset, false, false);
+    shared_walk_stmt(fn, s->init);
+    shared_walk_stmt(fn, s->step);
+    shared_walk_stmt(fn, s->then_stmt);
+    shared_walk_stmt(fn, s->else_stmt);
+    for (int i = 0; i < s->stmts.count; i++) shared_walk_stmt(fn, s->stmts.items[i]);
     for (int i = 0; i < s->cases.count; i++) {
-        for (int k = 0; k < s->cases.items[i].body.count; k++) {
-            changed |= shared_propagate_stmt(fn, s->cases.items[i].body.items[k]);
+        const switch_case *part = &s->cases.items[i];
+        for (int k = 0; k < part->labels.count; k++) shared_walk_expr(fn, part->labels.items[k], false, false);
+        for (int k = 0; k < part->body.count; k++) shared_walk_stmt(fn, part->body.items[k]);
+    }
+}
+
+// Takes in what the functions `fn` calls do to objects. Whether that's more than was known
+static bool shared_take_calls(decl *fn)
+{
+    bool changed = false;
+    for (int i = 0; i < fn->shared_calls.count; i++) {
+        const decl *to = fn->shared_calls.items[i];
+        const comp_mask *from[] = {&to->shared_reads, &to->shared_writes, &to->shared_allocs, &to->shared_rcs};
+        comp_mask *into[] = {&fn->shared_reads, &fn->shared_writes, &fn->shared_allocs, &fn->shared_rcs};
+        for (int k = 0; k < 4; k++) {
+            const comp_mask all = mask_or(*into[k], *from[k]);
+            if (mask_eq(all, *into[k])) continue;
+            *into[k] = all;
+            changed = true;
+        }
+        bool theirs = false, ours = false;
+        for (int k = 0; k < to->heap_owners.count; k++) theirs |= !to->heap_owners.items[k];
+        for (int k = 0; k < fn->heap_owners.count; k++) ours |= !fn->heap_owners.items[k];
+        if (theirs && !ours) {
+            shared_add_match_heap(fn);
+            changed = true;
         }
     }
     return changed;
@@ -415,7 +374,8 @@ static bool shared_fn_only_handle_expr(const decl *cal, const decl *store_decl, 
         && e->object->type.decl == store_decl) {
         return shared_fn_is_own_handle(cal, hparam, e->object);
     }
-    if ((e->kind == E_CALL || e->kind == E_METHOD) && e->method) {
+    if (e->block || e->lambda) return false;
+    if (e->method) {
         const decl *sub = e->method;
         if (!sub->body || sub->is_extern || sub->reaches_extern || sub->is_async || sub->starts_tasks
             || sub->spawns || sub->logs || sub->writes_text || sub->rolls || sub->world_uses.count
@@ -457,6 +417,7 @@ static bool shared_fn_only_handle_stmt(const decl *cal, const decl *store_decl, 
                                        const stmt *s, const int depth)
 {
     if (!s) return true;
+    if (s->cases.count || s->property_set || s->operator_decl) return false;
     if (!shared_fn_only_handle_expr(cal, store_decl, hparam, s->cond, depth)) return false;
     if (!shared_fn_only_handle_expr(cal, store_decl, hparam, s->value, depth)) return false;
     if (!shared_fn_only_handle_expr(cal, store_decl, hparam, s->target, depth)) return false;
@@ -517,7 +478,8 @@ static bool shared_expr_reads_written(const expr *e, const comp_mask written)
         const int idx = e->object->type.decl->shared_index;
         if (idx >= 0 && mask_has(written, idx)) return true;
     }
-    if ((e->kind == E_CALL || e->kind == E_METHOD) && e->method) {
+    if (e->block || e->lambda) return true;
+    if (e->method) {
         if (mask_any(mask_and(e->method->shared_reads, written))
             || mask_any(mask_and(e->method->shared_writes, written))) return true;
     }
@@ -549,9 +511,9 @@ static bool shared_expr_is_pure(const expr *e)
     case E_INDEX:
         return shared_expr_is_pure(e->object) && shared_expr_is_pure(e->lhs);
     case E_BINARY:
-        return shared_expr_is_pure(e->lhs) && shared_expr_is_pure(e->rhs);
+        return (!e->method || shared_fn_is_readonly_helper(e->method)) && shared_expr_is_pure(e->lhs) && shared_expr_is_pure(e->rhs);
     case E_UNARY:
-        return shared_expr_is_pure(e->lhs);
+        return (!e->method || shared_fn_is_readonly_helper(e->method)) && shared_expr_is_pure(e->lhs);
     case E_CONDITIONAL:
         return shared_expr_is_pure(e->cond) && shared_expr_is_pure(e->lhs) && shared_expr_is_pure(e->rhs);
     case E_CALL:
@@ -592,9 +554,9 @@ static bool shared_expr_is_replay_const(const expr *e)
     case E_MEMBER:
         return !e->property && shared_expr_is_replay_const(e->object);
     case E_UNARY:
-        return shared_expr_is_replay_const(e->lhs);
+        return !e->method && shared_expr_is_replay_const(e->lhs);
     case E_BINARY:
-        return shared_expr_is_replay_const(e->lhs) && shared_expr_is_replay_const(e->rhs);
+        return !e->method && shared_expr_is_replay_const(e->lhs) && shared_expr_is_replay_const(e->rhs);
     default:
         return false;
     }
@@ -659,10 +621,11 @@ static bool shared_gather_collect_rhs(const expr *e, const expr *handle, const c
         }
         return !e->property && shared_gather_collect_rhs(e->object, handle, written, grp);
     case E_BINARY:
+        if (e->method) return false;
         return shared_gather_collect_rhs(e->lhs, handle, written, grp)
             && shared_gather_collect_rhs(e->rhs, handle, written, grp);
     case E_UNARY:
-        return shared_gather_collect_rhs(e->lhs, handle, written, grp);
+        return !e->method && shared_gather_collect_rhs(e->lhs, handle, written, grp);
     case E_CONDITIONAL:
         return shared_gather_collect_rhs(e->cond, handle, written, grp)
             && shared_gather_collect_rhs(e->lhs, handle, written, grp)
@@ -698,7 +661,8 @@ static bool shared_is_gatherable_assign(const stmt *s, const comp_mask written, 
                                         const expr **out_handle)
 {
     if (!s || s->kind != S_ASSIGN || !s->target || s->target->kind != E_MEMBER) return false;
-    if (s->target->property || s->target->local_field || !s->target->field || s->target->swizzle_len > 0) return false;
+    if (s->target->property || s->target->local_field || !s->target->field || s->target->swizzle_len > 0
+        || s->property_set || s->operator_decl) return false;
     const expr *h = s->target->object;
     if (!h || h->type.kind != TY_STRUCT || !h->type.decl || !h->type.decl->is_shared) return false;
     const int idx = h->type.decl->shared_index;
@@ -813,7 +777,7 @@ static bool shared_gather_walk_stmt(const stmt *s, const comp_mask written, shar
             vec_push(plan->groups, grp);
             return true;
         }
-        return shared_expr_is_pure(s->target) && shared_expr_is_pure(s->value)
+        return !s->property_set && !s->operator_decl && shared_expr_is_pure(s->target) && shared_expr_is_pure(s->value)
             && !shared_expr_reads_written(s->target, written) && !shared_expr_reads_written(s->value, written);
     }
     case S_EXPR: {
@@ -891,6 +855,8 @@ static bool shared_alloc_holds_list(const type t, const int depth)
 // Once a row made an object for a list (`allow_list_read` false), its list shows it only after the system: nothing may read
 // one until then, neither here nor in a function the list is handed to, alone or in what holds it. Naming the holder to
 // reach another of its fields reads none.
+static bool changes_any_object(const decl *m);
+
 static bool shared_alloc_expr_clean(const expr *e, const bool allow_list_read)
 {
     if (!e) return true;
@@ -902,15 +868,11 @@ static bool shared_alloc_expr_clean(const expr *e, const bool allow_list_read)
         return !holder || holder->kind == E_NAME || shared_alloc_expr_clean(holder, false);
     }
     if (e->kind == E_LITERAL && e->type.kind == TY_STRUCT && e->type.decl && e->type.decl->is_shared) return false;
+    if (e->method && changes_any_object(e->method)) return false;
     if (e->kind == E_CALL || e->kind == E_METHOD) {
-        if (e->method) {
-            if (mask_any(e->method->shared_allocs) || mask_any(e->method->shared_rcs)
-                || mask_any(e->method->shared_writes)) return false;
-        }
-        if (e->kind == E_METHOD && e->object
+        if (e->kind == E_METHOD && e->object && !e->method
             && (e->object->type.kind == TY_LIST || e->object->type.kind == TY_MAP || e->object->type.kind == TY_SET)
-            && (str_eq_c(e->name, "Add") || str_eq_c(e->name, "Insert") || str_eq_c(e->name, "RemoveAt")
-                || str_eq_c(e->name, "Remove") || str_eq_c(e->name, "Clear") || str_eq_c(e->name, "Resize"))) {
+            && !shared_leaves(e)) {
             if (mask_any(shared_type_mask_in(e->object->type, 0)) || !allow_list_read) return false;
         }
         if (e->call == CALL_SPAWN || e->call == CALL_ADD || e->call == CALL_SEND || e->call == CALL_WORLD) return false;
@@ -944,7 +906,7 @@ static bool shared_alloc_walk_stmt(const stmt *s, bool *saw_alloc_into, const bo
         return shared_alloc_expr_clean(s->value, !*saw_alloc_into);
     case S_ASSIGN: {
         const expr *t = s->target;
-        if (!t) return false;
+        if (!t || s->property_set || (s->operator_decl && changes_any_object(s->operator_decl))) return false;
         // Form 2: list[i] = SharedStruct { ... }
         if (s->op == T_ASSIGN && t->kind == E_INDEX && t->object && t->object->type.kind == TY_LIST
             && t->type.kind == TY_STRUCT && t->type.decl && t->type.decl->is_shared
@@ -1055,6 +1017,16 @@ static void shared_check_local_access(const decl *d)
 //   - no tracked local/value-param holding T is live AFTER this statement, and
 //   - no caller has a local/value-param holding T live across any call to `fn`.
 
+// Whether an object of `d` has a task's handle, which the tasks are told of as the object goes (shared_drops)
+static bool shared_holds_task(const decl *d, const int depth)
+{
+    for (int i = 0; depth < 16 && i < d->fields.count; i++) {
+        const type t = d->fields.items[i].type;
+        if ((t.kind == TY_STRUCT || t.kind == TY_ARRAY) && t.decl && !t.decl->is_shared && (t.decl->task_handle || shared_holds_task(t.decl, depth + 1))) return true;
+    }
+    return false;
+}
+
 typedef struct shared_live_var {
     const void *key; // `const stmt *` (BIND_LOCAL), `const param *` (BIND_PARAM), or `fn` (method `this`)
     comp_mask types;
@@ -1068,7 +1040,24 @@ typedef struct shared_live_ctx {
     bool record_calls;
     bool mark;
     bool changed;
+    comp_mask held; // What code around the statement holds in no variable: the object whose list a loop goes over
 } shared_live_ctx;
+
+// The types of the objects a part of `e` can come to while `e` is worked out: what waits in a temporary holds one
+static comp_mask shared_types_met(const expr *e)
+{
+    if (!e) return mask_none();
+    if (e->block || e->lambda || e->step) return shared_every;
+    comp_mask m = shared_type_mask_in(e->type, 0);
+    m = mask_or(m, shared_types_met(e->object));
+    m = mask_or(m, shared_types_met(e->lhs));
+    m = mask_or(m, shared_types_met(e->rhs));
+    m = mask_or(m, shared_types_met(e->cond));
+    m = mask_or(m, shared_types_met(e->priority_arg));
+    for (int i = 0; i < e->args.count; i++) m = mask_or(m, shared_types_met(e->args.items[i]));
+    for (int i = 0; i < e->inits.count; i++) m = mask_or(m, shared_types_met(e->inits.items[i].value));
+    return m;
+}
 
 static void shared_live_add_var(shared_live_ctx *ctx, const void *key, const type t)
 {
@@ -1098,7 +1087,7 @@ static int shared_live_find(const shared_live_ctx *ctx, const void *key)
 
 static comp_mask shared_live_types(const shared_live_ctx *ctx, const uint64_t live_bits)
 {
-    comp_mask m = ctx->fn->shared_caller_live;
+    comp_mask m = mask_or(ctx->fn->shared_caller_live, ctx->held);
     if (ctx->overflow) return mask_or(m, ctx->fn->shared_locals);
     for (int i = 0; i < ctx->count; i++) {
         if ((live_bits >> i) & UINT64_C(1)) m = mask_or(m, ctx->vars[i].types);
@@ -1171,6 +1160,8 @@ static uint64_t shared_live_reads_expr(const shared_live_ctx *ctx, const expr *e
     for (int i = 0; i < e->args.count; i++) bits |= shared_live_reads_expr(ctx, e->args.items[i]);
     for (int i = 0; i < e->inits.count; i++) bits |= shared_live_reads_expr(ctx, e->inits.items[i].value);
     if (e->block) bits |= shared_live_reads_stmt(ctx, e->block);
+    if (e->step) bits |= shared_live_reads_stmt(ctx, e->step);
+    for (int i = 0; i < 2; i++) bits |= shared_live_reads_stmt(ctx, e->compare[i]);
     return bits;
 }
 
@@ -1181,6 +1172,9 @@ static uint64_t shared_live_reads_stmt(const shared_live_ctx *ctx, const stmt *s
     bits |= shared_live_reads_expr(ctx, s->value);
     bits |= shared_live_reads_expr(ctx, s->target);
     bits |= shared_live_reads_expr(ctx, s->cond);
+    bits |= shared_live_reads_expr(ctx, s->property_set);
+    bits |= shared_live_reads_expr(ctx, s->by);
+    bits |= shared_live_reads_expr(ctx, s->offset);
     bits |= shared_live_reads_stmt(ctx, s->init);
     bits |= shared_live_reads_stmt(ctx, s->step);
     bits |= shared_live_reads_stmt(ctx, s->then_stmt);
@@ -1194,37 +1188,82 @@ static uint64_t shared_live_reads_stmt(const shared_live_ctx *ctx, const stmt *s
     return bits;
 }
 
-static void shared_live_note_calls_expr(shared_live_ctx *ctx, const expr *e, const uint64_t live_bits)
+// The code `to` runs while objects of `types` are held by code that isn't its own
+static void shared_live_call(shared_live_ctx *ctx, decl *to, const comp_mask types)
+{
+    const comp_mask next = mask_or(to->shared_caller_live, types);
+    if (mask_eq(next, to->shared_caller_live)) return;
+    to->shared_caller_live = next;
+    ctx->changed = true;
+}
+
+// Every call in code a call runs in its own turn, whose variables aren't followed here
+static void shared_live_block(shared_live_ctx *ctx, const stmt *s);
+
+static void shared_live_block_expr(shared_live_ctx *ctx, const expr *e)
 {
     if (!e) return;
-    if ((e->kind == E_CALL || e->kind == E_METHOD) && e->method) {
-        decl *cal = e->method;
-        const comp_mask m = shared_live_types(ctx, live_bits);
-        const comp_mask next = mask_or(cal->shared_caller_live, m);
-        if (!mask_eq(next, cal->shared_caller_live)) {
-            cal->shared_caller_live = next;
-            ctx->changed = true;
-        }
+    if (e->method) shared_live_call(ctx, e->method, shared_every);
+    shared_live_block_expr(ctx, e->object);
+    shared_live_block_expr(ctx, e->lhs);
+    shared_live_block_expr(ctx, e->rhs);
+    shared_live_block_expr(ctx, e->cond);
+    shared_live_block_expr(ctx, e->priority_arg);
+    shared_live_block_expr(ctx, e->lambda_body);
+    for (int i = 0; i < e->args.count; i++) shared_live_block_expr(ctx, e->args.items[i]);
+    for (int i = 0; i < e->inits.count; i++) shared_live_block_expr(ctx, e->inits.items[i].value);
+    shared_live_block(ctx, e->block);
+    shared_live_block(ctx, e->step);
+    for (int i = 0; i < 2; i++) shared_live_block(ctx, e->compare[i]);
+}
+
+static void shared_live_block(shared_live_ctx *ctx, const stmt *s)
+{
+    if (!s) return;
+    if (s->operator_decl) shared_live_call(ctx, s->operator_decl, shared_every);
+    shared_live_block_expr(ctx, s->value);
+    shared_live_block_expr(ctx, s->target);
+    shared_live_block_expr(ctx, s->cond);
+    shared_live_block_expr(ctx, s->property_set);
+    shared_live_block_expr(ctx, s->by);
+    shared_live_block_expr(ctx, s->offset);
+    shared_live_block(ctx, s->init);
+    shared_live_block(ctx, s->step);
+    shared_live_block(ctx, s->then_stmt);
+    shared_live_block(ctx, s->else_stmt);
+    for (int i = 0; i < s->stmts.count; i++) shared_live_block(ctx, s->stmts.items[i]);
+    for (int i = 0; i < s->cases.count; i++) {
+        for (int k = 0; k < s->cases.items[i].labels.count; k++) shared_live_block_expr(ctx, s->cases.items[i].labels.items[k]);
+        for (int k = 0; k < s->cases.items[i].body.count; k++) shared_live_block(ctx, s->cases.items[i].body.items[k]);
     }
-    shared_live_note_calls_expr(ctx, e->object, live_bits);
-    shared_live_note_calls_expr(ctx, e->lhs, live_bits);
-    shared_live_note_calls_expr(ctx, e->rhs, live_bits);
-    shared_live_note_calls_expr(ctx, e->cond, live_bits);
-    shared_live_note_calls_expr(ctx, e->priority_arg, live_bits);
-    shared_live_note_calls_expr(ctx, e->lambda_body, live_bits);
-    for (int i = 0; i < e->args.count; i++) shared_live_note_calls_expr(ctx, e->args.items[i], live_bits);
-    for (int i = 0; i < e->inits.count; i++) shared_live_note_calls_expr(ctx, e->inits.items[i].value, live_bits);
-    // Note: `e->block` statements are analyzed directly with their own flow if present; conservatively
-    // treat calls inside inline blocks as seeing `live_bits | reads(block)`.
-    if (e->block) {
-        const uint64_t bl = live_bits | shared_live_reads_stmt(ctx, e->block);
-        for (int i = 0; i < e->block->stmts.count; i++) {
-            const stmt *bs = e->block->stmts.items[i];
-            shared_live_note_calls_expr(ctx, bs->value, bl);
-            shared_live_note_calls_expr(ctx, bs->target, bl);
-            shared_live_note_calls_expr(ctx, bs->cond, bl);
-        }
+}
+
+// Tells each function `e` calls what's held while it runs: the variables live then, and what the rest of the
+// expression around the call has worked out and waits with (`beside`)
+static void shared_live_note_calls(shared_live_ctx *ctx, const expr *e, const uint64_t live_bits, const comp_mask beside)
+{
+    if (!e) return;
+    if (e->method) shared_live_call(ctx, e->method, mask_or(shared_live_types(ctx, live_bits), beside));
+    if (e->block || e->lambda || e->step) {
+        shared_live_block_expr(ctx, e);
+        return;
     }
+    VEC(const expr *) parts = {0};
+    const expr *own[] = {e->object, e->lhs, e->rhs, e->cond, e->priority_arg};
+    for (size_t i = 0; i < sizeof own / sizeof own[0]; i++) if (own[i]) vec_push(parts, own[i]);
+    for (int i = 0; i < e->args.count; i++) vec_push(parts, e->args.items[i]);
+    for (int i = 0; i < e->inits.count; i++) vec_push(parts, e->inits.items[i].value);
+    for (int i = 0; i < parts.count; i++) {
+        comp_mask around = beside;
+        for (int k = 0; k < parts.count; k++) if (k != i) around = mask_or(around, shared_types_met(parts.items[k]));
+        shared_live_note_calls(ctx, parts.items[i], live_bits, around);
+    }
+    for (int i = 0; i < 2; i++) shared_live_block(ctx, e->compare[i]);
+}
+
+static void shared_live_note_calls_expr(shared_live_ctx *ctx, const expr *e, const uint64_t live_bits)
+{
+    shared_live_note_calls(ctx, e, live_bits, mask_none());
 }
 
 static uint64_t shared_live_stmt(shared_live_ctx *ctx, stmt *s, const uint64_t live_out,
@@ -1260,13 +1299,16 @@ static uint64_t shared_live_stmt(shared_live_ctx *ctx, stmt *s, const uint64_t l
             && s->target->type.decl && s->target->type.decl->is_shared && s->target->type.decl->shared_index >= 0
             && is_world_stored_place(s->target) && !ctx->fn->is_async) {
             const comp_mask live_after = shared_live_types(ctx, live_out);
-            s->shared_free_now = !mask_has(live_after, s->target->type.decl->shared_index);
+            s->shared_free_now = !mask_has(live_after, s->target->type.decl->shared_index) && !shared_holds_task(s->target->type.decl, 0);
         }
         const uint64_t rd_val = shared_live_reads_expr(ctx, s->value);
         const uint64_t rd_tgt = kills_local ? 0 : shared_live_reads_expr(ctx, s->target);
         if (active && ctx->record_calls) {
-            shared_live_note_calls_expr(ctx, s->value, live | rd_val | rd_tgt);
-            if (!kills_local) shared_live_note_calls_expr(ctx, s->target, live | rd_val | rd_tgt);
+            const comp_mask met = mask_or(shared_types_met(s->value), shared_types_met(s->target));
+            shared_live_note_calls(ctx, s->value, live | rd_val | rd_tgt, kills_local ? mask_none() : shared_types_met(s->target));
+            if (!kills_local) shared_live_note_calls(ctx, s->target, live | rd_val | rd_tgt, shared_types_met(s->value));
+            if (s->operator_decl) shared_live_call(ctx, s->operator_decl, mask_or(shared_live_types(ctx, live | rd_val | rd_tgt), met));
+            shared_live_note_calls(ctx, s->property_set, live | rd_val | rd_tgt, met);
         }
         return live | rd_val | rd_tgt;
     }
@@ -1351,6 +1393,8 @@ static uint64_t shared_live_stmt(shared_live_ctx *ctx, stmt *s, const uint64_t l
         const int idx = shared_live_find(ctx, s);
         const uint64_t kill_mask = idx >= 0 ? ~(UINT64_C(1) << idx) : ~UINT64_C(0);
         uint64_t header = live_out;
+        const comp_mask outer = ctx->held;
+        ctx->held = mask_or(outer, shared_types_met(s->value));
         for (int iter = 0; iter < 66; iter++) {
             const uint64_t body_in = shared_live_stmt(ctx, s->then_stmt, header, live_out, header, false) & kill_mask;
             const uint64_t next = live_out | body_in;
@@ -1358,6 +1402,7 @@ static uint64_t shared_live_stmt(shared_live_ctx *ctx, stmt *s, const uint64_t l
             header = next;
         }
         if (active) (void)shared_live_stmt(ctx, s->then_stmt, header, live_out, header, true);
+        ctx->held = outer;
         const uint64_t rd = shared_live_reads_expr(ctx, s->value);
         if (active && ctx->record_calls) shared_live_note_calls_expr(ctx, s->value, header | rd);
         return header | rd;
@@ -1387,8 +1432,11 @@ static bool shared_run_liveness_decl(decl *d, const bool record_calls, const boo
     return ctx.changed;
 }
 
-static void analyze_shared_structs(program *prog)
+// What each piece of code does to objects. Asked for once every function's code is known, for what goes by it before the
+// code is changed (settle_row_loops, repeats.c, indexing.c), and again for the code as it will run
+static void shared_effects(program *prog)
 {
+    prog->shared_structs.count = 0;
     for (int i = 0; i < prog->decls.count; i++) {
         decl *d = prog->decls.items[i];
         d->shared_index = -1;
@@ -1401,6 +1449,48 @@ static void analyze_shared_structs(program *prog)
     }
     if (!prog->shared_structs.count) return;
     prog->uses_shared = true;
+    shared_prog = prog;
+    shared_every = mask_none();
+    for (int i = 0; i < prog->shared_structs.count; i++) shared_every = mask_or(shared_every, mask_bit(i));
+    for (int i = 0; i < prog->decls.count; i++) {
+        decl *d = prog->decls.items[i];
+        for (int k = -1; k < d->methods.count; k++) {
+            decl *code = k < 0 ? d : d->methods.items[k];
+            code->shared_reads = code->shared_writes = code->shared_allocs = code->shared_rcs = mask_none();
+            code->shared_calls.count = 0;
+            if (code->body) shared_walk_stmt(code, code->body);
+        }
+    }
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (int i = 0; i < prog->decls.count; i++) {
+            decl *d = prog->decls.items[i];
+            changed |= shared_take_calls(d);
+            for (int k = 0; k < d->methods.count; k++) changed |= shared_take_calls(d->methods.items[k]);
+        }
+    }
+}
+
+static bool changes_any_object(const decl *m)
+{
+    return mask_any(m->shared_allocs) || mask_any(m->shared_rcs) || mask_any(m->shared_writes);
+}
+
+// Whether a loop's steps change an object, make one, or change which places have one: each is counted by all of them,
+// so its rows are gone through one after another
+static bool rows_change_objects(const decl *code, const stmt *loop)
+{
+    if (!shared_prog || !shared_prog->uses_shared) return false;
+    decl steps = {.kind = code->kind, .owner = code->owner};
+    shared_walk_stmt(&steps, loop->then_stmt);
+    shared_take_calls(&steps);
+    return changes_any_object(&steps);
+}
+
+static void analyze_shared_structs(program *prog)
+{
+    shared_effects(prog);
+    if (!prog->uses_shared) return;
 
     // Static cycle-capability analysis:
     // Build directed reference graph A -> B (any field of A holds B at any depth)
@@ -1449,7 +1539,6 @@ static void analyze_shared_structs(program *prog)
                 d->shared_locals = mask_or(d->shared_locals, shared_type_mask_in(pa->type, 0));
             }
         }
-        if (d->body) shared_walk_stmt(d, d->body);
         if (d->is_async && (d->is_local || d->task_side == TASK_LOCAL)
             && (mask_any(d->shared_locals) || mask_any(shared_type_mask_in(d->return_type, 0)))) {
             diag_error(d->at, "a local async task can't hold a shared struct");
@@ -1459,21 +1548,9 @@ static void analyze_shared_structs(program *prog)
             for (int p = 0; p < md->params.count; p++) {
                 md->shared_locals = mask_or(md->shared_locals, shared_type_mask_in(md->params.items[p].type, 0));
             }
-            if (md->body) shared_walk_stmt(md, md->body);
             if (md->is_async && (md->is_local || md->task_side == TASK_LOCAL)
                 && (mask_any(md->shared_locals) || mask_any(shared_type_mask_in(md->return_type, 0)))) {
                 diag_error(md->at, "a local async task can't hold a shared struct");
-            }
-        }
-    }
-    bool changed = true;
-    while (changed) {
-        changed = false;
-        for (int i = 0; i < prog->decls.count; i++) {
-            decl *d = prog->decls.items[i];
-            if (d->body) changed |= shared_propagate_stmt(d, d->body);
-            for (int m = 0; m < d->methods.count; m++) {
-                if (d->methods.items[m]->body) changed |= shared_propagate_stmt(d->methods.items[m], d->methods.items[m]->body);
             }
         }
     }

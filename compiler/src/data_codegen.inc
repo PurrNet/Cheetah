@@ -76,6 +76,7 @@ static bool data_static_struct_ok(const decl *d, const field_init *inits, const 
         for (int j = 0; j < init_count; j++) {
             if (inits[j].field == f) value = inits[j].value;
         }
+        if (f->type.kind == TY_STRUCT && f->type.decl->is_shared && (value || f->type.decl->is_object)) return false; // Made as it runs
         if (!value) {
             if (f->type.kind == TY_STRUCT && has_defaults(f->type.decl) && !data_static_struct_ok(f->type.decl, NULL, 0))
                 return false;

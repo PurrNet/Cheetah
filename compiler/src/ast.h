@@ -852,6 +852,7 @@ typedef struct decl {
     comp_mask shared_allocs; // Systems/functions: shared stores allocated into (Slot { ... })
     comp_mask shared_rcs;    // Systems/functions: shared stores retained/released
     comp_mask shared_locals; // Routines: shared stores held by any local variable or value param
+    VEC(struct decl *) shared_calls; // Routines: the ones their code calls, whose reads and writes of objects are theirs too
     comp_mask shared_caller_live; // Functions/methods: shared stores live in a local/value-param across any call site
     bool gathers_shared_store; // Per-entity system whose shared-store field writes run via sharded gather
     bool gathers_shared_alloc; // Per-entity system whose shared-store allocs/RCs are logged in entity order and replayed in done
@@ -1894,6 +1895,8 @@ struct expr {
     bool postfix;         // ...written after its variable: the value is what the variable held before
     const char *hoisted;  // Spawns, and calls, units and operators that keep their order: the temporary codegen ran it into, before the statement
     bool kept;            // ...or any value read before a call that writes: `hoisted` is its copy, as it was then
+    const char *hoisted_where; // ...or a field of an object in a store that's being changed: `hoisted` is that field, by its address, and this where it is (purr/text.h)
+    bool stored;          // BIND_FIELD of a method of a class kept as objects: the field is in a store (stored_field)
     unsigned arg_mut;     // A built-in call: a bit per argument the call changes, which it takes by address
     unsigned arg_out;     // ...and per argument it makes, for an `out` parameter: its bit in arg_mut is set too
     bool stacked;         // One of the calls listed with commas before one block: each one's block is the

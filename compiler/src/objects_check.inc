@@ -222,7 +222,7 @@ static bool keeps_objects(const checker *c, const type_place place)
     if (!c->prog->object_box || (c->prog->objects == OBJECTS_STORED && !objects_unit(c->unit))) return false;
     if (place == PLACE_CONST || place == PLACE_ASSET || place == PLACE_ALIAS || place == ARG_KEY || place == ARG_CELL) return false;
     const decl *d = c->declaring;
-    if (d && (d->kind == DECL_INPUT || (d->kind == DECL_EVENT && d->is_command) || d->is_local)) return false;
+    if (d && (d->kind == DECL_INPUT || d->data_shape || (d->kind == DECL_EVENT && d->is_command) || d->is_local)) return false;
     // An operator works on values and gives one; C code and a worker have no way to a store
     const decl *m = object_code(c);
     if (m && (m->is_operator || str_eq_c(m->name, "Interpolate") || m->is_extern || m->is_worker)) return false;
@@ -235,7 +235,7 @@ static type cant_keep(const checker *c, const type t, const type_place place, co
     const decl *d = c->declaring;
     const decl *m = object_code(c);
     const char *what = d && d->kind == DECL_INPUT ? "an input" : d && d->kind == DECL_EVENT && d->is_command ? "a command"
-        : place == PLACE_CONST ? "a constant" : place == PLACE_ASSET ? "an asset" : place == ARG_KEY ? "a map's key"
+        : d && d->data_shape ? "a data row" : place == PLACE_CONST ? "a constant" : place == PLACE_ASSET ? "an asset" : place == ARG_KEY ? "a map's key"
         : place == ARG_CELL ? "a grid" : m && m->is_extern ? "a C function" : m && m->is_worker ? "a worker"
         : m && m->is_operator ? "an operator" : local_code(c) || (d && d->is_local) ? "local code" : "this";
     diag_error(at, "this %s is an object the match has in another place too, and %s can't hold one of those yet", type_name(t), what);

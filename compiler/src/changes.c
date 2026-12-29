@@ -11,6 +11,8 @@ static bool held_type(const type t)
     return (t.kind == TY_COMPONENT || t.kind == TY_SINGLETON) && t.decl;
 }
 
+static bool type_shared(const type t) { return t.kind == TY_STRUCT && t.decl && t.decl->is_shared; }
+
 static void anything(change_seen *seen, void *with)
 {
     seen(&(change){.anything = true}, with);
@@ -27,6 +29,10 @@ static void place(const expr *e, change_seen *seen, void *with)
         }
         if (e->kind == E_MEMBER && !e->property && !e->local_field) {
             if (e->field) in = e->field;
+            if (type_shared(e->object->type)) {
+                seen(&(change){.object = e->object->type.decl, .in = in}, with);
+                return;
+            }
             continue;
         }
         if (e->kind == E_INDEX) continue;
@@ -202,6 +208,10 @@ bool change_meets(const change *c, const expr *e)
 {
     if (!e) return false;
     if (c->anything) return true;
+    if (c->object) {
+        if (e->kind == E_MEMBER && e->object && type_shared(e->object->type) && e->object->type.decl == c->object && (!c->in || !e->field || e->field == c->in)) return true;
+        return e->stored || meets_parts(c, e);
+    }
     if (c->local) return (e->kind == E_NAME && e->bind == BIND_LOCAL && e->local == c->local) || meets_parts(c, e);
     // (The tick's start is what it is, whatever the tick changes)
     if (held_type(e->type) && e->type.decl == c->of && !e->world_previous) return true;

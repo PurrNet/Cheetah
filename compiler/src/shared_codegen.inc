@@ -4,27 +4,34 @@
 // Emits a pointer to shared store `sidx`: works in systems/handlers (`purr_w`) AND functions/methods (`purr_stores`).
 static void gen_store_ptr(const gen *g, sb *o, const int sidx)
 {
-    if (g->routine && !g->task) sb_printf(o, "&purr_stores[%du]", sidx);
+    if (own_routine(g) && !g->task) sb_printf(o, "&purr_stores[%du]", sidx); // (A function's code copied into a system's is the system's)
     else sb_printf(o, "&purr_w->purr_stores[%du]", sidx);
 }
 
-// Compute byte offset of field `fi` inside `d` (matching gen_fields / decl_layout_padded).
-static int shared_field_offset(const decl *d, const int fi)
+// The columns of `d`'s store: one for each field, so a field's place has an address code can work through. One of its own
+// where there's none
+static int shared_columns(const decl *d) { return d->fields.count ? d->fields.count : 1; }
+
+// What the column of a field of type `t` has in each row
+static const char *shared_column_type(const type t) { return t.kind == TY_STRING ? "purr_text" : c_type(t); }
+
+// Whether an object of `d` lets go of something as it goes: what it keeps in the match's heap, other objects, or a task
+static bool shared_drops(const gen *g, const decl *d)
 {
-    const int *pad = field_padding(d);
-    int off = 0;
-    for (int i = 0; i <= fi; i++) {
-        off += pad[i];
-        if (i < fi) off += type_layout(d->fields.items[i].type).size;
-    }
-    return off;
+    if (decl_needs_own(d)) return true;
+    for (int i = 0; i < d->fields.count; i++) if (holds_match_task(g, d->fields.items[i].type)) return true;
+    return false;
 }
 
-static bool shared_is_scalar4(const type t)
+// What takes hold of, lets go of, or replaces (`op` own, release or assign) what a place of type `t` keeps in the match
+static void gen_shared_keep(sb *o, const type t, const char *op, const char *place, const char *value)
 {
-    return t.kind == TY_INT || t.kind == TY_FLOAT || t.kind == TY_CHAR || t.kind == TY_PLAYER
-        || (t.kind == TY_ENUM && (t.decl->width != 1 && t.decl->width != 2))
-        || (t.kind == TY_STRUCT && t.decl && t.decl->is_shared);
+    if (t.kind == TY_STRING) sb_printf(o, "purr_text_%s(%s", strcmp(op, "assign") == 0 ? "set" : op, place);
+    else if (t.kind == TY_LIST) sb_printf(o, "purr_list%d_%s(%s", t.decl->index, op, place);
+    else if (t.kind == TY_MAP || t.kind == TY_SET) sb_printf(o, "purr_map%d_%s(%s", t.decl->index, op, place);
+    else if (t.kind == TY_ARRAY) sb_printf(o, "purr_array%d_%s(%s", t.decl->index, op, place);
+    else sb_printf(o, "purr_%s_%s(%s", op, type_cname(t.decl), place);
+    sb_printf(o, "%s%s, PURR_IN_MATCH);", value ? ", " : "", value ? value : "");
 }
 
 // Emits store descriptors, get/mut/set/new/own/release/assign/drop/reclaim helpers for all `shared struct`s.
@@ -39,11 +46,9 @@ static void gen_shared_store_helpers(gen *g)
     for (int s = 0; s < prog->shared_structs.count; s++) {
         const decl *d = prog->shared_structs.items[s];
         const char *name = type_cname(d);
-        const int sz = decl_layout(d).size;
-        const int w = comp_width(d);
-        const int cols = sz / w;
+        const int cols = shared_columns(d);
         sb_printf(o, "static const uint32_t purr_store_sizes_%s[%d] = {", name, cols);
-        for (int k = 0; k < cols; k++) sb_printf(o, "%s%du", k ? ", " : "", w);
+        for (int k = 0; k < cols; k++) sb_printf(o, "%s%du", k ? ", " : "", d->fields.count ? type_layout(d->fields.items[k].type).size : 4);
         sb_printf(o, "};\nstatic const purr_store_desc purr_store_desc_%s = {%du, purr_store_sizes_%s, %du};\n\n",
                   name, cols, name, cols + 2);
 
@@ -186,184 +191,69 @@ static void gen_shared_store_accessors(gen *g)
     const program *prog = g->prog;
     if (!prog->uses_shared) return;
     sb *o = &g->c;
+    if (prog->task_slots[0]) sb_put(o, "PURR_HELPER void purr_task_touch(void); // (Its handles' collector is after these: task_trace_codegen.inc)\n\n");
 
     for (int s = 0; s < prog->shared_structs.count; s++) {
         const decl *d = prog->shared_structs.items[s];
         const char *name = type_cname(d);
-        const int sz = decl_layout(d).size;
-        const int w = comp_width(d);
-        const int cols = sz / w;
 
-        // Per-field getters, mutable pointers (for 4-byte plain scalars), and setters.
+        // Each field: what it holds (sget), where that is to read (sref) or to change (smut, NULL for no object), and a new
+        // value for it (sset). A place stays where it is until the world is next copied, whatever else is made or freed.
         for (int fi = 0; fi < d->fields.count; fi++) {
             const field *f = &d->fields.items[fi];
             const char *fn = field_cname(f);
             const type ft = f->type;
-            const char *ct = ft.kind == TY_STRING ? "purr_text" : c_type(ft);
+            const char *ct = shared_column_type(ft);
             const char *vt = ft.kind == TY_STRING ? "purr_str" : c_type(ft);
-            const int off = shared_field_offset(d, fi);
-            const int fsz = type_layout(ft).size;
-            const int fl = off / w;
-            const int nl = fsz / w;
 
-            // Getter: purr_sget_<Type>_<field>(const purr_store *st, <Type> h)
-            sb_printf(o, "PURR_INLINE_HELPER %s purr_sget_%s_%s(const purr_store *st, const %s h)\n{\n",
-                      vt, name, fn, name);
-            sb_put(o, "    const uint32_t idx = h.id - 1u;\n");
-            if (ft.kind == TY_STRING) {
-                sb_put(o, "    if (__builtin_expect(idx >= st->count, 0)) return PURR_STR_EMPTY;\n");
-            } else {
-                sb_printf(o, "    if (__builtin_expect(idx >= st->count, 0)) return (%s){0};\n", vt);
-            }
-            sb_put(o, "    const uint32_t c = idx >> PURR_STORE_SHIFT, in = idx & PURR_STORE_MASK;\n");
-            if (w == 4 && nl == 1 && shared_is_scalar4(ft)) {
-                sb_printf(o, "    return ((const %s *)(const void *)st->rcols[%du][c])[in];\n}\n\n", ct, fl);
-            } else if (w == 4 && (ft.kind == TY_FLOAT2 || ft.kind == TY_FLOAT3 || ft.kind == TY_FLOAT4
-                                  || ft.kind == TY_INT2 || ft.kind == TY_INT3 || ft.kind == TY_INT4)) {
-                const int dim = type_dim(ft);
-                const char *elem = type_is_float_based(ft) ? "float" : "int32_t";
-                sb_printf(o, "    return (%s){", ct);
-                for (int k = 0; k < dim; k++) {
-                    sb_printf(o, "%s((const %s *)(const void *)st->rcols[%du][c])[in]", k ? ", " : "", elem, fl + k);
-                }
-                sb_put(o, "};\n}\n\n");
-                sb_printf(o, "PURR_INLINE_HELPER %s purr_sget_at_%s_%s(const purr_store *st, const uint32_t c, const uint32_t in)\n{\n    return (%s){",
-                          ct, name, fn, ct);
-                for (int k = 0; k < dim; k++) {
-                    sb_printf(o, "%s((const %s *)(const void *)st->rcols[%du][c])[in]", k ? ", " : "", elem, fl + k);
-                }
-                sb_put(o, "};\n}\n\n");
-            } else {
-                sb_printf(o, "    %s v;\n", ct);
-                for (int k = 0; k < nl; k++) {
-                    sb_printf(o, "    memcpy((uint8_t *)&v + %d, st->rcols[%du][c] + (size_t)in * %du, %du);\n",
-                              k * w, fl + k, w, w);
-                }
-                if (ft.kind == TY_STRING) sb_put(o, "    return purr_text_view(v);\n}\n\n");
-                else sb_put(o, "    return v;\n}\n\n");
-            }
-
-            // Fast mutable pointer for single-lane 4-byte plain non-shared scalars (int, float, enum, PlayerID)
-            if (w == 4 && nl == 1 && shared_is_scalar4(ft) && !(ft.kind == TY_STRUCT && ft.decl && ft.decl->is_shared)) {
-                sb_printf(o, "PURR_INLINE_HELPER %s *purr_smut_%s_%s(purr_store *st, const %s h)\n{\n"
-                             "    const uint32_t idx = h.id - 1u;\n"
-                             "    if (__builtin_expect(idx >= st->count, 0)) return NULL;\n"
-                             "    const uint32_t c = idx >> PURR_STORE_SHIFT;\n"
-                             "    uint8_t *base = st->wcols[%du][c];\n"
-                             "    if (__builtin_expect(!base, 0)) base = purr_store_own_col(st, &purr_store_desc_%s, %du, c);\n"
-                             "    return &((%s *)(void *)base)[idx & PURR_STORE_MASK];\n}\n\n",
-                          ct, name, fn, name, fl, name, fl, ct);
-            }
-
-            // Raw bit-setter for owned/container fields mutated in-place via a temporary (no assign/release).
-            if (type_needs_own(ft)) {
-                sb_printf(o, "PURR_INLINE_HELPER void purr_sput_%s_%s(purr_store *st, const %s h, const %s v)\n{\n"
-                             "    const uint32_t idx = h.id - 1u;\n"
-                             "    if (__builtin_expect(idx >= st->count, 0)) return;\n"
-                             "    const uint32_t c = idx >> PURR_STORE_SHIFT, in = idx & PURR_STORE_MASK;\n",
-                          name, fn, name, ct);
-                for (int k = 0; k < nl; k++) {
-                    sb_printf(o, "    { uint8_t *b = st->wcols[%du][c]; if (__builtin_expect(!b, 0)) b = purr_store_own_col(st, &purr_store_desc_%s, %du, c);\n"
-                                 "      memcpy(b + (size_t)in * %du, (const uint8_t *)&v + %d, %du); }\n",
-                              fl + k, name, fl + k, w, k * w, w);
-                }
-                sb_put(o, "}\n\n");
-            }
-
-            // Setter: purr_sset_<Type>_<field>(purr_store *st, <Type> h, <ValType> v)
-            sb_printf(o, "PURR_INLINE_HELPER void purr_sset_%s_%s(purr_store *st, const %s h, const %s v)\n{\n",
-                      name, fn, name, vt);
-            sb_put(o, "    const uint32_t idx = h.id - 1u;\n"
-                      "    if (__builtin_expect(idx >= st->count, 0)) return;\n"
-                      "    const uint32_t c = idx >> PURR_STORE_SHIFT, in = idx & PURR_STORE_MASK;\n");
-            if (w == 4 && nl == 1 && ft.kind == TY_STRUCT && ft.decl && ft.decl->is_shared) {
-                sb_printf(o, "    uint8_t *base = st->wcols[%du][c];\n"
-                             "    if (__builtin_expect(!base, 0)) base = purr_store_own_col(st, &purr_store_desc_%s, %du, c);\n"
-                             "    purr_assign_%s(&((%s *)(void *)base)[in], v, PURR_IN_MATCH);\n}\n\n",
-                          fl, name, fl, type_cname(ft.decl), ct);
-            } else if (type_needs_own(ft)) {
-                sb_printf(o, "    %s cur;\n", ct);
-                for (int k = 0; k < nl; k++) {
-                    sb_printf(o, "    memcpy((uint8_t *)&cur + %d, st->rcols[%du][c] + (size_t)in * %du, %du);\n",
-                              k * w, fl + k, w, w);
-                }
-                if (ft.kind == TY_STRING) sb_put(o, "    purr_text_set(&cur, v, PURR_IN_MATCH);\n");
-                else if (ft.kind == TY_LIST) sb_printf(o, "    purr_list%d_assign(&cur, v, PURR_IN_MATCH);\n", ft.decl->index);
-                else if (ft.kind == TY_MAP || ft.kind == TY_SET) sb_printf(o, "    purr_map%d_assign(&cur, v, PURR_IN_MATCH);\n", ft.decl->index);
-                else if (ft.kind == TY_ARRAY) sb_printf(o, "    purr_array%d_assign(&cur, v, PURR_IN_MATCH);\n", ft.decl->index);
-                else if (ft.kind == TY_STRUCT) sb_printf(o, "    purr_assign_%s(&cur, v, PURR_IN_MATCH);\n", type_cname(ft.decl));
-                else sb_put(o, "    cur = v;\n");
-                for (int k = 0; k < nl; k++) {
-                    sb_printf(o, "    { uint8_t *b = st->wcols[%du][c]; if (__builtin_expect(!b, 0)) b = purr_store_own_col(st, &purr_store_desc_%s, %du, c);\n"
-                                 "      memcpy(b + (size_t)in * %du, (const uint8_t *)&cur + %d, %du); }\n",
-                              fl + k, name, fl + k, w, k * w, w);
-                }
-                sb_put(o, "}\n\n");
-            } else if (w == 4 && nl == 1 && shared_is_scalar4(ft)) {
-                sb_printf(o, "    uint8_t *base = st->wcols[%du][c];\n"
-                             "    if (__builtin_expect(!base, 0)) base = purr_store_own_col(st, &purr_store_desc_%s, %du, c);\n"
-                             "    ((%s *)(void *)base)[in] = v;\n}\n\n",
-                          fl, name, fl, ct);
-            } else if (w == 4 && (ft.kind == TY_FLOAT2 || ft.kind == TY_FLOAT3 || ft.kind == TY_FLOAT4
-                                  || ft.kind == TY_INT2 || ft.kind == TY_INT3 || ft.kind == TY_INT4)) {
-                const int dim = type_dim(ft);
-                const char *elem = type_is_float_based(ft) ? "float" : "int32_t";
-                static const char *const comps[4] = {"x", "y", "z", "w"};
-                for (int k = 0; k < dim; k++) {
-                    sb_printf(o, "    { uint8_t *b = st->wcols[%du][c]; if (__builtin_expect(!b, 0)) b = purr_store_own_col(st, &purr_store_desc_%s, %du, c);\n"
-                                 "      ((%s *)(void *)b)[in] = v.%s; }\n",
-                              fl + k, name, fl + k, elem, comps[k]);
-                }
-                sb_put(o, "}\n\n");
-            } else {
-                for (int k = 0; k < nl; k++) {
-                    sb_printf(o, "    { uint8_t *b = st->wcols[%du][c]; if (__builtin_expect(!b, 0)) b = purr_store_own_col(st, &purr_store_desc_%s, %du, c);\n"
-                                 "      memcpy(b + (size_t)in * %du, (const uint8_t *)&v + %d, %du); }\n",
-                              fl + k, name, fl + k, w, k * w, w);
-                }
-                sb_put(o, "}\n\n");
-            }
+            sb_printf(o, "static const %s purr_snone_%s_%s = {0};\n", ct, name, fn);
+            sb_printf(o, "PURR_INLINE_HELPER const %s *purr_sref_%s_%s(const purr_store *st, const %s h)\n{\n"
+                         "    const uint32_t idx = h.id - 1u;\n"
+                         "    if (__builtin_expect(idx >= st->count, 0)) return &purr_snone_%s_%s;\n"
+                         "    return &((const %s *)(const void *)st->rcols[%du][idx >> PURR_STORE_SHIFT])[idx & PURR_STORE_MASK];\n}\n\n",
+                      ct, name, fn, name, name, fn, ct, fi);
+            sb_printf(o, "PURR_INLINE_HELPER %s purr_sget_%s_%s(const purr_store *st, const %s h)\n{\n"
+                         "    return %s(*purr_sref_%s_%s(st, h));\n}\n\n",
+                      vt, name, fn, name, ft.kind == TY_STRING ? "purr_text_view" : "", name, fn);
+            sb_printf(o, "PURR_INLINE_HELPER %s *purr_smut_%s_%s(purr_store *st, const %s h)\n{\n"
+                         "    const uint32_t idx = h.id - 1u;\n"
+                         "    if (__builtin_expect(idx >= st->count, 0)) return NULL;\n"
+                         "    const uint32_t c = idx >> PURR_STORE_SHIFT;\n"
+                         "    uint8_t *base = st->wcols[%du][c];\n"
+                         "    if (__builtin_expect(!base, 0)) base = purr_store_own_col(st, &purr_store_desc_%s, %du, c);\n"
+                         "    return &((%s *)(void *)base)[idx & PURR_STORE_MASK];\n}\n\n",
+                      ct, name, fn, name, fi, name, fi, ct);
+            sb_printf(o, "PURR_INLINE_HELPER void purr_sset_%s_%s(purr_store *st, const %s h, const %s v)\n{\n"
+                         "    %s *const at = purr_smut_%s_%s(st, h);\n    if (__builtin_expect(at != NULL, 1)) ",
+                      name, fn, name, vt, ct, name, fn);
+            if (type_needs_own(ft)) gen_shared_keep(o, ft, "assign", "at", "v");
+            else sb_put(o, "*at = v;");
+            sb_put(o, "\n}\n\n");
         }
 
-        // Constructor: purr_snew_<Type>(purr_store *st, purr_shared_data_<Type> init)
-        sb_printf(o, "PURR_INLINE_HELPER %s purr_snew_%s(purr_store *st, purr_shared_data_%s init)\n{\n"
-                     "    const uint32_t id = purr_store_alloc(st, &purr_store_desc_%s);\n"
-                     "    const uint32_t idx = id - 1u, c = idx >> PURR_STORE_SHIFT, in = idx & PURR_STORE_MASK;\n",
-                  name, name, name, name);
-        // Own any shared/heap fields inside `init` before storing into the store.
-        for (int fi = 0; fi < d->fields.count; fi++) {
-            const field *f = &d->fields.items[fi];
-            const type ft = f->type;
-            if (!type_needs_own(ft)) continue;
-            const char *fn = field_cname(f);
-            if (ft.kind == TY_STRING) sb_printf(o, "    purr_text_own(&init.%s, PURR_IN_MATCH);\n", fn);
-            else if (ft.kind == TY_LIST) sb_printf(o, "    purr_list%d_own(&init.%s, PURR_IN_MATCH);\n", ft.decl->index, fn);
-            else if (ft.kind == TY_MAP || ft.kind == TY_SET) sb_printf(o, "    purr_map%d_own(&init.%s, PURR_IN_MATCH);\n", ft.decl->index, fn);
-            else if (ft.kind == TY_ARRAY) sb_printf(o, "    purr_array%d_own(&init.%s, PURR_IN_MATCH);\n", ft.decl->index, fn);
-            else if (ft.kind == TY_STRUCT) sb_printf(o, "    purr_own_%s(&init.%s, PURR_IN_MATCH);\n", type_cname(ft.decl), fn);
-        }
-        for (int k = 0; k < cols; k++) {
-            sb_printf(o, "    { uint8_t *b = st->wcols[%du][c]; if (__builtin_expect(!b, 0)) b = purr_store_own_col(st, &purr_store_desc_%s, %du, c);\n"
-                         "      memcpy(b + (size_t)in * %du, (const uint8_t *)&init + %d, %du); }\n",
-                      k, name, k, w, k * w, w);
-        }
-        sb_printf(o, "    return (%s){id};\n}\n\n", name);
-
-        if (!decl_needs_own(d)) {
-            sb_printf(o, "PURR_INLINE_HELPER %s purr_snew_owned_%s(purr_store *st, purr_shared_data_%s init)\n{\n"
-                         "    const uint32_t id = purr_store_alloc_owned(st, &purr_store_desc_%s);\n"
-                         "    const uint32_t idx = id - 1u, c = idx >> PURR_STORE_SHIFT, in = idx & PURR_STORE_MASK;\n",
-                      name, name, name, name);
-            for (int k = 0; k < cols; k++) {
-                sb_printf(o, "    { uint8_t *b = st->wcols[%du][c]; if (__builtin_expect(!b, 0)) b = purr_store_own_col(st, &purr_store_desc_%s, %du, c);\n"
-                             "      memcpy(b + (size_t)in * %du, (const uint8_t *)&init + %d, %du); }\n",
-                          k, name, k, w, k * w, w);
+        // A new object, with what `init` says in its fields, held by nothing yet: purr_snew_<Type>. purr_snew_owned_<Type>
+        // makes one its maker holds
+        for (int owned = 0; owned < (decl_needs_own(d) ? 1 : 2); owned++) {
+            sb_printf(o, "PURR_INLINE_HELPER %s purr_snew_%s%s(purr_store *st, purr_shared_data_%s init)\n{\n"
+                         "    const uint32_t id = purr_store_alloc%s(st, &purr_store_desc_%s);\n",
+                      name, owned ? "owned_" : "", name, name, owned ? "_owned" : "", name);
+            for (int fi = 0; fi < d->fields.count; fi++) {
+                const type ft = d->fields.items[fi].type;
+                const char *fn = field_cname(&d->fields.items[fi]);
+                if (type_needs_own(ft)) {
+                    sb place = {0};
+                    sb_printf(&place, "&init.%s", fn);
+                    sb_put(o, "    ");
+                    gen_shared_keep(o, ft, "own", place.data, NULL);
+                    sb_put(o, "\n");
+                }
+                sb_printf(o, "    *purr_smut_%s_%s(st, (%s){id}) = init.%s;\n", name, fn, name, fn);
             }
-            sb_printf(o, "    return (%s){id};\n}\n\n", name);
+            sb_printf(o, "%s    return (%s){id};\n}\n\n", d->fields.count ? "" : "    (void)init;\n", name);
         }
 
         // Field dropper for reclaim (only if `d` owns any shared/heap fields).
-        if (decl_needs_own(d)) {
+        if (shared_drops(g, d)) {
             sb_printf(o, "static void purr_sdrop_%s(void *ctx, const uint32_t id)\n{\n"
                          "    purr_world *purr_w = ctx;\n"
                          "    const purr_store *st = &purr_w->purr_stores[%du];\n"
@@ -372,23 +262,12 @@ static void gen_shared_store_accessors(gen *g)
             for (int fi = 0; fi < d->fields.count; fi++) {
                 const field *f = &d->fields.items[fi];
                 const type ft = f->type;
+                if (holds_match_task(g, ft)) sb_put(o, "    purr_task_touch();\n");
                 if (!type_needs_own(ft)) continue;
-                const char *ct = ft.kind == TY_STRING ? "purr_text" : c_type(ft);
-                const int off = shared_field_offset(d, fi);
-                const int fsz = type_layout(ft).size;
-                const int fl = off / w;
-                const int nl = fsz / w;
-                sb_printf(o, "    { %s v;\n", ct);
-                for (int k = 0; k < nl; k++) {
-                    sb_printf(o, "      memcpy((uint8_t *)&v + %d, st->rcols[%du][c] + (size_t)in * %du, %du);\n",
-                              k * w, fl + k, w, w);
-                }
-                if (ft.kind == TY_STRING) sb_put(o, "      purr_text_release(&v, PURR_IN_MATCH);\n");
-                else if (ft.kind == TY_LIST) sb_printf(o, "      purr_list%d_release(&v, PURR_IN_MATCH);\n", ft.decl->index);
-                else if (ft.kind == TY_MAP || ft.kind == TY_SET) sb_printf(o, "      purr_map%d_release(&v, PURR_IN_MATCH);\n", ft.decl->index);
-                else if (ft.kind == TY_ARRAY) sb_printf(o, "      purr_array%d_release(&v, PURR_IN_MATCH);\n", ft.decl->index);
-                else if (ft.kind == TY_STRUCT) sb_printf(o, "      purr_release_%s(&v, PURR_IN_MATCH);\n", type_cname(ft.decl));
-                sb_put(o, "    }\n");
+                const char *ct = shared_column_type(ft);
+                sb_printf(o, "    { %s v = ((const %s *)(const void *)st->rcols[%du][c])[in];\n      ", ct, ct, fi);
+                gen_shared_keep(o, ft, "release", "&v", NULL);
+                sb_put(o, "\n    }\n");
             }
             sb_put(o, "}\n\n");
         }
@@ -404,24 +283,9 @@ static void gen_shared_store_accessors(gen *g)
                 const field *f = &d->fields.items[fi];
                 const type ft = f->type;
                 if (!type_has_scc_in(ft, d->cycle_scc, 0)) continue;
-                const char *ct = c_type(ft);
-                const int off = shared_field_offset(d, fi);
-                const int fsz = type_layout(ft).size;
-                const int fl = off / w;
-                const int nl = fsz / w;
-                if (w == 4 && nl == 1 && ft.kind == TY_STRUCT && ft.decl && ft.decl->is_shared) {
-                    sb_printf(o, "    { const uint32_t purr_cid = ((const uint32_t *)(const void *)st->rcols[%du][c])[in];\n"
-                                 "      if (purr_cid) edge(cc, %du, purr_cid); }\n",
-                              fl, ft.decl->shared_index);
-                } else {
-                    sb_printf(o, "    { %s v;\n", ct);
-                    for (int k = 0; k < nl; k++) {
-                        sb_printf(o, "      memcpy((uint8_t *)&v + %d, st->rcols[%du][c] + (size_t)in * %du, %du);\n",
-                                  k * w, fl + k, w, w);
-                    }
-                    gen_visit_scc_type(o, ft, "v", d->cycle_scc, "      ", 0);
-                    sb_put(o, "    }\n");
-                }
+                sb_printf(o, "    { const %s v = ((const %s *)(const void *)st->rcols[%du][c])[in];\n", c_type(ft), c_type(ft), fi);
+                gen_visit_scc_type(o, ft, "v", d->cycle_scc, "      ", 0);
+                sb_put(o, "    }\n");
             }
             sb_put(o, "}\n\n");
         }
@@ -433,7 +297,7 @@ static void gen_shared_store_accessors(gen *g)
             const decl *d = prog->shared_structs.items[s];
             const char *name = type_cname(d);
             sb drop_fn = {0}, visit_fn = {0};
-            if (decl_needs_own(d)) sb_printf(&drop_fn, "purr_sdrop_%s", name);
+            if (shared_drops(g, d)) sb_printf(&drop_fn, "purr_sdrop_%s", name);
             else sb_put(&drop_fn, "NULL");
             if (d->can_cycle) sb_printf(&visit_fn, "purr_svisit_%s", name);
             else sb_put(&visit_fn, "NULL");
@@ -451,7 +315,7 @@ static void gen_shared_store_accessors(gen *g)
         const decl *d = prog->shared_structs.items[s];
         const char *name = type_cname(d);
         sb drop_fn = {0};
-        if (decl_needs_own(d)) sb_printf(&drop_fn, "purr_sdrop_%s", name);
+        if (shared_drops(g, d)) sb_printf(&drop_fn, "purr_sdrop_%s", name);
         else sb_put(&drop_fn, "NULL");
         sb_printf(o, "        if (purr_w->purr_stores[%du].zct_count) { again = true; purr_store_reclaim_slow(&purr_w->purr_stores[%du], &purr_store_desc_%s, %s, purr_w); }\n",
                   s, s, name, drop_fn.data);
@@ -677,7 +541,6 @@ static void gen_shared_rebuild_refs(gen *g)
         const decl *d = prog->shared_structs.items[s];
         if (!decl_has_shared(d)) continue;
         const char *name = type_cname(d);
-        const int w = comp_width(d);
         sb_printf(o, "    { const purr_store *st = &w->purr_stores[%du];\n"
                      "      for (uint32_t purr_id = 1u; purr_id <= st->count; purr_id++) {\n"
                      "          if (!purr_store_is_alive(st, &purr_store_desc_%s, purr_id)) continue;\n"
@@ -686,16 +549,7 @@ static void gen_shared_rebuild_refs(gen *g)
         for (int fi = 0; fi < d->fields.count; fi++) {
             const field *f = &d->fields.items[fi];
             if (!type_has_shared(f->type)) continue;
-            const char *ct = c_type(f->type);
-            const int off = shared_field_offset(d, fi);
-            const int fsz = type_layout(f->type).size;
-            const int fl = off / w;
-            const int nl = fsz / w;
-            sb_printf(o, "          { %s purr_v;\n", ct);
-            for (int k = 0; k < nl; k++) {
-                sb_printf(o, "            memcpy((uint8_t *)&purr_v + %d, st->rcols[%du][c] + (size_t)in * %du, %du);\n",
-                          k * w, fl + k, w, w);
-            }
+            sb_printf(o, "          { const %s purr_v = ((const %s *)(const void *)st->rcols[%du][c])[in];\n", c_type(f->type), c_type(f->type), fi);
             gen_rebuild_refs_type(o, f->type, "purr_v", "            ", 0);
             sb_put(o, "          }\n");
         }
@@ -712,7 +566,6 @@ static void gen_shared_intake_walk(gen *g)
         const decl *d = prog->shared_structs.items[s];
         if (!decl_has_text(d)) continue;
         const char *name = type_cname(d);
-        const int w = comp_width(d);
         sb_printf(o, "    { const purr_store *st = &w->purr_stores[%du];\n"
                      "      for (uint32_t purr_id = 1u; purr_id <= st->count && in->ok; purr_id++) {\n"
                      "          if (!purr_store_is_alive(st, &purr_store_desc_%s, purr_id)) continue;\n"
@@ -721,18 +574,10 @@ static void gen_shared_intake_walk(gen *g)
         for (int fi = 0; fi < d->fields.count; fi++) {
             const field *f = &d->fields.items[fi];
             if (!type_has_text(f->type)) continue;
-            const char *ct = f->type.kind == TY_STRING ? "purr_text" : c_type(f->type);
-            const int off = shared_field_offset(d, fi);
-            const int fsz = type_layout(f->type).size;
-            const int fl = off / w;
-            const int nl = fsz / w;
+            const char *ct = shared_column_type(f->type);
             sb step = {0};
             if (!gen_intake_value(&step, g, f->type, "&purr_iv", "PURR_IN_MATCH")) continue;
-            sb_printf(o, "          { %s purr_iv;\n", ct);
-            for (int k = 0; k < nl; k++) {
-                sb_printf(o, "            memcpy((uint8_t *)&purr_iv + %d, st->rcols[%du][c] + (size_t)in_row * %du, %du);\n",
-                          k * w, fl + k, w, w);
-            }
+            sb_printf(o, "          { %s purr_iv = ((const %s *)(const void *)st->rcols[%du][c])[in_row];\n", ct, ct, fi);
             sb_printf(o, "            %s\n          }\n", step.data);
         }
         sb_put(o, "      }\n    }\n");
@@ -741,7 +586,7 @@ static void gen_shared_intake_walk(gen *g)
 
 static void gen_shared_handle_of(gen *g, sb *o, const expr *sm)
 {
-    if (sm->kind == E_NAME && sm->bind == BIND_FIELD && g->routine && g->routine->owner && g->routine->owner->is_shared) {
+    if (sm->kind == E_NAME) {
         const bool by_address = g->routine->is_mut_method || g->routine->c_self_indirect;
         sb_put(o, by_address ? "(*purr_self)" : "purr_self");
     } else {
@@ -775,231 +620,118 @@ static bool shared_cg_expr_equal(const expr *a, const expr *b)
     }
 }
 
-// The field of an object in a store that the place `e` is in or is, whose columns have no address: NULL for other places
+// The field of an object in a store that the place `e` is or is in, unless its address is taken already: NULL for others
 static expr *stored_field_of(const gen *g, const expr *e)
 {
-    for (; e->kind == E_MEMBER || e->kind == E_INDEX; e = e->object) {
-        if (e->hoisted) return NULL;
-        if (e->kind == E_MEMBER && e->field && e->object->type.kind == TY_STRUCT && e->object->type.decl->is_shared) return (expr *)(uintptr_t)e;
+    if (!g->prog->uses_shared) return NULL;
+    for (; !e->hoisted; e = e->object) {
+        if (stored_field(e)) return (expr *)(uintptr_t)e;
+        if (e->kind != E_MEMBER && e->kind != E_INDEX) return NULL;
     }
-    const decl *owner = g->routine ? g->routine->owner : NULL;
-    return e->kind == E_NAME && !e->hoisted && e->bind == BIND_FIELD && owner && owner->is_shared ? (expr *)(uintptr_t)e : NULL;
+    return NULL;
 }
 
-// What the call `e` changes of objects in a store: handed to it as a copy, which goes back once it has run. The checker
-// lets it reach the same field no other way. Whether there was any; gen_stored_args_back ends it
-static bool gen_stored_args(gen *g, sb *o, const expr *e, stored_args *out)
+// The object whose field `sm` is
+static const decl *stored_owner(const gen *g, const expr *sm) { return sm->kind == E_NAME ? g->routine->owner : sm->object->type.decl; }
+
+// `place` is about to be changed where it is. Where that's in an object of a store, the address of its field is taken
+// first, in a name of its own, which `place` is written through from here on: true, until stored_place_done. Where there
+// is no such object (past a list's end), it's a value nothing keeps.
+static bool stored_place(gen *g, sb *o, const expr *place, stored_places *out)
 {
-    const decl *m = e->method;
+    expr *sm = stored_field_of(g, place);
+    if (!sm) return false;
+    const decl *d = stored_owner(g, sm);
+    const char *at = made_up(g, "sp"), *none = made_up(g, "sn"), *where = made_up(g, "sw");
+    const char *ct = shared_column_type(sm->field->type);
+    sb_printf(o, "%s *%s = purr_smut_%s_%s(", ct, at, type_cname(d), field_cname(sm->field));
+    gen_store_ptr(g, o, d->shared_index);
+    sb_put(o, ", ");
+    gen_shared_handle_of(g, o, sm);
+    sb_printf(o, "); %s %s; const uint32_t %s = %s ? PURR_IN_MATCH : PURR_IN_SCRATCH; (void)%s; if (!%s) { memset(&%s, 0, sizeof %s); %s = &%s; } ",
+              ct, none, where, at, where, at, none, none, at, none);
+    sb through = {0};
+    sb_printf(&through, "(*%s)", at);
+    sm->hoisted = through.data;
+    sm->hoisted_where = where;
+    vec_push(*out, sm);
+    return true;
+}
+
+static void stored_place_done(const stored_places *of)
+{
+    for (int i = 0; i < of->count; i++) of->items[i]->hoisted = of->items[i]->hoisted_where = NULL;
+}
+
+// What the call `e` changes of objects in a store, each taken by its address before it runs. Whether there was any;
+// gen_stored_call_done ends it
+static bool gen_stored_call(gen *g, sb *o, const expr *e, stored_places *out)
+{
     if (!g->prog->uses_shared) return false;
-    for (int i = -1; i < e->args.count && i < m->params.count; i++) {
-        const expr *place = i >= 0 ? e->args.items[i] : e->kind == E_METHOD && m->owner && !m->owner->is_shared && m->is_mut_method ? e->object : NULL;
-        if (!place || (i >= 0 && m->params.items[i].mode != PARAM_MUT && !m->params.items[i].is_out)) continue;
-        expr *sm = stored_field_of(g, place);
-        if (!sm) continue;
-        stored_arg one = {.member = sm};
-        for (int k = 0; k < out->count && !one.value; k++) { // Two parts of one field: the same copy
-            if (shared_cg_expr_equal(out->items[k].member, sm)) one = (stored_arg){sm, out->items[k].object, out->items[k].value, true};
-        }
-        if (!one.value) {
-            if (!out->count) sb_put(o, "__extension__({ ");
-            const decl *d = sm->kind == E_NAME ? g->routine->owner : sm->object->type.decl;
-            const char *object = made_up(g, "sh"), *value = made_up(g, "sv");
-            sb_printf(o, "const %s %s = ", type_cname(d), object);
-            gen_shared_handle_of(g, o, sm);
-            sb_printf(o, "; %s %s = purr_sget_%s_%s(", sm->field->type.kind == TY_STRING ? "purr_str" : c_type(sm->field->type), value,
-                      type_cname(d), field_cname(sm->field));
-            gen_store_ptr(g, o, d->shared_index);
-            sb_printf(o, ", %s); ", object);
-            one.object = object;
-            one.value = value;
-        }
-        vec_push(*out, one);
+    sb taken = {0};
+    const decl *m = e->call == CALL_FUNCTION || e->call == CALL_METHOD ? e->method : NULL;
+    if (e->kind == E_METHOD && e->object) {
+        const bool changes = m ? m->is_mut_method && m->owner && !m->owner->is_shared
+                               : e->call == CALL_MAP ? map_changes(e) : e->call == CALL_LIST || e->call == CALL_GRID || e->call == CALL_RANDOM ? writes(e)
+                               : e->call == CALL_VISIBILITY ? (e->visibility_operation & (VISIBILITY_RECEIVER | VISIBILITY_MUT)) == (VISIBILITY_RECEIVER | VISIBILITY_MUT)
+                               : e->call == CALL_SKINNED && !skinned_static(e->skin_operation) && skinned_changes_pose(e->skin_operation);
+        if (changes) stored_place(g, &taken, e->object, out);
     }
-    for (int i = 0; i < out->count; i++) out->items[i].member->hoisted = out->items[i].value;
-    if (out->count && e->type.kind != TY_VOID) sb_put(o, "__auto_type purr_sr = ");
-    return out->count > 0;
+    for (int i = 0; i < e->args.count; i++) {
+        const param *p = m && i < m->params.count ? &m->params.items[i] : NULL;
+        if (p ? p->mode == PARAM_MUT || p->is_out : e->args.items[i]->is_out || (i < 32 && ((e->arg_mut | e->arg_out) >> i & 1u))) {
+            stored_place(g, &taken, e->args.items[i], out);
+        }
+    }
+    if (!out->count) return false;
+    sb_printf(o, "__extension__({ %s", taken.data);
+    if (e->type.kind != TY_VOID) sb_put(o, "__auto_type purr_sr = ");
+    return true;
 }
 
-static void gen_stored_args_back(gen *g, sb *o, const expr *e, const stored_args *of)
+static void gen_stored_call_done(sb *o, const expr *e, const stored_places *of)
 {
-    sb_put(o, "; ");
-    for (int i = 0; i < of->count; i++) {
-        const stored_arg *a = &of->items[i];
-        a->member->hoisted = NULL;
-        if (a->again) continue;
-        const decl *d = a->member->kind == E_NAME ? g->routine->owner : a->member->object->type.decl;
-        const type ft = a->member->field->type;
-        sb_printf(o, "purr_s%s_%s_%s(", type_needs_own(ft) && ft.kind != TY_STRING ? "put" : "set", type_cname(d), field_cname(a->member->field));
-        gen_store_ptr(g, o, d->shared_index);
-        sb_printf(o, ", %s, %s); ", a->object, a->value);
-    }
-    sb_put(o, e->type.kind != TY_VOID ? "purr_sr; })" : "})");
+    sb_put(o, e->type.kind != TY_VOID ? "; purr_sr; })" : "; })");
+    stored_place_done(of);
 }
 
-// Emits an assignment whose target traverses a `shared struct` field (e.g. `s.count += 1`, `m.at += m.speed * 0.016`).
-static void gen_shared_assign(gen *g, sb *o, const stmt *s, expr *left, const expr *sm_const)
-{
-    expr *sm = (expr *)(uintptr_t)sm_const;
-    const bool self_field = sm->kind == E_NAME && sm->bind == BIND_FIELD && g->routine && g->routine->owner && g->routine->owner->is_shared;
-    const decl *d = self_field ? g->routine->owner : sm->object->type.decl;
-    const field *f = sm->field;
-    const char *name = type_cname(d);
-    const char *fn = field_cname(f);
-    const int sidx = d->shared_index;
-    const int w = comp_width(d);
-    const type ft = f->type;
-    const bool scalar4 = w == 4 && type_layout(ft).size == 4 && shared_is_scalar4(ft)
-                      && !(ft.kind == TY_STRUCT && ft.decl && ft.decl->is_shared);
+static void gen_shared_assign_direct(gen *g, sb *o, const stmt *s, const decl *d);
 
+// An assignment through an object in a store, `item.count += 1` or `bag.items[0].at = here`: `sm` is the object's field,
+// `left` what a compound one reads
+static void gen_shared_assign(gen *g, sb *o, const stmt *s, expr *left, const expr *sm)
+{
+    const decl *d = stored_owner(g, sm);
+    if (s->target == sm && !type_needs_own(sm->field->type) && !is_optional_field(sm)) { // Plain values, straight in
+        indent(g, o);
+        sb_printf(o, "{ const %s purr_sh = ", type_cname(d));
+        gen_shared_handle_of(g, o, sm);
+        sb_put(o, ";\n");
+        g->indent++;
+        stmt whole = *s;
+        whole.target = left;
+        gen_shared_assign_direct(g, o, &whole, d);
+        g->indent--;
+        line(g, o, "}");
+        return;
+    }
+    stored_places places = {0};
     indent(g, o);
-    sb_printf(o, "{ const %s purr_sh = ", name);
-    gen_shared_handle_of(g, o, sm);
-    sb_put(o, "; ");
-
-    if (s->target == sm) {
-        if (s->op == T_ASSIGN) {
-            sb_printf(o, "purr_sset_%s_%s(", name, fn);
-            gen_store_ptr(g, o, sidx);
-            sb_put(o, ", purr_sh, ");
-            gen_as(g, o, s->value, ft);
-            sb_put(o, "); }\n");
-            return;
-        }
-        if (scalar4) {
-            const char *ct = c_type(ft);
-            sb_printf(o, "%s *purr_sp = purr_smut_%s_%s(", ct, name, fn);
-            gen_store_ptr(g, o, sidx);
-            sb_put(o, ", purr_sh); if (purr_sp) { *purr_sp = ");
-            expr cur = *left;
-            cur.hoisted = "(*purr_sp)";
-            gen_binary(g, o, compound_op(s->op), &cur, s->value, s->target->type, s->operator_decl);
-            sb_put(o, "; } }\n");
-            return;
-        }
-        const char *vt = ft.kind == TY_STRING ? "purr_str" : c_type(ft);
-        sb_printf(o, "const %s purr_scur = purr_sget_%s_%s(", vt, name, fn);
-        gen_store_ptr(g, o, sidx);
-        sb_printf(o, ", purr_sh); purr_sset_%s_%s(", name, fn);
-        gen_store_ptr(g, o, sidx);
-        sb_put(o, ", purr_sh, ");
-        expr cur = *left;
-        cur.hoisted = "purr_scur";
-        gen_binary(g, o, compound_op(s->op), &cur, s->value, s->target->type, s->operator_decl);
-        sb_put(o, "); }\n");
-        return;
+    sb_put(o, "{ ");
+    stored_place(g, o, s->target, &places);
+    sb_put(o, "\n");
+    if (left != s->target) { // Read before, as the caller found it
+        s->target->hoisted = left->hoisted;
+        s->target->kept = true;
     }
-
-    // Nested subfield or container element inside a shared struct field (e.g. `m.at.x = 1.0;` or `o.inner[i] = x;`).
-    const char *ct = ft.kind == TY_STRING ? "purr_text" : c_type(ft);
-    const bool use_put = type_needs_own(ft) && !(ft.kind == TY_STRUCT && ft.decl && ft.decl->is_shared);
-    if (s->target->kind == E_INDEX && s->target->object == sm
-        && (sm->type.kind == TY_LIST || sm->type.kind == TY_MAP)) {
-        sb_printf(o, "if (purr_sh.id) { %s purr_sv = purr_sget_%s_%s(", ct, name, fn);
-        gen_store_ptr(g, o, sidx);
-        sb_put(o, ", purr_sh); ");
-        if (sm->type.kind == TY_LIST) {
-            sb_printf(o, "purr_list%d_set(&purr_sv, ", sm->type.decl->index);
-        } else {
-            sb_printf(o, "purr_map%d_set(&purr_sv, ", sm->type.decl->index);
-        }
-        gen_expr(g, o, s->target->lhs);
-        sb_put(o, ", ");
-        if (s->op == T_ASSIGN && type_has_list(s->target->type)) gen_value_of(g, o, s->value, s->target->type);
-        else if (s->op == T_ASSIGN) gen_as(g, o, s->value, s->target->type);
-        else {
-            const char *prev_hoist = sm->hoisted;
-            sm->hoisted = "purr_sv";
-            gen_binary(g, o, compound_op(s->op), left, s->value, s->target->type, s->operator_decl);
-            sm->hoisted = prev_hoist;
-        }
-        sb_printf(o, ", PURR_IN_MATCH); purr_sput_%s_%s(", name, fn);
-        gen_store_ptr(g, o, sidx);
-        sb_put(o, ", purr_sh, purr_sv); } }\n");
-        return;
-    }
-    sb_printf(o, "if (purr_sh.id) { %s purr_sv = purr_sget_%s_%s(", ct, name, fn);
-    gen_store_ptr(g, o, sidx);
-    sb_put(o, ", purr_sh); ");
-    const char *prev_hoist = sm->hoisted;
-    sm->hoisted = "purr_sv";
-    if (s->target->kind == E_INDEX && s->target->object == sm && sm->type.kind == TY_ARRAY && array_needs_own(sm->type.decl)) {
-        sb_printf(o, "purr_array%d_put(&purr_sv, ", sm->type.decl->index);
-        gen_expr(g, o, s->target->lhs);
-        sb_put(o, ", ");
-        if (s->op == T_ASSIGN) gen_as(g, o, s->value, s->target->type);
-        else gen_binary(g, o, compound_op(s->op), s->target, s->value, s->target->type, s->operator_decl);
-        sb_put(o, ", PURR_IN_MATCH)");
-    } else {
-        gen_expr(g, o, s->target);
-        sb_put(o, " = ");
-        if (s->op == T_ASSIGN) gen_as(g, o, s->value, s->target->type);
-        else gen_binary(g, o, compound_op(s->op), s->target, s->value, s->target->type, s->operator_decl);
-    }
-    sm->hoisted = prev_hoist;
-    sb_printf(o, "; purr_%s_%s_%s(", use_put ? "sput" : "sset", name, fn);
-    gen_store_ptr(g, o, sidx);
-    sb_put(o, ", purr_sh, purr_sv); } }\n");
-}
-
-// Emits a mutating CALL_LIST or CALL_MAP on a container stored inside a `shared struct` (e.g. `h.one.inner.Add(x)`).
-static void gen_shared_container_method(gen *g, sb *o, const expr *e, const expr *sm_const, const bool is_map)
-{
-    expr *sm = (expr *)(uintptr_t)sm_const;
-    const bool self_field = sm->kind == E_NAME && sm->bind == BIND_FIELD && g->routine && g->routine->owner && g->routine->owner->is_shared;
-    const decl *d = self_field ? g->routine->owner : sm->object->type.decl;
-    const field *f = sm->field;
-    const char *name = type_cname(d);
-    const char *fn = field_cname(f);
-    const int sidx = d->shared_index;
-    const type ft = f->type;
-    const char *ct = ft.kind == TY_STRING ? "purr_text" : c_type(ft);
-    const bool has_ret = e->type.kind != TY_VOID;
-    const int k = e->type_decl->index;
-
-    sb_printf(o, "({ const %s purr_sh = ", name);
-    gen_shared_handle_of(g, o, sm);
-    sb_put(o, "; ");
-    if (has_ret) sb_printf(o, "%s purr_sr = (%s){0}; ", c_type(e->type), c_type(e->type));
-    sb_printf(o, "if (purr_sh.id) { %s purr_sv = purr_sget_%s_%s(", ct, name, fn);
-    gen_store_ptr(g, o, sidx);
-    sb_put(o, ", purr_sh); ");
-    if (has_ret) sb_put(o, "purr_sr = ");
-    const char *prev_hoist = sm->hoisted;
-    sm->hoisted = "purr_sv";
-    if (!is_map) {
-        char lower[32];
-        snprintf(lower, sizeof lower, "%s", str_eq_c(e->name, "RemoveAt") ? "remove_at" : str_eq_c(e->name, "IndexOf") ? "index_of"
-                                                                                                        : str_to_cstr(e->name));
-        for (char *c = lower; *c; c++) *c = (char)(*c >= 'A' && *c <= 'Z' ? *c - 'A' + 'a' : *c);
-        sb_printf(o, "purr_list%d_%s(&(", k, lower);
-        gen_expr(g, o, e->object);
-        sb_put(o, ")");
-        const type element = list_elem(e->type_decl);
-        for (int i = 0; i < e->args.count; i++) {
-            sb_put(o, ", ");
-            const bool is_element = i == e->args.count - 1 && !str_eq_c(e->name, "RemoveAt") && !str_eq_c(e->name, "Resize");
-            if (is_element && type_has_list(element)) gen_value_of(g, o, e->args.items[i], element);
-            else gen_as(g, o, e->args.items[i], is_element ? element : (type){TY_INT, NULL});
-        }
-        sb_put(o, ", PURR_IN_MATCH); ");
-    } else {
-        const char *lower = str_eq_c(e->name, "Add") ? "add" : str_eq_c(e->name, "Remove") ? "remove" : "clear";
-        sb_printf(o, "purr_map%d_%s(&(", k, lower);
-        gen_expr(g, o, e->object);
-        sb_put(o, ")");
-        for (int i = 0; i < e->args.count; i++) {
-            sb_put(o, ", ");
-            gen_as(g, o, e->args.items[i], e->type_decl->fields.items[0].type);
-        }
-        sb_put(o, ", PURR_IN_MATCH); ");
-    }
-    sm->hoisted = prev_hoist;
-    sb_printf(o, "purr_sput_%s_%s(", name, fn);
-    gen_store_ptr(g, o, sidx);
-    sb_put(o, ", purr_sh, purr_sv); } ");
-    if (has_ret) sb_put(o, "purr_sr; ");
-    sb_put(o, "})");
+    g->indent++;
+    const stmt *outer = g->bare;
+    g->bare = s; // What it runs is in temporaries already
+    gen_stmt(g, s);
+    g->bare = outer;
+    g->indent--;
+    line(g, o, "}");
+    stored_place_done(&places);
 }
 
 static bool shared_can_free_now(const decl *code, const stmt *s, const decl *d)
@@ -1018,83 +750,32 @@ static void gen_shared_assign_direct(gen *g, sb *o, const stmt *s, const decl *d
         sb_put(o, ";\n");
         return;
     }
-    const field *f = s->target->field;
+    const type ft = s->target->field->type;
     const char *name = type_cname(d);
-    const char *fn = field_cname(f);
-    const int sidx = d->shared_index;
-    const int w = comp_width(d);
-    const type ft = f->type;
-    const bool scalar4 = w == 4 && type_layout(ft).size == 4 && shared_is_scalar4(ft)
-                      && !(ft.kind == TY_STRUCT && ft.decl && ft.decl->is_shared);
-
-    indent(g, o);
-    if (s->op == T_ASSIGN) {
-        sb_printf(o, "purr_sset_%s_%s(", name, fn);
-        gen_store_ptr(g, o, sidx);
-        sb_put(o, ", purr_sh, ");
-        gen_as(g, o, s->value, ft);
-        sb_put(o, ");\n");
-        return;
-    }
-    if (scalar4) {
-        const char *ct = c_type(ft);
-        sb_printf(o, "{ %s *purr_sp = purr_smut_%s_%s(", ct, name, fn);
-        gen_store_ptr(g, o, sidx);
-        sb_put(o, ", purr_sh); if (purr_sp) { *purr_sp = ");
-        expr cur = *s->target;
-        cur.hoisted = "(*purr_sp)";
-        gen_binary(g, o, compound_op(s->op), &cur, s->value, s->target->type, s->operator_decl);
-        sb_put(o, "; } }\n");
-        return;
-    }
-    if (w == 4 && (ft.kind == TY_FLOAT2 || ft.kind == TY_FLOAT3 || ft.kind == TY_FLOAT4
-                   || ft.kind == TY_INT2 || ft.kind == TY_INT3 || ft.kind == TY_INT4)) {
-        const int dim = type_dim(ft);
-        const char *ct = c_type(ft);
-        const char *elem = type_is_float_based(ft) ? "float" : "int32_t";
-        static const char *const comps[4] = {"x", "y", "z", "w"};
-        const int fl = shared_field_offset(d, (int)(f - d->fields.items)) / w;
-        sb_put(o, "{ purr_store *const purr_st = ");
-        gen_store_ptr(g, o, sidx);
-        sb_put(o, "; const uint32_t purr_idx = purr_sh.id - 1u; "
-                  "if (__builtin_expect(purr_idx < purr_st->count, 1)) { "
-                  "const uint32_t purr_c = purr_idx >> PURR_STORE_SHIFT, purr_in = purr_idx & PURR_STORE_MASK; ");
-        for (int k = 0; k < dim; k++) {
-            sb_printf(o, "uint8_t *purr_b%d = purr_st->wcols[%du][purr_c]; "
-                         "if (__builtin_expect(!purr_b%d, 0)) purr_b%d = purr_store_own_col(purr_st, &purr_store_desc_%s, %du, purr_c); ",
-                      k, fl + k, k, k, name, fl + k);
-        }
-        sb_printf(o, "const %s purr_scur = {", ct);
-        for (int k = 0; k < dim; k++) {
-            sb_printf(o, "%s((const %s *)(const void *)purr_b%d)[purr_in]", k ? ", " : "", elem, k);
-        }
-        sb_printf(o, "}; const %s purr_sres = ", ct);
-        expr cur = *s->target;
-        cur.hoisted = "purr_scur";
-        const expr *prev_chk = g->shared_checked_handle;
-        const decl *prev_d = g->shared_checked_decl;
-        g->shared_checked_handle = s->target->object;
-        g->shared_checked_decl = d;
-        gen_binary(g, o, compound_op(s->op), &cur, s->value, s->target->type, s->operator_decl);
-        g->shared_checked_handle = prev_chk;
-        g->shared_checked_decl = prev_d;
-        sb_put(o, "; ");
-        for (int k = 0; k < dim; k++) {
-            sb_printf(o, "((%s *)(void *)purr_b%d)[purr_in] = purr_sres.%s; ", elem, k, comps[k]);
-        }
-        sb_put(o, "} }\n");
-        return;
-    }
-    const char *vt = ft.kind == TY_STRING ? "purr_str" : c_type(ft);
-    sb_printf(o, "{ const %s purr_scur = purr_sget_%s_%s(", vt, name, fn);
-    gen_store_ptr(g, o, sidx);
-    sb_printf(o, ", purr_sh); purr_sset_%s_%s(", name, fn);
-    gen_store_ptr(g, o, sidx);
-    sb_put(o, ", purr_sh, ");
+    const char *fn = field_cname(s->target->field);
     expr cur = *s->target;
-    cur.hoisted = "purr_scur";
-    gen_binary(g, o, compound_op(s->op), &cur, s->value, s->target->type, s->operator_decl);
-    sb_put(o, "); }\n");
+    indent(g, o);
+    if (s->op != T_ASSIGN && !type_needs_own(ft)) {
+        sb_printf(o, "{ %s *purr_sp = purr_smut_%s_%s(", c_type(ft), name, fn);
+        gen_store_ptr(g, o, d->shared_index);
+        sb_put(o, ", purr_sh); if (purr_sp) *purr_sp = ");
+        if (!cur.kept) cur.hoisted = "(*purr_sp)";
+        gen_binary(g, o, compound_op(s->op), &cur, s->value, s->target->type, s->operator_decl);
+        sb_put(o, "; }\n");
+        return;
+    }
+    if (s->op != T_ASSIGN) {
+        sb_printf(o, "{ const %s purr_scur = purr_sget_%s_%s(", ft.kind == TY_STRING ? "purr_str" : c_type(ft), name, fn);
+        gen_store_ptr(g, o, d->shared_index);
+        sb_put(o, ", purr_sh); ");
+        if (!cur.kept) cur.hoisted = "purr_scur";
+    }
+    sb_printf(o, "purr_sset_%s_%s(", name, fn);
+    gen_store_ptr(g, o, d->shared_index);
+    sb_put(o, ", purr_sh, ");
+    if (s->op == T_ASSIGN) gen_value_of(g, o, s->value, ft);
+    else gen_binary(g, o, compound_op(s->op), &cur, s->value, s->target->type, s->operator_decl);
+    sb_put(o, s->op == T_ASSIGN ? ");\n" : "); }\n");
 }
 
 // Entry struct definitions for a `gathers_shared_store` system.

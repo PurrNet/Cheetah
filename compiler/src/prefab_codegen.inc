@@ -317,6 +317,12 @@ static void gen_prefab_command(gen *g, sb *o, const prefab_instance *p, const in
     if (spawn_has_text(g, a)) sb_printf(o, "    purr_own_spawn%d(&%s, %s);\n", a, at, world_where(local));
 }
 
+// (An object a row's values start with is made in the match)
+static const char *prefab_world(const gen *g, const bool local)
+{
+    return g->prog->uses_shared && !local ? "    purr_world *const purr_w = w;\n    (void)purr_w;\n" : "";
+}
+
 static void gen_prefab_entity(gen *g, sb *o, const prefab_instance *p, const int n, const bool local)
 {
     const expr *spawn = p->entities.items[n].spawn;
@@ -384,7 +390,8 @@ static void gen_prefab_batches(gen *g, const prefab_instance *p, const bool loca
             row = -1 - dynamic / PREFAB_BATCH;
             if (dynamic % PREFAB_BATCH == 0) {
                 sb_printf(o, "PURR_HELPER __attribute__((noinline)) void %s_batch%d(%s *w, purr_entity scene, "
-                          "const purr_entity *purr_nodes, int i)\n{\n    switch (i) {\n", name.data, dynamic / PREFAB_BATCH, world_type(local));
+                          "const purr_entity *purr_nodes, int i)\n{\n%s    switch (i) {\n", name.data, dynamic / PREFAB_BATCH, world_type(local),
+                          prefab_world(g, local));
             }
             sb_printf(o, "    case %d: {\n", i);
             gen_prefab_entity(g, o, p, i, local);
@@ -533,7 +540,7 @@ static void gen_prefab_below(gen *g, const prefab_instance *p, const bool local,
     prefab_table table = {0};
     const bool large = count > 128;
     if (large) gen_prefab_batches(g, p, local, &table);
-    sb_printf(o, "PURR_HELPER __attribute__((noinline)) void %s_rows(%s *w, const purr_entity scene, const purr_entity *purr_nodes, const uint32_t root)\n{\n", name, world_type(local));
+    sb_printf(o, "PURR_HELPER __attribute__((noinline)) void %s_rows(%s *w, const purr_entity scene, const purr_entity *purr_nodes, const uint32_t root)\n{\n%s", name, world_type(local), prefab_world(g, local));
     if (large) {
         gen_prefab_table(g, p, local, &table);
         sb_put(o, "}\n\n");
@@ -600,7 +607,7 @@ static void gen_prefab_recorders(gen *g)
         if (count > 1 && r->rows == s) gen_prefab_below(g, p, local, name.data);
         sb_printf(o, "PURR_HELPER purr_entity %s(%s *w, purr_entity scene%s", name.data, world_type(local), local ? "" : ", uint64_t cause");
         for (int j = 0; j < p->overrides.count; j++) sb_printf(o, ", %s override%d", type_cname(p->overrides.items[j]->type_decl), j);
-        sb_put(o, ")\n{\n    (void)scene;\n");
+        sb_printf(o, ")\n{\n    (void)scene;\n%s", prefab_world(g, local));
         for (int j = 0; j < p->overrides.count; j++) sb_printf(o, "    (void)override%d;\n", j);
         const bool large = count > 128;
         if (large) {

@@ -11,6 +11,7 @@
 typedef struct change {
     bool anything;     // Any value the code can reach
     const decl *of;    // Or a component or singleton, whoever's: two names can be one entity's
+    const decl *object; // Or an object of this type, whichever: other names can be the same one's
     const field *in;   // ...and its field that was written, or was written in: NULL for the whole of it
     const stmt *local; // Or a local
 } change;

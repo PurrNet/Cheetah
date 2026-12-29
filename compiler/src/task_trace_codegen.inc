@@ -12,6 +12,7 @@ static int task_trace_index(task_trace_types *types, const type t)
     case TY_ARRAY: case TY_LIST: case TY_MAP: case TY_SET: case TY_GRID: case TY_OPTIONAL: case TY_FAILABLE: break;
     default: return -1;
     }
+    if (t.kind == TY_STRUCT && t.decl->is_shared) return -1; // Each object is a root of its own, however many places have it
     for (int i = 0; i < types->count; i++)
         if (types->items[i].value.kind == t.kind && types->items[i].value.decl == t.decl) return i;
     const int i = types->count;
@@ -180,6 +181,9 @@ static void gen_task_trace(gen *g)
     for (int i = 0; i < p->components.count; i++) task_trace_index(&types, (type){TY_COMPONENT, p->components.items[i]});
     for (int i = 0; i < p->local_parts.count; i++) task_trace_index(&types, (type){TY_STRUCT, p->local_parts.items[i]});
     if (p->input) task_trace_index(&types, (type){TY_INPUT, p->input});
+    for (int i = 0; i < p->shared_structs.count; i++) {
+        for (int k = 0; k < p->shared_structs.items[i]->fields.count; k++) task_trace_index(&types, p->shared_structs.items[i]->fields.items[k].type);
+    }
     for (int i = 0; i < g->tasks.count; i++) task_trace_index(&types, (type){TY_STRUCT, g->tasks.items[i].frame});
     for (bool changed = true; changed;) {
         changed = false;
@@ -304,6 +308,21 @@ static void gen_task_trace(gen *g)
                 gen_task_trace_root(g, &types, t, "&value", s);
                 sb_put(o, "    }\n");
             }
+        }
+        for (int i = 0; !local && i < p->shared_structs.count; i++) {
+            const decl *d = p->shared_structs.items[i];
+            const char *name = type_cname(d);
+            bool any = false;
+            for (int k = 0; k < d->fields.count; k++) any |= task_trace_live(&types, d->fields.items[k].type) >= 0;
+            if (!any) continue;
+            sb_printf(o, "    for (uint32_t id = 1; id <= w->purr_stores[%du].count; id++) {\n"
+                         "        if (!purr_store_is_alive(&w->purr_stores[%du], &purr_store_desc_%s, id)) continue;\n", i, i, name);
+            for (int k = 0; k < d->fields.count; k++) {
+                sb address = {0};
+                sb_printf(&address, "purr_sref_%s_%s(&w->purr_stores[%du], (%s){id})", name, field_cname(&d->fields.items[k]), i, name);
+                gen_task_trace_root(g, &types, d->fields.items[k].type, address.data, s);
+            }
+            sb_put(o, "    }\n");
         }
         for (int i = 0; local && i < p->local_parts.count; i++) {
             const decl *d = p->local_parts.items[i];

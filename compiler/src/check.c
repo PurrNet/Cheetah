@@ -12410,6 +12410,7 @@ static type check_name(checker *c, expr *e)
     if (f) {
         e->bind = BIND_FIELD;
         e->field = f;
+        e->stored = c->method && c->method->owner->is_shared;
         return f->type;
     }
     if (c->in_input && sent_beside(c, c->system, e->name)) {
@@ -15140,6 +15141,7 @@ static bool rows_place(const expr *e)
             return false;
         }
         if (e->object->type.kind != TY_SINGLETON && e->object->type.kind != TY_STRUCT) return false;
+        if (e->object->type.decl->is_shared) return false; // Another name can be the same object's
     }
     if (e->kind != E_NAME) return false;
     if (e->bind == BIND_LOCAL) return e->local && e->local->kind == S_VAR;
@@ -15986,6 +15988,8 @@ bool runs_once_a_tick(const decl *d)
         && !d->is_async && !d->is_worker && !d->extern_system;
 }
 
+static bool rows_change_objects(const decl *code, const stmt *loop); // shared_check.inc
+
 static void settle_row_loops(const program *prog, const decl *code, stmt *s)
 {
     if (!s) return;
@@ -15996,6 +16000,9 @@ static void settle_row_loops(const program *prog, const decl *code, stmt *s)
         r.fn = code->kind == DECL_SYSTEM ? NULL : code;
         r.at = s->at;
         rows_stmt(&r, s->then_stmt, 0);
+        if (!r.why && rows_change_objects(code, s)) {
+            ROWS_STAY(&r, s->at, "changes or makes an object, which more than one place can have");
+        }
         if (!r.why) rows_settle(&r);
         if (!r.why && r.folds.count) rows_reads_stmt(&r, s->then_stmt);
         // A sharded game's change of an entity asks whose the entity is, and notes one that's another shard's, as it's
@@ -17690,7 +17697,11 @@ static void check_stmt(checker *c, stmt *s)
                            STR_ARG(s->name));
             }
             const type declared = s->query ? T_ERR : local_type(c, s);
-            if (declared.kind != TY_ERROR && element.kind != TY_ERROR && !same_type(declared, element)) {
+            const bool copies = is_kept(declared) && same_value(unkept(declared), element); // Of plain values, as a data row's are
+            if (copies && c->prog->objects == OBJECTS_MARKED) {
+                diag_error(s->type_at, "'" STR_FMT "' is an object the match has in another place too, and this list has plain values", STR_ARG(s->name));
+                diag_note("give it one of its own: 'var mine = " STR_FMT ".Copy();'", STR_ARG(s->name));
+            } else if (!copies && declared.kind != TY_ERROR && element.kind != TY_ERROR && !same_type(declared, element)) {
                 diag_error(s->type_at, "the %s holds %s, not %s", list.kind == TY_STRING ? "text" : "list", type_name(element), type_name(declared));
                 diag_note("write 'foreach (var " STR_FMT " in ...)'", STR_ARG(s->name));
             }
@@ -21403,7 +21414,13 @@ static void check_changed(checker *c)
         }
         const field *last = fields.items[fields.count - 1];
         if (last->type.kind == TY_ERROR) continue;
-        if (holds_heap(last->type) || last->type.kind == TY_RESIDENT) {
+        if (holds_shared_in(last->type, 0) && !(last->type.kind == TY_STRUCT && last->type.decl->is_box)) {
+            diag_error(p->type_at, "'Changed' can't watch '" STR_FMT "', which is an object the match has in another place too", STR_ARG(last->name));
+            diag_note("watch one of its fields, like 'Changed<%.*s.%s>'", path.len, path.ptr,
+                      last->type.decl->fields.count ? last->type.decl->fields.items[0].name.ptr : "value");
+            continue;
+        }
+        if (holds_heap(last->type) || (last->type.kind == TY_STRUCT && last->type.decl->is_box) || last->type.kind == TY_RESIDENT) {
             diag_error(p->type_at, "'Changed' can't watch '" STR_FMT "', which is %s", STR_ARG(last->name),
                        type_name(last->type));
             diag_note("watch a number that changes with it, like a count or a version");
@@ -28671,6 +28688,7 @@ bool check(program *prog)
             settle_grid_loops(prog, prog->decls.items[i]->body);
     }
     mark_log_callers(&c);
+    if (diag_error_count() == 0) shared_effects(prog);
     for (int i = 0; i < prog->decls.count; i++) { // Once every function's effects are known
         decl *d = prog->decls.items[i];
         if (runs_once_a_tick(d) || rows_function(d)) settle_row_loops(prog, d, d->body);
