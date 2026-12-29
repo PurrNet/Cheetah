@@ -8,6 +8,7 @@ var _files := Files.new("game")
 var _said := PackedStringArray()
 var _notices := PackedStringArray()
 var _own := ""   # How the join of its own match went, "" till it's known
+var _left := ""   # Why it was last out of a match, or couldn't join one
 
 
 func _join_own(room: String) -> void:
@@ -22,6 +23,7 @@ func _ready() -> void:
 			_said.append(text)
 		elif kind == PurrRunner.Log.NOTICE:
 			_notices.append(text))
+	Session.disconnected.connect(func(reason: Session.Reason, message: String) -> void: _left = "%d %s" % [reason, message])
 	# Which mode a game reads: its own, or the project's
 	assert(PurrRunner.hosting_of(PurrRunner.HostingMode.SINGLE_PLAYER) == PurrRunner.HostingMode.SINGLE_PLAYER)
 	assert(PurrRunner.hosting_of(PurrRunner.HostingMode.PROJECT_SETTING) == int(ProjectSettings.get_setting(PurrRunner.HOSTING_SETTING, PurrRunner.HOSTING_DEFAULT)) + 1)
@@ -58,5 +60,5 @@ func _process(_delta: float) -> void:
 			get_tree().quit()
 	var status := runner.status
 	_files.say({"frames": Engine.get_process_frames(), "me": status.player, "tick": runner.packet.tick, "verified": status.verified_tick, "state": status.state, "server": status.server,
-		"consensus": status.consensus, "room": status.room, "reason": status.reason, "problems": _said, "notices": _notices, "own": _own,
+		"consensus": status.consensus, "room": status.room, "reason": status.reason, "problems": _said, "notices": _notices, "own": _own, "left": _left,
 		"ticks": get_tree().current_scene.get_node("Lobby").ticks, "beats": get_tree().current_scene.get_node("Lobby").beats, "players": get_tree().current_scene.get_node("Lobby").players})
