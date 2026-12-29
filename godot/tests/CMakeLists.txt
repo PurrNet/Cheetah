@@ -51,6 +51,10 @@
 #     beside a hand-written loop's, and every node shown where the match has it
 #   purr_godot_data: a script's data classes (data/) read off its node by this machine's code: real objects, in a list, a
 #     dictionary and a variable, written by the extension and by the runner's GDScript
+#   purr_godot_placed: the components of .purr files on nodes of a scene (placed/), with no script and with simulated GDScript
+#     that holds them, extends one and hands them to their functions: each has the match's values, and what names one has
+#     its node, written by the extension and by the runner's GDScript
+#   purr_godot_csharp_placed: the same scene with C# scripts, whose nodes purr writes in C#
 #   purr_godot_heard, purr_godot_csharp_heard: an event of each kind of field heard by its node, as predicted and as
 #     confirmed, on nodes that come and go and by handlers that ask for another event as they run (heard/), played twice:
 #     raised by the extension and C#, and raised by the runner's GDScript. Both hear the same in the same order
@@ -325,6 +329,10 @@ if(PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_run} -DMODE=data "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/data" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_data PROPERTIES TIMEOUT 600 LABELS "godot")
+    add_test(NAME purr_godot_placed
+        COMMAND ${purr_godot_run} -DMODE=placed "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/placed" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
+    set_tests_properties(purr_godot_placed PROPERTIES TIMEOUT 600 LABELS "godot")
     add_test(NAME purr_godot_heard
         COMMAND ${purr_godot_run} -DMODE=heard "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/heard" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
@@ -410,6 +418,11 @@ if(PURR_GODOT_DOTNET AND PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_csharp_run} -DMODE=linked2d_csharp
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/linked2d_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_csharp_linked2d PROPERTIES TIMEOUT 450 LABELS "godot;godot-csharp")
+
+    add_test(NAME purr_godot_csharp_placed
+        COMMAND ${purr_godot_csharp_run} -DMODE=placed_csharp
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/placed_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
+    set_tests_properties(purr_godot_csharp_placed PROPERTIES TIMEOUT 450 LABELS "godot;godot-csharp")
     add_test(NAME purr_godot_csharp_vehicles
         COMMAND ${purr_godot_csharp_run} -DMODE=vehicles_csharp
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/vehicles_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")

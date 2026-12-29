@@ -126,6 +126,7 @@
 #include "Tests/AutomationEditorCommon.h"
 #include "set-input/Aimer.h"
 #include "shared/Fighter.h"
+#include "shared-parts/Duelist.h"
 #include "hero/Hero.h"
 
 namespace
@@ -3998,6 +3999,113 @@ static void CheckShared(UPurrMatch* Match, UWorld* World)
 	Drawn->Destroy();
 }
 
+// Components of the project's own .purr files (shared-parts/Duel.purr and Rules/Spin.purr), given to Actors in C++, in a
+// Blueprint and in the level, one of them the base of a C++ class and one of a Blueprint's. Purr's own systems run on them
+static void CheckSharedParts(UPurrMatch* Match, UWorld* World)
+{
+	const UDuelPlayer* As = GetDefault<UDuelPlayer>();
+	Check(As->health == 100 && As->stats.armor == 3 && As->glow == 0.5f && As->tint == FLinearColor(1, 0.5f, 0) && !As->target && GetDefault<UPurrSpin>()->speed == 1, TEXT("a .purr file's component starts in Unreal as in Purr"));
+	const FEdGraphPinType Int = FDrawing::Type(S::PC_Int);
+	// Simulated Tick: Seen = its own health
+	FDrawing Champion(TEXT("BP_Champion"), UDuelPlayer::StaticClass());
+	FBlueprintEditorUtils::AddMemberVariable(Champion.Blueprint, TEXT("Seen"), Int);
+	Champion.Compile();
+	UEdGraphNode* Seen = Champion.Set(TEXT("Seen"));
+	Champion.Wire(Champion.Get(TEXT("health")), TEXT("health"), Seen, TEXT("Seen"));
+	Champion.Then(Champion.Event(TEXT("SimulatedTick")), Seen);
+	UClass* ChampionClass = Champion.Compile();
+
+	// Simulated Tick: Left = Hurt(Player, 3), which its armor stops, and Sum = Worth(Player, 3)
+	FDrawing Medic(TEXT("BP_Medic"), ASimulatedActor::StaticClass());
+	USimpleConstructionScript* Made = Medic.Blueprint->SimpleConstructionScript;
+	USCS_Node* Player = Made->CreateNode(UDuelPlayer::StaticClass(), TEXT("Player"));
+	CastChecked<UDuelPlayer>(Player->ComponentTemplate)->health = 40;
+	Made->AddNode(Player);
+	Made->AddNode(Made->CreateNode(UPurrSpin::StaticClass(), TEXT("Spin")));
+	FBlueprintEditorUtils::AddMemberVariable(Medic.Blueprint, TEXT("Left"), Int);
+	FBlueprintEditorUtils::AddMemberVariable(Medic.Blueprint, TEXT("Sum"), Int);
+	Medic.Compile();
+	UEdGraphNode* Hurt = Medic.Call(UDuelFunctions::StaticClass(), TEXT("Hurt"));
+	Medic.Wire(Medic.Get(TEXT("Player")), TEXT("Player"), Hurt, TEXT("player"));
+	Medic.Say(Hurt, TEXT("by"), TEXT("3"));
+	UEdGraphNode* Left = Medic.Set(TEXT("Left"));
+	Medic.Wire(Hurt, TEXT("ReturnValue"), Left, TEXT("Left"));
+	UEdGraphNode* Worth = Medic.Call(UDuelFunctions::StaticClass(), TEXT("Worth"));
+	Medic.Wire(Medic.Get(TEXT("Player")), TEXT("Player"), Worth, TEXT("player"));
+	Medic.Say(Worth, TEXT("more"), TEXT("3"));
+	UEdGraphNode* Sum = Medic.Set(TEXT("Sum"));
+	Medic.Wire(Worth, TEXT("ReturnValue"), Sum, TEXT("Sum"));
+	Medic.Then(Medic.Event(TEXT("SimulatedTick")), Hurt);
+	Medic.Then(Hurt, Left);
+	Medic.Then(Left, Sum);
+	UClass* MedicClass = Medic.Compile();
+
+	ADuelist* Ann = World->SpawnActor<ADuelist>();
+	ADuelist* Bob = World->SpawnActor<ADuelist>();
+	Ann->Rival = Bob;
+	Ann->Spin->speed = 9;
+	Bob->Player->health = 300;
+	Bob->Player->hits = { 4, 5 };
+	ATankCrew* Crew = World->SpawnActor<ATankCrew>();
+	Crew->Tank->Shells = 2;
+	AActor* Nurse = World->SpawnActor<AActor>(MedicClass);
+	// One more, as Add in the level's Details gives it a component
+	FDrawing Stand(TEXT("BP_Stand"), ASimulatedActor::StaticClass());
+	AActor* Plain = World->SpawnActor<AActor>(Stand.Compile());
+	UDuelPlayer* Own = NewObject<UDuelPlayer>(Plain, ChampionClass, TEXT("Champion"));
+	Own->health = 500;
+	Own->stats.armor = 11;
+	Own->target = Bob;
+	Own->tint = FLinearColor(0.5f, 0.25f, 2, 0.75f);
+	Own->worn = { FLinearColor::Green };
+	Plain->AddInstanceComponent(Own);
+	Own->RegisterComponent();
+	Check(FPurrBuild::Build(World) && Match->Start(FString()), TEXT("a level whose Actors have components of its .purr files builds"));
+	Own->health = Own->stats.armor = Bob->Player->health = 0;
+	Own->tint = FLinearColor::Transparent;
+	Own->worn.Reset();
+	Own->target = nullptr;
+	Bob->Player->hits.Reset();
+	for (int32 Frame = 0; Frame < 200 && Match->GetTick() < 60; Frame++)
+	{
+		Match->Advance(1 / 60.0f);
+	}
+	auto Said = [](const TCHAR* Who, const UDuelPlayer* Is)
+	{
+		UE_LOG(LogTemp, Display, TEXT("PURR_TEST      %s: %d left, armor %d, %d hits, glow %f, against %s"), Who, Is->health, Is->stats.armor, Is->hits.Num(), Is->glow, *GetNameSafe(Is->target));
+	};
+	Said(TEXT("Ann"), Ann->Player);
+	Said(TEXT("Bob"), Bob->Player);
+	Said(TEXT("the champion"), Own);
+	const UDuelPlayer* Tended = Nurse->FindComponentByClass<UDuelPlayer>();
+	Said(TEXT("the medic"), Tended);
+	Said(TEXT("the tank"), Crew->Tank);
+	// Bob has 300 - (94 - 4) as they trade, and each is then mended by 3
+	Check(Ann->Player->health == 213 && Bob->Player->health == 97 && Ann->Player->hits == TArray<int32>({ 10, 1 }) && Bob->Player->hits == TArray<int32>({ 4, 5, 1, 94, 1 }),
+		TEXT("C++ hands them to Purr's functions, on from what the level has"));
+	Check(Ann->Player->target == Bob && Own->target == Bob && !Bob->Player->target && Bob->Player->stats.armor == 4, TEXT("and a pointer to an Actor and a struct in one are the match's"));
+	// A float is shown between two ticks, so the two are rounded apart
+	Check(Ann->Spin->speed > 60 && FMath::IsNearlyEqual(Bob->Spin->speed, Ann->Spin->speed - 8, 0.001f), TEXT("Purr's own system runs on one in no namespace"));
+	Check(Crew->Tank->health == 52 && Crew->Tank->stats.armor == 1 && Crew->Tank->Shells == 0, TEXT("a C++ class that derives from one has its fields and its own"));
+	Check(Tended->health == 50 && Read<int32>(Nurse, TEXT("Left")) == 50 && Read<int32>(Nurse, TEXT("Sum")) == 150 && Tended->hits.Num() > 50, TEXT("a Blueprint's Add Component gives one, and its graph calls Purr's functions of it"));
+	Check(Own->health == 510 && Own->stats.armor == 11 && Read<int32>(Own, TEXT("Seen")) == 510, TEXT("and so does the level's, of a Blueprint that derives from it"));
+	Check(Ann->Player->tint == FLinearColor(0.5f, 0.5f, 0.5f, 0.25f) && Bob->Player->tint == FLinearColor(0.5f, 0.5f, 0.5f, 0.5f) && Ann->Player->worn == TArray<FLinearColor>({ FLinearColor(0, 2, 1) }),
+		TEXT("a color of Purr's is C++'s FLinearColor, in its fields, its lists and what its functions take and give"));
+	Check(Own->tint == FLinearColor(0.5f, 0.25f, 2, 0.75f) && Own->worn == TArray<FLinearColor>({ FLinearColor::Green }) && Tended->tint == As->tint, TEXT("and the level gives one its colors"));
+	Check(Ann->Player->glow == 1 && Tended->glow == 1 && Own->glow == 1, TEXT("what this machine alone has of one is shown on it"));
+	int32 Others = 0;
+	for (TActorIterator<ADuelist> One(World); One; ++One)
+	{
+		Others += *One != Ann && *One != Bob && One->Player->health == 50 && One->Spin->speed > 100;
+	}
+	Check(Others == 1, TEXT("and one the match spawned has its own"));
+	Match->Stop();
+	for (AActor* One : { static_cast<AActor*>(Ann), static_cast<AActor*>(Bob), static_cast<AActor*>(Crew), Nurse, Plain })
+	{
+		One->Destroy();
+	}
+}
+
 // The checks above, each of which leaves the level as it was, or those Only names (-Only=Cameras,Rewind) while one is being written
 static void CheckMath(UPurrMatch* Match, UWorld* World)
 {
@@ -4146,7 +4254,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Functions"), [&] { CheckSaid<ATrader>(Match, World, 20, TEXT("functions and a USTRUCT's own methods do in the match what they do in Unreal"), [](ATrader* Own) { Own->Other = NewObject<ATrader>(); }); } },
 		{ TEXT("Transforms"), [&] { CheckSaid<AGantry>(Match, World, 150, TEXT("FTransform, FQuat and FMatrix do in the match what they do in Unreal"), [](AGantry*) { }); } },
 		{ TEXT("Library"), [&] { CheckSaid<AAbacus>(Match, World, 160, TEXT("UKismetMathLibrary does in the match what it does in Unreal"), [](AAbacus*) { }); } },
-		{ TEXT("Colors"), [&] { CheckSaid<APainter>(Match, World, 140, TEXT("FLinearColor and FColor do in the match what they do in Unreal"), [](APainter*) { }); CheckColors(Match, World); } },
+		{ TEXT("Colors"), [&] { CheckSaid<APainter>(Match, World, 143, TEXT("FLinearColor and FColor do in the match what they do in Unreal"), [](APainter*) { }); CheckColors(Match, World); } },
 		{ TEXT("Nodes"), [&] { CheckNodes(Match, World); } },
 		{ TEXT("Selects"), [&] { CheckSelects(Match, World); } },
 		{ TEXT("Locals"), [&] { CheckLocals(Match, World); } },
@@ -4163,6 +4271,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Places"), [&] { CheckPlaces(Match, World); } },
 		{ TEXT("Columns"), [&] { CheckColumns(Match, World); } },
 		{ TEXT("Shared"), [&] { CheckShared(Match, World); } },
+		{ TEXT("SharedParts"), [&] { CheckSharedParts(Match, World); } },
 		{ TEXT("Tags"), [&] { CheckTags(Match, World); } },
 		{ TEXT("Interfaces"), [&] { CheckInterfaces(Match, World); CheckAnswers(Match, World); } },
 		{ TEXT("Spawner"), [&] { CheckSpawner(Match, World); } },

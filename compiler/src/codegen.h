@@ -109,6 +109,8 @@ typedef struct codegen_options {
     bool bindings, unity_helpers; // Checked signatures for other frontends, or C# helpers with the Unity outline.
     // With `bindings`: the host's languages, whose files of what the libraries declare go with the signatures (shared_api.h)
     bool bindings_gdscript, bindings_typescript, bindings_csharp;
+    bool bindings_csharp_nodes; // Godot's nodes of the components are C# scripts, in place of GDScript's
+    const char *bindings_taken; // A file of the names the script's host has for itself (shared_api.h, shared_find), or NULL
     // A dev build (purrc --dev): `dev` declarations are in it. Without it they're left out; code without `dev` can't
     // use them either way
     bool dev;

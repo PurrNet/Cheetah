@@ -637,6 +637,14 @@ static int command_main(const int argc, char **argv)
         else if (schedule && strcmp(a, "--bindings") == 0) opts.bindings = true;
         else if (schedule && strcmp(a, "--bindings-gdscript") == 0) opts.bindings = opts.bindings_gdscript = true;
         else if (schedule && strcmp(a, "--bindings-typescript") == 0) opts.bindings = opts.bindings_typescript = true;
+        else if (schedule && strcmp(a, "--taken") == 0) {
+            if (!left || !argv[i + 1][0] || argv[i + 1][0] == '-') {
+                say_error("--taken takes a file of the names a script's host has for itself, a line for each: `class Timer`");
+                free(defines);
+                return 2;
+            }
+            opts.bindings_taken = argv[++i];
+        }
         else if (schedule && strcmp(a, "--stage") == 0) {
             if (!left || !argv[i + 1][0] || argv[i + 1][0] == '-' || opts.stage) {
                 say_error("--stage takes one folder for a copy of the project's shared .purr files, like `--stage .purr/shared`");
@@ -656,6 +664,7 @@ static int command_main(const int argc, char **argv)
             leave_out[opts.leave_out_count++] = argv[++i];
         }
         else if (schedule && strcmp(a, "--bindings-csharp") == 0) opts.bindings_csharp = true;
+        else if (schedule && strcmp(a, "--bindings-csharp-nodes") == 0) opts.bindings = opts.bindings_csharp = opts.bindings_csharp_nodes = true;
         else if (schedule && strcmp(a, "--measured") == 0 && i + 1 < argc) opts.measured = path_absolute(argv[++i]);
         else if (schedule && strcmp(a, "--json") == 0) opts.schedule_json = true;
         else if (schedule && strcmp(a, "--write") == 0 && i + 1 < argc) opts.schedule_to = argv[++i];

@@ -14,6 +14,21 @@ namespace Godot
 
     public enum PropertyHint : long { None = 0, Range = 1 }
 
+    [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+    public sealed class ExportGroupAttribute : Attribute
+    {
+        public ExportGroupAttribute(string name, string prefix = "") { }
+    }
+
+    [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+    public sealed class ExportSubgroupAttribute : Attribute
+    {
+        public ExportSubgroupAttribute(string name, string prefix = "") { }
+    }
+
+    [AttributeUsage(AttributeTargets.Class)]
+    public sealed class GlobalClassAttribute : Attribute { }
+
     [AttributeUsage(AttributeTargets.Class)]
     public sealed class IconAttribute : Attribute
     {
@@ -101,6 +116,7 @@ namespace Godot
         public byte[] AsByteArray() => value as byte[] ?? System.Array.Empty<byte>();
         public long[] AsInt64Array() => value as long[] ?? System.Array.Empty<long>();
         public static implicit operator Variant(byte[] v) => new Variant(v);
+        public static Variant From<T>(in T v) => new Variant(v);
         public T As<T>() => value is T t ? t : default;
         public object Obj => value;
         // Godot's numbers of the packed arrays, a Projection and a Dictionary, and Nil for all the others
@@ -935,6 +951,7 @@ namespace Godot
             IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
         }
 
+        public class Dictionary<TKey, TValue> : System.Collections.Generic.Dictionary<TKey, TValue> { }
         public class Array : List<Variant> { }
         public class Array<T> : List<T> { }
     }

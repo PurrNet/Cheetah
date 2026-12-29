@@ -512,15 +512,12 @@ system Glow(mut Lit lit)
     const apiPath = join(project, "Packages", "dev.purrnet.cheetah.generated", "PurrGameData.cs");
     const api = () => readFileSync(apiPath, "utf8");
     const beforeShared = api();
-    put(combat, "namespace Combat; struct Stats { int Stats; }");
+    put(combat, "namespace Combat; struct Stats { int Stats }");
     const invalidField = await once();
     assert.notEqual(invalidField.code, 0, invalidField.said);
-    assert.match(invalidField.said, /C# can't have the field 'Stats' in a struct of that name/);
-    assert(existsSync(join(out, "declared", "gen")), "a build that failed builds the declarations");
-    assert(!readdirSync(join(out, "declared")).some(name => /^bake.*\.kept$/.test(name)), "...from the bake it made, not another");
     const invalidRecovery = await run(["unity", "Assets", "-o", "Library/Purr/declared", "--assets", "Assets", "--declarations"]);
     assert.notEqual(invalidRecovery.code, 0, invalidRecovery.said);
-    assert.equal(api(), beforeShared, "component recovery must not generate an invalid C# field");
+    assert.equal(api(), beforeShared, "component recovery must not generate from a library that isn't right");
     put(combat, "namespace Combat; int Damage() { return 1; } int Heal() { return 2; }");
     put(lowered, caller + "\nsystem Apply(mut Health h) { h.hp -= Combat.Damage(); }\n");
     await settle("a helper called from C#");
@@ -546,6 +543,8 @@ system Glow(mut Lit lit)
         if (releaseReader) clearInterval(releaseReader);
         if (reader !== undefined) closeSync(reader);
     }
+    assert(existsSync(join(out, "declared", "gen")), "a build that failed builds the declarations");
+    assert(!readdirSync(join(out, "declared")).some(name => /^bake.*\.kept$/.test(name)), "...from the bake it made, not another");
     assert.match(api(), /public static int Hit\(/);
     assert.match(api(), /public static int Heal\(/);
     assert.doesNotMatch(api(), /public static int Damage\(/);
@@ -582,12 +581,13 @@ system Glow(mut Lit lit)
     assert.match(api(), /public static int Late\(/, "...and all of it once it has");
     assert(!existsSync(asks));
 
-    // Keep simulation-only declarations legal, but say which ones C# cannot use.
+    // Simulation-only declarations are legal, and the C# that uses one is told why it can't, at that line.
     put(combat, "namespace Combat; int Damage() { return 7; } struct Stats { int[2][3] cells; } T Id<T>(T a) { return a; }");
     const omitted = await once();
     assert.equal(omitted.code, 0, omitted.said);
-    assert.match(omitted.said, /Combat\.purr:1:\d+: warning: Combat\.Stats: C# can't have the field 'cells', an int\[/);
-    assert.match(omitted.said, /Combat\.Id: C# can't have a generic one/);
+    assert.doesNotMatch(omitted.said, /warning|C# can't/, "the build has nothing to say of them");
+    assert.match(api(), /Obsolete\("Combat\.Stats: C# can't have the field 'cells', an int\[2\]\[3\]\. [^"]+", true\)\] public object cells/);
+    assert.match(api(), /Obsolete\("Combat\.Id: C# can't have a generic one\. Share one of the type you need\.", true\)\] public static object Id\(/);
     assert.match(api(), /public static int Damage\(/);
     rmSync(combat);
     put(lowered, caller);

@@ -2,6 +2,8 @@
 ## worker keep one as its values, a Dictionary by field, and a script reads and passes the object. What the classes are,
 ## and which variables hold one, is godot.json's `data` (PurrLowerData.shown). A type is as the build names it:
 ## `Backpack_Slot`, `Array[Backpack_Slot]`, `Dictionary[int, Backpack_Slot]`, or `Backpack_Slot?` where null is one.
+## A SimulatedComponent a variable is typed with is one too, `Entity:Stunnable`: the match gives the entity, which is the
+## node's it is under, and the script is given the component.
 ## A player whose variable has another number than 0 for nobody (`var seeker := -1`) is one too, `Player:-1`: the match
 ## gives nobody as 0, and the script is given its own number.
 class_name PurrData
@@ -12,6 +14,8 @@ extends RefCounted
 var write := Callable()
 ## ...and what makes a dictionary's key, which may be a node, of the match's: `key.call(value)`
 var key := Callable()
+## ...and the component of an entity's node, by its class in the match: `component.call(value, class)`
+var component := Callable()
 
 var _scripts := {}   # a class's name in the match: {script, path, name}
 var _held := {}      # a script, or a class: the variables of its own that hold one, by name, and the type of each
@@ -35,9 +39,13 @@ func read(data: Dictionary) -> void:
 	for type: String in classes:
 		var path: String = classes[type].path
 		var owner := load(path) as Script
-		var script = owner.get_script_constant_map().get(classes[type].name) if owner != null else null
+		var script: Variant = owner
+		for part: String in classes[type].name.split(".", false):   # (a .purr struct's may be in a namespace's class: Rules.Stats)
+			script = (script as Script).get_script_constant_map().get(part) if script is Script else null
 		if script is Script:
-			_scripts[type] = {"script": script, "path": path, "name": classes[type].name}
+			_scripts[type] = {"script": script, "path": path, "name": classes[type].name.replace(".", "/")}
+			if type.begins_with("Entity:"):
+				_scripts[type].component = StringName(type.trim_prefix("Entity:"))
 		else:
 			_missing[type] = true
 			push_error("Purr: %s has no `class %s`, which the game was built with. Build the game again." % [path, classes[type].name])
@@ -107,6 +115,8 @@ func made(type: String, v: Variant, kept: Variant = null) -> Variant:
 		return of
 	if not _scripts.has(type):   # a value of any other type, beside one in a dictionary
 		return null if _missing.has(type) else key.call(v) if key.is_valid() else v
+	if _scripts[type].has("component"):
+		return component.call(v, _scripts[type].component) if component.is_valid() else v
 	if not v is Dictionary:
 		return null
 	var known: Dictionary = _scripts[type]
@@ -187,5 +197,5 @@ func _empty(of: String, one: String) -> Dictionary:
 # What a list or a dictionary of `type` is made with: [type, class, script]. One that isn't a script's own value (a node, an enum) is left any
 func _typed(type: String) -> Array:
 	if _scripts.has(type):
-		return [TYPE_OBJECT, &"RefCounted", _scripts[type].script]
+		return [TYPE_OBJECT, _scripts[type].script.get_instance_base_type(), _scripts[type].script]
 	return [TYPE_INT if type.begins_with("Player:") else _VALUES.get(type, TYPE_NIL), &"", null]

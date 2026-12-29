@@ -1,0 +1,56 @@
+namespace Duel;
+
+/// What a fighter has on.
+struct Stats
+{
+    int armor = 3;
+    float speed = 2.5;
+}
+
+/// Who fights.
+component Player
+{
+    /// What's left.
+    int health = 100;
+    Stats stats;
+    Entity target;
+    List<int> hits;
+    Color tint = Color(1, 0.5, 0);
+    List<Color> worn;
+    local float glow = 0.5;
+}
+
+/// Takes `by` of it, less what its armor stops, and says what's left.
+int Hurt(mut Player player, int by)
+{
+    player.health -= by - player.stats.armor;
+    player.hits.Add(by);
+    return player.health;
+}
+
+int Worth(Player player, int more = 2) { return player.health * more; }
+
+/// Each has what the other had.
+void Trade(mut Player a, mut Player b)
+{
+    int was = a.health;
+    a.health = b.health;
+    b.health = was;
+}
+
+/// Half of `over` on what it had.
+Color Painted(mut Player player, Color over)
+{
+    player.tint = Math.Lerp(player.tint, over, 0.5);
+    player.worn.Add(over);
+    return player.tint;
+}
+
+float Turned(Spin spin, Player by) { return spin.speed + by.stats.speed; }
+
+// Purr's own system, over whatever has one
+[Tick]
+system Heal(mut Player player) { if (player.health < 50) player.health += 1; }
+
+/// Lights up as it's hurt or heals, on each machine by itself.
+local event(Changed<Player.health>) Flash(mut Player player) { player.glow = 1; }

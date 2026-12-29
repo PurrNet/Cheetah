@@ -337,19 +337,32 @@ static func _chain_components(node: Node, ident: Dictionary, by_name: Dictionary
 		var links := {}
 		var empty_slots := []
 		var scenes := {}
+		var purrs := PurrSchema.node_component("res://" + str(of.get("file", ""))) != ""
+		var own := {}
+		for f in of.get("fields", []) if purrs else []:
+			own[f.name] = true
 		for f in of.get("fields", []):
-			if typeof(f) != TYPE_DICTIONARY or not has.has(str(f.get("name", ""))):
+			if typeof(f) != TYPE_DICTIONARY:
 				continue
-			var name: String = f.name
-			var val = node.get(name)
+			var name := str(f.get("name", ""))
+			if purrs and int(f.shape) >= 0 and shapes[int(f.shape)].form == "struct":
+				var said := _struct_literal(node, name, int(f.shape), shapes, own)
+				if said != "":
+					fields[name] = said
+				continue
+			# A .purr component's field that Godot has no [Export] for is a property beside it: `target_`, a Node
+			var held := name + "_" if purrs and not has.has(name) and not own.has(name + "_") else name
+			if not has.has(held):
+				continue
+			var val = node.get(held)
 			if str(f.get("kind", "")) == "unity" and val is PackedScene and val.resource_path != "":
 				scenes[name] = val.resource_path
 			if str(f.get("kind", "")) != "state":
 				continue
-			if val == null and f.get("serialized", false):
+			if val == null and (f.get("serialized", false) or held != name):
 				var shape := int(f.get("shape", -1))
 				if shape >= 0 and shape < shapes.size() and shapes[shape].get("form", "") == "entity":
-					empty_slots.append(name)
+					empty_slots.append(held)
 			# An array of nodes may have empty slots: each is the null entity, so the others keep their index
 			if val is Node or val is Array and val.any(func(v) -> bool: return v is Node) and val.all(func(v) -> bool: return v is Node or v == null):
 				links[name] = val
@@ -630,7 +643,6 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 						_check_unresolved_links(sp, sdesc.nodes)
 						_from_root(sroot, sdesc)
 						_scene_pose(i, sroot)
-						_root_component_links(sroot, sdesc)
 						_link_shapes([{"path": ".", "body": sdesc.body, "flat": sdesc.flat, "chain_comps": sdesc.root.get("chain_comps", []),
 							"components": sdesc.root.get("components", [])}] + sdesc.nodes + sdesc.fixed, spath)
 						_link_rays(sdesc.nodes, spath, sdesc.root.merged({"path": "."}, true))
@@ -1154,24 +1166,6 @@ static func _typed_body(node: Node) -> bool:
 	return ClassDB.is_parent_class(base, &"CollisionObject3D") or ClassDB.is_parent_class(base, &"CollisionObject2D")
 
 
-# In _spawn_parts the root is an untyped `this`. A component on it has no separate entity to assign.
-func _root_component_links(root: Node, scene: Dictionary) -> void:
-	for comp in scene.root.get("chain_comps", []):
-		for field: String in comp.links:
-			var paths = comp.links[field]
-			if not ("." in paths if paths is Array else paths == "."):
-				continue
-			var value = root.get(field)
-			for target in (value if value is Array else [value]):
-				if target is Node and target.get_parent() == root and not (target is Node2D or target is Node3D):
-					var script := root.get_script() as Script
-					diagnostics.append({"file": script.resource_path if script != null else scene.path,
-						"line": 0, "col": 0, "severity": "error", "code": "",
-						"message": "Purr: %s in %s exports %s.%s pointing to %s, a SimulatedComponent on the same entity. Clear the reference or give the child its own SimulatedIdentity and assign it again." % [
-							script.resource_path if script != null else comp["class"], scene.path, comp["class"], field, target.name]})
-					break
-
-
 # The path of the node whose entity has what `node` is in the match: a SimulatedComponent child's parent, as its
 # component is on that node's entity; any other node's own
 static func _entity_path(root: Node, node: Node, by_path: Dictionary, by_name: Dictionary) -> String:
@@ -1559,7 +1553,7 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 		out.append("[Embed] local event(%s heard) PurrEmbed_CS_Heard_%s() { }" % [ev_s, safe])
 		out.append("[Embed] local event(verified %s heard) PurrEmbed_CS_Verified_%s() { }" % [ev_s, safe])
 	out.append_array(PurrLower.mesh_assets(_mesh_files))
-	PurrLower.last_mesh_fields = _mesh_fields
+	PurrLower.keep_mesh_fields(_mesh_fields)
 	_mesh_fields = {}
 	var lower := PurrLower.new()
 	lower.flat = phys_mode == "2d"
@@ -1996,10 +1990,36 @@ static func shape_problems(nodes: Array, scene: String) -> Array[Dictionary]:
 	return lower.errors + lower.warnings
 
 
+# A .purr struct that a component's node holds, by its fields' own properties (`stats__armor`), none of which is one of the
+# component's (`own`)
+static func _struct_literal(node: Node, path: String, shape: int, shapes: Array, own: Dictionary) -> String:
+	var fields := PackedStringArray()
+	for f: Dictionary in shapes[shape].fields:
+		var at := path + "__" + str(f.name)
+		var said := ""
+		if int(f.shape) >= 0 and shapes[int(f.shape)].form == "struct":
+			said = _struct_literal(node, at, int(f.shape), shapes, own)
+		elif not own.has(at):
+			said = _purr_literal(node.get(at), int(f.shape), shapes)
+		if said != "":
+			fields.append("%s = %s" % [f.name, said])
+	return "%s { %s }" % [shapes[shape].type, ", ".join(fields)] if not fields.is_empty() else ""
+
+
 static func _purr_literal(val, shape: int, shapes: Array = []) -> String:
+	var of: Dictionary = shapes[shape] if shape >= 0 and shape < shapes.size() else {}
+	if val is Dictionary:
+		if str(of.get("form", "")) != "map":
+			return ""
+		var pairs := PackedStringArray()
+		for key in val:
+			var pair := [_purr_literal(key, int(of.key), shapes), _purr_literal(val[key], int(of.element), shapes)]
+			if "" in pair:
+				return ""
+			pairs.append("%s: %s" % pair)
+		return "[%s]" % ", ".join(pairs)
 	if typeof(val) >= TYPE_ARRAY: # ...and each packed array
-		var of: Dictionary = shapes[shape] if shape >= 0 and shape < shapes.size() else {}
-		if val.is_empty() or str(of.get("form", "")) != "list" and int(of.get("length", -1)) != val.size():
+		if str(of.get("form", "")) != "list" and int(of.get("length", -1)) != val.size():
 			return ""
 		var each := PackedStringArray()
 		for v in val:
@@ -2007,12 +2027,12 @@ static func _purr_literal(val, shape: int, shapes: Array = []) -> String:
 		return "" if each.has("") else "[%s]" % ", ".join(each)
 	match typeof(val):
 		TYPE_INT:
-			if shape >= 0 and shape < shapes.size():
-				var sd = shapes[shape]
-				if sd is Dictionary and str(sd.get("form", "")) == "enum":
-					var etype := str(sd.get("type", sd.get("enum", "")))
-					if etype != "":
-						return "%s(%d)" % [etype, int(val)]
+			if str(of.get("form", "")) == "enum":
+				var etype := str(of.get("type", of.get("enum", "")))
+				if etype != "":
+					return "%s(%d)" % [etype, int(val)]
+			if str(of.get("type", "")) == "PlayerID":   # 0 is none in the Inspector
+				return "PlayerID(%d)" % (int(val) - 1) if int(val) > 0 else "default"
 			return str(val)
 		TYPE_FLOAT:
 			return _field_float(val)
@@ -2026,13 +2046,9 @@ static func _purr_literal(val, shape: int, shapes: Array = []) -> String:
 		TYPE_QUATERNION:
 			return PurrLower._quat(val as Quaternion)
 		TYPE_STRING:
-			var is_string := shape == -1
-			if not is_string and shape >= 0 and shape < shapes.size():
-				var sd = shapes[shape]
-				if sd is Dictionary and str(sd.get("form", "")) == "string":
-					is_string = true
-			if is_string:
-				return "\"" + PurrLower._escape_str(str(val)) + "\""
+			return "\"" + PurrLower._escape_str(str(val)) + "\"" if shape == -1 or str(of.get("form", "")) == "string" else ""
+		TYPE_VECTOR2I, TYPE_VECTOR3I, TYPE_VECTOR4, TYPE_COLOR:
+			return PurrLower._value(val)
 	return ""
 
 

@@ -238,9 +238,11 @@ export class Frontend {
         const sources = program.getSourceFiles().filter(f => !f.isDeclarationFile && !/[\\/]node_modules[\\/]/.test(f.fileName));
         const files = sources.filter(f => holdsSimulated(checker, f));
         const classes = new Classes(checker, files, shared, sources);
+        const withClasses = new Set([...classes.all.map(c => c.file), ...classes.entities.map(e => e.file)]);
+        const refusals = [...withClasses].flatMap(file => shared.refusals(checker, file));
+        for (const { node, message } of refusals) classes.problems.push(problemAt("PTS0099", node, message));
         const problems: Problem[] = [...classes.problems];
         // TypeScript's own errors in a file with simulated classes or defined entities: the lowering reads what TypeScript worked out
-        const withClasses = new Set([...classes.all.map(c => c.file), ...classes.entities.map(e => e.file)]);
         const addTypeScriptErrors = (file: ts.SourceFile) => {
             for (const d of [...program.getSyntacticDiagnostics(file), ...program.getSemanticDiagnostics(file)]) {
                 if (d.category !== ts.DiagnosticCategory.Error || d.start === undefined || !d.file) continue;
@@ -347,9 +349,12 @@ export class Frontend {
                 visit(file);
             }
         }
+        // What else the lowering has against an expression that names what TypeScript can't have of a library: that is why
+        const refused = refusals.map(r => wholeOf(r.node));
         // A method the classes under its own inherit is lowered for each: its mistake is one
         const once = new Set<string>();
         const each = problems.filter(p => {
+            if (p.code !== "PTS0099" && refused.some(node => holds(node, p))) return false;
             const key = `${p.file}:${p.line}:${p.column}:${p.code}:${p.message}`;
             return !once.has(key) && !!once.add(key);
         });
@@ -359,6 +364,21 @@ export class Frontend {
                  empty: classes.all.length === 0 && classes.entities.length === 0, loads: loadsOf(program),
                  opensRooms: opensRooms(program) };
     }
+}
+
+/** The whole expression or declaration that a name is written in, without the block it's a line of. */
+function wholeOf(node: ts.Node): ts.Node {
+    const { parent } = node;
+    const more = ts.isExpression(parent) && !ts.isFunctionLike(parent) || ts.isTypeNode(parent) || ts.isQualifiedName(parent) || ts.isVariableDeclaration(parent)
+        || ts.isVariableDeclarationList(parent) || ts.isExpressionStatement(parent) || ts.isReturnStatement(parent) || ts.isPropertyDeclaration(parent) || ts.isParameter(parent);
+    return more ? wholeOf(parent) : node;
+}
+
+function holds(node: ts.Node, problem: Problem): boolean {
+    const file = node.getSourceFile();
+    if (file.fileName !== problem.file) return false;
+    const at = file.getPositionOfLineAndCharacter(problem.line - 1, problem.column - 1);
+    return node.getStart(file) <= at && at < node.end;
 }
 
 function failed(file: string, code: string, message: string, line = 1, column = 1): Lowered {

@@ -151,20 +151,48 @@ func emit() -> void:
 ## For godot.json: each class's script and its name there, and what holds one, by script and by class ({field: type}),
 ## which the runner makes the objects of the script's own frame code from (purr_runner.gd, _data_made)
 func shown(nobody: PurrLowerNobody) -> Dictionary:
-	if types.is_empty() and nobody.held.is_empty() and nobody.signals.is_empty() and nobody.returns.is_empty():
+	if types.is_empty() and structs.classes.is_empty() and nobody.held.is_empty() and nobody.signals.is_empty() and nobody.returns.is_empty():
 		return {}
-	var classes := {}
-	var held := {}
+	var classes: Dictionary = structs.classes.duplicate()
+	var held: Dictionary = structs.held.duplicate()
 	for type in types:
 		classes[type] = {"path": types[type].file, "name": types[type].name}
 		held[type] = _holding(types[type].fields.values())
 	for c in _scripts.values():
 		var of := _holding(c.fields + c.get("statics", []))
 		if not of.is_empty():
-			held[c.file] = of
+			held[c.file] = held.get(c.file, {}).merged(of, true)
 	for of: String in nobody.held:
 		held[of] = held.get(of, {}).merged(nobody.held[of], true)
 	return {"classes": classes, "held": held, "returns": returns.merged(nobody.returns, true), "signals": nobody.signals, "takes": nobody.takes}
+
+
+## ...and the .purr structs and the components that something of the scripts' holds (object_of)
+var structs := {"classes": {}, "held": {}}
+
+
+## Whether a value of `type` is one the runner has an object for, beside the scripts' data classes: a .purr struct, a class
+## in its namespace's file (Combat.purr.gd, `Rules.Stats`), or a SimulatedComponent, which its node's entity stands for
+func object_of(type: String) -> bool:
+	if structs.classes.has(type):
+		return true
+	if type.begins_with("Entity:"):
+		var c: Dictionary = lower._classes.get(type.trim_prefix("Entity:"), {})
+		if c.get("base", "") != "SimulatedComponent":
+			return false
+		structs.classes[type] = {"path": PurrSchema.NODES.path_join(c.name + ".gd") if c.has("purr") else c.file, "name": ""}
+		return true
+	if not type.contains(".") or not lower.shared_types.has(type) or not lower.shared_types[type].members.is_empty():
+		return false
+	structs.classes[type] = {"path": "res://%s.purr.gd" % type.get_slice(".", 0), "name": type.substr(type.find(".") + 1)}
+	var held := {}
+	for name: String in lower.shared_types[type].fields:
+		var of: String = lower.nobody._typed(lower.shared_types[type].fields[name], "data:%s.%s" % [type, name])
+		if of != "":
+			held[name] = of
+	if not held.is_empty():
+		structs.held[type] = held
+	return true
 
 
 ## Whether a value of this type has an object of a data class in it

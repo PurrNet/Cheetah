@@ -1239,7 +1239,7 @@ namespace PurrNet.Cheetah
                         }
                         if (ownerType != null && fieldType != null)
                         {
-                            string shortKey = ownerType.Name + "." + onChanged.Field;
+                            string shortKey = ShortName(QualifiedName(ownerType)) + "." + onChanged.Field;
                             if (!info.LocalChangedHandlers.TryGetValue(shortKey, out var clist))
                                 info.LocalChangedHandlers[shortKey] = clist = new List<(LocalMethod, Type, int, bool)>();
                             clist.Add((new LocalMethod(m, fieldType), fieldType, m.GetParameters().Length, verified));
@@ -1287,7 +1287,7 @@ namespace PurrNet.Cheetah
                 if (fi.FieldType == typeof(Entity))
                     fi.SetValue(node, new Entity(unchecked((ulong)birth), unchecked((ulong)lineage)));
                 else if (typeof(GodotObject).IsAssignableFrom(fi.FieldType))
-                    fi.SetValue(node, target != null && fi.FieldType.IsInstanceOfType(target) ? target : null);
+                    fi.SetValue(node, Shows(target, fi.FieldType));
                 return;
             }
             if (info.Props.TryGetValue(name, out var pi))
@@ -1295,7 +1295,7 @@ namespace PurrNet.Cheetah
                 if (pi.PropertyType == typeof(Entity))
                     pi.SetValue(node, new Entity(unchecked((ulong)birth), unchecked((ulong)lineage)));
                 else if (typeof(GodotObject).IsAssignableFrom(pi.PropertyType))
-                    pi.SetValue(node, target != null && pi.PropertyType.IsInstanceOfType(target) ? target : null);
+                    pi.SetValue(node, Shows(target, pi.PropertyType));
             }
         }
 
@@ -1769,7 +1769,7 @@ namespace PurrNet.Cheetah
             }
         }
 
-        static object FromVariant(Variant v, Type target, Presentation presentation = null)
+        internal static object FromVariant(Variant v, Type target, Presentation presentation = null)
         {
             // A `T?`: nothing, the value, or as the game keeps one (a worker's result): its value and whether it's there
             var maybe = Nullable.GetUnderlyingType(target);
@@ -1870,8 +1870,8 @@ namespace PurrNet.Cheetah
                 GodotObject obj = raw as GodotObject;
                 if (presentation != null && raw is Godot.Collections.Dictionary ed && ed.Count == 2 &&
                     ed.TryGetValue("birth", out var b) && ed.TryGetValue("lineage", out var l))
-                    obj = presentation.Resolve(unchecked((ulong)b.AsInt64()), unchecked((ulong)l.AsInt64()));
-                return obj != null && target.IsInstanceOfType(obj) ? obj : null;
+                    obj = Shows(presentation.Resolve(unchecked((ulong)b.AsInt64()), unchecked((ulong)l.AsInt64())), target);
+                return target.IsInstanceOfType(obj) ? obj : null;
             }
             if (target.IsValueType && !target.IsPrimitive && !target.IsEnum)
             {
@@ -1905,7 +1905,7 @@ namespace PurrNet.Cheetah
             return FromVariant(each, target, presentation);
         }
 
-        static Variant ToVariant(object v)
+        internal static Variant ToVariant(object v)
         {
             if (v == null) return default;
             if (v is byte by) return (int)by;

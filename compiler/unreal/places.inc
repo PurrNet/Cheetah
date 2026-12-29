@@ -304,7 +304,7 @@ static value attach_call(lowering *l, const expr *call, const value on, const de
     const char *in = by_name(l, call->at, to), *who = by_name(l, call->at, on);
     const bool sure = to.own || (to.fresh && !to.chosen);
     if (!sure) { // To nothing, or to one that's gone, it isn't attached, and stays on what it was, as in Unreal
-        put(l, call->at, "if (%s)", moves ? text("%s.Has<" STR_FMT ">(%s)", world(l, false), STR_ARG(to.type->of->name), in) : text("%s != default", in));
+        put(l, call->at, "if (%s)", moves ? text("%s.Has<%s>(%s)", world(l, false), part_name(to.type->of), in) : text("%s != default", in));
         put(l, (loc){0}, "{");
         l->depth++;
     }
@@ -362,7 +362,7 @@ static value attached_call(lowering *l, const expr *call, const char *e)
     else put(l, call->at, "for (var %s = %s.FirstChild(%s); %s != default; %s = %s.NextSibling(%s))", one, w, from, one, one, w, one);
     put(l, (loc){0}, "{");
     l->depth++;
-    put(l, call->at, "if (!%s.Has<" STR_FMT ">(%s)) continue;", w, STR_ARG(found.type->item->of->name), one);
+    put(l, call->at, "if (!%s.Has<%s>(%s)) continue;", w, part_name(found.type->item->of), one);
     if (flags[0]) put(l, call->at, "%s.Add(%s);", its, one);
     else put_change(l, call->at, found, text("if (!%s.Contains(%s)) ", found.entity ? text("purrOther.%s", found.path) : found.s, one), text(".Add(%s)", one)); // One it has already isn't put twice
     l->depth--;

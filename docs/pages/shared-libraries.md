@@ -103,7 +103,98 @@ lists and maps of those. A parameter can have a default, which a call may leave 
 as `Combat.Rules`. Give functions unique names even after casing changes. Keep the library independent of the host
 game so its declarations can be generated before the game compiles.
 
-If a library has something your language can't use, the error names it and says what to change.
+:::unity web
+Only what's in a namespace is shared.
+:::
+:::godot godot-csharp unreal
+Only what's in a namespace is shared, apart from components, which all are.
+:::
+If your language can't use something in a library, the rest still works.
+The line that uses it gets an error that says why and what to change.
+
+:::godot godot-csharp
+## Put a component on a node
+
+A library's component can go on any `Node3D` or `Node2D` in your scenes, with no script on that node. Select the node, choose
+**Add Child Node** and pick the component. `Player` in the namespace `Duel` is listed as `DuelPlayer`. Its fields are in the
+Inspector, starting at the library's defaults.
+:::
+:::godot-csharp
+A new component is listed once you build the C# project.
+
+In C#, use it like a simulated class of your own, and drag the node in:
+
+```csharp godot-csharp fragment
+using Godot;
+using PurrNet.Cheetah.Game.Duel;
+
+public partial class HealthLabel : Label
+{
+    [Export] public DuelPlayer Target;
+
+    public override void _Process(double delta) => Text = $"{Target.health}";
+}
+```
+
+Simulated code can also change its fields, look for every one with `FindAll<DuelPlayer>()`, and pass it to the library's
+functions. A function that takes a `mut` component changes the node's values in place.
+
+Your class can extend `DuelPlayer` to add to it.
+:::
+:::godot
+In a script, name it `Duel.Player` and drag the node in:
+
+```gdscript godot fragment
+extends Label
+
+@export var target: Duel.Player
+
+func _process(_delta: float) -> void:
+    text = "%d" % target.health
+```
+
+Simulated code can also change its fields, look for every one with `Simulated.find_all(Duel.Player)`, and pass it to the
+library's functions. A function that takes a `mut` component changes the node's values in place.
+
+Your script can extend `DuelPlayer` to add to it.
+:::
+:::godot godot-csharp
+Cheetah writes each component's script to `res://purr.generated`. Commit that folder, because your scenes use it.
+:::
+:::unreal
+## Give an Actor a component
+
+A library's component can go on any simulated Actor, in its Blueprint or in the level. Press **Add** and pick the component.
+`Player` in the namespace `Duel` is listed as **Duel Player**. Its fields are in Details, starting at the library's defaults.
+
+In C++, use it like a simulated component of your own:
+
+```cpp unreal fragment
+#include "Duel.purr.h"
+
+UCLASS()
+class ADuelist : public ASimulatedActor
+{
+	GENERATED_BODY()
+
+public:
+	ADuelist() { Player = CreateDefaultSubobject<UDuelPlayer>(TEXT("Player")); }
+
+	UPROPERTY(VisibleAnywhere) UDuelPlayer* Player;
+
+	SIMULATE() void Rest()
+	{
+		if (Player->health < 100) Duel::Heal(Player, 1);
+	}
+};
+```
+
+Simulated code can also look for every one with `Match::FindAll<UDuelPlayer>()`. A function that takes a `mut` component changes
+the Actor's values in place.
+
+Your class can derive from `UDuelPlayer` to add to it. A component in no namespace, such as `Spin`, is `UPurrSpin` in a header of its
+own, `Spin.purr.h`.
+:::
 
 ## Get completions and errors
 

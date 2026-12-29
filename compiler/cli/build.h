@@ -51,6 +51,8 @@ typedef struct build_options {
     // Frontends read a library before lowering the game: what it declares as JSON, with the files that tell GDScript,
     // TypeScript and Godot's C# of it (compiler/src/shared_api.h); with `bindings_csharp` alone, the C#
     bool bindings, bindings_csharp, bindings_gdscript, bindings_typescript;
+    bool bindings_csharp_nodes; // ...where the components' nodes in Godot are C# scripts too
+    const char *bindings_taken; // A file of the names their host has for itself (shared_api.h, shared_find), or NULL
     const char *stage; // ...whose own files are then put in this folder, for the match's build (stage.h), or NULL
     const char *const *leave_out; // ...and the folders of the project with none of them, by name or path
     int leave_out_count;

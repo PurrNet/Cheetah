@@ -1,0 +1,106 @@
+settings
+{
+    title = "Classes handed to methods";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Boss
+{
+    int Rage;
+}
+
+[Tick]
+system Boss_Calm(mut Boss boss, mut Fighter fighter)
+{
+    Fighter_Harden(fighter, 0.5);
+    if (Damage_Weak(fighter)) boss.Rage--;
+}
+
+component Fighter
+{
+    int Health = 100;
+    float Armor;
+}
+
+component Hunter
+{
+    Entity<Boss> Enemy;
+    List<Entity<Boss>> Bosses = [];
+    int Weak;
+}
+
+[Tick]
+system Hunter_Hunt(mut Hunter hunter, mut World world)
+{
+    if (!world.Has<Boss>(hunter.Enemy)) return;
+    world.Edit<Fighter>(hunter.Enemy, fighter)
+    {
+        Damage_Hurt(fighter, 1);
+    }
+    world.Edit<Fighter>(hunter.Enemy, fighter)
+    {
+        Damage_Twice(fighter, 2);
+    }
+    world.Edit<Boss>(hunter.Enemy, Enemy)
+    {
+        Enemy.Rage++;
+    }
+    if (Damage_Weak(world.Get<Fighter>(hunter.Enemy))) hunter.Weak++;
+    foreach (var boss in hunter.Bosses)
+    {
+        if (world.Has<Boss>(boss))
+        {
+            world.Edit<Fighter>(boss, fighter)
+            {
+                Damage_Hurt(fighter, 3);
+            }
+        }
+    }
+}
+
+[Tick]
+system Hunter_Sweep(mut Hunter hunter, query (Boss boss) everyBoss, mut World world)
+{
+    foreach (var boss in everyBoss)
+    {
+        if (boss.boss.Rage > 3)
+        {
+            world.Edit<Fighter>(boss.entity, fighter)
+            {
+                Damage_Hurt(fighter, boss.boss.Rage);
+            }
+        }
+        if (Damage_Weak(world.Get<Fighter>(boss.entity))) hunter.Weak++;
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var boss = Spawn(Boss { Rage = 5 }, Fighter);
+    Spawn(Fighter { Health = 10 });
+    Spawn(Hunter { Enemy = boss });
+}
+
+void Fighter_Harden(mut Fighter f, float by)
+{
+    if (f.Health > 0) f.Armor += by;
+}
+
+bool Damage_Weak(in Fighter f)
+{
+    return f.Health < 20;
+}
+
+void Damage_Hurt(mut Fighter f, int by)
+{
+    f.Health -= by;
+}
+
+void Damage_Twice(mut Fighter f, int by)
+{
+    Damage_Hurt(f, by);
+    Damage_Hurt(f, by);
+}

@@ -381,11 +381,11 @@ static void put_any_methods(lowering *l)
                 put(l, (loc){0}, "");
             }
             // The last one's class too where the target's type names none: whose it reaches is the schedule's to know
-            if (k + 1 < p->cases.count || (p->seen->face && one->of && one->runs)) sb_printf(&cases, STR_FMT ": %s%s", STR_ARG(one->of->name), runs, k + 1 < p->cases.count ? ", " : "");
+            if (k + 1 < p->cases.count || (p->seen->face && one->of && one->runs)) sb_printf(&cases, "%s: %s%s", part_name(one->of), runs, k + 1 < p->cases.count ? ", " : "");
             else sb_put(&cases, runs);
         }
         say_method(l, m, p->name);
-        put(l, m->at, "%s %s(%s) given (%s purrTarget) = %s;", gives, p->name, takes.data, p->seen->face ? "Entity" : text("Entity<" STR_FMT ">", STR_ARG(p->seen->name)), cases.data);
+        put(l, m->at, "%s %s(%s) given (%s purrTarget) = %s;", gives, p->name, takes.data, p->seen->face ? "Entity" : text("Entity<%s>", part_name(p->seen)), cases.data);
         put(l, (loc){0}, "");
     }
 }

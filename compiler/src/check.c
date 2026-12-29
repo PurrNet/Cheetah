@@ -3161,7 +3161,8 @@ static bool element_path_in_place(const checker *c, const expr *target)
     const type kept = is_optional_field(target) ? target->field->type : target->type; // A T? field: what it's kept as
     if (holds_grid(kept)) why = "it holds a grid";
     for (const expr *e = target; !why && (e->kind == E_MEMBER || e->kind == E_INDEX); e = e->object) {
-        if (e->kind == E_MEMBER && !e->field && e->swizzle_len == 0) why = "it's a part of a value, not a field";
+        const bool stored = e->kind == E_MEMBER && (e->field || e->swizzle_len || e->object->type.kind == TY_COLOR || e->object->type.kind == TY_RECT); // (tint.rgb and slot.center are said before this)
+        if (e->kind == E_MEMBER && !stored) why = "it's a part of a value, not a field";
         if (e->kind == E_INDEX && e->object->type.kind == TY_GRID) cell = e;
         if (e->kind == E_INDEX && (e->object->type.kind == TY_LIST || e->object->type.kind == TY_MAP) && through_element(e->object) && !slots_reach(c, e)) {
             why = "it's in a list or a map inside the element";
@@ -24861,7 +24862,9 @@ static void warn_unmatched(const checker *c, const decl *const *list, const int 
 // whatever the match does, so it's refused with what would make it find something
 static void check_through(const program *prog)
 {
-    if (prog->startup_name) return; // (As warn_unmatched: a build started elsewhere makes less than the game does)
+    // (As warn_unmatched: a build started elsewhere makes less than the game does. A library is read for what it declares,
+    // and the level or the script that gives an entity both isn't there)
+    if (prog->startup_name || prog->library) return;
     for (int i = 0; i < prog->through_uses.count; i++) {
         const through_use *u = &prog->through_uses.items[i];
         if (!u->component || (u->code && package_of(u->code))) continue;
@@ -28550,11 +28553,12 @@ bool check(program *prog)
     diag_phase("deriving archetypes");
     if (diag_error_count() > 0) return false;
 
-    warn_unmatched(&c, (const decl *const *)prog->systems.items, prog->systems.count);
-    warn_unmatched(&c, (const decl *const *)prog->views.items, prog->views.count);
+    const bool whole = !prog->library; // What a library declares runs on another program's entities, and hears what that sends
+    if (whole) warn_unmatched(&c, (const decl *const *)prog->systems.items, prog->systems.count);
+    if (whole) warn_unmatched(&c, (const decl *const *)prog->views.items, prog->views.count);
     warn_shard_singletons(prog);
-    warn_unmatched(&c, (const decl *const *)prog->handlers.items, prog->handlers.count);
-    warn_unsent(&c);
+    if (whole) warn_unmatched(&c, (const decl *const *)prog->handlers.items, prog->handlers.count);
+    if (whole) warn_unsent(&c);
     // Add this only after checking game code. The flag is private but uses the
     // same copy, hash, snapshot and delta paths as an ordinary match singleton.
     if (prog->uses_finish) {

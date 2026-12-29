@@ -344,7 +344,7 @@ func _block(stmts: Array, depth: int) -> Array:
 						lower.note_player(lkey, t, r[1])
 				var purr := lower.purr_of_ctx(t)
 				if t == "" or purr == "":
-					if type.begins_with("Dictionary["):
+					if type.begins_with("Dictionary[") or lower.outside_said(type) != "":
 						lower._type_error(s.line, s.col, "PGD0008", "`%s`" % s.name, type, "var %s: Dictionary[int, int] = {}" % s.name)
 					elif r[1] != "":
 						err(s, "PGD0008", "`%s` can't hold %s in simulated code. Keep a number, a vector, a String, a simulated node or an `Array[T]` of them." % [s.name, "a " + r[1] if type == "" else "a " + type])
@@ -2519,6 +2519,14 @@ func _dotted(e: Dictionary) -> String:
 	return of + "." + e.name if of != "" else ""
 
 
+# Whether `name` is what GDScript can't have of the project's .purr files, which it says at `e`, with why and what to do
+func _without(e: Dictionary, name: String) -> bool:
+	if not lower.shared_without.has(name):
+		return false
+	err(e, "PGD0123", lower.shared_without[name])
+	return true
+
+
 # An enum's value where a number is worked out: an int in GDScript, which Purr takes only as `int(value)`
 static func _number(r: Array) -> Array:
 	return ["int(%s)" % r[0], "int"] if r[1].begins_with("Enum:") and r[0] != "" else r
@@ -3418,6 +3426,26 @@ func _other_assign(s: Dictionary, pad: String, out: Array) -> bool:
 	return true
 
 
+# A .purr function that changes a component it's given, called with the node that has it: a helper of Godot's which edits
+# the component where it is. Nothing happens for a node that's gone, as with _other_assign, and what it gives is a default
+func _changing(helper: Dictionary) -> String:
+	var called: String = "Shared_" + helper.name.replace(".", "_")
+	var gives: String = lower.purr_of_ctx(helper.result) if helper.result != "void" else ""
+	var takes := PackedStringArray()
+	var given := PackedStringArray()
+	var edits := PackedStringArray()
+	for p: Dictionary in helper.params:
+		takes.append("%s %s" % ["Entity" if p.has("mut") else lower.purr_of_ctx(p.as), "given_" + p.name])
+		given.append(("edited_" if p.has("mut") else "given_") + p.name)
+		if p.has("mut"):
+			edits.append("world.Edit<%s>(given_%s, edited_%s)" % [p.as, p.name, p.name])
+	var body: String = "%s { %s%s(%s); }" % [", ".join(edits), "result = " if gives != "" else "", helper.name, ", ".join(given)]
+	if gives != "":
+		body = "mut %s result = default;\n        %s\n        return result;" % [gives, body]
+	lower._extra_helpers[called] = "    %s %s(mut World world, %s)\n    {\n        %s\n    }" % [gives if gives != "" else "void", called, ", ".join(takes), body]
+	return called
+
+
 # Another node's component edited where it is: `change` with each %s one of `values`. A value that reads the World is
 # worked out first, as the edit would read the component it is changing (`other.hp -= other.poison`).
 func _edited(component: String, entity: String, change: String, values: Array) -> String:
@@ -3670,6 +3698,8 @@ func _name(e: Dictionary, target: bool) -> Array:
 		return ["", ""]
 	if lower.outside.has(id):
 		err(e, "PGD0123", lower.outside_said(id), id)
+		return ["", ""]
+	if _without(e, id):
 		return ["", ""]
 	err(e, "PGD0018", "Unknown simulation value `%s`. Declare a field or read local values in a view." % id, id)
 	return ["", ""]
@@ -4417,6 +4447,10 @@ func _attr(e: Dictionary, target: bool) -> Array:
 		var owner := lower.declaring(other, "fields", name)   # its class or the ancestor that declares it
 		if owner != "":
 			if target:
+				if lower.shared_components.has(owner):
+					err(e, "PGD0060", "To change part of `%s` here, take it, change it and put it back: `var changed := node.%s`, then `node.%s = changed`. A function in %s that takes it as `mut` can change it in place." % [name, name, name,
+						lower.shared_components[owner].file.trim_prefix("res://")])
+					return ["", ""]
 				err(e, "PGD0060", "To change part of `%s` now, define a public simulated helper on `%s` and call it here. You can also replace the whole field (`node.%s = ...`) or change it in that node's signal handler." % [name, owner, name])
 				return ["", ""]
 			needs.world = maxi(needs.world, 1)
@@ -4437,6 +4471,8 @@ func _attr(e: Dictionary, target: bool) -> Array:
 		return ["", ""]
 	if lower.outside.has(o[1]):
 		err(e, "PGD0123", lower.outside_said(o[1]))
+		return ["", ""]
+	if _without(e, o[1] + "." + name):
 		return ["", ""]
 	err(e, "PGD0019", "`%s` of a %s isn't supported." % [name, o[1]])
 	return ["", ""]
@@ -4688,9 +4724,11 @@ func _called(e: Dictionary) -> Array:
 				return ["", ""]
 			var cls: String = e.args[0].id
 			needs.queries[cls] = needs.queries.get(cls, false)
-			return ["every" + cls, "Query:" + cls]
+			return [PurrLower._every(cls), "Query:" + cls]
 	if callee.k == "attr" and callee.obj.k == "name" and callee.obj.id == "Session" and not locals.has("Session"):
 		err(e, "PGD0100", "Call `Session.%s` in a view or `_process`. Connections are local." % callee.name, "Session." + callee.name)
+		return ["", ""]
+	if callee.k == "attr" and _without(callee, _dotted(callee.obj if callee.name == "new" else callee)):
 		return ["", ""]
 	if callee.k == "attr" and not lower.shared_helpers.is_empty():
 		var key := _dotted(callee)
@@ -4703,7 +4741,17 @@ func _called(e: Dictionary) -> Array:
 				var value := expr(e.args[i])
 				if value[0] == "":
 					return ["", ""]
-				values.append(_as_player_id(value) if helper.params[i].as == "PlayerID" else value[0])
+				var takes: String = helper.params[i].as
+				if lower.shared_components.has(takes):   # a node, whose component the function is given
+					if not value[1].begins_with("Entity"):
+						err(e.args[i], "PGD0022", "`%s` takes a node with a `%s` as `%s`. This is a %s." % [key, takes, helper.params[i].name, value[1]])
+						return ["", ""]
+					needs.world = maxi(needs.world, 2 if helper.params[i].has("mut") else 1)
+					if not helper.params[i].has("mut"):
+						value = ["world.Get<%s>(%s)" % [takes, value[0]], takes]
+				values.append(_as_player_id(value) if takes == "PlayerID" else value[0])
+			if helper.params.any(func(p: Dictionary) -> bool: return p.has("mut")):
+				return ["Godot.%s(world, %s)" % [_changing(helper), ", ".join(values)], helper.result]
 			return ["%s(%s)" % [helper.name, ", ".join(values)], helper.result]
 	if callee.k == "attr" and callee.name == "new" and callee.obj.k == "attr" and not lower.shared_types.is_empty():
 		var shared_type := _dotted(callee.obj)
@@ -5000,6 +5048,8 @@ func _called(e: Dictionary) -> Array:
 					name, name, "" if e.args.is_empty() else "..."], name)
 				return ["", ""]
 			extra_hint = " A function under `#@simulate` or `#@on(...)` can start with `_`. Remove the leading `_` from an ordinary simulated helper's name and its calls."
+		if _without(e, name):
+			return ["", ""]
 		err(e, "PGD0021", "Cannot call `%s` in simulation. Move local work to a view or `_process`.%s" % [name, extra_hint], name)
 		return ["", ""]
 	var mutating_recv: bool = name in PurrLower.MUTATING_METHODS
@@ -5145,12 +5195,16 @@ func _called(e: Dictionary) -> Array:
 			return _bad_arity(e, "Simulated.find_all(...).%s" % name, 0)
 		var q_cls: String = o[1].substr(6)
 		if name == "size":
-			lower._extra_helpers["Count" + q_cls] = "    int Count%s(query (with %s) rows)\n    {\n        mut int n = 0;\n        foreach (var row in rows) n += 1;\n        return n;\n    }" % [q_cls, q_cls]
-			return ["Godot.Count%s(%s)" % [q_cls, o[0]], "int"]
-		lower._extra_helpers["None" + q_cls] = "    bool None%s(query (with %s) rows)\n    {\n        foreach (var row in rows) return false;\n        return true;\n    }" % [q_cls, q_cls]
-		return ["Godot.None%s(%s)" % [q_cls, o[0]], "bool"]
+			var counted := PurrLower._in_name(q_cls)
+			lower._extra_helpers["Count" + counted] = "    int Count%s(query (with %s) rows)\n    {\n        mut int n = 0;\n        foreach (var row in rows) n += 1;\n        return n;\n    }" % [counted, q_cls]
+			return ["Godot.Count%s(%s)" % [counted, o[0]], "int"]
+		var none := PurrLower._in_name(q_cls)
+		lower._extra_helpers["None" + none] = "    bool None%s(query (with %s) rows)\n    {\n        foreach (var row in rows) return false;\n        return true;\n    }" % [none, q_cls]
+		return ["Godot.None%s(%s)" % [none, o[0]], "bool"]
 	if o[1].begins_with("Query:"):
 		err(e, "PGD0022", "`Simulated.find_all(%s)` has `size()` and `is_empty()` in simulated code, and is read in a loop: `for %s: %s in Simulated.find_all(%s):`." % [o[1].substr(6), o[1].substr(6).to_snake_case(), o[1].substr(6), o[1].substr(6)])
+		return ["", ""]
+	if _without(e, o[1] + "." + name):
 		return ["", ""]
 	err(e, "PGD0022", "Cannot call `%s.%s` in simulation. Move local work to a view or `_process`." % [o[1], name])
 	return ["", ""]
@@ -7811,7 +7865,7 @@ func _visibility_call(e: Dictionary, name: String) -> Array:
 				return ["", ""]
 			needs.world = 2
 			var suffix := "Aud" if val[1] == "Audience" else "Grp"
-			var hname := "VisSetComp_%s_%s" % [cls, suffix]
+			var hname := "VisSetComp_%s_%s" % [PurrLower._in_name(cls), suffix]
 			lower._extra_helpers[hname] = "    void %s(mut World world, Entity e, %s val)\n    {\n        Expected(e);\n        if (world.Has<Visibility>(e))\n        {\n            world.Edit<Visibility>(e, v) { v.Set<%s>(val); }\n        }\n        else\n        {\n            mut Visibility v = default;\n            v.Set<%s>(val);\n            e.PatchVisibility<%s>(v);\n        }\n    }" % [hname, val[1], cls, cls, cls]
 			return ["Godot.%s(world, %s, %s)" % [hname, target_e[0], val[0]], "void"]
 		"reset_component":
@@ -7825,7 +7879,7 @@ func _visibility_call(e: Dictionary, name: String) -> Array:
 			if target_e[0] == "":
 				return ["", ""]
 			needs.world = 2
-			var hname := "VisResetComp_%s" % cls
+			var hname := "VisResetComp_%s" % PurrLower._in_name(cls)
 			lower._extra_helpers[hname] = "    void %s(mut World world, Entity e)\n    {\n        Expected(e);\n        if (world.Has<Visibility>(e))\n        {\n            world.Edit<Visibility>(e, v) { v.Reset<%s>(); }\n        }\n        else\n        {\n            e.PatchVisibility<%s>(Visibility);\n        }\n    }" % [hname, cls, cls]
 			return ["Godot.%s(world, %s)" % [hname, target_e[0]], "void"]
 	err(e, "PGD0022", "`Visibility` has no method `%s`. Use `create_group`, `update_group`, `destroy_group`, `set_group`, `set_component` or `reset_component`." % name)

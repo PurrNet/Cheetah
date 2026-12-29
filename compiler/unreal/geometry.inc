@@ -317,6 +317,47 @@ typedef struct returned {
     const char *from;
 } returned;
 
+// The component that `e`, a pointer, names, for a shared function that takes one: where it is, so that what the function
+// changes of it stays. False after an error
+static bool component_at(lowering *l, const expr *e, const method *m, const type *t, value *at)
+{
+    const value v = lower_expr(l, e);
+    if (v.type->kind == K_BAD || too_early(l, v, e->at)) return false;
+    if (v.type->kind != K_OBJECT || !v.type->of || !is_a(v.type->of, t->of)) {
+        SAY(l, e->at, "PUE0005: " STR_FMT " takes a " STR_FMT ", a component of an Actor's, and this is " STR_FMT, STR_ARG(m->name), STR_ARG(said_name(t)),
+            STR_ARG(v.type->kind == K_NULL ? str_from("nullptr") : said_name(v.type)));
+        if (v.type->kind == K_OBJECT && v.type->of && v.type->of->simulated && !v.type->of->component)
+            NOTE(l, "name the Actor's own, by a UPROPERTY of its class, or find it: Other->FindComponentByClass<" STR_FMT ">()", STR_ARG(t->of->name));
+        return false;
+    }
+    use(l, t->of);
+    if (v.own) {
+        reach_class(l, t->of, false);
+        *at = (value){.s = self_of(l, t->of), .type = t, .simple = true, .place = true, .of = t->of};
+        return true;
+    }
+    char *const who = once(l, v, v.type, e->at);
+    *at = (value){.s = other(l, t->of, who), .type = t, .simple = v.simple, .place = true, .entity = who, .path = "", .of = t->of};
+    return true;
+}
+
+static bool takes_component(const param *p)
+{
+    return p->type->kind == K_OBJECT && p->type->of && p->type->of->component;
+}
+
+static const part *copied(value to, bool sets);
+
+// `s`, which `p` is given, as a local where changing `to` changes it (settled)
+static char *given_beside(lowering *l, const value to, char *s, const param *p, const loc at)
+{
+    if (!takes_component(p)) return settled(l, to, s, p->type, false, at);
+    if (!copied(to, false) || !strchr(s, '(')) return s;
+    char *name = text("purrAt%d", ++l->made);
+    put(l, at, "%s %s = %s;", part_name(p->type->of), name, s);
+    return name;
+}
+
 #include "navigation.inc"
 
 // A call of a package's own: `Ground.AddBox(Center, Size)`, `FMatchNavMesh::FromMesh(Ground)`, on nothing
@@ -340,42 +381,49 @@ static value own_call(lowering *l, const expr *call, const method *m, const valu
     words given = {0};
     VEC(returned) back = {0};
     int changing = 0;
-    for (int i = 0; i < m->params.count; i++) changing += m->params.items[i].changes;
+    for (int i = 0; i < m->params.count; i++) changing += m->params.items[i].changes || (takes_component(&m->params.items[i]) && !m->params.items[i].fixed);
     value there = {0}; // The one it changes of what it's given, where that is another entity's or a container's: handed over in place
     bool within = false;
     for (int i = 0; i < m->params.count; i++) {
         const param *p = &m->params.items[i];
         const expr *e = i < call->args.count ? call->args.items[i] : cpp_parse_value(&l->prog, p->value);
-        if (!p->changes) {
+        const bool component = takes_component(p);
+        value to;
+        if (component && !component_at(l, e, m, p->type, &to)) return lost(l);
+        if (component && p->fixed) {
+            vec_push(given, on && !m->constant ? given_beside(l, *on, to.s, p, call->at) : to.s);
+            continue;
+        }
+        if (!p->changes && !component) {
             char *s = p->type->kind == K_NAME && on ? name_value(l, e, on->state) : lower_as(l, e, p->type).s;
             vec_push(given, on && !m->constant ? settled(l, *on, s, p->type, false, call->at) : s);
             continue;
         }
-        const value to = lower_expr(l, e);
+        if (!component) to = lower_expr(l, e);
         if (to.type->kind == K_BAD) return lost(l);
         if (!same(to.type, p->type)) {
             SAY(l, e->at, "PUE0005: " STR_FMT " fills this in, so it's a " STR_FMT " of yours, and this is " STR_FMT, STR_ARG(m->name), STR_ARG(said_name(p->type)), STR_ARG(said_name(to.type)));
             return lost(l);
         }
-        if (!can_change(l, e, to)) return lost(l);
+        if (!component && !can_change(l, e, to)) return lost(l);
         if (!to.entity && !to.in) {
             write_to(l, to);
             vec_push(given, to.s);
             continue;
         }
-        if (p->reads && changing == 1 && !(on && !m->constant)) {
+        if ((p->reads || component) && changing == 1 && !(on && !m->constant)) {
             there = to;
             within = true;
             vec_push(given, "$");
             continue;
         }
         const returned one = {.to = to, .from = text("purrAt%d", ++l->made)};
-        put(l, call->at, "mut %s %s = %s;", type_name(l, p->type, call->at), one.from, p->reads ? to.s : default_of(l, p->type, call->at));
+        put(l, call->at, "mut %s %s = %s;", component ? part_name(p->type->of) : type_name(l, p->type, call->at), one.from, p->reads || component ? to.s : default_of(l, p->type, call->at));
         vec_push(given, text("%s", one.from));
         vec_push(back, one);
     }
     for (int i = 0; within && i < given.count; i++)
-        if (!m->params.items[i].changes) given.items[i] = settled(l, there, given.items[i], m->params.items[i].type, false, call->at);
+        if (strcmp(given.items[i], "$") != 0) given.items[i] = given_beside(l, there, given.items[i], &m->params.items[i], call->at);
     const bool gives = m->returns->kind != K_VOID, apart = within || (on && !m->constant && (on->entity || on->in));
     value v = made("", m->returns);
     if (!apart) {

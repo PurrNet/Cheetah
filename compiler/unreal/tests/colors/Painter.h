@@ -6,6 +6,15 @@
 
 // FLinearColor and FColor, kept, given, sent, changed and asked. The editor test calls Work on an Actor no match has, where
 // Unreal itself answers, and holds each line the match writes to it (CheckSaid in PurrBlueprintTest.cpp)
+// One that is a color, with more to it
+USTRUCT()
+struct FLacquer : public FLinearColor
+{
+	GENERATED_BODY()
+
+	UPROPERTY() float Gloss = 0.5f;
+};
+
 USTRUCT()
 struct FCoat
 {
