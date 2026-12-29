@@ -671,6 +671,11 @@ static func _posed_2d(root: Node, node: Node2D, up: Node) -> Dictionary:
 			_fmt_turn(Quaternion(Vector3.BACK, held.get_rotation())), _fmt_vector(Vector3(size.x, size.y, 1.0))]}
 
 
+## Whether a 2D node is a bone the match plays
+static func is_bone_2d(root: Node, node: Node2D) -> bool:
+	return _held_by_2d(root, node, null).get("at", {}).has(node)
+
+
 # The 2D bone a node is or is held on: {object (whose PurrAnimator plays it), at ({bone's node: its number}), bone, held (the
 # node in the bone's frame)}. {} with none, or where `under`, a node above it, is as near
 static func _held_by_2d(root: Node, node: Node2D, under: Node) -> Dictionary:
