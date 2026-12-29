@@ -1,0 +1,77 @@
+// What stands under the root of a scene code spawns (packages/godot/scenes.purr): where its bodies are in the tick that
+// spawns it, by the code that did, and after it
+settings { startScene = Main; propagateOwnership = true; }
+
+scene Main { }
+
+component Unit { Entity<Box3D.Body> turret; Entity plate; Entity<Lit> light; Entity<Transform> flag; }
+component FlatUnit { Entity<Box2D.Body> turret; Entity<Lit> light; }
+component Lit { }
+
+singleton Seen
+{
+    int step;
+    Entity<Unit> tank; Entity<Unit> camp; Entity<FlatUnit> flat; Entity<Unit> under;
+    float3 turret; float3 moved; float3 light; float3 plate; float3 aimed; float3 campTurret; float3 underTurret; float2 flatTurret; float2 flatLight;
+    float3 flag; float3 pushed; float3 pushedTurret; float3 turretAfter; float3 lightAfter; float3 plateAfter; float3 campAfter; float3 underAfter; float2 flatAfter;
+    float3 stepAt;
+    int owners;
+    bool apart;
+}
+
+component Above { }
+
+system Run(mut Seen seen, mut World world, query (with Owner) owners)
+{
+    seen.step += 1;
+    var quarter = quaternion.AxisAngle(float3(0, 1, 0), 1.5707964);
+    if (seen.step == 1)
+    {
+        var tank = Spawn(Tank, ifPresent: Box3D.Body { position = float3(10, 0, 0), rotation = quarter }, Owner { player = PlayerID(1) });
+        seen.tank = tank;
+        var unit = world.Get<Unit>(tank);
+        seen.turret = world.Get<Box3D.Body>(unit.turret).position;
+        seen.light = world.LocalToWorld(unit.light).c3.xyz;
+        seen.plate = world.Get<Box3D.Body>(unit.plate).position;
+        world.Edit<Box3D.Body>(tank, its) { its.position.x = 20; }
+        seen.moved = world.Get<Box3D.Body>(unit.turret).position;
+        world.Edit<Box3D.Body>(unit.turret, its) { its.position.y = 5; }
+        world.Edit<Box3D.Body>(tank, its) { its.position.z = 1; }
+        seen.aimed = world.Get<Box3D.Body>(unit.turret).position;
+
+        seen.flag = world.LocalToWorld(unit.flag).c3.xyz; // A node under the tank itself
+
+        var camp = Spawn(Camp, ifPresent: Transform { localPosition = float3(0, 0, 50), localRotation = quarter });
+        seen.camp = camp;
+        seen.campTurret = world.Get<Box3D.Body>(world.Get<Unit>(camp).turret).position;
+
+        var above = Spawn(Above, Transform { localPosition = float3(100, 0, 0), localRotation = quarter });
+        var under = Spawn(Camp, ifPresent: Transform { localPosition = float3(0, 0, 10) });
+        Godot.PutUnder(world, under, above);
+        seen.under = under;
+        seen.underTurret = world.Get<Box3D.Body>(world.Get<Unit>(under).turret).position;
+
+        var pushed = Spawn(Tank, ifPresent: Box3D.Body { position = float3(0, 0, 5) }); // A body put under a node is where that has it
+        Godot.PutUnder(world, pushed, above);
+        seen.pushed = world.Get<Box3D.Body>(pushed).position;
+        seen.pushedTurret = world.Get<Box3D.Body>(world.Get<Unit>(pushed).turret).position;
+
+        var flat = Spawn(Flat, ifPresent: Box2D.Body { position = float2(0, 7), angle = 1.5707964 });
+        seen.flat = flat;
+        seen.flatTurret = world.Get<Box2D.Body>(world.Get<FlatUnit>(flat).turret).position;
+        seen.flatLight = world.LocalToWorld(world.Get<FlatUnit>(flat).light).c3.xy;
+    }
+    if (seen.step == 2)
+    {
+        var unit = world.Get<Unit>(seen.tank);
+        seen.turretAfter = world.Get<Box3D.Body>(unit.turret).position;
+        seen.lightAfter = world.LocalToWorld(unit.light).c3.xyz;
+        seen.plateAfter = world.Get<Box3D.Body>(unit.plate).position;
+        seen.campAfter = world.Get<Box3D.Body>(world.Get<Unit>(seen.camp).turret).position;
+        seen.underAfter = world.Get<Box3D.Body>(world.Get<Unit>(seen.under).turret).position;
+        seen.flatAfter = world.Get<Box2D.Body>(world.Get<FlatUnit>(seen.flat).turret).position;
+        seen.stepAt = world.Get<Box3D.Body>(unit.turret).stepPosition;
+        seen.apart = world.Parent(unit.turret) == default && world.Parent(unit.light) == unit.turret && world.Parent(unit.plate) == unit.turret;
+        foreach (var one in owners) seen.owners += 1;
+    }
+}

@@ -24007,6 +24007,7 @@ static void link_prefabs(program *prog)
         const expr *made = prog->prefab_sites.items[s];
         const prefab_instance *p = made->prefab;
         for (int k = 1; k < p->entities.count; k++) {
+            if (p->entities.items[k].parent < 0) continue; // A loose one
             const expr *child = p->entities.items[k].spawn, *parent = p->entities.items[p->entities.items[k].parent].spawn;
             const int ca = find_archetype(prog, solid(prog, child->spawn_mask), made->local_world);
             const int pa = find_archetype(prog, solid(prog, parent->spawn_mask), made->local_world);
@@ -25646,7 +25647,7 @@ static void check_embed_attribute(const program *prog, decl *d, const attribute 
 // [Made] on a function that says what a component of a new entity starts as, from the others it's spawned with and where it
 // is (`[Made] void Place(mut Body body, Transform at, World world, Entity entity)`). A handler of EarlySpawned calls it, and
 // code that has just spawned the entity finds the component as it leaves it (made.h)
-static void check_made_attribute(decl *d, const attribute *attr)
+static void check_made_attribute(const program *prog, decl *d, const attribute *attr)
 {
     static const char *form = "[Made] void Place(mut Body body, Transform at, World world, Entity entity)";
     decl *made = NULL;
@@ -25669,7 +25670,7 @@ static void check_made_attribute(decl *d, const attribute *attr)
                              "and the entity");
         if (odd) diag_note("'" STR_FMT "' is none of those: this function takes it, or one it calls asks for it", STR_ARG(odd->name));
         diag_note("write it like '%s'", form);
-    } else if (made->builtin) {
+    } else if (made->builtin && made != prog->transform) {
         diag_error(attr->at, "[Made] can't be on a function that changes '" STR_FMT "', which is the engine's own", STR_ARG(made->name));
         diag_note("change a component of the game's or a package's");
     } else if (made->made_by && made->made_by != d) {
@@ -28637,7 +28638,7 @@ bool check(program *prog)
     // the schedule
     for (int i = 0; i < prog->decls.count; i++) {
         const attribute *says = attribute_named(prog->decls.items[i], "Made");
-        if (says) check_made_attribute(prog->decls.items[i], says);
+        if (says) check_made_attribute(prog, prog->decls.items[i], says);
     }
     if (diag_error_count() == 0) find_made(prog);
     if (diag_error_count() == 0 && !prog->asset_metadata_only && !prog->calls_as_written) {

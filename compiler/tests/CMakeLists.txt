@@ -2005,6 +2005,7 @@ purr_e2e_test(shards) # One world split across shards: moving, ghosts, waiting o
 purr_e2e_test(shards_players SOURCES e2e/shards_players.purr e2e/shards_players_walk.purr) # A player's machine following their avatar from shard to shard
 purr_e2e_test(shards_visibility) # A visibility group the root keeps, read on every shard and changed from a region
 purr_e2e_test(prefabs SOURCES e2e/prefabs.purr e2e/prefabs.tprefab)
+purr_e2e_test(prefab_loose SOURCES e2e/prefab_loose.purr e2e/prefab_loose.tprefab) # Made with the tree, under nothing
 # A Unity scene is passed as prefab text under the original asset name. Interleave
 # more than a batch of forward references with constant rows of different types.
 set(level "prefab Track { Settings { laps = 1 };\n")

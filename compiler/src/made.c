@@ -106,22 +106,30 @@ static bool is_component(const expr *e)
 static bool made(const flow *f, const expr *e);
 
 // Whether the entity a component's value is of can be one the run made: an Edit's name for it, what Get gives, a
-// function's parameter for either, and a method's own
+// function's parameter for either, a method's own, and a local or what a function returns that was given such a value
 static bool of_made(const flow *f, const expr *e)
 {
     if (!e) return false;
+    if (e->kind == E_NAME && e->bind == BIND_LOCAL) return held(f, e->local);
+    if (e->kind == E_CONDITIONAL) return of_made(f, e->lhs) || of_made(f, e->rhs);
     if (e->kind == E_NAME && e->bind == BIND_PARAM && e->param) {
         if (e->param->edit) return e->param->edit->args.count && made(f, e->param->edit->args.items[0]);
         return held(f, e->param);
     }
     if (e->kind == E_METHOD && e->call == CALL_WORLD && !e->world_previous) return e->args.count && made(f, e->args.items[0]);
-    return false;
+    return (e->kind == E_CALL || e->kind == E_METHOD) && e->method && held(f, returned(e->method));
+}
+
+// ...or a value holds a handle to one
+static bool gives_made(const flow *f, const expr *e)
+{
+    return is_component(e) ? of_made(f, e) : made(f, e);
 }
 
 // A field the prefab fills with what is under it (`barrel = Barrel`): of a made entity, that is made too
 static bool made_part(const flow *f, const expr *e)
 {
-    return e->field->names_part && e->object && (is_component(e->object) ? of_made(f, e->object) : made(f, e->object));
+    return e->field->names_part && e->object && gives_made(f, e->object);
 }
 
 static bool any_made(const flow *f, const expr *const *items, const int count)
@@ -140,7 +148,7 @@ static bool made(const flow *f, const expr *e)
         return e->bind == BIND_LOCAL ? held(f, e->local) : e->bind == BIND_PARAM ? held(f, e->param) : held(f, e->field);
     case E_MEMBER:
         if (e->field) return held(f, e->field) || made_part(f, e);
-        return is_component(e->object) ? of_made(f, e->object) : made(f, e->object);
+        return gives_made(f, e->object);
     case E_CALL:
     case E_METHOD:
         if (e->call == CALL_SPAWN || e->call == CALL_LOAD) return true;
@@ -241,7 +249,7 @@ static void hand(flow *f, const expr *e, decl *m)
     for (int i = 0; i < m->params.count && i < e->args.count; i++) {
         const param *p = &m->params.items[i];
         const expr *arg = e->args.items[i];
-        if (is_component(arg) ? of_made(f, arg) : made(f, arg)) hold(f, p);
+        if (gives_made(f, arg)) hold(f, p);
         if ((p->mode == PARAM_MUT || p->is_out) && !is_component(arg) && held(f, p)) put(f, arg);
     }
     if (m->uses_this && (e->task_for ? of_made(f, e->task_for) : e->kind == E_CALL ? held(f, whose(f->code)) : of_made(f, e->object))) hold(f, whose(m));
@@ -260,6 +268,7 @@ static void flow_expr(const expr *e, void *with)
         return;
     }
     const bool given = any_made(f, (const expr *const *)e->args.items, e->args.count);
+    if (given && e->call == CALL_WORLD && !e->world_previous && e->args.count > 1 && e->args.items[1]->is_out) put(f, e->args.items[1]); // world.TryGet<Hand>(made, out var hand)
     if (given && e->object && can_hold(e->object->type, 0)) put(f, e->object); // list.Add(made)
     if (!made(f, e->object)) return;
     for (int i = 0; i < e->args.count; i++) if (e->args.items[i]->is_out) put(f, e->args.items[i]); // map.TryGet(key, out var made)
@@ -269,15 +278,22 @@ static void flow_expr(const expr *e, void *with)
 static void flow_stmt(const stmt *s, void *with)
 {
     flow *f = with;
-    if ((s->kind == S_VAR || s->kind == S_FOREACH) && made(f, s->value)) hold(f, s);
-    if (s->kind == S_ASSIGN && !s->property_set && made(f, s->value)) put(f, s->target);
-    if (s->kind == S_RETURN && made(f, s->value)) hold(f, returned(f->code));
+    if ((s->kind == S_VAR || s->kind == S_FOREACH) && gives_made(f, s->value)) hold(f, s);
+    if (s->kind == S_ASSIGN && !s->property_set && gives_made(f, s->value)) put(f, s->target);
+    if (s->kind == S_RETURN && gives_made(f, s->value)) hold(f, returned(f->code));
 }
 
-// The [Made] function a look runs first: none for one that asks only whether the component is there
+// Whether a call takes a component's value: one that asks only whether it's there doesn't, nor what is under what
+static bool takes_value(const expr *e)
+{
+    if (e->call == CALL_TRANSFORM) return str_eq_c(e->name, "LocalToWorld") || str_eq_c(e->name, "ParentToWorld") || str_eq_c(e->name, "ParentPoint");
+    return e->call == CALL_WORLD && e->type_decl && !str_eq_c(e->name, "Has");
+}
+
+// The [Made] function a look runs first
 static const decl *made_by_of(const expr *e)
 {
-    return e->made && e->call == CALL_WORLD && e->type_decl && !str_eq_c(e->name, "Has") ? e->type_decl->made_by : NULL;
+    return e->made && takes_value(e) ? e->type_decl->made_by : NULL;
 }
 
 // The code asks for `comp` of an entity it has made, at `at`
@@ -423,7 +439,7 @@ static void run(program *prog, pieces *all, decl *code)
 
 // What a [Made] function can't do: it runs in the middle of the code that looks, once or many times, for an entity with no row
 typedef struct wrong {
-    const decl *comp;
+    decl *comp;
     const expr *at;
     const char *what;
 } wrong;
@@ -432,14 +448,15 @@ static void wrong_expr(const expr *e, void *with)
 {
     wrong *w = with;
     if (w->at) return;
-    if (e->call == CALL_WORLD && e->type_decl == w->comp) w->what = "look at the component it changes through the World: it's handed that one";
-    else if (e->call == CALL_SPAWN || e->call == CALL_LOAD || e->call == CALL_SEND || e->call == CALL_ADD || e->call == CALL_REMOVE || e->call == CALL_DESTROY) {
+    // Where the root it goes by is in a [Made] function's hands too: a look inside a look, which may come round to the first
+    if (takes_value(e) && e->type_decl->made_by) w->comp->made_again = true;
+    if (e->call == CALL_SPAWN || e->call == CALL_LOAD || e->call == CALL_SEND || e->call == CALL_ADD || e->call == CALL_REMOVE || e->call == CALL_DESTROY) {
         w->what = "spawn, send, add, remove or destroy";
     } else return;
     w->at = e;
 }
 
-static void check_made_by(pieces *all, const decl *comp)
+static void check_made_by(pieces *all, decl *comp)
 {
     flow f = {0};
     const int number = ++all->runs;

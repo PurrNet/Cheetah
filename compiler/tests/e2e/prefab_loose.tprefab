@@ -1,0 +1,15 @@
+// A gun turret whose barrel is a part of it, and whose gun and shield stand in the world by themselves, as Godot's bodies do
+prefab Turret
+{
+    Spot;
+    Mount { barrel = Barrel, gun = Gun, sight = Gun.Sight, shield = Shield };
+    entity Barrel { Named { number = 1 }; }
+    loose entity Gun
+    {
+        Spot;
+        Transform;
+        Beside { root = this.root, offset = float3(0, 1, 0) };
+        entity Sight { Named { number = 2 }; Transform { localPosition = float3(0, 0, 1) }; }
+    }
+    loose entity Shield { Spot; Beside { root = this.root, offset = float3(5, 0, 0) }; Named { number = 3 }; }
+}
