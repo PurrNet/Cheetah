@@ -900,7 +900,7 @@ struct compile_pump;
 
 // What a Unity project's prefabs and scenes are read by for the game's .purr components (find_components)
 typedef struct components_found {
-    char *file;   // The components.json, NULL for the project's own
+    char *file;   // The components.json, NULL for the project's own (UNITY_COMPONENTS_FILE)
     char of[17];  // What the components are made of now (declared.h), which the project's will say
     uint64_t read; // hash_content of that file, 0 where no prefab or scene holds one of them (components_stand)
     bool unknown; // They're held by a prefab or a scene, and their fields couldn't be told
@@ -3926,12 +3926,12 @@ static void build_declarations(const build_options *opts, const char *folder, co
 }
 
 // A prefab or a scene holds the game's .purr components as scripts of dev.purrnet.cheetah.generated, by their GUIDs, and
-// the bake knows those scripts and their fields by the package's components.json. It's this build that writes the package,
-// after it has read them: in a clone without the folder, or one whose folder is another commit's, the bake would take
-// each such script for one of Unity's own, and the object would be in the match without the component. So the project's
-// components.json is read by only where it says it's of the components as they are now, by the .purr files' own words.
+// the bake knows those scripts and their fields by UNITY_COMPONENTS_FILE. It's this build that writes that, after it has
+// read them: in a new clone, or one that another commit's .purr files came to, the bake would take each such script for
+// one of Unity's own, and the object would be in the match without the component. So the project's components.json is
+// read by only where it says it's of the components as they are now, by the .purr files' own words.
 // Where it isn't, and a prefab or a scene does hold one, the game's declarations are built first, for theirs alone
-// (purr unity --components), into `work`, which stays for the builds after: a player's build never writes the package.
+// (purr unity --components), into `work`, which stays for the builds after: a player's build never writes the project's.
 static void find_components(const build_options *o, const char *folder, const game_packages *packages, const file_list *index,
                             const char *work, components_found *out)
 {
@@ -5980,8 +5980,8 @@ static void find_player_schema(run *r)
 }
 
 // Two folders of the game's C#, the editor's game's and a player's, into the package's: a file that's the same in
-// both as it is, and one that differs as both, each inside the #if Unity compiles it by. What isn't C# (the
-// scripts' metas, components.json, which the editor's game's assets are read by) is the editor's.
+// both as it is, and one that differs as both, each inside the #if Unity compiles it by. What isn't C# (the scripts'
+// metas) is the editor's.
 typedef struct code_merge {
     const char *editor, *player, *into, *under; // The three folders, and the folder inside them being gone through
     bool from_player;                           // Going through the player's, for what the editor's hasn't
@@ -6082,10 +6082,11 @@ static bool merge_code(const char *editor, const char *player, const char *into)
     return !m.failed;
 }
 
-// The project's Packages/dev.purrnet.cheetah.generated, an embedded package of the assembly PurrNet.Cheetah.Game: the schema, and the game's
-// C# made of it (unity_code.h: its components as PurrComponents, its other types, and components.json), each file
-// written only where it changed, so Unity compiles only then. Made from the project of opts->unity_assets, as each
-// build's schema changes; meant for source control, so a clone compiles before purr has built anything. False after
+// The project's Packages/dev.purrnet.cheetah.generated, an embedded package of the assembly PurrNet.Cheetah.Game: the
+// game's C# made of its schema (unity_code.h: its components as PurrComponents, and its other types), each file written
+// only where it changed, so Unity compiles only then. Made from the project of opts->unity_assets, as each build's
+// schema changes; meant for source control, so a clone compiles before purr has built anything. What purr itself keeps
+// of it is beside the build, on each machine (UNITY_RECORDS_FOLDER). False after
 // saying what's wrong.
 // Writes `text` to `path` atomically (via .tmp + rename) unless `path` already holds those exact bytes.
 static bool write_atomic_if_changed(const char *path, const char *text, const size_t size)
@@ -6124,6 +6125,15 @@ static uint64_t generated_package_stamp(const char *dir)
     for (int i = 0; i < files.count; i++) h = hash_file(h, files.items[i]);
     free_files(&files);
     free(folder);
+    char *packages = path_dir(dir), *project = path_dir(packages); // ...and what's kept of it
+    static const char *const records[] = {UNITY_SCHEMA_FILE, UNITY_COMPONENTS_FILE};
+    for (size_t i = 0; i < sizeof records / sizeof records[0]; i++) {
+        char *path = path_join(project, records[i]);
+        h = hash_file(h, path);
+        free(path);
+    }
+    free(packages);
+    free(project);
     return h;
 }
 
@@ -6173,10 +6183,23 @@ static void ask_to_write(void)
     sys_remove(path);
 }
 
+// What purr wrote into the package before, and doesn't now: the stub that named the schema's hash for the source
+// generator, and what it keeps of the C# there, which is in UNITY_RECORDS_FOLDER. Each with the .meta Unity made of it.
+static void remove_old_files(const char *dir)
+{
+    static const char *const names[] = {"PurrGameSchema.cs", "PurrGameSchema.cs.meta", "schema.json", "schema.json.meta",
+                                        "components.json", "components.json.meta"};
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
+        char *path = path_join(dir, names[i]);
+        sys_remove(path);
+        free(path);
+    }
+}
+
 static bool write_unity_package(const run *r, const char *schema, const uint32_t size)
 {
     if (!r->b.opts->unity_assets) return true;
-    if (r->b.opts->components) { // For the build that asked (find_components), beside this one
+    if (r->b.opts->components) { // For the build that asked (find_components), and not the project's
         unity_package *packages = packages_for_unity(&r->b);
         const bool written = unity_code_components(r->dir, schema, r->b.outline, packages, r->b.packages.count, r->b.components.of);
         free(packages);
@@ -6190,10 +6213,9 @@ static bool write_unity_package(const run *r, const char *schema, const uint32_t
     char *dir = path_join(project, "Packages/dev.purrnet.cheetah.generated");
     bool ok = sys_mkdirs(dir);
     // The schema the C# there was written from, for the record of what became of its names
-    char *was_path = path_join(dir, "schema.json");
+    char *was_path = path_join(project, UNITY_SCHEMA_FILE);
     size_t was_size = 0;
     char *was = sys_read_file(was_path, &was_size);
-    free(was_path);
     // (The Package Manager lists packages under their author's name: the package itself under PurrNet's, "PurrNet
     // Team", and this one, which nobody wrote, under "Generated" and not among the project's packages with no author)
     static const char package[] = "{\n  \"name\": \"dev.purrnet.cheetah.generated\",\n  \"displayName\": \"PurrNet Cheetah game types\",\n  \"version\": \"0.0.0\",\n"
@@ -6203,10 +6225,9 @@ static bool write_unity_package(const run *r, const char *schema, const uint32_t
     static const char asmdef[] = "{\n    \"name\": \"PurrNet.Cheetah.Game\",\n    \"rootNamespace\": \"PurrNet.Cheetah.Game\",\n"
                                  "    \"references\": [\n        \"PurrNet.Cheetah.Runtime\",\n        \"PurrNet.Cheetah.Runtime.CSharp\",\n        \"PurrNet.Cheetah.Api\",\n        \"Unity.Mathematics\",\n        \"PurrNet.Runtime\"\n    ],\n    \"allowUnsafeCode\": true,\n"
                                  "    \"autoReferenced\": true\n}\n";
-    // The package's schema.json is the schema without the game's own hash (its first member after "abi", as
-    // purr_schema_json writes it): the record of what the C# was written from, which is the game's types, whose hash
-    // stays ("typesHash"). With the game's it would be another file, Unity's to import before Play and source
-    // control's to merge, each time an object of a scene got another set of components
+    // That schema is kept without the game's own hash (its first member after "abi", as purr_schema_json writes it): it's
+    // the record of what the C# was written from, which is the game's types, whose hash stays ("typesHash"). With the
+    // game's, the C# would be written again each time an object of a scene got another set of components
     char *typed = malloc((size_t)size + 1u);
     if (!typed) abort();
     memcpy(typed, schema, size);
@@ -6248,6 +6269,7 @@ static bool write_unity_package(const run *r, const char *schema, const uint32_t
         free(old_pkg);
         if (same_pkg) {
             free(pkg_stamp_path);
+            free(was_path);
             free(typed);
             free(was);
             free(dir);
@@ -6262,6 +6284,7 @@ static bool write_unity_package(const run *r, const char *schema, const uint32_t
     // components.json that has the bake read the project again at each
     if (ok && was && r->b.opts->declarations && declarations_written(r, dir, was, typed)) {
         free(pkg_stamp_path);
+        free(was_path);
         free(typed);
         free(was);
         free(dir);
@@ -6271,22 +6294,16 @@ static bool write_unity_package(const run *r, const char *schema, const uint32_t
     }
     ask_to_write();
     sys_remove(pkg_stamp_path);
-    const char *const names[] = {"package.json", "PurrNet.Cheetah.Game.asmdef", "schema.json"};
-    const char *const texts[] = {package, asmdef, typed};
-    const size_t sizes[] = {sizeof package - 1, sizeof asmdef - 1, typed_size};
-    for (int i = 0; ok && i < 3; i++) {
+    const char *const names[] = {"package.json", "PurrNet.Cheetah.Game.asmdef"};
+    const char *const texts[] = {package, asmdef};
+    const size_t sizes[] = {sizeof package - 1, sizeof asmdef - 1};
+    for (int i = 0; ok && i < 2; i++) {
         char *path = path_join(dir, names[i]);
         ok = write_if_changed(path, texts[i], sizes[i]);
         if (!ok) say_cant_write(path);
         free(path);
     }
-    free(typed);
-    // The stub that named the schema's hash for the source generator before: PurrGame.cs is the game's C# now
-    for (int i = 0; i < 2; i++) {
-        char *path = path_join(dir, i ? "PurrGameSchema.cs.meta" : "PurrGameSchema.cs");
-        sys_remove(path);
-        free(path);
-    }
+    remove_old_files(dir);
     unity_package *packages = packages_for_unity(&r->b);
     // ...and from the declarations alone, taking none away: components only the game's code gives entities aren't in them
     if (r->player_schema && !r->b.opts->declarations) {
@@ -6294,16 +6311,18 @@ static bool write_unity_package(const run *r, const char *schema, const uint32_t
         // writer finds the project), then both into the package's
         char *library = path_join(project, "Library");
         char *editor_code = path_join(library, "Purr.editor-code"), *player_code = path_join(library, "Purr.player-code");
+        remove_old_files(editor_code); // As a purr before left them there, which would go into the package's
+        remove_old_files(player_code);
         ok = ok && sys_mkdirs(editor_code) && sys_mkdirs(player_code)
-            && unity_code_write(editor_code, schema, r->b.outline, packages, r->b.packages.count, r->b.components.of)
+            && unity_code_write(editor_code, schema, r->b.outline, packages, r->b.packages.count)
             && unity_code_write(player_code, r->player_schema, r->player_outline ? r->player_outline : r->b.outline, packages,
-                                r->b.packages.count, r->b.components.of)
+                                r->b.packages.count)
             && merge_code(editor_code, player_code, dir);
         free(editor_code);
         free(player_code);
         free(library);
     } else {
-        ok = ok && (r->b.opts->declarations ? unity_code_add : unity_code_write)(dir, schema, r->b.outline, packages, r->b.packages.count, r->b.components.of);
+        ok = ok && (r->b.opts->declarations ? unity_code_add : unity_code_write)(dir, schema, r->b.outline, packages, r->b.packages.count);
     }
     // ...and what became of the names the C# had, in Library/Purr, for dev.purrnet.cheetah to explain a script's error on one
     if (ok) {
@@ -6311,6 +6330,18 @@ static bool write_unity_package(const run *r, const char *schema, const uint32_t
         ok = unity_code_record(record, was, schema, r->b.outline, dir, packages, r->b.packages.count, !r->b.opts->declarations);
         free(record);
     }
+    // ...and what the package is now, once it is: how its components are saved, and the schema it was written from
+    if (ok) {
+        char *records = path_join(project, UNITY_RECORDS_FOLDER);
+        ok = sys_mkdirs(records) && unity_code_components(records, schema, r->b.outline, packages, r->b.packages.count, r->b.components.of);
+        free(records);
+        if (ok && !write_if_changed(was_path, typed, typed_size)) {
+            say_cant_write(was_path);
+            ok = false;
+        }
+    }
+    free(typed);
+    free(was_path);
     if (ok) {
         const uint64_t out_stamp = generated_package_stamp(dir);
         char record[64];
@@ -7948,6 +7979,8 @@ static void unity_library_outputs(const run *r, unity_built *u)
     char *package = path_join(project, "Packages/dev.purrnet.cheetah.generated/");
     static const char *const kinds[] = {".cs", ".json", ".asmdef"}; // Not Unity's own .meta of each
     for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; i++) folder_find(package, kinds[i], add_file, &u->outputs);
+    unity_built_output(u, project, UNITY_SCHEMA_FILE); // ...and what's kept of it
+    unity_built_output(u, project, UNITY_COMPONENTS_FILE);
     free(package);
     free(project);
     free(assets);

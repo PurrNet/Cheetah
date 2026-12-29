@@ -912,8 +912,7 @@ namespace PurrNet.Cheetah.Editor
             Array.Sort(files, StringComparer.Ordinal);
             foreach (var file in files)
             {
-                // Only files Unity compiles or resolves as a package need a refresh/compile: schema.json and
-                // components.json are purr's own records and must not trigger a Unity refresh or domain reload.
+                // Only files Unity compiles or resolves as a package need a refresh/compile
                 if (!file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
                     && !file.EndsWith(".asmdef", StringComparison.OrdinalIgnoreCase)
                     && !string.Equals(Path.GetFileName(file), "package.json", StringComparison.OrdinalIgnoreCase))

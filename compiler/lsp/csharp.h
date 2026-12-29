@@ -26,7 +26,9 @@ typedef enum csharp_what {
 
 // Appends the edits of the project's C# for renaming `type` (its Purr name, qualified) or its field or member `name`
 // to `new_name` (a Purr name) to `out` as WorkspaceEdit "changes" entries, a file's URI and its edits each, counting
-// the files in *files_written. Nothing where the project's Packages/dev.purrnet.cheetah.generated has no schema.json, or the rename
-// changes no C# name.
-void csharp_renames(const char *project, csharp_what what, const char *type, const char *name, const char *new_name, jbuf *out,
+// the files in *files_written. Nothing where the project has no C# of purr's (Packages/dev.purrnet.cheetah.generated), or
+// the rename changes no C# name. What the C# has is read from what purr kept of it as it wrote it (UNITY_SCHEMA_FILE):
+// where that isn't on this machine, or is of other C# (a new clone, a pull), the message for the user is returned, as
+// a rename that left the scripts out would break them. NULL otherwise.
+const char *csharp_renames(const char *project, csharp_what what, const char *type, const char *name, const char *new_name, jbuf *out,
                     int *files_written);

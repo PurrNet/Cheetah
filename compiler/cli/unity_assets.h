@@ -35,6 +35,7 @@
 #include <stdint.h>
 
 #include "unity_mapping.h"
+#include "unity_names.h"
 
 // What the package's PurrEntity.cs.meta says: how its components are found in a Unity file.
 #define PURR_UNITY_ENTITY_GUID "4f7d2c1e9a8b4b6c8d3e2f1a0b9c8d7e"
@@ -105,7 +106,6 @@ void unity_assets_set_dev(bool dev);
 // isn't of the game as it is names another here, "" for none; a script neither has is one of Unity's own, and no part
 // of the match. One only the project's has is still read as a component: the game has it no more, and compiling the
 // prefab that does says so. NULL, the default, is the project's.
-#define UNITY_COMPONENTS_FILE "Packages/dev.purrnet.cheetah.generated/components.json"
 void unity_assets_set_components(const char *path);
 // Whether a prefab or a scene under `assets`, or an unsaved copy of one, names one of these scripts
 bool unity_assets_hold(const char *assets, const char (*scripts)[33], int count);

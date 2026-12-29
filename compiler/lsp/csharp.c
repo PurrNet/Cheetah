@@ -1757,20 +1757,55 @@ static void embedded(void *user, const char *name, const bool is_folder)
     jb_free(&path);
 }
 
-void csharp_renames(const char *project, const csharp_what what, const char *type, const char *name, const char *new_name,
-                    jbuf *out, int *files_written)
+// A file of the project's, NULL without it
+static char *read_in(const char *project, const char *file)
 {
     jbuf path = {0};
-    jb_printf(&path, "%s/Packages/dev.purrnet.cheetah.generated/schema.json", project);
+    jb_printf(&path, "%s/%s", project, file);
     char *text = read_all(path.data);
     jb_free(&path);
-    if (!text) return;
-    json *schema = json_parse(text, strlen(text));
+    return text;
+}
+
+// The schema `game`, the project's PurrGame.cs, was written from: what purr kept of it, where that's of the same types
+// (their hash is in both), or the one an older purr wrote beside it. NULL without either; the text is *text.
+static json *schema_of(const char *project, const char *game, char **text)
+{
+    json *schema = NULL;
+    if ((*text = read_in(project, UNITY_SCHEMA_FILE))) {
+        schema = json_parse(*text, strlen(*text));
+        const char *hash = json_str(json_get(schema, "typesHash"));
+        jbuf written = {0};
+        jb_printf(&written, "Hash => \"%s\"", hash ? hash : "");
+        if (hash && strstr(game, written.data)) {
+            jb_free(&written);
+            return schema;
+        }
+        jb_free(&written);
+        free(*text);
+    }
+    *text = read_in(project, "Packages/dev.purrnet.cheetah.generated/schema.json");
+    return *text ? json_parse(*text, strlen(*text)) : NULL;
+}
+
+const char *csharp_renames(const char *project, const csharp_what what, const char *type, const char *name, const char *new_name,
+                           jbuf *out, int *files_written)
+{
+    char *game = read_in(project, "Packages/dev.purrnet.cheetah.generated/PurrGame.cs");
+    if (!game) return NULL;
+    char *text;
+    json *schema = schema_of(project, game, &text);
+    free(game);
+    if (!schema) {
+        free(text);
+        return "Can't rename in the project's C# scripts yet: purr hasn't built this project here since its generated C# last "
+               "changed. Open the project in Unity, wait for its build to finish, then rename again.";
+    }
     game_types g = {0};
-    if (!schema || !read_types(schema, &g, what, type, name ? name : "", new_name)) {
+    if (!read_types(schema, &g, what, type, name ? name : "", new_name)) {
         free_types(&g);
         free(text);
-        return;
+        return NULL;
     }
     folders list = {NULL, 0, 0, project};
     jbuf assets = {0};
@@ -1836,4 +1871,5 @@ void csharp_renames(const char *project, const csharp_what what, const char *typ
     free(names.classes);
     free_types(&g);
     free(text);
+    return NULL;
 }
