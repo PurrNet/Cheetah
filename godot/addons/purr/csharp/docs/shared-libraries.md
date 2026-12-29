@@ -41,36 +41,7 @@ lists and maps of those. A parameter can have a default, which a call may leave 
 as `Combat.Rules`. Give functions unique names even after casing changes. Keep the library independent of the host
 game so its declarations can be generated before the game compiles.
 
-Only what's in a namespace is shared, apart from components, which all are.
-If your language can't use something in a library, the rest still works.
-The line that uses it gets an error that says why and what to change.
-
-## Put a component on a node
-
-A library's component can go on any `Node3D` or `Node2D` in your scenes, with no script on that node. Select the node, choose
-**Add Child Node** and pick the component. `Player` in the namespace `Duel` is listed as `DuelPlayer`. Its fields are in the
-Inspector, starting at the library's defaults.
-A new component is listed once you build the C# project.
-
-In C#, use it like a simulated class of your own, and drag the node in:
-
-```csharp
-using Godot;
-using PurrNet.Cheetah.Game.Duel;
-
-public partial class HealthLabel : Label
-{
-    [Export] public DuelPlayer Target;
-
-    public override void _Process(double delta) => Text = $"{Target.health}";
-}
-```
-
-Simulated code can also change its fields, look for every one with `FindAll<DuelPlayer>()`, and pass it to the library's
-functions. A function that takes a `mut` component changes the node's values in place.
-
-Your class can extend `DuelPlayer` to add to it.
-Cheetah writes each component's script to `res://purr.generated`. Commit that folder, because your scenes use it.
+If a library has something your language can't use, the error names it and says what to change.
 
 ## Get completions and errors
 

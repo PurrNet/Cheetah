@@ -42,9 +42,7 @@ lists and maps of those. A parameter can have a default, which a call may leave 
 as `Combat.Rules`. Give functions unique names even after casing changes. Keep the library independent of the host
 game so its declarations can be generated before the game compiles.
 
-Only what's in a namespace is shared.
-If your language can't use something in a library, the rest still works.
-The line that uses it gets an error that says why and what to change.
+If a library has something your language can't use, the error names it and says what to change.
 
 ## Get completions and errors
 
