@@ -13,7 +13,7 @@ import {
 import { Families, isNull, type Declared, type Runs } from "./families.js";
 import {
     ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BEHAVIOR_STATUS, BODY_TYPE, BOOL, CAR_DRIVE, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, NAV_PATH_STATUS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID,
-    articled, CARRIED, docOf, FunctionNames, problemAt, purrType, purrWord, sameType, schemaName, spoken,
+    articled, CARRIED, docOf, PACKAGE, FunctionNames, problemAt, purrType, purrWord, sameType, schemaName, spoken,
     holdsText, holdsWheel, WHEEL,
     type MethodKind, type PType, type Problem, type SimTreeNode, type SimClass, type SimEntity, type SimEntitySlot, type SimPlain, type SimStruct,
     type SimField, type SimMethod, type SimParam,
@@ -1456,7 +1456,7 @@ export class Classes {
                                     `${written}(Stages.Physics) needs Physics3D or Physics2D, and this game uses neither`));
                                 continue;
                             }
-                            add(["PhysicsStages.Step"]);
+                            add([`${PACKAGE}PhysicsStages.Step`]);
                             continue;
                         }
                         if (stage === "Animation") {
