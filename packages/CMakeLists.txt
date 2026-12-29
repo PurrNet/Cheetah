@@ -1054,6 +1054,10 @@ purr_add_game(purr_vehicles_pedals SOURCES box3d/bridge.c vehicles/test/pedals.p
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" vehicles/test/pedals_test.c)
 target_include_directories(purr_vehicles_pedals PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_vehicles_pedals PRIVATE purr_box3d)
+if(TARGET purr_platform)
+    target_compile_definitions(purr_vehicles_pedals PRIVATE BOX3D_TEST_JOBS)
+    target_link_libraries(purr_vehicles_pedals PRIVATE purr_platform)
+endif()
 add_test(NAME purr_vehicles_pedals COMMAND purr_vehicles_pedals)
 set_tests_properties(purr_vehicles_pedals PROPERTIES TIMEOUT 120)
 
