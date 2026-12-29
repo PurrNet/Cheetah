@@ -2756,7 +2756,8 @@ Extend `SimulatedCharacterBody3D`, set `velocity` and call `move_and_slide()` (i
 in Godot. Its one shape (a box, sphere or capsule) is cast along `velocity * delta`, stopped where it meets what its
 mask has, and slid along what it met, up to **Max Slides** times; what it met is a floor, a wall or a ceiling by **Floor
 Max Angle** against **Up Direction**. A floor doesn't slide it down (**Stop On Slope**), and while it stood on a floor
-and isn't going up, it's put back down on it within **Floor Snap Length**. It pushes the bodies it walks into.
+and isn't going up, it's put back down on it within **Floor Snap Length**. A slope steeper than that is a wall: it stops
+at the foot of one, and slides down one it lands on. It pushes the bodies it walks into.
 
 The call computes the slide and contacts immediately. The physics step applies the displacement later
 in the tick. Reading `position` (`Position` in C#) just after the call still gives the starting point.
