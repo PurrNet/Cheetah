@@ -131,13 +131,14 @@ typedef enum form {
     F_GIVEN,    // var s = Find(bag); s.n++;
     F_CALL,     // F(c.items) given c, which F reaches as c.items too
     F_SHALLOW,  // b = a.Copy(); of a list of objects
+    F_BESIDE,   // var x = early ? a : b; where `b` is kept twice: `x` can be a name for either
     F_UNKNOWN,  // Not a form this file knows
     F_COUNT,
 } form;
 
 static const char *const form_names[F_COUNT] = {
     "none", "place", "placed", "shifted", "back", "sent", "task", "fixed", "put-kept", "put-used", "changed", "waited", "copied",
-    "through", "choice", "given", "call", "shallow", "unknown",
+    "through", "choice", "given", "call", "shallow", "beside", "unknown",
 };
 
 typedef struct reason {
@@ -178,6 +179,9 @@ typedef struct place {
     int inside;        // The place of what it holds, once asked for, or -1
     int root, depth;   // The first that isn't P_INSIDE, and how many are
     int same;          // Another that keeps its objects the same way (lists moved from one to the other), or itself
+    int kin;           // Another one local, parameter or result is a name for as well, or itself: see `kin_of`
+    int kin_game;      // ...of the one that stands for them, one that is the game's own, or -1
+    bool handed;       // ...and whether some call hands the function an object kept twice there
     VEC(int) those;    // ...of the one that stands for them, all of them
     bool twice;        // Kept twice
     bool has_own;      // P_LOCAL: something is ever its own, and not a name for what's elsewhere
@@ -406,11 +410,12 @@ static int place_new(sharing *s, const place_kind kind, const type t)
     p->kind = kind;
     p->type = t;
     p->of = p->inside = p->field = p->code = -1;
-    p->same = p->root = s->places.count;
+    p->same = p->root = p->kin = s->places.count;
     p->settled = holds(s, t);
     p->of_game = kind == P_FIELD || kind == P_WHOLE || kind == P_FIXED;
     p->of_param = kind == P_PARAM;
     p->of_code = !p->of_game && !p->of_param;
+    p->kin_game = p->of_game ? s->places.count : -1;
     vec_push(p->those, s->places.count);
     vec_push(s->places, p);
     return s->places.count - 1;
@@ -464,6 +469,7 @@ static int place_inside(sharing *s, const int of)
     in->of_game = root == P_FIELD || root == P_WHOLE || root == P_FIXED;
     in->of_param = root == P_PARAM;
     in->of_code = !in->of_game && !in->of_param;
+    in->kin_game = in->of_game ? id : -1;
     p->inside = id;
     return id;
 }
@@ -503,6 +509,25 @@ static void all_twice(sharing *s, const set of, const reason why)
     for (int i = 0; i < of.count; i++) twice(s, of.items[i], why, 0);
 }
 
+// Places that one name can be of. The name is a number of the store's or a place's own, never one or the other, so all of
+// them keep their objects the same way
+static int kin_of(const sharing *s, int id)
+{
+    id = first(s, id);
+    while (s->places.items[id]->kin != id) id = s->places.items[id]->kin;
+    return id;
+}
+
+static void make_kin(sharing *s, const int a, const int b)
+{
+    const int into = kin_of(s, a), from = kin_of(s, b);
+    if (into == from) return;
+    s->places.items[from]->kin = into;
+    if (s->places.items[into]->kin_game < 0) s->places.items[into]->kin_game = s->places.items[from]->kin_game;
+    s->places.items[into]->handed |= s->places.items[from]->handed;
+    s->changed = true;
+}
+
 // Two places whose objects are kept the same way from here on, as a list went from one to the other
 static void keep_alike(sharing *s, const int a, const int b)
 {
@@ -510,6 +535,13 @@ static void keep_alike(sharing *s, const int a, const int b)
     const int into = first(s, a), from = first(s, b);
     if (into == from) return;
     place *const p = s->places.items[into], *const q = s->places.items[from];
+    make_kin(s, into, from);
+    if (kin_of(s, into) == from) { // The one that stands for `into` from here on stands for them
+        q->kin = into;
+        p->kin = into;
+        if (p->kin_game < 0) p->kin_game = q->kin_game;
+        p->handed |= q->handed;
+    }
     q->same = into;
     s->changed = true;
     for (int i = 0; i < q->those.count; i++) vec_push(p->those, q->those.items[i]);
@@ -533,10 +565,33 @@ static void insides_alike(sharing *s, const int a, const int b)
     keep_alike(s, place_inside(s, a), place_inside(s, b));
 }
 
-// A name for one of several lists reads all of them the same way
+// A name for one of several objects is a name for each the same way, and reads what they hold the same way
 static void names_alike(sharing *s, const set of)
 {
-    for (int i = 1; i < of.count; i++) insides_alike(s, of.items[0], of.items[i]);
+    for (int i = 1; i < of.count; i++) {
+        insides_alike(s, of.items[0], of.items[i]);
+        if (is_object(s, s->places.items[of.items[0]]->type) && is_object(s, s->places.items[of.items[i]]->type)) make_kin(s, of.items[0], of.items[i]);
+    }
+}
+
+// Once one place a name can be of is kept twice, all are
+static void settle_kin(sharing *s)
+{
+    int *const of = arena_alloc((size_t)(s->places.count + 1) * sizeof *of);
+    for (int i = 0; i < s->places.count; i++) of[i] = -1;
+    for (int i = 0; i < s->places.count; i++) {
+        const place *p = s->places.items[i];
+        if (p->same == i && p->twice && is_object(s, p->type)) of[kin_of(s, i)] = i;
+    }
+    for (int i = 0; i < s->places.count; i++) {
+        const place *p = s->places.items[i];
+        if (p->same != i || p->twice || !is_object(s, p->type)) continue;
+        const int by = of[kin_of(s, i)];
+        if (by < 0) continue;
+        reason why = s->places.items[by]->reasons.items[0];
+        why.form = F_BESIDE;
+        twice(s, i, why, 0);
+    }
 }
 
 // Two objects of a type are told apart, or found alike
@@ -1380,6 +1435,7 @@ static val slot_value(ctx *c, const int slot, const int own, const use how, cons
         v.by = set_with(v.by, own);
         v.whose |= BY_OWN;
     }
+    if (own >= 0) names_alike(c->s, set_with(v.to, own));
     used(c, &v, how, at);
     c->now.slots[slot].gone = false;
     v.put = (set){0};
@@ -1900,6 +1956,32 @@ static void alike_at_call(ctx *c, const int fn, const handed h, int its, set min
     }
 }
 
+// Where one name in the function can be of two of its parameters', or of one's and a place of the game's, what a call hands
+// it is kept the same way too. The function runs on objects kept twice in the places a call hands it such a one, and in all
+// that goes through there
+static void alike_given(ctx *c, const code *f, const handed h)
+{
+    sharing *const s = c->s;
+    typedef struct one { int kin, place; } one;
+    VEC(one) seen = {0};
+    for (int i = 0; i <= f->params; i++) {
+        int its = f->own[i];
+        set mine = handed_places(&h.v[i]);
+        for (; its >= 0 && mine.count; mine = insides_of(s, mine), its = place_at(s, its)->inside) {
+            if (!is_object(s, s->places.items[its]->type)) continue;
+            place *const all = s->places.items[kin_of(s, its)];
+            names_alike(s, mine);
+            if (all->kin_game >= 0) make_kin(s, mine.items[0], all->kin_game);
+            for (int k = 0; k < seen.count; k++) if (seen.items[k].kin == kin_of(s, its)) make_kin(s, mine.items[0], seen.items[k].place);
+            const one now = {kin_of(s, its), mine.items[0]};
+            vec_push(seen, now);
+            bool kept = s->places.items[kin_of(s, mine.items[0])]->handed;
+            for (int k = 0; k < mine.count; k++) kept |= place_at(s, mine.items[k])->twice;
+            if (kept && !all->handed) s->changed = all->handed = true;
+        }
+    }
+}
+
 // Two of the call's ways to a plain value, handed by `mut`, one of which changes it
 static void two_names(ctx *c, const code *f, const int fn, const handed h, const loc at)
 {
@@ -1996,6 +2078,7 @@ static val call_known(ctx *c, const expr *e, const decl *d, const handed h)
         if (!c->code->anything) s->changed = c->code->anything = true;
     }
     for (int i = 0; i <= f->params; i++) if (f->own[i] >= 0) alike_at_call(c, fn, h, f->own[i], handed_places(&h.v[i]));
+    alike_given(c, f, h);
     two_names(c, f, fn, h, e->at);
     late_uses(c, f, fn, h, e->at);
     for (int i = 0; i <= f->params; i++) {
@@ -2684,6 +2767,7 @@ static void gives_back(ctx *c, const stmt *s)
             insides_alike(all, f->result, v.to.items[i]);
         }
     }
+    if (out.to.count) names_alike(all, set_with(out.to, f->result));
     if (out.to.count) out.by = v.by;
     else out.whose = 0;
     if (v.own && v.made >= 0) {
@@ -3370,6 +3454,7 @@ void settle_sharing(program *prog)
         s->changed = false;
         for (int i = 0; i < prog->decls.count; i++) if (with_fields(prog->decls.items[i])) walk_defaults(s, prog->decls.items[i]);
         for (int i = 0; i < s->codes.count; i++) if (s->codes.items[i]->walked != s->round) walk_code(s, i);
+        settle_kin(s);
     } while (s->changed && s->round < 200);
     const int rounds = s->round;
     for (int i = 0; s->changed && i < s->places.count; i++) twice(s, i, (reason){F_UNKNOWN}, 0); // (Never seen: it only ever adds)
