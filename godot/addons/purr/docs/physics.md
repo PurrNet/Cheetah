@@ -508,7 +508,8 @@ in Godot. Its one shape (a box, sphere or capsule) is cast along `velocity * del
 mask has, and slid along what it met, up to **Max Slides** times; what it met is a floor, a wall or a ceiling by **Floor
 Max Angle** against **Up Direction**. A floor doesn't slide it down (**Stop On Slope**), and while it stood on a floor
 and isn't going up, it's put back down on it within **Floor Snap Length**. A slope steeper than that is a wall: it stops
-at the foot of one, and slides down one it lands on. It pushes the bodies it walks into.
+at the foot of one, and slides down one it lands on. As in Godot, it stops at a rigid body and doesn't push it: your code
+does ([below](#moving-platforms-and-pushing-crates)).
 
 The call computes the slide and contacts immediately. The physics step applies the displacement later
 in the tick. Reading `position` (`Position` in C#) just after the call still gives the starting point.
@@ -576,9 +577,9 @@ func _move(delta: float) -> void:
 		direction = -direction
 ```
 
-A crate is a rigid body with a collision shape (the `Crate` above; one with no script is in the match too). A
-character pushes the bodies it walks into, as hard as it moves: a heavier crate gives way less. For a stronger shove,
-push what it slid into:
+A crate is a rigid body with a collision shape (the `Crate` above; one with no script is in the match too).
+As in Godot, a character stops at a crate it walks into and doesn't move it. To push it, give what it slid into an
+impulse:
 
 ```gdscript
 class_name Pusher
