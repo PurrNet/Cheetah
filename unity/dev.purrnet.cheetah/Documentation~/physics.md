@@ -257,6 +257,31 @@ public class Lifter : SimulatedIdentity
 }
 ```
 
+An object you just made can have its body kept right away. The object is there from the end of the tick, so the field is
+`null` until then and names the body from the next tick on. It stays `null` for a prefab with no `PurrRigidbody`
+and no collider. With a collider alone it isn't `null`, so keep the bodies of prefabs that have a `PurrRigidbody`.
+
+```csharp
+public class Faceoff : SimulatedIdentity
+{
+    public GameObject puckPrefab;
+    public PurrRigidbody puck;
+
+    void NewPuck()
+    {
+        var made = Instantiate(puckPrefab, Vector3.up, Quaternion.identity);
+        puck = made.GetComponent<PurrRigidbody>();
+    }
+
+    [Simulate]
+    void Run()
+    {
+        if (puck == null && Input.GetKeyDown(KeyCode.Space))
+            NewPuck();
+    }
+}
+```
+
 ### Unity's own `Rigidbody` and joints in simulated code
 
 Unity's `Rigidbody` and joints are the bodies and joints of Unity's own physics, which the match doesn't have, and

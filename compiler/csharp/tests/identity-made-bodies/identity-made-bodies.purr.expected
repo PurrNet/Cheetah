@@ -1,0 +1,87 @@
+settings
+{
+    title = "The body of what a tick made, kept";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Faceoff
+{
+    Prefab puckPrefab;
+    Prefab<Disc> discPrefab;
+    Prefab signPrefab;
+    Entity<Box3D.Body> puck;
+    Entity<Box3D.Body> direct;
+    Entity<Box3D.Body> through;
+    Entity<Box3D.Body> named;
+    Entity<Box3D.Body> sign;
+    Entity<Disc> disc;
+    int ticks;
+    bool puckThere;
+    bool directThere;
+    bool throughThere;
+    bool namedThere;
+    bool signThere;
+    float mass;
+}
+
+[Tick]
+system Faceoff_Run(mut Faceoff faceoff, mut World world)
+{
+    faceoff.ticks++;
+    if (faceoff.ticks == 1)
+    {
+        var spawned = Spawn(faceoff.puckPrefab, Transform { localPosition = float3(0, 0, 0), localRotation = quaternion.identity });
+        faceoff.puck = Entity<Box3D.Body>(spawned);
+        faceoff.direct = Entity<Box3D.Body>(Spawn(faceoff.puckPrefab, Transform { localPosition = float3(10, 0, 0), localRotation = quaternion.identity }));
+        faceoff.disc = Spawn(faceoff.discPrefab, Transform { localPosition = float3(20, 0, 0), localRotation = quaternion.identity });
+        faceoff.through = Entity<Box3D.Body>(faceoff.disc);
+        var other = Spawn(faceoff.discPrefab, Transform { localPosition = float3(30, 0, 0), localRotation = quaternion.identity }, Disc { number = 4 });
+        var body = Entity<Box3D.Body>(other);
+        faceoff.named = body;
+        var board = Spawn(faceoff.signPrefab);
+        faceoff.sign = Entity<Box3D.Body>(board);
+    }
+    faceoff.puckThere = world.Has<Box3D.Body>(faceoff.puck);
+    faceoff.directThere = world.Has<Box3D.Body>(faceoff.direct);
+    faceoff.throughThere = world.Has<Box3D.Body>(faceoff.through);
+    faceoff.namedThere = world.Has<Box3D.Body>(faceoff.named);
+    faceoff.signThere = world.Has<Box3D.Body>(faceoff.sign);
+    if (faceoff.ticks == 3)
+    {
+        faceoff.mass = world.Get<Box3D.Body>(faceoff.puck).mass;
+        world.Edit<Box3D.Body>(faceoff.puck, puck)
+        {
+            UnityKinematic(puck, true);
+        }
+        world.Edit<Box3D.Body>(faceoff.direct, direct)
+        {
+            direct.velocity = float3(1, 0, 0);
+        }
+    }
+}
+
+scene Main { }
+
+component Disc
+{
+    int number;
+}
+
+// Unity's Rigidbody.isKinematic as the body's type, a Rigidbody being never static. A body made kinematic
+// stops, as Unity's does, where the package's would go on at the speed it had; one that is already goes on
+// at the speed the code gives it.
+void UnityKinematic(mut Box3D.Body body, bool kinematic)
+{
+    if (!kinematic)
+    {
+        body.type = Box3D.BodyType.Dynamic;
+        return;
+    }
+    if (body.type != Box3D.BodyType.Kinematic)
+    {
+        body.velocity = float3(0, 0, 0);
+        body.angularVelocity = float3(0, 0, 0);
+    }
+    body.type = Box3D.BodyType.Kinematic;
+}
