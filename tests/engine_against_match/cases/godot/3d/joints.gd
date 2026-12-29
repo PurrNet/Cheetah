@@ -28,6 +28,8 @@ func _joint(joint: Joint3D, a: Node, b: Node, at := Vector3.ZERO, turned := Vect
 
 # What a swing may be apart: each solver loses speed of its own
 const SWINGS := {"place": {"within": 0.12, "ticks": 2}, "turn": {"within": 6.0, "ticks": 2}}
+# ...and what comes against a limit: Godot's give way by up to 7 degrees, to a fall and to a motor
+const STOPS := {"place": {"within": 0.2, "ticks": 2}, "turn": {"within": 10.0, "ticks": 2}}
 
 
 func cases() -> void:
@@ -77,14 +79,14 @@ func _hinges() -> void:
 	scenario("hinge_swings", 2.0, "An arm on a HingeJoint3D about z falls and swings.", SWINGS)
 	_hinge(_post(), watched(_arm()))
 	for limits: Array in [[-6, 70], [-70, 6], [-45, 45], [-200, 30]]:
-		scenario("hinge_limits_%s" % "_".join(limits).replace("-", "m"), 2.0, "An arm on a HingeJoint3D with limits of %d and %d degrees falls against one." % limits, SWINGS)
+		scenario("hinge_limits_%s" % "_".join(limits).replace("-", "m"), 2.0, "An arm on a HingeJoint3D with limits of %d and %d degrees falls against one." % limits, STOPS)
 		_hinge(_post(), watched(_arm()), limits)
-		scenario("hinge_limits_swapped_%s" % "_".join(limits).replace("-", "m"), 2.0, "The same with the arm as Node A: limits of %d and %d degrees." % limits, SWINGS)
+		scenario("hinge_limits_swapped_%s" % "_".join(limits).replace("-", "m"), 2.0, "The same with the arm as Node A: limits of %d and %d degrees." % limits, STOPS)
 		_hinge(watched(_arm()), _post(), limits)
 	for motor in [1.0, -1.0]:
 		scenario("hinge_motor_%s" % ("up" if motor > 0 else "down"), 1.5, "A HingeJoint3D's motor turns an arm at %s radians a second, with no gravity." % motor, {"turn": {"within": 6.0, "ticks": 2}, "place": {"within": 0.1, "ticks": 2}})
 		_hinge(_post(), watched(_arm(Vector3.ZERO, "Arm", false)), [], motor)
-	scenario("hinge_motor_with_limits", 2.5, "A HingeJoint3D's motor turns an arm until its limit of 60 degrees.", {"turn": {"within": 6.0, "ticks": 2}, "place": {"within": 0.12, "ticks": 2}})
+	scenario("hinge_motor_with_limits", 2.5, "A HingeJoint3D's motor turns an arm until its limit of 60 degrees.", STOPS)
 	_hinge(_post(), watched(_arm(Vector3.ZERO, "Arm", false)), [-60, 60], 1.0)
 	scenario("hinge_door", 1.5, "A door, on a HingeJoint3D turned so that its z is up, is pushed open.", {"turn": {"within": 6.0, "ticks": 2}, "place": {"within": 0.12, "ticks": 2}})
 	_hinge(_post(), watched(script(_arm(Vector3.ZERO, "Arm", false), "crate", {"how": "central_impulse", "push": Vector3(0, 0, 1), "at": 10})), [-90, 90], 0.0, Vector3(-90, 0, 0))
@@ -123,7 +125,7 @@ func _six() -> void:
 	scenario("six_weld", 1.5, "An arm on a Generic6DOFJoint3D with every axis locked stays.", {"place": {"within": 0.1}, "turn": {"within": 5.0}})
 	_six_of(_post(), watched(_arm()))
 	for limits: Array in [[-10, 60], [-60, 10]]:
-		scenario("six_hinge_%s" % "_".join(limits).replace("-", "m"), 2.0, "An arm on a Generic6DOFJoint3D that turns about z between %d and %d degrees falls." % limits, SWINGS)
+		scenario("six_hinge_%s" % "_".join(limits).replace("-", "m"), 2.0, "An arm on a Generic6DOFJoint3D that turns about z between %d and %d degrees falls." % limits, STOPS)
 		_six_of(_post(), watched(_arm()), {"az": [deg_to_rad(limits[0]), deg_to_rad(limits[1])]})
 	for limits: Array in [[-2, 0.5], [-0.5, 2]]:
 		scenario("six_slider_%s" % ("%s_%s" % limits).replace("-", "m").replace(".", ""), 2.0, "An arm on a Generic6DOFJoint3D that slides along y between %s and %s falls." % limits, {"place": {"within": 0.12, "ticks": 3}, "turn": {"within": 5.0}})
@@ -144,3 +146,10 @@ func _six() -> void:
 	spring.set("linear_spring_y/enabled", true)
 	spring.set("linear_spring_y/stiffness", 40.0)
 	spring.set("linear_spring_y/damping", 2.0)
+	for rest in [30, -30]:
+		scenario("six_hinge_spring_%s" % str(rest).replace("-", "m"), 2.0, "A Generic6DOFJoint3D's spring turns an arm about z to %d degrees, with no gravity." % rest, {"place": {"within": 0.2, "ticks": 4}, "turn": {"within": 10.0, "ticks": 4}})
+		spring = _six_of(_post(), watched(_arm(Vector3.ZERO, "Arm", false)), {"az": []})
+		spring.set("angular_spring_z/enabled", true)
+		spring.set("angular_spring_z/stiffness", 20.0)
+		spring.set("angular_spring_z/damping", 2.0)
+		spring.set("angular_spring_z/equilibrium_point", deg_to_rad(rest))

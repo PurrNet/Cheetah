@@ -141,19 +141,6 @@
 2d/center_of_mass: refused: PGD0092
 
 # Joints
-3d/hinge_limits_m6_70: differs: #221
-3d/hinge_limits_m70_6: differs: #221
-3d/hinge_limits_m200_30: differs: #221
-3d/hinge_limits_swapped_m6_70: differs: #221
-3d/hinge_limits_swapped_m70_6: differs: #221
-3d/hinge_limits_swapped_m200_30: differs: #221
-3d/hinge_motor_up: differs: #221
-3d/hinge_motor_down: differs: #221
-3d/hinge_motor_with_limits: differs: #221
-3d/six_hinge_m10_60: differs: #221
-3d/six_hinge_m60_10: differs: #221
-3d/six_hinge_motor_up: differs: #221
-3d/six_hinge_motor_down: differs: #221
 2d/pin_motor_on_with_limits: differs: a PinJoint2D's motor pushes past its limit
 2d/pin_motor_back_with_limits: differs: a PinJoint2D's motor pushes past its limit
 2d/pin_limits_of_1_kg: differs: a PinJoint2D's limit and motor are too weak in Godot to hold 1 kg, and strong enough in the match
