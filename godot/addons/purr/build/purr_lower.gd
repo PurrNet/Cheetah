@@ -668,6 +668,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 		_emit(animate_2d(), "", 0)
 	if _helpers_used.has("Animate3D"):
 		_emit(animate_3d(), "", 0)
+	_drop_shown_signals()
 	_view_events_code()
 	if _classes.has(PurrLowerVehicle.PEDALS):
 		uses_vehicles = true
@@ -858,9 +859,12 @@ const NODE_TYPES := ["Node", "Node3D", "SimulatedIdentity", "SimulatedIdentity2D
 
 
 static func _empty_packed_array(e: Dictionary) -> String:
-	if e.k == "call" and e.callee.k == "name" and e.args.is_empty() and PACKED_ARRAYS.has(e.callee.id):
-		return e.callee.id
-	return ""
+	return _packed_array(e) if e.k == "call" and e.args.is_empty() else ""
+
+
+# The Packed array a value makes by its name, `PackedInt32Array([1, 2])`, or ""
+static func _packed_array(e: Dictionary) -> String:
+	return e.callee.id if e.k == "call" and e.callee.k == "name" and PACKED_ARRAYS.has(e.callee.id) else ""
 
 
 ## Splits `Array[T]` -> ["Array", "T"] or `Dictionary[K, V]` -> ["Dictionary", "K", "V"]; [] for non-generic
@@ -942,7 +946,7 @@ func _declare(c: Dictionary) -> void:
 	# value is said where the component or singleton is written
 	for f in c.consts + c.fields + c.get("statics", []):
 		if f.type == "" and f.value != null and (f.get("inferred", false) or f in c.consts):
-			var packed := _empty_packed_array(f.value)
+			var packed := _packed_array(f.value)
 			if packed != "" and f not in c.consts:
 				f.type = packed
 				continue
@@ -1084,6 +1088,8 @@ func _declare_signals(c: Dictionary) -> void:
 		return
 	for s in c.signals:
 		check_name(s)
+		if s.name.begins_with("_") and s.params.any(func(p: Dictionary) -> bool: return _purr_type(p.type, c.name) == ""):
+			continue   # this machine's: it carries what the match has none of
 		var params := []
 		for pi in s.params.size():
 			var p: Dictionary = s.params[pi]
@@ -1240,6 +1246,11 @@ const INSTEAD := {
 	"Plane": "keep its normal in a Vector3 and its distance in a float",
 	"NodePath": "export the node itself: `@export var door: %s`",
 	"Callable": "keep an enum of what there is to do, and `match` it where it's done",
+	"PackedStringArray": "write `Array[String]`",
+	"PackedByteArray": "write `Array[int]`",
+	"PackedInt64Array": "write `Array[int]`",
+	"PackedFloat64Array": "write `Array[float]`",
+	"PackedVector4Array": "write `Array[Vector4]`",
 }
 
 
@@ -2601,6 +2612,28 @@ func _signal_events() -> void:
 	_emit("}", "", 0)
 
 
+# A signal whose name starts with `_` is this machine's where no simulated code emits it or is run by it: the match has no
+# event of it
+func _drop_shown_signals() -> void:
+	for name: String in _signals.keys():
+		if not name.begins_with("_"):
+			continue
+		var used := RegEx.create_from_string("Godot\\.Signals\\.%s\\b" % name)
+		var declared := -1
+		var kept := false
+		for i in _out.size():
+			if _out[i].begins_with("    event %s {" % name):
+				declared = i
+			elif used.search(_out[i]) != null:
+				kept = true
+				break
+		if kept or declared < 0:
+			continue
+		_signals.erase(name)
+		_out.remove_at(declared)
+		_from.remove_at(declared)
+
+
 # A class's functions, constants and enums are `<Class>_<name>` in Purr, so two classes can make one name of two:
 # `Foo_bar`'s `x` and `Foo`'s `bar_x`
 func _check_joined_names(classes: Array) -> void:
@@ -2965,14 +2998,32 @@ func const_list_of(t: String, cls: String) -> String:
 	return purr_of_ctx(g[1])
 
 
+## Whether a constant is this machine's: its name starts with `_` and it's nothing the match holds, `const _SPARKS :=
+## preload("res://sparks.tscn")`
+func shown_const(k: Dictionary, cls: String) -> bool:
+	return k.name.begins_with("_") and not k.get("in_match", false) and not TYPES.has(k.type) \
+			and (const_list_of(k.type, cls) == "" or _mixed(k.value))
+
+
+# Whether an array has both text and something else written in it, `[1, "two"]`, which no typed list holds
+func _mixed(e: Variant) -> bool:
+	if e == null or e.k != "array":
+		return false
+	var texts: int = e.items.filter(func(i: Dictionary) -> bool: return i.k == "str").size()
+	return texts > 0 and texts < e.items.size()
+
+
 # A script's `const NAME := value`: a constant of the game, `<Class>_<NAME>`, named in the class's code as NAME and
 # elsewhere as `<Class>.NAME`
 func _consts(c: Dictionary) -> void:
 	for k in c.consts:
-		if k.get("in_match", false):
+		if k.get("in_match", false) or shown_const(k, c.name):
 			continue
 		var t: String = k.type   # inferred in _declare where it wasn't written
 		var held := const_list_of(t, c.name)
+		if _mixed(k.value):
+			_error(k.line, k.col, "PGD0031", "A constant array holds values of one type. If only this machine uses `%s`, start its name with `_`." % k.name)
+			continue
 		if held != "" and k.value != null and k.value.k == "array" and not k.value.items.is_empty():
 			var list := _expr_const(k.value, t, c.name)
 			if list != "":
@@ -2983,6 +3034,8 @@ func _consts(c: Dictionary) -> void:
 				_error(k.line, k.col, "PGD0031", "A constant array holds numbers, bools, vectors, colors or an enum's members, all of one type: `const %s: Array[int] = [1, 2, 3]`. A simulated node's or component's can hold text. Keep anything else in a typed field, or a display-only array in a plain script." % k.name)
 			elif k.value != null and k.value.k == "dictionary":
 				_error(k.line, k.col, "PGD0031", "A constant dictionary goes in a simulated node's or component's script, with keys of one type and values of one: `const %s: Dictionary[int, int] = {1: 50}`." % k.name)
+			elif k.value != null and k.value.k == "call" and k.value.callee.k == "name" and k.value.callee.id in ["preload", "load"]:
+				_error(k.line, k.col, "PGD0031", "`%s` holds a Resource, which a constant of the match can't. If only this machine uses it, start its name with `_`. For a scene the match makes, write `var %s: PackedScene = preload(...)`." % [k.name, k.name.to_lower()])
 			else:
 				_error(k.line, k.col, "PGD0031", "Give `%s` a supported constant type (%s)." % [k.name, ", ".join(TYPES.keys())])
 			continue
@@ -4484,13 +4537,21 @@ func _check_unresolved_links(n: Dictionary, scene_file: String) -> void:
 			_file = was
 
 
-# The paths of the nodes in a node's slots, and in its components'
-static func _linked(n: Dictionary) -> Array:
+# The paths of the nodes in a node's slots, and in its components': those of its fields the match has, as a `_` field's is
+# this machine's
+func _linked(n: Dictionary) -> Array:
 	var out := []
 	for holder in [n] + n.get("components", []):
-		for v in holder.get("links", {}).values():
-			out.append_array((v if v is Array else [v]).filter(func(p): return p != ""))
+		var links: Dictionary = holder.get("links", {})
+		for name in links:
+			if _classes.get(holder.get("class", ""), {}).get("chain", []).any(func(c: String) -> bool: return _links_in(c, name)):
+				out.append_array((links[name] if links[name] is Array else [links[name]]).filter(func(p): return p != ""))
 	return out
+
+
+# Whether the match has field `name` of class `cls` itself, as the entity of the node it's set to
+func _links_in(cls: String, name: String) -> bool:
+	return _classes[cls].fields.has(name) and _purr_type(_classes[cls].fields[name].type, cls) in ["Entity", "List<Entity>"]
 
 
 # Queue links after all spawns so even cyclic references have handles. EarlySpawned has already run when these
@@ -4504,7 +4565,7 @@ func _links(n: Dictionary, names: Dictionary, scene := "") -> Array:
 		for c in _classes[holder["class"]].chain:
 			var given := []
 			for name in links:
-				if not _classes[c].fields.has(name) or not _purr_type(_classes[c].fields[name].type, c) in ["Entity", "List<Entity>"]:
+				if not _links_in(c, name):
 					continue
 				var paths: Array = links[name] if links[name] is Array else [links[name]]
 				var missing := paths.filter(func(p): return p != "" and not names.has(p))

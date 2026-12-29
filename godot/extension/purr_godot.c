@@ -5081,6 +5081,12 @@ static void m_network_reliable(purr_simulation *self, const void *const *args, v
     gd.variant_new_nil(ret);
 }
 
+static void m_network_takes_codes(purr_simulation *self, const void *const *args, void *ret)
+{
+    if (self->embed) process.api.network_takes_codes(self->embed, variant_bool(args[0]));
+    gd.variant_new_nil(ret);
+}
+
 static void m_consensus_registers(purr_simulation *self, const void *const *args, void *ret)
 {
     if (self->embed) process.api.consensus_registers(self->embed, variant_bool(args[0]));
@@ -5843,6 +5849,7 @@ static const method methods[] = {
     {"timeout", m_timeout, T(NIL), 1, {T(INT)}, {"seconds"}},
     {"network_says_lost", m_network_says_lost, T(NIL), 1, {T(BOOL)}, {"says"}},
     {"network_reliable", m_network_reliable, T(NIL), 2, {T(INT), T(BOOL)}, {"serial", "reliable"}},
+    {"network_takes_codes", m_network_takes_codes, T(NIL), 1, {T(BOOL)}, {"takes"}},
     {"consensus_registers", m_consensus_registers, T(NIL), 1, {T(BOOL)}, {"registers"}},
     {"proof_wanted", m_proof_wanted, T(BOOL), 0, {0}, {0}},
     // </embed_api>

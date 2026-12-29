@@ -483,8 +483,9 @@ namespace PurrNet.Cheetah.Unity
         public byte connected; // _JOIN: the connection to the host is made (purr_embed_network_peer): datagrams go out
         public byte moved; // The asking is of a match that changed hands: `text` is where it goes on, as its host said
         public byte migrates; // The game's matches change hands when their host goes: a host names who takes one over
-        // _JOIN: what the game passed `Session.Join`, as it said it. With `moved`, _HOST and _JOIN: what the host that
-        // went had passed purr_embed_network_place as `where`
+        // _JOIN: what the game passed `Session.Join`, as it said it. _HOST: the code `Session.Open` gave the match, "" for
+        // none (purr_embed_network_takes_codes). With `moved`, _HOST and _JOIN: what the host that went had passed
+        // purr_embed_network_place as `where`
         public fixed byte text[TextBytes];
     }
 

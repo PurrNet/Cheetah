@@ -15,7 +15,7 @@ extern "C" {
 // with the embed's own number, so the whole's version has both
 #define PURR_UNREAL_TABLE 30u
 // <embed_api version>
-#define PURR_UNREAL_VERSION (PURR_UNREAL_TABLE * 1000u + 68u)
+#define PURR_UNREAL_VERSION (PURR_UNREAL_TABLE * 1000u + 69u)
 // </embed_api>
 
 typedef struct purr_unreal_match purr_unreal_match;
@@ -351,6 +351,7 @@ typedef struct purr_unreal_api {
     void (*timeout)(purr_unreal_match *match, uint32_t seconds);
     void (*network_says_lost)(purr_unreal_match *match, bool says);
     void (*network_reliable)(purr_unreal_match *match, uint32_t serial, bool reliable);
+    void (*network_takes_codes)(purr_unreal_match *match, bool takes);
     void (*consensus_registers)(purr_unreal_match *match, bool registers);
     bool (*proof_wanted)(purr_unreal_match *match);
     // </embed_api>

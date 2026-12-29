@@ -643,7 +643,7 @@ static bool network_host(void *self, purr_transport *out)
 {
     (void)self;
     if (purr_run_supplied_consensus || !network_carries()) return false;
-    network_ask(PURR_EMBED_NETWORK_HOST, NULL);
+    network_ask(PURR_EMBED_NETWORK_HOST, purr_run_open_code);
     network.port = purr_run_open_port;
     *out = network_transport();
     return true;
@@ -800,7 +800,7 @@ static bool network_stays(const purr_network *on)
 static void network_supply(const bool supplied, const uint32_t datagram)
 {
     network.supplied = supplied;
-    purr_run_supplied_consensus = purr_run_supplied_opens = false;
+    purr_run_supplied_consensus = purr_run_supplied_opens = purr_run_supplied_codes = false;
     network.datagram = supplied ? datagram : 0u;
     network.says_lost = false;
     purr_run_supplied_network = supplied ? &network_supplied : NULL;
@@ -830,6 +830,11 @@ void purr_embed_network_says_lost(purr_embed *e, const bool says)
 void purr_embed_network_reliable(purr_embed *e, const uint32_t serial, const bool reliable)
 {
     if (here(e) && serial == network.serial) network.reliable = reliable;
+}
+
+void purr_embed_network_takes_codes(purr_embed *e, const bool takes)
+{
+    if (here(e)) purr_run_supplied_codes = takes && network.supplied;
 }
 
 void purr_embed_timeout(purr_embed *e, const uint32_t seconds)
@@ -961,6 +966,11 @@ bool purr_embed_network_failed(purr_embed *e, const uint32_t serial, const uint3
     const purr_disconnect_reason why = reason <= PURR_DISCONNECT_DENIED ? (purr_disconnect_reason)reason : PURR_DISCONNECT_FAILED;
     // A host that went or stopped answering, in a match that changes hands: it waits to, and nothing ends here
     if ((why == PURR_DISCONNECT_TIMED_OUT || why == PURR_DISCONNECT_SERVER_LEFT) && network_host_lost()) return true;
+    if (why == PURR_DISCONNECT_DENIED && network.ask == PURR_EMBED_NETWORK_HOST && !network.moved) {
+        last_view = VIEW_NONE;
+        purr_run_unopen(message); // Closes its transport: nothing is asked any more
+        return true;
+    }
     network_fail(why, message);
     return true;
 }
@@ -1574,7 +1584,7 @@ void purr_embed_destroy(purr_embed *e)
         network.serial = serial;
         network_self = 0u;
         purr_run_supplied_network = NULL;
-        purr_run_supplied_consensus = purr_run_supplied_opens = false;
+        purr_run_supplied_consensus = purr_run_supplied_opens = purr_run_supplied_codes = false;
         purr_run_open_port = PURR_PORT_UNSAID;
         purr_platform_room_want(NULL);
     }

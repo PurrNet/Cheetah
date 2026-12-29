@@ -2515,6 +2515,89 @@ PURR_TEST(embed_network_says_how_each_open_went)
     bench_end();
 }
 
+// A network whose matches are joined by a name the game can choose has the code of Session.Open as it was written, and
+// turns an open down where another match has it: that match goes on closed. Any other network takes none
+PURR_TEST(embed_network_opens_a_match_by_the_games_code)
+{
+    char network[] = "--network", bytes[] = "0";
+    char *argv[] = {program, network, bytes, (char *)"--start"};
+    char want[600], most[PURR_NETWORK_ADDRESS_BYTES + 1];
+    const char *const in_use = "Another room has Friday Night.";
+    bench_start(4, argv, 0.0, 0.0, 0.0);
+    PURR_REQUIRE(bench.e != NULL);
+    run(0.1);
+    PURR_CHECK(strcmp(told(bench.e), "connected 1\n") == 0);
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_OPEN, "FRXDAY", PURR_PORT_UNSAID) == 0u);
+    PURR_CHECK(strstr(purr_embed_refused(bench.e), "the game's own network names its matches") != NULL);
+    PURR_CHECK(!status().open);
+
+    // Another match has it: the match goes on closed, whoever came meanwhile is out, and the open says why
+    purr_embed_network_takes_codes(bench.e, true);
+    uint32_t asked = purr_embed_request(bench.e, PURR_REQUEST_OPEN, "Friday Night", PURR_PORT_UNSAID);
+    run(0.1);
+    const uint32_t first = bench.state.serial;
+    PURR_CHECK(bench.state.ask == PURR_EMBED_NETWORK_HOST && strcmp(bench.state.text, "Friday Night") == 0 && status().open);
+    join_as(1u, 0u);
+    RUN_UNTIL(3.0, purr_client_status_of(bench.clients[1]).state == PURR_SESSION_CONNECTED);
+    PURR_CHECK(purr_client_status_of(bench.clients[1]).state == PURR_SESSION_CONNECTED);
+    (void)told(bench.e);
+    PURR_CHECK(purr_embed_network_failed(bench.e, first, PURR_DISCONNECT_DENIED, in_use));
+    run(0.1);
+    PURR_CHECK(status().state == PURR_SESSION_CONNECTED && status().server && !status().open && seen().joined - seen().left == 1);
+    PURR_CHECK(status().room[0] == '\0' && strcmp(status().message, in_use) == 0);
+    PURR_CHECK(bench.state.ask == PURR_EMBED_NETWORK_IDLE && !purr_embed_network_failed(bench.e, first, PURR_DISCONNECT_DENIED, NULL));
+    snprintf(want, sizeof want, "gone Denied: %s\n", in_use);
+    char heard[1024];
+    snprintf(heard, sizeof heard, "%s", told(bench.e));
+    PURR_CHECK(strstr(heard, want) != NULL);
+    snprintf(want, sizeof want, "asked %u: Denied: %s\n", (unsigned)asked, in_use);
+    PURR_CHECK(strstr(heard, want) != NULL);
+
+    // The same match opens by another, capitals and all, and is asked for by no third one while it has it
+    asked = purr_embed_request(bench.e, PURR_REQUEST_OPEN, "Lobby #2", PURR_PORT_UNSAID);
+    run(0.1);
+    PURR_CHECK(bench.state.serial != first && strcmp(bench.state.text, "Lobby #2") == 0);
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_OPEN, "lobby #2", PURR_PORT_UNSAID) == 0u); // Before it's there...
+    PURR_CHECK(strstr(purr_embed_refused(bench.e), "has the room Lobby #2 already, so lobby #2 isn't opened") != NULL);
+    purr_embed_network_address(bench.e, bench.state.serial, "Lobby #2");
+    run(0.1);
+    snprintf(want, sizeof want, "room Lobby #2\nasked %u: ok Lobby #2\n", (unsigned)asked);
+    PURR_CHECK(strcmp(told(bench.e), want) == 0 && status().message[0] == '\0');
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_CLOSE, NULL, 0u));
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_OPEN, "lobby #2", PURR_PORT_UNSAID) == 0u); // ...and closed
+    run(0.1);
+    PURR_CHECK(status().message[0] == '\0'); // Nothing of the one that was turned down
+    asked = purr_embed_request(bench.e, PURR_REQUEST_OPEN, "Lobby #2", PURR_PORT_UNSAID); // Its own is where it was
+    run(0.1);
+    PURR_CHECK(asked && status().open && strcmp(status().room, "Lobby #2") == 0);
+
+    // One that players couldn't be shown whole is none. The longest there is, is
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_START, NULL, 0u));
+    run(0.1);
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_OPEN, "Caf\xC3\xA9", PURR_PORT_UNSAID) == 0u);
+    PURR_CHECK(strstr(purr_embed_refused(bench.e), "can't be this match's code. Use up to 63 characters") != NULL);
+    memset(most, 'a', sizeof most);
+    most[PURR_NETWORK_ADDRESS_BYTES] = '\0';
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_OPEN, most, PURR_PORT_UNSAID) == 0u);
+    most[PURR_NETWORK_ADDRESS_BYTES - 1] = '\0';
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_OPEN, most, PURR_PORT_UNSAID));
+    run(0.1);
+    PURR_CHECK(strcmp(bench.state.text, most) == 0);
+
+    // Without one the network isn't told the last one's, and what isn't a code's fault ends the match, as it always has
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_START, NULL, 0u));
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_OPEN, NULL, PURR_PORT_UNSAID));
+    run(0.1);
+    PURR_CHECK(bench.state.ask == PURR_EMBED_NETWORK_HOST && bench.state.text[0] == '\0');
+    PURR_CHECK(purr_embed_network_failed(bench.e, bench.state.serial, PURR_DISCONNECT_FAILED, "No relay."));
+    run(0.1);
+    PURR_CHECK(status().state == PURR_SESSION_OFFLINE && !status().server);
+    // Another network says for itself whether it takes them
+    purr_embed_network_supply(bench.e, true, 0u);
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_OPEN, "FRXDAY", PURR_PORT_UNSAID) == 0u);
+    bench_end();
+}
+
 // Who is in the match: whole as Connected is told, then each that comes and goes, once each, on the machine that runs it
 PURR_TEST(embed_network_says_who_comes_and_goes)
 {

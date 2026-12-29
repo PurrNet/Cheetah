@@ -1,6 +1,0 @@
-<!-- Auto generated alongside 'PurrNet.Cheetah.Api.gen.csproj'. Do not edit. -->
-<Project>
-  <ItemGroup>
-    <Analyzer Include="C:/Users/blenm/.t3/worktrees/PurrNet-Framework/be8e9d2a-1b6b691e3288ae22/unity/dev.purrnet.cheetah/Runtime/Api/Analyzer/PurrNet.Cheetah.CSharp.Analyzer.dll" />
-  </ItemGroup>
-</Project>

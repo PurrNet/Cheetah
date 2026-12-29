@@ -1,0 +1,16 @@
+// warnings: 2
+// expect: "7777" can't be a room's code on PurrNet's relay. A code there has 6 characters
+// expect: "My room" can't be a room's code on PurrNet's relay
+// expect: with Unity's Purr Transport any name works: pass it in a constant
+local scene Main { }
+
+const string LOBBY = "My room";
+
+// A room's code, and a name from a constant, say nothing: what the match's network takes is its own to say, as it runs.
+view Start()
+{
+    Session.Open("K7QF2M");
+    Session.Open(LOBBY);
+    Session.Open("7777");
+    Session.Open("My room");
+}

@@ -994,6 +994,12 @@ In C++, `Match->Open(0, TEXT("FRXDAY"))`. In Blueprint, set the **Code** pin of 
   [check who joins](who-joins.md). A Consensus room has no host to run that check.
 - It's for rooms on PurrNet's relay. On your own network, matches have that network's names.
 
+:::unity
+With [PurrNet Lion's](index.md#cheetah-and-lion) **Purr Transport** and no `NetworkManager`, the code is the room's
+name: up to 63 letters, digits, spaces and symbols, like `Session.Open(code: "Friday Night")`. There, players join with
+the exact name, capitals included.
+:::
+
 ## Your own network, no relay
 
 Ports and IP addresses are for a local network and for your own servers. To play over the internet, use

@@ -69,7 +69,7 @@ check(played.code === 0 && !/SCRIPT ERROR/.test(played.all) && end(played) === e
 
 // What is said of scripts that need more
 const cases = made("cases", "cases");
-const ran = [port(cases, "player.gd", "coin.gd", "trap.gd", "gate.gd", "mover.gd"), port(cases, "enemy.gd")];   // (3D, and 2D)
+const ran = [port(cases, "player.gd", "coin.gd", "trap.gd", "gate.gd", "mover.gd", "walker.gd"), port(cases, "enemy.gd")];   // (3D, and 2D)
 const all = { code: Math.min(...ran.map((r) => r.code)), all: ran.map((r) => r.all).join("") };
 const text = ran.map((r) => r.out.slice(r.out.indexOf("res://"))).join("\n"), expected = join(here, "expected.txt");
 if (values.write) writeFileSync(expected, text);
