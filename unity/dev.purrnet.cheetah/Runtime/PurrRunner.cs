@@ -1101,6 +1101,7 @@ namespace PurrNet.Cheetah.Unity
             }
             scenesLeftBefore.Clear();
             scenesMissing.Clear();
+            carriedSaid.Clear();
             sceneOf.Clear();
             sceneLoads.Clear();
             placeTaken = 0;
@@ -1597,6 +1598,7 @@ namespace PurrNet.Cheetah.Unity
         {
             settled = false; // Another map of the prefabs and scenes: each entity's GameObject is found again
             mapSeen = MapSerial;
+            ForgetCarried();
             // A player's is its build's: this runner's own where a scene was given one, else what the build put in the
             // player's first scene (PurrBuilt), and a file beside the game only where the build left neither
             var built = Application.isEditor ? null : PurrBuilt.Map;
@@ -1748,6 +1750,7 @@ namespace PurrNet.Cheetah.Unity
             cloneNames.Clear();
             waking.Clear();
             if (poolRoot != null) Destroy(poolRoot.gameObject);
+            ForgetCarried();
             if (networkNow != null && embed != IntPtr.Zero)
             {
                 // The match ends here, and its goodbyes go out on the network that carried it while there is one
@@ -3539,11 +3542,18 @@ namespace PurrNet.Cheetah.Unity
             var path = a != null && (uint)node < (uint)a.nodes.Length ? a.nodes[node] : null;
             if (path == null) return null; // A build the map isn't of yet
             Transform found;
+            var carried = false; // Made from a copy of the scene's (PurrRunner.Carried.cs)
             if (a.scene)
             {
                 // A scene's own GameObject, where the scene is open
                 found = FoundInScene(SceneOf(row, asset), path);
                 if (found != null && Another(found, path)) found = null;
+                // One that left its scene, which this machine may never have had, or has again with another in it
+                if (!entity.local && (found == null || a.carried.Length > 0) && LeftItsScene(row, asset))
+                {
+                    if (found != null && TakenByAnother(found, entity, asset, node)) found = null;
+                    if (found == null) found = Carried(entity, asset, a, node, out carried);
+                }
             }
             else if (node == 0)
             {
@@ -3576,7 +3586,8 @@ namespace PurrNet.Cheetah.Unity
             var view = Ensure<PurrEntity>(found.gameObject);
             view.Authored = true;
             view.Path = path;
-            if (remade.Remove(found.gameObject))
+            if (carried) view.KeptAcross = true;
+            if (remade.Remove(found.gameObject) || carried)
             {
                 view.Waking = true;
                 waking.Add(view);

@@ -257,12 +257,35 @@ namespace PurrNet.Cheetah.CSharp
             var args = call.ArgumentList.Arguments;
             if (args.Count != 2)
                 return RefuseAt(call, "PCS0108", "Give `SceneManager.MoveGameObjectToScene` the object and the scene it goes to.");
+            NoteSceneMove(args[0].Expression);
             var place = call.GetLocation().GetLineSpan();
             string where = $"{code.Identity?.Name ?? "This code"} ({System.IO.Path.GetFileName(place.Path)}:{place.StartLinePosition.Line + 1}) moves an object with `SceneManager.MoveGameObjectToScene`, but ";
             return "Scene.Move(" + EntityText(args[0].Expression) + ", UnityEngine.LoadedSceneEntity(" + ScenesName(call) + ", " + Expression(args[1].Expression) + "), "
                 + Quote(where + "the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene goes to another, so this one stays where it is. Move the object at the top that it's under instead, or call `transform.SetParent(null)` on this one first.")
                 + ", " + Quote(where + "the match hasn't loaded the scene it goes to, so the object stays in its own. Load the scene first, with `SceneManager.LoadScene(..., LoadSceneMode.Additive)`: the match has it from the end of that tick.") + ")";
         }
+
+        // The classes whose objects some code moves to another scene, and whether any code moves one it knows no class of
+        readonly HashSet<INamedTypeSymbol> sceneMoved = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+        bool sceneMovesAny;
+
+        // `gameObject`, `crate.gameObject`, `crate.transform.gameObject`: the class of the object moved
+        void NoteSceneMove(ExpressionSyntax moved)
+        {
+            var of = Strip(moved);
+            while (of is MemberAccessExpressionSyntax access && (access.Name.Identifier.ValueText == "gameObject" || access.Name.Identifier.ValueText == "transform"))
+                of = Strip(access.Expression);
+            bool own = of is ThisExpressionSyntax || of is IdentifierNameSyntax { Identifier: { ValueText: "gameObject" or "transform" } } name && model.GetSymbolInfo(name).Symbol is IPropertySymbol;
+            if ((own ? code.Identity : model.GetTypeInfo(of).Type) is INamedTypeSymbol type && IsIdentity(type))
+                sceneMoved.Add(type.OriginalDefinition);
+            else
+                sceneMovesAny = true;
+        }
+
+        // The identity's facts' `movesScene`: its objects can be in another scene than their own, whose machines may never
+        // have had their own (the bake's map says which objects of a scene those are; compiler/cli/unity_assets.c, carried)
+        string MovesSceneKey(INamedTypeSymbol identity) =>
+            sceneMovesAny || sceneMoved.Count > 0 && Lineage(identity).Any(l => sceneMoved.Contains(l.OriginalDefinition)) ? "      \"movesScene\": true,\n" : "";
 
         // The request for a scene given as Unity's code gives it: a name, an index, the active scene's own, or a Scene
         string SceneRequest(ExpressionSyntax given, int mode)

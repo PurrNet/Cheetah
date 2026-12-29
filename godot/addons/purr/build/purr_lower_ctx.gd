@@ -4346,7 +4346,7 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			needs.world = maxi(needs.world, 1)
 			lower._helpers_used["OwnerOf"] = true
 			return ["Godot.OwnerOf(world, %s.entity)" % obj.id, "PlayerID"]
-		if name == "is_owner" or name == "mine":
+		if _asks_owner(name, cls):
 			err(e, "PGD0100", "Read `%s` in a view. Compare `owner_id` in simulated code." % name, name)
 			return ["", ""]
 		if name == "process_mode":
@@ -4443,7 +4443,7 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			needs.world = maxi(needs.world, 1)
 			lower._helpers_used["OwnerOf"] = true
 			return ["Godot.OwnerOf(world, %s)" % o[0], "PlayerID"]
-		if name == "is_owner" or name == "mine":
+		if _asks_owner(name, o[1].substr(7) if o[1].begins_with("Entity:") else ""):
 			err(e, "PGD0100", "Read `%s` in a view. Compare `owner_id` in simulated code." % name, name)
 			return ["", ""]
 		var of_car := PurrLowerVehicle.read(self, e, o, name, target)
@@ -7382,6 +7382,12 @@ static func _mangle_type(pt: String) -> String:
 # ---------------------------------------------------------------------------
 # SimulatedSystem parameter member access & calls: direct component / body access on `this` entity
 
+# Whether `name` of a node of `cls` asks who has it: `is_owner`, or `mine`, its name before, where the script has no
+# field called that
+func _asks_owner(name: String, cls: String) -> bool:
+	return name == "is_owner" or name == "mine" and lower.declaring(cls, "fields", name) == ""
+
+
 func _sys_param_attr(e: Dictionary, pid: String, name: String, target: bool) -> Array:
 	var sp: Dictionary = sys_params[pid]
 	if sp.kind == "agent":
@@ -7395,7 +7401,7 @@ func _sys_param_attr(e: Dictionary, pid: String, name: String, target: bool) -> 
 		needs.world = maxi(needs.world, 1)
 		lower._helpers_used["OwnerOf"] = true
 		return ["Godot.OwnerOf(world, %s)" % me(), "PlayerID"]
-	if name == "is_owner" or name == "mine":
+	if _asks_owner(name, sp.cls):
 		err(e, "PGD0100", "Read `%s` in a view. Compare `owner_id` in simulated code." % name, name)
 		return ["", ""]
 	if sp.kind == "comp":

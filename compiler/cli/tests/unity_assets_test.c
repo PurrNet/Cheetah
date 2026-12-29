@@ -819,6 +819,36 @@ PURR_TEST(unity_simulated_classes_through_a_prefab_in_a_scene)
     unity_sources_free(&s);
 }
 
+// The objects at the top of a scene that the match can have without the scene, by their numbers in the map: those of a
+// class whose code moves its objects to another scene (the facts' `movesScene`), and those of one that keeps its own. Not
+// one under another, which goes where that one does, nor a prefab's, which every machine has.
+PURR_TEST(unity_objects_that_outlive_their_scene)
+{
+    const char *root = PURR_UNITY_SCRATCH "_carried", *facts = PURR_UNITY_SCRATCH "_carried/Library/Purr/csharp/Assembly-CSharp.identities.json";
+    static const char *const says[] = {"\"movesScene\": true,", "\"keeps\": { \"file\": \"Assets/Scripts/Enemy.cs\", \"line\": 13 },"};
+    for (int k = 0; k < 2; k++) {
+        sys_remove_tree(root);
+        copy_tree(IDENTITIES, root);
+        size_t size = 0;
+        char *was = sys_read_file(facts, &size), *at = was ? strstr(was, "\"movesTransform\": true,") : NULL;
+        PURR_REQUIRE(at);
+        const size_t room = size + strlen(says[k]) + 1;
+        char *now = malloc(room);
+        PURR_REQUIRE(now);
+        snprintf(now, room, "%.*s%s%s", (int)(at - was), was, says[k], at);
+        write_text(facts, now);
+        free(was);
+        free(now);
+        unity_sources s;
+        PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "_carried/Assets", NULL, 0, &s));
+        PURR_CHECK(s.map && strstr(s.map, "\"Placed/Other\", \"Placed/Plain/Deep\"], \"carried\": [3, 4]}"));
+        const char *first = s.map ? strstr(s.map, "\"carried\"") : NULL;
+        PURR_CHECK(first && !strstr(first + 1, "\"carried\""));
+        unity_sources_free(&s);
+    }
+    sys_remove_tree(root);
+}
+
 // Fields renamed since Unity saved them ([FormerlySerializedAs], which the facts have as `formerly`, a class's field's
 // and a struct's alike). Renamed.prefab and Renames.unity were saved while the class was as Renamed.v1.cs.txt has it:
 // `oldName` (now `newName`, the second of its two former names), `pace` (now `speed`), a struct's `was` (now `now`),
