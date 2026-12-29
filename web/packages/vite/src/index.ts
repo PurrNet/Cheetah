@@ -83,8 +83,8 @@ const MODES = ["debug", "release", "distribution"] as const;
 const OPTIONS = ["out", "mode", "purr", "title", "tickRate", "maxPlayers", "timeout", "maxRewind", "prediction", "predictionRange", "hostMigration", "propagateOwnership", "authenticator"];
 
 // The dev server's page hears its game's program fail (@purrnet/cheetah's `purr:failure` event, PWB0005) and says
-// so to the server, which puts it in the terminal and the overlay, as a build's error is; and receives `purr:reload`
-// custom HMR events to live-migrate the running simulation via in-memory checkpoints without a full browser refresh.
+// so to the server, which puts it in the terminal and that page's overlay (a build's error is in every page's); and
+// receives `purr:reload` custom HMR events to live-migrate the running simulation via in-memory checkpoints without a full browser refresh.
 const FAILURES = "/@purrnet/vite/failures.js";
 const FAILURES_CLIENT = `addEventListener("purr:failure", event => {
     const error = event.detail;
@@ -425,10 +425,10 @@ export default function purr(options: PurrOptions = {}): Plugin {
         failure = null;
     }
 
-    function showError(error: Said): void {
-        if (!server) return;
+    // In every page's overlay, or in one's
+    function showError(error: Said, page: Pick<WebSocketClient, "send"> | undefined = server?.ws): void {
         const id = error.file;
-        server.ws.send({
+        page?.send({
             type: "error",
             err: {
                 message: error.text,
@@ -712,7 +712,7 @@ export default function purr(options: PurrOptions = {}): Plugin {
                 const build = String(asked?.build ?? "");
                 client.send("purr:consensus", { build, why: await registerPlayed(String(asked?.projectKey ?? ""), build, Number(asked?.players)) });
             });
-            dev.ws.on("purr:failure", (data: { message?: unknown; at?: { file?: unknown; line?: unknown } | null }) => {
+            dev.ws.on("purr:failure", (data: { message?: unknown; at?: { file?: unknown; line?: unknown } | null }, client) => {
                 const text = String(data?.message ?? "");
                 const file = typeof data?.at?.file === "string" ? data.at.file : undefined;
                 const line = typeof data?.at?.line === "number" ? data.at.line : undefined;
@@ -722,7 +722,7 @@ export default function purr(options: PurrOptions = {}): Plugin {
                 const at = origin ? `\n    in the TypeScript: ${shown(origin.file, config.root)}:${origin.line}` : "";
                 logger.error(prefixed(text + at), { timestamp: true });
                 showError(origin ? { kind: "error", text: text + at, file: origin.file, line: origin.line, column: origin.column }
-                    : { kind: "error", text, ...(file && line ? { file, line } : {}) });
+                    : { kind: "error", text, ...(file && line ? { file, line } : {}) }, client);
             });
         },
 
