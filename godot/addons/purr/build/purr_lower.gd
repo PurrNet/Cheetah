@@ -205,6 +205,9 @@ var _animator_classes := {}       # cls: true (classes that declare a PurrAnimat
 var animator_uses := []           # the names scripts use of an animator, as purr checks them (PurrBuildAnimator.write)
 var animator_players := []        # {controller, classes}: the classes of each node that plays one
 var baked_animators := {}         # controller's row: what PurrBuildAnimator.describe said of it
+var navigation := PurrBuildNavigation.new()   # the NavigationRegion3Ds of the scenes, which the build reads
+var navigation_asks := []         # where simulated code asks a baked NavMesh, as purr checks it (PurrBuildNavigation.write)
+var classes_met := {}             # the classes the nodes of the match's scenes are, with those they extend, once it's lowered
 var data: PurrLowerData           # the game's own data classes, `class Slot:`
 var order: PurrLowerOrder         # what each function may change, for the order things are worked out in
 var _tokens := {}                 # each script's tokens by its text (PurrGDParser.read), while lower() runs
@@ -639,9 +642,13 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	moves = PurrLowerCarried.moves("\n".join(_out))
 	var made := _scene_info.map(func(info: Dictionary) -> Array: return [info] + info.get("nested", []))
 	turns = turns or PurrLowerOff.any(everywhere) or made.any(PurrLowerOff.any)
+	navigation.asked = not navigation_asks.is_empty()
 	_scene(scene)
 	_levels()
 	_scenes_code()
+	for n: Dictionary in everywhere + _scene_info.reduce(func(all: Array, info: Dictionary) -> Array: return all + [info] + info.get("nested", []), []):
+		for cls: String in _classes_on(n):
+			classes_met[cls] = true
 	for handler in link_handlers():
 		_emit(handler, "", 0)
 	if _carries:
@@ -4273,6 +4280,7 @@ func _scene(scene: Array, level := 0) -> void:
 	PurrLowerShape.link(self, scene, scene_file, true)
 	PurrLowerRay.link(self, scene, scene_file)
 	PurrLowerCarried.settle(scene, {}, moves, _classes_on, _linked)
+	navigation.settle(scene_file, scene)
 	for n in scene:
 		_keeps_nested(n, scene_file)
 		_on_a_body(n, scene_file)
@@ -4289,6 +4297,8 @@ func _scene(scene: Array, level := 0) -> void:
 	_emit("\n%s\n{" % ("event(EarlySpawned) FillMain(%s)" % params if main else PurrLowerScene.level(level, levels[level].path)), "", 0)
 	if levels_used:
 		_emit("    " + PurrLowerScene.stands_for(level), "", 0)
+	for line in PurrLowerScene.walked(self, scene_file):
+		_emit("    " + line, "", 0)
 	if physics and main:
 		for line in PurrLowerScene.world(self, gravity_2d if flat else gravity):
 			_emit("    " + line, "", 0)
@@ -4473,7 +4483,7 @@ func _node_id(path: String) -> int:
 func _listed_hash() -> int:
 	var ids := _listed.map(func(l): return l.id)
 	ids.sort()
-	var h := str(ids).hash() & 0x7fffffff
+	var h := (str(ids) + navigation.of_scene(_scene_file())).hash() & 0x7fffffff
 	return h if h != 0 else 1
 
 
@@ -4485,7 +4495,8 @@ func _refill() -> void:
 	_emit("component GodotFixed { int node; } // Which node of the main scene a body that isn't shown stands for", "", 0)
 	if _listed.is_empty():
 		return
-	_emit("\n// The main scene's nodes as this build has them, where the match was filled from others: one added is spawned, one\n// removed destroyed\nsystem Godot_Refill(mut GodotBuilt built, query (GodotSource source) shown, query (GodotFixed fixed) still)\n{", "", 0)
+	_emit("\n// The main scene's nodes as this build has them, where the match was filled from others: one added is spawned, one\n// removed destroyed\nsystem Godot_Refill(mut GodotBuilt built, query (GodotSource source) shown, query (GodotFixed fixed) still%s)\n{" % (
+		", query (with Main) own" if navigation.asked else ""), "", 0)
 	_emit("    if (built.nodes == 0 || built.nodes == %d) return;\n    built.nodes = %d;" % [h, h], "", 0)
 	var cases := PackedStringArray()
 	for k in _listed.size():
@@ -4503,6 +4514,9 @@ func _refill() -> void:
 		var l: Dictionary = _listed[k]
 		if not l.lines.is_empty():
 			_emit("    if (!seen_%d)\n    {\n%s\n    }" % [k, "\n".join(l.lines.map(func(s): return "        " + s))], "", 0)
+	if navigation.asked:   # and what of it is walked
+		var surfaces := navigation.of_scene(_scene_file())
+		_emit("    foreach (var row in own) row.entity.%s;" % ("Remove(Navigation.Surfaces)" if surfaces == "" else "Add(%s)" % surfaces), "", 0)
 	_emit("}", "", 0)
 
 
@@ -5333,7 +5347,7 @@ func _field_values(cls: String, values: Dictionary) -> Array:
 					_scene_nobody("field:%s.%s[]" % [cls, name], "%s.%s" % [cls, name], pn)
 					pitems.append("PlayerID(%d)" % (pn - 1) if pn > 0 else "default")
 				v = "[%s]" % ", ".join(pitems)
-		elif TYPES.has(t) or t.begins_with("Array["):
+		elif TYPES.has(t) or t.begins_with("Array[") or PACKED_ARRAYS.has(t):
 			v = _value(values[name])
 		if v != "":
 			out.append("%s = %s" % [word(name), v])
@@ -5399,6 +5413,7 @@ func _link_scene(i: int, info: Dictionary) -> void:
 	PurrLowerShape.link(self, [info] + nested, path)
 	PurrLowerRay.link(self, nested, path, info)
 	PurrLowerCarried.settle(nested, info.merged({"path": "."}, true), moves, _classes_on, _linked)
+	navigation.settle(path, nested, true)
 	_on_a_body(info, path)
 	_check_unresolved_links(info, path)
 	for under in nested:
@@ -5449,6 +5464,9 @@ func _scenes_code() -> void:
 				if _classes.has(ccls):
 					parts.append_array(_chain_values(ccls, comp.get("fields", {})))
 					scene_comps.append({"path": comp.path, "class": ccls, "part_node": -1})
+			var surfaces := navigation.of_made(scenes[i].path)
+			if surfaces != "":
+				parts.append(surfaces)
 			var owned := parts.duplicate()
 			owned.append("Owner { player = owner }")
 			owned.append("GodotScene { scene = %d }" % i)
@@ -5464,11 +5482,11 @@ func _scenes_code() -> void:
 			if not nest.is_empty():
 				nests.append("    void %s(Entity root, %s value, %s, bool owned, PlayerID owner)\n    {\n%s\n    }" % [nest_name, cls,
 					place, "\n".join(nest)])
-				if not info.get("body", {}).is_empty() and PurrLowerCarried.any_under_root(info.nested):
-					# A body a simulated node is nested under: its Transform follows it (Godot_FollowBody)
-					parts.insert(1, _carried_at(info, "position", "rotation"))
-					owned.insert(1, parts[1])
-					_carries = true
+			if not info.get("body", {}).is_empty() and (surfaces != "" or not nest.is_empty() and PurrLowerCarried.any_under_root(info.nested)):
+				# A body that a simulated node is nested under, or with a NavMesh: its Transform follows it (Godot_FollowBody)
+				parts.insert(1, _carried_at(info, "position", "rotation"))
+				owned.insert(1, parts[1])
+				_carries = true
 			var extra := _parts(info)
 			var again := "Spawn%s(scene, %s, value, owned, owner)" % [cls, "position, rotation" if info.get("body", {}).is_empty() else "at, turn"]
 			# (a body is under nothing, and what is put beside a node at the top of the scene is at the top too)
@@ -5802,7 +5820,8 @@ static func _value(v) -> String:
 		TYPE_QUATERNION: return _quat(v)
 		TYPE_COLOR: return "Color(%s, %s, %s, %s)" % [_float(v.r), _float(v.g), _float(v.b), _float(v.a)]
 		TYPE_RECT2, TYPE_RECT2I, TYPE_AABB: return PurrLowerRects.literal(v)
-		TYPE_ARRAY:
+		TYPE_ARRAY, TYPE_PACKED_INT32_ARRAY, TYPE_PACKED_INT64_ARRAY, TYPE_PACKED_FLOAT32_ARRAY, TYPE_PACKED_FLOAT64_ARRAY, TYPE_PACKED_STRING_ARRAY, \
+				TYPE_PACKED_VECTOR2_ARRAY, TYPE_PACKED_VECTOR3_ARRAY, TYPE_PACKED_COLOR_ARRAY:
 			var items := PackedStringArray()
 			for x in v:
 				var s := _value(x)

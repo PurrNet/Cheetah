@@ -225,6 +225,7 @@ typedef struct lowering {
     unsigned touches, touched_at; // ...a bit each finger it asks for, and whose place
     unsigned long long own; // Which of geometry.inc's functions it calls
     bool animator; // It uses packages/animator
+    bool navigates; // It asks the NavMeshes baked in the editor (navigation.inc)
     unsigned chunks;  // What of chunks.inc it uses
     int timer_roots, timer_classes; // How many classes have a list of timers, and how many have methods timers call (timers.inc)
     bool any_timer; // A handle may name another Actor's timer, which the World is asked for
@@ -8197,7 +8198,7 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
         if (!i) l.scene = one;
     }
     l.collider->parent = l.scene; // A pointer to a component takes one
-    char *const headers[] = {text("%s%s%s%s", transform_fields, transform_ways, transform_sums, matrix_types), text("%s%s%s", matrix_makers, math_library(), collision_types), text("%s%s%s%s%s%s%s", color_fields, color_ways, color_turns, byte_colors, color_gamma, color_linear, color_power), text("%s%s%s%s%s", curve_types, curve_at, curve_kinds, timeline_types, table_types), mesh_types, chunk_types, text("%s%s%s", tracked_types, animator_types, animator_poses), declared};
+    char *const headers[] = {text("%s%s%s%s", transform_fields, transform_ways, transform_sums, matrix_types), text("%s%s%s", matrix_makers, math_library(), collision_types), text("%s%s%s%s%s%s%s", color_fields, color_ways, color_turns, byte_colors, color_gamma, color_linear, color_power), text("%s%s%s%s%s", curve_types, curve_at, curve_kinds, timeline_types, table_types), text("%s%s", mesh_types, baked_types), chunk_types, text("%s%s%s", tracked_types, animator_types, animator_poses), declared};
     for (size_t i = 0; i < sizeof headers / sizeof *headers; i++) {
         l.prog.names_purr = i > 3; // The methods of a transform's, a curve's and a Timeline's are lowered, and what the others have is purr's
         source *own = NEW(source);

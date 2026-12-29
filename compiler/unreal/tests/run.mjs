@@ -5,7 +5,7 @@
 //   expected.schedule  what purrc calls each system of it and where it is, and its thread hints
 //   expected.untested  each use of a pointer that purrc sees no test of, with where it is and in which method
 //   refused.errors   what purrc says of that Purr, at the C++'s lines
-//   expected.log     what a match of it says, with rig.purr's Actors, run by an installed purr
+//   expected.log     what a match of it says, with rig.purr's Actors and what rig.purrbake bakes, run by an installed purr
 //   *.purr           what the project shares with its C++, each beside the *.purr.h purr writes of it
 // The plugin's README and the arena (unreal/Demo) are lowered too, as they are.
 //   node compiler/unreal/tests/run.mjs --purr <purr> --purrc <purrc> --installed <purr or ""> --work <folder> [--update] [--only <name>,<name>]
@@ -113,8 +113,9 @@ async function lower(name) {
     const actions = lines.filter((words) => words[0] === "action" || (words[0] === "asset" && words.length === 3)).map((words) => words.at(-1));
     if (actions.length) writeFileSync(join(out, "actions.purr"), `namespace UnrealActionLimits\n{\n${actions.map((field) => `    const float ${field} = 1.0;\n`).join("")}}\n`);
     const own = shares ? readdirSync(join(out, "shared"), { recursive: true }).filter((file) => file.endsWith(".purr")).map((file) => join(out, "shared", file)) : [];
+    const baked = join(source, "rig.purrbake"); // What the editor bakes of a level
     // rig.purr may have what the match's code names too: a data asset's row
-    const compiled = await runs(purrc, join(out, "game.purr"), prefabs, ...(existsSync(rig) ? [rig] : []), ...(actions.length ? [join(out, "actions.purr")] : []), ...own, "--packages", join(here, "..", "..", "..", "packages"), "-o", join(out, "c"));
+    const compiled = await runs(purrc, join(out, "game.purr"), prefabs, ...(existsSync(rig) ? [rig] : []), ...(existsSync(baked) ? [baked] : []), ...(actions.length ? [join(out, "actions.purr")] : []), ...own, "--packages", join(here, "..", "..", "..", "packages"), "-o", join(out, "c"));
     // Nothing plays an animation that has a notify here, which purrc says
     const wrong = compiled.said.split("\n").filter((line) => /(error|warning): /.test(line) && !line.includes("nothing sends 'FFootstep'"));
     const refused = join(source, "refused.errors");
@@ -144,6 +145,7 @@ async function lower(name) {
     const log = join(source, "expected.log");
     if (existsSync(log) && installed) {
         copyFileSync(rig, join(out, "rig.purr"));
+        if (existsSync(baked)) copyFileSync(baked, join(out, "rig.purrbake"));
         rmSync(join(out, "c"), { recursive: true, force: true });
         const played = await runs(resolve(installed), "run", out, "--frames", ["cars", "constraints"].includes(name) ? "480" : readFileSync(join(out, "game.purr"), "utf8").includes("Box3D.") ? "130" : { waits: "40", timers: "120", lifespans: "40", chunks: "80", animator: "130" }[name] ?? "12");
         if (played.code !== 0) return fail(name, played.said);

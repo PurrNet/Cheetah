@@ -2,12 +2,85 @@
 
 # Navigation
 
-`Navigation.NavMesh` finds paths over walkable triangles you give it: the shortest path between two points, the
-nearest walkable point, and whether a straight walk along the ground is blocked. It runs in simulated code, and every
-machine gets the same path, to the bit.
+Simulated code finds paths over walkable ground: the shortest path between two points, the nearest walkable point, and
+whether a straight walk along the ground is blocked. Every machine gets the same path, to the bit.
 
-Up is +Y, and the triangles face up. Build one from a mesh made in code (see [Procedural geometry](geometry.md)),
-keep it in a field, and query it each tick.
+The ground is the navigation mesh you bake in your editor, or, for a level made in code,
+[triangles your code gives](#a-navigation-mesh-made-in-code).
+
+## The ground you bake
+
+Bake it as for Unity's own agents: a **NavMesh Surface** (the AI Navigation package) with **Bake** pressed, or the older
+Navigation window's **Bake**, and the scene saved. Then ask from any simulated code. There is nothing to add to the scene.
+
+```csharp
+using System.Collections.Generic;
+
+public class Guard : SimulatedIdentity
+{
+    public Vector3 goal = new Vector3(8f, 0f, 8f);
+    public float speed = 3f;
+    public bool cutOff;
+
+    [Simulate]
+    void Walk()
+    {
+        var corners = new List<Vector3>();
+        cutOff = Navigation.FindPath(transform.position, goal, corners) != Navigation.PathStatus.Complete;
+        foreach (var corner in corners)
+        {
+            if (Vector3.Distance(transform.position, corner) < 0.05f) continue;     // it stands there already
+            transform.localPosition = Vector3.MoveTowards(transform.position, corner, speed * Match.deltaTime);
+            break;
+        }
+    }
+}
+```
+
+| Call | Gives |
+|---|---|
+| `Navigation.FindPath(from, to, corners)` | The path's corners in `corners`, and `Navigation.PathStatus`: `Complete`; `Partial`, as near as it gets; or `Invalid`, with no ground to walk |
+| `Navigation.Nearest(point, out onGround)` | The nearest walkable point, and `false` with no ground |
+| `Navigation.Raycast(from, to, out stop)` | `true` when the walk leaves the ground, and `stop`, where it does |
+| `Navigation.For("Large").FindPath(...)` | The same three, over the NavMesh baked for another agent type, by its name in the Navigation window |
+
+Each takes an area mask before its last argument, to walk some areas alone: `1 << 3` is the area with the number 3 in the
+Navigation window. An area's cost counts as it does for Unity's agents.
+
+```csharp
+using System.Collections.Generic;
+
+public class Cart : SimulatedIdentity
+{
+    const int Roads = 1 << 3;     // the Navigation window's area 3
+
+    public Vector3 depot;
+    public List<Vector3> road = new List<Vector3>();
+    public List<Vector3> wayForATruck = new List<Vector3>();
+
+    [On<Events.Spawned>]
+    void Plan()
+    {
+        Navigation.FindPath(transform.position, depot, Roads, road);
+        Navigation.For("Large").FindPath(transform.position, depot, wayForATruck);
+    }
+}
+```
+
+A NavMesh Surface on a simulated object, or under one, moves and turns with it.
+
+A search costs far more than a step. With many walkers, keep the corners in a field, and ask again when the goal has moved.
+
+What it doesn't do yet:
+
+- **The ground is as it was baked.** An obstacle or a new wall doesn't cut into it while the match plays.
+- **Links aren't walked**: a jump, a ladder or a door between two pieces of ground.
+- **Nothing walks by itself or steers round others.** Your code follows the corners.
+
+## A navigation mesh made in code
+
+A level made in code gives its walkable triangles itself, to a `Navigation.NavMesh`. Up is +Y, and the triangles face up.
+Build one from a mesh (see [Procedural geometry](geometry.md)), keep it in a field, and query it each tick.
 
 The first corner is the start projected onto the mesh. On open ground a direct path usually
 has just two corners, the start and the goal. A turn can lie on a tile edge, and adjacent corners
@@ -55,7 +128,7 @@ public class Walker : SimulatedIdentity
 }
 ```
 
-It isn't Unity's NavMesh: `UnityEngine.AI` stays outside simulated code.
+Unity's own `NavMeshAgent`, and the rest of `UnityEngine.AI`, stay outside simulated code.
 
 ## What it answers
 

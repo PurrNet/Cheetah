@@ -1,6 +1,6 @@
 #pragma once
 
-// .purrbake files: what was authored in an engine's editor (an animator's states and transitions), as that engine's
+// .purrbake files: what was authored in an engine's editor (an animator's states and transitions, a NavMesh), as that engine's
 // front end hands it over, which purrc reads as the Purr it stands for. An engine
 // reads its own graph, samples its own poses and writes this file. The rows, the names the game's code uses held to
 // them, and the systems they need are made here, the same for every engine.
@@ -70,3 +70,4 @@ void bake_put_string(sb *out, str text);
 // ---- The kinds of content
 
 void bake_animators(baker *b, const graph_json *is); // "animators" (bake_animators.c)
+void bake_navmeshes(baker *b, const graph_json *is); // "navmeshes" (bake_navmeshes.c)

@@ -193,28 +193,39 @@ static decl *asset_of(program *prog, const expr *list, const uint8_t *bytes, con
     return d;
 }
 
+// The lists written out in one value, where they're enough together
+static void keep_lists(program *prog, const expr *value)
+{
+    size_t together = 0;
+    for (int k = 0; k < value->inits.count; k++) {
+        const expr *list = written(&value->inits.items[k]);
+        if (list) together += (size_t)list->args.count * type_layout(element_of(list)).size;
+    }
+    if (together < KEPT_LEAST) return;
+    for (int k = 0; k < value->inits.count; k++) {
+        const expr *list = written(&value->inits.items[k]);
+        if (!list) continue;
+        const type element = element_of(list);
+        const uint32_t size = (uint32_t)type_layout(element).size;
+        const uint8_t *bytes = bytes_of(list, element, size);
+        if (!bytes) continue;
+        decl *d = asset_of(prog, list, bytes, size);
+        // In place, as whatever holds the value holds it: a name of the asset
+        expr *held = value->inits.items[k].value;
+        const expr was = *held;
+        *held = (expr){.kind = E_NAME, .at = was.at, .name = d->name, .bind = BIND_ASSET, .constant = d, .type = was.type};
+    }
+}
+
 void constant_lists_kept(program *prog)
 {
-    for (int i = 0; i < prog->list_values.count; i++) {
-        const expr *value = prog->list_values.items[i];
-        size_t together = 0;
-        for (int k = 0; k < value->inits.count; k++) {
-            const expr *list = written(&value->inits.items[k]);
-            if (list) together += (size_t)list->args.count * type_layout(element_of(list)).size;
-        }
-        if (together < KEPT_LEAST) continue;
-        for (int k = 0; k < value->inits.count; k++) {
-            const expr *list = written(&value->inits.items[k]);
-            if (!list) continue;
-            const type element = element_of(list);
-            const uint32_t size = (uint32_t)type_layout(element).size;
-            const uint8_t *bytes = bytes_of(list, element, size);
-            if (!bytes) continue;
-            decl *d = asset_of(prog, list, bytes, size);
-            // In place, as whatever holds the value holds it: a name of the asset
-            expr *held = value->inits.items[k].value;
-            const expr was = *held;
-            *held = (expr){.kind = E_NAME, .at = was.at, .name = d->name, .bind = BIND_ASSET, .constant = d, .type = was.type};
+    for (int i = 0; i < prog->list_values.count; i++) keep_lists(prog, prog->list_values.items[i]);
+    // A row's own lists are tables of its type's (data_codegen.inc); one in a struct the row holds would be made at each read
+    for (int i = 0; i < prog->data_rows.count; i++) {
+        const expr *row = prog->data_rows.items[i]->value;
+        for (int k = 0; row && k < row->inits.count; k++) {
+            const expr *held = row->inits.items[k].value;
+            if (held && held->kind == E_LITERAL && held->type.kind == TY_STRUCT) keep_lists(prog, held);
         }
     }
 }

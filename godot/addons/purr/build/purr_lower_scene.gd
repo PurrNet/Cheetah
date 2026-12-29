@@ -120,9 +120,10 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 			for i in heights.size() if takes else 0:
 				carried.append(["heights_%d_%d" % [k, i], n.path])
 			out.append_array(heights)
-		# A body a node is nested under has a Transform too, for it to be under: where the body is after each step
-		# (Godot_FollowBody). So has one that goes with the node it's under itself (PurrLowerCarried), which says where
-		if has_body and (goes or takes or above.has(n.path)):
+		# A body a node is nested under has a Transform too, for it to be under, and one with a NavMesh, which is where that has
+		# it: where the body is after each step (Godot_FollowBody). So has one that goes with the node it's under itself (PurrLowerCarried), which says where
+		var walked: String = lower.navigation.component(n.get("navigation", ""))
+		if has_body and (goes or takes or above.has(n.path) or walked != ""):
 			parts.insert(1, lower._carried_at(from, from_at, from_turn))
 			lower._carries = lower._carries or not goes
 		if goes:
@@ -133,6 +134,8 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 			if plays is Dictionary:
 				plays["own_place"] = false
 		parts.append_array(says.values.call(n))
+		if walked != "":
+			parts.append(walked)
 		if n.has("spawner"):
 			parts.append(PurrLowerSpawner.component(lower, n.spawner))
 		if n.has("ray"):
@@ -282,6 +285,12 @@ static func world(lower: RefCounted, gravity: Variant) -> PackedStringArray:
 	var meter: String = lower._float(lower.PIXELS_PER_METER)
 	return ["physics.gravity = %s;" % lower._float2(gravity), "physics.contactSpeed = %s;" % lower._float(3.0 * lower.PIXELS_PER_METER),
 		"physics.bounceSpeed = %s;" % meter, "physics.hitSpeed = %s;" % meter]
+
+
+## What the scene at `path` has of its own to be walked, before anything of it is spawned: a node's code may ask as it spawns
+static func walked(lower: RefCounted, path: String) -> PackedStringArray:
+	var surfaces: String = lower.navigation.of_scene(path)
+	return PackedStringArray([] if surfaces == "" else ["this.Add(%s); // its NavigationRegion3Ds" % surfaces])
 
 
 ## The scene simulated code changes to as number `k`, its file at `path`, and the head of its fill

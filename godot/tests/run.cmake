@@ -478,15 +478,15 @@ if(MODE MATCHES "^spawner(_csharp)?$")
 endif()
 
 # The rig of collision shapes code turns off and on (tests/shapes), of bodies under nodes that move (tests/carried), or of
-# plain nodes that fields are set to (tests/pointed), or of RayCast nodes that code asks (tests/rays), as this copy's main scene, its 3D scene or its 2D one; the same scenes
+# plain nodes that fields are set to (tests/pointed), of RayCast nodes that code asks (tests/rays), or of regions it walks (tests/navigation), as this copy's main scene, its 3D scene or its 2D one; the same scenes
 # for GDScript's scripts and for C#'s
-if(MODE MATCHES "^(shapes|carried|pointed|rays|disabled)(2d)?(_csharp)?$")
+if(MODE MATCHES "^(shapes|carried|pointed|rays|disabled|navigation)(2d)?(_csharp)?$")
     set(rigs "${CMAKE_MATCH_1}")
     file(GLOB arena_files "${project}/*.gd" "${project}/*.gd.uid" "${project}/*.tscn")
     file(REMOVE ${arena_files})
     file(GLOB arena_files "${project}/*.cs")
     file(REMOVE ${arena_files})
-    file(COPY "${TESTS}/${rigs}/" DESTINATION "${project}/tests/${rigs}" PATTERN "*.cs.in" EXCLUDE)
+    file(COPY "${TESTS}/${rigs}/" DESTINATION "${project}/tests/${rigs}" PATTERN "*.cs.in" EXCLUDE PATTERN "make_rig.gd" EXCLUDE)
     if(NOT MODE MATCHES "2d")
         file(GLOB other "${project}/tests/${rigs}/*2d.*")   # a game is 2D or 3D
         set(rig "rig")
@@ -518,9 +518,9 @@ if(MODE MATCHES "^(shapes|carried|pointed|rays|disabled)(2d)?(_csharp)?$")
         foreach(path IN LISTS scenes)
             file(READ "${path}" scene)
             foreach(field IN ITEMS Deck Crate Hull Wall Slab Cart Crib Tall Step Muzzle Tip Spots Spot Zone Rail Ledge Turret Down Others Ground Area Sight Drone
-                    Counter Above Mover Saved Dozer Door Ball Eye Watch Guard Sleeper Pooled)   # as C# spells them
+                    Counter Above Mover Saved Dozer Door Ball Eye Watch Guard Sleeper Pooled From To Ferry Island)   # as C# spells them
                 string(TOLOWER "${field}" name)
-                if(NOT field MATCHES "Crate|Cart|Crib|Tall|Turret|Drone|Guard|Sleeper|Pooled")   # (a scene, not a node's path)
+                if(NOT field MATCHES "Crate|Cart|Crib|Tall|Turret|Drone|Guard|Sleeper|Pooled|Island")   # (a scene, not a node's path)
                     string(REGEX REPLACE "(node_paths=[^\n]*)\"${name}\"" "\\1\"${field}\"" scene "${scene}")
                 endif()
                 string(REPLACE "\n${name} = " "\n${field} = " scene "${scene}")
@@ -730,12 +730,31 @@ if(MODE STREQUAL "lower")
             message(FATAL_ERROR "purrc --schedule rejected ${pf} (${pcode}):\n${pout}${perr}")
         endif()
     endforeach()
+    # Regions of baked ground, each case with purr's file of them beside it
+    file(REMOVE_RECURSE "${OUT}/navigation_cases")
+    godot("regions of baked ground" 120 --script res://tests/navigation_cases.gd -- "${OUT}/navigation_cases")
+    file(GLOB cases "${OUT}/navigation_cases/*/game.purr")
+    if(NOT cases)
+        message(FATAL_ERROR "navigation_cases.gd wrote no case to ${OUT}/navigation_cases")
+    endif()
+    foreach(pf IN LISTS cases)
+        get_filename_component(of_case "${pf}" DIRECTORY)
+        file(GLOB baked "${of_case}/*.purrbake")
+        execute_process(COMMAND "${PURRC}" --schedule "${pf}" ${baked} --packages "${PACKAGES}"
+            RESULT_VARIABLE pcode OUTPUT_VARIABLE pout ERROR_VARIABLE perr TIMEOUT 60)
+        if(NOT pcode EQUAL 0)
+            message(FATAL_ERROR "purrc --schedule rejected ${pf} (${pcode}):\n${pout}${perr}")
+        endif()
+    endforeach()
     godot("plain scripts on bodies" 120 --script res://tests/plain_scripts_cases.gd)
     # Linking a free PurrNet project, its key kept for PurrRunner, against a purrnet.dev of the test's own
     godot("project link" 120 --script res://tests/project_link.gd)
     # C# .tscn scene-tree baking ([Export] overrides + transforms/bodies) and off-thread PurrBuild.invoke_purr
     godot("csharp bake & async build" 120 --script res://tests/csharp_bake.gd)
-    # The bake on a thread of its own, as a save in the editor has it. Last: it has a main scene of its own
+    # The bake on a thread of its own, as a save in the editor has it. Last: it has a main scene of its own, and it bakes the
+    # whole project, so without the scripts here and those the steps above left (what they hold to be refused is an error)
+    file(REMOVE_RECURSE "${project}/tests")
+    file(COPY "${TESTS}/bake_beside.gd" DESTINATION "${project}/tests")
     godot("bake beside the editor" 120 --script res://tests/bake_beside.gd)
 elseif(MODE STREQUAL "docs")
     # The developer pages' GDScript examples (docs/, tools/docs.mjs), each project of them lowered with no problem, and
@@ -1122,7 +1141,7 @@ elseif(MODE STREQUAL "physics")
     # Record each simulated tick even when the machine cannot draw a real-time frame per tick.
     godot("play" 120 --fixed-fps 120 --script res://tests/physics/play_physics.gd)
     shown_both_ways(360)
-elseif(MODE MATCHES "^(shapes|carried|pointed|rays|disabled)(2d)?(_csharp)?$")
+elseif(MODE MATCHES "^(shapes|carried|pointed|rays|disabled|navigation)(2d)?(_csharp)?$")
     if(NOT DEFINED PURR OR NOT EXISTS "${PURR}")
         message(FATAL_ERROR "MODE=${MODE} needs -DPURR=<purr executable>, an installed purr that builds games")
     endif()

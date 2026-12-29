@@ -1,0 +1,11 @@
+{
+  "purrbake": 1, "host": "unreal",
+  "navmeshes": {
+    "meshes": [{ "name": "Level_Large", "agent": "Large", "vertices": [0,0,0, 0,0,4, 4,0,0], "indices": [0,1,2] }],
+    "asks": [
+      { "agent": "", "said": "FMatchNavigation::FindPath", "at": 1 },
+      { "agent": "Small", "said": "FMatchNavigation::For(TEXT(\"Small\")).Raycast", "at": 2 },
+      { "agent": "LARGE", "said": "FMatchNavigation::For(TEXT(\"LARGE\")).FindPath", "at": 3 }
+    ]
+  }
+}

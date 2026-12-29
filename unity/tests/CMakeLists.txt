@@ -132,6 +132,13 @@ foreach(editor IN LISTS PURR_UNITY_EDITORS)
                 --project "${CMAKE_CURRENT_SOURCE_DIR}/../InputActions"
                 --purr "${PURR_TEST_INSTALLATION}/bin/purr" --purrnet "${PURR_UNITY_PURRNET}" --work "${CMAKE_CURRENT_BINARY_DIR}/input" --limit 900)
     list(APPEND names purr_unity_input_${version})
+    # The NavMeshes baked in the editor (unity/Navigation), asked by simulated code and held against what Unity says of the
+    # same ones (purr_unity_navigation_<version>)
+    add_test(NAME purr_unity_navigation_${version}
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/run.mjs" --editor "${editor}"
+                --project "${CMAKE_CURRENT_SOURCE_DIR}/../Navigation"
+                --purr "${PURR_TEST_INSTALLATION}/bin/purr" --purrnet "${PURR_UNITY_PURRNET}" --work "${CMAKE_CURRENT_BINARY_DIR}/navigation" --limit 900)
+    list(APPEND names purr_unity_navigation_${version})
     # The porter's project (unity/Porter): a MonoBehaviour on a prefab and in a scene made simulated by the package's
     # Make Simulated function, then compiled, built and played, its Inspector values the match's
     # (purr_unity_port_<version>)

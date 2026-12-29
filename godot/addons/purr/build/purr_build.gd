@@ -527,6 +527,7 @@ func publish_server(server: String, release := false, system := "") -> bool:
 ## what's wrong
 func lower_project() -> PurrLower:
 	var errors_before := _errors()
+	_navigation = PurrBuildNavigation.new()
 	var scripts := []
 	var lower := PurrLower.new()
 	var all := []
@@ -542,6 +543,7 @@ func lower_project() -> PurrLower:
 	for script in all:
 		texts[script.path] = script.text
 	var scene := _main_scene(scripts)
+	lower.navigation = _navigation
 	lower.shared_types = shared.types
 	lower.shared_helpers = shared.helpers
 	var actions := _input_actions()
@@ -589,6 +591,7 @@ func lower_project() -> PurrLower:
 		_scene_files("res://", its_scenes)
 		diagnostics.append_array(Wired.problems(its_scenes, lower.sides.wireable(lower), "PGD0099",
 			func(file: String, name: String, sig: String, own: bool) -> String: return lower.sides.wired(lower, file, name, sig, own)))
+	diagnostics.append_array(_navigation.problems(false))
 	if not lower.errors.is_empty() or _errors() > errors_before:   # or a scene's node in the wrong place
 		return null
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SOURCE))
@@ -602,6 +605,8 @@ func lower_project() -> PurrLower:
 	if not _write(SOURCE.path_join(GAME), lower.text):
 		return null
 	unwritten = PurrBuildAnimator.write(lower.baked_animators.values(), SOURCE, "godot", lower.animator_players, lower.animator_uses, lower.clip_events())
+	if unwritten == "":
+		unwritten = _navigation.write(SOURCE, "godot", lower.navigation_asks, lower.classes_met)
 	if unwritten != "":
 		_general(unwritten)
 		return null
@@ -890,6 +895,7 @@ func _scene_nodes(path: String, simulated: Dictionary):
 		var out := []
 		_walk(root, root, simulated, out)
 		_record_unresolved_links(packed, out)
+		_navigation.read(root, path, _world_of)
 		free_instance(root)
 		return out)
 
@@ -1018,6 +1024,9 @@ func _walk(root: Node, node: Node, simulated: Dictionary, out: Array, above := {
 		d.erase("more")
 	for child in node.get_children():
 		_walk(root, child, simulated, out, d, pointed)
+
+
+var _navigation := PurrBuildNavigation.new()   # the NavigationRegion3Ds of the scenes read here
 
 
 ## The names of a node's fields that hold nodes of the match, where they aren't a GDScript's: a C# game's build sets it
@@ -1158,6 +1167,7 @@ func _described_root(packed: PackedScene, path: String, simulated: Dictionary) -
 		d["nested"] = nested
 		_record_unresolved_links(packed, [d] + nested)
 		misplaced_spawners([d] + nested, path, diagnostics)
+		_navigation.read(root, path, _world_of)
 	free_instance(root)
 	return d
 

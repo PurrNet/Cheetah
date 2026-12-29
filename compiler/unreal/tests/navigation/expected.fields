@@ -1,0 +1,11 @@
+navigation
+navigation	AScout	first		FMatchNavigation::FindPath	Scout.cpp:19
+navarea	AScout	UNavArea_Obstacle	Scout.cpp:24
+navigation	AScout	agent	Large	FMatchNavigation::For(TEXT("Large")).FindPath	Scout.cpp:29
+navigation	AScout	agent	large	FMatchNavigation::For(TEXT("large"))	Scout.cpp:30
+navigation	AScout	any		FMatchNavAgent::FindPath	Scout.cpp:31
+navigation	AScout	any		FMatchNavigation::For(...).FindPath	Scout.cpp:32
+navigation	AScout	first		FMatchNavigation::For(NAME_None).FindPath	Scout.cpp:34
+navigation	AScout	agent	Large	FMatchNavigation::For(TEXT("Large")).Nearest	Scout.cpp:39
+navigation	AScout	any		FMatchNavAgent::Raycast	Scout.cpp:43
+navigation	AScout	first		FMatchNavigation::Raycast	Scout.cpp:13

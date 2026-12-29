@@ -1025,6 +1025,7 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     return RefuseAt(creation, "PCS0503", $"`new {type.Name}` must be spawned or added to an entity. Use `Spawn(new {type.Name} {{ ... }})` or `AddComponent(new {type.Name} {{ ... }})`.");
                 }
+                madeInCode.Add(type);
                 foreach (var set in (creation.Initializer?.Expressions ?? default).OfType<AssignmentExpressionSyntax>())
                 {
                     if (!(model.GetSymbolInfo(set.Left).Symbol is ISymbol field) || !(field is IFieldSymbol || field is IPropertySymbol))

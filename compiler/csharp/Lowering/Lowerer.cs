@@ -662,15 +662,15 @@ namespace PurrNet.Cheetah.CSharp
             type?.Name == "SceneManager" && NamespaceEquals(type.ContainingNamespace, "UnityEngine.SceneManagement");
 
         // What the simulation's code is told of Unity's navigation (UnityEngine.AI), `said` being what is refused as the
-        // message names it: an agent would be the match's, which isn't built (what it will be is the owner's),
-        // no View is the fix, as each machine would move its own copy, and what works
-        // today is the bake's hint on an agent (compiler/cli/unity_hints.inc), in its words. Null for any other type
+        // message names it: the NavMesh baked in the editor is asked by Navigation's own calls, and an agent would be the
+        // match's, which isn't built. No View is the fix, as each machine would move its own copy. The bake's hint on an
+        // agent (compiler/cli/unity_hints.inc) says the same. Null for any other type
         static string NavigationWords(ITypeSymbol type, string said)
         {
             if (type?.ContainingNamespace?.ToDisplayString() != "UnityEngine.AI")
                 return null;
-            return $"{said} is Unity navigation, which isn't supported in simulated code yet. "
-                + "Move the object from a [Simulate] method: `transform.position = Vector3.MoveTowards(transform.position, points[next], speed * Match.deltaTime);`";
+            return $"{said} is Unity's own navigation, which every machine would work out differently. Ask the baked NavMesh in a [Simulate] method with "
+                + "`Navigation.FindPath(transform.position, goal, corners);`, and walk the path with `transform.position = Vector3.MoveTowards(transform.position, corners[1], speed * Match.deltaTime);`";
         }
 
         // What the simulation's code is told of the Input System's actions, `lead` being what is refused as the message

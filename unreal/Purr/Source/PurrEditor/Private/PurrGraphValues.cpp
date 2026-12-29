@@ -376,6 +376,7 @@ FString FPurrGraphWriter::Literal(const UEdGraphNode* Node, const FEdGraphPinTyp
 		if (!Class) return TEXT("nullptr");
 		if (Purr::IsSimulated(Class)) return NameOf(Class) + TEXT("::StaticClass()");
 		if (IsFace(Class)) return NameOfFace(Class, TEXT("U")) + TEXT("::StaticClass()");
+		if (Class->IsChildOf<UNavAreaBase>()) return Purr::CodeName(*const_cast<UClass*>(Class)->GetAuthoritativeClass()) + TEXT("::StaticClass()"); // Match Navigation Area Mask's
 	}
 	if (Kind == S::PC_Struct)
 	{

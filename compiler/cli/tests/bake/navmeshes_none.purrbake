@@ -1,0 +1,1 @@
+{ "purrbake": 1, "host": "godot", "navmeshes": { "meshes": [], "asks": [{ "agent": "", "said": "Navigation.find_path" }] } }

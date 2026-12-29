@@ -143,7 +143,7 @@ unsigned long long unity_csharp_stamp(const char *assets);
 // ...and of the maps beside it that say which C# line each of its lines is, which move nothing the build makes.
 unsigned long long unity_csharp_maps_stamp(const char *assets);
 // ...and whenever a mesh the editor exported does (UNITY_MESHES_PATH), or a controller or a clip it exported for a
-// PurrAnimator (UNITY_ANIMATORS_PATH), which no asset import tells of either.
+// PurrAnimator (UNITY_ANIMATORS_PATH) or a NavMesh (UNITY_NAVMESHES_PATH), which no asset import tells of either.
 unsigned long long unity_meshes_stamp(const char *assets);
 
 // The game's schema (the JSON a build's library gives, `size` bytes) with the project's simulated classes as its
@@ -205,6 +205,13 @@ void unity_assets_set_meshes(bool required);
 // and apply its root motion. One not exported is left out and said, as a mesh is; with `required` it's an error.
 #define PURR_ANIMATOR_GUID "50fc6548c246430487d600973f1ffc99"
 #define UNITY_ANIMATORS_PATH "Library/Purr/UnityAnimators.purr"
+
+// A NavMesh baked in the editor, a NavMeshSurface's or a scene's own, is the Navigation package's Surface where the game's
+// code asks a baked NavMesh, of the triangles the editor exported beside the meshes as <guid>_<fileID>.navmesh: each a
+// bake read is a line of the meshes' wanted list (`<guid> <fileID> navmesh`), and each a surface names is in a source of its
+// own. One not exported is left out and said, as a mesh is; with `required` it's an error.
+#define UNITY_NAVMESHES_PATH "Library/Purr/UnityNavMeshes.purr"
+#define NAVMESH_SURFACE_GUID "7a5ac11cc976e418e8d13136b07e1f52" // com.unity.ai.navigation's NavMeshSurface.cs, the same in every version
 #define PURR_MESH_COLLIDER_GUID "7b3c8d42e6a94520b11f3d7e9c5a2b43" // PurrMeshCollider.cs.meta's (Runtime/Api)
 #define PURR_CHUNK_VIEWER_GUID "5f8a2b75d9e14842b33f5a9b2e7c4d65"  // PurrChunkViewer.cs.meta's (Runtime/Api)
 #define PURR_CAR_GUID "495488126f3542dea596692d50ce9fc0"           // PurrCar.cs.meta's (Runtime/Api)

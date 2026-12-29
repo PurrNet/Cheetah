@@ -45,6 +45,9 @@ static void set_env(const char *name, const char *value)
 #endif
 }
 
+#define NAVMESH "aaf1000000000000000000000000f00d"
+#define NAVMESH_EXPORT "project/Library/Purr/meshes/" NAVMESH "_23800000.navmesh"
+
 static const unity_package packages[] = {{PACKAGE, "Box3D"}, {PURR_BOX2D_PACKAGE, "Box2D"}};
 
 typedef struct copying {
@@ -108,6 +111,23 @@ static void kept_project(void)
     PURR_REQUIRE(off && sys_write_text(file_of("project/ProjectSettings/DynamicsManager.asset"), off));
     free(off);
     free(settings);
+    // The scene's NavMesh, which the C# asks
+    PURR_REQUIRE(sys_write_text(file_of(CSHARP "Walks.identities.json"),
+        "{\"version\": 1, \"assembly\": \"Walks\", \"identities\": [],\n"
+        " \"navigation\": [{\"said\": \"Navigation.FindPath\", \"agent\": \"\", \"file\": \"Assets/Walk.cs\", \"line\": 1}]}"));
+    char *scene = sys_read_file(file_of("project/Assets/Level.unity"), NULL);
+    PURR_REQUIRE(scene);
+    char *walked = replaced(scene, "--- !u!", "--- !u!196 &4\nNavMeshSettings:\n  m_NavMeshData: {fileID: 23800000, guid: " NAVMESH ", type: 2}\n--- !u!");
+    PURR_REQUIRE(walked && sys_write_text(file_of("project/Assets/Level.unity"), walked));
+    free(walked);
+    free(scene);
+    sys_mkdirs(ROOT "/project/Library/Purr/meshes");
+    PURR_REQUIRE(sys_write_text(file_of(NAVMESH_EXPORT),
+        "{ \"purrnavmesh\": 1, \"agentTypeID\": 0, \"position\": [0,0,0], \"rotation\": [0,0,0,1],\n"
+        "\"vertices\": [0,0,0,0,0,4,4,0,0],\n\"indices\": [0,1,2],\n\"areas\": [0] }\n"));
+    PURR_REQUIRE(sys_write_text(file_of("project/ProjectSettings/NavMeshAreas.asset"),
+        "%YAML 1.1\n--- !u!126 &1\nNavMeshProjectSettings:\n  areas:\n  - name: Walkable\n    cost: 1\n  - name: Mud\n    cost: 3\n"
+        "  m_Settings:\n  - agentTypeID: 0\n    agentClimb: 0.75\n  m_SettingNames:\n  - Humanoid\n"));
     // An action of the Input System's that the C# reads, whose bindings are in a file only this asks for
     PURR_REQUIRE(sys_write_text(file_of(CSHARP "Aims.identities.json"),
         "{\"version\": 1, \"assembly\": \"Aims\", \"identities\": [],\n"
@@ -230,6 +250,9 @@ static const change changes[] = {
     {"a scene's unsaved copy", "project/" UNITY_UNSAVED_FOLDER "Assets/Fixture/Yard.unity", NULL, NULL, "project/Assets/Fixture/Yard.unity", false, false},
     // ...what the editor exported of them, and the project's settings
     {"a mesh's export", "project/Library/Purr/meshes/0000000000000000e000000000000000_10202.mesh", "", NULL, NULL, false, false},
+    {"a NavMesh's export", NAVMESH_EXPORT, "0,0,4,", "0,0,5,", NULL, false, false},
+    {"what the NavMesh's areas cost", "project/ProjectSettings/NavMeshAreas.asset", "cost: 3", "cost: 4", NULL, false, false},
+    {"C# that no longer asks a NavMesh", CSHARP "Walks.identities.json", "\"navigation\"", "\"navigated\"", NULL, false, false},
     {"the physics settings", "project/ProjectSettings/DynamicsManager.asset", "y: -20,", "y: -2,", NULL, false, false},
     {"the build's scenes", "project/ProjectSettings/EditorBuildSettings.asset", NULL, "%YAML 1.1\n--- !u!1045 &1\nEditorBuildSettings:\n  m_Scenes: []\n", NULL, false, false},
     // ...and what purr has of the game and its packages

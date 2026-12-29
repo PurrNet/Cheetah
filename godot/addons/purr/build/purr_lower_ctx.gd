@@ -4730,6 +4730,9 @@ func _called(e: Dictionary) -> Array:
 			if m[0] == "":
 				return ["", ""]
 			return ["Navigation.FromMesh(%s)" % m[0], "Navigation.NavMesh"]
+	# Navigation.find_path / raycast / nearest, over the NavigationRegion3Ds of the match's scenes
+	if callee.k == "attr" and callee.obj.k == "name" and callee.obj.id == "Navigation" and not locals.has("Navigation"):
+		return _navigation_call(e, callee.name)
 	# PurrAnimator.string_to_hash("...")
 	if callee.k == "attr" and callee.obj.k == "name" and callee.obj.id == "PurrAnimator" and not locals.has("PurrAnimator"):
 		if callee.name == "string_to_hash":
@@ -7575,6 +7578,44 @@ func _geometry_bounds_method(e: Dictionary, recv: String, name: String, args: Ar
 	return ["", ""]
 
 
+# What a NavMesh answers in the match: Navigation.Hit and Navigation.NearestPoint
+const NAV_HIT := "    struct NavHit { bool hit; float3 point; }"
+const NAV_NEAREST := "    struct NavNearest { bool found; int triangle; float3 point; }"
+
+
+# The NavMeshes baked in the editor, by the calls a NavMesh of code's own has (_nav_mesh_method)
+func _navigation_call(e: Dictionary, name: String) -> Array:
+	var args := []
+	for a in e.args:
+		args.append(expr(a))
+		if args[-1][0] == "":
+			return ["", ""]
+	var takes: Array = {"find_path": [3, "from, to, corners"], "raycast": [2, "from, to"], "nearest": [1, "point"]}.get(name, [])
+	if takes.is_empty():
+		err(e, "PGD0022", "`Navigation` has no method `%s`. Use `find_path`, `raycast` or `nearest`, or make a mesh of code's own with `Navigation.NavMesh.from_mesh`." % name)
+		return ["", ""]
+	if args.size() < takes[0] or args.size() > takes[0] + 1:
+		err(e, "PGD0022", "`Navigation.%s(%s[, mask])` takes %d or %d arguments." % [name, takes[1], takes[0], takes[0] + 1])
+		return ["", ""]
+	var mask: String = args[takes[0]][0] if args.size() > takes[0] else "-1"
+	# (a static function's callers may be any)
+	var whose: String = fclass if lower._classes.has(fclass) and not lower._find_func_any(fclass, fname).get("static", false) else ""
+	var ask := {"agent": "", "said": "Navigation." + name, "at": "%s:%d:%d" % [lower._file.trim_prefix("res://"), e.get("line", 0), e.get("col", 1)], "class": whose}
+	if not planning and not lower.navigation_asks.has(ask):   # (an ancestor's function is lowered for each class that has it)
+		lower.navigation_asks.append(ask)
+	match name:
+		"find_path":
+			var corners := expr(e.args[2], true)   # it writes them
+			return ["", ""] if corners[0] == "" else ["Navigation.BakedPath(\"\", %s, %s, %s, %s)" % [args[0][0], args[1][0], mask, corners[0]], "Enum:Navigation.PathStatus"]
+		"raycast":
+			lower._extra_helpers["NavHit_struct"] = NAV_HIT
+			lower._extra_helpers["NavBakedRaycast"] = "    NavHit NavBakedRaycast(float3 from, float3 to, int mask)\n    {\n        bool blocked = Navigation.BakedRaycast(\"\", from, to, mask, out var pt);\n        return NavHit { hit = blocked, point = pt };\n    }"
+			return ["Godot.NavBakedRaycast(%s, %s, %s)" % [args[0][0], args[1][0], mask], "Navigation.Hit"]
+	lower._extra_helpers["NavNearest_struct"] = NAV_NEAREST
+	lower._extra_helpers["NavBakedNearest"] = "    NavNearest NavBakedNearest(float3 p, int mask)\n    {\n        bool found = Navigation.BakedNearest(\"\", p, mask, out var pt);\n        return NavNearest { found = found, triangle = -1, point = pt };\n    }"
+	return ["Godot.NavBakedNearest(%s, %s)" % [args[0][0], mask], "Navigation.NearestPoint"]
+
+
 func _nav_mesh_method(e: Dictionary, recv: String, name: String, args: Array) -> Array:
 	match name:
 		"triangle_count":
@@ -7590,7 +7631,7 @@ func _nav_mesh_method(e: Dictionary, recv: String, name: String, args: Array) ->
 				err(e, "PGD0022", "`Navigation.NavMesh.nearest(point[, mask])` takes 1 or 2 arguments.")
 				return ["", ""]
 			var mask: String = args[1][0] if args.size() == 2 else "-1"
-			lower._extra_helpers["NavNearest_struct"] = "    struct NavNearest { bool found; int triangle; float3 point; }"
+			lower._extra_helpers["NavNearest_struct"] = NAV_NEAREST
 			lower._extra_helpers["NavNearest_fn"] = "    NavNearest NavNearestPoint(Navigation.NavMesh nav, float3 p, int mask)\n    {\n        int tri = nav.Nearest(p, mask, out var pt);\n        return NavNearest { found = tri >= 0, triangle = tri, point = pt };\n    }"
 			return ["Godot.NavNearestPoint(%s, %s, %s)" % [recv, args[0][0], mask], "Navigation.NearestPoint"]
 		"find_path":
@@ -7608,7 +7649,7 @@ func _nav_mesh_method(e: Dictionary, recv: String, name: String, args: Array) ->
 				err(e, "PGD0022", "`Navigation.NavMesh.raycast(from, to[, mask])` takes 2 or 3 arguments.")
 				return ["", ""]
 			var mask: String = args[2][0] if args.size() == 3 else "-1"
-			lower._extra_helpers["NavHit_struct"] = "    struct NavHit { bool hit; float3 point; }"
+			lower._extra_helpers["NavHit_struct"] = NAV_HIT
 			lower._extra_helpers["NavHit_fn"] = "    NavHit NavRaycast(Navigation.NavMesh nav, float3 from, float3 to, int mask)\n    {\n        bool blocked = nav.Raycast(from, to, mask, out var pt);\n        return NavHit { hit = blocked, point = pt };\n    }"
 			return ["Godot.NavRaycast(%s, %s, %s, %s)" % [recv, args[0][0], args[1][0], mask], "Navigation.Hit"]
 	err(e, "PGD0022", "`Navigation.NavMesh` has no method `%s`. Use `triangle_count`, `build`, `nearest`, `find_path` or `raycast`." % name)
@@ -7885,7 +7926,7 @@ func _anim_uses(at: Dictionary, sys_pid: String, use_kind: String, arg: Dictiona
 		return
 	var use := {"class": info.get("name", "") if sys_pid == "" and not lower._systems.has(info.get("name", "")) else "", "kind": use_kind, "name": used,
 		"type": type, "layer": layer, "at": "%s:%d:%d" % [lower._file.trim_prefix("res://"), at.get("line", 0), at.get("col", 1)]}
-	if not lower.animator_uses.has(use):
+	if not planning and not lower.animator_uses.has(use):
 		lower.animator_uses.append(use)
 
 

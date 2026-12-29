@@ -1,0 +1,73 @@
+component Dropped
+{
+    bool lands;
+    Entity<Patrol> guide;
+}
+
+event(EarlySpawned) Dropped_Setup(with Main)
+{
+    Spawn(Dropped, Transform);
+}
+
+[Tick]
+system Dropped_Land(Transform transform, mut Dropped dropped, mut World world)
+{
+    dropped.lands = Navigation.BakedNearest("", transform.position, -1, out _) && Ground_Under(transform.position);
+    if (!world.Has<Patrol>(dropped.guide)) return;
+    Patrol_Walk_any() at dropped.guide;
+    Patrol_Stand_any() at dropped.guide;
+    Patrol_Look_any() at dropped.guide;
+}
+
+component Patrol
+{
+    float3 ground;
+}
+
+component Walker
+{
+    float3 goal;
+}
+
+scene Main { }
+
+bool Ground_Under(float3 at)
+{
+    return Navigation.BakedNearest("", at, -1, out _);
+}
+
+void Walker_Walk() given (Transform transform, mut Walker walker)
+{
+    mut List<float3> corners = [];
+    Navigation.BakedPath("", transform.position, walker.goal, -1, corners);
+    if (corners.count > 1) walker.goal = corners[1];
+}
+
+void Patrol_Stand() given (mut Patrol patrol, Walker walker)
+{
+    if (Patrol_Stand_Any(walker.goal, out var near)) patrol.ground = near;
+}
+
+void Patrol_Look() given (Transform transform, mut Patrol patrol, Walker walker)
+{
+    if (Patrol_Sees(transform.position, walker.goal)) patrol.ground = walker.goal;
+}
+
+bool Patrol_Stand_Any(float3 at, out float3 found)
+{
+    return Navigation.BakedNearest("", at, -1, out found);
+}
+
+bool Patrol_Sees(float3 from, float3 to)
+{
+    return !Navigation.BakedRaycast("", from, to, -1, out _);
+}
+
+// `Patrol.Walk` called for an entity: the body that runs for its class
+void Patrol_Walk_any() given (Entity<Patrol> self) = Walker_Walk;
+
+// `Patrol.Stand` called for an entity: the body that runs for its class
+void Patrol_Stand_any() given (Entity<Patrol> self) = Patrol_Stand;
+
+// `Patrol.Look` called for an entity: the body that runs for its class
+void Patrol_Look_any() given (Entity<Patrol> self) = Patrol_Look;

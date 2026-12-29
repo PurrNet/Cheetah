@@ -8,4 +8,4 @@ made as players come near (`Loading`: the game fills them) and let go when nobod
 purr add chunks
 ```
 
-The [developer pages](https://purrnet.github.io/Cheetah/chunks.html) say what it does in each engine.
+The [developer pages](https://purrnet.dev/docs/cheetah/world/endless-worlds) say what it does in each engine.

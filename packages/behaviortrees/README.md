@@ -8,4 +8,4 @@ the game's own code runs it, each leaf a call with the game's own state. Determi
 purr add behaviortrees
 ```
 
-The [developer pages](https://purrnet.github.io/Cheetah/behavior-trees.html) say what it does in each engine.
+The [developer pages](https://purrnet.dev/docs/cheetah/world/behavior-trees) say what it does in each engine.

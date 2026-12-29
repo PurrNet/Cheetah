@@ -1,0 +1,7 @@
+{
+  "purrbake": 1, "host": "unity",
+  "navmeshes": {
+    "meshes": [{ "name": "Level", "agent": "Large", "vertices": [0,0,0, 0,0,4, 4,0,0], "indices": [0,1,2] }],
+    "asks": [{ "agent": "", "said": "Navigation.FindPath" }, { "agent": "Small", "said": "Navigation.For(\"Small\").Raycast" }]
+  }
+}

@@ -66,7 +66,9 @@ static func scaled_how(base: String) -> String:
 static func moves(code: String) -> Dictionary:
 	var out := {"names": {}, "others": false, "ends": false, "under": false, "scales": false}
 	var word := RegEx.create_from_string("[A-Za-z_][\\w.]*")
+	var spawns := RegEx.create_from_string("^\\s*Entity(?:<[^>]*>)? (\\w+) = Spawn\\(")
 	var of := ""   # the signature a line is under
+	var made := ""   # the variable of what the line before it made, in a C# game's
 	for line in code.split("\n"):
 		if line.contains("(") and not line[0] in [" ", "\t", "[", "/"]:
 			of = line
@@ -79,14 +81,16 @@ static func moves(code: String) -> Dictionary:
 			out.under = true
 		if line.contains(".SetParent("):
 			out.under = true
-			out.others = out.others or not line.contains("__ent.SetParent(")   # (one it just made)
+			out.others = out.others or not (line.contains("__ent.SetParent(") or made != "" and line.strip_edges().begins_with(made + ".SetParent("))   # (one it just made)
+		var spawned := spawns.search(line)
+		made = spawned.get_string(1) if spawned != null else ""
 	out.others = out.others or RegEx.create_from_string("world\\.Edit<(Transform|Box[23]D\\.Body)>|Godot\\.Set\\w*(Position|Rotation|Angle)Of").search(code) != null
 	out.scales = RegEx.create_from_string("\\.localScale(\\.\\w+)?\\s*[-+*/]?=[^=]").search(code) != null
 	return out
 
 
 ## Leaves `carried` on those of a scene's nodes alone that go with a node that moves, `grows` with it where code scales any,
-## marks `moved` the static bodies code moves by a field,
+## marks `moved` the static bodies code moves by a field, `goes` the nodes that may move in the match or leave it,
 ## and `rigid` the 2D bodies on an animator's bone that none moves on it. `moves`: as above. `root`: a made scene's, {} for one the match opens. `classes(n)`: the names of
 ## a node's components of the game's own; `fields(n)`: the paths of the nodes in its fields
 static func settle(nodes: Array, root: Dictionary, moves: Dictionary, classes: Callable, fields: Callable) -> void:
@@ -107,6 +111,9 @@ static func settle(nodes: Array, root: Dictionary, moves: Dictionary, classes: C
 			still.append(n)
 	for n: Dictionary in still:
 		n.erase("carried")
+	for n: Dictionary in by.values():
+		if not _scenery(n) and _goes(by, n.path, root, moves, classes):
+			n["goes"] = true
 	for n: Dictionary in by.values():   # Nothing shows scenery, so what's under one is under what that is
 		while _scenery(by.get(n.get("parent", ""), {})):
 			n["parent"] = by[n.parent].get("above", "")

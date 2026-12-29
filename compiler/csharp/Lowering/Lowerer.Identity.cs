@@ -1452,6 +1452,7 @@ namespace PurrNet.Cheetah.CSharp
             json.Append(ListenerFacts()); // The Inspector's listeners the lowering read, with their cases (Identity.Events.Inspector)
             json.Append(ChangesFacts(path)); // ...and the methods a button's event can't call in the editor (Identity.Helpers)
             json.Append(AnimatorFacts(path)); // The animator's names the code uses (Unity.Animator)
+            json.Append(NavigationFacts(path)); // ...and what it asks the baked NavMeshes (Navigation)
             json.Append(ClipEventFacts()); // ...and the events a clip's Function can name
             json.Append(StaticViewsKey(path)); // The static [View]s, plain C# Unity's runner calls once a frame (Identity.Views)
             json.Append(ViewCallsKey(path)); // The static [ViewCall]s, which a made event with no entity plays (Identity.ViewCall)

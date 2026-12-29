@@ -19,6 +19,7 @@
 #include "Misc/ScopedSlowTask.h"
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
 #include "PurrAnimBake.h"
+#include "PurrNavBake.h"
 #include "PurrActionLimits.h"
 #include "PurrAnimator.h"
 #include "PurrAssetRows.h"
@@ -126,6 +127,7 @@ namespace
 		FPurrCurveRows& Curves;
 		FPurrAnimBake* Animators = nullptr;        // Where the match has any
 		FPurrActionLimits* Actions = nullptr;
+		FPurrNavBake* Ground = nullptr;            // Where code asks a baked NavMesh
 		TSet<const AActor*> Written;
 		TSet<const AActor*> Pointed;               // ...and then pointed at
 		TArray<const AActor*> Ahead;               // Asked for before it was written
@@ -489,6 +491,10 @@ namespace
 		void Component(const UClass* Class, const void* In, const void* Made, TArray<FString>& Out, TArray<FString>* Own)
 		{
 			const FString Name = Purr::CodeName(*Class);
+			if (Ground)
+			{
+				Ground->Has(Name);
+			}
 			if (Class->GetOutermost() == USimulatedComponent::StaticClass()->GetOutermost())
 			{
 				Ships.Add(Name);
@@ -1246,7 +1252,7 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 			Tags.Add(FName(Words.Last().ReplaceEscapedCharWithChar()), Count == 3 ? Words[1] : FString());
 			continue;
 		}
-		if (Count != 3)
+		if (Count != 3 || Words[0] == TEXT("navigation") || Words[0] == TEXT("navarea")) // FPurrNavBake's
 		{
 			continue;
 		}
@@ -1276,7 +1282,8 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 		Curves.NameOf(FPurrCurve(One.Get()));
 	}
 	FPurrActionLimits Actions(Fields);
-	FLevelWriter Writer = { Held, Names, Bodies, Curves, Animators.Get(), &Actions };
+	const TUniquePtr<FPurrNavBake> Ground = Fields.Contains(TEXT("navigation")) ? MakeUnique<FPurrNavBake>(Fields) : nullptr;
+	FLevelWriter Writer = { Held, Names, Bodies, Curves, Animators.Get(), &Actions, Ground.Get() };
 	Writer.Lives = MoveTemp(Lives);
 	Writer.Tags = MoveTemp(Tags);
 	Writer.Interfaces = MoveTemp(Interfaces);
@@ -1406,6 +1413,13 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 		Text.Files.Append(MoveTemp(Animators->Files));
 		Text.Errors.Append(Animators->Errors);
 		Text.bGood &= Animators->bGood;
+	}
+	if (Ground)
+	{
+		Text.Purr += Ground->Text();
+		Text.Files.Append(MoveTemp(Ground->Files));
+		Text.Errors.Append(Ground->Errors);
+		Text.bGood &= Ground->bGood;
 	}
 	return Text;
 }
@@ -1624,7 +1638,7 @@ TArray<TPair<const AActor*, FString>> InOrder(FLevelWriter& Writer, TArray<const
 // One level's simulated Actors, spawned as its scene of the match begins
 FString Fill(FLevelWriter& Writer, UWorld* Level, const FString& Head, const TCHAR* First)
 {
-	const FPurrWhole Whole(Level, Writer.bPhysics);
+	const FPurrWhole Whole(Level, Writer.bPhysics, Writer.Ground != nullptr);
 	const FPlayerStarts Starts(Level, Writer.Warnings);
 	TMap<const AActor*, FString>& Names = const_cast<TMap<const AActor*, FString>&>(Writer.Names);
 	Names.Reset();
@@ -1652,7 +1666,7 @@ FString Fill(FLevelWriter& Writer, UWorld* Level, const FString& Head, const TCH
 	{
 		Names.Add(Actor, FString::Printf(TEXT("purrActor%d"), Names.Num()));
 	}
-	FString Out = TEXT("event(EarlySpawned) ") + Head + TEXT("\n{\n") + First;
+	FString Out = TEXT("event(EarlySpawned) ") + Head + TEXT("\n{\n") + First + (Writer.Ground ? Writer.Ground->Of(Level) : FString()); // There before who walks it
 	const TArray<TPair<const AActor*, FString>> Spawns = InOrder(Writer, MoveTemp(Left));
 	SayTagged(Writer.Tags, Level, Names);
 	const FString Attachments = Links(Writer, Spawns), Joints = Writer.bPhysics ? PurrJoints::Write(Level, Names, Writer.Pointed, Writer.Bodies.bConstraints, Writer.Bodies.Own) : FString();
@@ -1875,7 +1889,7 @@ bool FPurrBuildRun::WriteFiles(const TMap<FString, TArray<uint8>>& Files) const
 			}
 		}
 	}
-	for (const TCHAR* Name : { TEXT("animators.purrbake"), TEXT("animators.purrbake.map") })
+	for (const TCHAR* Name : { TEXT("animators.purrbake"), TEXT("animators.purrbake.map"), TEXT("navmeshes.purrbake"), TEXT("navmeshes.purrbake.map") })
 	{
 		if (!Files.Contains(Name))
 		{

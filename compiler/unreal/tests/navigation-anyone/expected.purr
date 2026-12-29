@@ -1,0 +1,47 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "navigation-anyone"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component ALookout
+{
+}
+
+bool purrFn_HasGround(float3 At)
+{
+    mut float3 Ground = default;
+    return UnrealBakedNearest(default, At, Ground, -1);
+}
+
+bool ALookout_Reaches(float3 From, float3 To)
+{
+    mut List<float3> Corners = default;
+    return UnrealBakedPath(default, From, To, Corners, -1) == Navigation.PathStatus.Complete;
+}
+
+event(Spawned) ALookout_Look(with ALookout, Transform purrPlace)
+{
+    float3 Here = purrPlace.position;
+    Debug.Log($"{(purrFn_HasGround(Here) ? "on ground" : "no ground")}, {(ALookout_Reaches(Here, float3(0)) ? "there" : "no way")}");
+}
+
+string UnrealAgentNamed(Navigation.AgentType agent)
+{
+    string name = agent.name.ToLower();
+    return name == "none" ? "" : name;
+}
+Navigation.PathStatus UnrealBakedPath(Navigation.AgentType agent, float3 from, float3 to, mut List<float3> corners, int mask)
+{
+    Navigation.PathStatus status = Navigation.BakedPath(UnrealAgentNamed(agent), from.xzy / 100, to.xzy / 100, mask, corners);
+    for (var i = 0; i < corners.count; i++) corners[i] = corners[i].xzy * 100;
+    return status;
+}
+bool UnrealBakedNearest(Navigation.AgentType agent, float3 at, mut float3 ground, int mask)
+{
+    bool any = Navigation.BakedNearest(UnrealAgentNamed(agent), at.xzy / 100, mask, out var found);
+    ground = any ? found.xzy * 100 : at;
+    return any;
+}

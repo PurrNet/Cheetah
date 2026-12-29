@@ -26,6 +26,7 @@ DISK_READS_ONLY
 #define UNITY_MONO_BEHAVIOUR 114
 #define UNITY_RECT_TRANSFORM 224
 #define UNITY_PREFAB_INSTANCE 1001
+#define UNITY_NAVMESH_SETTINGS 196
 #define UNITY_SCENE_ROOTS 1660057539
 #define UNITY_PREFAB_ITSELF 100100000 // The ID a reference names a whole prefab asset by (an instance's m_SourcePrefab)
 #define DEPTH_MOST 32 // Prefabs inside prefabs, at most
@@ -845,6 +846,10 @@ static void wired_reset(void);
 
 static void animators_facts_read(const json *facts); // The names its code uses of PurrAnimators, and its clips' events (unity_animators.inc)
 static void animators_reset(void);
+// ...and its calls that ask a baked NavMesh, without which none is of the match (unity_navmeshes.inc)
+static bool navmeshes_asked;
+static void navmeshes_facts_read(const json *facts);
+static void navmeshes_reset(void);
 
 static void read_identities(void *user, const char *path)
 {
@@ -973,6 +978,7 @@ static void read_identities(void *user, const char *path)
         listeners_read(facts); // ...and the pairs of its UnityEvents' Inspector listeners it read (unity_listeners.inc)
         wired_read(facts); // ...and its methods that no other event of the Inspector's may call (unity_wired.inc)
         animators_facts_read(facts); // ...and the names its code uses of PurrAnimators, and its clips' events (unity_animators.inc)
+        navmeshes_facts_read(facts); // ...and what it asks a baked NavMesh (unity_navmeshes.inc)
         read_data(p, json_get(facts, "data"), base);
         keys_read(p, facts);
         axes_read(p, facts);
@@ -1259,6 +1265,7 @@ static void read_components(project *p)
     listeners_reset(); // ...and the pairs of the Inspector's listeners it read (unity_listeners.inc)
     wired_reset(); // ...and the methods a click can't call (unity_wired.inc)
     animators_reset(); // ...and uses PurrAnimators' names, or has clips' events (unity_animators.inc)
+    navmeshes_reset(); // ...and asks a baked NavMesh (unity_navmeshes.inc)
     disk_find(folder.s, UNITY_IDENTITIES_SUFFIX, read_identities, p);
     free(folder.s);
     if (p->tag_count) qsort(p->tags, (size_t)p->tag_count, sizeof *p->tags, compare_tags);
@@ -1684,10 +1691,11 @@ enum {
     SCAN_ANIMATOR = 1u << 4,
     SCAN_MESH_COLLIDER = 1u << 5,
     SCAN_CHUNK_VIEWER = 1u << 6,
+    SCAN_NAVMESH = 1u << 7, // Only where the game's code asks a baked NavMesh (unity_navmeshes.inc)
 };
 
 #define SCAN_RELEVANT_MASK (SCAN_PURR_ENTITY | SCAN_SCRIPT | SCAN_PHYSICS_3D | SCAN_PHYSICS_2D \
-                            | SCAN_ANIMATOR | SCAN_MESH_COLLIDER | SCAN_CHUNK_VIEWER)
+                            | SCAN_ANIMATOR | SCAN_MESH_COLLIDER | SCAN_CHUNK_VIEWER | SCAN_NAVMESH)
 
 static bool physics_2d(const char *type);
 static const scan_guid_table *builtin_scan_guids(void);
@@ -1776,6 +1784,12 @@ static uint32_t scan_unity_text(const char *body, const size_t size, const scan_
                     if (stop_any || (flags & want_mask) == want_mask) return flags;
                 }
             }
+        }
+
+        // A NavMesh baked in the editor, a scene's own or a NavMeshSurface's: "  m_NavMeshData: {fileID: 23800000, guid: ..."
+        if ((want_mask & SCAN_NAVMESH) && navmeshes_asked && len > 38 && memcmp(line, "  m_NavMeshData: {fileID: ", 26) == 0 && line[26] != '0') {
+            flags |= SCAN_NAVMESH;
+            if (stop_any || (flags & want_mask) == want_mask) return flags;
         }
 
         // GUID references ("guid: <32hex>") and optional m_SourcePrefab extraction
@@ -3001,6 +3015,7 @@ static void read_component(expansion *x, node *n, const map_component *c, const 
 }
 
 static bool physics_component(const map_component *c);
+static int navmesh_place(const map_component *c); // Which of its object's NavMeshSurfaces, or -1 (unity_navmeshes.inc)
 static const map_component animator_component; // The package's PurrAnimator (unity_animators.inc)
 static const map_component mesh_collider_component = {.name = (char *)"PurrMeshCollider"};
 static const map_component chunk_viewer_component = {.name = (char *)"PurrChunkViewer"};
@@ -3135,7 +3150,7 @@ static void scan_guid_insert(scan_guid_table *t, const char *guid, const uint32_
 static void build_scan_guids(scan_guid_table *t, const char (*scripts)[33], const int script_count)
 {
     free(t->slots);
-    const int total = 5 + PURR_TWINS + script_count;
+    const int total = 6 + PURR_TWINS + script_count;
     int cap = 64;
     while (cap < total * 2) cap *= 2;
     t->slots = calloc((size_t)cap, sizeof *t->slots);
@@ -3146,6 +3161,7 @@ static void build_scan_guids(scan_guid_table *t, const char (*scripts)[33], cons
     scan_guid_insert(t, PURR_MESH_COLLIDER_GUID, SCAN_MESH_COLLIDER);
     scan_guid_insert(t, PURR_CHUNK_VIEWER_GUID, SCAN_CHUNK_VIEWER);
     scan_guid_insert(t, PURR_CAR_GUID, SCAN_PHYSICS_3D);
+    if (navmeshes_asked) scan_guid_insert(t, NAVMESH_SURFACE_GUID, SCAN_NAVMESH);
     for (int i = 0; i < PURR_TWINS; i++) {
         scan_guid_insert(t, purr_twins[i].guid, physics_2d(purr_twins[i].as) ? SCAN_PHYSICS_2D : SCAN_PHYSICS_3D);
     }
@@ -3391,6 +3407,7 @@ static bool model_expanded(project *p, const asset *file, const yaml_file *f, as
 static void physics_read(struct expansion *x);
 static void physics_car_read(owned *o, const yaml_node *body, const char *file);
 static void animator_read(struct expansion *x); // The package's PurrAnimator (unity_animators.inc)
+static void navmesh_read(struct expansion *x); // Unity's NavMeshSurface (unity_navmeshes.inc)
 static void purr_extras_read(struct expansion *x)
 {
     const yaml_file *f = x->f;
@@ -3610,6 +3627,7 @@ static bool expand_with_body(project *p, asset *file, const int depth, char *pre
     }
     physics_read(&x); // Unity's own physics components (unity_physics.inc)
     animator_read(&x); // ...and the package's PurrAnimator (unity_animators.inc)
+    navmesh_read(&x); // ...and its NavMeshSurfaces, where the game's code asks them (unity_navmeshes.inc)
     purr_extras_read(&x); // ...and PurrMeshCollider / PurrChunkViewer
     // Parents: each own Transform's children in its order, then what went under an instance's objects
     for (int i = 0; i < f->count; i++) {
@@ -5326,6 +5344,7 @@ static bool entity_itself(const node *n)
 #include "unity_hints.inc"
 #include "unity_referenced.inc"
 #include "unity_hides.inc"
+#include "unity_navmeshes.inc"
 
 // An entity's GameObject: one in the match that is an entity by itself (entity_itself), by being under one whose code asks
 // what is under it (unity_children.inc), by being on a path the code finds objects by (unity_names.inc), or by being
@@ -5513,6 +5532,7 @@ static void write_entity(emitter *e, node *n, const trs placement, const int dep
     physics_write(e, n, depth); // Unity's own Rigidbody and colliders (unity_physics.inc)
     physics2d_write(e, n, depth); // ...and its 2D ones (unity_physics2d.inc)
     animator_write(e, n, depth); // ...and the package's PurrAnimator (unity_animators.inc)
+    navmesh_write(e, n, depth, !transform); // ...and the NavMeshes baked for it (unity_navmeshes.inc)
     // ...and the bone it is of one (unity_posed.inc)
     if (transform && !physics_transformless(e, n) && !referenced_unplaced(n)) posed_write(e, n, depth);
     const owned *mc = purr_extra_owned(n, &mesh_collider_component);
@@ -6079,10 +6099,11 @@ static const char *const stamped_extensions[] = {".prefab", ".unity", ".meta", "
 #define STAMPED_EXTENSIONS ((int)(sizeof stamped_extensions / sizeof stamped_extensions[0]))
 
 // Build Settings, whose first scene the match starts with; Physics' and Physics 2D's settings, which the match falls by
-// (unity_physics.inc, unity_physics2d.inc); the Input Manager's, whose names the code reads (unity_input.inc); and the
+// (unity_physics.inc, unity_physics2d.inc); the Input Manager's, whose names the code reads (unity_input.inc); the
+// NavMeshes' agent types and areas (unity_navmeshes.inc); and the
 // game's components as Unity has them, which their YAML is read by
 static const char *const stamped_files[] = {"ProjectSettings/EditorBuildSettings.asset", "ProjectSettings/DynamicsManager.asset",
-    "ProjectSettings/Physics2DSettings.asset", "ProjectSettings/InputManager.asset", "Packages/dev.purrnet.cheetah.generated/components.json"};
+    "ProjectSettings/Physics2DSettings.asset", "ProjectSettings/InputManager.asset", "ProjectSettings/NavMeshAreas.asset", "Packages/dev.purrnet.cheetah.generated/components.json"};
 #define STAMPED_FILES ((int)(sizeof stamped_files / sizeof stamped_files[0]))
 
 void unity_assets_say_reads(const char *assets)
@@ -6172,6 +6193,7 @@ unsigned long long unity_meshes_stamp(const char *assets)
     disk_find(folder, ".mesh", stamp_file, &h);
     disk_find(folder, ".terrain", stamp_file, &h);  // ...and the terrains' (unity_meshes.inc, terrain_shape)
     disk_find(folder, ".shapes2d", stamp_file, &h); // ...and a scene's tilemaps' and composites' (unity_physics2d.inc)
+    disk_find(folder, ".navmesh", stamp_file, &h);  // ...and the NavMeshes' (unity_navmeshes.inc)
     free(folder);
     // ...and the controllers and clips the editor exported for PurrAnimators (unity_animators.inc)
     folder = path_join(project, ANIMATOR_EXPORTS);
@@ -6269,6 +6291,7 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     }
     meshes_begin(&p); // What the MeshColliders it reads name (unity_meshes.inc)
     animators_begin(&p); // ...and the PurrAnimators (unity_animators.inc)
+    navmeshes_begin(&p); // ...and the NavMeshSurfaces (unity_navmeshes.inc)
     if (!unity_mappings_read(packages, package_count, &p.mappings)) p.failed = true;
     read_components(&p); // Before walking Assets so we know whether ScriptableObject .asset metas are needed
     static const char *const walk_exts[1] = {".meta"};
@@ -6415,6 +6438,7 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     char *mesh_assets = NULL;
     out->meshes = meshes_take(&mesh_assets); // ...and the meshes its MeshColliders name (unity_meshes.inc)
     char *animator_assets = animators_take(&out->meshes); // ...and the controllers its PurrAnimators play (unity_animators.inc)
+    char *navmesh_rows = navmeshes_take(&out->meshes); // ...and the NavMeshes its code asks (unity_navmeshes.inc)
     models_take(&p, &out->meshes); // ...and the models whose instances it adds to (unity_models.inc)
     const bool whole = packages_unity_assets(p.assets);
     out->items[0].text = unity_declarations(&p, scenes, scene_count, first, loads, builds.count, whole);
@@ -6459,6 +6483,11 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     if (animator_assets) {
         grow((void **)&out->items, &capacity, out->count, sizeof *out->items);
         out->items[out->count++] = (unity_source){dup(UNITY_ANIMATORS_PATH), animator_assets, NULL};
+    }
+    // ...and the NavMeshes baked in the editor, where the game's code asks them
+    if (navmesh_rows) {
+        grow((void **)&out->items, &capacity, out->count, sizeof *out->items);
+        out->items[out->count++] = (unity_source){dup(UNITY_NAVMESHES_PATH), navmesh_rows, NULL};
     }
     // The game's data, its ScriptableObject assets' rows
     if (rows) {

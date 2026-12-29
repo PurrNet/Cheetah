@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AI/Navigation/NavAreaBase.h"
 #include "CollisionQueryParams.h"
 #include "Engine/HitResult.h"
 #include "GameFramework/Actor.h"
@@ -370,6 +371,41 @@ struct FMatchNavMesh
 	int32 Nearest(const FVector& Point, FVector& OnSurface, int32 AreaMask = -1) const { return Purr::Outside<int32>(TEXT("FMatchNavMesh::Nearest")); }
 	/** Whether the ground ends on the way from From straight to To. Hit is where, or To. */
 	bool Raycast(const FVector& From, const FVector& To, FVector& Hit, int32 AreaMask = -1) const { return Purr::Outside<bool>(TEXT("FMatchNavMesh::Raycast")); }
+};
+
+/** The ground made for one of the project's agents, by its name in Project Settings > Navigation System: FMatchNavigation::For(TEXT("Large")). Keep it in a UPROPERTY, or ask it at once. */
+USTRUCT(BlueprintType)
+struct FMatchNavAgent
+{
+	GENERATED_BODY()
+
+	/** None is the project's first. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah") FName Name;
+
+	/** Fills Corners with the points to walk to in turn, the start's and the end's included, each on the ground. */
+	EPathStatus FindPath(const FVector& From, const FVector& To, TArray<FVector>& Corners, int32 AreaMask = -1) const { return Purr::Outside<EPathStatus>(TEXT("FMatchNavigation::FindPath")); }
+	/** The point of the ground nearest Point. False for no ground, and it's Point then. */
+	bool Nearest(const FVector& Point, FVector& OnGround, int32 AreaMask = -1) const { return Purr::Outside<bool>(TEXT("FMatchNavigation::Nearest")); }
+	/** Whether the ground ends on the way from From straight to To. Hit is where, or To. */
+	bool Raycast(const FVector& From, const FVector& To, FVector& Hit, int32 AreaMask = -1) const { return Purr::Outside<bool>(TEXT("FMatchNavigation::Raycast")); }
+};
+
+/**
+ * Paths over the ground that the level's Nav Mesh Bounds Volumes have made in the editor: FMatchNavigation::FindPath(From, To, Corners). There's nothing
+ * to add to the level, and every machine gets the same path, to the bit. An AreaMask has a bit for each area it may walk, and -1 is every one.
+ */
+struct FMatchNavigation
+{
+	/** Fills Corners with the points to walk to in turn, the start's and the end's included, each on the ground. */
+	static EPathStatus FindPath(const FVector& From, const FVector& To, TArray<FVector>& Corners, int32 AreaMask = -1) { return Purr::Outside<EPathStatus>(TEXT("FMatchNavigation::FindPath")); }
+	/** The point of the ground nearest Point. False for no ground, and it's Point then. */
+	static bool Nearest(const FVector& Point, FVector& OnGround, int32 AreaMask = -1) { return Purr::Outside<bool>(TEXT("FMatchNavigation::Nearest")); }
+	/** Whether the ground ends on the way from From straight to To. Hit is where, or To. */
+	static bool Raycast(const FVector& From, const FVector& To, FVector& Hit, int32 AreaMask = -1) { return Purr::Outside<bool>(TEXT("FMatchNavigation::Raycast")); }
+	/** The ground made for another of the project's agents, by its name in Project Settings > Navigation System. Without it, it's the first's. */
+	static FMatchNavAgent For(FName Agent) { return Purr::Outside<FMatchNavAgent>(TEXT("FMatchNavigation::For")); }
+	/** The bit an AreaMask has for an area: MaskOf(UNavArea_Road::StaticClass()) for its ground alone, and ~MaskOf(...) for all the rest. */
+	static int32 MaskOf(TSubclassOf<UNavAreaBase> Area) { return Purr::Outside<int32>(TEXT("FMatchNavigation::MaskOf")); }
 };
 
 /**

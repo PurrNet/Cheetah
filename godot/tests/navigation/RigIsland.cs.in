@@ -1,0 +1,10 @@
+using PurrNet.Cheetah;
+
+// island.gd in C#: ground with a region of its own, which nothing moves. In a scene code makes, it's where that puts it
+public partial class RigIsland : SimulatedIdentity
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step() => Ticks++;
+}

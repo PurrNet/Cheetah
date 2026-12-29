@@ -41,6 +41,11 @@
             "define": "PURR_UNITY_ANIMATION"
         },
         {
+            "name": "com.unity.modules.ai",
+            "expression": "1.0.0",
+            "define": "PURR_UNITY_AI"
+        },
+        {
             "name": "com.unity.modules.uielementscontrols",
             "expression": "1.0.0",
             "define": "PURR_UI_CONTROLS"

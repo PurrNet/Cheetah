@@ -21,9 +21,9 @@ namespace PurrNet.Cheetah.Editor
     // missing, or older than its model, its import settings or its TerrainData, is exported; after one, so is one the
     // build listed that wasn't, and the game is built once more with it (PurrBuild). Nothing is said of it: the
     // Console is for what needs fixing. The list's `animator` lines, a PurrAnimator's controller on its avatar, are
-    // PurrAnimators' to export, and its `model` lines, a model's objects an instance of it adds to, PurrModels'. A mesh
-    // kept in a scene's or a prefab's own file (ProBuilder's) is listed by that file's guid, and is PurrKeptMeshes' to
-    // say the staleness of, and to find in a scene.
+    // PurrAnimators' to export, its `model` lines, a model's objects an instance of it adds to, PurrModels', and its
+    // `navmesh` lines, a NavMesh simulated code asks, PurrNavMeshes'. A mesh kept in a scene's or a prefab's own file
+    // (ProBuilder's) is listed by that file's guid, and is PurrKeptMeshes' to say the staleness of, and to find in a scene.
     //
     // An export is the asset's own numbers, with no arithmetic on them: a mesh's points each once, two being one where
     // every bit of them is the same, and the triangles of its submeshes in their order, a quad two of them, a triangle
@@ -85,6 +85,14 @@ namespace PurrNet.Cheetah.Editor
                 if (parts.Length == 3 && parts[2] == "model")
                 {
                     if (parts[0].Length == 32 && PurrModels.Export(parts[0])) exported++;
+                    continue;
+                }
+                if (parts.Length == 3 && parts[2] == "navmesh")
+                {
+#if PURR_UNITY_AI
+                    if (parts[0].Length == 32 && long.TryParse(parts[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var navMesh)
+                        && PurrNavMeshes.Export(Folder, parts[0], navMesh)) exported++;
+#endif
                     continue;
                 }
                 var terrain = parts.Length == 3 && parts[2] == "terrain";

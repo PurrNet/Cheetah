@@ -2,12 +2,63 @@
 
 # Navigation
 
-`Navigation.NavMesh` finds paths over walkable triangles you give it: the shortest path between two points, the
-nearest walkable point, and whether a straight walk along the ground is blocked. It runs in simulated code, and every
-machine gets the same path, to the bit.
+Simulated code finds paths over walkable ground: the shortest path between two points, the nearest walkable point, and
+whether a straight walk along the ground is blocked. Every machine gets the same path, to the bit.
 
-Up is +Y, and the triangles face up. Build one from a mesh made in code (see [Procedural geometry](geometry.md)),
-keep it in a field, and query it each tick.
+The ground is the navigation mesh you bake in your editor, or, for a level made in code,
+[triangles your code gives](#a-navigation-mesh-made-in-code).
+
+## The ground you bake
+
+Bake it as for Godot's own agents: a **NavigationRegion3D** with **Bake NavigationMesh** pressed, and the scene saved. Then
+ask from any simulated code. There is nothing to add to the scene.
+
+```csharp
+using System.Collections.Generic;
+
+public partial class Guard : SimulatedIdentity
+{
+    public Vector3 Goal = new Vector3(8f, 0f, 8f);
+    public float Speed = 3f;
+    public bool CutOff;
+
+    [Simulate]
+    void Walk()
+    {
+        var corners = new List<Vector3>();
+        CutOff = Navigation.FindPath(Position, Goal, corners) != Navigation.PathStatus.Complete;
+        foreach (var corner in corners)
+        {
+            if (Position.DistanceTo(corner) < 0.05f) continue;     // it stands there already
+            Position = Position.MoveToward(corner, Speed * Match.DeltaTime);
+            break;
+        }
+    }
+}
+```
+
+| Call | Gives |
+|---|---|
+| `Navigation.FindPath(from, to, corners)` | The path's corners in `corners`, and `Navigation.PathStatus`: `Complete`; `Partial`, as near as it gets; or `Invalid`, with no ground to walk |
+| `Navigation.Nearest(point, out onGround)` | The nearest walkable point, and `false` with no ground |
+| `Navigation.Raycast(from, to, out stop)` | `true` when the walk leaves the ground, and `stop`, where it does |
+
+Each takes a mask of navigation layers before its last argument, to walk only the regions on them: `1 << 1` is layer 2.
+Travel and enter costs count as they do for Godot's agents. For a larger agent, bake a region with its radius on a layer of
+its own.
+
+A search costs far more than a step. With many walkers, keep the corners in a field, and ask again when the goal has moved.
+
+What it doesn't do yet:
+
+- **The ground is as it was baked.** An obstacle or a new wall doesn't cut into it while the match plays.
+- **Links aren't walked**: a jump, a ladder or a door between two pieces of ground.
+- **Nothing walks by itself or steers round others.** Your code follows the corners.
+
+## A navigation mesh made in code
+
+A level made in code gives its walkable triangles itself, to a `Navigation.NavMesh`. Up is +Y, and the triangles face up.
+Build one from a mesh (see [Procedural geometry](geometry.md)), keep it in a field, and query it each tick.
 
 The first corner is the start projected onto the mesh. On open ground a direct path usually
 has just two corners, the start and the goal. A turn can lie on a tile edge, and adjacent corners
@@ -55,7 +106,7 @@ public partial class Walker : SimulatedIdentity
 }
 ```
 
-It isn't Godot's `NavigationRegion3D` or `NavigationAgent3D`.
+Godot's own `NavigationAgent3D` and `NavigationServer3D` stay outside simulated code.
 
 ## What it answers
 

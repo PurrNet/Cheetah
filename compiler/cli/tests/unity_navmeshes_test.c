@@ -1,0 +1,403 @@
+// The NavMeshes baked in Unity's editor (unity_navmeshes.inc), for simulated code that asks them: what the bake writes of
+// each NavMeshSurface's of a scene, a prefab and a prefab placed in a scene and baked there, and of the one the older
+// Navigation window baked for a scene; what it says of each it leaves out and why, and in a player's build; the ones it
+// lists for the editor to export; the calls that ask an agent type no NavMesh is for; and none of it where no code asks.
+
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L // fileno, dup, utime's time_t
+#endif
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "sys.h"
+#include "purr_test.h"
+#include "unity_assets.h"
+
+#ifdef _WIN32
+#include <io.h>
+#include <sys/utime.h>
+#define test_dup _dup
+#define test_dup2 _dup2
+#define test_fileno _fileno
+#define test_close _close
+#define test_utime _utime
+#define test_utimbuf _utimbuf
+#else
+#include <unistd.h>
+#include <utime.h>
+#define test_dup dup
+#define test_dup2 dup2
+#define test_fileno fileno
+#define test_close close
+#define test_utime utime
+#define test_utimbuf utimbuf
+#endif
+
+#define SCRATCH PURR_UNITY_SCRATCH "_navmeshes"
+#define EXPORTS SCRATCH "/Library/Purr/meshes/"
+// NavMesh assets
+#define FLOOR "aaf10000000000000000000000000001"  // Humanoid's
+#define LARGE "aaf10000000000000000000000000002"  // Large's
+#define OLDER "aaf10000000000000000000000000003"  // The scene's own, baked by the older window
+#define ISLE "aaf10000000000000000000000000004"   // The prefab's
+#define PLACED "aaf10000000000000000000000000005" // The prefab's where a scene has it, baked there
+#define UNSEEN "aaf10000000000000000000000000006" // Not exported
+#define BROKEN "aaf10000000000000000000000000007" // Exported as no NavMesh is
+#define EMPTY "aaf10000000000000000000000000008"  // Nowhere to walk
+#define AGED "aaf10000000000000000000000000009"   // Exported before it was baked again
+#define THING "aaf1000000000000000000000000cafe"  // Thing.cs: a simulated class
+#define PREFAB "aaf1000000000000000000000000beef" // Island.prefab
+
+#define DATA(guid) "{fileID: 23800000, guid: " guid ", type: 2}"
+#define AT(guid) guid "_23800000"
+// A GameObject `id` (its documents id00, id01...) at `at`, `active` or not, under `father` (0 for none)
+#define NODE(id, name, active, at, father, children) \
+    "--- !u!1 &" #id "00\nGameObject:\n  m_Component:\n  - component: {fileID: " #id "01}\n  m_Name: " name "\n  m_IsActive: " active "\n" \
+    "--- !u!4 &" #id "01\nTransform:\n  m_GameObject: {fileID: " #id "00}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n" \
+    "  m_LocalPosition: " at "\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children:" children "\n  m_Father: {fileID: " #father "}\n"
+#define ZERO "{x: 0, y: 0, z: 0}"
+#define OBJECT(id, name) NODE(id, name, "1", ZERO, 0, " []")
+#define SURFACE(id, n, enabled, data) \
+    "--- !u!114 &" #id "0" #n "\nMonoBehaviour:\n  m_GameObject: {fileID: " #id "00}\n  m_Enabled: " enabled "\n" \
+    "  m_Script: {fileID: 11500000, guid: " NAVMESH_SURFACE_GUID ", type: 3}\n  m_AgentTypeID: 0\n  m_NavMeshData: " data "\n"
+#define SIMULATED(id, n) \
+    "--- !u!114 &" #id "0" #n "\nMonoBehaviour:\n  m_GameObject: {fileID: " #id "00}\n  m_Enabled: 1\n" \
+    "  m_Script: {fileID: 11500000, guid: " THING ", type: 3}\n"
+#define WINDOW(data) "--- !u!196 &4\nNavMeshSettings:\n  serializedVersion: 2\n  m_NavMeshData: " data "\n"
+#define ISLAND(id, modifications) \
+    "--- !u!1001 &" #id "\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 0}\n    m_Modifications:" modifications "\n" \
+    "    m_RemovedComponents: []\n  m_SourcePrefab: {fileID: 100100000, guid: " PREFAB ", type: 3}\n"
+
+static const char *const level[] = {
+    WINDOW(DATA(OLDER)),
+    // The ground: a surface for each agent type
+    OBJECT(10, "Ground") SURFACE(10, 2, "1", DATA(FLOOR)) SURFACE(10, 3, "1", DATA(LARGE)),
+    // An entity with a surface of its own, one under it that's off, and one it's under
+    NODE(11, "Lift", "1", "{x: 5, y: 0, z: 0}", 0, "\n  - {fileID: 1201}\n  - {fileID: 1301}") SIMULATED(11, 2) SURFACE(11, 3, "1", DATA(FLOOR)),
+    NODE(12, "Deck", "1", "{x: 0, y: 2, z: 0}", 1101, " []") SURFACE(12, 2, "1", DATA(LARGE)),
+    NODE(13, "Shut", "0", "{x: 0, y: 4, z: 0}", 1101, " []") SURFACE(13, 2, "1", DATA(FLOOR)),
+    // The prefab as it is, and baked again where it's placed
+    ISLAND(500, " []"),
+    ISLAND(501, "\n    - target: {fileID: 103, guid: " PREFAB ", type: 3}\n      propertyPath: m_NavMeshData\n      value:\n"
+                "      objectReference: " DATA(PLACED)),
+    // Disabled: nothing of it, and nothing said
+    OBJECT(14, "Unused") SURFACE(14, 2, "0", DATA(UNSEEN)),
+    NULL,
+};
+
+static const char *const left_out[] = {
+    OBJECT(20, "Unbaked") SURFACE(20, 2, "1", "{fileID: 0}"),
+    OBJECT(21, "Unseen") SURFACE(21, 2, "1", DATA(UNSEEN)),
+    OBJECT(22, "Broken") SURFACE(22, 2, "1", DATA(BROKEN)),
+    OBJECT(23, "Nowhere") SURFACE(23, 2, "1", DATA(EMPTY)),
+    OBJECT(24, "Aged") SURFACE(24, 2, "1", DATA(AGED)),
+    NULL,
+};
+
+static const char island[] =
+    "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n" NODE(1, "Island", "1", ZERO, 0, " []") SIMULATED(1, 2) SURFACE(1, 3, "1", DATA(ISLE));
+
+static const char settings[] =
+    "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!126 &1\nNavMeshProjectSettings:\n  m_ObjectHideFlags: 0\n  serializedVersion: 2\n"
+    "  areas:\n  - name: Walkable\n    cost: 1\n  - name: Not Walkable\n    cost: 1\n  - name: Jump\n    cost: 2\n  - name: Mud\n    cost: 5\n"
+    "  m_LastAgentTypeID: -887442657\n  m_Settings:\n  - serializedVersion: 3\n    agentTypeID: 0\n    agentRadius: 0.5\n    agentClimb: 0.75\n"
+    "  - serializedVersion: 3\n    agentTypeID: -1372625422\n    agentRadius: 1.5\n    agentClimb: 1.25\n"
+    "  m_SettingNames:\n  - Humanoid\n  - Large\n";
+
+// The game's facts: Thing, and the calls that ask a baked NavMesh
+#define FACTS(asks) \
+    "{\"version\": 1, \"assembly\": \"Game\", \"identities\": [{\"name\": \"Thing\", \"class\": \"Thing\", " \
+    "\"file\": \"Assets/Thing.cs\", \"line\": 1, \"fields\": [], \"requires\": [], \"methods\": [], \"commands\": []}], " \
+    "\"navigation\": [" asks "]}\n"
+#define ASK(said, agent, line) "{\"said\": \"" said "\", \"agent\": " agent ", \"file\": \"Assets/Thing.cs\", \"line\": " line "}"
+#define FIND ASK("Navigation.FindPath", "\"\"", "5")
+
+static bool has(const char *text, const char *part)
+{
+    if (text && strstr(text, part)) return true;
+    printf("    no '%s' in:\n%s\n", part, text ? text : "(missing)");
+    return false;
+}
+
+static bool lacks(const char *text, const char *part)
+{
+    if (!text || !strstr(text, part)) return true;
+    printf("    '%s' in:\n%s\n", part, text);
+    return false;
+}
+
+static int times(const char *text, const char *part)
+{
+    int n = 0;
+    for (const char *at = text; at && (at = strstr(at, part)) != NULL; at += strlen(part)) n++;
+    return n;
+}
+
+static const char *text_of(const unity_sources *s, const char *path)
+{
+    for (int i = 0; i < s->count; i++) {
+        if (strcmp(s->items[i].path, path) == 0) return s->items[i].text;
+    }
+    return NULL;
+}
+
+static void write_asset(const char *name, const char *guid, const char *body)
+{
+    char path[512], meta[512];
+    snprintf(path, sizeof path, SCRATCH "/Assets/%s", name);
+    sys_write_text(path, body);
+    snprintf(path, sizeof path, SCRATCH "/Assets/%s.meta", name);
+    snprintf(meta, sizeof meta, "fileFormatVersion: 2\nguid: %s\n", guid);
+    sys_write_text(path, meta);
+}
+
+static void write_scene(const char *const *parts)
+{
+    static const char head[] = "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n";
+    size_t size = sizeof head;
+    for (int i = 0; parts[i]; i++) size += strlen(parts[i]);
+    char *whole = malloc(size);
+    if (!whole) abort();
+    strcpy(whole, head);
+    for (int i = 0; parts[i]; i++) strcat(whole, parts[i]);
+    write_asset("Level.unity", "aaf1000000000000000000000000f001", whole);
+    free(whole);
+}
+
+// A NavMesh asset, and its export as the editor writes one: a square of `side`, its second triangle mud
+static void write_navmesh(const char *name, const char *guid, const char *agent, const char *place, const int side)
+{
+    char text[1024];
+    snprintf(text, sizeof text, "%s.asset", name);
+    write_asset(text, guid, "%YAML 1.1\n");
+    if (!agent) return;
+    char path[512];
+    snprintf(path, sizeof path, EXPORTS "%s_23800000.navmesh", guid);
+    if (side) {
+        snprintf(text, sizeof text, "{ \"purrnavmesh\": 1, \"agentTypeID\": %s, %s,\n\"vertices\": [0,0,0,0,0,%d,%d,0,0,%d,0,%d],\n"
+                 "\"indices\": [0,1,2,2,1,3],\n\"areas\": [0,3] }\n", agent, place, side, side, side, side);
+    } else {
+        snprintf(text, sizeof text, "{ \"purrnavmesh\": 1, \"agentTypeID\": %s, %s,\n\"vertices\": [],\n\"indices\": [],\n\"areas\": [] }\n", agent, place);
+    }
+    sys_write_text(path, text);
+}
+
+#define HERE "\"position\": [0,0,0], \"rotation\": [0,0,0,1]"
+
+static void make_project(const char *const *scene, const char *facts)
+{
+    sys_remove_tree(SCRATCH);
+    sys_mkdirs(SCRATCH "/Assets");
+    sys_mkdirs(SCRATCH "/ProjectSettings");
+    sys_mkdirs(EXPORTS);
+    sys_mkdirs(SCRATCH "/" UNITY_CSHARP_FOLDER);
+    sys_write_text(SCRATCH "/ProjectSettings/NavMeshAreas.asset", settings);
+    write_navmesh("Floor", FLOOR, "0", HERE, 4);
+    write_navmesh("Large", LARGE, "-1372625422", HERE, 6);
+    write_navmesh("Older", OLDER, "0", "\"position\": [1,2,3], \"rotation\": [0,0.7071068,0,0.7071068]", 8);
+    write_navmesh("Isle", ISLE, "0", "\"position\": [40,0,0], \"rotation\": [0,0,0,1]", 10);
+    write_navmesh("Placed", PLACED, "0", "\"position\": [50,0,0], \"rotation\": [0,0,0,1]", 12);
+    write_navmesh("Unseen", UNSEEN, NULL, NULL, 0);
+    write_navmesh("Broken", BROKEN, "\"none\"", HERE, 2);
+    write_navmesh("Empty", EMPTY, "0", HERE, 0);
+    write_navmesh("Aged", AGED, "0", HERE, 14);
+    // ...the aged one exported an hour before it was baked again
+    const int64_t saved = sys_mtime(SCRATCH "/Assets/Aged.asset");
+    struct test_utimbuf before = {(time_t)(saved - 3600), (time_t)(saved - 3600)};
+    test_utime(EXPORTS AT(AGED) ".navmesh", &before);
+    write_asset("Thing.cs", THING, "public class Thing : SimulatedIdentity { }\n");
+    write_asset("Island.prefab", PREFAB, island);
+    sys_write_text(SCRATCH "/" UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX, facts);
+    write_scene(scene);
+}
+
+static bool bake_saying(unity_sources *s, char *said, const size_t capacity)
+{
+    said[0] = '\0';
+    FILE *capture = tmpfile();
+    if (!capture) return false;
+    fflush(stderr);
+    const int saved = test_dup(test_fileno(stderr));
+    test_dup2(test_fileno(capture), test_fileno(stderr));
+    const bool read = unity_assets_read(SCRATCH "/Assets", NULL, 0, s);
+    fflush(stderr);
+    test_dup2(saved, test_fileno(stderr));
+    test_close(saved);
+    rewind(capture);
+    size_t n = 0;
+    for (int c; (c = fgetc(capture)) != EOF;) {
+        if (c != '\r' && n + 1 < capacity) said[n++] = (char)c;
+    }
+    said[n] = '\0';
+    fclose(capture);
+    return read;
+}
+
+#define BAKED(guid) "Navigation.Surface { baked = Navigation.Baked.N_" AT(guid)
+
+// A scene's surfaces are its own entity's, but for those on or under a simulated object, which are that one's, each where
+// it is under it; and the data are declared once each, as the project's settings have their agent type and areas
+PURR_TEST(unity_navmeshes_carried)
+{
+    make_project(level, FACTS(FIND ", " ASK("Navigation.For(\\\"Large\\\").Raycast", "\"Large\"", "6")));
+    unity_sources s;
+    static char said[32768];
+    unity_assets_set_meshes(false);
+    PURR_CHECK(bake_saying(&s, said, sizeof said));
+    const char *text = text_of(&s, "Assets/Level.unity");
+    // The older window's where it was baked, and the ground's two agent types
+    PURR_CHECK(has(text, "    UnityEngine.Source { asset = 1, node = 0 };\n"
+                         "    Navigation.Surfaces { all = [" BAKED(OLDER) ", position = float3(1, 2, 3), rotation = quaternion(0, 0.7071068, 0, 0.7071068) }, "
+                         BAKED(FLOOR) " }, " BAKED(LARGE) " }] };\n"));
+    // The lift's, and what's under it that's on
+    PURR_CHECK(has(text, "        Navigation.Surfaces { all = [" BAKED(FLOOR) " }, " BAKED(LARGE) ", position = float3(0, 2, 0) }] };\n"));
+    // The prefab's own, and where the scene baked it again, that
+    PURR_CHECK(has(text, "        Navigation.Surfaces { all = [" BAKED(ISLE) " }] };\n") && has(text, "        Navigation.Surfaces { all = [" BAKED(PLACED) " }] };\n"));
+    PURR_CHECK(times(text, "Navigation.Surfaces {") == 4 && lacks(text, UNSEEN));
+    PURR_CHECK(has(text_of(&s, "Assets/Island.prefab"), "    Navigation.Surfaces { all = [" BAKED(ISLE) " }] };\n"));
+    const char *rows = text_of(&s, UNITY_NAVMESHES_PATH);
+    PURR_CHECK(times(rows, "data Navigation.Baked N_") == 5 && times(rows, "agent = \"Humanoid\", first = true\n") == 4 && times(rows, "agent = \"Large\"\n") == 1);
+    PURR_CHECK(has(rows, "data Navigation.Baked N_" AT(FLOOR) "\n{\n    mesh = Navigation.NavMesh { vertices = [float3(0, 0, 0), float3(0, 0, 4), float3(4, 0, 0), "
+                         "float3(4, 0, 4)], indices = [0, 1, 2, 2, 1, 3], areas = [0, 3], costs = [1, 1, 2, 5], neighbors = [-1, 1, -1, 0, -1, -1]"));
+    // Each the bake met, for the editor to export
+    PURR_CHECK(times(s.meshes, " 23800000 navmesh\n") == 5 && has(s.meshes, FLOOR " 23800000 navmesh\n") && lacks(s.meshes, UNSEEN));
+    PURR_CHECK(!said[0] || lacks(said, "a"));
+    unity_sources_free(&s);
+}
+
+// Each left out, or not as it's now, is said with what to do about it; and those not exported are listed
+PURR_TEST(unity_navmeshes_left_out)
+{
+    make_project(left_out, FACTS(FIND));
+    unity_sources s;
+    static char said[32768];
+    unity_assets_set_meshes(false);
+    PURR_CHECK(bake_saying(&s, said, sizeof said));
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Unbaked (\"Unbaked\") has a NavMeshSurface that isn't baked, so simulated code finds no path on it. "
+                         "Press Bake on it in the editor and save, or disable it\n"));
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Unseen (\"Unseen\") has a NavMesh (Assets/Unseen.asset) the editor hasn't exported yet, so it's left out "
+                         "of this build. The editor will export it and rebuild. If you use purr alone, build in the editor first\n"));
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Broken (\"Broken\") has a NavMesh (Assets/Broken.asset) purr can't read as the editor exported it, so it's "
+                         "left out of this build."));
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Nowhere (\"Nowhere\") has a NavMesh (Assets/Empty.asset) with nowhere to walk, so simulated code finds no "
+                         "path on it. Bake it over ground its agent type fits on, or disable its NavMeshSurface\n"));
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Aged (\"Aged\") has a NavMesh (Assets/Aged.asset) that was baked again since the editor exported it, so "
+                         "simulated code walks the old one. Build in the editor to update it\n"));
+    PURR_CHECK(times(said, "warning") == 5 && lacks(said, "error"));
+    PURR_CHECK(has(text_of(&s, "Assets/Level.unity"), "    Navigation.Surfaces { all = [" BAKED(EMPTY) " }, " BAKED(AGED) " }] };\n"));
+    PURR_CHECK(has(s.meshes, UNSEEN " 23800000 navmesh\n") && has(s.meshes, BROKEN " 23800000 navmesh\n"));
+    unity_sources_free(&s);
+
+    // A player's build has them all, or none is made
+    unity_assets_set_meshes(true);
+    PURR_CHECK(!bake_saying(&s, said, sizeof said));
+    unity_assets_set_meshes(false);
+    PURR_CHECK(has(said, "Assets/Level.unity: error: Unseen (\"Unseen\") has a NavMesh (Assets/Unseen.asset) the editor hasn't exported. Build the game in the "
+                         "editor, then build the player again (on a build server, first run the editor with -executeMethod "
+                         "PurrNet.Cheetah.Editor.PurrBuild.Batch)\n"));
+    unity_sources_free(&s);
+}
+
+// A NavMesh kept in the scene itself has no asset for the editor to export
+PURR_TEST(unity_navmeshes_saved_inside_the_scene)
+{
+    static const char *const inside[] = {OBJECT(20, "Inside") SURFACE(20, 2, "1", "{fileID: 1234}"), NULL};
+    make_project(inside, FACTS(FIND));
+    unity_sources s;
+    static char said[32768];
+    PURR_CHECK(!bake_saying(&s, said, sizeof said));
+    PURR_CHECK(has(said, "Assets/Level.unity: error: Inside (\"Inside\") has a NavMeshSurface whose NavMesh is saved inside the scene or prefab, where the editor "
+                         "can't export it. Press Clear and then Bake on it, which saves the NavMesh as its own asset\n"));
+    unity_sources_free(&s);
+}
+
+// A prefab's surface that isn't baked is said, unless a scene that has the prefab baked it there
+PURR_TEST(unity_navmeshes_of_a_prefab_not_baked)
+{
+    static const char unbaked[] =
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n" NODE(1, "Island", "1", ZERO, 0, " []") SIMULATED(1, 2) SURFACE(1, 3, "1", "{fileID: 0}");
+    static const char *const nowhere[] = {OBJECT(10, "Ground") SURFACE(10, 2, "1", DATA(FLOOR)), NULL};
+    unity_sources s;
+    static char said[32768];
+    make_project(nowhere, FACTS(FIND));
+    write_asset("Island.prefab", PREFAB, unbaked);
+    PURR_CHECK(bake_saying(&s, said, sizeof said));
+    PURR_CHECK(has(said, "Assets/Island.prefab: warning: Island (\"\") has a NavMeshSurface that isn't baked, so simulated code finds no path on it where the "
+                         "match spawns the prefab. Open the prefab, press Bake on it and save, or disable it\n"));
+    PURR_CHECK(times(said, "warning") == 1);
+    unity_sources_free(&s);
+    // Placed twice and baked in one of the places: the other is said, in the scene
+    make_project(level, FACTS(FIND));
+    write_asset("Island.prefab", PREFAB, unbaked);
+    PURR_CHECK(bake_saying(&s, said, sizeof said));
+    PURR_CHECK(times(said, "warning") == 1 && has(said, "Assets/Level.unity: warning: Island (\"Island\") has a NavMeshSurface that isn't baked, "));
+    PURR_CHECK(has(text_of(&s, "Assets/Level.unity"), BAKED(PLACED)));
+    unity_sources_free(&s);
+}
+
+// Code that asks for an agent type that no NavMesh of the match is for finds no path anywhere: an error at its line. Not
+// while a NavMesh is still to be exported, whose agent type isn't known
+PURR_TEST(unity_navmeshes_asked_for_an_agent_type_there_is_none_for)
+{
+    static const char *const ground[] = {OBJECT(10, "Ground") SURFACE(10, 2, "1", DATA(FLOOR)), NULL};
+    static const char *const none[] = {OBJECT(10, "Ground"), NULL};
+    static const char *const unseen[] = {OBJECT(10, "Ground") SURFACE(10, 2, "1", DATA(UNSEEN)), NULL};
+    unity_sources s;
+    static char said[32768];
+    unity_assets_set_meshes(false);
+    make_project(ground, FACTS(FIND ", " ASK("Navigation.For(\\\"Lareg\\\").FindPath", "\"Lareg\"", "9") ", " ASK("Navigation.For", "null", "12")));
+    PURR_CHECK(!bake_saying(&s, said, sizeof said));
+    PURR_CHECK(has(said, "Assets/Thing.cs:9: error: Navigation.For(\"Lareg\").FindPath ") && has(said, "\"Humanoid\""));
+    PURR_CHECK(times(said, "error") == 1);
+    unity_sources_free(&s);
+    make_project(none, FACTS(FIND));
+    sys_remove(SCRATCH "/Assets/Island.prefab");
+    sys_remove(SCRATCH "/Assets/Island.prefab.meta");
+    PURR_CHECK(!bake_saying(&s, said, sizeof said));
+    PURR_CHECK(has(said, "Assets/Thing.cs:5: error: Navigation.FindPath asks a baked NavMesh, and the match has none. Add a NavMeshSurface to a scene or "
+                         "prefab of the match, press Bake on it and save, or make one in code with NavMesh.FromMesh\n"));
+    unity_sources_free(&s);
+    make_project(unseen, FACTS(ASK("Navigation.For(\\\"Large\\\").FindPath", "\"Large\"", "9")));
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && lacks(said, "error"));
+    unity_sources_free(&s);
+}
+
+// Where no code asks a baked NavMesh, none is of the match, and nothing is said of one
+PURR_TEST(unity_navmeshes_nobody_asks)
+{
+    make_project(left_out, FACTS(""));
+    unity_sources s;
+    static char said[32768];
+    PURR_CHECK(bake_saying(&s, said, sizeof said));
+    PURR_CHECK(!said[0] && !text_of(&s, UNITY_NAVMESHES_PATH) && lacks(s.meshes, "navmesh"));
+    PURR_CHECK(lacks(text_of(&s, "Assets/Level.unity"), "Navigation") && lacks(text_of(&s, "Assets/Island.prefab"), "Navigation"));
+    unity_sources_free(&s);
+}
+
+// An object saved off, where the game's code turns objects off, has its NavMesh, off until the object is on
+PURR_TEST(unity_navmeshes_of_an_object_thats_off)
+{
+    static const char *const bridge[] = {NODE(11, "Bridge", "0", ZERO, 0, " []") SIMULATED(11, 2) SURFACE(11, 3, "1", DATA(FLOOR)), NULL};
+    make_project(bridge, FACTS(FIND "], \"active\": true, \"unused\": ["));
+    unity_sources s;
+    static char said[32768];
+    PURR_CHECK(bake_saying(&s, said, sizeof said));
+    PURR_CHECK(has(text_of(&s, "Assets/Level.unity"), "        Navigation.Surfaces { all = [" BAKED(FLOOR) " }] };\n        Navigation.Off;\n"));
+    unity_sources_free(&s);
+}
+
+// A project that never opened the Navigation window has no settings file: Unity's one agent type, and areas that cost 1
+PURR_TEST(unity_navmeshes_without_settings)
+{
+    static const char *const ground[] = {OBJECT(10, "Ground") SURFACE(10, 2, "1", DATA(FLOOR)), NULL};
+    make_project(ground, FACTS(ASK("Navigation.For(\\\"Humanoid\\\").FindPath", "\"Humanoid\"", "9")));
+    sys_remove(SCRATCH "/ProjectSettings/NavMeshAreas.asset");
+    unity_sources s;
+    static char said[32768];
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    PURR_CHECK(has(text_of(&s, UNITY_NAVMESHES_PATH), "areas = [0, 3], neighbors") && has(text_of(&s, UNITY_NAVMESHES_PATH), "agent = \"Humanoid\", first = true"));
+    unity_sources_free(&s);
+    sys_remove_tree(SCRATCH);
+}

@@ -1,0 +1,468 @@
+// The NavMeshes baked in Unity's editor, as packages/navigation's: where the game's simulated C# asks a baked NavMesh
+// (`Navigation.FindPath`: the identities' facts, "navigation"), each NavMeshSurface of a scene or a prefab, and the
+// NavMesh Unity's older Navigation window baked for a scene, is a Navigation.Surface of the entity it's on. Where no code
+// asks, nothing here is of the match, and no scene is in it for a NavMesh alone.
+//
+// Two passes, as a MeshCollider's mesh (unity_meshes.inc): the bake lists each NavMeshData it meets in the meshes' wanted
+// list (`<guid> <fileID> navmesh`), the editor exports what's missing or stale beside the meshes (<guid>_<fileID>.navmesh)
+// and builds again, and the bake puts each a surface names, once, into a source of the game's (UNITY_NAVMESHES_PATH). An
+// export is the triangles alone, in the NavMesh's own space, with the agent type it was baked for: what its areas cost, how
+// high the agent type steps and what it's called are the project's settings (ProjectSettings/NavMeshAreas.asset), read here.
+// The rows are the baker's, of every engine's (compiler/src/bake_navmeshes.h).
+//
+// Included by unity_assets.c after unity_hides.inc and unity_animators.inc, whose way of hearing the baker it uses.
+
+#include "bake_navmeshes.h"
+
+#define NAVMESH_SETTINGS "ProjectSettings/NavMeshAreas.asset"
+#define NAVMESH_FILE "purrFile"
+
+// An object has a NavMeshSurface for each agent type: each is a component of its own here
+enum { NAVMESH_SURFACES = 16, NAVMESH_AREAS = 32 };
+static const map_component navmesh_components[NAVMESH_SURFACES] = {
+    {.name = (char *)"NavMeshSurface"}, {.name = (char *)"NavMeshSurface"}, {.name = (char *)"NavMeshSurface"}, {.name = (char *)"NavMeshSurface"},
+    {.name = (char *)"NavMeshSurface"}, {.name = (char *)"NavMeshSurface"}, {.name = (char *)"NavMeshSurface"}, {.name = (char *)"NavMeshSurface"},
+    {.name = (char *)"NavMeshSurface"}, {.name = (char *)"NavMeshSurface"}, {.name = (char *)"NavMeshSurface"}, {.name = (char *)"NavMeshSurface"},
+    {.name = (char *)"NavMeshSurface"}, {.name = (char *)"NavMeshSurface"}, {.name = (char *)"NavMeshSurface"}, {.name = (char *)"NavMeshSurface"},
+};
+
+// A call of the game's that asks a baked NavMesh
+typedef struct navmesh_ask {
+    char *agent; // The agent type it names, "" for the project's first, NULL for one only the running game knows
+    char *said;  // The call: Navigation.For("Large").FindPath
+    char *file;
+    int line;
+} navmesh_ask;
+
+// A NavMeshData as the editor exported it
+typedef struct navmesh_export {
+    char guid[33];
+    int64_t id;
+    char *name; // N_<guid>_<fileID>
+    int state; // MESH_MISSING, MESH_UNREADABLE or MESH_READ
+    bool stale;
+    bool written; // A surface names it
+    double position[3], rotation[4]; // Where it was baked, which is where a scene's own NavMesh is
+    char *text; // What `is` was read from
+    const bake_navmesh *is;
+} navmesh_export;
+
+// A prefab's surface that isn't baked: said at the end, unless something that has the prefab baked it there
+typedef struct navmesh_unbaked {
+    char *said, *local; // Its object, and the prefab
+    char from[33];
+} navmesh_unbaked;
+
+typedef struct navmesh_agent {
+    int64_t id;
+    char *name;
+    double climb;
+} navmesh_agent;
+
+static struct {
+    project *p;
+    navmesh_ask *asks;
+    int ask_count, ask_capacity;
+    navmesh_export *items;
+    int count, capacity;
+    bool settings_read;
+    navmesh_agent *agents; // The project's agent types, the first the one a NavMeshAgent has unless it's changed
+    int agent_count, agent_capacity;
+    double costs[NAVMESH_AREAS];
+    int cost_count;
+    navmesh_unbaked *unbaked;
+    int unbaked_count, unbaked_capacity;
+    char (*placed)[33]; // The prefabs with a surface that something that has them baked, or that was said of there
+    int placed_count, placed_capacity;
+    baker baker;
+} navmeshes;
+
+// ---------------------------------------------------------------------------
+// The facts
+
+static void navmeshes_reset(void)
+{
+    for (int i = 0; i < navmeshes.ask_count; i++) free(navmeshes.asks[i].agent), free(navmeshes.asks[i].said), free(navmeshes.asks[i].file);
+    navmeshes.ask_count = 0;
+    navmeshes_asked = false;
+}
+
+static void navmeshes_facts_read(const json *facts)
+{
+    const json *asks = json_get(facts, "navigation");
+    for (int i = 0; asks && asks->kind == JSON_ARRAY && i < asks->count; i++) {
+        const json *j = asks->items[i];
+        const char *said = json_str(json_get(j, "said")), *agent = json_str(json_get(j, "agent")), *file = json_str(json_get(j, "file"));
+        if (!said) continue;
+        grow((void **)&navmeshes.asks, &navmeshes.ask_capacity, navmeshes.ask_count, sizeof *navmeshes.asks);
+        navmeshes.asks[navmeshes.ask_count++] =
+            (navmesh_ask){agent ? dup(agent) : NULL, dup(said), file ? dup(file) : NULL, json_int(json_get(j, "line"), 0)};
+        navmeshes_asked = true;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The project's settings and the exports
+
+static void navmeshes_begin(project *p)
+{
+    navmeshes.p = p;
+    for (int i = 0; i < navmeshes.count; i++) free(navmeshes.items[i].name), free(navmeshes.items[i].text);
+    navmeshes.count = 0;
+    for (int i = 0; i < navmeshes.agent_count; i++) free(navmeshes.agents[i].name);
+    navmeshes.agent_count = 0;
+    for (int i = 0; i < navmeshes.unbaked_count; i++) free(navmeshes.unbaked[i].said), free(navmeshes.unbaked[i].local);
+    navmeshes.unbaked_count = 0;
+    navmeshes.placed_count = 0;
+    navmeshes.cost_count = 0;
+    navmeshes.settings_read = false;
+    navmeshes.baker = (baker){.path = "", .host = DIAG_HOST_UNITY};
+}
+
+// What each area costs, and the agent types: their names, how high each steps, and which is first
+static void navmeshes_settings(void)
+{
+    if (navmeshes.settings_read) return;
+    navmeshes.settings_read = true;
+    text path = {0};
+    put(&path, navmeshes.p->assets, navmeshes.p->project_length);
+    puts_(&path, NAVMESH_SETTINGS);
+    char *body = disk_read(path.s, NULL);
+    free(path.s);
+    yaml_file f;
+    if (body && yaml_read(body, &f)) {
+        for (int d = 0; d < f.count; d++) {
+            const yaml_node *areas = yaml_get(f.documents[d].body, "areas"), *all = yaml_get(f.documents[d].body, "m_Settings");
+            const yaml_node *names = yaml_get(f.documents[d].body, "m_SettingNames");
+            for (int i = 0; areas && areas->kind == YAML_SEQ && i < areas->count && i < NAVMESH_AREAS; i++) {
+                navmeshes.costs[i] = yaml_number(areas->items[i], "cost", 1);
+                navmeshes.cost_count = i + 1;
+            }
+            for (int i = 0; all && all->kind == YAML_SEQ && i < all->count; i++) {
+                const char *id = yaml_text(all->items[i], "agentTypeID", "0");
+                const char *name = names && names->kind == YAML_SEQ && i < names->count && names->items[i]->text ? names->items[i]->text : "";
+                grow((void **)&navmeshes.agents, &navmeshes.agent_capacity, navmeshes.agent_count, sizeof *navmeshes.agents);
+                navmeshes.agents[navmeshes.agent_count++] = (navmesh_agent){strtoll(id, NULL, 10), dup(name), yaml_number(all->items[i], "agentClimb", 0.4)};
+            }
+        }
+        yaml_free(&f);
+    }
+    free(body);
+    // A project that never opened the Navigation window has no such file, and Unity's own one agent type
+    if (!navmeshes.agent_count) {
+        grow((void **)&navmeshes.agents, &navmeshes.agent_capacity, 0, sizeof *navmeshes.agents);
+        navmeshes.agents[navmeshes.agent_count++] = (navmesh_agent){0, dup("Humanoid"), 0.75};
+    }
+}
+
+static bool navmesh_numbers(const graph_json *is, const char *key, double *out, const int count)
+{
+    const graph_json *list = graph_json_get(is, key);
+    if (!list || list->kind != GJ_ARRAY || list->count != count) return false;
+    for (int i = 0; i < count; i++) {
+        if (list->items[i]->kind != GJ_NUMBER) return false;
+        out[i] = list->items[i]->number;
+    }
+    return true;
+}
+
+// The export's triangles with what the project's settings say of them, as the baker reads a NavMesh
+static void navmesh_take_in(navmesh_export *x, const char *path, const char *body)
+{
+    static const char head[] = "{ \"purrnavmesh\": 1,";
+    if (strncmp(body, head, sizeof head - 1) != 0) return;
+    const graph_json *whole = anim_json(path, body);
+    const graph_json *agent = whole ? graph_json_get(whole, "agentTypeID") : NULL;
+    const char *rest = strstr(body, "\"vertices\"");
+    if (!agent || agent->kind != GJ_NUMBER || !rest || !navmesh_numbers(whole, "position", x->position, 3) || !navmesh_numbers(whole, "rotation", x->rotation, 4))
+        return;
+    navmeshes_settings();
+    const navmesh_agent *of = NULL;
+    for (int i = 0; i < navmeshes.agent_count && !of; i++) {
+        if (navmeshes.agents[i].id == (int64_t)agent->number) of = &navmeshes.agents[i];
+    }
+    text t = {0};
+    puts_(&t, "{ \"name\": ");
+    put_json(&t, x->name);
+    puts_(&t, ", \"agent\": ");
+    put_json(&t, of ? of->name : ""); // (an agent type taken off the project's list since is asked by no name)
+    putf(&t, ", \"first\": %s, \"step\": ", of == navmeshes.agents ? "true" : "false");
+    number(&t, of ? of->climb : 0.4);
+    puts_(&t, ", \"costs\": [");
+    for (int i = 0; i < navmeshes.cost_count; i++) {
+        if (i) puts_(&t, ", ");
+        number(&t, navmeshes.costs[i] > 0.001 ? navmeshes.costs[i] : 1);
+    }
+    puts_(&t, "],\n");
+    puts_(&t, rest);
+    x->text = t.s;
+    const graph_json *is = anim_json(path, x->text);
+    x->is = is ? bake_navmesh_read(&navmeshes.baker, is) : NULL;
+}
+
+static navmesh_export *navmesh_export_of(const char *guid, const int64_t id)
+{
+    for (int i = 0; i < navmeshes.count; i++) {
+        if (navmeshes.items[i].id == id && strcmp(navmeshes.items[i].guid, guid) == 0) return &navmeshes.items[i];
+    }
+    grow((void **)&navmeshes.items, &navmeshes.capacity, navmeshes.count, sizeof *navmeshes.items);
+    navmesh_export *x = &navmeshes.items[navmeshes.count++];
+    *x = (navmesh_export){.id = id, .state = MESH_MISSING};
+    snprintf(x->guid, sizeof x->guid, "%s", guid);
+    text name = {0};
+    putf(&name, "N_%s_", guid);
+    animator_id(&name, id);
+    x->name = name.s;
+    char *path = mesh_path(guid, id, ".navmesh");
+    char *body = disk_read(path, NULL);
+    if (body) {
+        anim_listen();
+        navmesh_take_in(x, path, body);
+        diag_set_sink(NULL, NULL);
+        x->state = x->is ? MESH_READ : MESH_UNREADABLE;
+        const asset *data = asset_of_kind(navmeshes.p, guid, META_DATA);
+        if (data) x->stale = disk_mtime(data->path) > disk_mtime(path);
+    }
+    free(body);
+    free(path);
+    return x;
+}
+
+// ---------------------------------------------------------------------------
+// Reading NavMeshSurface
+
+static int navmesh_place(const map_component *c)
+{
+    return c >= navmesh_components && c < navmesh_components + NAVMESH_SURFACES ? (int)(c - navmesh_components) : -1;
+}
+
+// The file's NavMeshSurfaces, each into a slot of its object's: its NavMeshData and whether it's on, by property path, as a
+// prefab instance's changes name them (a prefab placed in a scene and baked there has the scene's NavMeshData)
+static void navmesh_read(struct expansion *x)
+{
+    if (!navmeshes_asked) return;
+    const yaml_file *f = x->f;
+    for (int i = 0; i < f->count; i++) {
+        const yaml_document *d = &f->documents[i];
+        if (d->stripped || d->class_id != UNITY_MONO_BEHAVIOUR) continue;
+        char guid[33];
+        yaml_reference(yaml_get(d->body, "m_Script"), guid);
+        if (strcmp(guid, NAVMESH_SURFACE_GUID) != 0) continue;
+        char unused[33];
+        node *n = node_of(x, yaml_reference(yaml_get(d->body, "m_GameObject"), unused));
+        if (!n) continue;
+        int place = 0;
+        for (int k = 0; k < n->owned_count; k++) {
+            if (navmesh_place(n->owned[k].component) >= place) place = navmesh_place(n->owned[k].component) + 1;
+        }
+        if (place == NAVMESH_SURFACES) {
+            say_error_at(x->file->local, 0, 0, "%s has more than %d NavMeshSurfaces. Put some of them on another object", n->name, NAVMESH_SURFACES);
+            x->p->failed = true;
+            continue;
+        }
+        const int slot = owned_slot(n, &navmesh_components[place]); // (which may move the object's slots)
+        owned *o = &n->owned[slot];
+        o->removed = false;
+        static const char *const keys[] = {"m_Enabled", "m_NavMeshData"};
+        for (size_t k = 0; k < sizeof keys / sizeof keys[0]; k++) flatten(o, keys[k], yaml_get(d->body, keys[k]));
+        set_flat(o, NAVMESH_FILE, x->file->guid);
+        add_id_indexed(x, n, x->file->guid, d->file_id, 3, &navmesh_components[place]);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Writing
+
+// What's said of a NavMesh that's left out, or is older than what it was exported from
+static void navmesh_unsaid(const emitter *e, const node *n, const navmesh_export *x)
+{
+    char *object = n ? object_said(e, n) : dup("the scene");
+    text named = {0};
+    const asset *data = asset_of_kind(navmeshes.p, x->guid, META_DATA);
+    if (data) puts_(&named, data->local);
+    else putf(&named, "%s, which isn't in the project's Assets", x->guid);
+    if (x->state == MESH_READ) {
+        if (!x->is->triangles)
+            say_warning_at(e->file->local, 0, 0, "%s has a NavMesh (%s) with nowhere to walk, so simulated code finds no path on it. "
+                           "Bake it over ground its agent type fits on, or disable its NavMeshSurface", object, named.s);
+        else if (x->stale)
+            say_warning_at(e->file->local, 0, 0, "%s has a NavMesh (%s) that was baked again since the editor exported it, so simulated code "
+                           "walks the old one. Build in the editor to update it", object, named.s);
+    } else if (meshes.required) {
+        say_error_at(e->file->local, 0, 0,
+                     "%s has a NavMesh (%s) %s. Build the game in the editor, then build the player again (on a build server, first "
+                     "run the editor with -executeMethod PurrNet.Cheetah.Editor.PurrBuild.Batch)", object, named.s,
+                     x->state == MESH_MISSING ? "the editor hasn't exported" : "purr can't read as the editor exported it");
+        navmeshes.p->failed = true;
+    } else {
+        say_warning_at(e->file->local, 0, 0,
+                       "%s has a NavMesh (%s) %s, so it's left out of this build. The editor will export it and rebuild. If you use "
+                       "purr alone, build in the editor first", object, named.s,
+                       x->state == MESH_MISSING ? "the editor hasn't exported yet" : "purr can't read as the editor exported it");
+    }
+    free(object);
+    free(named.s);
+}
+
+static void navmesh_put(text *t, const navmesh_export *x, const double position[3], const double rotation[4])
+{
+    puts_(t, t->n ? ", " : "");
+    putf(t, "Navigation.Surface { baked = Navigation.Baked.%s", x->name);
+    if (position[0] != 0 || position[1] != 0 || position[2] != 0) {
+        puts_(t, ", position = float3(");
+        for (int a = 0; a < 3; a++) {
+            if (a) puts_(t, ", ");
+            number(t, position[a]);
+        }
+        puts_(t, ")");
+    }
+    if (fabs(rotation[0]) > 1e-9 || fabs(rotation[1]) > 1e-9 || fabs(rotation[2]) > 1e-9) {
+        puts_(t, ", rotation = quaternion(");
+        for (int a = 0; a < 4; a++) {
+            if (a) puts_(t, ", ");
+            number(t, rotation[a]);
+        }
+        puts_(t, ")");
+    }
+    puts_(t, " }");
+}
+
+static trs placement_under(const node *entity_parent, node *n);
+
+// The surfaces on `n` and on what is under it that's no entity, each where it is under `entity`
+static void navmesh_collect(emitter *e, const node *entity, node *n, text *all)
+{
+    for (int i = 0; i < n->owned_count; i++) {
+        const owned *o = &n->owned[i];
+        if (o->removed || navmesh_place(o->component) < 0 || physics_number(o, "m_Enabled", 1) == 0) continue;
+        const char *id = get_flat(o, "m_NavMeshData.fileID"), *guid = get_flat(o, "m_NavMeshData.guid"), *from = get_flat(o, NAVMESH_FILE);
+        const bool here = from && strcmp(from, e->file->guid) == 0, baked = id && strtoll(id, NULL, 10) != 0;
+        if (from && !here && (baked || e->scene)) {
+            grow((void **)&navmeshes.placed, &navmeshes.placed_capacity, navmeshes.placed_count, sizeof *navmeshes.placed);
+            snprintf(navmeshes.placed[navmeshes.placed_count++], sizeof *navmeshes.placed, "%s", from);
+        }
+        if (!baked) {
+            char *object = object_said(e, n);
+            if (e->scene) {
+                say_warning_at(e->file->local, 0, 0, "%s has a NavMeshSurface that isn't baked, so simulated code finds no path on it. "
+                               "Press Bake on it in the editor and save, or disable it", object);
+                free(object);
+            } else if (here) {
+                grow((void **)&navmeshes.unbaked, &navmeshes.unbaked_capacity, navmeshes.unbaked_count, sizeof *navmeshes.unbaked);
+                navmesh_unbaked *u = &navmeshes.unbaked[navmeshes.unbaked_count++];
+                *u = (navmesh_unbaked){.said = object, .local = dup(e->file->local)};
+                snprintf(u->from, sizeof u->from, "%s", from);
+            } else {
+                free(object);
+            }
+            continue;
+        }
+        if (!animator_guid(guid)) {
+            char *object = object_said(e, n);
+            say_error_at(e->file->local, 0, 0, "%s has a NavMeshSurface whose NavMesh is saved inside the scene or prefab, where the "
+                         "editor can't export it. Press Clear and then Bake on it, which saves the NavMesh as its own asset", object);
+            free(object);
+            navmeshes.p->failed = true;
+            continue;
+        }
+        navmesh_export *x = navmesh_export_of(guid, strtoll(id, NULL, 10));
+        if (here || e->scene) navmesh_unsaid(e, n, x);
+        if (x->state != MESH_READ) continue;
+        x->written = true;
+        const trs at = n == entity ? (trs){{0, 0, 0}, {0, 0, 0, 1}, {1, 1, 1}} : placement_under(entity, n);
+        navmesh_put(all, x, at.pos, at.rot);
+    }
+    for (int i = 0; i < n->child_count; i++) {
+        node *c = n->children[i];
+        if (in_match(c) && c->active && !emitted_entity(c)) navmesh_collect(e, entity, c, all);
+    }
+}
+
+// The NavMesh Unity's Navigation window baked for a scene, which the scene's settings name
+static void navmesh_scene(emitter *e, text *all)
+{
+    if (!e->scene) return;
+    const yaml_file *f = yaml_of(e->p, asset_lookup(e->p, e->file->guid));
+    for (int i = 0; f && i < f->count; i++) {
+        if (f->documents[i].class_id != UNITY_NAVMESH_SETTINGS) continue;
+        char guid[33];
+        const int64_t id = yaml_reference(yaml_get(f->documents[i].body, "m_NavMeshData"), guid);
+        if (id == 0 || !animator_guid(guid)) return;
+        navmesh_export *x = navmesh_export_of(guid, id);
+        navmesh_unsaid(e, NULL, x);
+        if (x->state != MESH_READ) return;
+        x->written = true;
+        navmesh_put(all, x, x->position, x->rotation);
+        return;
+    }
+}
+
+// The entity's surfaces: its object's, those of what is under it that's no entity, and for a scene's own entity
+// (`whole`) the scene's
+static void navmesh_write(emitter *e, node *n, const int depth, const bool whole)
+{
+    if (!navmeshes_asked) return;
+    text all = {0};
+    if (whole) navmesh_scene(e, &all);
+    navmesh_collect(e, n, n, &all);
+    if (!all.n) return;
+    indent(&e->out, depth);
+    putf(&e->out, "Navigation.Surfaces { all = [%s] };\n", all.s);
+    active_body(e, n, depth, "Navigation");
+    free(all.s);
+}
+
+// ---------------------------------------------------------------------------
+// The end of a bake
+
+static void navmeshes_unbaked(void)
+{
+    for (int i = 0; i < navmeshes.unbaked_count; i++) {
+        const navmesh_unbaked *u = &navmeshes.unbaked[i];
+        bool placed = false;
+        for (int k = 0; k < navmeshes.placed_count && !placed; k++) placed = strcmp(navmeshes.placed[k], u->from) == 0;
+        if (placed) continue;
+        say_warning_at(u->local, 0, 0, "%s has a NavMeshSurface that isn't baked, so simulated code finds no path on it where the match "
+                       "spawns the prefab. Open the prefab, press Bake on it and save, or disable it", u->said);
+    }
+}
+
+// The NavMeshes the written surfaces name, each once: NULL for none. And each the bake met, for the editor to export
+// (`wanted`, the meshes' list), and each of the code's calls no NavMesh of the match is for, said at its line.
+static char *navmeshes_take(char **wanted)
+{
+    if (!navmeshes_asked) return NULL;
+    navmeshes_unbaked();
+    text t = {0};
+    puts_(&t, *wanted ? *wanted : "");
+    bool missing = false;
+    baker *b = &navmeshes.baker;
+    VEC(str) agents = {0};
+    for (int i = 0; i < navmeshes.count; i++) {
+        const navmesh_export *x = &navmeshes.items[i];
+        putf(&t, "%s %lld navmesh\n", x->guid, (long long)x->id);
+        missing = missing || x->state != MESH_READ;
+        if (!x->written) continue;
+        anim_listen();
+        bake_navmesh_write(b, x->is);
+        diag_set_sink(NULL, NULL);
+        vec_push(agents, x->is->agent);
+        if (x->is->first) vec_push(agents, str_from(""));
+    }
+    free(*wanted);
+    *wanted = t.s;
+    // While one is still to be exported, which agent type it's for isn't known
+    for (int i = 0; i < navmeshes.ask_count && !missing; i++) {
+        const navmesh_ask *a = &navmeshes.asks[i];
+        sb problem = {0}, fix = {0};
+        if (!a->agent && agents.count) continue;
+        if (!bake_navmesh_lacks(DIAG_HOST_UNITY, agents.items, agents.count, str_from(a->agent ? a->agent : ""), &problem, &fix)) continue;
+        say_error_at(a->file ? a->file : UNITY_NAVMESHES_PATH, a->line, 0, "%s %s. %s", a->said, problem.data, fix.data);
+        navmeshes.p->failed = true;
+    }
+    if (!b->out.len) return NULL;
+    text out = {0};
+    puts_(&out, "// The NavMeshes of the project's scenes and prefabs, as the editor exported them\n");
+    puts_(&out, b->out.data);
+    return out.s;
+}

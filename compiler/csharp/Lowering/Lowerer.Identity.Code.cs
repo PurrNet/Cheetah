@@ -572,6 +572,8 @@ namespace PurrNet.Cheetah.CSharp
                         return NotAComponent(call, type, "AddComponent");
                     if (!IsStatementCall(call))
                         return RefuseAt(call, "PCS0512", $"`AddComponent<{type.Name}>()` adds it at the end of the tick, so it can't be used yet. Set its values with `AddComponent(new {type.Name} {{ ... }})`, and do the rest in its own [Simulate] method.");
+                    if (type is INamedTypeSymbol gained)
+                        madeInCode.Add(gained);
                     return Added(call, receiver, type, ComponentName(type) + AddedAbove(type));
                 }
                 case Api.AddComponentValue:

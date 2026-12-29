@@ -8,4 +8,4 @@ seed is the same on every machine, and its `vertices` and `indices` are a Box3D 
 purr add geometry
 ```
 
-The [developer pages](https://purrnet.github.io/Cheetah/geometry.html) say what it does in each engine.
+The [developer pages](https://purrnet.dev/docs/cheetah/world/geometry) say what it does in each engine.

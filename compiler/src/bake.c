@@ -13,6 +13,7 @@ static const struct {
     void (*read)(baker *b, const graph_json *is);
 } bake_kinds[] = {
     {"animators", "Animator", bake_animators},
+    {"navmeshes", "Navigation", bake_navmeshes},
 };
 enum { BAKE_KINDS = sizeof bake_kinds / sizeof bake_kinds[0] };
 

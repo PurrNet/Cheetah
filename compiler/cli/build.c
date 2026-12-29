@@ -3919,6 +3919,7 @@ static bool generate_sources(build *b, const char *gen, const char *key, const b
             if (strncmp(unity.items[i].path, UNITY_CSHARP_FOLDER, strlen(UNITY_CSHARP_FOLDER)) == 0) continue;
             if (strcmp(unity.items[i].path, UNITY_SOURCE_PATH) == 0 || strcmp(unity.items[i].path, UNITY_PROJECT_PATH) == 0
                 || strcmp(unity.items[i].path, UNITY_MESHES_PATH) == 0 || strcmp(unity.items[i].path, UNITY_ANIMATORS_PATH) == 0
+                || strcmp(unity.items[i].path, UNITY_NAVMESHES_PATH) == 0
                 || unity.items[i].package) {
                 // The declarations its own source makes (and a package's for a Unity project), where its messages say
                 // they are, which purrls reads too

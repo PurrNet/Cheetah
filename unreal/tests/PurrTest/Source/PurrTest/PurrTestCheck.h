@@ -89,6 +89,9 @@ void CheckTables(class UPurrMatch* Match, class UWorld* World);
 /** Curves in the match, held to Unreal's own at the same times, and in a graph. */
 void CheckCurves(class UPurrMatch* Match, class UWorld* World);
 
+/** Paths over the ground of a level's Nav Mesh Bounds Volumes, held to Unreal's own, and in a graph. */
+void CheckNavigation(class UPurrMatch* Match, class UWorld* World);
+
 /** A Blueprint's Timelines, held to Unreal's own of the same graph, and what its events read of one another. */
 void CheckTimelines(class UPurrMatch* Match, class UWorld* World);
 

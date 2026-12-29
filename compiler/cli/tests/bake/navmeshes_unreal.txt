@@ -1,0 +1,2 @@
+D:/Game/Source/Walker.cpp:19:1: error: PUE0088: `FMatchNavigation::FindPath` asks the NavMesh of the project's first agent, and the match has none baked for it. The match has "Large". Name one, as in FMatchNavigation::For(TEXT("Large")), or bake a NavMesh for the first agent.
+D:/Game/Source/Walker.cpp:20:1: error: PUE0088: `FMatchNavigation::For(TEXT("Small")).Raycast` asks the NavMesh of the agent "Small", and the match has none baked for it. The match has "Large". Use one of those, or bake a NavMesh for "Small".
