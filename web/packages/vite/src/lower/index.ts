@@ -21,6 +21,7 @@ import { TILES } from "./physics.js";
 import { Out, type Origin } from "./out.js";
 import { Tree, type Dispatch, type Picked, type Region, type Variant } from "./tree.js";
 import { Helpers, MATCH_CLOCKS } from "./helpers.js";
+import { Sharing } from "./sharing.js";
 import { isWheel, WHEEL_CHANGES, WHEEL_COMPONENT } from "./wheels.js";
 
 // These Match getters throw as soon as the page reads them, even without a call.
@@ -450,6 +451,7 @@ class Writer {
     private readonly attachParts = new Set<SimEntity>();
     /** The Views, as their methods were lowered. */
     readonly shown: Shown[] = [];
+    private readonly sharing: Sharing;
 
     constructor(
         private readonly checker: ts.TypeChecker,
@@ -458,7 +460,9 @@ class Writer {
         private readonly helpers: Helpers,
         private readonly problems: Problem[],
         private readonly settings: Settings,
-    ) {}
+    ) {
+        this.sharing = new Sharing(checker, classes, helpers);
+    }
 
     write(): Out {
         const out = this.out;
@@ -663,7 +667,7 @@ class Writer {
             after: [], before: [], isAbstract: false,
         };
         const helper = new Code({
-            checker: this.checker, classes: this.classes, tree: this.tree, helpers: this.helpers,
+            checker: this.checker, classes: this.classes, tree: this.tree, helpers: this.helpers, sharing: this.sharing,
             shownIndex: this.shownIndex, support: this.support, customSupport: this.customSupport, use: () => {}, useAny: () => {},
             started: plain => `${plain.struct.name} { }`, starts: () => [], make: () => "", usePicked: () => "",
         }, dummyMethod, new Out(), this.problems);
@@ -1093,7 +1097,7 @@ class Writer {
 
     private code(method: SimMethod, out: Out, problems: Problem[] = this.problems, as?: Compile, writing = true, called?: Variant[]): Code {
         const context: Context = {
-            checker: this.checker, classes: this.classes, tree: this.tree, helpers: this.helpers,
+            checker: this.checker, classes: this.classes, tree: this.tree, helpers: this.helpers, sharing: this.sharing,
             shownIndex: this.shownIndex, support: this.support, customSupport: this.customSupport,
             started: plain => this.started(plain, this.startsOf(plain)) ?? `${plain.struct.name} { }`,
             starts: plain => this.startLines(plain),

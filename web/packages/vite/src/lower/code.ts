@@ -18,6 +18,7 @@ import {
 } from "./physics.js";
 import { runsAfter } from "./flow.js";
 import { isConstant, type Helpers } from "./helpers.js";
+import { returnsOf, type Halved, type Sharing } from "./sharing.js";
 import type { Dispatch, Picked, Tree, Variant } from "./tree.js";
 import {
     FRICTION_DEFAULTS, isWheel, SPRING_FIELDS, WHEEL_CHANGES, WHEEL_COMPONENT, WHEEL_HIT_FIELDS, WHEEL_MEMBERS, WHEEL_METHODS, WHEEL_REFUSED,
@@ -358,6 +359,7 @@ export interface Context {
     readonly classes: Classes;
     readonly tree: Tree;
     readonly helpers: Helpers;
+    readonly sharing: Sharing;
     /** Each `View(...)` call of a class's, numbered in the order they're written. */
     readonly shownIndex: ReadonlyMap<ts.CallExpression, number>;
     /** The functions of SUPPORT the game's code calls, which the writer adds once. */
@@ -917,6 +919,8 @@ export class Code {
             }
             if (!type) type = (value.whole !== undefined || value.number && !isConst) && value.type.k === "int" ? FLOAT : value.type;
             code = this.coerce(value, type, d.initializer);
+            const init = d.initializer, name = d.name;
+            if (type.k === "struct") this.notHalved(type, () => this.ctx.sharing.halvedIn(name, init));
         } catch (err) {
             if (err instanceof Refused) {
                 // Keep the local name in scope so downstream lines don't cascade misleading PTS0003 errors.
@@ -1817,7 +1821,10 @@ export class Code {
         }
         if (target.element === "in" && holdsText(target.type, this.classes.shared.fields)) throw this.elementWhole(left, target.type);
         const value = this.expression(right, target.type);
-        if (operator === "=") this.notShared(right, value);
+        if (operator === "=") {
+            this.notShared(right, value);
+            this.notHalved(value.type, () => this.ctx.sharing.halvedBy(right.parent, right));
+        }
         if (operator === "+=" && target.type.k === "text" && !was) {
             // Text joined on: what it shows
             const joined = this.asText(value, right).code;
@@ -3257,11 +3264,30 @@ export class Code {
     /** The lists whose structs a list has, itself the first: `this.cells` of `this.cells.filter(...)` and of a const of that. */
     private listsOf(node: ts.Expression): ts.Expression[] {
         const e = skipOuter(node);
-        if (ts.isCallExpression(e)) return ts.isPropertyAccessExpression(e.expression) && ["filter", "slice"].includes(e.expression.name.text) ? this.listsOf(e.expression.expression) : [];
+        if (ts.isCallExpression(e)) {
+            if (ts.isPropertyAccessExpression(e.expression) && ["filter", "slice"].includes(e.expression.name.text)) return this.listsOf(e.expression.expression);
+            return this.listsGiven(e);
+        }
         if (ts.isArrayLiteralExpression(e)) return e.elements.flatMap(x => ts.isSpreadElement(x) ? this.listsOf(x.expression) : []);
-        if (!ts.isIdentifier(e)) return ts.isPropertyAccessExpression(e) ? [e] : [];
+        if (ts.isPropertyAccessExpression(e)) return this.ctx.helpers.callees(e).length ? this.listsGiven(e) : [e];
+        if (!ts.isIdentifier(e)) return [];
         const made = this.checker.getSymbolAtLocation(e)?.valueDeclaration;
         return [e, ...made && ts.isVariableDeclaration(made) && made.initializer ? this.listsOf(made.initializer) : []];
+    }
+
+    private readonly giving = new Set<ts.Node>();
+    /** ...of what the game's own method gives: `this.cells` of `this.low()`, which returns `this.cells.filter(...)`. */
+    private listsGiven(call: ts.CallExpression | ts.PropertyAccessExpression): ts.Expression[] {
+        if (this.giving.has(call)) return [];
+        this.giving.add(call);
+        const found = this.ctx.helpers.callees(call).flatMap(method => returnsOf(method).flatMap(r => this.listsOf(r)).flatMap(place => {
+            if (!ts.isIdentifier(place)) return [place];
+            const made = this.checker.getSymbolAtLocation(place)?.valueDeclaration; // One of its own is nobody else's
+            const given = made && ts.isParameter(made) && ts.isCallExpression(call) ? call.arguments[(method as ts.MethodDeclaration).parameters.indexOf(made)] : undefined;
+            return given ? this.listsOf(given) : [];
+        }));
+        this.giving.delete(call);
+        return found;
     }
 
     /** What a place is by, whatever it's of: `this.cells`' field, a variable. */
@@ -3297,7 +3323,7 @@ export class Code {
             const from = e.expression.expression;
             return this.sharedFrom(from) ?? (ts.isCallExpression(skipOuter(from)) ? null : from.getText());
         }
-        return null;
+        return ts.isCallExpression(e) || ts.isPropertyAccessExpression(e) && this.ctx.helpers.callees(e).length ? this.listsGiven(e)[0]?.getText() ?? null : null;
     }
 
     /** A statement that changes a list where it is: push, pop, splice, sort, `length = 0`. */
@@ -3333,6 +3359,7 @@ export class Code {
             for (const a of args) {
                 if (ts.isSpreadElement(a)) throw this.refuse("PTS0002", a, "push(...items) isn't supported. Push each item in a loop, or make a new list: items = [...items, ...more].");
                 lines.push(`${list}.Add(${this.stored(a, of)});`);
+                this.notHalved(of, () => this.ctx.sharing.halvedBy(node!, a));
             }
             break;
         case "pop":
@@ -3351,6 +3378,7 @@ export class Code {
                 lines.push(`${list}.RemoveAt(${at(args[0]!)});`);
             } else if (args.length === 3 && count?.whole === 0) {
                 lines.push(`${list}.Insert(${at(args[0]!)}, ${this.stored(args[2]!, of)});`);
+                this.notHalved(of, () => this.ctx.sharing.halvedBy(node!, args[2]!));
             } else {
                 throw this.refuse("PTS0002", node!, "splice can only remove one item, items.splice(i, 1), or insert one, items.splice(i, 0, x)");
             }
@@ -3483,6 +3511,7 @@ export class Code {
             const key = this.coerce(this.expression(keyExpr!, target.type.key), target.type.key, keyExpr!);
             const valVal = this.expression(valExpr!, target.type.value);
             this.notShared(valExpr!, valVal);
+            this.notHalved(valVal.type, () => this.ctx.sharing.halvedBy(node, valExpr!));
             const val = this.coerce(valVal, target.type.value, valExpr!);
             line = `${map}[${key}] = ${val};`;
         } else if (name === "delete") {
@@ -3629,6 +3658,20 @@ export class Code {
         return this.coerce(value, type, node);
     }
 
+    /** Refuses a new list or struct of `type` with objects in it that another place has too, once anything changes one (Sharing). */
+    private notHalved(type: PType, found: () => Halved | null): void {
+        if (type.k !== "list" && type.k !== "map" && type.k !== "set" && type.k !== "struct") return;
+        const halved = found();
+        if (halved) throw this.refuse("PTS0002", halved.at, halved.said);
+    }
+
+    /** ...given as the parameter `at` of what `e`'s call may run, `bodies`. */
+    private notHalvedGiven(e: ts.Expression, type: PType, bodies: readonly ts.Node[], at: number): void {
+        let call: ts.Node = e.parent;
+        while (ts.isParenthesizedExpression(call)) call = call.parent;
+        this.notHalved(type, () => this.ctx.sharing.halvedGiven(call, e, bodies, at));
+    }
+
     /**
      * The argument `e` for the parameter `at` of what a call may run, `bodies`: where one keeps an object of a plain class
      * (`changeState(next)`), it is given up here, as it would be the same one in two places.
@@ -3637,6 +3680,7 @@ export class Code {
         const value = this.expression(e, type);
         if (type.k === "struct" && type.of.plain && bodies.some(b => this.ctx.helpers.keeps(b, at))) this.notShared(e, value);
         if (["struct", "list", "map", "set"].includes(type.k)) this.unchangedIn(e, bodies, at);
+        this.notHalvedGiven(e, type, bodies, at);
         return this.coerce(value, type, e);
     }
 
@@ -5262,6 +5306,7 @@ export class Code {
             if (p.type.k === "struct" && p.type.of.plain) return this.handed(from, p.type, [made], i);
             const value = this.expression(from, p.type);
             if (by.kept.has(p.name)) this.notShared(from, value);
+            if (given[i]) this.notHalvedGiven(from, p.type, [made], i);
             return this.coerce(value, p.type, from);
         });
     }
