@@ -9,7 +9,8 @@ const OPEN := "res://marks_open.gd"
 const SHUT := "res://marks_shut.gd"
 const UNUSED := "debug/gdscript/warnings/unused_signal"
 
-const OLD := """class_name %s
+# (With the line ends the script editor has, however this file was checked out)
+static var OLD := """class_name %s
 extends SimulatedIdentity
 
 signal damaged(amount: int)
@@ -33,9 +34,9 @@ func _on_damaged(amount: int) -> void:
 
 func _flash(_amount: int) -> void:
 	pass
-"""
+""".replace("\r\n", "\n")
 
-const NEW := """class_name %s
+static var NEW := """class_name %s
 extends SimulatedIdentity
 
 signal damaged(amount: int)
@@ -56,7 +57,7 @@ func _on_damaged(amount: int) -> void:
 #@on(damaged) @local
 func _flash(_amount: int) -> void:
 	pass
-"""
+""".replace("\r\n", "\n")
 
 const UNSAVED := "\n\nfunc unsaved() -> int:\n\treturn 1\n"
 
