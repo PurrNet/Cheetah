@@ -1342,6 +1342,10 @@ namespace PurrNet.Cheetah.CSharp
                 if (pattern.Pattern is UnaryPatternSyntax not && not.Pattern is ConstantPatternSyntax some && IsNull(some.Expression))
                     return ObjectThere(pattern.Expression, entity, true);
             }
+            if (pattern.Pattern is ConstantPatternSyntax gone && IsNull(gone.Expression) && PhysicsThere(pattern.Expression, false) is string missing)
+                return missing;
+            if (pattern.Pattern is UnaryPatternSyntax { Pattern: ConstantPatternSyntax kept } && IsNull(kept.Expression) && PhysicsThere(pattern.Expression, true) is string held)
+                return held;
             if (GodotCollisionPattern(pattern) is string touched)
                 return touched;
             // C# 9's patterns: `> 0 and < 10`, `{ hp: 0 }`, `(0, _)` (Lowerer.Forms.Patterns.cs)

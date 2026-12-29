@@ -119,3 +119,11 @@ Box3D.WriteWheelParts (per entity, in C)
 Box3D.WriteWheels (per entity, in C)
 Feet2D_Look (per entity): across threads
 Feet_Look (per entity): across threads
+Kept_Both (per entity): across threads
+Kept_Ground (per entity): across threads
+Kept_Ground2D (per entity): across threads
+Kept_Hinge (per entity): across threads
+Kept_Look (per entity): across threads
+Kept_NoHinge (per entity): across threads
+Kept_NoRope (per entity): across threads
+Kept_Rope (per entity): across threads

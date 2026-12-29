@@ -309,6 +309,15 @@ namespace PurrNet.Cheetah.CSharp
             return left + " " + b.OperatorToken.Text + " " + right;
         }
 
+        // Whether a joint or a collider is there, for `hinge is null` and `ground is not null`. Null for anything else
+        string PhysicsThere(ExpressionSyntax e, bool there)
+        {
+            var type = model.GetTypeInfo(e).Type;
+            if (IsUnityJoint(type) || IsJoint2D(type))
+                return (there ? "" : "!") + (IsJoint2D(type) ? Joint2DThere(Expression(e), e) : JointThere(Expression(e), e));
+            return code != null && IsColliderPart(type) ? ObjectThere(e, Expression(e), there) : null;
+        }
+
         // A collider where a bool goes, by Unity's object's own conversion. (What is in parentheses is tested inside them)
         bool ColliderTested(ExpressionSyntax e, TypeInfo info) =>
             info.ConvertedType?.SpecialType == SpecialType.System_Boolean && IsColliderPart(info.Type) && !(e is ParenthesizedExpressionSyntax)

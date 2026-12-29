@@ -213,7 +213,9 @@ namespace PurrNet.Cheetah.CSharp
         // where a bool goes, before a `?.` or a `??` (Facts)
         bool AsksThere(ExpressionSyntax e, Facts f)
         {
-            if (e is ParenthesizedExpressionSyntax || NamesNone(e) || !IsObjectNamed(f.Model.GetTypeInfo(e).Type) || f.Model.GetSymbolInfo(e).Symbol is INamedTypeSymbol)
+            var type = f.Model.GetTypeInfo(e).Type;
+            bool joint = IsUnityJoint(type) || IsJoint2D(type); // (its World says each time: JointThere)
+            if (e is ParenthesizedExpressionSyntax || NamesNone(e) || !joint && !IsObjectNamed(type) || f.Model.GetSymbolInfo(e).Symbol is INamedTypeSymbol)
                 return false;
             if (e.Parent is MemberAccessExpressionSyntax member && member.Name == e) // `hit.collider` is asked as a whole
                 return false;
@@ -229,7 +231,7 @@ namespace PurrNet.Cheetah.CSharp
                 ConditionalAccessExpressionSyntax maybe => maybe.Expression == at,
                 _ => false,
             };
-            return asked && !GivenNow(e, f, 0) && !IsPrefabValue(e, f.Model);
+            return asked && (joint || !GivenNow(e, f, 0) && !IsPrefabValue(e, f.Model));
         }
 
         // `transform.parent` and `transform.root` where a value is wanted: the entity, or whether there is one
