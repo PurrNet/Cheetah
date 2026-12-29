@@ -167,7 +167,7 @@ var _autoloads := {}     # an events autoload's name: true
 var _input_used := {}    # Godot action names the code reads: their functions are written once
 var _carries := false    # a body has a simulated node nested under it
 var carried := false     # a body goes with the node it's under (PurrLowerCarried)
-var moves := {"names": {}, "others": false, "ends": false, "under": false, "scales": false}   # what the game's own code moves (PurrLowerCarried.moves)
+var moves := {"names": {}, "others": false, "gives": false, "ends": false, "under": false, "scales": false}   # what the game's own code moves (PurrLowerCarried.moves)
 var _placing := ""       # the scene code instantiates whose nodes are being placed, "" for the match's own scenes
 var spawned_under := {}  # the classes code makes under another node (PurrLowerCtx._spawn_call)
 var _put_under := false  # one of theirs has a body, whose place is the world's (PurrLowerScene.put_under)
@@ -664,7 +664,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	if carried:
 		_emit(PurrLowerCarried.glue(flat, _carries), "", 0)
 	if _parted:
-		_emit(PARTS.replace("\r", ""), "", 0)
+		_emit(parts_code(moves.gives), "", 0)
 	if _helpers_used.has("Animate2D"):
 		_emit(animate_2d(), "", 0)
 	if _helpers_used.has("Animate3D"):
@@ -4914,17 +4914,37 @@ system Godot_FollowBody(Box%s.Body body, mut Transform transform%s)
 		"quaternion.AxisAngle(float3(0.0, 0.0, 1.0), body.angle)" if flat else "body.rotation"]
 
 
-## What stands under the root of a scene code makes: which node each is, and that it goes with the root
-const PARTS := """component GodotPart { Entity root; int node; } // Which node under the root of a scene code instantiated an entity stands for (-1: none shown)
+## GodotPart.node: which of its scene's parts it is, and the scene's number times this
+const PART_SCENE := 65536
 
-// A scene's root destroyed: what was made under it goes with it (a body is placed in the world, under no parent)
+## What stands under the root of a scene code makes: which node each is, and what it goes with where that isn't what it's
+## under in the match. `gives`: whether the game's code puts a node under another, which takes what it holds along
+static func parts_code(gives: bool) -> String:
+	var out := """// Which node under the root of a scene code instantiated an entity stands for (-1: none shown). `holder`: what it goes
+// with, where that isn't its parent
+component GodotPart { Entity root; int node; Entity holder; }
+
+// A scene's root destroyed: what goes with it does (a body is placed in the world, under no parent)
 event(Destroyed) Godot_PartsGo(with GodotScene, query (GodotPart part) parts)
 {
     foreach (var p in parts)
     {
-        if (p.part.root == this) p.entity.Destroy();
+        if (p.part.holder == this) p.entity.Destroy();
     }
 }"""
+	if gives:
+		out += """
+
+[Sparse] component GodotHolds { } // One under a scene's root that others go with, wherever code puts it
+
+event(Destroyed) Godot_HeldGo(with GodotHolds, query (GodotPart part) parts)
+{
+    foreach (var p in parts)
+    {
+        if (p.part.holder == this) p.entity.Destroy();
+    }
+}"""
+	return out.replace("\r", "")
 
 
 ## A 3D body's Godot settings (PurrBuild._body) as Box3D.Body's fields, [name, value] each, its type first: those it has
@@ -5459,6 +5479,43 @@ func _scene_nobody(slot: String, name: String, number: int) -> void:
 	_file = was
 
 
+# The value `v` a field of the GDScript type `t` has in the Inspector, or one in its list or dictionary, as Purr; "" for one
+# Purr has no literal of (a node, which _links gives it). `said`: whether an int for no player is worth a word
+func _shown_value(v: Variant, t: String, cls: String, name: String, said := true) -> String:
+	var of := parse_generic(t)
+	if of.size() == 2 and of[0] == "Array":
+		if not v is Array:
+			return ""
+		var items := PackedStringArray()
+		for one in v:
+			items.append(_shown_value(one, of[1], cls, name + "[]"))
+		return "" if "" in items else "[%s]" % ", ".join(items)
+	if of.size() == 3 and of[0] == "Dictionary":
+		if not v is Dictionary:
+			return ""
+		var pairs := PackedStringArray()
+		for key in v:
+			var held := [_shown_value(key, of[1], cls, name + "[]"), _shown_value(v[key], of[2], cls, name + "[]")]
+			if "" in held:
+				return ""
+			pairs.append(": ".join(held))
+		return "[%s]" % ", ".join(pairs)
+	if t == "PackedScene":
+		if v is PackedScene and v.resource_path != "":
+			return str(scene_of(v.resource_path))
+		return "-1" if name.ends_with("]") else ""   # (a field alone is -1 by itself)
+	var ek := resolve_enum(t, cls)
+	if ek != "":
+		return "%s(%d)" % [_enums[ek].purr, int(v)] if typeof(v) == TYPE_INT else ""
+	if t == "PlayerID":
+		if typeof(v) != TYPE_INT:
+			return ""
+		if int(v) != 0 or said:   # `var seeker: int` alone is 0 before any script says who
+			_scene_nobody("field:%s.%s" % [cls, name], "%s.%s" % [cls, name.get_slice("[", 0)], int(v))
+		return "PlayerID(%d)" % (int(v) - 1) if int(v) > 0 else "default"
+	return _value(v) if TYPES.has(t) or PACKED_ARRAYS.has(t) else ""
+
+
 func _field_values(cls: String, values: Dictionary) -> Array:
 	var out := []
 	var info: Dictionary = _classes[cls]
@@ -5466,37 +5523,12 @@ func _field_values(cls: String, values: Dictionary) -> Array:
 		if not info.fields.has(name):
 			continue
 		var t: String = info.fields[name].type
-		var v := ""
-		if t == "PackedScene":
-			var res = values[name]
-			if res is PackedScene and res.resource_path != "":
-				v = str(scene_of(res.resource_path))
-		elif t == "Array[PackedScene]":
-			if values[name] is Array:
-				var sitems := PackedStringArray()
-				for res in values[name]:
-					sitems.append(str(scene_of(res.resource_path)) if res is PackedScene and res.resource_path != "" else "-1")
-				v = "[%s]" % ", ".join(sitems)
-		elif resolve_enum(t, cls) != "":
-			var ek := resolve_enum(t, cls)
-			if typeof(values[name]) == TYPE_INT:
-				v = "%s(%d)" % [_enums[ek].purr, int(values[name])]
-		elif t == "PlayerID":
-			if typeof(values[name]) == TYPE_INT:
-				var pn := int(values[name])
-				if pn != 0 or info.fields[name].value != null:   # `var seeker: int` alone is 0 before any script says who
-					_scene_nobody("field:%s.%s" % [cls, name], "%s.%s" % [cls, name], pn)
-				v = "PlayerID(%d)" % (pn - 1) if pn > 0 else "default"
-		elif t == "Array[PlayerID]":
-			if values[name] is Array:
-				var pitems := PackedStringArray()
-				for elem in values[name]:
-					var pn := int(elem)
-					_scene_nobody("field:%s.%s[]" % [cls, name], "%s.%s" % [cls, name], pn)
-					pitems.append("PlayerID(%d)" % (pn - 1) if pn > 0 else "default")
-				v = "[%s]" % ", ".join(pitems)
-		elif TYPES.has(t) or t.begins_with("Array[") or PACKED_ARRAYS.has(t):
-			v = _value(values[name])
+		var v := _shown_value(values[name], t, cls, name, info.fields[name].value != null)
+		if v == "" and t.begins_with("Dictionary[") and values[name] is Dictionary and "Entity" in _purr_type(t, cls):
+			var was := _file
+			_file = _scene_file()
+			_error(0, 0, "PGD0106", "`%s` of %s is a dictionary of nodes set in the Inspector, which the match can't fill. Export the nodes as an `Array` and fill the dictionary from it in simulated code." % [name, cls])
+			_file = was
 		if v != "":
 			out.append("%s = %s" % [word(name), v])
 	return out
@@ -5699,7 +5731,7 @@ func _nest(i: int, info: Dictionary, scene_comps: Array = []) -> Array:
 	var shown := []   # the runner's, by GodotPart.node: {path, class, parent (its index here, -1 for the root)}
 	var at := {}      # a shown node's path: its place there
 	_parted = _parted or not nested.is_empty() or PurrLowerShape.any(info)
-	var part := func(node: int) -> String: return "GodotPart { root = root, node = %d }" % node
+	var part := func(node: int) -> String: return "GodotPart { root = root, node = %d }" % (node + i * PART_SCENE if node >= 0 else -1)
 	out.append_array(PurrLowerScene.lines(self, nested, {
 		"held": func(n: Dictionary) -> bool: return _held(n, path),
 		"values": func(n: Dictionary) -> Array: return _own_values(n) + _component_values(n, scene_comps, {"part_node": shown.size()}),

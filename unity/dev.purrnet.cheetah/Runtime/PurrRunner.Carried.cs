@@ -80,8 +80,11 @@ namespace PurrNet.Cheetah.Unity
                     if (there != null && !Another(there, path)) return there;
                 }
             }
-            var copy = CopyOf(asset, a, top);
-            var from = copy != null ? PurrUnityMap.Find(copy.transform, inTop) : null;
+            // Its own copy, or the one of what it is under that has one
+            var copied = node;
+            while (copied > 0 && Array.IndexOf(a.carried, copied) < 0) copied = a.Above(copied);
+            var copy = copied > 0 ? CopyOf(asset, a, copied) : null;
+            var from = copy == null ? null : copied == node ? copy.transform : PurrUnityMap.Find(copy.transform, path.Substring(a.nodes[copied].Length + 1));
             if (from == null)
             {
                 carriedSaid.Add((asset, node));
@@ -127,11 +130,10 @@ namespace PurrNet.Cheetah.Unity
             }
         }
 
-        // The copy of `node`, at the top of the scene `a`: the player's build's, or in the editor, one taken from the
-        // scene's file now. Null for one the map doesn't have among those that can leave (the build has no copy of it)
+        // The copy of `node`, one of those the map says can leave the scene `a`: the player's build's, or in the editor,
+        // one taken from the scene's file now
         GameObject CopyOf(int asset, PurrUnityMap.Asset a, int node)
         {
-            if (Array.IndexOf(a.carried, node) < 0) return null;
             if (carriedCopies.TryGetValue((asset, node), out var copy) && copy != null) return copy;
             copy = PurrBuilt.CarriedOf(PurrCarried.Key(a.guid, a.nodes[node]));
 #if UNITY_EDITOR

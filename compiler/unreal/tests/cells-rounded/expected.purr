@@ -1,0 +1,26 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "cells-rounded"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component ACells
+{
+}
+
+[Tick]
+system ACells_Say(with ACells, Time purrTime)
+{
+    if (purrTime.tick != 1)
+    {
+        return;
+    }
+    int2 A = int2(int(UnrealRound((float2(0.6, -0.8)).x)), int(UnrealRound((float2(0.6, -0.8)).y)));
+    int2 B = int2(int(UnrealRound((float2(2.5, 1.99)).x)), int(UnrealRound((float2(2.5, 1.99)).y)));
+    int2 C = int2(int(UnrealRound((float2(-2.5, -0.4)).x)), int(UnrealRound((float2(-2.5, -0.4)).y)));
+    Debug.Log($"{A.x} {A.y}, {B.x} {B.y}, {C.x} {C.y}");
+}
+
+float UnrealRound(float x) { return Math.Floor(x + 0.5); } // A half up: Math.Round takes it to the even one

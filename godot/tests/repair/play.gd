@@ -45,6 +45,12 @@ class Page extends PurrWebSimulation:
 	func input_mouse(_x: float, _y: float, _held: int, _captured: bool) -> void:
 		pass
 
+	func save_checkpoint() -> PackedByteArray:
+		return here.save_checkpoint()
+
+	func load_checkpoint(bytes: PackedByteArray) -> bool:
+		return here.load_checkpoint(bytes)
+
 	func command(type_id: int, birth: int, lineage: int, value: PackedByteArray) -> bool:
 		return here.command(type_id, birth, lineage, value)
 
@@ -58,6 +64,7 @@ var next := 0
 var waited := 0
 var entities := {}    # name: the entity shown as it
 var way := ""
+var saved := PackedByteArray()
 
 
 func _initialize() -> void:
@@ -90,7 +97,7 @@ func _process(_delta: float) -> bool:
 	if cases.is_empty():
 		csharp = current_scene.get_node("Maker").has_method(&"_PurrSetEntity")
 		_plan()
-		for name: String in ["Tower", "Tower/Shelf/Lamp", "Crate", "Crate/Hinge/Lid"]:
+		for name: String in ["Tower", "Tower/Shelf/Lamp", "Crate", "Crate/Hinge/Lid", "Crate/Hinge/Lid/Bolt"]:
 			entities[name] = _key(_node(name))
 	if waited > 0:
 		waited -= 1
@@ -126,7 +133,19 @@ func _plan() -> void:
 		crate.get_parent().remove_child(crate)
 		create_timer(0.02).timeout.connect(crate.queue_free), _all])
 	cases.append(["one moved in the tree", func() -> void: _node("Tower").reparent(current_scene.get_node("Sign")), _moved])
-	cases.append(["what the match destroys", _clear, _none])
+	cases.append(["a lid taken off before its crate went", func() -> void:
+		saved = runner.save_checkpoint()
+		_tell("split"), _lid_alone])
+	cases.append(["...and the match put back to before that", func() -> void: runner.load_checkpoint(saved), _put_back])
+	cases.append(["a lid taken off again", func() -> void:
+		var lid := _node("Crate/Hinge/Lid")
+		lid.set_meta(&"kept", true)
+		lid.get_node("Bolt").set_meta(&"kept", true)
+		_tell("split"), func() -> String:
+		var lid: Node = current_scene.find_children("Lid*", "", true, false)[0]
+		return _lid_alone() if lid.has_meta(&"kept") and lid.get_node("Bolt").has_meta(&"kept") else "the lid is another node than it was"])
+	cases.append(["...then freed itself", func() -> void: current_scene.find_children("Lid*", "", true, false)[0].free(), _lid_alone])
+	cases.append(["what the match destroys", _tell.bind("clear"), _none])
 	cases.append(["the scene", func() -> void: change_scene_to_packed(_menu()), func() -> String:
 		return "" if runner._scene_shown == null or not is_instance_valid(runner._scene_shown) else "the match's scene is still there"])
 
@@ -199,10 +218,42 @@ func _moved() -> String:
 	return "" if _node("Sign/Tower") != null and _node("Tower") == null else "one that is still there was made again"
 
 
-func _clear() -> void:
+# The crate is gone, and its lid is where it was with what is on it, as the match has it
+func _lid_alone() -> String:
+	if _node("Crate") != null:
+		return "the crate is still there"
+	var tick: int = runner.packet.tick
+	for name: String in ["Lid", "Lid/Bolt"]:
+		var there := current_scene.find_children(name.get_file() + "*", "", true, false)
+		if there.size() != 1:
+			return "there are %d of %s, and the match has one" % [there.size(), name]
+		if _key(there[0]) != entities["Crate/Hinge/" + name] or _value(there[0], "ticks") < tick - 8:
+			return "%s shows %s, having counted %d of %d ticks" % [name, _key(there[0]), _value(there[0], "ticks"), tick]
+	var lid := current_scene.find_children("Lid*", "", true, false)[0] as Node3D
+	var bolt := lid.get_node_or_null("Bolt") as Node3D
+	if bolt == null or not bolt.position.is_equal_approx(Vector3(1.0, 0.0, 0.0)):
+		return "the bolt isn't on its lid"
+	if not is_equal_approx(lid.position.x, -10.0) or not is_equal_approx(lid.position.y, 3.0) or lid.position.z < 0.1:
+		return "the lid is at %s" % lid.position
+	if _value(lid.get_node("Points"), "points") < (tick - 8) * 2:
+		return "the lid's component doesn't show the match's points"
+	return ""
+
+
+func _put_back() -> String:
+	for name: String in ["Crate", "Crate/Hinge/Lid", "Crate/Hinge/Lid/Bolt"]:
+		var there := current_scene.find_children(name.get_file() + "*", "", true, false).filter(func(n: Node) -> bool: return not n.is_queued_for_deletion())
+		if there.size() != 1 or there[0] != _node(name) or _key(there[0]) != entities[name]:
+			return "%s isn't back, once: %s" % [name, there.map(func(n: Node) -> String: return str(current_scene.get_path_to(n)))]
+		if _value(there[0], "ticks") < runner.packet.tick - 8:
+			return "%s counted %d of %d ticks" % [name, _value(there[0], "ticks"), runner.packet.tick]
+	return ""
+
+
+func _tell(what: String) -> void:
 	var maker := _node("Maker")
 	var ids := _key(maker).split(":")
-	if not runner.command_raw("RepairMaker_" + ("Clear" if csharp else "clear"), int(ids[0]), int(ids[1])):
+	if not runner.command_raw("RepairMaker_" + (what.to_pascal_case() if csharp else what), int(ids[0]), int(ids[1])):
 		_fail("the maker didn't take the command")
 
 

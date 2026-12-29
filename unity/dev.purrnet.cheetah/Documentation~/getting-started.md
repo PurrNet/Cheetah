@@ -197,10 +197,10 @@ public class OnlineMenu : MonoBehaviour
 To know how a join went, await it: `var result = await Session.JoinAsync(code.text);`
 ([Know how a join went](network.md#know-how-a-join-went)).
 
-**Joining loads the match's scene again**, and a menu in that scene is made again with it. This one reads the runner
-each frame, so nothing is lost. A menu that holds something (a typed name, which screen is shown, a handler on
-`PurrRunner.editInput`) calls `DontDestroyOnLoad` on its own root object, destroys the copy a loaded scene brings, and
-removes its handlers in `OnDestroy`. The sample's `HostJoinMenu.cs` shows how.
+**Joining keeps the scene you have open** when the match is in it: your menu, your camera and what points at them stay as
+they are. A match in another scene loads that one, and a menu goes with its own. To keep a menu then too, call
+`DontDestroyOnLoad` on its root object, destroy the copy a loaded scene brings, and remove its handlers in `OnDestroy`.
+The sample's `HostJoinMenu.cs` shows how.
 
 The **Host and Join** sample is this menu, ready made. It uses Unity UI: in a minimal Unity 6 project, install
 **Unity UI** (`com.unity.ugui` 2.0.0) by package name first.

@@ -1624,7 +1624,8 @@ func _layer_set(e: Dictionary, field: String, op: String, value: int, pad: Strin
 	var v := "0x%x" % value
 	var text: String = {"set": v, "on": "layers.%s | %s" % [field, v], "off": "layers.%s & ~%s" % [field, v]}[op]
 	out.append({"text": "%slayers.%s = %s;" % [pad, field, text], "line": e.line})
-	out.append({"text": "%sGodot.SetFilter(filter, layers.layer, layers.mask, %s);" % [pad, "true" if area else "false"], "line": e.line})
+	out.append({"text": "%sGodot.SetFilter(filter, layers.layer, %s, %s);" % [pad,
+		"layers.mask" if lower.BASES.get(info.base, "") in ["Dynamic", "Area", ""] else "0", "true" if area else "false"], "line": e.line})
 	if field == "mask" and info.base in ["SimulatedCharacterBody2D", "SimulatedCharacterBody3D"]:
 		if lower.flat:
 			needs.character = 2

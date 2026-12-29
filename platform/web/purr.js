@@ -1652,7 +1652,8 @@
             if (!host || !answer.secret || !answer.port) return say(r, "PurrLay's balancer didn't say where its relay is");
             if (r.hosting) r.secret = answer.secret;
             const hello = encoder.encode(JSON.stringify({
-                roomName: answer.roomName || r.code, clientSecret: answer.secret, nat: false, webRtcP2P: false }));
+                roomName: answer.roomName || r.code, clientSecret: answer.secret, nat: false, webRtcP2P: false,
+                keepAlive: r.hosting ? true : undefined })); // Its promise to say something every 10 seconds, kept below
             // Its offers go to the balancer the room is of, and nowhere else
             const offers = String(answer.webRtcUrl || '');
             if (!blocked && offers.startsWith(base()) && /^\/relay\/[0-9a-f]{32}\/webrtc\/offer$/.test(offers.slice(base().length))) {
@@ -1739,9 +1740,9 @@
                     r.reopening = false;
                     if (r.moving) r.moved = r.hosting ? 1 : 2;
                     if (r.hosting) readKey(r).catch(() => {});
-                    // A quiet host tells the relay it's there
+                    // A quiet host tells the relay it's there. One that says nothing for 15 seconds may lose its room
                     if (r.hosting) r.timer = setInterval(() => {
-                        if (r.ws && r.ws.readyState === WebSocket.OPEN && performance.now() - r.sent > 10000) {
+                        if (r.ws && r.ws.readyState === WebSocket.OPEN && performance.now() - r.sent > 4000) {
                             r.ws.send(new Uint8Array([0]));
                             r.sent = performance.now();
                         }

@@ -276,8 +276,8 @@ func _followed() -> void:
 		root.free()
 
 
-# Collision layers and masks as Godot has them (PurrLowerLayers, for both languages): two bodies meet where either's mask
-# has the other's layer, an Area and a body where the Area's mask has the body's layer, and a query finds what its own mask
+# Collision layers and masks as Godot has them (PurrLowerLayers, for both languages): two bodies meet where the mask of one
+# that physics moves has the other's layer, an Area and a body where the Area's mask has the body's layer, and a query finds what its own mask
 # has. Box3D's and Box2D's shapes meet where each one's category is in the other's mask, so every pair of these bodies and
 # every query is asked of the filters written.
 func _filters() -> void:
@@ -285,7 +285,7 @@ func _filters() -> void:
 		var bodies := []
 		for layer in layers:
 			for mask in masks:
-				for type in ["Static", "Area"]:
+				for type in ["Dynamic", "Static", "Kinematic", "Character", "Area"]:
 					bodies.append({"layer": layer, "mask": mask, "type": type})
 		return bodies
 	var top := 1 << 31
@@ -344,7 +344,11 @@ func _check_filters(what: String, bodies: Array, code := {}) -> void:
 				var b: Dictionary = bodies[j]
 				if a.type == "Area" and b.type == "Area":
 					continue   # Box never has two sensors meet, nor Godot
-				var godot: bool = (a.mask & b.layer) != 0 and b.type != "Area" or (b.mask & a.layer) != 0 and a.type != "Area"
+				var asks := ["Dynamic", "Area"]
+				if not (a.type in asks or b.type in asks):
+					continue   # Nor two that physics doesn't move
+				var godot: bool = (a.mask & b.layer) != 0 and a.type in asks and b.type != "Area" \
+					or (b.mask & a.layer) != 0 and b.type in asks and a.type != "Area"
 				if ((got[i][0] & got[j][1]) != 0 and (got[j][0] & got[i][1]) != 0) != godot:
 					wrong.append("%s and %s should %s" % [a, b, "meet" if godot else "not meet"])
 			for k in queries.size():
@@ -427,7 +431,7 @@ func _contact_scenery() -> void:
 		var scene := {"root": {}, "path": "arena.tscn", "flat": flat, "body": {}, "nodes": nodes, "fixed": fixed, "joints": []}
 		var parts := "\n".join(bake._spawn_parts(0, scene))
 		_check(mode + " spawned floor uses its appended part index without inheriting ownership",
-			parts.contains("GodotPart { root = this, node = 1 }") and not parts.contains("part_0.Add(Owner"), parts)
+			parts.contains("GodotPart { root = this, node = 1, holder = this }") and not parts.contains("part_0.Add(Owner"), parts)
 		root.free()
 
 
@@ -583,6 +587,21 @@ func _six_dof() -> void:
 	_check("a 6DOF free to turn about X joins the body to the world with a hinge",
 		text.contains("Box3D.Joint { a = bob, b = world_Pivot") and text.contains("Box3D.RevoluteJoint")
 			and text.contains("rotationA = " + axis) and text.contains("rotationB = " + axis), text)
+	# Turning, Godot's numbers are Box3D's turned over; a joint of one body has it as A in GodotPhysics and as B in Jolt
+	joint.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_SPRING, true)
+	joint.set_param_x(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_STIFFNESS, 20.0)
+	joint.set_param_x(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_EQUILIBRIUM_POINT, 0.5)
+	joint.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_MOTOR, true)
+	joint.set_param_x(Generic6DOFJoint3D.PARAM_ANGULAR_MOTOR_TARGET_VELOCITY, 2.0)
+	var engine = ProjectSettings.get_setting("physics/3d/physics_engine")
+	for way in [["DEFAULT", "a = bob, b = world_Pivot"], ["Jolt Physics", "a = world_Pivot, b = bob"]]:
+		ProjectSettings.set_setting("physics/3d/physics_engine", way[0])
+		text = "\n".join(build._joint_lines(PurrBuild._joint(bob, joint), bodies))
+		_check("a turning spring and motor go Godot's way with the physics engine %s" % way[0],
+			text.contains(way[1]) and text.contains("targetAngle = -0.5") and text.contains("motorSpeed = -2.0"), text)
+	ProjectSettings.set_setting("physics/3d/physics_engine", engine)
+	joint.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_SPRING, false)
+	joint.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_MOTOR, false)
 	joint.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_LIMIT, true)
 	joint.set_flag_y(Generic6DOFJoint3D.FLAG_ENABLE_LINEAR_LIMIT, false)
 	joint.set_flag_y(Generic6DOFJoint3D.FLAG_ENABLE_LINEAR_SPRING, true)
@@ -592,7 +611,7 @@ func _six_dof() -> void:
 	text = "\n".join(lines)
 	_check("a spawned 6DOF spring along Y keeps the root, its stiffness and its damping",
 		text.contains("Box3D.PrismaticJoint { targetTranslation = 0.0 }, Box3D.JointDrive { stiffness = 100.0, damping = 20.0 }")
-			and text.contains("GodotPart { root = this, node = -1 }") and build.diagnostics.is_empty(), text)
+			and text.contains("GodotPart { root = this, node = -1, holder = this }") and build.diagnostics.is_empty(), text)
 	joint.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_LIMIT, false)
 	var invalid := PurrBuild._joint(bob, joint)
 	invalid["scene"] = "res://crane.tscn"
@@ -1290,7 +1309,7 @@ func _cars() -> void:
 	bake._from_root(made, scene)
 	var parts := _resolved("\n".join(bake._spawn_parts(0, scene)))
 	_check("a car code makes: its wheels are parts of its body, under no parent, and its empty fields hold them", scene.nodes.size() == 2
-		and parts.contains("var part_0 = Spawn(Box3D.Part { of = this }, " + front.replace(", category = -1, mask = 0x5", "")) and parts.contains("GodotPart { root = this, node = 1 }")
+		and parts.contains("var part_0 = Spawn(Box3D.Part { of = this }, " + front.replace(", category = -1, mask = 0x5", "")) and parts.contains("GodotPart { root = this, node = 1, holder = this }")
 		and not parts.contains("SetParent") and not parts.contains("var position") and not parts.contains("var rotation") and parts.contains("held_0.Steers == default) held_0.Steers = part_0;")
 		and parts.contains("held_0.Rear = [part_1];"), parts)
 	root.free()

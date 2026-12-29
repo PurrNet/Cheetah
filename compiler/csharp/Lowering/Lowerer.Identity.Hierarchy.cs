@@ -253,6 +253,7 @@ namespace PurrNet.Cheetah.CSharp
         // uses of `self` stay plain: References, Said.)
         string ChildOf(SyntaxNode at, ExpressionSyntax transform)
         {
+            NoteTaken(transform);
             string entity = AboveOf(at, transform);
             bool own = transform == null || code != null && IsSelfTransform(transform, code);
             return own && code != null && !code.HasThis && code.Self != null && entity == code.Own

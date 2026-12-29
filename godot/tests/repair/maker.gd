@@ -16,6 +16,15 @@ func _step(_delta: float) -> void:
 		add_sibling(crate)
 
 
+# Takes the crates' lids off, and the crates away
+#@command @sender
+func split(_sender: int) -> void:
+	for tower: RepairTower in Simulated.find_all(RepairTower):
+		if tower.lid != null:
+			tower.lid.reparent(null)
+			tower.queue_free()
+
+
 #@command @sender
 func clear(_sender: int) -> void:
 	for tower: RepairTower in Simulated.find_all(RepairTower):

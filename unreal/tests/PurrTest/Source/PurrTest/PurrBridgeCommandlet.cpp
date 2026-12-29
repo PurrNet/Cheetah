@@ -16,6 +16,7 @@
 #include "PurrMatch.h"
 #include "PurrSettings.h"
 #include "PurrTestCheck.h"
+#include "PurrTouch.h"
 
 IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, PurrTest, "PurrTest");
 
@@ -224,9 +225,8 @@ int32 UPurrBridgeCommandlet::Main(const FString& Params)
 		{
 			Say(EKeys::W, IE_Pressed, 1.0f);
 			Say(EKeys::W, IE_Released, 0.0f);
-			const FTouchId Finger(INPUTDEVICEID_NONE, ETouchIndex::Touch2);
-			Player->PlayerInput->InputTouch(Finger, ETouchType::Began, FVector2D(40, 50), 1.0f, 0);
-			Player->PlayerInput->InputTouch(Finger, ETouchType::Ended, FVector2D(40, 50), 0.0f, 0);
+			SayTouch(*Player->PlayerInput, ETouchIndex::Touch2, ETouchType::Began, FVector2D(40, 50), 1.0f);
+			SayTouch(*Player->PlayerInput, ETouchIndex::Touch2, ETouchType::Ended, FVector2D(40, 50), 0.0f);
 		}
 		Player->PlayerInput->ProcessInputStack({}, 1.0f / 60.0f, false);
 		Match->Advance(1.0f / 60.0f);

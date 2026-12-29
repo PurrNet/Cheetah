@@ -201,6 +201,7 @@ typedef struct map_component {
     char *keeps;   // ...and keeps its own object across scene loads (DontDestroyOnLoad(gameObject), the facts' `keeps`):
     int keeps_line; // the C# file and line of the first, which an object not at the top of its scene can't (check_identities)
     bool moves_scene; // ...or code moves its objects to another scene (MoveGameObjectToScene, the facts' `movesScene`)
+    bool taken; // ...or puts them under another object, which may be of another scene (SetParent, the facts' `taken`)
     char *assembly; // ...and the assembly its facts are of (unity_listeners.inc)
     unsigned touches; // ...and the physics' touches its methods hear (the facts' `touches`, TOUCHES_3D...): physics_hears
     char **collisions; // ...and Unity's 3D collision messages it has (the facts' `collisions`): physics_part_unheard
@@ -921,6 +922,8 @@ static void read_identities(void *user, const char *path)
             m->keeps_line = keeps ? json_int(json_get(keeps, "line"), 0) : 0;
             const json *scene = json_get(j, "movesScene");
             m->moves_scene = scene && scene->kind == JSON_TRUE;
+            const json *taken = json_get(j, "taken");
+            m->taken = taken && taken->kind == JSON_TRUE;
             const json *touches = json_get(j, "touches"); // The physics' touch events its methods hear (physics_hears)
             m->touches = 0;
             for (int k = 0; touches && touches->kind == JSON_ARRAY && k < touches->count; k++) {
@@ -5591,15 +5594,16 @@ static trs placement_under(const node *entity_parent, node *n)
     return t;
 }
 
-// Whether `n` is an object at the top of its scene that the match can have without the scene: its code keeps it across
-// scene loads, or some code moves it to another scene. A machine that joins later never had the scene, so the map says
+// Whether `n` is an object of its scene that the match can have without the scene: one at the top that its code keeps
+// across scene loads or some code moves to another scene, or one anywhere that some code puts under another object. A machine that joins later never had the scene, so the map says
 // which they are, and a player's build brings a copy of each (PurrCarried)
 static bool carried(const emitter *e, const node *n)
 {
-    if (!e->scene || n == e->root || (n->parent && n->parent != e->root)) return false;
+    if (!e->scene || n == e->root) return false;
+    const bool top = !n->parent || n->parent == e->root;
     for (int i = 0; i < n->owned_count; i++) {
         const owned *o = &n->owned[i];
-        if (!o->removed && (o->component->keeps || o->component->moves_scene)) return true;
+        if (!o->removed && ((top && (o->component->keeps || o->component->moves_scene)) || o->component->taken)) return true;
     }
     return false;
 }
@@ -6044,6 +6048,8 @@ static void scene_loads(text *t, const unity_scene *scenes, const int count, con
             "        if (request.again) scene = request.index == 0 ? scenes.current : BuildScene(SceneBuildIndex(scenes.current) + request.index);\n"
             "        else if (request.index >= 0) scene = BuildScene(request.index);\n"
             "        else scene = BuildSceneNamed(request.name);\n"
+            "        // One to unload is open, which one the editor opened is without being in Build Settings\n"
+            "        if (scene == 0 && request.mode == 2 && request.index < 0) scene = LoadedSceneNamed(scenes, request.name);\n"
             "        if (scene == 0)\n        {\n"
             "            // As Unity says it, once: a name or an index worked out as the game runs that Build Settings doesn't have\n"
             "            if (request.index >= 0 && !request.again) Debug.Log($\"Cannot load scene: invalid build index {request.index}. Build Settings has %d scenes\");\n"

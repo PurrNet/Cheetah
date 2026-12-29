@@ -389,9 +389,11 @@ static void connect_relay(lay_room *r)
 // upgrade request, which a server may read up to its headers only.
 static void say_hello(lay_room *r)
 {
+    // A host promises to say something every KEEP_ALIVE seconds: once it says nothing for longer, though its machine still
+    // answers, the relay lets a player take the room over
     char hello[768];
-    const int n = snprintf(hello, sizeof hello, "{\"roomName\":\"%s\",\"clientSecret\":\"%s\",\"nat\":false,\"webRtcP2P\":false}",
-                           r->name, r->secret);
+    const int n = snprintf(hello, sizeof hello, "{\"roomName\":\"%s\",\"clientSecret\":\"%s\",\"nat\":false,\"webRtcP2P\":false%s}",
+                           r->name, r->secret, r->hosting ? ",\"keepAlive\":true" : "");
     link_say(r, hello, (size_t)n);
     r->said_hello = true;
     r->sent = rtc_now();

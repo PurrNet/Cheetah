@@ -253,6 +253,8 @@ PURR_TEST(unity_scene_loads_declared)
     // ...and the time the active scene was loaded alone at, the match's (Match.timeSinceLevelLoad)
     PURR_CHECK(strstr(declared, "event(SceneRequest request) SceneAsked(mut SceneLoads.Scenes scenes, Time time)") != NULL);
     PURR_CHECK(strstr(declared, "            scenes.Opened(scene, SceneLoads.Load(scene), time.now);\n") != NULL);
+    // One the editor opened, which Build Settings doesn't have, is unloaded by its name
+    PURR_CHECK(strstr(declared, "request.mode == 2 && request.index < 0) scene = LoadedSceneNamed(scenes, request.name);\n") != NULL);
     // What simulated code reads of the scenes: a Scene is its asset plus one, 0 (default) none; each one's name and
     // path, and those the match has loaded
     PURR_CHECK(strstr(declared, "        if (scene == 5) return \"Over\";\n") != NULL);
@@ -825,12 +827,13 @@ PURR_TEST(unity_simulated_classes_through_a_prefab_in_a_scene)
 PURR_TEST(unity_objects_that_outlive_their_scene)
 {
     const char *root = PURR_UNITY_SCRATCH "_carried", *facts = PURR_UNITY_SCRATCH "_carried/Library/Purr/csharp/Assembly-CSharp.identities.json";
-    static const char *const says[] = {"\"movesScene\": true,", "\"keeps\": { \"file\": \"Assets/Scripts/Enemy.cs\", \"line\": 13 },"};
-    for (int k = 0; k < 2; k++) {
+    static const char *const says[] = {"\"movesScene\": true,", "\"keeps\": { \"file\": \"Assets/Scripts/Enemy.cs\", \"line\": 13 },",
+                                       "\"taken\": true,"}; // (one anywhere in its scene, as another object takes it)
+    for (int k = 0; k < 3; k++) {
         sys_remove_tree(root);
         copy_tree(IDENTITIES, root);
         size_t size = 0;
-        char *was = sys_read_file(facts, &size), *at = was ? strstr(was, "\"movesTransform\": true,") : NULL;
+        char *was = sys_read_file(facts, &size), *at = was ? strstr(was, k < 2 ? "\"name\": \"Game.Enemy\"" : "\"name\": \"Health\"") : NULL;
         PURR_REQUIRE(at);
         const size_t room = size + strlen(says[k]) + 1;
         char *now = malloc(room);
@@ -841,7 +844,8 @@ PURR_TEST(unity_objects_that_outlive_their_scene)
         free(now);
         unity_sources s;
         PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "_carried/Assets", NULL, 0, &s));
-        PURR_CHECK(s.map && strstr(s.map, "\"Placed/Other\", \"Placed/Plain/Deep\"], \"carried\": [3, 4]}"));
+        PURR_CHECK(s.map && strstr(s.map, k < 2 ? "\"Placed/Other\", \"Placed/Plain/Deep\"], \"carried\": [3, 4]}"
+                                                 : "\"Placed/Other\", \"Placed/Plain/Deep\"], \"carried\": [2, 3, 4, 5, 7, 8, 9]}"));
         const char *first = s.map ? strstr(s.map, "\"carried\"") : NULL;
         PURR_CHECK(first && !strstr(first + 1, "\"carried\""));
         unity_sources_free(&s);

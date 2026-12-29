@@ -666,6 +666,7 @@ private:
 	struct FStreamed
 	{
 		TWeakObjectPtr<ULevelStreamingDynamic> Level;
+		FPurrEntity Scene; // The match's that it shows
 		bool bShown = false; // Its Actors are the mirror's
 		bool bMissing = false; // The project has no such level, which was said once
 	};

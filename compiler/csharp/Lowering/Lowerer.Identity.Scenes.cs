@@ -269,27 +269,50 @@ namespace PurrNet.Cheetah.CSharp
         readonly HashSet<INamedTypeSymbol> sceneMoved = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
         bool sceneMovesAny;
 
+        // The classes whose objects some code puts under another object, which may be another scene's or kept, and whether
+        // the match's scenes change at all
+        readonly HashSet<INamedTypeSymbol> sceneTaken = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+        bool sceneChanges;
+
         // `gameObject`, `crate.gameObject`, `crate.transform.gameObject`: the class of the object moved
         void NoteSceneMove(ExpressionSyntax moved)
         {
-            var of = Strip(moved);
+            sceneChanges = true;
+            if (ClassOfObject(moved) is INamedTypeSymbol type)
+                sceneMoved.Add(type);
+            else
+                sceneMovesAny = true;
+        }
+
+        // `item.transform.SetParent(transform)`, null for the code's own. One it knows no class of (`hit.transform`) isn't
+        // noted, as every object of every scene would be copied for it: a runner with no copy says so
+        void NoteTaken(ExpressionSyntax moved)
+        {
+            var type = moved == null ? code?.Identity?.OriginalDefinition : ClassOfObject(moved);
+            if (type != null)
+                sceneTaken.Add(type);
+        }
+
+        INamedTypeSymbol ClassOfObject(ExpressionSyntax given)
+        {
+            var of = Strip(given);
             while (of is MemberAccessExpressionSyntax access && (access.Name.Identifier.ValueText == "gameObject" || access.Name.Identifier.ValueText == "transform"))
                 of = Strip(access.Expression);
             bool own = of is ThisExpressionSyntax || of is IdentifierNameSyntax { Identifier: { ValueText: "gameObject" or "transform" } } name && model.GetSymbolInfo(name).Symbol is IPropertySymbol;
-            if ((own ? code.Identity : model.GetTypeInfo(of).Type) is INamedTypeSymbol type && IsIdentity(type))
-                sceneMoved.Add(type.OriginalDefinition);
-            else
-                sceneMovesAny = true;
+            return (own ? code?.Identity : model.GetTypeInfo(of).Type) is INamedTypeSymbol type && IsIdentity(type) ? type.OriginalDefinition : null;
         }
 
         // The identity's facts' `movesScene`: its objects can be in another scene than their own, whose machines may never
         // have had their own (the bake's map says which objects of a scene those are; compiler/cli/unity_assets.c, carried)
         string MovesSceneKey(INamedTypeSymbol identity) =>
-            sceneMovesAny || sceneMoved.Count > 0 && Lineage(identity).Any(l => sceneMoved.Contains(l.OriginalDefinition)) ? "      \"movesScene\": true,\n" : "";
+            (sceneMovesAny || sceneMoved.Count > 0 && Lineage(identity).Any(l => sceneMoved.Contains(l.OriginalDefinition)) ? "      \"movesScene\": true,\n" : "")
+            // ...`taken`: wherever it is in its scene, it can come to be under an object that isn't that scene's
+            + (sceneChanges && sceneTaken.Count > 0 && Lineage(identity).Any(l => sceneTaken.Contains(l.OriginalDefinition)) ? "      \"taken\": true,\n" : "");
 
         // The request for a scene given as Unity's code gives it: a name, an index, the active scene's own, or a Scene
         string SceneRequest(ExpressionSyntax given, int mode)
         {
+            sceneChanges = true;
             var scene = Strip(given);
             // The active scene again, and those after it in Build Settings: GetActiveScene().buildIndex [+ k | - k],
             // .name, .path, and the Scene itself (UnloadSceneAsync(GetActiveScene()))

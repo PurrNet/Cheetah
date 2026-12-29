@@ -4925,6 +4925,13 @@ static bool can_change(lowering *l, const expr *e, const value v)
 {
     if (sets_constraint(l, e->at, v)) return false;
     if (v.place) return true;
+    const expr *bare = e;
+    while (bare->kind == E_PAREN) bare = bare->a;
+    const local *named = v.own && v.type->kind == K_OBJECT && bare->kind == E_NAME ? find_local(l, bare->name) : NULL;
+    if (named && named->is) { // ALink* At = this; At = At->Next;, a local of its own from here on (the method is lowered again)
+        changes(l, named->slot);
+        return true;
+    }
     if (v.type->kind == K_BAD) return false;
     if (v.asset) {
         say_asset(l, e->at);
@@ -5891,7 +5898,8 @@ static char *needs_of(const lowering *l, const method *m, const decl *of)
     if (n->bits & N_ACTIONS || (n->bits & N_INPUT && l->takes_inputs < 2)) ADD("%s purrInput", input_name(l));
     for (int i = 0; of && l->takes_inputs > 1 && i < m->params.count; i++)
         if (is_input(m->params.items[i].type)) ADD(STR_FMT " %s", STR_ARG(m->params.items[i].type->of->name), input_param(l, m->params.items[i].type->of));
-    if (n->bits & N_WORLD) ADD("%sWorld purrWorld", n->bits & N_WORLD_SET ? "mut " : "");
+    const bool jumps = n->bits & N_JUMP && !has_body((method *)(uintptr_t)m);
+    if (n->bits & N_WORLD || jumps) ADD("%sWorld purrWorld", n->bits & N_WORLD_SET || jumps ? "mut " : "");
     for (int i = 0; i < n->queries.count; i++) ADD("%s", query_of(n, n->queries.items[i]));
 #undef ADD
     return out.data;

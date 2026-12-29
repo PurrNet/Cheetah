@@ -25,17 +25,18 @@
 // its /webrtc, every message there with the kind of delivery of the channel
 // it's on before it. A player there says its datagram's kind too, 4 for like
 // UDP: a host's [1][id][kind][datagram], a player's [kind][datagram]. What the
-// relay says itself is reliable (2), and a datagram goes on as it was sent. A
-// host there that says nothing stays, until the gateway misses it (`gone` ms).
+// relay says itself is reliable (2), and a datagram goes on as it was sent.
 //
 //   const purrlay = await createPurrLay({ projects: { pk_test: 'proj1' } });
 //   purrlay.url        the balancer, for PURR_RELAY
 //   purrlay.asked      every balancer call: { path, headers }
 //   purrlay.rooms      by name: { bytesIn, bytesOut, host, players, generation }
-//   purrlay.hellos     every one who said who they are: { webrtc, hosting }
+//   purrlay.hellos     every one who said who they are: { webrtc, hosting, keepAlive }
 //   purrlay.removed    the names of rooms taken away, their host gone with no players left
 //   purrlay.cut(name)  closes the host's connection, as a phone's does that changes networks; with { counted: true } PurrLay
 //                      doesn't notice yet, and counts the host as there until its room is claimed
+//   await purrlay.spoke(name)  the host said something again after it was let in, though it's alone: how many ms after, or
+//                      Infinity once it may count as lost
 //   purrlay.hush(name) nothing more goes to the host or comes from it, its connection still open, as when its machine loses
 //                      its power or its network
 //   purrlay.close()
@@ -52,7 +53,7 @@ const listen = server => new Promise(resolve => server.listen(0, '127.0.0.1', re
 // webrtc: what each offer gets, a function: 'answer' (the gateway's), 'full' (503), or 'silent' (nothing); undefined for no
 // WebRTC;
 // silence: how long a host someone wants to take over from may say nothing (PurrLay's HOST_SILENCE_SECONDS, in ms)
-export async function createPurrLay({ projects = {}, takenJoins = 0, takenAllocations = 0, latencyMs = 0, silence = 15000, webrtc, gone = 20000 } = {}) {
+export async function createPurrLay({ projects = {}, takenJoins = 0, takenAllocations = 0, latencyMs = 0, silence = 15000, webrtc } = {}) {
     const asked = [];
     const hellos = [];
     const rooms = new Map();
@@ -165,7 +166,7 @@ export async function createPurrLay({ projects = {}, takenJoins = 0, takenAlloca
             if (!byHost && claim !== room.clientSecret) {
                 return refuse(403, 'invalid_secret', 'Invalid migration secret: not a secret of this room, or an authorization that was used, expired or issued for another player');
             }
-            if (!byHost && room.host && (room.host.webrtc || Date.now() - room.host.heardAt < silence)) {
+            if (!byHost && room.host && silentFor(room.host) < silence) {
                 room.refusedAt = Date.now();
                 return refuse(409, 'host_connected', 'The host of this room is still connected. A handoff needs an authorization from the host (/migration/authorize).');
             }
@@ -186,12 +187,14 @@ export async function createPurrLay({ projects = {}, takenJoins = 0, takenAlloca
         }
     });
     await listen(balancer);
+    // How long a host said nothing. One on WebRTC that didn't promise to say something counts as there while its machine does
+    const silentFor = host => host.webrtc && !host.keepAlive ? (host.hushed && Date.now() - host.hushed) : Date.now() - host.heardAt;
     // A host nobody misses may be quiet for minutes: only one a player was refused for, while it was silent. That player
     // joins the room instead, which gets the 2 seconds PurrLay gives it to settle
     const silences = setInterval(() => {
         for (const { host, refusedAt } of rooms.values()) {
-            if (host?.webrtc && host.hushed && Date.now() - host.hushed >= gone) host.close();
-            else if (host && !host.webrtc && Date.now() - host.heardAt >= silence && refusedAt >= host.heardAt && Date.now() - refusedAt >= 2000) host.close();
+            if (host?.webrtc && host.hushed && Date.now() - host.hushed >= 30000) host.close(); // Its gateway misses it
+            else if (host && silentFor(host) >= silence && refusedAt >= Date.now() - silentFor(host) && Date.now() - refusedAt >= 2000) host.close();
         }
     }, 250);
     const url = `http://127.0.0.1:${balancer.address().port}`;
@@ -264,10 +267,12 @@ export async function createPurrLay({ projects = {}, takenJoins = 0, takenAlloca
             try { hello = JSON.parse(data.toString('utf8')); } catch { return conn.send(Buffer.from([4])); }
             const room = rooms.get(hello.roomName);
             if (!room) return conn.send(Buffer.from([4]));
-            hellos.push({ webrtc: conn.webrtc, hosting: hello.clientSecret === room.hostSecret });
+            hellos.push({ webrtc: conn.webrtc, hosting: hello.clientSecret === room.hostSecret, keepAlive: !!hello.keepAlive });
+            conn.keepAlive = !!hello.keepAlive;
             if (hello.clientSecret === room.hostSecret && !room.host) {
                 conn.room = room;
                 conn.hosting = true;
+                conn.letInAt = Date.now();
                 room.host = conn;
                 conn.send(Buffer.from([3]));
                 for (const held of room.held.splice(0)) admit(room, held);
@@ -283,6 +288,7 @@ export async function createPurrLay({ projects = {}, takenJoins = 0, takenAlloca
         const room = conn.room;
         room.bytesIn += data.length;
         if (conn.hosting) {
+            conn.spokeAt ??= Date.now();
             if (data[0] === 1 && data.length >= 5) { // Send to one
                 const to = room.players.get(data.readInt32LE(1));
                 const datagram = data.subarray(conn.webrtc ? 6 : 5);
@@ -352,6 +358,14 @@ export async function createPurrLay({ projects = {}, takenJoins = 0, takenAlloca
             const host = rooms.get(name).host;
             host.counted = counted;
             host.socket.destroy();
+        },
+        async spoke(name) {
+            for (;;) {
+                const { letInAt, spokeAt } = rooms.get(name).host;
+                if (spokeAt) return spokeAt - letInAt;
+                if (Date.now() - letInAt >= silence) return Infinity;
+                await new Promise(r => setTimeout(r, 50));
+            }
         },
         hush(name) {
             rooms.get(name).host.hushed = Date.now();

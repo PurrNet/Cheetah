@@ -115,6 +115,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/FileHelper.h"
+#include "PurrTouch.h"
 #include "Landscape.h"
 #include "LandscapeProxy.h"
 #include "PhysicsEngine/BodySetup.h"
@@ -1635,7 +1636,7 @@ static void CheckCameras(UGameInstance* Game, UPurrMatch* Match, UWorld* World)
 		TEXT("the screen is what the camera fills, and what's behind it has no pixel"));
 	auto Touch = [&](ETouchType::Type How)
 	{
-		Held.Player->PlayerInput->InputTouch(FTouchId(INPUTDEVICEID_NONE, ETouchIndex::Touch2), How, FVector2D(1000, 250), How == ETouchType::Ended ? 0.0f : 1.0f, 0);
+		SayTouch(*Held.Player->PlayerInput, ETouchIndex::Touch2, How, FVector2D(1000, 250), How == ETouchType::Ended ? 0.0f : 1.0f);
 		Held.Player->PlayerInput->ProcessInputStack({}, 1.0f / 60.0f, false);
 		Frames(10);
 		UE_LOG(LogTemp, Display, TEXT("PURR_TEST      a finger at %.0f %.0f, down %d, over something %d, tapped %d"), Read<double>(Gazer, TEXT("TouchX")), Read<double>(Gazer, TEXT("TouchY")), Read<bool>(Gazer, TEXT("Touching")), Read<bool>(Gazer, TEXT("HitTouch")), Read<int32>(Gazer, TEXT("Taps")));

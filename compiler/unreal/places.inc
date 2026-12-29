@@ -125,7 +125,8 @@ static void put_jump(lowering *l, const loc at, const char *e, const char *to)
         return;
     }
     l->uses_jump = true;
-    put(l, at, "UnrealJumpBody(%s, %s, %s, %s);", world(l, true), who, there, turn);
+    if (!e) reach(l, N_JUMP); // A line further on may ask for the body, and then the next pass is above
+    put(l, at, "UnrealJumpBody(%s, %s, %s, %s);", e ? world(l, true) : "purrWorld", who, there, turn);
 }
 
 // ETeleportType::TeleportPhysics, the argument `i`: whether it's a jump. False after an error

@@ -1004,9 +1004,9 @@ if(PURR_WEB)
     set_tests_properties(purr_platform_web_rooms_purrlay PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:" TIMEOUT 120
         PROCESSORS ${PURR_WEB_TEST_PROCESSORS})
     # ...and on PurrLay, the match changes hands, its host leaving, its page closing or its machine losing its power, one its
-    # host ended stays ended, and a host that loses the relay keeps its match and its room. All of it on WebRTC to the relay,
-    # and some on WebSockets too, for a relay that has none free.
-    foreach(purrlay_mode handover vanish ended reopen closed websocket handover+websocket reopen+websocket)
+    # host ended stays ended, a host that loses the relay keeps its match and its room, and one alone in it keeps telling the
+    # relay it's there. All of it on WebRTC to the relay, and some on WebSockets too, for a relay that has none free.
+    foreach(purrlay_mode handover vanish quiet ended reopen closed websocket handover+websocket reopen+websocket)
         add_test(NAME purr_platform_web_rooms_purrlay_${purrlay_mode}
             COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/web_rooms.mjs" "${PURR_BROWSER}"
                 "$<TARGET_FILE_DIR:purr_platform_web_rooms>/purr_platform_web_rooms.html"

@@ -57,7 +57,7 @@ async function step(name, method, more = {}, quit = ["-quit"], warns = false) {
     const result = await launch(editor, ["-projectPath", copy, ...quit, "-executeMethod", method], { log: join(work, name + ".log"), limit, what: name, env: { ...env, ...more } });
     if (result.code !== 0) fail(explain(result));
     const log = readFileSync(result.log, "utf8");
-    const warnings = [...new Set(log.match(/^.*(?:warning CS|isn't registered for Consensus|can't be watched).*$/gm) ?? [])];
+    const warnings = [...new Set(log.match(/^.*(?:warning CS|isn't registered for Consensus|can't be watched|has no copy of the code).*$/gm) ?? [])];
     if (warnings.length && !warns) fail(`${name} warned:\n${warnings.join("\n")}`);
     if (/^(?:Runner|Hosted)Setup\./.test(method)) assert.ok(log.includes("Runner rooms passed " + method.split(".")[1]), result.log);
     assert.ok(!log.includes(session), `The sign-in is in ${result.log}`);
@@ -111,6 +111,7 @@ if (steps.includes("player")) {
     await step("player", "RunnerSetup.Player");
     assert.equal(lay.registered.length, 1, "The player's build is registered");
     assert.deepEqual(site.stored(), [{ build: lay.registered[0], platform: { win32: "windows", darwin: "macos" }[process.platform] ?? "linux", projectKey: project }]);
+    assert.deepEqual(site.sources().map(s => [s.build, s.assets]), [[lay.registered[0], []]], "Its code is sent, and no other file");
     rmSync(join(work, "code.txt"), { force: true });
     const [opened, joined] = await Promise.all(["opens", "joins"].map(role => launch(env.PURR_ROOMS_PLAYER, [],
         { log: join(work, role + ".log"), limit: 90, what: "the player that " + role, env: { ...env, PURR_ROOMS_ROLE: role } })));
@@ -122,7 +123,7 @@ if (steps.includes("refused")) {
     const twice = !!options.purrnet; // The runner's own rooms, then a PurrTransport's
     lay.registered.length = 0;
     site.answer(500);
-    site.answer(502);
+    if (twice) site.answer(502);
     const down = await step("refused", (twice ? "HostedSetup" : "RunnerSetup") + ".Refused", {}, undefined, true);
     assert.equal(down.length, twice ? 2 : 1, down.join("\n"));
     assert.match(down[0], /so Session\.Open\(\) will be refused in it\. purrnet\.dev answered HTTP 500\..*Hosting Mode/);
@@ -135,6 +136,11 @@ if (steps.includes("refused")) {
     assert.match(many[0], /Consensus takes 2 to 64 players\. Set Max players in Project Settings > PurrNet Cheetah > Match/);
     assert.equal(site.requests.length, before, "Nothing is asked for a build no room can hold");
     assert.deepEqual(lay.registered, []);
+    site.refuse("source-v1");
+    const uncoded = await step("uncoded", "RunnerSetup.Refused", {}, undefined, true);
+    assert.equal(uncoded.length, 1, uncoded.join("\n"));
+    assert.match(uncoded[0], /^Purr: The build is registered and its matches can be watched, but purrnet\.dev has no copy of the code they run.* \(HTTP 503\)\. Build again to send it\./);
+    assert.equal(lay.registered.length, 1, "Its rooms open all the same");
     say("Builds that aren't registered are made, and say why");
 }
 if (steps.includes("old")) {
