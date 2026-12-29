@@ -14,9 +14,9 @@
 //
 // Language and engine are what a front end could take: the page ranks them by what is refused, with an example of each.
 //
-// Read by hand beside their code, 133 refusals picked at random (Unity 33, the others 25 each): 6 were sorted wrong (Unity 2,
-// TypeScript 2, GDScript 1, Unreal 1). Three of those have a rule since. What no message tells: that a GDScript line is refused as
-// the match doesn't run `_integrate_forces` (it is under design), or that a GameObject kept in a field is no other script's.
+// Read by hand beside their code, 243 refusals picked at random (Unity 55, the others 47 each): 12 were sorted wrong (Unity 4,
+// GDScript 3, TypeScript 3, Unreal 2, Godot C# 0). Ten of those have a rule since. What no message tells: that a GameObject kept
+// in a field is no other script's, or that a line with the camera's name in it is about a place.
 
 import { DESIGN, ENGINE, KNOCK_ON, LANGUAGE, LANGUAGE_USED, WRONG } from "./rules.mjs";
 
@@ -63,11 +63,12 @@ const OWN = [
 const STAGES = { purr: "purrc refuses what it wrote", "front end": "its own compile fails", csharp: "C# of the project no longer compiles" };
 
 // The rule of a list that fits, as { what, example, member }: `$1` is the first name its message gave, and the next, or what its line gave, is its member
-function ruled(rules, { code, message, text }) {
-    for (const [codes, says, what, example, line] of rules) {
-        const found = codes.test(code) && says.exec(message), there = found && (line ? line.exec(text) : []);
-        if (!there) continue;
-        const names = [...found.slice(1), ...there.slice(1)].filter(Boolean), name = what.includes("$1") ? names.shift() ?? "" : "", [member] = names;
+function ruled(rules, { code, message, text, within }) {
+    const line = within ? `${text}\nin ${within}` : text;
+    for (const [codes, says, what, example, there] of rules) {
+        const found = codes.test(code) && says.exec(message), more = found && (there ? there.exec(line) : []);
+        if (!more) continue;
+        const names = [...found.slice(1), ...more.slice(1)].filter(Boolean), name = what.includes("$1") ? names.shift() ?? "" : "", [member] = names;
         return { what: what.replace("$1", name), example: typeof example === "string" ? example : example?.[name] ?? name, ...(member && { member }) };
     }
     return null;
@@ -107,11 +108,11 @@ function sorted(problem, frontend) {
 
 /**
  * Of a refusal in the build of one script alone, where the project's other gameplay scripts are left plain: that it is so,
- * whether it is said in one of those (`elsewhere`), and whether what the script uses is one's (`leans`: `Score.best`)
+ * whether it is said in one of those (`elsewhere`), and whether what the script uses is one's (`leans`: `Score.best`, or a `List<Score>`)
  */
 export function placeOf({ file, message }, script, gameplay) {
     const stem = (path) => path.replace(/\.\w+$/, ""), others = gameplay.map(stem).filter((path) => path !== stem(script));
-    const used = / uses .*?\(`(\w+)\./.exec(message.replace(/\bchanges simulation state \(.*?, \S+ line \d+\)/, ""))?.[1];
+    const used = / uses .*?\(`(\w+)\.|^`\w+` \(`(?:List<)?(\w+)(?:>|\[\])`\) holds/.exec(message.replace(/\bchanges simulation state \(.*?, \S+ line \d+\)/, ""))?.slice(1).find(Boolean);
     return { alone: true, elsewhere: others.includes(stem(file ?? "")), leans: others.some((path) => path.split("/").at(-1) === used) };
 }
 

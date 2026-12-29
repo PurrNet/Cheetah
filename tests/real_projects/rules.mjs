@@ -1,6 +1,7 @@
 // The rules groups.mjs sorts refusals by, first to last. Each: the code, what the message says, and what is refused. In LANGUAGE
 // and ENGINE that is a line of the ranked lists, with an example written for it here (no project's line). `$1` in it is the
-// name the message has there, and a further name is listed behind it (`Bounds (min, size)`). A last pattern is of the line.
+// name the message has there, and a further name is listed behind it (`Bounds (min, size)`). A last pattern is of the line,
+// with "in " and the function's name under it for GDScript, whose messages don't tell what would have called it.
 
 /** Plain code of the language, which a developer rightly expects to work. */
 export const LANGUAGE = [
@@ -30,7 +31,7 @@ export const LANGUAGE = [
     [/^PCS0528$/, /./, "another object's field set inside a longer statement", "left.open = right.open = true;"],
     [/^PCS0536$/, /./, "a method that hands out an object of a list", "Wave Current() => waves[level];"],
     [/^PCS0537$/, /./, "a static property that reads another object", "static float Damage => Game.instance.damage;"],
-    [/^PCS0547$/, /a plain C# class/, "a plain class the match can't store (it holds its own kind, or has an interface)", "class Node { Node parent; }"],
+    [/^PCS0547$/, /a plain C# class(?!.*, a Unity object)/, "a plain class the match can't store (it holds its own kind, or has an interface)", "class Node { Node parent; }"],
     [/^PCS0(565|566)$/, /derives? from|inherit/, "an asset class or a plain class with a base class", "class Sword : Item { } // Item : ScriptableObject"],
     [/^PCS0566$/, /auto-property/, "an auto-property of an asset class", "public int Cost { get; set; }"],
     [/^PCS0580$/, /./, "a lambda that captures more than a plain value", "stop = () => { Done -= stop; };"],
@@ -137,7 +138,9 @@ export const ENGINE = [
     [/^PCS0589$/, /./, "a new parent and a local place in one go", "t.parent = hand; t.localPosition = Vector3.zero;"],
     [/^PGC0010$/, /./, "a body's own Velocity turned or read back", "Velocity = Velocity.Rotated(Vector3.Up, turn);"],
     // The port tool gives a field that holds a node its `_`, which keeps it on this machine
-    [/^PGD00(18|74)$/, /^`_\w+` is local|^Unknown simulation value `_/, "a child node read through a field (a RayCast2D, a Timer, a body)", "if floor_ray.is_colliding():", /\b_\w+\.\w/],
+    [/^PGD00(97|99)$/, /./, "a signal connected in the editor's Node dock", "func _on_area_body_entered(body): falling = true", /\nin _on_\w*((body|area)_(entered|exited)|timeout)$/],
+    [/^PGD0099$/, /./, "_integrate_forces, which the match doesn't run", "func _integrate_forces(state): turning = 1", /\nin _integrate_forces$/],
+    [/^PGD00(18|74)$/, /`_\w+` is (?:local|this machine's)|^Unknown simulation value `_/, "a child node read through a field (a RayCast2D, a Timer, a body)", "if floor_ray.is_colliding():", /\b_\w+\.\w/],
     [/^PGD0015$/, /./, "basis", "basis = Basis.looking_at(direction)"],
     [/^PGD0018$/, /value `(constant_\w+|floor_\w+|[a-z]\w*)`/, "$1", { constant_force: "constant_force = push", floor_stop_on_slope: "floor_stop_on_slope = false" }],
     [/^PGD0021$/, /^`(\w+)` takes/, "$1 with every value it has", "look_at(target, Vector3.UP, true)"],
@@ -161,7 +164,8 @@ export const ENGINE = [
     [/^PUE0004$/, /can't hold (?:TSubclassOf<U|T\w*Ptr<|U)\w+/, "an object that is no Actor or component (UObject)", "UPROPERTY() UStats* Stats;"],
     [/^PUE0005$/, /is FQuat, and float/, "FMath::Lerp of rotations", "FMath::Lerp(From, To, 0.5f)"],
     [/^PUE0005$/, /a component/, "a component looked for or cast", "Cast<UPrimitiveComponent>(RootComponent)"],
-    [/^PUE0006$/, / uses (IsSimulatingPhysics|RelativeLocation|RelativeRotation|GetSplineLength|GetRootComponent)\b/, "what a component has", "Box->OnComponentHit.AddDynamic(this, &ACrate::OnHit);"],
+    [/^PUE0006$/, / uses (IsActorInitialized|SetActorTickEnabled)\b/, "what an Actor has", "Muzzle->GetTransform()"],
+    [/^PUE0006$/, / uses (SetComponentTickEnabled|IsSimulatingPhysics|RelativeLocation|RelativeRotation|GetSplineLength|GetRootComponent)\b/, "what a component has", "Box->OnComponentHit.AddDynamic(this, &ACrate::OnHit);"],
     [/^PUE0007$/, /a (?:collision )?component has no (\w+)/, "what a component has", "Box->OnComponentHit.AddDynamic(this, &ACrate::OnHit);"],
     [/^PUE0007$/, /^(FHitResult|UCurve\w+) has no '?(\w+)/, "$1", { FHitResult: "Hit.Component", UCurveVector: "Curve->GetLinearColorValue(Time)" }],
     [/^PUE0007$/, /there's no '(Controller|InputComponent|TG_\w+)'/, "$1", { Controller: "if (Controller) { }", InputComponent: "InputComponent->BindAction(…);", TG_PostPhysics: "PrimaryActorTick.TickGroup = TG_PostPhysics;" }],
@@ -169,6 +173,7 @@ export const ENGINE = [
     [/^PUE0009$/, /has no body/, "a method a Blueprint fills in", "UFUNCTION(BlueprintImplementableEvent) void Opened();"],
     [/^PUE0019$/, /./, "a timer cleared where none is set", "GetWorldTimerManager().ClearTimer(Handle);"],
     [/^PTS000[1237]$/, /^(?:THREE\.|Phaser\.Math\.)?(Vector[234]|Quaternion|Euler|Matrix[34])\b.*isn't supported|(?:uses|takes) (Vector[234]|Quaternion|Euler)\b|part of Three\.js/, "the engine's own vectors and rotations", "velocity = new THREE.Vector3();"],
+    [/^PTS0003$/, / uses THREE,/, "the engine's own vectors and rotations", "velocity = new THREE.Vector3();", /new THREE\.(Vector[234]|Quaternion|Euler|Matrix[34])/],
     [/^PTS0002$/, /^a (Vec3|Quat|Vec2) has no (\w+)/, "$1", "this.position.set(0, 1, 0);"],
 ];
 
@@ -176,6 +181,7 @@ export const ENGINE = [
 export const DESIGN = [
     [/^PCS(0506|0532|0541|0542|0543|0545|0548|0553|0581)$/, /./, "the match's and this machine's in one place"],
     [/^PCS0547$/, /holds (?:Unity|Godot)'s objects/, "the match's and this machine's in one place"],
+    [/^PCS0547$/, /a plain C# class/, "a plain class that holds the engine's objects beside the match's"],
     [/^PCS0510$/, /can't change this object here/, "the match's and this machine's in one place"],
     [/^PCS05(10|33)$/, /Make Bodies Simulated/, "a body that has to be made simulated"],
     [/^$/, /^An object's Events calls/, "the match's and this machine's in one place"],

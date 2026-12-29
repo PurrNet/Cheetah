@@ -73,8 +73,9 @@ async function taken({ project, folder, template, tools, chosen, alone, gameplay
     const ported = await frontend.port({ project, folder, tools, chosen, alone });
     const built = ported.faults.length ? { ok: false, problems: [] } : await frontend.build({ project, folder, tools, full: !alone, ported });
     const problems = [...ported.faults, ...built.problems].filter((problem) => problem.severity === "error").map((problem) => {
-        const line = problem.file && problem.line ? (text(join(folder, problem.file)).split("\n")[problem.line - 1] ?? "").trim() : "";
-        const said = { ...problem, text: line, ...(alone && placeOf(problem, chosen[0], gameplay)) };
+        const above = problem.file && problem.line ? text(join(folder, problem.file)).split("\n").slice(0, problem.line) : [], line = (above[problem.line - 1] ?? "").trim();
+        const within = problem.file?.endsWith(".gd") && above.reverse().map((one) => /^(?:static )?func (\w+)/.exec(one)?.[1]).find(Boolean);
+        const said = { ...problem, text: line, ...(within && { within }), ...(alone && placeOf(problem, chosen[0], gameplay)) };
         return { ...said, ...groupOf(said, options.frontend), shape: shapeOf(said), name: nameOf(said), key: [problem.code || problem.stage, problem.file, hash(line || shapeOf(said))].join("|") };
     });
     frontend.reset({ project, folder, template, changed: ported.changed, tools });

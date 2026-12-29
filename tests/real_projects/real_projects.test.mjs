@@ -74,6 +74,9 @@ test("each refusal falls under one group", () => {
     assert.equal(of("PCS0548", "Simulated code can't use Unity's objects (`hit.Play()`).", "hitSound.Play();"), "outside");
     assert.equal(of("PCS0300", "`uint` isn't supported in simulated code. Use `int`.", "uint mask = 1;"), "language");
     assert.equal(of("PCS0548", "Simulated code can't use Unity's objects (`body.mass`).", 'body.mass = 2; Log("sound");'), "design"); // A text's words are of no API
+    const changes = (within) => of("PGD0099", "Change `falling` in a simulated handler or send a command.", "falling = true", { within, frontend: "godot" });
+    assert.equal(changes("_on_area_body_entered"), "engine"); // Connected in the Node dock
+    assert.equal(changes("_input"), "design");
 });
 
 test("a refusal that is only there as one script was tried alone is a knock-on", () => {
