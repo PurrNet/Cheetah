@@ -150,7 +150,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 of = local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is ForEachStatementSyntax loop ? LoopedPlace(loop, model) : FoundList(local, model);
                 if (of != null)
-                    by.Write(of + ".IndexOf(").Copy(id.Span).Write(")");
+                    by.Write(AskingPlace(of).Before).Copy(id.Span).Write(AskingPlace(of).After);
             }
             else if (FoundCall(value) is FoundSearch search)
             {
@@ -299,7 +299,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // `Item Named(int id) {...}` with its number beside it: `int Named_At(int id) {...}`.
-        static Rewrite ElementTwin(MemberDeclarationSyntax d, ElementMethod of)
+        Rewrite ElementTwin(MemberDeclarationSyntax d, ElementMethod of)
         {
             var twin = new Rewrite(new TextSpan(d.Span.End, 0)) { OneLine = true };
             var name = d is MethodDeclarationSyntax m ? m.Identifier : ((PropertyDeclarationSyntax)d).Identifier;
@@ -316,7 +316,7 @@ namespace PurrNet.Cheetah.CSharp
                 var list = Strip(e);
                 while (list is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax on })
                     list = Strip(on.Expression);
-                return new Rewrite(line.Span).Write("{ var found = ").Copy(e.Span).Write("; return " + list + ".IndexOf(found); }");
+                return new Rewrite(line.Span).Write("{ var found = ").Copy(e.Span).Write("; return " + AskingPlace(list).Before + "found" + AskingPlace(list).After + "; }");
             }
             var (arrow, block) = CodeOf(d);
             if (arrow != null)

@@ -231,10 +231,23 @@ namespace PurrNet.Cheetah.CSharp
             s is ExpressionStatementSyntax e && Strip(e.Expression) is InvocationExpressionSyntax call && call.Expression is MemberAccessExpressionSyntax on && on.Name.Identifier.ValueText == "Remove"
                 ? FoundAsked(call) : null;
 
-        // The local a call asks its own list about: `drops.IndexOf(best)`, `drops.Remove(best)`
+        // The local a call asks its own list about: `drops.IndexOf(best)`, `Array.IndexOf(drops, best)`, `drops.Remove(best)`
         ILocalSymbol FoundAsked(InvocationExpressionSyntax call) =>
-            call.Expression is MemberAccessExpressionSyntax on && call.ArgumentList.Arguments.Count == 1 && FoundNamed(call.ArgumentList.Arguments[0].Expression) is ILocalSymbol local
-                && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && IsCollection(method.ContainingType, "List") && SamePlace(on.Expression, ListOf(local)) ? local : null;
+            AskedPlace(call) is var (list, of) && FoundNamed(of) is ILocalSymbol local && SamePlace(list, ListOf(local)) ? local : null;
+
+        // The list and the object of a call that finds one in the other. Null for any other call.
+        (ExpressionSyntax List, ExpressionSyntax Of)? AskedPlace(InvocationExpressionSyntax call)
+        {
+            var args = call.ArgumentList.Arguments;
+            if (!(call.Expression is MemberAccessExpressionSyntax on) || args.Count == 0 || args.Count > 2 || !(model.GetSymbolInfo(call).Symbol is IMethodSymbol method))
+                return null;
+            return args.Count == 1 && IsCollection(method.ContainingType, "List") ? (on.Expression, args[0].Expression)
+                : args.Count == 2 && method.Name == "IndexOf" && method.ContainingType?.SpecialType == SpecialType.System_Array ? (args[0].Expression, args[1].Expression) : null;
+        }
+
+        // How C# asks a list, or an array, for the place of one of its objects: what goes before the object, and after it
+        (string Before, string After) AskingPlace(ExpressionSyntax list) =>
+            IsArray(list) ? ("System.Array.IndexOf(" + list + ", ", ")") : (list + ".IndexOf(", ")");
 
         ExpressionSyntax ListOf(ILocalSymbol local) => dataLoops.TryGetValue(local, out var loop) ? loop.Source : null;
 
@@ -394,7 +407,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (at.Parent is ArgumentSyntax { Parent: { Parent: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Remove" } } } on, Parent: ExpressionStatementSyntax } } } && SamePlace(on.Expression, LoopedPlace(loop, model)))
                     return true;
                 // Asked for its number
-                if (at.Parent is ArgumentSyntax { Parent: { Parent: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "IndexOf" } } } of } } } && SamePlace(of.Expression, LoopedPlace(loop, model)))
+                if (at.Parent is ArgumentSyntax { Parent: { Parent: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "IndexOf" } } } } call } } && AskedPlace(call) is var (list, of) && of == ((ArgumentSyntax)at.Parent).Expression && SamePlace(list, LoopedPlace(loop, model)))
                     return true;
                 var with = at.Parent is AssignmentExpressionSyntax set && set.Right == at ? set.Left
                     : at.Parent is BinaryExpressionSyntax b && (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) ? b.Left == at ? b.Right : b.Left : null;
