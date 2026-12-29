@@ -31,8 +31,7 @@ public class Arena : SimulatedIdentity
     [On<Events.PlayerJoined>]
     void Join(Events.PlayerJoined e)
     {
-        foreach (var body in FindAll<Player>())
-            if (body.owner == e.player) return;          // they still have theirs
+        if (Match.TryGetPlayer<Player>(e.player, out _)) return;   // they still have theirs
 
         var player = Instantiate(playerPrefab, new Vector3(joined * 4, 1, 0), Quaternion.identity);
         player.number = joined;                          // its values: the lines right after Instantiate
@@ -225,6 +224,51 @@ simulated code reads that player's input too, with nothing to write.
 
 To give each child its own owner instead, turn off **Project Settings > PurrNet Cheetah > Match > Propagate ownership**,
 or write `[assembly: Settings(propagateOwnership = false)]` ([A game's settings](settings.md)).
+
+### A player's own object
+
+Give the object that stands for a player the base `SimulatedPlayerIdentity<T>`, and you can get it from the player. A
+command gets the one of whoever sent it:
+
+```csharp
+public class Player : SimulatedPlayerIdentity<Player>
+{
+    public int coins = 100;
+}
+```
+
+The shop then takes the buyer's coins:
+
+```csharp
+public class Shop : SimulatedIdentity
+{
+    public int sold;
+
+    [Command]
+    public void Buy(int price, [Sender] Player buyer = null)   // a button calls shop.Buy(5)
+    {
+        if (buyer == null || buyer.coins < price) return;
+        buyer.coins -= price;
+        sold++;
+    }
+}
+```
+
+| To get | Write | Where |
+|---|---|---|
+| Who sent a command | `[Sender] Player buyer = null` | A `[Command]`, last |
+| A player's | `Player.TryGetPlayer(id, out var player)` | Anywhere |
+| Everyone's, the oldest first | `Player.allPlayers` | Anywhere |
+| This machine's | `Player.TryGetLocal(out var player)` | A `[View]`, an `[On<T>, Local]` or plain C# |
+
+For a class with another base, write `Match.TryGetPlayer<Mover>(id, out var mover)`, `Match.AllPlayers<Mover>()` and
+`Match.TryGetLocalPlayer<Mover>(out var mover)`. `[Sender]` takes any simulated class.
+
+- There is nothing to register: it's the object of that class the player owns now. Give it to someone else, and it's
+  theirs.
+- A player with none gives `null` (or `false`): before their object is spawned, and after it's destroyed. Test it.
+- If a player owns several of the class, you get the oldest, the same one on every machine.
+- An object that is turned off still counts.
 
 A player takes or hands back an object by sending a command: see [Commands](commands.md).
 

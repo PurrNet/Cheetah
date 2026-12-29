@@ -519,8 +519,8 @@ export interface SimBehaviorTree {
     readonly run: string;
     readonly root: SimTreeNode;
     readonly leaves: readonly SimMethod[];
-    /** Run somewhere, so its Run is written. */
-    used: boolean;
+    /** The Runs written: each class one is for (Tree.treeRun), and its name. */
+    readonly runs: Map<SimClass, string>;
 }
 
 export interface SimClass {

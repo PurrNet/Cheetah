@@ -450,6 +450,8 @@ namespace PurrNet.Cheetah.CSharp
             var api = ApiOf(method);
             var receiver = ReceiverOf(call);
             var arguments = call.ArgumentList.Arguments;
+            if (PlayerCall(call, method) is string player) // (Identity.Players)
+                return player;
             // A prefab is no entity: nothing is asked of it (Identity.Prefabs); what is made from one is
             if (prefabs.Count > 0 && receiver != null && IsPrefabValue(receiver, model))
                 return NotAnEntity(call, receiver);

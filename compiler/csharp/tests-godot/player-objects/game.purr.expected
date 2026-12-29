@@ -1,0 +1,96 @@
+settings
+{
+    title = "PlayerObjects";
+    tickRate = 60;
+}
+
+component Player
+{
+    int Coins = 100;
+    int Visits;
+}
+
+scene Main { }
+
+component Shop
+{
+    int Sold;
+    int Players;
+}
+
+[Each]
+event(PlayerJoined e) Shop_Joined(query (with Player) everyPlayer, World world, with Shop)
+{
+    if (TryObjectOfPlayer(world, everyPlayer, e.player, out _)) return;
+    Spawn(Player, Box3D.Body { position = GodotScene0__position(), rotation = GodotScene0__rotation() }, Godot.Character3D, GodotScene { scene = 0 }, Owner { player = e.player });
+}
+
+command(int price) Shop_Buy(mut Shop shop, PlayerID buyerId, query (with Player) everyPlayer, mut World world)
+{
+    var buyer = ObjectOfPlayer(world, everyPlayer, buyerId);
+    if (!world.Has<Player>(buyer) || world.Get<Player>(buyer).Coins < price) return;
+    world.Edit<Player>(buyer, player)
+    {
+        player.Coins -= price;
+    }
+    shop.Sold++;
+}
+
+[Tick]
+system Shop_Count(mut Shop shop, query (with Player) everyPlayer, mut World world)
+{
+    shop.Players = ObjectsOfPlayer(world, everyPlayer).count;
+    if (TryObjectOfPlayer(world, everyPlayer, world.Get<Owner>(this).player, out Entity<Player> mine))
+    {
+        world.Edit<Player>(mine, otherPlayer)
+        {
+            otherPlayer.Visits++;
+        }
+    }
+    foreach (var player in ObjectsOfPlayer(world, everyPlayer))
+    {
+        world.Edit<Player>(player, otherPlayer)
+        {
+            otherPlayer.Visits += 10;
+        }
+    }
+}
+
+float3 GodotScene0__position() { return default; } // @scene 0 @position float3
+
+quaternion GodotScene0__rotation() { return quaternion.identity; } // @scene 0 @rotation quaternion
+
+// The Player a player owns, the oldest where they own several: no entity where they own none
+Entity<Player> ObjectOfPlayer(World world, query (with Player) rows, PlayerID id)
+{
+    mut Entity<Player> found = default;
+    if (id == default) return found;
+    foreach (var row in rows)
+    {
+        if (world.Get<Owner>(row.entity).player == id && (found == default || row.entity < found)) found = row.entity;
+    }
+    return found;
+}
+
+// Each player's Player, the oldest first: a list made where it is asked for
+List<Entity<Player>> ObjectsOfPlayer(World world, query (with Player) rows)
+{
+    mut List<Entity<Player>> found = [];
+    foreach (var row in rows)
+    {
+        if (ObjectOfPlayer(world, rows, world.Get<Owner>(row.entity).player) != row.entity) continue;
+        mut var at = found.count;
+        while (at > 0 && row.entity < found[at - 1]) at -= 1;
+        found.Insert(at, row.entity);
+    }
+    return found;
+}
+
+bool TryObjectOfPlayer(World world, query (with Player) rows, PlayerID id, out Entity<Player> player)
+{
+    player = ObjectOfPlayer(world, rows, id);
+    return player != default;
+}
+
+// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
+component GodotScene { int scene; }
