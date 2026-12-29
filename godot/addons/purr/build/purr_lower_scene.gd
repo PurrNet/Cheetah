@@ -157,7 +157,7 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 		var holder := ""
 		if under and has_body and not goes:
 			holder = up if lower.moves.gives else root.name
-			_holds(out, holder, root, held)
+			_holds(lower, out, holder, root, held)
 		var shown_by: String = _held_by(says.node_of.call(n), holder)
 		if shown_by != "":
 			parts.append(shown_by)
@@ -183,6 +183,7 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 			of = name
 			if not beside.is_empty() or shaped:
 				its.append("%s.Add(GodotHolds { });" % name)
+				lower.parts_hold = true
 				held[name] = true
 		for part: Array in beside:
 			its.append("Spawn(%s.Part { of = %s }, %s%s);" % ["Box2D" if flat else "Box3D", name, ", ".join(part + PurrLowerCarried.sized(lower, n, name)),
@@ -221,10 +222,11 @@ static func _held_by(part: String, holder: String) -> String:
 	return part.trim_suffix(" }") + ", holder = %s }" % holder if holder != "" and part.begins_with("GodotPart {") else part
 
 
-static func _holds(out: PackedStringArray, holder: String, root: Dictionary, held: Dictionary) -> void:
+static func _holds(lower: PurrLower, out: PackedStringArray, holder: String, root: Dictionary, held: Dictionary) -> void:
 	if holder != root.name and not held.has(holder):
 		held[holder] = true
 		out.append("%s.Add(GodotHolds { });" % holder)
+		lower.parts_hold = true
 
 
 static func _spawned(out: PackedStringArray, says: Dictionary, n: Dictionary, its: Array, alone: bool) -> void:

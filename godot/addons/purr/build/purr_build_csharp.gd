@@ -205,6 +205,7 @@ func bake(out_dir: String, src_dir: String) -> bool:
 	_level_text = ""
 	_turns = false
 	_gives = false
+	_parts_hold = false
 	_src_dir = src_dir
 	_node_ids.clear()
 	_ids_taken.clear()
@@ -1549,7 +1550,7 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 		carried = carried or resolved_scenes[idx].carried
 	out.append_array(_links.link_handlers())
 	if nested:
-		out.append(PurrLower.parts_code(_gives))
+		out.append(PurrLower.parts_code(_parts_hold))
 		out.append("")
 	if _puts_under:
 		out.append(PurrLowerScene.put_under(phys_mode == "2d"))
@@ -1888,6 +1889,7 @@ func _spawn_parts(idx: int, s: Dictionary) -> PackedStringArray:
 	}), {"name": "this", "node": at_root, "owner": "owner.player", "size": at_root.scale if by_body else one}))
 	s["carried"] = above_root or lower._carries
 	_takes = _takes or lower.carried
+	_parts_hold = _parts_hold or lower.parts_hold
 	var place := PackedStringArray()
 	if _under and not by_body:   # What it was added under, which it isn't yet as this runs
 		var reads := RegEx.create_from_string("\\b(position|rotation|across|down)\\b(?! = )").search("\n".join(out)) != null
@@ -2132,6 +2134,7 @@ static func _field_float(v: float) -> String:
 
 
 static var _gives := false   # Whether code puts a node there is under another (PurrLowerCarried.moves)
+static var _parts_hold := false   # Whether a node under a made root has others go with it (PurrLower.parts_hold)
 static var _turns := false   # Whether a node of the match is ever disabled, by code or as its scene is saved (PurrLowerOff)
 static var _shapes_sized := false   # Whether the game's code moves or resizes a collision shape
 var _links := PurrLower.new()   # Whose link events a build's scenes send (_link_lines)

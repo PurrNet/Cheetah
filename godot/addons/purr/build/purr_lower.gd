@@ -181,6 +181,7 @@ var _autoloads := {}     # an events autoload's name: true
 var _input_used := {}    # Godot action names the code reads: their functions are written once
 var _carries := false    # a body has a simulated node nested under it
 var carried := false     # a body goes with the node it's under (PurrLowerCarried)
+var parts_hold := false  # a node under a made root has others go with it (GodotHolds)
 var moves := {"names": {}, "others": false, "gives": false, "ends": false, "under": false, "scales": false}   # what the game's own code moves (PurrLowerCarried.moves)
 var _placing := ""       # the scene code instantiates whose nodes are being placed, "" for the match's own scenes
 var spawned_under := {}  # the classes code makes under another node (PurrLowerCtx._spawn_call)
@@ -679,7 +680,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	if carried:
 		_emit(PurrLowerCarried.glue(flat, _carries), "", 0)
 	if _parted:
-		_emit(parts_code(moves.gives), "", 0)
+		_emit(parts_code(parts_hold), "", 0)
 	if _helpers_used.has("Animate2D"):
 		_emit(animate_2d(), "", 0)
 	if _helpers_used.has("Animate3D"):
@@ -4945,8 +4946,8 @@ system Godot_FollowBody(Box%s.Body body, mut Transform transform%s)
 const PART_SCENE := 65536
 
 ## What stands under the root of a scene code makes: which node each is, and what it goes with where that isn't what it's
-## under in the match. `gives`: whether the game's code puts a node under another, which takes what it holds along
-static func parts_code(gives: bool) -> String:
+## under in the match. `hold`: whether others go with one that isn't the root, which takes them along (PurrLower.parts_hold)
+static func parts_code(hold: bool) -> String:
 	var out := """// Which node under the root of a scene code instantiated an entity stands for (-1: none shown). `holder`: what it goes
 // with, where that isn't its parent
 component GodotPart { Entity root; int node; Entity holder; }
@@ -4959,7 +4960,7 @@ event(Destroyed) Godot_PartsGo(with GodotScene, query (GodotPart part) parts)
         if (p.part.holder == this) p.entity.Destroy();
     }
 }"""
-	if gives:
+	if hold:
 		out += """
 
 [Sparse] component GodotHolds { } // One under a scene's root that others go with, wherever code puts it
