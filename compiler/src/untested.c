@@ -669,7 +669,8 @@ static bool tells(const program *prog, const loc at, const decl *has, const decl
     const diag_host host = diag_host_of(at);
     if (host == DIAG_HOST_GODOT || host == DIAG_HOST_WEB || (host == DIAG_HOST_GODOT_CSHARP && engines(of))) return true;
     if (host == DIAG_HOST_UNREAL) return !has || of->name.ptr[0] != 'U'; // (An Actor's own body and wheels are made with it)
-    return has && diag_csharp_derives(of->at, has->qualified, of->qualified);
+    const decl *is = has ? has : named; // (one found there is of the class its reference says, and of what that derives from)
+    return is && diag_csharp_derives(of->at, is->qualified, of->qualified);
 }
 
 // Whether entity `id` is a reference said to be of another class, for what needs none of it: a parent, a Destroy, its place
@@ -1396,11 +1397,14 @@ static int call_of(flow *f, state *st, expr *e)
     }
     // What it was handed to change is another value now; a component keeps what was tested of its fields, as a test
     // before a call of the class's own method is still one the developer made
+    int put[64];
+    for (int i = 0; i < 64; i++) put[i] = -1;
     for (int i = 0; i < e->args.count && i < 64; i++) {
         const param *p = i < m->params.count ? &m->params.items[i] : NULL;
         const bool out = e->args.items[i] && (e->args.items[i]->is_out || (p && p->is_out));
         if (with.places[i] >= 0 && (out || (p && p->mode == PARAM_MUT && p->type.kind != TY_COMPONENT && p->type.kind != TY_SINGLETON))) {
-            put_at(f, st, with.places[i], number(f));
+            put[i] = number(f);
+            put_at(f, st, with.places[i], put[i]);
             // (an engine's query wrote a buffer's elements, and gave how many)
             if (p && p->type.kind == TY_LIST && engines(m)) learn(st, elements_of(f, st, with.places[i]), LIKELY);
         }
@@ -1439,6 +1443,10 @@ static int call_of(flow *f, state *st, expr *e)
         }
         if (there) learn(st, id, LIKELY);
     }
+    // (`bool TryFind(out Enemy found)`: what it says of `found` is of what it put there)
+    for (int i = 0; i < 64; i++) {
+        if (put[i] >= 0) with.ids[i] = put[i];
+    }
     for (int i = 0; info && e->type.kind == TY_BOOL && i < info->say_count; i++) {
         const int said_of = from_inside(f, st, &with, info->says[i].place);
         if (said_of > 0) vec_push(f->truths, ((truth){id, true, {said_of, info->says[i].of}}));
@@ -1469,6 +1477,8 @@ static int list_call(flow *f, state *st, expr *e)
         if (added < 0 && !str_eq_c(e->name, "Insert")) return number(f);
         const int now = number(f);
         learn_both(st, now, st, were, st, added);
+        // (as an Add of one that is there: a list of entities that all are still is one)
+        if (added >= 0 && fact_is(st, were, SURE) && anything_known(st, added)) learn(st, now, SURE);
         // An Add leaves the elements before it where they were
         if (!str_eq_c(e->name, "Insert") && anything_known(st, now) == anything_known(st, were)) return number(f);
         put_at(f, st, elements, now);
@@ -1873,7 +1883,7 @@ static int value(flow *f, state *st, expr *e)
         return id;
     }
     case E_BINARY:
-        if ((e->op == T_AND || e->op == T_OR || type_is_entity(e->lhs->type)) && !e->method) {
+        if ((e->op == T_AND || e->op == T_OR || ((e->op == T_EQ || e->op == T_NE) && type_is_entity(e->lhs->type))) && !e->method) {
             const state before = copy_of(st);
             state yes, no;
             cond(f, st, e, &yes, &no);
