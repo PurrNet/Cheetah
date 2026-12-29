@@ -122,6 +122,11 @@ template <class K, class V> struct TMap
 	}
 	bool Contains(const K& Key) { return Find(Key) != nullptr; }
 	V& operator[](const K& Key) { Check(Contains(Key), "no such key in a TMap"); return *Find(Key); }
+	V& FindOrAdd(const K& Key)
+	{
+		if (V* Is = Find(Key)) return *Is;
+		return Add(Key, V());
+	}
 	V& Add(const K& Key, const V& Value)
 	{
 		if (V* Is = Find(Key)) return *Is = Value;

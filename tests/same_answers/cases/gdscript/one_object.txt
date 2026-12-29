@@ -1,0 +1,599 @@
+One object that has two names, and what ends that: a local's last use, a call, a wait, another object put in its place. Each is
+Godot's own answer or is refused, and never another answer. The same programs are in the other languages' one_object.txt, under
+the same names, where the language can say them.
+
+### obj_fresh: wrong, purr_lower_aliases.gd _apart
+var a: Array[int] = []
+var b: Array[int] = []
+func go() -> void:
+	var x: Array[int] = [1]
+	a = x
+	b = x
+	b.append(2)
+	print("obj_fresh ", a.size())
+
+### obj_fresh_return: wrong, purr_lower_aliases.gd _apart
+var a: Array[int] = []
+var b: Array[int] = []
+var once := true
+func put() -> void:
+	var x: Array[int] = [1]
+	a = x
+	if once:
+		b = x
+		return
+	a = []
+func go() -> void:
+	put()
+	b.append(2)
+	print("obj_fresh_return ", a.size())
+
+### obj_fresh_branch: wrong, purr_lower_aliases.gd _apart
+var a: Array[int] = []
+var b: Array[int] = []
+var once := true
+func go() -> void:
+	var x: Array[int] = [1]
+	if once:
+		a = x
+	else:
+		return
+	b = x
+	b.append(2)
+	print("obj_fresh_branch ", a.size())
+
+### obj_fresh_loop: refused PGD0124
+var a: Array[int] = []
+var b: Array[int] = []
+func go() -> void:
+	var x: Array[int] = [1]
+	for i in 2:
+		if i == 0:
+			a = x
+		else:
+			b = x
+	b.append(2)
+	print("obj_fresh_loop ", a.size())
+
+### obj_fresh_returned: wrong, purr_lower_aliases.gd _apart
+var a: Array[int] = []
+var b: Array[int] = []
+func make() -> Array[int]:
+	var x: Array[int] = [1]
+	a = x
+	return x
+func go() -> void:
+	b = make()
+	b.append(2)
+	print("obj_fresh_returned ", a.size())
+
+### obj_fresh_renamed: wrong, purr_lower_aliases.gd _apart
+var a: Array[int] = []
+var b: Array[int] = []
+func go() -> void:
+	var x: Array[int] = [1]
+	var y := x
+	a = x
+	b = y
+	b.append(2)
+	print("obj_fresh_renamed ", a.size())
+
+### obj_fresh_map: wrong, purr_lower_aliases.gd _apart
+var a: Dictionary[int, int] = {}
+var b: Dictionary[int, int] = {}
+func go() -> void:
+	var x: Dictionary[int, int] = {}
+	a = x
+	b = x
+	b[1] = 2
+	print("obj_fresh_map ", a.size())
+
+### obj_fresh_holders: refused PGD0124
+class Row:
+	var xs: Array[int] = []
+var rows: Array[Row] = [Row.new(), Row.new()]
+func go() -> void:
+	var x: Array[int] = [1]
+	rows[0].xs = x
+	rows[1].xs = x
+	rows[1].xs.append(2)
+	print("obj_fresh_holders ", rows[0].xs.size())
+
+### obj_fresh_element: refused PGD0124
+class Slot:
+	var n := 1
+var bag: Array[Slot] = []
+var chest: Array[Slot] = []
+func go() -> void:
+	var s := Slot.new()
+	bag.append(s)
+	chest.append(s)
+	chest[0].n = 5
+	print("obj_fresh_element ", bag[0].n)
+
+### obj_fresh_given: wrong, purr_lower_aliases.gd _apart
+var a: Array[int] = []
+var b: Array[int] = []
+func keep(x: Array[int]) -> void:
+	a = x
+	b = x
+func go() -> void:
+	keep([1])
+	b.append(2)
+	print("obj_fresh_given ", a.size())
+
+### obj_call_both
+var a: Array[int] = [1]
+func f(x: Array[int], y: Array[int]) -> int:
+	x.append(2)
+	return y.size()
+func go() -> void:
+	var n := f(a, a)
+	print("obj_call_both ", n, " ", a.size())
+
+### obj_call_twice
+var a: Array[int] = [1]
+func f(x: Array[int], y: Array[int]) -> void:
+	x.append(2)
+	y.append(3)
+func go() -> void:
+	f(a, a)
+	print("obj_call_twice ", a.size())
+
+### obj_call_field: wrong, purr_lower_aliases.gd handed
+var a: Array[int] = [1]
+func f(x: Array[int]) -> int:
+	x.append(2)
+	return a.size()
+func go() -> void:
+	var n := f(a)
+	print("obj_call_field ", n, " ", a.size())
+
+### obj_call_element: refused PGD0125
+class Slot:
+	var n := 1
+var bag: Array[Slot] = [Slot.new()]
+func f(s: Slot) -> int:
+	s.n = 5
+	return bag[0].n
+func go() -> void:
+	var n := f(bag[0])
+	print("obj_call_element ", n)
+
+### obj_call_rebind: refused PGD0056
+var a: Array[int] = [1]
+func f(x: Array[int]) -> void:
+	x.append(2)
+	x = []
+	x.append(7)
+	x.append(8)
+func go() -> void:
+	f(a)
+	print("obj_call_rebind ", a.size(), " ", a[1])
+
+### obj_call_new
+var a: Array[int] = [1]
+func f(x: Array[int]) -> void:
+	x = []
+	x.append(3)
+	x.append(4)
+func go() -> void:
+	f(a)
+	print("obj_call_new ", a.size())
+
+### obj_reset: wrong, purr_lower_aliases.gd _gone
+var a: Array[int] = [1]
+func reset(x: Array[int]) -> Array[int]:
+	x.append(2)
+	return []
+func go() -> void:
+	var old := a
+	a = reset(a)
+	print("obj_reset ", old.size(), " ", a.size())
+
+### obj_wait_read: wrong, purr_lower_aliases.gd named
+var a: Array[int] = [1]
+func later() -> void:
+	var x := a
+	await get_tree().physics_frame
+	print("obj_wait_read ", x.size())
+func go() -> void:
+	later()
+	a.append(2)
+
+### obj_wait_write: wrong, purr_lower_aliases.gd named
+var a: Array[int] = [1]
+func later() -> void:
+	var x := a
+	await get_tree().physics_frame
+	x.append(2)
+	print("obj_wait_write ", x.size(), " ", a.size())
+func go() -> void:
+	later()
+	a = []
+
+### obj_wait_given: wrong, purr_lower_aliases.gd handed
+var a: Array[int] = [1]
+func later_given(x: Array[int]) -> void:
+	await get_tree().physics_frame
+	print("obj_wait_given ", x.size())
+func go() -> void:
+	later_given(a)
+	a.append(2)
+
+### obj_wait_given_element: wrong, purr_lower_data.gd, a call that waits
+class Slot:
+	var n := 1
+var bag: Array[Slot] = [Slot.new()]
+func later_element(s: Slot) -> void:
+	await get_tree().physics_frame
+	print("obj_wait_given_element ", s.n)
+func go() -> void:
+	later_element(bag[0])
+	bag[0].n = 5
+
+### obj_wait_element: refused PGD0125
+class Slot:
+	var count := 1
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+func later() -> void:
+	var s := bag[0]
+	await get_tree().physics_frame
+	s.count += 5
+	print("obj_wait_element ", s.count, " ", bag[0].count)
+func go() -> void:
+	bag[1].count = 2
+	later()
+	bag.remove_at(0)
+
+### obj_own_copy
+class Card:
+	var n := 1
+	func copy() -> Card:
+		var other := Card.new()
+		other.n = n + 1
+		return other
+var c := Card.new()
+func go() -> void:
+	var d := c.copy()
+	d.n += 10
+	print("obj_own_copy ", c.n, " ", d.n)
+
+### obj_slots: wrong, purr_lower_aliases.gd _apart
+class Row:
+	var xs: Array[int] = []
+var rows: Array[Row] = [Row.new(), Row.new()]
+func go() -> void:
+	rows[1].xs = rows[0].xs
+	rows[1].xs.append(2)
+	print("obj_slots ", rows[0].xs.size())
+
+### obj_same_field: wrong, purr_lower_aliases.gd _apart
+class Row:
+	var xs: Array[int] = []
+var one := Row.new()
+var two := Row.new()
+func go() -> void:
+	two.xs = one.xs
+	two.xs.append(2)
+	print("obj_same_field ", one.xs.size())
+
+### obj_slots_apart
+class Row:
+	var xs: Array[int] = []
+var rows: Array[Row] = [Row.new(), Row.new()]
+func go() -> void:
+	rows[1].xs.append(2)
+	print("obj_slots_apart ", rows[0].xs.size(), " ", rows[1].xs.size())
+
+### obj_slot_index_moves: refused PGD0124
+class Row:
+	var xs: Array[int] = []
+var rows: Array[Row] = [Row.new(), Row.new()]
+func go() -> void:
+	var i := 0
+	var x := rows[i].xs
+	i = 1
+	x.append(2)
+	print("obj_slot_index_moves ", rows[0].xs.size(), " ", rows[i].xs.size())
+
+### obj_slot_removed: refused PGD0124
+class Row:
+	var xs: Array[int] = []
+var rows: Array[Row] = [Row.new(), Row.new()]
+func go() -> void:
+	var x := rows[0].xs
+	rows.remove_at(0)
+	x.append(2)
+	print("obj_slot_removed ", x.size(), " ", rows[0].xs.size())
+
+### obj_slot_replaced: refused PGD0124
+class Row:
+	var xs: Array[int] = []
+var rows: Array[Row] = [Row.new()]
+func go() -> void:
+	var x := rows[0].xs
+	rows[0] = Row.new()
+	x.append(2)
+	print("obj_slot_replaced ", x.size(), " ", rows[0].xs.size())
+
+### obj_store: refused PGD0124
+var a: Array[int] = [1]
+var b: Array[int] = []
+func save(x: Array[int]) -> void:
+	b = x
+func go() -> void:
+	save(a)
+	a.append(2)
+	print("obj_store ", b.size())
+
+### obj_if_call: refused PGD0124
+var a: Array[int] = [1]
+var b: Array[int] = []
+func save(x: Array[int]) -> bool:
+	b = x
+	return true
+func go() -> void:
+	if save(a):
+		a.append(2)
+	print("obj_if_call ", b.size())
+
+### obj_if_bare: refused PGD0124
+var a: Array[int] = [1]
+var b: Array[int] = []
+var once := true
+func go() -> void:
+	if once: b = a
+	b.append(2)
+	print("obj_if_bare ", a.size())
+
+### obj_for_bare: refused PGD0124
+var a: Array[int] = [1]
+var b: Array[int] = []
+func go() -> void:
+	for i in 1: b = a
+	b.append(2)
+	print("obj_for_bare ", a.size())
+
+### obj_made_with: refused PGD0124
+class Bag:
+	var items: Array[int]
+	func _init(first: Array[int] = []) -> void:
+		items = first
+var a: Array[int] = [1]
+var bag := Bag.new()
+func go() -> void:
+	bag = Bag.new(a)
+	a.append(2)
+	print("obj_made_with ", bag.items.size())
+
+### obj_give_back: refused PGD0124
+var a: Array[int] = [1]
+var b: Array[int] = []
+func give(x: Array[int]) -> Array[int]:
+	if x.size() > 0:
+		return x
+	return []
+func go() -> void:
+	b = give(a)
+	b.append(2)
+	print("obj_give_back ", a.size())
+
+### obj_choice: refused PGD0124
+var a: Array[int] = []
+var once := true
+func go() -> void:
+	var x: Array[int] = [1]
+	var y := x if once else a
+	x.append(2)
+	print("obj_choice ", y.size())
+
+### obj_choice_write: refused PGD0124
+var a: Array[int] = [1]
+var b: Array[int] = []
+var once := true
+func go() -> void:
+	var y := a if once else b
+	y.append(2)
+	print("obj_choice_write ", a.size(), " ", b.size())
+
+### obj_spare: refused PGD0124
+class Bag:
+	var gold := 0
+	var items: Array[int] = [1]
+var bag := Bag.new()
+var spare := Bag.new()
+func go() -> void:
+	spare = bag
+	spare.gold = 5
+	spare.items.append(2)
+	print("obj_spare ", bag.gold, " ", bag.items.size())
+
+### obj_rows_copied: refused PGD0124
+class Row:
+	var xs: Array[int] = []
+var rows: Array[Row] = [Row.new()]
+var kept: Array[Row] = []
+func go() -> void:
+	kept = rows.duplicate()
+	kept[0].xs.append(2)
+	print("obj_rows_copied ", rows[0].xs.size())
+
+### obj_find_or_make: refused PGD0124
+class Slot:
+	var item := 0
+	var count := 0
+var bag: Array[Slot] = []
+func add(item: int, n: int) -> void:
+	var s: Slot = null
+	for x in bag:
+		if x.item == item:
+			s = x
+	if s == null:
+		s = Slot.new()
+		s.item = item
+		bag.append(s)
+	s.count += n
+func go() -> void:
+	add(1, 2)
+	add(1, 3)
+	add(2, 1)
+	print("obj_find_or_make ", bag.size(), " ", bag[0].count, " ", bag[1].count)
+
+### obj_find_else: refused PGD0124
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new()]
+func take(item: int) -> int:
+	var s: Slot = null
+	for x in bag:
+		if x.item == item:
+			s = x
+	if s == null:
+		return -1
+	s.count -= 1
+	if s.count == 0:
+		bag.erase(s)
+	return s.count
+func go() -> void:
+	var a := take(1)
+	var b := take(1)
+	var c := take(1)
+	print("obj_find_else ", a, " ", b, " ", c, " ", bag.size())
+
+### obj_get_add: refused PGD0124
+class Row:
+	var xs: Array[int] = [3]
+var map: Dictionary[int, Row] = {}
+func go() -> void:
+	map[1] = Row.new()
+	if map.has(1):
+		var l := map[1].xs
+		l.append(4)
+	print("obj_get_add ", map[1].xs.size())
+
+### obj_get_or_make
+class Slot:
+	var count := 0
+var map: Dictionary[int, Slot] = {}
+func add(key: int, n: int) -> void:
+	if not map.has(key):
+		map[key] = Slot.new()
+	var s := map[key]
+	s.count += n
+func go() -> void:
+	add(1, 2)
+	add(1, 3)
+	add(2, 1)
+	print("obj_get_or_make ", map.size(), " ", map[1].count, " ", map[2].count)
+
+### obj_filter_stale: refused PGD0124
+class Foe:
+	var hp := 3
+var foes: Array[Foe] = [Foe.new(), Foe.new()]
+func go() -> void:
+	foes[1].hp = 8
+	var hurt := foes.filter(func(f: Foe) -> bool: return f.hp < 5)
+	foes[0].hp = 9
+	print("obj_filter_stale ", hurt.size(), " ", hurt[0].hp)
+
+### obj_filter_heal: refused PGD0124
+class Foe:
+	var hp := 3
+var foes: Array[Foe] = [Foe.new(), Foe.new()]
+func go() -> void:
+	foes[1].hp = 8
+	var hurt := foes.filter(func(f: Foe) -> bool: return f.hp < 5)
+	for f: Foe in hurt:
+		f.hp += 10
+	print("obj_filter_heal ", foes[0].hp, " ", foes[1].hp)
+
+### obj_move_edit: refused PGD0125
+class Card:
+	var cost := 3
+var deck: Array[Card] = [Card.new(), Card.new()]
+var hand: Array[Card] = []
+func go() -> void:
+	var c := deck[0]
+	deck.remove_at(0)
+	hand.append(c)
+	c.cost -= 1
+	print("obj_move_edit ", deck.size(), " ", hand[0].cost)
+
+### obj_biggest: refused PGD0124
+class Foe:
+	var hp := 3
+var foes: Array[Foe] = [Foe.new(), Foe.new(), Foe.new()]
+func go() -> void:
+	foes[1].hp = 8
+	foes[2].hp = 5
+	var best: Foe = null
+	for f in foes:
+		if best == null or f.hp > best.hp:
+			best = f
+	if best != null:
+		best.hp = 1
+	print("obj_biggest ", foes[0].hp, " ", foes[1].hp, " ", foes[2].hp)
+
+### obj_self_replace: refused PGD0125
+class Mood:
+	var kind := 0
+	var n := 1
+var mood := Mood.new()
+var told := 0
+func swap_mood(m: Mood) -> void:
+	mood = Mood.new()
+	mood.n = 5
+	m.n += 1
+	told = m.n
+func go() -> void:
+	swap_mood(mood)
+	print("obj_self_replace ", told, " ", mood.n)
+
+### obj_closure: refused PGD0127
+var a: Array[int] = [1]
+func go() -> void:
+	var x := a
+	var f := func() -> void: x.append(2)
+	x = []
+	f.call()
+	print("obj_closure ", a.size(), " ", x.size())
+
+### obj_closure_field
+var a: Array[int] = [1]
+var b: Array[int] = []
+func go() -> void:
+	var f := func() -> void: a.append(2)
+	b = a
+	a = []
+	f.call()
+	print("obj_closure_field ", a.size(), " ", b.size())
+
+### obj_loop_kept: refused PGD0124
+class Row:
+	var xs: Array[int] = []
+var rows: Array[Row] = [Row.new(), Row.new()]
+var b: Array[int] = []
+func go() -> void:
+	for r in rows:
+		b = r.xs
+	b.append(2)
+	print("obj_loop_kept ", rows[0].xs.size(), " ", rows[1].xs.size())
+
+### obj_two_of_one: refused PGD0125
+class Slot:
+	var count := 4
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+var i := 0
+var j := 1
+func pour(from: Slot, to: Slot) -> void:
+	to.count += from.count
+	from.count = 0
+func go() -> void:
+	bag[1].count = 1
+	pour(bag[i], bag[j])
+	print("obj_two_of_one ", bag[0].count, " ", bag[1].count)
+	i = 1
+	pour(bag[i], bag[j])
+	print("obj_two_of_one ", bag[1].count)

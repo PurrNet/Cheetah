@@ -125,7 +125,7 @@ export default function gdscript(options) {
             if (lowered.together) throw Error("lowered alone they are right, and together they aren't: " + lowered.together.join("; "));
             writeFileSync(join(game, "game.purr"), lowered.purr);
             writeFileSync(join(game, "game.purr.map"), lowered.map);
-            const run = spawnSync(options.purr, ["run", game, "--frames", String(left.length + 5)],
+            const run = spawnSync(options.purr, ["run", game, "--frames", String(left.reduce((ticks, c) => ticks + (c.source.includes("await ") ? 3 : 1), 5))],
                 { encoding: "utf8", timeout: 300000, maxBuffer: 1 << 28, env: { ...process.env, PURR_HIDDEN: "1" } });
             const said = (run.stdout + run.stderr).replace(/\r/g, "");
             const leaks = new Map();
