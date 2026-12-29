@@ -2161,6 +2161,13 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_I
     target_compile_definitions(purr_perf_arena_search PRIVATE ARENA_SEARCH=1)
     purr_add_game(purr_perf_arena EMBED SOURCES e2e/perf_arena.purr NAME game
         HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/perf_arena.c")
+    # What a game's Sanitize costs a match, on a server and in a room: with movement in the input, without, and hiding state
+    purr_add_game(purr_perf_sanitize SOURCES e2e/perf_sanitize.purr NAME game DEFINES MOVES HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/perf_sanitize.c")
+    purr_add_game(purr_perf_sanitize_plain SOURCES e2e/perf_sanitize.purr NAME game HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/perf_sanitize.c")
+    purr_add_game(purr_perf_sanitize_hidden SOURCES e2e/perf_sanitize.purr NAME game DEFINES MOVES HIDDEN HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/perf_sanitize.c")
+    target_compile_definitions(purr_perf_sanitize PRIVATE MOVES)
+    target_compile_definitions(purr_perf_sanitize_hidden PRIVATE MOVES HIDDEN)
+    set_target_properties(purr_perf_sanitize purr_perf_sanitize_plain purr_perf_sanitize_hidden PROPERTIES EXCLUDE_FROM_ALL TRUE)
     # What a use of a reference nothing tested costs where it names something: with nothing marked, as a developer's
     # build marks it, and as a release does
     foreach(name IN ITEMS untested untested_marked untested_stripped untested_marked_stripped)
