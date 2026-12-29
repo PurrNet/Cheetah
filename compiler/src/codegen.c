@@ -1,6 +1,7 @@
 #include "codegen.h"
 #include "say.h"
 #include "purity.h"
+#include "find.h"
 #include "build_code.h"
 #include "builtins.h"
 #include "tweaks.h"
@@ -9423,10 +9424,11 @@ static void gen_ix_par_marks(gen *g, const stmt *s);
 static void gen_query_walk(gen *g, const stmt *s, const char *gather);
 static void gen_sort_call(gen *g, const expr *sort);
 static uint64_t step_cost(const stmt *s);
+static uint64_t value_cost(const expr *e);
 // What a reckoning leaves out where it's asked what code costs without part of it (gather_row_cost: a gathering
-// system's rows without what they log): given a statement, whether all of it; given a call, whether the call's
-// own cost, its arguments and what it runs still counted
-static bool (*cost_leaves_out)(const stmt *s, const expr *call, const void *with);
+// system's rows without what they log): given a statement, whether all of it, and what counts `instead`; given a
+// call, whether the call's own cost, its arguments and what it runs still counted
+static bool (*cost_leaves_out)(const stmt *s, const expr *call, const void *with, uint64_t *instead);
 static const void *cost_leaves_with;
 
 // Keep a stored foreach receiver's indexes once, but find its container again
@@ -9945,8 +9947,6 @@ static void gen_body_stmt(gen *g, const stmt *s)
     gen_body_contents(g, s);
 }
 
-typedef bool gather_test(const expr *e, const void *with);
-static const expr *gather_find_stmt(const stmt *s, gather_test *test, const void *with);
 
 // A spawn, a load, or a call of code that spawns in the match
 static bool edit_spawns(const expr *e, const void *prog)
@@ -9974,7 +9974,7 @@ static void gen_scene_edit(gen *g, const expr *e)
 {
     const decl *d = e->type_decl;
     if (g->has_scene || d->is_local || !has_scenes(g->prog, false) || !e->args.count || !plain_entity(e->args.items[0])
-        || !gather_find_stmt(e->block, edit_spawns, g->prog)) {
+        || !find_in_stmt(e->block, edit_spawns, g->prog)) {
         gen_world_edit(g, e);
         return;
     }
@@ -27576,7 +27576,7 @@ static uint64_t expr_cost(const expr *e)
     uint64_t cost = 1u + expr_cost(e->object) + expr_cost(e->lhs) + expr_cost(e->rhs) + expr_cost(e->cond);
     for (int i = 0; i < e->args.count; i++) cost += expr_cost(e->args.items[i]);
     for (int i = 0; i < e->inits.count; i++) cost += expr_cost(e->inits.items[i].value);
-    if ((e->kind == E_CALL || e->kind == E_METHOD) && !(cost_leaves_out && cost_leaves_out(NULL, e, cost_leaves_with))) cost += 30u;
+    if ((e->kind == E_CALL || e->kind == E_METHOD) && !(cost_leaves_out && cost_leaves_out(NULL, e, cost_leaves_with, NULL))) cost += 30u;
     if (cost_callees > 0 && (e->kind == E_CALL || e->kind == E_METHOD) && (e->call == CALL_FUNCTION || e->call == CALL_METHOD) && e->method
         && !e->method->is_extern && e->method->body) {
         cost_callees--;
@@ -27596,6 +27596,16 @@ static uint64_t step_cost(const stmt *s)
     const int was = cost_callees;
     cost_callees = 4;
     const uint64_t cost = stmt_cost(s);
+    cost_callees = was;
+    return cost;
+}
+
+// A value's, the same way
+static uint64_t value_cost(const expr *e)
+{
+    const int was = cost_callees;
+    cost_callees = 4;
+    const uint64_t cost = expr_cost(e);
     cost_callees = was;
     return cost;
 }
@@ -27633,7 +27643,8 @@ static uint64_t loop_trips(const stmt *s, bool *known)
 static uint64_t stmt_cost(const stmt *s)
 {
     if (!s) return 0;
-    if (cost_leaves_out && cost_leaves_out(s, NULL, cost_leaves_with)) return 0;
+    uint64_t instead = 0;
+    if (cost_leaves_out && cost_leaves_out(s, NULL, cost_leaves_with, &instead)) return instead;
     uint64_t cost = 1u + expr_cost(s->value) + expr_cost(s->target) + expr_cost(s->cond);
     for (int i = 0; i < s->stmts.count; i++) cost += stmt_cost(s->stmts.items[i]);
     for (int i = 0; i < s->cases.count; i++) {

@@ -17,7 +17,7 @@ public class Fan : SimulatedIdentity
     [Simulate] public void OnTick()
     {
         Keeper.Instance?.AddScore(1);                        // An Edit, which does nothing where there is none
-        best = Keeper.Instance?.score ?? -1;                 // expect: PCS0902
+        best = Keeper.Instance?.score ?? -1;
         first = First == this;
         cheers++;
         Hail(this);

@@ -128,13 +128,14 @@ system Weigher2D_FixedUpdate(mut Weigher2D weigher2D, Box2D.Physics physics2D, m
     var found = UnityOverlapPoint2D(physics2D, float2(30, 0), -5);
     if (found == default) return;
     var other = UnityRigidbody2D(world, found);
-    var rigidbody2D2 = world.Get<Box2D.Body>(other);
-    var weight2 = world.Get<Box2D.Weight>(other);
-    weigher2D.otherMass = UnityMass2D(rigidbody2D2, weight2, physics2D);
-    weigher2D.otherInertia = UnityInertia2D(rigidbody2D2, weight2, physics2D);
+    weigher2D.otherMass = UnityMass2D(world.Get<Box2D.Body>(other), world.Get<Box2D.Weight>(other), physics2D);
+    weigher2D.otherInertia = UnityInertia2D(world.Get<Box2D.Body>(other), world.Get<Box2D.Weight>(other), physics2D);
     world.Edit<Box2D.Weight>(other, weight)
     {
         UnitySetMass2D(weight, 6);
+    }
+    world.Edit<Box2D.Weight>(other, weight)
+    {
         UnitySetInertia2D(weight, 0.5);
     }
     world.Edit<Box2D.Body>(other, rigidbody2D)
@@ -148,10 +149,8 @@ system Weigher2D_Later(mut Weigher2D weigher2D, Box2D.Physics physics2D, World w
 {
     if (weigher2D.ticks != 4) return;
     var other = UnityRigidbody2D(world, UnityOverlapPoint2D(physics2D, float2(30, 0), -5));
-    var rigidbody2D = world.Get<Box2D.Body>(other);
-    var weight = world.Get<Box2D.Weight>(other);
-    weigher2D.setMass = UnityMass2D(rigidbody2D, weight, physics2D);
-    weigher2D.setInertia = UnityInertia2D(rigidbody2D, weight, physics2D);
+    weigher2D.setMass = UnityMass2D(world.Get<Box2D.Body>(other), world.Get<Box2D.Weight>(other), physics2D);
+    weigher2D.setInertia = UnityInertia2D(world.Get<Box2D.Body>(other), world.Get<Box2D.Weight>(other), physics2D);
 }
 
 [Tick]
@@ -161,26 +160,21 @@ system Weigher2D_Lighten(Weigher2D weigher2D, Box2D.Physics physics2D, mut World
     var other = UnityRigidbody2D(world, UnityOverlapPoint2D(physics2D, float2(30, 0), -5));
     var same = UnityRigidbody2D(world, UnityOverlapPoint2D(physics2D, float2(30, 0), -5));
     if (!world.Has<Box2D.Body>(other) || !world.Has<Box2D.Body>(same)) return;
-    var otherBody = world.Get<Box2D.Body>(other);
     world.Edit<Box2D.Weight>(other, weight)
     {
-        UnitySetMass2D(weight, Math.Max(UnityMass2D(otherBody, weight, physics2D) / 2, 1.0));
+        UnitySetMass2D(weight, Math.Max(UnityMass2D(world.Get<Box2D.Body>(other), weight, physics2D) / 2, 1.0));
     }
-    var sameWeight = world.Get<Box2D.Weight>(same);
-    var sameBody = world.Get<Box2D.Body>(same);
     world.Edit<Box2D.Weight>(other, weight)
     {
-        UnitySetInertia2D(weight, UnityMass2D(sameBody, sameWeight, physics2D));
+        UnitySetInertia2D(weight, UnityMass2D(world.Get<Box2D.Body>(same), world.Get<Box2D.Weight>(same), physics2D));
     }
     world.Edit<Box2D.Body>(other, rigidbody2D)
     {
         rigidbody2D.gravityScale = 0.5;
     }
-    var hasSame = world.Has<Box2D.Body>(same);
-    var sameBody2 = world.Get<Box2D.Body>(same);
     world.Edit<Box2D.Body>(other, rigidbody2D)
     {
-        rigidbody2D.linearDamping = (hasSame ? sameBody2.gravityScale : 0);
+        rigidbody2D.linearDamping = (world.Has<Box2D.Body>(same) ? world.Get<Box2D.Body>(same).gravityScale : 0);
     }
 }
 

@@ -1934,6 +1934,14 @@ purr_e2e_test(query_borrows) # Borrowed helper queries retain selection, row pro
 purr_e2e_test(given) # What each function is given of its caller, worked out by purrc
 purr_e2e_test(given_places) # ...where another entity is, which it reads of a Transform it's handed by value
 purr_e2e_test(rows_now) # A query row is what its entity holds, after its loop changed it
+purr_e2e_test(read_again) # ...and so is the entity's own component, after code changed it through the World
+add_test(NAME purrc_read_again_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_read_again/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/read_again_codegen.cmake")
+purr_e2e_test(handed) # ...and a component a function is handed as itself (`in Shield from`)
+add_test(NAME purrc_handed_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_handed/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/handed_codegen.cmake")
 purr_e2e_test(given_rows) # ...and a call for a row, by what its entity has
 purr_e2e_test(given_others) # ...and one inside a larger expression, in its turn there
 purr_e2e_test(given_tasks) # ...and a task started for another entity, of all it takes
@@ -2030,6 +2038,20 @@ set_tests_properties(purrc_pure_calls_same PROPERTIES TIMEOUT 600)
 if(PURR_PLATFORM)
     purr_threads_test(purrc_pure_calls_same purrc_e2e_pure_calls purrc_e2e_pure_calls_plain)
 endif()
+# What a game reads and changes through its World more than once, made one where nothing between can tell (repeats.h,
+# edits.h): the same game with all of it as it's written gives the same worlds, and each system looks as often as it must
+purr_e2e_test(repeated_reads NO_TEST)
+purr_add_game(purrc_e2e_repeated_reads_plain NO_CALL_MERGING SOURCES e2e/repeated_reads.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/repeated_reads_test.c")
+target_include_directories(purrc_e2e_repeated_reads_plain PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_repeated_reads_same
+    COMMAND "${CMAKE_COMMAND}" "-DINDEXED=$<TARGET_FILE:purrc_e2e_repeated_reads>"
+        "-DPLAIN=$<TARGET_FILE:purrc_e2e_repeated_reads_plain>" "-DEMULATOR=${PURR_IX_EMULATOR}"
+        -DWORD=repeatedreads -DLEAST=8 -P "${CMAKE_CURRENT_SOURCE_DIR}/indexed_loops_same.cmake")
+add_test(NAME purrc_repeated_reads_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DMERGED_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_repeated_reads/game.c"
+        "-DPLAIN_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_repeated_reads_plain/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/repeated_reads_codegen.cmake")
 purr_e2e_test(world_local) # ...in views and local handlers
 purr_e2e_test(debug)
 # Expected(entity, "message"): a use the C# lowering found untested says its message once where it misses
@@ -2167,6 +2189,29 @@ if(PURR_NODE)
     purr_e2e_test(differential SOURCES "${probe_dir}/probe.purr")
     target_include_directories(purrc_e2e_differential PRIVATE "${probe_dir}")
     set_tests_properties(purrc_e2e_differential PROPERTIES WORKING_DIRECTORY "${probe_dir}")
+    # A random game that reads and changes others through references that may name the same one, its repeated looks made
+    # one and as they're written, on one thread and on a pool: one world
+    set(random_reads "${CMAKE_CURRENT_BINARY_DIR}/random_reads/game.purr")
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/random_reads")
+    add_custom_command(OUTPUT "${random_reads}"
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/repeated_reads_random.mjs" "${random_reads}" "${PURR_DIFFERENTIAL_SEED}"
+        DEPENDS repeated_reads_random.mjs VERBATIM)
+    add_custom_target(purrc_random_reads_game DEPENDS "${random_reads}") # One target makes it for both builds
+    foreach(build IN ITEMS repeated_reads_random repeated_reads_random_plain)
+        set(plain)
+        if(build MATCHES "plain")
+            set(plain NO_CALL_MERGING)
+        endif()
+        purr_add_game(purrc_e2e_${build} ${plain} SOURCES "${random_reads}" NAME game
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/repeated_reads_random_test.c")
+        target_include_directories(purrc_e2e_${build} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        add_dependencies(purrc_e2e_${build} purrc_random_reads_game)
+    endforeach()
+    add_test(NAME purrc_repeated_reads_random_same
+        COMMAND "${CMAKE_COMMAND}" "-DINDEXED=$<TARGET_FILE:purrc_e2e_repeated_reads_random>"
+            "-DPLAIN=$<TARGET_FILE:purrc_e2e_repeated_reads_random_plain>" "-DEMULATOR=${PURR_IX_EMULATOR}"
+            -DWORD=randomreads -DLEAST=8 -P "${CMAKE_CURRENT_SOURCE_DIR}/indexed_loops_same.cmake")
+    set_tests_properties(purrc_repeated_reads_random_same PROPERTIES TIMEOUT 600)
     add_test(NAME purrc_split_code_stable
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/split_code_test.mjs" "${PURRC_PATH}")
     # Every type in every place a game can keep it, with nothing else that uses it: C with no warning, or a refusal
@@ -3746,7 +3791,7 @@ foreach(name IN ITEMS identity_messages identity_clock identity_coroutines ident
         identity_small identity_small_unity identity_coroutine_reach identity_found_waits identity_meets
         identity_other_coroutines identity_inherit_messages identity_other_stops identity_active identity_active_messages
         identity_active_enabled identity_active_helpers identity_active_fields identity_object_uses identity_events identity_events_turned identity_events_unity identity_events_lambdas identity_events_inspector identity_code_fields identity_code_lists identity_late identity_reach_others identity_reach_inline identity_given
-        identity_collection_properties identity_reach_properties identity_handed_entity identity_loop_edits identity_effects
+        identity_collection_properties identity_reach_properties identity_handed_entity identity_handed_itself identity_loop_edits identity_effects
         identity_effects_invoked identity_time_scale data_states data_states_list)
     string(REPLACE "_" "-" folder "${name}")
     configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/${folder}/${folder}.purr.expected"

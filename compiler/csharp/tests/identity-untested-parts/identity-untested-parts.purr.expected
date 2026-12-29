@@ -31,9 +31,9 @@ event(EarlySpawned) Prober_Setup(with Main)
 [Tick]
 system Prober_Parts(mut Prober prober, Time time, Box3D.Physics physics, mut World world)
 {
+    Health_Hurt(1) at prober.other;
     world.Edit<Health>(prober.other, health)
     {
-        Health_Hurt(1) at prober.other with health;
         health.hp = 3;
     }
     UnityControllerMoveOf(world, physics, prober.other, world.Get<Box3D.CharacterController>(prober.other).enabled, float3(0, 1, 0) * time.delta, time.delta);
@@ -83,10 +83,14 @@ event(Box3D.Touched touched) Prober_OnTouched(mut Prober prober, mut World world
 system Prober_Tested(Prober prober, Box3D.Physics physics, mut World world)
 {
     var health = Entity<Health>(prober.other);
-    Health_Hurt(1) at Maybe(health);
-    if (world.Has<Health>(prober.other))
+    if (world.Has<Health>(health))
     {
-        Health_Hurt(1) at prober.other;
+        Health_Hurt(1) at health;
+    }
+    var there = Entity<Health>(prober.other);
+    if (world.Has<Health>(there))
+    {
+        Health_Hurt(1) at there;
     }
     Health_Hurt(1) at Maybe(prober.other);
     if (Prober_Lives(prober.rival))
@@ -105,7 +109,7 @@ void Health_Hurt(int by) given (mut Health health)
 
 bool Prober_Lives(Entity<Prober> of) given (World world)
 {
-    return world.TryGet<Prober>(of, out var prober) && prober.seen >= 0;
+    return world.Has<Prober>(of) && world.Get<Prober>(of).seen >= 0;
 }
 
 void Prober_Mark() given (mut Prober prober)

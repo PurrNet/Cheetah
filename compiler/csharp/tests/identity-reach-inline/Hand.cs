@@ -25,7 +25,7 @@ public class Hand : SimulatedIdentity
         // Two on a line: the first is made first
         both = deck.Draw() * 100 + deck.Draw();
         // What C# reads before the call is what was there before it
-        seen = deck.left * 100 + deck.Draw(); // expect: PCS0902
+        seen = deck.left * 100 + deck.Draw();
         // Under `&&`: made only where `ready` holds
         if (ready && deck.Reserve())
             reserved++;
@@ -41,7 +41,7 @@ public class Hand : SimulatedIdentity
         // `+=`, and under `?:`: made only where the test holds
         total += shop.Buy(3); // expect: PCS0938
         // The place a `+=` writes is named before the call: the slot of what was left before it
-        slots[stack.left % 2] += stack.Draw(); // expect: PCS0902 PCS0938
+        slots[stack.left % 2] += stack.Draw(); // expect: PCS0938
         slot0 = slots[0];
         slot1 = slots[1];
         odd = ticks % 2 == 1 ? shop.Buy(1) : 0;

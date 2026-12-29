@@ -32,9 +32,8 @@ event(PlayerJoined joined) Avatar_Arrive()
 system Avatar_Follow(mut Transform transform, mut Avatar avatar, Rig rig, Time time, World world)
 {
     transform.position += Math.Mul(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation), float3(rig.move.x, 0, rig.move.y)) * time.delta;
-    var ownParents = world.ParentToWorld(this);
-    avatar.head = Math.Transform(Math.Mul(ownParents, float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), rig.head.position);
-    avatar.look = Math.Mul(Math.Mul(UnityRotationOf(ownParents), transform.localRotation), rig.head.rotation);
+    avatar.head = Math.Transform(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), rig.head.position);
+    avatar.look = Math.Mul(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation), rig.head.rotation);
     avatar.left = Avatar_InWorld(rig.hands.left);
     avatar.right = Avatar_InWorld(rig.hands.right);
     avatar.kept = rig.hips;

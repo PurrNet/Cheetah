@@ -36,6 +36,24 @@ namespace PurrNet.Cheetah.CSharp
         public int Systems => threads.Count;
 
         public bool Holds(LoweringDiagnostic hint) =>
-            hint.OneThread.Any(method => threads.TryGetValue(method, out var said) && said.StartsWith("on one thread: " + hint.Asks, StringComparison.Ordinal));
+            hint.OneThread.Any(method => threads.TryGetValue(method, out var said) && Is(said, "on one thread: " + hint.Asks));
+
+        // Whether a reason is the one a hint asks for: it begins with the words, where a `*` stands for any between two
+        // of them (reason_is, compiler/src/schedule_text.c)
+        static bool Is(string reason, string words)
+        {
+            var parts = words.Split('*');
+            if (!reason.StartsWith(parts[0], StringComparison.Ordinal))
+                return false;
+            int at = parts[0].Length;
+            foreach (var part in parts.Skip(1))
+            {
+                int next = reason.IndexOf(part, at, StringComparison.Ordinal);
+                if (next < 0)
+                    return false;
+                at = next + part.Length;
+            }
+            return true;
+        }
     }
 }

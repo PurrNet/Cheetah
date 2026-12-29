@@ -17,10 +17,10 @@ public class Striker : SimulatedIdentity
         if (mode == 2) target.StopAllCoroutines(); // expect: PCS0915
         if (mode == 3)
         {
-            before = target.IsInvoking("Ring"); // expect: PCS0902
+            before = target.IsInvoking("Ring");
             target.CancelInvoke("Ring");
-            after = target.IsInvoking("Ring"); // expect: PCS0902
-            any = target.IsInvoking(); // expect: PCS0902
+            after = target.IsInvoking("Ring");
+            any = target.IsInvoking();
         }
         if (mode == 4) target.CancelInvoke();
         // Mode 5 stops nothing: `target.StopCoroutine("Ping")` of a `Ping` started by its call would end nothing, here

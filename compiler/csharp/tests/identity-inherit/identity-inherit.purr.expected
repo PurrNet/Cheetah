@@ -161,7 +161,8 @@ system Tally_Count(mut Tally tally, query (Unit unit) everyUnit, World world)
     {
         tally.total += unit.unit.health;
         if (world.Has<Harvester>(unit.entity)) tally.harvesters++;
-        if (world.Has<Harvester>(unit.entity)) tally.carried += world.Get<Harvester>(Entity<Harvester>(unit.entity)).carried;
+        var harvester = Entity<Harvester>(unit.entity);
+        if (world.Has<Harvester>(harvester)) tally.carried += world.Get<Harvester>(harvester).carried;
         if (!world.Has<Harvester>(unit.entity)) tally.plain++;
     }
 }
@@ -196,7 +197,8 @@ system Unit_Tick(mut Unit unit, mut World world, without Harvester)
     var other = Entity<Harvester>(unit.target);
     if (world.Has<Harvester>(other) && world.Get<Harvester>(other).hits > 0) unit.seen += 10;
     if (world.Has<Harvester>(unit.target)) unit.seen += 100;
-    if (world.Has<Harvester>(unit.target) && world.Get<Harvester>(Entity<Harvester>(unit.target)).carried > 3) unit.seen++;
+    var harvester = Entity<Harvester>(unit.target);
+    if (world.Has<Harvester>(harvester) && world.Get<Harvester>(harvester).carried > 3) unit.seen++;
     if (world.Has<Unit>(unit.target) && (Unit_MaxHealth_any() at unit.target) < 90) unit.seen += 1000;
     if (world.HasPrevious<Unit>(unit.target)) unit.prior = (Unit_MaxHealth_previous_any() at unit.target);
     if (world.Has<Unit>(unit.target) && unit.ticks % 3 == 0) Unit_TakeDamage_any(2, unit) at unit.target;
@@ -261,7 +263,7 @@ int Weapon_Power() given (Weapon weapon)
     return weapon.level;
 }
 
-void Harvester_TakeDamage(int amount, Unit from) given (mut Harvester harvester, mut Unit unit)
+void Harvester_TakeDamage(int amount, in Unit from) given (mut Harvester harvester, mut Unit unit)
 {
     Unit_TakeDamage_Harvester(amount, from);
     harvester.hits++;
@@ -294,7 +296,7 @@ int Unit_Armor()
 int Weapon_Power_any() given (Entity<Weapon> self) = Aura: Aura_Power, Weapon_Power;
 
 // `Unit.TakeDamage` called for an entity: the body that runs for its class
-void Unit_TakeDamage_any(int amount, Unit from) given (Entity<Unit> self) = Elite: Elite_TakeDamage, Harvester: Harvester_TakeDamage, Unit_TakeDamage;
+void Unit_TakeDamage_any(int amount, in Unit from) given (Entity<Unit> self) = Elite: Elite_TakeDamage, Harvester: Harvester_TakeDamage, Unit_TakeDamage;
 
 // `Unit.MaxHealth` read of an entity: the property of its class
 int Unit_MaxHealth_any() given (Entity<Unit> self, World world)
@@ -333,7 +335,8 @@ void Unit_Tick_Harvester_base() given (mut Unit unit, Harvester harvester2, mut 
     var other = Entity<Harvester>(unit.target);
     if (world.Has<Harvester>(other) && world.Get<Harvester>(other).hits > 0) unit.seen += 10;
     if (world.Has<Harvester>(unit.target)) unit.seen += 100;
-    if (world.Has<Harvester>(unit.target) && world.Get<Harvester>(Entity<Harvester>(unit.target)).carried > 3) unit.seen++;
+    var harvester = Entity<Harvester>(unit.target);
+    if (world.Has<Harvester>(harvester) && world.Get<Harvester>(harvester).carried > 3) unit.seen++;
     if (world.Has<Unit>(unit.target) && (Unit_MaxHealth_any() at unit.target) < 90) unit.seen += 1000;
     if (world.HasPrevious<Unit>(unit.target)) unit.prior = (Unit_MaxHealth_previous_any() at unit.target);
     if (world.Has<Unit>(unit.target) && unit.ticks % 3 == 0) Unit_TakeDamage_any(2, unit) at unit.target;
@@ -348,13 +351,14 @@ void Unit_Tick_Elite_base() given (mut Unit unit, Elite elite, mut World world)
     var other = Entity<Harvester>(unit.target);
     if (world.Has<Harvester>(other) && world.Get<Harvester>(other).hits > 0) unit.seen += 10;
     if (world.Has<Harvester>(unit.target)) unit.seen += 100;
-    if (world.Has<Harvester>(unit.target) && world.Get<Harvester>(Entity<Harvester>(unit.target)).carried > 3) unit.seen++;
+    var harvester = Entity<Harvester>(unit.target);
+    if (world.Has<Harvester>(harvester) && world.Get<Harvester>(harvester).carried > 3) unit.seen++;
     if (world.Has<Unit>(unit.target) && (Unit_MaxHealth_any() at unit.target) < 90) unit.seen += 1000;
     if (world.HasPrevious<Unit>(unit.target)) unit.prior = (Unit_MaxHealth_previous_any() at unit.target);
     if (world.Has<Unit>(unit.target) && unit.ticks % 3 == 0) Unit_TakeDamage_any(2, unit) at unit.target;
 }
 
-void Elite_TakeDamage(int amount, Unit from) given (mut Harvester harvester, mut Unit unit)
+void Elite_TakeDamage(int amount, in Unit from) given (mut Harvester harvester, mut Unit unit)
 {
     Unit_TakeDamage_Elite(amount, from);
     harvester.hits++;

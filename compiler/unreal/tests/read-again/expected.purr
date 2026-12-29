@@ -1,0 +1,83 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "read-again"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component USimulatedComponent
+{
+}
+
+component UVital
+{
+    int Hp = 10;
+}
+
+component AGuard
+{
+    Entity Foe;
+    int Turn = 0;
+    int Seen = 0;
+    int Called = 0;
+    int Copied = 0;
+    int Taken = 0;
+    int Struck = 0;
+}
+
+void UVital_Hurt(int By) given (mut UVital self)
+{
+    self.Hp -= By;
+}
+
+[Tick]
+system AGuard_March(mut AGuard self, UVital self_UVital, mut World purrWorld)
+{
+    Entity purrMe = this;
+    self.Turn++;
+    if (self.Turn > 1)
+    {
+        return;
+    }
+    if (!purrWorld.Has<AGuard>(self.Foe))
+    {
+        self.Foe = purrMe;
+    }
+    int Before = self_UVital.Hp;
+    purrWorld.Edit<UVital>(self.Foe, purrOther) { purrOther.Hp -= 3; }
+    self.Seen = self_UVital.Hp;
+    UVital_Hurt(1) at self.Foe;
+    self.Called = AGuard_Left();
+    self.Copied = Before;
+    AGuard_Take(self.Foe);
+    AGuard_Strike(self.Foe);
+}
+
+[Tick]
+[After(AGuard_March)]
+system AGuard_Say(AGuard self, UVital self_UVital)
+{
+    if (self.Turn == 1)
+    {
+        Debug.Log($"before {self.Copied} seen {self.Seen} called {self.Called} taken {self.Taken} struck {self.Struck} now {self_UVital.Hp}");
+    }
+}
+
+int AGuard_Left() given (UVital self_UVital, Entity purrMe)
+{
+    return self_UVital.Hp;
+}
+
+void AGuard_Take(Entity From) given (mut AGuard self, UVital self_UVital, Entity purrMe, mut World purrWorld)
+{
+    purrWorld.Edit<UVital>(From, purrOther) { purrOther.Hp -= 2; }
+    self.Taken = self_UVital.Hp;
+}
+
+void AGuard_Strike(Entity From) given (mut AGuard self, UVital self_UVital, Entity purrMe)
+{
+    UVital_Hurt(1) at From;
+    self.Struck = self_UVital.Hp;
+}
+

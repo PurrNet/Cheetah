@@ -25,8 +25,8 @@ public class Commander : SimulatedIdentity
         CollisionFlags flags = walker.Move(Vector3.right * 3 * Match.deltaTime);
         touched = (int)flags;
         at = walker.transform.position;
-        grounded = walker.isGrounded; // expect: PCS0902
-        if ((walker.collisionFlags & CollisionFlags.Below) == 0) walker.Move(Vector3.down * Match.deltaTime); // expect: PCS0902
+        grounded = walker.isGrounded;
+        if ((walker.collisionFlags & CollisionFlags.Below) == 0) walker.Move(Vector3.down * Match.deltaTime);
         var other = second.GetComponent<CharacterController>();
         if (other != null) moved = other.SimpleMove(Vector3.forward);
     }
@@ -51,7 +51,7 @@ public class Commander : SimulatedIdentity
         height = walker.height; // expect: PCS0902
         radius = walker.radius; // expect: PCS0902
         center = walker.center; // expect: PCS0902
-        rewinds = walker.rewind; // expect: PCS0902
+        rewinds = walker.rewind;
         on = walker.enabled; // expect: PCS0902
         wasTall = walker.Previous().height;
     }

@@ -74,6 +74,8 @@ Tugger_Find (per entity): across threads
 Tugger_Lift (per entity): on one thread: it edits Box3D.Body through its World, on any entity, and that is most of what its entities do
 Tugger_Pull (per entity): on one thread: it edits Box3D.Body through its World, on any entity, and that is most of what its entities do
 Tugger_Watch (per entity): across threads
+Twin_Change (per entity): on one thread: it changes Box3D.Body and reads other entities' through its World or a query
+Twin_Find (per entity): across threads
 Weigher_Find (per entity): across threads
 Weigher_Shove (per entity): on one thread: it edits Box3D.Body through its World, on any entity, and that is most of what its entities do
 Weigher_Try (per entity): across threads

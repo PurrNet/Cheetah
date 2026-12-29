@@ -68,9 +68,6 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             if (code != null && IdentityStatement(s, depth))
                 return;
-            // A statement that only changes another entity's component is an Edit of it (Identity.References)
-            if (code != null && !(s is BlockSyntax) && Fold(new[] { s }, 0, depth, null) > 0)
-                return;
             // A value that may be missing, kept as it is: Purr makes its `T?` with statements (Lowerer.Maybe.cs)
             if (MaybeStatement(s, depth))
                 return;
@@ -81,8 +78,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 case BlockSyntax block:
                     Line(depth, "{");
-                    Statements(block.Statements, depth + 1,
-                        block.Parent is ForEachStatementSyntax || block.Parent is ForStatementSyntax || block.Parent is WhileStatementSyntax || block.Parent is DoStatementSyntax ? "continue" : null);
+                    Statements(block.Statements, depth + 1);
                     Line(depth, "}");
                     break;
                 case ExpressionStatementSyntax e:
@@ -93,7 +89,7 @@ namespace PurrNet.Cheetah.CSharp
                     break;
                 case LocalDeclarationStatementSyntax d:
                     var first = new List<string>();
-                    var declared = Once(d.Declaration, first, () => Declaration(d.Declaration, allowMut: true));
+                    var declared = WithAhead(d.Declaration, first, () => Declaration(d.Declaration, allowMut: true));
                     foreach (var read in first)
                         Line(depth, read);
                     if (declared != null)
@@ -104,7 +100,7 @@ namespace PurrNet.Cheetah.CSharp
                     break;
                 case IfStatementSyntax i:
                     var tested = new List<string>();
-                    string condition = Once(i.Condition, tested, () => Condition(i.Condition));
+                    string condition = WithAhead(i.Condition, tested, () => Condition(i.Condition));
                     foreach (var read in tested)
                         Line(depth, read);
                     // A test of a component the code holds (the one an Edit's block names) is known
@@ -113,12 +109,7 @@ namespace PurrNet.Cheetah.CSharp
                         Statement(i.Statement, depth);
                         break;
                     }
-                    // (Where its lines are held, what it tests and what it holds may be one look: Identity.Tested)
-                    var held = capture ?? kept;
-                    int head = held?.Count ?? -1;
                     Embedded("if (" + condition + ")", i.Statement, depth);
-                    if (held != null)
-                        TestedHead(i, held, head);
                     for (var e = i.Else; e != null;)
                     {
                         if (e.Statement is IfStatementSyntax elseIf)
@@ -244,7 +235,7 @@ namespace PurrNet.Cheetah.CSharp
                     break;
                 case ReturnStatementSyntax r:
                     var given = new List<string>();
-                    string returned = r.Expression == null ? "return;" : Once(r.Expression, given, () => Return(r.Expression));
+                    string returned = r.Expression == null ? "return;" : WithAhead(r.Expression, given, () => Return(r.Expression));
                     foreach (var read in given)
                         Line(depth, read);
                     Line(depth, returned);
@@ -289,7 +280,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // A statement as one line, or null when it needs more than one (or isn't one). `before` is given the lines
-        // that go before it: what it reads more than once through the World, read once (Identity.Once).
+        // that go before it (Lowerer.Ahead.cs).
         string Simple(StatementSyntax s, List<string> before)
         {
             if (IsRaise(s)) // A raise the simulation's code subscribes to is more than one line (Identity.Events)
@@ -322,16 +313,16 @@ namespace PurrNet.Cheetah.CSharp
                 case ReturnStatementSyntax r when IsLoopReturn(r):
                     return null;
                 case ExpressionStatementSyntax e when !IsBlockCall(e.Expression) && !IsIdentityStatement(e.Expression) && !IsReferenceWrite(e.Expression) && !IsActiveStatement(e.Expression):
-                    return Once(e.Expression, before, () => ExpressionLine(e.Expression));
+                    return WithAhead(e.Expression, before, () => ExpressionLine(e.Expression));
                 // What an identity's code writes its own way (a component looked up, a name for one it is handed)
                 case LocalDeclarationStatementSyntax d when code != null && d.Declaration.Variables.Count == 1 && model.GetDeclaredSymbol(d.Declaration.Variables[0]) is ILocalSymbol named
                     && (code.Aliases.ContainsKey(named) || code.TransformAliases.Contains(named) || code.Lookups.ContainsKey(named)):
                     return null;
                 case LocalDeclarationStatementSyntax d:
-                    var declared = Once(d.Declaration, before, () => Declaration(d.Declaration, allowMut: true));
+                    var declared = WithAhead(d.Declaration, before, () => Declaration(d.Declaration, allowMut: true));
                     return declared == null ? null : declared + ";";
                 case ReturnStatementSyntax r:
-                    return r.Expression == null ? "return;" : Once(r.Expression, before, () => Return(r.Expression));
+                    return r.Expression == null ? "return;" : WithAhead(r.Expression, before, () => Return(r.Expression));
                 case BreakStatementSyntax _:
                     return "break;";
                 case ContinueStatementSyntax _:
@@ -428,7 +419,7 @@ namespace PurrNet.Cheetah.CSharp
                             break;
                     }
                 }
-                Statements(section.Statements, depth + 2, null);
+                Statements(section.Statements, depth + 2);
             }
             Line(depth, "}");
         }
@@ -466,7 +457,7 @@ namespace PurrNet.Cheetah.CSharp
             if (TupleStatement(e, depth))
                 return;
             var before = new List<string>();
-            var line = Once(e, before, () => ExpressionLine(e));
+            var line = WithAhead(e, before, () => ExpressionLine(e));
             foreach (var read in before)
                 Line(depth, read);
             if (line != null)
@@ -749,7 +740,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             Line(depth, "{");
             if (lambda.Body is BlockSyntax block)
-                Statements(block.Statements, depth + 1, null);
+                Statements(block.Statements, depth + 1);
             else
                 ExpressionStatement((ExpressionSyntax)lambda.Body, depth + 1);
             Line(depth, "}");

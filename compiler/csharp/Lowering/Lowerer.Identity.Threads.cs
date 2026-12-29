@@ -30,7 +30,8 @@ namespace PurrNet.Cheetah.CSharp
         readonly List<ThreadHint> threadHints = new List<ThreadHint>();
 
         // A hint that what is at `at` keeps `code.Method` (or what calls it) on one thread. `asks`: only the whole
-        // game decides it, so it is said where the schedule's reason for the method begins with these words.
+        // game decides it, so it is said where the schedule's reason for the method begins with these words (a `*` in
+        // them stands for any).
         void ReportThread(SyntaxNode at, string id, string message, string asks = null)
         {
             // What moves another entity after the animation moves a bone, for this tick: an event would come after the step had
@@ -54,6 +55,20 @@ namespace PurrNet.Cheetah.CSharp
             said.Asks = asks;
             threadHints.Add(new ThreadHint { Said = said, Method = code.Method });
             InRegion(threadHints[threadHints.Count - 1]);
+        }
+
+        // purrc's reasons for a method that changes a component through its World and also reads it so, where the read
+        // is what keeps the change from being put off to the end of the method. It puts off most: a guard, a test and
+        // a value the change takes go with it. So no C# says which do, and the hint that reading the value as the
+        // tick started would help is said where purrc found that it would: "it edits Health through its World, on any
+        // entity, and what it reads of Health reaches code that ...", "..., and calls Aim, which reads Health ...".
+        string ReadsKeep(Held held) => "it edits *through its World*reads *" + InSchedule(held);
+
+        // A component as the schedule names it for the method being written: by its own name in the method's namespace
+        string InSchedule(Held held)
+        {
+            string name = TypeText(held), of = SpaceOf(code.Method) + ".";
+            return of.Length > 1 && name.StartsWith(of, StringComparison.Ordinal) && name.IndexOf('.', of.Length) < 0 ? name.Substring(of.Length) : name;
         }
 
         void InRegion(ThreadHint hint)

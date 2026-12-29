@@ -496,12 +496,10 @@ namespace PurrNet.Cheetah.CSharp
             Line(depth, "foreach (var " + row + " in " + query.Name + ")");
             Line(depth, "{");
             Line(depth + 1, "var " + loop.Identifier.ValueText + " = " + row + ".entity;");
-            rowsNow.Add(loop.Identifier.ValueText);
             if (loop.Statement is BlockSyntax block)
-                Statements(block.Statements, depth + 1, "continue");
+                Statements(block.Statements, depth + 1);
             else
                 Statement(loop.Statement, depth + 1);
-            rowsNow.RemoveAt(rowsNow.Count - 1);
             Line(depth, "}");
             return true;
         }

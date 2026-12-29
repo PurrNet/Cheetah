@@ -34,8 +34,8 @@ system Switch_Turn(mut Switch ownSwitch, mut World world)
     world.Edit<Beacon>(ownSwitch.beacon, beacon)
     {
         beacon.wantedTag = UnityEngine.Tag.Boss;
-        Beacon_Light() at ownSwitch.beacon with beacon;
     }
+    Beacon_Light() at ownSwitch.beacon;
     switch (ownSwitch.lamp)
     {
         case Lamp.Dim:

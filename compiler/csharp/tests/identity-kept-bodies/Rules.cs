@@ -8,7 +8,8 @@
 // - a Prober at (30, 3, 0), with no body: scenery under it at (30, -1, 0), a box of 5 kilograms at (40, 0, 0), and a
 //   body of 6 kilograms at (50, 0, 0) whose box is a part's, as a collider on an object under a Rigidbody's is;
 // - a Tugger, with no body, and a box of 2 kilograms at (60, 0, 0);
-// - a Weigher, with no body, and a box of 7 kilograms at (70, 0, 0).
+// - a Weigher, with no body, and a box of 7 kilograms at (70, 0, 0);
+// - a Twin, a box of 2 kilograms at (80, 0, 0).
 
 using PurrNet.Cheetah;
 using PurrNet.Cheetah.Game.Box3D;
@@ -45,5 +46,7 @@ public static class Rules
 
         Spawn(new Weigher());
         Spawn(new Body { gravityScale = 0, position = new float3(70, 0, 0), mass = 7 }, new Box { density = 2 });
+
+        Spawn(new Twin(), new Body { gravityScale = 0, position = new float3(80, 0, 0), mass = 2 }, new Box { density = 2 });
     }
 }

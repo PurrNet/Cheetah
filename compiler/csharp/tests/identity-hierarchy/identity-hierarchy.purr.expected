@@ -33,7 +33,8 @@ system Climber_Reads(mut Climber climber, World world)
 system Climber_Through(mut Climber climber, World world)
 {
     climber.at = world.LocalToWorld(world.Parent(this)).c3.xyz + world.Get<Transform>(UnityRootOf(world, this)).localPosition;
-    if (world.Has<Mark>(world.Parent(this))) climber.steps += world.Get<Mark>(world.Parent(this)).ticks;
+    var mark = Entity<Mark>(world.Parent(this));
+    if (world.Has<Mark>(mark)) climber.steps += world.Get<Mark>(mark).ticks;
     climber.held = world.Parent(world.Parent(this)) == default;
     climber.same = world.Parent(this) == climber.target;
     climber.top = world.Parent(UnityRootOf(world, this)) == default;

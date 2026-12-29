@@ -39,9 +39,12 @@ system Shooter_FireFromInput(Transform transform, mut Shooter shooter, Box3D.Phy
     {
         shooter.hitAny = true;
         var target = Entity<Target>(hit.part);
-        theWorld.Edit<Target>(Maybe(target), otherTarget)
+        if (theWorld.Has<Target>(target))
         {
-            otherTarget.hits += 1;
+            theWorld.Edit<Target>(target, otherTarget)
+            {
+                otherTarget.hits += 1;
+            }
         }
     }
     shooter.seen = UnityRewindOverlapSphere(world, transform.position, 2.0, -1, true).count;

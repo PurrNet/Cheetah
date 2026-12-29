@@ -15,7 +15,7 @@ namespace Hands
         void Tick()
         {
             ticks += 1;
-            asked = lantern.IsInvoking(); // expect: PCS0902 PCS0938
+            asked = lantern.IsInvoking(); // expect: PCS0938
             if (ticks == 2) lantern.CancelInvoke();
             if (ticks == 4) lantern.StopCoroutine("Flicker"); // expect: PCS0915
             if (ticks == 6) lantern.StopAllCoroutines(); // expect: PCS0915

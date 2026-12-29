@@ -125,17 +125,17 @@ component Turret
 system Turret_Shoot(Turret turret, mut World world)
 {
     if (!world.Has<Health>(turret.target)) return;
-    var valueChange = int((turret.power * Math.Sqrt(turret.reach)));
     world.Edit<Health>(turret.target, target)
     {
-        target.value -= valueChange;
+        target.value -= int((turret.power * Math.Sqrt(turret.reach)));
     }
 }
 
 [Tick]
 system Turret_Graze(Turret turret, mut World world)
 {
-    world.Edit<Health>(Maybe(turret.target), target)
+    if (!world.Has<Health>(turret.target)) return;
+    world.Edit<Health>(turret.target, target)
     {
         target.value -= 1;
     }

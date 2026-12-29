@@ -28,7 +28,7 @@ public class Sweeper : SimulatedIdentity
         // Another object's methods that loop: one that reads it, and one that changes it
         if (age == 3)
         {
-            told = scout.Told(); // expect: PCS0902 PCS0938
+            told = scout.Told(); // expect: PCS0938
             scout.Mark();
         }
         if (age == 1)

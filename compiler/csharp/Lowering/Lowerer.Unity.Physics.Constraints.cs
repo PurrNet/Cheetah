@@ -77,7 +77,7 @@ namespace PurrNet.Cheetah.CSharp
         // ---- Lowering ----
 
         // The BodySettings a body's locks are kept in. Null, said, for what has none
-        string BodySettingsOf(ExpressionSyntax m, bool changes) => BesideOf(ReceiverOf(m), m, BodySettings, changes, "Settings");
+        string BodySettingsOf(ExpressionSyntax m, bool changes) => BesideOf(ReceiverOf(m), m, BodySettings, changes);
 
         // `rb.constraints`, `rb.freezeRotation` read
         string ConstraintsRead(ExpressionSyntax m, string name)

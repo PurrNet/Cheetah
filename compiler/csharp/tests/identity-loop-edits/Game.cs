@@ -1,6 +1,7 @@
-// A change through a reference in a loop, written in an Edit where everything that names the entity is in scope and
-// has the value C# reads: inside the loop where the entity reads the `for`'s own variable or a counter the loop moves
-// on, and around the whole loop where it reads neither. compiler/tests/e2e/identity_loop_edits_test.c runs it.
+// A change through a reference in a loop: an Edit where the line is, so that everything that names the entity is in
+// scope and has the value C# reads, the `for`'s own variable or a counter the loop moves on. (purrc puts the Edit
+// around the loop where the entity reads neither: compiler/src/edits.c.) compiler/tests/e2e/identity_loop_edits_test.c
+// runs it.
 
 using PurrNet.Cheetah;
 using static PurrNet.Cheetah.Match;

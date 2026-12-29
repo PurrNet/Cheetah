@@ -473,7 +473,7 @@ namespace PurrNet.Cheetah.CSharp
             for (int t = 0; t < count; t++)
             {
                 var test = tests[t];
-                string text = t == 0 ? Once(test, before, () => Condition(test)) : Condition(test);
+                string text = t == 0 ? WithAhead(test, before, () => Condition(test)) : Condition(test);
                 bool whole = Strip(test) is BinaryExpressionSyntax either && (either.IsKind(SyntaxKind.LogicalOrExpression) || either.IsKind(SyntaxKind.CoalesceExpression))
                     || Strip(test) is ConditionalExpressionSyntax || Strip(test) is AssignmentExpressionSyntax;
                 parts.Add(whole && count > 1 && !(test is ParenthesizedExpressionSyntax) ? "(" + text + ")" : text);
@@ -724,14 +724,10 @@ namespace PurrNet.Cheetah.CSharp
             groupLines = null;
             foreach (var line in lines)
                 Line(depth, line);
-            if (element.Row)
-                rowsNow.Add(element.Name);
             if (fe.Statement is BlockSyntax block)
-                Statements(block.Statements, depth + 1 + inner, "continue");
+                Statements(block.Statements, depth + 1 + inner);
             else
                 Statement(fe.Statement, depth + 1 + inner);
-            if (element.Row)
-                rowsNow.RemoveAt(rowsNow.Count - 1);
             for (int i = inner; i > 0; i--)
                 Line(depth + i, "}");
             Line(depth, "}");

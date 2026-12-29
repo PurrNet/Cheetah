@@ -112,7 +112,7 @@ async event(Spawned) Herald_OnSpawned(mut Herald herald, query (with Foe) everyF
     foreach (var foe in foeKept)
     {
         herald.called += 1;
-        if (world.TryGet<Foe>(foe, out var foe2)) herald.last = foe2.rank;
+        if (world.Has<Foe>(foe)) herald.last = world.Get<Foe>(foe).rank;
         await Wait.Seconds(0.2);
     }
     herald.last += 100;
@@ -387,8 +387,8 @@ async void Sweeper_Ranked() given (mut Sweeper sweeper, World world)
 {
     foreach (var foe in Sweeper_ByRank())
     {
-        if (!world.TryGet<Foe>(foe, out var foe2)) continue;
-        sweeper.order = sweeper.order * 10 + foe2.rank;
+        if (!world.Has<Foe>(foe)) continue;
+        sweeper.order = sweeper.order * 10 + world.Get<Foe>(foe).rank;
         await Wait.Ticks(1);
     }
     sweeper.orderAt = sweeper.age;
@@ -407,8 +407,8 @@ async void Sweeper_Sorts() given (mut Sweeper sweeper, World world, query (with 
     }
     foreach (var foe in foeSorted)
     {
-        if (!world.TryGet<Foe>(foe, out var foe2)) continue;
-        sweeper.rising = sweeper.rising * 10 + foe2.rank;
+        if (!world.Has<Foe>(foe)) continue;
+        sweeper.rising = sweeper.rising * 10 + world.Get<Foe>(foe).rank;
         await Wait.Ticks(1);
     }
     sweeper.risingAt = sweeper.age;

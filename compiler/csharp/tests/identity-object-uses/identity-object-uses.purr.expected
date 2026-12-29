@@ -31,7 +31,7 @@ component Keeper
 }
 
 [Tick]
-system Keeper_Tick(mut Transform transform, mut Keeper keeper, mut World world, without UnityEngine.Inactive)
+system Keeper_Tick(Transform transform, mut Keeper keeper, mut World world, without UnityEngine.Inactive)
 {
     keeper.ticks += 1;
     if (!world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(keeper.first))) keeper.on += 1;

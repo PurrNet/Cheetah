@@ -607,19 +607,13 @@ namespace PurrNet.Cheetah.CSharp
                 capture.Add(new Captured { Depth = depth, Text = text, Here = here });
                 return;
             }
-            // A method's lines are held until its reads of other entities are settled (Identity.Shared)
-            if (kept != null)
-            {
-                kept.Add(new Captured { Depth = depth, Text = text, Here = here });
-                return;
-            }
             if (here != null)
             {
                 if (!lineSources.TryGetValue(space, out var list))
                     lineSources[space] = list = new List<KeyValuePair<int, Location>>();
                 list.Add(new KeyValuePair<int, Location>(LinesIn(output), here));
             }
-            output.Append(' ', depth * 4).Append(AskedByCall(text)).Append('\n');
+            output.Append(' ', depth * 4).Append(text).Append('\n');
         }
 
         // Text already written, written otherwise: the lines after it move with the C# each came from

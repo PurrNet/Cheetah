@@ -67,8 +67,8 @@ system Holder_Pushed(mut Holder holder, mut World world)
 system Holder_Looked(mut Holder holder, World world)
 {
     holder.ticks++;
-    var hasRb = world.TryGet<Box2D.Body>(this, out var rb) && !world.Has<Box2D.ColliderOnly>(this);
-    holder.kept = hasRb && rb.linearDamping > 0;
+    var hasRb = world.Has<Box2D.Body>(this) && !world.Has<Box2D.ColliderOnly>(this);
+    holder.kept = hasRb && world.Get<Box2D.Body>(this).linearDamping > 0;
 }
 
 component Marked
@@ -119,9 +119,12 @@ system Watcher_Stop(mut Watcher watcher, mut World world)
     watcher.ticks++;
     if (watcher.ticks != 2) return;
     var body = UnityRigidbody2DOn(world, watcher.stopped);
-    world.Edit<Box2D.Body>(Maybe(body), rigidbody2D)
+    if (world.Has<Box2D.Body>(body))
     {
-        rigidbody2D.type = Box2D.BodyType.Static;
+        world.Edit<Box2D.Body>(body, rigidbody2D)
+        {
+            rigidbody2D.type = Box2D.BodyType.Static;
+        }
     }
 }
 

@@ -123,9 +123,8 @@ system Pusher_Push(mut Pusher pusher, Box3D.Physics physics, mut World world)
         }
         return;
     }
-    var target2 = world.Get<Box3D.Body>(pusher.target);
-    pusher.weight = target2.mass;
-    pusher.crate = target2.velocity;
+    pusher.weight = world.Get<Box3D.Body>(pusher.target).mass;
+    pusher.crate = world.Get<Box3D.Body>(pusher.target).velocity;
     if (!pusher.pushed)
     {
         world.Edit<Box3D.Body>(pusher.target, target)
@@ -156,6 +155,7 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Box3D.Body { gravityScale = 0, position = float3(60, 0, 0), mass = 2 }, Box3D.Box { density = 2 });
     Spawn(Weigher);
     Spawn(Box3D.Body { gravityScale = 0, position = float3(70, 0, 0), mass = 7 }, Box3D.Box { density = 2 });
+    Spawn(Twin, Box3D.Body { gravityScale = 0, position = float3(80, 0, 0), mass = 2 }, Box3D.Box { density = 2 });
 }
 
 component Tugger
@@ -207,11 +207,47 @@ system Tugger_Lift(mut Tugger tugger, mut World world)
 system Tugger_Watch(mut Tugger tugger, World world)
 {
     tugger.watches += 1;
-    if (!world.TryGet<Box3D.Body>(tugger.target, out var target)) return;
-    if (tugger.liftedAt != 0 && tugger.risingAt == 0 && target.velocity.y != 0) tugger.risingAt = tugger.watches;
+    if (!world.Has<Box3D.Body>(tugger.target)) return;
+    if (tugger.liftedAt != 0 && tugger.risingAt == 0 && world.Get<Box3D.Body>(tugger.target).velocity.y != 0) tugger.risingAt = tugger.watches;
     if (tugger.movingAt != 0) return;
     tugger.moving = world.Get<Box3D.Body>(tugger.target).velocity;
     if (tugger.moving.x != 0) tugger.movingAt = tugger.watches;
+}
+
+component Twin
+{
+    Entity<Box3D.Body> mine;
+    int ticks;
+    float mass;
+    float massSet;
+    float3 moving;
+    float3 movingSet;
+    float3 both;
+}
+
+[Tick]
+system Twin_Find(mut Twin twin, query (Box3D.Body rigidbody, without Box3D.CharacterController) everyRigidbody, World world)
+{
+    if (world.Has<Box3D.Body>(twin.mine)) return;
+    foreach (var each in AllOfBox3DBody(everyRigidbody))
+    {
+        if (each == this) twin.mine = each;
+    }
+}
+
+[After(Twin_Find)]
+[Tick]
+system Twin_Change(mut Twin twin, mut Box3D.Body rigidbody, World world)
+{
+    if (!world.Has<Box3D.Body>(twin.mine)) return;
+    twin.ticks += 1;
+    twin.moving = world.Get<Box3D.Body>(twin.mine).velocity;
+    rigidbody.velocity = twin.moving + float3(0, 1, 0);
+    twin.movingSet = world.Get<Box3D.Body>(twin.mine).velocity;
+    twin.mass = world.Get<Box3D.Body>(twin.mine).mass;
+    rigidbody.mass = UnityMass(rigidbody.mass, twin.mass == 2 ? 3 : 2);
+    twin.massSet = world.Get<Box3D.Body>(twin.mine).mass;
+    twin.both = world.Get<Box3D.Body>(twin.mine).velocity + rigidbody.velocity;
 }
 
 component Weigher
@@ -263,11 +299,10 @@ system Weigher_Weigh(mut Weigher weigher, mut World world)
         weigher.missing += 1;
         return;
     }
-    var targetBefore = world.GetPrevious<Box3D.Body>(weigher.target);
-    weigher.weight = targetBefore.mass;
-    weigher.before = targetBefore.velocity;
-    weigher.place = targetBefore.position;
-    weigher.turned = targetBefore.rotation;
+    weigher.weight = world.GetPrevious<Box3D.Body>(weigher.target).mass;
+    weigher.before = world.GetPrevious<Box3D.Body>(weigher.target).velocity;
+    weigher.place = world.GetPrevious<Box3D.Body>(weigher.target).position;
+    weigher.turned = world.GetPrevious<Box3D.Body>(weigher.target).rotation;
     if (!weigher.damped)
     {
         world.Edit<Box3D.Body>(weigher.target, target)
@@ -286,8 +321,18 @@ system Weigher_Try(mut Weigher weigher, World world)
     if (UnityRigidbodyTried(world, weigher.target, out Entity<Box3D.Body> body)) weigher.tried = world.Get<Box3D.Body>(body).velocity.y;
     if (UnityRigidbodyTriedBefore(world, weigher.target, out Entity<Box3D.Body> was)) weigher.triedBefore = world.GetPrevious<Box3D.Body>(was).velocity;
     var found = UnityRigidbodyOnBefore(world, weigher.target);
-    if (world.TryGetPrevious<Box3D.Body>(found, out var rigidbodyBefore)) weigher.foundBefore = rigidbodyBefore.velocity;
+    if (world.HasPrevious<Box3D.Body>(found)) weigher.foundBefore = world.GetPrevious<Box3D.Body>(found).velocity;
     if (!world.Has<Box3D.Body>(this) || world.Has<Box3D.ColliderOnly>(this)) weigher.untried += 1;
+}
+
+// Unity's FindObjectsOfType<Rigidbody>(): every entity whose body moves (scenery, a static body, has no Rigidbody in
+// Unity), in the order the simulation keeps its entities: a list made where it is asked for
+List<Entity<Box3D.Body>> AllOfBox3DBody(query (Box3D.Body rigidbody) rows)
+{
+    mut List<Entity<Box3D.Body>> found = [];
+    foreach (var row in rows)
+        if (row.rigidbody.type != Box3D.BodyType.Static) found.Add(row.entity);
+    return found;
 }
 
 // Unity's Collision: what a collision message is handed of a touch. `self` is the entity it is sent to and
@@ -314,6 +359,26 @@ struct UnityContactPoint
     float3 impulse;
     Entity thisCollider;
     Entity otherCollider;
+}
+
+// Unity's Rigidbody.mass, set: kept from 1e-7 to 1e9 kilograms, as Unity keeps it (the package's 0 is what the
+// shapes' densities make it, and an infinity is the nearer end), and left as it was for a NaN, which no step
+// of a body takes.
+float UnityMass(float was, float mass)
+{
+    if (mass != mass)
+    {
+        return was;
+    }
+    if (mass < 0.0000001)
+    {
+        return 0.0000001;
+    }
+    if (mass > 1000000000)
+    {
+        return 1000000000;
+    }
+    return mass;
 }
 
 // Unity's Physics.OverlapSphere: the entities of the colliders in the sphere or touching it (a child collider's own), each

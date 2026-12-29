@@ -51,6 +51,8 @@ set(wanted
     "purr_same4 = purr_function_Half${c}step\\)"                            # ...inside a loop's body
     "purr_same5 = purr_function_Scaled${c}${reach}, 2.0f\\)"             # ...named and left-out arguments
     "purr_same6 = purr_function_Scatter${c}"
+    "purr_same1 = purr_function_Curve${c}spin->angle, 6\\)"                # Turn: of the system's own `mut` component, unchanged between
+    "purr_same2 = purr_function_Half${c}spin->angle\\)"
     "purr_same1 = purr_function_Curve${c}${reach}, 40\\)"                # Remember: a cached one's too
     "purr_same1 = purr_function_Outline${c}"
     "purr_same2 = purr_function_Heaviest${c}"

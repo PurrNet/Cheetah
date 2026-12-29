@@ -14,7 +14,7 @@ public class Trap : SimulatedIdentity
         {
             fighter.Hurt(120); // expect: PCS0938
             // The coroutine ran to its first `yield` inside the call
-            fallsSeen = fighter.falls; // expect: PCS0902
+            fallsSeen = fighter.falls;
         }
         if (age == 4) fighter.StartCoroutine(fighter.Respawn()); // expect: PCS0915
         if (age == 7) fighter.Look();

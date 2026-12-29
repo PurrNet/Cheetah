@@ -40,7 +40,7 @@ event(EarlySpawned) Enemy_Awake(mut Enemy enemy)
 event(EarlySpawned) Enemy_OnEnable(mut Enemy enemy, World world)
 {
     var first = enemy.leader;
-    if (world.TryGet<Enemy>(first, out var enemy2)) enemy.seen = enemy2.health;
+    if (world.Has<Enemy>(first)) enemy.seen = world.Get<Enemy>(first).health;
 }
 
 event(Spawned) Enemy_OnSpawned(mut Enemy enemy)
@@ -172,13 +172,12 @@ system Spawner_Ends(Spawner spawner, World world)
 [Tick]
 system Spawner_Timed(Transform transform, mut Spawner spawner, World world)
 {
-    if (!world.TryGet<Enemy>(spawner.last, out var last)) return;
-    int health = last.health;
-    float speed = last.speed;
+    if (!world.Has<Enemy>(spawner.last)) return;
+    int health = world.Get<Enemy>(spawner.last).health;
+    float speed = world.Get<Enemy>(spawner.last).speed;
     var enemy = Spawn(spawner.enemyPrefab, Enemy { health = health + world.Get<Enemy>(spawner.last).health, speed = speed });
-    var last2 = world.Get<Enemy>(spawner.last);
-    spawner.made += last2.health;
-    spawner.made += int(last2.speed);
+    spawner.made += world.Get<Enemy>(spawner.last).health;
+    spawner.made += int(world.Get<Enemy>(spawner.last).speed);
     Send(UnityDestroyAfter { entity = Expected(enemy), seconds = 2.0 });
     Entity crate = Spawn(spawner.cratePrefab, Transform { localPosition = transform.position, localRotation = quaternion.identity });
     Send(UnityDestroyAfter { entity = crate, seconds = 0.5 });

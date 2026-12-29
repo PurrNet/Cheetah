@@ -34,11 +34,8 @@ event(EarlySpawned) Kicker_Setup(with Main)
 system Kicker_Step(mut Kicker kicker, mut World world)
 {
     if (!world.Has<Ball>(kicker.Other)) return;
-    world.Edit<Box3D.Body>(kicker.Other, Other)
-    {
-        Ball_Stop() at kicker.Other;
-        Ball_Kick() at kicker.Other;
-    }
+    Ball_Stop() at kicker.Other;
+    Ball_Kick() at kicker.Other;
     kicker.Ticks += 1;
     Ball_Kick() at kicker.Other;
     kicker.Ticks += 1;
@@ -46,36 +43,27 @@ system Kicker_Step(mut Kicker kicker, mut World world)
     kicker.Ticks += 1;
     Ball_Kick() at kicker.Second;
     kicker.Ticks += 1;
-    var hasOther = world.Has<Ball>(kicker.Other);
-    world.Edit<Box3D.Body>(Maybe(kicker.Other), Other)
+    if (world.Has<Ball>(kicker.Other)) Ball_Kick() at Maybe(kicker.Other);
+    if (world.Has<Ball>(kicker.Other) && kicker.Ticks > 4)
     {
-        if (hasOther) Ball_Kick() at kicker.Other;
-        if (hasOther && kicker.Ticks > 4) Ball_Kick() at kicker.Other;
+        Ball_Kick() at kicker.Other;
     }
 }
 
 [Tick]
 system Kicker_Guarded(Kicker kicker, mut World world)
 {
-    var OtherKicks = world.Get<Ball>(kicker.Other).Kicks;
-    world.Edit<Box3D.Body>(Maybe(kicker.Other), Other)
-    {
-        if (!(OtherKicks > 4))
-        {
-            Ball_Kick() at kicker.Other;
-            Ball_Stop() at kicker.Other;
-        }
-    }
+    if (!world.Has<Ball>(kicker.Other) || world.Get<Ball>(kicker.Other).Kicks > 4) return;
+    Ball_Kick() at kicker.Other;
+    Ball_Stop() at kicker.Other;
 }
 
 [Tick]
 system Kicker_Counted(Kicker kicker, mut World world)
 {
-    world.Edit<Ball>(Maybe(kicker.Other), Other)
-    {
-        Ball_Count() at kicker.Other with Other;
-        Ball_Stop() at kicker.Other with Other;
-    }
+    if (!world.Has<Ball>(kicker.Other)) return;
+    Ball_Count() at kicker.Other;
+    Ball_Stop() at kicker.Other;
 }
 
 [Tick]
@@ -83,11 +71,8 @@ system Kicker_Rows(query (Ball ball) everyBall, mut World world, with Kicker)
 {
     foreach (var ball in everyBall)
     {
-        world.Edit<Box3D.Body>(ball.entity, otherBall)
-        {
-            Ball_Kick() at ball.entity;
-            Ball_Stop() at ball.entity;
-        }
+        Ball_Kick() at ball.entity;
+        Ball_Stop() at ball.entity;
     }
     foreach (var ball in everyBall)
     {

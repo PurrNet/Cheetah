@@ -61,7 +61,13 @@ event(Spawned) Manager_OnSpawned(Manager manager, mut World world)
     world.Edit<Health>(manager.watching, watching)
     {
         Health_onHit_subscribe(watching.onHit, world, PurrHeard_Health_onHit { who = this, which = 1 });
+    }
+    world.Edit<Health>(manager.watching, watching)
+    {
         Health_onHit_subscribe(watching.onHit, world, PurrHeard_Health_onHit { who = this, which = 2 });
+    }
+    world.Edit<Health>(manager.watching, watching)
+    {
         Health_onDeath_subscribe(watching.onDeath, world, PurrHeard_Health_onDeath { who = this, which = 1 });
     }
 }

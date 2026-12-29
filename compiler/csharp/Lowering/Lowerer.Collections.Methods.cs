@@ -734,7 +734,7 @@ namespace PurrNet.Cheetah.CSharp
                     loopReturns = lambda;
                     try
                     {
-                        Statements(block.Statements, depth + 1, "continue");
+                        Statements(block.Statements, depth + 1);
                     }
                     finally
                     {

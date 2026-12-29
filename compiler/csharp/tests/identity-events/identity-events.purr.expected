@@ -53,11 +53,29 @@ event(Spawned) TurnManager_OnSpawned(TurnManager turnManager, mut World world, m
     world.Edit<Combatant>(turnManager.enemy, enemy)
     {
         Combatant_Died_subscribe(enemy.Died, world, this, 2);
+    }
+    world.Edit<Combatant>(turnManager.enemy, enemy)
+    {
         Combatant_Died_subscribe(enemy.Died, world, turnManager.watcher, 3);
+    }
+    world.Edit<Combatant>(turnManager.enemy, enemy)
+    {
         Combatant_Died_subscribe(enemy.Died, world, turnManager.echo, 4);
+    }
+    world.Edit<Combatant>(turnManager.enemy, enemy)
+    {
         Combatant_Died_subscribe(enemy.Died, world, this, 5);
+    }
+    world.Edit<Combatant>(turnManager.enemy, enemy)
+    {
         Combatant_Died_subscribe(enemy.Died, world, turnManager.echo, 4);
+    }
+    world.Edit<Combatant>(turnManager.enemy, enemy)
+    {
         PurrUnsubscribe(enemy.Died, turnManager.echo, 4);
+    }
+    world.Edit<Combatant>(turnManager.enemy, enemy)
+    {
         Combatant_Hurt_subscribe(enemy.Hurt, world, this, 1);
     }
     Combatant_AnyDied_subscribe(combatantStatics.AnyDied, world, this, 1);
@@ -118,7 +136,7 @@ void TurnManager_OnHurt(int amount) given (mut TurnManager turnManager)
 }
 
 // `Combatant.Died` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
-void Combatant_Died_raise(List<PurrHeard> subscribed, Entity<Combatant> obj, Combatant objRead)
+void Combatant_Died_raise(List<PurrHeard> subscribed, Entity<Combatant> obj, in Combatant objRead)
 {
     foreach (var heard in subscribed)
     {
@@ -161,7 +179,7 @@ void Watcher_Seen(Combatant dead) given (mut Watcher watcher, mut TurnManagerSta
     turnManagerStatics.Order = turnManagerStatics.Order * 10 + 3;
 }
 
-void Echo_Heard(Combatant dead) given (mut Echo echo, mut TurnManagerStatics turnManagerStatics)
+void Echo_Heard(in Combatant dead) given (mut Echo echo, mut TurnManagerStatics turnManagerStatics)
 {
     echo.heard += 1;
     echo.hpSeen = dead.hp;

@@ -191,13 +191,8 @@ system Seeker_Guard(mut Seeker seeker, mut World world)
 [Tick]
 system Seeker_GuardOr(Seeker seeker, mut World world)
 {
-    world.Edit<Health>(Maybe(seeker.target), target)
-    {
-        if (!(target.hp <= 0))
-        {
-            Health_Hurt(1) at seeker.target with target;
-        }
-    }
+    if (!world.Has<Health>(seeker.target) || world.Get<Health>(seeker.target).hp <= 0) return;
+    Health_Hurt(1) at seeker.target;
 }
 
 [Tick]
@@ -213,7 +208,7 @@ system Seeker_Inside(mut Seeker seeker, mut World world)
 [Tick]
 system Seeker_Unity(mut Seeker seeker, World world)
 {
-    if (world.TryGet<Health>(seeker.target, out var target)) seeker.read = target.hp;
+    if (world.Has<Health>(seeker.target)) seeker.read = world.Get<Health>(seeker.target).hp;
 }
 
 [Tick]
@@ -226,19 +221,19 @@ system Seeker_Else(mut Seeker seeker, World world)
 [Tick]
 system Seeker_And(mut Seeker seeker, World world)
 {
-    seeker.dead = world.TryGet<Health>(seeker.target, out var target) && target.IsDead;
+    seeker.dead = world.Has<Health>(seeker.target) && world.Get<Health>(seeker.target).IsDead;
 }
 
 [Tick]
 system Seeker_Or(mut Seeker seeker, World world)
 {
-    seeker.dead = !world.TryGet<Health>(seeker.target, out var target) || target.hp > 3;
+    seeker.dead = !world.Has<Health>(seeker.target) || world.Get<Health>(seeker.target).hp > 3;
 }
 
 [Tick]
 system Seeker_Choice(mut Seeker seeker, World world)
 {
-    seeker.read = world.TryGet<Health>(seeker.target, out var target) ? target.hp : -1;
+    seeker.read = world.Has<Health>(seeker.target) ? world.Get<Health>(seeker.target).hp : -1;
 }
 
 [Tick]
@@ -258,13 +253,14 @@ system Seeker_Given(mut Seeker seeker, World world)
 [Tick]
 system Seeker_Pattern(mut Seeker seeker, World world)
 {
-    if (world.TryGet<Health>(seeker.target, out var target)) seeker.read = target.hp;
+    if (world.Has<Health>(seeker.target)) seeker.read = world.Get<Health>(seeker.target).hp;
 }
 
 [Tick]
 system Seeker_Asked(mut Seeker seeker, World world)
 {
-    if (world.Has<Health>(seeker.target)) seeker.read = world.Get<Health>(seeker.target).hp;
+    var health = Entity<Health>(seeker.target);
+    if (world.Has<Health>(health)) seeker.read = world.Get<Health>(health).hp;
 }
 
 [Tick]
@@ -272,8 +268,8 @@ system Seeker_Loop(mut Seeker seeker, World world)
 {
     foreach (var each in seeker.all)
     {
-        if (!world.TryGet<Health>(each, out var health)) continue;
-        seeker.total += health.hp;
+        if (!world.Has<Health>(each)) continue;
+        seeker.total += world.Get<Health>(each).hp;
     }
 }
 
@@ -281,8 +277,8 @@ system Seeker_Loop(mut Seeker seeker, World world)
 system Seeker_PreviousTested(mut Seeker seeker, World world)
 {
     var was = seeker.target;
-    if (!world.TryGetPrevious<Health>(was, out var healthBefore)) return;
-    seeker.seen = healthBefore.hp;
+    if (!world.HasPrevious<Health>(was)) return;
+    seeker.seen = world.GetPrevious<Health>(was).hp;
 }
 
 [Tick]

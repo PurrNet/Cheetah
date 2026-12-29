@@ -256,6 +256,13 @@ static expr *copy_of(const expr *e)
 // The expression with the names standing for something replaced by what
 // they stand for, copied only where something changed; NULL for an
 // expression the analysis doesn't copy.
+// world.Get<Aim>(target): a component of an entity as it is now, which what reads its own after changing it asks too
+// (given.inc)
+static bool world_get(const expr *e)
+{
+    return e->kind == E_METHOD && e->call == CALL_WORLD && !e->world_previous && e->type_decl && str_eq_c(e->name, "Get");
+}
+
 static const expr *subst(ictx *c, const expr *e)
 {
     if (!e) return NULL;
@@ -316,7 +323,7 @@ static const expr *subst(ictx *c, const expr *e)
             const expr *inlined = inline_call(c, e);
             return inlined;
         }
-        if (e->call != CALL_CONSTRUCT && !math_call(e, NULL)) return NULL;
+        if (e->call != CALL_CONSTRUCT && !math_call(e, NULL) && !world_get(e)) return NULL;
         if (e->block) return NULL;
         bool same = true;
         const expr **args = e->args.count ? arena_alloc((size_t)e->args.count * sizeof *args) : NULL;
@@ -616,7 +623,17 @@ static bool invariant_read(ictx *c, const expr *e, const expr *read)
         return invariant(c, e->cond) && invariant(c, e->lhs) && invariant(c, e->rhs);
     case E_CALL:
     case E_METHOD:
-        if (e->call != CALL_CONSTRUCT && !math_call(e, NULL)) {
+        if (world_get(e)) {
+            bool changes = world_sets(c, e->type_decl);
+            for (int i = 0; i < c->code->params.count && !changes; i++) { // (The entity may be the code's own)
+                const param *p = &c->code->params.items[i];
+                changes = p->mode == PARAM_MUT && p->type.kind == TY_COMPONENT && p->type.decl == e->type_decl && loop_changes(c, p, NULL);
+            }
+            if (changes) {
+                because(c, e->at, "its bound reads " STR_FMT ", which the loop changes", STR_ARG(e->type_decl->name));
+                return false;
+            }
+        } else if (e->call != CALL_CONSTRUCT && !math_call(e, NULL)) {
             because(c, e->at, "its bound calls '" STR_FMT "', which can't run before the loop", STR_ARG(e->name));
             return false;
         }

@@ -2166,12 +2166,13 @@ static void parse_routine_param_list(parser *p, decl *m)
                 prm.placement_at = advance(p)->at;
                 prm.placement_local = true;
             }
-            // `in Stats stats`: `in` before a type and a name (the checker says it's only for extern functions)
+            // `in Stats stats`: `in` before a type and a name (the checker says what it's for)
             const tok_kind after = peek_at(p, 2)->kind;
             if (prm.mode == PARAM_READ && at(p, T_IDENT) && word_is(peek(p), "in") && peek_at(p, 1)->kind == T_IDENT
                 && (after == T_IDENT || after == T_DOT || after == T_LT)) {
                 advance(p);
-                prm.mode = PARAM_IN;
+                if (m->is_extern) prm.mode = PARAM_IN;
+                else prm.itself = p->prog->uses_givens = true;
             }
             // `out Health health`: `out` before a type and a name, as in C#. The call makes the caller's variable,
             // so it's a `mut` parameter to everything but what checks that the code assigns it

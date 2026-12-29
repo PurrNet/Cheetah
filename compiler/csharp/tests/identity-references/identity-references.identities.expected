@@ -35,7 +35,7 @@
         { "name": "power", "key": "power", "kind": "state", "serialized": true, "shape": 3 }
       ],
       "requires": [],
-      "methods": [{ "purr": "Turret_Shoot", "method": "Shoot", "kind": "simulate", "line": 11 }],
+      "methods": [{ "purr": "Turret_Shoot", "method": "Shoot", "kind": "simulate", "line": 10 }],
       "commands": [] }
   ],
   "shapes": [

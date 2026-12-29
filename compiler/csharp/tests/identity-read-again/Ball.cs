@@ -49,6 +49,32 @@ public class Ball : SimulatedIdentity
         was = armor.left;
         now = GetComponent<Armor>().left;
     }
+
+    // One its test at the top gives is a copy too, where the method doesn't write through it
+    [Simulate]
+    void Tested()
+    {
+        if (!TryGetComponent(out Armor armor)) return;
+        Wear();
+        was = armor.left;
+        now = GetComponent<Armor>().left;
+    }
+
+    [Simulate]
+    void Worn()
+    {
+        if (!TryGetComponent(out Armor armor)) return;
+        armor.left--;
+        Wear();
+        now = armor.left;
+    }
+
+    [Simulate]
+    void Alone()
+    {
+        if (!TryGetComponent(out Armor armor)) return;
+        was = armor.left;
+    }
 }
 
 public struct Main : IScene { }

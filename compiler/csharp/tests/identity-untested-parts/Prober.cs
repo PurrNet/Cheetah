@@ -31,8 +31,8 @@ public class Prober : SimulatedIdentity
         other.GetComponent<PurrAnimator>().SetTrigger("Taunted"); // expect: PCS0938
         other.GetComponent<PurrRigidbody>().mass = 2; // expect: PCS0938
         other.GetComponent<BoxCollider>().isTrigger = true; // expect: PCS0938
-        seen = other.GetComponentInChildren<Health>().hp; // expect: PCS0902 PCS0938
-        seen += other.GetComponentInParent<Health>().hp; // expect: PCS0902 PCS0938
+        seen = other.GetComponentInChildren<Health>().hp; // expect: PCS0938
+        seen += other.GetComponentInParent<Health>().hp; // expect: PCS0938
     }
 
     [Simulate]

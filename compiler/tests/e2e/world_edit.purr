@@ -230,8 +230,8 @@ system Stacked(Settings settings, Roster roster, mut World world)
     Move(roster.parties[12], roster.parties[11], 1000, world); // Too little: only the counts change
 }
 
-// The code's own entity beside a read-only parameter of its component: what a Set is there. The stored
-// component changes, and the parameter keeps the value it was read with, its list too
+// The code's own entity beside a read-only parameter of its component: what a Set is there. The parameter
+// is the stored component from there on, its list too, and what was read of it before stays what it was
 system Settle(Party party, Settings settings, mut World world, mut Results results)
 {
     if (settings.mode != Mode.Own) return;
@@ -245,7 +245,7 @@ system Settle(Party party, Settings settings, mut World world, mut Results resul
         own.log.Add(gold);
         own.name = $"settled at {own.gold}";
     }
-    if (party.gold != gold || party.log.count != logged || party.name != name) results.failures++;
+    if (party.gold != gold + 3 || party.log.count != logged + 1 || party.name == name) results.failures++;
     var stored = world.Get<Party>(this);
     if (stored.gold != gold + 3 || stored.log.count != logged + 1 || stored.name != $"settled at {gold + 3}") results.failures++;
 }

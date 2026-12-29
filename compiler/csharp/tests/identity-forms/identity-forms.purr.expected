@@ -45,9 +45,9 @@ system Health_Check(mut Health health, World world)
 {
     health.armor += 1;
     if (world.Has<Burning>(this)) health.armor -= 1;
-    if (world.TryGet<Medic>(this, out var medic)) health.hp += medic.rate;
-    var hasShield = world.TryGet<Shielded>(this, out var shield);
-    if (hasShield && shield.left > 3) health.hp += 1;
+    if (world.Has<Medic>(this)) health.hp += world.Get<Medic>(this).rate;
+    var hasShield = world.Has<Shielded>(this);
+    if (hasShield && world.Get<Shielded>(this).left > 3) health.hp += 1;
 }
 
 [Tick]

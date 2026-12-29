@@ -128,7 +128,8 @@ system Squad_Reads(mut Squad squad, World world)
     squad.total += world.Get<Enemy>(squad.fake).health;
     squad.total += world.Get<Body>(squad.fake).mass;
     squad.total += world.Get<Body>(squad.leader).mass;
-    if (world.Has<Body>(squad.leader)) squad.total += world.Get<Body>(squad.leader).mass;
+    var body = Entity<Body>(squad.leader);
+    if (world.Has<Body>(body)) squad.total += world.Get<Body>(body).mass;
 }
 
 [Tick]
@@ -161,9 +162,9 @@ struct Pairing
 
 Entity<Enemy> Squad_Stronger(Entity<Enemy> a, Entity<Enemy> b) given (World world)
 {
-    if (!world.TryGet<Enemy>(a, out var enemy)) return b;
-    if (!world.TryGet<Enemy>(b, out var enemy2)) return a;
-    return enemy.health >= enemy2.health ? a : b;
+    if (!world.Has<Enemy>(a)) return b;
+    if (!world.Has<Enemy>(b)) return a;
+    return world.Get<Enemy>(a).health >= world.Get<Enemy>(b).health ? a : b;
 }
 
 // Unity's GetComponentInParent<Enemy>(): the nearest entity with a Enemy, from `from` up its parents; none where there is none.

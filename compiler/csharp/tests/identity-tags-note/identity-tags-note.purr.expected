@@ -35,7 +35,7 @@ system Score_Count(mut Totals totals, query (with UnityEngine.Tags.Enemy) everyT
         break;
     }
     Entity<Enemy> any = found;
-    totals.anyHealth = world.TryGet<Enemy>(any, out var enemy) ? enemy.health : 0;
+    totals.anyHealth = world.Has<Enemy>(any) ? world.Get<Enemy>(any).health : 0;
 }
 
 scene Main { }

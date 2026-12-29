@@ -17,7 +17,7 @@ public class Striker : SimulatedIdentity
             spare.watcher = this; // expect: PCS0938
             target.TakeDamage(3);
             // Unity runs a started coroutine to its first `yield` inside the call: so does the simulation
-            flashesSeen = target.flashes; // expect: PCS0902
+            flashesSeen = target.flashes;
         }
         if (age == 2)
         {

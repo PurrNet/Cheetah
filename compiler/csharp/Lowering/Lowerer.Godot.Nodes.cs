@@ -1367,7 +1367,7 @@ namespace PurrNet.Cheetah.CSharp
             if (component == null)
                 return null;
             string entity = EntityText(value);
-            var kept = named == null ? null : NameKept(at, value, named, IsIdentity(targetType) ? SaidToBe(value, (INamedTypeSymbol)targetType, entity) : entity);
+            var kept = named == null ? ((string, string Name)?)null : NameKept(at, value, named, IsIdentity(targetType) ? SaidToBe(value, (INamedTypeSymbol)targetType, entity) : entity);
             return KeptTest(kept, TheWorld(at) + (PreviousOf(value, code) ? ".HasPrevious<" : ".Has<") + component + ">(" + (kept?.Name ?? entity) + ")", false, at);
         }
 

@@ -107,7 +107,6 @@ namespace PurrNet.Cheetah.CSharp
             if (!Calm(place))
                 return RefuseAt(step, "PCS0133", $"`{place}` would be found twice here. Store its index in a local on the line before.");
             string on = Expression(place), given = by == null ? "1" : Expression(by);
-            Changes(place, on);
             if (by != null && Loosest(given) <= Binds.Product)
                 given = "(" + given + ")";
             if (by != null && model.GetTypeInfo(by).Type?.SpecialType is SpecialType.System_Int64 or SpecialType.System_Single or SpecialType.System_Double)

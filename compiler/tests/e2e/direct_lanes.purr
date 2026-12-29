@@ -170,7 +170,7 @@ system RefuseWorldReadsMut(mut Unit u, World world, Config cfg)
     if (world.TryGet<Unit>(this, out var self)) u.c += self.a % 9;
 }
 
-// Refusal 3: read-only component written through World.Set (must observe pre-Set value in u.a).
+// Refusal 3: read-only component written through World.Set (what was read before it stays, and u.a is what was set).
 system RefuseWorldWritesRead(Unit u, mut World world, mut Config cfg)
 {
     if (!cfg.run || u.id != 0) return;
@@ -178,8 +178,7 @@ system RefuseWorldWritesRead(Unit u, mut World world, mut Config cfg)
     mut var next = u;
     next.a = before + 100;
     world.Set<Unit>(this, next);
-    // Direct-lane would read the mutated lane (before + 100) instead of the row's pre-call copy (before).
-    if (u.a == before) cfg.worldReadCheck += 1;
+    if (u.a == before + 100 && u.a == next.a) cfg.worldReadCheck += 1;
 }
 
 // Refusal 4: bare whole-struct copy of a component parameter.

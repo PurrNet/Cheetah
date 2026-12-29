@@ -300,8 +300,12 @@ system Loops(Unit unit, mut World world)
     for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
     if (y > 0.5) Loop(world, unit.target);
 }
-// The entity is a call of the game's
-Entity Pick(Entity a, Entity b, int which) { return which > 0 ? a : b; }
+// The entity is a call of the game's that loops
+Entity Pick(Entity a, Entity b, int which)
+{
+    for (var i = 0; i < which; i++) if (i > 2) return a;
+    return b;
+}
 void Aim(mut World world, Entity a, Entity b, int which)
 {
     world.Edit<Health>(Pick(a, b, which), health) { health.value--; }

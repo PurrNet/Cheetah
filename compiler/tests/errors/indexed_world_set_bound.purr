@@ -1,0 +1,12 @@
+// expect: this loop can't be indexed: its bound reads Aim, which the loop changes
+component Body { float3 position; }
+component Aim { float3 point; }
+scene Main { }
+system Push(Aim aim, query (Body other) others, mut World world)
+{
+    indexed foreach (var o in others)
+    {
+        if (Math.Distance(o.other.position, aim.point) > 2.0) continue;
+        world.Edit<Aim>(o.entity, held) { held.point.x += 1.0; }
+    }
+}

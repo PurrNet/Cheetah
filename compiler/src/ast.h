@@ -407,7 +407,7 @@ typedef enum param_mode {
     PARAM_WITHOUT,
     PARAM_EVENT, // An event handler's trigger: `event(Hit hit)`, always its first parameter
     PARAM_SENDER, // A command handler's authenticated PlayerID, following its payload
-    PARAM_IN,    // `in Stats stats`, an extern function's: C gets a read-only pointer to the value
+    PARAM_IN,    // `in Stats stats`, an extern function's: C gets a read-only pointer to the value (another's: param.itself)
     PARAM_QUERY, // `query (Body body, with Fighter) fighters`: a selection, or a helper's borrowed row requirements
 } param_mode;
 
@@ -517,6 +517,7 @@ typedef struct param {
     // the code runs, as it sees the match (blended, or as its event's tick left it)
     bool query_rows;
     struct param *query_source; // A nested binding or filter's containing query parameter
+    bool itself; // `in Unit from`, a Purr function's: the component itself, to read as it is all through (given_handed.inc)
     bool given; // One purrc made or a `given` clause wrote: every call passes it by itself (given.inc)
     bool given_refused; // ...that its code can't be given, which was said (given.inc)
     bool given_reread; // A query's: some read of it is through the World, as its loop changes it (given.inc)
@@ -725,6 +726,7 @@ typedef enum world_kept {
     WORLD_KEPT_REACHES,
     WORLD_KEPT_PARAM,     // It takes the component as a parameter: world_kept_words is set where that's `mut`
     WORLD_KEPT_QUERY,     // A query of its reads, or writes, the component
+    WORLD_KEPT_OWN,       // It changes a component of its own entities and reads others' through its World or a query
     // It calls a function (world_kept_by) that reaches the component through the World some way that isn't
     // followed: one that's virtual, or through a property
     WORLD_KEPT_CALL,
@@ -1271,6 +1273,10 @@ typedef struct decl {
     // ("rolls with Random"), `impure_at` where, and `impure_through` the function it calls there that isn't,
     // when that's why.
     bool pure;
+    // ...or that, but that it also reads other entities through a World it's handed and can't change (infer_looks): it
+    // gives the same again until something it reads there is changed
+    bool looks;
+    unsigned char ends;   // Whether it's pure and always ends soon (gather_ends): 0 not asked yet, 1 yes, 2 no, or being asked
     int inline_candidate; // Index + 1 in the split helper pass, or zero
     bool inline_code; // Small pure helper kept static inline in calling split partitions (bounded fanout)
     const char *impure_why;
@@ -1663,6 +1669,8 @@ typedef struct given_call {
                                 // a `held`: its component
     const decl *case_of;        // Of a call that is one case of another, which picks by what the entity has: that one's function
     int row;                    // Of a call `at row.entity`: its query among what the code needs, from 1
+    int whose;                  // Of what's passed to a call: whose component it is (given_handed.inc), and of one its code is
+    int whose_arg;              // handed itself, which of its parameters
     int first;                  // How many of the written arguments, the first, are what the function is given, where another written one
                                 // changes something: they're worked out after the others, as the function's own reads are
 } given_call;
@@ -1704,7 +1712,7 @@ struct expr {
     bool offered;
     bool prechecked;           // Checked already, to pick what takes it: checking it again gives its type
     bool shared_place; // A property compound operation reuses this receiver path.
-    bool pure_seen;    // merge_pure_calls has been here: a node two places hold is gone through once
+    bool pure_seen;    // merge_repeats has been here: a node two places hold is gone through once
     prefab_instance *prefab;
     // A prefab as a value. A prefab's name where a Prefab or a Prefab<T> is
     // asked: the prefab it names. And Spawn(value, ...): a Spawn of each prefab the value can name, checked as the
@@ -1836,6 +1844,7 @@ struct expr {
     bool given_as; // An Entity<T>(entity) which elaborating a call `at` an entity added (given.inc): no developer said it is a T
     bool given_known; // ...in the case of a dispatch that asked whether it is one: nothing asks again
     bool given_whose; // The entity of a World call which elaborating a call `at` it made: nobody wrote the pair (through_use.given)
+    bool given_again; // The entity of a read which elaborating asks for again, after a change: what it may lack was said where it was first read
     bool given_edit; // world.Edit, made for a call at an entity (given.inc)
     // A World read (held_reads.inc): HELD_READ_FIRST where the system's own code gets to it before it can have changed
     // the copy it holds, HELD_READ_LATE where it may have. 0 in code nothing was worked out of: as LATE
@@ -2386,7 +2395,10 @@ typedef struct program {
     decl *blend_shape, *blend_shapes; // Made the first time a program names them, so others keep their C
     decl *humanoid_rig, *humanoid_bone, *humanoid_status, *retarget_map, *retarget_error;
     bool asset_metadata_only; // purrls reads model names without importing geometry or fetching URLs.
-    bool calls_merged;        // merge_pure_calls (purity.c) has gone through its code: repeated pure calls are one
+    bool edits_merged;        // merge_edits (edits.c) has gone through its code: neighbouring Edits of one component are one
+    bool edit_tests_merged;   // ...and merge_edit_tests: tests of what an Edit changes are in the Edit
+    bool tests_ordered;       // order_own_tests (own_tests.c) has gone through its code: a row's own tests come before its reads of others
+    bool calls_merged;        // merge_repeats (repeats.c) has gone through its code: what it works out more than once is one
     bool calls_as_written;    // ...or is to leave it as written (purrc --no-call-merging), for comparisons
     bool tweaks_live;         // A dev build with tweaks: code reads them from PurrTweaks (BIND_TWEAK), which they change through
     VEC(decl *) left_out;     // `dev` declarations a build without dev left out, for code naming one to be told why
@@ -2633,7 +2645,7 @@ bool system_one_thread(const decl *sys, const char *quote, const decl *from, sb 
 // Whether a system reads through its World or a query a component it also changes
 // through a parameter: it runs on one thread, and writes its rows in place, so
 // what it reads of the rows it changed is the same on every machine.
-bool world_reads_own_writes(const decl *sys);
+const world_use *world_reads_own_writes(const decl *sys);
 // Goes through a system's or a handler's code in the order it runs, and gives `test` each loop over a query and each
 // function called where it may have changed the copy of `comp` it holds (held_reads.inc)
 typedef bool held_rows_test(void *with, struct stmt *loop, const struct decl *called);

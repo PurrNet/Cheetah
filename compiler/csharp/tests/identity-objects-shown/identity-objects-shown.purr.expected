@@ -54,7 +54,7 @@ Entity Lamp_Nearer(Entity a, Entity b) given (World world)
     return world.Get<Transform>(a).localPosition.x < world.Get<Transform>(b).localPosition.x ? a : b;
 }
 
-bool Lamp_Aimed(Lamp lamp) given (World world)
+bool Lamp_Aimed(in Lamp lamp) given (World world)
 {
     var aimed = lamp.target;
     return world.Exists(aimed);

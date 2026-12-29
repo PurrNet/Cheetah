@@ -51,41 +51,41 @@ system Looker_Fill(mut Looker looker)
 [Tick]
 system Looker_And(mut Looker looker, World world)
 {
-    if (world.TryGet<Mark>(looker.target, out var target) && target.worth > 3) looker.and += 1;
+    if (world.Has<Mark>(looker.target) && world.Get<Mark>(looker.target).worth > 3) looker.and += 1;
 }
 
 [Tick]
 system Looker_Chain(mut Looker looker, World world)
 {
-    looker.chain = world.TryGet<Mark>(looker.target, out var target) && target.worth > 3 && target.rank > 1 ? 1 : 0;
+    looker.chain = world.Has<Mark>(looker.target) && world.Get<Mark>(looker.target).worth > 3 && world.Get<Mark>(looker.target).rank > 1 ? 1 : 0;
 }
 
 [Tick]
 system Looker_Or(mut Looker looker, World world)
 {
-    looker.or = !world.TryGet<Mark>(looker.target, out var target) || target.worth < 3 ? 1 : 0;
+    looker.or = !world.Has<Mark>(looker.target) || world.Get<Mark>(looker.target).worth < 3 ? 1 : 0;
 }
 
 [Tick]
 system Looker_Choice(mut Looker looker, World world)
 {
-    looker.choice = world.TryGet<Mark>(looker.target, out var target) ? target.worth : -1;
-    looker.turned = !world.TryGet<Mark>(looker.target, out var target2) ? -2 : target2.rank;
+    looker.choice = world.Has<Mark>(looker.target) ? world.Get<Mark>(looker.target).worth : -1;
+    looker.turned = !world.Has<Mark>(looker.target) ? -2 : world.Get<Mark>(looker.target).rank;
 }
 
 [Tick]
 system Looker_Maybe(mut Looker looker, World world)
 {
-    looker.maybe = (world.TryGet<Mark>(looker.target, out var target) ? target.worth : -3);
+    looker.maybe = (world.Has<Mark>(looker.target) ? world.Get<Mark>(looker.target).worth : -3);
 }
 
 [Tick]
 system Looker_Under(mut Looker looker, World world)
 {
-    if (world.TryGet<Mark>(looker.target, out var target))
+    if (world.Has<Mark>(looker.target))
     {
-        looker.under = target.worth;
-        looker.under += target.rank;
+        looker.under = world.Get<Mark>(looker.target).worth;
+        looker.under += world.Get<Mark>(looker.target).rank;
     }
     else looker.under = -4;
 }
@@ -93,16 +93,13 @@ system Looker_Under(mut Looker looker, World world)
 [Tick]
 system Looker_UnderOne(mut Looker looker, World world)
 {
-    if (world.TryGet<Mark>(looker.target, out var target)) looker.underOne = target.worth;
+    if (world.Has<Mark>(looker.target)) looker.underOne = world.Get<Mark>(looker.target).worth;
     else looker.underOne = -5;
-    if (world.TryGet<Mark>(looker.target, out var target2))
+    if (world.Has<Mark>(looker.target))
     {
-        looker.underBraced = target2.rank;
+        looker.underBraced = world.Get<Mark>(looker.target).rank;
     }
-    if (world.TryGet<Mark>(looker.target, out var mark))
-    {
-        looker.underElse = mark.worth + mark.rank;
-    }
+    if (world.Has<Mark>(looker.target)) looker.underElse = world.Get<Mark>(looker.target).worth + world.Get<Mark>(looker.target).rank;
     else looker.underElse = -6;
 }
 
@@ -110,9 +107,9 @@ system Looker_UnderOne(mut Looker looker, World world)
 system Looker_Guard(mut Looker looker, World world)
 {
     looker.guard = -7;
-    if (!world.TryGet<Mark>(looker.target, out var target)) return;
-    looker.guard = target.worth;
-    looker.guard += target.rank;
+    if (!world.Has<Mark>(looker.target)) return;
+    looker.guard = world.Get<Mark>(looker.target).worth;
+    looker.guard += world.Get<Mark>(looker.target).rank;
 }
 
 [Tick]
@@ -120,11 +117,11 @@ system Looker_GuardOne(mut Looker looker, World world)
 {
     looker.guardOne = -8;
     looker.guardSecond = -9;
-    if (!world.TryGet<Mark>(looker.target, out var target)) return;
-    looker.guardOne = target.rank;
-    if (!world.TryGet<Mark>(looker.spare, out var spare)) return;
+    if (!world.Has<Mark>(looker.target)) return;
+    looker.guardOne = world.Get<Mark>(looker.target).rank;
+    if (!world.Has<Mark>(looker.spare)) return;
     if (looker.guardOne > 100) return;
-    looker.guardSecond = spare.worth + spare.rank;
+    looker.guardSecond = world.Get<Mark>(looker.spare).worth + world.Get<Mark>(looker.spare).rank;
 }
 
 [Tick]
@@ -133,19 +130,19 @@ system Looker_Loop(mut Looker looker, World world)
     looker.loop = 0;
     foreach (var each in looker.marks)
     {
-        if (!world.TryGet<Mark>(each, out var mark)) continue;
-        looker.loop += mark.worth;
-        looker.loop += mark.rank;
+        if (!world.Has<Mark>(each)) continue;
+        looker.loop += world.Get<Mark>(each).worth;
+        looker.loop += world.Get<Mark>(each).rank;
     }
 }
 
 [Tick]
 system Looker_Then(mut Looker looker, World world)
 {
-    if (world.TryGet<Mark>(looker.target, out var target) && target.worth > 3)
+    if (world.Has<Mark>(looker.target) && world.Get<Mark>(looker.target).worth > 3)
     {
-        looker.then = target.worth;
-        looker.then += target.rank;
+        looker.then = world.Get<Mark>(looker.target).worth;
+        looker.then += world.Get<Mark>(looker.target).rank;
     }
     else looker.then = -10;
 }
@@ -153,7 +150,7 @@ system Looker_Then(mut Looker looker, World world)
 [Tick]
 system Looker_Argued(mut Looker looker, World world)
 {
-    looker.argued = Math.Max(world.TryGet<Mark>(looker.target, out var target) ? target.worth : -11, -12);
+    looker.argued = Math.Max(world.Has<Mark>(looker.target) ? world.Get<Mark>(looker.target).worth : -11, -12);
 }
 
 [Tick]
@@ -166,9 +163,12 @@ system Looker_Tagged(mut Looker looker, World world)
 system Looker_Wrote(mut Looker looker, mut World world)
 {
     looker.wrote = world.Has<Mark>(looker.target) ? world.Get<Mark>(looker.target).worth : -14;
-    world.Edit<Mark>(Maybe(looker.target), target)
+    if (world.Has<Mark>(looker.target))
     {
-        target.touched += 1;
+        world.Edit<Mark>(looker.target, target)
+        {
+            target.touched += 1;
+        }
     }
 }
 
@@ -177,9 +177,8 @@ system Looker_After(mut Looker looker, World world)
 {
     if (world.Has<Mark>(looker.target) && Looker_Roll() > 0)
     {
-        var target = world.Get<Mark>(looker.target);
-        looker.after = target.worth;
-        looker.after += target.rank;
+        looker.after = world.Get<Mark>(looker.target).worth;
+        looker.after += world.Get<Mark>(looker.target).rank;
     }
 }
 
@@ -195,14 +194,13 @@ system Looker_Beside(mut Looker looker, World world)
 system Looker_Stays(mut Looker looker, World world)
 {
     if (!world.Has<Mark>(looker.target)) looker.stays += 1;
-    var target = world.Get<Mark>(looker.target);
-    looker.staysSum = target.worth + target.rank;
+    looker.staysSum = world.Get<Mark>(looker.target).worth + world.Get<Mark>(looker.target).rank;
 }
 
 [Tick]
 system Looker_Either(mut Looker looker, World world)
 {
-    looker.either = world.TryGet<Mark>(looker.target, out var target) && target.worth > 100 || world.Get<Mark>(looker.target).rank > 1 ? 1 : 0;
+    looker.either = world.Has<Mark>(looker.target) && world.Get<Mark>(looker.target).worth > 100 || world.Get<Mark>(looker.target).rank > 1 ? 1 : 0;
 }
 
 [Tick]

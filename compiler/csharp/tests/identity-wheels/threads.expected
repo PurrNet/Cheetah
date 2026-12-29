@@ -69,7 +69,7 @@ Box3D.WriteWheels (per entity, in C)
 Driver_Axles (per entity): on one thread: it edits Box3D.Wheel through its World, on any entity, and the entity it names isn't a plain value of the row
 Driver_Count (per entity): across threads
 Driver_Drive (per entity): on one thread: it edits Box3D.Wheel through its World, on any entity, and what it reads of Box3D.Wheel reaches code that takes more than plain values from the row
-Mechanic_Find (per entity): on one thread: it edits Box3D.Wheel through its World, on any entity, and it reads through its World or a query a component it changes
+Mechanic_Find (per entity): on one thread: it edits Box3D.Wheel through its World, on any entity, and it changes Mechanic and reads other entities' through its World or a query
 Mechanic_Fix (per entity): on one thread: it edits Box3D.Wheel through its World, on any entity, and takes Box3D.Wheel as a parameter it changes: use 'world.Edit<Box3D.Wheel>(this, ...) { ... }' for its own entity too
 Tuner_Read (per entity): across threads
 Tuner_Set (per entity): across threads

@@ -47,9 +47,12 @@ event(Box2D.Touched t) Coin_OnTouched2D(mut Coin coin, mut World world)
     if (world.Has<UnityEngine.Tags.Player>(t.otherPart)) coin.byPlayer += 1;
     if (world.Has<Ball>(t.other)) coin.byBall = true;
     var body = UnityRigidbody2D(world, t.otherPart);
-    world.Edit<Box2D.Body>(Maybe(body), rigidbody2D)
+    if (world.Has<Box2D.Body>(body))
     {
-        rigidbody2D.velocity += float2(1, 0);
+        world.Edit<Box2D.Body>(body, rigidbody2D)
+        {
+            rigidbody2D.velocity += float2(1, 0);
+        }
     }
 }
 

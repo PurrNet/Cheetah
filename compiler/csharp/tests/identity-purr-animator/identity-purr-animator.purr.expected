@@ -86,9 +86,8 @@ system Fighter_Watch(Transform transform, mut Fighter fighter, Animator.Animated
     if (next.shortNameHash == Fighter_Kick || next.fullPathHash != 0 && next.loop) fighter.frames += next.speed * next.speedMultiplier;
     fighter.hand = AnimatorBonePosition(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), anim, Animator.HumanBone(anim.controller, 18));
     fighter.handTurn = AnimatorBoneRotation(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), anim, Animator.HumanBone(anim.controller, 18));
-    var ownMatrix = Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale));
-    fighter.moved = AnimatorMoved(ownMatrix, anim.rootPosition);
-    fighter.turned = AnimatorTurned(ownMatrix, anim.rootRotation);
+    fighter.moved = AnimatorMoved(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), anim.rootPosition);
+    fighter.turned = AnimatorTurned(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), anim.rootRotation);
     fighter.combo = int(Animator.Value(anim, Animator.ParameterOfHash(anim.controller, 1895636814))) + ((Animator.Value(anim, Animator.ParameterOfHash(anim.controller, 1121630246)) != 0) ? 1 : 0) + int(Animator.Value(anim, Animator.ParameterOfHash(anim.controller, -823668238))) + anim.controller.layers.count + anim.controller.parameters.count + AnimatorLayerOfHash(anim.controller, -1348538216);
     if ((Animator.StateOfHash(anim.controller, 1561758614, 0) >= 0) && Animator.LayerWeight(anim, 1) > 0 && AnimatorIsHuman(anim.controller)) fighter.combo++;
 }

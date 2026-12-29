@@ -25,9 +25,34 @@ void check_native_entries(const program *prog);
 // calls of them. Never one that reads what the code can change.
 bool pure_stable_expr(const decl *code, const expr *e);
 
+// Whether an expression is made only of names (of any kind, whatever changes them), what's in them, arithmetic, pure
+// calls and looks: what can change its value is then a change of something it names or reads.
+bool pure_followed_expr(const expr *e);
+
+// Whether a call is of a pure function or method of the game's, one whose value can stand in for another call's with the
+// same arguments.
+bool pure_call(const expr *e);
+
+// ...or of Math's or a numeric type's that works out a rotation or a matrix, tens of multiplications: Math.Mul(a, b), a * b
+bool pure_turn(const expr *e);
+
+// ...or does no more than read entities through a World: Get, Has, Exists, a Transform's place and what's above and
+// under it, and a function that's pure but for such reads (decl.looks)
+bool pure_look(const expr *e);
+
+// Whether `e` is a name that's no variable: Math, a type, a namespace. And whether what's called on such a name only
+// works a value out of its arguments: Math's, Path's, the numeric types' own (quaternion.AxisAngle).
+bool names_no_value(const expr *e);
+bool pure_owner_name(str name);
+
+// Whether the code can change the world it reads while it runs
+bool code_changes_world(const decl *code);
+
 // Whether two expressions are the same code: they name the same things and do
 // the same with them.
 bool pure_same_expr(const expr *a, const expr *b);
+// ...or name the same entity, whatever component each says it has: Entity<Enemy>(unit.target) is unit.target
+bool pure_same_entity(const expr *a, const expr *b);
 
 // A Sort's comparison by a key: `return a.hp < b.hp;`, whose two sides are the same pure code of one element each, or one
 // that begins by such a key and goes on where two are equal.
@@ -41,13 +66,6 @@ sort_by_key pure_sort_key(const expr *sort);
 
 // Whether `e` reads `local`, through the variables the sort's block declares first
 bool pure_sort_reads(const expr *sort, const expr *e, const stmt *local);
-
-// Repeated calls of a pure function with the same arguments, in one body,
-// become one call: the first is worked out into a local just before its
-// statement, and the ones after it in that block read the local. Changes the
-// tree in place, once (program.calls_merged), for code the CPU runs alone;
-// returns how many calls it replaced.
-int merge_pure_calls(program *prog);
 
 // One line for editors: "pure: its result comes from its arguments alone", or
 // "not pure: it rolls with Random (line 12)". NULL for a declaration with no

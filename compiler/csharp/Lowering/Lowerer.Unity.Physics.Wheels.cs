@@ -106,8 +106,8 @@ namespace PurrNet.Cheetah.CSharp
         // ...the entity it's on
         string WheelEntity(ExpressionSyntax receiver) => BoundOf(receiver, code) != null ? OwnEntity(receiver) : EntityText(receiver);
 
-        // ...and a value worked out of the World for it, before the Edit it's for where there is one
-        string WheelAsked(string helper, ExpressionSyntax receiver, string name) => Hoisted(helper + "(" + TheWorld(receiver) + ", " + WheelEntity(receiver) + ")", receiver, name);
+        // ...and a value worked out of the World for it
+        string WheelAsked(string helper, ExpressionSyntax receiver) => helper + "(" + TheWorld(receiver) + ", " + WheelEntity(receiver) + ")";
 
         // `wheel.motorTorque`, `hit.sidewaysSlip`, `curve.stiffness`: read, or written as the field it is. Null for what is
         // neither a wheel's nor a value's of one's
@@ -139,8 +139,8 @@ namespace PurrNet.Cheetah.CSharp
                 case "radius":
                 case "suspensionDistance":
                 case "forceAppPointDistance":
-                    return UnityWheelUnscaled() + "(" + wheel + "." + name + ", " + WheelAsked(UnityWheelScale(), ReceiverOf(m), "wheelScale") + ")";
-                case "center": return UnityWheelCenter() + "(" + WheelAsked(UnityWheelFrame(), ReceiverOf(m), "wheelFrame") + ", " + wheel + ".center)";
+                    return UnityWheelUnscaled() + "(" + wheel + "." + name + ", " + WheelAsked(UnityWheelScale(), ReceiverOf(m)) + ")";
+                case "center": return UnityWheelCenter() + "(" + WheelAsked(UnityWheelFrame(), ReceiverOf(m)) + ", " + wheel + ".center)";
                 case "suspensionSpring": return UnityWheelSpring() + "(" + wheel + ")";
                 case "forwardFriction":
                 case "sidewaysFriction": return wheel + "." + name;
@@ -221,13 +221,13 @@ namespace PurrNet.Cheetah.CSharp
                 case "suspensionDistance":
                 case "forceAppPointDistance":
                 {
-                    string scale = WheelAsked(UnityWheelScale(), m.Expression, "wheelScale"), to = wheel + "." + name;
+                    string scale = WheelAsked(UnityWheelScale(), m.Expression), to = wheel + "." + name;
                     string was = worked == null ? null : UnityWheelUnscaled() + "(" + to + ", " + scale + ")";
                     return to + " = " + (name == "forceAppPointDistance" ? "(" + To(was) + ")" : "Math.Max(" + To(was) + ", 0)") + " * " + scale;
                 }
                 case "center":
                 {
-                    string frame = WheelAsked(UnityWheelFrame(), m.Expression, "wheelFrame"), to = wheel + ".center";
+                    string frame = WheelAsked(UnityWheelFrame(), m.Expression), to = wheel + ".center";
                     string was = worked == null ? null : UnityWheelCenter() + "(" + frame + ", " + to + ")";
                     return to + " = Math.Transform(" + frame + ", " + To(was) + ")";
                 }

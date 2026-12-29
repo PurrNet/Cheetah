@@ -16,9 +16,10 @@ component Runner
 [Tick]
 system Runner_Named(Runner runner, mut World world)
 {
-    if (world.Has<Runner>(runner.target))
+    var other = runner.target;
+    if (world.Has<Runner>(other))
     {
-        world.Edit<Runner>(runner.target, otherRunner)
+        world.Edit<Runner>(other, otherRunner)
         {
             otherRunner.hp -= 1;
         }
@@ -28,14 +29,16 @@ system Runner_Named(Runner runner, mut World world)
 [Tick]
 system Runner_NamedAnd(mut Runner runner, World world)
 {
-    if (world.Has<Runner>(runner.target) && world.Get<Runner>(runner.target).hp > 3) runner.seen = world.Get<Runner>(runner.target).hp;
+    var other = runner.target;
+    if (world.Has<Runner>(other) && world.Get<Runner>(other).hp > 3) runner.seen = world.Get<Runner>(other).hp;
 }
 
 [Tick]
 system Runner_Guard(Runner runner, mut World world)
 {
-    if (!(world.Has<Runner>(runner.target))) return;
-    world.Edit<Runner>(runner.target, otherRunner)
+    var other = runner.target;
+    if (!(world.Has<Runner>(other))) return;
+    world.Edit<Runner>(other, otherRunner)
     {
         otherRunner.hp -= 1;
     }
@@ -44,8 +47,9 @@ system Runner_Guard(Runner runner, mut World world)
 [Tick]
 system Runner_GuardNot(Runner runner, mut World world)
 {
-    if (!world.Has<Runner>(runner.target)) return;
-    world.Edit<Runner>(runner.target, otherRunner)
+    var other = runner.target;
+    if (!world.Has<Runner>(other)) return;
+    world.Edit<Runner>(other, otherRunner)
     {
         otherRunner.hp -= 1;
     }
@@ -61,16 +65,20 @@ system Runner_Plain(mut Runner runner, World world)
 [Tick]
 system Runner_Any(mut Runner runner, World world)
 {
-    if (world.Has<Runner>(runner.target)) runner.seen += world.Get<Runner>(runner.target).hp;
+    var other = runner.target;
+    if (world.Has<Runner>(other)) runner.seen += world.Get<Runner>(other).hp;
 }
 
 [Tick]
 system Runner_As(Runner runner, mut World world)
 {
     var other = runner.target;
-    world.Edit<Runner>(Maybe(other), otherRunner)
+    if (world.Has<Runner>(other))
     {
-        otherRunner.hp -= 1;
+        world.Edit<Runner>(other, otherRunner)
+        {
+            otherRunner.hp -= 1;
+        }
     }
 }
 
@@ -79,8 +87,9 @@ system Runner_Rows(Runner runner, mut World world)
 {
     foreach (var each in runner.near)
     {
-        if (!world.Has<Runner>(each)) continue;
-        world.Edit<Runner>(each, otherRunner)
+        var other = each;
+        if (!world.Has<Runner>(other)) continue;
+        world.Edit<Runner>(other, otherRunner)
         {
             otherRunner.hp -= 1;
         }

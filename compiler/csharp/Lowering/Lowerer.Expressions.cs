@@ -103,9 +103,6 @@ namespace PurrNet.Cheetah.CSharp
             // comparison read in its call, is none of the entity's own code)
             if (code != null && MayTest(e) && e.SyntaxTree == code.Model.SyntaxTree && PresenceOf(e, code) is Presence presence)
                 return PresenceText(presence, IsWholeCondition(e));
-            // What an Edit's block takes of the row and works out, is worked out in the row (Identity.References)
-            if (WorkedOut(e) is string worked)
-                return worked;
             // A prefab is the value it is kept as, and as a condition whether there is one (Identity.Prefabs)
             if (PrefabValue(e) is string prefab)
                 return prefab;
@@ -262,19 +259,14 @@ namespace PurrNet.Cheetah.CSharp
                 case AssignmentExpressionSyntax a:
                 {
                     if (code != null && IdentityAssignment(a) is string set)
-                    {
-                        Changes(a.Left, null);
                         return set;
-                    }
                     if (EulerAnglesSet(a) is string angles)
                         return angles;
                     if (a.IsKind(SyntaxKind.ModuloAssignmentExpression)
                         && model.GetTypeInfo(a.Left).Type?.SpecialType is SpecialType.System_Single or SpecialType.System_Double)
                         return Refused(a, FloatingRemainder);
-                    // What is assigned is noted: a read of another entity after it may be another read (Identity.Shared)
                     int said = diagnostics.Count;
                     string target = Expression(a.Left);
-                    Changes(a.Left, target);
                     string assigned = Expression(a.Right);
                     // An assignment is a line of its own in Purr (Lowerer.Forms.Chained.cs)
                     if (IsAssignmentValue(a) && diagnostics.Count == said)
@@ -306,18 +298,12 @@ namespace PurrNet.Cheetah.CSharp
                     // Keep two signs from becoming a decrement token.
                     if (u.IsKind(SyntaxKind.UnaryMinusExpression) && operand.StartsWith("-", StringComparison.Ordinal))
                         return "-(" + operand + ")";
-                    if (u.IsKind(SyntaxKind.PreIncrementExpression) || u.IsKind(SyntaxKind.PreDecrementExpression))
-                        Changes(u.Operand, operand);
                     return u.OperatorToken.Text + operand;
                 }
                 case PostfixUnaryExpressionSyntax u when u.IsKind(SyntaxKind.SuppressNullableWarningExpression):
                     return Expression(u.Operand);
                 case PostfixUnaryExpressionSyntax u:
-                {
-                    string operand = Expression(u.Operand);
-                    Changes(u.Operand, operand);
-                    return operand + u.OperatorToken.Text;
-                }
+                    return Expression(u.Operand) + u.OperatorToken.Text;
                 case ConditionalExpressionSyntax c when EitherRefused(c) is string refusedEither:
                     return refusedEither;
                 case ConditionalExpressionSyntax c:

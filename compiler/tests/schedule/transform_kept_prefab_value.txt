@@ -9,7 +9,7 @@ stage 2  Look  (per entity)
          reads Den
          writes Seen
          reads any entity's Transform, through World
-         on one thread: it changes the singleton Seen, and adding to it is most of what its rows do (transform_kept_prefab_value.purr:38)
+         across threads: what its entities change of Seen is changed after them, in their order
          after Make: it writes Den.made, which this reads
          alongside nothing
 

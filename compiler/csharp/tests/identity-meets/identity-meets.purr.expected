@@ -119,7 +119,7 @@ system Watch_OnTick(mut Watch watch, query (Walker walker) everyWalker, query (w
         break;
     }
     watch.first = found;
-    watch.firstHp = world.TryGet<Walker>(watch.first, out var first) ? first.hp : -1;
+    watch.firstHp = world.Has<Walker>(watch.first) ? world.Get<Walker>(watch.first).hp : -1;
     mut var count3 = 0;
     foreach (var row in everyTaggedEnemy) count3 += 1;
     watch.tagged = count3;

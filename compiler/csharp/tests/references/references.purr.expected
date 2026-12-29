@@ -77,6 +77,7 @@ system References_Ring(query (Transform transform, with Fighter) rivals, Arena a
 [Tick]
 system References_Shoot(Turret turret, mut World world)
 {
+    if (!world.Has<Health>(turret.target)) return;
     int damage = turret.power * 2;
     world.Edit<Health>(turret.target, health)
     {

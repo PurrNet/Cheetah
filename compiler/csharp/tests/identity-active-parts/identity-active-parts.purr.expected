@@ -13,20 +13,40 @@ component Blade
 
 event(EarlySpawned) Blade_OnEarlySpawned(Blade blade, mut World world, without UnityEngine.Inactive)
 {
-    world.Edit<Player>(Maybe(blade.player), player)
+    if (!world.Has<Player>(blade.player)) return;
+    if (blade.up)
     {
-        if (blade.up) player.up = this;
-        else player.down = this;
+        world.Edit<Player>(blade.player, player)
+        {
+            player.up = this;
+        }
+    }
+    else
+    {
+        world.Edit<Player>(blade.player, player)
+        {
+            player.down = this;
+        }
     }
 }
 
 event(UnityEngine.Enabling) Blade_OnEarlySpawned_TurnedOn(Blade blade, mut World world)
 {
     if (!world.Has<UnityEngine.Unawoken>(this)) return;
-    world.Edit<Player>(Maybe(blade.player), player)
+    if (!world.Has<Player>(blade.player)) return;
+    if (blade.up)
     {
-        if (blade.up) player.up = this;
-        else player.down = this;
+        world.Edit<Player>(blade.player, player)
+        {
+            player.up = this;
+        }
+    }
+    else
+    {
+        world.Edit<Player>(blade.player, player)
+        {
+            player.down = this;
+        }
     }
 }
 

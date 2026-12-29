@@ -287,7 +287,7 @@ bool world_reads_what_it_writes(const decl *code, const decl *component)
     return false;
 }
 
-bool world_reads_own_writes(const decl *sys)
+const world_use *world_reads_own_writes(const decl *sys)
 {
     for (int i = 0; i < sys->world_uses.count; i++) {
         const world_use *u = &sys->world_uses.items[i];
@@ -301,10 +301,10 @@ bool world_reads_own_writes(const decl *sys)
         if (world_use_apart(u)) continue;
         for (int k = 0; k < sys->params.count; k++) {
             const param *q = &sys->params.items[k];
-            if (q->type.kind == TY_COMPONENT && q->mode == PARAM_MUT && q->type.decl == u->component) return true;
+            if (q->type.kind == TY_COMPONENT && q->mode == PARAM_MUT && q->type.decl == u->component) return u;
         }
     }
-    return false;
+    return NULL;
 }
 
 // Direct system effects are not the routine-capability `acts` summary. Every
@@ -1426,6 +1426,11 @@ bool system_one_thread(const decl *sys, const char *quote, const decl *from, sb 
             schedule_put_purr(out, sys->at, instead.data);
             break;
         }
+        case WORLD_KEPT_OWN: // (As it's said where that alone keeps them: below)
+            sb_put(out, ", and it changes ");
+            put_decl_name(out, sys->world_kept_of, quote, from);
+            sb_put(out, " and reads other entities' through its World or a query");
+            break;
         case WORLD_KEPT_QUERY: {
             sb name = {0};
             sb_put(&name, ": if it only reads it, take 'previous ");

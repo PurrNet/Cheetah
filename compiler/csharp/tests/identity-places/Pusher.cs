@@ -3,8 +3,7 @@ using UnityEngine;
 
 // Changes of another entity's Transform: each is an Edit of it, whose block holds the Transform, so what it reads of
 // that entity is read where it is and only its parents through the World. A Transform is the engine's own component,
-// which is changed for one entity at a time: the hint on the first says so (lines that follow one another and read no
-// other entity's Transform are one Edit; one that does is an Edit of its own, as that entity may be under this one).
+// which is changed for one entity at a time: the hint on the first says so.
 public class Pusher : SimulatedIdentity
 {
     public Mark target;

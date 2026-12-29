@@ -124,8 +124,6 @@ namespace PurrNet.Cheetah.CSharp
             if (other == null)
                 return null;
             var edit = EditingOf(other);
-            if (edit != null)
-                editNames++;
             return new Spot { Held = edit?.Name, Other = other, Answer2D = edit == null && IsAnswer2D(other), Answer3D = edit == null && IsAnswer3D(other) };
         }
 
@@ -205,39 +203,35 @@ namespace PurrNet.Cheetah.CSharp
 
         // ---- A place's values in the world, as Purr ----
 
-        // Each read through the World is one a statement that makes it more than once makes once (Identity.Once): a
-        // place and a matrix of one entity are one read of its matrix, a rotation and a scale one of what is above it.
-        string PlaceWord(Spot place) => place.Other == null ? "own" : LastName(place.Other.Entity) ?? "other";
-
         // What is above the place's entity: its parents' matrix, the identity for an entity with none.
         // (purrc hands a method that asks it of its own entity the matrix, where it can)
         string PlaceAbove(Spot place, SyntaxNode at) =>
-            SharedPlace(TheWorld(at) + ".ParentToWorld(" + EntityAt(place, at) + ")", at, PlaceWord(place) + "Parents");
+            TheWorld(at) + ".ParentToWorld(" + EntityAt(place, at) + ")";
 
         // The entity's own Transform: the one the code holds, or another entity's read through the World.
         string PlaceOwn(Spot place, SyntaxNode at) =>
-            place.Held ?? SharedPlace(TheWorld(at) + ".Get<Transform>(" + EntityAt(place, at) + ")", at, PlaceWord(place) + "Transform");
+            place.Held ?? TheWorld(at) + ".Get<Transform>(" + EntityAt(place, at) + ")";
 
         // Another entity's matrix in the world, read through the World. What a query met is placed by its body where it
         // has no Transform.
         string PlaceWorldMatrix(Spot place, SyntaxNode at) =>
-            SharedPlace((place.Answer2D ? UnityPlace2D() + "(" + TheWorld(at) + ", " : place.Answer3D ? UnityPlace3D() + "(" + TheWorld(at) + ", " : TheWorld(at) + ".LocalToWorld(") + EntityAt(place, at) + ")", at, PlaceWord(place) + "Matrix");
+            (place.Answer2D ? UnityPlace2D() + "(" + TheWorld(at) + ", " : place.Answer3D ? UnityPlace3D() + "(" + TheWorld(at) + ", " : TheWorld(at) + ".LocalToWorld(") + EntityAt(place, at) + ")";
 
         string PlacePosition(Spot place, SyntaxNode at) => place.Held != null
             ? place.Held + ".position"
-            : SharedPlace(PlaceWorldMatrix(place, at) + ".c3.xyz", at, PlaceWord(place) + "Position");
+            : PlaceWorldMatrix(place, at) + ".c3.xyz";
 
         string PlaceRotation(Spot place, SyntaxNode at) => place.Answer2D || place.Answer3D
-            ? SharedPlace((place.Answer2D ? UnityRotation2D() : UnityRotation3D()) + "(" + TheWorld(at) + ", " + EntityAt(place, at) + ")", at, PlaceWord(place) + "Rotation")
-            : SharedPlace("Math.Mul(" + UnityRotationOf() + "(" + PlaceAbove(place, at) + "), " + PlaceOwn(place, at) + ".localRotation)", at, PlaceWord(place) + "Rotation");
+            ? (place.Answer2D ? UnityRotation2D() : UnityRotation3D()) + "(" + TheWorld(at) + ", " + EntityAt(place, at) + ")"
+            : "Math.Mul(" + UnityRotationOf() + "(" + PlaceAbove(place, at) + "), " + PlaceOwn(place, at) + ".localRotation)";
 
         string PlaceMatrix(Spot place, SyntaxNode at) => place.Held != null
-            ? SharedPlace("Math.Mul(" + PlaceAbove(place, at) + ", float4x4.TRS(" + place.Held + ".localPosition, " + place.Held + ".localRotation, " + place.Held + ".localScale))", at, PlaceWord(place) + "Matrix")
+            ? "Math.Mul(" + PlaceAbove(place, at) + ", float4x4.TRS(" + place.Held + ".localPosition, " + place.Held + ".localRotation, " + place.Held + ".localScale))"
             : PlaceWorldMatrix(place, at);
 
         string PlaceScale(Spot place, SyntaxNode at) => place.Answer2D || place.Answer3D
-            ? SharedPlace((place.Answer2D ? UnityScale2D() : UnityScale3D()) + "(" + TheWorld(at) + ", " + EntityAt(place, at) + ")", at, PlaceWord(place) + "Scale")
-            : SharedPlace(UnityLossyScale() + "(" + PlaceAbove(place, at) + ", " + PlaceOwn(place, at) + ".localRotation, " + PlaceOwn(place, at) + ".localScale)", at, PlaceWord(place) + "Scale");
+            ? (place.Answer2D ? UnityScale2D() : UnityScale3D()) + "(" + TheWorld(at) + ", " + EntityAt(place, at) + ")"
+            : UnityLossyScale() + "(" + PlaceAbove(place, at) + ", " + PlaceOwn(place, at) + ".localRotation, " + PlaceOwn(place, at) + ".localScale)";
 
         // The localRotation that gives the place's entity `rotation` in the world.
         string PlaceLocalRotation(Spot place, SyntaxNode at, string rotation) =>
@@ -320,10 +314,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 ReadsParents(read, member);
             }
-            string written = text();
-            if (place.Other != null && place.Held != null || editing.Count > 0 && editing[editing.Count - 1].Of.Transform)
-                return written;
-            return Hoisted(written, read, (place.Other == null ? "own" : LastName(place.Other.Entity) ?? "other") + Capitalize(member));
+            return text();
         }
 
         string AsTickStarted(SyntaxNode at, ExpressionSyntax transform, string member) =>
@@ -354,9 +345,7 @@ namespace PurrNet.Cheetah.CSharp
                 // `transform.rotation.eulerAngles` are (Lowerer.Unity.Math.cs, UnityQuaternionEulerAngles)
                 string angles(string rotation) => Unity("UnityQuaternionEulerAngles") + "(" + rotation + ")";
                 if (name == "localEulerAngles")
-                    return place.Held != null
-                        ? angles(place.Held + ".localRotation")
-                        : Hoisted(angles(ReferenceComponent(place.Other, m) + ".localRotation"), m, (LastName(place.Other.Entity) ?? "other") + "LocalEulerAngles");
+                    return angles((place.Held ?? ReferenceComponent(place.Other, m)) + ".localRotation");
                 if (place.Other != null && place.Other.Previous)
                     return AsTickStarted(m, ReceiverOf(m), name);
                 return InWorld(place, m, name, () => angles(PlaceRotation(place, m)));
@@ -372,7 +361,7 @@ namespace PurrNet.Cheetah.CSharp
                         WritesPosition(m);
                     return place.Held + "." + name;
                 }
-                return Hoisted(ReferenceComponent(place.Other, m) + "." + name, m, (LastName(place.Other.Entity) ?? "other") + Capitalize(name));
+                return ReferenceComponent(place.Other, m) + "." + name;
             }
             if (place.Other != null && place.Other.Previous)
                 return AsTickStarted(m, ReceiverOf(m), name);

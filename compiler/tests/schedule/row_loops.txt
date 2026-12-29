@@ -437,7 +437,7 @@ Loops that skip rows, and whether an index finds the rest:
          Poked, line 532: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
 
 Plain loops over a query's rows, in systems that run once a tick: at once on the threads, or in order and why:
-         Free, line 83: at once from 68 steps in a tick that's on the threads, 1359 in one that isn't (a step costs about 1472)
+         Free, line 83: at once from 68 steps in a tick that's on the threads, 1358 in one that isn't (a step costs about 1473)
          Count, line 108: at once from 8334 steps in a tick that's on the threads, 166667 in one that isn't (a step costs about 12)
          Mass, line 118: in order: totals 'totals.mass', a float, and the order of additions changes a float total (Add each value to a list here, and total it after) (line 118)
          See, line 124: at once from 2174 steps in a tick that's on the threads, 43479 in one that isn't (a step costs about 46)

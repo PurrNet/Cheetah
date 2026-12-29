@@ -45,9 +45,8 @@ system Guard_Recycle(query (with Guard) everyGuard, mut World world)
 {
     foreach (var unit in everyGuard)
     {
-        var guard = world.Get<Guard>(unit.entity);
-        var attacks = guard.Attacks;
-        var patrols = guard.Patrols;
+        var attacks = world.Get<Guard>(unit.entity).Attacks;
+        var patrols = world.Get<Guard>(unit.entity).Patrols;
         if (attacks + patrols < 100) continue;
         Guard_ClearTarget() at unit.entity;
     }

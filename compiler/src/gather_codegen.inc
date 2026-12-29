@@ -253,6 +253,7 @@ typedef struct gather_walk {
     int local_count;
     int loops, breaks;      // The loops of its blocks around the statement gone through, and those and the switches
     int blocks;             // The blocks of calls copied into the code that the statement is in
+    stmt *const *round;     // The statements of the body of the nearest loop around it, or NULL
     // A statement put off for what it reads (gather_run): the component its own line reads, and how many Edits'
     // blocks the walk is inside of in it (what keeps a statement of a block is said of the block)
     const decl *reads_of;
@@ -280,51 +281,6 @@ static bool gather_param(const decl *sys, const param *p)
         && p->type.kind == TY_SINGLETON && p->mode == PARAM_MUT;
 }
 
-// Whether a test holds of `e` or of anything in it, in a statement or in anything in it: the first such
-// expression, or NULL
-// (gather_test is declared in codegen.c, where gen_scene_edit asks it first)
-
-static const expr *gather_find_stmt(const stmt *s, gather_test *test, const void *with);
-
-static const expr *gather_find(const expr *e, gather_test *test, const void *with)
-{
-    if (!e) return NULL;
-    if (test(e, with)) return e;
-    const expr *found = NULL;
-    if ((found = gather_find(e->object, test, with)) || (found = gather_find(e->lhs, test, with))
-        || (found = gather_find(e->rhs, test, with)) || (found = gather_find(e->cond, test, with))) return found;
-    for (int i = 0; i < e->args.count; i++) if ((found = gather_find(e->args.items[i], test, with))) return found;
-    for (int i = 0; i < e->written.count; i++) if ((found = gather_find(e->written.items[i], test, with))) return found;
-    for (int i = 0; i < e->inits.count; i++) if ((found = gather_find(e->inits.items[i].value, test, with))) return found;
-    if ((found = gather_find(e->lambda_body, test, with)) || (found = gather_find(e->priority_arg, test, with))
-        || (found = gather_find(e->callable_receiver, test, with)) || (found = gather_find(e->task_source, test, with))
-        || (found = gather_find_stmt(e->block, test, with)) || (found = gather_find_stmt(e->step, test, with))
-        || (found = gather_find_stmt(e->compare[0], test, with)) || (found = gather_find_stmt(e->compare[1], test, with))
-        || (found = gather_find_stmt(e->out_local, test, with))) return found;
-    return gather_find_stmt(e->binding, test, with);
-}
-
-static const expr *gather_find_stmt(const stmt *s, gather_test *test, const void *with)
-{
-    if (!s) return NULL;
-    const expr *found = NULL;
-    for (int i = 0; i < s->stmts.count; i++) if ((found = gather_find_stmt(s->stmts.items[i], test, with))) return found;
-    for (int i = 0; i < s->cases.count; i++) {
-        for (int k = 0; k < s->cases.items[i].labels.count; k++) {
-            if ((found = gather_find(s->cases.items[i].labels.items[k], test, with))) return found;
-        }
-        for (int k = 0; k < s->cases.items[i].body.count; k++) {
-            if ((found = gather_find_stmt(s->cases.items[i].body.items[k], test, with))) return found;
-        }
-    }
-    if ((found = gather_find(s->cond, test, with)) || (found = gather_find(s->value, test, with))
-        || (found = gather_find(s->target, test, with)) || (found = gather_find(s->property_set, test, with))
-        || (found = gather_find(s->by, test, with)) || (found = gather_find(s->offset, test, with))
-        || (found = gather_find_stmt(s->init, test, with)) || (found = gather_find_stmt(s->step, test, with))
-        || (found = gather_find_stmt(s->then_stmt, test, with))) return found;
-    return gather_find_stmt(s->else_stmt, test, with);
-}
-
 static bool gather_names_param(const expr *e, const void *sys)
 {
     return e->kind == E_NAME && e->bind == BIND_PARAM && gather_param(sys, e->param);
@@ -333,12 +289,12 @@ static bool gather_names_param(const expr *e, const void *sys)
 // Whether anything in `e` names a singleton the system takes `mut`
 static bool gather_refs(const expr *e, const decl *sys)
 {
-    return gather_find(e, gather_names_param, sys) != NULL;
+    return find_in_expr(e, gather_names_param, sys) != NULL;
 }
 
 static bool gather_refs_stmt(const stmt *s, const decl *sys)
 {
-    return gather_find_stmt(s, gather_names_param, sys) != NULL;
+    return find_in_stmt(s, gather_names_param, sys) != NULL;
 }
 
 // What a write through the World runs from the log names: a component an Edit's block has under its name, or
@@ -368,7 +324,7 @@ static bool gather_reads_kept(const decl *sys, const expr *e)
     return !e->world_previous && str_eq_c(e->name, "Get") && world_reads_what_it_writes(sys, e->type_decl);
 }
 
-// (gather_find's test) What a write through the World runs from the log names, or reads there
+// (find_in_expr's test) What a write through the World runs from the log names, or reads there
 static bool gather_names_kept(const expr *e, const void *walk)
 {
     const gather_walk *w = walk;
@@ -379,7 +335,7 @@ static bool gather_names_kept(const expr *e, const void *walk)
 // through the World, what its blocks edit and declare, and what they read of the components the code writes
 static bool gather_named(const gather_walk *w, const expr *e)
 {
-    return w->editing ? gather_find(e, gather_names_kept, w) != NULL : gather_refs(e, w->sys);
+    return w->editing ? find_in_expr(e, gather_names_kept, w) != NULL : gather_refs(e, w->sys);
 }
 
 // Whether a place is in what a write through the World edits or declares: `health.slots[i]` in `health`
@@ -495,9 +451,44 @@ static bool gather_plain_read(const decl *sys, const expr *e)
     return has || e->world_previous || !world_reads_what_it_writes(sys, e->type_decl);
 }
 
+static bool gather_ends(const decl *m);
+
+static bool gather_loops(const stmt *s)
+{
+    if (!s) return false;
+    if (s->kind == S_WHILE || s->kind == S_FOR || s->kind == S_FOREACH || s->kind == S_PARALLEL) return true;
+    if (gather_loops(s->then_stmt) || gather_loops(s->else_stmt)) return true;
+    for (int i = 0; i < s->stmts.count; i++) if (gather_loops(s->stmts.items[i])) return true;
+    for (int i = 0; i < s->cases.count; i++) {
+        for (int k = 0; k < s->cases.items[i].body.count; k++) if (gather_loops(s->cases.items[i].body.items[k])) return true;
+    }
+    return false;
+}
+
+static bool gather_calls_on(const expr *e, const void *unused)
+{
+    (void)unused;
+    return e->block || e->lambda || ((e->call == CALL_FUNCTION || e->call == CALL_METHOD || e->method) && !gather_ends(e->method));
+}
+
+// A function of the game's (or one a front end wrote for it, UnityVector3Normalized) whose value may be worked out
+// early, or for a statement that turns out to be skipped, as any plain value may: it's pure (purity.h), and it always
+// ends, soon, having no loop and calling only such functions, never itself.
+static bool gather_ends(const decl *m)
+{
+    if (!m) return false;
+    decl *asked = (decl *)(uintptr_t)m;
+    if (!m->ends) {
+        asked->ends = 2; // (While it's asked: one that comes back to itself)
+        if (m->pure && m->body && !m->is_extern && !m->is_async && m->fails.kind == TY_VOID && !m->is_cached && !gather_loops(m->body)
+            && !find_in_stmt(m->body, gather_calls_on, NULL)) asked->ends = 1;
+    }
+    return m->ends == 1;
+}
+
 // Whether `e` is a plain value of the row: fields of what the system takes, its locals, constants, operators,
-// Math and constructors of those, and reads through the World of what its entities can't change
-// (gather_plain_read). Nothing that calls the game's code, allocates, rolls or changes anything.
+// Math, constructors and small pure functions of those (gather_ends), and reads through the World of what its entities
+// can't change (gather_plain_read). Nothing that allocates, rolls or changes anything.
 static bool gather_plain(const decl *sys, const expr *e)
 {
     if (!e || e->hoisted || e->lambda || e->block || e->is_out) return false;
@@ -539,10 +530,16 @@ static bool gather_plain(const decl *sys, const expr *e)
     case E_METHOD:
         if (e->call == CALL_WORLD) return gather_plain_read(sys, e);
         if (e->call == CALL_EXISTS) return !e->local_world && gather_plain(sys, e->args.items[0]); // One answer all through a tick
-        if (e->call != CALL_BUILTIN || !gather_static(e->object)) return false;
+        if (e->call == CALL_METHOD ? !gather_plain(sys, e->object) || !guard_value(e->object->type)
+                                   : (e->call != CALL_BUILTIN && e->call != CALL_FUNCTION) || !gather_static(e->object)) return false;
         // fallthrough
     case E_CALL:
-        if ((e->call != CALL_CONSTRUCT && e->call != CALL_BUILTIN) || e->arg_order.count || e->arg_mut || e->arg_out) return false;
+        if (e->call == CALL_FUNCTION || e->call == CALL_METHOD) {
+            if (!gather_ends(e->method) || (e->call == CALL_METHOD && !e->object) || e->task_start_value) return false;
+        } else if (e->call != CALL_CONSTRUCT && e->call != CALL_BUILTIN) {
+            return false;
+        }
+        if (e->arg_order.count || e->arg_mut || e->arg_out) return false;
         for (int i = 0; i < e->args.count; i++) {
             if (!gather_plain(sys, e->args.items[i]) || !guard_value(e->args.items[i]->type)) return false;
         }
@@ -842,11 +839,11 @@ static bool gather_is(const expr *e, const void *other)
 }
 
 // Whether a test holds somewhere in a logged statement as the code has it: in each statement of a run
-static const expr *gather_logged_find(const gather_stmt *gs, gather_test *test, const void *with)
+static const expr *gather_logged_find(const gather_stmt *gs, find_test *test, const void *with)
 {
-    if (!gs->run.count) return gather_find_stmt(gs->from, test, with);
+    if (!gs->run.count) return find_in_stmt(gs->from, test, with);
     for (int i = 0; i < gs->run.count; i++) {
-        const expr *found = gather_find_stmt(gs->run.items[i], test, with);
+        const expr *found = find_in_stmt(gs->run.items[i], test, with);
         if (found) return found;
     }
     return NULL;
@@ -931,7 +928,7 @@ static const gather_plan *gather_routine_plan(const program *prog, const decl *m
     *plan = (gather_plan){.sys = m, .base = gather_routine_stmts};
     gather_walk w = {.prog = prog, .sys = m};
     gather_statement(&w, plan, m->body);
-    const expr *stray = !w.failed ? gather_find_stmt(m->body, gather_stray_write, plan) : NULL;
+    const expr *stray = !w.failed ? find_in_stmt(m->body, gather_stray_write, plan) : NULL;
     if (stray) gather_keeps(&w, WORLD_KEPT_WORDS, NULL, NULL, "does it inside another statement", stray->at);
     if (!w.failed && plan->stmts.count > GATHER_STMTS) {
         gather_keeps(&w, WORLD_KEPT_WORDS, NULL, NULL, "more than 64 of its statements would be put off", plan->stmts.items[GATHER_STMTS].from->at);
@@ -971,13 +968,13 @@ static bool gather_reads_values(const expr *e)
         || (e->call == CALL_WORLD && !e->world_previous && (str_eq_c(e->name, "Get") || str_eq_c(e->name, "TryGet")));
 }
 
-// ...of one the system writes through its World (gather_find's test)
+// ...of one the system writes through its World (find_in_expr's test)
 static bool gather_reads_written(const expr *e, const void *sys)
 {
     return gather_reads_values(e) && e->type_decl && world_reads_what_it_writes(sys, e->type_decl);
 }
 
-// What code the system reaches does with a component the system writes through its World (gather_find's test,
+// What code the system reaches does with a component the system writes through its World (find_in_expr's test,
 // which stops at what keeps the writes where they are). A read of its values, a Get or a TryGet, anywhere but in
 // a statement that's put off, where the log's run makes it (gather_keep_read): a row could tell whether the rows
 // before it had made their edits. (Has, and anything of the tick's start, are the same whenever they're asked.)
@@ -1029,7 +1026,7 @@ static bool gather_reaches(const expr *e, const void *walk)
     w->reach_cut = NULL;
     if (writes) {
         // (Before its plan: a write inside code handed on is that, not a statement that couldn't be cut)
-        const expr *code = gather_find_stmt(m->body, gather_passes_code, NULL);
+        const expr *code = find_in_stmt(m->body, gather_passes_code, NULL);
         if (code) gather_keeps(w, WORLD_KEPT_WORDS, NULL, NULL, "it passes code as a value, which could read what it changes", code->at);
         const gather_plan *plan = !w->failed ? gather_routine_plan(w->prog, m) : NULL;
         if (plan && !plan->ok) {
@@ -1058,9 +1055,9 @@ static bool gather_reaches(const expr *e, const void *walk)
 // World, and nothing hands code on
 static void gather_reach_body(gather_walk *w, const stmt *body)
 {
-    (void)gather_find_stmt(body, gather_reaches, w);
+    (void)find_in_stmt(body, gather_reaches, w);
     if (w->failed) return;
-    const expr *code = gather_find_stmt(body, gather_passes_code, NULL);
+    const expr *code = find_in_stmt(body, gather_passes_code, NULL);
     if (code) gather_keeps(w, WORLD_KEPT_WORDS, NULL, NULL, "it passes code as a value, which could read what it changes", code->at);
 }
 
@@ -1085,10 +1082,42 @@ static bool gather_logs_component(const gather_plan *plan, const decl *component
     return false;
 }
 
+// Whether a value is only read where it is: a name, or a field of one
+static bool gather_read_only(const expr *e)
+{
+    while (e && e->kind == E_MEMBER && !e->property) e = e->object;
+    return e && (e->kind == E_NAME || e->kind == E_THIS);
+}
+
+// A constructor's call, which step_cost reckons at thirty operations: a conversion, or a few stores
+static bool gather_constructs(const stmt *s, const expr *call, const void *with, uint64_t *instead)
+{
+    (void)s;
+    (void)with;
+    (void)instead;
+    return call && call->call == CALL_CONSTRUCT;
+}
+
+// What working out the values a logged statement takes from its row costs: `power * Math.Sqrt(reach)` of
+// `target.hp -= power * Math.Sqrt(reach);`. It's the row's work, on its thread, as it would be in a local before the
+// statement. A value that's only read costs what logging it does, and counts for neither; nor does a conversion.
+static uint64_t gather_taken_cost(const gather_stmt *gs)
+{
+    bool (*const was)(const stmt *, const expr *, const void *, uint64_t *) = cost_leaves_out;
+    cost_leaves_out = gather_constructs;
+    uint64_t cost = 0;
+    for (int i = 0; i < gs->captures.count; i++) {
+        if (!gather_read_only(gs->captures.items[i].value)) cost += value_cost(gs->captures.items[i].value);
+    }
+    cost_leaves_out = was;
+    return cost;
+}
+
 // What the work rule leaves out of a row's cost (cost_leaves_out). Always what a call of a function the system
 // writes through costs by itself: such a call is there to reach a statement of the log, and the same row with
 // the write as its own statement has none and is reckoned the same. And, to find what the rows keep, each
-// statement the system logs, its own or a function's, wherever the reckoning comes to it.
+// statement the system logs, its own or a function's, wherever the reckoning comes to it: all but the values it
+// takes from the row, which the row works out before it logs them (gather_taken_cost).
 // Where the row is reckoned for the measured line (GATHER_ENTRY_WORK), two calls more, each by itself, with
 // what it's handed still counted: a constructor's (`float(x)`, `int(y)` and `float3(a, b, c)` are a conversion
 // or a few stores, where a call is reckoned at thirty operations: step_cost), and a logged statement's own
@@ -1099,7 +1128,7 @@ typedef struct gather_without {
     bool measured; // ...and what the measured line doesn't count
 } gather_without;
 
-static bool gather_left_out(const stmt *s, const expr *call, const void *with)
+static bool gather_left_out(const stmt *s, const expr *call, const void *with, uint64_t *instead)
 {
     const gather_without *w = with;
     if (call) {
@@ -1111,10 +1140,12 @@ static bool gather_left_out(const stmt *s, const expr *call, const void *with)
         return (call->call == CALL_FUNCTION || call->call == CALL_METHOD) && call->method && gather_goes_through(w->plan, call->method);
     }
     if (!w->logged) return false;
-    // (Each statement of a run that's one entry is the log's: gather_member)
-    if (gather_index(w->plan, s) >= 0 || gather_member(w->plan, s, NULL) >= 0) return true;
-    for (int i = 0; i < w->plan->through.count; i++) {
-        if (gather_index(w->plan->through.items[i], s) >= 0 || gather_member(w->plan->through.items[i], s, NULL) >= 0) return true;
+    // (Each statement of a run that's one entry is the log's: gather_member. What the run takes is counted at its last)
+    for (int i = -1; i < w->plan->through.count; i++) {
+        const gather_plan *p = i < 0 ? w->plan : w->plan->through.items[i];
+        const int index = gather_index(p, s);
+        if (index >= 0) *instead = gather_taken_cost(&p->stmts.items[index]);
+        if (index >= 0 || gather_member(p, s, NULL) >= 0) return true;
     }
     return false;
 }
@@ -1161,11 +1192,11 @@ static bool gather_straight(const gather_plan *plan, const stmt *s)
     if (!s) return true;
     if (s->kind != S_BLOCK && s->kind != S_VAR && s->kind != S_ASSIGN && s->kind != S_EXPR) return false;
     if (gather_index(plan, s) >= 0 && s->kind == S_EXPR && s->value && (s->value->kind == E_CALL || s->value->kind == E_METHOD)) {
-        if (gather_find(s->value->object, gather_heavy, NULL)) return false;
-        for (int i = 0; i < s->value->args.count; i++) if (gather_find(s->value->args.items[i], gather_heavy, NULL)) return false;
+        if (find_in_expr(s->value->object, gather_heavy, NULL)) return false;
+        for (int i = 0; i < s->value->args.count; i++) if (find_in_expr(s->value->args.items[i], gather_heavy, NULL)) return false;
         return true;
     }
-    if (gather_find(s->value, gather_heavy, NULL) || gather_find(s->target, gather_heavy, NULL) || s->property_set) return false;
+    if (find_in_expr(s->value, gather_heavy, NULL) || find_in_expr(s->target, gather_heavy, NULL) || s->property_set) return false;
     for (int i = 0; i < s->stmts.count; i++) if (!gather_straight(plan, s->stmts.items[i])) return false;
     return true;
 }
@@ -1199,10 +1230,12 @@ static void gather_world_rules(gather_walk *w)
 
 // What of a system keeps its rows in order whatever it writes through its World, in the schedule's words, and
 // where in its code that is, if it's somewhere: NULL where it's none of these. (Every test system_gather_plan's
-// `plain` makes of the system itself is one of these.)
-static const char *gather_system_keeps(const program *prog, const decl *sys, loc *at)
+// `plain` makes of the system itself is one of these.) `of`: the component, where it's that it changes one of its own
+// entities' and reads others'.
+static const char *gather_system_keeps(const program *prog, const decl *sys, loc *at, const decl **of)
 {
     *at = (loc){0};
+    *of = NULL;
     if (sys->reaches_extern) return "it calls C";
     if (sys->asks_tasks) return "it counts or ends an entity's tasks";
     if (sys->starts_tasks || sys->is_async) return "it starts tasks";
@@ -1218,7 +1251,11 @@ static const char *gather_system_keeps(const program *prog, const decl *sys, loc
         *at = sys->task_write_at;
         return "it changes tasks";
     }
-    if (world_reads_own_writes(sys)) return "it reads through its World or a query a component it changes";
+    const world_use *read = world_reads_own_writes(sys);
+    if (read) {
+        *of = read->component;
+        return "it changes one and reads others'";
+    }
     if (sys->writes_text) return "it changes text, lists or grids";
     return NULL;
 }
@@ -1263,7 +1300,7 @@ static void gather_part_keeps(gather_walk *w, const gather_part *part, const exp
     w->failed = true;
     if (w->kept != WORLD_KEPT_NONE) return;
     for (int what = 0; what < (int)(sizeof gather_does_words / sizeof *gather_does_words); what++) {
-        const expr *found = e ? gather_find(e, gather_does, &what) : gather_find_stmt(s, gather_does, &what);
+        const expr *found = e ? find_in_expr(e, gather_does, &what) : find_in_stmt(s, gather_does, &what);
         if (!found) continue;
         if (part == &gather_part_reach) { // "what it reads of Health reaches code that sends"
             gather_says(w, part, gather_does_words[what], found->at);
@@ -1486,35 +1523,39 @@ static const expr *gather_own_read(const gather_walk *w, const stmt *s)
     if (s->kind == S_EXPR && world_write(e)) return NULL;
     if (s->kind == S_EXPR && e && e->call == CALL_FUNCTION && e->method && e->method->takes_action && e->block) {
         for (int i = 0; i < e->args.count; i++) {
-            if ((found = gather_find(e->args.items[i], gather_reads_written, sys))) return found;
+            if ((found = find_in_expr(e->args.items[i], gather_reads_written, sys))) return found;
         }
-        return gather_find(e->object, gather_reads_written, sys);
+        return find_in_expr(e->object, gather_reads_written, sys);
     }
-    if ((found = gather_find(s->cond, gather_reads_written, sys)) || (found = gather_find(s->value, gather_reads_written, sys))
-        || (found = gather_find(s->target, gather_reads_written, sys)) || (found = gather_find(s->property_set, gather_reads_written, sys))
-        || (found = gather_find(s->by, gather_reads_written, sys)) || (found = gather_find(s->offset, gather_reads_written, sys))) return found;
+    if ((found = find_in_expr(s->cond, gather_reads_written, sys)) || (found = find_in_expr(s->value, gather_reads_written, sys))
+        || (found = find_in_expr(s->target, gather_reads_written, sys)) || (found = find_in_expr(s->property_set, gather_reads_written, sys))
+        || (found = find_in_expr(s->by, gather_reads_written, sys)) || (found = find_in_expr(s->offset, gather_reads_written, sys))) return found;
     for (int i = 0; i < s->cases.count; i++) {
         for (int k = 0; k < s->cases.items[i].labels.count; k++) {
-            if ((found = gather_find(s->cases.items[i].labels.items[k], gather_reads_written, sys))) return found;
+            if ((found = find_in_expr(s->cases.items[i].labels.items[k], gather_reads_written, sys))) return found;
         }
     }
     // (A loop's own line: what starts it and what steps it)
-    if (s->kind == S_FOR && ((found = gather_find_stmt(s->init, gather_reads_written, sys))
-                             || (found = gather_find_stmt(s->step, gather_reads_written, sys)))) return found;
+    if (s->kind == S_FOR && ((found = find_in_stmt(s->init, gather_reads_written, sys))
+                             || (found = find_in_stmt(s->step, gather_reads_written, sys)))) return found;
     return NULL;
 }
 
 // `if (...) return;` among the statements of the code's own body, where the code returns nothing: what ends a
 // row early. In a run it ends the entry early instead, which is the same where the run goes on to the body's
 // last statement: nothing of the row comes after it. The log's run has it as `if (!(...)) { the rest }`.
+// So is `if (...) continue;` among the statements of a loop's body, which ends that round of it.
 static bool gather_guard(const gather_walk *w, const stmt *s, stmt *const *list)
 {
     const decl *code = w->sys;
-    if (s->kind != S_IF || s->else_stmt || !s->cond || !code->body || list != code->body->stmts.items || w->blocks > 0) return false;
-    if (code->kind != DECL_SYSTEM && code->return_type.kind != TY_VOID) return false;
+    if (s->kind != S_IF || s->else_stmt || !s->cond) return false;
     const stmt *then = s->then_stmt;
     if (then && then->kind == S_BLOCK && then->stmts.count == 1) then = then->stmts.items[0];
-    return then && then->kind == S_RETURN && !then->value;
+    if (!then) return false;
+    if (then->kind == S_CONTINUE) return list == w->round;
+    if (!code->body || list != code->body->stmts.items || w->blocks > 0) return false;
+    if (code->kind != DECL_SYSTEM && code->return_type.kind != TY_VOID) return false;
+    return then->kind == S_RETURN && !then->value;
 }
 
 // The statement at `first` of a list, whose own line makes `read`, put off with what follows of it: the last
@@ -1541,7 +1582,7 @@ static int gather_run(gather_walk *w, gather_plan *plan, stmt *const *list, cons
             gather_block_keeps(w, "is more than 64 statements", s->at);
             break;
         }
-        if (gather_guard(w, s, list)) { // The rest of the body is the run's, under what the guard lets through
+        if (gather_guard(w, s, list)) { // The rest of the body, the code's or the loop's, is the run's, under what the guard lets through
             vec_push(made.run, s);
             stmt *guard = NEW(stmt);
             *guard = *s;
@@ -1565,7 +1606,7 @@ static int gather_run(gather_walk *w, gather_plan *plan, stmt *const *list, cons
             continue;
         }
         // (One that names nothing of the run's is in it for where it stands: where it can't be put off, that's said)
-        const bool between = i > first && w->kept == WORLD_KEPT_NONE && !gather_find_stmt(s, gather_names_kept, w);
+        const bool between = i > first && w->kept == WORLD_KEPT_NONE && !find_in_stmt(s, gather_names_kept, w);
         vec_push(made.run, s);
         stmt *cut = gather_block(w, s);
         vec_push(into->stmts, cut);
@@ -1576,7 +1617,7 @@ static int gather_run(gather_walk *w, gather_plan *plan, stmt *const *list, cons
         }
         // Every statement after it that names what the run has declared is the run's too, and all between
         for (int k = count - 1; k > last && !w->failed; k--) {
-            if (!gather_find_stmt(list[k], gather_names_edited, w)) continue;
+            if (!find_in_stmt(list[k], gather_names_edited, w)) continue;
             last = k;
             break;
         }
@@ -1683,7 +1724,11 @@ static void gather_statement(gather_walk *w, gather_plan *plan, const stmt *s)
     gather_list(w, plan, s->stmts.items, s->stmts.count);
     gather_statement(w, plan, s->init);
     gather_statement(w, plan, s->step);
+    stmt *const *const round = w->round;
+    const bool loop = s->kind == S_FOR || s->kind == S_WHILE || s->kind == S_FOREACH;
+    if (loop) w->round = s->then_stmt && s->then_stmt->kind == S_BLOCK ? s->then_stmt->stmts.items : NULL;
     gather_statement(w, plan, s->then_stmt);
+    w->round = round;
     gather_statement(w, plan, s->else_stmt);
 }
 
@@ -1807,7 +1852,7 @@ static bool gather_same_value(const expr *a, const expr *b)
         && b->swizzle_len <= 0 && gather_same_value(a->object, b->object);
 }
 
-// (gather_find's test, which goes on through everything: the writes inside a write's block, and each statement
+// (find_in_expr's test, which goes on through everything: the writes inside a write's block, and each statement
 // of a run)
 static bool gather_aims_at(const expr *e, const void *with)
 {
@@ -1845,7 +1890,7 @@ static void gather_aims(gather_plan *plan)
     for (int i = 0; i < plan->stmts.count; i++) {
         gather_stmt *gs = &plan->stmts.items[i];
         const gather_aim aim = {gs, plan->sys};
-        (void)gather_find_stmt(gs->replay, gather_aims_at, &aim);
+        (void)find_in_stmt(gs->replay, gather_aims_at, &aim);
         plan->one_thread |= gs->one_thread;
         // A read of an entity that's a target already adds nothing to the entry's share, and the row needn't
         // find it again: `if (world.Get<Health>(gun.target).value > 0) world.Edit<Health>(gun.target, ...)`.
@@ -1936,8 +1981,9 @@ static const gather_plan *system_gather_plan(const program *prog, const decl *sy
         gather_world_rules(&w);
         // What keeps its rows in order anyway, said of its World writes where it has no singleton to say it of
         loc keeps_at;
-        const char *keeps = !w.failed && !plain ? gather_system_keeps(prog, sys, &keeps_at) : NULL;
-        if (keeps && !gathered) gather_keeps(&w, WORLD_KEPT_WORDS, NULL, NULL, keeps, keeps_at);
+        const decl *of;
+        const char *keeps = !w.failed && !plain ? gather_system_keeps(prog, sys, &keeps_at, &of) : NULL;
+        if (keeps && !gathered) gather_keeps(&w, of ? WORLD_KEPT_OWN : WORLD_KEPT_WORDS, of, NULL, keeps, keeps_at);
     }
     if (plain && !w.failed && (gathered || world)) {
         gather_statement(&w, &plan, sys->body);
@@ -1951,7 +1997,7 @@ static const gather_plan *system_gather_plan(const program *prog, const decl *sy
         // the rows, on threads. (A loop's own line is found as it's come to, the block of a call that's copied
         // in is gone through, and a `parallel` loop's steps change only their own places: nothing is known to
         // be left.) The same is true of each function it writes through (gather_routine_plan).
-        const expr *stray = world && !w.failed ? gather_find_stmt(sys->body, gather_stray_write, &plan) : NULL;
+        const expr *stray = world && !w.failed ? find_in_stmt(sys->body, gather_stray_write, &plan) : NULL;
         if (stray) gather_keeps(&w, WORLD_KEPT_WORDS, NULL, NULL, "does it inside another statement", stray->at);
         if (world && !w.failed && plan.stmts.count > GATHER_STMTS) {
             gather_keeps(&w, WORLD_KEPT_WORDS, NULL, NULL, "more than 64 of its statements would be put off", plan.stmts.items[GATHER_STMTS].from->at);
@@ -2225,26 +2271,26 @@ static void gen_gather_run(gen *g, const gather_stmt *gs)
     g->gathered = around;
 }
 
-// (gather_find's test) A read through the World
-static bool gather_reads_world(const expr *e, const void *unused)
+// A read through the World, or a call of the game's code
+static bool gather_works(const expr *e, const void *unused)
 {
     (void)unused;
-    return e->call == CALL_WORLD && !world_write(e);
+    return (e->call == CALL_WORLD && !world_write(e)) || e->call == CALL_FUNCTION || e->call == CALL_METHOD;
 }
 
 // Whether an entry is written, for where nothing is logged, as the statements it's of rather than as its cut
 // copy on the values worked out for the log: a run of statements, and a write through the World that reads
 // through it. The cut copy has every value any branch could use worked out before the statement, which costs
-// nothing where the values are fields and sums; a read through the World is a lookup, and a run's guard decides
-// whether it's used at all, so one thread's code would do more than the code in order does. As written, it is
-// the code in order. (An entry that reads nothing through the World is written as it was.)
+// nothing where the values are fields and sums; a read through the World is a lookup, a function is its code, and a
+// run's guard decides whether it's used at all, so one thread's code would do more than the code in order does. As
+// written, it is the code in order. (An entry with nothing of those is written as it was.)
 static bool gather_lazy(const gather_stmt *gs)
 {
     if (gs->run.count) return true;
     if (gs->from->kind != S_EXPR || !world_write(gs->from->value)) return false;
     if (gs->reads.count) return true;
     for (int k = 0; k < gs->captures.count; k++) {
-        if (gather_find(gs->captures.items[k].value, gather_reads_world, NULL)) return true;
+        if (find_in_expr(gs->captures.items[k].value, gather_works, NULL)) return true;
     }
     return false;
 }
@@ -2386,12 +2432,13 @@ static void gen_gather_cases(gen *g, const gather_plan *plan, const char *row_en
     line(g, o, "default: break;");
 }
 
-// (One entry: a statement, or each statement of a run)
+// (One entry: a statement, or each statement of a run, less what its row worked out for it)
 static uint64_t gather_logged_cost(const gather_stmt *gs)
 {
     uint64_t cost = gs->run.count ? 0u : step_cost(gs->from);
     for (int i = 0; i < gs->run.count; i++) cost += step_cost(gs->run.items[i]);
-    return cost;
+    const uint64_t taken = gather_taken_cost(gs);
+    return cost > taken ? cost - taken : 1u;
 }
 
 // What an entry of the system's log is reckoned to cost, as the work of its rows is (step_cost): the statements

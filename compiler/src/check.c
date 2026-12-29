@@ -23,6 +23,9 @@
 #include "types.h"
 #include "indexing.h"
 #include "purity.h"
+#include "edits.h"
+#include "own_tests.h"
+#include "repeats.h"
 #include "host_words.h"
 #include "say.h"
 
@@ -5657,7 +5660,7 @@ static void put_routine(sb *out, const decl *m)
             continue;
         }
         sb_printf(out, "%s%s" STR_FMT " " STR_FMT, i ? ", " : "",
-                  p->is_out ? "out " : p->mode == PARAM_MUT ? "mut " : p->mode == PARAM_IN ? "in " : "", STR_ARG(p->type_name),
+                  p->is_out ? "out " : p->mode == PARAM_MUT ? "mut " : p->mode == PARAM_IN || p->itself ? "in " : "", STR_ARG(p->type_name),
                   STR_ARG(p->name));
         if (p->default_value) sb_printf(out, " = " STR_FMT, STR_ARG(p->default_text));
     }
@@ -8926,7 +8929,7 @@ static bool edit_allowed(checker *c, const expr *e, const decl *d, const param *
         return false;
     }
     // The code's own entity, whose component it may have already. Beside a read-only parameter of it, an Edit is
-    // what a Set is there: the stored component changes, and the parameter keeps the value it was read with
+    // what a Set is there: the stored component changes, and the parameter is read there from then on (given.inc)
     if (e->args.items[0]->kind == E_THIS) {
         for (int i = 0; !helper && i < code->params.count; i++) {
             const param *p = &code->params.items[i];
@@ -20162,10 +20165,16 @@ static void check_signature(checker *c, decl *m)
                 p->type = T_ERR;
             }
         }
-        if (p->mode == PARAM_IN && !m->is_extern) {
-            diag_error(p->at, "only extern functions can have 'in' parameters");
-            diag_note("remove 'in': a Purr %s's parameters are already read-only", m->owner ? "method" : "function");
-            p->mode = PARAM_READ;
+        if (p->itself && (p->type.kind != TY_COMPONENT || m->owner || m->is_async) && p->type.kind != TY_ERROR) {
+            // (given.inc has written what it means by now)
+            if (m->is_async) {
+                diag_error(p->at, "a task can't be handed a component as itself: it goes on when the entity may have changed");
+                diag_note("take the 'Entity', and read it with 'world.Get<" STR_FMT ">(entity)'", STR_ARG(p->type_name));
+            } else {
+                diag_error(p->at, "'in' is for a component a function is handed%s", m->owner ? ", and this is a method" : "");
+                diag_note("remove 'in': a Purr %s's parameters are already read-only", m->owner ? "method" : "function");
+            }
+            p->itself = false;
         }
         if (p->is_out && m->is_operator) {
             diag_error(p->out_at, "an operator's parameters can't be 'out'");
@@ -23938,6 +23947,30 @@ static bool position_call(const program *prog, const call_site *site, uint64_t *
     return true;
 }
 
+static int by_from(const void *a, const void *b)
+{
+    const uintptr_t x = (uintptr_t)((const moved_call *)a)->from, y = (uintptr_t)((const moved_call *)b)->from;
+    return x < y ? -1 : x > y;
+}
+
+// Where a call merge_repeats moved is now, through as many moves as it made
+static const expr *moved_to(const expr *call, const moved_calls *moved)
+{
+    for (const moved_call *at; (at = bsearch(&(moved_call){.from = call}, moved->items, (size_t)moved->count, sizeof *moved->items, by_from));) call = at->to;
+    return call;
+}
+
+// The calls the checker keeps by their places in the tree, once some were moved (repeats.h)
+static void follow_moved(checker *c, moved_calls *moved)
+{
+    if (!moved->count) return;
+    qsort(moved->items, (size_t)moved->count, sizeof *moved->items, by_from);
+    for (int i = 0; i < c->calls.count; i++) c->calls.items[i].call = moved_to(c->calls.items[i].call, moved);
+    for (int i = 0; i < c->prog->above_asks.count; i++) {
+        c->prog->above_asks.items[i].call = (expr *)moved_to(c->prog->above_asks.items[i].call, moved);
+    }
+}
+
 // What each function and method asks of the Transforms it's handed (decl.position_params, decl.position_others):
 // to a fixed point over the calls, both only ever growing. A function's own World calls that name Transform
 // (note_world_use: world_use.others), its writes of one and its queries' reads are a reach of others.
@@ -26782,7 +26815,7 @@ static void check_this_calls(const checker *c)
         }
         if (!site->to->uses_this || call->kind != E_METHOD) continue;
         const expr *object = call->object;
-        if (component_binding(object)) continue;
+        if (component_binding(object) || got_from_world(object)) continue; // (As for an argument: whose it is, is named)
         const decl *m = site->to;
         char *name = str_to_cstr(m->owner->name);
         name[0] = (char)tolower((unsigned char)name[0]);
@@ -28231,11 +28264,18 @@ bool check(program *prog)
     check_workers(&c);
     check_build_code(&c);
     // Which functions are pure, once what each one does through its calls is known; then, in code that
-    // builds, repeated calls of one with the same arguments become one (purity.c). After the loops' indexes
+    // builds, repeated calls of one with the same arguments become one (repeats.c). After the loops' indexes
     // are planned, from the code as written, and before the schedule, which goes by the code as it will run.
     // An editor reads the tree as written.
     infer_purity(prog);
-    if (diag_error_count() == 0 && !prog->asset_metadata_only && !prog->calls_as_written) merge_pure_calls(prog);
+    if (diag_error_count() == 0 && !prog->asset_metadata_only && !prog->calls_as_written) {
+        merge_edits(prog); // Neighbouring Edits of one entity's component too (edits.c), first: a merged call's local would part them
+        order_own_tests(prog); // And a row's own tests come before its reads of other entities (own_tests.c)
+        merge_edit_tests(prog); // Those of what a change after them is of go into the change
+        moved_calls moved = {0};
+        merge_repeats(prog, &moved); // Then what's worked out more than once, a look at another entity among it (repeats.c)
+        follow_moved(&c, &moved);
+    }
     // A singleton something snaps counts its snaps: views blend it between ticks with the same count.
     // So does a field something snaps alone, after the rest.
     for (int i = 0; i < prog->decls.count; i++) {

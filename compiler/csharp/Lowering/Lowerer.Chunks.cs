@@ -162,10 +162,7 @@ namespace PurrNet.Cheetah.CSharp
                         {
                             var edit = EditingOf(held);
                             if (edit != null)
-                            {
-                                editNames++;
                                 return edit.Name + "." + field;
-                            }
                             return ReferenceComponent(held, m) + "." + field;
                         }
                         return ComponentText(held, ReceiverOf(m)) + "." + field;

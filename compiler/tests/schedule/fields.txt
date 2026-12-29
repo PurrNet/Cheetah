@@ -91,7 +91,7 @@ stage 5  Reach  (once)
 stage 6  Peek  (per entity)
          writes Ledger
          reads Body of entities with Marker, through World
-         on one thread: it changes the singleton Ledger, and adding to it is most of what its rows do (fields.purr:69)
+         across threads: what its entities change of Ledger is changed after them, in their order
          after ReadSpent: both write Ledger.total (and through CopyTally)
          after CopyTally: both write Ledger.total (and through SumTally)
          after SumTally: both write Ledger.total (and through Reach)

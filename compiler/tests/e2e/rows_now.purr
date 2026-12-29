@@ -2,7 +2,7 @@
 // World is read as changed, the field it changed and no other's row
 settings { title = "rows now"; }
 scene Main { }
-component Ball { int hits; int size = 5; }
+component Ball { int hits; int size = 5; int twice { get { return hits * 2; } set { hits = value / 2; } } }
 component Tag { int n; }
 singleton Said { List<int> all; }
 [Tick] system Count(mut Said said, query (Ball ball, Tag tag) balls, mut World world)
@@ -12,6 +12,9 @@ singleton Said { List<int> all; }
         said.all.Add(row.ball.hits);
         world.Edit<Ball>(row.entity, held) { held.hits += 1; }
         said.all.Add(row.ball.hits * 10 + row.ball.size);
+        said.all.Add(row.ball.twice); // Of the field that changed
+        world.Edit<Ball>(row.entity, held) { held.twice = row.ball.hits * 2 + 2; }
+        said.all.Add(row.ball.hits); // ...and changed through a property
         if (row.tag.n == 1)
         {
             for (int i = 0; i < 2; i++)
@@ -22,4 +25,40 @@ singleton Said { List<int> all; }
         }
     }
 }
-event(EarlySpawned) Go(with Main) { Spawn(Ball, Tag); Spawn(Ball { hits = 3 }, Tag { n = 1 }); }
+
+// ...and what it changed of one it's handed, in a line of its own and in a call `with` it, whose row may be of the same
+component Life { int left = 10; }
+singleton Lost { List<int> all; }
+void Lose(int by) given (mut Life life) { life.left -= by; }
+void Lines(mut Life to) given (mut Lost lost, query (Life life) all)
+{
+    foreach (var row in all)
+    {
+        to.left -= 1;
+        lost.all.Add(row.life.left);
+    }
+}
+void Calls(mut Life to) given (mut Lost lost, query (Life life) all)
+{
+    foreach (var row in all)
+    {
+        Lose(1) with to;
+        lost.all.Add(row.life.left);
+    }
+}
+[Tick] system Own(mut Life life, Tag tag)
+{
+    if (tag.n != 1) return;
+    Lines(life);
+    Calls(life);
+}
+[Tick, After(Own)] system Edits(with Life, Tag tag, mut World world)
+{
+    if (tag.n != 1) return;
+    world.Edit<Life>(this, held)
+    {
+        Lines(held);
+        Calls(held);
+    }
+}
+event(EarlySpawned) Go(with Main) { Spawn(Ball, Tag, Life); Spawn(Ball { hits = 3 }, Tag { n = 1 }, Life); }

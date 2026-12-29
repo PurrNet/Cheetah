@@ -78,7 +78,7 @@ namespace PurrNet.Cheetah.CSharp
         void LineOf(int depth, ExpressionSyntax of, System.Func<string> write)
         {
             var before = new List<string>();
-            string line = Once(of, before, write);
+            string line = WithAhead(of, before, write);
             foreach (var read in before)
                 Line(depth, read);
             Line(depth, line);

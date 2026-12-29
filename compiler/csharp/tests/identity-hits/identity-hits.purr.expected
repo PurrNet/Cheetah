@@ -86,7 +86,10 @@ event(Box3D.Touched touched) Hitbox_OnTriggerEnter(mut Hitbox hitbox, mut World 
     Entity other = touched.otherPart;
     hitbox.entered += 1;
     var health = Entity<Health>(other);
-    Health_TakeDamage(10) at Maybe(health);
+    if (world.Has<Health>(health))
+    {
+        Health_TakeDamage(10) at health;
+    }
 }
 
 event(Box3D.Parted parted) Hitbox_OnTriggerExit(mut Hitbox hitbox)

@@ -23,12 +23,12 @@ public class Fitter : SimulatedIdentity
         if (Match.tick == 32)
         {
             body.height = 1.5f;
-            body.center = Vector3.up * same.height; // expect: PCS0902
+            body.center = Vector3.up * same.height;
         }
         if (Match.tick == 34)
         {
             body.height = 1.25f;
-            body.radius = same?.height * 0.2f ?? 0; // expect: PCS0902
+            body.radius = same?.height * 0.2f ?? 0;
         }
         if (Match.tick == 36 && body.height > 1)
         {
@@ -39,7 +39,7 @@ public class Fitter : SimulatedIdentity
 
     private void SetHeight(float height)
     {
-        var center = body.center; // expect: PCS0902
+        var center = body.center;
         center.y = height * 0.5f;
         body.height = Mathf.Max(height, body.radius * 2f);
         body.center = center;

@@ -357,7 +357,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             renamed[ParameterOf(lambda, model)] = element;
             var before = new List<string>();
-            string text = Once(lambda.ExpressionBody, before, () => written(lambda.ExpressionBody));
+            string text = WithAhead(lambda.ExpressionBody, before, () => written(lambda.ExpressionBody));
             foreach (var line in before)
                 Line(depth, line);
             return text;

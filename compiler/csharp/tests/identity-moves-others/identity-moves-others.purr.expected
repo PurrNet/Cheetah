@@ -17,10 +17,9 @@ system Ball_FixedUpdate(mut Ball ball, mut World world)
     ball.ticks += 1;
     if (ball.ticks == 5 && (world.Has<Box3D.Body>(this) && !world.Has<Box3D.ColliderOnly>(this)))
     {
-        var rotation = quaternion.Euler(float3(0, 36, 0) * 0.017453292);
         world.Edit<Box3D.Target>(this, target)
         {
-            UnityMoveRotation(target, rotation);
+            UnityMoveRotation(target, quaternion.Euler(float3(0, 36, 0) * 0.017453292));
         }
     }
     if (ball.ticks < 50) return;
@@ -59,10 +58,9 @@ system Lever_FixedUpdate(mut Lever lever, mut World world)
     if (!world.Has<Box3D.Body>(lever.lift) && world.Has<Slab>(lever.slab)) lever.lift = UnityRigidbodyOn(world, lever.slab);
     if (lever.ticks >= 10 && lever.ticks < 20 && world.Has<Box3D.Body>(lever.lift))
     {
-        var liftBody = world.Get<Box3D.Body>(lever.lift);
         world.Edit<Box3D.Target>(lever.lift, target)
         {
-            UnityMovePosition(target, liftBody.position + float3(0, 1, 0) * 0.05);
+            UnityMovePosition(target, world.Get<Box3D.Body>(lever.lift).position + float3(0, 1, 0) * 0.05);
         }
     }
 }
@@ -71,11 +69,9 @@ system Lever_FixedUpdate(mut Lever lever, mut World world)
 system Lever_Throw(Lever lever, mut World world)
 {
     if (lever.ticks != 30 || !world.Has<Ball>(lever.ball)) return;
-    var rotation = quaternion.Euler(float3(0, 90, 0) * 0.017453292);
-    var hasPurrRigidbody = world.Has<Box3D.Body>(UnityRigidbodyOn(world, lever.ball));
     world.Edit<Box3D.Target>(Maybe(UnityRigidbodyOn(world, lever.ball)), target)
     {
-        if (hasPurrRigidbody) UnityMove(target, float3(4, 1.25, 0), rotation);
+        if (world.Has<Box3D.Body>(UnityRigidbodyOn(world, lever.ball))) UnityMove(target, float3(4, 1.25, 0), quaternion.Euler(float3(0, 90, 0) * 0.017453292));
     }
 }
 
@@ -93,6 +89,9 @@ system Lever_Hold(mut Lever lever, Box3D.Physics physics, mut World world)
             world.Edit<Box3D.BodySettings>(held, bodySettings)
             {
                 UnityConstrain(bodySettings, 14);
+            }
+            world.Edit<Box3D.BodySettings>(held, bodySettings)
+            {
                 UnityConstrain(bodySettings, UnityConstraints(bodySettings) | (16));
             }
         }
@@ -102,7 +101,13 @@ system Lever_Hold(mut Lever lever, Box3D.Physics physics, mut World world)
             world.Edit<Box3D.BodySettings>(held, bodySettings)
             {
                 UnityConstrain(bodySettings, UnityConstraints(bodySettings) & (~14));
+            }
+            world.Edit<Box3D.BodySettings>(held, bodySettings)
+            {
                 UnityFreezeRotation(bodySettings, true);
+            }
+            world.Edit<Box3D.BodySettings>(held, bodySettings)
+            {
                 UnityConstrain(bodySettings, Math.Max(UnityConstraints(bodySettings), 16));
             }
         }

@@ -141,11 +141,7 @@ namespace PurrNet.Cheetah.CSharp
                         : $"Change `{LastName(m)}` of another entity's PurrRigidbody2D in its own statement: `{m} = ...;`. Put the value in a local first.");
                     return null;
                 }
-                int names = editNames;
-                string text = ReferenceComponent(held, m);
-                if (edit == null && names == editNames)
-                    text = Hoisted(text, receiver, (LastName(body.Variable == null ? body.Entity : NamedBy(receiver)) ?? "other") + "Weight");
-                return text;
+                return ReferenceComponent(held, m);
             }
             // Any other: what Rigidbody2DOn says of it
             Rigidbody2DOn(receiver, m, changes);

@@ -61,15 +61,15 @@ system Asker_Finds(mut Asker asker, World world, without UnityEngine.Inactive)
 [Tick]
 system Asker_Reads(mut Asker asker, World world, without UnityEngine.Inactive)
 {
-    asker.mass = (world.TryGet<Box3D.Body>(asker.crate, out var crate) ? crate.mass : -1);
-    asker.lostMass = (world.TryGet<Box3D.Body>(asker.lost, out var lost) ? lost.mass : -1);
-    asker.steer = (world.TryGet<Box3D.Wheel>(asker.wheel, out var wheel) ? wheel.steerAngle : -1);
-    asker.noSteer = (world.TryGet<Box3D.Wheel>(asker.noWheel, out var noWheel) ? noWheel.steerAngle : -1);
-    asker.standing = (world.TryGet<Box3D.Wheel>(asker.wheel, out var wheel2) ? wheel2.grounded : true);
-    asker.heavy = (world.TryGet<Box3D.Body>(asker.crate, out var crate2) && crate2.mass > 2);
-    asker.still = (world.TryGet<Box3D.Body>(asker.crate, out var crate3) && crate3.velocity.x == 0);
-    asker.speed = (world.TryGet<Box3D.Body>(asker.crate, out var crate4) ? Math.Length(crate4.velocity) : -1);
-    if (world.TryGet<Box3D.Body>(asker.crate, out var crate5)) asker.kept = crate5.mass;
+    asker.mass = (world.Has<Box3D.Body>(asker.crate) ? world.Get<Box3D.Body>(asker.crate).mass : -1);
+    asker.lostMass = (world.Has<Box3D.Body>(asker.lost) ? world.Get<Box3D.Body>(asker.lost).mass : -1);
+    asker.steer = (world.Has<Box3D.Wheel>(asker.wheel) ? world.Get<Box3D.Wheel>(asker.wheel).steerAngle : -1);
+    asker.noSteer = (world.Has<Box3D.Wheel>(asker.noWheel) ? world.Get<Box3D.Wheel>(asker.noWheel).steerAngle : -1);
+    asker.standing = (world.Has<Box3D.Wheel>(asker.wheel) ? world.Get<Box3D.Wheel>(asker.wheel).grounded : true);
+    asker.heavy = (world.Has<Box3D.Body>(asker.crate) && world.Get<Box3D.Body>(asker.crate).mass > 2);
+    asker.still = (world.Has<Box3D.Body>(asker.crate) && world.Get<Box3D.Body>(asker.crate).velocity.x == 0);
+    asker.speed = (world.Has<Box3D.Body>(asker.crate) ? Math.Length(world.Get<Box3D.Body>(asker.crate).velocity) : -1);
+    if (world.Has<Box3D.Body>(asker.crate)) asker.kept = world.Get<Box3D.Body>(asker.crate).mass;
     else asker.kept = null;
     asker.at = (world.Has<Box3D.Body>(asker.crate) ? world.LocalToWorld(asker.crate).c3.xyz : float3(0, -1, 0));
 }
@@ -104,9 +104,9 @@ system Asker_Keeps(mut Asker asker, World world, without UnityEngine.Inactive)
 [Tick]
 system Asker_Chains(mut Asker asker, World world, without UnityEngine.Inactive)
 {
-    asker.there = world.TryGet<Asker>(asker.other, out var other) && world.Has<Box3D.Body>(other.crate);
-    asker.unset = !(world.TryGet<Asker>(asker.other, out var other2) && world.Has<Box3D.Body>(other2.lost)) && !(world.TryGet<Asker>(asker.other, out var other3) && world.Exists(other3.nowhere));
-    asker.chained = world.Has<Box3D.Body>((world.TryGet<Asker>(asker.other, out var other4) && world.Has<Box3D.Body>(other4.lost) ? world.Get<Asker>(asker.other).lost : (world.TryGet<Asker>(asker.other, out var other5) ? other5.crate : default)));
+    asker.there = world.Has<Asker>(asker.other) && world.Has<Box3D.Body>(world.Get<Asker>(asker.other).crate);
+    asker.unset = !(world.Has<Asker>(asker.other) && world.Has<Box3D.Body>(world.Get<Asker>(asker.other).lost)) && !(world.Has<Asker>(asker.other) && world.Exists(world.Get<Asker>(asker.other).nowhere));
+    asker.chained = world.Has<Box3D.Body>((world.Has<Asker>(asker.other) && world.Has<Box3D.Body>(world.Get<Asker>(asker.other).lost) ? world.Get<Asker>(asker.other).lost : (world.Has<Asker>(asker.other) ? world.Get<Asker>(asker.other).crate : default)));
 }
 
 [Tick]

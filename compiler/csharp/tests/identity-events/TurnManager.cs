@@ -34,7 +34,7 @@ public class TurnManager : SimulatedIdentity
     [Simulate]
     void Hit()
     {
-        if (enemy != null && enemy.hp > 0) // expect: PCS0902
+        if (enemy != null && enemy.hp > 0)
             enemy.TakeDamage(3); // expect: PCS0904
     }
 

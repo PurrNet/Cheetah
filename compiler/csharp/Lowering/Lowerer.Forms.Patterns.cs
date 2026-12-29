@@ -163,7 +163,7 @@ namespace PurrNet.Cheetah.CSharp
                 foreach (var designation in label.Pattern.DescendantNodesAndSelf().OfType<SingleVariableDesignationSyntax>())
                     if (model.GetDeclaredSymbol(designation) is ILocalSymbol named && designatedAs.TryGetValue(named, out var text) && NamedAfter(named, designation))
                         Line(depth, (mutableLocals.Contains(named) ? "mut " : "") + "var " + named.Name + " = " + text + ";");
-            Statements(SectionBody(section), depth, null);
+            Statements(SectionBody(section), depth);
         }
 
         // What each pattern's names stand for, kept for the case's block
@@ -226,7 +226,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             string name = FormLocal(at, "value");
             var reads = new List<string>();
-            string text = Once(e, reads, () => Expression(e));
+            string text = WithAhead(e, reads, () => Expression(e));
             before.AddRange(reads);
             before.Add("var " + name + " = " + text + ";");
             return new PatternValue { Text = name, Type = type };

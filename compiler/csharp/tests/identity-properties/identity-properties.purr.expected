@@ -121,11 +121,26 @@ system Hunter_OnTick(mut Hunter hunter, Health health, mut World world)
         hunter.seenDead += 1;
         return;
     }
-    world.Edit<Health>(hunter.target, target)
+    if (hunter.age == 2)
     {
-        if (hunter.age == 2) target.Doubled = 2;
-        if (hunter.age == 4) target.Doubled += 4;
-        if (hunter.age == 8) target.hp = 0;
+        world.Edit<Health>(hunter.target, target)
+        {
+            target.Doubled = 2;
+        }
+    }
+    if (hunter.age == 4)
+    {
+        world.Edit<Health>(hunter.target, target)
+        {
+            target.Doubled += 4;
+        }
+    }
+    if (hunter.age == 8)
+    {
+        world.Edit<Health>(hunter.target, target)
+        {
+            target.hp = 0;
+        }
     }
 }
 

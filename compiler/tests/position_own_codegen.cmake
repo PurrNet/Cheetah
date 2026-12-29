@@ -47,8 +47,9 @@ foreach(required IN ITEMS
     # ...and so do the links', one under another, and the riders', under piers
     "link->at = purr_transform_f4x4(purr_row_above(purr_above, purr_w, purr_this), transform->localPosition);"
     "const purr_float4x4 ownParents = purr_row_above(purr_above, purr_w, purr_this);"
-    # The link up is read where it is asked
-    "tag->up = purr_parent_of(purr_w, purr_this);"
+    # The link up is read once for the row's two asks
+    "const purr_entity purr_same1 = purr_parent_of(purr_w, purr_this);"
+    "tag->up = purr_same1;"
     # The build's worlds are held to which entities can be under which: whole, and a delta by what it changed
     "ok = ok && purr_parents_fit(w, true);"
     "ok = ok && purr_parents_fit_from(w, base);")

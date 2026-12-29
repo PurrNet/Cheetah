@@ -80,9 +80,9 @@ namespace PurrNet.Cheetah.CSharp
             RefuseAt(at, "PCS0587",
                     "`isOwner` differs between machines, so simulated code can't read it. Check it in a [View] method, or limit a [Command] to the owner with `[WithOwnership]`.");
 
-        // A component looked up, read once something else may have changed it: as the World has it now. Null for any other
-        string LookedAgain(ISymbol local) =>
-            code.Lookups.TryGetValue(local, out var looked) && looked.Again && !looked.Written ? code.WorldName + ".Get<" + ComponentName(looked.Type) + ">(" + code.Own + ")" : null;
+        // A component looked up, where the code reads it: as the World has it there. Null for any other name
+        string LookedUp(ISymbol local) =>
+            code.Lookups.TryGetValue(local, out var looked) && !looked.Named ? code.WorldName + ".Get<" + ComponentName(looked.Type) + ">(" + code.Own + ")" : null;
 
         // A name alone that is the code's entity's: a local or a parameter that is one of its components, a field of
         // the identity, `transform`, `entity`. Null for any other name.
@@ -92,12 +92,8 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (code.Aliases.TryGetValue(symbol, out var bound))
                     return bound.Name;
-                if (LookedAgain(symbol) is string again)
-                    return again;
-                // TryGetComponent's `out` of an interface (or Godot `is Player p` / `is RigidBody3D rb`) is the entity it was asked of
-                if (code.Given.TryGetValue(symbol, out var given) && !testedKept.ContainsKey(symbol) && symbol is ILocalSymbol asked
-                    && (IsSimulatedInterface(asked.Type) || IsGodotHost && (IsIdentity(asked.Type) || IsGodotEntityNode(asked.Type))))
-                    return EntityText(given);
+                if (LookedUp(symbol) is string looked)
+                    return looked;
                 if (code.TransformAliases.Contains(symbol))
                     return RefuseAt(id, "PCS0515", $"`{id.Identifier.ValueText}` holds the entity's `transform`, which can't be used as a value in simulated code. Use a member, like `{id.Identifier.ValueText}.localPosition`.");
                 return null;
@@ -345,6 +341,7 @@ namespace PurrNet.Cheetah.CSharp
             if (code.Consumed.Contains(s))
             {
                 BodyTestLine(s, depth);
+                CopiesTested(s, depth);
                 return true;
             }
             // A joint made, and the lines right after it that set it (Unity.Physics.Joints.Code)
@@ -403,48 +400,9 @@ namespace PurrNet.Cheetah.CSharp
         void EditHead(Lookup lookup, int depth) =>
             Line(depth, (IsOwnBodyType(lookup.Type) ? "if (!" + OwnColliderOnly(lookup.Type) + ") " : "") + code.WorldName + ".Edit<" + ComponentName(lookup.Type) + ">(" + code.Own + ", " + lookup.Variable.Name + ")");
 
-        // A list of statements (`leave`: "return" for a method's own, "continue" for a loop's body, null for any other).
-        // `if (!TryGetComponent(out Body body)) return;` past the top,
-        // where the rest changes `body`, is an Edit of the rest; what a Spawn's next lines set of the new entity is set
-        // where it is made; and statements that only change one reference's component are one Edit of it.
-        void Statements(IReadOnlyList<StatementSyntax> statements, int depth, string leave)
-        {
-            if (code == null)
-            {
-                StatementsAsWritten(statements, depth, leave, null);
-                return;
-            }
-            // The statements' reads of other entities are settled once all are lowered (Identity.Shared): the lines
-            // are held until then, in the list an Edit's block is held in or in one of the method's own
-            bool outermost = capture == null && kept == null;
-            if (outermost)
-                kept = new List<Captured>();
-            var region = OpenRegion(depth);
-            try
-            {
-                StatementsAsWritten(statements, depth, leave, region);
-            }
-            finally
-            {
-                regions.Remove(region);
-                if (outermost)
-                {
-                    var lines = kept;
-                    kept = null;
-                    if (region.Current == null)
-                        CloseRegion(region);
-                    // A read kept under a test of the same reference is the test's own (Identity.Tested)
-                    TestedBlocks(lines);
-                    var at = here;
-                    Replay(lines, 0);
-                    here = at;
-                }
-                else if (region.Current == null)
-                    CloseRegion(region);
-            }
-        }
-
-        void StatementsAsWritten(IReadOnlyList<StatementSyntax> statements, int depth, string leave, Region region)
+        // A list of statements. `if (!TryGetComponent(out Body body)) return;` past the top, where the rest changes
+        // `body`, is an Edit of the rest; and what a Spawn's next lines set of the new entity is set where it is made.
+        void Statements(IReadOnlyList<StatementSyntax> statements, int depth)
         {
             for (int i = 0; i < statements.Count; i++)
             {
@@ -455,7 +413,6 @@ namespace PurrNet.Cheetah.CSharp
                     continue;
                 }
                 var rest = code == null ? null : code.Lookups.Values.FirstOrDefault(l => l.EditRest == statements[i]);
-                var step = region == null ? null : OpenStep(region, statements[i], rest == null && QuietStatement(statements[i]));
                 if (rest == null)
                 {
                     int written = code == null ? 0 : Made(statements, i, depth);
@@ -463,26 +420,11 @@ namespace PurrNet.Cheetah.CSharp
                         written = GodotSpawnStatements(statements, i, depth);
                     if (written == 0 && code != null)
                         written = GodotPhysicsQueryStatement(statements, i, depth);
-                    if (written == 0)
-                        written = Fold(statements, i, depth, leave);
+                    // Several statements written as one thing (a Spawn's lines)
                     if (written > 0)
-                    {
-                        // Several statements written as one thing (a Spawn's lines, an Edit): they change an entity
-                        if (step != null)
-                            step.Quiet = false;
                         i += written - 1;
-                    }
                     else
-                    {
-                        var held = capture ?? kept;
-                        int from = held?.Count ?? 0;
                         Statement(statements[i], depth);
-                        // One line that only reads: a test right before it hands it what it reads (Identity.Tested)
-                        if (held != null && step != null && step.Quiet && held.Count == from + 1)
-                            quiet.Add(held[from]);
-                    }
-                    if (step != null)
-                        CloseStep(region, step);
                     continue;
                 }
                 From(statements[i]);
@@ -492,8 +434,6 @@ namespace PurrNet.Cheetah.CSharp
                 for (int k = i + 1; k < statements.Count; k++)
                     Statement(statements[k], depth + 1);
                 Line(depth, "}");
-                if (step != null)
-                    CloseStep(region, step);
                 return;
             }
         }
@@ -678,7 +618,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             Reach(original);
             // (one that may have changed since: the World's, as for another entity)
-            if (looked != null && receiver != null && model.GetSymbolInfo(Strip(receiver)).Symbol is ISymbol local && LookedAgain(local) != null)
+            if (looked != null && receiver != null && model.GetSymbolInfo(Strip(receiver)).Symbol is ISymbol local && LookedUp(local) != null)
                 return CalledAt(Reference(original) + "(" + string.Join(", ", CallArguments(call, method)) + ")", code.Own, call);
             return Called(Reference(original), known, CallArguments(call, method), call, looked);
         }

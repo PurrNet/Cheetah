@@ -27,9 +27,11 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FIELDS, writer } from "../../generate.mjs";
+import * as handed from "./handed.mjs";
 
 const compiler = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../compiler/csharp");
 const USINGS = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n";
+const GAME = 300; // Programs a game has: its kinds of component are 1024 at most (MAX_COMPONENTS)
 
 // C#'s own strengths
 const write = writer({
@@ -260,6 +262,7 @@ export function csharp(options, { engine, print }) {
 
     // Lowered and played together. One that is refused, or the game stops at, is said and left out of another go
     async function match(list) {
+        if (list.length > GAME) return new Map([...await match(list.slice(0, GAME)), ...await match(list.slice(GAME))]);
         const answers = new Map();
         let left = list;
         const without = found => {
@@ -305,5 +308,6 @@ export function csharp(options, { engine, print }) {
         return answers;
     }
 
-    return { traits: { wraps: true, ordered: true, shifts: true, hides: true }, source, host, match, cases: "csharp" };
+    return { traits: { wraps: true, ordered: true, shifts: true, hides: true }, source, host, match, cases: "csharp",
+        also: { made: handed.handed, source: handed.source, smaller: handed.smaller } };
 }

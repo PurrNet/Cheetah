@@ -30,10 +30,7 @@ namespace PurrNet.Cheetah.CSharp
                 return ComponentText(parameter.Type is INamedTypeSymbol asked ? Rebase(held, asked, code) ?? held : held, e);
             var edit = EditingOf(held);
             if (edit != null)
-            {
-                editNames++;
                 return edit.Name;
-            }
             bool writes = through != null ? through.Cases.Any(c => BodyBound(c, parameter)?.Use == Access.Write)
                 : Known(parameter.ContainingSymbol as IMethodSymbol) is Facts callee && callee.Aliases.TryGetValue(parameter, out var handed) && handed.Use == Access.Write;
             if (writes)
@@ -176,10 +173,10 @@ namespace PurrNet.Cheetah.CSharp
                 && code != null && Threaded)
                 ReportThread(call, "PCS0903", MovedWords(name, receiver));
             ReadsBeyond(call, beyond, held, receiver, name);
-            // A read of its class's component that others around it make too is made once for all of them (Identity.Shared)
             // (a task runs for the entity itself, never for a copy of its component)
-            string with = edit == null && !changes && !OfTasks(original) && callee.Self != null && callee.Self.Use == Access.Read && held.Kind == Hold.Reference ? ReferenceComponent(held, call) : null;
-            return CallAt(Reference(original) + "(" + string.Join(", ", arguments(null)) + ")", held, call, edit, with);
+            if (edit == null && !changes && !OfTasks(original) && callee.Self != null && callee.Self.Use == Access.Read && held.Kind == Hold.Reference)
+                ReadsNow(held, call);
+            return CallAt(Reference(original) + "(" + string.Join(", ", arguments(null)) + ")", held, call, edit);
         }
 
         // A coroutine, or a method that starts one: what it takes is its entity's own
@@ -187,7 +184,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // `F(...) at` the entity a reference or a row names: in an Edit of that entity, the entity that Edit is of, whose
         // component purrc has there
-        string CallAt(string text, Held held, SyntaxNode call, Editing edit, string with = null)
+        string CallAt(string text, Held held, SyntaxNode call, Editing edit)
         {
             // One that changes the entity where it is written, in no Edit of the lowering's: what it costs is said as an
             // Edit's is
@@ -195,10 +192,10 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (ParallelEditRefused(call, TypeText(held)))
                     return "default";
-                Costs(held, new[] { call }, inline: true);
+                Costs(held, call, inline: true);
             }
             string entity = edit?.Entity ?? LoopedEntity(held) ?? EntityOf(held, call);
-            return CalledAt(text, held.Previous ? "Previous(" + entity + ")" : entity, call, with ?? (edit != null && !edit.Reads && !edit.Of.Transform && Same(edit.Of.Type, held.Type) ? edit.Name : null));
+            return CalledAt(text, held.Previous ? "Previous(" + entity + ")" : entity, call, edit != null && !edit.Reads && !edit.Of.Transform && Same(edit.Of.Type, held.Type) ? edit.Name : null);
         }
 
         // The entity of a query's row in the loop over it, whose row in Purr has it whether or not the C# row asks for it: a
@@ -577,9 +574,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (parallel)
                 atOnce++;
-            rowsNow.Add(loop.Identifier.ValueText);
             Embedded((indexed ? "indexed " : "") + (parallel ? "parallel" : "foreach") + " (var " + loop.Identifier.ValueText + " in " + found.Query.Name + ")", loop.Statement, depth);
-            rowsNow.RemoveAt(rowsNow.Count - 1);
             if (parallel)
                 atOnce--;
         }

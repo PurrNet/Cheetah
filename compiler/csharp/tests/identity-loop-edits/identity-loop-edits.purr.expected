@@ -129,9 +129,12 @@ system Squad_Drill(mut Squad squad, mut World world)
     }
     if (squad.ticks == 6)
     {
-        world.Edit<Unit>(squad.units[0], unit)
+        for (int i = 0; i < 3; i++)
         {
-            for (int i = 0; i < 3; i++) unit.hp += 1;
+            world.Edit<Unit>(squad.units[0], unit)
+            {
+                unit.hp += 1;
+            }
         }
     }
     if (squad.ticks == 7)

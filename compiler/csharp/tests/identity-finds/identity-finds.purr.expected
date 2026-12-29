@@ -139,7 +139,8 @@ system Radar_Others(mut Radar radar, query (Enemy enemy) everyEnemy, World world
     foreach (var enemy in everyEnemy)
     {
         if (enemy.enemy.health > 5) continue;
-        if (world.Has<Body>(enemy.entity)) radar.at += world.Get<Body>(enemy.entity).velocity;
+        var body = Entity<Body>(enemy.entity);
+        if (world.Has<Body>(body)) radar.at += world.Get<Body>(body).velocity;
         radar.at += world.Get<Transform>(enemy.entity).localPosition;
         enemy.entity.Send(Spotted { by = this });
         if (enemy.entity == radar.nearest) enemy.entity.Destroy();
@@ -151,12 +152,10 @@ system Radar_Burn(Radar radar, query (with Enemy) everyEnemy, mut World world)
 {
     foreach (var enemy in everyEnemy)
     {
+        if (Math.Distance(world.Get<Enemy>(enemy.entity).at, radar.at) > radar.range) continue;
         world.Edit<Enemy>(enemy.entity, otherEnemy)
         {
-            if (!(Math.Distance(otherEnemy.at, radar.at) > radar.range))
-            {
-                otherEnemy.health -= 1;
-            }
+            otherEnemy.health -= 1;
         }
     }
 }

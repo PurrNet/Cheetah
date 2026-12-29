@@ -59,10 +59,10 @@ component Guarded
 [Tick]
 system Guarded_Tick(mut Guarded guarded, World world)
 {
-    if (!world.TryGet<Enemy>(guarded.target, out var target)) return;
-    var to = target.at - guarded.at;
+    if (!world.Has<Enemy>(guarded.target)) return;
+    var to = world.Get<Enemy>(guarded.target).at - guarded.at;
     if (Math.LengthSq(to) > guarded.reach * guarded.reach) return;
-    guarded.sum = target.health - target.armor * 0.5;
+    guarded.sum = world.Get<Enemy>(guarded.target).health - world.Get<Enemy>(guarded.target).armor * 0.5;
 }
 
 component Link
@@ -78,8 +78,8 @@ component Link
 [Tick]
 system Link_Turn(mut Link link, World world)
 {
-    if (!world.TryGet<Link>(link.next, out var next)) return;
-    int was = next.turns;
+    if (!world.Has<Link>(link.next)) return;
+    int was = world.Get<Link>(link.next).turns;
     link.turns += 1;
     link.seen = was + world.Get<Link>(link.next).turns;
 }
@@ -93,6 +93,9 @@ system Link_Push(mut Link link, mut World world)
     world.Edit<Link>(link.next, next)
     {
         next.pushed += 1;
+    }
+    world.Edit<Link>(link.next, next)
+    {
         next.both += 1;
     }
 }
@@ -118,8 +121,7 @@ component Pair
 [Tick]
 system Pair_Tick(mut Pair pair, World world)
 {
-    var target = world.Get<Enemy>(pair.target);
-    pair.sum = target.health + target.armor;
+    pair.sum = world.Get<Enemy>(pair.target).health + world.Get<Enemy>(pair.target).armor;
 }
 
 component Reader
@@ -170,8 +172,7 @@ event(EarlySpawned) Reader_Made(mut Reader reader, World world)
 [Tick]
 system Reader_InATest(mut Reader reader, World world)
 {
-    var target = world.Get<Enemy>(reader.target);
-    if (target.health > 0) reader.tested = target.armor;
+    if (world.Get<Enemy>(reader.target).health > 0) reader.tested = world.Get<Enemy>(reader.target).armor;
 }
 
 [Tick]
@@ -184,7 +185,7 @@ system Reader_InArms(mut Reader reader, World world)
 [Tick]
 system Reader_Behind(mut Reader reader, World world)
 {
-    if (world.TryGet<Enemy>(reader.target, out var target) && target.health > 5 && target.armor > 1) reader.behind = 1;
+    if (world.Has<Enemy>(reader.target) && world.Get<Enemy>(reader.target).health > 5 && world.Get<Enemy>(reader.target).armor > 1) reader.behind = 1;
 }
 
 [Tick]
@@ -201,9 +202,8 @@ system Reader_Changed(mut Reader reader, mut World world)
 [Tick]
 system Reader_Moved(mut Reader reader, World world)
 {
-    var walker = world.Get<Enemy>(reader.walker);
-    float first = walker.health;
-    reader.walker = walker.next;
+    float first = world.Get<Enemy>(reader.walker).health;
+    reader.walker = world.Get<Enemy>(reader.walker).next;
     reader.moved = first + world.Get<Enemy>(reader.walker).health;
 }
 
@@ -227,10 +227,9 @@ system Reader_Called(mut Reader reader, World world)
 [Tick]
 system Reader_Asked(mut Reader reader, World world)
 {
-    var target = world.Get<Enemy>(reader.target);
-    float first = target.health;
+    float first = world.Get<Enemy>(reader.target).health;
     float most = Reader_Most(first);
-    reader.asked = most + target.armor;
+    reader.asked = most + world.Get<Enemy>(reader.target).armor;
 }
 
 [Tick]
@@ -277,73 +276,61 @@ system Reader_Turned(mut Reader reader, World world)
 [Tick]
 system Reader_Logged(mut Reader reader, World world)
 {
-    var target = world.Get<Enemy>(reader.target);
-    float first = target.health;
+    float first = world.Get<Enemy>(reader.target).health;
     if (first < 0) Debug.Log($"{first}");
-    reader.logged = first + target.armor;
+    reader.logged = first + world.Get<Enemy>(reader.target).armor;
 }
 
 [Tick]
 system Reader_Both(mut Reader reader, World world)
 {
-    var other = world.Get<Enemy>(reader.other);
-    var target = world.Get<Enemy>(reader.target);
-    reader.both = target.health + other.health;
-    reader.both += target.armor + other.armor;
+    reader.both = world.Get<Enemy>(reader.target).health + world.Get<Enemy>(reader.other).health;
+    reader.both += world.Get<Enemy>(reader.target).armor + world.Get<Enemy>(reader.other).armor;
 }
 
 [Tick]
 system Reader_Chained(mut Reader reader, World world)
 {
-    var next = world.Get<Enemy>(world.Get<Enemy>(reader.target).next);
-    reader.chained = next.health + next.armor;
+    reader.chained = world.Get<Enemy>(world.Get<Enemy>(reader.target).next).health + world.Get<Enemy>(world.Get<Enemy>(reader.target).next).armor;
 }
 
 [Tick]
 system Reader_Before(mut Reader reader, World world)
 {
-    var targetBefore = world.GetPrevious<Enemy>(reader.target);
-    reader.before = targetBefore.health;
-    reader.before += targetBefore.armor;
+    reader.before = world.GetPrevious<Enemy>(reader.target).health;
+    reader.before += world.GetPrevious<Enemy>(reader.target).armor;
 }
 
 [Tick]
 system Reader_Looped(mut Reader reader, World world)
 {
     reader.looped = 0;
-    for (int step = 0; step < 3; step++)
-    {
-        var target = world.Get<Enemy>(reader.target);
-        reader.looped += target.health * step + target.armor;
-    }
+    for (int step = 0; step < 3; step++) reader.looped += world.Get<Enemy>(reader.target).health * step + world.Get<Enemy>(reader.target).armor;
 }
 
 [Tick]
 system Reader_Left(mut Reader reader, World world)
 {
-    var target = world.Get<Enemy>(reader.target);
-    float health = target.health;
+    float health = world.Get<Enemy>(reader.target).health;
     if (health <= 0) return;
-    reader.left = health + target.armor + target.level;
+    reader.left = health + world.Get<Enemy>(reader.target).armor + world.Get<Enemy>(reader.target).level;
 }
 
 [Tick]
 system Reader_Kept(mut Reader reader, World world)
 {
-    var target = world.Get<Enemy>(reader.target);
-    reader.kept = target.health;
-    reader.least = target.armor;
-    reader.kept += target.level;
+    reader.kept = world.Get<Enemy>(reader.target).health;
+    reader.least = world.Get<Enemy>(reader.target).armor;
+    reader.kept += world.Get<Enemy>(reader.target).level;
 }
 
 [Tick]
 system Reader_Lettered(mut Reader reader, World world)
 {
-    var target = world.Get<Enemy>(reader.target);
-    reader.lettered = target.health;
+    reader.lettered = world.Get<Enemy>(reader.target).health;
     reader.a = 3;
     reader.raw = reader.a + 1;
-    reader.lettered += target.armor;
+    reader.lettered += world.Get<Enemy>(reader.target).armor;
 }
 
 component Trio
@@ -355,10 +342,9 @@ component Trio
 [Tick]
 system Trio_Tick(mut Trio trio, World world)
 {
-    var target = world.Get<Enemy>(trio.target);
-    float health = target.health;
-    float armor = target.armor;
-    trio.sum = health + armor + target.at.x;
+    float health = world.Get<Enemy>(trio.target).health;
+    float armor = world.Get<Enemy>(trio.target).armor;
+    trio.sum = health + armor + world.Get<Enemy>(trio.target).at.x;
 }
 
 struct Span

@@ -28,7 +28,8 @@ component Hand
 [Tick]
 system Hand_Tick(Hand hand, World world, without UnityEngine.Inactive)
 {
-    if (IOpens_has(hand.door, world)) IOpens_Use_any() at hand.door;
+    Entity opens = hand.door;
+    if (IOpens_has(opens, world)) IOpens_Use_any() at opens;
 }
 
 scene Main { }

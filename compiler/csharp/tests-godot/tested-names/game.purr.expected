@@ -240,6 +240,9 @@ void Yard_Steps() given (mut Yard yard, mut World world)
         world.Edit<Truck>(truck, otherTruck)
         {
             otherTruck.load = yard.form - 1;
+        }
+        world.Edit<Truck>(truck, otherTruck)
+        {
             otherTruck.load += yard.at;
         }
     }
@@ -267,6 +270,9 @@ void Yard_Works() given (mut Yard yard, mut World world)
         world.Edit<Truck>(truck, otherTruck)
         {
             otherTruck.load = yard.form - 1;
+        }
+        world.Edit<Truck>(truck, otherTruck)
+        {
             otherTruck.load += yard.asked;
         }
     }
@@ -289,9 +295,12 @@ void Yard_TriedFirst() given (mut Yard yard, mut World world)
 {
     var truck = Entity<Truck>(yard.last);
     yard.last = yard.spare;
-    world.Edit<Truck>(Maybe(truck), otherTruck)
+    if (world.Has<Truck>(truck))
     {
-        otherTruck.load = yard.form;
+        world.Edit<Truck>(truck, otherTruck)
+        {
+            otherTruck.load = yard.form;
+        }
     }
 }
 
@@ -305,10 +314,12 @@ void Yard_Whichever() given (mut Yard yard, mut World world)
         {
             otherUnit.health = yard.form;
         }
-        var unitHealth = world.Get<Unit>(unit).health;
-        world.Edit<Truck>(yard.first, first)
+        if (unit == yard.first)
         {
-            if (unit == yard.first) first.load = unitHealth;
+            world.Edit<Truck>(yard.first, first)
+            {
+                first.load = world.Get<Unit>(unit).health;
+            }
         }
     }
 }
@@ -426,6 +437,9 @@ void Yard_Hauls() given (Yard yard, mut World world)
     world.Edit<Truck>(yard.second, second)
     {
         second.next = Entity<Unit>(yard.first);
+    }
+    world.Edit<Truck>(yard.second, second)
+    {
         second.hauls = yard.form;
     }
 }
@@ -440,10 +454,9 @@ void Yard_Before() given (mut Yard yard, mut World world)
     if (world.HasPrevious<Truck>(truck))
     {
         yard.last = yard.spare;
-        var truckLoad = world.GetPrevious<Truck>(truck).load;
         world.Edit<Truck>(yard.first, first)
         {
-            first.load = truckLoad;
+            first.load = world.GetPrevious<Truck>(truck).load;
         }
     }
 }

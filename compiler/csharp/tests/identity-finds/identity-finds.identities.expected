@@ -23,7 +23,7 @@
         { "name": "at", "key": "at", "kind": "state", "serialized": true, "shape": 0 }
       ],
       "requires": [],
-      "methods": [{ "purr": "Radar_Count", "method": "Count", "kind": "simulate", "line": 14 }, { "purr": "Radar_Nearest", "method": "Nearest", "kind": "simulate", "line": 25 }, { "purr": "Radar_Near", "method": "Near", "kind": "simulate", "line": 40 }, { "purr": "Radar_Others", "method": "Others", "kind": "simulate", "line": 52 }, { "purr": "Radar_Burn", "method": "Burn", "kind": "simulate", "line": 69 }, { "purr": "Radar_Scorch", "method": "Scorch", "kind": "simulate", "line": 81 }, { "purr": "Radar_Strike", "method": "Strike", "kind": "simulate", "line": 92 }, { "purr": "Radar_Drain", "method": "Drain", "kind": "simulate", "line": 99 }, { "purr": "Radar_Mend", "method": "Mend", "kind": "simulate", "line": 111 }, { "purr": "Radar_Twice", "method": "Twice", "kind": "simulate", "line": 122 }],
+      "methods": [{ "purr": "Radar_Count", "method": "Count", "kind": "simulate", "line": 14 }, { "purr": "Radar_Nearest", "method": "Nearest", "kind": "simulate", "line": 25 }, { "purr": "Radar_Near", "method": "Near", "kind": "simulate", "line": 40 }, { "purr": "Radar_Others", "method": "Others", "kind": "simulate", "line": 52 }, { "purr": "Radar_Burn", "method": "Burn", "kind": "simulate", "line": 68 }, { "purr": "Radar_Scorch", "method": "Scorch", "kind": "simulate", "line": 80 }, { "purr": "Radar_Strike", "method": "Strike", "kind": "simulate", "line": 91 }, { "purr": "Radar_Drain", "method": "Drain", "kind": "simulate", "line": 98 }, { "purr": "Radar_Mend", "method": "Mend", "kind": "simulate", "line": 110 }, { "purr": "Radar_Twice", "method": "Twice", "kind": "simulate", "line": 121 }],
       "commands": [] }
   ],
   "shapes": [

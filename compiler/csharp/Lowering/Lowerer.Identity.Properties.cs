@@ -345,7 +345,8 @@ namespace PurrNet.Cheetah.CSharp
                 if (held?.Kind == Hold.Lookup && known.Self != null && known.Self.Use != Access.None)
                 {
                     Reach(getter);
-                    return Called(Reference(getter), known, Enumerable.Empty<string>(), at, on);
+                    // (one that may have changed since: the World's, as for another entity)
+                    return LookedUp(held.Variable) != null ? CalledAt(Reference(getter) + "()", code.Own, at) : Called(Reference(getter), known, Enumerable.Empty<string>(), at, on);
                 }
             }
             // ...and on a component the code is handed, its entity, handed beside it (Identity.Entities, Handed)

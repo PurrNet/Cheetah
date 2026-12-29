@@ -1,0 +1,9 @@
+// expect: a task can't be handed a component as itself: it goes on when the entity may have changed
+// expect: take the 'Entity', and read it with 'world.Get<Shield>(entity)'
+scene Main { }
+component Shield { int left; }
+async void Watch(in Shield from)
+{
+    await Wait.Ticks(1);
+    if (from.left == 0) return;
+}

@@ -218,7 +218,7 @@ namespace PurrNet.Cheetah.CSharp
                     Line(1, "return " + Expression(get.ExpressionBody.Expression) + ";");
                     break;
                 case AccessorDeclarationSyntax get when get.Body != null:
-                    Statements(get.Body.Statements, 1, "return");
+                    Statements(get.Body.Statements, 1);
                     break;
             }
             Line(0, "}");

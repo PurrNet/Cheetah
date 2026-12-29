@@ -65,7 +65,7 @@ PURR_TEST(identity_kept_controllers_run_moved_and_set_from_another_object)
     const purr_float3 first = at(&w, 0);
     // Along x at 3 m/s; what was read after the Move is where the walker is, and it read its settings as they were
     PURR_CHECK(near(first.x, 9 * 0.06f, 0.07f) && near(first.x, c.at.x, 1e-5f));
-    PURR_CHECK(c.slope == 45 && c.height == 2 && c.radius == 0.5f && c.on && !c.rewinds && c.found == 3 && c.missing);
+    PURR_CHECK(c.slope == 45 && c.height == 2 && c.radius == 0.5f && c.on && !c.rewinds && c.found == 4 && c.missing);
     PURR_CHECK(c.tall == 2);
     // SimpleMove along z at 1 m/s, landed, and Unity's own type along -z
     PURR_CHECK(at(&w, 1).z > 4.1f && at(&w, 2).z < 8 - 0.1f);
@@ -114,6 +114,30 @@ PURR_TEST(identity_kept_controllers_run_sized_from_its_size)
     PURR_CHECK(sized(&w, "its width by its height", 1.25f, 0.25f, 1.5f));
     ticks(&w, 2);
     PURR_CHECK(sized(&w, "shorter by a quarter", 1, 0.25f, 1.5f));
+    purr_world_free(&w);
+}
+
+// What a line sets of its own controller, the next reads by the field that names it
+PURR_TEST(identity_kept_controllers_run_one_controller_by_two_names)
+{
+    purr_world w = {0};
+    purr_world_init(&w, 1.0f / 50.0f);
+    int seen = 0;
+    for (int i = 0; i < 10; i++) {
+        purr_world_tick(&w);
+        for (uint32_t k = 0; k < w.entities.next_unused; k++) {
+            const purr_entity e = purr_entity_in_slot(&w.entities, k);
+            if (!purr_has_Mirror(&w, e)) continue;
+            const Mirror m = purr_get_Mirror(&w, e);
+            if (m.slopeSet == 0) continue;
+            seen++;
+            if (seen <= 3) printf("    slope %g, set %g; height %g, set %g\n", (double)m.slope, (double)m.slopeSet, (double)m.height, (double)m.heightSet);
+            PURR_CHECK(m.slopeSet == (m.slope == 30 ? 40.0f : 30.0f));
+            PURR_CHECK(m.heightSet == (m.height == 1.5f ? 1.25f : 1.5f) && m.sum == m.heightSet * 2);
+            PURR_CHECK(seen > 1 || (m.slope == 45 && m.height == 2));
+        }
+    }
+    PURR_CHECK(seen >= 5);
     purr_world_free(&w);
 }
 

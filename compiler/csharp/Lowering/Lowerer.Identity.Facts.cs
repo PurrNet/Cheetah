@@ -46,8 +46,9 @@ namespace PurrNet.Cheetah.CSharp
             public InvocationExpressionSyntax Call;         // The GetComponent or TryGetComponent call
             public string Has;                              // The bool a declared local's test reads
             public bool Read, Written;
-            public bool Again;                              // Read after something else may have changed it: asked of the World at each read (Identity.Facts.Own)
-            public bool Named => Read && !Again || Written; // The code has it under its name
+            // The code has it under its name: one it changes, or a copy, as a struct's local is in C#. A class's is asked of
+            // the World where the code reads it, as it is there (LookedUp)
+            public bool Named => Written || Read && Type.TypeKind == TypeKind.Struct;
             public IfStatementSyntax EditIf, EditRest;      // Where a written one is edited: an `if`'s block, or the rest of the method
             public SyntaxNode Refused;                      // A write no Edit can take
         }
@@ -57,7 +58,7 @@ namespace PurrNet.Cheetah.CSharp
             public INamedTypeSymbol Type;
             public VariableDeclaratorSyntax Declarator;
             public InvocationExpressionSyntax Call;
-            public bool Top, Leading, Tested;
+            public bool Top, Leading, Tested, Written;
         }
 
         sealed class Filter
@@ -173,11 +174,8 @@ namespace PurrNet.Cheetah.CSharp
             public readonly Dictionary<ISymbol, FoundLoop> Found = new Dictionary<ISymbol, FoundLoop>(SymbolEqualityComparer.Default);
             public readonly List<FoundQuery> Queries = new List<FoundQuery>();
             public readonly HashSet<ISymbol> Edited = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-            // ...by it or by what it calls, and the fields they write (Identity.Facts.Own)
-            public readonly HashSet<ISymbol> Reaches = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-            // ...and whether that is where an object is, or how fast it goes: its Transform, its Godot body
-            public bool Moves;
-            public bool? MovesOthers;
+            // ...by it or by what it calls (Identity.Facts.Handed)
+            public readonly HashSet<ISymbol> Changes = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
             // ...and whether it sets an object's layer, which its colliders' filters follow (Unity.Physics.Layers)
             public bool LayerSet, ColliderSwitched, ControllerSwitched;
             // Godot host mode: body/character/layers/car bindings on the identity's own entity (Lowerer.Godot.Nodes.cs)
@@ -1602,10 +1600,17 @@ namespace PurrNet.Cheetah.CSharp
                             {
                                 // A struct taken out of the entity is a copy in C#: changing it changes nothing there. What
                                 // TryGetComponent names is the entity's own, as where the test isn't at the top (Lookups)
-                                if (bound.Type.TypeKind == TypeKind.Struct && !(f.Candidates.TryGetValue(symbol, out var taken) && taken.Declarator == null))
+                                bool tried = f.Candidates.TryGetValue(symbol, out var taken) && taken.Declarator == null;
+                                if (bound.Type.TypeKind == TypeKind.Struct && !tried)
+                                {
                                     f.CopyWrites.Add(target);
+                                }
                                 else
+                                {
                                     bound.Use = Access.Write;
+                                    if (tried)
+                                        taken.Written = true;
+                                }
                             }
                             else if (f.Lookups.TryGetValue(symbol, out var lookup))
                             {
@@ -1904,7 +1909,8 @@ namespace PurrNet.Cheetah.CSharp
                                 changed |= EntityPassed(f, argument);
                         }
                     }
-                    changed |= ReachOwn(f); // (Identity.Facts.Own)
+                    changed |= ReachHanded(f); // (Identity.Facts.Handed)
+                    changed |= ReachCopies(f); // (Identity.Copies)
                 }
             }
         }

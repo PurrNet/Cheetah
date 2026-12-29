@@ -604,10 +604,11 @@ namespace PurrNet.Cheetah.CSharp
                     RefKind.Out => "out ",
                     _ => "",
                 };
-                // An identity is a class in C#, which a method changes through any parameter: `mut` where it does
-                if (IsIdentity(p.Type) && p.RefKind == RefKind.None && p.ContainingSymbol is IMethodSymbol owner
-                    && facts.TryGetValue(owner.OriginalDefinition, out var learned) && learned.Aliases.TryGetValue(p, out var component) && component.Use == Access.Write)
-                    modifier = "mut ";
+                // An identity is a class in C#, which a method changes through any parameter: `mut` where it does, and
+                // `in` where it reads it, so that it sees what is changed of the same object meanwhile
+                if (IsIdentity(p.Type) && (p.RefKind == RefKind.None || p.RefKind == RefKind.In) && p.ContainingSymbol is IMethodSymbol owner
+                    && facts.TryGetValue(owner.OriginalDefinition, out var learned) && learned.Aliases.TryGetValue(p, out var component))
+                    modifier = component.Use == Access.Write ? "mut " : component.Use == Access.Read && HandedItself(learned) ? "in " : "";
                 // So is one of the game's data classes: what the method changes of it is changed where the caller
                 // keeps it (Lowerer.Data.Changed.cs)
                 if (p.ContainingSymbol is IMethodSymbol native && !IsWorker(native) &&
@@ -704,7 +705,7 @@ namespace PurrNet.Cheetah.CSharp
                     // A coroutine a name stops keeps its count of stops as it starts (Identity.Stops)
                     if (StopsKept(method.Body) is string count)
                         Line(depth + 1, count);
-                    Statements(method.Body.Statements, depth + 1, "return");
+                    Statements(method.Body.Statements, depth + 1);
                     break;
                 // A property's `get`, as a function: its `=>`, or its accessor
                 case ArrowExpressionClauseSyntax arrow:
@@ -714,7 +715,7 @@ namespace PurrNet.Cheetah.CSharp
                     ExpressionBody(accessor.ExpressionBody.Expression, true, depth + 1);
                     break;
                 case AccessorDeclarationSyntax accessor when accessor.Body != null:
-                    Statements(accessor.Body.Statements, depth + 1, "return");
+                    Statements(accessor.Body.Statements, depth + 1);
                     break;
                 // A lambda subscribed to an event, as a function (Identity.Events.Lambdas)
                 case AnonymousFunctionExpressionSyntax lambda when lambda.ExpressionBody != null:
@@ -722,7 +723,7 @@ namespace PurrNet.Cheetah.CSharp
                     ExpressionBody(lambda.ExpressionBody, model.GetSymbolInfo(lambda).Symbol is IMethodSymbol gives && !gives.ReturnsVoid, depth + 1);
                     break;
                 case AnonymousFunctionExpressionSyntax lambda when lambda.Block != null:
-                    Statements(lambda.Block.Statements, depth + 1, "return");
+                    Statements(lambda.Block.Statements, depth + 1);
                     break;
             }
         }
@@ -737,9 +738,9 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             if (returns)
             {
-                // What `=> a + a` reads more than once is read once, as a `return` statement's is
+                // (with what goes before it, as a `return` statement's: Lowerer.Ahead.cs)
                 var given = new List<string>();
-                string returned = Once(expression, given, () => Return(expression));
+                string returned = WithAhead(expression, given, () => Return(expression));
                 foreach (var read in given)
                     Line(depth, read);
                 Line(depth, returned);

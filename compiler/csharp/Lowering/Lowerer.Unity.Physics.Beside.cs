@@ -69,7 +69,7 @@ namespace PurrNet.Cheetah.CSharp
         // The component of `type` a body has beside it, as the code reaches it at `at`: the own body's, handed to the
         // method; or the name its Edit's block has it under, or a copy read through the World. Null, said, for a change
         // that isn't a statement of its own, for one of a body as the tick started, and for no body
-        string BesideOf(ExpressionSyntax receiver, SyntaxNode at, INamedTypeSymbol type, bool changes, string noun)
+        string BesideOf(ExpressionSyntax receiver, SyntaxNode at, INamedTypeSymbol type, bool changes)
         {
             if (code != null && BoundOf(receiver, code) is Bound own && IsMovedBody(own.Type))
                 return code.Find(type)?.Name ?? "default";
@@ -84,11 +84,7 @@ namespace PurrNet.Cheetah.CSharp
                         : at is InvocationExpressionSyntax ? $"Call `{at}` on its own line." : $"Set `{at}` in its own statement: `{at} = ...;`");
                     return null;
                 }
-                int names = editNames;
-                string text = ReferenceComponent(held, at);
-                if (edit == null && names == editNames)
-                    text = Hoisted(text, receiver, (LastName(body.Variable == null ? body.Entity : NamedBy(receiver)) ?? "other") + noun);
-                return text;
+                return ReferenceComponent(held, at);
             }
             // Any other: what RigidbodyOn says of it
             if (at is InvocationExpressionSyntax asked ? IsRigidbody2D(model.GetSymbolInfo(asked).Symbol?.ContainingType) : IsRigidbody2D(model.GetSymbolInfo(at).Symbol?.ContainingType))

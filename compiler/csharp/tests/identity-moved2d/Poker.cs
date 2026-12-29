@@ -30,8 +30,8 @@ public class Poker : SimulatedIdentity
 
     void ApplyPoke()
     {
-        if (pokeCheck) // expect: PCS0903
-            stickObject.transform.localPosition = pokePosition; // expect: PCS0938
+        if (pokeCheck)
+            stickObject.transform.localPosition = pokePosition; // expect: PCS0903 PCS0938
         else
             stickObject.transform.localPosition = Vector3.zero;
     }

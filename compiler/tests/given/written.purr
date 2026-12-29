@@ -168,8 +168,10 @@ bool Unit_seen<T>(mut Unit purrSelf, T mark) where T : comparable { return Unit_
 [Tick, After(Marks)] system Sights(Unit purrSelf, mut World purrWorld, mut UnitStatics purrStatics)
 {
     purrWorld.Edit<Unit>(Entity<Unit>(purrSelf.target), purrHeld1) { Unit_marks(purrHeld1, 3, purrSelf.hp); }
-    purrWorld.Edit<Unit>(Maybe(Entity<Unit>(purrSelf.target)), purrHeld2) { Unit_hit(purrHeld2, 1); }
-    if (purrWorld.Has<Unit>(Entity<Unit>(purrSelf.target))) { Unit_tell(purrWorld.Get<Unit>(Maybe(Entity<Unit>(purrSelf.target))), purrStatics); }
+    Entity<Unit> purrAt2 = purrWorld.Get<Unit>(this).target; // (what the Edit changed may be this one's)
+    purrWorld.Edit<Unit>(Maybe(Entity<Unit>(purrAt2)), purrHeld3) { Unit_hit(purrHeld3, 1); }
+    Entity<Unit> purrAt4 = purrWorld.Get<Unit>(this).target;
+    if (purrWorld.Has<Unit>(Entity<Unit>(purrAt4))) { Unit_tell(purrWorld.Get<Unit>(Maybe(Entity<Unit>(purrAt4))), purrStatics); }
 }
 void Unit_tell(Unit purrSelf, mut UnitStatics purrStatics) { purrStatics.made += purrSelf.hp + 1; }
 int purrAt_Unit_hit(mut World purrWorld, Entity<Unit> purrTarget, int amount)

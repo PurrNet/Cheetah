@@ -1,0 +1,63 @@
+#include "find.h"
+
+// One walk of the tree, which stops at the first expression `test` holds of
+typedef struct walk {
+    find_test *test;
+    const void *with;
+    const each_in *each; // ...or tells of all it goes through
+} walk;
+
+static const expr *in_stmt(const walk *w, const stmt *s);
+
+static const expr *in_expr(const walk *w, const expr *e)
+{
+    if (!e) return NULL;
+    if (w->test && w->test(e, w->with)) return e;
+    if (w->each) w->each->expr(e, w->each->with);
+    const expr *found = NULL;
+    if ((found = in_expr(w, e->object)) || (found = in_expr(w, e->lhs)) || (found = in_expr(w, e->rhs)) || (found = in_expr(w, e->cond))) return found;
+    for (int i = 0; i < e->args.count; i++) if ((found = in_expr(w, e->args.items[i]))) return found;
+    for (int i = 0; i < e->written.count; i++) if ((found = in_expr(w, e->written.items[i]))) return found;
+    for (int i = 0; i < e->inits.count; i++) if ((found = in_expr(w, e->inits.items[i].value))) return found;
+    if ((found = in_expr(w, e->lambda_body)) || (found = in_expr(w, e->priority_arg)) || (found = in_expr(w, e->callable_receiver))
+        || (found = in_expr(w, e->task_source)) || (found = in_stmt(w, e->block)) || (found = in_stmt(w, e->step))
+        || (found = in_stmt(w, e->compare[0])) || (found = in_stmt(w, e->compare[1])) || (found = in_stmt(w, e->out_local))) return found;
+    return in_stmt(w, e->binding);
+}
+
+static const expr *in_stmt(const walk *w, const stmt *s)
+{
+    if (!s) return NULL;
+    if (w->each) w->each->stmt(s, w->each->with);
+    const expr *found = NULL;
+    for (int i = 0; i < s->stmts.count; i++) if ((found = in_stmt(w, s->stmts.items[i]))) return found;
+    for (int i = 0; i < s->cases.count; i++) {
+        const switch_case *part = &s->cases.items[i];
+        for (int k = 0; k < part->labels.count; k++) if ((found = in_expr(w, part->labels.items[k]))) return found;
+        for (int k = 0; k < part->body.count; k++) if ((found = in_stmt(w, part->body.items[k]))) return found;
+    }
+    if ((found = in_expr(w, s->cond)) || (found = in_expr(w, s->value)) || (found = in_expr(w, s->target)) || (found = in_expr(w, s->property_set))
+        || (found = in_expr(w, s->by)) || (found = in_expr(w, s->offset)) || (found = in_stmt(w, s->init)) || (found = in_stmt(w, s->step))
+        || (found = in_stmt(w, s->then_stmt))) return found;
+    return in_stmt(w, s->else_stmt);
+}
+
+const expr *find_in_expr(const expr *e, find_test *test, const void *with)
+{
+    return in_expr(&(walk){.test = test, .with = with}, e);
+}
+
+const expr *find_in_stmt(const stmt *s, find_test *test, const void *with)
+{
+    return in_stmt(&(walk){.test = test, .with = with}, s);
+}
+
+void each_in_expr(const expr *e, const each_in *each)
+{
+    in_expr(&(walk){.each = each}, e);
+}
+
+void each_in_stmt(const stmt *s, const each_in *each)
+{
+    in_stmt(&(walk){.each = each}, s);
+}

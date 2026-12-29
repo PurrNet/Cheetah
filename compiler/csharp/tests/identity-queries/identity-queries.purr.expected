@@ -63,9 +63,12 @@ system Grounder_Look(Transform transform, mut Grounder grounder, Box3D.Physics p
         grounder.normal = hit.normal;
         grounder.ledge = UnityPlace3D(world, hit.entity).c3.xyz;
         var target = Entity<Target>(hit.part);
-        world.Edit<Target>(Maybe(target), otherTarget)
+        if (world.Has<Target>(target))
         {
-            otherTarget.hits += 1;
+            world.Edit<Target>(target, otherTarget)
+            {
+                otherTarget.hits += 1;
+            }
         }
     }
     grounder.onFloor = UnityRaycast(physics, UnityRay { origin = transform.position, direction = UnityVector3Normalized(float3(0, -1, 0) * 3) }, 5.0, 1, true, out UnityRaycastHit floor);

@@ -113,10 +113,7 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
             if (!a.IsKind(SyntaxKind.SimpleAssignmentExpression))
                 return Refused(a, $"`eulerAngles {a.OperatorToken.Text}` isn't supported in simulated code. Keep the angles in a field, change that, then set `{m.Expression} = Quaternion.Euler(angles);`.");
-            // The rotation is what is assigned (Identity.Shared)
-            string rotation = Expression(m.Expression);
-            Changes(m.Expression, rotation);
-            return rotation + " = quaternion.Euler(" + Operand(a.Right, Expression(a.Right)) + " * 0.017453292)";
+            return Expression(m.Expression) + " = quaternion.Euler(" + Operand(a.Right, Expression(a.Right)) + " * 0.017453292)";
         }
 
         // A member of Unity's math refused: with its reason, or (a member no one decided, which the coverage test

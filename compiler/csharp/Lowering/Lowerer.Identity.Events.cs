@@ -1009,7 +1009,7 @@ namespace PurrNet.Cheetah.CSharp
                 // in the call (CodeHanded)
                 if (h.Single && i < invoke.Parameters.Length && IsIdentity(invoke.Parameters[i].Type))
                 {
-                    passed.Add(EntityText(value));
+                    passed.Add(SaidToBe(value, (INamedTypeSymbol)invoke.Parameters[i].Type, EntityText(value)));
                     continue;
                 }
                 passed.Add(Expression(value));
@@ -1333,7 +1333,7 @@ namespace PurrNet.Cheetah.CSharp
                 bool read = identity && h.Reads[p.Ordinal];
                 reads.Add(read ? Fresh(taken, name + "Read") : null);
                 if (read)
-                    head.Add(ComponentName(p.Type) + " " + reads[reads.Count - 1]);
+                    head.Add("in " + ComponentName(p.Type) + " " + reads[reads.Count - 1]);
             }
             return values;
         }

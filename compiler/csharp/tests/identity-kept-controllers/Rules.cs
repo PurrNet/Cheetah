@@ -2,7 +2,7 @@
 // the Box3D package, at 50 ticks a second: a Commander with no controller of its own, and three walkers over a floor
 // whose top is at y 0, in lanes 4 m apart along z, each on a CharacterController of Unity's defaults as the build bakes
 // one, a tenth of a meter up. The first two are moved by the Commander alone; the third is Unity's type's field. The
-// second's size is the Fitter's to set, from tick 30.
+// second's size is the Fitter's to set, from tick 30. In a lane of its own stands a Mirror, on a CharacterController too.
 
 using PurrNet.Cheetah;
 using PurrNet.Cheetah.Builtins;
@@ -27,6 +27,8 @@ public static class Rules
             unitys = third.GetComponent<UnityEngine.CharacterController>() }, new Transform { localPosition = new float3(0, 5, 0), localRotation = quaternion.identity, localScale = new float3(1, 1, 1) });
         var sized = second.GetComponent<PurrNet.Cheetah.PurrCharacterController>();
         Spawn(new Fitter { body = sized, same = sized });
+        Spawn(new Mirror(), new Transform { localPosition = new float3(0, 0.1f, 12), localRotation = quaternion.identity, localScale = new float3(1, 1, 1) },
+            new Body { type = BodyType.Kinematic }, new Capsule { offset = new float3(0, 1, 0) }, new CharacterController(), new Target(), new CollisionFilter());
     }
 
     static Walker Walker(int lane) => Spawn(new Walker { lane = lane }, new Transform { localPosition = new float3(0, 0.1f, 4 * lane), localRotation = quaternion.identity, localScale = new float3(1, 1, 1) },

@@ -78,8 +78,9 @@ public static class References
     [Simulate]
     static void Shoot(in Turret turret, ref World world)
     {
+        if (!world.Has<Health>(turret.target)) return;
         // C# keeps an `in` parameter out of a lambda: what the block takes of the turret is a local first
         int damage = turret.power * 2;
-        world.Edit(turret.target, (ref Health health) => { health.value -= damage; }); // expect: PCS0938
+        world.Edit(turret.target, (ref Health health) => { health.value -= damage; });
     }
 }

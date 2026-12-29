@@ -32,13 +32,15 @@ FIND(Bumper)
 FIND(Prober)
 FIND(Tugger)
 FIND(Weigher)
+FIND(Twin)
 
 // The body of the given mass that no class of the game's has: the crate, the block, the box
 static bool find_body(const float mass, Box3D_Body *out)
 {
     for (uint32_t i = 0; i < world.entities.next_unused; i++) {
         const purr_entity e = purr_entity_in_slot(&world.entities, i);
-        if (!purr_has_Box3D_Body(&world, e) || purr_has_Car(&world, e) || purr_has_Pusher(&world, e) || purr_has_Bumper(&world, e)) continue;
+        if (!purr_has_Box3D_Body(&world, e) || purr_has_Car(&world, e) || purr_has_Pusher(&world, e) || purr_has_Bumper(&world, e)
+            || purr_has_Twin(&world, e)) continue;
         const Box3D_Body body = purr_get_Box3D_Body(&world, e);
         if (body.mass != mass) continue;
         *out = body;
@@ -177,6 +179,25 @@ PURR_TEST(identity_kept_bodies_run_a_push_after_every_method_is_its_ticks)
     PURR_CHECK(g.liftedAt == g.movingAt + 1);
     if (g.risingAt != g.liftedAt) printf("    lifted in the tick Lift counts %d, seen rising in the tick Watch counts %d\n", g.liftedAt, g.risingAt);
     PURR_CHECK(g.risingAt == g.liftedAt);
+    purr_world_free(&world);
+}
+
+// One's own body by two names, beside the script and by a field that names it: what a line sets by one, the next line
+// reads by the other
+PURR_TEST(identity_kept_bodies_run_one_body_by_two_names)
+{
+    begin();
+    Twin twin = {0};
+    for (int i = 0; i < 6 && !(find_Twin(&twin) && twin.ticks == 1); i++) purr_world_tick(&world);
+    for (int t = 1; t <= 4; t++) {
+        if (t > 1) purr_world_tick(&world);
+        PURR_REQUIRE(find_Twin(&twin) && twin.ticks == t);
+        const float speed = (float)t;
+        PURR_CHECK(near3("Twin.moving", t, twin.moving, 0, speed - 1, 0));
+        PURR_CHECK(near3("Twin.movingSet", t, twin.movingSet, 0, speed, 0));
+        PURR_CHECK(near3("Twin.both", t, twin.both, 0, speed * 2, 0));
+        PURR_CHECK(twin.mass == (t % 2 ? 2.0f : 3.0f) && twin.massSet == (t % 2 ? 3.0f : 2.0f));
+    }
     purr_world_free(&world);
 }
 

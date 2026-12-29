@@ -908,7 +908,7 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var test in tests)
                 Line(depth + 1, "if (" + Not(AskedOf(test, list + "[" + number + "]", depth + 1, Condition)) + ") continue;");
             if (loop.Statement is BlockSyntax block)
-                Statements(block.Statements, depth + 1, "continue");
+                Statements(block.Statements, depth + 1);
             else
                 Statement(loop.Statement, depth + 1);
             Line(depth, "}");
@@ -1389,7 +1389,7 @@ namespace PurrNet.Cheetah.CSharp
                         var undo = Take(plan, depth + 1, s, true, back);
                         var names = dataOpen;
                         var first = new List<string>();
-                        string value = Once(within, first, () => Expression(within));
+                        string value = WithAhead(within, first, () => Expression(within));
                         foreach (var read in first)
                             Line(depth + 1, read);
                         // What an `if` runs is written in the block these are in, so nothing taken out there has their names

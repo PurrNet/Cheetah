@@ -357,7 +357,7 @@ static void find_held_rows(gen *g)
             decl *d = prog->decls.items[i];
             for (int k = -1; k < d->methods.count; k++) {
                 decl *code = k < 0 ? d : d->methods.items[k];
-                if (!code->rows_held && code->body && gather_find_stmt(code->body, calls_held_rows, NULL)) code->rows_held = grew = true;
+                if (!code->rows_held && code->body && find_in_stmt(code->body, calls_held_rows, NULL)) code->rows_held = grew = true;
             }
         }
     }

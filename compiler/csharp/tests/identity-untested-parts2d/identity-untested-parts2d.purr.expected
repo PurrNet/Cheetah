@@ -38,9 +38,8 @@ system Prober2D_Parts(mut Prober2D prober2D, mut World world)
 system Prober2D_Casts(mut Prober2D prober2D, Box2D.Physics physics2D, mut World world)
 {
     mut var hit = UnityRaycast2D(physics2D, prober2D.at, float2(0, -1), 10000, -5);
-    var hitPosition = UnityPlace2D(world, hit.entity).c3.xyz;
-    prober2D.at = hitPosition.xy;
-    if (UnityMet2D(hit)) prober2D.at = hitPosition.xy;
+    prober2D.at = UnityPlace2D(world, hit.entity).c3.xyz.xy;
+    if (UnityMet2D(hit)) prober2D.at = UnityPlace2D(world, hit.entity).c3.xyz.xy;
     if (hit.part != default) UnityCollider2DSwitch(world, hit.part, true);
 }
 

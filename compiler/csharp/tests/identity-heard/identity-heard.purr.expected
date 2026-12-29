@@ -121,6 +121,9 @@ event(PlayerJoined joined) Lobby_Seat(mut Lobby lobby, mut Score score, mut Rost
         world.Edit<Seat>(free.entity, seat)
         {
             seat.taken = true;
+        }
+        world.Edit<Seat>(free.entity, seat)
+        {
             seat.player = joined.player;
         }
         free.entity.Send(Seated { by = this });

@@ -69,7 +69,7 @@ namespace PurrNet.Cheetah.CSharp
             var arguments = call.ArgumentList.Arguments;
             if (arguments.Any(a => a.NameColon != null) || arguments.Count != method.Parameters.Length)
                 return RefuseAt(call, "PCS0533", $"`{name}` can't use argument names in simulated code. Pass them in order.");
-            string target = BesideOf(receiver, call, BodyTarget, true, "Target");
+            string target = BesideOf(receiver, call, BodyTarget, true);
             if (target == null)
                 return "default";
             switch (name)

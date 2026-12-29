@@ -15,10 +15,20 @@ component Clerk
 system Clerk_Tidy(mut Clerk clerk, mut World world)
 {
     clerk.ticks++;
-    world.Edit<Inventory>(Maybe(clerk.inventory), inventory)
+    if (!world.Has<Inventory>(clerk.inventory)) return;
+    if (clerk.ticks % 3 == 0)
     {
-        if (clerk.ticks % 3 == 0) inventory.slots.Add(ItemStack { item = 100 + clerk.ticks, count = 1 });
-        if (clerk.ticks % 5 == 0) inventory.slots.RemoveAt(0);
+        world.Edit<Inventory>(clerk.inventory, inventory)
+        {
+            inventory.slots.Add(ItemStack { item = 100 + clerk.ticks, count = 1 });
+        }
+    }
+    if (clerk.ticks % 5 == 0)
+    {
+        world.Edit<Inventory>(clerk.inventory, inventory)
+        {
+            inventory.slots.RemoveAt(0);
+        }
     }
 }
 
@@ -107,9 +117,8 @@ system Shopper_Browse(mut Shopper shopper, World world)
     shopper.total = sum;
     shopper.priced = 0;
     foreach (var price in world.Get<Inventory>(shopper.inventory).prices) shopper.priced += price.value;
-    var inventory = world.Get<Inventory>(shopper.inventory);
-    shopper.kinds = inventory.kinds.count;
-    shopper.last = inventory.slots.count > 0 ? inventory.slots[inventory.slots.count - 1].item : 0;
+    shopper.kinds = world.Get<Inventory>(shopper.inventory).kinds.count;
+    shopper.last = world.Get<Inventory>(shopper.inventory).slots.count > 0 ? world.Get<Inventory>(shopper.inventory).slots[world.Get<Inventory>(shopper.inventory).slots.count - 1].item : 0;
     shopper.bar = world.Get<Inventory>(shopper.inventory).hotbar.count + (world.Get<Inventory>(shopper.inventory).kinds.Has(0) ? 10 : 0);
 }
 

@@ -957,24 +957,25 @@ namespace PurrNet.Cheetah.CSharp
 
         // Whether `it` is so of a body where it runs for `root`'s entities, or of one it calls for its own entity there.
         // (Its facts have what the calls that run one body reach, but which body an open call runs is the entity's.)
-        bool RunsAny(Facts f, INamedTypeSymbol root, Func<Facts, bool> it, HashSet<IMethodSymbol> seen) =>
+        // `handed`: the ones it calls on a component a function is handed too, which is any entity's.
+        bool RunsAny(Facts f, INamedTypeSymbol root, Func<Facts, bool> it, HashSet<IMethodSymbol> seen, bool handed) =>
             f != null && seen.Add(f.Method) && (it(f)
-                || openSites.Count > 0 && f.Calls.Any(site => site.Through == null && site.Looked == null
-                    && RunsAny(Known(openSites.ContainsKey(site) ? Resolve(root, site.Callee) : site.Callee), root, it, seen)));
+                || openSites.Count > 0 && f.Calls.Any(site => site.Through == null && site.Looked == null && (handed || f.Entry || site.Receiver?.Parameter == null)
+                    && RunsAny(Known(openSites.ContainsKey(site) ? Resolve(root, site.Callee) : site.Callee), root, it, seen, handed)));
 
         // ...of the code being lowered, for the entities it's lowered for
-        bool RunsAny(Func<Facts, bool> it) =>
-            RunsAny(code, view ?? code.Identity, it, new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default));
+        bool RunsAny(Func<Facts, bool> it, bool handed = false) =>
+            RunsAny(code, view ?? code.Identity, it, new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default), handed);
 
         bool MovesItself => RunsAny(f => f.Transform == Access.Write);
 
-        // Whether the code changes something through the World (asked at each test: Identity.Tested)
+        // Whether the code changes something through the World (asked at each test)
         bool ChangesWorld
         {
             get
             {
                 if (changesWorld.Of != code || !Same(changesWorld.For, view))
-                    changesWorld = (code, view, RunsAny(f => f.World == Access.Write && (f == code || f.WorldParameter == null)));
+                    changesWorld = (code, view, RunsAny(f => f.World == Access.Write && (f == code || f.WorldParameter == null), handed: true));
                 return changesWorld.Is;
             }
         }
@@ -1216,7 +1217,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (!(Known(c.Target) is Facts callee))
                     continue;
-                if (RunsAny(callee, c.View, f => f.Transform == Access.Write, new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default)))
+                if (RunsAny(callee, c.View, f => f.Transform == Access.Write, new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default), handed: false))
                     d.MovesBy ??= c.Target.ContainingType.Name;
                 if (Same(c.View, c.Target.ContainingType))
                     Reach(c.Target);
@@ -1320,8 +1321,8 @@ namespace PurrNet.Cheetah.CSharp
                 return Parameters(new[] { p }, at);
             if (d.Whole.Contains(p.Ordinal))
                 return "Entity<" + ComponentName(p.Type) + "> " + p.Name + DefaultArgument(p);
-            bool changed = d.Cases.Any(c => p.Ordinal < c.Target.Parameters.Length && BodyBound(c, p) is Bound bound && bound.Use == Access.Write);
-            return (changed ? "mut " : "") + ComponentName(p.Type) + " " + p.Name + DefaultArgument(p);
+            var use = d.Cases.Where(c => p.Ordinal < c.Target.Parameters.Length).Select(c => BodyBound(c, p)?.Use ?? Access.None).DefaultIfEmpty().Max();
+            return (use == Access.Write ? "mut " : use == Access.Read ? "in " : "") + ComponentName(p.Type) + " " + p.Name + DefaultArgument(p);
         }
 
         // The component a body has of a parameter of the dispatcher's
@@ -1484,12 +1485,7 @@ namespace PurrNet.Cheetah.CSharp
             string entity = EntityOf(held, e);
             (string First, string Name)? kept = null;
             if (named != null)
-            {
-                string said = SaidToBe(e, tested, entity);
-                kept = NameKept(at, e, named, said);
-                if (kept == null)
-                    borrows[named] = said;
-            }
+                kept = NameKept(at, e, named, SaidToBe(e, tested, entity));
             // A class at or above the reference's own is had by every entity it names: whether there is one
             bool there = Same(tested, over) || IsAbove(tested, over);
             if (there && kept == null)

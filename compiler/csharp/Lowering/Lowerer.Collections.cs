@@ -333,7 +333,7 @@ namespace PurrNet.Cheetah.CSharp
                 // What is worked out is kept first, once
                 var lines = new List<string>();
                 source = ChainName(verb == "Add" ? "added" : "removed", call);
-                string value = Once(other, lines, () => Expression(other));
+                string value = WithAhead(other, lines, () => Expression(other));
                 foreach (var line in lines)
                     Line(depth, line);
                 var element = type is IArrayTypeSymbol array ? array.ElementType : (type as INamedTypeSymbol)?.TypeArguments.FirstOrDefault();

@@ -79,8 +79,8 @@ component Pickup
 [Tick]
 system Pickup_Look(mut Pickup pickup, World world, GameManagerStatics gameManagerStatics)
 {
-    if (!world.TryGet<GameManager>(gameManagerStatics.Instance, out var Instance)) return;
-    pickup.seen = Instance.score;
+    if (!world.Has<GameManager>(gameManagerStatics.Instance)) return;
+    pickup.seen = world.Get<GameManager>(gameManagerStatics.Instance).score;
 }
 
 [Tick]

@@ -39,10 +39,9 @@ system Lever_FixedUpdate(mut Lever lever, mut World world)
     if (!world.Has<Box2D.Body>(lever.lift) && world.Has<Slab>(lever.slab)) lever.lift = UnityRigidbody2DOn(world, lever.slab);
     if (lever.ticks >= 10 && lever.ticks < 20 && world.Has<Box2D.Body>(lever.lift))
     {
-        var liftBody = world.Get<Box2D.Body>(lever.lift);
         world.Edit<Box2D.Target>(lever.lift, target)
         {
-            UnityMovePosition2D(target, liftBody.position + float2(0, 1) * 0.05);
+            UnityMovePosition2D(target, world.Get<Box2D.Body>(lever.lift).position + float2(0, 1) * 0.05);
         }
     }
 }

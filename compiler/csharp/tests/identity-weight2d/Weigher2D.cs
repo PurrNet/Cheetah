@@ -22,8 +22,8 @@ public class Weigher2D : SimulatedIdentity
         if (found == null)
             return;
         var other = found.GetComponentInParent<PurrRigidbody2D>();
-        otherMass = other.mass; // expect: PCS0902 PCS0938
-        otherInertia = other.inertia; // expect: PCS0902
+        otherMass = other.mass; // expect: PCS0938
+        otherInertia = other.inertia;
         other.mass = 6;
         other.inertia = 0.5f;
         other.AddTorque(1, ForceMode2D.Impulse);
@@ -48,9 +48,9 @@ public class Weigher2D : SimulatedIdentity
         var same = Physics2D.OverlapPoint(new Vector2(30, 0)).GetComponentInParent<PurrRigidbody2D>();
         if (other == null || same == null)
             return;
-        other.mass = Mathf.Max(other.mass / 2, 1f); // expect: PCS0902
-        other.inertia = same.mass; // expect: PCS0902
+        other.mass = Mathf.Max(other.mass / 2, 1f);
+        other.inertia = same.mass;
         other.gravityScale = 0.5f;
-        other.linearDamping = same?.gravityScale ?? 0; // expect: PCS0902
+        other.linearDamping = same?.gravityScale ?? 0;
     }
 }

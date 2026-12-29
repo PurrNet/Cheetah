@@ -64,12 +64,13 @@ public class Tower : SimulatedIdentity
         if (marked.Count > 4) marked.RemoveAt(0);
     }
 
-    // ---- Changes: each an Edit, which Purr puts off to the end of the method where its block reads no World ----
+    // ---- Changes: each line an Edit, in the order of the lines. purrc puts them off to the end of the method with the
+    // tests and the values they go by, and makes one Edit of neighbours ----
 
     [Simulate]
     void Write() => target.health -= power; // expect: PCS0938
 
-    // The test that guards a change is the Edit's own: it skips an entity that is gone or has none
+    // The test that guards a change is the code's, where it is
     [Simulate]
     void WriteGuarded()
     {
@@ -77,7 +78,7 @@ public class Tower : SimulatedIdentity
         target.health -= power;
     }
 
-    // What the guard reads of the same component is tested inside the block
+    // A guard that reads the component the change is of: put off with the change
     [Simulate]
     void WriteTested()
     {
@@ -86,7 +87,7 @@ public class Tower : SimulatedIdentity
         target.armor = 0;
     }
 
-    // Changes in a row are one Edit
+    // Changes in a row
     [Simulate]
     void WriteSeveral()
     {
@@ -107,12 +108,12 @@ public class Tower : SimulatedIdentity
         for (int i = 0; i < power; i++) target.health -= i; // expect: PCS0938
     }
 
-    // What the change reads of another component is read before the block
+    // A change that reads another component of the same entity
     [Simulate]
     void WriteFromBody()
     {
         if (target == null) return;
-        target.health -= (int)target.GetComponent<Body>().mass;
+        target.health -= (int)target.GetComponent<Body>().mass; // expect: PCS0938
     }
 
     // Read as the tick started, another Enemy is no read of this tick's
@@ -121,7 +122,7 @@ public class Tower : SimulatedIdentity
 
     // Read as it is now, it may be the entity the change is for: one thread
     [Simulate]
-    void WriteFromOther() => target.health -= other.armor; // expect: PCS0902 PCS0938
+    void WriteFromOther() => target.health -= other.armor; // expect: PCS0938
 
     // A change of its own entity beside the Edit
     [Simulate]
@@ -132,11 +133,10 @@ public class Tower : SimulatedIdentity
         seen += 1;
     }
 
-    // ---- What a change takes of the row is worked out in the row, before the Edit ----
+    // ---- What a change takes of the row, which purrc works out in the row, on its thread ----
 
-    // The code's own test stays where it is, and so does the test of the reference, since something is worked out
-    // for the block: a tower that is cooling down or has no target does none of the work. What the guard reads of
-    // the target is tested in the block
+    // The code's own test is in the guard with those of the target: purrc asks it first, so a tower that is cooling
+    // down does none of the work
     [Simulate]
     void Fire()
     {
@@ -150,7 +150,7 @@ public class Tower : SimulatedIdentity
         if (target != null && cooldown <= 0 && target.armor < power) target.health -= (int)(power * Mathf.Sqrt(reach));
     }
 
-    // Nothing to work out: the test of the reference is the Edit's own skip
+    // Nothing to work out
     [Simulate]
     void FireLight()
     {

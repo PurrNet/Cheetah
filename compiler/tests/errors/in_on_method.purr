@@ -1,0 +1,9 @@
+// expect: 'in' is for a component a function is handed, and this is a method
+// expect: remove 'in': a Purr method's parameters are already read-only
+scene Main { }
+component Shield { int left; }
+struct Hit
+{
+    int by;
+    int Left(in Shield from) { return from.left - by; }
+}

@@ -12,6 +12,8 @@
 //                        `: refused <code>` after it must be refused by that code of the front end's, and one with
 //                        `: differs, <page>` is a difference the docs' page tells of (both sides run, and must differ).
 //   generate.mjs         Made from a seed: the same trees for every host, each written by its adapter.
+//                        A host can make more of its own (`also`): hosts/csharp/handed.mjs hands one object about under
+//                        several names.
 //
 // A generated program that goes wrong is made smaller while it still does, and said with its source and both answers.
 //
@@ -21,6 +23,8 @@
 //   async host(list)  [{name, source}] => Map name -> [line, ...], or {error} where the language doesn't take it
 //   async match(list) ...the same as the match: name -> [line, ...], {refused: [{code, message}]}, {leak: message} for
 //                     purrc's error, or {crash: message}. One that is refused must not take the others with it.
+//   also              Optional: programs only its language has, { made: (seed, count) => [{name, seed, body}, ...],
+//                     source: body => text, smaller: body => [body, ...] }
 //   covers(list)      Optional: a line about how much ran
 import { mkdirSync, readFileSync, readdirSync, existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -80,11 +84,11 @@ async function least(adapter, found) {
     const kind = why => why.split(":")[0];
     for (let round = 0; round < 12; round++) {
         const seen = new Set([best.source]), list = [];
-        for (const body of smaller(best.body)) {
-            const source = adapter.source(body);
+        for (const body of found.by.smaller(best.body)) {
+            const source = found.by.source(body);
             if (seen.has(source)) continue;
             seen.add(source);
-            list.push({ name: "S" + list.length, body, source, generated: true });
+            list.push({ name: "S" + list.length, body, source, by: found.by, generated: true });
             if (list.length === 60) break;
         }
         if (!list.length) break;
@@ -121,7 +125,8 @@ async function main() {
         .flatMap(f => readCases(readFileSync(join(folder, f), "utf8"), f));
     const twice = written.find((c, i) => written.findIndex(o => o.name === c.name) !== i);
     if (twice) throw Error(`${twice.file}: "${twice.name}" is the name of two cases`);
-    const made = generate(seed, count, adapter.traits).map(c => ({ ...c, source: adapter.source(c.body), generated: true }));
+    const kinds = [{ made: (from, many) => generate(from, many, adapter.traits), source: adapter.source, smaller }, ...(adapter.also ? [adapter.also] : [])];
+    const made = kinds.flatMap(by => by.made(seed, count).map(c => ({ ...c, by, source: by.source(c.body), generated: true })));
     const list = [...written, ...made].filter(c => !only || only.includes(c.name));
     if (!list.length) throw Error("no program has that name");
 

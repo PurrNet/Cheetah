@@ -33,7 +33,7 @@ public class Pusher2D : SimulatedIdentity
             return;
         }
         // (read before the push, which it doesn't see: the push is the next step's)
-        crate = target.velocity; // expect: PCS0902
+        crate = target.velocity;
         if (!pushed)
         {
             target.AddForce(Vector2.right * 2, ForceMode2D.Impulse);

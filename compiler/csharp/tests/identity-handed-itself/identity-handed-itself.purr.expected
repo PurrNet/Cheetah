@@ -1,0 +1,227 @@
+settings
+{
+    title = "A method handed a component itself";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Duelist
+{
+    int hp = 100;
+    int team;
+    Entity<Duelist> target;
+    bool done;
+    int damaged;
+    int heard;
+    int weighed;
+    int before;
+    int hurt;
+    int looped;
+    Blow blow = Blow { power = 3 };
+    // The methods the simulation's code subscribed to `Hit`, in the order it did
+    List<PurrHeard> Hit;
+}
+
+event(Spawned) Duelist_Born(mut Duelist duelist, World world)
+{
+    if (!world.Has<Duelist>(duelist.target)) duelist.target = this;
+    Duelist_Hit_subscribe(duelist.Hit, world, this, 1);
+}
+
+[Tick]
+system Duelist_Duel(mut Duelist duelist, mut World world)
+{
+    if (duelist.done) return;
+    duelist.done = true;
+    Duelist_TakeDamage(5, duelist) at duelist.target;
+    Send(PurrShown_Game { self = this, line = 317363657 });
+    Duelist_Hit_raise(duelist.Hit, this, duelist);
+    duelist.weighed = Duelist_Weigh(world.Get<Duelist>(duelist.target));
+    duelist.before = Duelist_Before(world.GetPrevious<Duelist>(duelist.target));
+    duelist.hurt = duelist.blow.Hurt(world, duelist);
+    duelist.looped = Duelist_Looped(world.Get<Duelist>(duelist.target));
+}
+
+component Armor
+{
+    int left;
+}
+
+component Purse
+{
+    int coins = 7;
+    int copied;
+    int tested;
+    int worn;
+    int fresh;
+    int asked;
+    bool done;
+}
+
+[Tick]
+system Purse_Copied(mut Purse purse, Armor ownArmor, mut World world)
+{
+    if (purse.done) return;
+    var armor = ownArmor;
+    Purse_Wear();
+    purse.copied = armor.left;
+    purse.fresh = ownArmor.left;
+}
+
+[After(Purse_Copied)]
+[Tick]
+system Purse_Tested(mut Purse purse, Armor ownArmor, mut World world)
+{
+    var armor = ownArmor;
+    if (purse.done) return;
+    Purse_Wear();
+    purse.tested = armor.left;
+}
+
+[After(Purse_Tested)]
+[Tick]
+system Purse_Worn(mut Purse purse, mut Armor armor, mut World world)
+{
+    if (purse.done) return;
+    armor.left--;
+    Purse_Wear();
+    purse.worn = armor.left;
+}
+
+[After(Purse_Worn)]
+[Tick]
+system Purse_Asked(mut Purse purse, mut World world)
+{
+    if (purse.done) return;
+    purse.done = true;
+    PurrHeard count = PurrHeard { who = this, which = 1 };
+    purse.asked = Purse_Asked_count_call(count, this);
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Duelist { team = 1 });
+    var other = Spawn(Duelist { team = 2, done = true });
+    Spawn(Duelist { team = 3, target = other });
+    Spawn(Purse, Armor { left = 50 });
+}
+
+struct Blow
+{
+    int power;
+
+    int Hurt(mut World world, mut Duelist from)
+    {
+        world.Edit<Duelist>(from.target, target)
+        {
+            target.hp -= power;
+        }
+        return from.hp;
+    }
+}
+
+void Duelist_TakeDamage(int amount, in Duelist from) given (mut Duelist duelist)
+{
+    duelist.hp -= amount;
+    duelist.damaged += from.hp + duelist.team;
+}
+
+int Duelist_Weigh(in Duelist from) given (Duelist duelist, mut World world)
+{
+    Duelist_Strike();
+    return from.hp;
+}
+
+int Duelist_Before(in Duelist was) given (Duelist duelist, mut World world)
+{
+    Duelist_Strike();
+    return was.hp;
+}
+
+int Duelist_Looped(in Duelist from) given (Duelist duelist, mut World world)
+{
+    mut int all = 0;
+    for (int i = 0; i < 3; i++)
+    {
+        all = all * 100 + from.hp;
+        Duelist_Strike();
+    }
+    return all;
+}
+
+void Purse_Wear() given (mut World world, Entity self)
+{
+    world.Edit<Armor>(self, armor)
+    {
+        armor.left -= 5;
+    }
+}
+
+void Duelist_Strike() given (Duelist duelist, mut World world)
+{
+    world.Edit<Duelist>(duelist.target, target)
+    {
+        target.hp -= 10;
+    }
+}
+
+// `Duelist.Hit` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
+void Duelist_Hit_raise(List<PurrHeard> subscribed, Entity<Duelist> obj, in Duelist objRead)
+{
+    foreach (var heard in subscribed)
+    {
+        Duelist_OnHit(objRead) at Maybe(Entity<Duelist>(heard.who));
+    }
+}
+
+void Duelist_OnHit(in Duelist from) given (mut Duelist duelist)
+{
+    duelist.hp--;
+    duelist.heard = from.hp * 1000 + duelist.hp;
+}
+
+// `count` called: the method or the lambda it holds, for the object it was set for (nothing where it is null, which gives the result's default)
+int Purse_Asked_count_call(PurrHeard heard, Entity<Purse> value0) given (World world)
+{
+    mut int result = default;
+    switch (heard.which)
+    {
+        case 1:
+            result = (Purse_Count(world.Get<Purse>(value0)) at Maybe(Entity<Purse>(heard.who)));
+            break;
+    }
+    return result;
+}
+
+int Purse_Count(in Purse from) given (mut Purse purse)
+{
+    purse.coins++;
+    return from.coins;
+}
+
+// `Hit += ...` in the simulation's code: the method at the end of `Duelist.Hit`'s list, after the subscriptions of objects that are gone are taken off
+void Duelist_Hit_subscribe(mut List<PurrHeard> subscribed, World world, Entity who, int which)
+{
+    for (mut int i = subscribed.count - 1; i >= 0; i--)
+    {
+        var heard = subscribed[i];
+        if (!world.Has<Duelist>(Entity<Duelist>(heard.who))) subscribed.RemoveAt(i);
+    }
+    subscribed.Add(PurrHeard { who = who, which = which });
+}
+
+[Shown]
+event PurrShown_Game
+{
+    Entity self;
+    int line;
+}
+
+// A method subscribed to a C# event by the simulation's code: the entity it runs for, and which method it is
+struct PurrHeard
+{
+    Entity who;
+    int which;
+}

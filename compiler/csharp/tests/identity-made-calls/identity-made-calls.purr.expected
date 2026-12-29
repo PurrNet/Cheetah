@@ -54,9 +54,9 @@ event(Spawned) Shot_OnSpawned(mut Shot shot)
 system Shot_Fly(mut Shot shot, mut World world)
 {
     shot.flown++;
-    if (shot.flown == 2)
+    if (shot.flown == 2 && world.Has<Launcher>(shot.from))
     {
-        world.Edit<Launcher>(Maybe(shot.from), from)
+        world.Edit<Launcher>(shot.from, from)
         {
             from.hits += shot.power;
         }

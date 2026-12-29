@@ -142,8 +142,8 @@ system Tugger_Pull(mut Tugger tugger, mut World world)
 system Tugger_Watch(mut Tugger tugger, World world)
 {
     tugger.watches += 1;
-    if (!world.TryGet<Box3D.Body>(tugger.target, out var target) || tugger.movingAt != 0) return;
-    tugger.moving = target.velocity;
+    if (!world.Has<Box3D.Body>(tugger.target) || tugger.movingAt != 0) return;
+    tugger.moving = world.Get<Box3D.Body>(tugger.target).velocity;
     if (tugger.moving.x != 0) tugger.movingAt = tugger.watches;
 }
 

@@ -34,6 +34,18 @@
       "requires": [],
       "methods": [{ "purr": "Fitter_Fit", "method": "Fit", "kind": "simulate", "line": 19 }],
       "commands": [] },
+    { "name": "Mirror", "class": "Mirror", "file": "Mirror.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "mine", "key": "mine", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "slope", "key": "slope", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "slopeSet", "key": "slopeSet", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "height", "key": "height", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "heightSet", "key": "heightSet", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "sum", "key": "sum", "kind": "state", "serialized": true, "shape": 4 }
+      ],
+      "requires": ["Box3D.CharacterController", "Box3D.Capsule"],
+      "methods": [{ "purr": "Mirror_Find", "method": "Find", "kind": "simulate", "line": 13 }, { "purr": "Mirror_Turn", "method": "Turn", "kind": "simulate", "line": 21 }],
+      "commands": [] },
     { "name": "Walker", "class": "Walker", "file": "Walker.cs", "line": 7, "transform": false,
       "fields": [
         { "name": "lane", "key": "lane", "kind": "state", "serialized": true, "shape": 6 }

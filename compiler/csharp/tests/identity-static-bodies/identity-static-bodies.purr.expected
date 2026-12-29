@@ -44,18 +44,24 @@ void Beacon_SendBack(Entity who) given (mut World world, BeaconStatics beaconSta
         whoTransform.position = at + float3(0, 1, 0);
     }
     Entity<Box2D.Body> body = UnityRigidbody2DOn(world, who);
-    world.Edit<Box2D.Body>(Maybe(body), rigidbody2D)
+    if (world.Has<Box2D.Body>(body))
     {
-        rigidbody2D.velocity = float2(0, 0);
+        world.Edit<Box2D.Body>(body, rigidbody2D)
+        {
+            rigidbody2D.velocity = float2(0, 0);
+        }
     }
 }
 
 void Beacon_Stop(Entity<Climber> who) given (mut World world)
 {
     var body = UnityRigidbody2DOn(world, who);
-    world.Edit<Box2D.Body>(Maybe(body), rigidbody2D)
+    if (world.Has<Box2D.Body>(body))
     {
-        rigidbody2D.spin = Math.Radians(0.0);
+        world.Edit<Box2D.Body>(body, rigidbody2D)
+        {
+            rigidbody2D.spin = Math.Radians(0.0);
+        }
     }
 }
 

@@ -65,9 +65,12 @@ system Grounder2D_Look(Transform transform, mut Grounder2D grounder2D, Box2D.Phy
         grounder2D.centroid = hit.centroid;
         grounder2D.ledge = UnityPlace2D(world, hit.entity).c3.xyz.xy;
         var target = Entity<Target2D>(hit.part);
-        world.Edit<Target2D>(Maybe(target), target2D)
+        if (world.Has<Target2D>(target))
         {
-            target2D.hits += 1;
+            world.Edit<Target2D>(target, target2D)
+            {
+                target2D.hits += 1;
+            }
         }
     }
     UnityRaycastHit2D floor = UnityRaycast2D(physics2D, transform.position.xy, float2(0, -1), 5.0, grounder2D.floorMask);

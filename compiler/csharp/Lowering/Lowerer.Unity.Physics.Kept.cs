@@ -317,7 +317,7 @@ namespace PurrNet.Cheetah.CSharp
                 return ComponentText(held, receiver);
             // ...or where a `?.` asks whether there is one (`GetComponent<PurrRigidbody>()?.mass ?? 0`): read through the World
             if (held.Kind == Hold.Own && held.Bound == null && !changes)
-                return Hoisted(code.WorldName + ".Get<" + ComponentName(held.Type) + ">(" + OwnEntity(at) + ")", receiver, "own" + Capitalize(KeptNoun(held.Type)));
+                return code.WorldName + ".Get<" + ComponentName(held.Type) + ">(" + OwnEntity(at) + ")";
             if (held.Kind != Hold.Reference)
                 return null;
             var edit = EditingOf(held);
@@ -329,11 +329,7 @@ namespace PurrNet.Cheetah.CSharp
                     : $"Change another entity's {held.Type.Name} in its own statement. Put the value in a local first.");
                 return null;
             }
-            int names = editNames;
-            string text = ReferenceComponent(held, at); // (at the member, which is where a `?.` or a test is seen from)
-            if (edit == null && names == editNames)
-                text = Hoisted(text, receiver, (LastName(held.Variable == null ? held.Entity : NamedBy(receiver)) ?? "other") + Capitalize(KeptNoun(held.Type)));
-            return text;
+            return ReferenceComponent(held, at); // (at the member, which is where a `?.` or a test is seen from)
         }
 
         // Whether a call of a Rigidbody's changes it, which through a reference is an Edit of its own (WriteOf)

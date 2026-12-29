@@ -1,0 +1,196 @@
+// What code reads of its entity's own component, once something may have changed that component through the World: what
+// it is now, whichever way the change was made. Each system runs in a tick of its own, for an entity whose `other` is
+// itself, and for one whose `other` is another: what's read follows the change for the first, and stays for the second
+
+settings { title = "read again"; }
+scene Main { }
+component Unit { int index; Entity other; }
+component Shield
+{
+    int left;
+    int most;
+    int Both() { return left * 100 + most; }
+    int half { get { return left / 2; } set { left = value * 2; } }
+}
+component Quiet { int left; }
+singleton Said { List<int> all; }
+struct Hitter
+{
+    int by;
+    void Hit(mut World world, Entity at) { world.Edit<Shield>(at, s) { s.left -= by; } }
+}
+event Poke { int by; }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Unit { index = 0 }, Shield, Quiet { left = 40 }, Transform);
+    var target = Spawn(Shield, Transform);
+    Spawn(Unit { index = 1, other = target }, Shield, Quiet { left = 50 }, Transform);
+}
+
+void Say(int what) given (mut Said purrSaid) { purrSaid.all.Add(what); }
+int Ticks() given (Time time) { return int(time.tick); }
+
+[Tick] system Restore(mut Shield shield, mut Transform transform)
+{
+    shield = Shield { left = 50, most = 90 };
+    transform.localPosition = float3(0, 0, 0);
+}
+[Tick, After(Restore)] system Aim(mut Unit unit) { if (unit.index == 0) unit.other = this; }
+
+void Hurt(Entity at, int by) given (mut World purrWorld) { purrWorld.Edit<Shield>(at, s) { s.left -= by; } }
+int Struck(Entity at) given (mut World purrWorld) { Hurt(at, 1); return 0; }
+int Left() given (Shield purrShield) { return purrShield.left; }
+int Whole() given (Shield purrShield) { return Left() * 100 + purrShield.most; }
+int HurtFirst(int by) given (Shield purrShield, Unit purrUnit) { Hurt(purrUnit.other, by); return purrShield.left; }
+void Twice(Action content) { content(); content(); }
+void Then(Action content) given (Shield purrShield) { content(); Say(purrShield.left); }
+
+[Tick, After(Aim)] system Edited(Unit unit, Shield shield, mut World world)
+{
+    if (Ticks() != 1) return;
+    var before = shield.left;
+    var whole = shield;
+    world.Edit<Shield>(unit.other, s) { s.left -= 1; }
+    Say(shield.left);
+    Say(shield.most);
+    Say(before + whole.left); // What was read before stays what it was
+}
+[Tick, After(Edited)] system SetWhole(Unit unit, Shield shield, mut World world)
+{
+    if (Ticks() != 2) return;
+    world.Set<Shield>(unit.other, Shield { left = 7, most = 8 });
+    var copy = shield;
+    Say(copy.left);
+    Say(shield.Both());
+}
+[Tick, After(SetWhole)] system Called(Unit unit, Shield shield)
+{
+    if (Ticks() != 3) return;
+    Hurt(unit.other, 2);
+    Say(shield.left);
+    Say(Left());
+    Say(Whole());
+    Say(HurtFirst(3));
+    Say(shield.left + Struck(unit.other) + shield.left); // Either side of the change
+}
+[Tick, After(Called)] system Method(Unit unit, Shield shield, mut World world)
+{
+    if (Ticks() != 4) return;
+    var hitter = Hitter { by = 4 };
+    hitter.Hit(world, unit.other);
+    Say(shield.left);
+}
+[Tick, After(Method)] system Handed(Unit unit, Shield shield, mut World world)
+{
+    if (Ticks() != 5) return;
+    Twice()
+    {
+        Say(shield.left);
+        world.Edit<Shield>(unit.other, s) { s.left -= 1; }
+    }
+    Then() { Hurt(unit.other, 5); }
+}
+[Tick, After(Handed)] system Looped(Unit unit, Shield shield, mut World world)
+{
+    if (Ticks() != 6) return;
+    for (var i = 0; i < 3; i++)
+    {
+        if (i == 1) Say(shield.left);
+        if (shield.left > 0) Hurt(unit.other, 10);
+        else continue;
+    }
+    Say(shield.left);
+}
+[Tick, After(Looped)] system Inside(Shield shield, with Unit, mut World world)
+{
+    if (Ticks() != 7) return;
+    world.Edit<Shield>(this, own)
+    {
+        own.left = 3;
+        Say(shield.left);
+    }
+    Say(shield.left);
+}
+[Tick, After(Inside)] system Placed(Unit unit, Transform transform, mut World world)
+{
+    if (Ticks() != 8) return;
+    world.Edit<Transform>(unit.other, t) { t.localPosition.x = 4; }
+    Say(int(transform.position.x));
+    Say(int(transform.localPosition.x));
+}
+[Tick, After(Placed)] system Poked(with Unit)
+{
+    if (Ticks() == 9) this.Send(Poke { by = 6 });
+}
+event(Poke poke) Handle(Unit unit, Shield shield)
+{
+    Hurt(unit.other, poke.by);
+    Say(shield.left);
+}
+async void Later() given (Unit purrUnit, Shield purrShield)
+{
+    Hurt(purrUnit.other, 7);
+    Say(purrShield.left);
+    await Wait.Ticks(1);
+    Hurt(purrUnit.other, 8);
+    Say(purrShield.left);
+}
+[Tick, After(Placed)] system Starts(with Unit) { if (Ticks() == 10) Later(); }
+
+[Tick, After(Placed)] system Property(Unit unit, Shield shield, mut World world)
+{
+    if (Ticks() != 12) return;
+    world.Edit<Shield>(unit.other, s) { s.left = 20; }
+    Say(shield.half);
+    world.Edit<Shield>(unit.other, s) { s.half = 6; }
+    Say(shield.left);
+}
+
+// A task takes its entity's own itself, and what starts one reads it as it is before that
+async void Waits() given (Shield purrShield)
+{
+    Say(purrShield.left);
+    await Wait.Ticks(1);
+    Say(purrShield.left);
+}
+void Begin() given (Shield purrShield) { Say(purrShield.left); Waits(); }
+void Begins2() { Begin(); }
+[Tick, After(Property)] system Begins(Unit unit, Shield shield)
+{
+    if (Ticks() != 16) return;
+    Hurt(unit.other, 9);
+    Begins2();
+    Say(shield.left);
+}
+// ...and what looks for others by it finds them by what it is now, through an index all the same
+[Tick, After(Begins)] system Near(Unit unit, Shield shield, query (Quiet quiet) all)
+{
+    if (Ticks() != 18) return;
+    Hurt(unit.other, 9);
+    indexed foreach (var row in all)
+    {
+        if (row.quiet.left < shield.left - 1 || row.quiet.left > shield.left + 1) continue;
+        Say(row.quiet.left);
+    }
+}
+
+// ...and nothing is asked again for what no change can have been of (read_again_codegen.cmake)
+[Tick, After(Starts)] system OtherField(Unit unit, Shield shield, mut World world)
+{
+    if (Ticks() != 13) return;
+    world.Edit<Shield>(unit.other, s) { s.most += 1; }
+    Say(shield.left);
+}
+[Tick, After(OtherField)] system OtherComponent(Unit unit, Shield shield, mut World world)
+{
+    if (Ticks() != 14) return;
+    world.Edit<Quiet>(unit.other, q) { q.left += 1; }
+    Say(shield.left);
+}
+[Tick, After(OtherComponent)] system Earlier(Unit unit, Shield shield)
+{
+    if (Ticks() != 15) return;
+    Say(shield.left);
+    Hurt(unit.other, 1);
+}

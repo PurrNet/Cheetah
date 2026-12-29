@@ -28,7 +28,7 @@ system Hunter_Look(mut Hunter hunter, World world)
 {
     hunter.seen += Hunter_Count() * 10 + Hunter_FirstHp();
     var nearest = Hunter_Nearest();
-    if (world.TryGet<Enemy>(nearest, out var enemy)) hunter.seen += enemy.hp;
+    if (world.Has<Enemy>(nearest)) hunter.seen += world.Get<Enemy>(nearest).hp;
 }
 
 int Hunter_Count() given (query (with Enemy) everyEnemy)

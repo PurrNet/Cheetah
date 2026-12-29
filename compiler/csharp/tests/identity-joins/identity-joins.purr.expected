@@ -28,30 +28,26 @@ system Compass_Own(Transform transform, mut Compass compass)
 [Tick]
 system Compass_World(Transform transform, mut Compass compass, World world)
 {
-    var ownRotation = Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation);
-    compass.world = UnityQuaternionEulerAngles(ownRotation);
-    compass.worldLong = UnityQuaternionEulerAngles(ownRotation);
+    compass.world = UnityQuaternionEulerAngles(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation));
+    compass.worldLong = UnityQuaternionEulerAngles(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation));
 }
 
 [Tick]
 system Compass_Sees(mut Compass compass, World world)
 {
     if (!world.Has<Compass>(compass.seen)) return;
-    var seenTransform = world.Get<Transform>(compass.seen);
-    compass.others = UnityQuaternionEulerAngles(seenTransform.localRotation);
-    var seenRotation = Math.Mul(UnityRotationOf(world.ParentToWorld(compass.seen)), seenTransform.localRotation);
-    compass.othersWorld = UnityQuaternionEulerAngles(seenRotation);
-    compass.othersWorld += UnityQuaternionEulerAngles(seenRotation);
+    compass.others = UnityQuaternionEulerAngles(world.Get<Transform>(compass.seen).localRotation);
+    compass.othersWorld = UnityQuaternionEulerAngles(Math.Mul(UnityRotationOf(world.ParentToWorld(compass.seen)), world.Get<Transform>(compass.seen).localRotation));
+    compass.othersWorld += UnityQuaternionEulerAngles(Math.Mul(UnityRotationOf(world.ParentToWorld(compass.seen)), world.Get<Transform>(compass.seen).localRotation));
 }
 
 [Tick]
 system Compass_Tells(Compass compass, mut World world)
 {
-    var seenLocalEulerAngles = UnityQuaternionEulerAngles(world.Get<Transform>(compass.seen).localRotation);
-    var seenEulerAngles = UnityQuaternionEulerAngles(Math.Mul(UnityRotationOf(world.ParentToWorld(compass.seen)), world.Get<Transform>(compass.seen).localRotation));
-    world.Edit<Compass>(Maybe(compass.seen), seen)
+    if (!world.Has<Compass>(compass.seen)) return;
+    world.Edit<Compass>(compass.seen, seen)
     {
-        seen.told = seenLocalEulerAngles.y + seenEulerAngles.x;
+        seen.told = UnityQuaternionEulerAngles(world.Get<Transform>(compass.seen).localRotation).y + UnityQuaternionEulerAngles(Math.Mul(UnityRotationOf(world.ParentToWorld(compass.seen)), world.Get<Transform>(compass.seen).localRotation)).x;
     }
 }
 
@@ -126,13 +122,13 @@ system Picker_Picks(mut Picker picker, World world)
 [Tick]
 system Picker_Guards(mut Picker picker, World world)
 {
-    picker.both = ((world.TryGet<Mark>(picker.target, out var target) ? target.worth : 1)) + ((world.TryGet<Mark>(picker.target, out var target2) ? target2.rank : 2));
+    picker.both = ((world.Has<Mark>(picker.target) ? world.Get<Mark>(picker.target).worth : 1)) + ((world.Has<Mark>(picker.target) ? world.Get<Mark>(picker.target).rank : 2));
     mut int? worth = null;
-    if (world.TryGet<Mark>(picker.target, out var target3)) worth = target3.worth;
+    if (world.Has<Mark>(picker.target)) worth = world.Get<Mark>(picker.target).worth;
     mut int? rank = null;
-    if (world.TryGet<Mark>(picker.target, out var target4)) rank = target4.rank;
+    if (world.Has<Mark>(picker.target)) rank = world.Get<Mark>(picker.target).rank;
     picker.kept = (worth ?? 3) + (rank ?? 4);
-    picker.above = (world.TryGet<Mark>(picker.target, out var target5) && target5.worth > 5) && (world.TryGet<Mark>(picker.target, out var target6) && target6.rank > 1) ? 1 : 0;
+    picker.above = (world.Has<Mark>(picker.target) && world.Get<Mark>(picker.target).worth > 5) && (world.Has<Mark>(picker.target) && world.Get<Mark>(picker.target).rank > 1) ? 1 : 0;
 }
 
 [Tick]
@@ -147,8 +143,8 @@ system Picker_Fills(mut Picker picker, World world)
 system Picker_Sure(mut Picker picker, World world)
 {
     picker.first += world.Get<Mark>(picker.low).worth;
-    picker.second += (world.TryGet<Mark>(picker.low, out var low) ? low.rank : 0);
-    picker.third += (world.TryGet<Mark>(picker.low, out var low2) ? low2.worth : 0);
+    picker.second += (world.Has<Mark>(picker.low) ? world.Get<Mark>(picker.low).rank : 0);
+    picker.third += (world.Has<Mark>(picker.low) ? world.Get<Mark>(picker.low).worth : 0);
 }
 
 [Tick]
@@ -162,13 +158,11 @@ system Picker_Turns(mut Picker picker, mut World world)
     {
         next.rotation = quaternion.Euler(float3(0.0, picker.turn, 0.0) * 0.017453292);
     }
-    var next2 = world.Get<Picker>(picker.next);
-    float3 now = UnityQuaternionEulerAngles(next2.rotation);
-    int had = next2.best ?? 0;
-    var lowRank = world.Get<Mark>(picker.low).rank;
+    float3 now = UnityQuaternionEulerAngles(world.Get<Picker>(picker.next).rotation);
+    int had = world.Get<Picker>(picker.next).best ?? 0;
     world.Edit<Picker>(picker.next, next)
     {
-        if (next.best == null) next.best = lowRank + 6;
+        if (next.best == null) next.best = world.Get<Mark>(picker.low).rank + 6;
     }
     int has = world.Get<Picker>(picker.next).best ?? 0;
     picker.angles = before + now;
@@ -184,9 +178,8 @@ system Picker_Since(mut Picker picker, mut World world)
     {
         next.sure = 5;
     }
-    var next = world.Get<Picker>(picker.next);
-    int sure = next.sure;
-    int rank = next.cursor;
+    int sure = world.Get<Picker>(picker.next).sure;
+    int rank = world.Get<Picker>(picker.next).cursor;
     picker.since = sure * 10 + rank;
 }
 

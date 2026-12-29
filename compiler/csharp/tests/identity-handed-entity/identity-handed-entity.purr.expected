@@ -51,26 +51,38 @@ component Station
 system Station_Work(mut Station station, mut World world)
 {
     station.ticks++;
-    world.Edit<Bag>(Maybe(station.bag), bag)
+    if (world.Has<Bag>(station.bag))
     {
-        Helper_Through(bag, station.bag, 1);
+        world.Edit<Bag>(station.bag, bag)
+        {
+            Helper_Through(bag, station.bag, 1);
+        }
     }
-    world.Edit<Bag>(Maybe(station.store), store)
+    if (world.Has<Bag>(station.store))
     {
-        station.ledger.Charge(store, station.store, 3);
-        Station_Take(store, station.store);
-        Helper_Fill(store, 1);
+        world.Edit<Bag>(station.store, store)
+        {
+            station.ledger.Charge(store, station.store, 3);
+        }
+        world.Edit<Bag>(station.store, store)
+        {
+            Station_Take(store, station.store);
+        }
+        world.Edit<Bag>(station.store, store)
+        {
+            Helper_Fill(store, 1);
+        }
     }
-    if (station.recipe != default)
+    if (station.recipe != default && world.Has<Bag>(station.bag))
     {
-        world.Edit<Bag>(Maybe(station.bag), bag)
+        world.Edit<Bag>(station.bag, bag)
         {
             Recipe_Consume(station.recipe, bag, station.bag);
         }
     }
-    if (station.ticks == 3)
+    if (station.ticks == 3 && world.Has<Bag>(station.trash))
     {
-        world.Edit<Bag>(Maybe(station.trash), trash)
+        world.Edit<Bag>(station.trash, trash)
         {
             Helper_Discard(trash, station.trash);
         }

@@ -356,6 +356,20 @@ static bool starts(const char *text, const char *with)
     return strncmp(text, with, strlen(with)) == 0;
 }
 
+// Whether a reason is the one a hint asks for: it begins with the words, where a `*` stands for any between two of them
+static bool reason_is(const char *reason, const char *words)
+{
+    for (bool first = true;; first = false) {
+        const size_t n = strcspn(words, "*");
+        const char *part = str_to_cstr((str){.ptr = words, .len = (uint32_t)n});
+        const char *at = first ? (starts(reason, part) ? reason : NULL) : strstr(reason, part);
+        if (!at) return false;
+        if (!words[n]) return true;
+        reason = at + n;
+        words += n + 1;
+    }
+}
+
 static void add_hint(made *m, const made_hint hint)
 {
     const int index = m->hints.count;
@@ -369,7 +383,7 @@ static void add_hint(made *m, const made_hint hint)
 // The hints a front end wrote beside its Purr (`<file>.purr.hints`), held to the schedule: what a line of the code
 // costs its method is a claim about the whole game, which the front end made of one method. A line of the file is
 // `asks` or `says`, the hint's id, its file, line and column, the methods it is about by their names in the Purr with
-// commas between, the first words of the schedule's reason where it is true, and its message.
+// commas between, the first words of the schedule's reason where it is true (a `*` for any between), and its message.
 //   - One that asks is held where the schedule keeps one of its methods on one thread for that reason, and is said
 //     nowhere else.
 //   - One that says holds where the schedule names none of its methods, or keeps one of them on one thread. Where it
@@ -399,7 +413,7 @@ static void hold_hints(made *m, const char *purr_path)
             if (i < 0) continue;
             known++;
             const char *threads = m->systems.items[i].threads;
-            if (starts(threads, ONE_THREAD) && (!asks || starts(threads + strlen(ONE_THREAD), p[6]))) vec_push(hint.systems, i);
+            if (starts(threads, ONE_THREAD) && (!asks || reason_is(threads + strlen(ONE_THREAD), p[6]))) vec_push(hint.systems, i);
             else if (contradicts < 0) contradicts = i;
         }
         if (hint.systems.count || (!asks && !known)) {

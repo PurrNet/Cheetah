@@ -21,12 +21,20 @@ component Bot
 system Bot_Drives(mut Bot bot, mut World world)
 {
     if (!world.Has<Box3D.Car>(bot.target)) return;
-    var newSteer = UnityMathfClamp(bot.speed, 0, 0.5);
     world.Edit<Box3D.Car>(bot.target, target)
     {
         target.throttle = 1;
-        target.steer = newSteer;
-        if (target.drive != bot.wanted) target.drive = bot.wanted;
+    }
+    world.Edit<Box3D.Car>(bot.target, target)
+    {
+        target.steer = UnityMathfClamp(bot.speed, 0, 0.5);
+    }
+    if (world.Get<Box3D.Car>(bot.target).drive != bot.wanted)
+    {
+        world.Edit<Box3D.Car>(bot.target, target)
+        {
+            target.drive = bot.wanted;
+        }
     }
     bot.speed = world.Get<Box3D.Car>(bot.target).speed;
 }
@@ -41,9 +49,9 @@ system Bot_Follows(mut Bot bot, mut World world)
             purrCar.throttle = -0.5;
         }
     }
-    if (world.Exists(bot.other) && world.Has<Box3D.Car>(bot.other))
+    if (world.Exists(bot.other) && UnityKept(Entity<Box3D.Car>(bot.other), out var its) && world.Has<Box3D.Car>(its))
     {
-        world.Edit<Box3D.Car>(bot.other, purrCar)
+        world.Edit<Box3D.Car>(its, purrCar)
         {
             purrCar.handbrake = true;
         }
@@ -67,11 +75,27 @@ component Lent
 
 event(EarlySpawned) Lent_Hand(Lent lent, mut World world, with Box3D.Car)
 {
-    world.Edit<Bot>(Maybe(lent.to), to)
+    if (!world.Has<Bot>(lent.to)) return;
+    if (lent.at == 0)
     {
-        if (lent.at == 0) to.target = Entity<Box3D.Car>(this);
-        else if (lent.at == 1) to.convoy.Add(Entity<Box3D.Car>(this));
-        else to.other = this;
+        world.Edit<Bot>(lent.to, to)
+        {
+            to.target = Entity<Box3D.Car>(this);
+        }
+    }
+    else if (lent.at == 1)
+    {
+        world.Edit<Bot>(lent.to, to)
+        {
+            to.convoy.Add(Entity<Box3D.Car>(this));
+        }
+    }
+    else
+    {
+        world.Edit<Bot>(lent.to, to)
+        {
+            to.other = this;
+        }
     }
 }
 
@@ -168,6 +192,13 @@ int CountOfBox3DCar(query (with Box3D.Car) rows)
     foreach (var row in rows)
         count += 1;
     return count;
+}
+
+// A value, named: what is asked of it and read of it is of the one it was worked out as.
+bool UnityKept<T>(T value, out T kept)
+{
+    kept = value;
+    return true;
 }
 
 // Unity's Mathf.Clamp: min first, so a min above max gives min.

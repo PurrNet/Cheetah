@@ -46,10 +46,19 @@ system Weapon_Others(mut Weapon weapon, mut World world)
     world.Edit<Ship>(weapon.ship, ship)
     {
         Game.Helpers.Tools_Credit(ship, 2);
+    }
+    world.Edit<Ship>(weapon.ship, ship)
+    {
         Game.Helpers.Tools_Twice(ship);
-        world.Edit<Race>(Maybe(ship.race), race)
+    }
+    if (world.Has<Race>(world.Get<Ship>(weapon.ship).race))
+    {
+        world.Edit<Ship>(weapon.ship, ship)
         {
-            Game.Helpers.Tools_Skip(ship, race);
+            world.Edit<Race>(ship.race, race)
+            {
+                Game.Helpers.Tools_Skip(ship, race);
+            }
         }
     }
     world.Edit<Ship>(weapon.ship, ship)
@@ -70,15 +79,24 @@ system Weapon_Others(mut Weapon weapon, mut World world)
 [Tick]
 system Weapon_Maybe(Weapon weapon, mut World world)
 {
-    world.Edit<Ship>(Maybe(weapon.ship), ship)
+    if (weapon.shots > 3)
     {
-        if (weapon.shots > 3)
+        if (world.Has<Ship>(weapon.ship))
         {
-            Game.Helpers.Tools_Credit(ship, 1);
+            world.Edit<Ship>(weapon.ship, ship)
+            {
+                Game.Helpers.Tools_Credit(ship, 1);
+            }
         }
-        else
+    }
+    else
+    {
+        if (world.Has<Ship>(weapon.ship))
         {
-            Game.Helpers.Tools_Twice(ship);
+            world.Edit<Ship>(weapon.ship, ship)
+            {
+                Game.Helpers.Tools_Twice(ship);
+            }
         }
     }
 }
@@ -154,7 +172,7 @@ namespace Game.Helpers
         race.skips++;
     }
 
-    int Tools_Worth(Ship ship, int more)
+    int Tools_Worth(in Ship ship, int more)
     {
         return ship.credits + more;
     }
