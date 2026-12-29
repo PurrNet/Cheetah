@@ -3,6 +3,7 @@
 //   node unreal/tests/run.mjs --unreal <engine folder> --library <purr_unreal> --purr <purr> --bridge <purr_unreal_bridge> --work <folder> [--only <check>,<check>] [--pressed <test>,<test>]
 // --only: those of PurrBlueprintTest.cpp's checks by name (CheckAlso: Rewind, Cameras) and nothing else, while one is being written
 // --pressed: so, of the automation tests that press Play in a whole editor (Levels, Menus, and Fetch, which has its own)
+// --share (or PURR_UNREAL_SHARE): a part of the run, for several machines: 1/3, 2/3 and 3/3 of what Play does, and rest, all that comes after
 // The editor runs with what it would start beside itself off: Zen (where Unreal can do without it), the trace server, messaging.
 
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -27,7 +28,13 @@ const need = (name) => {
     }
     return resolve(args.get(name));
 };
-const only = args.has("--only") ? [`-Only=${args.get("--only")}`] : [];
+const share = args.get("--share") ?? process.env.PURR_UNREAL_SHARE ?? "";
+if (share && share !== "rest" && !(/^([1-9])\/([1-9])$/.exec(share) && share[0] <= share[2])) {
+    console.error(`--share is ${share}: write 2/3 for the second third of what Play does, or rest for everything after it.`);
+    process.exit(2);
+}
+const plays = !args.has("--pressed") && share !== "rest";
+const only = args.has("--only") ? [`-Only=${args.get("--only")}`] : share && plays ? [`-Share=${share}`] : [];
 const engine = join(need("--unreal"), "Engine"), library = need("--library"), purr = need("--purr"), bridge = need("--bridge"), work = need("--work");
 const system = { win32: "Win64", darwin: "Mac", linux: "Linux" }[process.platform];
 const windows = process.platform === "win32";
@@ -105,22 +112,23 @@ const noTriangles = "the match has only on scenery and Actors with no Purr Body"
 // What Play does: the project's own C++ and a level built by purr and played. A process of its own, as one plays one build
 log = join(work, "play.log");
 for (const folder of ["Purr", "PurrSource"]) rmSync(join(project, "Intermediate", folder), { recursive: true, force: true });
-if (!args.has("--pressed")) ended(await run("Unreal", editor, [join(project, "PurrTest.uproject"), "-run=PurrBridge", "-Play", ...only, ...quiet], log, 5400, env), log, ["Type the function's name in Function Name", "Type the level's name in Level Name","have no places by number", "which simulated code may move, and in the match", "turns as its player looks (Use Pawn Control Rotation)", "the loop is already over", "each time round a loop","its two swings differ", "has a motor that turns nothing", "both implement IDamageable", "both implement ICarried", "both implement BPI_Answers", "node 'Destroy Actor'", "It's a command", "no State Machine node named Nope", "comes back to its own State Machine node", "Step is Transient", "BP_Talk doesn't compile", "BP_Miscounts, EventGraph", "A method that returns an FMatchTask is for simulated code", "FMatchTask::IsRunning is for simulated code", "Wire a Make Array to Object Types", "Choose the simulated component's class", "Max Rewind is 0", "nothing it shoots at keeps its past", "uses the variable \"Sped\"", "AStrider hears Stumbled", "BP_TimedWrong, EventGraph", "BP_SlidesWrong, EventGraph", "BP_SlidesHere, EventGraph", "BP_SlidesNever, EventGraph", "BP_Teller, EventGraph", "BP_Wrapper, EventGraph", "BP_Idle, EventGraph", "BP_Clerk, EventGraph", "BP_Idle, Patch", "so it's sent as none", "node 'Set Shown'", "node 'Break S Item'", "has the tag Boss, which simulated code asks for, but isn't in the match", "has no Player Class", "BP_Looter, EventGraph",
+if (plays) ended(await run("Unreal", editor, [join(project, "PurrTest.uproject"), "-run=PurrBridge", "-Play", ...only, ...quiet], log, 5400, env), log, ["Type the function's name in Function Name", "Type the level's name in Level Name","have no places by number", "which simulated code may move, and in the match", "turns as its player looks (Use Pawn Control Rotation)", "the loop is already over", "each time round a loop","its two swings differ", "has a motor that turns nothing", "both implement IDamageable", "both implement ICarried", "both implement BPI_Answers", "node 'Destroy Actor'", "It's a command", "no State Machine node named Nope", "comes back to its own State Machine node", "Step is Transient", "BP_Talk doesn't compile", "BP_Miscounts, EventGraph", "A method that returns an FMatchTask is for simulated code", "FMatchTask::IsRunning is for simulated code", "Wire a Make Array to Object Types", "Choose the simulated component's class", "Max Rewind is 0", "nothing it shoots at keeps its past", "uses the variable \"Sped\"", "AStrider hears Stumbled", "BP_TimedWrong, EventGraph", "BP_SlidesWrong, EventGraph", "BP_SlidesHere, EventGraph", "BP_SlidesNever, EventGraph", "BP_Teller, EventGraph", "BP_Wrapper, EventGraph", "BP_Idle, EventGraph", "BP_Clerk, EventGraph", "BP_Idle, Patch", "so it's sent as none", "node 'Set Shown'", "node 'Break S Item'", "has the tag Boss, which simulated code asks for, but isn't in the match", "has no Player Class", "BP_Looter, EventGraph",
     "which the match doesn't have. Point it at an Actor", "FVector can't be the player's input", "This machine sets its player's input", "A match has one result, and another graph has", "can't be the match's result with its Holder",
     "Set Match Result is for simulated code", "changed Match::Result<FRaceResult>(), which is this machine's copy", "both derive from FMatchResult", "asks a baked NavMesh, and the match has none", "asks the NavMesh of the agent \"Huge\"", "none of the match's baked ground is UNavArea_LowHeight", noServer, noBody, noWheel, noTriangles]);
-const withKeys = !args.has("--pressed") && (!only.length || args.get("--only").split(",").includes("Packages"));
+const withKeys = plays && (args.has("--only") ? args.get("--only").split(",").includes("Packages") : !share || share.startsWith("1/"));
 for (const [ok, what] of withKeys ? site.keyChecks() : []) {
     console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
     if (!ok) process.exitCode = 1;
 }
+for (const [check, said, what] of plays && !args.has("--only") ? [["Wheels", noBody, "which Actor's wheels have no Purr Body"], ["Cars", noWheel, "which Actor's Purr Car has no Purr Wheel"]] : []) {
+    const text = readFileSync(log, "utf8");
+    if (text.includes(said) || (share && !text.includes(`PURR_TEST ran ${check}`))) continue; // Another share's
+    console.log(`FAIL the Output Log says ${what}`);
+    process.exitCode = 1;
+}
 if (only.length) {
     await site.close();
     process.exit(process.exitCode ?? 0);
-}
-for (const [said, what] of [[noBody, "which Actor's wheels have no Purr Body"], [noWheel, "which Actor's Purr Car has no Purr Wheel"]]) {
-    if (args.has("--pressed") || readFileSync(log, "utf8").includes(said)) continue;
-    console.log(`FAIL the Output Log says ${what}`);
-    process.exitCode = 1;
 }
 const whole = (tests) => [join(project, "PurrTest.uproject"), `-ExecCmds=Automation RunTests ${tests}; Quit`, "-TestExit=Automation Test Queue Empty", "-RenderOffScreen", ...quiet.filter((w) => w !== "-NoShaderCompile")];
 const passed = (text, name) => new RegExp(`Result=\\{Success\\} Name=\\{${name}\\}`).test(text);
