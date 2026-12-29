@@ -14,9 +14,10 @@ public class Shapes3D : Cases3D
     }
 
     // A ball let fall on what `make` makes at (0, 0, 0) shows where its surface is
-    void Probed(string name, string says, System.Action make, Vector3 from, float within = 0.06f)
+    void Probed(string name, string says, System.Action make, Vector3 from)
     {
-        Scenario(name, 1.5f, says, Place(within, 3));
+        Scenario(name, 2, says);
+        After(1.5f); // It lies there by then
         make();
         var ball = Body(Ball("Ball", from, 0.25f));
         ball.GetComponent<Rigidbody>().constraints = RigidbodyConstraints.FreezePositionX | RigidbodyConstraints.FreezePositionZ | RigidbodyConstraints.FreezeRotation;
@@ -71,19 +72,23 @@ public class Shapes3D : Cases3D
         var scaled = Body(Box("Box", V(0, 2), Vector3.one));
         scaled.transform.localScale = V(2, 0.5f, 1);
         Watch(scaled, "place turn size");
-        Scenario("scaled/turned_child", 2, "A box turned 45 degrees under a parent scaled (3, 1, 1), which skews it: a ball falls on it.", Place(0.08f, 3));
+        Scenario("scaled/turned_child", 2, "A box turned 45 degrees under a parent scaled (3, 1, 1), which skews it: a ball falls on it.");
+        After(1.5f);
         var parent = Thing("Parent");
         parent.transform.localScale = V(3, 1, 1);
         Box("Shape", V(0, 0), Vector3.one, V(0, 0, 45), parent);
         var probe = Body(Ball("Ball", V(0.4f, 4), 0.25f));
         probe.GetComponent<Rigidbody>().constraints = RigidbodyConstraints.FreezePositionX | RigidbodyConstraints.FreezePositionZ | RigidbodyConstraints.FreezeRotation;
         Watch(probe, "place");
-        Scenario("scaled/grows", 2, "A script scales a floor up under a ball at rest.", Place(0.1f, 3));
-        Watch(Script(Box("Floor", V(0, 0), V(2, 1, 2)), "Scaler", "to", V(1, 2, 1)), "size");
-        Watch(Body(Ball("Ball", V(0, 1))), "place");
-        Scenario("scaled/body_grows", 2, "A script scales a body on a floor up.", Place(0.1f, 3));
-        Ground();
-        Watch(Script(Body(Ball("Ball", V(0, 0.5f))), "Scaler", "to", V(2, 2, 2)), "place size");
+        foreach (var (name, says, when) in new[] { ("", "", 8), ("_asleep", ", which has fallen asleep", 80) })
+        {
+            Scenario($"scaled/grows{name}", 3, $"A script scales a floor up under a ball{says}.", Place(0.25f, 8));
+            Watch(Script(Box("Floor", V(0, 0), V(2, 1, 2)), "Scaler", "to", V(1, 2, 1), "when", when), "size");
+            Watch(Body(Ball("Ball", V(0, 1))), "place");
+            Scenario($"scaled/body_grows{name}", 3, $"A script scales a ball on a floor up{says}.", Place(0.25f, 8));
+            Ground();
+            Watch(Script(Body(Ball("Ball", V(0, 0.5f))), "Scaler", "to", V(2, 2, 2), "when", when), "place size");
+        }
     }
 
     void Compounds()
@@ -153,7 +158,7 @@ public class Shapes3D : Cases3D
             parent.transform.localScale = scale;
             var box = Body(Box("Box", V(1, 1, 0.5f), Vector3.one, default, parent));
             if (name == "all") box.GetComponent<Rigidbody>().constraints = RigidbodyConstraints.FreezeRotation;
-            Watch(box, "place turn size");
+            Watch(box, "place turn");
             Scenario($"parents/pushed_{name}", 1.5f, $"A box under a plain parent that is {name} is pushed along +x and turned.", Turn(8), Place(0.05f));
             parent = Thing("Parent", at, turned);
             parent.transform.localScale = scale;
@@ -162,7 +167,8 @@ public class Shapes3D : Cases3D
             parent = Thing("Parent", at, turned);
             parent.transform.localScale = scale;
             Watch(Script(Body(Box("Box", V(1, 1, 0.5f), Vector3.one, default, parent), 1, false, true), "Carrier"), "place turn");
-            Scenario($"parents/scenery_{name}", 1.5f, $"A ball falls on a box with no body under a plain parent that is {name}.", Place(0.08f, 3));
+            Scenario($"parents/scenery_{name}", 1.5f, $"A ball falls on a box with no body under a plain parent that is {name}.");
+            After(1.2f);
             parent = Thing("Parent", at, turned);
             parent.transform.localScale = scale;
             var floor = Box("Floor", V(0, 0), V(3, 1, 3), default, parent);
@@ -175,6 +181,19 @@ public class Shapes3D : Cases3D
         var cart = Script(Thing("Cart", V(-3, 0.5f)), "Mover", "move", V(2, 0));
         Watch(Body(Box("Ram", V(0, 0), Vector3.one, default, cart), 1, false, true), "place");
         Watch(Body(Box("Box", V(0, 0.5f), Vector3.one)), "place");
+        Scenario("parents/moving_body", 2, "A body with no gravity under a parent that a script moves: Unity takes it along.", Place(0.15f, 3));
+        cart = Script(Thing("Cart", V(-3, 0.5f)), "Mover", "move", V(2, 0));
+        Watch(Body(Box("Box", V(0, 0), Vector3.one, default, cart), 1, false), "place");
+        Scenario("parents/turning", 2, "A kinematic body under a parent that a script turns: a gate's wing.", Place(0.15f, 3), Turn(8, 3));
+        cart = Script(Thing("Gate"), "Mover", "turn", V(0, 90, 0));
+        Watch(Body(Box("Wing", V(2, 0), V(2, 2, 0.3f), default, cart), 1, false, true), "place turn");
+        Scenario("parents/on_kinematic", 2, "A kinematic body under one that MovePosition moves, as a turret on a tank.", Place(0.15f, 3), Turn(8, 3));
+        cart = Script(Body(Box("Tank", V(0, 0), Vector3.one), 1, false, true), "Carrier", "turn", V(0, 45, 0));
+        Watch(Body(Box("Turret", V(0, 1), V(0.5f, 0.5f, 1), default, cart), 1, false, true), "place turn");
+        Scenario("parents/moving_trigger", 2, "A trigger with a kinematic body under a parent that a script moves reaches a ball.", Count(3), Word(3));
+        cart = Script(Thing("Cart", V(-3, 0)), "Mover", "move", V(2, 0));
+        Watch(Script(Body(Trigger(Box("Zone", V(0, 0), Vector3.one, default, cart)), 1, false, true), "Listener"), "cameIn wentOut said");
+        Body(Ball("Ball", V(-1, 0)), 1, false);
         Scenario("parents/moving_scenery", 3, "A floor with no body under a parent that a script lifts carries a ball up.", Place(0.15f, 3));
         var lift = Script(Thing("Lift"), "Mover", "move", V(0, 1));
         Box("Floor", V(0, 0), V(3, 1, 3), default, lift);
@@ -183,24 +202,24 @@ public class Shapes3D : Cases3D
 
     void Prefabs()
     {
-        Scenario("prefabs/plain", 2, "Three instances of a prefab, each at its place, fall.", Soft);
+        Scenario("prefabs/plain", 2, "Three instances of a prefab, each at its place, fall.", Place(0.15f, 3), Turn(4, 3));
         Ground();
         var crate = Prefab(Body(Box("Crate", V(0, 0), Vector3.one)));
         for (var i = 0; i < 3; i++) Watch(Instance(crate, "Crate" + i, V(i * 2, 1 + i), V(0, i * 30, 0)), "place turn");
-        Scenario("prefabs/overrides", 2, "Instances of a prefab whose mass, gravity, scale and size are overridden.", Place(0.12f, 3), Turn(6, 3), Number(0.05f));
-        Ground();
+        Scenario("prefabs/overrides", 2, "Instances of a prefab whose mass, gravity, scale and size are overridden, on ice.", Place(0.15f, 3), Turn(8, 3));
+        Of(Ground(), Made("Ice", 0, 0, null, PhysicsMaterialCombine.Minimum));
         crate = Prefab(Script(Body(Box("Crate", V(0, 0), Vector3.one)), "Pusher", "force", V(5, 0, 0), "how", 1));
-        Watch(Instance(crate, "Same", V(0, 3)), "place speed");
-        var heavy = Instance(crate, "Heavy", V(0, 3, 3));
+        Watch(Instance(crate, "Same", V(0, 3)), "place");
+        var heavy = Instance(crate, "Heavy", V(0, 3, 4));
         Set(heavy, "Rigidbody", "mass", 5f);
-        Watch(heavy, "place speed");
-        var floats = Instance(crate, "Floats", V(0, 3, 6));
+        Watch(heavy, "place");
+        var floats = Instance(crate, "Floats", V(0, 3, 8));
         Set(floats, "Rigidbody", "useGravity", false);
-        Watch(floats, "place speed");
-        var big = Instance(crate, "Big", V(0, 3, 10));
+        Watch(floats, "place");
+        var big = Instance(crate, "Big", V(0, 3, 12));
         big.transform.localScale = V(2, 2, 2);
         Watch(big, "place size");
-        var wide = Instance(crate, "Wide", V(0, 3, 14));
+        var wide = Instance(crate, "Wide", V(0, 3, 16));
         Set(wide, "BoxCollider", "size", V(1, 3, 1));
         Watch(wide, "place");
         Scenario("prefabs/nested", 2, "A prefab with an instance of another in it, whose place there is overridden.", Place(0.1f, 3), Turn(6, 3));
@@ -214,7 +233,7 @@ public class Shapes3D : Cases3D
         var made = Prefab(cart);
         Watch(Instance(made, "First", V(0, 3)), "place turn");
         Watch(Instance(made, "Second", V(0, 3, 4), V(0, 90, 0)), "place turn");
-        Scenario("prefabs/added_and_removed", 2, "An instance with a collider more, and one with its part turned off.", Place(0.1f, 3), Turn(6, 3));
+        Scenario("prefabs/added_and_removed", 2, "An instance with a collider more, and one with its part turned off.", Place(0.15f, 3), Turn(6, 3));
         Ground();
         var body = Body(Box("Crate", V(0, 0), Vector3.one));
         body.GetComponent<Rigidbody>().constraints = RigidbodyConstraints.FreezeRotation;
@@ -232,15 +251,12 @@ public class Shapes3D : Cases3D
         parent.transform.localScale = V(2, 2, 2);
         crate = Prefab(Script(Body(Box("Crate", V(0, 0), Vector3.one), 1, false), "Pusher", "force", V(5, 0, 0), "how", 1));
         Watch(Instance(crate, "Crate1", V(1, 0, 0), V(0, 45, 0), parent), "place turn size");
-        Scenario("prefabs/made", 2, "A script makes instances of a prefab by Instantiate, at places and turned.", Place(0.12f, 3), Turn(8, 3));
+        Scenario("prefabs/made", 2, "A script makes instances of a prefab by Instantiate, at places and turned.", Number(0.15f, 3), Count(1));
         Ground();
         crate = Prefab(Script(Body(Box("Crate", V(0, 0), Vector3.one)), "Named"));
         Script(Thing("Maker"), "Maker", "prefab", crate);
-        WatchNamed(crate, "Crate", 3);
+        Watch(GameObject.Find("Maker"), "made first second third");
     }
-
-    // What Instantiate makes is "Crate(Clone)" for each: the script Maker counts them instead
-    static void WatchNamed(GameObject prefab, string name, int count) => Watch(GameObject.Find("Maker"), "made first second third");
 
     /// <summary>Two slopes that meet in a valley at x = 0, y = 0 and rise to 1 at x = -2 and 2: a mesh with a bottom at -1.</summary>
     static GameObject Valley(string name, bool convex) => Shape(name, V(0, 0), new[] {

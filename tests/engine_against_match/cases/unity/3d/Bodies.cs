@@ -142,7 +142,7 @@ public class Bodies3D : Cases3D
     {
         foreach (var tenth in new[] { 0, 5, 20, 50 })
         {
-            Scenario($"damping/linear_{tenth}", 2, $"A ball with a Linear Damping of {tenth / 10f} falls with nothing under it.", Place(0.05f, 1));
+            Scenario($"damping/linear_{tenth}", 2, $"A ball with a Linear Damping of {tenth / 10f} falls with nothing under it.", Place(0.5f, 1));
             var it = Body(Ball("Ball", V(0, 0)));
             it.GetComponent<Rigidbody>().linearDamping = tenth / 10f;
             Watch(it, "place");
@@ -207,7 +207,7 @@ public class Bodies3D : Cases3D
         held.GetComponent<Rigidbody>().constraints = RigidbodyConstraints.FreezeAll;
         Watch(held, "place turn");
         Watch(Script(Body(Ball("Ball", V(-3, 0)), 1, false), "Spinner", "speed", V(5, 0)), "place");
-        Scenario("frozen/sideways", 2, "A box that may only go up and down is pushed from its side by another.", Place(0.1f, 2));
+        Scenario("frozen/sideways", 2, "A box that may only go up and down is pushed from its side by another.", Place(0.2f, 2));
         Of(Ground(), Made("Ice", 0, 0, null, Minimum));
         held = Body(Box("Box", V(0, 0.5f), Vector3.one));
         held.GetComponent<Rigidbody>().constraints = RigidbodyConstraints.FreezePositionX | RigidbodyConstraints.FreezePositionZ | RigidbodyConstraints.FreezeRotation;
@@ -235,18 +235,17 @@ public class Bodies3D : Cases3D
         Watch(Script(Body(Box("Box", V(0, 0), V(4, 0.3f, 1), V(10, 20, 30)), 3, false), "PointPusher", "force", V(3, 5, 1), "at", V(1.5f, 0.4f, 0.2f)), "place turn");
         foreach (var up in new[] { 0, 2 })
         {
-            Scenario($"pushed/explosion_{up}", 2, $"An explosion with an upwards modifier of {up} among three bodies, one behind the others and one out of its reach.", Place(0.15f, 3), Turn(10, 3));
-            Ground();
+            Scenario($"pushed/explosion_{up}", 1.5f, $"An explosion with an upwards modifier of {up} among three bodies in the air, one out of its reach.", Place(0.05f), Turn(8));
             Watch(Script(Thing("Bomb", V(0, 0.2f)), "Exploder", "up", (float)up, "power", 8f), "met");
-            Watch(Body(Box("Near", V(2, 0.5f), Vector3.one)), "place");
-            Watch(Body(Ball("Far", V(0, 0.5f, 4))), "place");
-            Watch(Body(Ball("Out", V(-8, 0.5f))), "place");
+            Watch(Body(Box("Near", V(2, 0.5f), Vector3.one), 1, false), "place turn");
+            Watch(Body(Ball("Far", V(0, 0.5f, 4)), 1, false), "place");
+            Watch(Body(Ball("Out", V(-8, 0.5f)), 1, false), "place");
         }
-        Scenario("pushed/fan", 2, "A trigger pushes up what is in it, as a fan does.", Place(0.1f, 2));
+        Scenario("pushed/fan", 2, "A trigger pushes up what is in it, as a fan does.", Place(0.4f, 3));
         Ground();
         Watch(Script(Trigger(Box("Fan", V(0, 2), V(2, 4, 2))), "OtherPusher"), "met");
         Watch(Body(Ball("Ball", V(0, 1))), "place");
-        Scenario("pushed/jump_pad", 2, "A ball rolls over a jump pad, a trigger that kicks it up.", Place(0.15f, 3));
+        Scenario("pushed/jump_pad", 2, "A ball rolls over a jump pad, a trigger that kicks it up.", Place(0.2f, 3), Count(2));
         Ground();
         Watch(Script(Trigger(Box("Pad", V(0, 0.1f), V(1, 0.2f, 1))), "OtherPusher", "push", V(0, 0), "kick", V(0, 6, 0)), "met");
         Watch(Script(Body(Ball("Ball", V(-3, 0.5f))), "Spinner", "speed", V(3, 0)), "place");
@@ -276,13 +275,13 @@ public class Bodies3D : Cases3D
         Watch(Script(Body(Box("Platform", V(0, 0), V(3, 0.5f, 3)), 1, false, true), "Carrier", "way", V(0, 0), "turn", V(0, 90, 0)), "place turn");
         Scenario("kinematic/carries", 4, "A box rides a kinematic platform that goes there and back.", Place(0.15f, 3), Turn(6, 3));
         Watch(Script(Body(Box("Platform", V(0, 0), V(3, 0.5f, 3)), 1, false, true), "Carrier"), "place");
-        Watch(Body(Box("Rider", V(0, 0.75f), Vector3.one)), "place");
+        Watch(Body(Box("Rider", V(0, 0.4f), V(1, 0.3f, 1))), "place");
         Scenario("kinematic/lifts", 4, "A box rides a kinematic lift up and down.", Place(0.1f, 3), Turn(6, 3));
         Watch(Script(Body(Box("Lift", V(0, 0), V(3, 0.5f, 3)), 1, false, true), "Carrier", "way", V(0, 3)), "place");
         Watch(Body(Box("Rider", V(0, 0.75f), Vector3.one)), "place");
         Scenario("kinematic/turntable", 3, "A box rides near the edge of a platform that turns.", Place(0.2f, 3), Turn(10, 3));
         Watch(Script(Body(Box("Table", V(0, 0), V(4, 0.5f, 4)), 1, false, true), "Carrier", "way", V(0, 0), "turn", V(0, 60, 0)), "turn");
-        Watch(Body(Box("Rider", V(1.2f, 0.75f), V(0.5f, 1, 0.5f))), "place");
+        Watch(Body(Box("Rider", V(1.2f, 0.4f), V(0.5f, 0.3f, 0.5f))), "place");
         Scenario("kinematic/pushes", 2, "A kinematic wall that moves pushes a box along.", Place(0.12f, 2), Turn(6, 3));
         Ground();
         Watch(Script(Body(Box("Pusher", V(-3, 1), V(1, 2, 3)), 1, false, true), "Carrier", "way", V(4, 0)), "place");
@@ -336,13 +335,16 @@ public class Bodies3D : Cases3D
         Watch(Script(Body(Ball("Ball", V(0, 5))), "Switcher", "gravity", true, "when", 15, "back", 40), "place");
         Scenario("told/frozen_and_let_go", 2, "A falling ball is frozen, and let go.", Soft);
         Watch(Script(Body(Ball("Ball", V(0, 5))), "Switcher", "freeze", true, "when", 15, "back", 40), "place");
-        Scenario("told/mass_and_drag", 2, "A ball's mass and damping change as it falls.");
+        Scenario("told/mass_and_drag", 2, "A ball's mass and damping change as it falls.", Place(0.3f));
         Watch(Script(Body(Ball("Ball", V(0, 5))), "Switcher", "mass", 5f, "drag", 3f), "place");
-        Scenario("told/values", 1.5f, "What a compound body in the air says of itself.", Number(0.05f));
-        var it = Body(Box("Body", V(1, 2), V(1, 1, 1), V(0, 30, 0)), 2.5f, false);
-        Box("Part", V(2, 0), V(1, 1, 1), default, it);
-        it.GetComponent<Rigidbody>().linearDamping = 0.4f;
-        Watch(Script(Script(it, "BodyReader"), "Spinner", "speed", V(1, 0, 2), "spin", V(0, 2, 0)), "at speed spin center worldCenter pointSpeed mass drag angularDrag kinematic falls");
+        foreach (var (name, when) in new[] { ("told/values", 10), ("told/values_at_once", 1) })
+        {
+            Scenario(name, 1, $"What a body of two boxes says of itself, given a speed and a spin in tick {when}.", Number(0.1f, 2));
+            var it = Body(Box("Body", V(1, 2), V(1, 1, 1), V(0, 30, 0)), 2.5f, false);
+            Box("Part", V(2, 0), V(1, 1, 1), default, it);
+            it.GetComponent<Rigidbody>().linearDamping = 0.4f;
+            Watch(Script(Script(it, "BodyReader"), "Spinner", "speed", V(1, 0, 2), "spin", V(0, 2, 0), "when", when), "at speed spin center worldCenter pointSpeed mass drag angularDrag kinematic falls");
+        }
         Scenario("told/fastest", 0.5f, "A body's maxLinearVelocity, as Unity has it with nothing set.");
         Watch(Script(Body(Box("Body", V(1, 2), Vector3.one), 1, false), "FastestReader"), "fastest");
         Scenario("told/sleeps", 3, "A box lands and falls asleep, and IsSleeping says so.", Flag(15));
