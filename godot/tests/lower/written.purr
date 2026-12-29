@@ -1,0 +1,75 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+const Color Sign_PAINT = Color(0.25, 0.5, 0.75, 0.5);
+const Godot.Rect2 Sign_PLACE = Godot.Rect2 { position = float2(1.5, 2.5), size = float2(3.5, 4.5) };
+
+component Sign
+{
+    List<int> said;
+    string words = "  hi  ";
+    bool left = false;
+}
+
+[Tick]
+system Sign__step(mut Sign sign)
+{
+    if (!(sign.said.count == 0))
+    {
+        return;
+    }
+    sign.said.Add(sign.words.Trim().length);
+    sign.said.Add((sign.words.TrimEnd() == "  hi" ? 1 : 0));
+    sign.said.Add((sign.words.TrimStart() == "hi  " ? 1 : 0));
+    sign.said.Add((sign.words.TrimEnd() == "  hi" ? 1 : 0));
+    sign.said.Add(Godot.StripEdges(sign.words, false, false).length);
+    sign.said.Add((Godot.StripEdges(sign.words, sign.left, !sign.left) == "  hi" ? 1 : 0));
+    sign.said.Add((Godot.ColorText(Sign_PAINT) == "(0.25, 0.5, 0.75, 0.5)" ? 1 : 0));
+    sign.said.Add((Godot.Rect2Text(Sign_PLACE) == "[P: (1.5, 2.5), S: (3.5, 4.5)]" ? 1 : 0));
+    sign.said.Add((Godot.Rect2iText(Godot.Rect2i { position = int2(1, 2), size = int2(3, 4) }) == "[P: (1, 2), S: (3, 4)]" ? 1 : 0));
+    sign.said.Add((Godot.AABBText(Godot.AABB { position = float3(0.5, 1.5, 2.5), size = float3(3.5, 4.5, 5.5) }) == "[P: (0.5, 1.5, 2.5), S: (3.5, 4.5, 5.5)]" ? 1 : 0));
+    sign.said.Add(((Godot.ColorText(Sign_PAINT) + " at " + Godot.Rect2Text(Sign_PLACE)) == "(0.25, 0.5, 0.75, 0.5) at [P: (1.5, 2.5), S: (3.5, 4.5)]" ? 1 : 0));
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    string StripEdges(string text, bool left, bool right)
+    {
+        string rest = left ? text.TrimStart() : text;
+        return right ? rest.TrimEnd() : rest;
+    }
+    string ColorText(Color c)
+    {
+        return $"({c.r}, {c.g}, {c.b}, {c.a})";
+    }
+    string Rect2Text(Godot.Rect2 box)
+    {
+        return $"[P: {box.position}, S: {box.size}]";
+    }
+    string Rect2iText(Godot.Rect2i box)
+    {
+        return $"[P: {box.position}, S: {box.size}]";
+    }
+    string AABBText(Godot.AABB box)
+    {
+        return $"[P: {box.position}, S: {box.size}]";
+    }
+}

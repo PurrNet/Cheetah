@@ -133,12 +133,16 @@ func _const(cls: String, name: String) -> Array:
 		var k: Dictionary = lower._classes[owner_cls].consts[name]
 		if k.get("in_match", false):
 			return []   # among the class's statics
+		if lower.shown_const(k, owner_cls):
+			return []
 		var t: String = k.type
 		if t == "":
 			t = expr(k.value)[1]
 		return ["%s_%s" % [owner_cls, name], _const_type(t, owner_cls)]
 	if lower._systems.has(cls) and lower._systems[cls].consts.has(name):
 		var k: Dictionary = lower._systems[cls].consts[name]
+		if lower.shown_const(k, cls):
+			return []
 		var t: String = k.type
 		if t == "":
 			t = expr(k.value)[1]
@@ -3307,6 +3311,13 @@ func _same_parts(e: Dictionary, op: String, l: Array, r: Array) -> Array:
 # A value as `print` and `str` write it: an enum's as its number, and an array or a dictionary by what it holds
 func _written_out(e: Dictionary, r: Array) -> Array:
 	r = _player_number(e, _number(r))
+	if r[1] == "Color":
+		lower._extra_helpers["ColorText"] = "    string ColorText(Color c)\n    {\n        return $\"({c.r}, {c.g}, {c.b}, {c.a})\";\n    }"
+		return ["Godot.ColorText(%s)" % r[0], "String"]
+	if r[1] in ["Rect2", "Rect2i", "AABB"]:
+		var fn: String = r[1] + "Text"
+		lower._extra_helpers[fn] = "    string %s(Godot.%s box)\n    {\n        return $\"[P: {box.position}, S: {box.size}]\";\n    }" % [fn, r[1]]
+		return ["Godot.%s(%s)" % [fn, r[0]], "String"]
 	if not _by_parts(r[1]):
 		return r
 	if r[1].begins_with("Empty"):
@@ -4335,7 +4346,7 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			needs.world = maxi(needs.world, 1)
 			lower._helpers_used["OwnerOf"] = true
 			return ["Godot.OwnerOf(world, %s.entity)" % obj.id, "PlayerID"]
-		if name == "is_owner" or name == "mine":
+		if _asks_owner(name, cls):
 			err(e, "PGD0100", "Read `%s` in a view. Compare `owner_id` in simulated code." % name, name)
 			return ["", ""]
 		if name == "process_mode":
@@ -4432,7 +4443,7 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			needs.world = maxi(needs.world, 1)
 			lower._helpers_used["OwnerOf"] = true
 			return ["Godot.OwnerOf(world, %s)" % o[0], "PlayerID"]
-		if name == "is_owner" or name == "mine":
+		if _asks_owner(name, o[1].substr(7) if o[1].begins_with("Entity:") else ""):
 			err(e, "PGD0100", "Read `%s` in a view. Compare `owner_id` in simulated code." % name, name)
 			return ["", ""]
 		var of_car := PurrLowerVehicle.read(self, e, o, name, target)
@@ -7120,7 +7131,15 @@ func _string_method(e: Dictionary, recv: String, name: String, args: Array, text
 		"to_lower":
 			return ["%s.ToLower()" % recv, "String"]
 		"strip_edges":
-			return ["%s.Trim()" % recv, "String"]
+			if args.size() > 2:
+				return _bad_arity(e, "String.strip_edges", 2)
+			var sides := [texts[0] if args.size() > 0 else "true", texts[1] if args.size() > 1 else "true"]
+			match sides:
+				["true", "true"]: return ["%s.Trim()" % recv, "String"]
+				["true", "false"]: return ["%s.TrimStart()" % recv, "String"]
+				["false", "true"]: return ["%s.TrimEnd()" % recv, "String"]
+			lower._extra_helpers["StripEdges"] = "    string StripEdges(string text, bool left, bool right)\n    {\n        string rest = left ? text.TrimStart() : text;\n        return right ? rest.TrimEnd() : rest;\n    }"
+			return ["Godot.StripEdges(%s, %s, %s)" % [recv, sides[0], sides[1]], "String"]
 		"replace":
 			return ["%s.Replace(%s, %s)" % [recv, texts[0], texts[1]], "String"] if args.size() == 2 else _bad_arity(e, "String.replace", 2)
 		"split":
@@ -7363,6 +7382,12 @@ static func _mangle_type(pt: String) -> String:
 # ---------------------------------------------------------------------------
 # SimulatedSystem parameter member access & calls: direct component / body access on `this` entity
 
+# Whether `name` of a node of `cls` asks who has it: `is_owner`, or `mine`, its name before, where the script has no
+# field called that
+func _asks_owner(name: String, cls: String) -> bool:
+	return name == "is_owner" or name == "mine" and lower.declaring(cls, "fields", name) == ""
+
+
 func _sys_param_attr(e: Dictionary, pid: String, name: String, target: bool) -> Array:
 	var sp: Dictionary = sys_params[pid]
 	if sp.kind == "agent":
@@ -7376,7 +7401,7 @@ func _sys_param_attr(e: Dictionary, pid: String, name: String, target: bool) -> 
 		needs.world = maxi(needs.world, 1)
 		lower._helpers_used["OwnerOf"] = true
 		return ["Godot.OwnerOf(world, %s)" % me(), "PlayerID"]
-	if name == "is_owner" or name == "mine":
+	if _asks_owner(name, sp.cls):
 		err(e, "PGD0100", "Read `%s` in a view. Compare `owner_id` in simulated code." % name, name)
 		return ["", ""]
 	if sp.kind == "comp":

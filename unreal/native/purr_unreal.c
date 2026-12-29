@@ -916,6 +916,11 @@ static void call_network_says_lost(purr_unreal_match *m, const bool says)
     process.api.network_says_lost(m->embed, says);
 }
 
+static void call_network_takes_codes(purr_unreal_match *m, const bool takes)
+{
+    process.api.network_takes_codes(m->embed, takes);
+}
+
 static void call_consensus_registers(purr_unreal_match *m, const bool registers)
 {
     process.api.consensus_registers(m->embed, registers);
@@ -1057,8 +1062,8 @@ const purr_unreal_api *purr_unreal(void)
         .step = call_step, .show = call_show, .go_on = call_continue, .replay_end = call_replay_end,
         .profile = call_profile, .profile_clear = call_profile_clear, .desync_check = call_desync_check,
         .correction_smoothing = call_correction_smoothing, .timeout = call_timeout,
-        .network_says_lost = call_network_says_lost, .consensus_registers = call_consensus_registers,
-        .proof_wanted = call_proof_wanted,
+        .network_says_lost = call_network_says_lost, .network_takes_codes = call_network_takes_codes,
+        .consensus_registers = call_consensus_registers, .proof_wanted = call_proof_wanted,
         // </embed_api>
         .version = PURR_UNREAL_VERSION, .open = open_match, .close = close_match, .key = key, .frame = frame, .frame_begin = frame_begin, .frame_ready = frame_ready, .request = request, .last_error = last_error,
         .status = status, .log = said, .refused = refused, .session_next = session_next, .words = words_of, .players = players, .entity_count = entity_count, .entity = entity, .has = has, .read = read_field,

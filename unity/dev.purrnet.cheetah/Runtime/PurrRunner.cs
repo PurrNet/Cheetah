@@ -1126,6 +1126,7 @@ namespace PurrNet.Cheetah.Unity
             holdsStarts = ReadStartScenes(); // The scenes open, which its matches start with
             embed = Create();
             profilingApplied = false; // A new embed measures nothing until it's told
+            takesCodesSaid = null;    // ...and knows nothing of the network's codes
             smoothingApplied = 1f;
             if (embed != IntPtr.Zero && FindDesyncCheck != null && FindDesyncCheck()) library.DesyncCheck(embed, 1);
             if (embed != IntPtr.Zero && networkSelf != 0) library.NetworkSelf(embed, networkSelf);
@@ -2170,6 +2171,7 @@ namespace PurrNet.Cheetah.Unity
             }
             asks &= schema != null;
 #endif
+            SayTakesCodes();
             if (handLoaded.Count > 0) NextStartsWith(); // First, so a Session.Start() after the load has it
             if (asks)
             {
@@ -5598,6 +5600,7 @@ namespace PurrNet.Cheetah.Unity
             {
                 library.FrameReady(embed, 1);
                 library.Status(embed, &before);
+                SayTakesCodes();
             }
             uint request;
             if (text == null) request = library.Request(embed, (uint)kind, null, number);
@@ -5779,11 +5782,23 @@ namespace PurrNet.Cheetah.Unity
                 }
                 library.NetworkSupply(embed, (byte)(value != null ? 1 : 0), Carries(value));
                 library.NetworkSaysLost(embed, (byte)(value is IPurrNetworkSaysLost ? 1 : 0));
+                takesCodesSaid = null;
+                SayTakesCodes();
                 GiveTickRate();
             }
         }
 
         IPurrNetwork networkNow;
+        bool? takesCodesSaid; // What the embed was told of it last (SayTakesCodes)
+
+        // Whether Session.Open's code is one of the network's, before anything opens a match
+        void SayTakesCodes()
+        {
+            var takes = networkNow is IPurrNetworkTakesCodes names && names.TakesCodes;
+            if (takesCodesSaid == takes) return;
+            takesCodesSaid = takes;
+            library.NetworkTakesCodes(embed, (byte)(takes ? 1 : 0));
+        }
 
         IPurrNetwork FindOwnNetwork()
         {

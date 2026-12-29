@@ -900,6 +900,9 @@ if(NOT PURR_TOOLS_ONLY)
     # Rect2, Rect2i and AABB, each answer Godot's own (godot/tests/lower/rects.gd and .answers)
     purr_e2e_test(godot_rects SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/rects.purr" e2e/godot_rects.purr
         PACKAGES Godot ${godot_package})
+    # Colors, rects and stripped strings as text, each answer Godot's own (godot/tests/lower/written.gd and .answers)
+    purr_e2e_test(godot_written SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/written.purr" e2e/godot_written.purr
+        PACKAGES Godot ${godot_package})
     # Functions a local keeps, each answer Godot's own (godot/tests/lower/kept.gd and .answers)
     purr_e2e_test(godot_kept SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/kept.purr" e2e/godot_kept.purr
         PACKAGES Godot ${godot_package})

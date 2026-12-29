@@ -7847,8 +7847,10 @@ static type check_session_call(checker *c, expr *e)
         const expr *arg = e->args.items[0];
         const type t = check_expr(c, e->args.items[0]);
         if (t.kind == TY_STRING && arg->kind == E_STRING && !room_code(arg->text)) {
-            diag_error(arg->at, "\"" STR_FMT "\" can't be a room's code. A code has 6 characters: letters and digits, without "
-                       "I, O, 0 or 1", STR_ARG(arg->text));
+            // ...but a network whose rooms have names of any kind takes it (Unity's Purr Transport), which purrc can't see
+            diag_warning(arg->at, "\"" STR_FMT "\" can't be a room's code on PurrNet's relay. A code there has 6 characters: "
+                         "letters and digits, without I, O, 0 or 1", STR_ARG(arg->text));
+            diag_note("with Unity's Purr Transport any name works: pass it in a constant");
         } else if (t.kind != TY_ERROR && t.kind != TY_STRING && !type_assignable(T_INT_, t)) {
             diag_error(arg->at, "Session.Open takes a port, like 7777, or a room's code as text, like \"K7QF2M\"");
         }
