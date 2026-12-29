@@ -1037,6 +1037,16 @@ func _plan_copies(parsed: Array) -> void:
 						_overrides(chain, f.name)
 						changed = true
 						break
+	# ...and an ancestor's copy runs without each class under it that has its own, once every copy is known
+	for cls: String in _classes:
+		var info: Dictionary = _classes[cls]
+		var own: Array = info.funcs.filter(func(f: Dictionary) -> bool: return f.read).map(func(f: Dictionary) -> String: return f.name) + info.copies.keys()
+		for a: String in info.chain.slice(0, info.chain.size() - 1):
+			for name: String in own:
+				if _classes[a].copies.has(name):
+					var by: Array = _classes[a].overridden.get_or_add(name, [])
+					if not by.has(cls):
+						by.append(cls)
 	_file = ""
 
 
