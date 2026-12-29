@@ -129,7 +129,7 @@
 // the world's pages, says which of them its world lacks, and gets those.
 
 #define MAGIC 0x5449u // "TI"
-#define PROTOCOL 38u
+#define PROTOCOL 39u
 #define HEADER_CONNECTED_BIT 0x80u
 // On a CLIENT's or a SERVER's type: its sender's own connection brings everything (purr_transport.reliable). Two
 // machines that meet through a relay each know their own way to it alone, and what either says arrives only where
