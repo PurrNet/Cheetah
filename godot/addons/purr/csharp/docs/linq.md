@@ -67,7 +67,7 @@ A method by its name does for a lambda: `log.Count(char.IsDigit)` is `log.Count(
 | `scores.Take(3)`, `Skip(2)`, `TakeWhile(...)`, `SkipWhile(...)` | a count or a test in the loop, which ends it or goes on to the next |
 | `scores.Distinct()` | a set of what the loop has met |
 | `list.AsEnumerable().Reverse()`, `queue.Reverse()` | the loop going from the end |
-| `a.Concat(b).Count(...)` | the loop over `a`, then the same loop over `b` |
+| `a.Concat(b).Count(...)` | the loop over `a`, then the same loop over `b`, and over each one joined after it |
 | `Enumerable.Range(0, n)` | a `for` loop |
 | `scores.Average()` | one loop that adds and counts |
 | `scores.Aggregate(0, (total, s) => total + s)` | one loop that keeps the total |
@@ -157,7 +157,7 @@ agree.
 | `FindAll<T>().OrderBy(...)` before `Take`, `Skip`, `ElementAt`, `Aggregate` | the sorted order of what `FindAll` finds is in a list alone | `.OrderBy(...).ToList()`, and read it by place |
 | `reaches.Distinct()`, a `ToHashSet()` or `ToDictionary(...)` keyed by a float, a bool or a struct | sets and dictionaries are keyed by whole numbers, chars, enums, text, entities, `PlayerID`s and whole-number vectors | `.Select(x => (int)(x * 100))`, or key by a field |
 | `set.Reverse()`, `FindAll<T>().Reverse()` | they come in no order to turn round | `.ToList()`, and loop from its end |
-| `a.Where(...).Concat(b)`, `a.Concat(b.Where(...))` | `Concat` is written first, over two sources the loop is written for | make that part a list in a local, and join the local |
+| `a.Where(...).Concat(b)`, `a.Concat(b.Where(...))` | `Concat` is written first, over sources the loop is written for | make that part a list where it is joined: `a.Concat(b.Where(...).ToList())` |
 | a lambda that changes something, a block `{ ... }` lambda, a function kept in a field | the chain is one loop written before its line | write the loop; an expression; the method by its name |
 | a comparer (`Distinct(comparer)`, `ToHashSet(comparer)`, `GroupBy`, `Join`, `Except`, `SequenceEqual`) | a comparer is .NET's own | take it off: values are compared as they are. For text, `StringComparer.Ordinal` and `StringComparer.OrdinalIgnoreCase` are taken |
 | `OrderBy(u => u, new ByHealth())`, `OrderBy(u => u.hp, Comparer<int>.Create(...))` | a sort step orders its keys by their own order | sort a copy in that order: `var sorted = units.ToList(); sorted.Sort(new ByHealth());` (or `sorted.Sort((a, b) => ...)`) |

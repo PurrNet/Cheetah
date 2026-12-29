@@ -143,9 +143,11 @@ namespace PurrNet.Cheetah.CSharp
                     }
                     if (name == "Union" && !SetElement(step, ElementOf(model.GetTypeInfo(step).Type), name))
                         return false;
-                    if (place != 0)
+                    // (`a.Concat(b).Concat(c)`: the loop once for each)
+                    if (place != 0 && !(name == "Concat" && chain.Steps.Take(place).All(s => StepName(s, model) == "Concat")))
                     {
-                        RefuseAt(step, "PCS0550", $"`{name}` must come first in a query, not after `{StepName(chain.Steps[0], model)}`. Store the first part in a local with `.ToList()`, then call `{name}` on it.");
+                        string after = StepName(chain.Steps.Take(place).FirstOrDefault(s => StepName(s, model) != "Concat") ?? chain.Steps[0], model);
+                        RefuseAt(step, "PCS0550", $"`{name}` must come first in a query, not after `{after}`. Store the first part in a local with `.ToList()`, then call `{name}` on it.");
                         return false;
                     }
                     var second = Strip(args[0].Expression);
@@ -154,7 +156,8 @@ namespace PurrNet.Cheetah.CSharp
                         bool rows = FoundSource(source, model, out _, out _) != null;
                         bool view = source is MemberAccessExpressionSyntax part && model.GetSymbolInfo(part).Symbol is IPropertySymbol keys && IsCollection(keys.ContainingType, "Dictionary")
                             && keys.Name is "Keys" or "Values";
-                        bool chained = source == second && ChainOf(source, model) != null && RangeOf(source) == null;
+                        // (one made a list where it stands is a list: its loop goes before this one)
+                        bool chained = source == second && ChainOf(source, model) is LinqChain { End: var end } && !(end != null && EndName(end, model) is "ToList" or "ToArray") && RangeOf(source) == null;
                         if (rows || view || chained)
                         {
                             RefuseAt(source, "PCS0550", $"`{name}` can't join `{Short(source)}` directly. Store it in a local first: `var others = {Short(source)}.ToList();`");
@@ -378,55 +381,81 @@ namespace PurrNet.Cheetah.CSharp
             return symbol != null && body.Under<IdentifierNameSyntax>().Any(id => Same(model.GetSymbolInfo(id).Symbol, symbol));
         }
 
-        // ---- `Concat`: the loop written again, over the second source ----
+        // ---- `Concat`: the loop written again, over each source after the first ----
+
+        // The sources a chain that starts with `a.Concat(b).Concat(c)`, or `a.Union(b)`, joins to its first.
+        List<ExpressionSyntax> JoinedTo(LinqChain chain) =>
+            chain.Steps.TakeWhile((step, i) => StepName(step, model) is var name && (name == "Concat" || i == 0 && name == "Union"))
+                .Select(step => Strip(((InvocationExpressionSyntax)step).ArgumentList.Arguments[0].Expression)).ToList();
 
         // The lines of a chain that starts with `a.Concat(b)`: what is kept before the loop, the loop over `a`, and
-        // the same loop over `b`, which runs where the first did not end the chain (a `break`: what was sought is
-        // found, or `Take` has taken all).
+        // the same loop over `b`, and over each after it, which runs where none before it ended the chain (a `break`:
+        // what was sought is found, or `Take` has taken all).
         List<string> Joined(LinqChain chain, List<string> lines, OpenLoop loop, SyntaxNode at)
         {
+            var others = JoinedTo(chain);
             var concat = (InvocationExpressionSyntax)chain.Steps[0];
-            var second = Strip(concat.ArgumentList.Arguments[0].Expression);
             var body = lines.Skip(loop.End).ToList();
             var joined = lines.Take(loop.At).ToList();
             bool ends = body.Any(line => line.TrimStart() == "break;" || line.EndsWith(") break;", StringComparison.Ordinal));
             string ended = ends ? ChainName("ended", concat) : null;
             if (ended != null)
                 joined.Add("mut bool " + ended + " = false;");
-            joined.AddRange(lines.Skip(loop.At).Take(loop.End - loop.At));
+            // The body with what says it ended the chain, for every loop another comes after
+            var told = new List<string>();
             foreach (var line in body)
             {
                 string text = line.TrimStart(), indent = line.Substring(0, line.Length - text.Length);
                 if (ended != null && text == "break;")
                 {
-                    joined.Add(indent + ended + " = true;");
-                    joined.Add(line);
+                    told.Add(indent + ended + " = true;");
+                    told.Add(line);
                 }
                 else if (ended != null && text.StartsWith("if (", StringComparison.Ordinal) && text.EndsWith(") break;", StringComparison.Ordinal))
                 {
-                    joined.Add(indent + text.Substring(0, text.Length - " break;".Length));
-                    joined.Add(indent + "{");
-                    joined.Add(indent + "    " + ended + " = true;");
-                    joined.Add(indent + "    break;");
-                    joined.Add(indent + "}");
+                    told.Add(indent + text.Substring(0, text.Length - " break;".Length));
+                    told.Add(indent + "{");
+                    told.Add(indent + "    " + ended + " = true;");
+                    told.Add(indent + "    break;");
+                    told.Add(indent + "}");
                 }
                 else
-                    joined.Add(line);
+                    told.Add(line);
             }
-            var header = new List<string>();
-            var again = new OpenLoop();
-            ChainHeader(new LinqChain { Source = second }, second, header, RangeOf(second) != null ? null : Expression(second), loop.Name, false, null, again);
-            joined.AddRange(header.Take(again.At));
-            var loopAgain = header.Skip(again.At).Concat(body).ToList();
-            if (ended == null)
+            // What is written out (`a.Concat(new[] { b, c })`) and only added is added, one by one, with no loop over it
+            string add = body.Count == 2 && body[1] == "}" && body[0].EndsWith(".Add(" + loop.Name + ");", StringComparison.Ordinal) ? body[0].Substring(0, body[0].Length - loop.Name.Length - 2).Trim() : null;
+            bool Added(ExpressionSyntax source)
             {
-                joined.AddRange(loopAgain);
-                return joined;
+                if (add == null || !(ArrayElements(source) is InitializerExpressionSyntax written) || RankOf(model.GetTypeInfo(source).Type) != 1)
+                    return false;
+                joined.AddRange(written.Expressions.Select(element => add + Expression(element) + ");"));
+                return true;
             }
-            joined.Add("if (!" + ended + ")");
-            joined.Add("{");
-            joined.AddRange(loopAgain.Select(line => "    " + line));
-            joined.Add("}");
+            if (chain.Source == null || loop.End - loop.At != 2 || !Added(chain.Source))
+            {
+                joined.AddRange(lines.Skip(loop.At).Take(loop.End - loop.At));
+                joined.AddRange(told);
+            }
+            for (int i = 0; i < others.Count; i++)
+            {
+                var other = others[i];
+                if (Added(other))
+                    continue;
+                var header = new List<string>();
+                var again = new OpenLoop();
+                ChainHeader(new LinqChain { Source = other }, other, header, RangeOf(other) != null ? null : Expression(other), loop.Name, false, null, again);
+                joined.AddRange(header.Take(again.At));
+                var loopAgain = header.Skip(again.At).Concat(i == others.Count - 1 ? body : told).ToList();
+                if (ended == null)
+                {
+                    joined.AddRange(loopAgain);
+                    continue;
+                }
+                joined.Add("if (!" + ended + ")");
+                joined.Add("{");
+                joined.AddRange(loopAgain.Select(line => "    " + line));
+                joined.Add("}");
+            }
             return joined;
         }
 

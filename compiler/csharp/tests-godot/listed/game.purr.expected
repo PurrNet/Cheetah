@@ -1,0 +1,78 @@
+settings
+{
+    title = "Listed";
+    tickRate = 60;
+}
+
+component Diver
+{
+    bool Near;
+    float Fall;
+}
+
+[Tick]
+system Diver_Look(Box3D.Body body, mut Diver diver, Box3D.Physics physics)
+{
+    mut float3 ray_from = body.position;
+    mut float3 ray_to = body.position + float3(0, -1, 0) * 4.0;
+    mut long ray_mask = 0xFFFFFFFFL;
+    mut bool ray_areas = false;
+    bool hits_found = physics.Raycast(ray_from, ray_to, out _, body, ray_areas, Box3D.QueryFilter { category = -1, mask = ray_mask });
+    diver.Near = (hits_found ? 1 : 0) > 0;
+    mut float3 query_pos = body.position;
+    mut quaternion query_rot = body.rotation;
+    mut long query_mask = 0xFFFFFFFFL;
+    mut bool query_areas = false;
+    mut float3 query_motion = float3(0, -1, 0) * 4.0;
+    bool cast_hit = physics.Cast(Box3D.Sphere { radius = 0.5 }, query_pos, query_rot, query_pos + query_motion, out var cast_cast, body, query_areas, true, Box3D.QueryFilter { category = -1, mask = query_mask });
+    float cast_fraction = cast_hit ? cast_cast.fraction : 1.0;
+    diver.Fall = cast_fraction;
+}
+
+scene Main { }
+
+component Ship
+{
+    List<Entity> ContactPoints = [];
+    List<Entity> Guns = [];
+    List<float> Heights = [0.5, 1.0];
+    List<float3> Path = [];
+    float Clear = 1.0;
+}
+
+event(EarlySpawned) Ship_Setup(with Main)
+{
+    Spawn(Ship, Transform);
+    Spawn(Diver, Box3D.Body);
+}
+
+[Tick]
+system Ship_Move(mut Transform transform, mut Ship ship, World world)
+{
+    mut var sum = float3(0, 0, 0);
+    foreach (var contactPoint in ship.ContactPoints) sum += world.LocalToWorld(contactPoint).c3.xyz;
+    if (ship.ContactPoints.count > 0) transform.position = sum / ship.ContactPoints.count + float3(0, 1, 0) * ship.Heights[0];
+    mut List<float3> list = [];
+    list.Add(transform.position);
+    foreach (var item in ship.Path)
+    {
+        list.Add(item);
+    }
+    ship.Path = list;
+    if (ship.Path.count > 4) ship.Path = [];
+}
+
+[Tick]
+system Ship_Look(mut Ship ship, Box3D.Physics physics, World world)
+{
+    foreach (var gun in ship.Guns)
+    {
+        if (!world.Exists(gun)) continue;
+        mut float3 ray_from = world.LocalToWorld(gun).c3.xyz;
+        mut float3 ray_to = world.LocalToWorld(gun).c3.xyz + float3(0, -1, 0) * 4.0;
+        mut long ray_mask = 0xFFFFFFFFL;
+        mut bool ray_areas = false;
+        bool hits_found = physics.Raycast(ray_from, ray_to, out _, default, ray_areas, Box3D.QueryFilter { category = -1, mask = ray_mask });
+        if ((hits_found ? 1 : 0) > 0) ship.Clear = 0.0;
+    }
+}

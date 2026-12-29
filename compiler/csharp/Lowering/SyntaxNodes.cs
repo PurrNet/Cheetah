@@ -44,6 +44,9 @@ namespace PurrNet.Cheetah.CSharp
         // `tree.GetRoot().DescendantNodes().OfType<T>()`
         internal static T[] All<T>(this SyntaxTree tree) where T : SyntaxNode => Of(tree).OfType<T>().Nodes;
 
+        // Those of one kind, by its number: for a form the analyzer's Roslyn has no class for
+        internal static IEnumerable<SyntaxNode> OfKind(this SyntaxTree tree, int kind) => Of(tree).OfKind(kind);
+
         // `tree.GetRoot().DescendantNodes().Where(n => n is A || n is B)`
         internal static SyntaxNode[] AllOf<A, B>(this SyntaxTree tree) where A : SyntaxNode where B : SyntaxNode =>
             Of(tree).Any(typeof((A, B)), Of(Kinds<A>.Is, Kinds<B>.Is)).Nodes;
@@ -161,6 +164,8 @@ namespace PurrNet.Cheetah.CSharp
                 while (open.Count > 0)
                     after[open.Pop()] = Nodes.Length;
             }
+
+            internal IEnumerable<SyntaxNode> OfKind(int kind) => kinds.TryGetValue(kind, out var places) ? places.Select(at => Nodes[at]) : Array.Empty<SyntaxNode>();
 
             internal Typed<T> OfType<T>() where T : SyntaxNode => (Typed<T>)ofType.GetOrAdd(typeof(T), _ =>
             {

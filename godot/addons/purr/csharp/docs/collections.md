@@ -53,7 +53,8 @@ them, each chain one loop.
 | `T[,]` and `T[,,]` | `Length`, `GetLength`, `GetUpperBound`, `Rank`, the indexer, `foreach`, `Clone`, `Array.Clear` |
 
 A collection is made from another as in C#: `new List<int>(set)`, `new List<int>(map.Keys)`, `new HashSet<int>(list)`,
-`new Queue<int>(list)`. Setting a capacity, `EnsureCapacity` and `TrimExcess` as statements do nothing: the
+`new Queue<int>(list)`. Where your C# has them (C# 12, as in Godot with .NET 8), `[]`, `[1, 2]` and `[..items, 3]` make
+the list, array or set they go into. Setting a capacity, `EnsureCapacity` and `TrimExcess` as statements do nothing: the
 simulation plans its own memory.
 
 A method that changes a list it is handed changes your list, as in C#:

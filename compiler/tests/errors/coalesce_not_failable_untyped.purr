@@ -1,0 +1,13 @@
+// expect: '??' needs a call that can fail or a T?, and 'Twice' is int
+// expect: '??' needs a call that can fail or a T?, and 'value' is int
+// expect: '??' needs a call that can fail or a T?, and 'scores' is List<int>
+// What takes its type from the left side has none to take here, and says nothing of its own
+int Twice(int x) { return x * 2; }
+singleton Score { int value; List<int> scores; }
+scene Main { }
+system Count(mut Score score)
+{
+    score.value = Twice(2) ?? default;
+    score.value = score.value ?? null;
+    score.scores = score.scores ?? [];
+}

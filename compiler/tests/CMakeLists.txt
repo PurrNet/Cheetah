@@ -1691,6 +1691,14 @@ configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/linq-run/linq-run.cs
     "${CMAKE_CURRENT_BINARY_DIR}/linq_run/linq_run_csharp.h" COPYONLY)
 purr_e2e_test(linq_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/linq_run/game.purr")
 target_include_directories(purrc_e2e_linq_run PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/linq_run")
+# C# 12's collection expressions in a simulated class (compiler/csharp/tests/listed-run): `[]`, `[1, 2]` and
+# `[..a, b]` in every place one goes, held tick by tick to what C# gives for the same files, as above
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/listed-run/listed-run.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/listed_run/game.purr" COPYONLY)
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/listed-run/listed-run.csharp.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/listed_run/listed_run_csharp.h" COPYONLY)
+purr_e2e_test(listed_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/listed_run/game.purr")
+target_include_directories(purrc_e2e_listed_run PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/listed_run")
 # LINQ's rest in a simulated class (compiler/csharp/tests/linq-more): text in order, held tick by tick to what C#
 # gives for the same files, as above
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/linq-more/linq-more.purr.expected"
@@ -3595,6 +3603,11 @@ if(TARGET purrc_core)
     target_include_directories(purrc_lexer_tests PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     target_link_libraries(purrc_lexer_tests PRIVATE purr purrc_core)
     add_test(NAME purrc_lexer COMMAND purrc_lexer_tests)
+    # Which components a game has and what they're made of, by its files' words (src/declared.c)
+    add_executable(purrc_declared_tests declared_test.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+    target_include_directories(purrc_declared_tests PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_link_libraries(purrc_declared_tests PRIVATE purr purrc_core)
+    add_test(NAME purrc_declared COMMAND purrc_declared_tests)
     add_executable(purrc_fbx_files_tests fbx_files_test.c fbx_parity_test.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
     target_include_directories(purrc_fbx_files_tests PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     target_compile_definitions(purrc_fbx_files_tests PRIVATE FBX_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/e2e/fbx"

@@ -54,6 +54,16 @@ static bool visibility_match(checker *c, const expr *e, const bool set, bool *lo
     return true;
 }
 
+// Checks an argument of a call on Visibility or an Audience, which takes a `want`.
+static void check_visibility_arg(checker *c, expr *e, const int index, const type want)
+{
+    expr *arg = e->args.items[index];
+    const type got = check_expr_want(c, arg, want);
+    if (!type_assignable(want, got))
+        diag_error(arg->at, "'" STR_FMT "' takes %s, not %s", STR_ARG(e->name), type_name(want), type_name(got));
+    vec_push(e->arg_want, want);
+}
+
 static type check_visibility_static(checker *c, expr *e)
 {
     program *prog = c->prog;
@@ -98,11 +108,7 @@ static type check_visibility_static(checker *c, expr *e)
         return T_ERR;
     }
     e->arg_want.count = 0;
-    for (int i = 0; i < count; i++) {
-        const type want = i ? second : first;
-        check_expr_want(c, e->args.items[i], want);
-        vec_push(e->arg_want, want);
-    }
+    for (int i = 0; i < count; i++) check_visibility_arg(c, e, i, i ? second : first);
     const bool group_hidden = !audience && str_eq_c(e->name, "IsClientHidden");
     bool logged = false;
     if (!audience && !group_hidden && !visibility_match(c, e, str_eq_c(e->name, "Set"), &logged)) return T_ERR;
@@ -133,8 +139,7 @@ static type check_visibility_method(checker *c, expr *e, const type object)
         // teams[k].Add(player): one kept in a list or a map, changed where it is (as check_expr has rows[i].x)
         const expr *in = e->object->kind == E_INDEX ? e->object->object : NULL;
         if (in && in->type.decl && (in->type.kind == TY_LIST || in->type.kind == TY_MAP) && builds(prog)) in->type.decl->paths = true;
-        check_expr_want(c, e->args.items[0], player);
-        vec_push(e->arg_want, player);
+        check_visibility_arg(c, e, 0, player);
         e->c_callee = add ? "purr_audience_add" : remove ? "purr_audience_remove" : "purr_audience_contains";
     } else {
         if ((!reset && !str_eq_c(e->name, "Set")) || !e->type_arg.len || e->args.count != (reset ? 0 : 1)) {

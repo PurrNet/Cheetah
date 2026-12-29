@@ -108,6 +108,10 @@ namespace PurrNet.Cheetah.Editor
                 if (path.EndsWith(end, StringComparison.OrdinalIgnoreCase)) return true;
             return false;
         }
+
+        // Whether the folder at `path`, whole and with '/' to its end, has this in it or may have had files of it
+        internal bool In(string path) => file.StartsWith(path, StringComparison.OrdinalIgnoreCase)
+            || (Folder && path.StartsWith(file.TrimEnd('/') + "/", StringComparison.OrdinalIgnoreCase));
     }
 
     // What a run of purr said: read a line at a time, from any thread

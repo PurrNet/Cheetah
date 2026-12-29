@@ -347,6 +347,12 @@ static const argument_help arguments[] = {
      "Packages/dev.purrnet.cheetah.generated from them. purr unity does this\n"
      "itself after a failed build, so a component's C# exists before the code\n"
      "that uses it compiles.", UNITY},
+    {"--components", "--components", "Build only how Unity saves .purr components",
+     "With unity, builds the game's declarations and writes components.json to\n"
+     "-o: the components of its .purr files and their fields as prefabs and\n"
+     "scenes save them. Changes nothing in the project. purr unity does this\n"
+     "itself if Packages/dev.purrnet.cheetah.generated is missing or older than\n"
+     "the .purr files, so the first build has every component.", UNITY},
     {"--kinds", "--kinds", "Say what the build does with Unity components",
      "With unity, reads component names on its input, one per line\n"
      "(PurrRigidbody, MeshRenderer), and prints JSON saying what the build does\n"

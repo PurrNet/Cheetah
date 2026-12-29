@@ -1,0 +1,4 @@
+// expect: the type of 'default' isn't known here
+scene Main { }
+component T { int n; }
+system S(mut T t) { var picked = t.n switch { 1 => default, _ => default }; t.n = 1; }
