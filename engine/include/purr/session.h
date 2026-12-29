@@ -487,6 +487,9 @@ typedef struct purr_game {
     const char *app_id;  // appId: stable identity for this game's local saves
     bool host_migration; // Whole-world games only: another machine can take over a room's match.
     uint8_t prediction;  // prediction: how its clients keep up (purr_prediction)
+    // earlyInputs: a player's input is told to the others as it reaches the server or the room's relay, which holds it
+    // until its tick runs, so their guesses of it end that much sooner. Off, nobody can see one before that
+    bool early_inputs;
     bool stats;          // stats: for a host to read; the standard host does nothing with it
     bool debug_views;    // debugViews: the same
     // ticksAlongsideViews: on the machine that runs the match, a tick runs beside the frame
@@ -503,6 +506,12 @@ typedef struct purr_game {
     // code is in the program itself.
     const struct purr_engine *engine;
 } purr_game;
+
+// Whether players hear each other's inputs before their ticks run. Only who predicts the others has a use for them.
+static inline bool purr_game_hears_early(const purr_game *game)
+{
+    return game->early_inputs && game->set_input && game->read_input && game->prediction == PURR_PREDICTION_ROLLBACK;
+}
 
 // A game's simulation identity: its 32 bytes, or 32 zeros for a table that has none (a handwritten one, which goes
 // by its hash)

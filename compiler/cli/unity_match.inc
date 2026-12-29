@@ -26,6 +26,7 @@ static const struct match_setting {
     {"maxRewind", "Max rewind", MATCH_FLOAT, 0},
     {"prediction", "Prediction", MATCH_PREDICTION, 0},
     {"predictionRange", "Prediction range", MATCH_FLOAT, 0}, // 0: everything
+    {"earlyInputs", "Early inputs", MATCH_BOOL, 1},
     {"authenticator", "Authenticator", MATCH_CLASS, 0},      // The editor's and the player's, which purr has no setting for
 };
 static const char *const match_predictions[] = {"Rollback", "Delay", "Owned"}; // Prediction's, by number
@@ -83,7 +84,7 @@ static char *match_settings_source(project *p)
         free(body);
         return NULL;
     }
-    // Everything is predicted without Prediction.Rollback's range, which the page greys out with the others
+    // The range and early inputs are Prediction.Rollback's, and the page greys them out with the others
     bool rollback = true;
     text unused = {0}, out = {0};
     int count = 0;
@@ -102,7 +103,7 @@ static char *match_settings_source(project *p)
                     if (s->kind == MATCH_PREDICTION) rollback = false;
                     if (s->kind != MATCH_CLASS) count++;
                     putf(&unused, "%s%s", unused.n ? ", " : "", s->label);
-                } else if (s->kind != MATCH_CLASS && (rollback || strcmp(s->key, "predictionRange") != 0)) {
+                } else if (s->kind != MATCH_CLASS && (rollback || (strcmp(s->key, "predictionRange") != 0 && strcmp(s->key, "earlyInputs") != 0))) {
                     match_value(&out, s, value, v, numbered);
                 }
             }

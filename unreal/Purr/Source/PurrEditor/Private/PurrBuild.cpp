@@ -1784,6 +1784,10 @@ bool FPurrBuildRun::Start(const FString& InPurr, UWorld* InLevel, const FString&
 	{
 		Flags += FString::Printf(TEXT(" --prediction-range %f"), Game.PredictionRange);
 	}
+	if (!Game.bEarlyInputs)
+	{
+		Flags += TEXT(" --no-early-inputs");
+	}
 	FString Channels; // Which are kinds of object, as Project Settings > Collision has them
 	for (int32 Channel = 0; FPurrBodies::Objects() >> Channel; Channel++)
 	{

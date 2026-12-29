@@ -35,6 +35,7 @@ export default defineConfig({
 | `maxRewind` | Max rewind, in seconds | `0` |
 | `prediction` | How clients keep up. `"rollback"` has little or no input delay: a client guesses others' inputs and runs ticks again when a guess was wrong. `"delay"` never guesses, and delays input until it reaches the host in time. `"owned"` predicts what this player owns (and its children), and shows everything else from the host's confirmed ticks | `"rollback"` |
 | `predictionRange` | With `"rollback"`, how far from this player's entities a client predicts, in world units. Entities farther away show their last confirmed state | everything is predicted |
+| `earlyInputs` | With `"rollback"`, players hear each other's inputs a little before the tick they're for, as they reach the host or the relay. Clients then guess less, and other players look more up to date. Set it to `false` in a game where a changed client that sees an input a moment early would be unfair | `true` |
 | `hostMigration` | Host migration. It works in Player Hosted rooms | `false` |
 | `propagateOwnership` | Propagate ownership | `true` |
 | `authenticator` | Who may join: the module of your `MatchAuthenticator`, like `"./src/auth.ts"`. A dedicated server built with `purr-server` uses the same one | anyone can join |

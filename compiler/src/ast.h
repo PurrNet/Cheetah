@@ -2515,6 +2515,8 @@ typedef struct program {
     loc host_migration_at;
     bool delay_prediction;     // prediction = Prediction.Delay: clients never predict (purr_prediction)
     bool owned_prediction;     // Prediction.Owned: predict owned entities and descendants
+    bool late_inputs;          // earlyInputs = false: a player's inputs reach the others with their ticks, not before
+    loc early_inputs_at;       // ...where it's set to true
     bool stats;                // stats: the host shows its stats overlay
     bool debug_views;          // debugViews: hosts show their debug views when asked
     bool ticks_alongside;      // ticksAlongsideViews: the host's ticks run beside the frames that draw

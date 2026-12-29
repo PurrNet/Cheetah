@@ -86,6 +86,11 @@ func _enter_tree() -> void:
 	ProjectSettings.set_initial_value(PurrBuild.PREDICTION, 0)
 	ProjectSettings.set_as_basic(PurrBuild.PREDICTION, true)
 	ProjectSettings.add_property_info({"name": PurrBuild.PREDICTION, "type": TYPE_INT, "hint": PROPERTY_HINT_ENUM, "hint_string": ",".join(PurrLower.PREDICTIONS)})
+	if not ProjectSettings.has_setting(PurrBuild.EARLY_INPUTS):
+		ProjectSettings.set_setting(PurrBuild.EARLY_INPUTS, true)
+	ProjectSettings.set_initial_value(PurrBuild.EARLY_INPUTS, true)
+	ProjectSettings.set_as_basic(PurrBuild.EARLY_INPUTS, true)
+	ProjectSettings.add_property_info({"name": PurrBuild.EARLY_INPUTS, "type": TYPE_BOOL})
 	if not ProjectSettings.has_setting(PurrRunner.CORRECTION_SMOOTHING_SETTING):
 		ProjectSettings.set_setting(PurrRunner.CORRECTION_SMOOTHING_SETTING, 1.0)
 	ProjectSettings.set_initial_value(PurrRunner.CORRECTION_SMOOTHING_SETTING, 1.0)

@@ -33,6 +33,8 @@ export interface BuildServerOptions {
     readonly prediction?: "rollback" | "delay" | "owned";
     /** With `"rollback"`, how far from their own entities clients predict, in world units. Default: everything. */
     readonly predictionRange?: number;
+    /** With `"rollback"`, players hear each other's inputs a little before the tick they're for. Default: true. */
+    readonly earlyInputs?: boolean;
     /** Move the match to another player when the host leaves. */
     readonly hostMigration?: boolean;
     /** Give an entity's owner to its children too. Default: true. */
@@ -262,6 +264,9 @@ function validateBuildOptions(options: BuildServerOptions): void {
     }
     if (options.predictionRange !== undefined && !isRange(options.predictionRange)) {
         throw new Error(`purr: predictionRange must be a number above 0, in world units, got ${JSON.stringify(options.predictionRange)}`);
+    }
+    if (options.earlyInputs !== undefined && typeof options.earlyInputs !== "boolean") {
+        throw new Error(`purr: earlyInputs must be true or false, got ${JSON.stringify(options.earlyInputs)}`);
     }
     if (options.hostMigration !== undefined && typeof options.hostMigration !== "boolean") {
         throw new Error(`purr: hostMigration must be true or false, got ${JSON.stringify(options.hostMigration)}`);

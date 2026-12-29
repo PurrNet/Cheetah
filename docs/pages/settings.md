@@ -69,6 +69,7 @@ A field you leave out keeps its default.
 | `timeout` | Timeout, in whole seconds. In Unity the `PurrRunner` can override it (below) | `5` |
 | `prediction` | How clients keep up. `Prediction.Rollback` has little or no input delay: a client guesses others' inputs and runs ticks again when a guess was wrong. `Prediction.Delay` never guesses, and delays input until it reaches the host in time. `Prediction.Owned` predicts what this player owns (and its children), and shows everything else from the host's confirmed ticks | `Prediction.Rollback` |
 | `predictionRange` | With `Prediction.Rollback`, how far from this player's objects a client predicts, in world units; objects farther away show their last confirmed state. Needs a place (a `Transform`, a node's position) | everything is predicted |
+| `earlyInputs` | With `Prediction.Rollback`, players hear each other's inputs a little before the tick they're for, as they reach the host or the relay. Clients then guess less, and other players look more up to date. Set it to `false` in a game where a changed client that sees an input a moment early would be unfair | `true` |
 | `maxRewind` | Max rewind, in seconds | `0` |
 | `hostMigration` | Host migration | `false` |
 | `propagateOwnership` | Propagate ownership | `true` |
@@ -119,7 +120,7 @@ app ID and version are its Player Settings, the match starts in the first simula
 
 :::godot-csharp
 A game with no `[assembly: Settings(...)]` takes **Project Settings > Cheetah**, as GDScript does (below): Max
-Players (16 unless you change it), Timeout, Host Migration, Propagate Ownership, Max Rewind and Prediction. It ticks at Godot's own rate, **Physics > Common >
+Players (16 unless you change it), Timeout, Host Migration, Propagate Ownership, Max Rewind, Prediction and Early Inputs. It ticks at Godot's own rate, **Physics > Common >
 Physics Ticks per Second**. Once the game has the attribute, whatever it sets, the attribute is all its settings: a
 field it leaves out has the attribute's default, not the Project Settings' value, and the tick rate is 60 unless it sets
 `tickRate`. The build warns you of each project setting that then does nothing. Only an **Authenticator** script named
@@ -129,7 +130,7 @@ there is still asked, unless the attribute names a class. The game's title is Go
 :::godot godot-csharp
 For a headless build, set `cheetah/max_players` in `project.godot` before building. For example, to allow eight
 players, put `max_players=8` under `[cheetah]`. The other keys are `cheetah/timeout` (seconds),
-`cheetah/host_migration`, `cheetah/propagate_ownership`, `cheetah/max_rewind` (seconds), `cheetah/prediction` (`0` Rollback, `1` Delay, `2` Owned),
+`cheetah/host_migration`, `cheetah/propagate_ownership`, `cheetah/max_rewind` (seconds), `cheetah/prediction` (`0` Rollback, `1` Delay, `2` Owned), `cheetah/early_inputs`,
 `cheetah/correction_smoothing`, `cheetah/separate_thread`, `cheetah/authenticator`, `cheetah/debug/desync_check` and `cheetah/debug/resume_match`.
 :::
 
@@ -144,6 +145,7 @@ players, put `max_players=8` under `[cheetah]`. The other keys are `cheetah/time
 | **Propagate Ownership** | Propagate ownership | on |
 | **Max Rewind** | Max rewind, in seconds | `0` |
 | **Prediction** | How clients keep up. **Rollback** has little or no input delay: a client guesses others' inputs and runs ticks again when a guess was wrong. **Delay** never guesses, and delays input until it reaches the host in time. **Owned** predicts what this player owns (and its children), and shows everything else from the host's confirmed ticks | Rollback |
+| **Early Inputs** | With **Rollback**, players hear each other's inputs a little before the tick they're for, as they reach the host or the relay. Clients then guess less, and other players look more up to date. Turn it off in a game where a changed client that sees an input a moment early would be unfair | on |
 | **Correction Smoothing** | How softly objects move to their right place after a wrong prediction ([Softer or sharper corrections](views.md#make-corrections-softer-or-sharper)). Each machine's own: players can differ in it | `1` |
 | **Separate Thread** | Runs the simulation on its own thread ([Run the simulation on its own thread](#run-the-simulation-on-its-own-thread)). Each machine's own | off |
 | **Authenticator** | Who may join: the script of your `MatchAuthenticator` | anyone can join |
@@ -168,6 +170,7 @@ The tick rate is Godot's own, **Physics > Common > Physics Ticks per Second**, a
 | **Max Rewind** | Max rewind, in seconds | `0` |
 | **Prediction** | How clients keep up. **Rollback** has little or no input delay: a client guesses others' inputs and runs ticks again when a guess was wrong. **Delay** never guesses, and delays input until it reaches the host in time. **Owned** predicts the Actors this player owns (and those attached to them), and shows everything else from the host's confirmed ticks | Rollback |
 | **Prediction Range** | With **Rollback**, how far from this player's Actors a client predicts, in centimeters. Actors farther away show their last confirmed state. `0` predicts everything | `0` |
+| **Early Inputs** | With **Rollback**, players hear each other's inputs a little before the tick they're for, as they reach the host or the relay. Clients then guess less, and other players look more up to date. Turn it off in a game where a changed client that sees an input a moment early would be unfair | on |
 | **Correction Smoothing** | How softly Actors move to their right place after a wrong prediction ([Softer or sharper corrections](views.md#make-corrections-softer-or-sharper)) | `1` |
 | **Unreal Collision** | Simulated Actors keep Unreal's own collision, beside the match's. Turn it off for a crowd that moves ([Unreal's own collision](physics.md#unreals-own-collision)) | on |
 | **Separate Thread** | Runs the simulation on its own thread ([Run the simulation on its own thread](#run-the-simulation-on-its-own-thread)) | off |
@@ -197,6 +200,7 @@ export default defineConfig({
 | `maxRewind` | Max rewind, in seconds | `0` |
 | `prediction` | How clients keep up. `"rollback"` has little or no input delay: a client guesses others' inputs and runs ticks again when a guess was wrong. `"delay"` never guesses, and delays input until it reaches the host in time. `"owned"` predicts what this player owns (and its children), and shows everything else from the host's confirmed ticks | `"rollback"` |
 | `predictionRange` | With `"rollback"`, how far from this player's entities a client predicts, in world units. Entities farther away show their last confirmed state | everything is predicted |
+| `earlyInputs` | With `"rollback"`, players hear each other's inputs a little before the tick they're for, as they reach the host or the relay. Clients then guess less, and other players look more up to date. Set it to `false` in a game where a changed client that sees an input a moment early would be unfair | `true` |
 | `hostMigration` | Host migration. It works in Player Hosted rooms | `false` |
 | `propagateOwnership` | Propagate ownership | `true` |
 | `authenticator` | Who may join: the module of your `MatchAuthenticator`, like `"./src/auth.ts"`. A dedicated server built with `purr-server` uses the same one | anyone can join |

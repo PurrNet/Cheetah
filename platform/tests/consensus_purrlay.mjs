@@ -175,11 +175,14 @@ function pump() {
     setImmediate(pump);
 }
 
+// A closed tick, with how early the player's own input came after its kind (0x8a, and 0x92 where inputs are told early)
+const closed = m => [0x82, 0x8a, 0x92].includes(m[0]);
+
 // Of the ticks the guest heard live, whether its own input was late, in order
 function lateOf(c) {
     const slot = c.heard.find(m => m[0] === 0x80)[2];
-    return c.heard.filter(m => m[0] === 0x82 || m[0] === 0x8a).map(m => {
-        let at = m[0] === 0x8a ? 2 : 1;
+    return c.heard.filter(closed).map(m => {
+        let at = m[0] === 0x82 ? 1 : 2;
         while (m[at++] & 0x80) {}
         const flags = m[at++];
         if (flags & 1) at += 1 + 2 * m[at];
@@ -237,7 +240,8 @@ const late = player('late', url, [], ['join:' + code, 'in', 'held:120', 'players
 await Promise.all([host(/^done/), joiner(/^done/), late(/^done/)]);
 const numbers = joiner.lines.filter(line => line.startsWith('room ')).map(line => line.split(' ')[3]);
 assert.ok(numbers.length === 3 && new Set(numbers).size === 1, 'The joiner came back as another player: ' + numbers);
-// Back from the lost connection, the joiner said the world it had at tick 300, and started from it with none sent.
+// Back from the lost connection, the joiner said the world it had at tick 300, and started from it: the relay welcomes it
+// again for that, and sends none after. A piece of the relay's own copy may have gone before it heard of the joiner's.
 // Its connections are the ones of its seat's token.
 const seat = c => c.heard.find(m => m[0] === 0x84)?.subarray(1, 33).toString('hex');
 const [opener, first] = connections.map(seat), mine = connections.filter(c => seat(c) === first);
@@ -245,26 +249,32 @@ assert.ok(mine.length === 3, `The joiner had ${mine.length} connections of its s
 const [, back, again] = mine, late_ = connections.find(c => ![opener, first].includes(seat(c)));
 const welcomes = back.heard.filter(m => m[0] === 0x80);
 assert.ok(back.said.some(m => m[0] === 0x1a && m.length === 45), 'The joiner came back without its world');
-assert.ok(welcomes.at(-1)?.readUInt32LE(52) >= 300 && !back.heard.some(m => m[0] === 0x86),
+assert.ok(welcomes.at(-1)?.readUInt32LE(52) >= 300 && !back.heard.slice(back.heard.lastIndexOf(welcomes.at(-1))).some(m => m[0] === 0x86),
     'The joiner was given a world when it came back with its own');
-// The late player's world passed through the relay from another player, as the relay asked for it
-assert.ok(late_.heard.some(m => m[0] === 0x86) && connections.some(c => c.heard.some(m => m[0] === 0x85 && m.length === 21)),
-    "The late player's world didn't pass through");
+// The late player started from the world the two before them had, which the relay asked one of them for: to keep as the
+// other's connection was lost, or to pass on as it comes
+assert.ok(late_.heard.some(m => m[0] === 0x86) && connections.some(c => c.heard.some(m => m[0] === 0x85)),
+    "The late player wasn't given the world the others had");
 assert.ok(!again.said.some(m => m[0] === 0x1a), 'The joiner left and still came back with a world');
-// Every player advertised "omit":1 in Hello, received compact confirmation (trailing 1 in Welcome),
-// and the relay actually emitted compact decisions with same_mask set alongside whole/changed inputs.
+// Every player advertised "omit":1 and "early":1 in Hello, received the confirmation of both (trailing 3 in Welcome),
+// and the relay actually emitted compact decisions with same_mask set alongside whole/changed inputs, and told inputs
+// before their ticks: on their own (0x93) or behind a closed tick, which then leaves them out.
 for (const c of connections) {
     const hello = JSON.parse(c.said[0].toString('utf8'));
     assert.equal(hello.omit, 1, 'Hello did not advertise omit: 1');
+    assert.equal(hello.early, 1, 'Hello did not advertise early: 1');
     const welcome = c.heard.find(m => m[0] === 0x80);
-    assert.ok(welcome && welcome.at(-1) === 1, 'Welcome did not confirm compact decisions');
+    assert.ok(welcome && welcome.at(-1) === 3, 'Welcome did not confirm compact decisions and early inputs');
 }
-const compactFlags = connections[0].heard.filter(m => m[0] === 0x82 || m[0] === 0x8a).map(m => {
-    let at = m[0] === 0x8a ? 2 : 1;
+const compactFlags = connections[0].heard.filter(closed).map(m => {
+    let at = m[0] === 0x82 ? 1 : 2;
     while (m[at++] & 0x80) {}
     return m[at];
 });
 assert.ok(compactFlags.some(f => (f & 4) !== 0), 'No compact decision omitted unchanged inputs (same_mask)');
 assert.ok(compactFlags.some(f => (f & 4) === 0), 'No compact decision carried full/changed inputs without same_mask');
+assert.ok(connections[0].heard.some(m => m[0] === 0x93) || compactFlags.some(f => (f & 32) !== 0), 'No input was told before its tick');
+assert.ok(compactFlags.some(f => (f & 16) !== 0), 'No closed tick left out an input that was told before it');
+assert.ok(connections.some(c => c.said.some(m => m[0] === 0x1d || m[0] === 0x1e)), 'No player said that an input is what the others guess');
 console.log('ok: Consensus rooms on PurrLay');
 await stop(0);

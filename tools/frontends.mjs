@@ -85,7 +85,7 @@ function looksLikePath(ref) {
 }
 
 // A setting has one default in every engine: purrc's own (compiler/src/builtins.c), which an engine whose settings page
-// shows a number writes again. Unity and the web leave a setting out that the game doesn't set, and have purrc's by it.
+// shows it writes again. Unity and the web leave a setting out that the game doesn't set, and have purrc's by it.
 const SHOWN_DEFAULTS = [
     { setting: "maxPlayers", path: "godot/addons/purr/build/purr_lower.gd", pattern: /^const DEFAULT_MAX_PLAYERS := (\d+)\r?$/m },
     { setting: "maxPlayers", path: "unreal/Purr/Source/Purr/Public/PurrSettings.h", pattern: /^\tint32 MaxPlayers = (\d+);\r?$/m },
@@ -96,6 +96,9 @@ const SHOWN_DEFAULTS = [
     { setting: "timeout", path: "unity/dev.purrnet.cheetah/Runtime/PurrRunner.Timeout.cs", pattern: /DefaultTimeout = (\d+)/ },
     { setting: "tickRate", path: "unreal/Purr/Source/Purr/Public/PurrSettings.h", pattern: /^\tint32 TickRate = (\d+);\r?$/m },
     { setting: "tickRate", path: "compiler/unreal/command.c", pattern: /\.tick_rate = (\d+)/ },
+    { setting: "earlyInputs", path: "godot/addons/purr/build/purr_lower.gd", pattern: /^var early_inputs := (\w+)\r?$/m },
+    { setting: "earlyInputs", path: "unreal/Purr/Source/Purr/Public/PurrSettings.h", pattern: /^\tbool bEarlyInputs = (\w+);\r?$/m },
+    { setting: "earlyInputs", path: "unity/dev.purrnet.cheetah/Editor/PurrMatchSettings.cs", pattern: /bool earlyInputs = (\w+);/ },
 ];
 
 export function checkSettingDefaults(root = DEFAULT_ROOT) {

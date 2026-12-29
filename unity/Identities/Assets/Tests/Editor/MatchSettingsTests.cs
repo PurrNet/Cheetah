@@ -69,7 +69,7 @@ namespace Identities.EditorTests
                 prediction = PurrMatchPrediction.Owned, predictionRange = 40.5f, authenticator = "Game.SteamAuth",
             };
             var text = File.ReadAllText(Kept).Replace("\r\n", "\n");
-            foreach (var line in new[] { "maxPlayers: 1", "timeout: 10", "hostMigration: 1", "propagateOwnership: 0", "maxRewind: 0.25", "prediction: 2", "predictionRange: 40.5", "authenticator: Game.SteamAuth" })
+            foreach (var line in new[] { "maxPlayers: 1", "timeout: 10", "hostMigration: 1", "propagateOwnership: 0", "maxRewind: 0.25", "prediction: 2", "predictionRange: 40.5", "earlyInputs: 0", "authenticator: Game.SteamAuth" })
                 StringAssert.Contains($"\n  {line}\n", text);
         }
 

@@ -29,6 +29,8 @@ const TIMEOUT := "cheetah/timeout"
 const MAX_REWIND := "cheetah/max_rewind"
 ## Project Settings > Cheetah > Prediction: how clients keep up with the match, one of PurrLower.PREDICTIONS
 const PREDICTION := "cheetah/prediction"
+## Project Settings > Cheetah > Early Inputs: players hear each other's inputs a little before their ticks
+const EARLY_INPUTS := "cheetah/early_inputs"
 ## The autoload that runs the game (PurrRunner), and its script
 const AUTOLOAD := "Purr"
 const RUNNER := "res://addons/purr/runtime/purr_runner.gd"
@@ -662,6 +664,7 @@ static func _project_settings(lower: PurrLower) -> void:
 	lower.timeout = int(ProjectSettings.get_setting(PurrBuild.TIMEOUT, PurrLower.DEFAULT_TIMEOUT))
 	lower.max_rewind = float(ProjectSettings.get_setting(PurrBuild.MAX_REWIND, 0.0))
 	lower.prediction = int(ProjectSettings.get_setting(PurrBuild.PREDICTION, 0))
+	lower.early_inputs = ProjectSettings.get_setting(PurrBuild.EARLY_INPUTS, true)
 
 
 ## The project's scripts lowered as `texts` (path: text) has them, for Make Simulated (purr_port.gd): what is wrong with

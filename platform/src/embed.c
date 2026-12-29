@@ -900,7 +900,7 @@ bool purr_embed_consensus_room(purr_embed *e, const uint32_t serial, const char 
         return true;
     }
     purr_consensus_room want = {.route = &to, .players = purr_game_players(game), .tick_rate = purr_run_rate(),
-                                .registers = purr_run_registers};
+                                .early = purr_game_hears_early(game), .registers = purr_run_registers};
     memcpy(want.simulation, purr_game_simulation(game), 32);
     if (!purr_platform_consensus_begin(&want, &network.room, &network.relay)) return false;
     network.carried = true;

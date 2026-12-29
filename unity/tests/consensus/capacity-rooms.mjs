@@ -1,9 +1,12 @@
 // How many Consensus rooms one relay plays, on this machine: rooms of a size and an input length at 60 ticks a second
-// against the relay's own program on loopback, held to two logical CPUs, and what it cost.
+// against the relay's own program on loopback, held to two logical CPUs (RELAY_CPUS on Linux), and what it cost.
 //
-//   node capacity-rooms.mjs <PurrRelay.dll> [<rooms>x<players>x<input bytes>]...
+//   node capacity-rooms.mjs <PurrRelay.dll> [<rooms>x<players>x<input bytes>[@<early sends>]]...
 //
-// A line of JSON a size: the relay's CPU (100 is one core), its memory, the inputs it missed and what a player hears.
+// With early sends, players hear each other's inputs before their tick closes, so many times a second at most (the
+// relay's RELAY_CONSENSUS_EARLY_SENDS); without, only the closed ticks. A line of JSON a size: the relay's CPU (100 is
+// one core), its memory, the inputs it missed, what a player hears, and how many ticks before its tick closed an
+// input came.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -16,8 +19,18 @@ const RATE = 60, LEAD = 3, SETTLE = 6, SECONDS = 12, WORLD = 65536, WORKERS = 8,
 // ---- The players: rooms of them on a thread each ----
 
 if (!isMainThread) {
-    const { url, rooms } = workerData;
-    let heard = 0, bytes = 0, missed = 0, counting = false;
+    const { url, rooms, early } = workerData;
+    let heard = 0, bytes = 0, packets = 0, missed = 0, ahead = 0, counting = false;
+    // Players send at a moment of their own in each tick: every one is this loop's, a millisecond apart
+    const due = [];
+    const wheel = setInterval(() => {
+        for (const now = performance.now(); due.length && due[0].at <= now;) due.shift().send();
+    }, 1);
+    const later = (at, send) => {
+        let i = due.length;
+        while (i && due[i - 1].at > at) i--;
+        due.splice(i, 0, { at, send });
+    };
     const enter = async (room, ticket, create) => {
         const socket = new WebSocket(url);
         socket.binaryType = "arraybuffer";
@@ -25,6 +38,7 @@ if (!isMainThread) {
         const { players, size } = room, input = Buffer.alloc(18 + size, 7);
         let tick = 0, history = 0, page = 0, world = 0, long = []; // `tick`: how many it has, closed before it came or since
         let given = -1; // A world that passed through, all of it sent
+        const phase = Math.random() * 1000 / RATE;
         const pull = () => {
             const ask = Buffer.of(0x15, 0, 0, 0, 0);
             ask.writeUInt32LE(tick, 1);
@@ -73,18 +87,20 @@ if (!isMainThread) {
                 page = Math.min(tick + 128, message[37] === 1 ? Infinity : history); // 1: live from there, with no more asking
                 return;
             }
-            if (message[0] !== 0x8a) return;
+            if (message[0] !== 0x8a && message[0] !== 0x92) return;
             if (counting) {
                 heard++;
                 if (message[1] === 255) missed++;
+                else ahead += message[1] / 16;
             }
-            send(tick + LEAD, tick);
-            tick++;
+            const t = tick++;
+            later(performance.now() + phase + Math.random() * 2, () => send(t + LEAD, t));
         };
         const welcomed = new Promise(resolve => {
             socket.onmessage = ({ data }) => {
                 const message = Buffer.from(data);
                 if (counting) bytes += message.length + (message.length < 126 ? 2 : 4);
+                if (counting) packets++;
                 if (message[0] === 0x80) {
                     assert.equal(message[2], players);
                     history = message.readUInt32LE(16);
@@ -101,7 +117,7 @@ if (!isMainThread) {
             };
         });
         socket.send(Buffer.from(JSON.stringify({ protocol: 2, recovery: 3, room: room.name, build: room.build, create, capacity: players,
-            inline: 255, rate: RATE, ticket, margin: 1, batch: 1, snapshotBytes: 8388608, worlds: 1 })));
+            inline: 255, rate: RATE, ticket, margin: 1, batch: 1, snapshotBytes: 8388608, worlds: 1, omit: 1, early: early ? 1 : 0 })));
         await welcomed;
         socket.leave = () => { socket.onclose = null; socket.send(Buffer.of(0x19)); socket.close(); };
         return socket;
@@ -116,9 +132,10 @@ if (!isMainThread) {
         if (m.ticket) asked.get(m.name)(m.ticket);
         if (m.count !== undefined) {
             counting = m.count;
-            if (!counting) parentPort.postMessage({ heard, bytes, missed });
+            if (!counting) parentPort.postMessage({ heard, bytes, packets, missed, ahead });
         }
         if (m.leave) {
+            clearInterval(wheel);
             for (const s of sockets) s.leave();
             parentPort.close();
         }
@@ -142,12 +159,12 @@ function cpuSeconds(pid) {
         { windowsHide: true, encoding: "utf8" }));
 }
 
-async function play(relay, [count, players, size]) {
-    const build = createHash("sha256").update(`${count}/${players}/${size}`).digest("hex");
+async function play(relay, [count, players, size], early) {
+    const build = createHash("sha256").update(`${count}/${players}/${size}/${early}`).digest("hex");
     const rooms = Array.from({ length: count }, (_, i) => ({ name: `r${count}-${players}-${size}-${i}`, build, players, size }));
     const url = "ws://127.0.0.1:" + relay.webSocketsPort;
     const workers = Array.from({ length: Math.min(WORKERS, count) }, (_, w) =>
-        new Worker(new URL(import.meta.url), { workerData: { url, rooms: rooms.filter((_, i) => i % Math.min(WORKERS, count) === w) } }));
+        new Worker(new URL(import.meta.url), { workerData: { url, early, rooms: rooms.filter((_, i) => i % Math.min(WORKERS, count) === w) } }));
     let failure, done = false;
     const hear = (worker, key) => new Promise((resolve, reject) => {
         worker.on("error", reject).on("message", m => key in m && resolve(m));
@@ -172,11 +189,12 @@ async function play(relay, [count, players, size]) {
     const status = await relay.status();
     for (const w of workers) w.postMessage({ count: false });
     const cpu = cpuSeconds(relay.pid) - before, seconds = (performance.now() - began) / 1000;
-    const sums = (await Promise.all(counted)).reduce((a, b) => ({ heard: a.heard + b.heard, bytes: a.bytes + b.bytes, missed: a.missed + b.missed }));
+    const sums = (await Promise.all(counted)).reduce((a, b) => Object.fromEntries(Object.keys(a).map(k => [k, a[k] + b[k]])));
     for (const w of workers) w.postMessage({ leave: true });
     const seats = count * players;
-    console.log(JSON.stringify({ rooms: count, players, inputBytes: size, cpuPercent: Math.round(1000 * cpu / seconds) / 10,
+    console.log(JSON.stringify({ rooms: count, players, inputBytes: size, earlySends: early, cpuPercent: Math.round(1000 * cpu / seconds) / 10,
         cpuPercentPerRoom: Math.round(1000 * 100 * cpu / seconds / count) / 1000, ticksHeard: Math.round(1000 * sums.heard / (seats * RATE * SECONDS)) / 1000,
+        packetsPerSecondPerPlayer: Math.round(sums.packets / seats / SECONDS), ticksAhead: Math.round(100 * sums.ahead / sums.heard) / 100,
         missedPercent: Math.round(10000 * sums.missed / Math.max(1, sums.heard)) / 100, chargedMiBPerRoom: Math.round(100 * status.consensusReservedBytes / MiB / count) / 100,
         kilobytesPerSecondPerPlayer: Math.round(sums.bytes / seats / SECONDS / 10) / 100,
         megabytesPerPlayerHour: Math.round(sums.bytes / seats / SECONDS * 3600 / 1e6) }));
@@ -188,16 +206,21 @@ async function play(relay, [count, players, size]) {
 }
 
 async function main() {
-    const { combinedRelay } = await import("./combined-relay.mjs");
     const [binary, ...sizes] = process.argv.slice(2);
-    const plays = (sizes.length ? sizes : ["32x4x14", "16x16x14", "16x16x44"]).map(s => s.split("x").map(Number));
-    assert.ok(binary && plays.every(p => p.length === 3 && p.every(Number.isInteger) && p[1] >= 2 && p[1] <= 64 && p[2] >= 4 && p[2] <= 255),
-        "Say the PurrRelay.dll, then sizes as <rooms>x<players>x<input bytes>.");
-    const relay = await combinedRelay({ binary, rooms: 200, seats: Math.max(400, ...plays.map(([r, p]) => r * p)), mib: 1024 });
+    const plays = (sizes.length ? sizes : ["32x4x14", "16x16x14", "16x16x44"]).map(s => s.split(/[x@]/).map(Number));
+    assert.ok(binary && plays.every(p => (p.length === 3 || p.length === 4) && p.every(Number.isInteger) && p[1] >= 2 && p[1] <= 64 && p[2] >= 4 && p[2] <= 255),
+        "Say the PurrRelay.dll, then sizes as <rooms>x<players>x<input bytes>, with @<early sends> behind for players who hear early.");
+    // A relay sends as often in all its rooms
+    for (const sends of new Set(plays.map(p => p[3] ?? 0))) await measure(binary, sends, plays.filter(p => (p[3] ?? 0) === sends));
+}
+
+async function measure(binary, sends, plays) {
+    const { combinedRelay } = await import("./combined-relay.mjs");
+    const relay = await combinedRelay({ binary, rooms: 200, seats: Math.max(400, ...plays.map(([r, p]) => r * p)), mib: 1024, early: sends });
     try {
         if (process.platform === "win32") execFileSync("powershell", ["-NoProfile", "-Command",
             `(Get-Process -Id ${relay.pid}).ProcessorAffinity = 5`], { windowsHide: true });
-        else execFileSync("taskset", ["-a", "-p", "-c", "0,2", String(relay.pid)], { stdio: "ignore" });
-        for (const size of plays) await play(relay, size);
+        else execFileSync("taskset", ["-a", "-p", "-c", process.env.RELAY_CPUS ?? "0,2", String(relay.pid)], { stdio: "ignore" });
+        for (const size of plays) await play(relay, size, sends);
     } finally { await relay.close(); }
 }

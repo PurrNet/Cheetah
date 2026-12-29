@@ -36,6 +36,7 @@ static uint32_t visibility_bulk_filters;
 static uint32_t visibility_slot_filters;
 static bool visibility_continuous;
 static uint32_t visibility_differs_from = 90, visibility_differs_to = 570; // The ticks a continuous match's differ in
+static uint32_t visibility_revealed_to = 210;
 static bool visibility_large_spread;
 static bool visibility_large_far;
 static uint32_t visibility_far_full_ticks, visibility_far_held_ticks;
@@ -75,7 +76,7 @@ static void visibility_tick(void *world, const purr_jobs *jobs)
     if (w->tick == 90 && w->secret) w->health -= 17;
     if (visibility_continuous && w->secret && w->tick >= visibility_differs_from && w->tick < visibility_differs_to) w->health++;
     if (w->tick == 150 && w->secret) w->reveal = 1;
-    if (w->tick == 210 && w->secret) w->reveal = 0;
+    if (w->tick == visibility_revealed_to && w->secret) w->reveal = 0;
     if (w->tick == 260 && w->secret) w->token_alive = 0;
     w->secret += w->secret ? 17u : 0u;
 }
@@ -542,6 +543,76 @@ static void visibility_run_case(purr_net_conditions conditions, bool commands, b
 PURR_TEST(visibility_inputs_and_historical_repairs_preserve_private_state)
 {
     visibility_run_case((purr_net_conditions){0}, false, false, false);
+}
+
+// Told early (purr_game.early_inputs), others' inputs go only to who may have them: never while they're hidden, and before
+// their ticks once they aren't
+static uint32_t visibility_early_private, visibility_early_truth[2][1024];
+
+static void visibility_early_sample(void *user, uint32_t tick, void *input)
+{
+    visibility_sample(user, tick, input);
+    const uint32_t p = *(const uint32_t *)input / 100u;
+    if (tick < 1024) visibility_early_truth[p][tick] = *(const uint32_t *)input;
+}
+
+static void visibility_early_input(void *world, purr_player_id player, const void *input)
+{
+    const visibility_world *w = world;
+    const uint32_t p = (uint32_t)purr_player_index(player);
+    if (w->partial && p != w->recipient) {
+        // (The tick that shows them has them already)
+        visibility_early_private += !w->reveal && w->tick != 149 && *(const uint32_t *)input != 0;
+    }
+    visibility_input(world, player, input);
+}
+
+static uint32_t visibility_early_case(const bool early)
+{
+    visibility_loads = visibility_starts = visibility_private_inputs = 0;
+    visibility_early_private = 0;
+    visibility_continuous = false;
+    visibility_revealed_to = 600;
+    purr_game game = visibility_game;
+    game.early_inputs = early;
+    game.set_input = visibility_early_input;
+    purr_loopback *net = purr_loopback_create(541254);
+    PURR_CHECK(net);
+    purr_loopback_set_conditions(net, (purr_net_conditions){.latency = 0.03, .jitter = 0.02, .loss = 0.02});
+    purr_server *server = purr_server_create(&(purr_server_desc){.game = &game,
+        .transports = {purr_loopback_endpoint(net, 1)}}, 0);
+    uint32_t sampled[2] = {0};
+    purr_client *clients[2];
+    for (uint32_t p = 0; p < 2; p++) clients[p] = purr_client_create(&(purr_client_desc){.game = &game,
+        .transport = purr_loopback_endpoint(net, p + 2u), .server = purr_loopback_address(1),
+        .sample = visibility_early_sample, .user = &sampled[p], .lead = 2}, 0);
+    PURR_CHECK(server && clients[0] && clients[1]);
+    uint32_t known = 0;
+    for (uint32_t step = 1; step <= 1400; step++) {
+        const double now = (double)step / 120.0;
+        purr_loopback_set_time(net, now);
+        for (uint32_t p = 0; p < 2; p++) {
+            sampled[p] = 1u + p * 100u + step / 30u % 50u;
+            purr_client_update(clients[p], now);
+            const visibility_world *shown = purr_client_world(clients[p]);
+            if (shown && shown->reveal && shown->partial && shown->tick < 600)
+                known += visibility_early_truth[1u - shown->recipient][shown->tick - 1u] == shown->inputs[1u - shown->recipient];
+        }
+        purr_server_update(server, now);
+    }
+    PURR_CHECK(visibility_early_private == 0 && visibility_private_inputs == 0);
+    visibility_revealed_to = 210;
+    for (uint32_t p = 0; p < 2; p++) purr_client_destroy(clients[p]);
+    purr_server_destroy(server);
+    purr_loopback_destroy(net);
+    return known;
+}
+
+PURR_TEST(visibility_early_inputs_go_only_to_who_may_have_them)
+{
+    const uint32_t without = visibility_early_case(false), with = visibility_early_case(true);
+    printf("    the other's input right in %u frames, %u with none told early\n", with, without);
+    PURR_CHECK(with > without);
 }
 
 PURR_TEST(visibility_repairs_survive_packet_loss_and_reordering)

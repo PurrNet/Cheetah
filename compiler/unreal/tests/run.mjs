@@ -195,8 +195,8 @@ if (!only || only.includes("settings")) {
     const before = failed;
     const plain = set();
     if (plain.code !== 0 || wrote() !== 'settings { title = "Set"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }') fail("settings", `  with none\n  ${wrote()}\n${plain.said}`);
-    const all = set("--tick-rate", "30", "--max-players", "64", "--host-migration", "--owners-alone", "--timeout", "12", "--max-rewind", "0.25", "--prediction", "rollback", "--prediction-range", "4000");
-    if (all.code !== 0 || wrote() !== 'settings { title = "Set"; tickRate = 30; maxPlayers = 64; zUp = true; meter = 100; hostMigration = true; propagateOwnership = false; timeout = 12; maxRewind = 0.250000; predictionRange = 4000.000000; }') fail("settings", `  with each\n  ${wrote()}\n${all.said}`);
+    const all = set("--tick-rate", "30", "--max-players", "64", "--host-migration", "--owners-alone", "--timeout", "12", "--max-rewind", "0.25", "--prediction", "rollback", "--prediction-range", "4000", "--no-early-inputs");
+    if (all.code !== 0 || wrote() !== 'settings { title = "Set"; tickRate = 30; maxPlayers = 64; zUp = true; meter = 100; hostMigration = true; propagateOwnership = false; timeout = 12; maxRewind = 0.250000; predictionRange = 4000.000000; earlyInputs = false; }') fail("settings", `  with each\n  ${wrote()}\n${all.said}`);
     for (const [flag, member] of [["delay", "Delay"], ["owned", "Owned"]]) {
         const one = set("--prediction", flag, "--prediction-range", "0");
         if (one.code !== 0 || !wrote()?.endsWith(` prediction = Prediction.${member}; }`)) fail("settings", `  predicting ${flag}\n  ${wrote()}\n${one.said}`);

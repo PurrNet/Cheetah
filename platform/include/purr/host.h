@@ -760,7 +760,8 @@ static inline bool purr_run_consensus_begin(const char *code, const bool opens)
     uint32_t opening_bytes = 0;
     if (opening) memcpy(&opening_bytes, opening, sizeof opening_bytes);
     purr_consensus_room want = {.code = code, .opens = purr_run_room_asked, .players = purr_game_players(game),
-                                .region = purr_run_region, .tick_rate = purr_run_rate(), .registers = purr_run_registers,
+                                .region = purr_run_region, .tick_rate = purr_run_rate(), .early = purr_game_hears_early(game),
+                                .registers = purr_run_registers,
                                 .opening = opening ? opening + 2u * sizeof opening_bytes : NULL, .opening_bytes = opening_bytes};
     memcpy(want.simulation, purr_game_simulation(game), 32);
     return purr_platform_consensus_begin(&want, &purr_run_consensus_network, &purr_run_consensus_relay);

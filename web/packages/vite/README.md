@@ -36,6 +36,7 @@ export default defineConfig({
 | `maxRewind` | `0` (off) | Seconds of collider history for lag compensation (`{ rewind: true }` on bodies and queries) |
 | `prediction` | `"rollback"` | How clients keep up. `"rollback"` guesses other players' inputs and runs ticks again when a guess was wrong. `"delay"` never guesses, and delays input until it reaches the host in time. `"owned"` predicts what this player owns (and its children), and shows everything else from the host's confirmed ticks |
 | `predictionRange` | everything is predicted | With `"rollback"`, how far from this player's entities a client predicts, in world units. Entities farther away show their last confirmed state |
+| `earlyInputs` | `true` | With `"rollback"`, players hear each other's inputs a little before the tick they're for, as they reach the host or the relay. Clients then guess less, and other players look more up to date. Set it to `false` in a game where a changed client that sees an input a moment early would be unfair |
 | `hostMigration` | `false` | Moves the match to another player when the host leaves. Needs PurrLay or a relay, and can't be used with hidden state (`Visibility`, `Chunks`) |
 | `propagateOwnership` | `true` | Gives an entity's owner to its children too, and takes it from them with it |
 | `authenticator` | none: anyone may join | The module that checks who joins, like `"./src/auth.ts"`, exporting a class that extends `MatchAuthenticator` ([Who may join a match](https://purrnet.github.io/Cheetah/who-joins.html?engine=web)). Dedicated servers use the same one |
@@ -69,7 +70,7 @@ Keep the generated file out of source control. The shared code runs in the simul
 ## Matching the browser build
 
 `npx purr-server build` and `npx purr-server run` read `title`, `tickRate`, `maxPlayers`, `timeout`,
-`maxRewind`, `prediction`, `predictionRange`, `hostMigration`, `propagateOwnership` and `authenticator` from the production build's `purr(...)` in Vite config.
+`maxRewind`, `prediction`, `predictionRange`, `earlyInputs`, `hostMigration`, `propagateOwnership` and `authenticator` from the production build's `purr(...)` in Vite config.
 Explicit command-line or `buildDedicatedServer` options take precedence. Keep the simulation settings
 identical on both sides so the server accepts the browser's build.
 
