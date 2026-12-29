@@ -1154,6 +1154,10 @@ void FPurrMirror::Copy(const FProperty* Property, void* To, const uint8* From, u
 		{
 			if (Take(From, Size, Number)) static_cast<FPlayerID*>(To)->Number = Number;
 		}
+		else if (Struct->Struct == FNavAvoidanceMask::StaticStruct())
+		{
+			if (Take(From, Size, Number)) static_cast<FNavAvoidanceMask*>(To)->Packed = Number;
+		}
 		else if (FPurrCurve::IsOne(Struct->Struct))
 		{
 			int64 Which;
@@ -1303,6 +1307,7 @@ bool FPurrMirror::Write(const FProperty* Property, const void* From, uint8* To, 
 			return Fill(To, Size, FVector3f(Turn.Pitch, Turn.Yaw, Turn.Roll));
 		}
 		if (Struct->Struct == FPlayerID::StaticStruct()) return Fill(To, Size, static_cast<const FPlayerID*>(From)->Number);
+		if (Struct->Struct == FNavAvoidanceMask::StaticStruct()) return Fill(To, Size, static_cast<const FNavAvoidanceMask*>(From)->Packed);
 		if (int32 Curve; FPurrCurve::IsOne(Struct->Struct)) return FPurrAssets::Number(*Struct->Struct, From, Curve) && FillNumber(To, Size, Curve);
 		for (const FStep& Step : TArray<FStep>(StepsOfStruct(Struct->Struct))) // A struct in it may move the map's
 		{

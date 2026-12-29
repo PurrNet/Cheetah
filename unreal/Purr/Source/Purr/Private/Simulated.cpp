@@ -339,13 +339,14 @@ bool Purr::PackValue(FArgument& To, const FProperty& Type, const void* Value, bo
 		else if (Name == NAME_Rotator) Pack(To, *static_cast<const FRotator*>(Value));
 		else if (Name == NAME_Quat) Pack(To, *static_cast<const FQuat*>(Value));
 		else if (Struct->Struct == FPlayerID::StaticStruct()) Pack(To, *static_cast<const FPlayerID*>(Value));
+		else if (Struct->Struct == FNavAvoidanceMask::StaticStruct()) Pack(To, *static_cast<const FNavAvoidanceMask*>(Value));
 		else if (FPurrCurve::IsOne(Struct->Struct)) PackCurve(To, *Struct->Struct, Value, bSay);
 		else return PackStruct(To, *Struct->Struct, Value, bSay);
 	}
 	else if (const FArrayProperty* Array = CastField<FArrayProperty>(&Type); Array && IsItem(*Array->Inner))
 	{
 		// A list of the project's structs: each item laid out by the match
-		if (const FStructProperty* Inner = CastField<FStructProperty>(Array->Inner); Inner && !IsMath(Inner->Struct))
+		if (const FStructProperty* Inner = CastField<FStructProperty>(Array->Inner); Inner && !IsMath(Inner->Struct) && Inner->Struct != FNavAvoidanceMask::StaticStruct())
 		{
 			FScriptArrayHelper Items(Array, Value);
 			return PackStructs(To, *Inner->Struct, Items.Num() ? Items.GetRawPtr(0) : nullptr, Items.Num(), Inner->GetElementSize());
