@@ -1282,13 +1282,28 @@ static bool names_class(const decl *m, const decl *cls)
         && m->name.ptr[cls->name.len] == '_';
 }
 
-// The class the method `m` is written in, where it is one entity `id`, which `entity` gives, has: what its reference is of,
-// or what is known of it
-static const decl *class_of(const flow *f, const state *st, const decl *m, const expr *entity, const int id)
+// Whether the component `arg` a method is handed is another entity's than `id`, which `entity` gives: the Arena of
+// `arena.Show(pawn)`, where the pawn is what is asked about
+static bool of_another(flow *f, state *st, expr *arg, const expr *entity, const int id)
 {
+    f->quiet++;
+    const int at = place(f, st, arg);
+    f->quiet--;
+    const place_node *node = at >= 0 ? &f->places.items[at] : NULL;
+    if (node && node->kind == ST_HAS) return node->aux != base_of(f, id);
+    return node && node->kind == ST_PARAM && !is_own(entity); // The code's own, of whatever it was handed
+}
+
+// The class the method `call` runs is written in, where it is one entity `id`, which `entity` gives, has: what its
+// reference is of, or what is known of it
+static const decl *class_of(flow *f, state *st, const expr *call, const expr *entity, const int id)
+{
+    const decl *m = call->method;
     if (!m || engines(m)) return NULL;
     for (int i = 0; i < m->params.count; i++) {
-        if (own_class(m, &m->params.items[i])) return m->params.items[i].type.decl;
+        if (!own_class(m, &m->params.items[i])) continue;
+        if (i < call->args.count && of_another(f, st, call->args.items[i], entity, id)) return NULL;
+        return m->params.items[i].type.decl;
     }
     if (names_class(m, uncast(entity)->type.of)) return uncast(entity)->type.of;
     for (int i = facts_from(st, base_of(f, id)); i < st->facts.count && st->facts.items[i].id == base_of(f, id); i++) {
@@ -1332,7 +1347,7 @@ static int call_of(flow *f, state *st, expr *e)
         expr *of = ungiven(arg->args.items[0]);
         const int id = value(f, st, of);
         f->quiet--;
-        const decl *cls = id > 0 ? class_of(f, st, m, of, id) : NULL;
+        const decl *cls = id > 0 ? class_of(f, st, e, of, id) : NULL;
         if (!cls) continue;
         parts = true;
         f->part_of = base_of(f, id);
@@ -1499,7 +1514,7 @@ static int world_call(flow *f, state *st, expr *e, int *entity)
     if (e->call == CALL_WORLD && (edit || str_eq_c(e->name, "Get") || str_eq_c(e->name, "Set"))) {
         bool gives = false;
         const expr *ran = edit ? edits_call(e, &gives) : NULL;
-        const decl *cls = ran ? class_of(f, st, ran->method, of, id) : NULL;
+        const decl *cls = ran ? class_of(f, st, ran, of, id) : NULL;
         const int part_was = f->part, part_of_was = f->part_of;
         const decl *part_class_was = f->part_class;
         if (cls) { // A method's Edits, of its class and of what that has beside it
@@ -2195,7 +2210,7 @@ static int read_before(flow *f, state *st, const stmt *block, const int from, in
     f->quiet--;
     bool gives = false;
     const expr *ran = edits_call(e, &gives);
-    const decl *cls = ran ? class_of(f, st, ran->method, of, id) : NULL;
+    const decl *cls = ran ? class_of(f, st, ran, of, id) : NULL;
     f->part = !of->maybe && tested(f, st, id, cls ? cls : e->type_decl, uncast(of)->type.of, e->at) ? PART_UNHINTED : PART_QUIET;
     return base_of(f, id);
 }
