@@ -20,6 +20,7 @@
     <Version>0.0.0</Version>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../AgentSwap.cs" Link="AgentSwap.cs" />
     <Compile Include="../FixOffers.cs" Link="FixOffers.cs" />
     <Compile Include="../Fixes.cs" Link="Fixes.cs" />
   </ItemGroup>

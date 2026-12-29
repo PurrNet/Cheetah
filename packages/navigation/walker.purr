@@ -26,7 +26,7 @@ struct Route
 struct Walker
 {
     string type; // whose NavMeshes it walks: "" for the project's first agent type
-    int mask = -1; // the areas it walks
+    int mask = -1; // the areas it walks (second here: Unity's Inspector finds it by that, PurrInspectedBodies.cs)
     bool wants; // it has somewhere to go
     float3 destination; // in the world
     Route route;

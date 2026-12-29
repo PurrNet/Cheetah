@@ -245,7 +245,10 @@ namespace PurrNet.Cheetah.CSharp
             if (IsPurrAnimator(type))
                 return AnimatorComponent;
             if (IsAgent(type))
+            {
+                asksForAgents = true;
                 return AgentComponent;
+            }
             if (IsPurrMeshCollider(type))
             {
                 usesPurrMeshCollider = true;

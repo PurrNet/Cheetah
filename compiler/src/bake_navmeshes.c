@@ -641,7 +641,7 @@ static const char *const host_bakes[DIAG_HOST_COUNT] = {
     [DIAG_HOST_UNREAL] = "Add a Nav Mesh Bounds Volume to the match's level, choose Build > Build Paths and save",
 };
 
-bool bake_navmesh_lacks(const diag_host host, const str *agents, const int count, const str asked, sb *problem, sb *fix)
+bool bake_navmesh_lacks(const diag_host host, const str *agents, const int count, const str asked, const bool walks, sb *problem, sb *fix)
 {
     for (int i = 0; i < count; i++) {
         if (str_eq(agent_named(host, agents[i]), agent_named(host, asked))) return false;
@@ -654,18 +654,21 @@ bool bake_navmesh_lacks(const diag_host host, const str *agents, const int count
         for (int k = 0; k < i && !before; k++) before = str_eq(agents[k], agents[i]);
         if (!before) sb_printf(&named, "%s\"" STR_FMT "\"", named.len ? ", " : "", STR_ARG(agents[i]));
     }
+    const char *const does = walks ? "walks" : "asks";
     if (!count) {
-        sb_put(problem, "asks a baked NavMesh, and the match has none");
-        sb_printf(fix, "%s, or make one in code with %s", bakes, host == DIAG_HOST_GODOT ? "NavMesh.from_mesh" : host == DIAG_HOST_UNREAL ? "FMatchNavMesh::FromMesh" : "NavMesh.FromMesh");
+        sb_printf(problem, "%s a baked NavMesh, and the match has none", does);
+        if (walks) sb_printf(fix, "%s, or give an object ground made in code with %s", bakes, host == DIAG_HOST_GODOT ? "Navigation.set_ground" : host == DIAG_HOST_UNREAL ? "FMatchNavigation::SetGround" : "Navigation.SetGround");
+        else sb_printf(fix, "%s, or make one in code with %s", bakes, host == DIAG_HOST_GODOT ? "NavMesh.from_mesh" : host == DIAG_HOST_UNREAL ? "FMatchNavMesh::FromMesh" : "NavMesh.FromMesh");
     } else if (asked.len) {
-        sb_printf(problem, "asks the NavMesh of the %s \"" STR_FMT "\", and the match has none baked for it", kind, STR_ARG(asked));
+        sb_printf(problem, "%s the NavMesh of the %s \"" STR_FMT "\", and the match has none baked for it", does, kind, STR_ARG(asked));
         sb_printf(fix, "The match has %s. Use one of those, or bake a NavMesh for \"" STR_FMT "\"", named.data, STR_ARG(asked));
     } else {
         const int one = (int)strcspn(named.data, ",");
-        sb_printf(problem, "asks the NavMesh of the project's first %s, and the match has none baked for it", kind);
-        sb_printf(fix, "The match has %s. Name one, as in ", named.data);
-        if (host == DIAG_HOST_UNREAL) sb_printf(fix, "FMatchNavigation::For(TEXT(%.*s))", one, named.data);
-        else sb_printf(fix, "For(%.*s)", one, named.data);
+        sb_printf(problem, "%s the NavMesh of the project's first %s, and the match has none baked for it", does, kind);
+        sb_printf(fix, "The match has %s. ", named.data);
+        if (walks) sb_put(fix, "Give the agent one of those");
+        else if (host == DIAG_HOST_UNREAL) sb_printf(fix, "Name one, as in FMatchNavigation::For(TEXT(%.*s))", one, named.data);
+        else sb_printf(fix, "Name one, as in For(%.*s)", one, named.data);
         sb_printf(fix, ", or bake a NavMesh for the first %s", kind);
     }
     return true;
@@ -695,12 +698,14 @@ void bake_navmeshes(baker *b, const graph_json *is)
     };
     for (int i = 0; asks && i < asks->count; i++) {
         const graph_json *one = asks->items[i];
-        bake_known(b, one, "an ask", "agent said at anyone");
+        bake_known(b, one, "an ask", "agent said at anyone walks");
+        const bool walks = bake_flag(b, one, "walks", false);
         sb problem = {0}, fix = {0};
-        if (!bake_navmesh_lacks(b->host, agents.items, agents.count, bake_text(b, one, "agent", ""), &problem, &fix)) continue;
+        if (!bake_navmesh_lacks(b->host, agents.items, agents.count, bake_text(b, one, "agent", ""), walks, &problem, &fix)) continue;
         // A function any code may call is of every match the project has, and nothing of this one may call it
         const bool maybe = bake_flag(b, one, "anyone", false);
-        (maybe ? diag_warning : diag_error)(bake_place(b, one), "%s`" STR_FMT "` %s. %s.", codes[b->host] ? codes[b->host] : "", STR_ARG(bake_text(b, one, "said", "this")), problem.data, fix.data);
+        (maybe ? diag_warning : diag_error)(bake_place(b, one), walks ? "%s" STR_FMT " %s. %s." : "%s`" STR_FMT "` %s. %s.", codes[b->host] ? codes[b->host] : "",
+                                              STR_ARG(bake_text(b, one, "said", "this")), problem.data, fix.data);
         b->failed = b->failed || !maybe;
     }
 }

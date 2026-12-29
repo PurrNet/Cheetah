@@ -165,6 +165,10 @@ namespace PurrNet.Cheetah
         public bool autoRepath { get => true; set { } }
         [Obsolete("Its path is always found again when the ground changes, so it's never stale. Remove this line.", true), EditorBrowsable(EditorBrowsableState.Never)]
         public bool isPathStale => false;
+        [Obsolete("Its object always stands upright. Remove this line.", true), EditorBrowsable(EditorBrowsableState.Never)]
+        public bool updateUpAxis { get => false; set { } }
+        [Obsolete("Use isOnNavMesh for whether it stands on a NavMesh.", true), EditorBrowsable(EditorBrowsableState.Never)]
+        public UnityEngine.Object navMeshOwner => null;
         [Obsolete("Use agentType, the agent type's name in the Navigation window.", true), EditorBrowsable(EditorBrowsableState.Never)]
         public int agentTypeID { get => 0; set { } }
         [Obsolete("Use `corners` for the path's corners and `pathStatus` for its status. SetDestination gives it a path, and ResetPath takes it away.", true), EditorBrowsable(EditorBrowsableState.Never)]
@@ -174,7 +178,11 @@ namespace PurrNet.Cheetah
         [Obsolete("Use `Navigation.FindPath(agent.nextPosition, target, corners)`, with a List<Vector3> for the corners.", true), EditorBrowsable(EditorBrowsableState.Never)]
         public bool CalculatePath(Vector3 targetPosition, object path) => false;
         [Obsolete("Use `Navigation.Raycast(agent.nextPosition, target, out var hit)`.", true), EditorBrowsable(EditorBrowsableState.Never)]
-        public bool Raycast(Vector3 targetPosition, out object hit) { hit = null; return false; }
+        public bool Raycast<T>(Vector3 targetPosition, out T hit) { hit = default; return false; }
+        [Obsolete("Use `Navigation.Raycast(agent.nextPosition, target, out var hit)`, which finds the edge on the way to a point.", true), EditorBrowsable(EditorBrowsableState.Never)]
+        public bool FindClosestEdge<T>(out T hit) { hit = default; return false; }
+        [Obsolete("Use `corners`, its path's corners in order.", true), EditorBrowsable(EditorBrowsableState.Never)]
+        public bool SamplePathPosition<T>(int areaMask, float maxDistance, out T hit) { hit = default; return false; }
         [Obsolete("What an area costs is set in the Navigation window, for every agent. To keep an agent out of an area, use areaMask.", true), EditorBrowsable(EditorBrowsableState.Never)]
         public void SetAreaCost(int areaIndex, float areaCost) { }
         [Obsolete("What an area costs is set in the Navigation window, for every agent.", true), EditorBrowsable(EditorBrowsableState.Never)]

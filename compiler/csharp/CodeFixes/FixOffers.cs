@@ -57,11 +57,14 @@ namespace PurrNet.Cheetah.CSharp.CodeFixes
             "PCS0023", // an enum stored as a type the simulation's isn't, whose members fit an int
             "PCS0036", // a command without its sender
             "PCS0037", // [Local] on a component
+            "PCS0108", // a call of Unity's NavMeshAgent
             "PCS0402", // two places sharing one list
             "PCS0505", // a Spawn of an identity without a component its code needs
             "PCS0506", // simulation state written from plain C#
+            "PCS0510", // Unity's NavMeshAgent in simulated code, which the match's PurrNavMeshAgent takes the place of
             "PCS0532", // Unity's Destroy of an entity's object in plain C#
             "PCS0540", // a class with shown lines that isn't partial
+            "PCS0543", // a View that sends Unity's NavMeshAgent
             "PCS0544", // a value a shown line can't be handed, which the line before can work out
             "PCS0548", // a line of simulated code that reaches Unity's objects, wrapped where it stands in View(() => ...)
             "PCS0909", // Unity's collision or trigger message unmarked, which Unity never sends a simulated body
@@ -76,7 +79,7 @@ namespace PurrNet.Cheetah.CSharp.CodeFixes
             "CS8773"); // a struct field's initializer on C# 9
 
         // The ids whose offers read the semantic model: an IDE asks for it only where one is there
-        public static bool NeedsModel(string id) => id is "PCS0402" or "PCS0506" or "PCS0532" or "PCS0544" or "PCS0902" or "CS0104" or "CS7036";
+        public static bool NeedsModel(string id) => id is "PCS0108" or "PCS0402" or "PCS0506" or "PCS0510" or "PCS0532" or "PCS0543" or "PCS0544" or "PCS0902" or "CS0104" or "CS7036";
 
         // The offers for one diagnostic, at `span` of the file whose root is `root`, in the order an IDE lists them (the
         // first is the one a test applies). `model` is asked only for the ids NeedsModel names.
@@ -109,6 +112,11 @@ namespace PurrNet.Cheetah.CSharp.CodeFixes
                     break;
                 case "PCS0037" when node.FirstAncestorOrSelf<StructDeclarationSyntax>() is StructDeclarationSyntax component:
                     Replace(offers, "Remove [Local]", id, root, component, WithoutLocal(component));
+                    break;
+                // The whole class's: its field, what fills it and every call are one type's
+                case "PCS0108" or "PCS0510" or "PCS0543" when AgentSwap.Mends(message)
+                                                              && node.AncestorsAndSelf().OfType<TypeDeclarationSyntax>().LastOrDefault() is TypeDeclarationSyntax walks:
+                    offers.Add(new FixOffer("Use the match's PurrNavMeshAgent", "agent", () => AgentSwap.Swapped(root, AgentSwap.Of(walks, model()))));
                     break;
                 case "PCS0402" when node.FirstAncestorOrSelf<AssignmentExpressionSyntax>() is AssignmentExpressionSyntax assignment:
                 {

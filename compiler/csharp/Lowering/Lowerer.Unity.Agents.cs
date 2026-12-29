@@ -194,6 +194,6 @@ namespace PurrNet.Cheetah.CSharp
         void AgentEntityFacts(Facts f, string text, ExpressionSyntax receiver) =>
             f.Entity |= AgentTakesEntity(text) && (BoundOf(receiver, f) != null || HeldOf(receiver, f)?.Kind is Hold.Own or Hold.Lookup);
 
-        bool asksForAgents; // The game's code uses an agent, so the match's NavMeshes are its (Navigation, NavigationFacts)
+        bool asksForAgents; // The game's code uses agents, so the match has those of its scenes and the NavMeshes they walk (Navigation, NavigationFacts)
     }
 }

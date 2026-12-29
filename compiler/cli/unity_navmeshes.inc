@@ -1,7 +1,8 @@
 // The NavMeshes baked in Unity's editor, as packages/navigation's: where the game's simulated C# asks a baked NavMesh
 // (`Navigation.FindPath`: the identities' facts, "navigation"), each NavMeshSurface of a scene or a prefab, and the
 // NavMesh Unity's older Navigation window baked for a scene, is a Navigation.Surface of the entity it's on. Where no code
-// asks, nothing here is of the match, and no scene is in it for a NavMesh alone.
+// asks, nothing here is of the match, and no scene is in it for a NavMesh alone. So it is with the agents that walk them: the
+// package's PurrNavMeshAgent on an object is a Navigation.Agent of its entity where the code uses one ("navigation_agents").
 //
 // Two passes, as a MeshCollider's mesh (unity_meshes.inc): the bake lists each NavMeshData it meets in the meshes' wanted
 // list (`<guid> <fileID> navmesh`), the editor exports what's missing or stale beside the meshes (<guid>_<fileID>.navmesh)
@@ -53,6 +54,12 @@ typedef struct navmesh_unbaked {
     char from[33];
 } navmesh_unbaked;
 
+// An agent type a PurrNavMeshAgent of the match has: "" for the project's first
+typedef struct navmesh_walker {
+    char *type;
+    char *said, *local; // The first object with one, and its file
+} navmesh_walker;
+
 typedef struct navmesh_agent {
     int64_t id;
     char *name;
@@ -72,6 +79,9 @@ static struct {
     int cost_count;
     navmesh_unbaked *unbaked;
     int unbaked_count, unbaked_capacity;
+    bool ground; // The code gives objects ground it makes (Navigation.SetGround), which any agent walks
+    navmesh_walker *walkers;
+    int walker_count, walker_capacity;
     char (*placed)[33]; // The prefabs with a surface that something that has them baked, or that was said of there
     int placed_count, placed_capacity;
     baker baker;
@@ -84,7 +94,7 @@ static void navmeshes_reset(void)
 {
     for (int i = 0; i < navmeshes.ask_count; i++) free(navmeshes.asks[i].agent), free(navmeshes.asks[i].said), free(navmeshes.asks[i].file);
     navmeshes.ask_count = 0;
-    navmeshes_asked = false;
+    navmeshes_asked = agents_asked = navmeshes.ground = false;
 }
 
 static void navmeshes_facts_read(const json *facts)
@@ -99,6 +109,9 @@ static void navmeshes_facts_read(const json *facts)
             (navmesh_ask){agent ? dup(agent) : NULL, dup(said), file ? dup(file) : NULL, json_int(json_get(j, "line"), 0)};
         navmeshes_asked = true;
     }
+    const json *agents = json_get(facts, "navigation_agents"), *ground = json_get(facts, "navigation_ground");
+    if (agents && agents->kind == JSON_TRUE) navmeshes_asked = agents_asked = true;
+    if (ground && ground->kind == JSON_TRUE) navmeshes.ground = true;
 }
 
 // ---------------------------------------------------------------------------
@@ -113,6 +126,8 @@ static void navmeshes_begin(project *p)
     navmeshes.agent_count = 0;
     for (int i = 0; i < navmeshes.unbaked_count; i++) free(navmeshes.unbaked[i].said), free(navmeshes.unbaked[i].local);
     navmeshes.unbaked_count = 0;
+    for (int i = 0; i < navmeshes.walker_count; i++) free(navmeshes.walkers[i].type), free(navmeshes.walkers[i].said), free(navmeshes.walkers[i].local);
+    navmeshes.walker_count = 0;
     navmeshes.placed_count = 0;
     navmeshes.cost_count = 0;
     navmeshes.settings_read = false;
@@ -397,18 +412,131 @@ static void navmesh_scene(emitter *e, text *all)
     }
 }
 
+// A PurrNavMeshAgent's settings: the name each is saved under (Unity's NavMeshAgent's), the package's, and what both start as
+static const struct {
+    const char *key, *field;
+    double starts;
+    bool flag;
+} agent_fields[] = {
+    {"m_Speed", "speed", 3.5, false},
+    {"m_AngularSpeed", "angularSpeed", 120, false},
+    {"m_Acceleration", "acceleration", 8, false},
+    {"m_StoppingDistance", "stoppingDistance", 0, false},
+    {"m_AutoBraking", "autoBraking", 1, true},
+    {"m_BaseOffset", "baseOffset", 0, false},
+    {"m_Radius", "radius", 0.5, false},
+    {"m_Height", "height", 2, false},
+    {"m_UpdatePosition", "updatePosition", 1, true},
+    {"m_UpdateRotation", "updateRotation", 1, true},
+    {"m_Enabled", "enabled", 1, true},
+};
+
+static void agent_read(owned *o, const yaml_node *body, const char *file)
+{
+    set_flat(o, PHYSICS_FROM, file);
+    flatten(o, "m_AgentTypeID", yaml_get(body, "m_AgentTypeID"));
+    flatten(o, "m_WalkableMask", yaml_get(body, "m_WalkableMask"));
+    for (size_t i = 0; i < sizeof agent_fields / sizeof agent_fields[0]; i++) flatten(o, agent_fields[i].key, yaml_get(body, agent_fields[i].key));
+}
+
+// What moves the object of an agent that moves it too: the fault, and what to do
+static bool agent_fought(const node *n, const owned *o, const char **by, const char **fix)
+{
+    if (physics_number(o, "m_Enabled", 1) == 0 || physics_number(o, "m_UpdatePosition", 1) == 0) return false;
+    const owned *rb = physics_entity(n) ? physics_owned(n, PHYSICS_RIGIDBODY) : NULL;
+    if (rb && physics_number(rb, "m_IsKinematic", 0) == 0) {
+        *by = "a PurrRigidbody that isn't kinematic";
+        *fix = "Turn on Is Kinematic on the PurrRigidbody";
+        return true;
+    }
+    if (physics2d_has_body(n)) {
+        *by = "a PurrRigidbody2D";
+        *fix = "Remove the PurrRigidbody2D";
+        return true;
+    }
+    return false;
+}
+
+// An object's PurrNavMeshAgent as the package's Agent: what isn't what that starts as. Its agent type by its name, as the
+// Navigation window has it
+static bool agent_write(emitter *e, const node *n, const int depth)
+{
+    const owned *o = purr_extra_owned(n, &agent_component);
+    if (!o || has_component(n, AGENT_NEED)) return false;
+    const bool here = physics_said_here(e, o);
+    if (!agents_asked) {
+        if (here) physics_warn(e, n, "a PurrNavMeshAgent", "and no simulated code sends one anywhere, so it stays where it is. Call "
+                                     "SetDestination on it in a [Simulate] method of a simulated class");
+        return false;
+    }
+    navmeshes_settings();
+    const char *id = get_flat(o, "m_AgentTypeID"), *mask = get_flat(o, "m_WalkableMask");
+    const navmesh_agent *of = NULL;
+    for (int i = 0; i < navmeshes.agent_count && !of; i++) {
+        if (navmeshes.agents[i].id == (id ? strtoll(id, NULL, 10) : 0)) of = &navmeshes.agents[i];
+    }
+    char *object = object_said(e, n);
+    const char *by, *fix;
+    if (here && !of) {
+        say_error_at(e->file->local, 0, 0, "%s has a PurrNavMeshAgent whose agent type isn't in the Navigation window any more, so no "
+                     "NavMesh is for it. Pick another Agent Type in its Inspector", object);
+        navmeshes.p->failed = true;
+    }
+    if (here && agent_fought(n, o, &by, &fix)) { // (one a scene's own changes to a prefab make is said as the match runs)
+        say_error_at(e->file->local, 0, 0, "%s has a PurrNavMeshAgent and %s, and both would move it. %s, or turn off Update Position on "
+                     "the PurrNavMeshAgent and move the object to its `nextPosition` in a [Simulate] method", object, by, fix);
+        navmeshes.p->failed = true;
+    }
+    const char *type = !of || of == navmeshes.agents ? "" : of->name;
+    if (physics_number(o, "m_Enabled", 1) != 0) {
+        int k = 0;
+        while (k < navmeshes.walker_count && strcmp(navmeshes.walkers[k].type, type) != 0) k++;
+        if (k == navmeshes.walker_count) {
+            grow((void **)&navmeshes.walkers, &navmeshes.walker_capacity, navmeshes.walker_count, sizeof *navmeshes.walkers);
+            navmeshes.walkers[navmeshes.walker_count++] = (navmesh_walker){dup(type), dup(object), dup(e->file->local)};
+        }
+    }
+    free(object);
+    text values = {0};
+    puts_(&values, "");
+    // (Unity's own saves the mask as a number without a sign, and the package's its bits as an int)
+    const int areas = mask ? (int)(uint32_t)strtoll(mask, NULL, 10) : -1;
+    if (type[0] || areas != -1) {
+        puts_(&values, "way = Navigation.Walker { ");
+        if (type[0]) {
+            puts_(&values, "type = ");
+            put_json(&values, type);
+        }
+        if (areas != -1) putf(&values, "%smask = %d", type[0] ? ", " : "", areas);
+        puts_(&values, " }");
+    }
+    for (size_t i = 0; i < sizeof agent_fields / sizeof agent_fields[0]; i++) {
+        const double v = physics_number(o, agent_fields[i].key, agent_fields[i].starts);
+        if (v == agent_fields[i].starts) continue;
+        if (agent_fields[i].flag) putf(&values, "%s%s = %s", values.n ? ", " : "", agent_fields[i].field, v != 0 ? "true" : "false");
+        else physics_put(&values, agent_fields[i].field, v);
+    }
+    indent(&e->out, depth);
+    if (values.n) putf(&e->out, "Navigation.Agent { %s };\n", values.s);
+    else puts_(&e->out, "Navigation.Agent;\n");
+    free(values.s);
+    return true;
+}
+
 // The entity's surfaces: its object's, those of what is under it that's no entity, and for a scene's own entity
-// (`whole`) the scene's
+// (`whole`) the scene's. And its agent
 static void navmesh_write(emitter *e, node *n, const int depth, const bool whole)
 {
+    const bool walks = agent_write(e, n, depth);
     if (!navmeshes_asked) return;
     text all = {0};
     if (whole) navmesh_scene(e, &all);
     navmesh_collect(e, n, n, &all);
-    if (!all.n) return;
-    indent(&e->out, depth);
-    putf(&e->out, "Navigation.Surfaces { all = [%s] };\n", all.s);
-    active_body(e, n, depth, "Navigation");
+    if (all.n) {
+        indent(&e->out, depth);
+        putf(&e->out, "Navigation.Surfaces { all = [%s] };\n", all.s);
+    }
+    if (all.n || walks) active_body(e, n, depth, "Navigation");
     free(all.s);
 }
 
@@ -456,8 +584,16 @@ static char *navmeshes_take(char **wanted)
         const navmesh_ask *a = &navmeshes.asks[i];
         sb problem = {0}, fix = {0};
         if (!a->agent && agents.count) continue;
-        if (!bake_navmesh_lacks(DIAG_HOST_UNITY, agents.items, agents.count, str_from(a->agent ? a->agent : ""), &problem, &fix)) continue;
+        if (!bake_navmesh_lacks(DIAG_HOST_UNITY, agents.items, agents.count, str_from(a->agent ? a->agent : ""), false, &problem, &fix)) continue;
         say_error_at(a->file ? a->file : UNITY_NAVMESHES_PATH, a->line, 0, "%s %s. %s", a->said, problem.data, fix.data);
+        navmeshes.p->failed = true;
+    }
+    // ...and each agent type none of the match's agents of which has anything to walk
+    for (int i = 0; i < navmeshes.walker_count && !missing && !navmeshes.ground; i++) {
+        const navmesh_walker *w = &navmeshes.walkers[i];
+        sb problem = {0}, fix = {0};
+        if (!bake_navmesh_lacks(DIAG_HOST_UNITY, agents.items, agents.count, str_from(w->type), true, &problem, &fix)) continue;
+        say_error_at(w->local, 0, 0, "%s has a PurrNavMeshAgent that %s. %s", w->said, problem.data, fix.data);
         navmeshes.p->failed = true;
     }
     if (!b->out.len) return NULL;

@@ -73,8 +73,8 @@ namespace PurrNet.Cheetah.Unity
 
     internal sealed class PurrComponentCodec<T> : PurrReferenceCodec<T> where T : Component
     {
-        // Each with its Unity module: a project may have none of them
-        static readonly bool body = false
+        // Each with its Unity module, but the agent, which needs none: a project may have none of them
+        static readonly bool body = typeof(T) == typeof(PurrNavMeshAgent)
 #if PURR_UNITY_ANIMATION
             || typeof(T) == typeof(PurrAnimator)
 #endif

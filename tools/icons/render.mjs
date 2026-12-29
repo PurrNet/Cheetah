@@ -24,7 +24,7 @@ const size = 128;
 
 const unity = ['CheetahStatistics', 'PlayerSpawner', 'PurrAnimator', 'PurrCharacterController', 'PurrCharacterJoint', 'PurrChunkViewer',
     'PurrConfigurableJoint', 'PurrDistanceJoint2D', 'PurrEntity', 'PurrFixedJoint', 'PurrFixedJoint2D', 'PurrFrictionJoint2D',
-    'PurrHingeJoint', 'PurrHingeJoint2D', 'PurrMatchTransport', 'PurrMeshCollider', 'PurrPortWindow', 'PurrProfilerWindow',
+    'PurrHingeJoint', 'PurrHingeJoint2D', 'PurrMatchTransport', 'PurrMeshCollider', 'PurrNavMeshAgent', 'PurrPortWindow', 'PurrProfilerWindow',
     'PurrRigidbody', 'PurrRigidbody2D', 'PurrRunner', 'PurrScheduleWindow', 'PurrServerBuildWindow', 'PurrSliderJoint2D',
     'PurrSpringJoint', 'PurrSpringJoint2D', 'PurrTimeTravelWindow', 'PurrWheelCollider', 'PurrWheelJoint2D', 'UnityOnlyPhysics'];
 const godot = {
