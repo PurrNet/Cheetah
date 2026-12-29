@@ -97,6 +97,7 @@ PURR_TEST(agent_walks_straight_and_stops_at_the_goal)
 PURR_TEST(agent_goes_round_a_wall)
 {
     start();
+    order(CHASER, OFF, purr_f3(0, 0, 0), 0, false); // it comes for this one, and would stand in its way
     const Seen s = go(ROOMS, 8, 0, 52);
     PURR_CHECK(s.any && s.status == Navigation_PathStatus_Complete);
     const float length = 6.7082f + 0.5f + 6.5f; // to the wall's end, past it, and back
@@ -295,13 +296,13 @@ PURR_TEST(agent_thats_off_stands_still)
     PURR_CHECK(w.Order.said && walk(FLOOR, 3.5f, 300) > 0);
 }
 
-// A chase tells it where to every tick: the path follows without being searched for each time
+// A chase tells it where to every tick: the path follows without being searched for each time. It comes to stand against the other
 PURR_TEST(agent_chases)
 {
     start();
     go(ROOMS, 2, 0, 59);
     int ticks = 0;
-    for (; ticks < 1200 && across(of(CHASER).stands, of(ROOMS).stands) > 0.6f; ticks++) {
+    for (; ticks < 1200 && across(of(CHASER).stands, of(ROOMS).stands) > 1.05f; ticks++) {
         if (ticks == 150) go(ROOMS, 8, 0, 59);
         else if (ticks == 400) go(ROOMS, 2, 0, 52);
         else tick(CHASER);
