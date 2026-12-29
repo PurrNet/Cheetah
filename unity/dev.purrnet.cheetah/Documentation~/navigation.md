@@ -97,6 +97,9 @@ public class Chaser : SimulatedIdentity
   and move the object by the agent's `desiredVelocity`.
 
 - **Agent Type** is whose NavMesh it walks, by its name in the Navigation window.
+- **Agents go around each other.** `agent.avoidancePriority = enraged ? 0 : 50;` sends an angry boss straight through the
+  crowd: 0 matters most, and others step aside for it. It's **Priority** in the Inspector. **Quality**
+  (`obstacleAvoidanceType`) is how many others an agent minds at once, and with **None** it goes straight on.
 - **One you just made can be sent at once**: `wolf.GetComponent<PurrNavMeshAgent>().SetDestination(den);` works on the line
   after `var wolf = Instantiate(wolfPrefab);`, and so does everything else of the agent.
 
@@ -105,7 +108,7 @@ public class Chaser : SimulatedIdentity
 
 What agents don't do yet:
 
-- **They pass through each other.** None steers round another.
+- **A crowd sent to one spot doesn't settle there.** It pushes and circles, so send each agent to a place of its own.
 - **They don't cross links**: a jump, a ladder or a door between two pieces of ground.
 - **The ground is as it was baked.** An obstacle or a new wall doesn't cut into it while the match plays.
 
