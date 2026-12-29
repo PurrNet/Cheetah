@@ -5,6 +5,7 @@
 #include "sharing.h"
 
 #include "find.h"
+#include "lines_map.h"
 #include "purity.h"
 #include "types.h"
 
@@ -180,6 +181,8 @@ typedef struct place {
     VEC(int) those;    // ...of the one that stands for them, all of them
     bool twice;        // Kept twice
     bool has_own;      // P_LOCAL: something is ever its own, and not a name for what's elsewhere
+    bool altered;      // Its object is changed there, or by what has a name for it: not only while a local has it alone
+    bool copied;       // Kept twice, and nobody can tell: its class is one nothing changes
     bool settled;      // An object, or holds one
     bool of_game, of_param, of_code; // Of any of `those`: its root is the game's own, a parameter, or a local and the like
     VEC(reason) reasons;
@@ -200,17 +203,24 @@ typedef struct val {
     bool object;    // It is an object or holds one. Otherwise `to` is what it was read from
     bool own;       // It is one nobody else has (as well as what it names, where ways through the code differ)
     bool several;   // One of those it names
-    bool copy;      // A copy of a value that holds them, which reads them as they were
-    bool given;     // A call gave it
+    bool copy;      // A copy of a value that holds them, or of an object, which reads them as they were
+    bool given;     // A call gave it, or a list of copies: it can be read
     bool entry;     // A map's entry: `to` names the map
+    bool value;     // A parameter that is only read, or a field of it: handed as a value, so what changes it by another name isn't in it
+    bool early;     // An argument handed so, while those after it are worked out
     bool gone;      // What it names may have changed: the first use says so
     bool all_stale; // A copy the code has waited since
     form why;
     int made;       // Its own: the place that says what's in it, or -1
+    const expr *path; // A name: the text it was read from, while that says the same place (`bag[i]`), or NULL
     set to;         // The places it names
     set by;         // Every place on the way: another object there ends it
     set put;        // A local's own object: where it has been put since
     set stale;      // A copy: what has changed since it was made
+    set lent;       // A list of this code's own: the places whose objects it has copies of too
+    const expr *lent_from; // ...all of one list's, each once: where that is
+    const expr *lent_by;   // ...and the line that put them in
+    set late;       // A name: where something else was put, or a list grew, since. Whether that's where it is may be the calls' to say
     uint64_t whose;
     uint64_t kept;  // Parameters a task has kept
 } val;
@@ -228,7 +238,17 @@ typedef struct effect {
     int place;
     int does;
 } effect;
-enum { READS = 1, EDITS = 2, REPLACES = 4 };
+enum { READS = 1, EDITS = 2, REPLACES = 4, GROWS = 8, WITHIN = 16 }; // (GROWS is of what a list holds, which may move; WITHIN of what has the edited one in it)
+
+// An object it takes out of what it was handed, and where that goes: a place, what it gives, or a local on the way
+typedef struct going {
+    int from, into;
+} going;
+
+// It uses `used`, which is in `in`, after something else was put into `put`, or that grew: the same place in some calls
+typedef struct lateness {
+    int in, put, used;
+} lateness;
 
 typedef struct called_from {
     int code;
@@ -243,12 +263,15 @@ typedef struct code {
     int slots;        // ...and with it and the locals
     int *own;         // The place of each parameter, and of the method's own value, or -1
     int result;
+    VEC(int) locals;  // The place of each local, from slot params + 1
     int *task;        // The place each is kept in once it's a task's, or -1
     set *puts;        // Where it puts what it's handed
+    VEC(lateness) late;
     val gives;
     bool returns;
     VEC(effect) effects;
     table effect_of;
+    VEC(going) moves;
     bool waits;
     bool anything;    // It runs code nobody here knows
     int walked;       // The round it was last walked in
@@ -266,7 +289,12 @@ typedef struct sharing {
     program *prog;
     VEC(place *) places;
     VEC(code *) codes;
-    table code_of, fields, wholes, slots, made, fixed, holds, entries, plain;
+    table code_of, fields, wholes, slots, made, fixed, holds, entries, plain, games, quiet, writer, heard, compared, elements;
+    VEC(expr *) element;
+    VEC(uint64_t) writes; // Of each function, by `writer`'s number
+    lines_map **maps; // Of each file, where a front end lowered it
+    int files;
+    bool lowered;     // One of them has
     bool changed;
     int round;
     bool last; // Everything is known: this round only notes who touches what
@@ -281,6 +309,9 @@ typedef struct ctx {
     VEC(state *) breaks, continues;
     int looped;
     int comparing;
+    const stmt *over; // The foreach whose body this is, no other loop between
+    const expr *emptied; // The next line puts something else where this says, or takes it out of there
+    const expr *was_emptied; // ...of the line before
 } ctx;
 
 // ---------------------------------------------------------------------------
@@ -305,7 +336,7 @@ static bool holder(const type t)
 static bool is_object(const sharing *s, const type of)
 {
     const type t = unwrapped(of);
-    if (holder(t)) return true;
+    if (holder(t)) return !t.decl || table_get(&s->plain, t.decl) < 0;
     return t.kind == TY_STRUCT && t.decl && !t.decl->builtin && !t.decl->query_row && !t.decl->task_handle && !t.decl->callable
         && !t.decl->asset_ref_of && table_get(&s->plain, t.decl) < 0;
 }
@@ -329,16 +360,41 @@ static bool holds(sharing *s, const type of)
     return any;
 }
 
-static bool whole_kind(const type t)
-{
-    return t.decl && (t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_EVENT || t.kind == TY_INPUT);
-}
-
 static type inside_type(const type of)
 {
     const type t = unwrapped(of);
     if (!holder(t) || !t.decl) return (type){TY_ERROR, NULL};
     return t.decl->fields.items[t.kind == TY_MAP ? 1 : 0].type;
+}
+
+static bool whole_kind(const type t)
+{
+    return t.decl && (t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_EVENT || t.kind == TY_INPUT);
+}
+
+// Whether Purr's own text says it: a package's, a front end's helper, or a file of Purr beside what one lowered
+static bool purrs_own(const sharing *s, const loc at)
+{
+    const source *src = diag_source(at.file);
+    if (!s->lowered || !src) return false;
+    if (src->package || at.file >= s->files || !s->maps[at.file]) return true;
+    return !lines_map_at(s->maps[at.file], at.line);
+}
+
+// ...or has one of the game's own in it: an object of a type the game declares, or a list of lists
+static bool holds_games(sharing *s, const type of)
+{
+    const type t = unwrapped(of);
+    if (!t.decl || !holds(s, t)) return false;
+    if (holder(t)) return holder(unwrapped(inside_type(t))) ? holds(s, inside_type(t)) : holds_games(s, inside_type(t));
+    if (!purrs_own(s, t.decl->at)) return true;
+    const int known = table_get(&s->games, t.decl);
+    if (known >= 0) return known == 1;
+    table_put(&s->games, t.decl, 0);
+    bool any = false;
+    for (int i = 0; i < t.decl->fields.count && !any; i++) any = holds_games(s, t.decl->fields.items[i].type);
+    if (any) table_put(&s->games, t.decl, 1);
+    return any;
 }
 
 // ---------------------------------------------------------------------------
@@ -458,6 +514,7 @@ static void keep_alike(sharing *s, const int a, const int b)
     s->changed = true;
     for (int i = 0; i < q->those.count; i++) vec_push(p->those, q->those.items[i]);
     p->twice |= q->twice;
+    p->altered |= q->altered;
     p->of_game |= q->of_game;
     p->of_param |= q->of_param;
     p->of_code |= q->of_code;
@@ -482,6 +539,13 @@ static void names_alike(sharing *s, const set of)
     for (int i = 1; i < of.count; i++) insides_alike(s, of.items[0], of.items[i]);
 }
 
+// Two objects of a type are told apart, or found alike
+static void compared(sharing *s, const type of)
+{
+    const type t = unwrapped(of);
+    if (t.kind == TY_STRUCT && t.decl) table_put(&s->compared, t.decl, 1);
+}
+
 // ---------------------------------------------------------------------------
 // The code's state
 
@@ -491,6 +555,8 @@ static state state_copy(const ctx *c, const state of)
     memcpy(out.slots, of.slots, (size_t)c->code->slots * sizeof(val));
     return out;
 }
+
+static bool same_path(const expr *a, const expr *b);
 
 static val val_join(const val a, const val b)
 {
@@ -503,6 +569,8 @@ static val val_join(const val a, const val b)
     out.copy |= b.copy;
     out.given |= b.given;
     out.entry |= b.entry;
+    out.value |= b.value;
+    out.early |= b.early;
     out.gone |= b.gone;
     out.all_stale |= b.all_stale;
     if (!a.gone && b.gone) out.why = b.why;
@@ -511,16 +579,24 @@ static val val_join(const val a, const val b)
     out.by = set_both(a.by, b.by);
     out.put = set_both(a.put, b.put);
     out.stale = set_both(a.stale, b.stale);
+    out.late = set_both(a.late, b.late);
+    out.lent = set_both(a.lent, b.lent);
+    if (!a.lent.count) out.lent_from = b.lent_from, out.lent_by = b.lent_by;
+    else if (b.lent.count && (a.lent_by != b.lent_by || !same_path(a.lent_from, b.lent_from))) out.lent_from = NULL;
     out.whose |= b.whose;
     out.kept |= b.kept;
+    // (Of one made here where the place had none, `bag[i] ?? Slot { }`, it is the place's)
+    if (a.to.count && b.to.count) out.path = same_path(a.path, b.path) ? a.path : NULL;
+    else out.path = a.to.count ? a.path : b.path;
     return out;
 }
 
 static bool val_same(const val a, const val b)
 {
-    return a.object == b.object && a.own == b.own && a.several == b.several && a.copy == b.copy && a.given == b.given && a.entry == b.entry
-        && a.gone == b.gone && a.all_stale == b.all_stale && a.whose == b.whose && a.kept == b.kept && set_same(a.to, b.to)
-        && set_same(a.by, b.by) && set_same(a.put, b.put) && set_same(a.stale, b.stale);
+    return a.object == b.object && a.own == b.own && a.several == b.several && a.copy == b.copy && a.given == b.given && a.entry == b.entry && a.value == b.value
+        && a.gone == b.gone && a.all_stale == b.all_stale && a.path == b.path && a.whose == b.whose && a.kept == b.kept && set_same(a.to, b.to)
+        && set_same(a.by, b.by) && set_same(a.put, b.put) && set_same(a.stale, b.stale) && set_same(a.late, b.late)
+        && set_same(a.lent, b.lent) && a.lent_from == b.lent_from && a.lent_by == b.lent_by;
 }
 
 // Into `into`; whether that changed it
@@ -563,11 +639,17 @@ typedef struct meeting {
     form why;
 } meeting;
 
+static void now_late(ctx *c, val *v, const void *with)
+{
+    const meeting *m = with;
+    if (v->object && v->to.count && may_meet(v->whose, m->whose)) v->late = set_with(v->late, first(c->s, m->place));
+}
+
 static void now_gone(ctx *c, val *v, const void *with)
 {
     const meeting *m = with;
     if (!may_meet(v->whose, m->whose)) return;
-    if (v->copy) v->stale = set_with(v->stale, m->place);
+    if (v->copy || v->lent.count) v->stale = set_with(v->stale, m->place);
     for (int i = 0; i < v->by.count && !v->gone; i++) {
         if (first(c->s, v->by.items[i]) != m->place) continue;
         v->gone = true;
@@ -579,7 +661,24 @@ static void now_stale(ctx *c, val *v, const void *with)
 {
     (void)c;
     const meeting *m = with;
-    if (v->copy && may_meet(v->whose, m->whose)) v->stale = set_with(v->stale, m->place);
+    if ((v->copy || v->lent.count) && may_meet(v->whose, m->whose)) v->stale = set_with(v->stale, m->place);
+}
+
+// It's edited where it is: one handed as a value before that is as it was
+static void now_edited(ctx *c, val *v, const void *with)
+{
+    const meeting *m = with;
+    if (!v->value && !v->early) return;
+    if (!v->object || !v->to.count || !may_meet(v->whose, m->whose)) return;
+    if (place_at(c->s, m->place)->kind == P_WHOLE) return; // (A number of the component's)
+    v->late = set_with(v->late, first(c->s, m->place));
+    // (One changed by its own name, or by another for it, is handed as the caller's: that is what `mut` is written for)
+    if (!v->early && v->whose == m->whose) return;
+    for (int i = 0; i < v->by.count && !v->gone; i++) {
+        if (first(c->s, v->by.items[i]) != m->place) continue;
+        v->gone = true;
+        v->why = F_CALL;
+    }
 }
 
 static void note_effect(ctx *c, const uint64_t whose, const int id, const int does)
@@ -614,14 +713,40 @@ static void place_read(ctx *c, const uint64_t whose, const int id) { note_effect
 
 static void place_edited(ctx *c, const uint64_t whose, const int id)
 {
+    if (whose & ~BY_OWN) place_at(c->s, id)->altered = true;
     note_effect(c, whose, id, EDITS);
     each_val(c, now_stale, &(meeting){first(c->s, id), whose, F_COPIED});
+    each_val(c, now_edited, &(meeting){first(c->s, id), whose, F_CALL});
+}
+
+// An object in the place's own is edited
+static void place_within(ctx *c, const uint64_t whose, const int id)
+{
+    if (holder(unwrapped(place_at(c->s, id)->type)) || place_at(c->s, id)->kind == P_WHOLE) return;
+    note_effect(c, whose, id, WITHIN);
+    each_val(c, now_edited, &(meeting){first(c->s, id), whose, F_CALL});
+}
+
+// What `v` names is edited
+static void all_edited(ctx *c, const val *v)
+{
+    for (int i = 0; i < v->to.count; i++) place_edited(c, v->whose, v->to.items[i]);
+    for (int i = 0; i < v->by.count; i++) if (!set_has(v->to, v->by.items[i])) place_within(c, v->whose, v->by.items[i]);
 }
 
 static void place_replaced(ctx *c, const uint64_t whose, const int id)
 {
     note_effect(c, whose, id, REPLACES);
     each_val(c, now_gone, &(meeting){first(c->s, id), whose, F_CHANGED});
+    each_val(c, now_late, &(meeting){id, whose, F_CALL});
+}
+
+// A list has more in it: what it holds may be elsewhere now, which a name of this code's says again as it is used
+static void place_grown(ctx *c, const uint64_t whose, const int id)
+{
+    if (id < 0) return;
+    note_effect(c, whose, id, GROWS);
+    each_val(c, now_late, &(meeting){id, whose, F_CALL});
 }
 
 static void hold(ctx *c, pending *p, val *v)
@@ -634,7 +759,209 @@ static void hold(ctx *c, pending *p, val *v)
 static void let_go(ctx *c) { c->waiting = c->waiting->next; }
 
 // ---------------------------------------------------------------------------
+// The text of a name
+//
+// `var s = bag[i];` names what `bag[i]` says, and a later `bag[i] = s;` or `bag.RemoveAt(i)` is of the same object for as
+// long as the text says the same: nothing wrote what it reads, but for the object itself.
+
+static const expr *bare(const expr *e)
+{
+    while (e && (e->kind == E_DEFAULTED || e->kind == E_TRY) && !e->copied) e = e->lhs;
+    return e;
+}
+
+static bool quiet(const sharing *s, const decl *d);
+
+// The fields a function and what it calls write, a bit for a name, and one for a type of list whose elements it writes
+static uint64_t fields_written(const sharing *s, const decl *d)
+{
+    const int at = table_get(&s->writer, d);
+    return at < 0 ? 0 : s->writes.items[at];
+}
+
+// Whether `e` says the same until something it reads is written: no code of the game's runs in it
+static bool steady(const sharing *s, const expr *e)
+{
+    e = bare(e);
+    if (!e) return true;
+    if (e->copied || e->lambda) return false;
+    switch (e->kind) {
+    case E_INT: case E_FLOAT: case E_BOOL: case E_STRING: case E_THIS: case E_NAME: case E_HAS:
+        return true;
+    case E_MEMBER:
+        return !e->property && (names_no_value(e->object) || steady(s, e->object));
+    case E_INDEX: case E_BINARY: case E_UNARY:
+        return !e->method && steady(s, e->kind == E_INDEX ? e->object : NULL) && steady(s, e->lhs) && steady(s, e->rhs);
+    case E_CALL: case E_METHOD: {
+        const bool ours = e->call == CALL_CONSTRUCT || e->call == CALL_BUILTIN || e->call == CALL_ENUM_COUNT
+            || (e->call == CALL_WORLD && (str_eq_c(e->name, "Get") || str_eq_c(e->name, "Edit")) && !e->block)
+            || (e->call == CALL_FUNCTION && !e->object && e->method && quiet(s, e->method) && !e->arg_mut && !e->arg_out);
+        if (!ours || (e->object && !names_no_value(e->object) && !steady(s, e->object))) return false;
+        for (int i = 0; i < e->args.count; i++) if (e->args.items[i]->is_out || !steady(s, e->args.items[i])) return false;
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
+static bool same_path(const expr *a, const expr *b)
+{
+    a = bare(a), b = bare(b);
+    if (a == b) return true;
+    if (!a || !b || a->kind != b->kind) return false;
+    switch (a->kind) {
+    case E_INT: return a->int_value == b->int_value;
+    case E_FLOAT: case E_STRING: return str_eq(a->text, b->text);
+    case E_BOOL: return a->bool_value == b->bool_value;
+    case E_THIS: return true;
+    case E_NAME: return a->bind == b->bind && a->local == b->local && a->param == b->param && str_eq(a->name, b->name);
+    case E_MEMBER: return str_eq(a->member, b->member) && same_path(a->object, b->object);
+    case E_INDEX: return same_path(a->object, b->object) && same_path(a->lhs, b->lhs);
+    case E_UNARY: return a->op == b->op && same_path(a->lhs, b->lhs);
+    case E_BINARY: return a->op == b->op && same_path(a->lhs, b->lhs) && same_path(a->rhs, b->rhs);
+    case E_CALL: case E_METHOD:
+        if (a->call != b->call || a->method != b->method || !str_eq(a->name, b->name) || a->type_decl != b->type_decl) return false;
+        if (a->args.count != b->args.count || !same_path(a->object, b->object)) return false;
+        for (int i = 0; i < a->args.count; i++) if (!same_path(a->args.items[i], b->args.items[i])) return false;
+        return true;
+    default: return false;
+    }
+}
+
+static uint32_t hash_name(uint32_t hash, const str name)
+{
+    for (int i = 0; i < name.len; i++) hash = (hash ^ (unsigned char)name.ptr[i]) * 16777619u;
+    return hash;
+}
+
+static uint64_t bit_named(const str name) { return 1ull << (hash_name(2166136261u, name) % 40); }
+
+// How many a list of the type has, and which: no list of another type is the same one
+static uint64_t bit_of_lists(const type of)
+{
+    const type t = unwrapped(of);
+    if (!holder(t)) return 0;
+    const type in = unwrapped(inside_type(t));
+    const uint32_t hash = (2166136261u ^ (uint32_t)(t.kind * 64 + in.kind)) * 16777619u;
+    return 1ull << (40 + (in.decl ? hash_name(hash, in.decl->name) : hash) % 24);
+}
+
+// What is written: a local, a parameter, or fields by their bits
+typedef struct written {
+    const stmt *local;
+    const param *param;
+    uint64_t fields;
+} written;
+
+// Whether the text reads it. What the object itself is in (`in_key` false) is told by its places instead: a list that was
+// put there has ended the name already
+static bool reads_it(sharing *s, const expr *e, const written *w, const bool in_key)
+{
+    e = bare(e);
+    if (!e) return false;
+    switch (e->kind) {
+    case E_NAME:
+        if (e->bind == BIND_LOCAL) return e->local == w->local;
+        if (e->bind == BIND_PARAM) return e->param == w->param;
+        return e->bind == BIND_FIELD && (in_key || !holds(s, e->type)) && (w->fields & bit_named(e->name));
+    case E_MEMBER:
+        if (holder(unwrapped(e->object->type))) return (w->fields & bit_of_lists(e->object->type)) || reads_it(s, e->object, w, in_key); // list.count
+        if ((in_key || !holds(s, e->type)) && (w->fields & bit_named(e->member))) return true;
+        return reads_it(s, e->object, w, in_key);
+    case E_INDEX:
+        return (in_key && (w->fields & bit_of_lists(e->object->type))) || reads_it(s, e->object, w, in_key) || reads_it(s, e->lhs, w, true);
+    default:
+        break;
+    }
+    if (reads_it(s, e->object, w, true) || reads_it(s, e->lhs, w, true) || reads_it(s, e->rhs, w, true)) return true;
+    for (int i = 0; i < e->args.count; i++) if (reads_it(s, e->args.items[i], w, true)) return true;
+    return false;
+}
+
+static void now_written(ctx *c, val *v, const void *with)
+{
+    if (v->path && reads_it(c->s, v->path, with, false)) v->path = NULL;
+    if (v->lent_from && reads_it(c->s, v->lent_from, with, false)) v->lent_from = NULL;
+}
+
+// What an assignment to `t`, or handing it by `mut`, writes
+static written writes_of(const expr *t)
+{
+    written w = {0};
+    t = bare(t);
+    if (!t) return w;
+    if (t->kind == E_NAME && t->bind == BIND_LOCAL) w.local = t->local;
+    else if (t->kind == E_NAME && t->bind == BIND_PARAM) w.param = t->param;
+    else if (t->kind == E_NAME) w.fields = bit_named(t->name);
+    else if (t->kind == E_MEMBER) w.fields = bit_named(t->member);
+    else w.fields = t->kind == E_INDEX && holder(unwrapped(t->object->type)) ? bit_of_lists(t->object->type) : ~0ull;
+    w.fields |= bit_of_lists(t->type);
+    if (whole_kind(unwrapped(t->type))) w.fields = ~0ull; // All its fields
+    return w;
+}
+
+static void wrote(ctx *c, const written w)
+{
+    if (w.local || w.param || w.fields) each_val(c, now_written, &w);
+}
+
+static void wrote_there(ctx *c, const expr *t) { wrote(c, writes_of(t)); }
+
+// Whether what a call writes of an argument is told by the fields its function writes: a component, handed as it is
+static bool told_by_fields(const expr *arg, const decl *d) { return d && d->body && whole_kind(unwrapped(arg->type)); }
+
+static expr *path_at(const expr *list, const expr *key, const type t)
+{
+    if (!list || !key) return NULL;
+    expr *e = NEW(expr);
+    e->kind = E_INDEX;
+    e->object = (expr *)list;
+    e->lhs = (expr *)key;
+    e->type = t;
+    return e;
+}
+
+// The text a value has its name from: its own, or that of the local it's read through
+static const expr *path_of(const ctx *c, const expr *e)
+{
+    e = bare(e);
+    if (!e || e->copied) return NULL;
+    if (e->kind == E_COALESCE) return path_of(c, e->lhs);
+    if (e->kind == E_NAME && e->bind == BIND_LOCAL && !e->local->query) {
+        const int own = table_get(&c->s->slots, e->local);
+        if (own < 0 || c->s->places.items[own]->code != c->id) return NULL;
+        const val *slot = &c->now.slots[c->s->places.items[own]->index];
+        return slot->gone ? NULL : slot->path;
+    }
+    if ((e->call == CALL_MAP || e->call == CALL_GRID) && str_eq_c(e->name, "Get") && e->args.count == 1) {
+        return steady(c->s, e->object) && steady(c->s, e->args.items[0]) ? path_at(e->object, e->args.items[0], e->type) : NULL;
+    }
+    if (e->kind != E_NAME && e->kind != E_MEMBER && e->kind != E_INDEX) return NULL;
+    return steady(c->s, e) ? e : NULL;
+}
+
+// ---------------------------------------------------------------------------
 // Uses
+
+// The text of a foreach's element: in the list it goes over, where no other text says
+static const expr *element_of(sharing *s, const stmt *loop)
+{
+    const int at = table_get(&s->elements, loop);
+    return at < 0 ? NULL : s->element.items[at];
+}
+
+static const expr *element_in(ctx *c, const stmt *loop)
+{
+    const expr *list = bare(loop->value);
+    if (loop->kind != S_FOREACH || path_of(c, list) != list) return NULL;
+    if (!element_of(c->s, loop)) {
+        table_put(&c->s->elements, loop, c->s->element.count);
+        vec_push(c->s->element, path_at(list, NEW(expr), inside_type(list->type)));
+        c->s->element.items[c->s->element.count - 1]->lhs->kind = E_NULL;
+    }
+    return element_of(c->s, loop);
+}
 
 typedef enum use {
     U_READ, // On the spot
@@ -650,26 +977,87 @@ static int slot_in(const ctx *c, const int id)
     return root->kind == P_LOCAL || root->kind == P_PARAM ? root->index : -1;
 }
 
+// Only what a parameter is handed says whether the two are one place
+static void used_late(ctx *c, const int in, const int put, const int used)
+{
+    sharing *const s = c->s;
+    const place *a = s->places.items[in], *b = s->places.items[put];
+    const place_kind ka = s->places.items[a->root]->kind, kb = s->places.items[b->root]->kind;
+    if ((ka != P_PARAM && !b->of_param) || first(s, in) == first(s, put)) return;
+    if ((ka != P_PARAM && ka != P_FIELD) || (kb != P_PARAM && kb != P_FIELD && !b->of_param && !b->of_game)) return;
+    for (int i = 0; i < c->code->late.count; i++) {
+        const lateness *l = &c->code->late.items[i];
+        if (l->in == in && l->put == put && l->used == used) return;
+    }
+    const lateness one = {in, put, used};
+    vec_push(c->code->late, one);
+    s->changed = true;
+}
+
+// `to` is changed, reached by way of `by`, which this code has itself: whether something else has it too. It was kept
+// there before, it's what a copy has too, or another local names it
+static void changed_elsewhere(ctx *c, const set by, const set to)
+{
+    sharing *const s = c->s;
+    bool shared = false;
+    for (int i = 0; i < by.count && !shared; i++) {
+        const place_kind root = s->places.items[s->places.items[by.items[i]]->root]->kind;
+        shared = root != P_FIELD && root != P_WHOLE && place_at(s, by.items[i])->twice;
+        const int slot = slot_in(c, by.items[i]);
+        for (int k = 0; slot >= 0 && k < c->code->slots && !shared; k++) shared = k != slot && c->now.slots[k].object && set_has(c->now.slots[k].by, by.items[i]);
+    }
+    for (int i = 0; shared && i < to.count; i++) place_at(s, to.items[i])->altered = true;
+}
+
 // A value is used: what it names is still there, and its object wasn't put away. Whether it was not so: another place
 // that takes it now keeps what one has already
+static void late_now(ctx *c, const val *v)
+{
+    for (int i = 0; i < v->by.count; i++) for (int k = 0; k < v->late.count; k++) for (int n = 0; n < v->to.count; n++) {
+        used_late(c, v->by.items[i], v->late.items[k], v->to.items[n]);
+    }
+}
+
 static bool used(ctx *c, val *v, const use how, const loc at)
 {
     bool again = v->gone;
     names_alike(c->s, v->to);
+    late_now(c, v);
+    if (v->copy && v->object) { // An object's copy, or in a copy, told as it was: what it's a copy of is still that
+        bool changed = v->all_stale;
+        for (int i = 0; i < v->stale.count && !changed; i++) for (int k = 0; k < v->to.count; k++) changed |= first(c->s, v->stale.items[i]) == first(c->s, v->to.items[k]);
+        if (changed) all_twice(c->s, v->to, because(c, v->all_stale ? F_WAITED : F_COPIED, at));
+    }
     if (v->gone) {
         all_twice(c->s, v->to, because(c, v->why, at));
         all_twice(c->s, v->put, because(c, v->why, at));
         v->gone = false;
     }
+    // Whatever it's in was put away: the object is there now, and here still. (Where it was is kept so too: a call that
+    // puts it somewhere can't say where that is)
+    const reason kept = because(c, how == U_KEEP ? F_PUT_KEPT : F_PUT_USED, at);
     set put = v->put;
-    for (int i = 0; i < v->by.count; i++) { // (Whatever it's in was put away: the object is there now)
+    if (put.count) all_twice(c->s, v->to, kept);
+    for (int i = 0; i < v->by.count; i++) {
         const int slot = slot_in(c, v->by.items[i]);
-        if (slot >= 0) put = set_both(put, c->now.slots[slot].put);
+        if (slot < 0 || !c->now.slots[slot].put.count) continue;
+        put = set_both(put, c->now.slots[slot].put);
+        twice(c->s, v->by.items[i], kept, 0);
     }
-    if (put.count) all_twice(c->s, put, because(c, how == U_KEEP ? F_PUT_KEPT : F_PUT_USED, at));
+    all_twice(c->s, put, kept);
+    if (how == U_EDIT) {
+        for (int i = 0; put.count && i < v->to.count; i++) place_at(c->s, v->to.items[i])->altered = true;
+        for (int i = 0; i < put.count; i++) place_at(c->s, put.items[i])->altered = true;
+        changed_elsewhere(c, v->by, v->to);
+        if (v->made >= 0 && place_at(c->s, v->made)->twice) place_at(c->s, v->made)->altered = true;
+    }
     again |= put.count > 0;
-    if (how == U_EDIT && v->several) all_twice(c->s, v->to, because(c, F_CHOICE, at));
-    if (how == U_EDIT && v->given) all_twice(c->s, v->to, because(c, F_GIVEN, at));
+    if (how == U_EDIT && v->several) {
+        int places = 0; // (One, or what was made here where it had none, is that one's name)
+        for (int i = 0; i < v->to.count; i++) places += slot_in(c, v->to.items[i]) < 0 || c->s->places.items[v->to.items[i]]->kind != P_LOCAL;
+        if (places > 1) all_twice(c->s, v->to, because(c, F_CHOICE, at));
+    }
+    if (how == U_EDIT && v->copy && v->object) all_twice(c->s, v->to, because(c, v->given ? F_GIVEN : F_THROUGH, at));
     for (int i = 0; v->kept && i <= c->code->params; i++) {
         if (!(v->kept >> (i < BY_PARAMS ? i : BY_PARAMS - 1) & 1) || c->code->own[i] < 0) continue;
         if (c->code->task[i] < 0) {
@@ -683,13 +1071,28 @@ static bool used(ctx *c, val *v, const use how, const loc at)
     return again;
 }
 
+// A list of this code's own goes where its objects can be reached from, or changed: those it has copies of are kept twice
+static void lent_out(ctx *c, val *v, const loc at)
+{
+    sharing *const s = c->s;
+    if (!v->lent.count) return;
+    const reason why = because(c, F_PLACED, at);
+    all_twice(s, v->lent, why);
+    for (int i = 0; i < v->to.count; i++) if (holder(unwrapped(place_at(s, v->to.items[i])->type))) twice(s, place_inside(s, v->to.items[i]), why, 0);
+    if (v->made >= 0) twice(s, place_inside(s, v->made), why, 0);
+    v->lent = (set){0};
+    v->lent_from = v->lent_by = NULL;
+}
+
 // Something whose form isn't known has it
 static void unknown(ctx *c, val *v, const loc at)
 {
     if (!v->object) return;
+    lent_out(c, v, at);
     used(c, v, U_KEEP, at);
     all_twice(c->s, v->to, because(c, F_UNKNOWN, at));
     if (v->made >= 0) twice(c->s, v->made, because(c, F_UNKNOWN, at), 0);
+    for (int i = 0; i < v->to.count; i++) place_at(c->s, v->to.items[i])->altered = true;
 }
 
 static bool inner_object(const ctx *c, const int id)
@@ -698,13 +1101,104 @@ static bool inner_object(const ctx *c, const int id)
     return k == P_LOCAL || k == P_MADE || k == P_RESULT;
 }
 
-// `v`'s object goes into the place `into`
-static void put_in(ctx *c, val *v, const int into, const bool shifted, const bool again, const loc at)
+// An object leaves `from`, where nothing has it any more, for `into`: kept by several there, it still is here. Of what a
+// parameter holds, that's the calls' to say
+static void goes(ctx *c, const int from, const int into)
 {
-    if (!v->object || into < 0) return;
     sharing *const s = c->s;
-    if (again) twice(s, into, because(c, F_PUT_KEPT, at), 0);
+    if (from < 0 || into < 0 || first(s, from) == first(s, into)) return;
+    const place *p = place_at(s, from);
+    for (int k = 0; p->twice && k < p->reasons.count; k++) twice(s, into, p->reasons.items[k], 0);
+    const int count = c->code->moves.count;
+    if (p->of_param) {
+        for (int i = 0; i < count; i++) if (c->code->moves.items[i].from == from && c->code->moves.items[i].into == into) return;
+        const going one = {from, into};
+        vec_push(c->code->moves, one);
+        s->changed = true;
+    }
+    for (int i = 0; i < count; i++) if (c->code->moves.items[i].into == from) goes(c, c->code->moves.items[i].from, into); // It came from there
+}
+
+typedef struct handing {
+    int own;
+    const val *home;
+    bool copied; // A plain value: the place has one of its own, with the same objects in it
+} handing;
+
+// What was the local's is the place's: other names for it, and for what's in it, are of there
+static void now_handed(ctx *c, val *v, const void *with)
+{
+    (void)c;
+    const handing *h = with;
+    if (!set_has(v->by, h->own)) return;
+    set to = {0}, by = {0};
+    const bool named = set_has(v->to, h->own);
+    for (int i = 0; i < v->to.count; i++) if (v->to.items[i] != h->own) to = set_with(to, v->to.items[i]);
+    for (int i = 0; i < v->by.count; i++) if (v->by.items[i] != h->own) by = set_with(by, v->by.items[i]);
+    v->to = named ? set_both(to, h->home->to) : to;
+    v->by = set_both(by, h->home->by);
+    v->whose |= h->home->whose;
+    v->copy |= h->copied && v->object;
+}
+
+// The object of a local or a parameter has gone to the place `home` says: the local is a name for that from here on
+static void handed_on(ctx *c, const int slot, const int own, const val *home, const bool surely)
+{
+    val n = nothing;
+    n.object = true;
+    n.to = home->to;
+    n.by = home->by;
+    n.whose = home->whose;
+    n.path = home->path;
+    n.several = home->several;
+    n.copy = !is_object(c->s, c->s->places.items[own]->type);
+    if (surely) each_val(c, now_handed, &(handing){own, home, n.copy});
+    val *const v = &c->now.slots[slot];
+    *v = surely ? n : val_join(*v, n);
+}
+
+typedef struct leaving {
+    const expr *from;
+    int into;
+} leaving;
+
+// A name for what has left for where this code can't say, in one of several or by a call: nothing may use it after
+static void now_away(ctx *c, val *v, const void *with)
+{
+    (void)c;
+    const leaving *l = with;
+    if (!v->object || !v->path || !same_path(v->path, l->from)) return;
+    v->put = set_with(v->put, l->into);
+}
+
+static void now_nowhere(ctx *c, val *v, const void *with)
+{
+    (void)c;
+    const leaving *l = with;
+    if (v->path && same_path(v->path, l->from)) v->path = NULL;
+}
+
+// Whether the place is of an event nothing in the match hears: it's for what the match shows, told as things are then
+static bool only_shown(const sharing *s, const place *into)
+{
+    const place *root = s->places.items[into->root];
+    return root->kind == P_FIELD && root->owner->kind == DECL_EVENT && table_get(&s->heard, root->owner) < 0;
+}
+
+// `v`'s object goes into the place `into`, which `home` says all of, if that's known
+static void put_in(ctx *c, val *v, const int into, const bool shifted, const bool again, const val *home, const loc at)
+{
+    // The next line takes it out of where it is named
+    const bool left = !again && c->emptied && v->path && v->to.count == 1 && !v->own && !v->copy && !v->several && !v->given && same_path(v->path, c->emptied);
+    if (!v->object || into < 0) return;
+    lent_out(c, v, at);
+    sharing *const s = c->s;
     const place *target = s->places.items[into];
+    if (only_shown(s, target)) {
+        for (int i = 0; i < v->to.count; i++) goes(c, v->to.items[i], into);
+        return;
+    }
+    if (again) twice(s, into, because(c, F_PUT_KEPT, at), 0);
     form how = target->kind == P_FIELD && target->owner->kind == DECL_EVENT ? F_SENT : target->kind == P_TASK ? F_TASK
         : inner_object(c, into) ? F_PLACED : F_PLACE;
     if (how == F_PLACE && v->to.count == 1 && first(s, v->to.items[0]) == first(s, into)) how = shifted ? F_SHIFTED : F_BACK;
@@ -713,16 +1207,17 @@ static void put_in(ctx *c, val *v, const int into, const bool shifted, const boo
         const place *p = s->places.items[from];
         if ((p->kind == P_LOCAL || p->kind == P_PARAM) && p->code == c->id) { // Handed on: nothing may use it after
             val *const slot = &c->now.slots[p->index];
-            slot->put = set_with(slot->put, into);
+            if (home) handed_on(c, p->index, from, home, v->to.count == 1 && !v->several && home->to.count == 1);
+            else slot->put = set_with(slot->put, into);
             if (p->kind == P_PARAM) {
                 const set puts = set_with(c->code->puts[p->index], into);
                 if (puts.count != c->code->puts[p->index].count) s->changed = true;
                 c->code->puts[p->index] = puts;
             }
-            if (place_at(s, from)->twice) {
-                const place *q = place_at(s, from);
-                for (int k = 0; k < q->reasons.count; k++) twice(s, into, q->reasons.items[k], 0);
-            }
+            goes(c, from, into);
+        } else if (left) { // Taken out of there at once
+            goes(c, from, into);
+            if (!home || home->to.count != 1) each_val(c, now_away, &(leaving){c->emptied, into});
         } else {
             const reason why = because(c, p->kind == P_FIXED ? F_FIXED : how, at);
             twice(s, from, why, 0);
@@ -731,26 +1226,85 @@ static void put_in(ctx *c, val *v, const int into, const bool shifted, const boo
         insides_alike(s, into, from);
     }
     if (v->own && v->made >= 0) {
-        const place *q = place_at(s, v->made);
-        for (int k = 0; q->twice && k < q->reasons.count; k++) twice(s, into, q->reasons.items[k], 0);
+        goes(c, v->made, into);
         insides_alike(s, into, v->made);
     }
 }
 
-static void stored(ctx *c, val *v, const int into, const bool shifted, const loc at)
+static void stored(ctx *c, val *v, const int into, const loc at)
 {
     if (!v->object || into < 0) return;
-    put_in(c, v, into, shifted, used(c, v, U_KEEP, at), at);
+    put_in(c, v, into, false, used(c, v, U_KEEP, at), NULL, at);
+}
+
+typedef struct taking {
+    int from, own;
+    uint64_t whose;
+} taking;
+
+static void now_taken(ctx *c, val *v, const void *with)
+{
+    const taking *t = with;
+    if (!may_meet(v->whose, t->whose)) return;
+    for (int i = 0; i < v->lent.count; i++) if (first(c->s, v->lent.items[i]) == t->from) v->lent = set_with(v->lent, t->own);
+    bool named = false;
+    for (int i = 0; i < v->to.count; i++) named |= first(c->s, v->to.items[i]) == t->from;
+    if (!named) return;
+    v->to = set_with(v->to, t->own); // (Which it may be: its end is this one's too)
+    v->by = set_with(v->by, t->own);
+    v->whose |= BY_OWN;
+}
+
+// What `path` says is about to be taken out of there, or something else put there: the local that names it has it alone
+static void taken_out(ctx *c, const expr *path)
+{
+    sharing *const s = c->s;
+    if (!path) return;
+    int own = -1; // The last one declared
+    for (int i = 0; i < c->code->locals.count; i++) {
+        const place *p = s->places.items[c->code->locals.items[i]];
+        const val *v = &c->now.slots[p->index];
+        if (!v->object || v->own || v->gone || v->copy || v->several || v->to.count != 1 || !v->path || !same_path(v->path, path)) continue;
+        const loc at = ((const stmt *)p->of_ast)->at, last = own < 0 ? (loc){0} : ((const stmt *)s->places.items[own]->of_ast)->at;
+        if (own < 0 || at.line > last.line || (at.line == last.line && at.col > last.col)) own = c->code->locals.items[i];
+    }
+    if (own < 0) return;
+    val *const v = &c->now.slots[s->places.items[own]->index];
+    const int from = v->to.items[0];
+    const taking t = {first(s, from), own, v->whose};
+    val had = nothing;
+    had.object = had.own = true;
+    *v = had;
+    each_val(c, now_taken, &t);
+    s->places.items[own]->has_own = true;
+    goes(c, from, own);
+    insides_alike(s, own, from);
+}
+
+typedef struct moving {
+    const expr *from;
+    const val *home;
+} moving;
+
+static void now_moved(ctx *c, val *v, const void *with)
+{
+    (void)c;
+    const moving *m = with;
+    if (!v->object || v->own || v->gone || v->several || v->to.count != 1 || !v->path || !same_path(v->path, m->from)) return;
+    v->to = m->home->to;
+    v->by = m->home->by;
+    v->whose = m->home->whose;
+    v->path = m->home->path;
 }
 
 // Ticks go by: only what's this code's own, or its task's, is as it was
 static void waited(ctx *c, val *v, const void *with)
 {
     (void)with;
-    if (v->copy) v->all_stale = true;
+    if (v->copy || v->lent.count) v->all_stale = true;
     for (int i = 0; i < v->to.count; i++) {
         const place *p = place_at(c->s, v->to.items[i]), *root = c->s->places.items[c->s->places.items[v->to.items[i]]->root];
-        if (p->kind == P_WHOLE || (!p->of_game && !p->of_param)) continue;
+        if (p->kind == P_WHOLE || whole_kind(p->type) || (!p->of_game && !p->of_param)) continue;
         if (!p->of_game && root->kind == P_PARAM && root->code == c->id) {
             v->kept |= 1ull << (root->index < BY_PARAMS ? root->index : BY_PARAMS - 1);
         } else if (!v->gone) {
@@ -776,27 +1330,31 @@ static void now_put(ctx *c, val *v, const void *with)
 static void bound(ctx *c, const int slot, const int own, val v, const type t, const loc at)
 {
     sharing *const s = c->s;
-    if (v.given && v.object) all_twice(s, v.to, because(c, F_GIVEN, at));
+    if (!v.own) lent_out(c, &v, at);
     if (own >= 0) {
         if (v.object) names_alike(s, set_with(v.to, own)); // One name for all it ever is
         // Another name for what the local held is all that's left of it
         each_val(c, now_put, &(moved){own, c->now.slots[slot].put});
         each_val(c, now_gone, &(meeting){first(s, own), BY_OWN, F_CHANGED});
+        const written w = {.local = s->places.items[own]->of_ast};
+        wrote(c, w);
+        if (v.path && reads_it(s, v.path, &w, false)) v.path = NULL;
     }
     if (!v.object) v = nothing;
+    if (!v.to.count) v.path = NULL;
     if (v.own && own >= 0) {
         s->places.items[own]->has_own = true;
         if (v.made >= 0) {
-            const place *q = place_at(s, v.made);
-            for (int k = 0; q->twice && k < q->reasons.count; k++) twice(s, own, q->reasons.items[k], 0);
+            goes(c, v.made, own);
             insides_alike(s, own, v.made);
         }
     }
     v.made = -1;
-    v.given = false;
+    v.early = false;
+    v.given &= v.object && is_object(s, t) && !v.entry; // (No line says where it is: a copy, to be read)
     v.put = (set){0};
-    if (v.to.count && !v.entry && !is_object(s, t)) v.copy = true;
-    if (!v.copy) v.stale = (set){0};
+    if (v.given || (v.to.count && !v.entry && !is_object(s, t))) v.copy = true;
+    if (!v.copy && !v.lent.count) v.stale = (set){0};
     c->now.slots[slot] = v;
 }
 
@@ -825,6 +1383,10 @@ static val slot_value(ctx *c, const int slot, const int own, const use how, cons
     used(c, &v, how, at);
     c->now.slots[slot].gone = false;
     v.put = (set){0};
+    if (v.copy && own >= 0 && c->s->places.items[own]->kind == P_LOCAL) { // What's in the copy is named by the local that has it
+        v.by = set_with(v.by, own);
+        v.whose |= BY_OWN;
+    }
     return v;
 }
 
@@ -845,6 +1407,7 @@ static val field_value(ctx *c, const val o, const type owner, const field *f, co
     val v = o;
     v.own = false;
     v.made = -1;
+    v.path = NULL;
     v.put = (set){0};
     for (int i = 0; i < o.to.count; i++) place_read(c, o.whose, o.to.items[i]);
     if (whole_kind(f->type)) { // A query's row: the component
@@ -853,13 +1416,15 @@ static val field_value(ctx *c, const val o, const type owner, const field *f, co
     }
     const int id = place_field(s, owner.decl, f);
     if (o.own) v.whose |= BY_OWN;
+    if (how == U_EDIT && id >= 0 && o.made >= 0 && place_at(s, o.made)->twice) place_at(s, id)->altered = true;
+    if (how == U_EDIT) changed_elsewhere(c, o.by, o.to);
     if (id < 0 || !holds(s, f->type)) {
         if (id >= 0 && !holds(s, f->type) && s->places.items[id]->index == -2) place_read(c, v.whose, id); // Handed by `mut` somewhere
         v.object = false;
         return v;
     }
     v.object = true;
-    v.several = v.given = v.entry = false;
+    v.several = v.given = v.entry = v.early = false;
     v.to = set_with((set){0}, id);
     v.by = set_with(o.by, id);
     if (v.copy) {
@@ -869,6 +1434,8 @@ static val field_value(ctx *c, const val o, const type owner, const field *f, co
         if (how == U_EDIT) twice(s, id, because(c, F_THROUGH, at), 0);
     }
     place_read(c, v.whose, id);
+    if (v.value) late_now(c, &v);
+    if (how == U_EDIT) changed_elsewhere(c, v.by, v.to);
     return v;
 }
 
@@ -877,8 +1444,9 @@ static val inside_value(ctx *c, const val o, const use how, const loc at)
 {
     sharing *const s = c->s;
     val v = o;
-    v.own = v.entry = false;
+    v.own = v.entry = v.value = v.early = false; // (What a list has room for is in the list's own memory)
     v.made = -1;
+    v.path = NULL;
     v.put = (set){0};
     v.to = (set){0};
     names_alike(s, o.to);
@@ -892,6 +1460,12 @@ static val inside_value(ctx *c, const val o, const use how, const loc at)
         if (o.made >= 0) v.to = set_with(v.to, place_inside(s, o.made));
     }
     v.by = set_both(o.by, v.to);
+    if (o.lent.count) {
+        v.to = set_both(v.to, o.lent);
+        v.copy = v.given = true;
+        v.lent = (set){0};
+        v.lent_from = v.lent_by = NULL;
+    }
     bool object = false;
     for (int i = 0; i < v.to.count; i++) {
         const place *p = place_at(s, v.to.items[i]);
@@ -903,6 +1477,7 @@ static val inside_value(ctx *c, const val o, const use how, const loc at)
         if (v.copy && how == U_EDIT) twice(s, v.to.items[i], because(c, F_THROUGH, at), 0);
     }
     v.object = object;
+    if (how == U_EDIT) changed_elsewhere(c, v.by, v.to);
     if (!object) v.to = o.to; // What it was read from
     if (!object && !v.to.count && o.own) return nothing;
     return v;
@@ -915,6 +1490,23 @@ static val own_value(ctx *c, const type t, const int made)
     v.own = v.object;
     v.made = made;
     return v;
+}
+
+// `list`, this code's own, gets what `in` names too, to read. `from`: the list that all of it is in, where that's known
+static void lends(ctx *c, val *list, const val in, const int inside, const expr *from, const expr *by)
+{
+    sharing *const s = c->s;
+    const bool same = !list->lent_by || (list->lent_by == by && same_path(list->lent_from, from));
+    list->lent_from = same ? from : NULL;
+    list->lent_by = by;
+    list->lent = set_both(list->lent, in.to);
+    list->whose |= in.whose;
+    list->stale = set_both(list->stale, in.stale);
+    list->all_stale |= in.all_stale;
+    for (int i = 0; i < in.to.count; i++) {
+        goes(c, in.to.items[i], inside);
+        insides_alike(s, inside, in.to.items[i]);
+    }
 }
 
 static int made_place(ctx *c, const void *at, const type t)
@@ -932,16 +1524,18 @@ static val copied(ctx *c, const expr *e, val v)
 {
     sharing *const s = c->s;
     if (!v.object) return v;
+    lent_out(c, &v, e->at);
     const type t = unwrapped(e->type);
     const reason why = because(c, F_SHALLOW, e->at);
     used(c, &v, U_READ, e->at);
     const int made = made_place(c, e, e->type);
     if (holder(t)) {
         const val in = inside_value(c, v, U_READ, e->at);
-        if (in.object) {
-            all_twice(s, in.to, why);
-            twice(s, place_inside(s, made), why, 0);
-        }
+        val out = own_value(c, e->type, made);
+        if (!in.object) return out;
+        const expr *from = path_of(c, e);
+        lends(c, &out, in, place_inside(s, made), from, e);
+        return out;
     } else if (t.decl) {
         for (int i = 0; i < t.decl->fields.count; i++) {
             const field *f = &t.decl->fields.items[i];
@@ -1027,7 +1621,8 @@ static val value_of(ctx *c, const expr *e, const use how)
             const decl *owner = c->code->d->owner ? c->code->d->owner : c->code->d;
             val self;
             if (c->code->own[c->code->params] >= 0) self = slot_value(c, c->code->params, c->code->own[c->code->params], how == U_KEEP ? U_READ : how, e->at);
-            else self = whole_value(c, (type){owner->kind == DECL_SINGLETON ? TY_SINGLETON : owner->kind == DECL_INPUT ? TY_INPUT : TY_COMPONENT, (decl *)owner}, BY_THIS);
+            else self = c->now.slots[c->code->params].object ? c->now.slots[c->code->params]
+                : whole_value(c, (type){owner->kind == DECL_SINGLETON ? TY_SINGLETON : owner->kind == DECL_INPUT ? TY_INPUT : TY_COMPONENT, (decl *)owner}, BY_THIS);
             if (!e->field) return nothing;
             return field_value(c, self, (type){TY_COMPONENT, (decl *)owner}, e->field, how, e->at);
         }
@@ -1100,13 +1695,14 @@ static val value_of(ctx *c, const expr *e, const use how)
         hold(c, &p, &o);
         value(c, e->lhs, U_READ);
         let_go(c);
-        if (o.gone) used(c, &o, U_READ, e->at);
+        if (o.gone || o.late.count) used(c, &o, U_READ, e->at);
         if (!holder(unwrapped(e->object->type))) return nothing; // Text, a device's touches
         return inside_value(c, o, how, e->at);
     }
     case E_UNARY:
     case E_BINARY:
         if (e->method) return run(c, e, how);
+        if ((e->op == T_EQ || e->op == T_NE) && e->lhs->kind != E_NULL && e->rhs->kind != E_NULL) compared(c->s, e->lhs->type);
         value(c, e->lhs, U_READ);
         if (e->op == T_AND || e->op == T_OR) two_ways(c, e->rhs, NULL, U_READ);
         else if (e->rhs) value(c, e->rhs, U_READ);
@@ -1125,7 +1721,9 @@ static val value_of(ctx *c, const expr *e, const use how)
     case E_TRY: case E_DEFAULTED:
         return value(c, e->lhs, how);
     case E_IS: {
+        const expr *path = path_of(c, e->lhs);
         val v = value(c, e->lhs, U_READ);
+        v.path = path;
         const int own = e->binding ? local_place(c, e->binding) : -1;
         if (own >= 0) bound(c, s->places.items[own]->index, own, v, e->binding->type, e->at);
         return nothing;
@@ -1157,7 +1755,7 @@ static val value_of(ctx *c, const expr *e, const use how)
         for (int i = 0; i < e->args.count; i++) {
             const bool kept = objects && !e->sized && (!e->entries || i % 2 == 1);
             val v = value(c, e->args.items[i], kept ? U_KEEP : U_READ);
-            if (kept) stored(c, &v, place_inside(s, made), false, e->args.items[i]->at);
+            if (kept) stored(c, &v, place_inside(s, made), e->args.items[i]->at);
         }
         return own_value(c, e->type, made);
     }
@@ -1172,7 +1770,7 @@ static val value_of(ctx *c, const expr *e, const use how)
             const bool kept = f && of && holds(s, f->type);
             val v = value(c, in->value, kept ? U_KEEP : U_READ);
             if (!v.object) continue;
-            if (kept) stored(c, &v, place_field(s, of, f), false, in->value->at);
+            if (kept) stored(c, &v, place_field(s, of, f), in->value->at);
             else unknown(c, &v, in->value->at);
         }
         return own_value(c, e->type, -1);
@@ -1188,11 +1786,21 @@ static val value_of(ctx *c, const expr *e, const use how)
     }
     case E_STEP: {
         const val v = value(c, e->lhs, U_EDIT);
-        for (int i = 0; i < v.to.count; i++) place_edited(c, v.whose, v.to.items[i]);
+        all_edited(c, &v);
+        wrote_there(c, e->lhs);
         return nothing;
     }
-    case E_BLOCK:
-        walk(c, e->block);
+    case E_BLOCK: // (Its last value is one of the block's names)
+        for (int i = 0; i < e->block->stmts.count; i++) walk(c, e->block->stmts.items[i]);
+        if (e->lhs->kind == E_NAME && e->lhs->bind == BIND_LOCAL && e->lhs->local->typed && holds(s, e->type)) { // A list it made
+            const int own = local_place(c, e->lhs->local);
+            val v = own >= 0 ? c->now.slots[s->places.items[own]->index] : nothing;
+            if (v.own && !v.to.count && !v.put.count) {
+                c->now.slots[s->places.items[own]->index] = nothing;
+                v.made = own;
+                return v;
+            }
+        }
         return value(c, e->lhs, how);
     case E_CALL:
     case E_METHOD:
@@ -1292,7 +1900,7 @@ static void alike_at_call(ctx *c, const int fn, const handed h, int its, set min
     }
 }
 
-// Two of the call's ways to a place, one of which changes it
+// Two of the call's ways to a plain value, handed by `mut`, one of which changes it
 static void two_names(ctx *c, const code *f, const int fn, const handed h, const loc at)
 {
     sharing *const s = c->s;
@@ -1301,6 +1909,7 @@ static void two_names(ctx *c, const code *f, const int fn, const handed h, const
     table where = {0};
     for (int i = 0; i < f->effects.count; i++) {
         const effect *e = &f->effects.items[i];
+        if (place_at(s, e->place)->settled) continue;
         const set to = theirs(c, fn, h, e->place);
         for (int k = 0; k < to.count; k++) {
             const int id = first(s, to.items[k]);
@@ -1326,7 +1935,8 @@ static void two_names(ctx *c, const code *f, const int fn, const handed h, const
                 if (a == b || !(one->any >> b & 1)) continue;
                 const int pa = route_param(f, a), pb = route_param(f, b);
                 const val *va = pa < 0 ? NULL : &h.v[pa], *vb = pb < 0 ? NULL : &h.v[pb];
-                const bool oa = pa >= 0 && f->own[pa] >= 0, ob = pb >= 0 && f->own[pb] >= 0;
+                const bool oa = pa >= 0 && f->own[pa] >= 0 && !whole_kind(s->places.items[f->own[pa]]->type);
+                const bool ob = pb >= 0 && f->own[pb] >= 0 && !whole_kind(s->places.items[f->own[pb]]->type);
                 if (!oa && !ob) continue; // Components, one entity's or two: the front ends' to tell
                 if ((va && va->own && !va->to.count) || (vb && vb->own && !vb->to.count)) continue;
                 if (!may_meet(va ? va->whose : BY_WORLD, vb ? vb->whose : BY_WORLD)) continue;
@@ -1334,10 +1944,42 @@ static void two_names(ctx *c, const code *f, const int fn, const handed h, const
             }
         }
         if (!met) continue;
-        place *const p = s->places.items[one->place];
-        if (p->settled) twice(s, one->place, because(c, F_CALL, at), 0);
-        else add_reason(s, p, because(c, F_CALL, at)); // A plain value, by `mut`
+        add_reason(s, s->places.items[one->place], because(c, F_CALL, at));
     }
+}
+
+// What the call uses of what it was handed after something else was put there
+static void late_uses(ctx *c, const code *f, const int fn, const handed h, const loc at)
+{
+    sharing *const s = c->s;
+    for (int i = 0; i < f->late.count; i++) {
+        const lateness l = f->late.items[i];
+        const place *p = s->places.items[l.in];
+        const set in = p->kind == P_PARAM ? h.v[p->index].by : theirs(c, fn, h, l.in), put = theirs(c, fn, h, l.put), used = theirs(c, fn, h, l.used);
+        for (int a = 0; a < in.count; a++) for (int b = 0; b < put.count; b++) {
+            const bool met = first(s, in.items[a]) == first(s, put.items[b]);
+            for (int k = 0; k < used.count; k++) {
+                place *const q = place_at(s, used.items[k]);
+                if (!met) used_late(c, in.items[a], put.items[b], used.items[k]);
+                else if (q->settled) {
+                    twice(s, used.items[k], because(c, F_CALL, at), 0);
+                    if (place_at(s, in.items[a])->settled && p->kind != P_WHOLE) twice(s, in.items[a], because(c, F_CALL, at), 0); // (Or what's handed is a copy of it, with what it held)
+                } else add_reason(s, q, because(c, F_CALL, at));
+            }
+        }
+    }
+}
+
+// Whether it comes to where an argument is by any other way
+static bool touches(ctx *c, const code *f, const int fn, const handed h, const int arg)
+{
+    for (int i = 0; i < f->effects.count; i++) {
+        const effect *x = &f->effects.items[i];
+        if (route_param(f, x->route) == arg) continue;
+        const set at = theirs(c, fn, h, x->place);
+        for (int a = 0; a < at.count; a++) for (int b = 0; b < h.v[arg].by.count; b++) if (first(c->s, at.items[a]) == first(c->s, h.v[arg].by.items[b])) return true;
+    }
+    return false;
 }
 
 static val call_known(ctx *c, const expr *e, const decl *d, const handed h)
@@ -1348,29 +1990,54 @@ static val call_known(ctx *c, const expr *e, const decl *d, const handed h)
     if (f->walked != s->round && !f->walking) walk_code(s, fn);
     const called_from edge = {fn, c->looped > 0};
     if (s->last) vec_push(c->code->calls, edge);
+    for (int i = 0; i < h.count; i++) lent_out(c, &h.v[i], e->at);
     if (f->anything) {
         for (int i = 0; i < h.count; i++) unknown(c, &h.v[i], e->at);
         if (!c->code->anything) s->changed = c->code->anything = true;
     }
     for (int i = 0; i <= f->params; i++) if (f->own[i] >= 0) alike_at_call(c, fn, h, f->own[i], handed_places(&h.v[i]));
     two_names(c, f, fn, h, e->at);
+    late_uses(c, f, fn, h, e->at);
     for (int i = 0; i <= f->params; i++) {
         const bool again = f->puts[i].count && h.v[i].object && used(c, &h.v[i], U_KEEP, e->at);
+        if (c->emptied && (f->puts[i].count > 1 || f->waits || touches(c, f, fn, h, i))) h.v[i].path = NULL; // (Two places, or it sees both)
         for (int k = 0; k < f->puts[i].count; k++) {
             const set into = theirs(c, fn, h, f->puts[i].items[k]);
-            for (int n = 0; n < into.count; n++) put_in(c, &h.v[i], into.items[n], false, again, e->at);
+            for (int n = 0; n < into.count; n++) put_in(c, &h.v[i], into.items[n], false, again, NULL, e->at);
         }
+        if (f->puts[i].count && h.v[i].path) each_val(c, now_nowhere, &(leaving){h.v[i].path, -1});
+    }
+    for (int i = 0; i < f->moves.count; i++) {
+        const going *g = &f->moves.items[i];
+        const place *to = s->places.items[g->into];
+        if (to->kind == P_LOCAL || to->kind == P_MADE) continue; // On its way
+        const set from = theirs(c, fn, h, g->from);
+        const set into = g->into == f->result ? set_with((set){0}, made_place(c, e, e->type)) : theirs(c, fn, h, g->into);
+        for (int a = 0; a < from.count; a++) for (int b = 0; b < into.count; b++) goes(c, from.items[a], into.items[b]);
     }
     for (int i = 0; i < f->effects.count; i++) {
         const effect *x = &f->effects.items[i];
         const uint64_t whose = whose_is(f, h, 1ull << x->route);
         const set to = theirs(c, fn, h, x->place);
+        const int through = route_param(f, x->route);
+        if (x->does & (EDITS | REPLACES | GROWS) && through >= 0 && h.v[through].copy) all_twice(s, to, because(c, h.v[through].given ? F_GIVEN : F_THROUGH, e->at)); // (It's the copy that would change)
         for (int k = 0; k < to.count; k++) {
             if (x->does & READS) place_read(c, whose, to.items[k]);
             if (x->does & EDITS) place_edited(c, whose, to.items[k]);
+            if (x->does & EDITS && through >= 0) changed_elsewhere(c, h.v[through].by, to);
+            if (x->does & WITHIN) place_within(c, whose, to.items[k]);
             if (x->does & REPLACES) place_replaced(c, whose, to.items[k]);
+            if (x->does & GROWS) place_grown(c, whose, to.items[k]);
         }
     }
+    for (int i = 0; i < f->effects.count; i++) { // ...and what each argument is in
+        const effect *x = &f->effects.items[i];
+        const int through = route_param(f, x->route);
+        if (!(x->does & ~READS) || through < 0) continue;
+        const val *v = &h.v[through];
+        for (int k = 0; k < v->by.count; k++) if (!set_has(v->to, v->by.items[k])) place_within(c, v->whose, v->by.items[k]);
+    }
+    wrote(c, (written){.fields = f->anything ? ~0ull : fields_written(s, d)});
     if (!f->returns || !holds(s, e->type)) return nothing;
     val v = f->gives;
     v.given = v.to.count > 0;
@@ -1399,26 +2066,20 @@ static val call_known(ctx *c, const expr *e, const decl *d, const handed h)
     return v;
 }
 
-// Arguments of what the engine or C does: read on the spot, or changed where they are
-static void engine_args(ctx *c, const expr *e, const decl *d)
+// What `v` names is changed by code nobody sees: itself, what's in it, and what's in a queue's own list
+static void changed_there(ctx *c, const val v)
 {
-    for (int i = 0; i < e->args.count; i++) {
-        const expr *a = e->args.items[i];
-        const param *p = d && i < d->params.count ? &d->params.items[i] : NULL;
-        const bool changes = a->is_out || (i < 32 && ((e->arg_mut | e->arg_out) >> i & 1u)) || (p && (p->mode == PARAM_MUT || p->is_out));
-        const stmt *made = a->out_local ? a->out_local : a->is_out && a->kind == E_NAME && a->bind == BIND_LOCAL ? a->local : NULL;
-        if (made) {
-            const int own = local_place(c, made);
-            if (own >= 0) bound(c, c->s->places.items[own]->index, own, own_value(c, made->type, -1), made->type, a->at);
-            continue;
-        }
-        const val v = value(c, a, changes ? U_EDIT : U_READ);
-        if (!changes) continue;
-        for (int k = 0; k < v.to.count; k++) {
-            place_edited(c, v.whose, v.to.items[k]);
-            place_replaced(c, v.whose, v.to.items[k]);
-            const int in = holder(unwrapped(place_at(c->s, v.to.items[k])->type)) ? place_inside(c->s, v.to.items[k]) : -1;
-            if (in >= 0) place_replaced(c, v.whose, in);
+    sharing *const s = c->s;
+    all_edited(c, &v);
+    for (int k = 0; k < v.to.count; k++) {
+        const type t = unwrapped(place_at(s, v.to.items[k])->type);
+        place_replaced(c, v.whose, v.to.items[k]);
+        if (holder(t)) place_replaced(c, v.whose, place_inside(s, v.to.items[k]));
+        for (int i = 0; t.kind == TY_STRUCT && t.decl && purrs_own(s, t.decl->at) && i < t.decl->fields.count; i++) {
+            const int id = holds(s, t.decl->fields.items[i].type) ? place_field(s, t.decl, &t.decl->fields.items[i]) : -1;
+            if (id < 0) continue;
+            place_replaced(c, v.whose, id);
+            if (place_inside(s, id) >= 0) place_replaced(c, v.whose, place_inside(s, id));
         }
     }
 }
@@ -1445,17 +2106,38 @@ static val plain_place(ctx *c, const expr *a)
     return v;
 }
 
+// Arguments of what the engine or C does: read on the spot, or changed where they are
+static void engine_args(ctx *c, const expr *e, const decl *d)
+{
+    for (int i = 0; i < e->args.count; i++) {
+        const expr *a = e->args.items[i];
+        const param *p = d && i < d->params.count ? &d->params.items[i] : NULL;
+        const bool changes = a->is_out || (i < 32 && ((e->arg_mut | e->arg_out) >> i & 1u)) || (p && (p->mode == PARAM_MUT || p->is_out));
+        const stmt *made = a->out_local ? a->out_local : a->is_out && a->kind == E_NAME && a->bind == BIND_LOCAL ? a->local : NULL;
+        if (made) {
+            const int own = local_place(c, made);
+            if (own >= 0) bound(c, c->s->places.items[own]->index, own, own_value(c, made->type, -1), made->type, a->at);
+            continue;
+        }
+        const val v = !changes ? value(c, a, U_READ) : holds(c->s, a->type) ? value(c, a, U_EDIT) : plain_place(c, a);
+        if (!changes) continue;
+        if (v.object || a->kind != E_NAME || a->bind == BIND_PARAM) changed_there(c, v);
+        wrote_there(c, a);
+    }
+}
+
 static val call_routine(ctx *c, const expr *e, const decl *d, const use how)
 {
     (void)how;
     sharing *const s = c->s;
     const code *f = d ? code_named(s, d) : NULL;
     if (!f) {
-        if (d && (d->is_extern || d->builtin || !d->body)) { // The engine's or C's: what it makes is nobody else's
+        if (d && (d->is_extern || d->builtin || !d->body || quiet(s, d))) { // The engine's, C's or Purr's own: what it makes is nobody else's
             if (e->object && !names_no_value(e->object)) {
                 const val o = value(c, e->object, d->is_mut_method ? U_EDIT : U_READ);
-                for (int i = 0; d->is_mut_method && i < o.to.count; i++) place_edited(c, o.whose, o.to.items[i]);
+                if (d->is_mut_method) changed_there(c, o), wrote(c, (written){.fields = ~0ull});
             }
+            wrote(c, (written){.fields = fields_written(s, d)});
             engine_args(c, e, d);
             return own_value(c, e->type, holds(s, e->type) ? made_place(c, e, e->type) : -1);
         }
@@ -1486,12 +2168,16 @@ static val call_routine(ctx *c, const expr *e, const decl *d, const use how)
         const bool mut = p->mode == PARAM_MUT || p->is_out;
         if (!a) continue;
         if (a->out_local || (a->is_out && a->kind == E_NAME && a->bind == BIND_LOCAL)) continue; // Made below
+        const expr *path = path_of(c, a);
         vals[i] = mut && !holds(s, p->type) ? plain_place(c, a) : value(c, a, mut ? U_EDIT : U_READ);
+        vals[i].path = path;
+        vals[i].early = !mut;
         if (p->type.kind == TY_QUERY) vals[i].whose = BY_WORLD;
         hold(c, &held[holding++], &vals[i]);
     }
     while (holding--) let_go(c);
-    for (int i = 0; i < count; i++) if (vals[i].gone) used(c, &vals[i], U_READ, e->at);
+    for (int i = 0; i < count; i++) vals[i].value = vals[i].early = false;
+    for (int i = 0; i < count; i++) if (vals[i].gone || vals[i].late.count) used(c, &vals[i], U_READ, e->at);
     const handed h = {vals, count};
     if (e->block) { // It runs this code's lines somewhere among its own
         for (int i = 0; i < count; i++) unknown(c, &vals[i], e->at);
@@ -1508,6 +2194,10 @@ static val call_routine(ctx *c, const expr *e, const decl *d, const use how)
         vals[i].whose = BY_OWN;
     }
     const val given = call_known(c, e, d, h);
+    for (int i = 0; i < d->params.count && !operator && i < e->args.count; i++) {
+        const expr *a = e->args.items[i];
+        if ((d->params.items[i].mode == PARAM_MUT || d->params.items[i].is_out) && !told_by_fields(a, d)) wrote_there(c, a);
+    }
     if (e->block) {
         c->looped++;
         state before = state_copy(c, c->now);
@@ -1525,6 +2215,36 @@ static bool one_of(const str name, const char *const *names)
     return false;
 }
 
+// The rest of what's said of a place in `o`, once `home` has the place
+static void home_of(val *home, const val o)
+{
+    home->by = set_both(o.by, home->to);
+    home->whose = o.whose | (o.own ? BY_OWN : 0);
+    home->own = home->copy = home->given = home->entry = home->gone = home->all_stale = false;
+    home->several = home->to.count > 1;
+    home->made = -1;
+    home->path = NULL;
+    home->put = home->stale = (set){0};
+    home->kept = 0;
+}
+
+// `few.Add(one);` of a list of this code's own and an object that's in a place: it has a copy, to read. Whether it could
+static bool lend_to(ctx *c, const expr *e, const val *o, const val *last)
+{
+    sharing *const s = c->s;
+    if (e->object->bind != BIND_LOCAL || o->to.count != 1 || o->copy || !last->object || last->own || !last->to.count || last->entry) return false;
+    const place *mine = s->places.items[o->to.items[0]];
+    if (mine->kind != P_LOCAL || mine->code != c->id || local_place(c, e->object->local) != o->to.items[0]) return false;
+    val *const list = &c->now.slots[mine->index];
+    if (!list->own || list->to.count || !is_object(s, inside_type(mine->type))) return false;
+    for (int i = 0; i < last->to.count; i++) if (slot_in(c, last->to.items[i]) >= 0) return false; // This code's own goes in itself
+    if (last->path && c->emptied && same_path(last->path, c->emptied)) return false; // ...and so does what leaves where it was
+    // Each of a list's once: the foreach that goes over it, and this line of it
+    const expr *from = last->path && last->path->kind == E_INDEX && c->over && last->path == element_of(s, c->over) ? last->path->object : NULL;
+    lends(c, list, *last, place_inside(s, o->to.items[0]), from, e);
+    return true;
+}
+
 static val call_list(ctx *c, const expr *e, const use how)
 {
     static const char *const reads[] = {"Contains", "IndexOf", "Has", "Get", "TryGet", "Copy", "Decode", "ToBytes", NULL};
@@ -1540,13 +2260,18 @@ static val call_list(ctx *c, const expr *e, const use how)
         const expr *a = e->args.items[i];
         if (a->is_out) continue;
         const bool kept = grow && i == e->args.count - 1;
+        const expr *path = kept ? path_of(c, a) : NULL;
         last = value(c, a, kept ? U_KEEP : U_READ);
+        last.path = path;
     }
     let_go(c);
-    if (o.gone) used(c, &o, U_EDIT, e->at);
+    if (!map && e->args.count && one_of(e->name, (const char *const[]){"Contains", "IndexOf", "Remove", NULL})) compared(s, e->args.items[0]->type);
+    if (o.gone || o.late.count) used(c, &o, U_EDIT, e->at);
+    const expr *where = steady(s, e->object) ? e->object : NULL;
     if (map && (str_eq_c(e->name, "Get") || str_eq_c(e->name, "TryGet"))) {
-        const val v = inside_value(c, o, how, e->at);
+        val v = inside_value(c, o, how, e->at);
         if (str_eq_c(e->name, "Get")) return v;
+        if (e->args.count && steady(s, e->args.items[0])) v.path = path_at(where, e->args.items[0], v.to.count ? place_at(s, v.to.items[0])->type : e->type);
         const expr *a = e->args.count > 1 ? e->args.items[1] : NULL;
         const stmt *made = !a ? NULL : a->out_local ? a->out_local : a->kind == E_NAME && a->bind == BIND_LOCAL ? a->local : NULL;
         const int own = made ? local_place(c, made) : -1;
@@ -1555,16 +2280,30 @@ static val call_list(ctx *c, const expr *e, const use how)
     }
     if (e->call == CALL_GRID && str_eq_c(e->name, "Copy")) return own_value(c, e->type, -1);
     const bool again = grow && last.object && used(c, &last, U_KEEP, e->at);
-    if (grow && o.own && o.made >= 0) put_in(c, &last, place_inside(s, o.made), false, again, e->at);
+    if (!grow && where && e->args.count == 1 && (str_eq_c(e->name, "RemoveAt") || (map && str_eq_c(e->name, "Remove"))) && steady(s, e->args.items[0])) {
+        taken_out(c, path_at(where, e->args.items[0], e->type));
+    }
+    if (!read) all_edited(c, &o);
     for (int i = 0; i < o.to.count; i++) {
         if (read) {
             place_read(c, o.whose, o.to.items[i]);
             continue;
         }
-        place_edited(c, o.whose, o.to.items[i]);
         const int in = holder(unwrapped(place_at(s, o.to.items[i])->type)) ? place_inside(s, o.to.items[i]) : -1;
-        if (grow) put_in(c, &last, in, false, again, e->at);
         if (in >= 0 && !(grow && str_eq_c(e->name, "Add"))) place_replaced(c, o.whose, in);
+        else place_grown(c, o.whose, in);
+    }
+    if (!read) wrote(c, (written){.fields = bit_of_lists(e->object->type)});
+    if (grow) {
+        val home = o;
+        home.to = insides_of(s, handed_places(&o));
+        home_of(&home, o);
+        const expr *const from = last.path;
+        if (e->object->kind == E_NAME && !again && lend_to(c, e, &o, &last)) return nothing;
+        const bool leaves = c->emptied && from && home.to.count == 1 && last.to.count == 1 && !last.own && same_path(from, c->emptied);
+        for (int i = 0; i < home.to.count; i++) put_in(c, &last, home.to.items[i], false, again, &home, e->at);
+        if (leaves) each_val(c, now_moved, &(moving){from, &home});
+        else if (c->emptied && from && same_path(from, c->emptied)) each_val(c, now_nowhere, &(leaving){from, -1});
     }
     for (int i = 0; i < 2; i++) { // Sort's two elements, which its block compares
         const int own = e->compare[i] ? local_place(c, e->compare[i]) : -1;
@@ -1591,8 +2330,9 @@ static val call_world(ctx *c, const expr *e)
         const expr *a = e->args.items[i];
         if (a->is_out || a->out_local || (edits && i == 1)) continue;
         val v = value(c, a, sets && i == 1 ? U_KEEP : U_READ);
-        if (sets && i == 1 && whole_kind(of)) stored(c, &v, place_whole(s, of), false, e->at);
+        if (sets && i == 1 && whole_kind(of)) stored(c, &v, place_whole(s, of), e->at);
     }
+    if (sets) wrote(c, (written){.fields = ~0ull});
     if (sets && holds(s, of)) {
         for (int i = 0; i < of.decl->fields.count; i++) {
             if (holds(s, of.decl->fields.items[i].type)) place_replaced(c, BY_WORLD, place_field(s, of.decl, &of.decl->fields.items[i]));
@@ -1630,7 +2370,7 @@ static val run(ctx *c, const expr *e, const use how)
         for (int i = 0; i < e->args.count; i++) {
             const expr *a = e->args.items[i];
             val v = value(c, a, U_KEEP);
-            if (v.object && whole_kind(unwrapped(a->type))) stored(c, &v, place_whole(s, unwrapped(a->type)), false, a->at);
+            if (v.object && whole_kind(unwrapped(a->type))) stored(c, &v, place_whole(s, unwrapped(a->type)), a->at);
             else unknown(c, &v, a->at);
         }
         return nothing;
@@ -1662,16 +2402,29 @@ static val run(ctx *c, const expr *e, const use how)
 // ---------------------------------------------------------------------------
 // Statements
 
+static bool within(const stmt *s, const expr *e)
+{
+    const loc from = s->at, to = s->then_stmt ? s->then_stmt->end : s->at;
+    if (e->at.file != from.file || to.line < from.line) return true; // (Not known)
+    return (e->at.line > from.line || (e->at.line == from.line && e->at.col >= from.col)) && (e->at.line < to.line || (e->at.line == to.line && e->at.col <= to.col));
+}
+
 static void loop(ctx *c, const stmt *s, val *over, const int own)
 {
     state left = {.over = true}, again = {.over = true};
+    for (int i = 0; i < c->code->slots; i++) { // Gone over again: what one puts elsewhere a second time isn't there once
+        if (c->now.slots[i].lent_by && s->kind == S_FOREACH && within(s, c->now.slots[i].lent_by)) c->now.slots[i].lent_from = NULL;
+    }
+    const expr *const element = over && s->kind == S_FOREACH ? element_in(c, s) : NULL;
+    const stmt *const around = c->over;
+    c->over = s->kind == S_FOREACH ? s : NULL;
     state head = state_copy(c, c->now);
     c->looped++;
     for (int round = 0; round < 64; round++) {
         c->now = state_copy(c, head);
         if (s->cond && s->kind != S_FOREACH) value(c, s->cond, U_READ);
         if (over) { // Its next element: what it goes over is still the same, and what's in it still where it was
-            if (over->gone) used(c, over, U_READ, s->at);
+            if (over->gone || over->late.count) used(c, over, U_READ, s->at);
         }
         state_join(c, &left, c->now);
         if (own >= 0) {
@@ -1679,8 +2432,11 @@ static void loop(ctx *c, const stmt *s, val *over, const int own)
             in.entry = unwrapped(s->value->type).kind == TY_MAP;
             if (!in.entry) in = inside_value(c, *over, s->is_mut ? U_EDIT : U_READ, s->at);
             else in.object = true;
-            in.given = false;
+            if (!over->lent.count) in.given = false;
+            in.path = in.to.count == 1 && !in.copy ? element : NULL;
             bound(c, c->s->places.items[own]->index, own, in, s->type, s->at);
+        } else if (over) {
+            wrote(c, (written){.local = s});
         }
         again = (state){.over = true};
         vec_push(c->breaks, &left);
@@ -1694,7 +2450,86 @@ static void loop(ctx *c, const stmt *s, val *over, const int own)
         if (!state_join(c, &head, c->now)) break;
     }
     c->looped--;
+    c->over = around;
     c->now = left;
+}
+
+// `list[purr_kept0] = list[purr_at0];`, a line purrc writes (list_blocks.inc)
+static bool moves_down(const stmt *s)
+{
+    const expr *to = bare(s->target), *from = bare(s->value);
+    if (!to || !from || to->kind != E_INDEX || from->kind != E_INDEX || !same_path(to->object, from->object)) return false;
+    const expr *a = to->lhs, *b = from->lhs;
+    return a->kind == E_NAME && a->bind == BIND_LOCAL && a->local->typed && str_starts_with_c(a->name, "purr_") && b->kind == E_NAME
+        && b->bind == BIND_LOCAL && b->local->typed && str_starts_with_c(b->name, "purr_");
+}
+
+// `deck = deck.Where(...);`: whether the list has what's in the one it takes the place of, each once, and nothing else has
+// that one: then it's where they are from here on
+static bool made_of(ctx *c, const val *v, const val home)
+{
+    sharing *const s = c->s;
+    if (home.to.count != 1 || !home.path || !v->lent_from || !same_path(v->lent_from, home.path) || v->all_stale || v->several) return false;
+    const place *list = place_at(s, home.to.items[0]);
+    if (list->twice || !holder(unwrapped(list->type))) return false;
+    const int inside = first(s, place_inside(s, home.to.items[0]));
+    for (int i = 0; i < v->lent.count; i++) if (first(s, v->lent.items[i]) != inside) return false;
+    for (int i = 0; i < v->stale.count; i++) if (!place_at(s, v->stale.items[i])->of_code || place_at(s, v->stale.items[i])->of_game) return false;
+    for (int i = 0; i < v->to.count; i++) if (slot_in(c, v->to.items[i]) < 0 || s->places.items[v->to.items[i]]->kind != P_LOCAL) return false;
+    for (int i = 0; i < c->code->slots; i++) { // A name for the old list, which that one has alone from here on
+        const val *other = &c->now.slots[i];
+        if (other->object && other->path && same_path(other->path, home.path)) return false;
+        if (other->lent.count && !(v->to.count == 1 && slot_in(c, v->to.items[0]) == i)) return false;
+    }
+    return true;
+}
+
+// `v`, which was read from `from`, is put where `home` says
+static void put_there(ctx *c, const stmt *s, val *v, val home, const expr *from)
+{
+    sharing *const all = c->s;
+    if (v->lent.count && made_of(c, v, home)) {
+        for (int i = 0; i < v->to.count; i++) c->now.slots[slot_in(c, v->to.items[i])].lent = (set){0};
+        v->lent = (set){0};
+    }
+    const expr *const emptied = c->emptied;
+    c->emptied = NULL;
+    const bool again = v->object && used(c, v, U_KEEP, s->at);
+    // What it names in places, not what this code has itself
+    set there = {0};
+    for (int i = 0; i < v->to.count; i++) {
+        if (all->places.items[v->to.items[i]]->kind != P_LOCAL || slot_in(c, v->to.items[i]) < 0) there = set_with(there, v->to.items[i]);
+    }
+    const bool one = !again && there.count == 1 && home.to.count == 1 && from && home.path;
+    if (one && first(all, there.items[0]) == first(all, home.to.items[0]) && same_path(from, home.path) && !v->stale.count && !v->all_stale) {
+        // Back where it came from: it never left. One made here where the place had none goes in
+        if (!v->own && v->to.count == 1) return;
+        set mine = {0};
+        for (int i = 0; i < v->to.count; i++) if (!set_has(there, v->to.items[i])) mine = set_with(mine, v->to.items[i]);
+        v->to = mine;
+        v->several = mine.count > 1;
+        place_replaced(c, home.whose, home.to.items[0]);
+        put_in(c, v, home.to.items[0], false, false, &home, s->at);
+        return;
+    }
+    if (one && emptied && v->to.count == 1 && !v->own && !v->copy && !v->several && !v->given && same_path(from, emptied)) {
+        // What it left is filled, or gone, before anything looks: it went from one place to the other
+        const int into = home.to.items[0], was = there.items[0];
+        taken_out(c, home.path);
+        place_replaced(c, home.whose, into);
+        goes(c, was, into);
+        insides_alike(all, into, was);
+        each_val(c, now_moved, &(moving){from, &home});
+        return;
+    }
+    if (one && moves_down(s)) { // RemoveAll's, of an element that stays: where it was is filled in turn, or cut off
+        place_replaced(c, home.whose, home.to.items[0]);
+        return;
+    }
+    taken_out(c, home.path);
+    const bool shifted = s->target && bare(s->target)->kind == E_INDEX && s->value->kind == E_INDEX;
+    for (int i = 0; i < home.to.count; i++) place_replaced(c, home.whose, home.to.items[i]);
+    for (int i = 0; i < home.to.count; i++) put_in(c, v, home.to.items[i], shifted, again, &home, s->at);
 }
 
 static void assign(ctx *c, const stmt *s)
@@ -1714,10 +2549,13 @@ static void assign(ctx *c, const stmt *s)
         unknown(c, &v, s->at);
         return;
     }
+    const expr *const from = path_of(c, s->value);
     if (whole && t->kind == E_NAME && t->bind == BIND_LOCAL && !t->local->query) {
-        const val v = value(c, s->value, U_READ);
+        val v = value(c, s->value, U_READ);
         const int own = local_place(c, t->local);
+        v.path = from;
         if (own >= 0) bound(c, all->places.items[own]->index, own, v, t->local->type, s->at);
+        else wrote_there(c, t);
         return;
     }
     if (whole && t->kind == E_NAME && t->bind == BIND_PARAM && !t->param->edit) {
@@ -1725,8 +2563,9 @@ static void assign(ctx *c, const stmt *s)
             if (&c->code->d->params.items[i] != t->param) continue;
             const int own = c->code->own[i];
             val v = value(c, s->value, U_KEEP);
+            wrote_there(c, t);
             if (whole_kind(t->param->type)) {
-                stored(c, &v, place_whole(all, t->param->type), false, s->at);
+                stored(c, &v, place_whole(all, t->param->type), s->at);
                 const decl *d = t->param->type.decl;
                 for (int k = 0; k < d->fields.count; k++) {
                     if (holds(all, d->fields.items[k].type)) place_replaced(c, 1ull << bit_of(i), place_field(all, d, &d->fields.items[k]));
@@ -1736,7 +2575,7 @@ static void assign(ctx *c, const stmt *s)
                     twice(all, own, because(c, F_BACK, s->at), 0);
                     return;
                 }
-                stored(c, &v, own, false, s->at);
+                stored(c, &v, own, s->at);
                 place_replaced(c, 1ull << bit_of(i), own);
                 val *const slot = &c->now.slots[i];
                 slot->put = (set){0};
@@ -1744,6 +2583,7 @@ static void assign(ctx *c, const stmt *s)
             }
             return;
         }
+        wrote_there(c, t);
         return;
     }
     // A field, or in a list: what it's in is worked out first
@@ -1758,8 +2598,9 @@ static void assign(ctx *c, const stmt *s)
         hold(c, &q, &v);
         let_go(c);
         let_go(c);
-        if (o.gone) used(c, &o, U_EDIT, s->at);
-        for (int i = 0; i < o.to.count; i++) place_edited(c, o.whose, o.to.items[i]);
+        if (o.gone || o.late.count) used(c, &o, U_EDIT, s->at);
+        all_edited(c, &o);
+        wrote_there(c, t);
         if (!whole && !holds(all, t->type)) {
             if (t->kind == E_MEMBER && t->field && !names_no_value(t->object)) {
                 const type of = unwrapped(t->object->type);
@@ -1778,26 +2619,39 @@ static void assign(ctx *c, const stmt *s)
         } else if (t->kind == E_MEMBER && t->field && of.decl && (of.kind == TY_STRUCT || whole_kind(of))) {
             into = set_with(into, place_field(all, t->local_field && of.decl->local_part ? of.decl->local_part : of.decl, t->field));
         }
-        const bool shifted = t->kind == E_INDEX && s->value->kind == E_INDEX;
-        const bool again = kept && v.object && used(c, &v, U_KEEP, s->at);
+        val home = o;
+        home.to = into;
+        home_of(&home, o);
+        home.path = steady(all, t) ? t : NULL;
+        if (kept) {
+            if (o.copy) all_twice(all, into, because(c, F_THROUGH, s->at));
+            put_there(c, s, &v, home, from);
+            return;
+        }
         for (int i = 0; i < into.count; i++) {
             const place *p2 = all->places.items[into.items[i]];
-            if (kept) {
-                if (o.copy) twice(all, into.items[i], because(c, F_THROUGH, s->at), 0);
-                put_in(c, &v, into.items[i], shifted, again, s->at);
-            }
-            if (p2->settled || p2->kind == P_INSIDE || p2->index == -2) place_replaced(c, o.whose | (o.own ? BY_OWN : 0), into.items[i]);
+            if (p2->settled || p2->kind == P_INSIDE || p2->index == -2) place_replaced(c, home.whose, into.items[i]);
         }
         return;
     }
     const val into = value(c, t, U_EDIT);
     const bool kept = whole && t->kind == E_NAME && t->bind == BIND_FIELD && t->field && holds(all, t->type);
     val v = value(c, s->value, kept ? U_KEEP : U_READ);
+    wrote_there(c, t);
+    if (kept) {
+        val home = into;
+        home_of(&home, into);
+        home.path = t;
+        const int self = c->code->own[c->code->params];
+        if (self >= 0) place_edited(c, BY_THIS, self); // The object it's a field of has another
+        all_edited(c, &into);
+        put_there(c, s, &v, home, from);
+        return;
+    }
     for (int i = 0; i < into.to.count; i++) {
-        if (kept) stored(c, &v, into.to.items[i], false, s->at);
-        else if (v.object) unknown(c, &v, s->at);
+        if (v.object) unknown(c, &v, s->at);
         place_edited(c, into.whose, into.to.items[i]);
-        if (whole) place_replaced(c, into.whose, into.to.items[i]);
+        if (whole && into.object) place_replaced(c, into.whose, into.to.items[i]);
     }
     if (t->kind == E_NAME && t->bind == BIND_FIELD && t->field && !holds(all, t->type)) {
         const decl *owner = c->code->d->owner ? c->code->d->owner : c->code->d;
@@ -1812,6 +2666,7 @@ static void gives_back(ctx *c, const stmt *s)
     code *const f = c->code;
     if (c->comparing || !v.object || f->result < 0) return;
     sharing *const all = c->s;
+    lent_out(c, &v, s->at);
     if (used(c, &v, U_READ, s->at)) twice(all, f->result, because(c, F_PUT_USED, s->at), 0); // Kept somewhere already
     val out = nothing;
     out.object = true;
@@ -1822,8 +2677,7 @@ static void gives_back(ctx *c, const stmt *s)
         const place *p = all->places.items[v.to.items[i]];
         if (p->kind == P_LOCAL && p->code == c->id) { // Its own: the caller's from here
             out.own = true;
-            const place *q = place_at(all, v.to.items[i]);
-            for (int k = 0; q->twice && k < q->reasons.count; k++) twice(all, f->result, q->reasons.items[k], 0);
+            goes(c, v.to.items[i], f->result);
             insides_alike(all, f->result, v.to.items[i]);
         } else {
             out.to = set_with(out.to, v.to.items[i]);
@@ -1833,8 +2687,7 @@ static void gives_back(ctx *c, const stmt *s)
     if (out.to.count) out.by = v.by;
     else out.whose = 0;
     if (v.own && v.made >= 0) {
-        const place *q = place_at(all, v.made);
-        for (int k = 0; q->twice && k < q->reasons.count; k++) twice(all, f->result, q->reasons.items[k], 0);
+        goes(c, v.made, f->result);
         insides_alike(all, f->result, v.made);
     }
     const val before = f->gives, after = f->returns ? val_join(before, out) : out;
@@ -1843,27 +2696,104 @@ static void gives_back(ctx *c, const stmt *s)
     f->gives = after;
 }
 
+// `if (at >= 0) bag.RemoveAt(at);`, as `bag.Remove(one)` is written: the line in it. Where `bag[at]` was read before, there is one
+static const stmt *surely(const stmt *s)
+{
+    if (s->kind != S_IF || s->else_stmt) return NULL;
+    const expr *test = s->cond;
+    const stmt *one = s->then_stmt;
+    if (one && one->kind == S_BLOCK && one->stmts.count == 1) one = one->stmts.items[0];
+    if (!one || one->kind != S_EXPR || one->value->call != CALL_LIST || !str_eq_c(one->value->name, "RemoveAt") || one->value->args.count != 1) return NULL;
+    if (test->kind != E_BINARY || test->op != T_GE || test->rhs->kind != E_INT || test->rhs->int_value != 0) return NULL;
+    return same_path(test->lhs, one->value->args.items[0]) ? one : NULL;
+}
+
+// Whether `next` puts something of this code's own where `from` says, or takes what's there out
+static bool empties(const ctx *c, const stmt *next, const expr *from)
+{
+    if (next->kind == S_ASSIGN && next->op == T_ASSIGN && !next->property_set && !next->operator_decl && same_path(next->target, from)) {
+        const expr *v = next->value;
+        return v->kind == E_DEFAULT || v->kind == E_NULL || (v->kind == E_NAME && v->bind == BIND_LOCAL && !v->copied)
+            || (v->kind == E_LIST && !v->args.count) || (v->kind == E_LITERAL && !v->inits.count);
+    }
+    if (next->kind == S_IF) next = surely(next);
+    const expr *e = next && next->kind == S_EXPR ? next->value : NULL;
+    if (!e || (e->call != CALL_LIST && e->call != CALL_MAP) || e->args.count != 1 || from->kind != E_INDEX) return false;
+    if (!str_eq_c(e->name, e->call == CALL_MAP ? "Remove" : "RemoveAt") || !steady(c->s, e->object)) return false;
+    return same_path(e->object, from->object) && same_path(e->args.items[0], from->lhs);
+}
+
+// The names a block declared are gone with it
+static void left(ctx *c, const stmt *block)
+{
+    if (block->end.file != block->at.file || block->end.line < block->at.line || c->now.over) return;
+    for (int i = 0; i < c->code->locals.count; i++) {
+        const place *p = c->s->places.items[c->code->locals.items[i]];
+        const loc at = ((const stmt *)p->of_ast)->at;
+        const bool after = at.line > block->at.line || (at.line == block->at.line && at.col > block->at.col);
+        const bool before = at.line < block->end.line || (at.line == block->end.line && at.col < block->end.col);
+        if (at.file == block->at.file && after && before) c->now.slots[p->index] = nothing;
+    }
+}
+
+// Whether a local names `list[at]`, or did until its object was put elsewhere
+static bool named_at(const ctx *c, const expr *list, const expr *at)
+{
+    const expr where = {.kind = E_INDEX, .object = (expr *)list, .lhs = (expr *)at};
+    if (c->was_emptied && same_path(c->was_emptied, &where)) return true;
+    for (int i = 0; i < c->code->locals.count; i++) {
+        const val *v = &c->now.slots[c->s->places.items[c->code->locals.items[i]]->index];
+        if (v->object && !v->gone && v->path && same_path(v->path, &where)) return true;
+    }
+    return false;
+}
+
 static void walk(ctx *c, const stmt *s)
 {
     if (!s || c->now.over) return;
     sharing *const all = c->s;
     switch (s->kind) {
     case S_BLOCK:
-        for (int i = 0; i < s->stmts.count; i++) walk(c, s->stmts.items[i]);
+        for (int i = 0; i < s->stmts.count; i++) {
+            const stmt *one = s->stmts.items[i];
+            c->was_emptied = c->emptied;
+            c->emptied = NULL;
+            const stmt *next = i + 1 < s->stmts.count ? s->stmts.items[i + 1] : NULL;
+            const expr *call = one->kind == S_EXPR ? one->value : NULL;
+            if (next && one->kind == S_ASSIGN && one->op == T_ASSIGN) {
+                const expr *from = path_of(c, one->value);
+                if (from && empties(c, next, from)) c->emptied = from;
+            }
+            for (int k = 0; next && call && (call->call == CALL_LIST || call->call == CALL_FUNCTION || call->call == CALL_METHOD) && k < call->args.count; k++) {
+                const expr *from = path_of(c, call->args.items[k]);
+                if (from && !c->emptied && empties(c, next, from)) c->emptied = from;
+            }
+            walk(c, one);
+        }
+        c->emptied = NULL;
+        left(c, s);
         return;
     case S_EXPR:
         value(c, s->value, U_READ);
         return;
     case S_VAR: {
         const int own = local_place(c, s);
-        const val v = s->value ? value(c, s->value, U_READ) : own_value(c, s->type, -1);
+        const expr *path = s->value ? path_of(c, s->value) : NULL;
+        val v = s->value ? value(c, s->value, U_READ) : own_value(c, s->type, -1);
+        v.path = path;
         if (own >= 0) bound(c, all->places.items[own]->index, own, v, s->type, s->at);
+        else wrote(c, (written){.local = s});
         return;
     }
     case S_ASSIGN:
         assign(c, s);
         return;
     case S_IF: {
+        const stmt *sure = surely(s);
+        if (sure && steady(all, sure->value->object) && named_at(c, sure->value->object, sure->value->args.items[0])) {
+            walk(c, sure);
+            return;
+        }
         value(c, s->cond, U_READ);
         const state before = state_copy(c, c->now);
         walk(c, s->then_stmt);
@@ -1930,6 +2860,169 @@ static void walk(ctx *c, const stmt *s)
 }
 
 // ---------------------------------------------------------------------------
+// Purr's own code
+//
+// A package's functions and the helpers a front end writes are Purr, whose lists are values: what they are handed is
+// read on the spot or, by `mut`, changed where it is, and what they give is nobody else's. The engine's do the same. That
+// holds for as long as no object of the game's comes by, whose second name would be the game's too: then the function is
+// gone through as the game's own code is.
+
+typedef struct hears {
+    sharing *s;
+    bool game; // Something of the game's comes by, or code that isn't known
+    VEC(const decl *) calls;
+} hears;
+
+static void hear_expr(const expr *e, void *with)
+{
+    hears *const h = with;
+    if (e->lambda || holds_games(h->s, e->type) || (e->type_decl && whole_kind((type){TY_COMPONENT, e->type_decl})
+        && holds_games(h->s, (type){TY_COMPONENT, e->type_decl}))) h->game = true;
+    if (e->method) vec_push(h->calls, e->method);
+    if (e->property && e->property->get) vec_push(h->calls, e->property->get);
+    if (e->kind == E_CALL && e->call == CALL_NONE) h->game = true;
+}
+
+static void hear_stmt(const stmt *s, void *with)
+{
+    hears *const h = with;
+    if (s->type.decl && holds_games(h->s, s->type)) h->game = true;
+    if (s->operator_decl) vec_push(h->calls, s->operator_decl);
+}
+
+// What takes an object out of what it's handed, or moves what's in there. That each is still in one place then can't be
+// seen from its lines, so it is said here
+static bool takes_out(const decl *d)
+{
+    static const char *const names[] = {"MapTake", "QueueTryDequeue", "ListRemoveRange", NULL}, *const methods[] = {"Queue.Dequeue", "Stack.Pop", NULL};
+    const str name = d->generic_of ? d->generic_of->name : d->name;
+    if (!d->owner) {
+        for (int i = 0; names[i]; i++) if (str_eq_c(name, names[i])) return true;
+        return false;
+    }
+    const str of = d->owner->generic_of ? d->owner->generic_of->name : d->owner->name;
+    for (int i = 0; methods[i]; i++) {
+        const char *const dot = strchr(methods[i], '.');
+        if (of.len == dot - methods[i] && memcmp(of.ptr, methods[i], (size_t)of.len) == 0 && str_eq_c(name, dot + 1)) return true;
+    }
+    return false;
+}
+
+// Lists in lists, whose own elements a call would have to say more of
+static bool holds_deep(sharing *s, const type of)
+{
+    const type t = unwrapped(of);
+    return holder(t) && holds(s, inside_type(t)) && holder(unwrapped(inside_type(t))) && holds(s, inside_type(inside_type(t)));
+}
+
+static bool quiet(const sharing *s, const decl *d) { return table_get(&s->quiet, d) == 1; }
+
+// Finds the functions of Purr's own that nothing of the game's goes through
+static void find_quiet(sharing *s, const program *prog)
+{
+    for (int i = 0; i < prog->decls.count; i++) {
+        const decl *d = prog->decls.items[i];
+        for (int k = -1; k < d->methods.count; k++) {
+            const decl *f = k < 0 ? d : d->methods.items[k];
+            for (int p = 0; f->body && p < f->params.count; p++) {
+                if (f->params.items[p].type.kind == TY_EVENT) table_put(&s->heard, f->params.items[p].type.decl, 1);
+            }
+        }
+    }
+    typedef struct one { const decl *d; hears h; bool out; } one;
+    VEC(one) all = {0};
+    for (int i = 0; s->lowered && i < prog->decls.count; i++) {
+        const decl *d = prog->decls.items[i];
+        for (int k = -1; k < d->methods.count; k++) {
+            const decl *f = k < 0 ? d : d->methods.items[k];
+            if (!f->body || (k < 0 && f->kind != DECL_FUNCTION && f->kind != DECL_SYSTEM) || !purrs_own(s, f->at)) continue;
+            one n = {f, {.s = s}, false};
+            bool deep = false;
+            for (int p = 0; p < f->params.count; p++) {
+                const type t = f->params.items[p].type;
+                n.h.game |= t.kind == TY_ACTION || (t.decl && t.decl->callable) || holds_games(s, t);
+                deep |= holds_deep(s, t);
+            }
+            n.h.game |= holds_games(s, f->return_type) || (f->owner && holds_games(s, (type){f->owner->kind == DECL_STRUCT ? TY_STRUCT : TY_COMPONENT, (decl *)f->owner}));
+            if (takes_out(f) && !deep) {
+                table_put(&s->quiet, f, 1);
+                continue;
+            }
+            each_in_stmt(f->body, &(each_in){hear_expr, hear_stmt, &n.h});
+            vec_push(all, n);
+        }
+    }
+    for (int i = 0; i < all.count; i++) if (!all.items[i].h.game) table_put(&s->quiet, all.items[i].d, 1);
+    for (bool again = true; again;) {
+        again = false;
+        for (int i = 0; i < all.count; i++) {
+            one *const n = &all.items[i];
+            if (n->h.game) continue;
+            for (int k = 0; k < n->h.calls.count && !n->h.game; k++) {
+                const decl *to = n->h.calls.items[k];
+                if (to->is_extern || to->builtin || !to->body || quiet(s, to)) continue;
+                n->h.game = again = true;
+                table_put(&s->quiet, n->d, 0);
+            }
+        }
+    }
+}
+
+typedef struct writing {
+    uint64_t fields;
+    VEC(const decl *) calls;
+} writing;
+
+static void writes_expr(const expr *e, void *with)
+{
+    writing *const w = with;
+    if (e->kind == E_STEP) w->fields |= writes_of(e->lhs).fields;
+    if (e->method) vec_push(w->calls, e->method);
+    if (e->property && e->property->get) vec_push(w->calls, e->property->get);
+    if (e->kind != E_CALL && e->kind != E_METHOD) return;
+    for (int i = 0; i < e->args.count; i++) {
+        const param *p = e->method && i < e->method->params.count ? &e->method->params.items[i] : NULL;
+        if (told_by_fields(e->args.items[i], e->method)) continue;
+        if (e->args.items[i]->is_out || (i < 32 && (e->arg_mut >> i & 1u)) || (p && (p->mode == PARAM_MUT || p->is_out))) w->fields |= writes_of(e->args.items[i]).fields;
+    }
+    static const char *const reads[] = {"Contains", "IndexOf", "Has", "Get", "TryGet", "Copy", "Decode", "ToBytes", NULL};
+    if ((e->call == CALL_LIST || e->call == CALL_MAP || e->call == CALL_GRID) && !one_of(e->name, reads)) w->fields |= e->object ? bit_of_lists(e->object->type) : ~0ull;
+    if (e->call == CALL_NONE || (e->call == CALL_WORLD && !str_eq_c(e->name, "Get") && !str_eq_c(e->name, "Has"))) w->fields = ~0ull;
+}
+
+static void writes_stmt(const stmt *s, void *with)
+{
+    writing *const w = with;
+    if (s->kind == S_ASSIGN) w->fields |= s->property_set || s->operator_decl ? ~0ull : writes_of(s->target).fields;
+}
+
+static void find_writes(sharing *s, const program *prog)
+{
+    VEC(writing) all = {0};
+    for (int i = 0; i < prog->decls.count; i++) {
+        const decl *d = prog->decls.items[i];
+        for (int k = -1; k < d->methods.count; k++) {
+            const decl *f = k < 0 ? d : d->methods.items[k];
+            if (!f->body) continue;
+            writing w = {0};
+            each_in_stmt(f->body, &(each_in){writes_expr, writes_stmt, &w});
+            table_put(&s->writer, f, all.count);
+            vec_push(all, w);
+            vec_push(s->writes, w.fields);
+        }
+    }
+    for (bool again = true; again;) {
+        again = false;
+        for (int i = 0; i < all.count; i++) {
+            uint64_t now = s->writes.items[i];
+            for (int k = 0; k < all.items[i].calls.count; k++) now |= fields_written(s, all.items[i].calls.items[k]);
+            again |= now != s->writes.items[i];
+            s->writes.items[i] = now;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // The game
 
 typedef struct counting {
@@ -1949,6 +3042,7 @@ static void count_local(const stmt *s, void *with)
     n->s->places.items[id]->code = n->id;
     n->s->places.items[id]->index = n->f->slots++;
     n->s->places.items[id]->of_ast = s;
+    vec_push(n->f->locals, id);
     table_put(&n->s->slots, s, id);
 }
 
@@ -1971,9 +3065,16 @@ static void find_handed(const expr *e, void *with)
     }
 }
 
+// A component as a value, which nobody's entity has yet
+static bool by_value(const decl *d, const param *p)
+{
+    return p && p->type.kind == TY_COMPONENT && p->mode == PARAM_READ && !p->is_out && !p->edit && !p->given && !p->itself
+        && (d->kind == DECL_FUNCTION || d->kind == DECL_METHOD);
+}
+
 static void add_code(sharing *s, const decl *d, const stmt *body, const char *part)
 {
-    if (!body) return;
+    if (!body || quiet(s, d)) return;
     code *f = NEW(code);
     f->d = d;
     f->body = body;
@@ -1992,7 +3093,8 @@ static void add_code(sharing *s, const decl *d, const stmt *body, const char *pa
         const type t = p ? p->type : d->owner && !d->is_operator ? (type){d->owner->kind == DECL_STRUCT ? TY_STRUCT : TY_COMPONENT, d->owner} : (type){TY_ERROR, NULL};
         const bool plain = p && (p->mode == PARAM_MUT || p->is_out) && (type_dim(t) > 0 || t.kind == TY_BOOL || t.kind == TY_LONG
             || t.kind == TY_ENUM || t.kind == TY_ENTITY || t.kind == TY_QUATERNION || t.kind == TY_STRUCT || t.kind == TY_PLAYER || t.kind == TY_COLOR);
-        if (whole_kind(t) || (!holds(s, t) && !plain)) continue;
+        // (A component handed as a value is one of the caller's making, as a struct is)
+        if (whole_kind(t) ? !by_value(d, p) || !holds(s, t) : !holds(s, t) && !plain) continue;
         f->own[i] = place_new(s, P_PARAM, t);
         s->places.items[f->own[i]]->code = id;
         s->places.items[f->own[i]]->index = i;
@@ -2018,14 +3120,19 @@ static void walk_code(sharing *s, const int id)
         const uint64_t whose = p ? 1ull << bit_of(i) : BY_THIS;
         if (p && whole_kind(p->type)) {
             v = whole_value(&c, p->type, whose);
+            if (f->own[i] >= 0) v.to = v.by = set_with((set){0}, f->own[i]);
             v.object = true;
-            v.copy = p->mode == PARAM_READ && (f->d->kind == DECL_FUNCTION || f->d->kind == DECL_METHOD);
+            v.copy = p->mode == PARAM_READ && !p->given && !p->itself && (f->d->kind == DECL_FUNCTION || f->d->kind == DECL_METHOD);
         } else if (f->own[i] >= 0) {
             v.object = s->places.items[f->own[i]]->settled;
             v.to = v.by = set_with(v.to, f->own[i]);
             v.whose = whose;
             v.copy = p && p->mode == PARAM_READ && v.object && !is_object(s, p->type);
+        } else if (!p && f->d->kind == DECL_METHOD && f->d->owner && f->d->owner->kind != DECL_STRUCT && !f->d->is_operator) {
+            v = whole_value(&c, (type){f->d->owner->kind == DECL_SINGLETON ? TY_SINGLETON : TY_COMPONENT, (decl *)f->d->owner}, whose);
         }
+        const bool called = f->d->kind == DECL_FUNCTION || f->d->kind == DECL_METHOD;
+        v.value = called && v.object && (p ? p->mode == PARAM_READ && !p->is_out : !f->d->is_mut_method);
         c.now.slots[i] = v;
     }
     walk(&c, f->body);
@@ -2048,11 +3155,70 @@ static void walk_defaults(sharing *s, const decl *d)
         const field *x = &d->fields.items[i];
         if (!x->default_value || !holds(s, x->type)) continue;
         val v = value(&c, x->default_value, U_KEEP);
-        if (v.object) stored(&c, &v, place_field(s, d, x), false, x->at);
+        if (v.object) stored(&c, &v, place_field(s, d, x), x->at);
     }
 }
 
 // How often its code runs: 0 now and then, 1 once a tick, 2 for each entity each tick, 3 in a loop of that
+// ---------------------------------------------------------------------------
+// Classes nothing changes
+//
+// `current = waves[i];` where no code changes a wave once it's kept, nor asks whether two are the same one: a copy says
+// all that a second name would. Such a class is a plain value, in every place and local there is.
+
+static bool never_inside(sharing *s, const decl *d, table *seen);
+
+// What's kept in the place, which is in an object of such a class: a copy of that has a copy of this
+static bool never_there(sharing *s, const int id, table *seen)
+{
+    const place *p = place_at(s, id);
+    const type t = unwrapped(p->type);
+    if (p->twice && is_object(s, t)) return true; // (Or a name for what the store keeps)
+    if (p->altered) return false;
+    if (holder(t)) return !holds(s, inside_type(t)) || never_there(s, place_inside(s, id), seen);
+    return t.kind != TY_STRUCT || !t.decl || never_inside(s, t.decl, seen);
+}
+
+static bool never_inside(sharing *s, const decl *d, table *seen)
+{
+    if (table_get(seen, d) >= 0) return true;
+    table_put(seen, d, 1);
+    for (int i = 0; i < d->fields.count; i++) {
+        if (holds(s, d->fields.items[i].type) && !never_there(s, place_field(s, d, &d->fields.items[i]), seen)) return false;
+    }
+    return true;
+}
+
+static void find_unchanged(sharing *s, const program *prog)
+{
+    table changed = {0};
+    const int count = s->places.count;
+    for (int i = 0; i < count; i++) {
+        const type t = unwrapped(s->places.items[i]->type);
+        const place *p = place_at(s, i); // (What a function does to what it's handed is said at its calls, of the caller's)
+        if (t.kind == TY_STRUCT && t.decl && p->altered && (p->of_game || p->of_code)) table_put(&changed, t.decl, 1);
+    }
+    for (int i = 0; i < prog->maps.count; i++) compared(s, prog->maps.items[i]->fields.items[0].type);
+    VEC(const decl *) still = {0};
+    table known = {0};
+    for (int i = 0; i < count; i++) {
+        const type t = unwrapped(s->places.items[i]->type);
+        if (!place_at(s, i)->twice || t.kind != TY_STRUCT || !is_object(s, t) || table_get(&known, t.decl) >= 0) continue;
+        table_put(&known, t.decl, 1);
+        table seen = {0};
+        if (table_get(&changed, t.decl) < 0 && table_get(&s->compared, t.decl) < 0 && never_inside(s, t.decl, &seen)) vec_push(still, t.decl);
+    }
+    for (int i = 0; i < count; i++) {
+        place *const p = place_at(s, i);
+        const type t = unwrapped(p->type);
+        for (int k = 0; p->twice && t.kind == TY_STRUCT && k < still.count; k++) {
+            if (still.items[k] != t.decl) continue;
+            p->twice = false;
+            p->copied = true;
+        }
+    }
+}
+
 static void warm(const sharing *s, const int id, const int heat, const int depth)
 {
     code *const f = s->codes.items[id];
@@ -2107,13 +3273,12 @@ static bool put_place(const sharing *s, sb *out, const int id, const str owner, 
             if (here > heat) heat = here;
             changes = true;
         }
-        const source *src = diag_source(at.file);
         sb_printf(out, "%s\n{\"of\":", any ? "," : "");
         put_text(out, owner);
         sb_printf(out, ",\"kind\":\"%s\",\"name\":", kind);
         put_text(out, name);
-        sb_printf(out, ",\"path\":\"%s\",\"type\":\"%s\",\"holds\":\"%s\",\"line\":%d,\"package\":%s,\"twice\":%s,\"touched\":%s,\"heat\":%d,", path,
-                  type_name(t), holder(t) ? "holder" : "struct", at.line, src && src->package ? "true" : "false", p->twice ? "true" : "false",
+        sb_printf(out, ",\"path\":\"%s\",\"type\":\"%s\",\"holds\":\"%s\",\"line\":%d,\"purrs\":%s,\"twice\":%s,\"copied\":%s,\"touched\":%s,\"heat\":%d,", path,
+                  type_name(t), holder(t) ? "holder" : "struct", at.line, purrs_own(s, at) && !holds_games((sharing *)s, p->type) ? "true" : "false", p->twice ? "true" : "false", p->copied ? "true" : "false",
                   changes ? "true" : "false", heat);
         put_reasons(out, p);
         sb_put(out, "}");
@@ -2155,7 +3320,13 @@ static void read_plain(sharing *s, const program *prog, const char *names)
             const decl *d = prog->decls.items[i];
             if (d->kind != DECL_STRUCT) continue;
             const str name = d->generic_of ? d->generic_of->name : d->name;
-            if (name.len == len && memcmp(name.ptr, names, (size_t)len) == 0) table_put(&s->plain, d, 1);
+            const char *whole = type_name((type){TY_STRUCT, (decl *)d}); // With its package's name: Godot.Rect2
+            const bool named = (name.len == len && memcmp(name.ptr, names, (size_t)len) == 0) || ((int)strlen(whole) == len && memcmp(whole, names, (size_t)len) == 0);
+            if (named) table_put(&s->plain, d, 1);
+        }
+        for (int i = 0; len > 6 && memcmp(names, "List<", 5) == 0 && i < prog->lists.count; i++) { // C#'s events
+            const type in = prog->lists.items[i]->fields.items[0].type;
+            if (in.decl && in.decl->name.len == len - 6 && memcmp(in.decl->name.ptr, names + 5, (size_t)len - 6) == 0) table_put(&s->plain, prog->lists.items[i], 1);
         }
         names = end ? end + 1 : NULL;
     }
@@ -2165,7 +3336,16 @@ void settle_sharing(program *prog)
 {
     sharing all = {.prog = prog}, *const s = &all;
     diag_phase(NULL);
+    s->files = diag_source_count();
+    s->maps = arena_alloc((size_t)(s->files + 1) * sizeof *s->maps);
+    for (int i = 0; i < s->files; i++) {
+        const source *src = diag_source(i);
+        s->maps[i] = src && src->path && !src->package && !src->graph ? lines_map_read(src->path) : NULL;
+        s->lowered |= s->maps[i] != NULL;
+    }
     read_plain(s, prog, prog->sharing->values);
+    find_quiet(s, prog);
+    find_writes(s, prog);
     for (int i = 0; i < prog->maps.count; i++) if (prog->maps.items[i]->entry) table_put(&s->entries, prog->maps.items[i]->entry, i);
     for (int i = 0; i < prog->decls.count; i++) {
         const decl *d = prog->decls.items[i];
@@ -2192,12 +3372,17 @@ void settle_sharing(program *prog)
         for (int i = 0; i < s->codes.count; i++) if (s->codes.items[i]->walked != s->round) walk_code(s, i);
     } while (s->changed && s->round < 200);
     const int rounds = s->round;
+    for (int i = 0; s->changed && i < s->places.count; i++) twice(s, i, (reason){F_UNKNOWN}, 0); // (Never seen: it only ever adds)
     diag_phase("proving objects unshared");
-    if (!prog->sharing->out) return;
+    if (!prog->sharing->out) {
+        for (int i = 0; i < s->files; i++) lines_map_free(s->maps[i]);
+        return;
+    }
 
     s->last = true;
     s->round++;
     for (int i = 0; i < s->codes.count; i++) if (s->codes.items[i]->walked != s->round) walk_code(s, i);
+    find_unchanged(s, prog);
     for (int i = 0; i < s->codes.count; i++) {
         const decl *d = s->codes.items[i]->d;
         if (d->kind != DECL_SYSTEM || d->is_view || d->is_handler) continue;
@@ -2231,6 +3416,7 @@ void settle_sharing(program *prog)
         any = true;
     }
     sb_put(&out, "]}\n");
+    for (int i = 0; i < s->files; i++) lines_map_free(s->maps[i]);
     FILE *file = strcmp(prog->sharing->out, "-") == 0 ? stdout : fopen(prog->sharing->out, "wb");
     if (!file) {
         diag_error((loc){0}, "can't write '%s'", prog->sharing->out);

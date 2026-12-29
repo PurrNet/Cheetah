@@ -38,7 +38,7 @@ component Twin
 
 component Holder
 {
-    List<Slot> bag; // nobody's | placed, sent
+    List<Slot> bag; // nobody's | sent, through
     List<int> own; // nobody's
 }
 
@@ -53,6 +53,7 @@ event Dealt
     Slot slot; // sent
     List<int> cards; // nobody's
 }
+event(Dealt dealt) Taken() { Debug.Log($"{dealt.slot.count + dealt.cards.count}"); }
 event(Spawned) Deal(mut Holder c)
 {
     c.bag.Add(Slot { item = 1 });
@@ -62,11 +63,18 @@ event(Spawned) Deal(mut Holder c)
     found[0].count = 3;
 }
 
-// A plain value is copied, and what's in it is not
+// A plain value is copied, and what's in it is not: nor by another name for that
 component Pairs
 {
     Pair a;
     Pair b;
+}
+event(Spawned) Pairs_Named(mut Pairs c)
+{
+    mut var p = c.b;
+    mut var xs = p.xs;
+    mut var again = xs;
+    again.Add(3);
 }
 event(Spawned) Pairs_Run(mut Pairs c)
 {
