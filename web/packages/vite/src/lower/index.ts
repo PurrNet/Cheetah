@@ -836,7 +836,7 @@ class Writer {
             if (cls.fields.length) out.blank();
             const body = new Out();
             const code = this.code(sample, body);
-            if (code.body(2)) {
+            if (this.lowered(code, body, 2)) {
                 // devices.camera and devices.screen: the camera the page wrote this frame, a local singleton
                 if (code.usesCamera) this.camera = true;
                 const camera = (code.usesCamera ? ", PurrPageCamera purrPage" : "")
@@ -1229,6 +1229,16 @@ class Writer {
         for (const ent of code.needs.attachParts) this.attachParts.add(ent);
     }
 
+    /**
+     * Lowers a method's body. False where something in it was refused, and then none of it is written: its marks still are,
+     * so a line refused with nothing said is an error all the same.
+     */
+    private lowered(code: Code, body: Out, indent: number): boolean {
+        if (code.body(indent)) return true;
+        this.out.takeLost(body);
+        return false;
+    }
+
     /** A function: a method of no mark compiled for a set of classes, or an entry as one, for `super`. */
     private function(variant: Variant): void {
         if (this.written.has(variant.key)) return;
@@ -1237,7 +1247,7 @@ class Writer {
         if (method.signature || this.helpers.side(method) === "page") return; // Said where it's declared, or where it's called
         const body = new Out();
         const code = this.code(method, body, this.problems, this.compileOf(variant));
-        if (!code.body(1)) return;
+        if (!this.lowered(code, body, 1)) return;
         this.keepShown(code);
         const needs = code.needs;
         const cls = method.owner;
@@ -1347,7 +1357,7 @@ class Writer {
         const body = new Out();
         const called: Variant[] = [];
         const code = this.code(method, body, this.problems, { view: method.owner, form: "function" }, true, called);
-        const ok = code.body(1);
+        const ok = this.lowered(code, body, 1);
         this.workerReach(method, called);
         if (!ok) return;
         const out = this.out;
@@ -1407,7 +1417,7 @@ class Writer {
         }
         const body = new Out();
         const code = this.code(method, body, this.problems, { view: region?.root ?? method.owner, form: "entry" });
-        if (!code.body(1)) return;
+        if (!this.lowered(code, body, 1)) return;
         this.keepShown(code);
         const needs = code.needs;
         const cls = method.owner;

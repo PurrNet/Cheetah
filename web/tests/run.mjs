@@ -121,6 +121,9 @@ run('what TypeScript sees of the module and the packages (tests/types.ts)', proc
 run('simulated TypeScript, lowered and built (tests/lower.mjs)', process.execPath, [
     join(web, 'tests', 'lower.mjs'), '--purr', resolve(purr),
 ]);
+run('no line lost without a word (tests/lost_lines.mjs)', process.execPath, [
+    join(web, 'tests', 'lost_lines.mjs'), '--purr', resolve(purr),
+]);
 run('shared Purr library (tests/shared.mjs)', process.execPath, [
     join(web, 'tests', 'shared.mjs'), '--purr', resolve(purr),
 ]);

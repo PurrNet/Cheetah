@@ -378,6 +378,8 @@ const DEVICE_CAMERA_READS: Readonly<Record<string, readonly [string, PType]>> = 
 /** Thrown where a construct is refused: the problem's been said, and the method goes no further. */
 class Refused extends Error {}
 
+const ANOTHER_NAME = "it's another name for what the match already has";
+
 /** What every method's code is lowered with: the program's classes, and what the writer keeps across methods. */
 export interface Context {
     readonly checker: ts.TypeChecker;
@@ -488,6 +490,16 @@ export class Code {
     private block: { readonly gives: (value: ts.Expression) => string } | null = null;
     /** Calls that give a list's own struct (`cells.find(...)`), as a Map's `get` gives the Map's. */
     private readonly ownStructs = new Set<ts.Node>();
+    /** The statements lowered so far, whatever came of each (told). */
+    private readonly reached = new Set<ts.Node>();
+    /** Those that are no part of the match, for a reason said: nothing inside one is looked at. */
+    private readonly outside = new Set<ts.Node>();
+    /** How many lines the statements inside the one being lowered wrote, which aren't its own. */
+    private nested = 0;
+    /** Why the one being lowered writes no line, once said (because). */
+    private reason = false;
+    /** The innermost statement that was refused. */
+    private refusedAt: ts.Node | null = null;
     /** The `@worker` this code is, or is called by: it has only what it is passed, and nothing of the match. */
     private readonly worker: SimMethod | null;
     /** The plain class whose method this is: `this` is the value it's called on, `purrMe`. */
@@ -578,14 +590,64 @@ export class Code {
                 `this would be the new one. Return right after it, or do this before it.`);
         }
         for (const statement of body.statements) {
+            this.refusedAt = null;
             try {
                 this.statement(statement, indent);
             } catch (e) {
                 if (!(e instanceof Refused)) throw e;
                 ok = false;
+                this.out.lost(this.refusedAt ?? statement); // Unless why was said, here or where what it uses is declared
             }
         }
+        if (ok) this.neverReached(body);
         return ok;
+    }
+
+    /**
+     * Lowers `node` by `run`, and holds it to every front end's one rule: a statement ends as Purr, as an error, or as
+     * nothing for a reason given to because(). One that ends as none of them is marked, and purrc says so at its line.
+     */
+    private told(node: ts.Node, run: () => void): void {
+        const { out, nested, reason } = this, before = out.lines.length;
+        this.reached.add(node);
+        this.nested = 0;
+        this.reason = false;
+        try {
+            run();
+        } catch (e) {
+            if (e instanceof Refused) this.refusedAt ??= node;
+            throw e;
+        }
+        if (out.lines.length - before === this.nested && !this.reason) out.lost(node);
+        this.nested = nested + out.lines.length - before;
+        this.reason = reason;
+    }
+
+    /** The statement being lowered writes no line of its own, and this is why. */
+    private because(node: ts.Node, why: string): void {
+        this.reason = true;
+        this.out.nothing(node, why);
+    }
+
+    /** `node`, which is never lowered, and why. */
+    private leftOut(node: ts.Node, why: string): void {
+        this.outside.add(node);
+        this.out.nothing(node, why);
+    }
+
+    /** Marks each statement in `node` that the lowering never came to. A function's are the match's where one of them is. */
+    private neverReached(node: ts.Node): void {
+        ts.forEachChild(node, child => {
+            if (this.outside.has(child)) return;
+            if (ts.isFunctionLike(child)) {
+                const body = (child as ts.FunctionLikeDeclaration).body;
+                if (!body || !ts.isBlock(body) || !body.statements.some(s => this.reached.has(s))) return;
+            } else if (ts.isStatement(child) && !ts.isBlock(child) && !this.reached.has(child)) {
+                this.out.lost(child);
+                return;
+            }
+            this.neverReached(child);
+        });
     }
 
     // ---------------------------------------------------------------------------------------------------- statements
@@ -594,7 +656,7 @@ export class Code {
         this.line = { node, indent };
         for (const name of this.takings.get(node) ?? []) this.takeOut(name);
         if (this.method.isAsync && !this.worker) this.readFirst(node, indent);
-        this.statementOf(node, indent);
+        this.told(node, () => this.statementOf(node, indent));
         if (this.worker) this.alone(node);
         const back = this.stepsBack.get(node);
         if (back) this.out.line(indent, `${back}--;`, null);
@@ -766,7 +828,8 @@ export class Code {
         }
         if (ts.isVariableStatement(node)) {
             const isConst = (node.declarationList.flags & ts.NodeFlags.Const) !== 0;
-            for (const d of node.declarationList.declarations) this.variable(d, isConst, indent);
+            for (const d of node.declarationList.declarations) this.told(d, () => this.variable(d, isConst, indent));
+            if (node.declarationList.declarations.length) this.reason = true; // Each says its own
             return;
         }
         if (ts.isExpressionStatement(node)) {
@@ -776,7 +839,9 @@ export class Code {
         if (ts.isIfStatement(node)) {
             const condClean = skipOuter(node.expression);
             if (ts.isIdentifier(condClean) && this.find(condClean.text)?.componentParam) {
+                this.because(node, `${condClean.text} is always there`);
                 this.statement(node.thenStatement, indent);
+                if (node.elseStatement) this.leftOut(node.elseStatement, "it never runs");
                 return;
             }
             const condition = this.condition(node.expression).code;
@@ -829,7 +894,7 @@ export class Code {
             this.out.line(indent, ts.isBreakStatement(node) ? "break;" : "continue;", node);
             return;
         }
-        if (ts.isEmptyStatement(node)) return;
+        if (ts.isEmptyStatement(node)) return this.because(node, "it says nothing");
         if (ts.isSwitchStatement(node)) {
             this.switchStatement(node, indent);
             return;
@@ -998,7 +1063,7 @@ export class Code {
             throw this.refuse("PTS0002", d.name, "Devices are read-only");
         }
         // The camera and the screen are the one local singleton Sample takes: a name for it, with no line of its own
-        if (type.k === "camera" || type.k === "screen") return;
+        if (type.k === "camera" || type.k === "screen") return this.because(d, ANOTHER_NAME);
         // A part of the devices is named by Purr's own type (Keyboard, Mouse): var says it
         this.out.line(indent, `${mutable ? "mut " : ""}${type.k === "devices" ? "var" : purrType(type)} ${purr} = ${code};`, d);
         if (sorted) this.out.line(indent, this.sortLine(purr, (type as { of: PType }).of, sorted.call), d);
@@ -3778,7 +3843,7 @@ export class Code {
             throw this.refuse("PTS0002", f.parameters[takes.length + 1]!, `${name}'s function takes the item and its place. Name the list itself instead.`);
         }
         const names: string[] = [];
-        const outer = this.block, out = this.out, inner = new Out();
+        const { block: outer, out, nested } = this, inner = new Out();
         this.scoped(() => {
             [...takes, { type: INT, given: true, rounded: false }].forEach((one, i) => {
                 const p = f.parameters[i];
@@ -3800,9 +3865,11 @@ export class Code {
             } finally {
                 this.block = outer;
                 this.out = out;
+                this.nested = nested;
             }
         });
-        return `(${[...(before ? [before] : []), ...names].join(", ")}) { ${inner.lines.map(line => line.trim()).join(" ")} }`;
+        out.takeLost(inner);
+        return `(${[...(before ? [before] : []), ...names].join(", ")}) { ${inner.written().map(line => line.trim()).join(" ")} }`;
     }
 
     /** The lists and Maps whose own struct `node` gives: `this.cells` of `this.cells.find(...)`, both sides' of a `??`. */
@@ -6000,7 +6067,10 @@ export class Code {
             const under: SimPlain[] = [];
             for (let at = plain; at !== by; at = at.above!) under.unshift(at);
             for (const at of under) for (const start of this.ctx.starts(at)) this.out.line(indent, start.code, start.at);
-        } else this.args(node, 0);
+        } else {
+            this.args(node, 0);
+            this.because(node, "the class above has no constructor");
+        }
         this.keepGiven(indent);
     }
 

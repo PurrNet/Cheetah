@@ -71,7 +71,7 @@ export function ownName(checker: ts.TypeChecker, symbol: ts.Symbol | undefined):
 }
 
 /** A file's text names what the lowering reads: a base of the framework's, a defined entity or an animator controller. */
-export const SIMULATED_TEXT = /\b(Simulated|Input|MatchEvent|defineEntity|AnimatorController)\b|@(?:command|native)\b/;
+export const SIMULATED_TEXT = /\b(Simulated|Input|MatchEvent|defineEntity|AnimatorController)\b|@(?:simulate|on|onChanged|command|viewCall|matchResult|native)\b/;
 
 /**
  * A file the lowering reads: one SIMULATED_TEXT finds, or one whose top-level class extends a simulated class of
@@ -559,8 +559,11 @@ export class Classes {
         };
         const maker = isClass ? node.members.find((m): m is ts.ConstructorDeclaration => ts.isConstructorDeclaration(m) && !!m.body) : undefined;
         for (const member of node.members as Iterable<ts.ClassElement | ts.TypeElement>) {
-            if (ts.canHaveDecorators(member) && ts.getDecorators(member)?.length) {
-                refuse("PTS0004", ts.getDecorators(member)![0]!, `Only a class that extends Simulated has these. Remove the decorator from ${name}, or mark the method that calls it.`);
+            const mark = ts.canHaveDecorators(member) ? ts.getDecorators(member)?.[0] : undefined;
+            if (mark && this.markOf(mark) && !this.compiled(mark)) {
+                struct.broken = true; // Said where the class was found (unread)
+            } else if (mark) {
+                refuse("PTS0004", mark, `Only a class that extends Simulated has these. Remove the decorator from ${name}, or mark the method that calls it.`);
             } else if (ts.isPropertyDeclaration(member) || ts.isPropertySignature(member)) {
                 const flags = ts.getCombinedModifierFlags(member);
                 if (flags & ts.ModifierFlags.Static) continue; // The page's, unless the match's code names it (plainStatic)
@@ -1715,9 +1718,26 @@ export class Classes {
     }
 
     private compiled(decorator: ts.Decorator): boolean {
-        const expression = decorator.expression;
-        const name = ownName(this.checker, this.checker.getSymbolAtLocation(ts.isCallExpression(expression) ? expression.expression : expression));
+        const name = this.markOf(decorator);
         return name === "native" || name === "worker";
+    }
+
+    /** The decorator's name where it's one of the framework's. */
+    private markOf(decorator: ts.Decorator): string | undefined {
+        const expression = decorator.expression;
+        return ownName(this.checker, this.checker.getSymbolAtLocation(ts.isCallExpression(expression) ? expression.expression : expression));
+    }
+
+    /** The match runs nothing of a class that isn't simulated, so what is marked in one would be lost without a word. */
+    private unread(node: ts.ClassLikeDeclaration): void {
+        for (const member of node.members) {
+            const marks = ts.canHaveDecorators(member) ? (ts.getDecorators(member) ?? []).filter(d => this.markOf(d) && !this.compiled(d)) : [];
+            const mark = marks[0], names = marks.map(d => this.markOf(d));
+            if (!mark || names.includes("command") && names.includes("local") && node.name && ts.isSourceFile(node.parent)) continue; // (scanLocalCommands)
+            const name = this.markOf(mark)!, its = member.name?.getText() ?? "it";
+            this.problems.push(problemAt("PTS0004", mark, `@${name} does nothing here: ${node.name?.text ?? "this class"} doesn't extend Simulated. ` +
+                `Move ${its} to a class that does, or remove @${name}.`));
+        }
     }
 
     private find(file: ts.SourceFile, node: ts.Node): void {
@@ -1727,6 +1747,7 @@ export class Classes {
             return;
         }
         const extended = this.baseOf(node);
+        if (!extended) this.unread(node);
         if (!extended && !node.members.some(m => ts.isMethodDeclaration(m) && ts.getDecorators(m)?.some(d =>
             this.compiled(d)))) return;
         const base = extended?.root ?? "Simulated";
@@ -1771,6 +1792,7 @@ export class Classes {
                 this.problems.push(problemAt("PTS0008", node.name ?? node, `Move this class to the top level of its file. Classes that extend ${base.written} can't be nested.`));
                 return;
             }
+            this.unread(node);
         }
         node.forEachChild(child => this.findNested(child));
     }
