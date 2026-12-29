@@ -89,6 +89,12 @@ static void shared_add_match_heap(decl *fn)
     vec_push(fn->heap_owners, NULL);
 }
 
+// `fn` reads objects of the type `d`
+static void shared_note_reads(decl *fn, const decl *d)
+{
+    if (d && d->is_shared && d->shared_index >= 0) fn->shared_reads = mask_or(fn->shared_reads, mask_bit(d->shared_index));
+}
+
 static void shared_walk_stmt(decl *fn, const stmt *s);
 
 static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, const bool compound)
@@ -113,6 +119,7 @@ static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, c
             if (decl_holds_text(e->type.decl)) shared_add_match_heap(fn);
         }
         for (int i = 0; i < e->inits.count; i++) shared_walk_expr(fn, e->inits.items[i].value, false, false);
+        if (e->of_value && !e->type.decl->is_shared) shared_note_reads(fn, e->inits.items[0].value->type.decl); // The plain value of an object
         break;
     case E_MEMBER:
         if (e->object && e->object->type.kind == TY_STRUCT && e->object->type.decl && e->object->type.decl->is_shared) {
@@ -934,7 +941,7 @@ static bool shared_alloc_walk_stmt(const stmt *s, bool *saw_alloc_into, const bo
             && !decl_holds_text(t->type.decl) && !mask_any(shared_decl_fields_mask(t->type.decl))
             && !t->type.decl->can_cycle
             && is_world_stored_place(t->object)
-            && s->value && s->value->kind == E_LITERAL && s->value->type_decl == t->type.decl
+            && s->value && s->value->kind == E_LITERAL && s->value->type_decl == t->type.decl && !s->value->of_value
             && !s->value->hoisted && !s->value->kept) {
             if (in_loop || *saw_alloc_into) return false;
             if (!shared_alloc_expr_clean(t->lhs, true)) return false;

@@ -125,6 +125,7 @@ typedef struct checker {
     bool probing;
     bool met_unknown;        // ...and a call's types went unknown there, so no generic took it, which isn't an error
     struct checker *root;    // ...the checker of the whole program, which what it makes goes back to
+    const decl *signing; // The function whose parameters and result are being read
 } checker;
 
 // How far a generic struct's instantiation has been taken, as every struct is (program.instance_step): one made
@@ -3545,7 +3546,7 @@ static type check_expr_want_checked(checker *c, expr *e, const type stored, cons
     const type want = read_type(stored);
     if (is_kept(want.kind == TY_OPTIONAL ? wrapped_value(want) : want)) return check_expr_want_object(c, e, want, checked);
     type t = check_expr_want_any(c, e, want, checked);
-    if (is_box(t) && is_collection(want.kind == TY_OPTIONAL ? wrapped_value(want) : want)) t = open_box(c, e); // What's in it now
+    if (is_kept(t) && same_value(unkept(t), want.kind == TY_OPTIONAL ? wrapped_value(want) : want)) t = open_object(c, e); // What it is now
     if (want.kind == TY_STRUCT && t.kind == TY_STRUCT && want.decl->task_handle && t.decl->task_handle
         && t.decl->task_origin && !want.decl->task_origin && same_type(want.decl->task_value, t.decl->task_value))
         note_side(t.decl->task_origin, want.decl->task_local ? TASK_LOCAL : TASK_MATCH, e->at);
@@ -6433,8 +6434,13 @@ static decl *struct_instance(checker *c, decl *g, const type *args, const loc at
     d->is_box = g->is_box;
     d->is_class = g->is_class;
     d->value_of = value_of;
-    for (int k = 0; value_of && k < d->methods.count; k++) { // `this` is one more name of the object, and nothing puts another in it
-        if (!d->methods.items[k]->accessor) d->methods.items[k]->is_mut_method = false;
+    for (int k = 0; value_of && k < d->methods.count; k++) {
+        decl *m = d->methods.items[k];
+        if (m->is_operator || str_eq_c(m->name, "Interpolate")) { // Those work on plain values: the struct's own do (class_operator)
+            memmove(&d->methods.items[k], &d->methods.items[k + 1], sizeof *d->methods.items * (size_t)(d->methods.count - k - 1));
+            d->methods.count--;
+            k--;
+        } else if (!m->accessor) m->is_mut_method = false; // `this` is one more name of the object, and nothing puts another in it
     }
     d->generic_depth = depth;
     d->generic_at = at;
@@ -13941,6 +13947,7 @@ static type check_expr_any_raw(checker *c, expr *e)
             t = T_ERR;
             break;
         }
+        open_operands(c, e->op, e->lhs, &l, e->rhs, &r);
         t = binary_result(c->prog, e->op, l, r, e->at, &e->method);
         note_operator_call(c, e->method, e);
         break;
@@ -14006,7 +14013,8 @@ static type check_expr_any_raw(checker *c, expr *e)
     case E_UNARY: {
         // `Sides open = ~.Left;`: the member takes the flags enum the value goes to
         const bool wanted = flags_want && e->op == T_TILDE && flags_shorthand(e->lhs);
-        const type operand = wanted ? check_expr_want(c, e->lhs, (type){TY_ENUM, (decl *)flags_want}) : check_expr(c, e->lhs);
+        type operand = wanted ? check_expr_want(c, e->lhs, (type){TY_ENUM, (decl *)flags_want}) : check_expr(c, e->lhs);
+        if (class_operator(operand, e->op)) operand = open_object(c, e->lhs);
         if (operand.kind == TY_ERROR) break;
         if (operand.kind == TY_STRUCT) {
             e->method = find_operator(e->op, operand, T_ERR, true, e->at);
@@ -16582,9 +16590,13 @@ static void check_assign(checker *c, const stmt *s)
             assigned->op = compound_op(s->op);
             assigned->lhs = s->target;
             assigned->rhs = s->value;
-            result = binary_result(c->prog, assigned->op, target, value, s->at, &assigned->method);
+            type held = target;
+            type other = value;
+            open_operands(c, assigned->op, assigned->lhs, &held, assigned->rhs, &other);
+            result = binary_result(c->prog, assigned->op, held, other, s->at, &assigned->method);
             assigned->type = result;
             note_operator_call(c, assigned->method, assigned);
+            if (is_kept(target) && result.kind == TY_STRUCT && same_value(result, unkept(target))) result = new_object(c, assigned, target);
         }
         if (!type_assignable(target, result) && !(target.kind == TY_BYTE && s->op != T_ASSIGN && type_is_integer(result))) {
             diag_error(s->value->at, "can't assign %s to %s", type_name(result), type_name(target));
@@ -16688,6 +16700,7 @@ static void check_assign(checker *c, const stmt *s)
         return;
     }
     type result = value;
+    if (s->op != T_ASSIGN && assign_operator(c, (stmt *)s, target, value)) return;
     if (s->op != T_ASSIGN) {
         if (compound_op(s->op) == T_PLUS && target.kind == TY_STRING) check_text_context(c, s->value);
         result = binary_result(c->prog, compound_op(s->op), target, value, s->at, &((stmt *)s)->operator_decl);
@@ -20411,6 +20424,7 @@ static void check_entity_query(const checker *c, decl *sys, param *query);
 
 static void check_signature(checker *c, decl *m)
 {
+    c->signing = m;
     // A function can return a grid code made: the caller's, in the scratch area, as a list is
     c->grid_param = !m->is_extern && !m->is_async && !m->is_operator && !m->is_interpolate && !m->is_worker;
     m->return_type = method_type(c, type_ref_or_text(m->return_type_ref, m->return_type_name), m->return_type_qual_at, true);
@@ -20599,6 +20613,7 @@ static void check_signature(checker *c, decl *m)
         m->takes_action = false;
     }
     check_fails(c, m);
+    c->signing = NULL;
 }
 
 static bool is_comparison(const tok_kind op)

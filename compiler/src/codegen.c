@@ -3831,6 +3831,12 @@ static void gen_value(gen *g, sb *o, const decl *d, const field_init *inits, con
     }
     const bool data = g->shared_literal_data, owned = g->shared_alloc_owned; // Said of this value, not of what's in it
     g->shared_literal_data = g->shared_alloc_owned = false;
+    const expr *whole = init_count == 1 && !inits[0].field && !inits[0].name.len ? inits[0].value : NULL; // An object of a value, or a value of an object
+    if (whole) {
+        sb_printf(o, "({ const %s purr_of = ", c_type(whole->type));
+        gen_expr(g, o, whole);
+        sb_put(o, "; ");
+    }
     if (d->is_shared) {
         if (data) {
             sb_printf(o, "(purr_shared_data_%s){", type_cname(d));
@@ -3843,7 +3849,18 @@ static void gen_value(gen *g, sb *o, const decl *d, const field_init *inits, con
         sb_printf(o, "(%s){", type_cname(d));
     }
     int written = 0;
-    for (int i = 0; i < d->fields.count; i++) {
+    for (int i = 0; whole && i < d->fields.count; i++) {
+        const char *name = field_cname(&d->fields.items[i]);
+        sb_printf(o, "%s.%s = ", written++ ? ", " : "", name);
+        if (d->is_shared) {
+            sb_printf(o, "purr_of.%s", name);
+        } else {
+            sb_printf(o, "purr_sget_%s_%s(", type_cname(whole->type.decl), name);
+            gen_store_ptr(g, o, whole->type.decl->shared_index);
+            sb_put(o, ", purr_of)");
+        }
+    }
+    for (int i = 0; !whole && i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
         expr *value = declared_default(f);
         for (int j = 0; j < init_count; j++) {
@@ -3868,6 +3885,7 @@ static void gen_value(gen *g, sb *o, const decl *d, const field_init *inits, con
     }
     if (written == 0) sb_put(o, "0");
     sb_put(o, d->is_shared && !data ? "})" : "}");
+    if (whole) sb_put(o, "; })");
     g->shared_literal_data = data;
     g->shared_alloc_owned = owned;
 }
@@ -11256,7 +11274,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
         if (target->kind == E_INDEX) { // items[i] = x
             if (s->op == T_ASSIGN && target->type.kind == TY_STRUCT && target->type.decl
                 && target->type.decl->is_shared && !decl_needs_own(target->type.decl)
-                && s->value->kind == E_LITERAL && s->value->type_decl == target->type.decl
+                && s->value->kind == E_LITERAL && s->value->type_decl == target->type.decl && !s->value->of_value
                 && !s->value->hoisted && !s->value->kept
                 && strcmp(place_where(g, target->object), "PURR_IN_SCRATCH") != 0) {
                 const decl *sd = target->type.decl;

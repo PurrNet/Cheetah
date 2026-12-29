@@ -194,7 +194,10 @@ static bool keeps_objects(const checker *c, const type_place place)
     if (!c->prog->object_box || !objects_unit(c->unit)) return false;
     if (place == PLACE_CONST || place == PLACE_ASSET || place == PLACE_ALIAS || place == ARG_KEY || place == ARG_CELL) return false;
     const decl *d = c->declaring;
-    if (d && (d->kind == DECL_INPUT || (d->kind == DECL_EVENT && d->is_command) || d->is_local || d->is_extern)) return false;
+    if (d && (d->kind == DECL_INPUT || (d->kind == DECL_EVENT && d->is_command) || d->is_local)) return false;
+    // An operator works on values and gives one; C code and a worker have no way to a store
+    const decl *m = c->signing ? c->signing : c->method;
+    if (m && (m->is_operator || str_eq_c(m->name, "Interpolate") || m->is_extern || m->is_worker)) return false;
     return !local_code(c) && !c->in_input;
 }
 
@@ -253,6 +256,18 @@ static type new_object(checker *c, expr *e, const type kept)
     return kept;
 }
 
+// Whether the class of an object has an operator of its own for `op`. It works on plain values, which its operands are
+// read as: a twin has none (struct_instance)
+static bool class_operator(const type t, const tok_kind op)
+{
+    if (!is_kept(t) || t.decl->is_box) return false;
+    for (int i = 0; i < t.decl->value_of->methods.count; i++) {
+        const decl *m = t.decl->value_of->methods.items[i];
+        if (m->is_operator && m->op == op) return true;
+    }
+    return false;
+}
+
 // The checked expression `e`, a box, as what's in it, in place
 static type open_box(checker *c, expr *e)
 {
@@ -273,6 +288,71 @@ static type open_box(checker *c, expr *e)
     e->type = unkept(t);
     e->type.of = t.of;
     return e->type;
+}
+
+// The checked expression `e`, an object, as the plain value it is now
+static type open_object(checker *c, expr *e)
+{
+    if (e->type.decl->is_box) return open_box(c, e);
+    expr *object = NEW(expr);
+    *object = *e;
+    moved_expr(c, e, object);
+    const type plain = unkept(object->type);
+    memset(e, 0, sizeof *e);
+    e->kind = E_LITERAL;
+    e->at = object->at;
+    e->end = object->end;
+    e->name = plain.decl->name;
+    e->type_decl = plain.decl;
+    e->type = plain;
+    e->prechecked = true;
+    e->of_value = true;
+    const field_init value = {.name = str_from(""), .at = object->at, .value = object};
+    vec_push(e->inits, value);
+    return plain;
+}
+
+// The operands of `op`: where a class's own operator has either, both are read as the plain values it works on
+static void open_operands(checker *c, const tok_kind op, expr *lhs, type *l, expr *rhs, type *r)
+{
+    if (!class_operator(*l, op) && !class_operator(*r, op)) return;
+    if (is_kept(*l)) *l = open_object(c, lhs);
+    if (is_kept(*r)) *r = open_object(c, rhs);
+}
+
+static void share_property_place(expr *e);
+static type binary_result(const program *prog, tok_kind op, type l, type r, loc at, decl **overload);
+
+// `a += b` where `a` is an object whose class has the operator: `a = a + b`, another object, as in its language. The
+// place `a` is found once. Whether it was one of those
+static bool assign_operator(checker *c, stmt *s, const type target, type value)
+{
+    if (!class_operator(target, compound_op(s->op))) return false;
+    expr *now = NEW(expr);
+    *now = *s->target;
+    share_property_place(now->object);
+    share_property_place(now->lhs);
+    expr *sum = NEW(expr);
+    sum->kind = E_BINARY;
+    sum->at = s->at;
+    sum->end = s->value->end;
+    sum->op = compound_op(s->op);
+    sum->lhs = now;
+    sum->rhs = s->value;
+    type held = target;
+    open_operands(c, sum->op, sum->lhs, &held, sum->rhs, &value);
+    sum->type = binary_result(c->prog, sum->op, held, value, s->at, &sum->method);
+    note_operator_call(c, sum->method, sum);
+    s->op = T_ASSIGN;
+    s->value = sum;
+    if (sum->type.kind == TY_ERROR) return true;
+    if (same_value(sum->type, unkept(target))) {
+        new_object(c, sum, target);
+    } else if (!type_assignable(target, sum->type)) {
+        diag_error(s->value->at, "can't assign %s to %s", type_name(sum->type), type_name(target));
+        note_conversion(target, sum->type);
+    }
+    return true;
 }
 
 static type check_expr_want_any(checker *c, expr *e, type stored, bool checked);
