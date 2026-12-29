@@ -35,8 +35,9 @@ export function editorOf(data, dotnet) {
     const references = [...dlls(managed), `${data}/NetStandard/ref/2.1.0/netstandard.dll`, ...dlls(`${data}/NetStandard/compat/2.1.0/shims/netfx`),
         ...dlls(`${data}/NetStandard/compat/2.1.0/shims/netstandard`), ...dlls(`${data}/NetStandard/Extensions/2.0.0`)];
     const [year, minor] = version.split(".").map(Number), defines = [`UNITY_${version.replaceAll(".", "_")}`, `UNITY_${year}_${minor}`, `UNITY_${year}`];
-    for (const [from, last] of [[5, 6], [2017, 4], [2018, 4], [2019, 4], [2020, 3], [2021, 3], [2022, 3], [2023, 3], [6000, minor]]) {
-        for (let n = from === 5 ? 3 : from >= 6000 ? 0 : 1; n <= last; n++) defines.push(`UNITY_${from}_${n}_OR_NEWER`);
+    // Every version there was up to its own. (Unity 6 is 6000.0 and on)
+    for (const [from, first, last] of [[5, 3, 6], [2017, 1, 4], [2018, 1, 4], [2019, 1, 4], [2020, 1, 3], [2021, 1, 3], [2022, 1, 3], [2023, 1, 3], [6000, 0, minor]]) {
+        for (let n = first; n <= last; n++) if (from < year || (from === year && n <= minor)) defines.push(`UNITY_${from}_${n}_OR_NEWER`);
     }
     defines.push(...("PLATFORM_ARCH_64 UNITY_64 UNITY_INCLUDE_TESTS ENABLE_UNITY_COLLECTIONS_CHECKS ENABLE_AUDIO ENABLE_CACHING ENABLE_CLOTH ENABLE_PHYSICS ENABLE_UNITYEVENTS ENABLE_VR ENABLE_UNITYWEBREQUEST ENABLE_DIRECTOR " +
         "ENABLE_MANAGED_JOBS PLATFORM_SUPPORTS_MONO ENABLE_VIDEO ENABLE_NAVIGATION_OFFMESHLINK_TO_NAVMESHLINK TEXTCORE_1_0_OR_NEWER PLATFORM_STANDALONE UNITY_STANDALONE ENABLE_MONO " +

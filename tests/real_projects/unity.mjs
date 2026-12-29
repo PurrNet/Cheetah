@@ -6,6 +6,7 @@
 // (unity/compile.mjs), with the compiler and the DLLs of an editor's Data folder (--unity), and what Unity's import alone
 // knows (a model's meshes) isn't there. A project that doesn't compile in this Unity untouched keeps to the scripts that do.
 
+import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,9 +17,9 @@ import { csc, editorOf, leaveBuild, projectOf } from "./unity/compile.mjs";
 const root = join(dirname(fileURLToPath(import.meta.url)), "../.."), cheetah = join(root, "unity/dev.purrnet.cheetah");
 
 export const needs = ["unity", "purr"];
-export const kinds = ["*.cs", "*.cs.meta", "*.asmdef", "*.asmdef.meta", "*.asmref", "*.dll", "*.dll.meta", "*.unity", "*.unity.meta", "*.prefab", "*.prefab.meta", "*.asset", "*.asset.meta",
-    "*.mat.meta", "*.fbx.meta", "*.physicMaterial", "*.physicMaterial.meta", "*.physicsMaterial2D", "*.physicsMaterial2D.meta", "*.controller", "*.controller.meta", "*.anim", "*.anim.meta",
-    "*.inputactions", "*.inputactions.meta", "Packages/manifest.json", "Packages/**/package.json", "ProjectSettings/*"];
+// Of what isn't text (a model, a texture) its .meta alone: what the scenes and prefabs know it by
+export const kinds = ["*.cs", "*.meta", "*.asmdef", "*.asmref", "*.dll", "*.unity", "*.prefab", "*.asset", "*.physicMaterial", "*.physicsMaterial2D", "*.controller", "*.anim", "*.inputactions",
+    "Packages/manifest.json", "Packages/**/package.json", "ProjectSettings/*"];
 
 export async function tools(options, work) {
     const editor = editorOf(options.unity, options.dotnet), csharp = options.csharp ? resolve(options.csharp) : join(root, "compiler/csharp");
@@ -81,7 +82,11 @@ export async function prepare({ project, source, folder, tools, slot }) {
     mkdirSync(join(folder, "ProjectSettings"), { recursive: true });
     const version = join(folder, "ProjectSettings/ProjectVersion.txt"); // Unity writes it as it opens a folder, and purr knows a Unity project by it
     if (!existsSync(version)) writeFileSync(version, `m_EditorVersion: ${tools.editor.version}f1\n`);
-    for (const file of filesOf(join(folder, "Assets"), /\.cs$/)) asUpdated(join(folder, "Assets", file));
+    for (const file of filesOf(join(folder, "Assets"), /\.cs$/)) {
+        const at = join(folder, "Assets", file);
+        asUpdated(at);
+        if (!existsSync(`${at}.meta`)) writeFileSync(`${at}.meta`, `fileFormatVersion: 2\nguid: ${createHash("md5").update(file).digest("hex")}\n`); // As Unity writes one it lacks
+    }
     const found = await projectOf(tools.editor, folder, { cheetah, work: tools.work, slot });
     const at = resolve(folder).replaceAll("\\", "/");
     for (const one of found.order) one.sources = one.sources.map((path) => path.slice(at.length + 1));
