@@ -481,6 +481,17 @@ const UInputAction* FPurrInput::AssetOf(FAction& Action, UWorld* World)
 	return Found;
 }
 
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
+// Only what's derived from it is given its mappings there
+struct FMappingsOf : UEnhancedPlayerInput
+{
+	static const TArray<FEnhancedActionKeyMapping>& Get(const UEnhancedPlayerInput& Input)
+	{
+		return (Input.*&FMappingsOf::GetEnhancedActionMappings)();
+	}
+};
+#endif
+
 // Whether a mouse's movement or its wheel is what drives the action now: how far since the last frame, not where something is
 static bool Moves(const UEnhancedPlayerInput& Input, const UInputAction* Action)
 {
@@ -490,7 +501,7 @@ static bool Moves(const UEnhancedPlayerInput& Input, const UInputAction* Action)
 		return false;
 	}
 #if UE_VERSION_OLDER_THAN(5, 8, 0)
-	const TConstArrayView<FEnhancedActionKeyMapping> Mappings = Input.GetEnhancedActionMappings();
+	const TConstArrayView<FEnhancedActionKeyMapping> Mappings = FMappingsOf::Get(Input);
 #else
 	const TConstArrayView<FEnhancedActionKeyMapping> Mappings = Input.GetEnhancedActionMappingsView();
 #endif

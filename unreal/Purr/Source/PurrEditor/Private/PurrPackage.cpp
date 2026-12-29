@@ -26,7 +26,7 @@ namespace
 	FDelegateHandle Finished;
 
 	// The levels that went into the game, from the registry the cook has just written
-	TArray<FString> LevelsOf(const UE::Cook::ICookInfo& Cook, const ITargetPlatform* Platform)
+	TArray<FString> LevelsOf(UE::Cook::ICookInfo& Cook, const ITargetPlatform* Platform)
 	{
 		TArray<FString> Levels;
 		FAssetRegistryState Cooked;
