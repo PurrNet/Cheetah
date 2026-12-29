@@ -4,5 +4,9 @@ component Table { List<List<int>> rows; }
 scene Main { }
 system Order(mut Table table)
 {
-    table.rows[0].Sort(a, b) { return a < b; }
+    // (On threads: a loop in order sorts it where it is)
+    parallel (var i in table.rows[0])
+    {
+        table.rows[i].Sort(a, b) { return a < b; }
+    }
 }
