@@ -766,15 +766,117 @@ public partial class Shop : SimulatedIdentity
 :::
 
 :::godot
-Look through {{find-all}} for the node whose `owner_id` is the player.
+To get the node that stands for a player, look through its class for the one whose `owner_id` is that player:
+
+```gdscript godot project=wallet file=wallet_player.gd
+class_name WalletPlayer
+extends SimulatedIdentity
+
+var coins := 100
+```
+
+The shop then takes the buyer's coins:
+
+```gdscript godot project=wallet file=shop.gd
+class_name Shop
+extends SimulatedIdentity
+
+var sold := 0
+
+
+#@command @sender
+func buy(sender: int, price: int) -> void:
+	for buyer: WalletPlayer in Simulated.find_all(WalletPlayer):
+		if buyer.owner_id != sender:
+			continue
+		if buyer.coins >= price:
+			buyer.coins -= price
+			sold += 1
+		return
+```
 :::
 
 :::web
-Look through {{find-all}} for the object whose `owner` is the player.
+To get the object that stands for a player, look through its class for the one whose `owner` is that player:
+
+```ts web project=wallet file=player.ts
+import { Simulated, type i32 } from "@purrnet/cheetah";
+
+export class Player extends Simulated {
+    coins: i32 = 100;
+}
+```
+
+The shop then takes the buyer's coins:
+
+```ts web project=wallet file=shop.ts
+import { command, Simulated, type i32, type Sender } from "@purrnet/cheetah";
+import { Player } from "./player.js";
+
+export class Shop extends Simulated {
+    sold: i32 = 0;
+
+    @command buy(price: i32, sender?: Sender) {
+        for (const buyer of Player.findAll()) {
+            if (buyer.owner !== sender) continue;
+            if (buyer.coins >= price) {
+                buyer.coins -= price;
+                this.sold += 1;
+            }
+            return;
+        }
+    }
+}
+```
 :::
 
 :::unreal
-Look through the class's Actors for the one whose `OwnerId` is the player.
+To get the Actor that stands for a player, look through its class for the one whose `OwnerId` is that player:
+
+```cpp unreal project=wallet file=WalletPlayer.h
+UCLASS()
+class AWalletPlayer : public ASimulatedActor
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY() int32 Coins = 100;
+};
+```
+
+The shop then takes the buyer's coins:
+
+```cpp unreal project=wallet file=Shop.h
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Simulated.h"
+#include "WalletPlayer.h"
+#include "Shop.generated.h"
+
+UCLASS()
+class AShop : public ASimulatedActor
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY() int32 Sold = 0;
+
+	COMMAND(WithSender) void Buy(FPlayerID Sender, int32 Price)
+	{
+		for (AWalletPlayer* Buyer : Match::FindAll<AWalletPlayer>())
+		{
+			if (Buyer->OwnerId != Sender) continue;
+			if (Buyer->Coins >= Price)
+			{
+				Buyer->Coins -= Price;
+				Sold++;
+			}
+			return;
+		}
+	}
+};
+```
 :::
 
 A player takes or hands back an object by sending a command: see [Commands](commands.md).

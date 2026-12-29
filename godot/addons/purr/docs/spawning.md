@@ -176,7 +176,34 @@ To give each child its own owner instead, turn off **Project Settings > Cheetah 
 
 ### A player's own object
 
-Look through `Simulated.find_all(T)` for the node whose `owner_id` is the player.
+To get the node that stands for a player, look through its class for the one whose `owner_id` is that player:
+
+```gdscript
+class_name WalletPlayer
+extends SimulatedIdentity
+
+var coins := 100
+```
+
+The shop then takes the buyer's coins:
+
+```gdscript
+class_name Shop
+extends SimulatedIdentity
+
+var sold := 0
+
+
+#@command @sender
+func buy(sender: int, price: int) -> void:
+	for buyer: WalletPlayer in Simulated.find_all(WalletPlayer):
+		if buyer.owner_id != sender:
+			continue
+		if buyer.coins >= price:
+			buyer.coins -= price
+			sold += 1
+		return
+```
 
 A player takes or hands back an object by sending a command: see [Commands](commands.md).
 
