@@ -5,12 +5,15 @@
 
 using System;
 using System.Collections;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using PurrNet.Cheetah.Editor;
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.Tilemaps;
 
@@ -70,12 +73,13 @@ namespace Yard2D.EditorTests
         {
             Assert.IsTrue(PurrBuild.Now(), "the game builds");
             Assert.IsFalse(PurrBuild.Stale(), "nothing changed since");
-            Assert.Greater(Shapes(), 0, "the levels' tiles have shapes");
+            var before = Shapes();
             Ground(Tile.ColliderType.None);
             Assert.IsTrue(PurrBuild.Stale(), "the tile has no collider now");
             Assert.IsTrue(PurrBuild.Now(), "the game builds");
-            Assert.AreEqual(0, Shapes(), "the levels have no tile with a collider");
             Assert.IsFalse(PurrBuild.Stale(), "the build has it");
+            Assert.Less(Shapes(), before, "the tiles' shapes are gone");
+            Assert.AreEqual(UnitysShapes(), Shapes(), "the levels have the shapes Unity's own colliders have");
         }
 
         // ...which Play makes as it's pressed, opening the levels that aren't open for it: a match may go to them. (No
@@ -86,10 +90,11 @@ namespace Yard2D.EditorTests
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             Assert.IsTrue(PurrBuild.Now(), "the game builds");
             Ground(Tile.ColliderType.None);
-            Assert.Greater(Shapes(), 0, "nothing is exported for it before Play");
+            SessionState.SetInt(UnitysKey, UnitysShapes());
+            Assert.Greater(Shapes(), SessionState.GetInt(UnitysKey, -1), "nothing is exported for it before Play");
             yield return new EnterPlayMode();
             Assert.IsTrue(EditorApplication.isPlaying, "the editor entered Play");
-            Assert.AreEqual(0, Shapes(), "Play started with no shape of the tile's");
+            Assert.AreEqual(SessionState.GetInt(UnitysKey, -1), Shapes(), "Play started with the shapes Unity's own colliders have");
         }
 
         [UnityTearDown]
@@ -112,8 +117,40 @@ namespace Yard2D.EditorTests
             AssetDatabase.SaveAssets();
         }
 
+        static string[] Exports() => Directory.GetFiles(Path.Combine(Project, "Library/Purr/meshes"), "*.shapes2d");
+
         // How many shapes the project's tilemaps and composites are exported with
-        static int Shapes() => Directory.GetFiles(Path.Combine(Project, "Library/Purr/meshes"), "*.shapes2d")
-            .Sum(file => File.ReadAllLines(file).Length - 1);
+        static int Shapes() => Exports().Sum(file => File.ReadAllLines(file).Length - 1);
+
+        const string UnitysKey = "Yard2D.UnitysShapes";
+
+        // How many shapes Unity's own colliders have that those exports are of, their scenes opened as they are. With no
+        // collider on the tile that's none, but in 2022.3: Unity 6 saved these scenes, and 2022.3 doesn't read which
+        // colliders it had their composites merge (m_CompositeOperation). They merge nothing there and keep the shapes in
+        // the scene's file, in Play too, so the match has them
+        static int UnitysShapes()
+        {
+            var count = 0;
+            foreach (var exports in Exports().Select(file => Path.GetFileNameWithoutExtension(file).Split('_')).GroupBy(name => name[0]))
+            {
+                var ids = exports.Select(name => long.Parse(name[1], CultureInfo.InvariantCulture)).ToList();
+                var path = AssetDatabase.GUIDToAssetPath(exports.Key);
+                var loaded = SceneManager.GetSceneByPath(path).isLoaded;
+                var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
+                var colliders = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Collider2D>(true)).ToList();
+                foreach (var map in colliders.OfType<TilemapCollider2D>()) map.ProcessTilemapChanges(); // (a composite merges what these have)
+                foreach (var c in colliders)
+                {
+                    if (!ids.Contains(unchecked((long)GlobalObjectId.GetGlobalObjectIdSlow(c).targetObjectId))) continue;
+                    var on = c.enabled;
+                    c.enabled = true; // One that's off has no shapes to count, and is exported all the same
+                    if (c is TilemapCollider2D off && !on) off.ProcessTilemapChanges();
+                    count += c.shapeCount;
+                    c.enabled = on;
+                }
+                if (!loaded) EditorSceneManager.CloseScene(scene, true);
+            }
+            return count;
+        }
     }
 }
