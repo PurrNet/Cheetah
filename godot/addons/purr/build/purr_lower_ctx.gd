@@ -115,6 +115,7 @@ var _done := {}            # "line:col" of each statement a block had
 var _nested := 0           # how many of the lines of the statement being lowered are those of blocks in it
 var _reason := ""          # why it gives no line of its own
 var _valueless := false    # an expression of it came to nothing, with no error that says why
+var _now := {}             # the statement itself
 
 
 # Why the statement being lowered gives no line of its own
@@ -127,6 +128,7 @@ func _begin_stmt(s: Dictionary) -> void:
 	_nested = 0
 	_reason = ""
 	_valueless = false
+	_now = s
 
 
 # `s` is lowered: its lines are those of `out` from `began` on
@@ -137,6 +139,15 @@ func _end_stmt(s: Dictionary, out: Array, began: int, pad: String) -> void:
 		lower.nothing.append({"file": lower._file, "line": s.get("line", 0), "col": s.get("col", 1), "why": _reason})
 	elif _valueless or out.size() - began <= _nested:
 		out.append({"text": pad + LOST, "line": s.get("line", 0)})
+
+
+# No value comes to `stmts`, nor to what is in them, for the reason `why`
+func _never_run(stmts: Array, why: String) -> void:
+	for s: Dictionary in _never_done(stmts):
+		_done["%d:%d" % [s.get("line", 0), s.get("col", 0)]] = true
+		if not planning:
+			lower.nothing.append({"file": lower._file, "line": s.get("line", 0), "col": s.get("col", 1), "why": why})
+		_never_run([s], why)
 
 
 # The statements of `stmts` no block had
@@ -280,7 +291,7 @@ func _block(stmts: Array, depth: int) -> Array:
 	var began := 0   # where the statement being lowered starts in `out`: what it needs written ahead goes there
 	var frame := {"stmts": stmts, "at": 0}
 	_frames.append(frame)
-	var around := [_nested, _reason, _valueless]   # the statement's that has this block
+	var around := [_nested, _reason, _valueless, _now]   # the statement's that has this block
 	for i in stmts.size():
 		frame.at = i
 		_put_ahead(out, began, pad)
@@ -699,6 +710,9 @@ func _block(stmts: Array, depth: int) -> Array:
 					var rv := expr(s.value)
 					if rv[0] == "":
 						continue
+					if ret_type == "void":
+						err(s, "PGD0010", "`%s` gives %s back, and doesn't say so. Write what it gives after its name: `func %s(...) -> %s:`." % [fname, _type_said(rv[1]), fname, _type_said(rv[1]).trim_prefix("`").trim_suffix("`")])
+						continue
 					if PurrLower.has_player_type(ret_type):
 						note_nobody("ret:%s.%s" % [_scope_cls(), fname], fname, s.value)
 					if ret_type != "" and PurrLower.has_player_type(rv[1]) and PurrLower.merge_player_type(ret_type, rv[1]) != ret_type:
@@ -729,6 +743,7 @@ func _block(stmts: Array, depth: int) -> Array:
 	_nested = around[0] + out.size()
 	_reason = around[1]
 	_valueless = around[2]
+	_now = around[3]
 	_blocks_done += 1
 	return out
 
@@ -1830,7 +1845,11 @@ func _match_list(s: Dictionary, pad: String, depth: int, out: Array) -> void:
 func _match_branches(s: Dictionary, test: Callable, pad: String, depth: int, out: Array) -> void:
 	var first := true
 	var nest := 0
+	var all_taken := false
 	for b in s.branches:
+		if all_taken:   # by a `_` with no `when` above, as in GDScript
+			_never_run(b.body, "a `_` above it takes every value")
+			continue
 		var tests := []
 		var rest := false
 		var binds := {}   # name -> [what it is, its type]
@@ -1882,7 +1901,9 @@ func _match_branches(s: Dictionary, test: Callable, pad: String, depth: int, out
 		if cond == "" and first and names.is_empty():
 			out.append_array(block(b.body, depth))   # `_` first: every value runs it
 			_unbind(had)
-			break
+			because("its first branch takes every value, whose lines are written as they are")
+			all_taken = true
+			continue
 		if cond == "" and not first:
 			out.append({"text": at + "else", "line": b.line})
 		elif cond != "":
@@ -1895,8 +1916,7 @@ func _match_branches(s: Dictionary, test: Callable, pad: String, depth: int, out
 		out.append({"text": at + "}", "line": b.line})
 		_unbind(had)
 		first = false
-		if cond == "":
-			break   # `_` with no `when`: nothing after it is reached, as in GDScript
+		all_taken = cond == ""
 	_close_chain(pad, nest, s.line, out)
 
 
@@ -2750,6 +2770,9 @@ static func _count(r: Array, beside: String) -> Array:
 func _kept_as(r: Array, type: String) -> String:
 	if r[0] == "" or r[1] == type:
 		return r[0]
+	if _unlike(r[1], type) and not _now.is_empty():
+		err(_now, "PGD0008", "This gives %s where %s goes, and in the match a place keeps one type." % [_type_said(r[1]), _type_said(type)])
+		return r[0]
 	if type in ["int", "float"]:
 		r = _count(r, type)
 		return "int(%s)" % r[0] if type == "int" and r[1] == "float" else r[0]
@@ -2760,6 +2783,27 @@ func _kept_as(r: Array, type: String) -> String:
 	if type in ["Vector2i", "Vector3i", "Vector4i"] and r[1] == type.trim_suffix("i") or type in ["Vector2", "Vector3", "Vector4"] and r[1] == type + "i":
 		return "%s(%s)" % [lower.purr_of_ctx(type), r[0]]
 	return r[0]
+
+
+# Whether a value of the one type is never one of the other. Godot finds that out as the line runs where a type isn't
+# written, and simulated code as it's built. What isn't told apart here is neither
+static func _unlike(a: String, b: String) -> bool:
+	var one := _sort_of(a)
+	var other := _sort_of(b)
+	return one != other and one != "" and other != ""
+
+
+static func _sort_of(type: String) -> String:
+	if type in ["bool", "int", "float"] or type.begins_with("Enum:"):
+		return "number"
+	if type in ["String", "Vector2", "Vector3", "Vector4"]:
+		return type
+	if type in ["Vector2i", "Vector3i", "Vector4i"]:
+		return type.trim_suffix("i")
+	for sort in ["Array[", "Dictionary[", "Entity:"]:
+		if type.begins_with(sort):
+			return sort
+	return ""
 
 
 # `x as int`: what `int(x)` gives. Godot refuses the ones a type can't be made from
@@ -3016,6 +3060,9 @@ func _expr(e: Dictionary, target := false) -> Array:
 			elif a[1] != b[1] and (a[1].begins_with("Enum:") or b[1].begins_with("Enum:")):
 				a = _number(a)
 				b = _number(b)
+			if _unlike(a[1], b[1]):
+				err(e, "PGD0008", "This gives %s or %s, and in the match a value has one type." % [_type_said(a[1]), _type_said(b[1])])
+				return ["", ""]
 			if (_ahead.size() > from or e.has("data")) and a[0] != "" and b[0] != "" and lower.purr_of_ctx(a[1]) != "":
 				# What a side needs ahead runs only where that side is the one taken
 				var lines_a := _ahead.slice(from, second)
@@ -3100,6 +3147,9 @@ func _expr(e: Dictionary, target := false) -> Array:
 				if r[0] == "":
 					return ["", ""]
 				items_r.append(r)
+				if _unlike(elem, r[1]):
+					err(e, "PGD0008", "This array has %s and %s in it, and in the match an array holds one type." % [_type_said(elem), _type_said(r[1])])
+					return ["", ""]
 				if elem == "" or (elem == "int" and r[1] == "float"):   # `[1, 2.5]`: floats
 					elem = r[1]
 				elif elem != r[1] and "Enum:" in [elem.left(5), r[1].left(5)] and _number([elem, elem])[1] in ["int", "float"] and _number(r)[1] in ["int", "float"]:
@@ -5374,6 +5424,14 @@ func _called(e: Dictionary) -> Array:
 				_player_arith_err(e, name)
 				return ["", ""]
 			var type: String = args[0][1] if not args.is_empty() else "float"
+			for i in args.size():
+				var of: String = args[i][1]
+				if _sort_of(of) in ["String", "Array[", "Dictionary[", "Entity:"]:
+					err(e.args[i], "PGD0022", "`%s` is worked out with numbers and vectors, and this is %s." % [name, _type_said(of)])
+					return ["", ""]
+				if _sort_of(type) == "number" and _sort_of(of).begins_with("Vector"):
+					err(e.args[i], "PGD0022", "`%s` takes values of one type, and this is %s beside %s." % [name, _type_said(of), _type_said(type)])
+					return ["", ""]
 			# Math functions such as sqrt always return a float, even for an integer argument.
 			if type == "int" and (name.ends_with("f") or MATH[name] not in ["Abs", "Sign", "Min", "Max", "Clamp"]):
 				type = "float"

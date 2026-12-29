@@ -8,7 +8,7 @@ var speed := 0.0
 
 
 #@simulate
-func tick(_delta: float) -> void:
+func play(_delta: float) -> void:
 	var left := 3
 	while left > 0: # lost: early
 		left -= 1 # lost: early
