@@ -24,7 +24,7 @@ namespace PurrNet.Cheetah.Unity
 
         // The objects of each scene a match has shown its entities through, by those paths: the next match in that scene
         // shows its own through the same ones, whatever a script renamed them to, or moved them under or out to, since
-        readonly Dictionary<Scene, Dictionary<string, Transform>> showedIn = new Dictionary<Scene, Dictionary<string, Transform>>();
+        internal readonly Dictionary<Scene, Dictionary<string, Transform>> showedIn = new Dictionary<Scene, Dictionary<string, Transform>>();
 
         Transform FoundInScene(Scene scene, string path)
         {
