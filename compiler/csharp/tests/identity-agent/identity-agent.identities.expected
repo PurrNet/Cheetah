@@ -35,16 +35,18 @@
       "methods": [{ "purr": "Chaser_Chase", "method": "Chase", "kind": "simulate", "line": 26 }, { "purr": "Chaser_Ask", "method": "Ask", "kind": "simulate", "line": 37 }, { "purr": "Chaser_Tune", "method": "Tune", "kind": "simulate", "line": 57 }],
       "commands": [],
       "views": [{ "method": "Shows", "kind": "view", "takes": ["own"], "line": 82 }] },
-    { "name": "Den", "class": "Den", "file": "Den.cs", "line": 6, "transform": true,
+    { "name": "Den", "class": "Den", "file": "Den.cs", "line": 7, "transform": true,
       "fields": [
-        { "name": "wolfPrefab", "key": "wolfPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Den.cs", "line": 24 }, "shape": 6 },
+        { "name": "wolfPrefab", "key": "wolfPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Den.cs", "line": 25 }, "shape": 6 },
         { "name": "prey", "key": "prey", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "opens", "key": "opens", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "sends", "key": "sends", "kind": "state", "serialized": true, "shape": 1 },
         { "name": "wolf", "key": "wolf", "kind": "state", "serialized": true, "shape": 7 },
+        { "name": "sent", "key": "sent", "kind": "state", "serialized": true, "shape": 7 },
         { "name": "hunts", "key": "hunts", "kind": "state", "serialized": true, "shape": 1 }
       ],
       "requires": [],
-      "methods": [{ "purr": "Den_Hunt", "method": "Hunt", "kind": "simulate", "line": 16 }],
+      "methods": [{ "purr": "Den_Hunt", "method": "Hunt", "kind": "simulate", "line": 17 }, { "purr": "Den_Send", "method": "Send", "kind": "simulate", "line": 31 }],
       "commands": [] },
     { "name": "Island", "class": "Island", "file": "Island.cs", "line": 7, "transform": true,
       "fields": [

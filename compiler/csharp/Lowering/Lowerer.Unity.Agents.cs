@@ -23,6 +23,7 @@ namespace PurrNet.Cheetah.CSharp
         sealed class AgentWords
         {
             public string Component, Made; // The package's, and its struct as C# sees it (dev.purrnet.cheetah.generated's), which a Spawn makes for one
+            public string Goes, Sends, Sent; // The property and the method that send it somewhere, and the field that says where to of one that isn't there yet
             public Dictionary<string, string> Fields; // A field of the component, read and set as it
             public Dictionary<string, string> Reads; // ...what is read from it
             public Dictionary<string, string> Sets; // ...what a set of those that take one is
@@ -34,7 +35,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             ["PurrNavMeshAgent"] = new AgentWords
             {
-                Component = "Navigation.Agent", Made = "Agent",
+                Component = "Navigation.Agent", Made = "Agent", Goes = "destination", Sends = "SetDestination", Sent = "sent",
                 Fields = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["enabled"] = "enabled", ["speed"] = "speed", ["angularSpeed"] = "angularSpeed", ["acceleration"] = "acceleration",
@@ -218,6 +219,8 @@ namespace PurrNet.Cheetah.CSharp
             if (changes && code != null && receiver != null && BoundOf(receiver, code) == null && HeldOf(receiver, code) is Held held && held.Kind == Hold.Reference
                 && !held.Previous && EditingOf(held) == null && editing.Count == 0 && !method.ReturnsVoid)
             {
+                if (JustMade(held, call))
+                    return "default";
                 if (ParallelEditRefused(call, words.Component))
                     return "default";
                 return AgentToldHelper(method, words, text, call) + "(" + string.Join(", ", new[] { TheWorld(call), EntityOf(held, call) }.Concat(given)) + ")";
@@ -241,6 +244,38 @@ namespace PurrNet.Cheetah.CSharp
                 "    }\n" +
                 "    return said;\n" +
                 "}\n", said: method.ContainingType.Name + "." + method.Name);
+        }
+
+        // ---- One just made ----
+
+        // A setting of the agent of an object this tick makes, or where it's to go, as a field of the agent it is made with
+        // (Unity.Physics.Made). Null for a member that isn't taken there
+        SetLater AgentSetOfMade(ISymbol member, ExpressionSyntax value, StatementSyntax at)
+        {
+            var words = AgentOf(member.ContainingType);
+            string field = words.Fields.TryGetValue(member.Name, out var own) ? own : member.Name == words.Goes ? words.Sent : null;
+            return field == null ? null : new SetLater { Component = member.ContainingType, Symbol = member, Field = field, Value = value, At = at, As = text => text };
+        }
+
+        // `agent.SetDestination(goal);`
+        SetLater AgentSentAsMade(InvocationExpressionSyntax call, IMethodSymbol method, StatementSyntax at)
+        {
+            var words = AgentOf(method.ContainingType);
+            return words?.Sent == null || method.Name != words.Sends ? null
+                : new SetLater { Component = method.ContainingType, Symbol = method, Field = words.Sent, Value = ArgumentFor(call, method, 0), At = at, As = text => text };
+        }
+
+        // It read or told otherwise: told, with what to write
+        bool AgentTooSoon(Held held, SyntaxNode at)
+        {
+            var words = AgentOf(held.Type);
+            string said = Strip(held.Entity).ToString();
+            var line = (at.FirstAncestorOrSelf<StatementSyntax>() as ExpressionStatementSyntax)?.Expression;
+            SyntaxNode given = line is AssignmentExpressionSyntax set ? set.Right : (line as InvocationExpressionSyntax)?.ArgumentList;
+            string how = given != null && (CallsCode(given) || Writes(given).Any()) ? "Store the value in a local before `Instantiate`, then use it right after."
+                : words.Sent == null ? "" : $"Right after `Instantiate`, set its settings (`{said}.speed = 5;`) and send it (`{said}.{words.Sends}(goal);`).";
+            RefuseAt(at, "PCS0524", $"`{said}` spawns at the end of the tick, so its agent can't be used here yet. {how}{(how.Length > 0 ? " " : "")}Do the rest in the object's own `[On<Events.EarlySpawned>] void OnEarlySpawned()`, or on a later tick.");
+            return true;
         }
 
         // ---- Facts ----

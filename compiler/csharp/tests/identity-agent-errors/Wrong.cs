@@ -6,6 +6,7 @@ using UnityEngine;
 public class Wrong : SimulatedIdentity
 {
     public PurrNavMeshAgent agent;
+    public GameObject prefab;
     public Vector3 goal;
     public float far;
 
@@ -14,6 +15,27 @@ public class Wrong : SimulatedIdentity
     {
         var made = new PurrNavMeshAgent(); // expect: PCS0533
     }
+
+    // One whose object comes as the tick ends is set and sent on the lines right after the Instantiate, and nothing more
+    [Simulate]
+    void TooSoon()
+    {
+        var made = Instantiate(prefab).GetComponent<PurrNavMeshAgent>();
+        made.speed = 5;
+        made.Warp(goal); // expect: PCS0524
+        far = made.remainingDistance; // expect: PCS0524
+    }
+
+    [Simulate]
+    void WorkedOut()
+    {
+        var made = Instantiate(prefab);
+        made.GetComponent<PurrNavMeshAgent>().speed = Fast(2); // expect: PCS0524
+        agent = Instantiate(prefab).GetComponent<PurrNavMeshAgent>();
+        if (agent.SetDestination(goal)) far = 1; // expect: PCS0524
+    }
+
+    static float Fast(float by) => by * 2;
 
     // As it was at the start of the tick: what it was set to and how far it had to go, and no place on the ground of now
     [Simulate]

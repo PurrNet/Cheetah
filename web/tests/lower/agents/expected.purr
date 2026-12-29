@@ -4,6 +4,7 @@ using Box3D;
 settings
 {
     title = "agents";
+    rightHanded = true;
 }
 
 scene Main { }
@@ -131,7 +132,7 @@ event(PlayerJoined e) Kennel_joined()
 {
     Spawn(Floor, Transform);
     Spawn(DogEntity, Dog, Transform { localPosition = float3(1.0, 0.0, 1.0) }, Navigation.Agent { speed = 2.0, stoppingDistance = 1.5, way = Navigation.Walker { mask = 3 } }, Owner { player = e.player });
-    Spawn(Cart, Prey, Body { type = BodyType.Kinematic }, Box, Navigation.Agent { angularSpeed = 360.0 });
+    Spawn(Cart, Prey, Body { type = BodyType.Kinematic }, Box, Navigation.Agent { angularSpeed = 360.0, stopped = true, sent = float3(2.0, 0.0, 3.0) });
     Spawn(Kennel, Transform);
 }
 

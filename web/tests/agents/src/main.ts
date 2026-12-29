@@ -1,7 +1,7 @@
 import { Scene } from "three";
 import { Simulation } from "@purrnet/three";
 import { PathStatus, PurrError, PurrNavMeshAgent, Vec3 } from "@purrnet/cheetah";
-import { DogEntity } from "./game.js";
+import { DogEntity, PupEntity, Shepherd } from "./game.js";
 import { game } from "./game/game.js";
 
 const report = (route: string, value: string) => fetch("/" + route, { method: "POST", body: value });
@@ -49,6 +49,12 @@ try {
     check("its way bends round the gap", round.agent.hasPath && round.agent.pathStatus === PathStatus.Complete && round.agent.corners.length >= 3, round.agent.corners);
     same("on a way that ends short", short);
     check("...which is partial", short.agent.pathStatus === PathStatus.Partial, short.agent.pathStatus);
+
+    const [sent, held] = (sim.entities(PupEntity) as unknown as (One & { pup: { age: number } })[]).sort((a, b) => b.agent.speed - a.agent.speed) as [One, One];
+    await until("one spawned with a destination there", () => sent.agent.remainingDistance === 0 && near(sent.position, Shepherd.out(1, 6)));
+    check("...as fast as it was made", sent.agent.speed === 6, sent.agent.speed);
+    check("...and one spawned stopped has its path and stands", held.agent.isStopped && held.agent.hasPath && near(held.agent.destination, Shepherd.out(3, 6)) && near(held.position, Shepherd.out(3, 2)),
+        [held.agent.isStopped, held.agent.hasPath, held.agent.destination, held.position]);
 
     const no = (run: () => void) => { try { run(); return ""; } catch (error) { return error instanceof PurrError ? error.message : String(error); } };
     const set = no(() => { round.agent.speed = 2; }), call = no(() => round.agent.setDestination(Vec3.zero));

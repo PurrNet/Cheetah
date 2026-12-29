@@ -21,6 +21,8 @@ export interface AgentMember {
     readonly set?: string;
     /** The Walker's field it sets, for a spawn, which has no Agent yet. */
     readonly way?: string;
+    /** ...or the Agent's own for it, which one that's spawned goes by as it comes. */
+    readonly made?: string;
 }
 
 const field = (name: string, type: PType): AgentMember => ({ type, field: name });
@@ -40,7 +42,7 @@ export const AGENT_MEMBERS: Readonly<Record<string, AgentMember>> = {
     enabled: field("enabled", BOOL),
     isStopped: field("stopped", BOOL),
     velocity: field("velocity", VEC3),
-    destination: { type: VEC3, read: "Navigation.Destination({0}, {1})", set: "Navigation.SetDestination({0}, {1}, {2})" },
+    destination: { type: VEC3, read: "Navigation.Destination({0}, {1})", set: "Navigation.SetDestination({0}, {1}, {2})", made: "sent" },
     nextPosition: { type: VEC3, read: "Navigation.NextPosition({0}, {1})", set: "Navigation.SetPosition({0}, {1}, {2})" },
     desiredVelocity: { type: VEC3, read: "{0}.desired" },
     hasPath: { type: BOOL, read: "{0}.way.route.any" },
@@ -53,9 +55,9 @@ export const AGENT_MEMBERS: Readonly<Record<string, AgentMember>> = {
     pathEndPosition: { type: VEC3, read: "Navigation.PathEnd({0}, {1})" },
 };
 
-/** What `new PurrNavMeshAgent({ ... })` takes: its settings. */
+/** What `new PurrNavMeshAgent({ ... })` takes: its settings, and where it's to go. */
 export const AGENT_OPTIONS: readonly string[] = ["speed", "angularSpeed", "acceleration", "stoppingDistance", "autoBraking", "baseOffset", "radius",
-    "height", "areaMask", "updatePosition", "updateRotation", "enabled"];
+    "height", "areaMask", "updatePosition", "updateRotation", "enabled", "isStopped", "destination"];
 
 /** Its methods, every one of which changes it. */
 export const AGENT_METHODS: Readonly<Record<string, { readonly takes?: readonly [string, PType]; readonly gives: PType; readonly call: string }>> = {

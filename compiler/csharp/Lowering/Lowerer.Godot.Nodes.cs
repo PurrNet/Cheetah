@@ -99,6 +99,18 @@ namespace PurrNet.Cheetah.CSharp
             return IdentityField(m, symbol, name);
         }
 
+        // `node.GetNode<T>("Path")` of a node this method made in this tick: what's under it comes with it. null for any other
+        ILocalSymbol GodotMadeChild(InvocationExpressionSyntax call) =>
+            model.GetSymbolInfo(call).Symbol is IMethodSymbol { Name: "GetNode" or "GetNodeOrNull" } method && IsGodot(method.ContainingType)
+            && ReceiverOf(call) is ExpressionSyntax receiver && model.GetSymbolInfo(Strip(receiver)).Symbol is ILocalSymbol local && !GodotWaited(local, call)
+            && local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax { Parent.Parent: LocalDeclarationStatementSyntax decl } && IsGodotInstantiateDecl(decl, model)
+                ? local : null;
+
+        readonly HashSet<SyntaxNode> godotChildrenTold = new HashSet<SyntaxNode>(); // (each said once, by whichever reads it first)
+
+        string GodotMadeChildRefused(InvocationExpressionSyntax call, ILocalSymbol local) => !godotChildrenTold.Add(call) ? "default"
+            : RefuseAt(call, "PCS0524", $"`{local.Name}` and the nodes under it are in the match from the end of the tick, so `{Short(call.Expression)}` can't be used here yet. Set a field of `{local.Name}`'s own before you add it (`{local.Name}.Goal = ...;`), and use it in its own `[On<Events.EarlySpawned>] void OnEarlySpawned()`.");
+
         // Says what a method does with a node it added in this tick that can't be done yet: the match has it from the
         // tick's end. What is given to it then is fine: a component, an owner, a parent, its end
         void GodotMadeUses(IEnumerable<StatementSyntax> after, ILocalSymbol local, string attach)
@@ -112,7 +124,10 @@ namespace PurrNet.Cheetah.CSharp
                     || member.Name is "QueueFree" or "Reparent" or "AddChild" or "Entity"
                     || ApiOf(member as IMethodSymbol) is Api.AddComponent or Api.AddComponentValue or Api.RemoveComponent or Api.GiveOwnership or Api.RemoveOwnership)
                     continue;
-                RefuseAt(asked, "PCS0524", $"`{local.Name}` is in the match from the end of the tick, so `{Short(asked)}` can't be used here yet. Set it up before `{attach}({local.Name});` or on the lines right after that, and do the rest in its own `[On<Events.EarlySpawned>] void OnEarlySpawned()`.");
+                if (asked.Parent is InvocationExpressionSyntax child && GodotMadeChild(child) != null)
+                    GodotMadeChildRefused(child, local);
+                else
+                    RefuseAt(asked, "PCS0524", $"`{local.Name}` is in the match from the end of the tick, so `{Short(asked)}` can't be used here yet. Set it up before `{attach}({local.Name});` or on the lines right after that, and do the rest in its own `[On<Events.EarlySpawned>] void OnEarlySpawned()`.");
             }
         }
 
@@ -849,6 +864,8 @@ namespace PurrNet.Cheetah.CSharp
             var receiver = ReceiverOf(call);
             bool self = code != null && SelfEntity(receiver, code);
 
+            if (GodotMadeChild(call) is ILocalSymbol made)
+                return GodotMadeChildRefused(call, made);
             if (receiver != null && IsGodot(owner) && GodotPartRefused(call, model.GetTypeInfo(receiver).Type, receiver) is string part)
                 return part;
             if (GodotProcessCall(call, method) is string turned)
@@ -1021,6 +1038,8 @@ namespace PurrNet.Cheetah.CSharp
                 GodotSpawnLastTouch(StatementsIn(block), StatementsIn(block).IndexOf(decl), local, out var interruption);
                 if (interruption is ExpressionStatementSyntax statement && statement.SpanStart < attach.SpanStart)
                 {
+                    if (statement.DescendantNodes().OfType<InvocationExpressionSyntax>().Any(asked => GodotMadeChild(asked) != null))
+                        return "default"; // (told on that line)
                     if (statement.Expression is InvocationExpressionSyntax call && call.Expression is MemberAccessExpressionSyntax member
                         && Same(model.GetSymbolInfo(Strip(member.Expression)).Symbol, local)
                         && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && ApiOf(method) != Api.GiveOwnership)

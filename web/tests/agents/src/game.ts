@@ -60,6 +60,13 @@ export class Yard extends Simulated {
 
 export const DogEntity = defineEntity({ dog: Dog, agent: new PurrNavMeshAgent({ speed: 3, baseOffset: 0.5, radius: 0.25 }) });
 
+/** One whose own code never names its agent: what spawns it says where it goes. */
+export class Pup extends Simulated {
+    age: i32 = 0;
+    @simulate grow() { this.age += 1; }
+}
+export const PupEntity = defineEntity({ pup: Pup, agent: new PurrNavMeshAgent({ speed: 2, radius: 0.25 }) });
+
 const TURN = 0.5;
 
 export class Shepherd extends Simulated {
@@ -80,5 +87,8 @@ export class Shepherd extends Simulated {
         Yard.spawn({ position: Shepherd.out(0, 0), rotation: Quat.axisAngle(Vec3.up, TURN) });
         DogEntity.spawn({ owner: e.player, position: Shepherd.out(1, 1), dog: { goal: Shepherd.out(7, 11), stopAt: 50 } });
         DogEntity.spawn({ owner: e.player, position: Shepherd.out(3, 1), dog: { goal: Shepherd.out(1, 22), stopAt: 40 }, agent: { baseOffset: 0 } });
+        // Sent as it's made, in the tick its ground is laid. The second waits to be let go
+        PupEntity.spawn({ position: Shepherd.out(1, 2), agent: { speed: 6, destination: Shepherd.out(1, 6) } });
+        PupEntity.spawn({ position: Shepherd.out(3, 2), agent: { isStopped: true, destination: Shepherd.out(3, 6) } });
     }
 }

@@ -152,6 +152,36 @@ PURR_TEST(identity_agent_run_kept_as_its_made)
     purr_world_free(&world);
 }
 
+// ...and one is made with its settings and where it's to go: it has its path as it comes, and goes there. Another made
+// stopped has its path too, and stays where it is
+PURR_TEST(identity_agent_run_sent_as_its_made)
+{
+    start();
+    const purr_entity one = find_Den();
+    Den d = purr_get_Den(&world, one);
+    d.sends = true;
+    PURR_REQUIRE(purr_set_Den(&world, one, d));
+    ticks(1);
+    const purr_entity sent = purr_get_Den(&world, one).sent;
+    PURR_REQUIRE(purr_has_Navigation_Agent(&world, sent));
+    Navigation_Agent a = purr_get_Navigation_Agent(&world, sent);
+    PURR_CHECK(a.speed == 8 && a.stoppingDistance == 1 && a.angularSpeed == 120 && !a.stopped);
+    PURR_CHECK(a.way.route.any && !a.sent.ok);
+    purr_entity resting = {0};
+    for (uint32_t i = 0; i < world.entities.next_unused; i++) {
+        const purr_entity e = purr_entity_in_slot(&world.entities, i);
+        if (purr_has_Navigation_Agent(&world, e) && purr_get_Navigation_Agent(&world, e).stopped) resting = e;
+    }
+    PURR_REQUIRE(purr_has_Navigation_Agent(&world, resting));
+    a = purr_get_Navigation_Agent(&world, resting);
+    PURR_CHECK(a.speed == 6 && a.way.route.any);
+    ticks(250);
+    printf("    the one sent at %.2f %.2f, the one at rest at %.2f %.2f\n", (double)at(sent).x, (double)at(sent).z, (double)at(resting).x, (double)at(resting).z);
+    PURR_CHECK(fabsf(at(sent).x - 9) < 1.01f && fabsf(at(sent).z - 8) < 1.01f);
+    PURR_CHECK(near(at(resting), 1, 0, 1, 0.01f));
+    purr_world_free(&world);
+}
+
 // The ground its code gives an object goes where the object goes, with everyone on it, and away once it's told to
 PURR_TEST(identity_agent_run_ground_from_code)
 {

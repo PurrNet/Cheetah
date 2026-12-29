@@ -106,7 +106,9 @@ component Den
     Prefab wolfPrefab;
     float3 prey;
     bool opens;
+    bool sends;
     Entity<Navigation.Agent> wolf;
+    Entity<Navigation.Agent> sent;
     bool hunts;
 }
 
@@ -120,6 +122,16 @@ system Den_Hunt(Transform transform, mut Den den, mut World world)
         var made = Spawn(den.wolfPrefab, Transform { localPosition = transform.position, localRotation = quaternion.identity });
         den.wolf = Entity<Navigation.Agent>(made);
     }
+}
+
+[Tick]
+system Den_Send(Transform transform, mut Den den)
+{
+    if (!den.sends) return;
+    den.sends = false;
+    var made = Spawn(den.wolfPrefab, Transform { localPosition = transform.position, localRotation = quaternion.identity }, ifPresent: Navigation.Agent { speed = 8, stoppingDistance = 1, sent = den.prey });
+    den.sent = Entity<Navigation.Agent>(made);
+    Spawn(den.wolfPrefab, Transform { localPosition = transform.position, localRotation = quaternion.identity }, ifPresent: Navigation.Agent { sent = den.prey, stopped = true });
 }
 
 component Island

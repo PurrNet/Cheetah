@@ -79,7 +79,7 @@ export class Kennel extends Simulated {
     @on(Events.PlayerJoined) static joined(e: Events.PlayerJoined) {
         Floor.spawn({});
         DogEntity.spawn({ owner: e.player, position: new Vec3(1, 0, 1), agent: { speed: 2, areaMask: 3 } });
-        Cart.spawn({ agent: { angularSpeed: 360 } });
+        Cart.spawn({ agent: { angularSpeed: 360, isStopped: true, destination: new Vec3(2, 0, 3) } });
         Kennel.spawn({});
     }
 

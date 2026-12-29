@@ -2752,6 +2752,11 @@ export class Code {
             return { code: agentText(method.call, agent.purr, method.call.includes("{1}") ? this.self() : "", given), type: method.gives };
         }
         if (agent.pendingSpawn) {
+            const object = skipOuter(callee.expression);
+            if (name === "setDestination") {
+                throw this.refuse("PTS0002", node, `This spawn is queued, so ${node.getText()} here has no effect. Send it in ${agent.pendingSpawn}.spawn({ ` +
+                    `${ts.isPropertyAccessExpression(object) ? object.name.text : object.getText()}: { destination: ... } }) instead.`);
+            }
             throw this.refuse("PTS0002", node, `This spawn is queued, so ${node.getText()} here has no effect. Call it once ${agent.pendingSpawn} is there, ` +
                 "in @on(Events.Spawned) of a class on it that asks for the agent.");
         }
@@ -5930,7 +5935,7 @@ export class Code {
                         : Object.hasOwn(AGENT_MEMBERS, k) ? `A new PurrNavMeshAgent takes no ${k}. Set it in a method that asks for the agent, like @on(Events.Spawned) start(agent: PurrNavMeshAgent).`
                         : `PurrNavMeshAgent has no option ${k}. It has ${AGENT_OPTIONS.join(", ")}.`);
                 }
-                (member.way ? way : own).push(`${member.way ?? member.field!} = ${this.typed(expr, member.type)}`);
+                (member.way ? way : own).push(`${member.way ?? member.made ?? member.field!} = ${this.typed(expr, member.type)}`);
             }
             if (way.length) own.push(`way = Navigation.Walker { ${way.join(", ")} }`);
             parts.push(own.length ? `${AGENT_COMPONENT} { ${own.join(", ")} }` : AGENT_COMPONENT);

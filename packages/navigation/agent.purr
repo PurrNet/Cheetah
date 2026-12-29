@@ -31,6 +31,7 @@ component Agent
     bool updateRotation = true; // ...and turns it the way it goes
     bool stopped; // it stays on its path and doesn't walk
     bool enabled = true;
+    float3? sent; // where one that isn't there yet is to go: what makes it says so, and it's sent as it comes
 
     // The package's own from here
     float3 velocity; // in the world
@@ -92,6 +93,12 @@ bool Settle(mut Agent agent, float3 feet) given (World purrWorld)
     agent.velocity = float3(0);
     agent.desired = float3(0);
     return false;
+}
+
+// One made with a place to go has its path before the match's other code first asks it
+event(EarlySpawned) SendNew(mut Agent agent, World world)
+{
+    if (agent.sent is float3 to) SetDestination(agent, this, to);
 }
 
 // ---------------------------------------------------------------- the walk
@@ -390,6 +397,7 @@ bool Hears(mut Agent agent, Entity self, float3 to, string call) given (Time pur
 // Sends it to the point of the ground nearest `to`. False where it has no ground to walk now: it goes once it has
 bool SetDestination(mut Agent agent, Entity self, float3 to) given (World purrWorld)
 {
+    agent.sent = null;
     if (!Hears(agent, self, to, "SetDestination")) return false;
     agent.way.destination = to;
     agent.way.wants = true;
@@ -405,6 +413,7 @@ bool SetDestination(mut Agent agent, Entity self, float3 to) given (World purrWo
 
 void ResetPath(mut Agent agent)
 {
+    agent.sent = null;
     agent.way.wants = false;
     agent.way.route = default;
 }

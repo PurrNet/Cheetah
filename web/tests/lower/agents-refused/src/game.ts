@@ -38,8 +38,9 @@ export class Crate extends Simulated {
         for (const one of Movable.findAll()) if (one.crate !== this) one.agent.resetPath();
         const made = Movable.spawn({});
         made.agent.speed = 3; // expect: PTS0002 includes: This spawn is queued
-        made.agent.setDestination(Vec3.zero); // expect: PTS0002 includes: This spawn is queued
-        made.agent.isStopped = true; // expect: PTS0002 includes: This spawn is queued
+        made.agent.setDestination(Vec3.zero); // expect: PTS0002 includes: Send it in Movable.spawn({ agent: { destination: ... } }) instead
+        made.agent.isStopped = true; // expect: PTS0002 includes: Set it in Movable.spawn({ agent: { isStopped: ... } }) instead
+        made.agent.warp(Vec3.zero); // expect: PTS0002 includes: Call it once Movable is there
         Movable.spawn({ body: { type: "dynamic" } }); // expect: PTS0004 includes: is a dynamic Body, which the physics moves
         Movable.spawn({ body: { type: "dynamic" }, agent: { updatePosition: false } });
     }
@@ -56,7 +57,7 @@ export const Two = defineEntity({
     second: new PurrNavMeshAgent(), // expect: PTS0008 includes: can only have one PurrNavMeshAgent
 });
 export const Wide = defineEntity({ dog: Dog, agent: new PurrNavMeshAgent({ width: 2 }) }); // expect: PTS0010 PTS0002 // expect: PTS0002 includes: PurrNavMeshAgent has no option width. It has speed
-export const Sent = defineEntity({ dog: Dog, agent: new PurrNavMeshAgent({ isStopped: true }) }); // expect: PTS0010 PTS0002 // expect: PTS0002 includes: Set it in a method that asks for the agent
+export const Sent = defineEntity({ dog: Dog, agent: new PurrNavMeshAgent({ velocity: Vec3.zero }) }); // expect: PTS0010 PTS0002 // expect: PTS0002 includes: Set it in a method that asks for the agent
 
 export class Maker extends Simulated {
     @on(Events.Spawned) make() {

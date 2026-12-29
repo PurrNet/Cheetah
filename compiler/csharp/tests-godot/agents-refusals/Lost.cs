@@ -6,6 +6,7 @@ using PurrNet.Cheetah;
 public partial class Lost : SimulatedIdentity
 {
     [Export] public NavigationAgent3D Godots;
+    [Export] public PackedScene Scene;
     static PurrNavigationAgent3D shared;
     public bool Any;
 
@@ -17,6 +18,18 @@ public partial class Lost : SimulatedIdentity
         agent.QueueFree(); // expect: PGC0003
         Any = agent.Name == "Agent"; // expect: PCS0542
         shared.TargetPosition = Position; // expect: PCS0530
+    }
+
+    // What's under a new node comes with it as the tick ends, before it's added and after
+    [Simulate]
+    void Made()
+    {
+        var one = Scene.Instantiate<Lost>();
+        one.GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D").TargetPosition = Position; // expect: PCS0524
+        AddChild(one);
+        var two = Scene.Instantiate<Lost>();
+        AddChild(two);
+        two.GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D").TargetPosition = Position; // expect: PCS0524
     }
 
     [Simulate]

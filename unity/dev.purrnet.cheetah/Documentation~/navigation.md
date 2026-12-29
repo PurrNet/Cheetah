@@ -97,6 +97,8 @@ public class Chaser : SimulatedIdentity
   and move the object by the agent's `desiredVelocity`.
 
 - **Agent Type** is whose NavMesh it walks, by its name in the Navigation window.
+- **One you just made can be sent at once**: `wolf.GetComponent<PurrNavMeshAgent>().SetDestination(den);` works on the line
+  after `var wolf = Instantiate(wolfPrefab);`, and so does setting its `speed`.
 
 - **A HUD or an animation reads it** on any machine as simulated code does. To send it somewhere from there, send a
   [command](commands.md).

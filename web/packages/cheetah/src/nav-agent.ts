@@ -33,6 +33,10 @@ export interface PurrNavMeshAgentOptions {
     readonly updateRotation?: boolean;
     /** Whether it walks (default `true`). */
     readonly enabled?: boolean;
+    /** Whether it stays where it is and keeps its path (default `false`). */
+    readonly isStopped?: boolean;
+    /** Where it goes as it's spawned, as `setDestination` sends it (default: nowhere). */
+    readonly destination?: Vec3;
 }
 
 /** Walks its entity over the ground of the match, which `Navigation.setGround` lays, to where a simulated method sends it. */
@@ -65,11 +69,11 @@ export class PurrNavMeshAgent implements PhysicsComponent<PurrNavMeshAgentOption
     enabled: boolean;
 
     /** Whether it stays where it is and keeps its path. */
-    isStopped: boolean = false;
+    isStopped: boolean;
     /** How fast it walks and where to. */
     velocity: Vec3 = Vec3.zero;
     /** Where it's going: the point of the ground nearest what it was given, or as near that as its path comes. Where it stands with nowhere to go. */
-    destination: Vec3 = Vec3.zero;
+    destination: Vec3;
     /** Where it moves the entity: on the ground, and `baseOffset` above it. Set, it's put on the ground nearest that and goes on from there. */
     nextPosition: Vec3 = Vec3.zero;
 
@@ -105,6 +109,8 @@ export class PurrNavMeshAgent implements PhysicsComponent<PurrNavMeshAgentOption
         this.updatePosition = options.updatePosition ?? true;
         this.updateRotation = options.updateRotation ?? true;
         this.enabled = options.enabled ?? true;
+        this.isStopped = options.isStopped ?? false;
+        this.destination = options.destination ?? Vec3.zero;
     }
 
     /** Sends it to the point of the ground nearest `target`. False where no way leads there. Asked for the same place again, it goes on. */
