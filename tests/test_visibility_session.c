@@ -644,7 +644,7 @@ typedef struct visibility_wire {
     purr_transport inner;
     uint32_t number, tick; // What the newest WELCOME read names, and its kind (SEND_*: 2 a whole
     uint8_t kind;          // projection, 3 a repair, 4 a repair's hashes, 5 its patch)
-    uint8_t held[64];      // The newest WELCOME of `hold`'s kind
+    uint8_t held[PURR_NET_MTU]; // The newest WELCOME or repair chunk of `hold`'s kind
     uint32_t held_size, held_number;
     purr_address held_from;
     uint8_t hold;
@@ -690,13 +690,47 @@ static uint32_t visibility_wire_receive(void *self, purr_address *from, void *da
     }
     uint32_t size = w->inner.receive(w->inner.self, from, data, capacity);
     const uint8_t *bytes = data;
-    // Protocol 30 connected packets: 3-byte header (magic2, 0x80|type) + 8-byte session tag (11 bytes total).
-    // CHUNK (4) and SPARE (14): u32 number at 11, u32 index/first at 15, then SPARE stride at 19, group at 20.
+    // Protocol 38 connected packets: 3-byte header (magic2, 0x80|type) + 8-byte session tag (11 bytes total).
+    // CHUNK (4): u8 flags at 11 (bits 0..1: repair kind 1..3, bit 3: multi-chunk, bit 4: has_index), varint number,
+    // optional varint tick & total_size, optional varint index, then payload bytes to end of datagram.
+    // SPARE (14): u32 number at 11, u32 first at 15, stride at 19, group at 20.
     // SERVER is connected type 6.
     for (; size >= 4u; size = w->inner.receive(w->inner.self, from, data, capacity)) {
         const uint8_t kind = (bytes[2] & 0x80u) ? (uint8_t)(bytes[2] & 0x7Fu) : 0u;
         uint32_t number = 0, index = 0;
-        if (size >= 19u && (kind == 4u || kind == 14u)) {
+        if (kind == 4u && size >= 12u) {
+            const uint8_t flags = bytes[11];
+            const uint8_t repair_code = flags & 3u;
+            purr_reader r = {bytes, size, 12u, false};
+            if (repair_code) {
+                const bool multi = (flags & 8u) != 0;
+                const bool has_index = (flags & 16u) != 0;
+                number = purr_read_varint(&r);
+                const uint32_t tick = purr_read_varint(&r);
+                const uint32_t declared_total = multi ? purr_read_varint(&r) : 0u;
+                index = has_index ? purr_read_varint(&r) : 0u;
+                const uint32_t total_size = multi ? declared_total : (r.at < size ? size - r.at : 0u);
+                if (!r.failed) {
+                    const uint8_t transfer_kind = (uint8_t)(3u + repair_code - 1u);
+                    if (number > w->number) {
+                        w->number = number;
+                        w->tick = tick;
+                        w->kind = transfer_kind;
+                        if (w->lose_hashes && w->kind == 4u) w->lose_number = number;
+                        if (number == w->watch) w->watch_chunks = total_size / (PURR_NET_MTU - 200u) + (total_size % (PURR_NET_MTU - 200u) != 0u);
+                    }
+                    if (number && transfer_kind == w->hold && number >= w->held_number && size <= sizeof w->held) {
+                        memcpy(w->held, bytes, size);
+                        w->held_size = size;
+                        w->held_number = number;
+                        w->held_from = *from;
+                    }
+                }
+            } else {
+                number = purr_read_u32(&r);
+                index = purr_read_u32(&r);
+            }
+        } else if (kind == 14u && size >= 19u) {
             memcpy(&number, bytes + 11, 4);
             memcpy(&index, bytes + 15, 4);
         }
@@ -1846,6 +1880,96 @@ PURR_TEST(visibility_small_repairs_go_in_more_datagrams_once_one_was_lost)
         printf("small repairs: datagrams %u/%u/%u, updates from WELCOME to adopted %u/%u/%u\n",
             seen[CLEAN], seen[LOST], seen[COPIED], waited[CLEAN], waited[LOST], waited[COPIED]);
     }
+    purr_client_destroy(client);
+    purr_server_destroy(server);
+    purr_loopback_destroy(net);
+    visibility_continuous = false;
+}
+
+typedef struct repair_wire_probe {
+    purr_transport inner;
+    uint32_t welcomes_after_join;
+    bool joined;
+    uint64_t tag;
+    uint8_t inject[PURR_NET_MTU];
+    uint32_t inject_size;
+    purr_address from;
+} repair_wire_probe;
+
+static void repair_probe_send(void *self, purr_address to, const void *data, uint32_t size)
+{
+    repair_wire_probe *p = self;
+    p->inner.send(p->inner.self, to, data, size);
+}
+
+static uint32_t repair_probe_receive(void *self, purr_address *from, void *data, uint32_t capacity)
+{
+    repair_wire_probe *p = self;
+    if (p->inject_size && p->inject_size <= capacity) {
+        const uint32_t n = p->inject_size;
+        p->inject_size = 0;
+        memcpy(data, p->inject, n);
+        *from = p->from;
+        return n;
+    }
+    const uint32_t size = p->inner.receive(p->inner.self, from, data, capacity);
+    if (size >= 4u) {
+        p->from = *from;
+        const uint8_t *b = data;
+        if ((b[2] & 0x80u) && size >= 11u) memcpy(&p->tag, b + 3, 8);
+        if (p->joined && !(b[2] & 0x80u) && b[3] == 2u) p->welcomes_after_join++;
+    }
+    return size;
+}
+
+PURR_TEST(visibility_repairs_send_no_welcome_and_reject_bad_repair_chunks)
+{
+    visibility_continuous = true;
+    purr_loopback *net = purr_loopback_create(9941);
+    PURR_REQUIRE(net);
+    purr_loopback_set_conditions(net, (purr_net_conditions){.latency = 0.04, .jitter = 0.01, .loss = 0.05});
+    purr_server *server = purr_server_create(&(purr_server_desc){.game = &visibility_game,
+        .transports = {purr_loopback_endpoint(net, 1)}}, 0);
+    repair_wire_probe wire = {.inner = purr_loopback_endpoint(net, 2)};
+    const purr_transport transport = {.self = &wire, .send = repair_probe_send, .receive = repair_probe_receive};
+    uint32_t sampled = 5;
+    purr_client *client = purr_client_create(&(purr_client_desc){.game = &visibility_game, .transport = transport,
+        .server = purr_loopback_address(1), .sample = visibility_sample, .user = &sampled, .lead = 2}, 0);
+    PURR_REQUIRE(server && client);
+    double now = 0.0;
+    bool injected = false;
+    for (uint32_t step = 1; step <= 480; step++) {
+        now = (double)step / 60.0;
+        purr_loopback_set_time(net, now);
+        purr_client_update(client, now);
+        purr_server_update(server, now);
+        const purr_client_status status = purr_client_status_of(client);
+        if (!wire.joined && status.state == PURR_SESSION_CONNECTED && status.verified_tick > 10u) wire.joined = true;
+        if (!injected && step >= 180u && wire.joined && wire.tag) {
+            injected = true;
+            // Authenticated hostile self-describing repair chunks (bad flags, non-canonical multi/index,
+            // zero total_size, bad index, past tick, empty payload) must all be ignored without corrupting state.
+            for (uint32_t bad = 0; bad < 6u; bad++) {
+                purr_writer w = {wire.inject, sizeof wire.inject, 0, false, false};
+                purr_write_u16(&w, 0x5449u);
+                purr_write_u8(&w, (uint8_t)(0x80u | 4u));
+                purr_write_u64(&w, wire.tag);
+                const uint8_t flags = bad == 0u ? 0x80u : bad == 1u ? (1u | 8u) : bad == 2u ? (1u | 16u)
+                    : bad == 4u ? (1u | 8u | 16u) : 1u;
+                purr_write_u8(&w, flags);
+                purr_write_varint(&w, 9999u);
+                purr_write_varint(&w, bad == 3u ? 1u : status.verified_tick + 5u);
+                if (flags & 8u) purr_write_varint(&w, bad == 1u ? 10u : 2500u);
+                if (flags & 16u) purr_write_varint(&w, bad == 4u ? 5u : 1u);
+                if (bad != 5u) for (uint32_t k = 0; k < 10u; k++) purr_write_u8(&w, 0u);
+                wire.inject_size = w.size;
+                purr_client_update(client, now);
+            }
+        }
+    }
+    const purr_client_status status = purr_client_status_of(client);
+    PURR_CHECK(wire.joined && injected && wire.welcomes_after_join == 0u);
+    PURR_CHECK(status.state == PURR_SESSION_CONNECTED && status.repairs >= 5u && status.resyncs == 0u && status.world_resends == 0u);
     purr_client_destroy(client);
     purr_server_destroy(server);
     purr_loopback_destroy(net);
