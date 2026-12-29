@@ -1,6 +1,8 @@
-// Deterministic navigation mesh (`Navigation.NavMesh`, `PathStatus`) in simulated TypeScript.
-// Lowers to packages/navigation (`Navigation.NavMesh`, `Navigation.PathStatus`).
+// Deterministic navigation meshes (`Navigation.NavMesh`, `PathStatus`) in simulated TypeScript, and the ground of the match,
+// which entities are given (`Navigation.setGround`) and agents walk (nav-agent.ts).
+// Lowers to packages/navigation (`Navigation.NavMesh`, `Navigation.SetGround`).
 
+import type { EntityHandle, Simulated } from "./authoring.js";
 import type { Geometry } from "./geometry.js";
 import type { f32, i32 } from "./math.js";
 import { Vec3 } from "./math.js";
@@ -18,17 +20,25 @@ export { NavPathStatus as PathStatus };
 export namespace Navigation {
     export import PathStatus = NavPathStatus;
 
-    /** Result of `NavMesh.findPath(from, to, mask?)`. */
+    /** Result of `Navigation.findPath(from, to, mask?)` and `NavMesh.findPath`. */
     export class Path {
         readonly status: PathStatus = PathStatus.Invalid;
         readonly corners: Vec3[] = [];
     }
 
-    /** Result of `NavMesh.raycast(from, to, mask?)`. */
+    /** Result of `Navigation.raycast(from, to, mask?)` and `NavMesh.raycast`. */
     export class Hit {
         /** True when the ray left the walkable surface before reaching `to`. */
         readonly hit: boolean = false;
         /** Where the ray hit the walkable boundary (or `to` if clear). */
+        readonly point: Vec3 = Vec3.zero;
+    }
+
+    /** Result of `Navigation.nearest(point, mask?)`. */
+    export class GroundPoint {
+        /** True when the match has ground that `mask` walks. */
+        readonly found: boolean = false;
+        /** Closest point on it, or the point asked about if there's none. */
         readonly point: Vec3 = Vec3.zero;
     }
 
@@ -40,6 +50,30 @@ export namespace Navigation {
         readonly triangle: i32 = -1;
         /** Closest point on the walkable surface. */
         readonly point: Vec3 = Vec3.zero;
+    }
+
+    /**
+     * Gives an entity the ground that's walked on it, from the next tick on: `navMesh`, in the entity's own space. It moves
+     * and turns with the entity and goes when the entity does. Agents (`PurrNavMeshAgent`) and the queries below walk it. A new
+     * one replaces it, and an empty one (`new Navigation.NavMesh()`) takes it away. Only in simulated code.
+     */
+    export function setGround(_entity: Simulated | EntityHandle, _navMesh: NavMesh): void {
+        throw simulatedOnly("Navigation.setGround(...)");
+    }
+
+    /** Shortest path over the ground of the match, from the ground nearest `from`. Only in simulated code. */
+    export function findPath(_from: Vec3, _to: Vec3, _mask?: i32): Path {
+        throw simulatedOnly("Navigation.findPath(...)");
+    }
+
+    /** Nearest point of the ground of the match matching `mask` (default -1 = all areas). Only in simulated code. */
+    export function nearest(_point: Vec3, _mask?: i32): GroundPoint {
+        throw simulatedOnly("Navigation.nearest(...)");
+    }
+
+    /** Casts a ray along the ground nearest `from`, toward `to`. Only in simulated code. */
+    export function raycast(_from: Vec3, _to: Vec3, _mask?: i32): Hit {
+        throw simulatedOnly("Navigation.raycast(...)");
     }
 
     /** Deterministic triangle navigation mesh (up is +Y, triangles face up). */

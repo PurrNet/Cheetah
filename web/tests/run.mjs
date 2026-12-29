@@ -150,6 +150,9 @@ if (browser) run('the 2D demo drawn with PixiJS (tests/pixi.mjs)', process.execP
 run('Animator clip bake and Three.js pose playback (tests/animator.mjs)', process.execPath, [
     join(web, 'tests', 'animator.mjs'), '--purr', resolve(purr), '--browser', browser,
 ]);
+run('agents that walk ground laid in code, as the page reads them (tests/agents.mjs)', process.execPath, [
+    join(web, 'tests', 'agents.mjs'), '--purr', resolve(purr), '--browser', browser,
+]);
 run('who joins, checked by the game on a page and beside a dedicated server (tests/auth.mjs)', process.execPath, [
     join(web, 'tests', 'auth.mjs'), '--purr', resolve(purr), '--browser', browser,
 ]);

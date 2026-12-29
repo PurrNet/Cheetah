@@ -1,0 +1,261 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "agents";
+}
+
+scene Main { }
+
+component Floor
+{
+    float size = 12.0;
+}
+
+component Prey
+{
+}
+
+component Dog
+{
+    float3 goal;
+    Entity<Prey> prey;
+    bool arrived;
+    int turns;
+    Navigation.PathStatus way;
+    float left;
+}
+
+component Kennel
+{
+    int out;
+    float3 near;
+    bool sees;
+}
+
+component DogEntity { }
+
+component Cart { }
+
+event(Spawned) Floor_lay(Floor purrSelf)
+{
+    mut Geometry.Mesh mesh = Geometry.Mesh { };
+    mesh.AddGrid(float3(0, 0, 0), float2(purrSelf.size, purrSelf.size), int2(6, 6), default);
+    Navigation.SetGround(this, Navigation.FromMesh(mesh));
+}
+
+command() Floor_clear(with Floor, World purrWorld, PlayerID sender)
+{
+    if (sender == purrWorld.Get<Owner>(this).player)
+    {
+        Floor_lift();
+    }
+}
+
+void Floor_lift() given (Entity<Floor> purrEntity)
+{
+    Navigation.SetGround(purrEntity, Navigation.NavMesh { });
+}
+
+/// Asked the same goal tick after tick, it goes on.
+[Tick]
+system Dog_chase(mut Dog purrSelf, mut Navigation.Agent agent, World purrWorld)
+{
+    if (purrWorld.Exists(purrSelf.prey))
+    {
+        Navigation.SetDestination(agent, this, purrWorld.Get<Body>(purrSelf.prey).position);
+    }
+    else
+    {
+        if (!Navigation.SetDestination(agent, this, purrSelf.goal))
+        {
+            Navigation.ResetPath(agent);
+        }
+    }
+    purrSelf.arrived = agent.way.route.any && !false && Navigation.Remaining(agent) <= agent.stoppingDistance;
+    purrSelf.way = Navigation.StatusOf(agent);
+    purrSelf.left = Navigation.Remaining(agent);
+    purrSelf.turns = Navigation.CornersOf(agent).count;
+}
+
+[Tick]
+system Dog_sprint(with Dog, mut Navigation.Agent agent)
+{
+    agent.speed += 1.0;
+    agent.speed = Math.Min(agent.speed, 9.0);
+    Navigation.SetMask(agent.way, agent.way.mask | (1 << 3));
+    Navigation.SetMask(agent.way, 1);
+    agent.autoBraking = !agent.stopped && Navigation.IsOnGround(agent, this);
+    agent.velocity = (agent.desired * 0.5);
+    if (Navigation.StatusOf(agent) == Navigation.PathStatus.Partial && Math.Distance(Navigation.SteeringTarget(agent, this), Navigation.PathEnd(agent, this)) < 1.0)
+    {
+        agent.stopped = true;
+    }
+}
+
+/// It moves by itself, and the agent goes where it got to.
+[Tick]
+system Dog_shove(with Dog, mut Navigation.Agent agent)
+{
+    agent.updatePosition = false;
+    Navigation.SetPosition(agent, this, (Navigation.NextPosition(agent, this) + float3(0, 0, 1)));
+    Navigation.SetDestination(agent, this, (Navigation.Destination(agent, this) + float3(1, 0, 0)));
+    Navigation.Move(agent, this, float3(0.0, 0.0, 0.1));
+    Dog_halt(Entity<Navigation.Agent>(this));
+}
+
+/// A helper is given the agent itself, whichever entity's it is.
+void Dog_halt(Entity<Navigation.Agent> agent) given (mut World purrWorld)
+{
+    purrWorld.Edit<Navigation.Agent>(agent, purrEdit1)
+    {
+        purrEdit1.stopped = true;
+    }
+    float3 purrValue2 = float3(0, 0, 0);
+    purrWorld.Edit<Navigation.Agent>(agent, purrEdit2)
+    {
+        purrEdit2.velocity = purrValue2;
+    }
+}
+
+command() Dog_home(with Dog, mut Navigation.Agent agent, with ownership)
+{
+    if (agent.enabled)
+    {
+        Navigation.Warp(agent, this, float3(0, 0, 0));
+    }
+}
+
+event(PlayerJoined e) Kennel_joined()
+{
+    Spawn(Floor, Transform);
+    Spawn(DogEntity, Dog, Transform { localPosition = float3(1.0, 0.0, 1.0) }, Navigation.Agent { speed = 2.0, stoppingDistance = 1.5, way = Navigation.Walker { mask = 3 } }, Owner { player = e.player });
+    Spawn(Cart, Prey, Body { type = BodyType.Kinematic }, Box, Navigation.Agent { angularSpeed = 360.0 });
+    Spawn(Kennel, Transform);
+}
+
+/// Another entity's: read, set, told, kept in a variable and in a list.
+[Tick]
+system Kennel_call(mut Kennel purrSelf, Transform purrTransform, query (with DogEntity) purrAllDogEntity, mut World purrWorld)
+{
+    mut List<Entity<Navigation.Agent>> agents = [];
+    purrSelf.out = 0;
+    foreach (var purrRow1 in purrAllDogEntity)
+    {
+        Entity<Navigation.Agent> agent = Entity<Navigation.Agent>(purrRow1.entity);
+        agents.Add(agent);
+        if (purrWorld.Get<Navigation.Agent>(agent).stopped || !purrAgent_isOnNavMesh(purrWorld, agent))
+        {
+            continue;
+        }
+        purrWorld.Edit<Navigation.Agent>(agent, purrEdit3)
+        {
+            purrEdit3.speed *= 1.5;
+        }
+        purrAgent_set_areaMask(purrWorld, agent, purrWorld.Get<Navigation.Agent>(agent).way.mask | (2));
+        float3 purrValue4 = purrWorld.Get<Navigation.Agent>(agent).desired;
+        purrWorld.Edit<Navigation.Agent>(agent, purrEdit4)
+        {
+            purrEdit4.velocity = purrValue4;
+        }
+        if (purrAgent_setDestination(purrWorld, Entity<Navigation.Agent>(purrRow1.entity), purrTransform.localPosition))
+        {
+            purrSelf.out += 1;
+        }
+        purrAgent_set_destination(purrWorld, agent, purrAgent_steeringTarget(purrWorld, Entity<Navigation.Agent>(purrRow1.entity)));
+        purrAgent_resetPath(purrWorld, Entity<Navigation.Agent>(purrRow1.entity));
+    }
+    foreach (var agent in agents)
+    {
+        purrAgent_move(purrWorld, agent, float3(1, 0, 0));
+    }
+}
+
+[Tick]
+system Kennel_looks(mut Kennel purrSelf, Transform purrTransform)
+{
+    PurrNavPath way = purrGroundPath(purrTransform.localPosition, float3(0, 0, 0), -1);
+    PurrNavGround ground = purrGroundNearest(purrTransform.localPosition, 1);
+    if (ground.found && way.status != Navigation.PathStatus.Invalid)
+    {
+        purrSelf.near = way.corners.count > 1 ? way.corners[1] : ground.point;
+    }
+    purrSelf.sees = !purrGroundRaycast(purrTransform.localPosition, float3(0, 0, 0), -1).hit;
+}
+
+struct PurrNavHit { bool hit; float3 point; }
+
+struct PurrNavPath { Navigation.PathStatus status; List<float3> corners; }
+
+struct PurrNavGround { bool found; float3 point; }
+PurrNavGround purrGroundNearest(float3 p, int mask)
+{
+    bool there = Navigation.BakedNearest("", p, mask, out var pt);
+    return PurrNavGround { found = there, point = pt };
+}
+
+PurrNavPath purrGroundPath(float3 from, float3 to, int mask)
+{
+    mut List<float3> corners = [];
+    Navigation.PathStatus st = Navigation.BakedPath("", from, to, mask, corners);
+    return PurrNavPath { status = st, corners = corners };
+}
+
+PurrNavHit purrGroundRaycast(float3 from, float3 to, int mask)
+{
+    bool blocked = Navigation.BakedRaycast("", from, to, mask, out var pt);
+    return PurrNavHit { hit = blocked, point = pt };
+}
+
+bool purrAgent_isOnNavMesh(World world, Entity<Navigation.Agent> entity)
+{
+    return Navigation.IsOnGround(world.Get<Navigation.Agent>(entity), entity);
+}
+
+void purrAgent_move(mut World world, Entity<Navigation.Agent> entity, float3 to)
+{
+    world.Edit<Navigation.Agent>(entity, agent)
+    {
+        Navigation.Move(agent, entity, to);
+    }
+}
+
+void purrAgent_resetPath(mut World world, Entity<Navigation.Agent> entity)
+{
+    world.Edit<Navigation.Agent>(entity, agent)
+    {
+        Navigation.ResetPath(agent);
+    }
+}
+
+bool purrAgent_setDestination(mut World world, Entity<Navigation.Agent> entity, float3 to)
+{
+    mut bool said = default;
+    world.Edit<Navigation.Agent>(entity, agent)
+    {
+        said = Navigation.SetDestination(agent, entity, to);
+    }
+    return said;
+}
+
+void purrAgent_set_areaMask(mut World world, Entity<Navigation.Agent> entity, int to)
+{
+    world.Edit<Navigation.Agent>(entity, agent)
+    {
+        Navigation.SetMask(agent.way, to);
+    }
+}
+
+void purrAgent_set_destination(mut World world, Entity<Navigation.Agent> entity, float3 to)
+{
+    world.Edit<Navigation.Agent>(entity, agent)
+    {
+        Navigation.SetDestination(agent, entity, to);
+    }
+}
+
+float3 purrAgent_steeringTarget(World world, Entity<Navigation.Agent> entity)
+{
+    return Navigation.SteeringTarget(world.Get<Navigation.Agent>(entity), entity);
+}
