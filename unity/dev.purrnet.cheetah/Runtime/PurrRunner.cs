@@ -2390,6 +2390,7 @@ namespace PurrNet.Cheetah.Unity
             showPlaced.Begin();
             ViewsPlaced?.Invoke(this);
             showPlaced.End();
+            if (madeWhole.Count > 0) PartsGone();
             if (waking.Count > 0 || remade.Count > 0) Wake();
             showActive.Begin();
             // Each GameObject on or off as its entity is (PurrRunner.Active.cs)
@@ -3496,6 +3497,25 @@ namespace PurrNet.Cheetah.Unity
             return view;
         }
 
+        // The prefabs' instances made this frame, whose parts may not all be in the match: one it destroyed before this
+        // machine joined, or before the instance was made again, is off, as it is where it was seen going
+        readonly List<PurrEntity> madeWhole = new List<PurrEntity>();
+
+        void PartsGone()
+        {
+            foreach (var view in madeWhole)
+            {
+                if (view == null || !ReferenceEquals(view.runner, this) || map?.Of(view.SourceAsset) is not { scene: false } a) continue;
+                for (var node = 1; node < a.nodes.Length; node++)
+                {
+                    var part = FoundIn(view.transform, a.nodes[node]);
+                    if (part == null || part.TryGetComponent<PurrEntity>(out var its) && ReferenceEquals(its.runner, this) && its.Row >= 0) continue;
+                    part.gameObject.SetActive(false); // MakeView turns it on should its entity come back
+                }
+            }
+            madeWhole.Clear();
+        }
+
         // Wakes what was made for this frame's entities, now that each is placed: a GameObject that left the packet
         // meanwhile was let go, and stays asleep.
         void Wake()
@@ -3525,6 +3545,7 @@ namespace PurrNet.Cheetah.Unity
             view.PlacedUnder = null;
             view.Posed = false;
             view.ActiveKnown = false; // (PurrRunner.Active.cs)
+            if (view.MadeFrom != null && !view.Authored && view.SourceNode == 0 && map?.Of(view.SourceAsset) is { scene: false, nodes: { Length: > 1 } }) madeWhole.Add(view);
             return view;
         }
 
@@ -4210,12 +4231,13 @@ namespace PurrNet.Cheetah.Unity
 
         // A scene's object whose entity stays as its scene goes, Scene.Keep's (simulated code's DontDestroyOnLoad): to
         // Unity's DontDestroyOnLoad, as Unity keeps it, where the match has it at the top. One under another entity's
-        // object goes where that one does.
+        // object goes where that one does. So does an instance of a prefab that woke in the scene: in a game that keeps
+        // or moves none, to the scene that is active next.
         void KeepStaying(int count)
         {
             foreach (var view in shown.Values)
             {
-                if (view == null || !view.Authored || view.Row < 0 || view.Row >= count || !ReferenceEquals(byRow[view.Row], view)) continue;
+                if (view == null || view.Row < 0 || view.Row >= count || !ReferenceEquals(byRow[view.Row], view)) continue;
                 if (!scenesGoing.Contains(view.gameObject.scene)) continue;
                 var entity = packet.Entity(view.Row);
                 if (entity.hasParent && !IsScene((int)entity.parent)) continue;
@@ -4225,11 +4247,17 @@ namespace PurrNet.Cheetah.Unity
                     && its.IsValid() && its.isLoaded && !scenesGoing.Contains(its))
                 {
                     UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(view.gameObject, its);
-                    view.KeptAcross = true;
+                    view.KeptAcross = view.Authored; // (A prefab's instance goes to the pool as any)
+                    continue;
+                }
+                var active = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+                if (!view.Authored && !movesScenes && active.isLoaded && !scenesGoing.Contains(active) && !scenesKept.Contains(active))
+                {
+                    UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(view.gameObject, active);
                     continue;
                 }
                 DontDestroyOnLoad(view.gameObject);
-                view.KeptAcross = true;
+                view.KeptAcross = view.Authored;
             }
             scenesGoing.Clear();
         }
