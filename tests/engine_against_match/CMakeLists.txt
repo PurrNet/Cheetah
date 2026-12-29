@@ -21,3 +21,8 @@ endfunction()
 if(PURR_GODOT) # Its addon is the purr_godot_addon target's
     purr_engine_against_match(godot --godot "${PURR_GODOT}" --addon "${CMAKE_BINARY_DIR}/godot/addons/purr")
 endif()
+if(PURR_UNITY_EDITORS) # The first of them: known.txt is one version's list
+    list(GET PURR_UNITY_EDITORS 0 editor)
+    purr_engine_against_match(unity --unity "${editor}")
+    set_tests_properties(purr_engine_against_match_unity PROPERTIES TIMEOUT 3600)
+endif()

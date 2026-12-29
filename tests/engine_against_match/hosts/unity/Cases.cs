@@ -34,6 +34,7 @@ namespace EngineAgainstMatch
         static Scene scene;
         static readonly List<(GameObject on, string script, object[] values)> scripts = new List<(GameObject, string, object[])>();
         static readonly List<(GameObject on, string what, string kind, string made)> watches = new List<(GameObject, string, string, string)>();
+        static readonly HashSet<GameObject> unitys = new HashSet<GameObject>();
         static readonly List<Action> later = new List<Action>();
 
         public static void MakeAll(Action<GameObject> asSimulated)
@@ -114,6 +115,7 @@ namespace EngineAgainstMatch
             now = null;
             scripts.Clear();
             watches.Clear();
+            unitys.Clear();
             later.Clear();
         }
 
@@ -139,7 +141,7 @@ namespace EngineAgainstMatch
 
         static Type ScriptType(string name) => AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "Assembly-CSharp")?.GetType(name);
 
-        static void Give(Component on, object[] values)
+        static void Give(UnityEngine.Object on, object[] values)
         {
             for (var i = 0; i < values.Length; i += 2)
             {
@@ -187,6 +189,27 @@ namespace EngineAgainstMatch
             scripts.Add((on, script, values));
             return on;
         }
+
+        /// <summary>An asset of a ScriptableObject of the folder's scripts/, with its public fields given.</summary>
+        protected static ScriptableObject Data(string script, string name, params object[] values)
+        {
+            if (!now.scripts.Contains(script)) now.scripts.Add(script);
+            var type = ScriptType(script);
+            if (type == null && simulate == null) throw new Exception($"{now.name}: no script is named {script}");
+            if (type == null) return null;
+            var made = ScriptableObject.CreateInstance(type);
+            Give(made, values);
+            return Saved(made, name);
+        }
+
+        /// <summary>Its animator stays Unity's own in the match too: one that nobody made simulated.</summary>
+        protected static GameObject Unitys(GameObject on)
+        {
+            unitys.Add(on);
+            return on;
+        }
+
+        public static bool IsUnitys(GameObject on) => unitys.Contains(on);
 
         /// <summary>Sets a member of one of Unity's own components by its name, once the scene's are what they'll be.</summary>
         protected static void Set(GameObject on, string component, string member, object value)

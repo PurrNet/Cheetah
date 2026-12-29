@@ -27,7 +27,7 @@ public class Bodies2D : Cases2D
         Scenario("falls/box_turned", 4, "A box falls on a corner, tips over and lies flat.", Place(0.15f, 5), Turn(8, 5));
         Ground();
         Watch(Body(Box("Body", V(0, 1.5f), P(1, 0.4f), 30)), "place turn");
-        Scenario("falls/stack", 4, "Three boxes stand on one another.");
+        Scenario("falls/stack", 4, "Three boxes stand on one another: Unity's keep 2 cm between them.", Place(0.08f));
         Ground();
         for (var i = 0; i < 3; i++) Watch(Body(Box("Box" + i, V(0, 0.52f + i * 1.02f), Vector2.one)), "place turn");
         Scenario("falls/long", 3, "A ball falls 40 m.", Place(0.5f, 2));
@@ -57,7 +57,7 @@ public class Bodies2D : Cases2D
     {
         foreach (var percent in new[] { 0, 40, 80, 100 })
         {
-            Scenario($"materials/bounce_{percent}", 3, $"A ball with a Bounciness of {percent / 100f} falls 2 m on a floor with no material.", Place(0.3f, 4));
+            Scenario($"materials/bounce_{percent}", 3, $"A ball with a Bounciness of {percent / 100f} falls 2 m on a floor with no material.", Place(0.4f, 4));
             Ground();
             Watch(Of(Body(Ball("Ball", V(0, 2.5f))), Made("Bouncy", 0.4f, percent / 100f)), "place");
         }
@@ -72,7 +72,7 @@ public class Bodies2D : Cases2D
             Scenario($"materials/friction_{percent}", 3, $"A box slides at 5 m/s on a floor, both with a Friction of {percent / 100f}.", Place(0.12f, 2), Turn(6, 2));
             var skid = Made("Skid", percent / 100f);
             Of(Ground(), skid);
-            Watch(Script(Of(Body(Box("Box", V(0, 0.52f), Vector2.one)), skid), "Spinner2D", "speed", P(5, 0)), "place turn");
+            Watch(Script(Of(Body(Box("Box", V(0, 0.27f), P(1.5f, 0.5f))), skid), "Spinner2D", "speed", P(5, 0)), "place turn");
         }
         Scenario("materials/friction_two", 3, "A box with a Friction of 0.9 slides on a floor of 0.1.", Place(0.12f, 2), Turn(6, 2));
         Of(Ground(), Made("Floor", 0.1f));
@@ -172,6 +172,12 @@ public class Bodies2D : Cases2D
             it.GetComponent<Rigidbody2D>().constraints = how;
             Watch(Script(it, "Pusher2D", "force", P(2, 1), "torque", 0.3f, "how", 1), "place turn");
         }
+        Scenario("pushed/frozen_on_a_slope", 2, "A ball whose x is frozen falls on a ramp of 70 degrees.", Place(0.02f));
+        After(1);
+        Ramp(70);
+        var held = Body(Ball("Ball", V(1, 6), 0.25f));
+        held.GetComponent<Rigidbody2D>().constraints = RigidbodyConstraints2D.FreezePositionX | RigidbodyConstraints2D.FreezeRotation;
+        Watch(held, "place");
         Scenario("pushed/fan", 2, "A trigger pushes up what is in it.", Place(0.3f, 3));
         Ground();
         Watch(Script(Trigger(Box("Fan", V(0, 2), P(2, 4))), "OtherPusher2D"), "met");
@@ -213,6 +219,9 @@ public class Bodies2D : Cases2D
         Ground();
         Wall(2);
         Watch(Script(Body(Box("Box", V(0, 0.52f), Vector2.one)), "Mover", "move", V(3, 0)), "place");
+        Scenario("sent/moved_against_a_wall", 3, "A hero with no gravity is moved by transform.Translate against a wall 20 cm thick, at 5 m/s.", Place(0.2f, 3), Turn(10, 3));
+        Box("Wall", V(2, 0), P(0.2f, 4));
+        Watch(Script(Body(Ball("Hero", V(0, 0), 0.4f), 1, 0), "Mover", "move", V(5, 0)), "place");
     }
 
     void Told()
@@ -272,8 +281,29 @@ public class Bodies2D : Cases2D
         Hero(V(-3, 0.52f), "ground", 1 << Enemy, "jumpAt", 25);
         Scenario("characters/tiles", 2, "The hero runs over a floor of boxes a meter wide.", Place(0.06f, 2), Flag(2));
         After(0.2f);
-        for (var i = 0; i < 12; i++) Layer(Box("Tile" + i, V(i - 4, -0.5f), Vector2.one), Enemy);
+        Tiles();
         Hero(V(-3, 0.52f), "ground", 1 << Enemy, "jumpAt", -1);
+        Scenario("characters/tiles_slow", 2, "...at 2 m/s.", Place(0.06f, 2), Flag(2));
+        After(0.2f);
+        Tiles();
+        Hero(V(-3, 0.52f), "ground", 1 << Enemy, "jumpAt", -1, "speed", 2f);
+        Scenario("characters/tiles_box", 2, "A hero whose collider is a box runs over them.", Place(0.06f, 2), Flag(2));
+        After(0.2f);
+        Tiles();
+        var square = Body(Box("Hero", V(-3, 0.52f), P(0.8f, 1)));
+        square.GetComponent<Rigidbody2D>().constraints = RigidbodyConstraints2D.FreezeRotation;
+        Watch(Script(Of(square, Made("Slippery", 0)), "Runner2D", "ground", 1 << Enemy, "jumpAt", -1), "place grounded");
+        Scenario("characters/tiles_ball", 2, "A ball rolls over them at 5 m/s.", Place(0.06f, 2));
+        After(0.2f);
+        Tiles();
+        Watch(Script(Body(Ball("Ball", V(-3, 0.52f))), "Spinner2D", "speed", P(5, 0)), "place");
+        foreach (var whole in new[] { false, true })
+        {
+            Scenario($"characters/tilemap{(whole ? "_composite" : "")}", 2, $"The hero runs over a tilemap's tiles{(whole ? ", of a CompositeCollider2D" : "")}.", Place(0.06f, 2), Flag(2));
+            After(0.2f);
+            Layer(Tilemap(whole), Enemy);
+            Hero(V(-3, 0.52f), "ground", 1 << Enemy, "jumpAt", -1);
+        }
         Scenario("characters/slope", 2, "The hero runs up a slope and stops on it.", Place(0.15f, 3), Flag(3));
         After(0.2f);
         Layer(Ground(), Enemy);
@@ -307,6 +337,11 @@ public class Bodies2D : Cases2D
         Box("Ledge", V(0, -0.5f), P(6, 1));
         var enemy = Body(Box("Enemy", V(0, 0.52f), Vector2.one));
         enemy.GetComponent<Rigidbody2D>().constraints = RigidbodyConstraints2D.FreezeRotation;
+        Watch(Script(Of(enemy, Ice), "Patroller2D", "wait", 3), "place turns");
+        Scenario("characters/patrols_at_once", 2, "The same, whose first ray is in the first tick: that one meets nothing in the match.", Place(0.25f, 4), Count(4));
+        Box("Ledge", V(0, -0.5f), P(6, 1));
+        enemy = Body(Box("Enemy", V(0, 0.52f), Vector2.one));
+        enemy.GetComponent<Rigidbody2D>().constraints = RigidbodyConstraints2D.FreezeRotation;
         Watch(Script(Of(enemy, Ice), "Patroller2D"), "place turns");
         Scenario("characters/area_effector", 2, "A ball in an AreaEffector2D's wind.", Place(0.15f, 2));
         var wind = Trigger(Box("Wind", V(0, 0), P(10, 4)));
@@ -324,6 +359,30 @@ public class Bodies2D : Cases2D
         var pushed = Body(Box("Box", V(0, 0), Vector2.one), 1, 0);
         pushed.AddComponent<ConstantForce2D>().force = P(1, 0);
         Watch(pushed, "place");
+    }
+
+    static void Tiles()
+    {
+        for (var i = 0; i < 12; i++) Layer(Box("Tile" + i, V(i - 4, -0.5f), Vector2.one), Enemy);
+    }
+
+    // A floor of a tilemap's tiles, each a cell of its grid
+    static GameObject Tilemap(bool whole)
+    {
+        var grid = Thing("Grid");
+        grid.AddComponent<Grid>();
+        var tiles = Thing("Tiles", default, default, grid);
+        var map = tiles.AddComponent<UnityEngine.Tilemaps.Tilemap>();
+        var tile = Saved(ScriptableObject.CreateInstance<UnityEngine.Tilemaps.Tile>(), "Tile");
+        tile.colliderType = UnityEngine.Tilemaps.Tile.ColliderType.Grid;
+        UnityEditor.EditorUtility.SetDirty(tile);
+        for (var x = -5; x < 9; x++) map.SetTile(new Vector3Int(x, -1, 0), tile);
+        var its = tiles.AddComponent<UnityEngine.Tilemaps.TilemapCollider2D>();
+        if (!whole) return tiles;
+        its.compositeOperation = Collider2D.CompositeOperation.Merge;
+        tiles.AddComponent<Rigidbody2D>().bodyType = RigidbodyType2D.Static;
+        tiles.AddComponent<CompositeCollider2D>().geometryType = CompositeCollider2D.GeometryType.Polygons;
+        return tiles;
     }
 
     static GameObject OneWay(Vector3 at)

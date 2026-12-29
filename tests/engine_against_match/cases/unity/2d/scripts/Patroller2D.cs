@@ -5,7 +5,7 @@ using UnityEngine;
 public class Patroller2D : SimulatedIdentity
 {
     public float speed = 2;
-    public int turns;
+    public int turns, wait;
     PurrRigidbody2D rb;
 
     void Awake() { rb = GetComponent<PurrRigidbody2D>(); }
@@ -13,6 +13,7 @@ public class Patroller2D : SimulatedIdentity
     [Simulate]
     void FixedUpdate()
     {
+        if (--wait > 0) return;
         Vector2 ahead = (Vector2)transform.position + Vector2.right * Mathf.Sign(speed) * 0.7f;
         bool ground = Physics2D.Raycast(ahead, Vector2.down, 1);
         bool wall = Physics2D.OverlapPoint(ahead);

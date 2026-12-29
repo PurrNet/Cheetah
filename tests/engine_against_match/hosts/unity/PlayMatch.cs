@@ -55,11 +55,14 @@ namespace EngineAgainstMatch
                     EditorBuildSettings.scenes = new EditorBuildSettingsScene[0];
                     EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                     foreach (var folder in new[] { "Assets/Game", "Assets/Scenes", "Assets/Made" }) AssetDatabase.DeleteAsset(folder);
+                    // (what purr wrote of the last game goes too: a build that fails leaves half of it, and then nothing compiles)
+                    const string Written = "Packages/dev.purrnet.cheetah.generated";
+                    if (Directory.Exists(Written)) foreach (var file in Directory.GetFiles(Written, "*.cs", SearchOption.AllDirectories)) File.Delete(file);
                     Directory.CreateDirectory("Assets/Game");
                     foreach (var file in Directory.GetFiles(Run.Folder, "*.cs")) File.Copy(file, "Assets/Game/" + Path.GetFileName(file), true);
                     Run.Step = "compiling";
                     AssetDatabase.Refresh();
-                    if (!EditorApplication.isCompiling) Run.Fail("the scripts were copied in, and nothing was compiled");
+                    if (!EditorApplication.isCompiling) Run.Step = "compiled"; // No script of theirs, or the last run's
                     return;
                 case "compiled":
                     Run.Step = "making";
@@ -100,7 +103,7 @@ namespace EngineAgainstMatch
                         if (error) { Run.Fail("the compiler refuses what is no scenario's script: " + m.message); return; }
                         continue;
                     }
-                    said.WriteLine($"{script}\t{(error ? "error" : "warning")}\t{code.Groups[2].Value}\t{code.Groups[3].Value.Replace('\n', ' ').Replace("\r", "")}");
+                    said.WriteLine(Refusal(script, error, code.Groups[2].Value, code.Groups[3].Value));
                     if (error) gone.Add(script);
                 }
             }
@@ -110,12 +113,20 @@ namespace EngineAgainstMatch
                 return;
             }
             Run.Say($"the compiler refuses {gone.Count} scripts: {string.Join(", ", gone)}");
+            Without(gone);
+        }
+
+        // Compiles again with these scripts gone
+        static void Without(HashSet<string> gone)
+        {
             foreach (var script in gone)
             {
                 foreach (var file in new[] { script + ".cs", script + "Read.cs" }) AssetDatabase.DeleteAsset("Assets/Game/" + file);
             }
             EditorApplication.delayCall += () => { AssetDatabase.Refresh(); CompilationPipeline.RequestScriptCompilation(); };
         }
+
+        static string Refusal(string script, bool error, string code, string message) => $"{script}\t{(error ? "error" : "warning")}\t{code}\t{message.Replace('\n', ' ').Replace("\r", "")}";
 
         static string ScriptOf(string file)
         {
@@ -159,7 +170,7 @@ namespace EngineAgainstMatch
         {
             PurrBodies.MakeSimulated(root);
             var menu = typeof(PurrBodies).Assembly.GetType("PurrNet.Cheetah.Editor.PurrAnimatorMenu").GetMethod("MakeSimulated", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
-            foreach (var animator in root.GetComponentsInChildren<Animator>(true)) menu.Invoke(null, new object[] { animator, false });
+            foreach (var animator in root.GetComponentsInChildren<Animator>(true).Where(a => !Cases.IsUnitys(a.gameObject))) menu.Invoke(null, new object[] { animator, false });
         }
 
         // ---- The build ----
@@ -176,12 +187,22 @@ namespace EngineAgainstMatch
             PurrBuild.Changed();
             var built = PurrBuild.Now();
             Run.Say($"{all.scenarios.Count} scenarios {(built ? "built" : "refused")}");
+            // A scene it names goes, and else a script it refuses goes from the project, and the scenes are made again without it
+            var wrong = PurrBuild.Messages.Where(m => m.error && ScriptOf(m.file) != null && !all.scenarios.Any(s => m.text.Contains(s.scene))).ToList();
+            if (wrong.Count > 0)
+            {
+                File.AppendAllLines(Refusals, wrong.Select(m => Refusal(ScriptOf(m.file), true, Regex.Match(m.text, @"\b(P[A-Z]{2}\d{4})\b").Value, m.text)));
+                Run.Step = "compiling";
+                Without(new HashSet<string>(wrong.Select(m => ScriptOf(m.file))));
+                return;
+            }
             var of = all.scenarios.ToDictionary(s => s, s => new HashSet<string>(s.assets.Append(s.scene).Concat(s.scripts.Select(n => $"Assets/Game/{n}.cs"))));
             var dropped = 0;
             foreach (var m in PurrBuild.Messages)
             {
                 var code = Regex.Match(m.text, @"\b(P[A-Z]{2}\d{4})\b");
-                foreach (var one in all.scenarios.Where(s => m.file != null && of[s].Contains(m.file)).ToArray())
+                var named = all.scenarios.Where(s => m.text.Contains(s.scene)).ToArray();
+                foreach (var one in named.Length > 0 ? named : all.scenarios.Where(s => m.file != null && of[s].Contains(m.file)).ToArray())
                 {
                     Said(all, one, !m.error ? "warned" : code.Success ? "refused" : "broken", code.Value, m.text);
                     if (!m.error) continue;

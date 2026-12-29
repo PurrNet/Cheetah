@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { builtIn, editorVersion, explain, launch, named, packageFolder } from "../../../unity/tests/batch.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const cases = join(here, "../cases/unity"), folders = ["2d", "3d"];
+const cases = join(here, "../cases/unity"), folders = ["2d", "3d", "game"];
 const limit = 1800;
 
 // A simulated mark on a method, and what Unity calls when the match calls that
@@ -35,15 +35,15 @@ export function plain(text, file) {
         if (/^public struct \w+ : IEvent\b/.test(line)) return null;
         return line.replace(/^(\s*)\[([^\]]+)\]\s*/, (all, indent, marks) => {
             if (!/^(Simulate|On<)/.test(marks)) return all;
-            const method = /^\s*(?:\[[^\]]+\]\s*)?(?:void|IEnumerator) (\w+)\(([^)]*)\)/.exec(line.slice(all.length) || lines[i + 1] || "");
+            const method = /^\s*(?:\[[^\]]+\]\s*)?(void|IEnumerator) (\w+)\(([^)]*)\)/.exec(line.slice(all.length) || lines[i + 1] || "");
             if (!method) throw wrong(`[${marks}] with no method right after it`);
-            const [, name, taken] = method;
+            const [, returns, name, taken] = method;
             if (marks === "Simulate") {
-                if (name !== "FixedUpdate") each.push(`${name}(${taken.split(",").map(p => p.trim()).filter(Boolean).map(p => `GetComponent<${p.split(" ")[0]}>()`).join(", ")});`);
+                if (!/^(Fixed|Late)?Update$/.test(name)) each.push(`${name}(${taken.split(",").map(p => p.trim()).filter(Boolean).map(p => `GetComponent<${p.split(" ")[0]}>()`).join(", ")});`);
                 return indent;
             }
             const on = /^On<(?:Events\.)?(\w+)>$/.exec(marks)?.[1];
-            if (MESSAGES[on]) heard.push([MESSAGES[on], `${name}();`, ""]);
+            if (MESSAGES[on]) heard.push([MESSAGES[on], returns === "void" ? `${name}();` : `StartCoroutine(${name}());`, ""]);
             else if (on === "JointBroke") heard.push(["OnJointBreak", `${name}();`, "float force"]);
             else if (!on || (TOUCHES.test(on) ? !/^On(Collision|Trigger)/.test(name) : !new RegExp(`struct ${on} `).test(text))) throw wrong(`[${marks}]`);
             else if (!TOUCHES.test(on)) heard.push([on, `${name}(${taken ? "default" : ""});`, ""]);
@@ -98,7 +98,7 @@ export default function unity(options) {
     // `games`: each has a folder of Games/, by its name, with the scenarios asked for
     function project(name, games, references, harness) {
         const at = join(work, name);
-        for (const folder of ["Assets", "ProjectSettings", "Games", "Temp"]) rmSync(join(at, folder), { recursive: true, force: true });
+        for (const folder of ["Assets", "ProjectSettings", "Packages", "Games", "Temp", "Library/Purr"]) rmSync(join(at, folder), { recursive: true, force: true });
         for (const folder of ["Assets/Harness", "Assets/Game", "ProjectSettings", "Packages"]) mkdirSync(join(at, folder), { recursive: true });
         for (const file of harness) cpSync(join(here, "unity", file), join(at, "Assets/Harness", file));
         for (const folder of folders) for (const file of existsSync(join(cases, folder)) ? readdirSync(join(cases, folder)) : [])
@@ -162,7 +162,7 @@ export default function unity(options) {
     return {
         async play(only) {
             mkdirSync(work, { recursive: true });
-            const harness = ["Scenario.cs", "Trace.cs", "Cases.cs", "Cases2D.cs", "Cases3D.cs"].filter(f => existsSync(join(here, "unity", f)));
+            const harness = ["Scenario.cs", "Trace.cs", "Cases.cs", "Cases2D.cs", "Cases3D.cs", "CasesGame.cs"];
             // One after the other: an editor takes gigabytes
             const engine = await playEngine(only, harness), match = await playMatch(engine.scenarios, harness);
             const scenarios = engine.scenarios.map(s => ({

@@ -117,6 +117,15 @@ public class Queries2D : Cases2D
         Asking("distances", "ClosestPoint, OverlapPoint, IsTouching, Distance and Cast of a box beside another.");
         var other = Box("Other", V(3, 0.2f), Vector2.one);
         Watch(Script(Body(Box("Box", V(0, 0), Vector2.one, 15), 1, 0), "Distances2D", "other", other), "closest inside touches touchesLayers distance cast");
+        foreach (var gap in new[] { 2, 10, 20, 50 })
+        {
+            Asking($"cast_along_{gap}", $"A body casts itself along a floor {gap} mm under it, as a character of one's own does: Unity's meets nothing.");
+            other = Ground();
+            Watch(Script(Kinematic(Box("Box", V(0, 0.5f + gap * 0.001f), Vector2.one)), "Distances2D", "other", other), "cast touches");
+            Asking($"cast_box_along_{gap}", "The same by BoxCast from an object with no collider.");
+            Ground();
+            Watch(Asker("RayAsker2D", V(0, 0.5f + gap * 0.001f), "how", 2), Hit);
+        }
         Asking("distances_touching", "The same of a box that lies on the other.");
         other = Ground();
         Watch(Script(Body(Box("Box", V(0, 0.51f), Vector2.one)), "Distances2D", "other", other), "inside touches touchesLayers cast");

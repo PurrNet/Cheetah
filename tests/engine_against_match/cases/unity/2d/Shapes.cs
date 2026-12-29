@@ -31,7 +31,7 @@ public class Shapes2D : Cases2D
         Probed("kinds/circle", "A ball falls beside the top of a circle.", () => Ball("Shape", V(0, 0), 1).GetComponent<CircleCollider2D>().offset = P(0.2f, 0.3f), V(0.6f, 3));
         foreach (var way in new[] { CapsuleDirection2D.Vertical, CapsuleDirection2D.Horizontal })
             Probed($"kinds/capsule_{way.ToString().ToLower()}", $"A ball falls on a {way} capsule.", () => Capsule("Shape", V(0, 0), P(2, 1)).GetComponent<CapsuleCollider2D>().direction = way, V(0.5f, 3));
-        Probed("kinds/polygon", "A ball falls into a star between two of its points.", () => Polygon("Shape", V(0, 0), Star), V(0.35f, 3));
+        Probed("kinds/polygon", "A ball falls on a star's arm.", () => Polygon("Shape", V(0, 0), Star), V(0.6f, 3));
         Probed("kinds/polygon_hole", "A ball starts in the hole of a polygon of two paths and falls to the hole's floor.", () => Polygon("Shape", V(0, 0), new[] { P(-2, -2), P(2, -2), P(2, 2), P(-2, 2) }, new[] { P(-1, -1), P(1, -1), P(1, 1), P(-1, 1) }), V(0, 0.5f));
         Probed("kinds/polygon_backwards", "A polygon whose path goes the other way round.", () => Polygon("Shape", V(0, 0), new[] { P(-1, 1), P(1, 0), P(1, -1), P(-1, -1) }), V(0, 3));
         Probed("kinds/edge", "A ball falls on an edge of three points.", () => Edge("Shape", V(0, 0), P(-2, 1), P(0, 0), P(2, 1)), V(0.8f, 3));
@@ -57,7 +57,7 @@ public class Shapes2D : Cases2D
             }, V(0.3f, 4));
             Probed($"scaled/circle_{name}", $"A ball falls on a circle scaled {scale}: Unity takes the larger.", () => Ball("Shape", V(0, 0)).transform.localScale = scale, V(0.2f, 4));
             Probed($"scaled/capsule_{name}", $"A ball falls on a capsule scaled {scale}.", () => Capsule("Shape", V(0, 0), P(1, 2)).transform.localScale = scale, V(0.2f, 5));
-            Probed($"scaled/polygon_{name}", $"A ball falls on a star scaled {scale}.", () => Polygon("Shape", V(0, 0), Star).transform.localScale = scale, V(0.35f, 5));
+            Probed($"scaled/polygon_{name}", $"A ball falls on a star scaled {scale}.", () => Polygon("Shape", V(0, 0), Star).transform.localScale = scale, V(0.6f, 5));
             Probed($"scaled/edge_{name}", $"A ball falls on an edge scaled {scale}.", () => Edge("Shape", V(0, 0), P(-2, 1), P(0, 0), P(2, 0.4f)).transform.localScale = scale, V(0.6f, 5));
         }
         Scenario("scaled/turned_child", 2, "A box turned 45 degrees under a parent scaled (3, 1), which skews it.");

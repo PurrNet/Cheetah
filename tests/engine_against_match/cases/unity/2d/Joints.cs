@@ -92,15 +92,24 @@ public class Joints2D : Cases2D
         Held<SpringJoint2D>("spring_stiff", "...of 8 Hz with a Damping Ratio of 0.7.", j => { j.autoConfigureConnectedAnchor = false; j.connectedAnchor = P(0, 7); j.autoConfigureDistance = false; j.distance = 1; j.frequency = 8; j.dampingRatio = 0.7f; }, Vector2.zero, 2, 1);
         Held<FixedJoint2D>("fixed", "A box fixed to the world is hit.", j => { }, P(5, 3));
         Held<FixedJoint2D>("fixed_soft", "A box on a fixed joint of 2 Hz is hit.", j => { j.frequency = 2; j.dampingRatio = 0.2f; }, P(3, 2));
-        Held<SliderJoint2D>("slider", "A box on a slider of 0 degrees is hit up and along.", j => { j.autoConfigureAngle = false; j.angle = 0; }, P(2, 2));
-        Held<SliderJoint2D>("slider_turned", "A box falls along a slider of 45 degrees.", j => { j.autoConfigureAngle = false; j.angle = 45; }, Vector2.zero, 1, 1);
-        Held<SliderJoint2D>("slider_limited", "...with limits of -1 to 0.5.", j => { j.autoConfigureAngle = false; j.angle = 90; j.useLimits = true; j.limits = new JointTranslationLimits2D { min = -1, max = 0.5f }; }, Vector2.zero, 2, 1);
-        Held<SliderJoint2D>("slider_motor", "A slider's motor lifts a box.", j => { j.autoConfigureAngle = false; j.angle = 90; j.useMotor = true; j.motor = new JointMotor2D { motorSpeed = 1, maxMotorTorque = 100 }; }, Vector2.zero, 2, 1);
+        Held<SliderJoint2D>("slider", "A box on a slider of 0 degrees is hit up and along.", j => { j.autoConfigureConnectedAnchor = false; j.connectedAnchor = P(0, 5); j.autoConfigureAngle = false; j.angle = 0; }, P(2, 2));
+        Held<SliderJoint2D>("slider_turned", "A box falls along a slider of 45 degrees.", j => { j.autoConfigureConnectedAnchor = false; j.connectedAnchor = P(0, 5); j.autoConfigureAngle = false; j.angle = 45; }, Vector2.zero, 1, 1);
+        Held<SliderJoint2D>("slider_limited", "...with limits of -1 to 0.5.", j => { j.autoConfigureConnectedAnchor = false; j.connectedAnchor = P(0, 5); j.autoConfigureAngle = false; j.angle = 90; j.useLimits = true; j.limits = new JointTranslationLimits2D { min = -1, max = 0.5f }; }, Vector2.zero, 2, 1);
+        Held<SliderJoint2D>("slider_motor", "A slider's motor lifts a box.", j => { j.autoConfigureConnectedAnchor = false; j.connectedAnchor = P(0, 5); j.autoConfigureAngle = false; j.angle = 90; j.useMotor = true; j.motor = new JointMotor2D { motorSpeed = 1, maxMotorTorque = 100 }; }, Vector2.zero, 2, 1);
         Held<FrictionJoint2D>("friction", "A box on a friction joint is hit and slows down.", j => { j.maxForce = 2; j.maxTorque = 0.5f; }, P(3, 0));
         Held<RelativeJoint2D>("relative", "A box on a RelativeJoint2D is hit.", P(3, 0));
         Held<TargetJoint2D>("target", "A box is pulled to a TargetJoint2D's Target.");
         foreach (var how in new[] { JointBreakAction2D.Destroy, JointBreakAction2D.Disable, JointBreakAction2D.Ignore })
             Held<DistanceJoint2D>($"breaks_{how.ToString().ToLower()}", $"A rope with a Break Force its load goes past, its Break Action {how}.", j => { j.autoConfigureConnectedAnchor = false; j.connectedAnchor = P(1, 5); j.autoConfigureDistance = false; j.distance = 2; j.maxDistanceOnly = true; j.breakForce = 30; j.breakAction = how; }, Vector2.zero, 2, 1, Place(0.4f, 6));
+        Held<DistanceJoint2D>("breaks_by_weight", "A rod with a Break Force of 30 holds 1 kg, and one of 5 kg breaks.", j => { j.autoConfigureConnectedAnchor = false; j.connectedAnchor = P(0, 7); j.autoConfigureDistance = false; j.distance = 2; j.breakForce = 30; }, Vector2.zero, 2, 1);
+        var heavy = Body(Box("Heavy", V(4, 5), Vector2.one), 5);
+        var rod = heavy.AddComponent<DistanceJoint2D>();
+        rod.autoConfigureConnectedAnchor = false;
+        rod.connectedAnchor = P(4, 7);
+        rod.autoConfigureDistance = false;
+        rod.distance = 2;
+        rod.breakForce = 30;
+        Watch(heavy, "place");
         foreach (var collide in new[] { false, true })
         {
             Scenario($"joints/hinge_collision_{(collide ? "on" : "off")}", 2, $"Two boxes on a hinge that touch as they fold, Enable Collision {(collide ? "on" : "off")}.", Place(0.25f, 3), Turn(15, 3));
