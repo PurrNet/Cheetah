@@ -1,7 +1,7 @@
 #pragma once
 
 // A file written with other bytes of the same number and its old time put back, as a tool that restores files' times
-// leaves it. Include after the feature macro POSIX's names need (_POSIX_C_SOURCE 200809L).
+// leaves it. Include after _DEFAULT_SOURCE: macOS hides struct stat's times under _POSIX_C_SOURCE.
 
 #include <stdbool.h>
 #include <stddef.h>
