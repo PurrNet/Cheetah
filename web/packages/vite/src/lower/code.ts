@@ -12,7 +12,7 @@ import {
 import { Out } from "./out.js";
 import { objects } from "../shared.js";
 import {
-    isWordType, jointCommonFields, jointSpec, mergeTilemapCells, PACKAGE, physicsComponentFromOwn,
+    isWordType, jointCommonFields, jointSpec, insideTilemapCells, mergeTilemapCells, outlineTilemapCells, PACKAGE, physicsComponentFromOwn,
     physicsComponentSpec, physicsEventFields, PHYSICS_WORLD_SETTINGS, wordPurr, wordsOf,
     type PhysicsDim, type PhysicsFieldSpec,
 } from "./physics.js";
@@ -5751,7 +5751,8 @@ export class Code {
                     hasExtraParts = true;
                     continue;
                 }
-                const boxes = this.tilemapBoxes(slot);
+                const { boxes, chains } = this.tilemapShapes(ent, slot);
+                if (chains.length) hasExtraParts = true;
                 for (const box of boxes) {
                     if (!attached.has("Box")) {
                         attached.add("Box");
@@ -5859,8 +5860,13 @@ export class Code {
         return PACKAGE + (fields.length ? `${purrName} { ${fields.join(", ")} }` : purrName);
     }
 
-    /** Evaluates a compile-time constant TilemapCollider into greedy-merged `Box { ... }` Purr strings. */
-    private tilemapBoxes(slot: Extract<SimEntitySlot, { kind: "physics" }>): string[] {
+    /**
+     * Evaluates a compile-time constant TilemapCollider into `Box { ... }` and `Chain { ... }` Purr strings. Boxes side by
+     * side have seams that what slides over them catches on, so a level's surface is its outline, in chains, which have
+     * none; its boxes are inside of that, where the tiles are solid still. A chain is no trigger and doesn't meet another,
+     * so the tiles of a trigger, and of a body that isn't static or kinematic, are boxes alone, whole.
+     */
+    private tilemapShapes(ent: SimEntity, slot: Extract<SimEntitySlot, { kind: "physics" }>): { boxes: string[]; chains: string[] } {
         const colsExpr = slot.options.get("columns");
         const rowsExpr = slot.options.get("rows");
         const tileSizeExpr = slot.options.get("tileSize");
@@ -5892,12 +5898,23 @@ export class Code {
         }
         const enabled = slot.options.get("enabled");
         if (enabled) extraFields.push(`off = ${this.renderPhysicsField(enabled, physicsComponentSpec(2, "TilemapCollider")!.fields.enabled!)}`);
-        const rects = mergeTilemapCells(columns, rows, solid);
-        return rects.map(r => {
+        const body = ent.slots.find(s => s.kind === "physics" && s.tsName === "Body") as typeof slot | undefined;
+        const type = body?.options.get("type");
+        const word = type && this.unwrapConst(type);
+        const trigger = slot.options.get("trigger");
+        const outlined = word && ts.isStringLiteralLike(word) && (word.text === "static" || word.text === "kinematic")
+            && (!trigger || this.unwrapConst(trigger).kind === ts.SyntaxKind.FalseKeyword);
+        const rects = outlined ? insideTilemapCells(columns, rows, solid)
+            : mergeTilemapCells(columns, rows, solid).map(r => ({ x: r.col, y: r.row, w: r.w, h: r.h }));
+        const chains = !outlined ? [] : outlineTilemapCells(columns, rows, solid).map(loop => {
+            const points = loop.map(([x, y]) => `float2(${floatText(offset[0] + x * tileSize[0])}, ${floatText(offset[1] + y * tileSize[1])})`);
+            return `${PACKAGE}Chain { ${[`points = [${points.join(", ")}]`, "loop = true", ...extraFields.filter(f => !f.startsWith("sensor"))].join(", ")} }`;
+        });
+        const boxes = rects.map(r => {
             const sx = r.w * tileSize[0];
             const sy = r.h * tileSize[1];
-            const ox = offset[0] + (r.col + r.w * 0.5) * tileSize[0];
-            const oy = offset[1] + (r.row + r.h * 0.5) * tileSize[1];
+            const ox = offset[0] + (r.x + r.w * 0.5) * tileSize[0];
+            const oy = offset[1] + (r.y + r.h * 0.5) * tileSize[1];
             const fields = [
                 `size = float2(${floatText(sx)}, ${floatText(sy)})`,
                 `offset = float2(${floatText(ox)}, ${floatText(oy)})`,
@@ -5905,6 +5922,7 @@ export class Code {
             ];
             return `${PACKAGE}Box { ${fields.join(", ")} }`;
         });
+        return { boxes, chains };
     }
 
     private unwrapConst(expr: ts.Expression): ts.Expression {
@@ -6263,18 +6281,19 @@ export class Code {
         for (const slot of ent.slots) {
             if (slot.kind !== "physics" || slot.tsName === "Body" || slot.tsName === "CharacterController") continue;
             if (slot.tsName === "TilemapCollider") {
-                const boxes = this.tilemapBoxes(slot);
+                const { boxes, chains } = this.tilemapShapes(ent, slot);
                 if (slot.part) {
                     const tiles = purrLocal(slot.key, this.classes.all);
                     params.push(`Entity<${PACKAGE}${slot.purr}> ${tiles}`);
                     lines.push(`${tiles}.Add(${PACKAGE}Part { of = owner });`);
-                    for (const box of boxes) lines.push(`Spawn(${PACKAGE}Part { of = owner }, ${box}, PurrTile { of = ${tiles} }${filterStr});`);
+                    for (const shape of [...boxes, ...chains]) lines.push(`Spawn(${PACKAGE}Part { of = owner }, ${shape}, PurrTile { of = ${tiles} }${filterStr});`);
                     continue;
                 }
                 for (const box of boxes) {
                     if (!attached.has("Box")) attached.add("Box");
                     else lines.push(`Spawn(${PACKAGE}Part { of = owner }, ${box}${filterStr});`);
                 }
+                for (const chain of chains) lines.push(`Spawn(${PACKAGE}Part { of = owner }, ${chain}${filterStr});`);
                 continue;
             }
             if (!slot.part) {
