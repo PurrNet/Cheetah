@@ -231,7 +231,7 @@ namespace PurrNet.Cheetah.Editor
         static bool Fits(Type type)
         {
             editors ??= new HashSet<string>(CompilationPipeline.GetAssemblies(AssembliesType.Editor)
-                .Where(one => (one.flags & AssemblyFlags.EditorAssembly) != 0).Select(one => one.name));
+                .Where(one => (one.flags & UnityEditor.Compilation.AssemblyFlags.EditorAssembly) != 0).Select(one => one.name));
             return !type.IsAbstract && !type.ContainsGenericParameters && !editors.Contains(type.Assembly.GetName().Name)
                 && type.GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null) != null;
         }
