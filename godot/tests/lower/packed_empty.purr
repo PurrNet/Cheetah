@@ -1,0 +1,63 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Board
+{
+    List<int> cells;
+    List<float> heats;
+    List<float2> path;
+    List<float3> spots = [float3(0, 1, 0)];
+    List<Color> tints;
+}
+
+[Tick]
+system Board__t(mut Board board)
+{
+    board.cells = [];
+    board.cells.Add(3);
+    board.heats = [];
+    mut List<float2> made = [];
+    made.Add(float2(1, 1));
+    board.path = made;
+    Godot.AppendAll_float2(board.path, []);
+    board.spots = [];
+    board.tints = [];
+    board.tints.Add(Color(1.0, 0.0, 0.0, 1.0));
+    board.cells = Board_filled([], 2);
+}
+
+List<int> Board_filled(List<int> from, int count)
+{
+    mut List<int> more = from;
+    for (mut int i = 0; i < count; i++)
+    {
+        more.Add(i);
+    }
+    return (count > 0 ? more : []);
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    void AppendAll_float2(mut List<float2> list, List<float2> more)
+    {
+        foreach (var one in more) list.Add(one);
+    }
+}
