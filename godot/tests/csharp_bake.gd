@@ -420,7 +420,7 @@ func _contact_scenery() -> void:
 		var scene := {"root": {}, "path": "arena.tscn", "flat": flat, "body": {}, "nodes": nodes, "fixed": fixed, "joints": []}
 		var parts := "\n".join(bake._spawn_parts(0, scene))
 		_check(mode + " spawned floor uses its appended part index without inheriting ownership",
-			parts.contains("GodotPart { root = this, node = 1 }") and not parts.contains("part_0.Add(Owner"), parts)
+			parts.contains("GodotPart { root = this, node = 1, holder = this }") and not parts.contains("part_0.Add(Owner"), parts)
 		root.free()
 
 
@@ -600,7 +600,7 @@ func _six_dof() -> void:
 	text = "\n".join(lines)
 	_check("a spawned 6DOF spring along Y keeps the root, its stiffness and its damping",
 		text.contains("Box3D.PrismaticJoint { targetTranslation = 0.0 }, Box3D.JointDrive { stiffness = 100.0, damping = 20.0 }")
-			and text.contains("GodotPart { root = this, node = -1 }") and build.diagnostics.is_empty(), text)
+			and text.contains("GodotPart { root = this, node = -1, holder = this }") and build.diagnostics.is_empty(), text)
 	joint.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_LIMIT, false)
 	var invalid := PurrBuild._joint(bob, joint)
 	invalid["scene"] = "res://crane.tscn"
@@ -1261,7 +1261,7 @@ func _cars() -> void:
 	bake._from_root(made, scene)
 	var parts := _resolved("\n".join(bake._spawn_parts(0, scene)))
 	_check("a car code makes: its wheels are parts of its body, under no parent, and its empty fields hold them", scene.nodes.size() == 2
-		and parts.contains("var part_0 = Spawn(Box3D.Part { of = this }, " + front.replace(", category = -1, mask = 0x5", "")) and parts.contains("GodotPart { root = this, node = 1 }")
+		and parts.contains("var part_0 = Spawn(Box3D.Part { of = this }, " + front.replace(", category = -1, mask = 0x5", "")) and parts.contains("GodotPart { root = this, node = 1, holder = this }")
 		and not parts.contains("SetParent") and not parts.contains("var position") and not parts.contains("var rotation") and parts.contains("held_0.Steers == default) held_0.Steers = part_0;")
 		and parts.contains("held_0.Rear = [part_1];"), parts)
 	root.free()

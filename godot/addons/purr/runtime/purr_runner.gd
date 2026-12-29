@@ -484,6 +484,7 @@ var _slot_scene_id := PackedInt32Array()
 var _slot_part_node := PackedInt32Array()
 var _slot_part_parent: Array = []
 var _slot_part_root := PackedInt32Array()   # the slot of the scene's root it is a part of
+const PART_SCENE := 65536   # PurrLower.PART_SCENE
 var _slot_scale3: Array = []
 var _slot_scale2: Array = []
 var _slot_has_entity := PackedByteArray()
@@ -1576,7 +1577,8 @@ func _register_views(s: int, node: Node, birth: int, lineage: int) -> void:
 
 
 # The slot's entity is gone, or its node is: a scene's own node is hidden, and one made for it freed
-func _unbind_slot(s: int) -> void:
+# `outlived` (_outliving): the one kept for each entity in it goes there
+func _unbind_slot(s: int, outlived := {}) -> void:
 	var was = _slot_node[s]   # untyped: a freed node can't be assigned to a Node
 	_slot_node[s] = null
 	if was != null and is_instance_valid(was):
@@ -1648,13 +1650,29 @@ func _unbind_slot(s: int) -> void:
 				gone.alive = false
 			gone.visible = false
 		else:
-			if gone.has_method(&"_PurrSetEntity"):
-				gone.call(&"_PurrSetEntity", 0, 0, false, 0, false)
-			gone.queue_free()
+			if outlived.has(key) and not gone.is_queued_for_deletion():
+				outlived[key] = gone
+				_leaving.erase(s)
+				_leaving_by_entity.erase(key)
+				_reparent_node(gone, _scene_root)
+			else:
+				if gone.has_method(&"_PurrSetEntity"):
+					gone.call(&"_PurrSetEntity", 0, 0, false, 0, false)
+				gone.queue_free()
 	_slot_is_scene_node[s] = 0
 	_slot_has_entity[s] = 0
 	_slot_is_3d[s] = 0
 	_slot_is_2d[s] = 0
+
+
+# The parts whose root goes in this step and which stay, as the match had given them away: they come again in it, each as
+# a node of its own. By entity, for the node each has here
+static func _outliving(came: PackedInt64Array) -> Dictionary:
+	var out := {}
+	for i in range(0, came.size(), 8):
+		if came[i + 5] >= 0 and came[i + 6] < 0:
+			out["%d:%d" % [came[i + 1], came[i + 2]]] = null
+	return out
 
 
 # What this machine's code frees of what the match shows (a view's queue_free, an effect that takes its parent with it)
@@ -1759,6 +1777,21 @@ func _make_part(root_slot: int, scene_id: int, part: int) -> Node:
 		return root.get_node_or_null(NodePath(path))
 	var copy := packed.instantiate()
 	var made := _take(copy, root, path, above, up_path, there.keys())
+	copy.free()
+	return made
+
+
+# A part of a scene code made whose root is gone, as this machine first shows it: from another copy of its scene, without the
+# parts under it, which come by themselves
+func _make_alone(scene_id: int, part: int) -> Node:
+	var parts: Array = _scenes[scene_id].parts
+	var packed: PackedScene = _scenes[scene_id].packed
+	if packed == null or _scene_root == null:
+		return null
+	var path: String = parts[part].path
+	var copy := packed.instantiate()
+	var up := path.get_base_dir()
+	var made := _take(copy, _scene_root, path, _scene_root, up if up != "" else ".", parts.map(func(p: Dictionary) -> String: return p.path))
 	copy.free()
 	return made
 
@@ -1891,10 +1924,11 @@ func _apply_step(step: Array) -> void:
 		_lose_found()
 
 	var gone_slots = step[8]
+	var outlived := _outliving(step[9]) if gone_slots != null and step[9] != null else {}
 	if gone_slots != null:
 		for s: int in gone_slots:
 			if s >= 0 and s < _slot_node.size():
-				_unbind_slot(s)
+				_unbind_slot(s, outlived)
 
 	var spawned = step[9]
 	# A scene's own entity, of a level simulated code changes to, comes first: its nodes are the ones the rest are found in
@@ -1936,6 +1970,11 @@ func _apply_step(step: Array) -> void:
 			var source_node := int(sc[i + 3])
 			var scene_id := int(sc[i + 4])
 			var part_node := int(sc[i + 5])
+			var part_scene := -1
+			if part_node >= 0:
+				@warning_ignore("integer_division")
+				part_scene = part_node / PART_SCENE
+				part_node %= PART_SCENE
 			var part_root_slot := int(sc[i + 6])
 			var owner_player := int(sc[i + 7])
 			i += 8
@@ -1951,6 +1990,7 @@ func _apply_step(step: Array) -> void:
 			var part_parent: Node = null
 			var part_root: Node = null
 			var part_root_scene := -1
+			var alone := false   # a part whose root is gone
 			if part_node >= 0:
 				var root_raw = _slot_node[part_root_slot] if part_root_slot >= 0 and part_root_slot < _slot_node.size() else null
 				part_root = root_raw if root_raw != null and is_instance_valid(root_raw) else null
@@ -1966,6 +2006,14 @@ func _apply_step(step: Array) -> void:
 					cls = at_d["class"]
 					if node != null and not node.has_meta(&"purr_scale"):
 						_keep_scale(node, at_d)
+				elif part_root_slot < 0 and part_scene < _scenes.size() and part_node < _scenes[part_scene].parts.size():
+					var at_d: Dictionary = _scenes[part_scene].parts[part_node]
+					alone = true
+					node = outlived.get(key)
+					if node == null:
+						node = _make_alone(part_scene, part_node)
+					cls = at_d["class"]
+					_keep_scale(node, at_d)
 			elif source_node >= 0:
 				var kept := birth < level_birth and _again.get(s) == null
 				src_at = restored.get(birth, {}).get(source_node, -1) if kept else _index.get(source_node, -1)
@@ -2011,14 +2059,14 @@ func _apply_step(step: Array) -> void:
 			_slot_is_scene_node[s] = is_scene_node
 			_slot_source_at[s] = src_at
 			_slot_scene_id[s] = scene_id
-			_slot_part_node[s] = part_node
+			_slot_part_node[s] = part_node if not alone else -1
 			_slot_part_parent[s] = part_parent
 			_slot_part_root[s] = part_root_slot
 			_slot_of[node.get_instance_id()] = s
 			if not _sees_nodes_leave and is_inside_tree():
 				_sees_nodes_leave = true
 				get_tree().node_removed.connect(_node_left)
-			_slot_under[s] = 1 if part_node >= 0 or src_at >= 0 and _under_shown(node) else 0
+			_slot_under[s] = 1 if part_node >= 0 and not alone or src_at >= 0 and _under_shown(node) else 0
 			var is3d := 1 if node is Node3D else 0
 			var is2d := 1 if node is Node2D else 0
 			_slot_is_3d[s] = is3d
@@ -2056,6 +2104,12 @@ func _apply_step(step: Array) -> void:
 							cnode = node.get_node_or_null(NodePath(cpath))
 						if cnode != null:
 							comp_entries.append({"node": cnode, "class": str(comp_d.get("class", ""))})
+			elif alone:
+				var from: String = _scenes[part_scene].parts[part_node].path + "/"
+				for comp_d: Dictionary in _scenes[part_scene].components:
+					var cnode := node.get_node_or_null(NodePath(str(comp_d.path).trim_prefix(from))) if int(comp_d.part_node) == part_node else null
+					if cnode != null:
+						comp_entries.append({"node": cnode, "class": str(comp_d["class"])})
 			elif scene_id >= 0 and scene_id < _scenes.size():
 				for comp_d in _scenes[scene_id].get("components", []):
 					if typeof(comp_d) == TYPE_DICTIONARY and int(comp_d.get("part_node", -1)) < 0:

@@ -178,7 +178,7 @@ static func _joint(j: Dictionary, out: PackedStringArray, box: String, names: Ar
 
 
 static func _part(root: String) -> String:
-	return "" if root == "" else ", GodotPart { root = %s, node = -1 }" % root
+	return "" if root == "" else ", GodotPart { root = %s, node = -1, holder = %s }" % [root, root]
 
 
 # A Generic6DOFJoint3D as the Box3D joint its free axes make: [kind, the frame's turn, settings, the components beside

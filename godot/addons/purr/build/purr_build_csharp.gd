@@ -204,6 +204,7 @@ func bake(out_dir: String, src_dir: String) -> bool:
 	_scene_values.clear()
 	_level_text = ""
 	_turns = false
+	_gives = false
 	_src_dir = src_dir
 	_node_ids.clear()
 	_ids_taken.clear()
@@ -497,6 +498,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 
 	var shapes: Array = idents_root.get("shapes", []) if typeof(idents_root) == TYPE_DICTIONARY else []
 	var moves := PurrLowerCarried.moves(game_text)
+	_gives = moves.gives
 	var export_scenes := {}   # field name or "Class.Field" -> res:// path
 	var scene_nodes := []     # described simulated C# nodes in main.tscn
 	var fixed_nodes := []     # described static scenery bodies in main.tscn
@@ -1543,7 +1545,7 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 		carried = carried or resolved_scenes[idx].carried
 	out.append_array(_links.link_handlers())
 	if nested:
-		out.append(PurrLower.PARTS.replace("\r", ""))
+		out.append(PurrLower.parts_code(_gives))
 		out.append("")
 	if _puts_under:
 		out.append(PurrLowerScene.put_under(phys_mode == "2d"))
@@ -1703,6 +1705,7 @@ static func _writer() -> PurrLower:
 	lower.navigation = _navigation
 	lower.shapes_sized = _shapes_sized
 	lower.turns = _turns
+	lower.moves.gives = _gives
 	return lower
 
 
@@ -1864,7 +1867,7 @@ func _spawn_parts(idx: int, s: Dictionary) -> PackedStringArray:
 			"float3(%s, %s, 1.0)" % [PurrLower._float(at_root.scale.x), PurrLower._float(at_root.scale.y)] if flat else PurrLower._float3(at_root.scale)])
 	for its in its_navigation:
 		out.append("this.Add(%s);" % its)
-	var part := func(node: int) -> String: return "GodotPart { root = this, node = %d }" % node
+	var part := func(node: int) -> String: return "GodotPart { root = this, node = %d }" % (node + idx * PurrLower.PART_SCENE if node >= 0 else -1)
 	var index := {}   # the path of each node the runner shows: its place among them, scenery's -1
 	for i in s.nodes.size():
 		index[s.nodes[i].path] = i
@@ -2115,6 +2118,7 @@ static func _field_float(v: float) -> String:
 	return s
 
 
+static var _gives := false   # Whether code puts a node there is under another (PurrLowerCarried.moves)
 static var _turns := false   # Whether a node of the match is ever disabled, by code or as its scene is saved (PurrLowerOff)
 static var _shapes_sized := false   # Whether the game's code moves or resizes a collision shape
 var _links := PurrLower.new()   # Whose link events a build's scenes send (_link_lines)
