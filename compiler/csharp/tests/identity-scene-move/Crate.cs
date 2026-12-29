@@ -1,6 +1,7 @@
 // `SceneManager.MoveGameObjectToScene` in simulated code: the match's object goes to another of its scenes, so the unload
 // of the one it left passes it by. Its own object, another's, and one spawned just before; the scene by name, kept in a
-// local, the active one; from a method and from a helper it calls, each handed the match's scenes.
+// local, the active one; from a method and from a helper it calls, each handed the match's scenes. What Unity's side is
+// told: a Crate, and the Barrel that is one, can be in another scene than their own (`movesScene`), and a Shelf can't.
 
 using PurrNet;
 using PurrNet.Cheetah;

@@ -1,0 +1,34 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Barrel", "class": "Barrel", "base": "Crate", "file": "Barrel.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "litres", "key": "litres", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": ["Crate"],
+      "movesScene": true,
+      "methods": [],
+      "commands": [] },
+    { "name": "Crate", "class": "Crate", "file": "Crate.cs", "line": 20, "transform": false,
+      "fields": [
+        { "name": "other", "key": "other", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "movesScene": true,
+      "methods": [],
+      "commands": [{ "purr": "Crate_Carry", "method": "Carry", "payload": [], "line": 25 }] },
+    { "name": "Shelf", "class": "Shelf", "file": "Shelf.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "crates", "key": "crates", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Crate" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Crate.cs", "line": 14, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] }
+  ] }

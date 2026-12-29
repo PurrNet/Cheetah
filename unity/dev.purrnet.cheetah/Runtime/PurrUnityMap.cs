@@ -23,8 +23,17 @@ namespace PurrNet.Cheetah.Unity
             public string path;
             public bool scene;
             public string[] nodes;
+            // A scene's nodes at its top that the match can have without the scene, kept or moved out of it (PurrCarried)
+            public int[] carried = Array.Empty<int>();
 
             [NonSerialized] int[] above;
+
+            // The node at the top of the scene that `node` is, or is under
+            internal int Top(int node)
+            {
+                for (var up = Above(node); up > 0; up = Above(node)) node = up;
+                return node;
+            }
 
             // The node an entity of `node` is under as the bake writes it: the nearest above it in its file that is a
             // node too, 0 (the prefab's root, or the scene's own entity) where no other is. -1 for node 0 and for none.
