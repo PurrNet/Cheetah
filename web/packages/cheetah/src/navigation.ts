@@ -3,6 +3,7 @@
 // Lowers to packages/navigation (`Navigation.NavMesh`, `Navigation.SetGround`).
 
 import type { EntityHandle, Simulated } from "./authoring.js";
+import { ObstacleAvoidanceType as AvoidanceType } from "./avoidance.js";
 import type { Geometry } from "./geometry.js";
 import type { f32, i32 } from "./math.js";
 import { Vec3 } from "./math.js";
@@ -19,6 +20,7 @@ export { NavPathStatus as PathStatus };
 
 export namespace Navigation {
     export import PathStatus = NavPathStatus;
+    export import ObstacleAvoidanceType = AvoidanceType;
 
     /** Result of `Navigation.findPath(from, to, mask?)` and `NavMesh.findPath`. */
     export class Path {
