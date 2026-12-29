@@ -373,6 +373,12 @@ static double timeout_of(const purr_game *game, const uint32_t said)
 {
     return (double)(said ? said : game->timeout ? game->timeout : PURR_TIMEOUT_DEFAULT);
 }
+
+static int32_t late_join_of(const purr_game *game, const int32_t said)
+{
+    return said ? said : game->late_join ? game->late_join : PURR_LATE_JOIN_DEFAULT;
+}
+#define JOINING_MOST 0.99f // purr_client_status.join_progress until it's in
 #define ENDING_WAIT 1.0 // Seconds a match that ended stays for players who haven't its last tick yet (ending)
 #define HELLO_TIMEOUT 2.0 // ...or on one that said hello and never wrote again: it may not be where it said
 #define ROOM_TIMEOUT 15.0 // ...or on a room's host before it first answers: WebRTC can take a while to connect,
@@ -7645,6 +7651,7 @@ struct purr_client {
     double repaired_at;   // When the last one landed, where any did (`repairs`)
     bool snapshot_stream;
     bool snapshot_edit; // It has a debugger's edit in it (WELCOME_EDIT)
+    float join_progress; // purr_client_status.join_progress
     uint32_t resyncs;
     // purr_client_keep_differences: its own world of the tick that came out otherwise (differed_tick), run on to
     // differed_mine_tick, and the server's world it's compared with once that comes
@@ -12143,7 +12150,7 @@ static void watch_server(purr_client *c)
     if (s->over) go_offline(c, PURR_DISCONNECT_ENDED);
 }
 
-static void update_client(purr_client *c, const double now)
+static void run_client(purr_client *c, const double now)
 {
     if (c->loaded && now > c->now) advance_verified_view(c, now - c->now);
     // A clock with time to lose (keep_early) loses a share of what passed
@@ -12264,6 +12271,27 @@ static void note_ahead(purr_client *c)
     c->ahead_at = c->now;
 }
 
+// How far the join is, 0 to 1, as things are now
+static float joined_part(const purr_client *c)
+{
+    if (c->consensus) return consensus_joined_part(c);
+    return c->receiving && c->chunk_count ? (float)c->chunks_had / (float)c->chunk_count : 0.0f;
+}
+
+static void follow_join(purr_client *c)
+{
+    if (c->state == PURR_SESSION_CONNECTED) c->join_progress = 1.0f;
+    if (c->state != PURR_SESSION_CONNECTING) return;
+    const float part = joined_part(c);
+    if (part > c->join_progress) c->join_progress = part < JOINING_MOST ? part : JOINING_MOST;
+}
+
+static void update_client(purr_client *c, const double now)
+{
+    run_client(c, now);
+    follow_join(c);
+}
+
 void purr_client_update(purr_client *c, const double now)
 {
     update_client(c, now);
@@ -12282,6 +12310,7 @@ purr_client_status purr_client_status_of(const purr_client *c)
 {
     purr_client_status status = {
         .state = c->state,
+        .join_progress = c->join_progress,
         .reason = c->reason,
         .player = c->welcomed ? purr_player_from_index(c->player) : (purr_player_id){0},
         .ping_ms = c->ping_ms,
@@ -13305,6 +13334,16 @@ uint32_t purr_session_timeout(const purr_session *s)
     return on && on->says_lost ? 0u : (uint32_t)timeout_of(s->desc.game, s->desc.timeout);
 }
 
+void purr_session_set_late_join(purr_session *s, const int32_t late_join)
+{
+    s->desc.late_join = late_join;
+}
+
+int32_t purr_session_late_join(const purr_session *s)
+{
+    return late_join_of(s->desc.game, s->desc.late_join);
+}
+
 static void join_session(purr_session *s, purr_transport network, const purr_address server, const double now,
                          const bool consensus)
 {
@@ -13345,6 +13384,7 @@ static void join_session(purr_session *s, purr_transport network, const purr_add
         .user = s->desc.user,
         .tick_rate = s->desc.tick_rate,
         .timeout = s->desc.timeout,
+        .late_join = s->desc.late_join,
         .lead = 1,
         .lead_frame = true,
         .cookie = s->cookie,

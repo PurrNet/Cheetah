@@ -47,6 +47,8 @@ static uint32_t port;    // `port`: of a relay on this machine that wants no tic
 static char route[512]; // `route`: what says where another program's rooms are, after the name (purr_embed_consensus_room)
 static bool makes;      // ...and whether this machine opens the one it asked for
 static uint32_t given;  // The asking that has its room
+static float progress;  // As the last frame had the join's
+static bool went_back;  // ...which only ever goes on, or is 0 again outside a match
 
 void Seen(const int t, const int p, const int h, const int b, const int l, const int began, const int who)
 {
@@ -210,6 +212,15 @@ static bool over(const char *name, const char *value, const bool began, const pu
         if (began) purr_embed_request(embed, PURR_REQUEST_LEAVE, NULL, 0);
         disconnects = s->disconnects; // Its own isn't one to report
         return s->state == PURR_SESSION_OFFLINE && !began;
+    }
+    if (strcmp(name, "late") == 0) { // How it joins a match under way, as purr_embed_late_join takes it
+        purr_embed_late_join(embed, atoi(value));
+        return true;
+    }
+    if (strcmp(name, "progress") == 0) { // How far its join is, in percent
+        if ((int)(s->join_progress * 100.0f) != atoi(value)) return false;
+        printf("progress %s, %s\n", value, went_back ? "after it went back" : "never back");
+        return true;
     }
     if (strcmp(name, "start") == 0) return purr_embed_request(embed, PURR_REQUEST_START, NULL, 0);
     if (strcmp(name, "registers") == 0) {
@@ -394,6 +405,8 @@ static int frame(void *user, const float seconds)
     purr_embed_status s;
     purr_embed_status_of(embed, &s);
     open_in(&s);
+    if (s.join_progress != 0.0f && s.join_progress < progress) went_back = true;
+    progress = s.join_progress;
     if (step < step_count) { // One a frame at most, so what it saw is of the match as that step left it
         char name[64];
         const char *colon = strchr(steps[step], ':');

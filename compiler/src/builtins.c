@@ -1494,6 +1494,15 @@ static const setting settings[] = {
      "How many seconds a player's machine can go silent before it's dropped from the match, and how long players wait "
      "for a silent host, from 2 to 3600. Doesn't apply on a network that reports lost connections itself, like "
      "PurrNet's transports: their own timeout does. Each machine uses its own value."},
+    {"lateJoiners", TY_ENUM, "LateJoiners.Checked",
+     "How a player who joins a Consensus match under way gets its state. With `LateJoiners.Checked` their machine plays "
+     "every tick since the start itself, so a cheater can't give them a false one. If that would take longer than "
+     "`lateJoinLimit`, they take a player's copy instead. `LateJoiners.AlwaysChecked` never takes a copy, however long "
+     "the join takes. `LateJoiners.NeverChecked` takes one right away, for the fastest joins. Each machine uses its own "
+     "value."},
+    {"lateJoinLimit", TY_INT, "20",
+     "With `LateJoiners.Checked`, how many seconds a joining player's machine may take to play the match from its start, "
+     "from 1 to 3600. If it would take longer, they take a player's copy of the match instead."},
     {"appId", TY_STRING, "dev.purrnet.<the game's name>",
      "The app ID for Android and iOS, like `com.studio.game`. Keep it the same for every version. Android release "
      "builds need one."},

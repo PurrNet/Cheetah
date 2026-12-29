@@ -245,11 +245,13 @@ assert.ok(mine.length === 3, `The joiner had ${mine.length} connections of its s
 const [, back, again] = mine, late_ = connections.find(c => ![opener, first].includes(seat(c)));
 const welcomes = back.heard.filter(m => m[0] === 0x80);
 assert.ok(back.said.some(m => m[0] === 0x1a && m.length === 45), 'The joiner came back without its world');
-assert.ok(welcomes.at(-1)?.readUInt32LE(52) >= 300 && !back.heard.some(m => m[0] === 0x86),
+// (one may be on its way before the relay hears that, and is let go with the last welcome)
+assert.ok(welcomes.at(-1)?.readUInt32LE(52) >= 300 && !back.heard.slice(back.heard.lastIndexOf(welcomes.at(-1))).some(m => m[0] === 0x86),
     'The joiner was given a world when it came back with its own');
-// The late player's world passed through the relay from another player, as the relay asked for it
-assert.ok(late_.heard.some(m => m[0] === 0x86) && connections.some(c => c.heard.some(m => m[0] === 0x85 && m.length === 21)),
-    "The late player's world didn't pass through");
+// The late player's world is one the relay asked another player for: as it was needed (21 bytes), or to keep, as the
+// joiner was lost and the two had agreed on it (17)
+assert.ok(late_.heard.some(m => m[0] === 0x86) && connections.some(c => c.heard.some(m => m[0] === 0x85 && [17, 21].includes(m.length))),
+    "The late player wasn't given the world the two had agreed on");
 assert.ok(!again.said.some(m => m[0] === 0x1a), 'The joiner left and still came back with a world');
 // Every player advertised "omit":1 in Hello, received compact confirmation (trailing 1 in Welcome),
 // and the relay actually emitted compact decisions with same_mask set alongside whole/changed inputs.
@@ -266,5 +268,19 @@ const compactFlags = connections[0].heard.filter(m => m[0] === 0x82 || m[0] === 
 });
 assert.ok(compactFlags.some(f => (f & 4) !== 0), 'No compact decision omitted unchanged inputs (same_mask)');
 assert.ok(compactFlags.some(f => (f & 4) === 0), 'No compact decision carried full/changed inputs without same_mask');
+
+// How each says it joins a match under way: with one player there, all but "never" run its ticks themselves, and with
+// more, "always" still does. Past tick 300, where players say the first world others can start from
+const alone = player('alone', url, [], ['open', 'in', 'ticks:330', 'stay']);
+const [, long] = await alone(/^room (\w{6})/);
+await alone(/^did ticks/);
+for (const [how, replays] of [['20', true], ['never', false], ['always', true]]) {
+    const joins = player(how, url, ['--late-joiners', how, '--join', long], ['in', 'progress:100', 'stay']);
+    await joins(/^did progress/);
+    assert.ok(joins.lines.includes('progress 100, never back'), `The join of "${how}" went back`);
+    const c = connections.at(-1), worlds = c.heard.some(m => m[0] === 0x86);
+    assert.equal(JSON.parse(c.said[0].toString('utf8')).late, { always: -1, never: 0 }[how] ?? Number(how));
+    assert.equal(!worlds, replays, `"${how}" was ${worlds ? '' : 'not '}given a player's world`);
+}
 console.log('ok: Consensus rooms on PurrLay');
 await stop(0);

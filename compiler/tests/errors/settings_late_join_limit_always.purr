@@ -1,0 +1,3 @@
+// expect: lateJoinLimit needs 'lateJoiners = LateJoiners.Checked;': LateJoiners.AlwaysChecked has no time limit
+settings { lateJoinLimit = 60; lateJoiners = LateJoiners.AlwaysChecked; }
+scene Main { }

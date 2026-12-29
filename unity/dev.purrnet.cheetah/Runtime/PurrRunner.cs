@@ -1266,6 +1266,7 @@ namespace PurrNet.Cheetah.Unity
             }
             TickRateWords(words);
             TimeoutWords(words);
+            LateJoinWords(words);
             // The embed keeps what it's given (its arguments, its save folder's path): they last as long as it does
             FreeCreated();
             var strings = created;

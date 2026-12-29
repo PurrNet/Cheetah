@@ -113,6 +113,12 @@ var max_players := DEFAULT_MAX_PLAYERS
 ## Seconds a silent player stays in a match (Project Settings > Cheetah > Timeout), and what it is until the project says
 const DEFAULT_TIMEOUT := 5
 var timeout := DEFAULT_TIMEOUT
+## How a player joins a Consensus match under way (Project Settings > Cheetah > Late Joiners): which of Purr's LateJoiners,
+## in its order. The limit is Checked's, in seconds (Late Join Limit), and what it is until the project says
+const LATE_JOINERS: Array[String] = ["Checked", "AlwaysChecked", "NeverChecked"]
+const DEFAULT_LATE_JOIN_LIMIT := 20
+var late_joiners := 0
+var late_join_limit := DEFAULT_LATE_JOIN_LIMIT
 ## Historical collider query window in seconds (Project Settings > Cheetah > Max Rewind; 0 disables history)
 var max_rewind := 0.0
 ## How clients keep up with the match (Project Settings > Cheetah > Prediction): which of Purr's Prediction, in its order
@@ -594,12 +600,13 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_cur_class = ""
 	_find_workers(scripts, ordered, system_scripts)
 	_emit("// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.", "", 0)
-	_emit("settings { title = \"%s\"; tickRate = %d; maxPlayers = %d;%s%s%s%s%s%s }" % [_escape(title),
+	_emit("settings { title = \"%s\"; tickRate = %d; maxPlayers = %d;%s%s%s%s%s%s%s }" % [_escape(title),
 		tick_rate(),
 		maxi(max_players, 1),
 		" hostMigration = true;" if host_migration else "",
 		"" if propagate_ownership else " propagateOwnership = false;",
 		(" timeout = %d;" % clampi(timeout, 2, 3600)) if timeout != DEFAULT_TIMEOUT else "",
+		late_join_setting(late_joiners, late_join_limit),
 		(" maxRewind = %s;" % _float(max_rewind)) if max_rewind > 0.0 else "",
 		prediction_setting(prediction),
 		world_settings(flat_places)], "", 0)
@@ -6054,6 +6061,14 @@ static func pixels(is_flat: bool) -> int:
 # What the game's settings say of its prediction: nothing where it's rollback, which it is by default
 static func prediction_setting(which: int) -> String:
 	return " prediction = Prediction.%s;" % PREDICTIONS[which] if which > 0 and which < PREDICTIONS.size() else ""
+
+
+# ...and of how players join late: nothing where it's Checked for as long as it is by default
+static func late_join_setting(which: int, limit: int) -> String:
+	if which > 0 and which < LATE_JOINERS.size():
+		return " lateJoiners = LateJoiners.%s;" % LATE_JOINERS[which]
+	limit = clampi(limit, 1, 3600)
+	return " lateJoinLimit = %d;" % limit if limit != DEFAULT_LATE_JOIN_LIMIT else ""
 
 
 ## The ticks a second of a game that says no rate of its own: Godot's (Project Settings > Physics > Common > Physics

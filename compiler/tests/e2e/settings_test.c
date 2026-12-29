@@ -20,6 +20,7 @@ PURR_TEST(settings_of_every_block_are_the_games)
     PURR_CHECK(purr_game_api.debug_views && purr_game_api.ticks_alongside);
     PURR_CHECK(purr_game_api.max_players == 4 && PURR_GAME_PLAYERS == 4);
     PURR_CHECK(purr_game_api.timeout == 12u);
+    PURR_CHECK(purr_game_api.late_join == 60);
 }
 
 // A session whose desc leaves the tick rate out runs its matches at the game's.
