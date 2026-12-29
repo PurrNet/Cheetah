@@ -22,6 +22,8 @@
 //
 // A class asked for as another component of the object (`GetComponent<ItBody>()`) is made beside It, on the same object.
 // Every class of a case has that and `transform.localPosition`, which is `Position` in Godot's.
+// `Match.Spawn(new ItBody()).GetComponent<ItBody>()` is another object's, and a method that `Run` calls can wait:
+// `async PurrTask Later() { await Wait.Ticks(1); ... }`.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -146,6 +148,28 @@ public class Part
     }
 }
 `;
+// What the match does for a class: another object spawned, and its ticks, for the methods that wait, which go on once `Run` is done
+const MATCH = `global using PurrTask = System.Threading.Tasks.Task;
+${USINGS}public static class Match { public static T Spawn<T>(T one) where T : Part => Part.Made(one); }
+public static class Wait
+{
+    static readonly List<(int left, System.Threading.Tasks.TaskCompletionSource<bool> go)> all = new();
+    public static System.Threading.Tasks.Task Ticks(int ticks)
+    {
+        all.Add((ticks, new()));
+        return all[^1].go.Task;
+    }
+    public static bool Turn()
+    {
+        var had = all.ToArray();
+        all.Clear();
+        foreach (var (left, go) in had)
+            if (left > 1) all.Add((left - 1, go));
+            else go.SetResult(true);
+        return all.Count > 0;
+    }
+}
+`;
 // Godot's spelling of it
 const godotSpelled = text => text.replace(/\btransform\.localPosition\b/g, "Position").replace(/\bPosition\.([xyz])\b/g, (all, part) => "Position." + part.toUpperCase());
 
@@ -201,9 +225,10 @@ export function csharp(options, { engine, print }) {
         writeFileSync(join(plain, "Plain.csproj"), PLAIN);
         for (const c of list) writeFileSync(join(plain, "src", c.name + ".cs"), file(c, " : Part", "public void Run()", "Console.WriteLine"));
         writeFileSync(join(plain, "src/Part.cs"), USINGS + PART);
+        writeFileSync(join(plain, "src/Match.cs"), MATCH);
         for (let left = list; left.length;) {
             writeFileSync(join(plain, "src/Program.cs"), `${USINGS}static class Program\n{\n    static void One(string name, Action run)\n    {\n        Console.WriteLine("@@" + name);\n`
-                + `        try { run(); } catch (Exception e) { Console.WriteLine($"@@{name}|throws {e.GetType().Name}"); }\n    }\n    static void Main()\n    {\n`
+                + `        try { run(); for (int turn = 0; turn < 4 && Wait.Turn(); turn++) { } } catch (Exception e) { Console.WriteLine($"@@{name}|throws {e.GetType().Name}"); }\n    }\n    static void Main()\n    {\n`
                 + left.map(c => `        One("${c.name}", () => Part.Made(${made(c)}).Run());\n`).join("") + "    }\n}\n");
             const built = start(dotnet, ["build", plain, "-c", "Release", "--nologo", "-v", "q", "-clp:NoSummary"]);
             if (built.status === 0) {

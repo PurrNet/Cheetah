@@ -11,6 +11,8 @@
 //                        each, `### <name>` and its source, which the host's adapter puts into a class. A name with
 //                        `: refused <code>` after it must be refused by that code of the front end's, and one with
 //                        `: differs, <page>` is a difference the docs' page tells of (both sides run, and must differ).
+//                        `: wrong, <where>` is a fault that is still there: the match gives another answer and nobody
+//                        is told, or purrc refuses the Purr. The test fails once that is over, for the mark to go.
 //   generate.mjs         Made from a seed: the same trees for every host, each written by its adapter.
 //                        A host can make more of its own (`also`): hosts/csharp/handed.mjs hands one object about under
 //                        several names.
@@ -39,9 +41,9 @@ export function readCases(text, file) {
     const cases = [];
     for (const part of text.replace(/\r/g, "").split(/^### /m).slice(1)) {
         const end = part.indexOf("\n");
-        const head = /^(\w+)(?:: (refused) (P\w+)|: (differs), (\S+))?\s*$/.exec(part.slice(0, end));
-        if (!head) throw Error(`${file}: "### ${part.slice(0, end)}" is no "### <name>", "### <name>: refused <code>" or "### <name>: differs, <page>"`);
-        cases.push({ name: head[1], source: part.slice(end + 1).trimEnd() + "\n", refused: head[3], differs: head[5], file });
+        const head = /^(\w+)(?:: (refused) (P\w+)|: (differs), (\S+)|: (wrong), (.+))?\s*$/.exec(part.slice(0, end));
+        if (!head) throw Error(`${file}: "### ${part.slice(0, end)}" is no "### <name>", "### <name>: refused <code>", "### <name>: differs, <page>" or "### <name>: wrong, <where>"`);
+        cases.push({ name: head[1], source: part.slice(end + 1).trimEnd() + "\n", refused: head[3], differs: head[5], wrong: head[7], file });
     }
     return cases;
 }
@@ -50,15 +52,17 @@ export function readCases(text, file) {
 export function judge(want, host, match) {
     if (match === undefined) return "the match says nothing of it";
     if (match.crash) return `the front end stopped: ${match.crash}`;
-    if (match.leak) return `purrc refuses the Purr that was written, and the front end said nothing: ${match.leak}`;
+    if (match.leak) return want.wrong ? null : `purrc refuses the Purr that was written, and the front end said nothing: ${match.leak}`;
     if (want.refused) {
         if (!match.refused) return `it should be refused by ${want.refused}, and it is accepted`;
         return match.refused.some(e => e.code === want.refused) ? null : `it should be refused by ${want.refused}, and is by ${said(match.refused)}`;
     }
     if (host === undefined) return "the language says nothing of it";
     if (host.error) return `the language doesn't take it: ${host.error}`;
+    if (match.refused && want.wrong) return `it is refused now, by ${said(match.refused)}: say so in place of its \`: wrong\``;
     if (match.refused) return want.generated ? null : `it is refused: ${said(match.refused)}`;
     const same = host.length === match.length && host.every((line, i) => line === match[i]);
+    if (want.wrong) return same ? "it is right now: take its `: wrong` away" : null;
     if (want.differs) return same ? `it differs no longer, and ${want.differs} says it does` : null;
     if (!host.length) return "neither says anything";
     return same ? null : "the match gives another answer";

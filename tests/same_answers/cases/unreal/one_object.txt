@@ -1,0 +1,217 @@
+One thing that has two names, and what ends that. In C++ it's a T&: a TArray and a struct are copied by a plain `=`. The same
+programs are in the other languages' one_object.txt, under the same names, where the language can say them.
+
+### ObjFresh
+// class
+UPROPERTY() TArray<int32> A;
+UPROPERTY() TArray<int32> B;
+// run
+TArray<int32> X; X.Add(1);
+A = X;
+B = X;
+B.Add(2);
+Say(A.Num());
+Say(B.Num());
+
+### ObjCallBoth: refused PUE0005
+// class
+UPROPERTY() TArray<int32> A;
+int32 F(TArray<int32>& X, const TArray<int32>& Y) { X.Add(2); return Y.Num(); }
+// run
+A.Add(1);
+int32 N = F(A, A);
+Say(N);
+
+### ObjCallTwice
+// class
+UPROPERTY() TArray<int32> A;
+void F(TArray<int32>& X, TArray<int32>& Y) { X.Add(2); Y.Add(3); }
+// run
+A.Add(1);
+F(A, A);
+Say(A.Num());
+
+### ObjCallField
+// class
+UPROPERTY() TArray<int32> A;
+int32 F(TArray<int32>& X) { X.Add(2); return A.Num(); }
+// run
+A.Add(1);
+int32 N = F(A);
+Say(N);
+
+### ObjCallRebind
+// class
+UPROPERTY() TArray<int32> A;
+void F(TArray<int32>& X) { X.Add(2); X = TArray<int32>(); X.Add(7); }
+// run
+A.Add(1);
+F(A);
+Say(A.Num());
+Say(A[0]);
+
+### ObjReset
+// class
+UPROPERTY() TArray<int32> A;
+TArray<int32> Reset(TArray<int32>& X) { X.Add(2); return TArray<int32>(); }
+// run
+A.Add(1);
+TArray<int32>& Now = A;
+const TArray<int32> Old = A;
+A = Reset(A);
+Say(Now.Num());
+Say(Old.Num());
+
+### ObjSlots
+// file
+USTRUCT()
+struct FRow { GENERATED_BODY() UPROPERTY() TArray<int32> Xs; };
+// class
+UPROPERTY() TArray<FRow> Rows;
+// run
+Rows.Add(FRow()); Rows.Add(FRow());
+Rows[1].Xs = Rows[0].Xs;
+Rows[1].Xs.Add(2);
+Say(Rows[0].Xs.Num());
+
+### ObjSlotIndexMoves
+// file
+USTRUCT()
+struct FRow { GENERATED_BODY() UPROPERTY() TArray<int32> Xs; };
+// class
+UPROPERTY() TArray<FRow> Rows;
+// run
+Rows.Add(FRow()); Rows.Add(FRow());
+int32 I = 0;
+TArray<int32>& X = Rows[I].Xs;
+I = 1;
+X.Add(2);
+Say(Rows[0].Xs.Num());
+Say(Rows[I].Xs.Num());
+
+### ObjSlotReplaced
+// file
+USTRUCT()
+struct FRow { GENERATED_BODY() UPROPERTY() TArray<int32> Xs; };
+// class
+UPROPERTY() TArray<FRow> Rows;
+// run
+Rows.Add(FRow());
+TArray<int32>& X = Rows[0].Xs;
+Rows[0] = FRow();
+X.Add(2);
+Say(Rows[0].Xs.Num());
+
+### ObjIfCall
+// class
+UPROPERTY() TArray<int32> A;
+UPROPERTY() TArray<int32> B;
+bool Save(const TArray<int32>& X) { B = X; return true; }
+// run
+A.Add(1);
+if (Save(A)) A.Add(2);
+Say(B.Num());
+
+### ObjChoice: refused PUE0005
+// class
+UPROPERTY() TArray<int32> A;
+UPROPERTY() bool bOnce = true;
+// run
+TArray<int32> X; X.Add(1);
+const TArray<int32>& Y = bOnce ? X : A;
+X.Add(2);
+Say(Y.Num());
+
+### ObjChoiceWrite: refused PUE0005
+// class
+UPROPERTY() TArray<int32> A;
+UPROPERTY() TArray<int32> B;
+UPROPERTY() bool bOnce = true;
+// run
+TArray<int32>& Y = bOnce ? A : B;
+Y.Add(2);
+Say(A.Num());
+Say(B.Num());
+
+### ObjSpare
+// file
+USTRUCT()
+struct FBag { GENERATED_BODY() UPROPERTY() int32 Gold = 0; UPROPERTY() TArray<int32> Items; };
+// class
+UPROPERTY() FBag Bag;
+UPROPERTY() FBag Spare;
+// run
+Bag.Items.Add(1);
+Spare = Bag;
+Spare.Gold = 5;
+Spare.Items.Add(2);
+Say(Bag.Gold);
+Say(Bag.Items.Num());
+
+### ObjGetAdd
+// file
+USTRUCT()
+struct FRow { GENERATED_BODY() UPROPERTY() TArray<int32> Xs; };
+// class
+UPROPERTY() TMap<int32, FRow> Map;
+// run
+Map.Add(1, FRow());
+if (FRow* L = Map.Find(1)) L->Xs.Add(4);
+Say(Map[1].Xs.Num());
+
+### ObjGetOrMake
+// file
+USTRUCT()
+struct FSlot { GENERATED_BODY() UPROPERTY() int32 Count = 0; };
+// class
+UPROPERTY() TMap<int32, FSlot> Map;
+void Give(int32 Key, int32 N) { FSlot& S = Map.FindOrAdd(Key); S.Count += N; }
+// run
+Give(1, 2);
+Give(1, 3);
+Give(2, 1);
+Say(Map.Num());
+Say(Map[1].Count);
+
+### ObjBiggest: refused PUE0004
+// file
+USTRUCT()
+struct FFoe { GENERATED_BODY() UPROPERTY() int32 Hp = 0; };
+// class
+UPROPERTY() TArray<FFoe> Foes;
+// run
+for (int32 I = 0; I < 3; I++) { FFoe New; New.Hp = I == 1 ? 8 : I + 3; Foes.Add(New); }
+FFoe* Best = nullptr;
+for (FFoe& F : Foes) if (!Best || F.Hp > Best->Hp) Best = &F;
+if (Best) Best->Hp = 1;
+Say(Foes[0].Hp);
+Say(Foes[1].Hp);
+Say(Foes[2].Hp);
+
+### ObjClosure
+// class
+UPROPERTY() TArray<int32> A;
+// run
+A.Add(1);
+TArray<int32>& X = A;
+auto F = [&X]() { X.Add(2); };
+F();
+Say(A.Num());
+
+### ObjTwoOfOne: wrong, aliases.inc overlap
+// file
+USTRUCT()
+struct FSlot { GENERATED_BODY() UPROPERTY() int32 Count = 0; };
+// class
+UPROPERTY() TArray<FSlot> Bag;
+UPROPERTY() int32 I = 0;
+UPROPERTY() int32 J = 1;
+void Pour(FSlot& From, FSlot& To) { To.Count += From.Count; From.Count = 0; }
+// run
+FSlot New; New.Count = 4; Bag.Add(New); New.Count = 1; Bag.Add(New);
+Pour(Bag[I], Bag[J]);
+Say(Bag[0].Count);
+Say(Bag[1].Count);
+I = 1;
+Pour(Bag[I], Bag[J]);
+Say(Bag[1].Count);

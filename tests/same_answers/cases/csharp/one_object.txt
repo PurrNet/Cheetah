@@ -1,0 +1,545 @@
+One object that has two names, and what ends that: a local's last use, a call, a wait, another object put in its place. Each is
+C#'s own answer or is refused, and never another answer. The same programs are in the other languages' one_object.txt, under
+the same names, where the language can say them.
+
+### ObjFresh: wrong, Lowerer.Collections.Shared.cs ToldApart
+public class It
+{
+    List<int> a = new List<int>(), b = new List<int>();
+    void Run() { var x = new List<int> { 1 }; a = x; b = x; b.Add(2); Say($"{a.Count}"); }
+}
+
+### ObjFreshReturn: wrong, Lowerer.Collections.Shared.cs ToldApart
+public class It
+{
+    List<int> a = new List<int>(), b = new List<int>(); bool once = true;
+    void Put() { var x = new List<int> { 1 }; a = x; if (once) { b = x; return; } a = new List<int>(); }
+    void Run() { Put(); b.Add(2); Say($"{a.Count}"); }
+}
+
+### ObjFreshBranch: wrong, Lowerer.Collections.Shared.cs ToldApart
+public class It
+{
+    List<int> a = new List<int>(), b = new List<int>(); bool once = true;
+    void Run() { var x = new List<int> { 1 }; if (once) { a = x; } else { return; } b = x; b.Add(2); Say($"{a.Count}"); }
+}
+
+### ObjFreshLoop: wrong, Lowerer.Collections.Shared.cs ToldApart
+public class It
+{
+    List<int> a = new List<int>(), b = new List<int>();
+    void Run() { var x = new List<int> { 1 }; for (int i = 0; i < 2; i++) { if (i == 0) { a = x; } else { b = x; } } b.Add(2); Say($"{a.Count}"); }
+}
+
+### ObjFreshReturned: wrong, Lowerer.Collections.Shared.cs SharedStored
+public class It
+{
+    List<int> a = new List<int>(), b = new List<int>();
+    List<int> Make() { var x = new List<int> { 1 }; a = x; return x; }
+    void Run() { b = Make(); b.Add(2); Say($"{a.Count}"); }
+}
+
+### ObjFreshChain: wrong, Lowerer.Collections.Shared.cs SharedStored
+public class It
+{
+    List<int> a = new List<int>(), b = new List<int>();
+    void Run() { a = b = new List<int> { 1 }; b.Add(2); Say($"{a.Count}"); }
+}
+
+### ObjFreshMap: wrong, Lowerer.Collections.Shared.cs ToldApart
+public class It
+{
+    Dictionary<int, int> a = new Dictionary<int, int>(), b = new Dictionary<int, int>();
+    void Run() { var x = new Dictionary<int, int>(); a = x; b = x; b[1] = 2; Say($"{a.Count}"); }
+}
+
+### ObjFreshArray: wrong, Lowerer.Collections.Shared.cs ToldApart
+public class It
+{
+    int[] a = new int[2], b = new int[2];
+    void Run() { var x = new int[2]; a = x; b = x; b[1] = 2; Say($"{a[1]}"); }
+}
+
+### ObjFreshHolders: wrong, Lowerer.Collections.Shared.cs ToldApart
+public class ItRow : object { public List<int> xs = new List<int>(); }
+public class It
+{
+    List<ItRow> rows = new List<ItRow>();
+    void Run() { var x = new List<int> { 1 }; rows.Add(new ItRow { xs = x }); rows.Add(new ItRow { xs = x }); rows[1].xs.Add(2); Say($"{rows[0].xs.Count}"); }
+}
+
+### ObjFreshRows: wrong, Lowerer.Collections.Shared.cs ToldApart
+public class It
+{
+    List<List<int>> rows = new List<List<int>>();
+    void Run() { var x = new List<int> { 1 }; rows.Add(x); rows.Add(x); rows[1].Add(2); Say($"{rows[0].Count}"); }
+}
+
+### ObjFreshElement: refused PCS0534
+public class ItSlot : object { public int n = 1; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(), chest = new List<ItSlot>();
+    void Run() { var s = new ItSlot(); bag.Add(s); chest.Add(s); chest[0].n = 5; Say($"{bag[0].n}"); }
+}
+
+### ObjFreshGiven: refused PCS0402
+public class It
+{
+    List<int> a = new List<int>(), b = new List<int>();
+    void Keep(List<int> x) { a = x; b = x; }
+    void Run() { Keep(new List<int> { 1 }); b.Add(2); Say($"{a.Count}"); }
+}
+
+### ObjProperty: wrong, Lowerer.Statements.cs IsPlace
+public class It
+{
+    List<int> a = new List<int> { 1 }, b = new List<int>();
+    List<int> A => a;
+    void Run() { b = A; b.Add(2); Say($"{a.Count}"); }
+}
+
+### ObjFreshEvent: refused PCS0544
+public class It
+{
+    List<int> a = new List<int>(), b = new List<int>(); event Action<List<int>> made;
+    void Keep(List<int> x) { b = x; }
+    void Run() { made += Keep; var x = new List<int> { 1 }; a = x; made?.Invoke(x); b.Add(2); Say($"{a.Count}"); }
+}
+
+### ObjCallBoth: wrong, Lowerer.Collections.Methods.cs CollectionArguments
+public class It
+{
+    List<int> a = new List<int> { 1 };
+    int F(List<int> x, List<int> y) { x.Add(2); return y.Count; }
+    void Run() { int n = F(a, a); Say($"{n} {a.Count}"); }
+}
+
+### ObjCallTwice
+public class It
+{
+    List<int> a = new List<int> { 1 };
+    void F(List<int> x, List<int> y) { x.Add(2); y.Add(3); }
+    void Run() { F(a, a); Say($"{a.Count}"); }
+}
+
+### ObjCallField: wrong, Lowerer.Collections.Methods.cs CollectionArguments
+public class It
+{
+    List<int> a = new List<int> { 1 };
+    int F(List<int> x) { x.Add(2); return a.Count; }
+    void Run() { int n = F(a); Say($"{n} {a.Count}"); }
+}
+
+### ObjCallRebind: refused PCS0015
+public class It
+{
+    List<int> a = new List<int> { 1 };
+    void F(List<int> x) { x.Add(2); x = new List<int>(); x.Add(7); x.Add(8); }
+    void Run() { F(a); Say($"{a.Count} {a[1]}"); }
+}
+
+### ObjCallNew: refused PCS0015
+public class It
+{
+    List<int> a = new List<int> { 1 };
+    void F(List<int> x) { x = new List<int>(); x.Add(3); x.Add(4); }
+    void Run() { F(a); Say($"{a.Count}"); }
+}
+
+### ObjCallRef: refused PCS0536
+public class It
+{
+    List<int> a = new List<int> { 1 };
+    void F(ref List<int> x) { x.Add(2); x = new List<int>(); }
+    void Run() { var old = a; F(ref a); Say($"{old.Count} {a.Count}"); }
+}
+
+### ObjCallRefNumber: wrong, Lowerer.Code.cs, a field read beside the ref of it
+public class It
+{
+    int hp = 1;
+    int F(ref int x) { x += 1; return hp; }
+    void Run() { int n = F(ref hp); Say($"{n} {hp}"); }
+}
+
+### ObjCallRefStruct: wrong, Lowerer.Code.cs, a field read beside the ref of it
+public struct ItStat { public int now, max; }
+public class It
+{
+    ItStat hp = new ItStat { now = 3, max = 5 };
+    int Heal(ref ItStat s) { s.now = s.max; return hp.now; }
+    void Run() { int n = Heal(ref hp); Say($"{n}"); }
+}
+
+### ObjCallElement: refused PCS0536
+public class ItSlot : object { public int n = 1; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot> { new ItSlot() };
+    int F(ItSlot s) { s.n = 5; return bag[0].n; }
+    void Run() { int n = F(bag[0]); Say($"{n}"); }
+}
+
+### ObjReset: refused PCS0536
+public class It
+{
+    List<int> a = new List<int> { 1 };
+    List<int> Reset(List<int> x) { x.Add(2); return new List<int>(); }
+    void Run() { var old = a; a = Reset(a); Say($"{old.Count} {a.Count}"); }
+}
+
+### ObjWaitRead
+public class It
+{
+    List<int> a = new List<int> { 1 };
+    async PurrTask Later() { var x = a; await Wait.Ticks(1); Say($"{x.Count}"); }
+    void Run() { Later(); a.Add(2); }
+}
+
+### ObjWaitWrite: refused PCS0536
+public class It
+{
+    List<int> a = new List<int> { 1 };
+    async PurrTask Later() { var x = a; await Wait.Ticks(1); x.Add(2); Say($"{x.Count} {a.Count}"); }
+    void Run() { Later(); a = new List<int>(); }
+}
+
+### ObjWaitGiven: wrong, Lowerer.Collections.Methods.cs CollectionArguments
+public class It
+{
+    List<int> a = new List<int> { 1 };
+    async PurrTask Later(List<int> x) { await Wait.Ticks(1); Say($"{x.Count}"); }
+    void Run() { Later(a); a.Add(2); }
+}
+
+### ObjWaitGivenWrite: wrong, Lowerer.Collections.Methods.cs CollectionArguments
+public class It
+{
+    List<int> a = new List<int> { 1 };
+    async PurrTask Later(List<int> x) { await Wait.Ticks(1); x.Add(2); Say($"{x.Count} {a.Count}"); }
+    void Run() { Later(a); }
+}
+
+### ObjWaitGivenElement: refused PCS0536
+public class ItSlot : object { public int n = 1; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot> { new ItSlot() };
+    async PurrTask Later(ItSlot s) { await Wait.Ticks(1); Say($"{s.n}"); }
+    void Run() { Later(bag[0]); bag[0].n = 5; }
+}
+
+### ObjWaitElement: refused PCS0536
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>();
+    async PurrTask Later() { var s = bag[0]; await Wait.Ticks(1); s.count += 5; Say($"{s.count} {bag[0].count}"); }
+    void Run() { bag.Add(new ItSlot { count = 1 }); bag.Add(new ItSlot { count = 2 }); Later(); bag.RemoveAt(0); }
+}
+
+### ObjOwnCopy
+public struct ItToken { public int n; public ItToken Copy() => new ItToken { n = n + 1 }; }
+public class ItCard : object { public int n; public ItCard Copy() => new ItCard { n = n + 1 }; }
+public class It
+{
+    ItToken t; ItCard c = new ItCard { n = 1 };
+    void Run() { t.n = 1; var u = t.Copy(); var d = c.Copy(); d.n += 10; Say($"{u.n} {c.n} {d.n}"); }
+}
+
+### ObjTwoHandles: refused PCS0402
+public class ItBag { public List<int> items = new List<int> { 3 }; }
+public class It
+{
+    ItBag one, two;
+    async PurrTask Later() { await Wait.Ticks(1); two.items = one.items; one.items.Add(2); Say($"{two.items.Count}"); }
+    void Run() { one = Match.Spawn(new ItBag()).GetComponent<ItBag>(); two = Match.Spawn(new ItBag()).GetComponent<ItBag>(); Later(); }
+}
+
+### ObjTwoHandlesApart
+public class ItBag { public List<int> items = new List<int> { 3 }; }
+public class It
+{
+    ItBag one, two;
+    async PurrTask Later() { await Wait.Ticks(1); one.items.Add(2); Say($"{one.items.Count} {two.items.Count}"); }
+    void Run() { one = Match.Spawn(new ItBag()).GetComponent<ItBag>(); two = Match.Spawn(new ItBag()).GetComponent<ItBag>(); Later(); }
+}
+
+### ObjTwoHandlesOfOne
+public class ItBag { public List<int> items = new List<int> { 3 }; }
+public class It
+{
+    ItBag one, two;
+    async PurrTask Later() { await Wait.Ticks(1); var x = one.items; two.items.Add(2); Say($"{one.items.Count} {x.Count}"); }
+    void Run() { one = Match.Spawn(new ItBag()).GetComponent<ItBag>(); two = one; Later(); }
+}
+
+### ObjJustSpawned: wrong, purrc, an object spawned this tick
+public class ItBag { public List<int> items = new List<int> { 3 }; }
+public class It
+{
+    ItBag one;
+    void Run() { one = Match.Spawn(new ItBag()).GetComponent<ItBag>(); one.items.Add(2); Say($"{one.items.Count}"); }
+}
+
+### ObjSpawnWith: refused PCS0402
+public class ItBag { public List<int> items = new List<int> { 3 }; }
+public class It
+{
+    List<int> a = new List<int> { 1 }; ItBag bag;
+    void Run() { bag = Match.Spawn(new ItBag { items = a }).GetComponent<ItBag>(); a.Add(2); Say($"{bag.items.Count}"); }
+}
+
+### ObjSlots: refused PCS0402
+public class ItRow : object { public List<int> xs = new List<int>(); }
+public class It
+{
+    List<ItRow> rows = new List<ItRow>();
+    void Run() { rows.Add(new ItRow()); rows.Add(new ItRow()); rows[1].xs = rows[0].xs; rows[1].xs.Add(2); Say($"{rows[0].xs.Count}"); }
+}
+
+### ObjSameField: refused PCS0402
+public class ItRow : object { public List<int> xs = new List<int>(); }
+public class It
+{
+    ItRow one = new ItRow(), two = new ItRow();
+    void Run() { two.xs = one.xs; two.xs.Add(2); Say($"{one.xs.Count}"); }
+}
+
+### ObjSlotsApart
+public class ItRow : object { public List<int> xs = new List<int>(); }
+public class It
+{
+    List<ItRow> rows = new List<ItRow>();
+    void Run() { rows.Add(new ItRow()); rows.Add(new ItRow()); rows[1].xs.Add(2); Say($"{rows[0].xs.Count} {rows[1].xs.Count}"); }
+}
+
+### ObjSlotIndexMoves
+public class ItRow : object { public List<int> xs = new List<int>(); }
+public class It
+{
+    List<ItRow> rows = new List<ItRow>();
+    void Run() { rows.Add(new ItRow()); rows.Add(new ItRow()); int i = 0; var x = rows[i].xs; i = 1; x.Add(2); Say($"{rows[0].xs.Count} {rows[i].xs.Count}"); }
+}
+
+### ObjSlotRemoved: refused PCS0536
+public class ItRow : object { public List<int> xs = new List<int>(); }
+public class It
+{
+    List<ItRow> rows = new List<ItRow>();
+    void Run() { rows.Add(new ItRow()); rows.Add(new ItRow()); var x = rows[0].xs; rows.RemoveAt(0); x.Add(2); Say($"{x.Count} {rows[0].xs.Count}"); }
+}
+
+### ObjSlotReplaced: refused PCS0536
+public class ItRow : object { public List<int> xs = new List<int>(); }
+public class It
+{
+    List<ItRow> rows = new List<ItRow>();
+    void Run() { rows.Add(new ItRow()); var x = rows[0].xs; rows[0] = new ItRow(); x.Add(2); Say($"{x.Count} {rows[0].xs.Count}"); }
+}
+
+### ObjStore: refused PCS0402
+public class It
+{
+    List<int> a = new List<int> { 1 }, b = new List<int>();
+    void Save(List<int> x) { b = x; }
+    void Run() { Save(a); a.Add(2); Say($"{b.Count}"); }
+}
+
+### ObjIfCall: refused PCS0402
+public class It
+{
+    List<int> a = new List<int> { 1 }, b = new List<int>();
+    bool Save(List<int> x) { b = x; return true; }
+    void Run() { if (Save(a)) a.Add(2); Say($"{b.Count}"); }
+}
+
+### ObjIfBare: refused PCS0402
+public class It
+{
+    List<int> a = new List<int> { 1 }, b = new List<int>(); bool once = true;
+    void Run() { if (once) b = a; b.Add(2); Say($"{a.Count}"); }
+}
+
+### ObjForBare: refused PCS0402
+public class It
+{
+    List<int> a = new List<int> { 1 }, b = new List<int>();
+    void Run() { for (int i = 0; i < 1; i++) b = a; b.Add(2); Say($"{a.Count}"); }
+}
+
+### ObjMadeWith: refused PCS0402
+public class ItBag : object { public List<int> items; }
+public class It
+{
+    List<int> a = new List<int> { 1 }; ItBag bag = new ItBag();
+    void Run() { bag = new ItBag { items = a }; a.Add(2); Say($"{bag.items.Count}"); }
+}
+
+### ObjGiveBack: refused PCS0402
+public class It
+{
+    List<int> a = new List<int> { 1 }, b = new List<int>();
+    List<int> Give(List<int> x) { if (x.Count > 0) return x; return new List<int>(); }
+    void Run() { b = Give(a); b.Add(2); Say($"{a.Count}"); }
+}
+
+### ObjChoice: refused PCS0403
+public class It
+{
+    List<int> a = new List<int>(); bool once = true;
+    void Run() { var x = new List<int> { 1 }; var y = once ? x : a; x.Add(2); Say($"{y.Count}"); }
+}
+
+### ObjChoiceWrite: refused PCS0403
+public class It
+{
+    List<int> a = new List<int> { 1 }, b = new List<int>(); bool once = true;
+    void Run() { var y = once ? a : b; y.Add(2); Say($"{a.Count} {b.Count}"); }
+}
+
+### ObjSpare: refused PCS0401
+public struct ItBag { public int gold; public List<int> items; }
+public class It
+{
+    ItBag bag, spare;
+    void Run() { bag.items = new List<int> { 1 }; spare = bag; spare.gold = 5; spare.items.Add(2); Say($"{bag.gold} {bag.items.Count}"); }
+}
+
+### ObjRowsCopied: refused PCS0402
+public class It
+{
+    List<List<int>> rows = new List<List<int>> { new List<int> { 1 } }, kept = new List<List<int>>();
+    void Run() { kept = new List<List<int>>(rows); kept[0].Add(2); Say($"{rows[0].Count}"); }
+}
+
+### ObjFindOrMake
+public class ItSlot : object { public int item, count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>();
+    void Add(int item, int n)
+    {
+        var s = bag.Find(x => x.item == item);
+        if (s == null)
+        {
+            s = new ItSlot { item = item };
+            bag.Add(s);
+        }
+        s.count += n;
+    }
+    void Run() { Add(1, 2); Add(1, 3); Add(2, 1); Say($"{bag.Count} {bag[0].count} {bag[1].count}"); }
+}
+
+### ObjFindElse: refused PCS0536
+public class ItSlot : object { public int item, count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>();
+    int Take(int item) { var s = bag.Find(x => x.item == item); if (s == null) return -1; s.count -= 1; if (s.count == 0) bag.Remove(s); return s.count; }
+    void Run() { bag.Add(new ItSlot { item = 1, count = 2 }); int a = Take(1), b = Take(1), c = Take(1); Say($"{a} {b} {c} {bag.Count}"); }
+}
+
+### ObjGetAdd
+public class It
+{
+    Dictionary<int, List<int>> map = new Dictionary<int, List<int>>();
+    void Run() { map[1] = new List<int> { 3 }; if (map.TryGetValue(1, out var l)) l.Add(4); Say($"{map[1].Count}"); }
+}
+
+### ObjGetOrMake
+public class ItSlot : object { public int count; }
+public class It
+{
+    Dictionary<int, ItSlot> map = new Dictionary<int, ItSlot>();
+    void Add(int key, int n) { if (!map.TryGetValue(key, out var s)) { s = new ItSlot(); map[key] = s; } s.count += n; }
+    void Run() { Add(1, 2); Add(1, 3); Add(2, 1); Say($"{map.Count} {map[1].count} {map[2].count}"); }
+}
+
+### ObjFilterStale
+public class ItFoe : object { public int hp; }
+public class It
+{
+    List<ItFoe> foes = new List<ItFoe>();
+    void Run() { foes.Add(new ItFoe { hp = 3 }); foes.Add(new ItFoe { hp = 8 }); var hurt = foes.Where(f => f.hp < 5).ToList(); foes[0].hp = 9; Say($"{hurt.Count} {hurt[0].hp}"); }
+}
+
+### ObjFilterHeal
+public class ItFoe : object { public int hp; }
+public class It
+{
+    List<ItFoe> foes = new List<ItFoe>();
+    void Run() { foes.Add(new ItFoe { hp = 3 }); foes.Add(new ItFoe { hp = 8 }); var hurt = foes.Where(f => f.hp < 5).ToList(); foreach (var f in hurt) f.hp += 10; Say($"{foes[0].hp} {foes[1].hp}"); }
+}
+
+### ObjMoveEdit
+public class ItCard : object { public int cost; }
+public class It
+{
+    List<ItCard> deck = new List<ItCard>(), hand = new List<ItCard>();
+    void Run() { deck.Add(new ItCard { cost = 3 }); deck.Add(new ItCard { cost = 5 }); var c = deck[0]; deck.RemoveAt(0); hand.Add(c); c.cost -= 1; Say($"{deck.Count} {hand[0].cost}"); }
+}
+
+### ObjBiggest
+public class ItFoe : object { public int hp; }
+public class It
+{
+    List<ItFoe> foes = new List<ItFoe>();
+    void Run()
+    {
+        foes.Add(new ItFoe { hp = 3 }); foes.Add(new ItFoe { hp = 8 }); foes.Add(new ItFoe { hp = 5 });
+        ItFoe best = null;
+        foreach (var f in foes) if (best == null || f.hp > best.hp) best = f;
+        if (best != null) best.hp = 1;
+        Say($"{foes[0].hp} {foes[1].hp} {foes[2].hp}");
+    }
+}
+
+### ObjSelfReplace: refused PCS0536
+public abstract class ItState : object { public int n; public abstract void Tick(It of); }
+public class ItIdle : ItState { public override void Tick(It of) { of.state = new ItChase { n = 5 }; n += 1; of.told = n; } }
+public class ItChase : ItState { public override void Tick(It of) { n += 10; of.told = n; } }
+public class It
+{
+    public ItState state; public int told;
+    void Run() { state = new ItIdle { n = 1 }; state.Tick(this); int first = told; state.Tick(this); Say($"{first} {told} {state.n}"); }
+}
+
+### ObjClosure: refused PCS0400
+public class It
+{
+    List<int> a = new List<int> { 1 };
+    void Run() { var x = a; Action f = () => x.Add(2); x = new List<int>(); f(); Say($"{a.Count} {x.Count}"); }
+}
+
+### ObjClosureField: refused PCS0402
+public class It
+{
+    List<int> a = new List<int> { 1 }, b = new List<int>();
+    void Run() { Action f = () => a.Add(2); b = a; a = new List<int>(); f(); Say($"{a.Count} {b.Count}"); }
+}
+
+### ObjLoopRows: wrong, Lowerer.Collections.Methods.cs, a list out of a list in foreach
+public class It
+{
+    List<List<int>> rows = new List<List<int>>();
+    void Run() { rows.Add(new List<int> { 1 }); foreach (var r in rows) r.Add(2); Say($"{rows[0].Count}"); }
+}
+
+### ObjLoopKept: refused PCS0402
+public class ItRow : object { public List<int> xs = new List<int>(); }
+public class It
+{
+    List<ItRow> rows = new List<ItRow>(); List<int> b = new List<int>();
+    void Run() { rows.Add(new ItRow()); rows.Add(new ItRow()); foreach (var r in rows) b = r.xs; b.Add(2); Say($"{rows[0].xs.Count} {rows[1].xs.Count}"); }
+}
+
+### ObjTwoOfOne: refused PCS0536
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); int i, j;
+    void Pour(ItSlot from, ItSlot to) { to.count += from.count; from.count = 0; }
+    void Run() { bag.Add(new ItSlot { count = 4 }); bag.Add(new ItSlot { count = 1 }); j = 1; Pour(bag[i], bag[j]); Say($"{bag[0].count} {bag[1].count}"); i = 1; Pour(bag[i], bag[j]); Say($"{bag[1].count}"); }
+}
