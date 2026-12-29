@@ -104,6 +104,56 @@ var _worker_said := false   # ...unless that statement's own problem was said al
 ## The class whose `const`s are named bare: the one being lowered, or the one a field's first value is of
 var const_class := ""
 
+# No line is lost: each statement ends as Purr, as an error, or as nothing for a reason said here (because). One that
+# ends as none of them is marked LOST, which purrc makes an error of at its line, for every front end (PUR0001)
+const LOST := "//lost"
+const ANOTHER_NAME := "it's another name of what is there, which is written where it's read"
+const IN_THE_CAST := "it's part of a query, which is written where it's cast"
+const ALWAYS_SO := "the match always does"
+const IN_ITS_SPAWN := "it's the Spawn that is written once what the node is made with is said"   # (PurrLowerMade.over sees to it)
+var _done := {}            # "line:col" of each statement a block had
+var _nested := 0           # how many of the lines of the statement being lowered are those of blocks in it
+var _reason := ""          # why it gives no line of its own
+var _valueless := false    # an expression of it came to nothing, with no error that says why
+
+
+# Why the statement being lowered gives no line of its own
+func because(why: String) -> void:
+	_reason = why
+
+
+func _begin_stmt(s: Dictionary) -> void:
+	_done["%d:%d" % [s.get("line", 0), s.get("col", 0)]] = true
+	_nested = 0
+	_reason = ""
+	_valueless = false
+
+
+# `s` is lowered: its lines are those of `out` from `began` on
+func _end_stmt(s: Dictionary, out: Array, began: int, pad: String) -> void:
+	if planning:
+		return
+	if _reason != "":
+		lower.nothing.append({"file": lower._file, "line": s.get("line", 0), "col": s.get("col", 1), "why": _reason})
+	elif _valueless or out.size() - began <= _nested:
+		out.append({"text": pad + LOST, "line": s.get("line", 0)})
+
+
+# The statements of `stmts` no block had
+func _never_done(stmts: Array) -> Array:
+	var out := []
+	for s: Dictionary in stmts:
+		if not _done.has("%d:%d" % [s.get("line", 0), s.get("col", 0)]):
+			out.append(s)
+			continue
+		if s.get("body") is Array:
+			out.append_array(_never_done(s.body))
+		if s.get("else_body") is Array:
+			out.append_array(_never_done(s.else_body))
+		for b in s.get("branches", []):
+			out.append_array(_never_done(b[1] if b is Array else b.body))
+	return out
+
 
 func _emitting() -> bool:
 	return not planning
@@ -187,6 +237,9 @@ func run(stmts: Array) -> void:
 	_waits = _stmts_have_await(stmts)
 	assigned.merge(lower.handed_written(stmts))
 	code = block(stmts, 1)
+	if not planning:
+		for s: Dictionary in _never_done(stmts):
+			code.append({"text": "    " + LOST, "line": s.get("line", 0)})
 	if worker:
 		_worker_reach({})
 	# A hit only tested (`if hit:`) isn't kept: Purr says a local nothing reads
@@ -227,12 +280,15 @@ func _block(stmts: Array, depth: int) -> Array:
 	var began := 0   # where the statement being lowered starts in `out`: what it needs written ahead goes there
 	var frame := {"stmts": stmts, "at": 0}
 	_frames.append(frame)
+	var around := [_nested, _reason, _valueless]   # the statement's that has this block
 	for i in stmts.size():
 		frame.at = i
 		_put_ahead(out, began, pad)
 		if i > 0:
+			_end_stmt(stmts[i - 1], out, began, pad)
 			_said_of_made(stmts[i - 1], frame, pad, out)
 		var s: Dictionary = stmts[i]
+		_begin_stmt(s)
 		if not _spawns.is_empty():
 			PurrLowerMade.before(self, s, pad, out)
 			s = PurrLowerMade.out_of_tree(self, s)
@@ -247,7 +303,7 @@ func _block(stmts: Array, depth: int) -> Array:
 			_worker_reach(s)
 		match s.k:
 			"pass":
-				pass
+				because("it's `pass`")
 			"abstract":   # an `@abstract` function's body, which never runs
 				out.append({"text": pad + "return default;", "line": s.line})
 			"loop_copy":   # the loop's number in a local its body changes (_counted_loop)
@@ -255,6 +311,7 @@ func _block(stmts: Array, depth: int) -> Array:
 			"data_alias":   # another name for an object where it is: read where a view's text names it (_view_call)
 				aliases[s.name] = s.node
 				locals[s.name] = "Alias"
+				because(ANOTHER_NAME)
 			"for_place":   # an array's elements, each by its index
 				var list := expr(s.list)
 				if list[0] == "":
@@ -278,6 +335,7 @@ func _block(stmts: Array, depth: int) -> Array:
 				if PurrLowerAliases.named(self, s):
 					if locals[s.name] == "Alias" and not s.get("keeps", []).is_empty():
 						out.append_array(_block(s.keeps, depth))   # what finds its place, worked out here once
+					because(ANOTHER_NAME)
 					continue
 				if _ray_var(s, pad, out) or _shape_var(s, pad, out, stmts.slice(i + 1)) or _screen_local(s):
 					continue
@@ -332,11 +390,13 @@ func _block(stmts: Array, depth: int) -> Array:
 						continue
 					locals[s.name] = r[1]
 					renamed[s.name] = r[0]
+					because(ANOTHER_NAME)
 					continue
 				if r[1].begins_with("Query:"):
 					if type == "":   # `var coins := Simulated.find_all(Coin)`: the match's coins, as they are where it's read
 						locals[s.name] = r[1]
 						renamed[s.name] = r[0]
+						because(ANOTHER_NAME)
 						continue
 					var cls_q: String = r[1].substr(6)
 					err(s, "PGD0008", "Keep `Simulated.find_all(%s)` as it is (`var %s := Simulated.find_all(%s)`) or read it in a loop: `for %s: %s in Simulated.find_all(%s):`." % [cls_q, s.name, cls_q, cls_q.to_snake_case(), cls_q, cls_q])
@@ -466,6 +526,9 @@ func _block(stmts: Array, depth: int) -> Array:
 					continue
 				out.append({"text": pad + _changed(t[0], t[1], s.op, v), "line": s.line})
 			"expr":
+				if s.e.k == "str":
+					because("it's text on its own, which Godot has for a comment")
+					continue
 				if _spawn_call(s, pad, out) or _layer_call(s, pad, out) or PurrLowerOff.stated(self, s, pad, out) or PurrLowerShape.stated(self, s, pad, out) or PurrLowerObstacle.stated(self, s, pad, out) or _part_edited(s, pad, depth, out):
 					continue
 				_unread = s.e.k == "call"
@@ -656,12 +719,16 @@ func _block(stmts: Array, depth: int) -> Array:
 				err(s, "PGD0011", "`%s` isn't supported in simulated code." % s.k)
 	_put_ahead(out, began, pad)
 	if not stmts.is_empty():
+		_end_stmt(stmts.back(), out, began, pad)
 		_said_of_made(stmts.back(), frame, pad, out)
-		PurrLowerMade.over(self, stmts)
+		PurrLowerMade.over(self, stmts, pad, out)
 	_frames.pop_back()
 	_ahead = outer_ahead
 	if not stmts.is_empty():
 		_note_firsts(stmts.back(), had)
+	_nested = around[0] + out.size()
+	_reason = around[1]
+	_valueless = around[2]
 	_blocks_done += 1
 	return out
 
@@ -767,7 +834,9 @@ func _assign_through(s: Dictionary, pad: String, depth: int, out: Array) -> void
 	var o := expr(last.obj, true)
 	last.obj = {"k": "data_raw", "text": o[0], "type": o[1], "line": s.line, "col": s.col}
 	if o[0] != "":
-		out.append_array(block([s.merged({"target": target, "value": value}, true)], depth))
+		var its := block([s.merged({"target": target, "value": value}, true)], depth)
+		_nested -= its.size()   # the statement itself, and none in it
+		out.append_array(its)
 	var backs: Array = _put_backs.pop_back()
 	backs.reverse()
 	for taken in backs:
@@ -1153,6 +1222,7 @@ func _ray_var(s: Dictionary, pad: String, out: Array) -> bool:
 		return false
 	if v.k == "attr" and v.name == "direct_space_state":
 		locals[s.name] = "Space"
+		because(ANOTHER_NAME)
 		return true
 	if v.k == "call" and v.callee.k == "attr" and v.callee.obj.k == "name" and v.callee.obj.id == "Simulated" and v.callee.name in ["rewind_3d", "rewind_2d"]:
 		var want_flat: bool = v.callee.name == "rewind_2d"
@@ -1346,31 +1416,39 @@ func _query_assign(s: Dictionary) -> bool:
 		"exclude":
 			var r := _exclude(s.value)
 			if r >= 0:
-				q.exclude = r == 1
+				_asked(q, "exclude", r == 1)
 		"collide_with_areas":
 			if s.value.k == "bool":
-				q.areas = s.value.value
+				_asked(q, "areas", s.value.value)
 			else:
 				err(s.value, "PGD0078", "Set `collide_with_areas` to `true` or `false` directly.")
 		"collide_with_bodies":
+			because(ALWAYS_SO)
 			if not (s.value.k == "bool" and s.value.value):
 				err(s.value, "PGD0078", "A simulated ray always hits bodies. Remove the `collide_with_bodies` line.")
 		"collision_mask":
 			var m := _mask(s.value)
 			if m >= 0:
-				q.mask = m
+				_asked(q, "mask", m)
 		"hit_from_inside":
 			if s.value.k == "bool":
-				q.inside = s.value.value
+				_asked(q, "inside", s.value.value)
 			else:
 				err(s.value, "PGD0078", "Set `hit_from_inside` to `true` or `false` directly.")
 		"hit_back_faces":
 			# Godot's default; a concave shape's or a height map's faces are met from either side in the match
+			because(ALWAYS_SO)
 			if not (s.value.k == "bool" and s.value.value):
 				err(s.value, "PGD0078", "A simulated ray always hits back faces. Remove the `hit_back_faces` line.")
 		_:
 			err(t, "PGD0078", "A ray's `%s` isn't supported. Use `exclude = [self]`, `collide_with_areas`, `collision_mask` or `hit_from_inside`." % t.name)
 	return true
+
+
+# A query's setting, which is written where it's cast
+func _asked(q: Dictionary, setting: String, value: Variant) -> void:
+	q[setting] = value
+	because(IN_THE_CAST)
 
 
 # `hit.position`, `hit["position"]`: what the ray found
@@ -1479,6 +1557,7 @@ func _shape_var(s: Dictionary, pad: String, out: Array, rest: Array) -> bool:
 		locals[s.name] = "ShapeQuery"
 		_shape_queries[s.name] = {"shape": "", "at": "float2(0.0, 0.0)" if lower.flat else "float3(0.0, 0.0, 0.0)",
 			"rot": "0.0" if lower.flat else "quaternion.identity", "motion": "", "mask": ALL_LAYERS, "exclude": false, "areas": false}
+		because(IN_THE_CAST)
 		return true
 	if not (v.k == "call" and v.callee.k == "attr" and v.callee.name in ["intersect_shape", "cast_motion"]):
 		return false
@@ -1547,9 +1626,9 @@ func _shape_assign(s: Dictionary, pad: String, out: Array) -> bool:
 		"shape":
 			var kind := _shape_kind(s.value)
 			if kind != "":
-				q.shape = _shape_value(kind, "")
+				_asked(q, "shape", _shape_value(kind, ""))
 			elif s.value.k == "name" and str(locals.get(s.value.id, "")).begins_with("Shape:"):
-				q.shape = _shape_value(locals[s.value.id].substr(6), s.value.id)
+				_asked(q, "shape", _shape_value(locals[s.value.id].substr(6), s.value.id))
 			else:
 				err(s.value, "PGD0089", "Create the query's RectangleShape2D, CircleShape2D or CapsuleShape2D in this function: `var ball := CircleShape2D.new()`." if lower.flat else \
 					"Create the query's BoxShape3D, SphereShape3D or CapsuleShape3D in this function: `var ball := SphereShape3D.new()`.")
@@ -1559,28 +1638,29 @@ func _shape_assign(s: Dictionary, pad: String, out: Array) -> bool:
 		"transform":
 			var parts := _transform_parts(s.value, "Place the shape query with")
 			if parts[0] != "" and parts[1] != "":
-				q.at = parts[0]
+				_asked(q, "at", parts[0])
 				q.rot = parts[1]
 		"motion":
 			var m := expr(s.value)
 			if m[1] != _vec():
 				err(s.value, "PGD0089", "A shape query's motion must be a %s." % _vec())
 			else:
-				q.motion = m[0]
+				_asked(q, "motion", m[0])
 		"collision_mask":
 			var m := _mask(s.value)
 			if m >= 0:
-				q.mask = m
+				_asked(q, "mask", m)
 		"exclude":
 			var r := _exclude(s.value)
 			if r >= 0:
-				q.exclude = r == 1
+				_asked(q, "exclude", r == 1)
 		"collide_with_areas":
 			if s.value.k == "bool":
-				q.areas = s.value.value
+				_asked(q, "areas", s.value.value)
 			else:
 				err(s.value, "PGD0089", "Set `collide_with_areas` to `true` or `false` directly.")
 		"collide_with_bodies":
+			because(ALWAYS_SO)
 			if not (s.value.k == "bool" and s.value.value):
 				err(s.value, "PGD0089", "A simulated shape query always hits bodies. Remove the `collide_with_bodies` line.")
 		_:
@@ -2194,7 +2274,6 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 	# Both APIs write the same group. Capture the last executed value before add_child,
 	# and keep the returned entity for calls after it, even in a system without a parent.
 	var stmts := _all_stmts(rest).map(func(pair: Array) -> Dictionary: return pair[0])
-	var added := false
 	var sets_position := false
 	var sets_rotation := false
 	for i in stmts.size():
@@ -2202,14 +2281,11 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 		if r.k == "expr" and r.e.k == "call" and not r.e.args.is_empty() \
 				and r.e.args[0].k == "name" and r.e.args[0].id == s.name:
 			var callee: Dictionary = r.e.callee
-			if (callee.k == "name" and callee.id in ["add_child", "add_sibling"]) \
-					or (callee.k == "attr" and callee.name in ["add_child", "add_sibling"]):
-				added = true
-			elif callee.k == "attr" and callee.obj.k == "name" and r.e.args.size() == 2 \
+			if callee.k == "attr" and callee.obj.k == "name" and r.e.args.size() == 2 \
 					and ((callee.obj.id == "Visibility" and callee.name == "set_group") \
 					or (callee.obj.id == "Chunks" and callee.name == "attach")):
 				sp.needs_ent = true
-				if not added:
+				if PurrLowerMade.with_spawn(sp, stmts, i):
 					sp.group_var = "%s__group" % s.name
 		var place := PurrLowerMade.first_of(r.target, s.name) if r.k == "assign" else {}
 		if not place.is_empty():
@@ -2234,6 +2310,8 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 				and r.e.callee.obj.id == "Chunks" and r.e.callee.name == "set_viewer" and r.e.args.size() >= 2 \
 				and r.e.args[0].k == "name" and r.e.args[0].id == s.name:
 			sp.needs_ent = true
+			if PurrLowerMade.with_spawn(sp, stmts, i):
+				sp.viewer = "%s__viewer" % s.name
 	_spawns[s.name] = sp
 	locals[s.name] = "Spawn:" + cls
 	renamed.erase(s.name)
@@ -2258,6 +2336,9 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 	if sp.get("group_var", "") != "":
 		out.append({"text": "%smut VisibilityGroup %s = default;" % [pad, sp.group_var], "line": s.line})
 		out.append({"text": "%smut bool %sed = false;" % [pad, sp.group_var], "line": s.line})
+	if sp.viewer != "":
+		out.append({"text": "%smut Chunks.Viewer %s = default;" % [pad, sp.viewer], "line": s.line})
+		out.append({"text": "%smut bool %sed = false;" % [pad, sp.viewer], "line": s.line})
 
 
 # The node a spawned node of class `cls` is added under, `add_child(x)`, `other.add_child(x)` or `add_sibling(x)`: [an
@@ -2377,6 +2458,8 @@ func _spawn_call(s: Dictionary, pad: String, out: Array) -> bool:
 			if sp.owner != "":
 				out.append({"text": "%s%s = default;" % [pad, sp.owner], "line": s.line})
 				out.append({"text": "%s%s__owned = false;" % [pad, e.callee.obj.id], "line": s.line})
+			else:
+				because("nothing has given it an owner")
 			return true
 	if e.callee.k == "attr" and e.callee.obj.k == "name" and e.args.size() == 2 \
 			and e.args[0].k == "name" and _spawns.has(e.args[0].id) \
@@ -2408,8 +2491,8 @@ func _spawn_call(s: Dictionary, pad: String, out: Array) -> bool:
 		if spc.made:
 			out.append({"text": "%s%s.Add(%s);" % [pad, spc.ent, viewer_lit], "line": s.line})
 		else:
-			spc.viewer = viewer_lit
-			spc.needs_ent = true
+			out.append({"text": "%s%s = %s;" % [pad, spc.viewer, viewer_lit], "line": s.line})
+			out.append({"text": "%s%sed = true;" % [pad, spc.viewer], "line": s.line})
 		return true
 	if name in ["add_child", "add_sibling"] and e.args.size() >= 1 and e.args[0].k == "name" and _spawns.has(e.args[0].id):
 		PurrLowerMade.add(self, _spawns[e.args[0].id], e, name, pad, out)
@@ -2829,6 +2912,8 @@ func expr(e: Dictionary, target := false) -> Array:
 	if r.size() != 2 or not r[0] is String or not r[1] is String:
 		lower._stopped(e.get("line", lower.doing), "an expression wasn't finished")
 		return ["", ""]
+	if r[0] == "" and r[1] == "" and _reason == "" and lower.errors.is_empty():
+		_valueless = true
 	return r
 
 
@@ -6500,10 +6585,12 @@ func _quietly(e: Dictionary) -> Array:
 	var ahead := _ahead
 	var said := lower.errors.size()
 	var backs := _put_backs.map(func(of: Array) -> Array: return of.duplicate())   # (the lines in it are the same ones as in `_ahead`)
+	var valueless := _valueless
 	_ahead = []
 	var r := expr(e)
 	_ahead = ahead
 	_put_backs = backs
+	_valueless = valueless
 	lower.errors.resize(said)
 	return r
 
@@ -9150,6 +9237,7 @@ func _screen_local(s: Dictionary) -> bool:
 		err(s, "PGD0111", "`%s` names this machine's camera or viewport, so it's given once: give it no other value, and ask the camera where you use it." % s.name)
 		locals[s.name] = "Failed"
 		return true
+	because(ANOTHER_NAME)
 	screen_locals[s.name] = s.value
 	locals[s.name] = w.get("type", "Screen") if w.get("object", "") == "" else "Screen"
 	return true

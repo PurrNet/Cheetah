@@ -402,6 +402,7 @@ static func add(ctx: RefCounted, sp: Dictionary, e: Dictionary, how: String, pad
 	var name: String = e.args[0].id
 	var to: Array = ctx._added_under(e, how, sp.cls)
 	var above: String = to[0]
+	var began := out.size()
 	var says := func(text: String) -> void: out.append({"text": pad + text, "line": e.line})
 	if e.callee.k == "attr" and ctx._runs_code(e.callee.obj) and to[1] != "" and (above == "" or not sp.made or ctx._runs_code(e.args.slice(1))):
 		says.call("%s = %s;" % ["_" if above == "" else "var %s__above" % name, to[1]])
@@ -420,8 +421,11 @@ static func add(ctx: RefCounted, sp: Dictionary, e: Dictionary, how: String, pad
 		says.call("}")
 	elif not sp.made:
 		sp.parent = above
+		ctx.because(ctx.IN_ITS_SPAWN)
 	elif above != "":
 		says.call(_put_under(ctx, sp.ent, above))
+	elif out.size() == began:   # (it stands in the world, where its Spawn put it)
+		ctx.because(ctx.IN_ITS_SPAWN)
 	sp.done = true
 	sp.added = true
 
@@ -457,8 +461,14 @@ static func after(ctx: RefCounted, s: Dictionary, pad: String, out: Array) -> vo
 				spawn(ctx, name, one, one.add.line, pad, out)
 
 
-## A block is over, and the names of the scenes it instantiates with it: the next one's `for b in ...` is another node
-static func over(ctx: RefCounted, stmts: Array) -> void:
+## A block is over, and the names of the scenes it instantiates with it: the next one's `for b in ...` is another node.
+## A scene a line of the block added, with no Spawn written, would be lost without a word (PurrLowerCtx.LOST)
+static func over(ctx: RefCounted, stmts: Array, pad: String, out: Array) -> void:
+	for name: String in ctx._spawns:
+		var sp: Dictionary = ctx._spawns[name]
+		for s: Dictionary in stmts:
+			if sp.done and not sp.made and not ctx.planning and not adds(s, name).is_empty():
+				out.append({"text": pad + ctx.LOST, "line": s.line})
 	for s: Dictionary in stmts:
 		var sp: Dictionary = ctx._spawns.get(s.name, {}) if s.k == "var" else {}
 		if sp.is_empty() or sp.line != s.line or sp.col != s.col:
@@ -497,7 +507,7 @@ static func spawn(ctx: RefCounted, name: String, one: Dictionary, line: int, pad
 	if sp.get("group_var", "") != "":
 		says.call("if (%sed) %s.PatchVisibility(Visibility { group = %s });" % [sp.group_var, sp.ent, sp.group_var])
 	if sp.viewer != "":
-		says.call("%s.Add(%s);" % [sp.ent, sp.viewer])
+		says.call("if (%sed) %s.Add(%s);" % [sp.viewer, sp.ent, sp.viewer])
 	sp.made = true
 	ctx.locals[name] = "Entity:" + sp.cls
 	ctx.renamed[name] = sp.ent

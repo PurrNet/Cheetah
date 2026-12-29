@@ -61,6 +61,8 @@ var sharded := false        # Whether the world is split between servers by plac
 var wheels_shown := false
 ## What a scene has that does nothing, said beside the errors and stopping nothing: [{file, line, col, code, message}]
 var warnings: Array[Dictionary] = []
+## The statements of simulated code that give no line of Purr, and why (PurrLowerCtx.because): [{file, line, col, why}]
+var nothing: Array[Dictionary] = []
 ## Whether the game uses direct Visibility state hiding (`Visibility.*`)
 var uses_visibility := false
 ## The nodes under a simulated one that are components of its entity, so a field with one holds nothing of the match's
