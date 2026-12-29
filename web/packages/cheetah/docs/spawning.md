@@ -44,10 +44,9 @@ export class Arena extends Simulated {
 ```
 
 `spawn` takes the class's fields, `position`, `rotation`, `owner` and `parent`. For the rest of its run, the code that
-spawned an entity can also keep it in a field, and read and set its fields, its place and its body
-(`puck.body.velocity = new Vec3(3, 0, 0)`). All of that is part of the spawn.
-
-Its class's methods can't be called before its `@on(Events.EarlySpawned)` has run, at the end of the tick (PTS0002).
+spawned an entity can use it as any other: its fields, its methods, its place and its body
+(`puck.body.velocity = new Vec3(3, 0, 0)`). All of that is part of the spawn. Its own `@on(Events.EarlySpawned)` runs at the
+end of the tick, after those lines.
 
 ## Removing it when they leave
 

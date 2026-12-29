@@ -1698,17 +1698,7 @@ static void say_no_constraint(lowering *l, loc at, str n);
 static void say_no_collider(lowering *l, loc at, str n);
 static void say_no_scene(lowering *l, loc at, const type *t, str n);
 
-// An Actor is as any other from the line that spawns it on, but its own methods' code runs once it's in the match, after
-// its ON(EarlySpawned), and what's under it comes with it
-static bool too_early(lowering *l, const value v, const loc at, const str n)
-{
-    if (!v.fresh) return false;
-    SAY(l, at, "PUE0010: this Actor spawns at the end of the tick, and its own ON(EarlySpawned) runs then, so " STR_FMT " can't be called on it yet", STR_ARG(n));
-    NOTE(l, "here, set its fields (Bullet->Speed = 5), its location, its body's velocity and the rest of what Unreal says of it, "
-            "and call " STR_FMT " in its ON(EarlySpawned) method, or here once an FMatchTask has waited: co_await Match::NextTick() (in a Blueprint, after a Delay Until Next Tick)", STR_ARG(n));
-    return true;
-}
-
+// An Actor is as any other from the line that spawns it on, but its wheels, colliders and constraints come with it
 static bool under_too_early(lowering *l, const value v, const loc at, const str n)
 {
     if (!v.fresh) return false;
@@ -3971,7 +3961,6 @@ static value lower_call(lowering *l, const expr *e)
             if (script_interface_call(l, e, n, on, &v)) return v;
             const methods all = methods_named(l, of, n);
             if (all.count) {
-                if (too_early(l, on, e->at, n)) return lost(l);
                 method *const m = pick(l, &all, e, NULL);
                 if (says_executes(l, e, m)) return lost(l);
                 return call_method(l, e, m, own && !l->within ? NULL : &on, of);

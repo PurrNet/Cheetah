@@ -16,5 +16,13 @@ namespace Yard
             beganAt = body.position;
             beganSpeed = body.linearVelocity;
         }
+
+        public float Fling(Vector3 speed)
+        {
+            var body = GetComponent<PurrRigidbody>();
+            body.useGravity = false;
+            body.linearVelocity += speed;
+            return body.linearVelocity.x;
+        }
     }
 }

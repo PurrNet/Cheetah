@@ -72,6 +72,14 @@ expect(Spawner TRUE
     "    5 |     public Mover playerPrefab;"
     "= note: drag a GameObject with Mover into the Project window, then set the field to it in the Inspector")
 
+# ...and one of a component of a package's, by its name in C#
+set(packages --package Box3D "${SOURCE}/../../../packages/box3d/box3d.purr")
+expect(Thrower TRUE
+    "Assets/Thrower.cs(5,12): error: the project has no prefab with PurrRigidbody on its root GameObject"
+    "    5 |     public PurrRigidbody ballPrefab;"
+    "= note: drag a GameObject with PurrRigidbody into the Project window, then set the field to it in the Inspector")
+set(packages)
+
 # A method of a class's base, run for the class: the base comes with it, so only the class is to add. And one that needs
 # an owner and a PurrRigidbody2D: an owner is no component (GiveOwnership gives one), and Box2D's Body is the
 # PurrRigidbody2D the C# has

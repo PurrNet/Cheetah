@@ -3,8 +3,7 @@ using PurrNet.Cheetah;
 
 public interface ICoded { int Value(); }
 
-// A node this method just added, which joins the match at the end of the tick: its fields can be read by any name it has, as
-// any other node's, and none of its methods called, which would run before its own OnEarlySpawned
+// A node this method just added, used by any name it has, as any other node is: a thread it costs is said the same
 public partial class BadNew : SimulatedIdentity, ICoded
 {
     public BadNew Kept;
@@ -25,9 +24,9 @@ public partial class BadNew : SimulatedIdentity, ICoded
         Last = made.Code; // expect: PCS0902
         Last = ((BadNew)made).Code; // expect: PCS0902
         Last = (made as BadNew).Code; // expect: PCS0902
-        Last = made.Read(); // expect: PCS0524
+        Last = made.Read(); // expect: PCS0902
         ICoded coded = made;
-        Last = coded.Value(); // expect: PCS0524
+        Last = coded.Value();
         Kept = made;
         Last = Kept.Code; // expect: PCS0902
         if (old != null) Last = old.Code; // expect: PCS0902

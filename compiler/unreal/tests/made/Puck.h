@@ -6,8 +6,22 @@
 #include "PurrBody.h"
 #include "Puck.generated.h"
 
+UINTERFACE()
+class UStruck : public UInterface
+{
+	GENERATED_BODY()
+};
+
+class IStruck
+{
+	GENERATED_BODY()
+
+public:
+	virtual int32 Struck(int32 By) = 0;
+};
+
 UCLASS()
-class APuck : public ASimulatedActor
+class APuck : public ASimulatedActor, public IStruck
 {
 	GENERATED_BODY()
 
@@ -23,6 +37,8 @@ public:
 	SIMULATE() void Step();
 	ON(Destroyed) void Gone();
 	void Hit(int32 By);
+	virtual int32 Struck(int32 By) override;
+	void Launch(const FVector& By);
 	void Rings();
 	float Speed() const { return Body->GetPhysicsLinearVelocity().Size(); }
 };

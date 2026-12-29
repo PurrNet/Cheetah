@@ -13,7 +13,7 @@ event(Spawned) Boat__launch(mut Boat boat, Transform transform, World world)
 {
     Buoy b = Godot.Scenes.Buoy(0, out mut var b__position, out var b__rotation);
     b__position = transform.localPosition;
-    mut Entity<Buoy> b__ent = Entity<Buoy>(Godot.Scenes.SpawnBuoyUnder(world, world.Parent(this), 0, b__position, b__rotation, b, false, default));
+    mut Entity<Buoy> b__ent = Entity<Buoy>(Godot.Scenes.SpawnBuoyUnder(world.Parent(this), 0, b__position, b__rotation, b, false, default));
     boat.buoy = b__ent;
     boat.buoy = b__ent;
 }
@@ -52,7 +52,7 @@ namespace Godot.Scenes
         return default;
     }
     // Under another node, where that has it
-    Entity SpawnBuoyUnder(World world, Entity above, int scene, float3 position, quaternion rotation, Buoy value, bool owned, PlayerID owner)
+    Entity SpawnBuoyUnder(Entity above, int scene, float3 position, quaternion rotation, Buoy value, bool owned, PlayerID owner) given (World world)
     {
         if (scene == 0)
         {

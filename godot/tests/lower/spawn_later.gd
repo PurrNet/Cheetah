@@ -71,8 +71,37 @@ func _waits() -> void:
 	made.healed(3)
 
 
+# Its script's functions, by any name it has, before it's added and after
+#@simulate
+func _called(_delta: float) -> void:
+	var made := preload("res://spawn_later.tscn").instantiate() as SpawnLater
+	made.healed(1)
+	add_child(made)
+	made.healed(3)
+	target = made
+	target.healed(3)
+	var kept := made
+	kept.healed(3)
+	seen = made.grown(2) + kept.hp
+
+
+# What it's added under, worked out once the match has it
+#@simulate
+func _found_after(_delta: float) -> void:
+	var made := preload("res://spawn_later.tscn").instantiate() as SpawnLater
+	made.position.y = 3.0
+	made.rotation.y = 0.5
+	var under := target
+	under.add_child(made)
+
+
 func healed(by: int) -> void:
 	hp += by
+
+
+func grown(by: int) -> int:
+	hp += by
+	return hp
 
 
 func heal_one(other: SpawnLater) -> void:

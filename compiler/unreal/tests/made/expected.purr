@@ -94,6 +94,28 @@ void APuck_Hit(int By) given (mut APuck self)
     self.Hits += By;
 }
 
+int APuck_Struck(int By) given (APuck self)
+{
+    APuck_Hit(By);
+    return self.Hits;
+}
+
+void APuck_Launch(float3 By) given (mut Transform purrPlace, mut Box3D.Body purrBody)
+{
+    purrBody.velocity = purrBody.velocity + By;
+    purrPlace.position = purrPlace.position + float3(0, 0, 10);
+}
+
+void APuck_Rings() given (APuck self)
+{
+    Debug.Log($"{self.Number} rings at {self.Age}");
+}
+
+float APuck_Speed() given (Box3D.Body purrBody)
+{
+    return Math.Length(purrBody.velocity);
+}
+
 [Tick]
 system APost_Step(mut APost self, Transform purrPlace)
 {
@@ -139,6 +161,15 @@ system AThrower_Throw(mut AThrower self, mut World purrWorld)
         Entity Third = Spawn(self.Kind, APuck { Number = 3 }, Transform { localPosition = float3(0, 2000, 0) });
         AThrower_Push(Third, float3(500, 0, 0));
         purrWorld.Edit<Box3D.Body>(Third, purrOther) { purrOther.velocity = float3(0); }
+        Entity Fourth = AThrower_Make(8, float3(0, 7000, 0));
+        APuck_Hit(1) at Fourth;
+        APuck_Launch(float3(60, 0, 0)) at Fourth;
+        Entity Same = (purrWorld.Has<APuck>(Fourth) ? Fourth : default);
+        APuck_Launch(float3(0, 0, 60)) at Same;
+        Entity Its8 = Fourth;
+        int Struck = UnrealIs_IStruck(purrWorld, Its8) ? (APuck_Struck(2) at Its8) : 0;
+        APuck_Rings() at Fourth;
+        Debug.Log($"{purrWorld.Get<APuck>(Fourth).Number} was struck {Struck} times, going {double((APuck_Speed() at Fourth)):F0}");
         for (mut int I = 0; I < 2; I++)
         {
             Entity Each = Spawn(self.Kind, Transform { localPosition = float3(0, 3000 + 1000 * I, 0) });
@@ -386,4 +417,6 @@ system UnrealLifeSpans(UnrealLifeSpan life, Time time)
 {
     if (life.due > 0 && life.due <= time.ticks + 0.001) this.DestroyAlone<ASimulatedActor>();
 }
+
+bool UnrealIs_IStruck(World world, Entity e) { return world.Has<APuck>(e); }
 

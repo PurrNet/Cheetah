@@ -42,4 +42,12 @@ public class Wrong : SimulatedIdentity
     {
         bool went = mine.SetDestination(goal); // expect: PCS0553
     }
+
+    // A prefab is held by the match's own agent, and not by Unity's
+    public UnityEngine.AI.NavMeshAgent unitysPrefab;
+    [Simulate]
+    void Makes()
+    {
+        Instantiate(unitysPrefab); // expect: PCS0523
+    }
 }

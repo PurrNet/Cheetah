@@ -1,5 +1,5 @@
-// What a method can do with an entity it has just spawned: read and change its fields, its place, its body and its wheels, by any
-// name it has. compiler/tests/e2e/web_made_run_test.c runs it
+// What a method can do with an entity it has just spawned: read and change its fields, its place, its body and its wheels, and call
+// its methods, by any name it has. compiler/tests/e2e/web_made_run_test.c runs it
 import { defineEntity, Events, Match, on, Physics3D, simulate, Simulated, Vec3, type i32 } from "@purrnet/cheetah";
 
 export class PuckState extends Simulated {
@@ -15,6 +15,10 @@ export class PuckState extends Simulated {
     }
 
     hit() { this.hits++; }
+    struck(by: i32): i32 {
+        this.hits += by;
+        return this.hits;
+    }
 }
 
 export const Puck = defineEntity({
@@ -33,6 +37,14 @@ export const Cart = defineEntity({
 export class Mark extends Simulated {
     hp: i32 = 1;
     next: Mark | null = null;
+    /** It moves itself, and spawns another beside it. */
+    grow(by: i32): Mark {
+        this.hp += by;
+        this.position = new Vec3(this.position.x + 1, 0, 0);
+        const beside = Mark.spawn({ hp: this.hp });
+        beside.next = this;
+        return beside;
+    }
 }
 
 export class Thrower extends Simulated {
@@ -45,6 +57,8 @@ export class Thrower extends Simulated {
     place = Vec3.zero;
     torque = 0;
     later: i32 = 0;
+    struck: i32 = 0;
+    grown: Mark | null = null;
 
     @simulate go() {
         this.ticks++;
@@ -80,6 +94,14 @@ export class Thrower extends Simulated {
         const alias = this.mark;
         alias.hp++;
         Mark.spawn().hp = 90;
+
+        // By its own methods, by any name it has, and by a method that spawns another
+        const fifth = Puck.spawn({ position: new Vec3(0, 80, 0), puck: { number: 5 } });
+        fifth.puck.hit();
+        const its = fifth.puck;
+        this.struck = its.struck(2) * 10 + Mark.spawn({ hp: 60 }).grow(1).hp;
+        this.grown = Mark.spawn({ hp: 70 }).grow(2);
+        this.grown.grow(3);
     }
 
     stop(puck: PuckState) { puck.hits = 100; }

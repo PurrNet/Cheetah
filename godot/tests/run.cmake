@@ -500,6 +500,9 @@ if(MODE MATCHES "^(shapes|carried|pointed|made|rays|disabled|navigation|agents)(
         set(rig "rig2d")
     endif()
     file(REMOVE ${other})
+    if(MODE MATCHES "2d|_csharp$")
+        file(REMOVE_RECURSE "${project}/tests/${rigs}/gdscript")   # what only GDScript's 3D rig has
+    endif()
     if(MODE MATCHES "_csharp$")
         file(GLOB scripts RELATIVE "${project}/tests/${rigs}" "${project}/tests/${rigs}/*.gd")
         list(REMOVE_ITEM scripts play_${rigs}.gd)

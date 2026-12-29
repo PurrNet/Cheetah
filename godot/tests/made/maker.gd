@@ -4,6 +4,8 @@ extends SimulatedIdentity
 # Test-only: makes crates and asks of each, in the tick that makes it, what a body can be asked (rig.tscn). play_made.gd knows
 # each by its `kind`
 
+const POST := preload("res://tests/made/gdscript/post.tscn")
+
 @export var crate: PackedScene
 @export var hero: PackedScene
 var ticks := 0
@@ -14,7 +16,9 @@ var after := Vector3.ZERO
 var pushed := Vector3.ZERO
 var stood := Vector3.ZERO
 var walked := Vector3.ZERO
+var launched := Vector3.ZERO
 var layer := 0
+var gauged := 0
 
 
 #@simulate
@@ -91,6 +95,20 @@ func make_more() -> void:
 	h.velocity = Vector3(1, 0, 0)
 	h.velocity += Vector3(1, 0, 0)
 	walked = h.velocity
+	# By its own script's function, before it's added and after
+	var k := crate.instantiate() as RigCrate
+	k.position = Vector3(0, 45, 0)
+	k.kind = layer + 3
+	layer += 1
+	k.launch(Vector3(1, 0, 0))
+	add_sibling(k)
+	launched = k.launch(Vector3(1, 0, 0))
+	# By a node under it, in a field its scene sets
+	var p := POST.instantiate() as RigPost
+	add_sibling(p)
+	p.gauge.count = 3
+	p.gauge.marks.append(p.gauge.count)
+	gauged = p.gauge.raise(2) * 10 + p.gauge.count
 	# A few, put once they're added
 	for i in 3:
 		var each := crate.instantiate() as RigCrate

@@ -3554,6 +3554,47 @@ PURR_TEST(unity_simulated_class_prefab_field_the_code_and_the_inspector_disagree
     sys_remove_tree(PURR_UNITY_SCRATCH);
 }
 
+// A field that holds a prefab by a component of the packages' or of Unity's on its root (`public PurrRigidbody bodyPrefab;`):
+// the prefab's Purr name as any other, by the component's own ID in the prefab's file. A prefab whose root hasn't that
+// component is an error that names it, its kind of collider too.
+PURR_TEST(unity_simulated_class_prefab_field_of_a_body_or_a_collider)
+{
+    static const char facts[] =
+        "{\"version\": 1, \"assembly\": \"Game\", \"identities\": ["
+        "{\"name\": \"Enemy\", \"class\": \"Enemy\", \"file\": \"Assets/Scripts/Enemy.cs\", \"line\": 4, \"fields\": [], "
+        "\"requires\": [], \"methods\": [], \"commands\": []}, "
+        "{\"name\": \"Spawner\", \"class\": \"Spawner\", \"file\": \"Assets/Scripts/Spawner.cs\", \"line\": 6, \"fields\": ["
+        PREFAB_FIELD("bodyPrefab", 0, SPAWNED(12)) ", " PREFAB_FIELD("boxPrefab", 1, SPAWNED(13)) "], "
+        "\"requires\": [], \"methods\": [], \"commands\": []}], "
+        "\"shapes\": [{\"form\": \"prefab\", \"type\": \"Prefab<Box3D.Body>\", \"of\": \"PurrRigidbody\"}, "
+        "{\"form\": \"prefab\", \"type\": \"Prefab\", \"of\": \"BoxCollider\"}], \"enums\": []}\n";
+    static const char crate[] = YAML_HEAD PREFAB_OBJECT(1, "Crate", " []", "0", SCRIPT_OF(1, GUID_ENEMY, ""))
+        "--- !u!65 &103\nBoxCollider:\n  m_GameObject: {fileID: 100}\n  m_IsTrigger: 0\n  m_Enabled: 1\n  m_Size: {x: 1, y: 1, z: 1}\n"
+        "  m_Center: {x: 0, y: 0, z: 0}\n"
+        "--- !u!114 &104\nMonoBehaviour:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n"
+        "  m_Script: {fileID: 11500000, guid: " PURR_RIGIDBODY_GUID ", type: 3}\n  m_Mass: 1\n  m_UseGravity: 1\n";
+    spawner_project("  bodyPrefab: " TO(104, GUID_PACK) "\n  boxPrefab: " TO(103, GUID_PACK) "\n", NULL);
+    sys_write_text(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX, facts);
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Pack.prefab", crate);
+    static const unity_package packages[] = {{PURR_BOX3D_PACKAGE, "Box3D"}};
+    unity_sources s;
+    PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", packages, 1, &s));
+    PURR_CHECK(has(text_of(&s, "Assets/Nest.prefab"),
+        "    Spawner { bodyPrefab = UnityEngine.Prefabs.Pack, boxPrefab = UnityEngine.Prefabs.Pack };\n"));
+    unity_sources_free(&s);
+
+    spawner_project("  bodyPrefab: " TO(102, GUID_WOLF) "\n  boxPrefab: " TO(102, GUID_WOLF) "\n", NULL);
+    sys_write_text(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX, facts);
+    char said[8192];
+    PURR_CHECK(!read_saying(PURR_UNITY_SCRATCH "/Assets", said, sizeof said));
+    PURR_CHECK(says(said,
+        "Assets/Nest.prefab: error: Nest (\"\")'s Spawner.bodyPrefab is set to the prefab Assets/Enemies/Wolf.prefab, whose "
+        "root has no PurrRigidbody. Add PurrRigidbody to the root of Assets/Enemies/Wolf.prefab, or set the field to another prefab\n"
+        "Assets/Nest.prefab: error: Nest (\"\")'s Spawner.boxPrefab is set to the prefab Assets/Enemies/Wolf.prefab, whose "
+        "root has no BoxCollider. Add BoxCollider to the root of Assets/Enemies/Wolf.prefab, or set the field to another prefab\n"));
+    sys_remove_tree(PURR_UNITY_SCRATCH);
+}
+
 // Effect prefabs: a Barrel whose `blast` and `flash` the code makes effects of (kind
 // "unity" with "effect" in its facts, as the lowering writes a field whose `Instantiate` is a shown line), and whose
 // `sound` is Unity's alone. Shed.prefab's root is a Barrel, `fields` its script's values; under it Egg, an Enemy, and

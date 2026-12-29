@@ -24,8 +24,8 @@ PURR_TEST(web_made_run_reads_and_changes_what_it_spawned)
     purr_world_init(&world, 1.0f / 60.0f);
     for (int i = 0; i < 61; i++) purr_world_tick(&world);
     Thrower t = {0};
-    PuckState pucks[5] = {{0}};
-    Box3D_Body bodies[5] = {{0}};
+    PuckState pucks[6] = {{0}};
+    Box3D_Body bodies[6] = {{0}};
     float torque = 0;
     int marks = 0, last = 0;
     for (uint32_t i = 0; i < world.entities.next_unused; i++) {
@@ -36,7 +36,7 @@ PURR_TEST(web_made_run_reads_and_changes_what_it_spawned)
         last += purr_has_Mark(&world, e) && purr_get_Mark(&world, e).hp == 90;
         if (!purr_has_PuckState(&world, e)) continue;
         const PuckState p = purr_get_PuckState(&world, e);
-        PURR_CHECK(p.number >= 1 && p.number <= 4);
+        PURR_CHECK(p.number >= 1 && p.number <= 5);
         pucks[p.number] = p;
         bodies[p.number] = purr_get_Box3D_Body(&world, e);
     }
@@ -48,8 +48,13 @@ PURR_TEST(web_made_run_reads_and_changes_what_it_spawned)
     // By a method it's handed to, stood elsewhere, and kinematic, which nothing pushes: it goes by its own velocity
     PURR_CHECK(at(t.place, 0, 20, 0) && pucks[2].hits == 100 && bodies[2].type == Box3D_BodyType_Kinematic && near(bodies[2].position.y, 20));
     PURR_CHECK(near(t.torque, 25) && near(torque, 25)); // A wheel it's spawned with
-    PURR_CHECK(marks == 5 && last == 1 && purr_get_Mark(&world, t.mark).hp == 13 && purr_get_Mark(&world, purr_get_Mark(&world, t.mark).next).hp == 50);
+    PURR_CHECK(marks == 10 && last == 1 && purr_get_Mark(&world, t.mark).hp == 13 && purr_get_Mark(&world, purr_get_Mark(&world, t.mark).next).hp == 50);
     PURR_CHECK(at(purr_get_Transform(&world, t.mark).localPosition, 7, 0, 0));
+    // By its own methods: 1 and then 2 hits, both there as it begins, and one spawned by the method of another as new
+    PURR_CHECK(pucks[5].hits == 3 && pucks[5].hitsThen == 3 && t.struck == 91);
+    const Mark grown = purr_get_Mark(&world, t.grown);
+    PURR_CHECK(grown.hp == 75 && purr_get_Mark(&world, grown.next).hp == 72 && at(purr_get_Transform(&world, grown.next).localPosition, 1, 0, 0));
+    PURR_CHECK(at(purr_get_Transform(&world, t.grown).localPosition, 1, 0, 0));
     PURR_CHECK(pucks[4].hitsThen == 5 && pucks[4].hits == 6 && t.later == 6); // Its own method, after a wait
     purr_world_free(&world);
 }

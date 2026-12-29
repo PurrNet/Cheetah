@@ -2796,10 +2796,12 @@ static type resolve_prefab_of(const checker *c, const type_ref *r, const loc at)
     bool any = !builds(c->prog); // (A package looked at alone has no game's prefabs)
     for (int i = 0; !any && i < c->prog->prefab_valued.count; i++) any = prefab_value_names(c->prog, made, c->prog->prefab_valued.items[i]);
     if (!any && diag_from_csharp(arg->at)) {
-        // A field typed by a simulated class (`public Mover playerPrefab;`) is a prefab with it on its root
-        diag_error(arg->at, "the project has no prefab with " STR_FMT " on its root GameObject", STR_ARG(held->name));
-        diag_note("drag a GameObject with " STR_FMT " into the Project window, then set the field to it in the "
-                  "Inspector", STR_ARG(held->name));
+        // A field typed by a simulated class (`public Mover playerPrefab;`) or by a component of a package's
+        // (`public PurrRigidbody puckPrefab;`) is a prefab with it on its root
+        char name[128];
+        host_type_name(arg->at, str_to_cstr(held->qualified), name, sizeof name);
+        diag_error(arg->at, "the project has no prefab with %s on its root GameObject", name);
+        diag_note("drag a GameObject with %s into the Project window, then set the field to it in the Inspector", name);
         return T_ERR;
     }
     if (!any) {
@@ -9025,6 +9027,7 @@ static bool edit_allowed(checker *c, const expr *e, const decl *d, const param *
         return false;
     }
     if (world->mode != PARAM_MUT) {
+        if (world->given_refused) return false; // The Edit a call `at` an entity became, which is said there (given.inc)
         diag_error(e->object->at, "'" STR_FMT "' is read-only", STR_ARG(world->name));
         diag_note("to call Edit, declare the parameter as 'mut World " STR_FMT "'", STR_ARG(world->name));
         const fix f = {.kind = FIX_ADD_MUT, .at = e->object->at, .param = world};
@@ -20239,7 +20242,7 @@ static void check_world_param(const decl *m, param *p, const int k)
         p->mode = PARAM_READ;
     }
     for (int j = 0; j < k; j++) {
-        if (m->params.items[j].type.kind != TY_WORLD) continue;
+        if (m->params.items[j].type.kind != TY_WORLD || m->params.items[j].given_refused) continue; // (That one's said: given.inc)
         diag_error(p->at, "a %s can only have one World parameter", what);
         p->type = T_ERR;
         return;

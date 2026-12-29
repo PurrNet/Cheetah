@@ -52,12 +52,9 @@ simulated parent and neither is a physics body, both values are local to that pa
 For example, a 2D stamp saved at (36, 22) with a rotation of 0.75 radians keeps that rotation
 when you override only its position. If you override only the rotation, its local offset stays (36, 22).
 
-Before `add_child(p)` or `add_sibling(p)`, a new node can only be set up: `p.number = joined`. After that line, and for the
-rest of its run, the code that made the node can keep it in a field (`last_player = p`) and read and set its fields, its
-place and its body (`p.linear_velocity = Vector3.UP`). All of that is part of the spawn.
-
-Its own functions can't be called before its `#@on(early_spawned)` has run, at the end of the tick, and the nodes under it
-can't be used before that either (PGD0065).
+For the rest of its run, the code that made a node can use it as any other: its fields, its functions, its place, its body
+(`p.linear_velocity = Vector3.UP`) and the nodes in its exported fields (`p.gun.ammo = 3`). All of that is part of the spawn.
+Its own `#@on(early_spawned)` runs at the end of the tick, after those lines.
 
 Where it goes is the line that adds it, as in Godot:
 

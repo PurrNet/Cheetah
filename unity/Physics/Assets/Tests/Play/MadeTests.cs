@@ -50,6 +50,8 @@ namespace Yard.Tests
             Assert.IsTrue(rink.puck.isKinematic, "the puck is kinematic");
             Held(rink.thrown, "the disc thrown", new Vector3(0, 5, 10), new Vector3(2, 0, 0), 2);
             Held(rink.pushed, "the disc pushed", new Vector3(0, 5, 20), null, 3);
+            Assert.AreEqual(4, rink.flungAtOnce, 0.0001f, "its own script's method runs on the line that calls it");
+            Held(rink.flung, "the disc flung", new Vector3(0, 5, 30), new Vector3(4, 0, 0), 4);
         }
 
         static void Held(PurrRigidbody body, string what, Vector3 from, Vector3? speed, float went)

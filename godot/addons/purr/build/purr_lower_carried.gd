@@ -87,7 +87,7 @@ static func moves(code: String) -> Dictionary:
 		if line.contains("mut Transform ") or line.contains("mut Box3D.Body ") or line.contains("mut Box2D.Body ") or ends:
 			for m in word.search_all(of if ends else line):
 				out.names[m.get_string()] = true
-		if line.contains("Under(world, ") and line.contains("Godot.Scenes.Spawn"):
+		if line.contains("Godot.Scenes.Spawn") and line.contains("Under("):
 			out.under = true
 		if line.contains(".SetParent("):
 			out.under = true

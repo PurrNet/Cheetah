@@ -33,6 +33,18 @@ void APuck::Hit(int32 By)
 	Hits += By;
 }
 
+int32 APuck::Struck(int32 By)
+{
+	Hit(By);
+	return Hits;
+}
+
+void APuck::Launch(const FVector& By)
+{
+	Body->SetPhysicsLinearVelocity(Body->GetPhysicsLinearVelocity() + By);
+	SetActorLocation(GetActorLocation() + FVector(0, 0, 10));
+}
+
 void APuck::Rings()
 {
 	UE_LOG(LogTemp, Log, TEXT("%d rings at %d"), Number, Age);
@@ -96,6 +108,17 @@ void AThrower::Throw()
 		Push(Third, FVector(500, 0, 0));
 		Third->Body->SetPhysicsLinearVelocity(FVector::ZeroVector);
 
+		// By its own methods, by any name it has and by an interface
+		APuck* Fourth = Make(8, FVector(0, 7000, 0));
+		Fourth->Hit(1);
+		Fourth->Launch(FVector(60, 0, 0));
+		APuck* Same = Cast<APuck>(Fourth);
+		Same->Launch(FVector(0, 0, 60));
+		IStruck* Its8 = Cast<IStruck>(Fourth);
+		const int32 Struck = Its8 ? Its8->Struck(2) : 0;
+		Fourth->Rings();
+		UE_LOG(LogTemp, Log, TEXT("%d was struck %d times, going %.0f"), Fourth->Number, Struck, Fourth->Speed());
+
 		// Several, kept in a list
 		for (int32 I = 0; I < 2; I++)
 		{
@@ -136,7 +159,7 @@ void AThrower::Plant()
 	UE_LOG(LogTemp, Log, TEXT("%.0f kg, with a flag at %.0f"), Bearer->Body->GetMass(), Flag->GetActorLocation().Y);
 }
 
-// Its own methods run once it has begun
+// Its own methods too, once it has begun
 FMatchTask AThrower::Later()
 {
 	APuck* Made = Match::Spawn<APuck>(Kind, FVector(0, 5000, 0));

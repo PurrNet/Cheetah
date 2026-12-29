@@ -147,7 +147,7 @@ func _join(player: int) -> void:
 		var rot := "0.5" if flat else "quaternion(0.0, 1.0, 0.0, 0.0)"
 		if not spawn.text.contains("position = %s;" % pos) or not spawn.text.contains("rotation = %s;" % rot) \
 				or not spawn.text.contains("out mut var room__position, out var room__rotation") \
-				or not spawn.text.contains("SpawnRoomUnder(world, this, 0, room__position, room__rotation,"):
+				or not spawn.text.contains("SpawnRoomUnder(this, 0, room__position, room__rotation,"):
 			failed += 1
 			printerr("FAIL packed root pose (%s): %s %s" % [pos, spawn.errors, spawn.text.left(1200)])
 	cases += 1

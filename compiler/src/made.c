@@ -118,6 +118,12 @@ static bool of_made(const flow *f, const expr *e)
     return false;
 }
 
+// A field the prefab fills with what is under it (`barrel = Barrel`): of a made entity, that is made too
+static bool made_part(const flow *f, const expr *e)
+{
+    return e->field->names_part && e->object && (is_component(e->object) ? of_made(f, e->object) : made(f, e->object));
+}
+
 static bool any_made(const flow *f, const expr *const *items, const int count)
 {
     for (int i = 0; i < count; i++) if (made(f, items[i])) return true;
@@ -133,7 +139,7 @@ static bool made(const flow *f, const expr *e)
     case E_NAME:
         return e->bind == BIND_LOCAL ? held(f, e->local) : e->bind == BIND_PARAM ? held(f, e->param) : held(f, e->field);
     case E_MEMBER:
-        if (e->field) return held(f, e->field);
+        if (e->field) return held(f, e->field) || made_part(f, e);
         return is_component(e->object) ? of_made(f, e->object) : made(f, e->object);
     case E_CALL:
     case E_METHOD:
@@ -238,7 +244,7 @@ static void hand(flow *f, const expr *e, decl *m)
         if (is_component(arg) ? of_made(f, arg) : made(f, arg)) hold(f, p);
         if ((p->mode == PARAM_MUT || p->is_out) && !is_component(arg) && held(f, p)) put(f, arg);
     }
-    if (m->uses_this && (e->kind == E_CALL ? held(f, whose(f->code)) : of_made(f, e->object))) hold(f, whose(m));
+    if (m->uses_this && (e->task_for ? of_made(f, e->task_for) : e->kind == E_CALL ? held(f, whose(f->code)) : of_made(f, e->object))) hold(f, whose(m));
     if (held(f, returned(m))) hold(f, returned(e->method));
 }
 
@@ -274,22 +280,40 @@ static const decl *made_by_of(const expr *e)
     return e->made && e->call == CALL_WORLD && e->type_decl && !str_eq_c(e->name, "Has") ? e->type_decl->made_by : NULL;
 }
 
+// The code asks for `comp` of an entity it has made, at `at`
+static void looks_at(flow *f, decl *comp, const bool runs_made_by, const loc at)
+{
+    comp->made_looked = true;
+    bool known = !runs_made_by || !comp->made_by;
+    for (int i = 0; i < f->looked.count && !known; i++) known = f->looked.items[i] == comp;
+    if (known) return;
+    if (!f->looked.count) f->look = at;
+    vec_push(f->looked, comp);
+}
+
+// A task started for an entity the run made: its first step, up to where it waits, is the run's, and takes the entity's
+// components from what it was spawned with
+static void mark_start(flow *f, const expr *e)
+{
+    decl *task = runs(e->method);
+    if (!task || !task->is_async) return;
+    for (int i = 0; i < task->params.count; i++) {
+        const param *p = &task->params.items[i];
+        if (p->type.kind != TY_COMPONENT || !p->type.decl || (p->mode != PARAM_READ && p->mode != PARAM_MUT) || !held(f, p)) continue;
+        looks_at(f, p->type.decl, true, e->at);
+        task->made_started = task->sees_made = f->code->sees_made = f->marked = true;
+    }
+}
+
 static void mark_expr(const expr *e, void *with)
 {
     flow *f = with;
+    mark_start(f, e);
     // (Whether an entity is there is known from the table, but for one that must have a component: Exists of an Entity<T>)
     const bool asks = (e->call == CALL_WORLD && !e->world_previous) || e->call == CALL_TRANSFORM || e->call == CALL_SCENE_OF || (e->call == CALL_EXISTS && e->through);
     if (!asks || !any_made(f, (const expr *const *)e->args.items, e->args.count < 2 || str_eq_c(e->name, "NextUnder") ? e->args.count : 1)) return;
     ((expr *)(uintptr_t)e)->made = true;
-    if (e->type_decl && e->type_decl->kind == DECL_COMPONENT) {
-        e->type_decl->made_looked = true;
-        bool known = !made_by_of(e);
-        for (int i = 0; i < f->looked.count && !known; i++) known = f->looked.items[i] == e->type_decl;
-        if (!known) {
-            if (!f->looked.count) f->look = e->at;
-            vec_push(f->looked, e->type_decl);
-        }
-    }
+    if (e->type_decl && e->type_decl->kind == DECL_COMPONENT) looks_at(f, e->type_decl, made_by_of(e) != NULL, e->at);
     if (e->through) e->through->made_looked = true; // (One read through an Entity<T> has a T, or is no entity)
     f->code->sees_made = true;
     f->marked = true;
@@ -459,8 +483,27 @@ const expr *sees_made_in(const decl *code, const stmt *s)
     return code->made_in ? find_in_stmt(s, looks, NULL) : NULL;
 }
 
+static bool names_part(const expr *e, const void *with)
+{
+    (void)with;
+    return e->prefab_reference;
+}
+
+static void part_fields(const expr *e, void *with)
+{
+    (void)with;
+    for (int i = 0; i < e->inits.count; i++) {
+        const field_init *in = &e->inits.items[i];
+        if (in->field && in->value && find_in_expr(in->value, names_part, NULL)) in->field->names_part = true;
+    }
+}
+
 void find_made(program *prog)
 {
+    for (int i = 0; i < prog->decls.count; i++) {
+        const prefab_instance *p = prog->decls.items[i]->prefab_checked;
+        for (int k = 0; p && k < p->entities.count; k++) each_in_expr(p->entities.items[k].spawn, &(each_in){part_fields, nothing, NULL});
+    }
     pieces all = {0};
     for (int i = 0; i < prog->components.count; i++) if (prog->components.items[i]->made_by) check_made_by(&all, prog->components.items[i]);
     for (int i = 0; i < prog->systems.count; i++) run(prog, &all, prog->systems.items[i]);

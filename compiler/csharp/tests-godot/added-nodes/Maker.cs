@@ -153,6 +153,84 @@ public partial class Maker : SimulatedIdentity
         box.Heal(3);
     }
 
+    // Other lines between those of a node are written where they are, and what it was given before them is as it was then
+    public bool Skip;
+    [On<Events.Spawned>]
+    void Between()
+    {
+        var one = BoxScene.Instantiate<Box>();
+        one.Hp = Seen;
+        one.Armor = 7;
+        Seen++;
+        if (Skip) return;
+        one.Position = Position;
+        var two = BoxScene.Instantiate<Box>();
+        two.Hp = Seen;
+        AddChild(one);
+        one.Heal(2);
+        two.Next = one;
+        two.Heal(two.Next.Hp); // expect: PCS0938
+        AddChild(two);
+        Seen = two.Heal(1) + one.Hp;
+    }
+
+    // Added in a branch, freed in one, and added by each once the match has it
+    [On<Events.Spawned>]
+    void Branches()
+    {
+        var one = BoxScene.Instantiate<Box>();
+        one.Hp = Seen;
+        if (Skip)
+            AddChild(one);
+        else if (Other != null)
+        {
+            one.Hp = 4;
+            Other.AddChild(one);
+            one.GlobalPosition = Vector3.Up;
+        }
+        else
+            one.QueueFree();
+        var two = BoxScene.Instantiate<Box>();
+        Last = two;
+        var under = Other;
+        switch (Seen)
+        {
+            case 1:
+                AddChild(two);
+                break;
+            case 2:
+                two.QueueFree();
+                return;
+            default:
+                under.AddChild(two); // expect: PCS0938
+                break;
+        }
+        two.Hp++;
+    }
+
+    [On<Events.Spawned>]
+    void Whole()
+    {
+        AddChild(BoxScene.Instantiate<Box>());
+        AddSibling(CrateScene.Instantiate<Crate>());
+    }
+
+    // One a method makes and another adds
+    Box Boxed(int hp)
+    {
+        var box = BoxScene.Instantiate<Box>();
+        box.Hp = hp;
+        return box;
+    }
+
+    [On<Events.Spawned>]
+    void Handed()
+    {
+        var box = Boxed(3);
+        box.Heal(1);
+        AddChild(box);
+    }
+
     // A node only drawn is Godot's own
     [Simulate]
     void Drawn()

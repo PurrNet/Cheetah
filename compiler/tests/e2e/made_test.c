@@ -102,6 +102,21 @@ PURR_TEST(made_is_what_a_function_is_called_for)
     purr_world_free(&w);
 }
 
+// What a prefab puts under an entity is made with it: a method finds it by the fields the prefab fills. And a task it
+// starts has the entity from its first step on
+PURR_TEST(made_with_what_its_fields_name)
+{
+    static purr_world w;
+    start(&w);
+    PURR_CHECK(w.Board.squeezed == 36051);
+    Hand hand = purr_get_Hand(&w, w.Board.glove);
+    PURR_CHECK(purr_get_Hot(&w, hand.thumb).hp == 36 && hand.held == 5 && hand.first == 5 && hand.ended == 0);
+    for (int i = 0; i < 3; i++) purr_world_tick(&w);
+    hand = purr_get_Hand(&w, w.Board.glove);
+    PURR_CHECK(hand.ended == 50 && hand.held == 5);
+    purr_world_free(&w);
+}
+
 PURR_TEST(made_in_a_handler_and_a_task)
 {
     static purr_world w;

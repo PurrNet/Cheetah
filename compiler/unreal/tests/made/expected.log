@@ -1,8 +1,11 @@
 1 is there, 2 hits, at 120 a second
+8 rings at 0
+8 was struck 3 times, going 85
 20 kg, with a flag at 6000
 1 begins at 0 0 0, going 120 0 0, hit 2 times
 2 begins at 0 1000 50, going 60 60 0, hit 0 times
 3 begins at 0 2000 0, going 0 0 0, hit 0 times
+8 begins at 0 7000 20, going 60 0 60, hit 3 times
 4 begins at 0 3000 0, going 0 0 60, hit 0 times
 5 begins at 0 4000 0, going 0 0 120, hit 0 times
 7 begins at 0 6000 0, going 0 0 0, hit 0 times
@@ -13,6 +16,7 @@
 1 is at 38 0 0
 2 is at 19 1019 50
 3 is at 0 2000 0
+8 is at 19 7000 39
 4 is at 0 3000 19
 5 is at 0 4000 38
 7 is at 19 6000 0
