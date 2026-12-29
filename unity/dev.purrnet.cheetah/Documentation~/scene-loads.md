@@ -105,7 +105,9 @@ before reading the score. Have the guest earn a second point and check for two o
 **A player who joins after the first scene is gone has the kept object too.** Their machine makes it from a copy of the
 scene's own, in DontDestroyOnLoad, with the match's values, and doesn't load the scene or run its scripts. As when Unity
 unloads the scene, a field that names another object of that scene is null there. A field that names one of the kept
-object's children, or an asset, is set.
+object's children, or an asset, is set. A prefab the match made and kept, such as a player, is there as well, and so is
+an object of the scene that a kept one picked up, where the code names its class: `item.transform.SetParent(transform)`
+with an `Item item`. With only a `Transform` to go by, the Console says which object is missing.
 
 ## Scenes beside each other
 
