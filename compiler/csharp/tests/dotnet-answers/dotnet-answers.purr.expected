@@ -18,6 +18,7 @@ system Answers_Named(mut Answers answers)
     answers.at = (answers.at + (float3(0, 0, 0) - answers.at) * UnityMathfClamp(0.5, 0, 1));
     answers.at.x = UnityMathfClamp(answers.at.x, 1.0, 5.0);
     answers.at.y = UnityMathfMoveTowards(answers.at.y, 1.0, 0.1);
+    answers.at = (answers.at + (float3(Math.Max(1.0, 2.0), 2.0, 3.0) - answers.at) * UnityMathfClamp(UnityMathfClamp(answers.at.x, 0.0, 1.0), 0, 1));
 }
 
 [Tick]

@@ -32,6 +32,7 @@ public class Answers : SimulatedIdentity
         at = Vector3.Lerp(t: 0.5f, a: at, b: Vector3.zero);
         at.x = Mathf.Clamp(max: 5f, min: 1f, value: at.x);
         at.y = Mathf.MoveTowards(target: 1f, maxDelta: 0.1f, current: at.y);
+        at = Vector3.Lerp(t: Mathf.Clamp(max: 1f, min: 0f, value: at.x), b: new Vector3(z: 3f, x: Mathf.Max(b: 2f, a: 1f), y: 2f), a: at);
     }
 
     [Simulate]

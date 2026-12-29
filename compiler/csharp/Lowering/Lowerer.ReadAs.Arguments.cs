@@ -24,20 +24,25 @@ namespace PurrNet.Cheetah.CSharp
             Dictionary<SyntaxTree, List<Rewrite>> rewrites = null;
             Lowerer planner = null;
             foreach (var tree in reading.Compilation.SyntaxTrees.Where(tree => !IsShownTree(tree)))
-                foreach (var list in tree.AllOf<ArgumentListSyntax, BracketedArgumentListSyntax>().Cast<BaseArgumentListSyntax>())
+                foreach (var list in tree.AllOf<ArgumentListSyntax, BracketedArgumentListSyntax>().Cast<BaseArgumentListSyntax>().OrderByDescending(list => list.SpanStart)) // A call before the one it's an argument of
                 {
                     if (!list.Arguments.Any(a => a.NameColon != null) || !reading.MayRun(list))
                         continue;
                     planner ??= reading.Planner();
                     planner.model = planner.ModelOf(tree);
-                    if (planner.PlacedArguments(list) is Rewrite placed)
-                        Add(rewrites ??= new Dictionary<SyntaxTree, List<Rewrite>>(), tree, placed);
+                    var inner = rewrites != null && rewrites.TryGetValue(tree, out var done) ? done.Where(r => list.Span.Contains(r.At)).ToList() : new List<Rewrite>();
+                    if (!(planner.PlacedArguments(list, inner) is Rewrite placed))
+                        continue;
+                    if (inner.Count > 0)
+                        rewrites[tree].RemoveAll(inner.Contains);
+                    Add(rewrites ??= new Dictionary<SyntaxTree, List<Rewrite>>(), tree, placed);
                 }
             return rewrites == null ? null : Rewritten(reading.Compilation, rewrites, reading.Cancel);
         }
 
-        // The arguments in their parameters' places; null where they stay as they are.
-        Rewrite PlacedArguments(BaseArgumentListSyntax list)
+        // The arguments in their parameters' places, with `inner` (the calls in them so written) made; null where they stay
+        // as they are.
+        Rewrite PlacedArguments(BaseArgumentListSyntax list, List<Rewrite> inner)
         {
             var parameters = model.GetSymbolInfo(list.Parent).Symbol switch
             {
@@ -67,7 +72,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (from >= 0)
                 {
                     var argument = given[from];
-                    placed.Copy(Microsoft.CodeAnalysis.Text.TextSpan.FromBounds(argument.NameColon == null ? argument.SpanStart : argument.NameColon.Span.End, argument.Span.End));
+                    CopyWith(placed, Microsoft.CodeAnalysis.Text.TextSpan.FromBounds(argument.NameColon == null ? argument.SpanStart : argument.NameColon.Span.End, argument.Span.End), inner);
                     continue;
                 }
                 if (!(Omitted(parameters[at]) is string left))

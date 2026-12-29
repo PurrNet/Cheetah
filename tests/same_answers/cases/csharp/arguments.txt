@@ -23,6 +23,7 @@ public class It
         items.Insert(item: 9, index: 1);
         Say($"{items[1]} {items.Count} {System.Math.Max(val2: 3, val1: 4) - System.Math.Min(1, 2)}");
         Say($"{System.Math.Pow(y: 3, x: 2)} {System.Math.Clamp(max: 5, min: 1, value: 9)}");
+        Say($"{System.Math.Clamp(max: System.Math.Max(val2: 3, val1: 6), min: 1, value: System.Math.Min(val2: 9, val1: items[index: 1]))}");
     }
 }
 
