@@ -3,6 +3,7 @@
 settings
 {
     title = "truths";
+    rightHanded = true;
 }
 
 scene Main { }

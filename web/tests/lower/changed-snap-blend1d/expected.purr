@@ -3,6 +3,7 @@
 settings
 {
     title = "changed-snap-blend1d";
+    rightHanded = true;
 }
 
 scene Main { }

@@ -3,6 +3,7 @@
 settings
 {
     title = "structs";
+    rightHanded = true;
 }
 
 scene Main { }

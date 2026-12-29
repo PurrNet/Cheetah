@@ -24,6 +24,10 @@ enum {
     CONSENSUS_REBUILD_UNTIL = CONSENSUS_CHECKPOINT_INTERVAL - 60,
 };
 #define CONSENSUS_REBUILD_SECONDS 10.0 // How long a host has to put in the build everyone agreed on
+// Seconds an update spends, at the least, on the ticks a match had before this player came. More than running predicted
+// ticks again may take: nobody plays yet, so a late frame costs less than a longer wait. The relay gives whoever would
+// need too long the world of a player who's alone in the room, though that one could have changed it.
+#define CONSENSUS_REPLAY_SECONDS 0.012
 
 // A client can receive a checkpoint only before joining, and can supply one
 // only afterwards. The two directions never need storage at the same time.
@@ -1986,7 +1990,8 @@ static void consensus_update(purr_client *c)
             if (c->desc.now_ns) {
                 if (!replayed) began = c->desc.now_ns();
                 else {
-                    const double budget = c->desc.resim_budget > 0.0 ? c->desc.resim_budget : RESIM_BUDGET;
+                    const double budget = c->desc.resim_budget > CONSENSUS_REPLAY_SECONDS ? c->desc.resim_budget
+                        : CONSENSUS_REPLAY_SECONDS;
                     if ((double)(c->desc.now_ns() - began) * 1e-9 >= budget) break;
                 }
             }

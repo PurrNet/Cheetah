@@ -3,6 +3,7 @@
 settings
 {
     title = "navigation-visibility";
+    rightHanded = true;
 }
 
 scene Main { }

@@ -3,6 +3,7 @@
 settings
 {
     title = "view-calls";
+    rightHanded = true;
 }
 
 scene Main { }

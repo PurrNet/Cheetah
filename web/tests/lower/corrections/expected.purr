@@ -3,6 +3,7 @@
 settings
 {
     title = "corrections";
+    rightHanded = true;
 }
 
 scene Main { }

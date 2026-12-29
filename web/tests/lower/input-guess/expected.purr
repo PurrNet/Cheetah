@@ -3,6 +3,7 @@
 settings
 {
     title = "input-guess";
+    rightHanded = true;
 }
 
 scene Main { }

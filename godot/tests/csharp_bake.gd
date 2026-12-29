@@ -128,7 +128,7 @@ func _tick_rate() -> void:
 	var own := PurrBuildCSharp.new()._emit_scene_purr("", [], [], [], [], [], "none")
 	var said := PurrBuildCSharp.new()._emit_scene_purr("settings { tickRate = 50; }\n", [], [], [], [], [], "none")
 	Engine.physics_ticks_per_second = before
-	_check("Godot's own tick rate, but where the game says one", own.contains("tickRate = 30;") and not said.contains("settings {"), own + said)
+	_check("Godot's own tick rate, but where the game says one", own.contains("tickRate = 30;") and not said.contains("tickRate"), own + said)
 
 
 func _static_physics() -> void:

@@ -4,6 +4,7 @@ using Box2D;
 settings
 {
     title = "tilemap-enabled";
+    rightHanded = true;
 }
 
 scene Main { }

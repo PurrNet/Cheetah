@@ -88,6 +88,7 @@ if (browser) run("...and drawn by PixiJS 3D's renderers, with a 2D HUD over them
 ]);
 run('the oldest version of each renderer (tests/oldest.mjs)', process.execPath, [join(web, 'tests', 'oldest.mjs')]);
 run('taps shorter than a frame (tests/input.mjs)', process.execPath, [join(web, 'tests', 'input.mjs')]);
+run('a page that never says its camera (tests/camera_missing.mjs)', process.execPath, [join(web, 'tests', 'camera_missing.mjs')]);
 run("purr-relay's copy of the relay (tests/relay_copy.mjs)", process.execPath, [join(web, 'tests', 'relay_copy.mjs')]);
 run('time travel & inspect (tests/time_travel.mjs)', process.execPath, [join(web, 'tests', 'time_travel.mjs')]);
 run('a project lowered again as it changes (tests/relower.mjs)', process.execPath, [join(web, 'tests', 'relower.mjs')]);
@@ -98,6 +99,8 @@ run('live hot reload & checkpoint migration (tests/hot_reload.mjs)', process.exe
 run("the wheels of a car's model (tests/wheel_meshes.mjs)", process.execPath, [join(web, 'tests', 'wheel_meshes.mjs')]);
 run("a class's workers on the page (tests/workers.mjs)", process.execPath, [join(web, 'tests', 'workers.mjs')]);
 run('struct & match value reads on the page (tests/struct_read_bench.mjs)', process.execPath, [join(web, 'tests', 'struct_read_bench.mjs')], { alone: true });
+if (browser) run('a browser ends with the test that opened it (tests/live_page.test.mjs)', process.execPath, ['--test', join(web, 'tests', 'live_page.test.mjs')],
+    { after: [], env: { PURR_BROWSER: browser } });
 if (browser) run('Shared Play between Vite servers', process.execPath, [join(web, 'tests', 'shared_play.mjs'), resolve(purr), browser]);
 if (browser) run('Consensus rooms of a page (tests/consensus.mjs)', process.execPath, [join(web, 'tests', 'consensus.mjs'), resolve(purr), browser]);
 run('dedicated server build & run (tests/dedicated_server.mjs)', process.execPath, [

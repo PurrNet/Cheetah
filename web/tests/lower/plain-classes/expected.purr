@@ -3,6 +3,7 @@
 settings
 {
     title = "plain-classes";
+    rightHanded = true;
 }
 
 scene Main { }

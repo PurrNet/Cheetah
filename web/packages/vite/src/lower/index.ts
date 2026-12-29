@@ -479,6 +479,7 @@ class Writer {
         if (this.settings.predictionRange !== undefined) out.raw(1, `predictionRange = ${this.settings.predictionRange};`);
         if (this.settings.hostMigration) out.raw(1, "hostMigration = true;");
         if (this.settings.propagateOwnership === false) out.raw(1, "propagateOwnership = false;");
+        out.raw(1, "rightHanded = true;"); // As glTF is, and every renderer the page can have: what a replay is shown by
         out.raw(0, "}");
         out.blank();
         out.raw(0, "scene Main { }");

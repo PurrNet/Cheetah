@@ -3,6 +3,7 @@
 settings
 {
     title = "pick-this";
+    rightHanded = true;
 }
 
 scene Main { }

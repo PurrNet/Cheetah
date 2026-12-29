@@ -3,6 +3,7 @@
 settings
 {
     title = "calls-on-others";
+    rightHanded = true;
 }
 
 scene Main { }

@@ -742,6 +742,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	# Emit scene.purr beside game.purr.
 	var before_emit := _errors()
 	var scene_purr := _emit_scene_purr(game_text, scene_nodes, fixed_nodes, joint_nodes, resolved_scenes, heard_events, phys_mode, levels, spawned)
+	godot_json["pixels"] = PurrLower.pixels(_flat_places(phys_mode, scene_nodes + fixed_nodes, resolved_scenes))
 	diagnostics.append_array(_navigation.problems(true))
 	if _errors() == before_emit:
 		for n: Dictionary in with_nested + resolved_scenes.map(func(made: Dictionary) -> Dictionary: return made.root):
@@ -1343,6 +1344,7 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 
 	var out := PackedStringArray()
 	out.append("// Generated from the main scene and PackedScenes by Purr's Godot C# addon. Do not edit.")
+	out.append("settings {%s }" % PurrLower.world_settings(_flat_places(phys_mode, scene_nodes + fixed_nodes, resolved_scenes)))
 	if not has_settings:
 		var title: String = str(ProjectSettings.get_setting("application/config/name", "Game")).replace("\\", "\\\\").replace("\"", "\\\"")
 		var max_p := maxi(int(ProjectSettings.get_setting(_build().MAX_PLAYERS, PurrLower.DEFAULT_MAX_PLAYERS)), 1)
@@ -1755,6 +1757,12 @@ static func _body_physics(nodes: Array, scenes: Array, fixed: Array) -> String:
 			if not (n.body as Dictionary).is_empty():
 				return "2d" if n.flat else "3d"
 	return "none"
+
+
+# Whether the match is in 2D (PurrLower.flat_places): its bodies are, or with none, what's in it is, and nothing in 3D
+static func _flat_places(phys_mode: String, nodes: Array, scenes: Array) -> bool:
+	var placed := nodes + scenes
+	return phys_mode == "2d" or phys_mode == "none" and not placed.is_empty() and placed.all(func(n: Dictionary) -> bool: return n.get("flat", false))
 
 
 static func _with_nested(scene_nodes: Array, resolved_scenes: Array) -> Array:

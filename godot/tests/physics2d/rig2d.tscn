@@ -54,6 +54,12 @@ sources/0 = SubResource("atlas")
 
 [node name="Rig2D" type="Node2D"]
 
+[node name="Camera" type="Camera2D" parent="."]
+position = Vector2(120, -200)
+rotation = 0.3
+ignore_rotation = false
+zoom = Vector2(2, 2)
+
 [node name="Floor" type="StaticBody2D" parent="."]
 
 [node name="Shape" type="CollisionShape2D" parent="Floor"]

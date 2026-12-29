@@ -30,6 +30,7 @@ var size := 0.0
 
 
 ## The player's camera as their input in this tick says: zeros before their first input, and where their viewport has
-## no current Camera3D. A player who isn't in the match gives the host's.
+## no current Camera3D. In a 2D match it's what their viewport shows of the canvas: [member position] is its middle and
+## [member size] its height, in pixels. A player who isn't in the match gives the host's.
 static func of(_player: int) -> PlayerCamera:
 	return new()

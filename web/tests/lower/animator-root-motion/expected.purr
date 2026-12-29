@@ -4,6 +4,7 @@ using Box3D;
 settings
 {
     title = "animator-root-motion";
+    rightHanded = true;
 }
 
 scene Main { }
