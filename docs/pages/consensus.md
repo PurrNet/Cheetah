@@ -316,7 +316,11 @@ export class Peer extends Simulated {
         for (const peer of Peer.findAll()) if (peer.owner === e.player) peer.destroy();
     }
 
-    @command @withOwnership connectsWith(fingerprint: string) { this.fingerprint = fingerprint; }
+    // The first to give a fingerprint keeps it: nobody else can have that certificate
+    @command @withOwnership connectsWith(fingerprint: string) {
+        for (const peer of Peer.findAll()) if (peer !== this && peer.fingerprint === fingerprint) return;
+        this.fingerprint = fingerprint;
+    }
 }
 ```
 
@@ -332,10 +336,12 @@ const sim = await Simulation.load(game);
 interface Link { room: string; peer: Peer; connection: RTCPeerConnection; channel: RTCDataChannel; proven: boolean }
 const links = new Set<Link>();
 
-// "" for a description that names no fingerprint, or more than one: it could prove either
+// "" for a description that names no fingerprint, or more than one: it could prove either. Also for one that isn't written
+// as browsers do, by SHA-256: a certificate has others too, and another player could give one of those as theirs
 function fingerprintOf(description: RTCSessionDescriptionInit | null) {
     const named = new Set((description?.sdp?.match(/^a=fingerprint:.*$/gim) ?? []).map(line => line.trim().toLowerCase()));
-    return named.size === 1 ? [...named][0]! : "";
+    const [one = ""] = named;
+    return named.size === 1 && /^a=fingerprint:sha-256 [0-9a-f]{2}(:[0-9a-f]{2}){31}$/.test(one) ? one : "";
 }
 
 // This page's certificate, and its fingerprint as an offer says it
@@ -405,6 +411,9 @@ does: the page corrects itself once the tick closes. So the channel needs neithe
 - A player whose inputs keep differing from the closed ticks isn't listened to for the next 300 ticks.
 - Make sure whose connection it is each time you use it, as above, so that nobody can send inputs in another player's name.
   Don't believe a `PlayerID` the other side names.
+- A fingerprint belongs to the first who gives it, and this page keeps its certificate until it's loaded again. So someone
+  who was in a room with a player before could give theirs first in the next one. Where that matters, load the page
+  again between rooms.
 - Hold on to the player's `Peer`, not only to their `PlayerID`. That's a seat, and when someone else takes it between two
   frames, the page hears no `Session.onPlayerLeft`.
 - A page that fell behind takes no such inputs and gives out none until it has played every closed tick in which a player

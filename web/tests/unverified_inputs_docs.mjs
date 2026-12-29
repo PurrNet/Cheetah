@@ -1,6 +1,7 @@
 // The Consensus page's own example of others' inputs over WebRTC (docs/pages/consensus.md), as it's written there: three
 // pages in frames of one page. Ana and Ben pass each other their inputs; Cy, who isn't in the room, says to be Ben and
-// neither gets Ana's inputs nor is heard; Ben, whose page closes no connection of its own, leaves and takes his seat again
+// neither gets Ana's inputs nor is heard; Cy comes into the room and says to have Ben's certificate, by its fingerprint and
+// then by another hash of it, and what Ana gets from Ben over a connection made for Cy isn't taken as Cy's; Ben, whose page closes no connection of its own, leaves and takes his seat again
 // with the same certificate while Ana's page stands still, and only a new connection counts; and Ana goes straight to Cy's room, with no leave, where the channel and an
 // offer of the last room are over, and the connection to Cy that she makes as she hears she's in is used. The pages pass on the offers and answers here, as the example
 // leaves that to the game.
@@ -57,9 +58,11 @@ else {
     };
     if (who === "ben") RTCPeerConnection.prototype.close = () => {}; // So it's the others' pages that have to
     const { connectTo, sim } = await import("./example");
+    const { Peer } = await import("./peer");
     // Its connections to the other pages, each by a name of its own, and the room each was made in
     const connections = new Map<string, { peer: RTCPeerConnection; channel: RTCDataChannel; room: string }>();
     const says = { room: "", player: 0, players: 0, left: 0, went: 0, kept: 0, paused: false, taken: 0, forged: 0,
+        from: {} as Record<number, number>, claims: {} as Record<number, string>, hashed: "",
         got: {} as Record<string, number>, state: {} as Record<string, string>, over: {} as Record<string, boolean> };
     Session.onDisconnected(() => { says.left++; });
     Session.onPlayerLeft(() => { says.went++; });
@@ -68,7 +71,10 @@ else {
     sim.addUnverifiedInput = unverified => {
         if (unverified.tick === FORGED) says.forged++;
         const taken = add(unverified);
-        if (taken) says.taken++;
+        if (taken) {
+            says.taken++;
+            says.from[unverified.player] = (says.from[unverified.player] ?? 0) + 1;
+        }
         return taken;
     };
     const signal = new BroadcastChannel("signal");
@@ -110,7 +116,11 @@ else {
             await peer.setLocalDescription();
             await settled(peer);
             send(data.from, data.id, { answer: peer.localDescription!.toJSON() });
-        } else await connections.get(data.id)!.peer.setRemoteDescription(data.answer);
+        } else {
+            // Whoever passes on an answer can name its certificate by another hash, which proves it as well
+            if (data.id === "hashed") data.answer.sdp = data.answer.sdp.replace(/^a=fingerprint:.*$/gm, says.hashed);
+            await connections.get(data.id)!.peer.setRemoteDescription(data.answer);
+        }
     };
     const steer = new Steer();
     let count = 0;
@@ -134,6 +144,7 @@ else {
         says.room = sim.status.room;
         says.player = sim.status.player;
         says.players = Session.players.length;
+        says.claims = Object.fromEntries(sim.entities(Peer).map(peer => [peer.owner, peer.fingerprint]));
         const order = await fetch("/result?who=" + who, { method: "POST", body: JSON.stringify(says) }).then(r => r.text());
         const [what, ...rest] = order.split(" ");
         if (what === "open") Session.open();
@@ -142,6 +153,12 @@ else {
             Session.join(rest[0]!);
         }
         else if (what === "leave") Session.leave();
+        else if (what === "claim") sim.entities(Peer).find(peer => peer.isOwner)!.connectsWith(decodeURIComponent(rest[0]!));
+        else if (what === "hash") { // The certificate the other side of a connection proved, by SHA-512
+            const [theirs] = connections.get(rest[0]!)!.peer.sctp!.transport.getRemoteCertificates();
+            const hash = new Uint8Array(await crypto.subtle.digest("SHA-512", theirs!));
+            says.hashed = "a=fingerprint:sha-512 " + [...hash].map(byte => byte.toString(16).padStart(2, "0")).join(":");
+        }
         else if (what === "pause") says.paused = !says.paused;
         else if (what === "connect") { // To whom, by which id, as which player they are here, and as which this one is there
             const [other, id, as, here] = rest as [string, string, string, string];
@@ -162,7 +179,7 @@ async function receive(request, response) {
 }
 const dev = await createServer({ configFile: false, root, cacheDir: join(root, '.vite'), logLevel: process.env.PURR_TEST_LOG ?? 'silent',
     server: { host: '127.0.0.1', port: 0, watch: null }, // A file written just before may be told of late, and load the pages again
-    plugins: [{ name: 'results', enforce: 'pre', configureServer(server) { server.middlewares.use('/result', receive); } }, purr({ title: 'Inputs', purr: exe, maxPlayers: 2 })] });
+    plugins: [{ name: 'results', enforce: 'pre', configureServer(server) { server.middlewares.use('/result', receive); } }, purr({ title: 'Inputs', purr: exe, maxPlayers: 3 })] });
 await dev.listen();
 const shown = showPage(browser, join(folder, 'profile'), dev.resolvedUrls.local[0]);
 const { ana, ben, cy } = pages;
@@ -185,6 +202,26 @@ try {
     await until("and ana still has ben's", () => ana.now.taken > taken + 60);
     assert.deepEqual([ana.now.forged, cy.now.got.forged], [0, 0], sees());
     step("another's connection in a player's name is neither heard nor told");
+
+    // Ana's connection for Cy ends at Ben, as when Cy passes her offer on to him and his answer back
+    cy.orders.push('join ' + ana.now.room);
+    await until('cy in the room as well', () => [ana, ben, cy].every(p => p.now.players === 3) && ana.now.claims[cy.now.player]);
+    const { player } = cy.now, bens = ana.now.claims[ben.now.player];
+    cy.orders.push('claim ' + encodeURIComponent(bens));
+    ana.orders.push(`connect ben copied ${player} ${ana.now.player}`);
+    await until("ben's inputs come over it", () => ana.now.got.copied > 120);
+    assert.equal(ana.now.from[player], undefined, "ben's inputs, taken as cy's: " + sees());
+    ana.orders.push('hash ben');
+    await until("another hash of ben's certificate", () => ana.now.hashed);
+    cy.orders.push('claim ' + encodeURIComponent(ana.now.hashed));
+    await until('cy says to have it', () => ana.now.claims[player] === ana.now.hashed);
+    ana.orders.push(`connect ben hashed ${player} ${ana.now.player}`);
+    await until("ben's inputs come over that one", () => ana.now.got.hashed > 120);
+    assert.equal(ana.now.from[player], undefined, "ben's inputs, taken as cy's by another hash: " + sees());
+    assert.equal(ana.now.claims[ben.now.player], bens);
+    step("a player who says to have another's certificate isn't taken for them");
+    cy.orders.push('leave');
+    await until('cy gone', () => !cy.now.room && [ana, ben].every(p => p.now.players === 2));
 
     // Ben's page has one certificate throughout, so only his Peer says that he left
     const { room } = ana.now, went = ana.now.went;
