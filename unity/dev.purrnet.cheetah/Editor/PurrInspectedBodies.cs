@@ -150,6 +150,8 @@ namespace PurrNet.Cheetah.Editor
                 Same("m_BaseOffset", Agent, "baseOffset"),
                 Same("m_Radius", Agent, "radius"),
                 Same("m_Height", Agent, "height"),
+                Same("m_ObstacleAvoidanceType", Agent, "avoidance"),
+                Same("m_AvoidancePriority", Agent, "priority"),
                 Same("m_WalkableMask", Agent, "way", 1), // Its Walker's mask, after its agent type (packages/navigation/walker.purr)
                 Same("m_UpdatePosition", Agent, "updatePosition"),
                 Same("m_UpdateRotation", Agent, "updateRotation"),

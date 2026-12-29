@@ -5,6 +5,7 @@ using UnityEngine;
 
 public class Wrong : SimulatedIdentity
 {
+    public GameObject prefab;
     public PurrNavMeshAgent agent;
     public Vector3 goal;
     public float far;
@@ -13,6 +14,17 @@ public class Wrong : SimulatedIdentity
     void Made()
     {
         var made = new PurrNavMeshAgent(); // expect: PCS0533
+    }
+
+    // A priority goes from 0 to 99, which is said where it's known
+    [Simulate]
+    void Ranks(PurrNavMeshAgent mine)
+    {
+        mine.avoidancePriority = 100; // expect: PCS0533
+        mine.avoidancePriority = far > 5 ? -1 : 50; // expect: PCS0533
+        far = Mathf.Max(far, mine.avoidancePriority++); // expect: PCS0533
+        var made = Instantiate(prefab).GetComponent<PurrNavMeshAgent>();
+        made.avoidancePriority = 1000; // expect: PCS0533
     }
 
     // As it was at the start of the tick: what it was set to and how far it had to go, and no place on the ground of now
@@ -35,6 +47,12 @@ public class Wrong : SimulatedIdentity
     void Shows(PurrNavMeshAgent mine)
     {
         mine.speed = 1; // expect: PCS0553
+    }
+
+    [View]
+    void Ranked(PurrNavMeshAgent mine)
+    {
+        mine.avoidancePriority = 1; // expect: PCS0553
     }
 
     [View]

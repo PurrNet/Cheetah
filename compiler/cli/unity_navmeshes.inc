@@ -412,23 +412,28 @@ static void navmesh_scene(emitter *e, text *all)
     }
 }
 
+// The package's Avoidance, as Unity numbers its ObstacleAvoidanceType
+static const char *const agent_avoidances[] = {"None", "Low", "Medium", "Good", "High"};
+
 // A PurrNavMeshAgent's settings: the name each is saved under (Unity's NavMeshAgent's), the package's, and what both start as
 static const struct {
     const char *key, *field;
     double starts;
-    bool flag;
+    enum { AGENT_NUMBER, AGENT_FLAG, AGENT_AVOIDANCE } is;
 } agent_fields[] = {
-    {"m_Speed", "speed", 3.5, false},
-    {"m_AngularSpeed", "angularSpeed", 120, false},
-    {"m_Acceleration", "acceleration", 8, false},
-    {"m_StoppingDistance", "stoppingDistance", 0, false},
-    {"m_AutoBraking", "autoBraking", 1, true},
-    {"m_BaseOffset", "baseOffset", 0, false},
-    {"m_Radius", "radius", 0.5, false},
-    {"m_Height", "height", 2, false},
-    {"m_UpdatePosition", "updatePosition", 1, true},
-    {"m_UpdateRotation", "updateRotation", 1, true},
-    {"m_Enabled", "enabled", 1, true},
+    {"m_Speed", "speed", 3.5, AGENT_NUMBER},
+    {"m_AngularSpeed", "angularSpeed", 120, AGENT_NUMBER},
+    {"m_Acceleration", "acceleration", 8, AGENT_NUMBER},
+    {"m_StoppingDistance", "stoppingDistance", 0, AGENT_NUMBER},
+    {"m_AutoBraking", "autoBraking", 1, AGENT_FLAG},
+    {"m_BaseOffset", "baseOffset", 0, AGENT_NUMBER},
+    {"m_Radius", "radius", 0.5, AGENT_NUMBER},
+    {"m_Height", "height", 2, AGENT_NUMBER},
+    {"m_ObstacleAvoidanceType", "avoidance", 4, AGENT_AVOIDANCE},
+    {"m_AvoidancePriority", "priority", 50, AGENT_NUMBER}, // (Unity's own saves it as `avoidancePriority`)
+    {"m_UpdatePosition", "updatePosition", 1, AGENT_FLAG},
+    {"m_UpdateRotation", "updateRotation", 1, AGENT_FLAG},
+    {"m_Enabled", "enabled", 1, AGENT_FLAG},
 };
 
 static void agent_read(owned *o, const yaml_node *body, const char *file)
@@ -513,7 +518,8 @@ static bool agent_write(emitter *e, const node *n, const int depth)
     for (size_t i = 0; i < sizeof agent_fields / sizeof agent_fields[0]; i++) {
         const double v = physics_number(o, agent_fields[i].key, agent_fields[i].starts);
         if (v == agent_fields[i].starts) continue;
-        if (agent_fields[i].flag) putf(&values, "%s%s = %s", values.n ? ", " : "", agent_fields[i].field, v != 0 ? "true" : "false");
+        if (agent_fields[i].is == AGENT_FLAG) putf(&values, "%s%s = %s", values.n ? ", " : "", agent_fields[i].field, v != 0 ? "true" : "false");
+        else if (agent_fields[i].is == AGENT_AVOIDANCE) putf(&values, "%s%s = Navigation.Avoidance.%s", values.n ? ", " : "", agent_fields[i].field, agent_avoidances[v > 0 && v < 5 ? (int)v : 0]);
         else physics_put(&values, agent_fields[i].field, v);
     }
     indent(&e->out, depth);
