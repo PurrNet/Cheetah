@@ -20,6 +20,7 @@ static bool holds_callable_at(const type t, const int depth)
 {
     if (!t.decl || depth > 64) return false;
     if (t.decl->callable) return true;
+    if (t.kind == TY_STRUCT && t.decl->is_shared) return false;
     if (t.kind != TY_STRUCT && t.kind != TY_LIST && t.kind != TY_MAP && t.kind != TY_SET
         && t.kind != TY_ARRAY && t.kind != TY_GRID && t.kind != TY_OPTIONAL) return false;
     for (int i = 0; i < t.decl->fields.count; i++) {

@@ -832,6 +832,19 @@ typedef struct decl {
     bool builtin;
     bool query_row;   // Compiler-only foreach row: entity and named read-only component values
     struct param *query_source; // Its query parameter, for editor binding lookup
+    bool is_shared;   // `shared struct Slot { ... }`: reference-counted object in a purr_store
+    int shared_index; // Index in prog->shared_structs, or -1
+    bool can_cycle;   // `shared struct` can reach itself in the shared-reference graph
+    int cycle_scc;    // Strongly connected component ID among `shared_structs` (-1 if !can_cycle)
+    comp_mask shared_reads;  // Systems/functions: shared stores whose fields are read
+    comp_mask shared_writes; // Systems/functions: shared stores whose fields are written
+    comp_mask shared_allocs; // Systems/functions: shared stores allocated into (Slot { ... })
+    comp_mask shared_rcs;    // Systems/functions: shared stores retained/released
+    comp_mask shared_locals; // Routines: shared stores held by any local variable or value param
+    comp_mask shared_caller_live; // Functions/methods: shared stores live in a local/value-param across any call site
+    bool gathers_shared_store; // Per-entity system whose shared-store field writes run via sharded gather
+    bool gathers_shared_alloc; // Per-entity system whose shared-store allocs/RCs are logged in entity order and replayed in done
+    struct shared_gather_plan *shared_gather; // Plan for sharded-gather shared-store writes (NULL otherwise)
     bool is_local;    // `local`: belongs to this machine, not the match. Views are always local code.
     bool native_state; // A singleton with [Native] fields: each shard keeps those, and has the root's other fields
     // [FixedStep]: a system that runs only in a tick with the fixed step, or an event the step sends. Both read the
@@ -2112,6 +2125,7 @@ struct stmt {
     expr *property_set; // Checked setter call; target is the getter for compound assignments.
     tok_kind op; // T_ASSIGN, a compound one like T_PLUS_ASSIGN, or T_PLUS_PLUS and T_MINUS_MINUS (value 1)
     struct decl *operator_decl; // A compound assignment's struct operator: `money += tip` uses `+`
+    bool shared_free_now; // Shared-struct overwrite where no uncounted local/value-param of that type is live after it
 };
 
 // ---------------------------------------------------------------------------
@@ -2243,6 +2257,23 @@ typedef struct data_row {
     expr *value; // An E_LITERAL of the shape: its inits are the row's values
     decl *of;    // The data type, once it's found
 } data_row;
+
+typedef struct shared_gather_capture {
+    const expr *value;
+    int index;
+} shared_gather_capture;
+
+typedef struct shared_gather_group {
+    const decl *store_decl;
+    const expr *handle;
+    VEC(const stmt *) stmts;
+    VEC(shared_gather_capture) caps;
+    int tag;
+} shared_gather_group;
+
+typedef struct shared_gather_plan {
+    VEC(shared_gather_group) groups;
+} shared_gather_plan;
 
 typedef struct program {
     VEC(expr *) prefab_sites;
@@ -2424,6 +2455,9 @@ typedef struct program {
     bool match_devices;  // Systems or handlers take Devices: the input sends the devices too
     uint64_t device_uses[DEVICE_WORDS]; // The leaves match code reads: all the input sends of them
     VEC(decl *) structs; // In an order where each comes after the structs it contains.
+    VEC(decl *) shared_structs; // `shared struct` declarations, in declaration order.
+    bool uses_shared; // True iff shared_structs.count > 0.
+    bool uses_cycles; // True iff at least one `shared struct` has `can_cycle == true`.
     VEC(pending_rule) pending_rules; // `where` rules a struct's operators meet or not, said once every signature is known
     int instance_step; // How far the checker has taken every struct: a generic struct's instantiation made later is taken as far (check.c, INSTANCE_)
     int ready_step;    // ...and the step an instantiation is being taken now (check.c, take_step), 0 for none

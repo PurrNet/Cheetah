@@ -631,7 +631,7 @@ static expr *gather_keep_read(gather_walk *w, const expr *e)
     gather_cut(w, &n->args.items[0]);
     if (try_get && !w->failed) {
         const expr *into = e->args.items[1];
-        if (decl_has_text(e->type_decl)) {
+        if (decl_needs_own(e->type_decl)) {
             w->failed = true;
         } else if (into->is_out && into->out_local) {
             if (w->local_count >= (int)(sizeof w->locals / sizeof *w->locals)) w->failed = true;
@@ -1215,7 +1215,7 @@ static void gather_world_rules(gather_walk *w)
         // (Transform's fields are places among its parents'; a component with text changes a heap)
         if (d->builtin) gather_keeps(w, WORLD_KEPT_COMPONENT, d, NULL, "is one of the engine's", u->write_at);
         else if (d->is_scene) gather_keeps(w, WORLD_KEPT_COMPONENT, d, NULL, "is a scene", u->write_at);
-        else if (decl_has_text(d)) gather_keeps(w, WORLD_KEPT_COMPONENT, d, NULL, "holds text, lists or grids", u->write_at);
+        else if (decl_needs_own(d)) gather_keeps(w, WORLD_KEPT_COMPONENT, d, NULL, "holds text, lists, grids or shared structs", u->write_at);
         else if (d->is_local) gather_keeps(w, WORLD_KEPT_COMPONENT, d, NULL, "is each machine's own", u->write_at);
         else if (d->has_preparation_state) gather_keeps(w, WORLD_KEPT_COMPONENT, d, NULL, "has a scene's preparation", u->write_at);
         else if (!u->through_world) gather_keeps(w, WORLD_KEPT_COMPONENT, d, NULL, "is changed some other way than through the World", u->write_at);

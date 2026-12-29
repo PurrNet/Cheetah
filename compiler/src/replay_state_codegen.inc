@@ -49,7 +49,7 @@ static bool replay_says(const type t)
     case TY_ARRAY:
         return replay_says(t.decl->fields.items[0].type);
     case TY_STRUCT:
-        return !t.decl->builtin || t.decl->optional_of;
+        return !t.decl->is_shared && (!t.decl->builtin || t.decl->optional_of);
     default:
         return false;
     }

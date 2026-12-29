@@ -371,6 +371,8 @@ static bool rows_independent(const decl *sys)
     // thread: nothing of its rows' own is in a heap)
     if (sys->writes_text && !sys->gathers && (sys->starts_tasks || heap_keeps_order(sys))) return false;
     if ((sys->task_access[0] | sys->task_access[1]) & 2u) return false;
+    if ((mask_any(sys->shared_allocs) || mask_any(sys->shared_rcs)) && !sys->gathers_shared_alloc) return false;
+    if (mask_any(sys->shared_writes) && !sys->gathers_shared_store) return false;
     for (int i = 0; i < sys->params.count; i++) {
         const param *p = &sys->params.items[i];
         if (p->type.kind == TY_SINGLETON && p->mode == PARAM_MUT && !sys->gathers) return false;
@@ -387,7 +389,7 @@ static bool rows_independent(const decl *sys)
 
 static bool queues(const decl *sys)
 {
-    return sys->acts[0] || sys->spawns || sys->gathers || queued_stmt(sys->body);
+    return sys->acts[0] || sys->spawns || sys->gathers || sys->gathers_shared_store || sys->gathers_shared_alloc || queued_stmt(sys->body);
 }
 
 bool system_splits(const decl *sys)
@@ -721,6 +723,25 @@ static bool find_conflicts(const decl *earlier, const decl *later, const access_
                 said = true;
             }
             if (!said) vec_push(w->conflicts, c);
+        }
+    }
+    if (earlier_uses->prog->uses_shared) {
+        const comp_mask a_mut = mask_or(earlier->shared_writes, mask_or(earlier->shared_allocs, earlier->shared_rcs));
+        const comp_mask b_mut = mask_or(later->shared_writes, mask_or(later->shared_allocs, later->shared_rcs));
+        const comp_mask a_any = mask_or(a_mut, earlier->shared_reads);
+        const comp_mask b_any = mask_or(b_mut, later->shared_reads);
+        const comp_mask hit = mask_or(mask_and(a_mut, b_any), mask_and(b_mut, a_any));
+        if (mask_any(hit)) {
+            if (!w) return true;
+            any = true;
+            for (int k = 0; k < earlier_uses->prog->shared_structs.count; k++) {
+                if (!mask_has(hit, k)) continue;
+                const bool both = mask_has(a_mut, k) && mask_has(b_mut, k);
+                const conflict_kind ck = both ? CONFLICT_BOTH_WRITE
+                                       : mask_has(a_mut, k) ? CONFLICT_EARLIER_WRITES : CONFLICT_EARLIER_READS;
+                const conflict c = {earlier_uses->prog->shared_structs.items[k], ck, NULL, 0, NULL};
+                vec_push(w->conflicts, c);
+            }
         }
     }
     return any;

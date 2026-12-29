@@ -152,6 +152,10 @@ static void walk_expr(pctx *c, const expr *e)
         else if (e->bind == BIND_FIELD) impure(c, e->at, "reads the input's fields");
         return;
     case E_MEMBER:
+        if (e->object && e->object->type.kind == TY_STRUCT && e->object->type.decl && e->object->type.decl->is_shared) {
+            impure(c, e->at, "uses a shared struct");
+            return;
+        }
         if (e->local_field) {
             impure(c, e->at, text("reads the local field '" STR_FMT "'", STR_ARG(e->member)));
             return;
@@ -217,6 +221,10 @@ static void walk_expr(pctx *c, const expr *e)
         for (int i = 0; i < e->args.count; i++) walk_expr(c, e->args.items[i]);
         return;
     case E_LITERAL:
+        if (e->type.kind == TY_STRUCT && e->type.decl && e->type.decl->is_shared) {
+            impure(c, e->at, "creates a shared struct");
+            return;
+        }
         for (int i = 0; i < e->inits.count; i++) walk_expr(c, e->inits.items[i].value);
         return;
     case E_AWAIT:
@@ -538,6 +546,8 @@ void infer_purity(program *prog)
 static bool holds_grid(const type t, const int depth)
 {
     if (t.kind == TY_GRID) return true;
+    // A shared value is held by its handle, and its type may name itself
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return false;
     if (depth > 16 || !t.decl) return false;
     switch (t.kind) {
     case TY_STRUCT: case TY_LIST: case TY_MAP: case TY_SET: case TY_ARRAY: case TY_OPTIONAL: case TY_FAILABLE:

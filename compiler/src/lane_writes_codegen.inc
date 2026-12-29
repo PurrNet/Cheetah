@@ -145,6 +145,7 @@ static writes_place writes_place_of(const expr *e, const param *root)
             return (writes_place){true, p.off + lo * each, (hi - lo + 1) * each, false};
         }
         if (!e->field || (ot.kind != TY_STRUCT && ot.kind != TY_COMPONENT && ot.kind != TY_SINGLETON) || !ot.decl) return p;
+        if (ot.kind == TY_STRUCT && ot.decl->is_shared) return none;
         const int at = writes_field_offset(ot.decl, e->field);
         if (at < 0) return p;
         return (writes_place){true, p.off + at, type_layout(e->field->type).size, false};

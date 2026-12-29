@@ -67,6 +67,7 @@ static writes_place reads_place_of(const expr *e, const reads_root *root)
             return (writes_place){true, p.off + lo * each, (hi - lo + 1) * each, false};
         }
         if (!e->field || (ot.kind != TY_STRUCT && ot.kind != TY_COMPONENT && ot.kind != TY_SINGLETON) || !ot.decl) return p;
+        if (ot.kind == TY_STRUCT && ot.decl->is_shared) return (writes_place){true, p.off, p.size, true};
         const int at = writes_field_offset(ot.decl, e->field);
         if (at < 0) return p;
         return (writes_place){true, p.off + at, type_layout(e->field->type).size, false};
@@ -91,17 +92,22 @@ static const byte_writes *code_reads(const decl *code, int index);
 // its own reads of it (purr_copy_<T>), whatever else is done with it. Marked in `r`.
 static void heap_bytes(const type t, const int base, byte_writes *r)
 {
-    // (type_has_text answers for a struct's fields, not a component's or a singleton's)
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) {
+        writes_mark(r, base, type_layout(t).size);
+        return;
+    }
+    // (type_needs_own answers for a struct's fields, not a component's or a singleton's)
     const bool fields = (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_EVENT) && t.decl;
     if (!fields) {
-        if (type_has_text(t)) writes_mark(r, base, type_layout(t).size);
+        if (type_needs_own(t)) writes_mark(r, base, type_layout(t).size);
         return;
     }
     for (int i = 0; i < t.decl->fields.count; i++) {
         const field *f = &t.decl->fields.items[i];
-        const bool nested = (f->type.kind == TY_STRUCT || f->type.kind == TY_COMPONENT || f->type.kind == TY_SINGLETON) && f->type.decl;
-        if (!nested && !type_has_text(f->type)) continue;
-        if (nested && !decl_has_text(f->type.decl)) continue;
+        const bool nested = (f->type.kind == TY_STRUCT || f->type.kind == TY_COMPONENT || f->type.kind == TY_SINGLETON)
+                         && f->type.decl && !f->type.decl->is_shared;
+        if (!nested && !type_needs_own(f->type)) continue;
+        if (nested && !decl_needs_own(f->type.decl)) continue;
         const int at = writes_field_offset(t.decl, f);
         if (at < 0) {
             r->all = true;

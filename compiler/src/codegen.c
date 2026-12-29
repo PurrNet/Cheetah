@@ -471,6 +471,12 @@ typedef struct gen {
     bool row_direct;   // Rows function invokes a direct-lane system body in place without gather/scatter
     bool rows_live_call; // The arguments being written are purr_live_<System>_<a>'s, which runs no row's code
     const struct gather_plan *gather_of; // The plan gather_hit is of: the system's, or that function's
+    const shared_gather_group *shared_replay; // Active shared-gather replay group (substitutes handle + captures)
+    const expr *shared_inline_handle;         // Active in-place shared-gather handle (substitutes handle -> purr_sh)
+    const expr *shared_checked_handle;        // Handle already bounds-checked into purr_st/purr_c/purr_in
+    const decl *shared_checked_decl;          // Shared struct decl of shared_checked_handle
+    bool shared_alloc_owned;                  // Next shared struct literal emits purr_snew_owned_<T>
+    bool shared_literal_data;                 // Next shared struct literal emits only `(purr_shared_data_<T>){...}`
     // ...and one of its statements being written as the log runs it, its captures under their names (gather_owner)
     const struct gather_stmt *gathered;
     // ...in the log's run, where the places its row found its targets at have names (gather_place); and the
@@ -775,7 +781,7 @@ static bool type_has_text(const type t)
 {
     if (t.kind == TY_STRING || t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET || t.kind == TY_GRID) return true;
     if (t.kind == TY_ARRAY) return type_has_text(t.decl->fields.items[0].type);
-    if (t.kind != TY_STRUCT) return false;
+    if (t.kind != TY_STRUCT || (t.decl && t.decl->is_shared)) return false;
     for (int i = 0; i < t.decl->fields.count; i++) {
         if (type_has_text(t.decl->fields.items[i].type)) return true;
     }
@@ -790,13 +796,88 @@ static bool decl_has_text(const decl *d)
     return false;
 }
 
+static bool type_has_shared_in(const type t, const int depth)
+{
+    if (depth > 32) return false;
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return true;
+    if (t.kind == TY_LIST || t.kind == TY_ARRAY || t.kind == TY_SET || t.kind == TY_OPTIONAL) {
+        return t.decl && t.decl->fields.count > 0 && type_has_shared_in(t.decl->fields.items[0].type, depth + 1);
+    }
+    if (t.kind == TY_MAP && t.decl && t.decl->fields.count >= 2) {
+        return type_has_shared_in(t.decl->fields.items[0].type, depth + 1)
+            || type_has_shared_in(t.decl->fields.items[1].type, depth + 1);
+    }
+    if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_EVENT) {
+        if (!t.decl) return false;
+        for (int i = 0; i < t.decl->fields.count; i++) {
+            if (type_has_shared_in(t.decl->fields.items[i].type, depth + 1)) return true;
+        }
+    }
+    return false;
+}
+
+static bool type_has_shared(const type t)
+{
+    return type_has_shared_in(t, 0);
+}
+
+static bool decl_has_shared(const decl *d)
+{
+    if (!d) return false;
+    for (int i = 0; i < d->fields.count; i++) {
+        if (type_has_shared_in(d->fields.items[i].type, 0)) return true;
+    }
+    return false;
+}
+
+static bool type_needs_own(const type t)
+{
+    return type_has_text(t) || type_has_shared(t);
+}
+
+static bool decl_needs_own(const decl *d)
+{
+    return decl_has_text(d) || decl_has_shared(d);
+}
+
+static const expr *shared_member_expr(const gen *g, const expr *e)
+{
+    for (; e && (e->kind == E_MEMBER || e->kind == E_INDEX); e = e->object) {
+        if (e->kind == E_MEMBER && e->object && e->object->type.kind == TY_STRUCT
+            && e->object->type.decl && e->object->type.decl->is_shared) {
+            return e;
+        }
+    }
+    if (e && e->kind == E_NAME && e->bind == BIND_FIELD && e->field
+        && g && g->routine && g->routine->owner && g->routine->owner->is_shared) {
+        return e;
+    }
+    return NULL;
+}
+
+static void gen_store_ptr(const gen *g, sb *o, int sidx);
+
+static void gen_shared_assign(gen *g, sb *o, const stmt *s, expr *left, const expr *sm_const);
+static void gen_shared_container_method(gen *g, sb *o, const expr *e, const expr *sm_const, bool is_map);
+static bool shared_can_free_now(const decl *code, const stmt *s, const decl *d);
+static bool shared_cg_expr_equal(const expr *a, const expr *b);
+static void gen_shared_gather_types(gen *g, const decl *sys);
+static bool gen_shared_gather_stmt(gen *g, const stmt *s);
+static void gen_shared_gather_replay_fn(gen *g, const decl *sys);
+static void gen_shared_alloc_gather_types(gen *g, const decl *sys);
+static void gen_shared_alloc_replay_fn(gen *g, const decl *sys);
+static void gen_shared_store_helpers(gen *g);
+static void gen_shared_store_accessors(gen *g);
+static void gen_shared_rebuild_refs(gen *g);
+static void gen_shared_intake_walk(gen *g);
+
 // Whether a value of type `t` is or holds a List<byte>: a file's bytes in a
 // command, which goes over PURR_COMMAND_BYTES, in chunks
 static bool type_has_bytes(const type t)
 {
     if (t.kind == TY_LIST) return t.decl->fields.items[0].type.kind == TY_BYTE;
     if (t.kind == TY_ARRAY) return type_has_bytes(t.decl->fields.items[0].type);
-    if (t.kind != TY_STRUCT) return false;
+    if (t.kind != TY_STRUCT || (t.decl && t.decl->is_shared)) return false;
     for (int i = 0; i < t.decl->fields.count; i++) {
         if (type_has_bytes(t.decl->fields.items[i].type)) return true;
     }
@@ -826,7 +907,7 @@ static bool command_has_list(const type t)
 {
     if (t.kind == TY_LIST) return true;
     if (t.kind == TY_ARRAY) return command_has_list(t.decl->fields.items[0].type);
-    if (t.kind != TY_STRUCT) return false;
+    if (t.kind != TY_STRUCT || (t.decl && t.decl->is_shared)) return false;
     for (int i = 0; i < t.decl->fields.count; i++) {
         if (command_has_list(t.decl->fields.items[i].type)) return true;
     }
@@ -956,11 +1037,13 @@ typedef struct heap_path {
     const decl *grid;
     const decl *array; // An array whose elements hold text or lists (purr_array<n>_own and the rest)
     int skin_data; // Animation bytes or AnimationCatalog sources, including nested struct fields.
+    const decl *shared; // A `shared struct` handle (purr_own_<T>/purr_release_<T>/purr_assign_<T>)
 } heap_path;
 
 typedef VEC(heap_path) path_list;
 
 static bool array_holds_heap(const decl *a);
+static bool array_needs_own(const decl *a);
 static void gen_heap_assign(sb *o, type t, const char *place, const char *value, bool value_is_str);
 
 // The text and list fields of `d`'s values, as member paths from `prefix`:
@@ -969,16 +1052,19 @@ static void text_paths(const decl *d, const char *prefix, path_list *out)
 {
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
-        if (!type_has_text(f->type)) continue;
+        if (!type_needs_own(f->type)) continue;
         sb path = {0};
         sb_printf(&path, "%s%s", prefix, field_cname(f));
-        if (f->type.kind == TY_STRING || f->type.kind == TY_LIST || f->type.kind == TY_MAP || f->type.kind == TY_SET
+        if (f->type.kind == TY_STRUCT && f->type.decl && f->type.decl->is_shared) {
+            const heap_path hp = {path.data, NULL, NULL, NULL, NULL, 0, f->type.decl};
+            vec_push(*out, hp);
+        } else if (f->type.kind == TY_STRING || f->type.kind == TY_LIST || f->type.kind == TY_MAP || f->type.kind == TY_SET
             || f->type.kind == TY_GRID || f->type.kind == TY_ARRAY) {
             const heap_path hp = {path.data, f->type.kind == TY_LIST ? f->type.decl : NULL,
                                   f->type.kind == TY_MAP || f->type.kind == TY_SET ? f->type.decl : NULL,
                                   f->type.kind == TY_GRID ? f->type.decl : NULL,
                                   f->type.kind == TY_ARRAY ? f->type.decl : NULL,
-                                  str_eq_c(f->name, "data") ? d->skin_kind : 0};
+                                  str_eq_c(f->name, "data") ? d->skin_kind : 0, NULL};
             vec_push(*out, hp);
         } else {
             sb_put(&path, ".");
@@ -999,13 +1085,13 @@ typedef VEC(optional_path) optional_path_list;
 
 static void optional_paths(const decl *d, const char *prefix, optional_path_list *out)
 {
-    if (d->optional_of && prefix[0] == 0 && decl_has_text(d)) {
+    if (d->optional_of && prefix[0] == 0 && decl_needs_own(d)) {
         const optional_path whole = {"", d};
         vec_push(*out, whole);
     }
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
-        if (f->type.kind != TY_STRUCT || !decl_has_text(f->type.decl)) continue;
+        if (f->type.kind != TY_STRUCT || f->type.decl->is_shared || !decl_needs_own(f->type.decl)) continue;
         sb path = {0};
         sb_printf(&path, "%s%s", prefix, field_cname(f));
         if (f->type.decl->optional_of) {
@@ -1025,7 +1111,7 @@ static void random_paths(const program *prog, const decl *d, const char *prefix,
 {
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
-        if (f->type.kind != TY_STRUCT || f->type.decl->optional_of) continue; // A T? field starts with no value: nothing to seed
+        if (f->type.kind != TY_STRUCT || f->type.decl->is_shared || f->type.decl->optional_of) continue; // A T? field starts with no value: nothing to seed
         sb path = {0};
         sb_printf(&path, "%s%s", prefix, field_cname(f));
         if (f->type.decl == prog->random) {
@@ -1068,6 +1154,7 @@ static void gen_seeding(const gen *g, sb *o, const char *indent_text, const decl
 static bool type_has_list(const type t)
 {
     if (t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET) return true;
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return false;
     if (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_SINGLETON && t.kind != TY_EVENT) return false;
     for (int i = 0; i < t.decl->fields.count; i++) {
         if (type_has_list(t.decl->fields.items[i].type)) return true;
@@ -1850,7 +1937,7 @@ static bool decl_gathers(const decl *d)
 
 static bool decl_corrects(const decl *d)
 {
-    if (d->is_local || d->interpolate) return false;
+    if (d->is_local || d->interpolate || d->is_shared) return false;
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
         if (f->hidden || correction_snap(f)) continue;
@@ -2929,6 +3016,10 @@ static void lv_expr(lv_scan *s, const expr *e, const lv_mode mode)
         s->stop = true;
         return;
     }
+    if (e->kind == E_MEMBER && e->object && e->object->type.kind == TY_STRUCT && e->object->type.decl && e->object->type.decl->is_shared) {
+        lv_expr(s, e->object, LVM_READ);
+        return;
+    }
     if ((e->kind == E_NAME || e->kind == E_THIS || e->kind == E_MEMBER) && place_path(e)) {
         lv_record(s, e, mode == LVM_READ ? LV_READ : LV_WHOLE, false);
         return;
@@ -3724,7 +3815,7 @@ static bool has_defaults(const decl *d)
     if (d->optional_of) return false; // A T? field with no value is zeros, whatever its value's defaults are
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
-        if (declared_default(f) || (f->type.kind == TY_STRUCT && has_defaults(f->type.decl))) return true;
+        if (declared_default(f) || (f->type.kind == TY_STRUCT && !f->type.decl->is_shared && has_defaults(f->type.decl))) return true;
     }
     return false;
 }
@@ -3738,7 +3829,17 @@ static void gen_value(gen *g, sb *o, const decl *d, const field_init *inits, con
         sb_printf(o, "(%s){0}", type_cname(d));
         return;
     }
-    sb_printf(o, "(%s){", type_cname(d));
+    if (d->is_shared) {
+        if (g->shared_literal_data) {
+            sb_printf(o, "(purr_shared_data_%s){", type_cname(d));
+        } else {
+            sb_printf(o, "purr_snew_%s%s(", g->shared_alloc_owned ? "owned_" : "", type_cname(d));
+            gen_store_ptr(g, o, d->shared_index);
+            sb_printf(o, ", (purr_shared_data_%s){", type_cname(d));
+        }
+    } else {
+        sb_printf(o, "(%s){", type_cname(d));
+    }
     int written = 0;
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
@@ -3748,7 +3849,7 @@ static void gen_value(gen *g, sb *o, const decl *d, const field_init *inits, con
             // literals retain an arena copy of a field from before that growth.
             if (inits[j].field == f || (d->callable && str_eq(inits[j].name, f->name))) value = inits[j].value;
         }
-        if (!value && f->type.kind == TY_STRUCT && has_defaults(f->type.decl)) {
+        if (!value && f->type.kind == TY_STRUCT && !f->type.decl->is_shared && has_defaults(f->type.decl)) {
             sb_printf(o, "%s.%s = ", written++ ? ", " : "", field_cname(f));
             gen_value(g, o, f->type.decl, NULL, 0); // The struct's own defaults
             continue;
@@ -3764,7 +3865,7 @@ static void gen_value(gen *g, sb *o, const decl *d, const field_init *inits, con
         gen_value_of(g, o, value, f->type);
     }
     if (written == 0) sb_put(o, "0");
-    sb_put(o, "}");
+    sb_put(o, d->is_shared && !g->shared_literal_data ? "})" : "}");
 }
 
 static void gen_literal(gen *g, sb *o, const expr *e)
@@ -3793,6 +3894,8 @@ static void gen_default(gen *g, sb *o, const type t)
     case TY_SINGLETON:
     case TY_INPUT:
     case TY_STRUCT:
+        if (t.decl && t.decl->is_shared) { sb_printf(o, "((%s){0})", c_type(t)); return; }
+        gen_value(g, o, t.decl, NULL, 0); return;
     case TY_EVENT: gen_value(g, o, t.decl, NULL, 0); return;
     default: sb_printf(o, "((%s){0})", c_type(t)); return; // Vectors, matrices, quaternion, Color, Rect, Entity, PlayerID
     }
@@ -4094,9 +4197,12 @@ static bool task_grid_local(const gen *g, const expr *e)
 // for what isn't, which borrows. A field or list element is where its value is.
 static const char *place_where(const gen *g, const expr *e)
 {
-    // In a local field of the match's component or singleton: the local world's
+    // In a local field of the match's component or singleton: the local world's.
+    // Inside a `shared struct` store: always the match heap.
     for (const expr *part = e; part->kind == E_MEMBER || part->kind == E_INDEX; part = part->object) {
         if (part->kind == E_MEMBER && part->local_field) return "PURR_IN_LOCAL";
+        if (part->kind == E_MEMBER && part->object && part->object->type.kind == TY_STRUCT
+            && part->object->type.decl && part->object->type.decl->is_shared) return "PURR_IN_MATCH";
     }
     while (e->kind == E_MEMBER || e->kind == E_INDEX) e = e->object;
     if (e->kind != E_NAME) return "PURR_IN_SCRATCH";
@@ -4107,7 +4213,10 @@ static const char *place_where(const gen *g, const expr *e)
         return mine.data;
     }
     // A mut method's own fields: where its caller's value is
-    if (e->bind == BIND_FIELD) return g->routine && g->routine->is_mut_method && !g->in_input ? "purr_self_where" : "PURR_IN_SCRATCH";
+    if (e->bind == BIND_FIELD) {
+        if (g->routine && g->routine->owner && g->routine->owner->is_shared) return "PURR_IN_MATCH";
+        return g->routine && g->routine->is_mut_method && !g->in_input ? "purr_self_where" : "PURR_IN_SCRATCH";
+    }
     if (e->bind != BIND_PARAM) return "PURR_IN_SCRATCH";
     const param *p = e->param;
     if (p->task_ref) return decl_where(p->type.decl);
@@ -4418,7 +4527,7 @@ static void gen_element_assign(gen *g, const stmt *s, expr *left)
     indent(g, o);
     const bool swizzle = target->kind == E_MEMBER && target->swizzle_len > 1;
     const type kept = is_optional_field(target) ? target->field->type : target->type;
-    if (!swizzle && type_has_text(kept)) { // Text or lists: the place's own
+    if (!swizzle && type_needs_own(kept)) { // Text, lists or shared structs: the place's own
         const char *where = place_where(g, target);
         sb place = {0};
         sb_printf(&place, arrow ? "(*%s)" : "%s", path.data);
@@ -4656,9 +4765,16 @@ static void gen_binary(gen *g, sb *o, const tok_kind op, expr *l, expr *r, const
         gen_binary(g, o, op, l, r, (type){l->type.kind == TY_LONG || r->type.kind == TY_LONG ? TY_LONG : TY_INT, NULL}, NULL);
         return;
     }
-    if (l->kind == E_NULL || r->kind == E_NULL) { // found == null: whether a T? is nothing
+    if (l->kind == E_NULL || r->kind == E_NULL) { // found == null: whether a T? or shared struct is nothing
+        expr *const other = l->kind == E_NULL ? r : l;
+        if (other->type.kind == TY_STRUCT && other->type.decl && other->type.decl->is_shared) {
+            sb_put(o, "((");
+            gen_expr(g, o, other);
+            sb_printf(o, ").id %s 0u)", op == T_EQ ? "==" : "!=");
+            return;
+        }
         sb_printf(o, "%s(", op == T_EQ ? "!" : "");
-        gen_expr(g, o, l->kind == E_NULL ? r : l);
+        gen_expr(g, o, other);
         sb_put(o, ").ok");
         return;
     }
@@ -4773,6 +4889,11 @@ static void gen_binary(gen *g, sb *o, const tok_kind op, expr *l, expr *r, const
     if (lt.kind == TY_STRUCT && lt.decl->skin_kind == SKIN_BONE && (op == T_EQ || op == T_NE)) {
         sb_put(o, op == T_EQ ? "purr_skin_bone_equal(" : "!purr_skin_bone_equal(");
         gen_expr(g, o, l); sb_put(o, ", "); gen_expr(g, o, r); sb_put(o, ")");
+        return;
+    }
+    if (lt.kind == TY_STRUCT && lt.decl->is_shared && (op == T_EQ || op == T_NE)) {
+        sb_put(o, "(("); gen_expr(g, o, l); sb_put(o, ").id ");
+        sb_put(o, op == T_EQ ? "== (" : "!= ("); gen_expr(g, o, r); sb_put(o, ").id)");
         return;
     }
     if (lt.kind == TY_STRUCT && lt.decl == g->prog->visibility_group && (op == T_EQ || op == T_NE)) {
@@ -6085,6 +6206,18 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         sb_put(o, e->hoisted); // Already ran, or was read, before the statement (see hoist_ordered)
         return;
     }
+    if (g->shared_replay) {
+        if (shared_cg_expr_equal(e, g->shared_replay->handle)) { sb_put(o, "purr_sh"); return; }
+        for (int k = 0; k < g->shared_replay->caps.count; k++) {
+            if (shared_cg_expr_equal(e, g->shared_replay->caps.items[k].value)) {
+                sb_printf(o, "purr_ge.c%d", k);
+                return;
+            }
+        }
+    } else if (g->shared_inline_handle && shared_cg_expr_equal(e, g->shared_inline_handle)) {
+        sb_put(o, "purr_sh");
+        return;
+    }
     if (e->fold && g->rows_task == e->fold_loop) { // A fold's field in a task of its loop's rows: the run's partial (gen_row_steps)
         sb_printf(o, "purr_f%d", e->fold - 1);
         return;
@@ -6344,7 +6477,13 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         if (e->bind == BIND_FIELD) {
             // Inside the input's Sample or Sanitize, or a method: a mut method has its value by address.
             const bool by_address = g->routine && (g->routine->is_mut_method || g->routine->c_self_indirect);
-            sb_printf(o, "purr_self%s%s", by_address ? "->" : ".", field_cname(e->field));
+            if (g->routine && g->routine->owner && g->routine->owner->is_shared) {
+                sb_printf(o, "purr_sget_%s_%s(", type_cname(g->routine->owner), field_cname(e->field));
+                gen_store_ptr(g, o, g->routine->owner->shared_index);
+                sb_printf(o, ", %s)", by_address ? "(*purr_self)" : "purr_self");
+            } else {
+                sb_printf(o, "purr_self%s%s", by_address ? "->" : ".", field_cname(e->field));
+            }
         } else if (e->bind == BIND_LOCAL) {
             sb_printf(o, "%s%s", local_cname(g, e->name), typed_list_local(g, e->local) ? ".list" : "");
         } else if (e->bind == BIND_DEVICES) {
@@ -6358,6 +6497,23 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         }
         break;
     case E_MEMBER: {
+        if (e->object && e->object->type.kind == TY_STRUCT && e->object->type.decl && e->object->type.decl->is_shared && e->field) {
+            const type ft = e->field->type;
+            if (g->shared_checked_handle && g->shared_checked_decl == e->object->type.decl
+                && shared_cg_expr_equal(e->object, g->shared_checked_handle) && comp_width(e->object->type.decl) == 4
+                && (ft.kind == TY_FLOAT2 || ft.kind == TY_FLOAT3 || ft.kind == TY_FLOAT4
+                    || ft.kind == TY_INT2 || ft.kind == TY_INT3 || ft.kind == TY_INT4)) {
+                sb_printf(o, "purr_sget_at_%s_%s(purr_st, purr_c, purr_in)",
+                          type_cname(e->object->type.decl), field_cname(e->field));
+                break;
+            }
+            sb_printf(o, "purr_sget_%s_%s(", type_cname(e->object->type.decl), field_cname(e->field));
+            gen_store_ptr(g, o, e->object->type.decl->shared_index);
+            sb_put(o, ", ");
+            gen_expr(g, o, e->object);
+            sb_put(o, ")");
+            break;
+        }
         if (e->data_field) {
             gen_data_read(g, o, e);
             break;
@@ -6674,25 +6830,30 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         } else if (e->call == CALL_LIST) { // items.Add(x): the list, by address if the method changes it
             const int k = e->type_decl->index;
             const bool reads = str_eq_c(e->name, "Contains") || str_eq_c(e->name, "IndexOf");
-            char lower[32];
-            snprintf(lower, sizeof lower, "%s", str_eq_c(e->name, "RemoveAt") ? "remove_at" : str_eq_c(e->name, "IndexOf") ? "index_of"
-                                                                                                            : str_to_cstr(e->name));
-            for (char *c = lower; *c; c++) *c = (char)(*c >= 'A' && *c <= 'Z' ? *c - 'A' + 'a' : *c);
-            const bool slot = !reads && is_slot(e->object); // rows[i].Add(x): the element's slot (gen_slot)
-            sb_printf(o, "purr_list%d_%s(%s", k, lower, reads || slot ? "" : "&(");
-            if (slot) gen_slot(g, o, e->object);
-            else gen_expr(g, o, e->object);
-            if (!reads && !slot) sb_put(o, ")");
-            const type element = list_elem(e->type_decl);
-            for (int i = 0; i < e->args.count; i++) {
-                sb_put(o, ", ");
-                const bool is_element = i == e->args.count - 1 && !str_eq_c(e->name, "RemoveAt") && !str_eq_c(e->name, "Resize");
-                // An element with a list in it goes in as a copy of its own, as a value anywhere does (gen_value_of)
-                if (is_element && !reads && type_has_list(element)) gen_value_of(g, o, e->args.items[i], element);
-                else gen_as(g, o, e->args.items[i], is_element ? element : (type){TY_INT, NULL});
+            const expr *sm = !reads ? shared_member_expr(g, e->object) : NULL;
+            if (sm) {
+                gen_shared_container_method(g, o, e, sm, false);
+            } else {
+                char lower[32];
+                snprintf(lower, sizeof lower, "%s", str_eq_c(e->name, "RemoveAt") ? "remove_at" : str_eq_c(e->name, "IndexOf") ? "index_of"
+                                                                                                                : str_to_cstr(e->name));
+                for (char *c = lower; *c; c++) *c = (char)(*c >= 'A' && *c <= 'Z' ? *c - 'A' + 'a' : *c);
+                const bool slot = !reads && is_slot(e->object); // rows[i].Add(x): the element's slot (gen_slot)
+                sb_printf(o, "purr_list%d_%s(%s", k, lower, reads || slot ? "" : "&(");
+                if (slot) gen_slot(g, o, e->object);
+                else gen_expr(g, o, e->object);
+                if (!reads && !slot) sb_put(o, ")");
+                const type element = list_elem(e->type_decl);
+                for (int i = 0; i < e->args.count; i++) {
+                    sb_put(o, ", ");
+                    const bool is_element = i == e->args.count - 1 && !str_eq_c(e->name, "RemoveAt") && !str_eq_c(e->name, "Resize");
+                    // An element with a list in it goes in as a copy of its own, as a value anywhere does (gen_value_of)
+                    if (is_element && !reads && type_has_list(element)) gen_value_of(g, o, e->args.items[i], element);
+                    else gen_as(g, o, e->args.items[i], is_element ? element : (type){TY_INT, NULL});
+                }
+                if (!reads) sb_printf(o, ", %s", place_where(g, e->object)); // Where the list is
+                sb_put(o, ")");
             }
-            if (!reads) sb_printf(o, ", %s", place_where(g, e->object)); // Where the list is
-            sb_put(o, ")");
         } else if (e->call == CALL_MAP && str_eq_c(e->name, "TryGet")) { // scores.TryGet(k, out v): the variable it makes, by address
             const decl *map = e->type_decl;
             const expr *value = e->args.items[1];
@@ -6713,20 +6874,25 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         } else if (e->call == CALL_MAP) { // scores.Has(k): the map, by address if the method changes it
             const int k = e->type_decl->index;
             const bool reads = str_eq_c(e->name, "Has") || str_eq_c(e->name, "Get");
-            const char *lower = str_eq_c(e->name, "Has") ? "has" : str_eq_c(e->name, "Get") ? "tryget" : str_eq_c(e->name, "Add") ? "add"
-                              : str_eq_c(e->name, "Remove") ? "remove" : "clear";
-            const bool slot = !reads && is_slot(e->object); // buckets[key].Add(x): the element's slot (gen_slot)
-            if (reads && g->map_views) sb_printf(o, "purr_map%d_c%s(&purr_mv[%d], ", k, lower, view_slot(g, e->object));
-            else sb_printf(o, "purr_map%d_%s(%s", k, lower, reads || slot ? "" : "&(");
-            if (slot) gen_slot(g, o, e->object);
-            else gen_expr(g, o, e->object);
-            if (!reads && !slot) sb_put(o, ")");
-            for (int i = 0; i < e->args.count; i++) {
-                sb_put(o, ", ");
-                gen_as(g, o, e->args.items[i], e->type_decl->fields.items[0].type);
+            const expr *sm = !reads ? shared_member_expr(g, e->object) : NULL;
+            if (sm) {
+                gen_shared_container_method(g, o, e, sm, true);
+            } else {
+                const char *lower = str_eq_c(e->name, "Has") ? "has" : str_eq_c(e->name, "Get") ? "tryget" : str_eq_c(e->name, "Add") ? "add"
+                                  : str_eq_c(e->name, "Remove") ? "remove" : "clear";
+                const bool slot = !reads && is_slot(e->object); // buckets[key].Add(x): the element's slot (gen_slot)
+                if (reads && g->map_views) sb_printf(o, "purr_map%d_c%s(&purr_mv[%d], ", k, lower, view_slot(g, e->object));
+                else sb_printf(o, "purr_map%d_%s(%s", k, lower, reads || slot ? "" : "&(");
+                if (slot) gen_slot(g, o, e->object);
+                else gen_expr(g, o, e->object);
+                if (!reads && !slot) sb_put(o, ")");
+                for (int i = 0; i < e->args.count; i++) {
+                    sb_put(o, ", ");
+                    gen_as(g, o, e->args.items[i], e->type_decl->fields.items[0].type);
+                }
+                if (!reads) sb_printf(o, ", %s", place_where(g, e->object)); // Where the map is
+                sb_put(o, ")");
             }
-            if (!reads) sb_printf(o, ", %s", place_where(g, e->object)); // Where the map is
-            sb_put(o, ")");
         } else if (e->call == CALL_MESH_DECODE) { // Mesh<V>.Decode(bytes): a mesh of the file's, in the scratch area
             sb_printf(o, "purr_mesh_decode_%s(", type_cname(e->type_decl));
             gen_as(g, o, e->args.items[0], e->args.items[0]->type);
@@ -7202,7 +7368,7 @@ static const expr *batch_event(const decl *sys)
     const stmt *s = sys->body->stmts.items[0];
     if (s->kind != S_EXPR || !s->value || s->value->call != CALL_SEND) return NULL;
     const expr *send = s->value;
-    if (send->type_decl->is_command || send->local_world || decl_has_text(send->type_decl)) return NULL;
+    if (send->type_decl->is_command || send->local_world || decl_needs_own(send->type_decl)) return NULL;
     // A literal's explicit values and defaults can read only stable values.
     if (send->args.items[0]->kind != E_LITERAL || !event_batch_value(send->object)
         || !event_batch_value(send->args.items[0])) return NULL;
@@ -7263,7 +7429,7 @@ static const stmt *batch_destroy(const decl *sys)
     for (int i = 0; i < sys->params.count; i++) {
         const param *p = &sys->params.items[i];
         if ((p->type.kind != TY_COMPONENT && p->type.kind != TY_SINGLETON) || p->local_use
-            || decl_has_text(p->type.decl) || (p->mode == PARAM_MUT && p->type.kind != TY_COMPONENT)) return NULL;
+            || decl_needs_own(p->type.decl) || (p->mode == PARAM_MUT && p->type.kind != TY_COMPONENT)) return NULL;
     }
     const int last = sys->body->stmts.count - 1;
     const stmt *tail = sys->body->stmts.items[last];
@@ -7301,7 +7467,7 @@ static bool event_batched(const program *prog, const decl *event)
 // but commands (their sender) and those that hold text (each releases its own).
 static bool event_runs(const program *prog, const decl *event)
 {
-    return !prog->shard_state && is_queued(prog, event) && !event->is_local && !event->is_command && !decl_has_text(event)
+    return !prog->shard_state && is_queued(prog, event) && !event->is_local && !event->is_command && !decl_needs_own(event)
         && (has_handlers(event, false) || event->listeners.count > 0);
 }
 
@@ -7517,11 +7683,17 @@ static void gen_spill(gen *g, const char *slot, const char *value, const type t,
         line(g, o, "%s_ok = %s.ok;", slot, value);
         return;
     }
+    case TY_ARRAY:
+        if (array_needs_own(t.decl)) {
+            line(g, o, "purr_array%d_assign(&%s, %s, %s);", t.decl->index, slot, value, where);
+            return;
+        }
+        break;
     case TY_STRUCT:
     case TY_COMPONENT:
     case TY_SINGLETON:
     case TY_EVENT:
-        if (decl_has_text(t.decl)) {
+        if (type_needs_own(t)) {
             line(g, o, "purr_assign_%s(&%s, %s, %s);", type_cname(t.decl), slot, value, where);
             return;
         }
@@ -10383,6 +10555,7 @@ static void gen_stmt(gen *g, const stmt *s)
         if (plan == g->gather_of && of < 64) g->gather_skipped[of] |= UINT64_C(1) << member;
         return;
     }
+    if (gen_shared_gather_stmt(g, s)) return;
     const stmt *within = g->task ? g->task->within : NULL;
     if (g->task && !g->frame) g->task->within = s;
     if (s->kind == S_FOREACH || s->kind == S_PARALLEL) gen_held_rows_put(g, s);
@@ -10938,6 +11111,13 @@ static void gen_stmt_now(gen *g, const stmt *s)
             target->kept = false;
             left = &before;
         }
+        {
+            const expr *sm = shared_member_expr(g, target);
+            if (sm) {
+                gen_shared_assign(g, o, s, left, sm);
+                break;
+            }
+        }
         if (via_element_member(target)) { // rows[i].x = v, rings[b].cells[j] = v: into the element's slot
             gen_element_assign(g, s, left);
             break;
@@ -11037,7 +11217,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
             break;
         }
         if (target->kind == E_INDEX && target->object->type.kind == TY_ARRAY) { // cells[i] = x: where the array is
-            const bool heap = array_holds_heap(target->object->type.decl);
+            const bool heap = array_needs_own(target->object->type.decl);
             indent(g, o);
             sb_printf(o, "purr_array%d_%s(", target->object->type.decl->index, heap ? "put" : "set");
             if (is_slot(target->object)) { // rows[i][j] = x: the element's slot (gen_slot)
@@ -11056,7 +11236,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
             sb_put(o, ");\n");
             break;
         }
-        if (target->kind != E_INDEX && target->type.kind == TY_ARRAY && array_holds_heap(target->type.decl)) { // names = other: each element the place's own
+        if (target->kind != E_INDEX && target->type.kind == TY_ARRAY && array_needs_own(target->type.decl)) { // names = other: each element the place's own
             indent(g, o);
             sb_printf(o, "purr_array%d_assign(&(", target->type.decl->index);
             gen_raw_place(g, o, target);
@@ -11066,6 +11246,54 @@ static void gen_stmt_now(gen *g, const stmt *s)
             break;
         }
         if (target->kind == E_INDEX) { // items[i] = x
+            if (s->op == T_ASSIGN && target->type.kind == TY_STRUCT && target->type.decl
+                && target->type.decl->is_shared && !decl_needs_own(target->type.decl)
+                && s->value->kind == E_LITERAL && s->value->type_decl == target->type.decl
+                && !s->value->hoisted && !s->value->kept
+                && strcmp(place_where(g, target->object), "PURR_IN_SCRATCH") != 0) {
+                const decl *sd = target->type.decl;
+                const char *sn = type_cname(sd);
+                const char *wh = place_where(g, target->object);
+                const bool imm = shared_can_free_now(g->code, s, sd);
+                indent(g, o);
+                sb_printf(o, "{ %s *purr_ls = ", sn);
+                const int lvi = loop_view_index(g, target->object);
+                if (lvi >= 0) {
+                    const char *lv = g->lv_names.items[lvi];
+                    if (lvi < g->lv_flat_count) sb_printf(o, "purr_list%d_flslot(%s_m, %s_c, ", target->object->type.decl->index, lv, lv_count_name(g, lvi));
+                    else sb_printf(o, "purr_list%d_lslot(&%s, %s_m, %s_c, ", target->object->type.decl->index, lv, lv, lv);
+                } else if (g->list_caches) sb_printf(o, "purr_list%d_cslot(&purr_lc[%d], ", target->object->type.decl->index, cache_slot(g, target->object, target->lhs));
+                else sb_printf(o, "purr_list%d_slot(", target->object->type.decl->index);
+                if (is_slot(target->object)) gen_slot(g, o, target->object);
+                else { sb_put(o, "&("); gen_expr(g, o, target->object); sb_put(o, ")"); }
+                sb_put(o, ", ");
+                gen_expr(g, o, target->lhs);
+                sb_printf(o, ", %s); if (purr_ls) { ", wh);
+                if (g->code && g->code->gathers_shared_alloc && !g->routine) {
+                    const char *sys_name = decl_cname(g->code);
+                    const int sidx = sd->shared_index;
+                    sb_printf(o, "const purr_shared_data_%s purr_sd = ", sn);
+                    g->shared_literal_data = true;
+                    gen_expr(g, o, s->value);
+                    g->shared_literal_data = false;
+                    sb_printf(o, "; if (purr_log) { const purr_sa_%s_new_%d purr_ne = {purr_ls, purr_ls->id, purr_sd}; "
+                                 "purr_gather_push(purr_log, %du, &purr_ne, (uint32_t)sizeof purr_ne); } else { purr_take_owned_%s(",
+                              sys_name, sidx, 1 + sidx * 4 + (imm ? 3 : 2), sn);
+                    gen_store_ptr(g, o, sidx);
+                    sb_printf(o, ", purr_ls, purr_snew_owned_%s(", sn);
+                    gen_store_ptr(g, o, sidx);
+                    sb_printf(o, ", purr_sd), %s, %s); } } }\n", wh, imm ? "true" : "false");
+                } else {
+                    sb_printf(o, "purr_take_owned_%s(", sn);
+                    gen_store_ptr(g, o, sd->shared_index);
+                    sb_put(o, ", purr_ls, ");
+                    g->shared_alloc_owned = true;
+                    gen_expr(g, o, s->value);
+                    g->shared_alloc_owned = false;
+                    sb_printf(o, ", %s, %s); } }\n", wh, imm ? "true" : "false");
+                }
+                break;
+            }
             indent(g, o);
             const int lvi = loop_view_index(g, target->object);
             if (lvi >= 0) {
@@ -11104,7 +11332,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
         if (is_optional_field(target)) { // maybe = value, maybe = null: what it's kept as, its text and lists the place's own
             const type stored = target->field->type;
             indent(g, o);
-            if (decl_has_text(stored.decl)) {
+            if (decl_needs_own(stored.decl)) {
                 sb_printf(o, "purr_assign_%s(&(", type_cname(stored.decl));
                 gen_raw_place(g, o, target);
                 sb_put(o, "), ");
@@ -11120,15 +11348,52 @@ static void gen_stmt_now(gen *g, const stmt *s)
         }
         const bool field = is_text_field(target);
         const bool ref = is_text_ref(target);
-        const bool holder = (target->type.kind == TY_STRUCT || target->type.kind == TY_COMPONENT
-                             || target->type.kind == TY_SINGLETON) && decl_has_text(target->type.decl);
+        const bool holder = (target->type.kind == TY_STRUCT && target->type.decl
+                             && (decl_needs_own(target->type.decl) || target->type.decl->is_shared))
+                         || ((target->type.kind == TY_COMPONENT || target->type.kind == TY_SINGLETON)
+                             && decl_needs_own(target->type.decl));
         if (field || ref || holder) {
+            if (!field && !ref && s->op == T_ASSIGN && target->type.kind == TY_STRUCT && target->type.decl
+                && target->type.decl->is_shared && !decl_needs_own(target->type.decl) && !target->type.decl->can_cycle
+                && g->code && g->code->gathers_shared_alloc && !g->routine
+                && strcmp(place_where(g, target), "PURR_IN_SCRATCH") != 0) {
+                const decl *sd = target->type.decl;
+                const char *sn = type_cname(sd);
+                const int sidx = sd->shared_index;
+                const bool imm = shared_can_free_now(g->code, s, sd);
+                indent(g, o);
+                sb_printf(o, "{ const %s purr_nv = ", sn);
+                gen_value_of(g, o, s->value, target->type);
+                sb_put(o, "; if (purr_log) { const uint32_t purr_oid = (");
+                gen_raw_place(g, o, target);
+                sb_put(o, ").id; ");
+                gen_raw_place(g, o, target);
+                sb_printf(o, " = purr_nv; if (purr_oid != purr_nv.id) { const purr_sa_%s_asg purr_ae = {purr_oid, purr_nv.id}; "
+                             "purr_gather_push(purr_log, %du, &purr_ae, (uint32_t)sizeof purr_ae); } } else { ",
+                          decl_cname(g->code), 1 + sidx * 4 + (imm ? 1 : 0));
+                if (imm) {
+                    sb_printf(o, "purr_assign_now_%s(", sn);
+                    gen_store_ptr(g, o, sidx);
+                    sb_put(o, ", &(");
+                } else {
+                    sb_printf(o, "purr_assign_%s(&(", sn);
+                }
+                gen_raw_place(g, o, target);
+                sb_printf(o, "), purr_nv, %s); } }\n", place_where(g, target));
+                break;
+            }
             // Text never shares: a field gets its own copy (see purr/text.h).
             indent(g, o);
             if (ref) {
                 sb_printf(o, "purr_textref_set(%s, ", local_cname(g, target->name));
             } else {
                 if (field) sb_put(o, "purr_text_set(&(");
+                else if (target->type.kind == TY_STRUCT && target->type.decl && target->type.decl->is_shared
+                         && shared_can_free_now(g->code, s, target->type.decl)) {
+                    sb_printf(o, "purr_assign_now_%s(", type_cname(target->type.decl));
+                    gen_store_ptr(g, o, target->type.decl->shared_index);
+                    sb_put(o, ", &(");
+                }
                 else sb_printf(o, "purr_assign_%s(&(", type_cname(target->type.decl));
                 gen_raw_place(g, o, target);
                 sb_put(o, "), ");
@@ -11705,6 +11970,14 @@ static void gen_type(const gen *g, sb *o, const decl *d)
         sb_printf(o, "typedef %s %s; // Local storage of the same component value\n\n", type_cname(d->placement_of), name);
         return;
     }
+    if (d->is_shared) {
+        sb_printf(o, "typedef struct purr_shared_data_%s {\n", name);
+        gen_fields(g, o, d);
+        sb_printf(o, "} purr_shared_data_%s;\n", name);
+        sb_printf(o, "_Static_assert(sizeof(purr_shared_data_%s) == %d, \"purr_shared_data_%s has padding purrc didn't write out\");\n\n",
+                  name, decl_layout(d).size, name);
+        return;
+    }
     sb_printf(o, "typedef struct %s {\n", name);
     gen_fields(g, o, d);
     sb_printf(o, "} %s;\n", name);
@@ -12030,6 +12303,7 @@ static void gen_header(gen *g)
     if (prog->decodes) sb_put(o, "#include \"purr/png.h\"\n"); // grid.Decode: only in a game that calls it
     if (prog->mesh_decodes) sb_put(o, "#include \"purr/mesh_data.h\"\n#include \"purr/skinned_data.h\"\n"); // Mesh<V>.Decode
     if (prog->uses_resident) sb_put(o, "#include \"purr/resident.h\"\n"); // A Resident field: only in a game that has one
+    if (prog->uses_shared) sb_put(o, "#include \"purr/store.h\"\n"); // Shared object stores: only in a game that has shared structs
     if (g->tasks.count) sb_put(o, "#include \"purr/tasks.h\"\n"); // A task's row, and the match's waiting tasks kept findable
     sb_put(o, "\n");
     if (prog->random->named) sb_put(o, "#include \"purr/random.h\"\n\n"); // Random, in the games that have one
@@ -12061,6 +12335,16 @@ static void gen_header(gen *g)
         sb_put(o, "};\n\n");
     }
 
+    if (prog->uses_shared) {
+        sb_put(o, "// Shared struct handles (4-byte store references)\n\n");
+        for (int i = 0; i < prog->shared_structs.count; i++) {
+            const char *name = type_cname(prog->shared_structs.items[i]);
+            sb_printf(o, "typedef struct %s { uint32_t id; } %s;\n"
+                         "_Static_assert(sizeof(%s) == 4, \"%s handle must be 4 bytes\");\n",
+                      name, name, name, name);
+        }
+        sb_put(o, "\n");
+    }
     bool *array_done = arena_alloc(sizeof(bool) * (size_t)(prog->arrays.count + 1));
     memset(array_done, 0, sizeof(bool) * (size_t)(prog->arrays.count + 1));
     bool *struct_done = arena_alloc(sizeof(bool) * (size_t)(prog->structs.count + 1));
@@ -12345,6 +12629,7 @@ static void gen_header(gen *g)
         }
     }
     if (prog->uses_heap) sb_put(o, "    purr_heaps heap; // The text its fields hold, a heap for each owner (purr/heap.h)\n");
+    if (prog->uses_shared) sb_printf(o, "    purr_store purr_stores[%d]; // Shared object stores (purr/store.h)\n", prog->shared_structs.count);
     if (rows_cache_count(g)) {
         sb_put(o, "    struct purr_rows_cache *purr_rows_cache; // Derived selection, never copied, hashed or packed\n");
     }
@@ -12804,17 +13089,21 @@ static void gen_list_helpers(gen *g, const bool bodies)
         const char *ec = elem_ctype(e);
         const char *vc = elem_vtype(e);
         const bool text = type_has_text(e);
-        const char *owner = e.kind == TY_STRUCT && text ? type_cname(e.decl) : NULL;
+        const bool own_elem = type_needs_own(e);
+        const bool shared_only = !text && own_elem;
+        const char *owner = e.kind == TY_STRUCT && own_elem ? type_cname(e.decl) : NULL;
         // An element that's a list, a map or a set: its own helpers own, release and assign it
-        const bool heap_array = e.kind == TY_ARRAY && array_holds_heap(e.decl); // ...or an array of them
+        const bool heap_array = e.kind == TY_ARRAY && array_needs_own(e.decl); // ...or an array of them
         const bool container = e.kind == TY_LIST || e.kind == TY_MAP || e.kind == TY_SET || heap_array;
-        const bool slotted = container || e.kind == TY_ARRAY || prog->lists.items[k]->paths; // ...or one reached into, changed where it is
+        const bool takes_new = e.kind == TY_STRUCT && e.decl && e.decl->is_shared && !decl_needs_own(e.decl); // rows[i] = Slot { ... }
+        const bool slotted = container || e.kind == TY_ARRAY || takes_new || prog->lists.items[k]->paths; // ...or one reached into, changed where it is
         const bool paths = prog->lists.items[k]->paths; // rows[i].x: read through a pointer at the element
         char held[32] = "";
         if (container) snprintf(held, sizeof held, "purr_%s%d", heap_array ? "array" : e.kind == TY_LIST ? "list" : "map", e.decl->index);
         const bool whole = (type_dim(e) >= 2 && !matrix_dim(e)) || e.kind == TY_COLOR; // Equal in every component
         const bool compares = e.kind == TY_BYTE || e.kind == TY_CHAR || e.kind == TY_INT || e.kind == TY_LONG || e.kind == TY_FLOAT || e.kind == TY_DOUBLE || e.kind == TY_BOOL || e.kind == TY_ENUM
-                           || e.kind == TY_ENTITY || e.kind == TY_LOCAL_ENTITY || e.kind == TY_PLAYER || e.kind == TY_STRING || whole;
+                           || e.kind == TY_ENTITY || e.kind == TY_LOCAL_ENTITY || e.kind == TY_PLAYER || e.kind == TY_STRING || whole
+                           || (e.kind == TY_STRUCT && e.decl && e.decl->is_shared);
         if (!bodies) {
             sb_printf(o, "// List<%s>\n", type_name(e));
             sb_printf(o, "PURR_HELPER %s purr_list%d_get(purr_list l, int32_t i);\n", vc, k);
@@ -12840,6 +13129,7 @@ static void gen_list_helpers(gen *g, const bool bodies)
             if (paths) sb_printf(o, "PURR_HELPER const %s *purr_list%d_at(purr_list l, int32_t i);\n", ec, k);
             if (paths) sb_printf(o, "PURR_HELPER const %s *purr_list%d_cat(purr_list_cache *cache, purr_list l, int32_t i);\n", ec, k);
             if (loop_viewed(e)) {
+                if (shared_only) sb_printf(o, "PURR_HELPER void purr_list%d_put(%s *slot, %s v, uint32_t where);\n", k, ec, vc);
                 sb_printf(o, "PURR_HELPER %s purr_list%d_lget(purr_list_loop *v, const %s *flat, uint32_t count, purr_list l, int32_t i);\n", vc, k, ec);
                 sb_printf(o, "PURR_HELPER const %s *purr_list%d_lat(purr_list_loop *v, const %s *flat, uint32_t count, purr_list l, int32_t i);\n", ec, k, ec);
                 sb_printf(o, "PURR_HELPER %s *purr_list%d_lslot(purr_list_loop *v, %s *flat_mut, uint32_t count, purr_list *l, int32_t i, uint32_t where);\n", ec, k, ec);
@@ -12893,10 +13183,16 @@ static void gen_list_helpers(gen *g, const bool bodies)
                          "    return (%s *)purr_list_loop_at_mut_cold(v, i, sizeof(%s));\n}\n\n", ec, k, ec, ec, sz);
             sb_printf(o, "PURR_HELPER __attribute__((always_inline)) void purr_list%d_lset(purr_list_loop *v, %s *flat_mut, const uint32_t count, purr_list *l, const int32_t i, const %s value, const uint32_t where)\n{\n"
                          "    (void)l;\n    (void)where;\n"
-                         "    if (__builtin_expect((uint32_t)i >= count, 0)) return;\n"
-                         "    if (__builtin_expect(flat_mut != NULL, 1)) { flat_mut[(uint32_t)i] = value; return; }\n"
-                         "    %s *p = (%s *)purr_list_loop_at_mut_cold(v, i, sizeof(%s));\n    if (p) *p = value;\n}\n\n",
-                      k, ec, vc, ec, ec, sz);
+                         "    if (__builtin_expect((uint32_t)i >= count, 0)) return;\n", k, ec, vc);
+            if (shared_only) {
+                sb_printf(o, "    if (__builtin_expect(flat_mut != NULL, 1)) { purr_list%d_put(&flat_mut[(uint32_t)i], value, where); return; }\n"
+                             "    %s *p = (%s *)purr_list_loop_at_mut_cold(v, i, sizeof(%s));\n    if (p) purr_list%d_put(p, value, where);\n}\n\n",
+                          k, ec, ec, sz, k);
+            } else {
+                sb_printf(o, "    if (__builtin_expect(flat_mut != NULL, 1)) { flat_mut[(uint32_t)i] = value; return; }\n"
+                             "    %s *p = (%s *)purr_list_loop_at_mut_cold(v, i, sizeof(%s));\n    if (p) *p = value;\n}\n\n",
+                          ec, ec, sz);
+            }
             // Keep borrowed-buffer access static inline in every split object that uses it.
             sb_printf(o, "PURR_INLINE_HELPER %s purr_list%d_flget(const %s *flat, const uint32_t count, const purr_list l, const int32_t i)\n{\n"
                          "    (void)l;\n"
@@ -12912,8 +13208,9 @@ static void gen_list_helpers(gen *g, const bool bodies)
                          "    return &flat_mut[(uint32_t)i];\n}\n\n", ec, k, ec);
             sb_printf(o, "PURR_INLINE_HELPER void purr_list%d_flset(%s *flat_mut, const uint32_t count, purr_list *l, const int32_t i, const %s value, const uint32_t where)\n{\n"
                          "    (void)l;\n    (void)where;\n"
-                         "    if (__builtin_expect((uint32_t)i >= count, 0)) return;\n"
-                         "    flat_mut[(uint32_t)i] = value;\n}\n\n", k, ec, vc);
+                         "    if (__builtin_expect((uint32_t)i >= count, 0)) return;\n", k, ec, vc);
+            if (shared_only) sb_printf(o, "    purr_list%d_put(&flat_mut[(uint32_t)i], value, where);\n}\n\n", k);
+            else sb_put(o, "    flat_mut[(uint32_t)i] = value;\n}\n\n");
         }
         if (!text) sb_printf(o, "PURR_HELPER %s purr_list%d_flatget(const %s *elements, const int32_t count, const int32_t i)\n{\n"
                                "    return (uint32_t)i < (uint32_t)count ? elements[i] : (%s){0};\n}\n\n", vc, k, ec, ec);
@@ -12995,11 +13292,17 @@ static void gen_list_helpers(gen *g, const bool bodies)
         // Each element's text goes, or comes, for clearing, assigning, owning or releasing a list
         sb drop_all = {0};
         sb take_all = {0};
-        for (int pass = 0; pass < 2 && text; pass++) {
-            sb_printf(pass ? &take_all : &drop_all, "    purr_list_prepare(l, sizeof(%s), where);\n", sz);
-            sb_printf(pass ? &take_all : &drop_all,
-                      "    for (int32_t i = 0; i < purr_list_count(*l); i++) purr_list%d_%s(purr_list_at_mut(*l, i, sizeof(%s)), where);\n",
-                      k, pass ? "take" : "drop", sz);
+        for (int pass = 0; pass < 2 && own_elem; pass++) {
+            if (shared_only) {
+                sb_printf(pass ? &take_all : &drop_all,
+                          "    if (where != PURR_IN_SCRATCH) { for (int32_t i = 0; i < purr_list_count(*l); i++) purr_list%d_%s((%s *)purr_list_at(*l, i, sizeof(%s)), where); }\n",
+                          k, pass ? "take" : "drop", ec, sz);
+            } else {
+                sb_printf(pass ? &take_all : &drop_all, "    purr_list_prepare(l, sizeof(%s), where);\n", sz);
+                sb_printf(pass ? &take_all : &drop_all,
+                          "    for (int32_t i = 0; i < purr_list_count(*l); i++) purr_list%d_%s(purr_list_at_mut(*l, i, sizeof(%s)), where);\n",
+                          k, pass ? "take" : "drop", sz);
+            }
         }
         const char *drops = drop_all.data ? drop_all.data : "";
         const char *takes = take_all.data ? take_all.data : "";
@@ -13010,10 +13313,15 @@ static void gen_list_helpers(gen *g, const bool bodies)
         // Resize, in the games that call it: the elements it takes out let go of their text first, as Clear's do
         if (prog->lists.items[k]->resized) {
             sb_printf(o, "PURR_HELPER void purr_list%d_resize(purr_list *l, const int32_t count, const uint32_t where)\n{\n%s", k, none);
-            if (text) {
-                sb_printf(o, "    purr_list_prepare(l, sizeof(%s), where);\n", sz);
-                sb_printf(o, "    for (int32_t i = count < 0 ? 0 : count; i < purr_list_count(*l); i++) "
-                             "purr_list%d_drop(purr_list_at_mut(*l, i, sizeof(%s)), where);\n", k, sz);
+            if (own_elem) {
+                if (shared_only) {
+                    sb_printf(o, "    if (where != PURR_IN_SCRATCH) { for (int32_t i = count < 0 ? 0 : count; i < purr_list_count(*l); i++) "
+                                 "purr_list%d_drop((%s *)purr_list_at(*l, i, sizeof(%s)), where); }\n", k, ec, sz);
+                } else {
+                    sb_printf(o, "    purr_list_prepare(l, sizeof(%s), where);\n", sz);
+                    sb_printf(o, "    for (int32_t i = count < 0 ? 0 : count; i < purr_list_count(*l); i++) "
+                                 "purr_list%d_drop(purr_list_at_mut(*l, i, sizeof(%s)), where);\n", k, sz);
+                }
             }
             sb_printf(o, "    purr_list_resize(l, count, sizeof(%s), where);\n}\n\n", sz);
         }
@@ -13047,6 +13355,7 @@ static void gen_list_helpers(gen *g, const bool bodies)
             const char *eq = e.kind == TY_STRING                                   ? "purr_str_eq(purr_list%d_get(l, i), v)"
                            : e.kind == TY_ENTITY || e.kind == TY_LOCAL_ENTITY      ? "purr_entity_equal(purr_list%d_get(l, i), v)"
                            : e.kind == TY_PLAYER                                   ? "purr_player_equal(purr_list%d_get(l, i), v)"
+                           : (e.kind == TY_STRUCT && e.decl && e.decl->is_shared)  ? "purr_list%d_get(l, i).id == v.id"
                            : whole                                                 ? equal
                                                                                    : "purr_list%d_get(l, i) == v";
             sb_printf(o, "PURR_HELPER int32_t purr_list%d_index_of(const purr_list l, const %s v)\n{\n"
@@ -13093,10 +13402,10 @@ static void gen_map_slot(sb *o, const type t, const char *slot, const char *v, c
     if (t.kind == TY_STRING) {
         if (put) sb_printf(o, "    purr_text_set(%s, %s, where);\n", slot, v);
         else sb_printf(o, "    purr_text_%s(%s, where);\n", strcmp(op, "drop") == 0 ? "release" : "own", slot);
-    } else if (t.kind == TY_STRUCT && type_has_text(t)) {
+    } else if (t.kind == TY_STRUCT && type_needs_own(t)) {
         if (put) sb_printf(o, "    purr_assign_%s(%s, %s, where);\n", type_cname(t.decl), slot, v);
         else sb_printf(o, "    purr_%s_%s(%s, where);\n", strcmp(op, "drop") == 0 ? "release" : "own", type_cname(t.decl), slot);
-    } else if (t.kind == TY_ARRAY && array_holds_heap(t.decl)) {
+    } else if (t.kind == TY_ARRAY && array_needs_own(t.decl)) {
         if (put) sb_printf(o, "    purr_array%d_assign(%s, %s, where);\n", t.decl->index, slot, v);
         else sb_printf(o, "    purr_array%d_%s(%s, where);\n", t.decl->index, strcmp(op, "drop") == 0 ? "release" : "own", slot);
     } else if (put) {
@@ -13128,6 +13437,8 @@ static void gen_map_helpers(gen *g, const bool bodies)
         const char *vc = set ? "void" : elem_ctype(value); // As an entry keeps it, which a pointer at one is of: text as its handle
         const bool text_key = key.kind == TY_STRING;
         const bool entry_text = type_has_text(key) || (!set && type_has_text(value));
+        const bool entry_own = type_needs_own(key) || (!set && type_needs_own(value));
+        const bool entry_shared_only = !entry_text && entry_own;
         const bool container = !set && (value.kind == TY_LIST || value.kind == TY_MAP || value.kind == TY_SET);
         const bool slotted = container || (!set && (value.kind == TY_ARRAY || m->paths)); // ...or an array, or one reached into
         const bool paths = !set && m->paths; // scores[k].x: read through a pointer at the value
@@ -13184,21 +13495,28 @@ static void gen_map_helpers(gen *g, const bool bodies)
         // The text in every live entry, let go or made the map's own
         sb drop_all = {0};
         sb take_all = {0};
-        for (int pass = 0; pass < 2 && entry_text; pass++) {
+        for (int pass = 0; pass < 2 && entry_own; pass++) {
             sb *b = pass ? &take_all : &drop_all;
-            sb_printf(b, "    purr_list_prepare(&m->entries, sizeof(%s), where);\n", entry);
-            sb_printf(b, "    for (int32_t i = 0; i < purr_map_entries(*m); i++) {\n        %s *e = purr_map_entry_mut(*m, i, &purr_map%d_kind);\n"
-                         "        if (!purr_map_live(e)) continue;\n", entry, k);
+            if (entry_shared_only) {
+                sb_printf(b, "    if (where != PURR_IN_SCRATCH) {\n"
+                             "        for (int32_t i = 0; i < purr_map_entries(*m); i++) {\n"
+                             "            %s *e = (%s *)purr_list_at(m->entries, i, sizeof(%s));\n"
+                             "            if (!e || !purr_map_live(e)) continue;\n", entry, entry, entry);
+            } else {
+                sb_printf(b, "    purr_list_prepare(&m->entries, sizeof(%s), where);\n", entry);
+                sb_printf(b, "    for (int32_t i = 0; i < purr_map_entries(*m); i++) {\n        %s *e = purr_map_entry_mut(*m, i, &purr_map%d_kind);\n"
+                             "        if (!purr_map_live(e)) continue;\n", entry, k);
+            }
             sb inner = {0};
             gen_map_slot(&inner, key, "&e->key", NULL, pass ? "take" : "drop");
             if (!set) gen_map_slot(&inner, value, "&e->value", NULL, pass ? "take" : "drop");
             for (const char *line = inner.data ? inner.data : ""; *line;) { // Indented once more, in the loop
                 const char *end = strchr(line, '\n');
-                sb_put(b, "    ");
+                sb_put(b, entry_shared_only ? "        " : "    ");
                 sb_putn(b, line, (size_t)(end - line + 1));
                 line = end + 1;
             }
-            sb_put(b, "    }\n");
+            sb_put(b, entry_shared_only ? "        }\n    }\n" : "    }\n");
         }
         const char *drops = drop_all.data ? drop_all.data : "";
         const char *takes = take_all.data ? take_all.data : "";
@@ -13291,7 +13609,8 @@ static void gen_map_helpers(gen *g, const bool bodies)
                 gen_default(g, o, value);
                 sb_put(o, ";\n");
                 if (container) sb_printf(o, "    purr_%s%d_assign(value, found, where);\n", value.kind == TY_LIST ? "list" : "map", value.decl->index);
-                else if (value.kind == TY_STRUCT && type_has_text(value)) sb_printf(o, "    purr_assign_%s(value, found, where);\n", type_cname(value.decl));
+                else if (value.kind == TY_ARRAY && array_needs_own(value.decl)) sb_printf(o, "    purr_array%d_assign(value, found, where);\n", value.decl->index);
+                else if (value.kind == TY_STRUCT && type_needs_own(value)) sb_printf(o, "    purr_assign_%s(value, found, where);\n", type_cname(value.decl));
                 else sb_put(o, "    *value = found;\n");
             }
             sb_put(o, "    return e != NULL;\n}\n\n");
@@ -13306,7 +13625,7 @@ static void gen_map_helpers(gen *g, const bool bodies)
         sb_printf(o, "PURR_HELPER bool purr_map%d_remove(purr_map *m, const %s key, const uint32_t where)\n{\n", k, kp);
         sb_printf(o, "    const int32_t i = %spurr_map_find(*m, &purr_map%d_kind, &key)%s;\n    if (i < 0) return false;\n", has, k, slots ? " : -1" : "");
         sb_printf(o, "    purr_list_prepare(&m->entries, sizeof(%s), where);\n", entry);
-        if (entry_text) {
+        if (entry_own) {
             sb_printf(o, "    %s *e = purr_map_entry_mut(*m, i, &purr_map%d_kind);\n", entry, k);
             gen_map_slot(o, key, "&e->key", NULL, "drop");
             if (!set) gen_map_slot(o, value, "&e->value", NULL, "drop");
@@ -13381,7 +13700,7 @@ static bool cell_repairs(const type t)
     bool wide;
     if (t.kind == TY_BOOL || t.kind == TY_CHAR || t.kind == TY_ENUM || float_parts(t, &wide)) return true;
     if (t.kind == TY_ARRAY) return cell_repairs(t.decl->fields.items[0].type);
-    if (t.kind != TY_STRUCT) return false; // Ints, bytes, longs, entities and players: any bytes are one
+    if (t.kind != TY_STRUCT || (t.decl && t.decl->is_shared)) return false; // Ints, bytes, longs, entities and players: any bytes are one
     if (!t.decl->fields.count || is_stored_optional(t)) return true;
     const int *pad = field_padding(t.decl);
     for (int i = 0; i <= t.decl->fields.count; i++) {
@@ -13652,8 +13971,8 @@ static void gen_array_helpers(gen *g)
                              "    return (uint32_t)i < %du ? a.at[i] : (%s){0};\n}\n\n", ec, k, name, a->array_length, ec);
             }
         }
-        // Text and lists go in through purr_array%d_put, the place's own (gen_array_heap_helpers)
-        if (!type_has_text(e)) {
+        // Text, lists and shared structs go in through purr_array%d_put, the place's own (gen_array_heap_helpers)
+        if (!type_needs_own(e)) {
             sb_printf(o, "PURR_HELPER void purr_array%d_set(%s *a, const int32_t i, const %s v)\n{\n"
                          "    if (a && (uint32_t)i < %du) a->at[i] = v;\n}\n\n", k, name, ec, a->array_length);
         }
@@ -13671,19 +13990,24 @@ static bool array_holds_heap(const decl *a)
     return type_has_text(a->fields.items[0].type);
 }
 
+static bool array_needs_own(const decl *a)
+{
+    return type_needs_own(a->fields.items[0].type);
+}
+
 // A statement that does `op` ("own" or "release") to the value of type `t` at
-// `place`, with `where`, or nothing for one with no text or lists.
+// `place`, with `where`, or nothing for one with no text, lists or shared structs.
 static void gen_heap_op(sb *o, const type t, const char *op, const char *place)
 {
     if (t.kind == TY_STRING) sb_printf(o, "purr_text_%s(&%s, where);", op, place);
     else if (t.kind == TY_LIST) sb_printf(o, "purr_list%d_%s(&%s, where);", t.decl->index, op, place);
     else if (t.kind == TY_MAP || t.kind == TY_SET) sb_printf(o, "purr_map%d_%s(&%s, where);", t.decl->index, op, place);
-    else if (t.kind == TY_ARRAY && array_holds_heap(t.decl)) sb_printf(o, "purr_array%d_%s(&%s, where);", t.decl->index, op, place);
-    else if (t.kind == TY_STRUCT && decl_has_text(t.decl)) sb_printf(o, "purr_%s_%s(&%s, where);", op, type_cname(t.decl), place);
+    else if (t.kind == TY_ARRAY && array_needs_own(t.decl)) sb_printf(o, "purr_array%d_%s(&%s, where);", t.decl->index, op, place);
+    else if (t.kind == TY_STRUCT && type_needs_own(t)) sb_printf(o, "purr_%s_%s(&%s, where);", op, type_cname(t.decl), place);
 }
 
-// A statement that makes the value of type `t` at `place` `value`, its text
-// and lists the place's own: text from a purr_str where `value_is_str`, or
+// A statement that makes the value of type `t` at `place` `value`, its text,
+// lists and shared structs the place's own: text from a purr_str where `value_is_str`, or
 // from a purr_text as it's stored.
 static void gen_heap_assign(sb *o, const type t, const char *place, const char *value, const bool value_is_str)
 {
@@ -13692,12 +14016,12 @@ static void gen_heap_assign(sb *o, const type t, const char *place, const char *
         else sb_printf(o, "purr_text_set(&%s, purr_text_view(%s), where);", place, value);
     } else if (t.kind == TY_LIST) sb_printf(o, "purr_list%d_assign(&%s, %s, where);", t.decl->index, place, value);
     else if (t.kind == TY_MAP || t.kind == TY_SET) sb_printf(o, "purr_map%d_assign(&%s, %s, where);", t.decl->index, place, value);
-    else if (t.kind == TY_ARRAY && array_holds_heap(t.decl)) sb_printf(o, "purr_array%d_assign(&%s, %s, where);", t.decl->index, place, value);
-    else if (t.kind == TY_STRUCT && decl_has_text(t.decl)) sb_printf(o, "purr_assign_%s(&%s, %s, where);", type_cname(t.decl), place, value);
+    else if (t.kind == TY_ARRAY && array_needs_own(t.decl)) sb_printf(o, "purr_array%d_assign(&%s, %s, where);", t.decl->index, place, value);
+    else if (t.kind == TY_STRUCT && type_needs_own(t)) sb_printf(o, "purr_assign_%s(&%s, %s, where);", type_cname(t.decl), place, value);
     else sb_printf(o, "%s = %s;", place, value);
 }
 
-// An array whose elements hold text or lists: its own (purr/text.h's `where`),
+// An array whose elements hold text, lists or shared structs: its own (purr/text.h's `where`),
 // released, assigned, put an element into, and copied with lists of its own.
 // Plain arrays have none of these: they're bytes, as they always were.
 static void gen_array_heap_helpers(gen *g, const bool bodies)
@@ -13706,7 +14030,7 @@ static void gen_array_heap_helpers(gen *g, const bool bodies)
     sb *o = &g->c;
     for (int k = 0; k < prog->arrays.count; k++) {
         const decl *a = prog->arrays.items[k];
-        if (array_unwritten(a) || !array_holds_heap(a)) continue;
+        if (array_unwritten(a) || !array_needs_own(a)) continue;
         const type e = a->fields.items[0].type;
         const char *name = array_cname(a);
         const bool lists = type_has_list(e);
@@ -13802,7 +14126,8 @@ static void gen_text_helpers(gen *g)
     const program *prog = g->prog;
     sb *o = &g->c;
     // Grids no world has are read too: an asset's, by a program with no heap
-    if (!world_heap(prog, true) && prog->lists.count == 0 && prog->maps.count == 0 && prog->grids.count == 0) return;
+    if (!world_heap(prog, true) && prog->lists.count == 0 && prog->maps.count == 0 && prog->grids.count == 0 && !prog->uses_shared) return;
+    gen_shared_store_helpers(g);
     sb_put(o, "// Text, lists, maps and grids in values: a world's own going in, released going out, never shared.\n\n");
     gen_list_helpers(g, false);
     gen_map_helpers(g, false);
@@ -13840,7 +14165,7 @@ static void gen_text_helpers(gen *g)
         if (!d) continue;
         const bool value_type = d->kind == DECL_STRUCT || d->kind == DECL_COMPONENT || d->kind == DECL_SINGLETON
                              || d->kind == DECL_EVENT;
-        if (!value_type || !decl_has_text(d) || builtin_struct_unnamed(prog, d)) continue;
+        if (!value_type || d->is_shared || !decl_needs_own(d) || builtin_struct_unnamed(prog, d)) continue;
         const char *name = type_cname(d);
         path_list paths = {0};
         text_paths(d, "", &paths);
@@ -13848,7 +14173,8 @@ static void gen_text_helpers(gen *g)
         sb_printf(o, "PURR_HELPER void purr_own_%s(%s *v, const uint32_t where)\n{\n", name, name);
         for (int k = 0; k < paths.count; k++) {
             const heap_path *hp = &paths.items[k];
-            if (hp->skin_data == SKIN_ANIMATION || hp->skin_data == SKIN_ANIMATIONS)
+            if (hp->shared) sb_printf(o, "    purr_own_%s(&v->%s, where);\n", type_cname(hp->shared), hp->path);
+            else if (hp->skin_data == SKIN_ANIMATION || hp->skin_data == SKIN_ANIMATIONS)
                 sb_printf(o, "    %s(&v->%s, where);\n", hp->skin_data == SKIN_ANIMATION ? "purr_skinned_own" : "purr_skin_catalog_own", hp->path);
             else if (hp->list) sb_printf(o, "    purr_list%d_own(&v->%s, where);\n", hp->list->index, hp->path);
             else if (hp->array) sb_printf(o, "    purr_array%d_own(&v->%s, where);\n", hp->array->index, hp->path);
@@ -13859,7 +14185,8 @@ static void gen_text_helpers(gen *g)
         sb_printf(o, "}\n\nPURR_HELPER void purr_release_%s(%s *v, const uint32_t where)\n{\n", name, name);
         for (int k = 0; k < paths.count; k++) {
             const heap_path *hp = &paths.items[k];
-            if (hp->list) sb_printf(o, "    purr_list%d_release(&v->%s, where);\n", hp->list->index, hp->path);
+            if (hp->shared) sb_printf(o, "    purr_release_%s(&v->%s, where);\n", type_cname(hp->shared), hp->path);
+            else if (hp->list) sb_printf(o, "    purr_list%d_release(&v->%s, where);\n", hp->list->index, hp->path);
             else if (hp->array) sb_printf(o, "    purr_array%d_release(&v->%s, where);\n", hp->array->index, hp->path);
             else if (hp->map) sb_printf(o, "    purr_map%d_release(&v->%s, where);\n", hp->map->index, hp->path);
             else if (hp->grid) sb_printf(o, "    purr_grid_release(&v->%s, &%s, where);\n", hp->path, grid_shape_name(hp->grid));
@@ -13871,7 +14198,8 @@ static void gen_text_helpers(gen *g)
         sb_put(o, "    *to = next;\n");
         for (int k = 0; k < paths.count; k++) {
             const heap_path *hp = &paths.items[k];
-            if (hp->skin_data == SKIN_ANIMATION)
+            if (hp->shared) sb_printf(o, "    purr_assign_%s(&to->%s, value.%s, where);\n", type_cname(hp->shared), hp->path, hp->path);
+            else if (hp->skin_data == SKIN_ANIMATION)
                 sb_printf(o, "    purr_skin_animation_assign(&to->%s, value.%s, where);\n", hp->path, hp->path);
             else if (hp->skin_data == SKIN_ANIMATIONS) {
                 sb_printf(o, "    { purr_list owned = value.%s;\n        %s(&owned, where);\n"
@@ -13897,7 +14225,8 @@ static void gen_text_helpers(gen *g)
             text_paths(op->stored, prefix.data, &held);
             for (int h = 0; h < held.count; h++) {
                 const heap_path *hp = &held.items[h];
-                if (hp->list) sb_printf(o, "        purr_list%d_release(&to->%s, where);\n", hp->list->index, hp->path);
+                if (hp->shared) sb_printf(o, "        purr_release_%s(&to->%s, where);\n", type_cname(hp->shared), hp->path);
+                else if (hp->list) sb_printf(o, "        purr_list%d_release(&to->%s, where);\n", hp->list->index, hp->path);
                 else if (hp->array) sb_printf(o, "        purr_array%d_release(&to->%s, where);\n", hp->array->index, hp->path);
                 else if (hp->map) sb_printf(o, "        purr_map%d_release(&to->%s, where);\n", hp->map->index, hp->path);
                 else if (!hp->grid) sb_printf(o, "        purr_text_release(&to->%s, where);\n", hp->path);
@@ -13937,19 +14266,20 @@ static void gen_text_helpers(gen *g)
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (!prog->spawn_target.items[a]) continue;
         bool any = false;
-        for (int c = 0; c < prog->components.count; c++) any |= arch_stores(g, a, c) && decl_has_text(prog->components.items[c]);
+        for (int c = 0; c < prog->components.count; c++) any |= arch_stores(g, a, c) && decl_needs_own(prog->components.items[c]);
         if (!any) continue;
         for (int pass = 0; pass < 2; pass++) {
             sb_printf(o, "PURR_HELPER void purr_%s_spawn%d(purr_spawn%d *v, const uint32_t where)\n{\n", pass ? "release" : "own", a, a);
             for (int c = 0; c < prog->components.count; c++) {
                 const decl *comp = prog->components.items[c];
-                if (!arch_stores(g, a, c) || !decl_has_text(comp)) continue;
+                if (!arch_stores(g, a, c) || !decl_needs_own(comp)) continue;
                 // Each component's in its own heap, where its row's will be
                 sb_printf(o, "    purr_%s_%s(&v->%s, %s);\n", pass ? "release" : "own", type_cname(comp), type_cname(comp), decl_where(comp));
             }
             sb_put(o, "    (void)where;\n}\n\n");
         }
     }
+    gen_shared_store_accessors(g);
 }
 
 // T? fields: what each is kept as to the T? code reads, and back. One with no
@@ -14638,7 +14968,7 @@ static void gen_json_helpers(gen *g)
 static bool spawn_has_text(const gen *g, const int a)
 {
     for (int c = 0; c < g->prog->components.count; c++) {
-        if (arch_stores(g, a, c) && decl_has_text(g->prog->components.items[c])) return true;
+        if (arch_stores(g, a, c) && decl_needs_own(g->prog->components.items[c])) return true;
     }
     return false;
 }
@@ -14840,6 +15170,7 @@ static void gen_blend_snapshot(gen *g, const type t, const char *place, const in
 // interpolation never reads containers, so only these types need owned copies.
 static bool blend_reads_heap(const decl *d)
 {
+    if (d->is_shared) return false;
     if (d->interpolate && decl_has_text(d)) return true;
     for (int i = 0; i < d->fields.count; i++) {
         const type t = d->fields.items[i].type;
@@ -16034,7 +16365,7 @@ static void gen_through(gen *g)
                          "    %s row;\n    if (!purr_at_%s(w, loc) || !purr_load_%s_at(w, loc, &row)) return false;\n"
                          "    %s *const active = purr_bound_component(bindings, w, e, %du);\n"
                          "    if (active) row = *active;\n", name, t, name, name, d->index);
-            if (decl_has_text(d)) sb_printf(o, "    purr_assign_%s(&row, value, %s);\n", name, decl_where(d));
+            if (decl_needs_own(d)) sb_printf(o, "    purr_assign_%s(&row, value, %s);\n", name, decl_where(d));
             else sb_put(o, "    row = value;\n");
             sb_printf(o, "    purr_store_%s(w, e, &row);\n    if (active) *active = row;\n    return true;\n}\n\n", name);
         }
@@ -16290,7 +16621,7 @@ static void gen_component_access(gen *g)
                       name, name, name, c);
             // A mut copy may own newer container handles than its stored row.
             // Release/replace the actual owned value, then refresh both copies.
-            if (decl_has_text(d)) sb_printf(o, "    purr_assign_%s(&row, value, %s);\n", name, decl_where(d));
+            if (decl_needs_own(d)) sb_printf(o, "    purr_assign_%s(&row, value, %s);\n", name, decl_where(d));
             else sb_put(o, "    row = value;\n");
             sb_printf(o, "    purr_store_%s(w, e, &row);\n    if (active) *active = row;\n    return true;\n}\n\n", name);
         }
@@ -17316,7 +17647,7 @@ static void gen_command_recorders(gen *g)
         if (!d->is_local && sharded(g)) sb_put(o, "    if (!purr_shard_may(w, e)) return;\n");
         sb_printf(o, "    purr_command *c = %scmd_push(w, PURR_CMD_ADD, %d, e, PURR_COMMAND_SIZE(%s));\n    c->data.%s = value;\n",
                   world_prefix(d->is_local), c, comp, comp);
-        if (decl_has_text(d)) sb_printf(o, "    purr_own_%s(&c->data.%s, %s);\n", comp, comp, decl_where(d));
+        if (decl_needs_own(d)) sb_printf(o, "    purr_own_%s(&c->data.%s, %s);\n", comp, comp, decl_where(d));
         sb_put(o, "}\n\n");
         if (prog->patches_visibility && d == prog->visibility) {
             sb_put(o, "PURR_HELPER void purr_cmd_patch_visibility(purr_world *w, purr_entity e, uint32_t through, int64_t key, Visibility value)\n{\n"
@@ -17334,7 +17665,7 @@ static void gen_command_recorders(gen *g)
         if (!d->is_local && sharded(g)) sb_put(o, "    if (!purr_shard_may(w, e)) return;\n");
         sb_printf(o, "    purr_command *c = %scmd_push(w, PURR_CMD_ADD, %d, e, PURR_COMMAND_SIZE(%s));\n    c->data.%s = value;\n"
                      "    c->through = (uint16_t)through;\n", world_prefix(d->is_local), c, comp, comp);
-        if (decl_has_text(d)) sb_printf(o, "    purr_own_%s(&c->data.%s, %s);\n", comp, comp, decl_where(d));
+        if (decl_needs_own(d)) sb_printf(o, "    purr_own_%s(&c->data.%s, %s);\n", comp, comp, decl_where(d));
         sb_put(o, "}\n\n");
     }
 
@@ -17350,7 +17681,7 @@ static void gen_command_recorders(gen *g)
                          "    purr_command *c = purr_cmd_push(w, PURR_CMD_EVENT, %d, target, PURR_COMMAND_SIZE(event_%s));\n"
                          "    c->cause = cause;\n    c->sender = (purr_player_id){0};\n    c->data.event_%s = value;\n",
                       name, name, d->index, name, name);
-            if (decl_has_text(d)) sb_printf(o, "    purr_own_%s(&c->data.event_%s, %s);\n", name, name, decl_where(d));
+            if (decl_needs_own(d)) sb_printf(o, "    purr_own_%s(&c->data.event_%s, %s);\n", name, name, decl_where(d));
             sb_put(o, "}\n\n");
             continue;
         }
@@ -17368,13 +17699,13 @@ static void gen_command_recorders(gen *g)
         // it isn't queued. One with text is, so every machine's heap goes the
         // same way.
         // The engine's own (PlayerJoined) are sent between ticks, so they always are.
-        if (d->listeners.count && !d->builtin && !has_handlers(d, false) && !decl_has_text(d)) {
+        if (d->listeners.count && !d->builtin && !has_handlers(d, false) && !decl_needs_own(d)) {
             sb_put(o, "    if (!__atomic_load_n(&purr_listeners, __ATOMIC_RELAXED)) return; // Only local handlers take it, and nobody hears this tick\n");
         }
         sb_printf(o, "    purr_command *c = %scmd_push(w, PURR_CMD_EVENT, %d, target, PURR_COMMAND_SIZE(event_%s));\n"
                      "    c->cause = cause;\n    c->data.event_%s = value;\n",
                   world_prefix(d->is_local), d->index, name, name);
-        if (decl_has_text(d)) sb_printf(o, "    purr_own_%s(&c->data.event_%s, %s);\n", name, name, decl_where(d));
+        if (decl_needs_own(d)) sb_printf(o, "    purr_own_%s(&c->data.event_%s, %s);\n", name, name, decl_where(d));
         sb_put(o, "}\n\n");
         sb_printf(o, "PURR_HELPER void purr_cmd_send_%s(%s *w, purr_entity target, %s value)\n{\n", name, world_type(d->is_local), name);
         if (d == prog->player_joined || d == prog->player_left) {
@@ -17851,7 +18182,7 @@ static void gen_apply(gen *g, const bool local)
         if (!has_component(prog->added_mask, comp_i) || comp_d->is_local != local) continue;
         const char *comp = type_cname(comp_d);
         const int lanes = comp_lanes(comp_d), width = comp_width(comp_d);
-        const bool has_text = decl_has_text(comp_d);
+        const bool has_text = decl_needs_own(comp_d);
         const int stored = comp_stored_count(g, comp_i);
         bool any_move = false;
         if (!comp_sparse(g, comp_i) && prog->archetypes.count > 0) {
@@ -18004,7 +18335,7 @@ static void gen_apply(gen *g, const bool local)
     sb_put(o, "    if (loc.archetype == PURR_ARCHETYPE_NONE) { // Destroyed earlier.\n        switch (c->id) {\n");
     for (int comp_i = 0; comp_i < prog->components.count; comp_i++) {
         const decl *comp = prog->components.items[comp_i];
-        if (!has_component(prog->added_mask, comp_i) || comp->is_local != local || !decl_has_text(comp)) continue;
+        if (!has_component(prog->added_mask, comp_i) || comp->is_local != local || !decl_needs_own(comp)) continue;
         sb_printf(o, "        case %d: purr_release_%s(&c->data.%s, %s); break;\n", comp_i, type_cname(comp), type_cname(comp),
                   decl_where(comp));
     }
@@ -18029,7 +18360,7 @@ static void gen_apply(gen *g, const bool local)
         if (!has_component(prog->removed_mask, comp_i) || comp_d->is_local != local) continue;
         const char *comp = type_cname(comp_d);
         const int lanes = comp_lanes(comp_d), width = comp_width(comp_d);
-        const bool has_text = decl_has_text(comp_d);
+        const bool has_text = decl_needs_own(comp_d);
         const int stored = comp_stored_count(g, comp_i);
         bool any_move = false;
         if (!comp_sparse(g, comp_i) && stored > 0 && prog->archetypes.count > 0) {
@@ -18152,7 +18483,7 @@ static void gen_apply(gen *g, const bool local)
                      "    const purr_columns *const purr_cols = purr_arches[loc.archetype].columns;\n", arch_pfx);
         for (int c = 0; c < prog->components.count; c++) {
             const decl *comp = prog->components.items[c];
-            if (comp->is_local != local || !decl_has_text(comp) || !comp_stored_count(g, c)) continue;
+            if (comp->is_local != local || !decl_needs_own(comp) || !comp_stored_count(g, c)) continue;
             const char *cname = type_cname(comp);
             sb_printf(o, "    if (purr_comp_col_%s[loc.archetype] != UINT16_MAX) {\n"
                          "        const uint16_t purr_col = purr_comp_col_%s[loc.archetype];\n", cname, cname);
@@ -18286,7 +18617,7 @@ static void gen_apply(gen *g, const bool local)
         const decl *d = prog->events.items[i];
         const bool handled = has_handlers(d, local);
         const bool heard = !local && d->listeners.count > 0;
-        if (!is_queued(prog, d) || d->is_local != local || (!handled && !heard && !decl_has_text(d))) continue;
+        if (!is_queued(prog, d) || d->is_local != local || (!handled && !heard && !decl_needs_own(d))) continue;
         sb_printf(o, "    case %d:", d->index);
         if (item_runs && event_runs(prog, d)) {
             sb_printf(o, " purr_dispatch_items_%s(w, c, at); break;\n", type_cname(d));
@@ -18297,7 +18628,7 @@ static void gen_apply(gen *g, const bool local)
                               d->is_command ? ", &c->sender" : "");
         // Its local handlers hear it as its turn left things
         if (heard) sb_printf(o, " if (purr_listening) purr_hear_%s(w, c->entity, &c->data.event_%s);", type_cname(d), type_cname(d));
-        if (decl_has_text(d)) sb_printf(o, " purr_release_%s(&c->data.event_%s, %s);", type_cname(d), type_cname(d), decl_where(d));
+        if (decl_needs_own(d)) sb_printf(o, " purr_release_%s(&c->data.event_%s, %s);", type_cname(d), type_cname(d), decl_where(d));
         sb_put(o, " break;\n");
     }
     sb_put(o, "    default: break;\n    }\n    purr_event_cause = purr_saved_cause;\n}\n\n");
@@ -18415,6 +18746,7 @@ static void gen_apply(gen *g, const bool local)
     if (!local && journals_commands(prog)) sb_put(o, "    purr_of_command = false;\n");
     sb_put(o, "}\n\n");
     sb_printf(o, "static void %sapply_commands(%s *w)\n{\n", p, world);
+    if (!local && prog->uses_shared) sb_put(o, "    purr_stores_use(w->purr_stores);\n");
     if (!local && journals_commands(prog)) sb_put(o, "    purr_commanded = false;\n");
     // A shard's deliveries that waited on its border and can run now, first
     if (!local && sharded(g)) sb_put(o, "    purr_shard_resume(w);\n");
@@ -18459,7 +18791,9 @@ static void gen_apply(gen *g, const bool local)
     sb_printf(o,
         "    purr_queue_clear(&w->commands);\n"
         "%s"
+        "%s"
         "}\n\n",
+        !local && prog->uses_shared ? "    purr_reclaim_all_stores(w);\n" : "",
         prog->uses_heap ? "    purr_heaps_flush(&w->heap);\n    purr_heaps_settle(&w->heap); // Nothing reads it on other threads now\n" : "");
 
     if (prog->input && !local) {
@@ -19882,6 +20216,7 @@ static bool flat_list_value(const type t)
     case TY_DOUBLE2X2: case TY_DOUBLE3X3: case TY_DOUBLE4X4: case TY_COLOR: case TY_RECT:
     case TY_ENTITY: case TY_LOCAL_ENTITY: case TY_PLAYER: case TY_ENUM: return true;
     case TY_STRUCT:
+        if (t.decl && t.decl->is_shared) return false;
         for (int i = 0; i < t.decl->fields.count; i++) if (!flat_list_value(t.decl->fields.items[i].type)) return false;
         return true;
     default: return false;
@@ -19892,6 +20227,7 @@ static bool flat_list_expr(const expr *e);
 
 static bool flat_list_defaults(const type t)
 {
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return true;
     if (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_SINGLETON
         && t.kind != TY_INPUT && t.kind != TY_EVENT) return true;
     for (int i = 0; i < t.decl->fields.count; i++) {
@@ -21944,8 +22280,8 @@ static void edit_lane_analysis(const stmt *block, const param *binding, const de
                 uint64_t fmask = 0;
                 for (int k = off / width; k < (off + (int)fl.size) / width; k++) fmask |= UINT64_C(1) << k;
                 wmask |= fmask;
-                // Only skip initial load if plain value (no heap/text handle to release on overwrite)
-                if (!type_has_text(f->type) && !type_has_list(f->type)) overwritten |= fmask;
+                // Only skip initial load if plain value (no heap/text/shared handle to release on overwrite)
+                if (!type_needs_own(f->type) && !type_has_list(f->type)) overwritten |= fmask;
                 else rmask |= fmask & ~overwritten;
                 continue;
             }
@@ -22877,7 +23213,7 @@ static bool generating_rows_live;
 // (A system with a log has no root form and is handed no run of its rows: system_root_rows, system_row_run.)
 static void gen_log_local(gen *g, const decl *sys, const char *pad)
 {
-    if (!sys->gathers) return;
+    if (!sys->gathers && !sys->gathers_shared_store && !sys->gathers_shared_alloc) return;
     sb_printf(&g->c, "%spurr_gather *const purr_log = purr_task_gather; // Read once: its rows are handed it\n%s(void)purr_log;\n", pad, pad);
 }
 
@@ -22888,14 +23224,14 @@ typedef enum { BODY_SYSTEM, BODY_DESTROYING, BODY_GUARD, BODY_ROOT, BODY_QUICK }
 // those are written once more, to run after the rows of every archetype.
 static bool system_root_rows(const decl *sys)
 {
-    return sys->root_rows && !sys->gathers;
+    return sys->root_rows && !sys->gathers && !sys->gathers_shared_store && !sys->gathers_shared_alloc;
 }
 
 // Whether a system's code is handed what a run of its rows keeps of what is above them (purr_above_run): one that
 // walks up once a row (decl.row_walk), where its statements aren't put off
 static bool system_row_run(const decl *sys)
 {
-    return sys->row_walk && !sys->gathers;
+    return sys->row_walk && !sys->gathers && !sys->gathers_shared_store && !sys->gathers_shared_alloc;
 }
 
 static bool uses_root_rows(const gen *g, const decl *sys, const int a)
@@ -22971,6 +23307,8 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
     expr *const unrooted = rooted ? root_rows_swap(sys, NULL) : NULL;
     const struct gather_plan *gathering = !guard && sys->gathers ? system_gather_plan(g->prog, sys) : NULL;
     if (gathering && variant == BODY_SYSTEM) gen_gather_types(g, gathering);
+    if (!guard && sys->gathers_shared_store && variant == BODY_SYSTEM) gen_shared_gather_types(g, sys);
+    if (!guard && sys->gathers_shared_alloc && variant == BODY_SYSTEM) gen_shared_alloc_gather_types(g, sys);
     if (!guard && !quick) {
         gen_par_heads(g, sys);
         gen_sort_heads(g, sys, NULL, sys->body);
@@ -23057,7 +23395,7 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
     if (!guard && system_row_run(sys)) sb_put(o, ", purr_above_run *purr_run"); // What its rows' run keeps (gen_rows_function)
     // Its task's log, or NULL where it has none (gen_log_local): last, and never beside a run of its rows, which
     // a system with a log isn't handed
-    const bool logs = !guard && sys->gathers;
+    const bool logs = !guard && (sys->gathers || sys->gathers_shared_store || sys->gathers_shared_alloc);
     if (logs) sb_put(o, ", purr_gather *const purr_log");
     const int ix_n = !guard ? system_ix_caches(g, sys) : 0;
     if (ix_n > 0 && sys->per_entity) sb_put(o, ", purr_ix_quick *restrict purr_xq_c");
@@ -23342,6 +23680,7 @@ static bool field_blends(const field *f)
 
 static bool decl_blends(const decl *d)
 {
+    if (d->is_shared) return false;
     if (d->interpolate) return true;
     for (int i = 0; i < d->fields.count; i++) {
         if (field_blends(&d->fields.items[i])) return true;
@@ -23474,6 +23813,7 @@ static void gen_confirm_decl(sb *o, const decl *d, const char *value, const char
     text_paths(d, prefix.data, &paths);
     for (int i = 0; i < paths.count; i++) {
         const heap_path *hp = &paths.items[i];
+        if (hp->shared) continue;
         const type part = hp->list ? (type){TY_LIST, (decl *)hp->list}
                         : hp->map  ? (type){hp->map->is_set ? TY_SET : TY_MAP, (decl *)hp->map}
                         : hp->grid ? (type){TY_GRID, (decl *)hp->grid}
@@ -23565,6 +23905,7 @@ static void gen_scratch_decl(sb *o, const decl *d, const char *value, const char
     text_paths(d, prefix.data, &paths);
     for (int i = 0; i < paths.count; i++) {
         const heap_path *hp = &paths.items[i];
+        if (hp->shared) continue;
         const type part = hp->list ? (type){TY_LIST, (decl *)hp->list}
                         : hp->map  ? (type){hp->map->is_set ? TY_SET : TY_MAP, (decl *)hp->map}
                         : hp->grid ? (type){TY_GRID, (decl *)hp->grid}
@@ -23861,6 +24202,7 @@ static void gen_chunk_lanes_end(gen *g, const decl *sys, const int a, const char
 // list, a map or a grid declares one, like `local Grid2<Color> tex = Grid2(16, 16);`.
 static bool heap_defaults(const decl *d)
 {
+    if (d->is_shared) return false;
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
         if (!type_has_text(f->type)) continue;
@@ -24304,7 +24646,7 @@ static void gen_system_args(gen *g, const decl *sys, const int a)
     // What the run of rows keeps of what is above them, where its rows function has it; a call from anywhere else
     // has none, and the row walks up for itself
     if (!g->guard_call && system_row_run(sys)) sb_put(o, g->row_run ? ", &purr_run_here" : ", NULL");
-    if (sys->gathers && !g->guard_call) sb_put(o, ", purr_log"); // Its task's log (gen_log_local); never beside a run
+    if ((sys->gathers || sys->gathers_shared_store || sys->gathers_shared_alloc) && !g->guard_call) sb_put(o, ", purr_log"); // Its task's log (gen_log_local); never beside a run
     if (!g->guard_call && sys->per_entity && system_ix_caches(g, sys) > 0) {
         sb_put(o, g->row_ix ? ", purr_xq_c" : ", NULL");
     }
@@ -24536,7 +24878,7 @@ static void gen_dispatch_handlers(gen *g, const decl *event, const bool local, s
                 sb_printf(&start, "purr_f.purr_dice = purr_random_place((uint32_t)purr_w->Time.seed, (uint32_t)purr_w->Time.tick, purr_target, "
                                   "%uu); purr_f.purr_dice.state = (int64_t)purr_random_mix((uint64_t)purr_f.purr_dice.state ^ purr_event_cause); ", roll_site(h));
             }
-            if (decl_has_text(h->event)) sb_printf(&start, "purr_own_%s(&purr_f.purr_event, %s); ", type_cname(h->event), world_where(local));
+            if (decl_needs_own(h->event)) sb_printf(&start, "purr_own_%s(&purr_f.purr_event, %s); ", type_cname(h->event), world_where(local));
             if (!local && on_step_side(g, h)) sb_put(&start, "purr_f.purr_on_step = 1; ");
             sb_printf(&start, "%s(%s, &purr_f, ", task_start_name(h, local), local ? "NULL, purr_l" : "purr_w");
             if (!h->per_entity) {
@@ -25337,6 +25679,11 @@ static void gen_routine(gen *g, const decl *m)
     sb_put(o, "\n{\n");
     g->indent = 1;
     g->routine = m;
+    if (g->prog->uses_shared && (mask_any(m->shared_reads) || mask_any(m->shared_writes)
+                                 || mask_any(m->shared_allocs) || mask_any(m->shared_rcs))) {
+        line(g, o, "purr_store *const purr_stores = purr_active_stores;");
+        line(g, o, "(void)purr_stores;");
+    }
     if (m->preparation_cpu) gen_worker_checkpoint(g);
     // Its list parameters, each in a struct of its own for debuggers (typed_list_param)
     for (int i = 0; i < m->params.count; i++) {
@@ -25629,9 +25976,10 @@ static void gen_frame_release(gen *g, const decl *frame)
         else if (t.kind == TY_LIST) sb_printf(o, "    purr_list%d_release(&v->%s, where);\n", t.decl->index, fc);
         else if (t.kind == TY_MAP || t.kind == TY_SET) sb_printf(o, "    purr_map%d_release(&v->%s, where);\n", t.decl->index, fc);
         else if (t.kind == TY_GRID) sb_printf(o, "    purr_grid_release(&v->%s, &%s, where);\n", fc, grid_shape_name(t.decl));
+        else if (t.kind == TY_ARRAY && array_needs_own(t.decl)) sb_printf(o, "    purr_array%d_release(&v->%s, where);\n", t.decl->index, fc);
         else if (t.kind == TY_STRUCT && is_frame(g, t.decl)) sb_printf(o, "    purr_release_%s(&v->%s, where);\n", type_cname(t.decl), fc);
         else if ((t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_EVENT)
-                 && decl_has_text(t.decl)) {
+                 && type_needs_own(t)) {
             sb_printf(o, "    purr_release_%s(&v->%s, where);\n", type_cname(t.decl), fc);
         }
     }
@@ -25821,6 +26169,7 @@ static void gen_task_pass(gen *g, const bool local)
     const char *w = local ? "purr_l" : "purr_w";
     sb_printf(o, "static void purr_%srun_tasks(%s)\n{\n", local ? "local_" : "",
               local ? "const purr_world *purr_w, purr_local *purr_l" : "purr_world *purr_w");
+    if (!local && g->prog->uses_shared) sb_put(o, "    purr_stores_use(purr_w->purr_stores);\n");
     sb_printf(o, "    const int32_t purr_now = %s;\n", local ? "purr_l->purr_frames" : "purr_w->Time.tick");
     sb_put(o, "    uint32_t purr_n = 0;\n");
     for (int i = 0; i < g->tasks.count; i++) {
@@ -26274,6 +26623,7 @@ static bool inline_plain_type_depth(const type t, const int depth)
         return true;
     case TY_STRUCT:
         if (!t.decl || t.decl->skin_kind != SKIN_NONE) return false;
+        if (t.decl->is_shared) return true;
         for (int i = 0; i < t.decl->fields.count; i++) {
             if (!inline_plain_type_depth(t.decl->fields.items[i].type, depth + 1)) return false;
         }
@@ -26717,7 +27067,7 @@ static void gen_routines(gen *g)
         sb_put(o, " : ");
         gen_default(g, o, t);
         sb_put(o, ";\n");
-        if (decl_has_text(d)) sb_printf(o, "    purr_assign_%s(value, found, where);\n", name);
+        if (decl_needs_own(d)) sb_printf(o, "    purr_assign_%s(value, found, where);\n", name);
         else sb_put(o, "    *value = found;\n");
         sb_put(o, "    return has;\n}\n\n");
         if (d->tried_previous) { // world.TryGetPrevious: the same of the entity as the tick started
@@ -26730,7 +27080,7 @@ static void gen_routines(gen *g)
             sb_put(o, " : ");
             gen_default(g, o, t);
             sb_put(o, ";\n");
-            if (decl_has_text(d)) sb_printf(o, "    purr_assign_%s(value, found, where);\n", name);
+            if (decl_needs_own(d)) sb_printf(o, "    purr_assign_%s(value, found, where);\n", name);
             else sb_put(o, "    *value = found;\n");
             sb_put(o, "    return has;\n}\n\n");
         }
@@ -26744,7 +27094,7 @@ static void gen_routines(gen *g)
         sb_put(o, " : ");
         gen_default(g, o, t);
         sb_put(o, ";\n");
-        if (decl_has_text(d)) sb_printf(o, "    purr_assign_%s(value, found, where);\n", name);
+        if (decl_needs_own(d)) sb_printf(o, "    purr_assign_%s(value, found, where);\n", name);
         else sb_put(o, "    *value = found;\n");
         sb_put(o, "    return has;\n}\n\n");
     }
@@ -27092,6 +27442,7 @@ static bool has_floats(const type t)
     case TY_DOUBLE2X2: case TY_DOUBLE3X3: case TY_DOUBLE4X4: case TY_COLOR: case TY_RECT:
         return true;
     case TY_STRUCT:
+        if (t.decl && t.decl->is_shared) return false;
     case TY_ARRAY:
         for (int i = 0; i < t.decl->fields.count; i++) {
             if (has_floats(t.decl->fields.items[i].type)) return true;
@@ -27108,6 +27459,7 @@ static bool has_floats(const type t)
 static bool has_enums(const type t)
 {
     if (t.kind == TY_ENUM || t.kind == TY_CHAR) return true;
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return false;
     if (t.kind != TY_STRUCT && t.kind != TY_ARRAY) return false;
     for (int i = 0; i < t.decl->fields.count; i++) {
         if (has_enums(t.decl->fields.items[i].type)) return true;
@@ -27119,6 +27471,7 @@ static bool has_enums(const type t)
 // field bounds to apply or padding to clear, in `d` or the structs it holds.
 static bool needs_repair(const decl *d)
 {
+    if (d->is_shared) return false;
     if (d->optional_of) return true; // A T? field: one with no value is zeros
     const int *pad = field_padding(d);
     for (int i = 0; i <= d->fields.count; i++) {
@@ -27502,7 +27855,7 @@ static bool is_bound(const attribute *a)
 static bool type_has_bounds(const type t)
 {
     if (t.kind == TY_ARRAY || t.kind == TY_LIST) return type_has_bounds(t.decl->fields.items[0].type);
-    if (t.kind != TY_STRUCT) return false;
+    if (t.kind != TY_STRUCT || (t.decl && t.decl->is_shared)) return false;
     for (int i = 0; i < t.decl->fields.count; i++) {
         const field *f = &t.decl->fields.items[i];
         for (int k = 0; k < f->attributes.count; k++) {
@@ -28100,7 +28453,7 @@ static bool rows_alone(const decl *sys)
 // text and lists go in heaps by run, nor one with a log of its own in the entities' order.
 static bool rows_queue_sorted(const gen *g, const decl *sys)
 {
-    if (sys->is_view || !sys->per_entity || sys->extern_system || sys->gathers || sys->starts_tasks || sharded(g)
+    if (sys->is_view || !sys->per_entity || sys->extern_system || sys->gathers || sys->gathers_shared_store || sys->gathers_shared_alloc || sys->starts_tasks || sharded(g)
         || !system_splits_in_order(sys) || system_heap_runs(sys) || batch_event(sys)) return false;
     stmt_list loops = {0};
     collect_parallel(sys->body, &loops);
@@ -28848,7 +29201,7 @@ static bool direct_lanes_stmt_ok(const gen *g, const decl *sys, const stmt *s, b
 
 static bool system_direct_lanes(const gen *g, const decl *sys)
 {
-    if (!sys || !system_rows_plain(g, sys) || sys->entity_local || sys->gathers || batch_event(sys) || batch_destroy(sys)) return false;
+    if (!sys || !system_rows_plain(g, sys) || sys->entity_local || sys->gathers || sys->gathers_shared_store || sys->gathers_shared_alloc || batch_event(sys) || batch_destroy(sys)) return false;
     if (system_root_rows(sys) || !rows_alone(sys) || world_reads_own_writes(sys) || sys->reaches_extern || sys->starts_tasks) return false;
     if (system_guarded(g, sys) && !system_guard_singleton_only(g, sys)) return false;
     for (int a = 0; a < g->prog->archetypes.count; a++) {
@@ -31376,7 +31729,7 @@ static void gen_system_run(gen *g, const decl *sys)
         if (on_step_side(g, sys)) { // In a tick without the step it runs for nothing: one task, which ends at once
             sb_put(o, "    if (!purr_w->Time.stepping) {\n        *purr_work = 0;\n        return 1u;\n    }\n");
         }
-        const uint64_t cost = stmt_cost(sys->body);
+        uint64_t cost = stmt_cost(sys->body);
         if (sat || task_arch_count >= 2) {
             const int n_arches = sat ? sat->arch_count : task_arch_count;
             sb_put(o, "    uint32_t purr_rows_total = 0u;\n");
@@ -31464,7 +31817,42 @@ static void gen_system_run(gen *g, const decl *sys)
             if (!sorted) gen_canonical_lanes(g, sys, false, sat);
             if (around && !sorted) sb_put(o, "    }\n");
         }
-        if (canonical) {
+        int span_arches = 0;
+        for (int a = 0; canonical && prog->uses_shared && a < prog->archetypes.count; a++) span_arches += runs_on(g, sys, a);
+        const bool canonical_spans = canonical && prog->uses_shared && span_arches > 0 && !sat && !marked && !guarded
+                                  && !few_alone && !scattered && !heap_runs && !sorted;
+        if (canonical_spans) {
+            sb_put(o, "    static const uint32_t purr_system_arches[] = {");
+            for (int a = 0, n = 0; a < prog->archetypes.count; a++) {
+                if (runs_on(g, sys, a)) sb_printf(o, "%s%du", n++ ? ", " : "", a);
+            }
+            sb_printf(o, "};\n    uint32_t purr_span_count = 0u;\n"
+                         "    const purr_entity_span *purr_spans = purr_entities_ordered_archetype_spans(&purr_w->entities, purr_system_arches, %du, &purr_span_count);\n",
+                      span_arches);
+            if (ordered) {
+                sb_put(o, "    uint32_t purr_span_total = 0u;\n"
+                          "    for (uint32_t purr_si = 0u; purr_si < purr_span_count; purr_si++) purr_span_total += purr_spans[purr_si].count;\n"
+                          "    const uint32_t purr_key_from = (uint32_t)((uint64_t)purr_span_total * purr_task / purr_pieces);\n"
+                          "    const uint32_t purr_key_to = (uint32_t)((uint64_t)purr_span_total * (purr_task + 1u) / purr_pieces);\n"
+                          "    uint32_t purr_span_pos = 0u;\n"
+                          "    for (uint32_t purr_si = 0u; purr_si < purr_span_count && purr_span_pos < purr_key_to; purr_si++) {\n"
+                          "        const purr_entity_span purr_sp = purr_spans[purr_si];\n"
+                          "        const uint32_t purr_sp_end = purr_span_pos + purr_sp.count;\n"
+                          "        if (purr_sp_end <= purr_key_from) { purr_span_pos = purr_sp_end; continue; }\n"
+                          "        const uint32_t purr_lo = purr_key_from > purr_span_pos ? purr_key_from - purr_span_pos : 0u;\n"
+                          "        const uint32_t purr_hi = (purr_key_to < purr_sp_end ? purr_key_to : purr_sp_end) - purr_span_pos;\n"
+                          "        purr_span_pos = purr_sp_end;\n"
+                          "        uint32_t purr_span_row = purr_sp.row + purr_lo;\n"
+                          "        uint32_t purr_span_left = purr_hi - purr_lo;\n"
+                          "        switch (purr_sp.archetype) {\n");
+            } else {
+                sb_put(o, "    for (uint32_t purr_si = 0u; purr_si < purr_span_count; purr_si++) {\n"
+                          "        const purr_entity_span purr_sp = purr_spans[purr_si];\n"
+                          "        uint32_t purr_span_row = purr_sp.row;\n"
+                          "        uint32_t purr_span_left = purr_sp.count;\n"
+                          "        switch (purr_sp.archetype) {\n");
+            }
+        } else if (canonical) {
             gen_canonical_system_keys(g, sys);
             if (marked) sb_put(o, "    if (!purr_busy) purr_key_count = 0u; // No row gets past its tests: no walk\n");
             // One on one task whose marked rows are few goes through their keys alone, in the keys' order: what
@@ -31681,6 +32069,28 @@ static void gen_system_run(gen *g, const decl *sys)
         for (int a = 0; a < prog->archetypes.count; a++) {
             if (!runs_on(g, sys, a)) continue;
             any = true;
+            if (canonical_spans) {
+                const int shift = arch_shift(g, a);
+                const uint32_t room = 1u << shift;
+                sb_printf(o, "        case %d: {\n"
+                             "            purr_table *purr_t = &purr_w->%s;\n"
+                             "            while (purr_span_left) {\n"
+                             "                const uint32_t purr_c = purr_span_row >> %d;\n"
+                             "                const uint32_t purr_canonical_from = purr_span_row & %du;\n"
+                             "                const uint32_t purr_take = purr_span_left < %du - purr_canonical_from ? purr_span_left : %du - purr_canonical_from;\n"
+                             "                const uint32_t purr_canonical_to = purr_canonical_from + purr_take;\n"
+                             "                purr_span_row += purr_take;\n"
+                             "                purr_span_left -= purr_take;\n",
+                          a, arch_name(g, a), shift, room - 1u, room, room);
+                generating_canonical_range = true;
+                generating_canonical_prepared = prepared;
+                if (rows_batched(g, sys, a)) gen_chunk(g, sys, a, call.data, clear, "                ", false, false);
+                else gen_system_chunk(g, sys, a, rows[a], "                ", false, "continue", NULL);
+                generating_canonical_range = false;
+                generating_canonical_prepared = false;
+                sb_put(o, "            }\n            break;\n        }\n");
+                continue;
+            }
             if (canonical) {
                 const int shift = arch_shift(g, a);
                 sb_printf(o, "        case %d: {\n", a);
@@ -31733,8 +32143,9 @@ static void gen_system_run(gen *g, const decl *sys)
         }
         }
         if (late_branched) sb_put(o, "    }\n");
-        if (canonical) sb_put(o, sat ? "        purr_key_at = purr_key_end;\n    }\n"
-                                     : "        default: break;\n        }\n        purr_key_at = purr_key_end;\n    }\n");
+        if (canonical_spans) sb_put(o, "        default: break;\n        }\n    }\n");
+        else if (canonical) sb_put(o, sat ? "        purr_key_at = purr_key_end;\n    }\n"
+                                          : "        default: break;\n        }\n        purr_key_at = purr_key_end;\n    }\n");
         if (scattered) sb_put(o, "    purr_heap_run_leave(purr_run_was);\n");
         else if (heap_runs) sb_put(o, "    }\n    purr_heap_run_leave(purr_run_was);\n");
         if (prepared && around && !sorted) sb_put(o, "    if (purr_pieces == 1u) {\n");
@@ -31755,13 +32166,19 @@ static void gen_system_run(gen *g, const decl *sys)
     if (queries) sb_put(o, "    purr_scratch_reset(purr_qmark);\n");
     if (fresh_mark) sb_put(o, "    purr_scratch_reset(purr_fresh_mark);\n");
     if (confirmed_mark) sb_put(o, "    purr_scratch_reset(purr_confirmed_mark);\n");
+    if (!view && (mask_any(sys->shared_allocs) || mask_any(sys->shared_rcs))) {
+        if (ordered && sys->gathers_shared_alloc) sb_put(o, "    if (purr_pieces == 1u) purr_reclaim_all_stores(purr_w);\n");
+        else if (!ordered && !split) sb_put(o, "    purr_reclaim_all_stores(purr_w);\n");
+    }
     sb_put(o, "}\n\n");
     if (fast_task) gen_system_cached_task(g, sys, rows, sat);
     if (!view && split && system_owns(g, sys)) gen_system_pieces(g, sys, sat);
     if (ordered && sys->gathers) gen_gather_function(g, sys, replay_clear.data ? replay_clear.data : "");
-    if (ordered && (system_owns(g, sys) || sys->gathers || system_heap_runs(sys) || guarded)) {
+    if (ordered && sys->gathers_shared_store) gen_shared_gather_replay_fn(g, sys);
+    if (ordered && sys->gathers_shared_alloc) gen_shared_alloc_replay_fn(g, sys);
+    if (ordered && (system_owns(g, sys) || sys->gathers || sys->gathers_shared_store || sys->gathers_shared_alloc || system_heap_runs(sys) || guarded)) {
         // (One that only shares out its live rows has purr_own_ alone: nothing of it is ended or joined)
-        const bool ends = system_owns(g, sys) || sys->gathers || system_heap_runs(sys);
+        const bool ends = system_owns(g, sys) || sys->gathers || sys->gathers_shared_store || sys->gathers_shared_alloc || system_heap_runs(sys);
         for (int done = system_owns(g, sys) || scattered || guarded ? 0 : 1; done < (ends ? 2 : 1); done++) {
             sb_printf(o, "static void purr_%s_%s(void *purr_world_v)\n{\n    purr_world *purr_w = purr_world_v;\n", done ? "done" : "own", name);
             if (system_guard_singleton_only(g, sys)) sb_printf(o, "    if (purr_skip_%s(purr_w)) return;\n", name);
@@ -31813,7 +32230,8 @@ static void gen_system_run(gen *g, const decl *sys)
             // The visibility groups' audiences its rows set, in their order (visibility_codegen.inc)
             if (done && system_heap_runs(sys) && system_logs_groups(sys)) sb_put(o, "    purr_visibility_set_logged(purr_w);\n");
             // What its runs logged for its singleton, in their order (gather_codegen.inc)
-            if (done && sys->gathers) sb_printf(o, "    purr_replay_%s(purr_w);\n", name);
+            if (done && (sys->gathers || sys->gathers_shared_store || sys->gathers_shared_alloc)) sb_printf(o, "    purr_replay_%s(purr_w);\n", name);
+            if (done && sys->gathers_shared_alloc) sb_put(o, "    purr_reclaim_all_stores(purr_w);\n");
             sb_put(o, "    (void)purr_w;\n}\n\n");
         }
     }
@@ -31860,6 +32278,10 @@ static void gen_print_value(sb *o, const type t, const char *access)
                   access, access, access, access);
         return;
     case TY_STRUCT:
+        if (t.decl->is_shared) {
+            sb_printf(o, "        printf(\"" STR_FMT "#%%u\", (unsigned)(%s).id);\n", STR_ARG(t.decl->qualified), access);
+            return;
+        }
         sb_printf(o, "        printf(\"" STR_FMT " {\");\n", STR_ARG(t.decl->qualified));
         for (int f = 0; f < t.decl->fields.count; f++) {
             const field *fl = &t.decl->fields.items[f];
@@ -31903,7 +32325,7 @@ static void gen_print_enums(sb *o, const decl *d, printed_enums *made)
     for (int f = 0; f < d->fields.count; f++) {
         const type t = d->fields.items[f].type;
         if (d->fields.items[f].hidden) continue;
-        if (t.kind == TY_STRUCT) gen_print_enums(o, t.decl, made);
+        if (t.kind == TY_STRUCT && !t.decl->is_shared) gen_print_enums(o, t.decl, made);
         if (t.kind != TY_ENUM) continue;
         bool there = false;
         for (int i = 0; i < made->count; i++) there |= made->items[i] == t.decl;
@@ -33415,6 +33837,7 @@ static void gen_preparation_api(gen *g)
               "void purr_world_prepare(purr_world *w, const purr_jobs *jobs)\n{\n"
               "    const purr_jobs *previous_jobs = purr_worker_enter(jobs);\n");
     if (prog->uses_heap) sb_put(o, "    purr_text_use(&w->heap, NULL);\n");
+    if (prog->uses_shared) sb_put(o, "    purr_stores_use(w->purr_stores);\n");
     if (prog->assets.count) sb_put(o, "    purr_pack_use();\n");
     sb_put(o, "    for (;;) {\n        if (purr_worker_cancelled()) { purr_worker_leave(previous_jobs); return; }\n        const purr_entity scene = purr_world_next_preparation(w);\n"
               "        if (!scene.birth) break;\n");
@@ -33510,7 +33933,7 @@ static bool has_button(const type t)
 {
     if (t.kind == TY_BOOL || (type_dim(t) >= 2 && type_scalar(t).kind == TY_BOOL)) return true;
     if (t.kind == TY_ARRAY) return has_button(t.decl->fields.items[0].type);
-    for (int i = 0; t.kind == TY_STRUCT && i < t.decl->fields.count; i++) {
+    for (int i = 0; t.kind == TY_STRUCT && !(t.decl && t.decl->is_shared) && i < t.decl->fields.count; i++) {
         if (has_button(t.decl->fields.items[i].type)) return true;
     }
     return false;
@@ -33575,10 +33998,11 @@ static void gen_api(gen *g)
                   "    purr_world_start_seeded(w, dt, start, 0u);\n}\n\n");
     }
     if (prog->command_types.count) sb_put(o, "static void purr_game_open_commands(purr_world *w, const purr_start *start);\n\n");
-    sb_printf(o, "void %s(purr_world *w, float dt, const purr_start *start%s)\n{\n    purr_world_free(w);\n%s"
+    sb_printf(o, "void %s(purr_world *w, float dt, const purr_start *start%s)\n{\n    purr_world_free(w);\n%s%s"
                  "    w->purr_identity_clock = 1u;\n    w->Time.dt = dt;\n"
                  "    w->Time.tickRate = dt >= 1e-9f ? (int32_t)(1.0f / dt + 0.5f) : 0;\n",
-              prog->uses_seed ? "purr_world_start_seeded" : "purr_world_start", prog->uses_seed ? ", uint32_t seed" : "", use_match);
+              prog->uses_seed ? "purr_world_start_seeded" : "purr_world_start", prog->uses_seed ? ", uint32_t seed" : "", use_match,
+              prog->uses_shared ? "    purr_stores_use(w->purr_stores);\n" : "");
     if (prog->uses_rewind_limit) sb_printf(o, "    w->Time.maxRewind = %.9ef;\n", (double)prog->max_rewind);
     // From 0 to 2147483647, like Math.Hash's, so % of it never goes negative
     if (prog->uses_seed) sb_put(o, "    w->Time.seed = (int32_t)(seed & 0x7FFFFFFFu);\n");
@@ -33588,11 +34012,11 @@ static void gen_api(gen *g)
         if (has_defaults(d)) {
             // Defaults with text, lists or grids are made in the scratch area, which
             // the world's own copy leaves as it was
-            if (decl_has_text(d)) sb_put(o, "    {\n    const uint64_t purr_mark = purr_scratch_mark();\n");
+            if (decl_needs_own(d)) sb_put(o, "    {\n    const uint64_t purr_mark = purr_scratch_mark();\n");
             sb_printf(o, "    w->%s = ", type_cname(d));
             gen_value(g, o, d, NULL, 0);
             sb_put(o, ";\n");
-            if (decl_has_text(d)) {
+            if (decl_needs_own(d)) {
                 sb_printf(o, "    purr_own_%s(&w->%s, %s);\n", type_cname(d), type_cname(d), decl_where(d));
                 sb_put(o, "    purr_scratch_reset(purr_mark);\n    }\n");
             }
@@ -33654,7 +34078,7 @@ static void gen_api(gen *g)
                              "    if (!w->purr_owned_predicting || w->purr_owned_selected[%d]) purr_own_%s(world);\n}\n", name, i, name);
             }
             // (One that gathers has its log to run, whether or not it changes a component)
-            if ((owns && !sys->extern_system) || (system_splits_in_order(sys) && (sys->gathers || system_heap_runs(sys)))) {
+            if ((owns && !sys->extern_system) || (system_splits_in_order(sys) && (sys->gathers || sys->gathers_shared_store || sys->gathers_shared_alloc || system_heap_runs(sys)))) {
                 sb_printf(o, "static void purr_owned_done_%s(void *world)\n{\n    purr_world *w = world;\n"
                              "    if (!w->purr_owned_predicting || w->purr_owned_selected[%d]) purr_done_%s(world);\n}\n", name, i, name);
             }
@@ -33730,7 +34154,7 @@ static void gen_api(gen *g)
             if (owns || system_heap_runs_scattered(sys) || shares_live_rows(g, sys)) sb_printf(o, "purr_%sown_%s, ", prog->owned_prediction ? "owned_" : "", name);
             else sb_put(o, "NULL, ");
             if (owns && !sys->extern_system) sb_printf(o, "purr_%sdone_%s, ", prog->owned_prediction ? "owned_" : "", name); // One written in C made them the world's own
-            else if (ordered && (sys->gathers || system_heap_runs(sys))) sb_printf(o, "purr_%sdone_%s, ", prog->owned_prediction ? "owned_" : "", name); // Its log, run in order
+            else if (ordered && (sys->gathers || sys->gathers_shared_store || sys->gathers_shared_alloc || system_heap_runs(sys))) sb_printf(o, "purr_%sdone_%s, ", prog->owned_prediction ? "owned_" : "", name); // Its log, run in order
             else sb_put(o, "NULL, ");
             int own_waits = 0;
             for (int k = 0; k < sys->waits.count; k++) own_waits += !sys->waits.items[k].through;
@@ -33753,9 +34177,10 @@ static void gen_api(gen *g)
     sb_put(o, "static void purr_prepare(void *w)\n{\n");
     if (prog->assets.count) sb_put(o, "    purr_pack_use();\n");
     if (prog->uses_heap) sb_put(o, "    purr_text_use(&((purr_world *)w)->heap, NULL);\n");
+    if (prog->uses_shared) sb_put(o, "    purr_stores_use(((purr_world *)w)->purr_stores);\n");
     // ...and what `previous` values hold in a heap, the heaps the tick kept (previous_codegen.inc)
     if (previous_heap(g)) sb_put(o, "    purr_text_use_verified(((purr_world *)w)->purr_previous ? &((purr_world *)w)->purr_previous->heap : NULL);\n");
-    if (prog->uses_heap) sb_put(o, "}\n\n");
+    if (prog->uses_heap || prog->uses_shared) sb_put(o, "}\n\n");
     else sb_put(o, "    (void)w;\n}\n\n");
 
     sb_put(o, "void purr_world_tick(purr_world *w)\n{\n    purr_world_tick_on(w, NULL);\n}\n\n");
@@ -33765,8 +34190,9 @@ static void gen_api(gen *g)
     if (parents_checked(prog)) sb_put(o, "#ifdef PURR_PARENT_CHECKS\nPURR_HELPER bool purr_parents_fit(const purr_world *w, bool taken);\n#endif\n\n");
     // A sharded game's tick runs again when code touched what its shard doesn't own (gen_shard_tick)
     if (sharded(g)) gen_shard_tick(g);
-    sb_printf(o, "%s purr_world_tick_%s(purr_world *w, const purr_jobs *jobs)\n{\n%s", sharded(g) ? "static void" : "void",
-              sharded(g) ? "once" : "on", use_match);
+    sb_printf(o, "%s purr_world_tick_%s(purr_world *w, const purr_jobs *jobs)\n{\n%s%s", sharded(g) ? "static void" : "void",
+              sharded(g) ? "once" : "on", use_match,
+              prog->uses_shared ? "    purr_stores_use(w->purr_stores);\n" : "");
     if (prog->uses_finish) sb_put(o, "    if (w->purr_match_finish.finished) return;\n");
     // Scene.JoinAgain's scene, from the last tick: each player in the match joins it again, in player order, before
     // anything this tick sends, as a player's own join is
@@ -34942,7 +35368,7 @@ static bool gen_intake_value(sb *o, const gen *g, const type t, const char *ptr,
     else if (t.kind == TY_GRID) sb_printf(o, "purr_intake_grid(in, (%s)->at, %s, &%s);", ptr, where, grid_shape_name(t.decl));
     else if (t.kind == TY_ARRAY && !array_unwritten(t.decl) && array_holds_heap(t.decl)) sb_printf(o, "purr_array%d_intake(in, %s, %s);", t.decl->index, ptr, where);
     else if ((t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_EVENT) && t.decl
-             && (decl_has_text(t.decl) || is_frame(g, t.decl))) {
+             && !t.decl->is_shared && (decl_has_text(t.decl) || is_frame(g, t.decl))) {
         sb_printf(o, "purr_intake_%s(in, %s, %s);", type_cname(t.decl), ptr, where);
     } else return false;
     return true;
@@ -34954,7 +35380,7 @@ static bool gen_intake_value(sb *o, const gen *g, const type t, const char *ptr,
 static bool intake_type(const program *prog, const decl *d)
 {
     const bool value_type = d->kind == DECL_STRUCT || d->kind == DECL_COMPONENT || d->kind == DECL_SINGLETON || d->kind == DECL_EVENT;
-    return value_type && decl_has_text(d) && !builtin_struct_unnamed(prog, d);
+    return value_type && !d->is_shared && decl_has_text(d) && !builtin_struct_unnamed(prog, d);
 }
 
 typedef VEC(const decl *) intake_types;
@@ -35080,8 +35506,9 @@ static void gen_intake_helpers(gen *g)
         sb_printf(o, "PURR_HELPER void purr_intake_%s(purr_intake *in, const %s *v, const uint32_t where)\n{\n", name, name);
         for (int k = 0; k < paths.count; k++) {
             const heap_path *hp = &paths.items[k];
+            if (hp->shared) continue;
             if (hp->list) sb_printf(o, "    purr_list%d_intake(in, &v->%s, where);\n", hp->list->index, hp->path);
-            else if (hp->array) sb_printf(o, "    purr_array%d_intake(in, &v->%s, where);\n", hp->array->index, hp->path);
+            else if (hp->array) { if (array_holds_heap(hp->array)) sb_printf(o, "    purr_array%d_intake(in, &v->%s, where);\n", hp->array->index, hp->path); }
             else if (hp->map) sb_printf(o, "    purr_map%d_intake(in, &v->%s, where);\n", hp->map->index, hp->path);
             else if (hp->grid) sb_printf(o, "    purr_intake_grid(in, v->%s.at, where, &%s);\n", hp->path, grid_shape_name(hp->grid));
             else sb_printf(o, "    purr_intake_text(in, v->%s.at, where);\n", hp->path);
@@ -35189,11 +35616,14 @@ static void gen_world_intake(gen *g, const bool local)
                      "        purr_intake_%s(in, (const %s *)purr_attached_get(&w->%s, %s, i), %s);\n    }\n",
                   fields_table(part), type_cname(part), type_cname(part), fields_table(part), fields_columns(part), intake_where(part));
     }
+    if (!local && prog->uses_shared) gen_shared_intake_walk(g);
     sb_put(o, "}\n\n");
     sb_printf(o, "bool %sintake(const %s *w, struct purr_intake_counts *counts)\n{\n    purr_intake in;\n", prefix, world);
     sb_printf(o, "    purr_intake_begin(&in, %s);\n", world_heap(prog, local) ? "&w->heap" : "NULL");
     sb_printf(o, "    %sintake_walk(w, &in);\n    return purr_intake_end(&in, counts);\n}\n\n", prefix);
 }
+
+#include "shared_codegen.inc"
 
 static const decl *inspect_set_command(const program *prog);
 
@@ -35252,6 +35682,10 @@ static void gen_world_bytes(gen *g, const bool local)
     }
     if (local && local_prefab_roots(g)) sb_put(o, "    purr_attached_free(&w->purr_prefabs, &purr_columns_prefabs);\n");
     if (world_heap(prog, local)) sb_put(o, "    purr_heaps_free(&w->heap);\n");
+    if (!local && prog->uses_shared) {
+        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_store_free(&w->purr_stores[purr_si], purr_store_descs[purr_si]);\n",
+                  prog->shared_structs.count);
+    }
     if (local && program_hears(prog)) sb_put(o, "    purr_event_log_free(&w->purr_heard);\n");
     if (local && hears_visibility(prog)) sb_put(o, "    purr_local_clear_availability(w);\n");
     if (local) sb_put(o, "    const purr_io *io = w->purr_io;\n");
@@ -35281,6 +35715,10 @@ static void gen_world_bytes(gen *g, const bool local)
         sb_printf(o, "    size += purr_resident_packed_size(&w->%s.%s);\n", type_cname(residents[i].singleton), field_cname(residents[i].f));
     }
     if (world_heap(prog, local)) sb_put(o, "    size += purr_heaps_packed_size(&w->heap);\n");
+    if (!local && prog->uses_shared) {
+        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) size += purr_store_packed_size(&w->purr_stores[purr_si], purr_store_descs[purr_si]);\n",
+                  prog->shared_structs.count);
+    }
     if (local && prog->command_types.count) { // The commands waiting: each its channel, size and bytes
         sb_put(o, "    size += purr_varint_bytes(w->purr_outgoing_count);\n"
                   "    for (uint32_t i = 0; i < w->purr_outgoing_count; i++) {\n"
@@ -35327,6 +35765,7 @@ static void gen_world_bytes(gen *g, const bool local)
     }
     if (local && local_prefab_roots(g)) sb_put(o, "    memset(&header->purr_prefabs, 0, sizeof header->purr_prefabs);\n");
     if (world_heap(prog, local)) sb_put(o, "    memset(&header->heap, 0, sizeof header->heap);\n");
+    if (!local && prog->uses_shared) sb_put(o, "    memset(header->purr_stores, 0, sizeof header->purr_stores);\n");
     if (local) {
         for (int i = 0; i < prog->components.count; i++) {
             const decl *d = prog->components.items[i];
@@ -35366,6 +35805,10 @@ static void gen_world_bytes(gen *g, const bool local)
         sb_printf(o, "    purr_resident_pack(&w->%s.%s, &bytes);\n", type_cname(residents[i].singleton), field_cname(residents[i].f));
     }
     if (world_heap(prog, local)) sb_put(o, "    purr_heaps_pack(&w->heap, &bytes);\n");
+    if (!local && prog->uses_shared) {
+        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_store_pack(&w->purr_stores[purr_si], purr_store_descs[purr_si], &bytes);\n",
+                  prog->shared_structs.count);
+    }
     sb_put(o, "    return bytes.size;\n}\n\n");
 
     // Unpacking: bytes from the network or another build, so each part is
@@ -35446,6 +35889,7 @@ static void gen_world_bytes(gen *g, const bool local)
         sb_printf(o, "    w->%s.%s.pages = NULL;\n", type_cname(residents[i].singleton), field_cname(residents[i].f));
     }
     if (world_heap(prog, local)) sb_put(o, "    memset(&w->heap, 0, sizeof w->heap);\n");
+    if (!local && prog->uses_shared) sb_put(o, "    memset(w->purr_stores, 0, sizeof w->purr_stores);\n");
     sb_put(o, "    purr_reader bytes = {data, size, sizeof *w, false};\n");
     if (local && prog->command_types.count) { // The commands waiting, each checked as the session would
         sb_put(o, "    w->purr_outgoing = NULL;\n    w->purr_outgoing_count = w->purr_outgoing_room = 0;\n"
@@ -35493,6 +35937,10 @@ static void gen_world_bytes(gen *g, const bool local)
         sb_printf(o, "    ok = ok && purr_resident_unpack(&w->%s.%s, &bytes);\n", type_cname(residents[i].singleton), field_cname(residents[i].f));
     }
     if (world_heap(prog, local)) sb_put(o, "    ok = ok && purr_heaps_unpack(&w->heap, &bytes);\n");
+    if (!local && prog->uses_shared) {
+        sb_printf(o, "    for (uint32_t purr_si = 0u; ok && purr_si < %du; purr_si++) ok = purr_store_unpack(&w->purr_stores[purr_si], purr_store_descs[purr_si], &bytes);\n",
+                  prog->shared_structs.count);
+    }
     sb_put(o, "    ok = ok && bytes.at == size;\n");
     sb_printf(o, "    ok = ok && %splaced(w);\n", prefix);
     if (reclaim) {
@@ -35502,6 +35950,7 @@ static void gen_world_bytes(gen *g, const bool local)
     }
     // Every handle it holds names what its field can hold, once (purr/intake.h): before anything reads one
     sb_printf(o, "    ok = ok && %sintake(w, NULL);\n", prefix);
+    if (!local && prog->uses_shared) sb_put(o, "    ok = ok && purr_rebuild_store_refs(w);\n");
     if (!local && parents_checked(prog)) { // (hierarchy_codegen.inc)
         sb_put(o, "#ifdef PURR_PARENT_STATS\n    const uint64_t purr_held_at = purr_time_now_ns();\n#endif\n"
                   "    ok = ok && purr_parents_fit(w, true);\n"
@@ -35602,6 +36051,10 @@ static void gen_world_delta(gen *g)
         sb_printf(o, "    purr_resident_pack_delta(&w->%s.%s, base ? &base->%s.%s : NULL, &d);\n", s, f, s, f);
     }
     if (prog->uses_heap) sb_put(o, "    purr_heaps_pack_delta(&w->heap, base ? &base->heap : NULL, &d);\n");
+    if (prog->uses_shared) {
+        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_store_pack_delta(&w->purr_stores[purr_si], base ? &base->purr_stores[purr_si] : NULL, purr_store_descs[purr_si], &d);\n",
+                  prog->shared_structs.count);
+    }
     sb_put(o, "    return purr_delta_end(&d, size);\n}\n\n");
     sb_put(o, "uint8_t *purr_world_pack_delta(const purr_world *w, const purr_world *base, const uint8_t *need,\n"
               "                               const uint32_t need_size, uint32_t *size)\n{\n"
@@ -35639,9 +36092,14 @@ static void gen_world_delta(gen *g)
         sb_printf(o, "    ok = ok && purr_resident_unpack_delta(&w->%s.%s, base ? &base->%s.%s : NULL, &d);\n", s, f, s, f);
     }
     if (prog->uses_heap) sb_put(o, "    ok = ok && purr_heaps_unpack_delta(&w->heap, base ? &base->heap : NULL, &d);\n");
+    if (prog->uses_shared) {
+        sb_printf(o, "    for (uint32_t purr_si = 0u; ok && purr_si < %du; purr_si++) ok = purr_store_unpack_delta(&w->purr_stores[purr_si], base ? &base->purr_stores[purr_si] : NULL, purr_store_descs[purr_si], &d);\n",
+                  prog->shared_structs.count);
+    }
     if (sharded(g)) sb_put(o, "    ok = ok && purr_shard_words_valid(w);\n");
     sb_put(o, "    ok = ok && w->purr_identity_clock && d.bytes.at == size && purr_world_placed(w) && purr_world_hash(w) == hash;\n");
     sb_put(o, "    ok = ok && purr_world_intake(w, NULL); // (purr/intake.h)\n");
+    if (prog->uses_shared) sb_put(o, "    ok = ok && purr_rebuild_store_refs(w);\n");
     if (parents_checked(prog)) {
         sb_put(o, "#ifdef PURR_PARENT_STATS\n    const uint64_t purr_held_at = purr_time_now_ns();\n#endif\n"
                   "    ok = ok && purr_parents_fit_from(w, base);\n"
@@ -35667,6 +36125,10 @@ static void gen_world_delta(gen *g)
         sb_printf(o, "    purr_resident_hash_pages(&w->%s.%s, &out);\n", type_cname(residents[i].singleton), field_cname(residents[i].f));
     }
     if (prog->uses_heap) sb_put(o, "    purr_heaps_hash_pages(&w->heap, &out);\n");
+    if (prog->uses_shared) {
+        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_store_hash_pages(&w->purr_stores[purr_si], purr_store_descs[purr_si], &out);\n",
+                  prog->shared_structs.count);
+    }
     sb_put(o, "    if (out.overflow) purr_out_of_memory();\n    *size = out.size;\n    return out.data;\n}\n\n");
 
     sb_put(o, "uint32_t purr_world_need_pages(const purr_world *base, const uint8_t *hashes, const uint32_t size, uint8_t *out,\n"
@@ -35687,6 +36149,10 @@ static void gen_world_delta(gen *g)
         sb_printf(o, "    purr_resident_need_pages(&base->%s.%s, &n);\n", type_cname(residents[i].singleton), field_cname(residents[i].f));
     }
     if (prog->uses_heap) sb_put(o, "    purr_heaps_need_pages(&base->heap, &n);\n");
+    if (prog->uses_shared) {
+        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_store_need_pages(&base->purr_stores[purr_si], purr_store_descs[purr_si], &n);\n",
+                  prog->shared_structs.count);
+    }
     sb_put(o, "    return purr_needs_end(&n);\n}\n\n");
 }
 
@@ -35734,6 +36200,10 @@ static void gen_world_copy(gen *g)
         if (input_moves(prog)) sb_put(o, "    memcpy(to->purr_inputs_given, from->purr_inputs_given, sizeof to->purr_inputs_given);\n");
     }
     if (prog->uses_heap) sb_put(o, "    purr_heaps_copy(&to->heap, &from->heap);\n");
+    if (prog->uses_shared) {
+        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_store_copy(&to->purr_stores[purr_si], &from->purr_stores[purr_si], purr_store_descs[purr_si]);\n",
+                  prog->shared_structs.count);
+    }
     // The loops' indexes: the copy takes its source's when it next runs (index_codegen.inc)
     if (g->ix_any) sb_put(o, "    purr_index_cache_share(&to->purr_index_cache, from->purr_index_cache);\n");
     if (world_freezes(g)) sb_put(o, "    purr_world_thaw(to);\n");
@@ -35803,11 +36273,16 @@ static void gen_world_copy(gen *g)
         sb_put(o, "    h = purr_hash_more(h, w->previous_inputs, sizeof w->previous_inputs);\n");
     }
     if (prog->uses_heap) sb_put(o, "    h = purr_heaps_hash(h, &w->heap);\n");
+    if (prog->uses_shared) {
+        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) h = purr_store_hash(h, &w->purr_stores[purr_si], purr_store_descs[purr_si]);\n",
+                  prog->shared_structs.count);
+    }
     sb_put(o, "    return purr_hash_end(h);\n}\n\n");
 
     gen_intake_helpers(g);
     gen_world_intake(g, false);
     gen_world_intake(g, true);
+    gen_shared_rebuild_refs(g);
     gen_world_bytes(g, false);
     gen_world_bytes(g, true);
     gen_world_delta(g);
@@ -35879,6 +36354,7 @@ static bool type_names_entity(const type t)
 {
     if (t.kind == TY_ENTITY) return true;
     if (t.kind == TY_LIST) return type_names_entity(list_elem(t.decl));
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return false;
     if (t.kind != TY_STRUCT && t.kind != TY_ARRAY) return false;
     for (int i = 0; i < t.decl->fields.count; i++) {
         if (type_names_entity(t.decl->fields.items[i].type)) return true;
@@ -36186,7 +36662,7 @@ static void gen_commands_api(gen *g)
         } else {
             sb_printf(o, "        purr_command *c = purr_cmd_push(w, PURR_CMD_EVENT, %d, target, PURR_COMMAND_SIZE(event_%s));\n"
                          "        c->cause = cause;\n        c->sender = sender;\n        c->data.event_%s = value;\n", d->index, name, name);
-            if (decl_has_text(d)) sb_printf(o, "        purr_own_%s(&c->data.event_%s, %s);\n", name, name, decl_where(d));
+            if (decl_needs_own(d)) sb_printf(o, "        purr_own_%s(&c->data.event_%s, %s);\n", name, name, decl_where(d));
         }
         sb_put(o, "        ok = true;\n        break;\n    }\n");
     }
@@ -36847,6 +37323,10 @@ static void gen_game_api(gen *g)
         sb_printf(o, "    purr_table_stale(&w->purr_tasks_%s, &purr_columns_tasks_%s, &stale);\n", id, id);
     }
     if (prog->uses_heap) sb_put(o, "    purr_heaps_stale(&w->heap, &stale);\n");
+    if (prog->uses_shared) {
+        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_store_stale(&w->purr_stores[purr_si], purr_store_descs[purr_si], &stale);\n",
+                  prog->shared_structs.count);
+    }
     sb_put(o, "    purr_pages_hash(&stale, jobs);\n");
     sb_put(o, "    return purr_world_hash(w);\n");
     sb_put(o, "}\n\n");
@@ -37655,6 +38135,10 @@ static void gen_layout(gen *g)
     for (int i = 0; i < types.count; i++) {
         const decl *d = types.items[i];
         const char *name = type_cname(d);
+        if (d->is_shared) {
+            sb_printf(o, "static void purr_layout_defaults%d(void *value)\n{\n    *(%s *)value = (%s){0};\n}\n\n", i, name, name);
+            continue;
+        }
         // Text and lists start empty: their defaults are borrowed, in the
         // scratch area, not the world's own.
         path_list paths = {0};
@@ -37689,9 +38173,10 @@ static void gen_layout(gen *g)
     sb_put(o, "static const purr_layout_type purr_layout_types[] = {\n");
     for (int i = 0; i < types.count; i++) {
         const decl *d = types.items[i];
+        const int fcount = d->is_shared ? 0 : d->fields.count;
         sb_printf(o, "    {\"%s\", sizeof(%s), %s, %d, ", layout_type_name(d), type_cname(d),
-                  d->kind == DECL_COMPONENT && d->is_scene ? "true" : "false", d->fields.count);
-        if (d->fields.count) sb_printf(o, "purr_layout_fields%d, purr_layout_defaults%d},\n", i, i);
+                  d->kind == DECL_COMPONENT && d->is_scene ? "true" : "false", fcount);
+        if (fcount) sb_printf(o, "purr_layout_fields%d, purr_layout_defaults%d},\n", i, i);
         else sb_printf(o, "NULL, purr_layout_defaults%d},\n", i);
     }
     for (int i = 0; i < refs.helds.count; i++) { // Past the count the layout says

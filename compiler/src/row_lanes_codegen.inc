@@ -110,7 +110,7 @@ static bool guard_value(const type t)
 {
     switch (t.kind) {
     case TY_STRING: case TY_LIST: case TY_MAP: case TY_SET: case TY_GRID: case TY_QUERY: case TY_WORLD: return false;
-    default: return !type_has_text(t);
+    default: return !type_needs_own(t);
     }
 }
 

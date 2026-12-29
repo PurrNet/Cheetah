@@ -6,6 +6,7 @@ static int client_codec_type(client_codec *codec, const type t)
     }
     const int id = codec->count;
     vec_push(*codec, t);
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return id;
     if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_INPUT || t.kind == TY_EVENT || t.kind == TY_RECORD
         || t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET
         || t.kind == TY_ARRAY || t.kind == TY_GRID) {
@@ -34,6 +35,7 @@ static uint64_t client_codec_minbytes(const program *prog, const type t)
     if (t.kind == TY_ARRAY) return (uint64_t)t.decl->array_length * client_codec_minbytes(prog, t.decl->fields.items[0].type);
     if (t.kind == TY_RECORD && t.decl->array_of)
         return (uint64_t)t.decl->array_length * client_codec_minbytes(prog, (type){TY_RECORD, t.decl->array_of});
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return 4;
     if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_INPUT || t.kind == TY_EVENT || t.kind == TY_RECORD) {
         uint64_t bytes = 0;
         for (int i = 0; i < t.decl->fields.count; i++) {
@@ -62,6 +64,7 @@ static bool client_codec_raw(const program *prog, const type t)
     case TY_COLOR: case TY_RECT: case TY_ENTITY: case TY_LOCAL_ENTITY: case TY_PLAYER: case TY_ENUM: return true;
     case TY_ARRAY: return client_codec_raw(prog, t.decl->fields.items[0].type);
     case TY_STRUCT: {
+        if (t.decl && t.decl->is_shared) return false;
         int64_t bytes = 0;
         for (int i = 0; i < t.decl->fields.count; i++) {
             const field *f = &t.decl->fields.items[i];
@@ -470,6 +473,7 @@ static bool client_codec_heapy(const program *prog, const type t, const int dept
     case TY_STRING: case TY_LIST: case TY_MAP: case TY_SET: case TY_GRID: return true;
     case TY_ARRAY: return client_codec_heapy(prog, t.decl->fields.items[0].type, depth + 1);
     case TY_STRUCT: case TY_COMPONENT: case TY_SINGLETON: case TY_INPUT: case TY_EVENT: case TY_RECORD:
+        if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return false;
         if (t.kind == TY_RECORD && t.decl->array_of) return client_codec_heapy(prog, (type){TY_RECORD, t.decl->array_of}, depth + 1);
         for (int i = 0; i < t.decl->fields.count; i++) {
             const field *f = &t.decl->fields.items[i];

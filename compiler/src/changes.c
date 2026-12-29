@@ -61,6 +61,7 @@ static void routine(const expr *e, const decl *m, change_seen *seen, void *with)
     if (m->pure || m->looks) return;
     if ((!m->body && !m->is_extern) || world_in_c(m) || m->is_async || m->is_worker || m->starts_tasks || m->asks_tasks || m->acts[0]
         || m->acts[1] || m->spawns || m->loads_scenes || m->takes_action || m->borrows_queries || m->is_virtual || m->is_override || m->replaced_by
+        || mask_any(m->shared_writes) || mask_any(m->shared_allocs) || mask_any(m->shared_rcs)
         || e->args.count > m->params.count || (m->is_mut_method && !e->object)) {
         anything(seen, with);
         return;

@@ -1331,7 +1331,7 @@ static expr *parse_out_arg(parser *p)
 // start, so they can still name parameters and locals.
 static bool is_decl_word(const token *word)
 {
-    return word_is(word, "input") || word_is(word, "view") || word_is(word, "struct") || word_is(word, "event") || word_is(word, "command")
+    return word_is(word, "input") || word_is(word, "view") || word_is(word, "struct") || word_is(word, "shared") || word_is(word, "event") || word_is(word, "command")
         || word_is(word, "enum") || word_is(word, "scene") || word_is(word, "local") || word_is(word, "namespace")
         || word_is(word, "using") || word_is(word, "extern") || word_is(word, "const")
         || word_is(word, "asset")
@@ -3583,6 +3583,7 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
         // `flags enum Sides { Left, Right }`: a word only right before `enum` and its name, and before another type's
         // word and its name, where it's refused by name
         const token *flags = NULL;
+        const token *shared = NULL; // `shared struct Slot { ... }`
         p.overriding = false;
         for (;;) {
             const tok_kind after = peek_at(&p, 1)->kind;
@@ -3590,6 +3591,9 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
                 && (after == T_COMPONENT || after == T_SINGLETON
                     || (after == T_IDENT && (str_eq_c(peek_at(&p, 1)->text, "enum") || str_eq_c(peek_at(&p, 1)->text, "struct"))))) {
                 flags = advance(&p);
+            } else if (!shared && t->kind == T_IDENT && word_is(t, "shared") && after == T_IDENT
+                && str_eq_c(peek_at(&p, 1)->text, "struct") && peek_at(&p, 2)->kind == T_IDENT) {
+                shared = advance(&p);
             } else if (!tweak && t->kind == T_IDENT && word_is(t, "tweak") && after == T_IDENT && peek_at(&p, 2)->kind != T_ASSIGN
                 && peek_at(&p, 2)->kind != T_SEMI && peek_at(&p, 2)->kind != T_LPAREN) {
                 tweak = advance(&p);
@@ -3697,7 +3701,10 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
         else if (t->kind == T_SYSTEM) d = parse_system(&p, false);
         else if (t->kind == T_IDENT && followed_by_name && word_is(t, "input")) d = parse_data_decl(&p, DECL_INPUT, false);
         else if (t->kind == T_IDENT && followed_by_name && word_is(t, "view")) d = parse_system(&p, true);
-        else if (t->kind == T_IDENT && followed_by_name && word_is(t, "struct")) d = parse_data_decl(&p, DECL_STRUCT, false);
+        else if (t->kind == T_IDENT && followed_by_name && word_is(t, "struct")) {
+            d = parse_data_decl(&p, DECL_STRUCT, false);
+            if (shared) d->is_shared = true;
+        }
         else if (t->kind == T_IDENT && followed_by_name && word_is(t, "event")) d = parse_data_decl(&p, DECL_EVENT, false);
         else if (t->kind == T_IDENT && followed_by_name && word_is(t, "command")) {
             diag_error(t->at, "a command must be declared with its code");

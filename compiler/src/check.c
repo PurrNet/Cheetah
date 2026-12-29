@@ -1758,6 +1758,7 @@ static bool holds_render_resource(const type t)
 static bool holds_local_handle(const type t, const int depth)
 {
     if (t.kind == TY_LOCAL_ENTITY) return true;
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return false;
     if (t.kind == TY_STRUCT && t.decl->task_handle && t.decl->task_local) return true;
     if (!t.decl || depth > 64 || (t.kind != TY_STRUCT && t.kind != TY_OPTIONAL && t.kind != TY_ARRAY
         && t.kind != TY_LIST && t.kind != TY_MAP && t.kind != TY_SET && t.kind != TY_GRID)) return false;
@@ -1784,6 +1785,36 @@ static bool holds_local_task_in(const type t, const resource_outer *outer)
 static bool holds_heap(const type t)
 {
     return holds_text(t) || holds_list(t);
+}
+
+static bool holds_shared_in(const type t, const int depth)
+{
+    if (depth > 32) return false;
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return true;
+    if (t.kind == TY_LIST || t.kind == TY_ARRAY || t.kind == TY_SET || t.kind == TY_GRID || t.kind == TY_OPTIONAL) {
+        return t.decl && t.decl->fields.count > 0 && holds_shared_in(t.decl->fields.items[0].type, depth + 1);
+    }
+    if (t.kind == TY_MAP && t.decl && t.decl->fields.count >= 2) {
+        return holds_shared_in(t.decl->fields.items[0].type, depth + 1)
+            || holds_shared_in(t.decl->fields.items[1].type, depth + 1);
+    }
+    if (t.kind == TY_FAILABLE && t.decl) {
+        for (int i = 0; i < t.decl->fields.count; i++) {
+            if (holds_shared_in(t.decl->fields.items[i].type, depth + 1)) return true;
+        }
+        return false;
+    }
+    if ((t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_EVENT) && t.decl) {
+        for (int i = 0; i < t.decl->fields.count; i++) {
+            if (holds_shared_in(t.decl->fields.items[i].type, depth + 1)) return true;
+        }
+    }
+    return false;
+}
+
+static bool holds_shared(const type t)
+{
+    return holds_shared_in(t, 0);
 }
 
 static bool type_in_heap(type t, int depth);
@@ -1907,6 +1938,7 @@ static type asset_reference_of(const checker *c, const type mesh, const loc at, 
 static bool holds_mesh(const type t)
 {
     if (t.kind == TY_MESH) return true;
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return false;
     if (t.kind != TY_LIST && t.kind != TY_MAP && t.kind != TY_STRUCT && t.kind != TY_OPTIONAL && t.kind != TY_FAILABLE) return false;
     for (int i = 0; i < t.decl->fields.count; i++) {
         const type f = t.decl->fields.items[i].type;
@@ -1920,6 +1952,7 @@ static bool holds_mesh(const type t)
 static bool holds_heap_beside_meshes(const type t, const int depth)
 {
     if (depth > 128) return false;
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return false;
     if (t.kind == TY_STRUCT && t.decl->asset_ref_geometry) return false;
     if (t.kind == TY_STRING || t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET || t.kind == TY_GRID) return true;
     if (t.kind != TY_STRUCT && t.kind != TY_ARRAY && t.kind != TY_OPTIONAL && t.kind != TY_FAILABLE) return false;
@@ -1932,6 +1965,7 @@ static bool holds_heap_beside_meshes(const type t, const int depth)
 static bool holds_mesh_reference(const type t, const int depth)
 {
     if (depth > 128) return false;
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return false;
     if (t.kind == TY_STRUCT && t.decl->asset_ref_of && t.decl->asset_ref_of->kind == DECL_MESH) return true;
     if (t.kind != TY_STRUCT && t.kind != TY_LIST && t.kind != TY_MAP && t.kind != TY_ARRAY
         && t.kind != TY_OPTIONAL && t.kind != TY_FAILABLE) return false;
@@ -1964,6 +1998,12 @@ static bool map_key_ok(const type t, const loc at, const bool set)
     case TY_BYTE: case TY_CHAR: case TY_INT: case TY_LONG: case TY_INT2: case TY_INT3: case TY_INT4: case TY_ENUM: case TY_ENTITY:
     case TY_LOCAL_ENTITY: case TY_PLAYER: case TY_STRING:
         return true;
+    case TY_STRUCT:
+        if (t.decl && t.decl->is_shared) return true;
+        diag_error(at, "a %s's key can't be %s. Use an int, long, char, int2, int3, int4, enum, Entity, PlayerID, shared struct or "
+                   "text", set ? "set" : "map", type_name(t));
+        diag_note("use one of its fields as the key");
+        return false;
     case TY_LIST: case TY_MAP: case TY_SET: case TY_GRID: case TY_ARRAY:
         diag_error(at, "a %s's key can't be a%s %s. Use an int, long, char, int2, int3, int4, enum, Entity, PlayerID "
                    "or text", set ? "set" : "map", t.kind == TY_ARRAY ? "n" : "",
@@ -2297,9 +2337,19 @@ static bool grid_cell_ok(const type t, const loc at)
     case TY_BOOL: case TY_BYTE: case TY_CHAR: case TY_INT: case TY_LONG: case TY_INT2: case TY_INT3: case TY_INT4: case TY_DOUBLE: case TY_FLOAT: case TY_FLOAT2: case TY_FLOAT3:
     case TY_FLOAT4: case TY_DOUBLE2: case TY_DOUBLE3: case TY_DOUBLE4: case TY_QUATERNION: case TY_FLOAT2X2: case TY_FLOAT3X3: case TY_FLOAT4X4:
     case TY_DOUBLE2X2: case TY_DOUBLE3X3: case TY_DOUBLE4X4: case TY_ENTITY:
-    case TY_LOCAL_ENTITY: case TY_PLAYER: case TY_COLOR: case TY_RECT: case TY_ENUM: case TY_ARRAY:
+    case TY_LOCAL_ENTITY: case TY_PLAYER: case TY_COLOR: case TY_RECT: case TY_ENUM:
+        return true;
+    case TY_ARRAY:
+        if (holds_shared(t)) {
+            diag_error(at, "a grid's cells can't hold a shared struct");
+            return false;
+        }
         return true;
     case TY_STRUCT:
+        if (holds_shared(t)) {
+            diag_error(at, "a grid's cells can't hold a shared struct");
+            return false;
+        }
         if (holds_render_resource(t)) {
             diag_error(at, "a grid's cells can't hold rendering resources, including inside a struct");
             return false;
@@ -3092,6 +3142,10 @@ static const expr *of_block_element(const expr *e)
 static bool through_element(const expr *e)
 {
     for (; e && (e->kind == E_MEMBER || e->kind == E_INDEX); e = e->object) {
+        if (e->kind == E_MEMBER && e->object && e->object->type.kind == TY_STRUCT
+            && e->object->type.decl && e->object->type.decl->is_shared) {
+            return false; // Field of a shared struct lives in its store, not inside an element copy
+        }
         if (e->kind == E_INDEX
             && (e->object->type.kind == TY_LIST || e->object->type.kind == TY_MAP || e->object->type.kind == TY_GRID
                 || e->object->type.kind == TY_ARRAY)) {
@@ -3209,6 +3263,7 @@ static bool element_path_in_place(const checker *c, const expr *target)
 // equal when every component is.
 static bool equatable(const type t)
 {
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return true;
     switch (t.kind) {
     case TY_BYTE: case TY_CHAR: case TY_INT: case TY_LONG: case TY_DOUBLE: case TY_FLOAT: case TY_BOOL: case TY_ENUM: case TY_ENTITY: case TY_LOCAL_ENTITY: case TY_PLAYER:
     case TY_STRING: case TY_INT2: case TY_INT3: case TY_INT4: case TY_FLOAT2: case TY_FLOAT3: case TY_FLOAT4:
@@ -3412,6 +3467,10 @@ static type check_expr_want_any(checker *c, expr *e, const type stored, const bo
     }
     // As in C#, `default` of a T? is nothing.
     if (want.kind == TY_OPTIONAL && (e->kind == E_NULL || e->kind == E_DEFAULT)) {
+        e->type = want;
+        return want;
+    }
+    if (want.kind == TY_STRUCT && want.decl && want.decl->is_shared && e->kind == E_NULL) {
         e->type = want;
         return want;
     }
@@ -3934,6 +3993,13 @@ static decl *component_placement(program *prog, decl *d, const bool local, const
             }
         }
         return d;
+    }
+    for (int i = 0; i < d->fields.count; i++) {
+        if (holds_shared(d->fields.items[i].type)) {
+            diag_error(at, "'" STR_FMT "' holds a shared struct, so it can't be placed in local storage",
+                       STR_ARG(d->name));
+            return d;
+        }
     }
     if (!d->local_placement) {
         decl *placed = NEW(decl);
@@ -6165,7 +6231,7 @@ static void check_type_rules(decl *g)
 // Whether a struct's own operator `op` takes two of it.
 static bool struct_has_operator(const type t, const tok_kind op)
 {
-    if (t.kind != TY_STRUCT) return false;
+    if (t.kind != TY_STRUCT || (t.decl && t.decl->is_shared)) return false;
     for (int i = 0; i < t.decl->methods.count; i++) {
         const decl *m = t.decl->methods.items[i];
         if (m->is_operator && m->op == op && m->params.count == 2 && same_type(m->params.items[0].type, t)
@@ -9812,7 +9878,7 @@ static bool json_holds(const type t, const bool players, type *why, const decl *
     case TY_STRUCT:
         // A T? field: what its value is, or `null` and a key left out for none
         if (t.decl->optional_of) return json_holds(t.decl->fields.items[0].type, players, why, in, at, outer, depth);
-        if (t.decl->builtin || t.decl->skin_kind || depth == JSON_TYPE_DEPTH) break;
+        if (t.decl->builtin || t.decl->skin_kind || t.decl->is_shared || depth == JSON_TYPE_DEPTH) break;
         for (int i = 0; i < depth; i++) {
             if (outer[i] == t.decl) return true;
         }
@@ -11426,6 +11492,7 @@ static type binary_result(const program *prog, const tok_kind op, const type l, 
         if (l.kind == TY_LOCAL_ENTITY && r.kind == TY_LOCAL_ENTITY) return T_BOOL_;
         if (l.kind == TY_ENUM && same_type(l, r)) return T_BOOL_;
         if (l.kind == TY_PLAYER && r.kind == TY_PLAYER) return T_BOOL_;
+        if (l.kind == TY_STRUCT && l.decl && l.decl->is_shared && same_type(l, r)) return T_BOOL_;
         // Two vectors of a size: one bool, true when every component is equal, false when any differs. An int
         // vector beside a float one widens, as it does for + and -.
         if (type_is_numeric(l) && type_is_numeric(r) && type_dim(l) > 1 && type_dim(l) == type_dim(r)) return T_BOOL_;
@@ -13768,7 +13835,7 @@ static type check_expr_any_raw(checker *c, expr *e)
             } else if (!compared) {
                 diag_error(null_side->at, "'null' can't be used with operator %s", op_str(e->op));
                 diag_note("null only works with == and !=, on a T?");
-            } else if (o.kind == TY_OPTIONAL) {
+            } else if (o.kind == TY_OPTIONAL || (o.kind == TY_STRUCT && o.decl && o.decl->is_shared)) {
                 t = T_BOOL_;
             } else if (o.kind == TY_FAILABLE) {
                 diag_error(null_side->at, "%s can fail, but it's never null", wrapped_what(other));
@@ -14136,6 +14203,13 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
     }
     if (c->parallel && !check_step_write(c, target, arg_of)) return false;
     if (c->compare && !check_compare_write(c, target)) return false;
+    // Writing a field of a `shared struct` mutates the shared store, not the holder.
+    for (const expr *part = target; part && (part->kind == E_MEMBER || part->kind == E_INDEX); part = part->object) {
+        if (part->kind == E_MEMBER && part->object && part->object->type.kind == TY_STRUCT
+            && part->object->type.decl && part->object->type.decl->is_shared) {
+            return true;
+        }
+    }
     if (target->kind == E_THIS) {
         if (target->type.kind == TY_ERROR) return false; // Code with no 'this', said already (check_this)
         diag_error(target->at, "'this' can't change");
@@ -14457,7 +14531,8 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
         vec_push(c->prog->fixes, f);
         return false;
     }
-    if (root->bind == BIND_FIELD && c->method && !c->method->is_mut_method) {
+    if (root->bind == BIND_FIELD && c->method && !c->method->is_mut_method
+        && !(c->method->owner && c->method->owner->is_shared)) {
         diag_error(root->at, "'" STR_FMT "' is read-only in '" STR_FMT "'", STR_ARG(root->name), STR_ARG(c->method->name));
         if (c->method->accessor) {
             diag_note("a getter can only read the fields. Make this change in a setter or a mut method");
@@ -15062,7 +15137,7 @@ static bool rows_plain(const type t, const int depth)
     case TY_DOUBLE3X3: case TY_DOUBLE4X4: case TY_COLOR: case TY_RECT: case TY_ENTITY: case TY_PLAYER: case TY_ENUM:
         return true;
     case TY_STRUCT:
-        if (!t.decl || depth > 16 || t.decl->task_handle || t.decl->asset_ref_of || t.decl->skin_kind) return false;
+        if (!t.decl || depth > 16 || t.decl->task_handle || t.decl->asset_ref_of || t.decl->skin_kind || t.decl->is_shared) return false;
         for (int i = 0; i < t.decl->fields.count; i++) {
             if (!rows_plain(t.decl->fields.items[i].type, depth + 1)) return false;
         }
@@ -17768,12 +17843,15 @@ static bool is_constant(const checker *c, const expr *e)
         return e->enum_shorthand || (e->object->kind == E_NAME && builtin_owner(e->object->name)
                                      && !names_own_member(c, e->object, e->member))
             || is_constant(c, e->object) || names_only(e);
-    case E_LITERAL:
+    case E_LITERAL: {
+        const decl *lt = find_type(c, e->name, e->at);
+        if (lt && lt->kind == DECL_STRUCT && lt->is_shared) return false;
         for (int i = 0; i < e->inits.count; i++) { // null: the nothing of a T? field, which checking the literal tells
             const expr *value = e->inits.items[i].value;
             if (value->kind != E_NULL && !is_constant(c, value)) return false;
         }
         return true;
+    }
     case E_LIST:
         return all_constant(c, e);
     case E_INDEX: // SIZES[2], Phase.Values()[i]: an element of a constant array or list, by a constant index
@@ -17871,6 +17949,10 @@ static type check_constant_expr(checker *c, expr *value, const bool typed, const
 static bool constant_element_ok(const type element, const char *what, const loc at)
 {
     if (element.kind == TY_ERROR) return false;
+    if (holds_shared(element)) {
+        diag_error(at, "a constant %s can't hold a shared struct", what);
+        return false;
+    }
     if (holds_heap(element) || holds_grid(element)) {
         diag_error(at, "a constant %s can only hold plain values, not %s", what, type_name(element));
         const field *f = NULL; // A struct's field that holds what a table can't
@@ -17945,6 +18027,10 @@ static type constant_type(const checker *c, const decl *k, const bool built)
     case TY_STRING: return t;
     case TY_STRUCT:
     case TY_ENUM:
+        if (holds_shared(t)) {
+            diag_error(at, "a constant can't hold a shared struct");
+            return T_ERR;
+        }
         if (holds_callable(t)) {
             diag_error(at, "a constant can't hold a callable: keep it in local state");
             return T_ERR;
@@ -19920,6 +20006,7 @@ static void order_struct(program *prog, decl *d)
         while (contained.kind == TY_ARRAY) contained = array_element(contained);
         if (contained.kind != TY_STRUCT) continue;
         decl *const inner = contained.decl;
+        if (inner->is_shared) continue; // Reference handle, not inline value
         if (inner->index == 1) {
             if (inner == d) {
                 diag_error(f->type_at, "struct '" STR_FMT "' can't contain itself", STR_ARG(d->name));
@@ -19941,7 +20028,7 @@ static bool holds_list(const type t)
 {
     if (t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET) return true;
     if (t.kind == TY_ARRAY) return holds_list(t.decl->fields.items[0].type);
-    if (t.kind != TY_STRUCT) return false;
+    if (t.kind != TY_STRUCT || (t.decl && t.decl->is_shared)) return false;
     for (int i = 0; i < t.decl->fields.count; i++) {
         if (holds_list(t.decl->fields.items[i].type)) return true;
     }
@@ -19956,7 +20043,7 @@ static bool holds_map_or_grid(const type t)
 {
     if (t.kind == TY_MAP || t.kind == TY_SET || t.kind == TY_GRID) return true;
     if (t.kind == TY_ARRAY || t.kind == TY_LIST) return holds_map_or_grid(t.decl->fields.items[0].type);
-    if (t.kind != TY_STRUCT) return false;
+    if (t.kind != TY_STRUCT || (t.decl && t.decl->is_shared)) return false;
     for (int i = 0; i < t.decl->fields.count; i++) {
         if (holds_map_or_grid(t.decl->fields.items[i].type)) return true;
     }
@@ -19972,7 +20059,7 @@ static bool holds_unsized_list(const type t)
         return holds_list(element) || holds_text(element) || element.kind == TY_GRID;
     }
     if (t.kind == TY_ARRAY) return holds_unsized_list(t.decl->fields.items[0].type);
-    if (t.kind != TY_STRUCT) return false;
+    if (t.kind != TY_STRUCT || (t.decl && t.decl->is_shared)) return false;
     for (int i = 0; i < t.decl->fields.count; i++) {
         if (holds_unsized_list(t.decl->fields.items[i].type)) return true;
     }
@@ -19995,7 +20082,7 @@ static bool holds_text(const type t)
 {
     if (t.kind == TY_STRING) return true;
     if (t.kind == TY_ARRAY) return holds_text(t.decl->fields.items[0].type);
-    if (t.kind != TY_STRUCT) return false;
+    if (t.kind != TY_STRUCT || (t.decl && t.decl->is_shared)) return false;
     for (int i = 0; i < t.decl->fields.count; i++) {
         if (holds_text(t.decl->fields.items[i].type)) return true;
     }
@@ -20012,8 +20099,18 @@ static void check_fields(checker *c, const decl *d)
         if (holds_local_task_in(f->type, NULL) && d->kind != DECL_STRUCT && d->kind != DECL_COMPONENT && !d->is_local) {
             diag_error(f->at, "a LocalTask field must be in local state");
         }
-        if (holds_callable(f->type) && d->kind != DECL_STRUCT && !d->is_local && d->kind != DECL_COMPONENT) {
-            diag_error(f->at, "a callable field must be local");
+        if (holds_callable(f->type) && ((d->kind != DECL_STRUCT && !d->is_local && d->kind != DECL_COMPONENT) || d->is_shared)) {
+            diag_error(f->at, d->is_shared ? "a shared struct can't hold a callable" : "a callable field must be local");
+        }
+        if (holds_shared(f->type)) {
+            const loc at = f->type_qual_at.line ? f->type_qual_at : f->type_at.line ? f->type_at : f->at;
+            if (d->is_command) {
+                diag_error(at, "a command can't hold a shared struct");
+            } else if (d->kind == DECL_INPUT) {
+                diag_error(at, "an input can't hold a shared struct");
+            } else if (d->is_local || d->part_of) {
+                diag_error(at, "local state can't hold a shared struct");
+            }
         }
         if (d->is_command && holds_map_or_grid(f->type)) {
             diag_error(f->type_at.line ? f->type_at : f->at, "a command can't hold a map, set or grid");
@@ -20581,7 +20678,7 @@ static const field *correction_field(const decl *d, const int depth)
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
         if (f->view_correction) return f;
-        if (f->type.kind == TY_STRUCT) {
+        if (f->type.kind == TY_STRUCT && !f->type.decl->is_shared) {
             const field *nested = correction_field(f->type.decl, depth + 1);
             if (nested) return nested;
         }
@@ -20699,7 +20796,7 @@ static const char *c_refuses(const type t)
     case TY_SINGLETON: return "singletons";
     case TY_OPTIONAL: return "T? values";
     case TY_STRUCT:
-    case TY_COMPONENT: return decl_holds_text(t.decl) ? "text or lists" : NULL;
+    case TY_COMPONENT: return holds_shared(t) ? "shared structs" : decl_holds_text(t.decl) ? "text or lists" : NULL;
     default: return NULL;
     }
 }
@@ -26783,6 +26880,7 @@ static void settle_heap_passes(checker *c)
 static bool type_in_heap(const type t, const int depth)
 {
     if (t.kind == TY_STRING || t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET || t.kind == TY_GRID) return true;
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return false;
     if (!t.decl || depth > 16) return false;
     if (t.kind != TY_STRUCT && t.kind != TY_ARRAY && t.kind != TY_OPTIONAL && t.kind != TY_FAILABLE) return false;
     for (int i = 0; i < t.decl->fields.count; i++) {
@@ -27436,7 +27534,7 @@ static void schedule(decl **list, const int n)
 // entity's (see gen_seeding in codegen.c). One in a list is the game's to seed.
 static bool holds_random(const program *prog, const type t)
 {
-    if (t.kind != TY_STRUCT) return false;
+    if (t.kind != TY_STRUCT || (t.decl && t.decl->is_shared)) return false;
     if (t.decl == prog->random) return true;
     for (int i = 0; i < t.decl->fields.count; i++) {
         if (holds_random(prog, t.decl->fields.items[i].type)) return true;
@@ -27955,7 +28053,7 @@ static bool holds_tracked(const type t, const int depth)
 {
     if (depth > 64) return false; // Itself, which order_struct said
     if (t.kind == TY_ARRAY) return holds_tracked(t.decl->fields.items[0].type, depth + 1);
-    if (t.kind != TY_STRUCT) return false;
+    if (t.kind != TY_STRUCT || (t.decl && t.decl->is_shared)) return false;
     if (t.decl->tracked) return true;
     for (int i = 0; i < t.decl->fields.count; i++) {
         if (holds_tracked(t.decl->fields.items[i].type, depth + 1)) return true;
@@ -27988,6 +28086,8 @@ static void keep_tracked(program *prog)
         }
     }
 }
+
+#include "shared_check.inc"
 
 bool check(program *prog)
 {
@@ -28705,6 +28805,7 @@ bool check(program *prog)
     assign_heaps(&c);
     derive_under(prog);
     settle_position_roots(&c);
+    analyze_shared_structs(prog);
     analyze_parallelism(prog);
     diag_phase("scheduling");
     return true;

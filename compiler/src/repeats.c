@@ -116,6 +116,8 @@ static bool plain_state(const decl *d, const int depth)
 static bool holds_grid(const type t, const int depth)
 {
     if (t.kind == TY_GRID) return true;
+    // A shared value is held by its handle, and its type may name itself
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return false;
     if (!t.decl || depth > 32 || (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_SINGLETON && t.kind != TY_FAILABLE)) return false;
     for (int i = 0; i < t.decl->fields.count; i++) {
         if (holds_grid(t.decl->fields.items[i].type, depth + 1)) return true;

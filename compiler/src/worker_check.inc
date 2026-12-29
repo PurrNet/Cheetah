@@ -2,7 +2,7 @@
 static bool worker_value_type(const type t, const int depth)
 {
     if (depth > 128) return false;
-    if (t.decl && (t.decl->callable || t.decl->asset_ref_of || t.decl->task_handle)) return false;
+    if (t.decl && (t.decl->callable || t.decl->asset_ref_of || t.decl->task_handle || t.decl->is_shared)) return false;
     switch (t.kind) {
     case TY_WORLD: case TY_QUERY: case TY_COMPONENT: case TY_SINGLETON:
     case TY_INPUT: case TY_RECORD: case TY_ACTION:
@@ -27,6 +27,7 @@ static bool worker_embed_event(const type t, const int depth)
     switch (t.kind) {
     case TY_EVENT: return true;
     case TY_OPTIONAL: case TY_FAILABLE: case TY_STRUCT: case TY_ARRAY: case TY_LIST: case TY_MAP: case TY_SET:
+        if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return false;
         for (int i = 0; i < t.decl->fields.count; i++) {
             if (worker_embed_event(t.decl->fields.items[i].type, depth + 1)) return true;
         }

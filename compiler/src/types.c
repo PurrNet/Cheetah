@@ -235,6 +235,7 @@ static int saturated(const int64_t size)
 layout type_layout(const type t)
 {
     if (t.kind == TY_BOOL || t.kind == TY_BYTE) return (layout){1, 1};
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return (layout){4, 4}; // uint32_t purr_store handle
     if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_EVENT) return decl_layout(t.decl);
     if (t.kind == TY_RECORD) return (layout){(int)sizeof(purr_devices), 4}; // The input's devices
     if (t.kind == TY_LONG) return (layout){8, 8};
@@ -308,6 +309,7 @@ bool type_holds_long_array(const type t)
         return elements > PURR_ARRAY_MOST || type_holds_long_array(element);
     }
     if (t.kind != TY_STRUCT) return false;
+    if (t.decl && t.decl->is_shared) return false;
     if (t.decl->long_arrays == 0) {
         t.decl->long_arrays = 1;
         for (int i = 0; i < t.decl->fields.count && t.decl->long_arrays == 1; i++) {
@@ -324,6 +326,7 @@ bool type_blends(const type t)
     if (type_dim(t) >= 2) return type_is_float_based(t);
     if (matrix_dim(t) > 0) return true;
     if (t.kind != TY_STRUCT) return false;
+    if (t.decl && t.decl->is_shared) return false;
     if (t.decl->optional_of) return false; // A T? field: a value or nothing, which nothing is between
     if (t.decl->interpolate) return true; // Its own way
     for (int i = 0; i < t.decl->fields.count; i++) {

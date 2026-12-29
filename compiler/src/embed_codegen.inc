@@ -137,14 +137,20 @@ static void embed_fix_value(sb *o, const type t, const char *lvalue, const char 
 // Turns `d`'s heap fields in `v` (a pointer to its value, as C) into the packet's handles for them.
 static void gen_embed_fix(gen *g, const decl *d)
 {
+    if (d->is_shared) return;
     sb *o = &g->c;
     path_list paths = {0};
     text_paths(d, "", &paths);
-    if (!paths.count) return;
+    bool any = false;
+    for (int i = 0; i < paths.count; i++) {
+        if (!paths.items[i].shared) { any = true; break; }
+    }
+    if (!any) return;
     const char *name = type_cname(d);
     sb_printf(o, "PURR_HELPER void purr_embed_fix_%s(%s *v, purr_packet *out)\n{\n    (void)out;\n", name, name);
     for (int i = 0; i < paths.count; i++) {
         const heap_path *hp = &paths.items[i];
+        if (hp->shared) continue;
         const type t = hp->list ? (type){TY_LIST, (decl *)hp->list}
                      : hp->map ? (type){hp->map->is_set ? TY_SET : TY_MAP, (decl *)hp->map}
                      : hp->grid ? (type){TY_GRID, (decl *)hp->grid}
@@ -159,9 +165,13 @@ static void gen_embed_fix(gen *g, const decl *d)
 
 static bool embed_has_fix(const decl *d)
 {
+    if (d->is_shared) return false;
     path_list paths = {0};
     text_paths(d, "", &paths);
-    return paths.count > 0;
+    for (int i = 0; i < paths.count; i++) {
+        if (!paths.items[i].shared) return true;
+    }
+    return false;
 }
 
 // The packers: each list, map, set and grid type's value into the packet's STRINGS, as purr/embed_game.h lays it out,
@@ -549,6 +559,7 @@ typedef enum embed_keeps { EMBED_KEEPS_NONE, EMBED_KEEPS, EMBED_KEEPS_CORRECTED 
 static bool embed_blends_plainly(const decl *d)
 {
     if (d->interpolate) return false;
+    if (d->is_shared) return true;
     for (int i = 0; i < d->fields.count; i++) {
         const type t = d->fields.items[i].type;
         if ((t.kind == TY_STRUCT || t.kind == TY_ARRAY) && t.decl && !embed_blends_plainly(t.decl)) return false;
@@ -1460,7 +1471,7 @@ static bool embed_kept(const type t)
     case TY_ACTION:
         return true;
     case TY_STRUCT:
-        return t.decl->builtin && !t.decl->optional_of;
+        return t.decl->is_shared || (t.decl->builtin && !t.decl->optional_of);
     case TY_ARRAY:
         return embed_kept(t.decl->fields.items[0].type);
     default:

@@ -35,7 +35,7 @@ typedef struct callable_captures { VEC(expr *) values; } callable_captures;
 static bool callable_contains(const type t, const decl *signature, const int depth)
 {
     if (t.decl == signature) return true;
-    if (depth > 64 || t.kind != TY_STRUCT) return false;
+    if (depth > 64 || t.kind != TY_STRUCT || t.decl->is_shared) return false;
     for (int i = 0; i < t.decl->fields.count; i++)
         if (callable_contains(t.decl->fields.items[i].type, signature, depth + 1)) return true;
     return false;
