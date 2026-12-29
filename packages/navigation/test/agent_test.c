@@ -414,6 +414,33 @@ static double ms(void)
     return (double)t.tv_sec * 1e3 + (double)t.tv_nsec * 1e-6;
 }
 
+// What a rollback costs: each tick the match goes back 8 and plays them again, to the same world. Milliseconds a tick, the
+// tick itself and its snapshot among them
+static double rolled_back(int ticks)
+{
+    enum { BACK = 8 };
+    static purr_world kept[BACK];
+    static purr_world again;
+    double spent = 0;
+    for (int t = 0; t < BACK + ticks; t++) {
+        const double from = ms();
+        const bool goes_back = t >= BACK;
+        if (goes_back) {
+            purr_world_copy(&again, &kept[t % BACK]);
+            for (int i = 0; i < BACK; i++) purr_world_tick(&again);
+        }
+        purr_world_copy(&kept[t % BACK], &w);
+        if (goes_back) spent += ms() - from;
+        if (goes_back) PURR_CHECK(purr_world_hash(&again) == purr_world_hash(&w));
+        const double ticked = ms();
+        purr_world_tick(&w);
+        if (goes_back) spent += ms() - ticked;
+    }
+    for (int i = 0; i < BACK; i++) purr_world_free(&kept[i]);
+    purr_world_free(&again);
+    return spent / ticks;
+}
+
 PURR_TEST(agent_crowd)
 {
     start();
@@ -429,8 +456,12 @@ PURR_TEST(agent_crowd)
     from = ms();
     for (int i = 0; i < 240; i++) purr_world_tick(&w);
     const double walked = (ms() - from) / 240;
+    const double walked_back = rolled_back(40);
     hike(41, purr_f3(0, 0, 0), 0, false);
     from = ms();
     for (int i = 0; i < 60; i++) purr_world_tick(&w);
-    printf("    1,000 agents a tick: %.3f ms standing, %.3f walking, %.3f with half told where to each tick; %.2f ms to send them all\n", stood, walked, (ms() - from) / 60, sent);
+    const double chased = (ms() - from) / 60;
+    printf("    1,000 agents a tick: %.3f ms standing, %.3f walking, %.3f with half told where to each tick; %.2f ms to send them all\n", stood, walked, chased, sent);
+    const double chased_back = rolled_back(40);
+    printf("    ...with 8 ticks played again each tick: %.3f ms walking, %.3f with half told where to\n", walked_back, chased_back);
 }
