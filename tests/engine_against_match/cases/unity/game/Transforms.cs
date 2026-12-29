@@ -79,12 +79,23 @@ public class Transforms : CasesGame
             Watch(scripted, "place turn size");
             Watch(Thing("Under", V(0, 1, 0), V(0, 0, 0), scripted), "place turn size");
         }
-        Scenario("parents/carried", 2, "A script picks a box up into its hand by SetParent, carries it and throws it.", Place(0.15f, 3), Turn(12, 4));
-        Ground();
-        var holder = Capsule("Holder", V(0, 1));
-        Object.DestroyImmediate(holder.GetComponent<Collider>());
-        var box = Watch(Body(Box("Box", V(2, 0.26f, 1), V(0.5f, 0.5f, 0.5f))), "place");
-        Watch(Script(holder, "Holder", "hand", Thing("Hand", V(0.5f, 0.5f, 0.5f), V(0, 30, 0), holder), "thing", box), "place turn");
+        foreach (var stays in new[] { true, false })
+        {
+            Scenario($"parents/carried{(stays ? "" : "_local")}", 2, $"A script picks a box up into its hand by SetParent(hand{(stays ? "" : ", false")}) and a localPosition of nothing, carries it and throws it.", Place(0.15f, 3), Turn(12, 4));
+            Ground();
+            var holder = Capsule("Holder", V(0, 1));
+            Object.DestroyImmediate(holder.GetComponent<Collider>());
+            var box = Watch(Body(Box("Box", V(2, 0.26f, 1), V(0.5f, 0.5f, 0.5f))), "place");
+            Watch(Script(holder, stays ? "Holder" : "LocalHolder", "hand", Thing("Hand", V(0.5f, 0.5f, 0.5f), V(0, 30, 0), holder), "thing", box), "place turn");
+        }
+        foreach (var kind in new[] { "plain", "scripted" })
+        {
+            Scenario($"parents/held_{kind}", 1.6f, $"The same with a {kind} object that has no body: SetParent(hand, false), a localPosition of nothing, and SetParent(null) at tick 60.");
+            var holder = Thing("Holder", V(0, 1));
+            var thing = Thing("Thing", V(2, 0, 1), V(0, 0, 20));
+            Watch(kind == "plain" ? thing : Script(thing, "Mover"), "place turn");
+            Watch(Script(holder, "Keeper", "hand", Thing("Hand", V(0.5f, 0.5f, 0.5f), V(0, 30, 0), holder), "thing", thing), "place turn");
+        }
         Scenario("parents/prefab_under", 0.5f, "A prefab instance with a scale of its own and an overridden child, under a parent that is turned and uneven.");
         var made = Thing("Made");
         Thing("Part", V(1, 0, 0), V(0, 0, 45), made);

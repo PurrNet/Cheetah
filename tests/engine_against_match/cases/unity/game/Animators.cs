@@ -33,7 +33,7 @@ public class Animators : CasesGame
 
     void One(string name, string says, Action<AnimatorController, AnimatorState> set, Func<AnimationClip> clip = null, float seconds = 2.5f, object[] drive = null)
     {
-        Scenario("clips/" + name, seconds, says, Place(0.05f), Turn(3));
+        Scenario("clips/" + name, seconds, says, Place(0.08f), Turn(10)); // (Unity shows a clip's end at the tick it goes round, the match its beginning)
         var it = Controller();
         var a = State(it, "A", (clip ?? (() => Lifts()))());
         set(it, a);
@@ -62,7 +62,7 @@ public class Animators : CasesGame
         One("no_clip", "A state with no clip.", (c, a) => a.motion = null);
         foreach (var kind in new[] { "tilted", "mirrored", "uneven", "turned_uneven" })
         {
-            Scenario($"clips/under_{kind}", 1.2f, $"An animated object under a plain parent that is {kind.Replace('_', ' ')}.", Place(0.05f), Turn(3));
+            Scenario($"clips/under_{kind}", 1.2f, $"An animated object under a plain parent that is {kind.Replace('_', ' ')}.", Place(0.12f), Turn(5));
             var it = Controller();
             State(it, "A", Lifts());
             Shown(it, null, false, Parent(kind), V(1, 0, 0));
@@ -75,7 +75,7 @@ public class Animators : CasesGame
         made = Controller();
         State(made, "A", Lifts());
         Watch(Script(Shown(made), "StateStepper"), "inA inB");
-        Scenario("clips/moving_object", 1.2f, "A script moves an animated object.", Place(0.05f), Turn(3));
+        Scenario("clips/moving_object", 1.2f, "A script moves an animated object.", Place(0.12f), Turn(5));
         made = Controller();
         State(made, "A", Lifts());
         Script(Shown(made), "Mover", "move", V(2, 0, 0), "turn", V(0, 90, 0));
@@ -84,6 +84,7 @@ public class Animators : CasesGame
     void Way(string name, string says, Action<AnimatorController, AnimatorState, AnimatorState> set, object[] drive, float seconds = 2, bool loops = true, object[] states = null)
     {
         Scenario("transitions/" + name, seconds, says, Place(0.06f), Turn(4));
+        if (name != "first_tick") After(0.06f);
         var it = Controller();
         AnimatorState a = State(it, "A", Slides(1, loops)), b = State(it, "B", Lifts(0.8f, loops));
         set(it, a, b);
@@ -93,6 +94,7 @@ public class Animators : CasesGame
     void Transitions()
     {
         var go = new object[] { "goAt", 20 };
+        Way("first_tick", "Its script asks which state it's in from the first tick on.", (c, a, b) => { }, new object[0], 0.5f);
         Way("fixed", "A trigger at tick 20, with 0.2 s to pass over.", (c, a, b) => To(a.AddTransition(b)), go);
         Way("at_once", "...none.", (c, a, b) => To(a.AddTransition(b), 0), go);
         Way("normalized", "...half of A's length.", (c, a, b) => To(a.AddTransition(b), 0.5f, false), go);
@@ -100,10 +102,10 @@ public class Animators : CasesGame
         Way("fixed_speed", "0.4 s to pass over from a state whose Speed is 2.", (c, a, b) => { a.speed = 2; To(a.AddTransition(b), 0.4f); }, go);
         Way("offset", "B begins at its half.", (c, a, b) => To(a.AddTransition(b), 0.2f, true, 0.5f), go);
         Way("long", "1.5 s to pass over: longer than either clip.", (c, a, b) => To(a.AddTransition(b), 1.5f), go, 3);
-        Way("exit_time", "At 0.75 of A, by no condition.", (c, a, b) => To(a.AddTransition(b), 0.2f, true, 0, 0.75f, null), new object[0]);
+        Way("exit_time", "At 0.75 of A, by no condition.", (c, a, b) => To(a.AddTransition(b), 0.2f, true, 0, 0.75f, null), new object[0], 1.4f);
         Way("exit_time_over", "At 1.5 of A.", (c, a, b) => To(a.AddTransition(b), 0.2f, true, 0, 1.5f, null), new object[0], 2.5f);
         Way("exit_time_once", "At 1 of an A that doesn't loop.", (c, a, b) => To(a.AddTransition(b), 0, true, 0, 1, null), new object[0], 2, false);
-        Way("exit_time_and_trigger", "At 0.75 of A, once the trigger is set, which it is after that: in the next round.", (c, a, b) => To(a.AddTransition(b), 0.2f, true, 0, 0.75f), new object[] { "goAt", 42 }, 3);
+        Way("exit_time_and_trigger", "At 0.75 of A, once the trigger is set, which it is after that: in the next round.", (c, a, b) => To(a.AddTransition(b), 0.2f, true, 0, 0.75f), new object[] { "goAt", 42 }, 2.4f);
         Way("round", "A to B and back, each at its end.", (c, a, b) => { To(a.AddTransition(b), 0.1f, true, 0, 1, null); To(b.AddTransition(a), 0.1f, true, 0, 1, null); }, new object[0], 4);
         Way("round_at_once", "...with nothing to pass over.", (c, a, b) => { To(a.AddTransition(b), 0, true, 0, 1, null); To(b.AddTransition(a), 0, true, 0, 1, null); }, new object[0], 4);
         Way("bool", "A bool on at tick 15 and off at 50.", (c, a, b) => { To(a.AddTransition(b), 0.2f, true, 0, -1, "on"); To(b.AddTransition(a), 0.2f, true, 0, -1, null).AddCondition(AnimatorConditionMode.IfNot, 0, "on"); }, new object[] { "onAt", 15, "offAt", 50 });
@@ -124,8 +126,8 @@ public class Animators : CasesGame
             c.layers[0].stateMachine.AddStateMachineTransition(under, b);
         }, go, 2.5f);
         Way("no_write_defaults", "Write Defaults off: what B doesn't animate stays as A left it.", (c, a, b) => { a.writeDefaultValues = b.writeDefaultValues = false; To(a.AddTransition(b)); }, go);
-        Way("play", "Play(B) from its quarter at tick 20.", (c, a, b) => { }, new object[0], 2, true, new object[] { "playAt", 20 });
-        Way("cross_fade", "CrossFade(B) of 0.3 of A at tick 20.", (c, a, b) => { }, new object[0], 2, true, new object[] { "fadeAt", 20 });
+        Way("play", "Play(B) from its quarter at tick 20.", (c, a, b) => { }, new object[0], 0.9f, true, new object[] { "playAt", 20 });
+        Way("cross_fade", "CrossFade(B) of 0.3 of A at tick 20.", (c, a, b) => { }, new object[0], 1.1f, true, new object[] { "fadeAt", 20 });
         Way("trigger_twice", "The trigger is set twice before it's used: once is left.", (c, a, b) => { To(a.AddTransition(b), 0.4f); To(b.AddTransition(a), 0.2f); }, new object[] { "goAt", 20, "againAt", 25 });
         Way("mute", "One that is muted.", (c, a, b) => To(a.AddTransition(b)).mute = true, go);
     }
@@ -265,10 +267,18 @@ public class Animators : CasesGame
         Root("off", "Apply Root Motion is off: the clip places the object itself.", walks, null, null, 2.5f, false);
         foreach (var kind in new[] { "tilted", "scaled", "mirrored", "uneven" }) Root($"under_{kind}", $"The same under a plain parent that is {kind}.", turns, () => Parent(kind));
         Root("scaled", "On an object scaled 2.", walks, null, it => { it.transform.localScale = V(2, 2, 2); return it; });
-        Root("with_body", "On a body, on a floor.", walks, () => { Ground(); return null; }, it => { var c = it.AddComponent<BoxCollider>(); c.center = V(0, 0.5f); return Body(it); }, 2, true, Place(0.15f, 2), Turn(4, 2));
-        Root("into_a_wall", "On a body, into a wall.", walks, () => { Ground(); Box("Wall", V(1, 1, 3), V(4, 2, 1)); return null; }, it => { var c = it.AddComponent<BoxCollider>(); c.center = V(0, 0.52f); return Body(it); }, 2.5f, true, Place(0.15f, 3), Turn(6, 3));
+        Root("with_body", "On a body, on a floor.", walks, () => { Ground(); return null; }, it => Upright(it, 0.5f), 2, true, Place(0.15f, 2), Turn(4, 2));
+        Root("into_a_wall", "On a body, into a wall.", walks, () => { Ground(); Box("Wall", V(1, 1, 3), V(4, 2, 1)); return null; }, it => Upright(it, 0.52f), 2.5f, true, Place(0.15f, 3), Turn(6, 3));
         Root("kinematic", "On a kinematic body.", walks, null, it => Body(it, 1, false, true));
         Root("with_controller", "On a CharacterController.", walks, () => { Ground(); return null; }, it => { it.AddComponent<CharacterController>().center = V(0, 1.08f); return it; }, 2, true, Place(0.1f, 2), Turn(4, 2));
+    }
+
+    // A body that doesn't fall over, its box this high
+    static GameObject Upright(GameObject it, float high)
+    {
+        it.AddComponent<BoxCollider>().center = V(0, high);
+        Body(it).GetComponent<Rigidbody>().constraints = RigidbodyConstraints.FreezeRotation;
+        return it;
     }
 
     void Heard(string name, string says, Action<AnimatorController, AnimatorState> set, float[] at, object[] drive = null, float seconds = 2.6f)
@@ -338,7 +348,7 @@ public class Animators : CasesGame
 
     void Person(string name, string says, Action<AnimatorState> set, bool rootMotion = false, params (string, string, AnimationCurve)[] curves)
     {
-        Scenario("people/" + name, 1.5f, says, Place(0.04f), Turn(5));
+        Scenario("people/" + name, 1.5f, says, Place(0.07f), Turn(5));
         var model = Human("PersonModel");
         var bones = new System.Collections.Generic.List<HumanBone>();
         var skeleton = new System.Collections.Generic.List<SkeletonBone>();

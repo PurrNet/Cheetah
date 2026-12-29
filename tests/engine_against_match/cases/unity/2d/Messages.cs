@@ -95,7 +95,7 @@ public class Messages2D : Cases2D
         Scenario("triggers/hollow", 2, "A ball falls through a trigger with a gap in it, in at its top, out in the gap, and in again.", Loose);
         Heard(Script(Trigger(Polygon("Zone", V(0, 0), Hollow)), "Listener2D"), Ins);
         Body(Ball("Ball", V(-0.5f, 2.5f), 0.1f));
-        Scenario("triggers/hitbox", 2, "A child's trigger of a body meets a box: the child's script and the body's both hear it.", Loose);
+        Scenario("triggers/hitbox", 1.4f, "A child's trigger of a body meets a box: the child's script and the body's both hear it.", Loose);
         var body = Heard(Script(Script(Body(Box("Body", V(-3, 0), Vector2.one), 1, 0), "Listener2D"), "Spinner2D", "speed", P(3, 0)), Ins);
         Heard(Script(Trigger(Box("Sword", V(1, 0), P(1, 0.2f), 0, body)), "Listener2D"), Ins);
         Box("Dummy", V(1, 0), Vector2.one);

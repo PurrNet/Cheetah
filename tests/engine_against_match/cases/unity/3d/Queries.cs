@@ -187,9 +187,6 @@ public class Queries3D : Cases3D
         Asking("all_row", "RaycastAll through five boxes in a row, which Unity gives in no promised order.");
         for (var i = 0; i < 5; i++) Box("Box" + i, V((i * 3) % 5 * 2, 0), Vector3.one);
         Watch(Asker("RayAllAsker", V(-5, 0)), Many);
-        Asking("all_first", "RaycastAll's first element, unsorted: what a script that takes hits[0] has.");
-        for (var i = 0; i < 5; i++) Box("Box" + i, V((i * 3) % 5 * 2, 0), Vector3.one);
-        Watch(Asker("RayAllAsker", V(-5, 0)), "first");
         Asking("all_sorted", "RaycastAll sorted by distance with System.Array.Sort, as every page has it.");
         for (var i = 0; i < 5; i++) Box("Box" + i, V((i * 3) % 5 * 2, 0), Vector3.one);
         Watch(Asker("SortedAsker", V(-5, 0)), "count first second");

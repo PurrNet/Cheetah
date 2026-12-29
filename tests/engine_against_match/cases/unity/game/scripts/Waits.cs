@@ -29,6 +29,7 @@ public class Waits : SimulatedIdentity
         if (how == 14) StartCoroutine(Seconds(0.07f));
         if (how == 15) StartCoroutine(Fade());
         if (how == 16) Invoke(nameof(Ring), 0);
+        if (how == 17) StartCoroutine(Each());
     }
 
     [Simulate]
@@ -51,6 +52,8 @@ public class Waits : SimulatedIdentity
     IEnumerator Steps() { for (int i = 0; i < 30; i++) { yield return new WaitForFixedUpdate(); count++; } ended = ticks; }
 
     IEnumerator Until() { yield return new WaitUntil(() => ready); count++; ended = ticks; }
+
+    IEnumerator Each() { while (count < 500) { yield return new WaitUntil(() => ready); count++; } }
 
     IEnumerator While() { yield return new WaitWhile(() => !ready); count++; ended = ticks; }
 

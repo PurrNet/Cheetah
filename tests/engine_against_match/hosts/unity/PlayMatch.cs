@@ -184,6 +184,7 @@ namespace EngineAgainstMatch
                 return;
             }
             EditorBuildSettings.scenes = all.scenarios.Select(s => new EditorBuildSettingsScene(s.scene, true)).ToArray();
+            AssetDatabase.SaveAssets(); // (purr reads that list's file, and the runner what the editor has: the first scene of another list stands still)
             PurrBuild.Changed();
             var built = PurrBuild.Now();
             Run.Say($"{all.scenarios.Count} scenarios {(built ? "built" : "refused")}");
@@ -197,15 +198,16 @@ namespace EngineAgainstMatch
                 return;
             }
             var of = all.scenarios.ToDictionary(s => s, s => new HashSet<string>(s.assets.Append(s.scene).Concat(s.scripts.Select(n => $"Assets/Game/{n}.cs"))));
+            var asked = all.scenarios.ToArray(); // (a second message of one that's dropped is still its own)
             var dropped = 0;
             foreach (var m in PurrBuild.Messages)
             {
                 var code = Regex.Match(m.text, @"\b(P[A-Z]{2}\d{4})\b");
-                var named = all.scenarios.Where(s => m.text.Contains(s.scene)).ToArray();
-                foreach (var one in named.Length > 0 ? named : all.scenarios.Where(s => m.file != null && of[s].Contains(m.file)).ToArray())
+                var named = asked.Where(s => m.text.Contains(s.scene)).ToArray();
+                foreach (var one in named.Length > 0 ? named : asked.Where(s => m.file != null && of[s].Contains(m.file)).ToArray())
                 {
                     Said(all, one, !m.error ? "warned" : code.Success ? "refused" : "broken", code.Value, m.text);
-                    if (!m.error) continue;
+                    if (!m.error || !all.scenarios.Contains(one)) continue;
                     Drop(all, one);
                     dropped++;
                 }

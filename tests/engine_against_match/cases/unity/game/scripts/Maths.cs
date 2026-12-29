@@ -12,7 +12,7 @@ public class Maths : SimulatedIdentity
     void FixedUpdate()
     {
         ticks++;
-        t = ticks * 0.1f - 2;
+        t = ticks * 0.1f - 2.03f; // (no whole number times 5, where the last bit says which way it's rounded)
         steps = new Vector3(Mathf.SmoothStep(0, 3, t), Mathf.PingPong(t, 1), Mathf.Repeat(t, 1.5f));
         angles = new Vector3(Mathf.DeltaAngle(t * 100, 350), Mathf.LerpAngle(350, 20, t), Mathf.MoveTowardsAngle(t * 100, 90, 20));
         wholes = new Vector3(Mathf.Round(t * 5), Mathf.Floor(t * 5), Mathf.Ceil(t * 5));

@@ -36,7 +36,7 @@ public class Lives : CasesGame
         Ground();
         Watch(Script(Body(Ball("Ball", V(0, 2))), "Sequence", "last", 45), "said");
 
-        var waits = new[] { "null", "seconds", "fixed_update", "until", "while", "nested", "stopped", "by_name", "stop_all", "invoke", "invoke_repeating", "cancel_invoke", "no_seconds", "break", "short", "fade", "invoke_0" };
+        var waits = new[] { "null", "seconds", "fixed_update", "until", "while", "nested", "stopped", "by_name", "stop_all", "invoke", "invoke_repeating", "cancel_invoke", "no_seconds", "break", "short", "fade", "invoke_0", "until_each" };
         for (var how = 0; how < waits.Length; how++)
         {
             Scenario($"waits/{waits[how]}", 1.2f, $"A coroutine or an Invoke counts on: {waits[how].Replace('_', ' ')}.", how == 15 ? Count(2) : Count(1));

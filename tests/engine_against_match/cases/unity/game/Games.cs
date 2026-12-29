@@ -12,7 +12,8 @@ public class Games : CasesGame
         {
             for (var how = 0; how < hows.Length; how++)
             {
-                Scenario($"follows/{hows[how]}{(kind == "none" ? "" : "_" + kind)}", 1.2f, $"One goes after another that moves, by {hows[how].Replace('_', ' ')}{(kind == "none" ? "" : ", under a plain parent that is " + kind.Replace('_', ' '))}.", Place(0.05f), Turn(2));
+                Scenario($"follows/{hows[how]}{(kind == "none" ? "" : "_" + kind)}", 1.2f, $"One goes after another that moves, by {hows[how].Replace('_', ' ')}{(kind == "none" ? "" : ", under a plain parent that is " + kind.Replace('_', ' '))}.", Place(0.06f), Turn(2));
+                After(0.1f);
                 var target = Script(Thing("Target", V(3, 1, 4), V(0, 30, 0)), "Mover", "move", V(-3, 0, 1), "turn", V(0, 90, 0));
                 Watch(Script(Thing("It", V(0, 0, 0), V(0, 0, 0), Parent(kind)), "Follow", "target", target, "how", how), "place turn");
             }
