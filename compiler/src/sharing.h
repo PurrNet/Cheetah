@@ -53,7 +53,7 @@
 // Purr's own code, a package's and what a front end writes that no developer did, is taken at its word: what it makes is
 // nobody else's.
 //
-// Nothing of it changes what is compiled: `purrc --sharing <file>` writes what it found, and no game.
+// `purrc --sharing <file>` writes what it found, and no game.
 
 // What the pass is asked for: where to write, and which structs are plain values in the language the game is written in
 // (C#'s structs and tuples), by name with commas between them. Every other struct of the game's is an object.
@@ -62,4 +62,75 @@ typedef struct sharing_options {
     const char *values;
 } sharing_options;
 
+// Goes through a game that's checked, and leaves what it found in `prog->found`
 void settle_sharing(program *prog);
+
+// What it found, to compile the game by.
+//
+// It's asked by names and by where things are written, so the game may have been parsed and checked again since. `code`
+// is the function, system or method a line is in, a generic's own instance; `at` is that of the statement or the
+// expression. Purr's own code isn't gone through: of its locals this says SHARING_PLAIN, and they are the values they
+// always were. The answers hold together only: a place that isn't kept twice is right for as long as every local is
+// compiled as what this says it is, and nothing else decides that a second time.
+//
+// Which places. A place that's kept twice is so in all the game. An object goes from one that is to one that isn't only by
+// a copy (`.Copy()`, SHARING_COPY), and the other way only where nothing else has it: the store takes it in at that line.
+// Two lists one of which went to the other's place keep what's in them the same way.
+//
+// What a local is. A name is never one for a place kept twice on one way through the code and for one that isn't on
+// another. So a local that a line gives what's in a place kept twice has the store's number, whatever sharing_is says: that is
+// how it is where the object isn't in the store. The same of what a call hands a function, for that call.
+typedef struct sharing_found sharing_found;
+
+typedef enum sharing_is {
+    SHARING_PLAIN,  // Nothing with an object in it, or Purr's own code
+    // It has the object itself, and nothing else does: what the line makes, or a call gives that has kept it nowhere
+    SHARING_OWN,
+    // It's the own name of the place the line says (`bag[i]`, `row.items`), or of what the local there is or has. That is a
+    // chain: what it starts at (a component, a parameter, an object some local has itself), then each field and each
+    // index AS IT WAS ON THAT LINE (`i` may change after). It isn't the memory that was there: a list on the way may
+    // grow. A foreach's variable is one of the element, a map's TryGet one of what's under the key
+    SHARING_NAME,
+    // The object as it is on this line, for reading: what a call gave, what's in a copy of a component or a plain
+    // value, or one of a class nothing changes
+    SHARING_COPY,
+    // The one or the other, as the value goes: `a ?? Item { }`. Where it's a place, its name; where it's made, its own
+    SHARING_EITHER,
+} sharing_is;
+
+// What a line does to a local or a parameter besides, in the order it happens. The value and what the target is in are
+// worked out before any of it
+typedef enum sharing_turn_kind {
+    // Before the line puts something else there, or takes out what's there: the object of the place it names moves into
+    // the local, which has it itself from here on. No other name for it is used after
+    SHARING_TAKES,
+    // The object the local has itself moves to where the line puts it, and it's a name for that place from here on. Only
+    // where that is what the line puts: not where the local is a name by then, by another way through the code, nor where
+    // it's the other one of `early ? x : y`
+    SHARING_PUTS,
+    // It's a name for what the line moves, or for something in that: its chain starts from the new place now
+    SHARING_GOES,
+} sharing_turn_kind;
+
+typedef struct sharing_turn {
+    sharing_turn_kind kind;
+    loc local; // Where the local or the parameter is declared
+    str name;  // `this` for a method's own value, which has no declaration
+} sharing_turn;
+
+// Whether no object is kept twice. Then the game compiles as it does without any of this
+bool sharing_none(const sharing_found *found);
+
+// Whether a field keeps its objects twice. `depth` 0 is the object in the field, 1 those in the list or the map there, and
+// so on
+bool sharing_field(const sharing_found *found, const decl *owner, const field *f, int depth);
+
+// ...and a local, of an object it has itself
+bool sharing_local(const sharing_found *found, const decl *code, const stmt *local, int depth);
+
+// What `local` is from the line at `at` on: its declaration (a foreach, an `out var` and an `is var` are theirs), an
+// assignment to it, or the argument where it's one `out` already declared
+sharing_is sharing_binds(const sharing_found *found, const decl *code, const stmt *local, loc at);
+
+// What the assignment or the call at `at` does to locals and parameters, or NULL with a count of 0
+const sharing_turn *sharing_turns(const sharing_found *found, const decl *code, loc at, int *count);

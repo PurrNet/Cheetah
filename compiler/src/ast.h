@@ -2462,6 +2462,7 @@ typedef struct program {
     VEC(replaced_param) replaced_params; // The `mut` parameters whose code puts another object in them
     const char *plain_values;  // The structs that are values in their language too, by name with commas between them
     const struct sharing_options *sharing; // purrc --sharing: which places keep objects nobody else keeps (sharing.h), or NULL
+    const struct sharing_found *found;     // ...and what that found
     bool tweaks_live;         // A dev build with tweaks: code reads them from PurrTweaks (BIND_TWEAK), which they change through
     VEC(decl *) left_out;     // `dev` declarations a build without dev left out, for code naming one to be told why
     VEC(const char *) tweak_files; // The .tweaks files the build read, absolute
