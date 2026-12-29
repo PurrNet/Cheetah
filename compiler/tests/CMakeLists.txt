@@ -613,6 +613,10 @@ purr_e2e_test(identity_lookups_handed_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/i
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-made-from/identity-made-from.purr.expected"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_made_from_run/game.purr" COPYONLY)
 purr_e2e_test(identity_made_from_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_made_from_run/game.purr")
+# `new Foo()` and `default` of a struct whose fields have starting values, as .NET has them (compiler/csharp/tests/identity-defaults)
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-defaults/identity-defaults.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_defaults_run/game.purr" COPYONLY)
+purr_e2e_test(identity_defaults_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_defaults_run/game.purr")
 # `BroadcastMessage` and `SendMessageUpwards` by a name (compiler/csharp/tests/identity-messages-broadcast): each class
 # of the game with the method, on each object under the sender or above it that is on, in Unity's order of them, the
 # classes in the order of their files

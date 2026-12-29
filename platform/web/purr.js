@@ -1990,6 +1990,24 @@
     let shared = false;  // Its memory is shared
     let threads = [];    // Its workers
     let nextThread = 1;
+    let saidOneThread = false;
+
+    // A page that can't share memory plays all the same, only slower: said once, in the browser's console, with
+    // what is in the way on this page and what to change.
+    function sayOneThread() {
+        if (saidOneThread) return;
+        saidOneThread = true;
+        const headers = 'the headers Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: require-corp';
+        const hosted = 'If a site hosts the game for you, look for a SharedArrayBuffer option in its settings.';
+        const why = globalThis.crossOriginIsolated === true ? 'This browser doesn\'t have it. Use a current one.'
+            : location.protocol === 'file:' ? `This page was opened from disk. Serve its folder with ${headers}.`
+            : globalThis.isSecureContext === false ? `This page is on http://. Serve it over https:// or from localhost, with ${headers}.`
+            : globalThis.parent && globalThis.parent !== globalThis ? `This page is in a frame. It and the page around it both need ${headers}, `
+                + `and the iframe needs allow="cross-origin-isolated". ${hosted}`
+            : `Serve this page with ${headers}. ${hosted}`;
+        console.warn('purr: this page has no shared memory (SharedArrayBuffer), so the game runs on one thread: it\'s slower, and '
+            + `compiled workers can't start outside a match. ${why}`);
+    }
 
     function endThreads() {
         for (const worker of threads) worker.terminate();
@@ -2637,7 +2655,7 @@
                 } catch (error) { // No room for it, as on some phones: one thread
                     printErr('purr: running on one thread: ' + error);
                 }
-            }
+            } else if (wanted.shared) sayOneThread();
             if (!isShared && wanted.shared) {
                 bytes = bytes.slice();
                 bytes[wanted.flagsAt] &= ~2;

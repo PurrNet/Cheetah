@@ -151,9 +151,10 @@ namespace PurrNet.Cheetah.Editor
         }
 
         // While a match plays, Unity's load of changed scripts waits for Play's end (PurrSettings.holdScriptsWhilePlaying):
-        // loading them while playing ends the match, as the runner's objects are disabled and its game let go of. The
-        // scripts still compile, so the simulation's side of a change is lowered, built and taken in; what plain C# is
-        // goes with the reload, when Play ends. Unity's own count of holds is kept even: one hold, one release.
+        // loading them while playing ends the match, as the runner's objects are disabled and its game let go of. Unity
+        // compiles nothing either while they are held (seen on Unity 6), so PurrLive lowers the simulation's side of a
+        // change, which is built and taken in; what plain C# is goes with the reload, when Play ends. Unity's own count
+        // of holds is kept even: one hold, one release.
         static void HoldScripts()
         {
             if (SessionState.GetBool(HeldKey, false) || !PurrSettings.instance.holdScriptsWhilePlaying || PurrRunner.current == null) return;
@@ -175,9 +176,10 @@ namespace PurrNet.Cheetah.Editor
         // Script Changes While Playing): 0 compiles and loads them while playing, 1 when Play ends, 2 ends Play first.
         // Read, never written: the preference is the editor's user's.
         internal static int ScriptsWhilePlaying => EditorPrefs.GetInt("ScriptCompilationDuringPlay", 0);
-        const int AfterPlay = 1;
+        const int AfterPlay = 1, EndsPlay = 2;
 
-        internal static bool ScriptsCompileAfterPlay => ScriptsWhilePlaying == AfterPlay;
+        // Whether a script that changes now is Unity's only once Play ends: as its user set it, or as it is held (HoldScripts)
+        internal static bool ScriptsCompileAfterPlay => ScriptsWhilePlaying == AfterPlay || ScriptsHeld && ScriptsWhilePlaying != EndsPlay;
 
         // Whether a build in Play has Unity's own compile to wait for. Unity 7 begins one it was told to leave for
         // Play's end at once, and says it finished only then. What it lowers goes beside the match's (PurrLiveHold).
@@ -1258,9 +1260,8 @@ namespace PurrNet.Cheetah.Editor
             }
             if (!generated) return;
             const string preference = "Preferences > General > Script Changes While Playing";
-            var scripts = ScriptsWhilePlaying;
-            var then = scripts == AfterPlay || ScriptsHeld && scripts != 2 ? "That happens when Play ends."
-                : scripts == 2 ? $"Unity will stop playing first. To keep playing, set {preference} to Recompile After Finished Playing."
+            var then = ScriptsCompileAfterPlay ? "That happens when Play ends."
+                : ScriptsWhilePlaying == EndsPlay ? $"Unity will stop playing first. To keep playing, set {preference} to Recompile After Finished Playing."
                 : "That ends the match. To keep playing, turn on Hold script reloads while playing in Project Settings > PurrNet Cheetah.";
             Debug.LogFormat(LogType.Warning, LogOption.NoStacktrace, null, "{0}",
                 $"purr: the game's types changed. The match runs the new build, but new and changed fields don't show in Unity until its scripts reload. {then}");

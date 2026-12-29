@@ -149,6 +149,8 @@ typedef struct map_field {
     bool listeners; // A UnityEvent the simulation raises: its Inspector's listeners (unity_listeners.inc)
     bool player_slots; // A PlayerID array with slots declared in code
     bool turned; // A GameObject the simulation turns on and off and never asks the place of (unity_referenced.inc)
+    char *starts; // What the struct in it starts with, `Stats { hp = 3 }`, as the facts write it: what a file saved before
+                  // the struct had one of its fields leaves out (start_of); NULL for zeros
 } map_field;
 
 typedef struct map_shape {
@@ -406,7 +408,8 @@ static map_field *read_fields(const json *fields, int *count)
         char *name = json_dup(f, "name"), *key = json_dup(f, "key");
         if (name && key && shape && shape->kind == JSON_NUMBER) {
             map_field *to = &out[(*count)++];
-            *to = (map_field){name, key, (int)shape->number, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false};
+            *to = (map_field){name, key, (int)shape->number, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false, NULL};
+            to->starts = json_dup(f, "starts");
             if (formerly) to->formerly = read_strings(formerly, &to->formerly_count);
             const json *spawned = json_get(f, "spawned");
             to->spawned = spawned ? json_dup(spawned, "file") : NULL;
@@ -428,6 +431,7 @@ static void free_fields_of(map_field *fields, const int count)
         free(fields[k].formerly);
         free(fields[k].spawned);
         free(fields[k].initial);
+        free(fields[k].starts);
     }
     free(fields);
 }
@@ -949,7 +953,8 @@ static void read_identities(void *user, const char *path)
                 if (strcmp(kind, "state") != 0 && strcmp(kind, "prefab") != 0 && !effect && !listeners) continue;
                 const int at = effect ? effect_shape(p) : listeners ? listeners_shape(p) : (int)shape->number + base;
                 map_field *to = &m->fields[m->field_count++];
-                *to = (map_field){dup(field), dup(key), at, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false};
+                *to = (map_field){dup(field), dup(key), at, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false, NULL};
+                to->starts = json_dup(f, "starts");
                 to->formerly = read_strings(json_get(f, "formerly"), &to->formerly_count);
                 const json *turned = json_get(f, "turned");
                 to->turned = turned && turned->kind == JSON_TRUE;
@@ -3871,6 +3876,7 @@ typedef struct emitter {
     const char *folders;    // The asset's, as its namespace has them: what its text finds a plain name from
     bool scene;
     bool row; // A data type's row is being written, `root` its asset (write_rows)
+    const char *start; // What the value being written starts with (map_field.starts), NULL for zeros
 } emitter;
 
 static char *written_name(const emitter *e, const char *name);
@@ -4490,6 +4496,8 @@ static bool put_items(emitter *e, const node *n, const owned *o, const map_shape
     if (count < 0) count = 0;
     if (length > 0) count = length;
     puts_(t, "[");
+    const char *const started = e->start;
+    e->start = NULL; // (an element is Unity's own, made as zeros)
     for (long i = 0; i < count && i < 1000000; i++) {
         if (i) puts_(t, ", ");
         snprintf(inner, sizeof inner, "%s.Array.data[%ld]", path, i);
@@ -4499,8 +4507,79 @@ static bool put_items(emitter *e, const node *n, const owned *o, const map_shape
         puts_(t, given ? item.s : "default");
         free(item.s);
     }
+    e->start = started;
     puts_(t, "]");
     return true;
+}
+
+// `start`, what a struct starts with as the facts write it (`Stats { hp = 3, gear = Gear { armor = 5 } }`): the value of its
+// field `name`, malloc'd. NULL where it says none, which is a zero.
+static char *start_of(const char *start, const char *name)
+{
+    const char *c = start ? strchr(start, '{') : NULL;
+    while (c && *c) {
+        c++; // The `{`, or the `,` before the next
+        while (*c == ' ' || *c == '@') c++; // (`@view`: a word of Purr's)
+        const char *const is = strstr(c, " = ");
+        if (!is) return NULL;
+        const char *const value = is + 3, *end = value;
+        int depth = 0;
+        char quote = 0;
+        for (; *end && (quote || depth || (*end != ',' && *end != '}')); end++) {
+            if (quote) {
+                if (*end == '\\' && end[1]) end++;
+                else if (*end == quote) quote = 0;
+            } else if (*end == '"' || *end == '\'') quote = *end;
+            else if (*end == '(' || *end == '[' || *end == '{') depth++;
+            else if (*end == ')' || *end == ']' || *end == '}') depth--;
+        }
+        if ((size_t)(is - c) == strlen(name) && strncmp(c, name, strlen(name)) == 0) {
+            const char *last = end;
+            while (last > value && last[-1] == ' ') last--;
+            text found = {0};
+            put(&found, value, (size_t)(last - value));
+            return found.s;
+        }
+        if (*end != ',') return NULL;
+        c = end;
+    }
+    return NULL;
+}
+
+// A start's value (start_of) into `t`, each type in it (`Gear { ... }`) by the name this text has it by (written_name)
+static void put_start(const emitter *e, const char *value, text *t)
+{
+    char quote = 0;
+    for (const char *c = value; *c;) {
+        const bool name = !quote && (*c == '_' || (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z'));
+        const char *end = c + 1;
+        if (name) {
+            while (*end == '_' || *end == '.' || (*end >= '0' && *end <= '9') || (*end >= 'a' && *end <= 'z') || (*end >= 'A' && *end <= 'Z')) end++;
+            const char *of = end;
+            if (*of == '<') { // `Slot<int> { ... }`
+                int depth = 0;
+                do {
+                    depth += *of == '<' ? 1 : *of == '>' ? -1 : 0;
+                    of++;
+                } while (depth && *of);
+            }
+            if (strncmp(of, " {", 2) == 0) {
+                text whole = {0};
+                put(&whole, c, (size_t)(of - c));
+                char *const written = written_name(e, whole.s);
+                puts_(t, written);
+                free(written);
+                free(whole.s);
+                c = of;
+                continue;
+            }
+        } else if (quote) {
+            if (*c == '\\' && *end) end++;
+            else if (*c == quote) quote = 0;
+        } else if (*c == '"' || *c == '\'') quote = *c;
+        put(t, c, (size_t)(end - c));
+        c = end;
+    }
 }
 
 // A value of shape `s` Unity serialized at `path` of an own component, as a Purr value into `t`: false where Unity has
@@ -4552,19 +4631,25 @@ static bool put_form(emitter *e, const node *n, const owned *o, const map_shape 
     if (strcmp(form, "struct") == 0) {
         // (A curve's or a gradient's the simulation doesn't work out is refused: unity_curves.inc)
         if (!curve_taken(e, n, o, s, path)) return false;
-        // Its fields Unity has, by Purr's names: none is its default
+        // Its fields Unity has, by Purr's names, and what those it hasn't start with: none it has is its default
         text fields = {0};
         puts_(&fields, "");
+        const char *const started = e->start;
+        bool any = false;
         for (int i = 0; i < s->field_count; i++) {
             snprintf(inner, sizeof inner, "%s.%s", path, s->fields[i].key);
             text value = {0};
             puts_(&value, "");
-            if (put_form(e, n, o, shape_of(e->p, s->fields[i].shape), inner, &value)) {
-                putf(&fields, "%s%s = %s", fields.n ? ", " : "", s->fields[i].name, value.s);
-            }
+            char *const start = start_of(started, s->fields[i].name);
+            e->start = start ? start : s->fields[i].starts;
+            const bool has = put_form(e, n, o, shape_of(e->p, s->fields[i].shape), inner, &value);
+            any = any || has;
+            if (!has && start) put_start(e, start, &value);
+            if (has || start) putf(&fields, "%s%s = %s", fields.n ? ", " : "", s->fields[i].name, value.s);
             free(value.s);
+            free(start);
         }
-        const bool any = fields.n > 0;
+        e->start = started;
         if (any) {
             char *type = written_name(e, s->type);
             putf(t, "%s { %s }", type, fields.s);
@@ -4703,7 +4788,7 @@ static char *write_rows(project *p)
     text_shape.form = string_form;
     text_shape.type = string_form;
     text_shape.element = -1;
-    const map_field name_field = {name_key, m_name, -1, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false};
+    const map_field name_field = {name_key, m_name, -1, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false, NULL};
     for (int i = 0; i < p->row_count; i++) {
         const map_row *row = &p->rows[i];
         const map_component *c = &p->data[row->type];
@@ -4724,7 +4809,7 @@ static char *write_rows(project *p)
         }
         free(x.refs);
         owned *o = &n->owned[0];
-        emitter e = {p, a, n, {0}, 0, {0}, 0, NULL, "", false, true};
+        emitter e = {p, a, n, {0}, 0, {0}, 0, NULL, "", false, true, NULL};
         text values = {0};
         puts_(&values, "");
         // Its name, Object.name, where the class has no field of that name
@@ -4743,6 +4828,7 @@ static char *write_rows(project *p)
         for (int k = 0; k < c->field_count; k++) {
             const map_field *f = &c->fields[k];
             e.field = f;
+            e.start = f->starts;
             text value = {0};
             puts_(&value, "");
             if (put_form(&e, n, o, shape_of(p, f->shape), f->key, &value)) {
@@ -5093,6 +5179,7 @@ static void write_owned(emitter *e, const node *n, const owned *o, const int dep
         const map_field *f = &o->component->fields[i];
         if (unity_field_hidden(rules, f->name)) continue;
         e->field = f;
+        e->start = f->starts;
         const map_shape *shape = shape_of(e->p, f->shape);
         if (shape && strcmp(shape->form, "effect") == 0) { // An effect's, which the component has no field of
             put_effect(e, n, o, f);
@@ -5146,6 +5233,7 @@ static void write_owned(emitter *e, const node *n, const owned *o, const int dep
         free(value.s);
     }
     e->field = NULL;
+    e->start = NULL;
     indent(&e->out, depth);
     char *name = written_name(e, o->component->name);
     if (values.n) putf(&e->out, "%s { %s };\n", name, values.s);

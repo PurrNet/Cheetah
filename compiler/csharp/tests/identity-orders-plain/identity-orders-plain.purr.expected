@@ -1,0 +1,55 @@
+settings
+{
+    title = "Cards";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Hand
+{
+    Card card;
+    int spent;
+    local IEffect shown;
+    IEffect drawn;
+}
+
+[Tick]
+system Hand_Pay(mut Hand hand)
+{
+    hand.spent += hand.card.cost;
+    if (hand.drawn.kind == 0) hand.drawn = IEffect { kind = 1, damage = hand.spent };
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Hand);
+}
+
+data Card
+{
+    string name;
+    int cost;
+}
+
+struct IEffect
+{
+    [Kind("Burn", "Freeze")] int kind;
+    int damage;
+    float seconds;
+
+    void Burn_Play()
+    {
+    }
+
+    void Freeze_Play()
+    {
+    }
+
+    void Play()
+    {
+        if (kind == 1) Burn_Play();
+        else if (kind == 2) Freeze_Play();
+    }
+}

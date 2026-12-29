@@ -2202,6 +2202,20 @@ or Inspector value of a node that was already there.
 :::
 
 :::unity
+## Change a script while playing
+
+Change the code inside a `[Simulate]` method while the game plays, and save. A moment later the match runs the new code,
+keeping its state. This works for all the code the match runs: `[Simulate]` and `[On<T>]` methods, commands, and the
+methods they call. You can add a new `[Simulate]` method too.
+
+Everything else waits until you stop Play, and the Console tells you:
+
+- A new field, command, class or script file.
+- Code that isn't part of the match: `Update`, `[View]` and `[Local]` methods, and ordinary scripts.
+
+Playing with others? They can take your changes too: see [Shared Play](shared-play.md). If you want all code to wait
+until you stop Play, turn off **Apply simulated C#** in **Project Settings > PurrNet Cheetah**.
+
 ## Running them
 
 In the editor: Window > General > Test Runner, PlayMode. From a command line, after the editor has built the game

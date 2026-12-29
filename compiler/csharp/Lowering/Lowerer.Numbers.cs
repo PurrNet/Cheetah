@@ -81,7 +81,11 @@ namespace PurrNet.Cheetah.CSharp
                 case SpecialType.System_Byte: return "byte(0)";
                 case SpecialType.System_Char: return "char(0)";
             }
-            return "default";
+            // (`default(Foo).Sum()`: nothing but the expression says the type of what the member is read from)
+            ExpressionSyntax whole = e;
+            while (whole.Parent is ParenthesizedExpressionSyntax around)
+                whole = around;
+            return ZeroOf(type, e) ?? (whole.Parent is MemberAccessExpressionSyntax read && read.Expression == whole && StartsInConstructor(type as INamedTypeSymbol) ? TypeName(type, e) + " { }" : "default");
         }
 
         // `phase++`, `phase += 2` of an enum, and any sum a char is given: Purr's only takes an int's, so it is the int it is

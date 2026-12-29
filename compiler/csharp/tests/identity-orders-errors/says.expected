@@ -1,6 +1,21 @@
 # What the Inspector would fill: the bake writes no class of a hierarchy yet, so the value is made in code
-PCS0570 Simulated code can't load `picked` from the Inspector. Mark it [System.NonSerialized] and create it in `[On<Events.EarlySpawned>] void OnEarlySpawned()`: `picked = new Walk(...);`
+PCS0570 Simulated code can't load `picked` from the Inspector. Mark it [System.NonSerialized] instead of [SerializeReference] and create it in `[On<Events.EarlySpawned>] void OnEarlySpawned()`: `picked = new Walk(...);`
 PCS0570 Simulated code can't load `walked` from the Inspector. Mark it [System.NonSerialized] and create it in `[On<Events.EarlySpawned>] void OnEarlySpawned()`: `walked = new Walk(...);`
+PCS0570 Simulated code can't load `several` from the Inspector. Mark it [System.NonSerialized] instead of [SerializeReference] and create it in `[On<Events.EarlySpawned>] void OnEarlySpawned()`: `several = new List<IStep> { new Walk(...) };`
+PCS0570 Simulated code can't load `row` from the Inspector. Mark it [System.NonSerialized] and create it in `[On<Events.EarlySpawned>] void OnEarlySpawned()`: `row = new Walk[] { new Walk(...) };`
+PCS0570 Simulated code can't load `Next` from the Inspector. Remove [field: SerializeReference] and create it in `[On<Events.EarlySpawned>] void OnEarlySpawned()`: `Next = new Walk(...);`
+PCS0570 Simulated code can't load `trips[i].first` from the Inspector. Mark it [System.NonSerialized] instead of [SerializeReference] and create it in `[On<Events.EarlySpawned>] void OnEarlySpawned()`: `trips[i].first = new Walk(...);`
+PCS0570 Simulated code can't load `gate.toll` from the Inspector. Mark it [System.NonSerialized] and create it in `[On<Events.EarlySpawned>] void OnEarlySpawned()`: `gate.toll = new NightToll(...);`
+
+# ...and data in no hierarchy, saved as the class it holds: Unity saves its fields without that
+PCS0570 Simulated code can't load `leg` from the Inspector. Remove [SerializeReference]: Unity saves a `Leg` without it.
+
+# The same of an asset, said where the simulation reads the field
+PCS0566 `step` can't be loaded in simulated code, because it can hold any `IStep` (`Walk`, `Jump`, `Hop`). Save an enum and plain values in the asset instead, and create it from them in code: `case Kind.Walk: return new Walk(...);`.
+PCS0566 `walk` can't be loaded in simulated code, because `Walk` is one of several kinds of `IStep`. Save an enum and plain values in the asset instead, and create it from them in code: `case Kind.Walk: return new Walk(...);`.
+PCS0566 `toll` can't be loaded in simulated code, because `Toll` has subclasses (`NightToll`). Save an enum and plain values in the asset instead, and create it from them in code: `case Kind.Toll: return new Toll(...);`.
+PCS0566 `leg` can't be loaded in simulated code, because it's marked [SerializeReference]. Remove [SerializeReference]: Unity saves a `Leg` without it.
+PCS0566 `steps` can't be loaded in simulated code, because it can hold any `IStep` (`Walk`, `Jump`, `Hop`). Save an enum and plain values in the asset instead, and create it from them in code: `case Kind.Walk: return new Walk(...);`.
 
 # A hierarchy that is no value, said with what to write
 PCS0547 `shape` is a `Shape`, a plain C# class >> `Shape.Area` is a virtual property >> `int GetArea()`
