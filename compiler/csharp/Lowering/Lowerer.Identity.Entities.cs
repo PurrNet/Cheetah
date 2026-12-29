@@ -86,6 +86,9 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (api == Api.TryGetComponent)
                     return TriedBody(call, type, entity, world, previous);
+                // One made this tick has no body to look for yet: it is named as it is, which is its body once the tick ends
+                if (api == Api.GetComponent && !previous && MadeHere(receiver, call, 0))
+                    return "Entity<" + name + ">(" + entity + ")";
                 string body = OtherBody(call, type, entity, previous);
                 return api == Api.HasComponent ? world + (previous ? ".HasPrevious<" : ".Has<") + name + ">(" + body + ")" : body;
             }
@@ -1559,10 +1562,41 @@ namespace PurrNet.Cheetah.CSharp
                 return depth == 0 ? null : local;
             if (!(symbol is ILocalSymbol || symbol is IFieldSymbol field && !field.IsStatic || symbol is IPropertySymbol auto && !auto.IsStatic && IsAutoProperty(auto)))
                 return null;
+            return LastGiven(symbol, at) is ExpressionSyntax last ? MadeThrough(last, last, depth + 1) : null;
+        }
+
+        // Whether `e` names an entity a making call of this method made, at `at`: the call itself, or a local or a field
+        // its object was kept in on a line before, with nothing else given to it since and no wait between.
+        bool MadeHere(ExpressionSyntax e, SyntaxNode at, int depth)
+        {
+            e = Uncast(e);
+            if (e == null || depth > 4)
+                return false;
+            if (MakingCall(e, out _) is InvocationExpressionSyntax making)
+                return !effectCalls.Contains(making);
+            var symbol = model.GetSymbolInfo(e).Symbol;
+            if (symbol is IPropertySymbol p && IsUnity(p.ContainingType) && (p.Name == "gameObject" || p.Name == "transform")
+                || e is InvocationExpressionSyntax get && symbol is IMethodSymbol asked && ApiOf(asked) == Api.GetComponent)
+                return ReceiverOf(e) is ExpressionSyntax receiver && !(Strip(receiver) is ThisExpressionSyntax) && MadeHere(receiver, at, depth + 1);
+            bool own = e is IdentifierNameSyntax || e is MemberAccessExpressionSyntax access && Strip(access.Expression) is ThisExpressionSyntax;
+            if (!own || !(symbol is ILocalSymbol || symbol is IFieldSymbol { IsStatic: false } || symbol is IPropertySymbol { IsStatic: false } auto && IsAutoProperty(auto))
+                || !(LastGiven(symbol, at) is ExpressionSyntax last))
+                return false;
+            var waits = BodyAround(at).DescendantNodes().Where(n => n is AwaitExpressionSyntax || n is YieldStatementSyntax);
+            return !waits.Any(w => w.SpanStart >= last.SpanStart && w.SpanStart < at.SpanStart) && MadeHere(last, last, depth + 1);
+        }
+
+        // The body of code a line is in: a method's, a local function's, a lambda's or an accessor's.
+        static SyntaxNode BodyAround(SyntaxNode at) =>
+            at.AncestorsAndSelf().FirstOrDefault(n => n is BaseMethodDeclarationSyntax || n is LocalFunctionStatementSyntax || n is AnonymousFunctionExpressionSyntax || n is AccessorDeclarationSyntax);
+
+        // What a local or a field was last given before `at`, or null where that isn't sure.
+        ExpressionSyntax LastGiven(ISymbol symbol, SyntaxNode at)
+        {
             // The last line before `at`, in the body it is in, that gives the name a value, where that line surely runs
             // before `at`: in a block `at` is in too. One that may not (under a test, in a loop of its own) leaves the
             // name naming what it named before, which may be no new object
-            var body = at.AncestorsAndSelf().FirstOrDefault(n => n is BaseMethodDeclarationSyntax || n is LocalFunctionStatementSyntax || n is AnonymousFunctionExpressionSyntax || n is AccessorDeclarationSyntax);
+            var body = BodyAround(at);
             if (body == null)
                 return null;
             bool surely(SyntaxNode given)
@@ -1584,9 +1618,7 @@ namespace PurrNet.Cheetah.CSharp
                          && Same(model.GetSymbolInfo(Strip(set.Left)).Symbol, symbol))
                     last = set.IsKind(SyntaxKind.SimpleAssignmentExpression) && surely(set) ? set.Right : null;
             }
-            if (last == null)
-                return null;
-            return MadeThrough(last, last, depth + 1);
+            return last;
         }
     }
 }

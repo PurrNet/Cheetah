@@ -833,6 +833,17 @@ if(NOT PURR_TOOLS_ONLY)
         "${CMAKE_CURRENT_BINARY_DIR}/identity_kept_bodies_run/game.purr"
         PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
     target_link_libraries(purrc_e2e_identity_kept_bodies_run PRIVATE purr_box3d)
+    # ...and that of an object the same tick made, kept on the line after its Instantiate: there from the next tick, and
+    # none for a prefab with no body (compiler/csharp/tests/identity-made-bodies)
+    foreach(file identity-made-bodies.purr.expected objects.tprefab)
+        string(REPLACE "identity-made-bodies.purr.expected" "game.purr" to "${file}")
+        configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-made-bodies/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_made_bodies_run/${to}" COPYONLY)
+    endforeach()
+    purr_e2e_test(identity_made_bodies_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_made_bodies_run/game.purr"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_made_bodies_run/objects.tprefab" e2e/identity_made_bodies_run_scene.purr
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+    target_link_libraries(purrc_e2e_identity_made_bodies_run PRIVATE purr_box3d)
     # ...and a method of another object that uses that object's own PurrRigidbody (kept in a field, or asked with
     # GetComponent), called through a reference and through an interface: each handed that entity's Box3D.Body
     # (compiler/csharp/tests/identity-reach-bodies)
