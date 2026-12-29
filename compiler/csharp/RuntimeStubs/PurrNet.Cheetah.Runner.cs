@@ -55,6 +55,7 @@ namespace PurrNet.Cheetah.Unity
         public PurrEmbedStatus status => default;
         public PurrTimeTravel timeTravel = PurrTimeTravel.Editor;
         public float correctionSmoothing = 1f;
+        public bool separateThread;
         public int timeout { get; set; }
         public void KeepTicks() { }
         public bool running => false;
