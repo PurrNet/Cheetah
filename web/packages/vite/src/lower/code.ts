@@ -2158,6 +2158,7 @@ export class Code {
         }
         this.needs.world = 2;
         if (name === "position" || name === "rotation") {
+            if (this.classes.bodyOnSome(of)) return this.eitherPose(name, entity.code, node, of);
             if (this.classes.bodyDimFor(of) === 3) {
                 return { kind: "edit", component: "Body", entity: entity.code, field: name, type: name === "position" ? VEC3 : QUAT };
             }
@@ -2257,7 +2258,7 @@ export class Code {
         if (type.k !== "entity" && type.k !== "defined") {
             throw this.refuse("PTS0002", node, "A parent must be a simulated entity or null");
         }
-        if (type.k === "defined" ? type.of.hasBody : type.of && this.classes.bodyDimFor(type.of)) {
+        if (type.k === "defined" ? type.of.hasBody : type.of && this.classes.noParentFor(type.of)) {
             throw this.refuse("PTS0012", node, "An entity with a physics Body can't have a parent or local coordinates. Use one without a Body.");
         }
     }
@@ -2388,9 +2389,25 @@ export class Code {
             `${does === "Set" ? "set body.position (a Vec2) or body.angle (radians)" : "read body.angle (radians)"}.`);
     }
 
+    /** The place of an object of `of`, some of which have a body, to set. */
+    private eitherPose(name: "position" | "rotation", entity: string, node: ts.Node, of: SimClass): Target {
+        if (name === "rotation" && this.classes.physics === 2) throw this.body2dPose(node, "Set", of);
+        this.needs.world = 2;
+        return { kind: "edit", component: "Transform", entity, type: name === "position" ? VEC3 : QUAT,
+                 field: name === "rotation" ? "localRotation" : this.classes.parenting ? "position" : "localPosition", set: this.anyPose(name, "Set", node) };
+    }
+
+    /** ...to read. */
+    private eitherPoseRead(name: "position" | "rotation", entity: string, node: ts.Node, of: SimClass): Value {
+        if (name === "rotation" && this.classes.physics === 2) throw this.body2dPose(node, "Read", of);
+        this.needs.world = Math.max(this.needs.world, 1) as Access;
+        return { code: `${this.anyPose(name, "Read", node)}(purrWorld, ${entity})`, type: name === "position" ? VEC3 : QUAT };
+    }
+
     /** Pose target (`this.position` / `this.rotation`) on the current entity: Body when 3D physics-backed, else Transform. */
-    private selfPoseTarget(name: "position" | "rotation", node: ts.Node): { kind: "plain"; code: string; type: PType } {
+    private selfPoseTarget(name: "position" | "rotation", node: ts.Node): Target {
         const type = name === "position" ? VEC3 : QUAT;
+        if (!this.bodyParamName && this.classes.bodyOnSome(this.owner)) return this.eitherPose(name, this.self(), node, this.owner);
         if (this.classes.bodyDimFor(this.owner) === 2) throw this.body2dPose(node, "Set");
         if (this.bodyParamName && this.classes.physics === 3) {
             this.needs.param(this.bodyParamName, 2);
@@ -2408,6 +2425,7 @@ export class Code {
     /** Pose read (`this.position` / `this.rotation`) on the current entity: Body when physics-backed, else Transform. */
     private selfPoseRead(name: "position" | "rotation", node: ts.Node): Value {
         const type = name === "position" ? VEC3 : QUAT;
+        if (!this.bodyParamName && this.classes.bodyOnSome(this.owner)) return this.eitherPoseRead(name, this.self(), node, this.owner);
         if (this.classes.bodyDimFor(this.owner) === 2) {
             if (name === "rotation") throw this.body2dPose(node, "Read");
             let body = "purrBody";
@@ -4344,6 +4362,7 @@ export class Code {
             }
             if (name === "position" || name === "rotation") {
                 this.needs.world = Math.max(this.needs.world, 1) as Access;
+                if (this.classes.bodyOnSome(cls)) return this.eitherPoseRead(name, value.code, node, cls);
                 if (this.classes.bodyDimFor(cls) === 3) {
                     return { code: `purrWorld.Get<Body>(${value.code}).${name}`, type: name === "position" ? VEC3 : QUAT };
                 }
