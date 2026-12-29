@@ -1630,7 +1630,7 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 		out.append("[Embed] local event(%s heard) PurrEmbed_CS_Heard_%s() { }" % [ev_s, safe])
 		out.append("[Embed] local event(verified %s heard) PurrEmbed_CS_Verified_%s() { }" % [ev_s, safe])
 	out.append_array(PurrLower.mesh_assets(_mesh_files))
-	PurrLower.last_mesh_fields = _mesh_fields
+	PurrLower.keep_mesh_fields(_mesh_fields)
 	_mesh_fields = {}
 	var lower := PurrLower.new()
 	lower.flat = phys_mode == "2d"

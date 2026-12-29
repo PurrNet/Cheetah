@@ -157,6 +157,15 @@ var mesh_files := {}
 ## The last build's `mesh_fields`. A level's meshes are mostly as they were at the save before, and working out each one's
 ## again held the editor up
 static var last_mesh_fields := {}
+
+
+## Keeps a build's `mesh_fields` for the next. Other scripts call this: one that sets a static variable of this script
+## marks the script as edited, and Godot then writes and compiles it again as the next scene is saved, under a check that
+## runs it
+static func keep_mesh_fields(fields: Dictionary) -> void:
+	last_mesh_fields = fields
+
+
 var _out: PackedStringArray = []
 var _from: Array = []
 var _file := ""
@@ -690,7 +699,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_screen_types()
 	for line in mesh_assets(mesh_files):
 		_emit(line, "", 0)
-	last_mesh_fields = mesh_fields
+	keep_mesh_fields(mesh_fields)
 	text = PurrLowerLayers.resolve(self, "\n".join(_out) + "\n", {"kept": _helpers_used.has("Layers"), "masked": rays_masked})
 	text = PurrLowerOff.resolve(self, text)
 	lines = _from
