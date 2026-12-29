@@ -481,9 +481,7 @@ namespace PurrNet.Cheetah.Editor
         {
             if (name == null || BuildCache(name)) return false;
             path = path.Replace('\\', '/');
-            if (!path.EndsWith("/", StringComparison.Ordinal)) return LibrarySource(name) || Array.Exists(packageReads, read => read.Has(path));
-            // (A checkout's .git loses folders at any git command)
-            return !("/" + name.Replace('\\', '/')).Contains("/.") && Array.Exists(packageReads, read => read.In(path));
+            return LibrarySource(name) || Array.Exists(packageReads, read => path.EndsWith("/", StringComparison.Ordinal) ? read.In(path) : read.Has(path));
         }
 
         static void LibraryChanged(string name, string path, bool gone)
