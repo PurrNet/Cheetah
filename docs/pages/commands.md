@@ -317,8 +317,9 @@ with zero scaled delta. Use `Purr.pause()` for local time travel when inspecting
 :::
 
 :::web
-The page calls a command on an object from `sim.entities(Racer)`. Write the sender as an optional last parameter,
-`sender?: Sender`, so the page calls it with the values alone. Write it `sender: Sender` where only the match calls it.
+The page calls a command on an object from `sim.entities(Racer)`, and a static one on its class, `Score.add(5)`.
+Write the sender as an optional last parameter, `sender?: Sender`, so the page calls it with the values alone. Write
+it `sender: Sender` where only the match calls it.
 
 The match also supplies physics components and `PurrAnimator`. Mark those optional before the sender.
 A `Simulated` parameter such as `ballot: Ballot` is a reference the caller sends. Validate it in the match.
