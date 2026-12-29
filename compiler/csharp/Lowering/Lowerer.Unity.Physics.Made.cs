@@ -1,7 +1,8 @@
 // What the lines right after an `Instantiate` set of the new object's body (`puck.isKinematic = true;`,
 // Identity.Entities, SpawnSets): the object is there once the tick ends, so each is what it is made with, a field of the
 // package's Body set over the prefab's. Only what comes out as the same line would once the body is there is taken.
-// The rest is told where it is written, as a push is, which is a step's.
+// The rest is told where it is written, as a push is, which is a step's. Its agent is set and sent the same way
+// (Unity.Agents).
 
 using System.Collections.Generic;
 using System.Linq;
@@ -14,6 +15,14 @@ namespace PurrNet.Cheetah.CSharp
     {
         const string BodySetsOfMade = "`isKinematic`, `linearVelocity`, `angularVelocity`, `mass`, `useGravity`, `linearDamping` and `angularDamping`";
         const string BodySetsOfMade2D = "`isKinematic`, `linearVelocity`, `angularVelocity`, `gravityScale`, `simulated`, `freezeRotation`, `linearDamping` and `angularDamping`";
+
+        // What of a new object isn't the game's own class, and those lines set as they do a class's fields
+        static bool IsSetAsMade(ITypeSymbol type) => IsMovedBody(type) || IsAgent(type);
+
+        SetLater PartSetOfMade(ISymbol member, ExpressionSyntax value, StatementSyntax at, List<SetLater> before) =>
+            IsAgent(member.ContainingType) ? AgentSetOfMade(member, value, at) : BodySetOfMade(member, value, at, before);
+
+        bool PartTooSoon(Held held, SyntaxNode at) => IsAgent(held.Type) ? AgentTooSoon(held, at) : BodyTooSoon(held.Entity, at);
 
         // A member of a PurrRigidbody or a PurrRigidbody2D set to a value, as a set of its Body where it is made. Null
         // for one that isn't taken there. `before`: what the lines above it set.

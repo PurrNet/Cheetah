@@ -1272,6 +1272,14 @@ static partial class Program
             Console.Error.WriteLine(body);
             failed++;
         }
+        run++;
+        string written = GodotGenerated();
+        Console.WriteLine((written == null ? "ok     " : "FAILED ") + "godot-generated");
+        if (written != null)
+        {
+            Console.Error.WriteLine("  " + written);
+            failed++;
+        }
         var plain = ApiTest.Plain(godot: true);
         run++;
         Console.WriteLine((plain.Count == 0 ? "ok     " : "FAILED ") + "plain-members");
@@ -1451,6 +1459,28 @@ public partial class Ball : SimulatedRigidBody3D
         var result = Lowerer.Lower(game);
         return !result.Failed && result.Purr.Contains("void Ball_Stop() given (mut Box3D.Body body)") && result.Purr.Contains("Ball_Stop() at ball.entity;") ? null
             : "Expected ball.Stop() for the row's entity, given its body alone: " + string.Join("; ", result.Diagnostics.Select(d => d.Message)) + result.Purr;
+    }
+
+    // The editor's compile has what Godot's generators write of a script beside it, which sets each of its fields: the game is
+    // read the same with that as without it, as purr-cs has it. Null where that holds
+    static string GodotGenerated()
+    {
+        const string source = @"using Godot;
+using PurrNet.Cheetah;
+public struct Main : IScene { }
+public partial class Dog : SimulatedIdentity
+{
+    PurrNavigationAgent3D agent;
+    public override void _Ready() => agent = GetNode<PurrNavigationAgent3D>(""PurrNavigationAgent3D"");
+    [Simulate] void Walk() { Position = agent.GetNextPathPosition(); }
+}";
+        const string written = "partial class Dog { bool Set(object value) { this.agent = (PurrNet.Cheetah.PurrNavigationAgent3D)value; return true; } }";
+        LoweringResult lowered(params SyntaxTree[] beside) => Lowerer.Lower(CSharpCompilation.Create("Game", new[] { CSharpSyntaxTree.ParseText(source, path: "Dog.cs") }.Concat(beside),
+            GodotReferences(), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)));
+        var alone = lowered();
+        var edited = lowered(CSharpSyntaxTree.ParseText(written, path: "Godot.SourceGenerators/Godot.SourceGenerators.ScriptPropertiesGenerator/Dog_ScriptProperties.generated.cs"));
+        return !alone.Failed && alone.Purr.Contains("Navigation.NextPlace(agent, this)") && alone.Purr == edited.Purr ? null
+            : "A script is read another way with what Godot's generators write of it: " + string.Join("; ", alone.Diagnostics.Concat(edited.Diagnostics).Select(d => d.Message)) + "\n" + alone.Purr + edited.Purr;
     }
 
     // A command ordinary code calls is sent by an interceptor (Generator.GodotCommands.cs). This program's compiler is

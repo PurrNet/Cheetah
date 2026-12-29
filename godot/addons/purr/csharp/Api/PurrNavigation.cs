@@ -5,8 +5,10 @@
 using System.Collections.Generic;
 #if GODOT
 using Godot;
+using Shown = Godot.Node; // What an object the match shows is, as a reference to its class is one
 #else
 using UnityEngine;
+using Shown = PurrNet.Cheetah.SimulatedIdentity;
 #endif
 
 namespace PurrNet.Cheetah
@@ -50,6 +52,16 @@ namespace PurrNet.Cheetah
         /// </summary>
         public static bool Raycast(Vector3 from, Vector3 to, out Vector3 hit) => throw PlainCSharp.Simulated("Navigation.Raycast");
         public static bool Raycast(Vector3 from, Vector3 to, int mask, out Vector3 hit) => throw PlainCSharp.Simulated("Navigation.Raycast");
+
+        /// <summary>
+        /// Gives an object a NavMesh as its ground, for agents and <see cref="FindPath(Vector3, Vector3, List{Vector3})"/> to walk
+        /// beside those baked in the editor: <c>Navigation.SetGround(this, Navigation.NavMesh.FromMesh(floor))</c>. The mesh is in
+        /// the object's own space, so the ground moves with the object, and it's gone when the object is. An empty NavMesh takes it
+        /// away. It's walked from the next tick on.
+        /// </summary>
+        public static void SetGround(Shown on, NavMesh mesh) => throw PlainCSharp.Simulated("Navigation.SetGround");
+        /// <summary>...an entity.</summary>
+        public static void SetGround(Entity on, NavMesh mesh) => throw PlainCSharp.Simulated("Navigation.SetGround");
 
 #if !GODOT
         /// <summary>

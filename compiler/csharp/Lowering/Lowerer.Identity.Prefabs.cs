@@ -878,8 +878,8 @@ namespace PurrNet.Cheetah.CSharp
                         fields.RemoveAll(before => before.Field == set.Field);
                         fields.Add(set);
                     }
-                    // A body is one the prefab has: a prefab with none gets none, as in Unity
-                    string held = IsRigidbody(component) || IsRigidbody2D(component) ? "ifPresent: " : "";
+                    // A body or an agent is one the prefab has: a prefab with none gets none, as in Unity
+                    string held = IsSetAsMade(component) ? "ifPresent: " : "";
                     parts.Add(held + ComponentName(component) + " { " + string.Join(", ", fields.Select(f => Word(f.Field) + " = " + f.Value)) + " }");
                 }
             }

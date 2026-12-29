@@ -104,6 +104,8 @@ namespace PurrNet.Cheetah.CSharp.Porting
                     if (Promote())
                         return true;
                     madeLast.Clear();
+                    if (Agents())
+                        continue;
                     if (Fix(Keeps))
                         continue;
                     if (Views())
@@ -831,7 +833,11 @@ namespace PurrNet.Cheetah.CSharp.Porting
 
             // ---- What the pass ends with ----
 
-            public void Finish() => Porter.Finish(request, files, plan, records, last, lastCompilation, errors, refusedMarks, refusedCommands, asks, notAsked, result);
+            public void Finish()
+            {
+                result.Left.AddRange(AgentsLeft());
+                Porter.Finish(request, files, plan, records, last, lastCompilation, errors, refusedMarks, refusedCommands, asks, notAsked, result);
+            }
         }
     }
 }

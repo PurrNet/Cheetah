@@ -54,6 +54,22 @@ PURR_TEST(baked_tiles_that_meet_part_way_along_a_side_and_a_step_up_are_joined)
     PURR_CHECK(w.Ask.status == Navigation_PathStatus_Partial && w.Ask.blocked && near(w.Ask.hit, 8, 0.3f, 1));
 }
 
+// Unreal's rule for a pawn, whose three sizes here are 0.35 by 1.44, 1 by 2 and 0.35 by 3: the others have none
+PURR_TEST(baked_the_ground_someone_fits_is_the_smallest_agents)
+{
+    static const struct { float radius, height; int whose; } sizes[] = {
+        {0.3f, 1.2f, WALKER}, {0.35f, 1.44f, WALKER}, {0.34f, 1.76f, TOLL}, {0.5f, 1.4f, GRID}, {1, 2, GRID},
+        {1.2f, 2.2f, GRID}, {0.3f, 4, TOLL}, {5, 1, GRID},
+    };
+    start();
+    for (int i = 0; i < (int)(sizeof sizes / sizeof *sizes); i++) {
+        w.Ask.radius = sizes[i].radius;
+        w.Ask.height = sizes[i].height;
+        ask(WALKER, purr_f3(1, 0, 1), purr_f3(7, 0, 1), -1);
+        PURR_CHECK(w.Ask.fits == sizes[i].whose);
+    }
+}
+
 PURR_TEST(baked_a_walker_finds_its_way_as_it_spawns)
 {
     start();

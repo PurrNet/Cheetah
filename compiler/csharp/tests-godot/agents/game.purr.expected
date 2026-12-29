@@ -1,0 +1,154 @@
+settings
+{
+    title = "GodotCSharpAgents";
+    tickRate = 60;
+}
+
+component Boss
+{
+    int Rests;
+}
+
+event(Navigation.TargetReached) Boss_Rest(Box3D.Body body, mut Boss boss, Enemy enemy, mut Navigation.Follower purrNavigationAgent3D, World world)
+{
+    boss.Rests++;
+    if (world.Has<Enemy>(enemy.Target)) Enemy_Flee(world.Get<Box3D.Body>(enemy.Target).position);
+}
+
+component Dog
+{
+    Entity<Navigation.Follower> Lead;
+    Entity<Sheep> Stray;
+    float3 Seen;
+    int Walking;
+}
+
+[Tick]
+system Dog_Herd(Transform transform, mut Dog dog, query (with Sheep) everySheep, mut World world)
+{
+    if (!world.Has<Navigation.Follower>(dog.Lead)) return;
+    world.Edit<Navigation.Follower>(dog.Lead, Lead)
+    {
+        Lead.pathDesired = 2.0;
+    }
+    world.Edit<Navigation.Follower>(dog.Lead, Lead)
+    {
+        Navigation.SetTarget(Lead, transform.localPosition);
+    }
+    if (!AgentIsNavigationFinished(world, dog.Lead)) dog.Seen = AgentGetNextPathPosition(world, dog.Lead);
+    if (world.Get<Navigation.Follower>(dog.Lead).reached || Navigation.ToTarget(world.Get<Navigation.Follower>(dog.Lead), dog.Lead) < 1.0) dog.Seen = world.Get<Navigation.Follower>(dog.Lead).way.destination;
+    if (world.Has<Sheep>(dog.Stray))
+    {
+        world.Edit<Navigation.Follower>(dog.Stray, purrNavigationAgent3D)
+        {
+            Navigation.SetTarget(purrNavigationAgent3D, dog.Seen);
+        }
+    }
+    dog.Walking = 0;
+    foreach (var sheep in everySheep)
+    {
+        if (!AgentIsNavigationFinished(world, sheep.entity)) dog.Walking++;
+    }
+}
+
+scene Main { }
+
+component Enemy
+{
+    Entity<Enemy> Target;
+    float Speed = 4.0;
+    int Arrivals;
+    float3 Corner;
+    float Left;
+    List<float3> Way = [];
+}
+
+[Tick]
+system Enemy_Chase(mut Box3D.Body body, mut Godot.Character3D character, Enemy enemy, mut Navigation.Follower agent, Time time, Box3D.Physics physics, World world)
+{
+    if (world.Has<Enemy>(enemy.Target)) Navigation.SetTarget(agent, world.Get<Box3D.Body>(enemy.Target).position);
+    if (Navigation.Finished(agent, this)) return;
+    character.velocity = Math.Normalize(Navigation.NextPlace(agent, this) - body.position) * enemy.Speed;
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+}
+
+event(Spawned) Enemy_Start(Godot.Layers layers, Enemy enemy, mut Navigation.Follower agent)
+{
+    agent.pathDesired = 0.5;
+    agent.targetDesired *= 2.0;
+    agent.maxDistance = 3.0;
+    agent.heightOffset -= 0.25;
+    Navigation.SetMask(agent.way, 3);
+    Navigation.SetMask(agent.way, agent.way.mask | (1 << 4));
+    Navigation.SetMask(agent.way, agent.way.mask & (int(~2)));
+    if ((agent.way.mask & 16) != 0) Navigation.SetMask(agent.way, int(int(layers.layer) | 4));
+    else Navigation.SetMask(agent.way, enemy.Arrivals);
+    Navigation.SetWalks(agent.way, 2, false);
+}
+
+[Tick]
+system Enemy_Look(mut Enemy enemy, mut Navigation.Follower agent)
+{
+    enemy.Left = Navigation.ToTarget(agent, this);
+    if (Navigation.Reachable(agent, this) && !agent.reached) enemy.Corner = Navigation.LastPlace(agent, this);
+    enemy.Way.Clear();
+    foreach (var corner in Navigation.PathOf(agent, this)) enemy.Way.Add(corner);
+    if (Navigation.CornerOf(agent, this) < enemy.Way.count && Navigation.Walks(agent.way, 2)) enemy.Corner = enemy.Way[Navigation.CornerOf(agent, this)];
+    enemy.Arrivals += (agent.way.mask & 1);
+    if (agent.way.destination.y > 2.0) Navigation.SetTarget(agent, agent.way.destination + float3(0, -1, 0));
+}
+
+event(Navigation.PathFinished) Enemy_Arrived(mut Enemy enemy)
+{
+    enemy.Arrivals++;
+}
+
+event(Navigation.WaypointReached at) Enemy_Passed(mut Enemy enemy)
+{
+    enemy.Corner = at.position;
+}
+
+component Sheep
+{
+    float3 Pasture;
+    int Meals;
+}
+
+[Tick]
+system Sheep_Graze(mut Transform transform, Sheep sheep, mut Navigation.Follower agent, Time time)
+{
+    Navigation.SetTarget(agent, sheep.Pasture);
+    transform.localPosition += Godot.LimitLength((Navigation.NextPlace(agent, this) - transform.localPosition), time.delta);
+}
+
+event(Navigation.TargetReached) Sheep_Full(mut Sheep sheep)
+{
+    sheep.Meals++;
+}
+
+void Enemy_Flee(float3 from) given (Box3D.Body body, mut Navigation.Follower agent)
+{
+    Navigation.SetTarget(agent, body.position + (body.position - from));
+}
+
+// GetNextPathPosition of another entity's agent, and what it says
+float3 AgentGetNextPathPosition(mut World world, Entity entity)
+{
+    mut float3 said = default;
+    world.Edit<Navigation.Follower>(entity, agent)
+    {
+        said = Navigation.NextPlace(agent, entity);
+    }
+    return said;
+}
+
+// IsNavigationFinished of another entity's agent, and what it says
+bool AgentIsNavigationFinished(mut World world, Entity entity)
+{
+    mut bool said = default;
+    world.Edit<Navigation.Follower>(entity, agent)
+    {
+        said = Navigation.Finished(agent, entity);
+    }
+    return said;
+}

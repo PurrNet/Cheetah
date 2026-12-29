@@ -144,6 +144,8 @@ void lex_define_package(const char *package); // PACKAGE_BOX2D for "Box2D"
 // PACKAGE_NAMED_<word>, by which a package leaves out a part of its own that a game has no use for: whether the game's
 // own Purr, and no package's, has <word>. Asked of whoever lexes a game, once a word and only where a condition reads
 // one; false where nobody is given to ask, after a reset
+// (PACKAGE_DECLARED is so where what's made is what the packages declare for another language's code to name, and no game:
+// a part that waits for its name says `#if PACKAGE_NAMED_Agent || PACKAGE_DECLARED` where that code is to see it.)
 typedef bool lex_game_names(str word, const void *context);
 void lex_define_named(lex_game_names *names, const void *context);
 // Whether a text has a word by itself, in a comment or a string too

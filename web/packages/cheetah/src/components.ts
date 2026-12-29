@@ -5,6 +5,7 @@
 import { boundEntities, entityOfObject, type SimulatedHost } from "./authoring.js";
 import { PurrError } from "./errors.js";
 import { Quat, Vec3 } from "./math.js";
+import { AGENT, agentView } from "./page-agent.js";
 import { ANIMATED, animatorView } from "./page-animator.js";
 import { Physics3D } from "./physics3d.js";
 
@@ -44,6 +45,7 @@ const views = new WeakMap<Row, Row>();
 /** An entity's physics component as the page reads it, frozen: the match's of the last frame. */
 export function componentView(host: SimulatedHost, entity: object, componentName: string): object | undefined {
     if (componentName === ANIMATED) return animatorView(host, entity);
+    if (componentName === AGENT) return agentView(host, entity);
     const row = host.valuesByName(entity, componentName);
     if (!row) return componentName.endsWith("D.Body") ? Object.freeze({}) : undefined;
     const besides = BESIDE[componentName];

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using PurrNet.Cheetah;
 using PurrNet.Cheetah.Unity;
 using Unity.AI.Navigation;
 using UnityEditor;
@@ -37,6 +38,7 @@ public static class Setup
         EditorSceneManager.SaveScene(scene, path);
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(path, true) };
         MakeOlder();
+        MakeAgents();
         AssetDatabase.SaveAssets();
     }
 
@@ -144,6 +146,37 @@ public static class Setup
 #pragma warning restore CS0618
         Ask(asker, ground.transform);
         EditorSceneManager.SaveScene(scene, path);
+    }
+
+    // Two that walk by a PurrNavMeshAgent: one over a level like the first scene's, up its ramp, through the mud and round
+    // the walls, and one on a raft whose ground code makes
+    static void MakeAgents()
+    {
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        Runner();
+        var level = new GameObject("Level");
+        level.transform.SetPositionAndRotation(new Vector3(6, 1, -4), Quaternion.Euler(0, 25, 0));
+        Ground(level.transform, 40, 7);
+        Bake(level, 0, "Agents");
+        Vector3 On(float x, float y, float z) => NavMesh.SamplePosition(level.transform.TransformPoint(new Vector3(x, y, z)), out var near, 5, NavMesh.AllAreas) ? near.position : throw new System.Exception($"no ground at {x}, {y}, {z}");
+        Walk("Walker", On(-16, 0, -16), On(9, 2.3f, -0.7f), On(-6, 0, 4), On(16, 0, 16), On(-16, 0, 14));
+        var raft = new GameObject("Raft").AddComponent<Raft>();
+        raft.transform.position = new Vector3(200, 3, 0);
+        raft.rises = 0.5f;
+        Walk("Rider", new Vector3(195, 3, 0), new Vector3(205, 3, 2), new Vector3(196, 3, -2));
+        EditorSceneManager.SaveScene(scene, "Assets/Scenes/Agents.unity");
+    }
+
+    static void Walk(string name, Vector3 at, params Vector3[] goals)
+    {
+        var walker = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+        Object.DestroyImmediate(walker.GetComponent<Collider>());
+        walker.name = name;
+        walker.transform.position = at + Vector3.up;
+        var agent = walker.AddComponent<PurrNavMeshAgent>();
+        agent.baseOffset = 1;
+        agent.angularSpeed = 360;
+        walker.AddComponent<Walker>().goals.AddRange(goals);
     }
 
     // Its match starts as Play does

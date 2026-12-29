@@ -78,10 +78,24 @@ target_compile_definitions(purr_navigation_calls PRIVATE NAVIGATION_CALLS)
 add_test(NAME purr_navigation_calls COMMAND purr_navigation_calls)
 # ...and the NavMeshes baked in an engine's editor: a .purrbake's, in a match that asks them
 purr_add_game(purr_navigation_baked SOURCES navigation/test/baked.purr navigation/test/levels.purrbake NAME baked
-    PACKAGES Navigation navigation/navigation.purr
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/baked_test.c)
 target_include_directories(purr_navigation_baked PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purr_navigation_baked COMMAND purr_navigation_baked)
+# ...and who walks them by itself, on what was baked, on ground that moves and on what code made
+purr_add_game(purr_navigation_agent SOURCES navigation/test/agent.purr navigation/test/levels.purrbake NAME agent
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/agent.purr navigation/follower.purr Geometry geometry/geometry.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/agent_test.c)
+target_include_directories(purr_navigation_agent PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_navigation_agent COMMAND purr_navigation_agent)
+# ...in a game with bodies, which are their objects' places
+purr_add_game(purr_navigation_agent_bodies SOURCES box3d/bridge.c navigation/test/agent_bodies.purr NAME agent_bodies
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/agent.purr Geometry geometry/geometry.purr
+        Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/agent_bodies_test.c)
+target_include_directories(purr_navigation_agent_bodies PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_navigation_agent_bodies PRIVATE purr_box3d)
+add_test(NAME purr_navigation_agent_bodies COMMAND purr_navigation_agent_bodies)
 
 # The match's animator: a controller the bake would write, played tick by tick
 purr_add_game(purr_animator SOURCES animator/animator_bridge.c animator/test/game.purr NAME game

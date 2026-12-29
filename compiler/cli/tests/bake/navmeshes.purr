@@ -6,5 +6,5 @@ data Navigation.Baked Level
 data Navigation.Baked Empty
 {
     mesh = Navigation.NavMesh {  },
-    agent = "Large"
+    agent = "Large", radius = 1, height = 2.5
 }

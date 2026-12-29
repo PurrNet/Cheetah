@@ -1,6 +1,6 @@
 ## Finds paths, nearest points and what stops a straight walk with the same result on every machine: over the
-## [NavigationRegion3D]s baked in the match's scenes ([method find_path]), or a navigation mesh simulated code makes
-## ([constant NavMesh]).
+## [NavigationRegion3D]s baked in the match's scenes and the ground code gives a node ([method set_ground]), by
+## [method find_path], or over one navigation mesh simulated code makes ([constant NavMesh]).
 class_name Navigation
 extends RefCounted
 
@@ -32,8 +32,14 @@ class _NearestPoint extends RefCounted:
 	## Closest point on the walkable surface.
 	var point: Vector3 = Vector3.ZERO
 
-## The path from [param from] to [param to] over the [NavigationRegion3D]s baked in the match's scenes, written into
-## [param corners]: both ends are in it, each at the nearest walkable point. [constant PathStatus.PARTIAL] leads as near as
+## Gives [param node] ground that simulated code made, which [PurrNavigationAgent3D]s and [method find_path] walk as they do
+## a baked [NavigationRegion3D], from the next tick on: [code]Navigation.set_ground(self, Navigation.NavMesh.from_mesh(floor))[/code].
+## It moves and turns with the node, and goes with it. A mesh with no triangles takes away what the node had.
+static func set_ground(_node: Node3D, _mesh: _NavMesh) -> void:
+	_Only.say("Navigation.set_ground")
+
+## The path from [param from] to [param to] over the [NavigationRegion3D]s baked in the match's scenes and the ground
+## [method set_ground] gave its nodes, written into [param corners]: both ends are in it, each at the nearest walkable point. [constant PathStatus.PARTIAL] leads as near as
 ## can be walked. [param mask]: the navigation layers it may walk ([code]1 << 1[/code] is layer 2), -1 for all.
 static func find_path(_from: Vector3, _to: Vector3, _corners: Array[Vector3], _mask: int = -1) -> PathStatus:
 	_Only.say("Navigation.find_path")

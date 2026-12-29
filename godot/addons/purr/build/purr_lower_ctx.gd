@@ -32,10 +32,11 @@ class _Needs:
 	var vehicle := 0     # a car's Vehicles.Vehicle (engine_force, steering, brake): 1 read, 2 written
 	var chunks_streaming := 0 # Chunks.Streaming singleton: 1 read, 2 written
 	var animator := 0         # Animator.Animated component: 1 read, 2 written
+	var agent := 0            # Navigation.Follower component, its PurrNavigationAgent3D's: 1 read, 2 written
 	var random := false       # the match's random numbers (randf, randi): no parameter, and what a worker can't use
 
 	func key() -> String:
-		return "%s%d%s%s%d%s%d%s%s%d%s%s%s%s%d%d%d%d%d%s%d" % [inputs, comp, parents, statics, xf, time, time_scale, devices, screen, world, physics, view_time, queries, me, layers, character, character3d, chunks_streaming, animator, random, vehicle]
+		return "%s%d%s%s%d%s%d%s%s%d%s%s%s%s%d%d%d%d%d%d%s%d" % [inputs, comp, parents, statics, xf, time, time_scale, devices, screen, world, physics, view_time, queries, me, layers, character, character3d, chunks_streaming, animator, agent, random, vehicle]
 
 
 const TYPES := PurrLower.TYPES
@@ -385,7 +386,7 @@ func _block(stmts: Array, depth: int) -> Array:
 				s = _in_place(s)
 				if s.is_empty():
 					continue
-				if _query_assign(s) or _shape_assign(s, pad, out) or PurrLowerOff.assign(self, s, pad, out) or PurrLowerVehicle.assign(self, s, pad, out) or PurrLowerShape.assign(self, s, pad, out) or PurrLowerRay.assign(self, s, pad, out) or _layer_assign(s, pad, out) or _match_assign(s, pad, out) or PurrLowerRects.assign(self, s, pad, out):
+				if _query_assign(s) or _shape_assign(s, pad, out) or PurrLowerOff.assign(self, s, pad, out) or PurrLowerVehicle.assign(self, s, pad, out) or PurrLowerShape.assign(self, s, pad, out) or PurrLowerRay.assign(self, s, pad, out) or PurrLowerAgent.assign(self, s, pad, out) or _layer_assign(s, pad, out) or _match_assign(s, pad, out) or PurrLowerRects.assign(self, s, pad, out):
 					continue
 				var spawned := _spawn_assign(s, pad, out)
 				if spawned or _pixel_kept(s):
@@ -1064,7 +1065,7 @@ func _written_list(s: Dictionary, it: Dictionary, pad: String, out: Array) -> Ar
 # for it: an inner block's statement is met before the one holding it, and kept
 func _needs_now() -> Array:
 	return [needs.xf, needs.character + needs.character3d + needs.vehicle, needs.comp, needs.world, needs.layers, needs.animator,
-		needs.parents.size()]
+		needs.parents.size(), needs.agent]
 
 
 func _note_firsts(s: Dictionary, had: Array) -> void:
@@ -1078,7 +1079,7 @@ func _note_firsts(s: Dictionary, had: Array) -> void:
 				lower.note_place(info.name, firsts[key], info.file)
 
 
-const FIRSTS := ["xf", "character", "write", "world", "layers", "animator", "parents"]
+const FIRSTS := ["xf", "character", "write", "world", "layers", "animator", "parents", "agent"]
 
 
 # ---------------------------------------------------------------------------
@@ -2050,7 +2051,7 @@ func _worker_reach(next: Dictionary) -> void:
 		reached = "reads Input"
 	elif n.time or n.time_scale > 0 or n.view_time:
 		reached = "reads the match's clock"
-	elif n.xf > 0 or n.character > 0 or n.character3d > 0 or n.vehicle > 0 or n.layers > 0 or n.animator > 0 or n.me:
+	elif n.xf > 0 or n.character > 0 or n.character3d > 0 or n.vehicle > 0 or n.layers > 0 or n.animator > 0 or n.agent > 0 or n.me:
 		reached = "reaches its node"
 	elif n.world > 0 or n.physics or not n.queries.is_empty() or n.chunks_streaming > 0:
 		reached = "reaches the match"
@@ -3572,6 +3573,8 @@ func _name(e: Dictionary, target: bool) -> Array:
 		return own
 	if sys_params.has(id):
 		var sp: Dictionary = sys_params[id]
+		if sp.kind == "agent":
+			return [id, PurrLowerAgent.TYPE]
 		return [me(), "Entity:" + sp.cls if sp.cls != "" else "Entity"]
 	if locals.get(id, "") == "Failed":
 		return ["", ""]   # its problem is said where it was declared
@@ -3621,6 +3624,8 @@ func _name(e: Dictionary, target: bool) -> Array:
 	if not info.is_empty() and info.get("animators", {}).has(id):
 		lower.uses_animator = true
 		return ["anim", "PurrAnimator"]
+	if PurrLowerAgent.of_class(self, id):
+		return PurrLowerAgent.own(self)
 	if target and _own_pedals(e):
 		err(e, "PGD0128", "`%s` is the PurrCar right under this node, so it can't become another. Keep another car's in a field of its own: `var other: PurrCar`." % id)
 		return ["", ""]
@@ -3708,6 +3713,9 @@ func _name(e: Dictionary, target: bool) -> Array:
 		return ["", ""]
 	if PurrLower.INSTEAD.has(id):
 		err(e, "PGD0018", lower.instead("This", id), id)
+		return ["", ""]
+	if PurrLowerAgent.godots(id) != "":
+		err(e, PurrLowerAgent.CODE, PurrLowerAgent.godots(id), id)
 		return ["", ""]
 	err(e, "PGD0018", "Unknown simulation value `%s`. Declare a field or read local values in a view." % id, id)
 	return ["", ""]
@@ -4396,6 +4404,8 @@ func _attr(e: Dictionary, target: bool) -> Array:
 		return _tracked_attr(e, o[0], name, target)
 	if o[1] == "PurrAnimator":
 		return _animator_attr(e, o[0], name, target)
+	if o[1] == PurrLowerAgent.TYPE:
+		return PurrLowerAgent.read(self, e, o[0], name, target)
 	if o[1] == "PurrAnimatorStateInfo":
 		return _animator_state_attr(e, o[0], name, target)
 	if o[1] == "PurrAnimatorTransitionInfo":
@@ -4459,7 +4469,9 @@ func _attr(e: Dictionary, target: bool) -> Array:
 				return ["", ""]
 			needs.world = maxi(needs.world, 1)
 			return ["world.Get<%s>(%s).%s" % [owner, o[0], name], lower.field_ctx_type(lower._classes[owner].fields[name], owner)]
-		if other == "":
+		if other == "" and e.has("obj") and PurrLowerAgent.godots(_gd_text(e.obj)) != "":
+			err(e, PurrLowerAgent.CODE, PurrLowerAgent.godots(_gd_text(e.obj)))
+		elif other == "":
 			err(e, "PGD0060", "Can't read `%s` without the node's class. Write `(node as Target).%s` or type the variable (`var t: Target`)." % [name, name], _godots(name))
 		else:
 			err(e, "PGD0060", "%s has no simulated field `%s`. Fields starting with `_` are local." % [other, name])
@@ -4647,9 +4659,14 @@ func _called(e: Dictionary) -> Array:
 			return ["%s.count" % callee.obj.id, "int"]
 		err(e, "PGD0089", "Shape query results support `size()`, `is_empty()` and `for r in %s:`." % callee.obj.id)
 		return ["", ""]
+	if callee.k == "attr" and callee.obj.k == "name" and PurrLowerAgent.godots(callee.obj.id) != "":
+		err(e, PurrLowerAgent.CODE, PurrLowerAgent.godots(callee.obj.id))
+		return ["", ""]
 	if callee.k == "attr" and callee.obj.k == "name" and sys_params.has(callee.obj.id):
 		if sys_params[callee.obj.id].kind == "animator":
 			return _animator_method(e, callee.obj.id, callee.name, callee.obj.id)
+		if sys_params[callee.obj.id].kind == "agent":
+			return PurrLowerAgent.call_on(self, e, callee.obj.id, callee.name)
 		var spc := _sys_param_call(e, callee.obj.id, callee.name)
 		if not spc.is_empty():
 			return spc
@@ -5058,6 +5075,8 @@ func _called(e: Dictionary) -> Array:
 		return _audience_method(e, o[0], name, args)
 	if o[1] == "PurrAnimator":
 		return _animator_method(e, o[0], name, "")
+	if o[1] == PurrLowerAgent.TYPE:
+		return PurrLowerAgent.call_on(self, e, o[0], name)
 	if o[1] == "PurrAnimatorStateInfo":
 		return _animator_state_method(e, o[0], name)
 	if o[1] == "PurrAnimatorTransitionInfo":
@@ -7330,6 +7349,8 @@ static func _mangle_type(pt: String) -> String:
 
 func _sys_param_attr(e: Dictionary, pid: String, name: String, target: bool) -> Array:
 	var sp: Dictionary = sys_params[pid]
+	if sp.kind == "agent":
+		return PurrLowerAgent.read(self, e, pid, name, target)
 	if name == "process_mode":
 		return PurrLowerOff.read(self, e, [me(), "Entity:" + sp.cls if sp.cls != "" else "Entity"], target)
 	if name == "owner_id":
@@ -7628,17 +7649,17 @@ func _navigation_call(e: Dictionary, name: String) -> Array:
 		args.append(expr(a))
 		if args[-1][0] == "":
 			return ["", ""]
+	if name == "set_ground":
+		return _set_ground(e, args)
 	var takes: Array = {"find_path": [3, "from, to, corners"], "raycast": [2, "from, to"], "nearest": [1, "point"]}.get(name, [])
 	if takes.is_empty():
-		err(e, "PGD0022", "`Navigation` has no method `%s`. Use `find_path`, `raycast` or `nearest`, or make a mesh of code's own with `Navigation.NavMesh.from_mesh`." % name)
+		err(e, "PGD0022", "`Navigation` has no method `%s`. Use `find_path`, `raycast`, `nearest` or `set_ground`, or make a mesh of code's own with `Navigation.NavMesh.from_mesh`." % name)
 		return ["", ""]
 	if args.size() < takes[0] or args.size() > takes[0] + 1:
 		err(e, "PGD0022", "`Navigation.%s(%s[, mask])` takes %d or %d arguments." % [name, takes[1], takes[0], takes[0] + 1])
 		return ["", ""]
 	var mask: String = args[takes[0]][0] if args.size() > takes[0] else "-1"
-	# (a static function's callers may be any)
-	var whose: String = fclass if lower._classes.has(fclass) and not lower._find_func_any(fclass, fname).get("static", false) else ""
-	var ask := {"agent": "", "said": "Navigation." + name, "at": "%s:%d:%d" % [lower._file.trim_prefix("res://"), e.get("line", 0), e.get("col", 1)], "class": whose}
+	var ask := {"agent": "", "said": "Navigation." + name, "at": "%s:%d:%d" % [lower._file.trim_prefix("res://"), e.get("line", 0), e.get("col", 1)], "class": _navigates()}
 	if not planning and not lower.navigation_asks.has(ask):   # (an ancestor's function is lowered for each class that has it)
 		lower.navigation_asks.append(ask)
 	match name:
@@ -7652,6 +7673,23 @@ func _navigation_call(e: Dictionary, name: String) -> Array:
 	lower._extra_helpers["NavNearest_struct"] = NAV_NEAREST
 	lower._extra_helpers["NavBakedNearest"] = "    NavNearest NavBakedNearest(float3 p, int mask)\n    {\n        bool found = Navigation.BakedNearest(\"\", p, mask, out var pt);\n        return NavNearest { found = found, triangle = -1, point = pt };\n    }"
 	return ["Godot.NavBakedNearest(%s, %s)" % [args[0][0], mask], "Navigation.NearestPoint"]
+
+
+# Whose code a navigation call is: "" for a static function, whose callers may be any
+func _navigates() -> String:
+	return fclass if lower._classes.has(fclass) and not lower._find_func_any(fclass, fname).get("static", false) else ""
+
+
+# `Navigation.set_ground(self, mesh)`: what the code's agents and `Navigation.find_path` walk is then not only what's baked
+func _set_ground(e: Dictionary, args: Array) -> Array:
+	if args.size() != 2 or not (args[0][1] == "Entity" or args[0][1].begins_with("Entity:")) or args[1][1] != "Navigation.NavMesh":
+		err(e, "PGD0022", "`Navigation.set_ground(node, mesh)` takes a simulated node and a `Navigation.NavMesh`: `Navigation.set_ground(self, Navigation.NavMesh.from_mesh(floor))`.")
+		return ["", ""]
+	if _flat_node(args[0][1]):
+		err(e, "PGD0022", "`Navigation.set_ground` is for a 3D node, as ground lies across x and z with y up. For a 2D game keep the mesh in a field, and ask that one: `ground.find_path(from, to, corners)`.")
+		return ["", ""]
+	lower.navigation.grounds[_navigates()] = true
+	return ["Navigation.SetGround(%s, %s)" % [args[0][0], args[1][0]], "void"]
 
 
 func _nav_mesh_method(e: Dictionary, recv: String, name: String, args: Array) -> Array:

@@ -5,8 +5,8 @@
 Simulated code finds paths over walkable ground: the shortest path between two points, the nearest walkable point, and
 whether a straight walk along the ground is blocked. Every machine gets the same path, to the bit.
 
-The ground is the navigation mesh you bake in your editor, or, for a level made in code,
-[triangles your code gives](#a-navigation-mesh-made-in-code).
+The ground is the navigation mesh you bake in your editor, or [what your code gives](#ground-your-code-gives). An
+[agent](#an-agent) walks it for you.
 
 ## The ground you bake
 
@@ -47,18 +47,80 @@ Each takes a mask of navigation layers before its last argument, to walk only th
 Travel and enter costs count as they do for Godot's agents. For a larger agent, bake a region with its radius on a layer of
 its own.
 
-A search costs far more than a step. With many walkers, keep the corners in a field, and ask again when the goal has moved.
+A search costs far more than a step. With many walkers, use agents, which search only when they have to.
 
-What it doesn't do yet:
+## An agent
 
+A **PurrNavigationAgent3D** tells its node the way, as Godot's `NavigationAgent3D` does, with the same names: you give it a
+target, it gives the next point, and your code moves the body there.
+
+Add a `Node` right under a simulated node, and attach `addons/purr/csharp/PurrNavigationAgent3D.cs` to it. (The
+**PurrNavigationAgent3D** in the Add Child Node dialog is GDScript's, which C# can't use.)
+
+```csharp
+public partial class Chaser : SimulatedCharacterBody3D
+{
+    [Export] public Node3D Target;
+    [Export] public float Speed = 4f;
+    public int Bites;
+
+    PurrNavigationAgent3D agent;
+
+    public override void _Ready() => agent = GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D");
+
+    [Simulate]
+    void Chase()
+    {
+        if (Target == null) return;
+        agent.TargetPosition = Target.Position;
+        if (agent.IsNavigationFinished()) return;
+        Velocity = Position.DirectionTo(agent.GetNextPathPosition()) * Speed;
+        MoveAndSlide();
+    }
+
+    [On<Events.TargetReached>]
+    void Bite() => Bites++;
+}
+```
+
+- **The path is there in the tick you set the target.** `NavigationLayers` are the regions it walks.
+- **Its signals** are events: `Events.TargetReached`, `Events.NavigationFinished`, `Events.PathChanged` and
+  `Events.WaypointReached`, with its `Position`.
+
+- **A HUD or an animation reads it** on any machine as simulated code does. To send it somewhere from there, send a
+  [command](commands.md).
+
+What agents don't do yet:
+
+- **They pass through each other.** None steers round another.
+- **They don't cross links**: a jump, a ladder or a door between two pieces of ground.
 - **The ground is as it was baked.** An obstacle or a new wall doesn't cut into it while the match plays.
-- **Links aren't walked**: a jump, a ladder or a door between two pieces of ground.
-- **Nothing walks by itself or steers round others.** Your code follows the corners.
 
-## A navigation mesh made in code
+## Ground your code gives
 
-A level made in code gives its walkable triangles itself, to a `Navigation.NavMesh`. Up is +Y, and the triangles face up.
-Build one from a mesh (see [Procedural geometry](geometry.md)), keep it in a field, and query it each tick.
+A level made in code, a raft or a lift gives its own ground to walk. Agents walk it, and `Navigation.FindPath` finds paths
+over it. It moves and turns with its object, and goes when that is destroyed.
+
+```csharp
+public partial class Raft : SimulatedIdentity
+{
+    [On<Events.Spawned>]
+    void Build()
+    {
+        var floor = new Geometry.Mesh();
+        floor.AddGrid(Vector3.Zero, new Vector2(10f, 4f), Vector2I.One);
+        Navigation.SetGround(this, Navigation.NavMesh.FromMesh(floor));
+    }
+}
+```
+
+Its points are the object's own, so the mesh above lies round the raft wherever that is. Give it another mesh to change it, and
+an empty one to take it away. For what a mesh is made of, see [Procedural geometry](geometry.md).
+
+## A navigation mesh of your own
+
+To ask one mesh and no other ground, keep a `Navigation.NavMesh` in a field and query that. Up is +Y, and the triangles face
+up.
 
 The first corner is the start projected onto the mesh. On open ground a direct path usually
 has just two corners, the start and the goal. A turn can lie on a tile edge, and adjacent corners

@@ -494,6 +494,8 @@ void compile_symbols(const compile_input *inputs, const int count, const codegen
     for (int i = 0; i < count; i++) {
         if (inputs[i].package) lex_define_package(inputs[i].package);
     }
+    // What another language is given of the packages: a part that waits for a game to name it is there to be named
+    if (opts->declarations_only || opts->csharp_data || opts->bindings) lex_define_package("DECLARED");
     static game_files game; // Outlives this: check reads symbols too, and a reset forgets it
     game = (game_files){inputs, count};
     lex_define_named(game_names, &game);
