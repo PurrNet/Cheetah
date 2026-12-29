@@ -177,9 +177,28 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 	return c
 
 
+# Whether the class here is this machine's: `class _Popup extends Label:`, whose name starts with `_` and which extends a
+# class of Godot's, or a script, and not another data class
+func _shown_class() -> bool:
+	if not _peek(1).text.begins_with("_"):
+		return false
+	var at := 2 if _is(_peek(2), "extends") else 3   # `class _Popup: extends Label`, or on the first line of its block
+	while at < 6 and _peek(at).k in ["newline", "indent"]:
+		at += 1
+	if not _is(_peek(at), "extends") or _peek(at + 1).text == "RefCounted":
+		return false
+	for i in _toks.size() - 1:
+		if _is(_toks[i], "class") and _toks[i + 1].text == _peek(at + 1).text:
+			return false
+	return true
+
+
 # `class Slot:`, a data class of the game's (PurrLowerData): its fields and all its functions, `_init` too, as the match
 # runs each of them
 func _data_class(c: Dictionary) -> void:
+	if _shown_class():
+		_skip_func(false)
+		return
 	var kw := _expect("class")
 	var name := _expect_ident()
 	var d := {"name": name.text, "extends": "", "fields": [], "funcs": [], "line": kw.line, "col": name.col, "file": _file}
