@@ -737,7 +737,13 @@ export class Classes {
         }
         if (!ts.isCallExpression(n) || !ts.isPropertyAccessExpression(n.expression)) return null;
         const plain = this.plainRuns(n.expression.name);
-        return (plain ? plain.cases.some(c => plainly(c.body)) : methods(n.expression.name.text)) ? n.expression.expression : null;
+        return (plain ? plain.cases.some(c => plainly(c.body)) : methods(n.expression.name.text) && !this.isVector(n.expression.expression)) ? n.expression.expression : null;
+    }
+
+    /** Whether TypeScript has `node` as a vector or a rotation, whose methods all give another: a Vec3's add() isn't a Set's. */
+    private isVector(node: ts.Expression): boolean {
+        const type = this.checker.getNonNullableType(this.checker.getTypeAtLocation(node));
+        return ["Vec2", "Vec3", "Quat"].includes(ownName(this.checker, type.getSymbol()) ?? "");
     }
 
     /** Whether `e`, in a plain class's method, is the object it's called on or something in it. */

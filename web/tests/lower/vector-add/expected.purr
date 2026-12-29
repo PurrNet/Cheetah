@@ -1,0 +1,71 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "vector-add";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Tree
+{
+    List<float3> points = [default, float3(1, 0, 0)];
+    List<float2> flat = [default];
+    List<Spot> spots;
+    Map<int, float3> named;
+    Set<int> seen;
+    float3 sum;
+    float2 sum2;
+}
+
+component Oak { }
+
+[Tick]
+system Tree_grow(mut Tree purrSelf)
+{
+    foreach (var p in purrSelf.points)
+    {
+        purrSelf.sum = (p + float3(0, 1, 0));
+    }
+    foreach (var p in purrSelf.flat)
+    {
+        purrSelf.sum2 = (p + float2(1, 1));
+    }
+    foreach (var row in purrSelf.spots)
+    {
+        purrSelf.sum = (row.at + float3(0, 1, 0));
+        purrSelf.sum2 = (row.flat + float2(1, 1));
+    }
+    foreach (var purrEntry1 in purrSelf.named)
+    {
+        purrSelf.sum = (purrEntry1.value + float3(0, 1, 0));
+        purrSelf.seen.Add(purrEntry1.key);
+    }
+    foreach (var purrEntry3 in purrSelf.named)
+    {
+        purrSelf.sum = (purrEntry3.value + float3(0, 1, 0));
+    }
+    float3 offset = float3(0, 1, 0);
+    purrSelf.points = purrSelf.points.Select<float3>(p) { return (p + offset); };
+    purrSelf.points = purrSelf.points.Where(p) { return (p + offset).y < 9.0; };
+    float3 place = purrSelf.points[0];
+    purrSelf.sum = (place + offset);
+    purrSelf.sum = Tree_raised(purrSelf.sum);
+}
+
+float3 Tree_raised(float3 from)
+{
+    return (from + float3(0, 1, 0));
+}
+
+event(EarlySpawned) Tree_start(with Main)
+{
+    Spawn(Oak, Tree, Transform);
+}
+
+struct Spot
+{
+    float3 at;
+    float2 flat;
+}
