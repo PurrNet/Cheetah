@@ -31,8 +31,11 @@ void purrlay_close(uint32_t number);
 // once: the rest of its goodbye goes on after purrlay_close, a step each
 // purrlay_settle, and is finished as the program ends.
 void purrlay_end(uint32_t number);
-// The goodbye of a room whose match ended, a step further: once a frame.
+// The goodbye of a room just closed, a step further: once a frame.
 void purrlay_settle(void);
+// ...and all the rest of it, at once: a game may quit right after, or no frame come for long. 2 s at most, and a few
+// milliseconds where the relay answers.
+void purrlay_finish(void);
 // The room's code while the relay has it, "" before and after.
 void purrlay_code(char *out, size_t size);
 bool purrlay_failed(void);
@@ -40,6 +43,9 @@ const char *purrlay_why(void); // purr_platform_room_why
 void purrlay_send(uint32_t number, uint32_t to, const void *data, uint32_t size);
 uint32_t purrlay_receive(uint32_t number, uint32_t *from, void *data, uint32_t capacity);
 double purrlay_arrived(void);
+// Whether what this machine sends in room `number` arrives, whole and in order, while its connection lives: it goes over
+// a WebSocket now, not WebRTC (purr_transport.reliable).
+bool purrlay_reliable(uint32_t number);
 // The room open on PurrLay, 0 for none.
 uint32_t purrlay_current(void);
 // Whether `number` is a room of PurrLay's (its numbers are apart from rooms.c's own).

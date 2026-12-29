@@ -595,6 +595,7 @@ static void dtls_pair(const int lose_every)
     }
     PURR_REQUIRE(client.state == RTC_DTLS_OPEN && server.state == RTC_DTLS_OPEN);
     PURR_CHECK(memcmp(client.master, server.master, 48) == 0);
+    PURR_CHECK(client.srtp && server.srtp); // Without which PurrLay's gateway ends the handshake
     to_server.lose_every = to_client.lose_every = 0;
     rtc_dtls_send(&client, "hello", 5);
     rtc_dtls_send(&server, "world", 5);
@@ -627,9 +628,16 @@ typedef struct sctp_end {
     int sent;
     int lose_every;
     bool (*never)(const uint8_t *packet, size_t size); // Packets of its own that never arrive
+    bool as_chrome; // It acknowledges a channel's open in no order
     int messages;
     size_t last_size;
+    int came[RTC_SCTP_CHANNELS]; // Messages of each channel...
+    uint32_t next[RTC_SCTP_CHANNELS]; // ...and the number the next in order has, by the first four bytes of each
+    int out_of_order;
 } sctp_end;
+
+static const rtc_channel like_udp[] = {{"purr", false, false}};
+static const rtc_channel gateway_channels[] = {{"purr-0", false, true}, {"purr-1", false, false}, {"purr-2", true, true}, {"purr-4", false, false}};
 
 // What an SCTP packet of ours is: each has one chunk, whose type is its 13th
 // byte. The channel's own messages (its open, 3, and the acknowledgement, 2)
@@ -661,17 +669,26 @@ static void sctp_wire(void *user, const void *data, const size_t size)
     if (e->lose_every && e->sent % e->lose_every == 0) return;
     if (e->never && e->never(data, size)) return;
     if (e->other->count < 256) {
-        memcpy(e->other->packets[e->other->count], data, size);
+        uint8_t *packet = e->other->packets[e->other->count];
+        memcpy(packet, data, size);
+        if (e->as_chrome && sctp_channel_ack(data, size)) {
+            packet[13] |= 4;
+            memset(packet + 8, 0, 4);
+            const uint32_t crc = rtc_crc32c(packet, size);
+            for (int k = 0; k < 4; k++) packet[8 + k] = (uint8_t)(crc >> (8 * k));
+        }
         e->other->sizes[e->other->count++] = size;
     }
 }
 
-static void sctp_message(void *user, const void *data, const size_t size)
+static void sctp_message(void *user, const int channel, const void *data, const size_t size)
 {
     sctp_end *e = user;
-    (void)data;
     e->messages++;
     e->last_size = size;
+    e->came[channel]++;
+    if (size >= 4 && rtc_get32(data) != e->next[channel]) e->out_of_order++;
+    if (size >= 4) e->next[channel] = rtc_get32(data) + 1;
 }
 
 static void sctp_run(sctp_end *a, sctp_end *b, double *now, const int steps)
@@ -696,17 +713,17 @@ PURR_TEST(rtc_sctp_channel)
     b.other = &a;
     a.lose_every = 5;
     double now = 0.0;
-    rtc_sctp_start(&a.sctp, true, 5000, sctp_wire, sctp_message, &a, now);
-    rtc_sctp_start(&b.sctp, false, 5000, sctp_wire, sctp_message, &b, now);
-    rtc_sctp_open_channel(&a.sctp, 0, now); // The one who joins opens it
+    rtc_sctp_start(&a.sctp, true, 5000, like_udp, 1, sctp_wire, sctp_message, &a, now);
+    rtc_sctp_start(&b.sctp, false, 5000, like_udp, 1, sctp_wire, sctp_message, &b, now);
+    rtc_sctp_open(&a.sctp, 0, now); // The one who joins opens it
     sctp_run(&a, &b, &now, 300);
     PURR_REQUIRE(a.sctp.state == RTC_SCTP_OPEN && b.sctp.state == RTC_SCTP_OPEN);
     PURR_REQUIRE(a.sctp.channel && b.sctp.channel);
 
     uint8_t message[1200] = {1, 2, 3};
     for (int i = 0; i < 100; i++) {
-        rtc_sctp_send(&a.sctp, message, 1200, now);
-        rtc_sctp_send(&b.sctp, message, 20, now);
+        rtc_sctp_send(&a.sctp, 0, message, 1200, now);
+        rtc_sctp_send(&b.sctp, 0, message, 20, now);
         sctp_run(&a, &b, &now, 1);
     }
     sctp_run(&a, &b, &now, 100);
@@ -717,6 +734,135 @@ PURR_TEST(rtc_sctp_channel)
     // Nothing stays waiting: what a gave up on, b stopped waiting for
     PURR_CHECK(b.sctp.cumulative == a.sctp.next_tsn - 1);
     PURR_CHECK(a.sctp.sent_count == 0);
+}
+
+// Chrome acknowledges the open of a channel with no order in no order either, before which the channel isn't open here
+PURR_TEST(rtc_sctp_channel_acknowledged_as_chrome_does)
+{
+    static sctp_end a, b;
+    memset(&a, 0, sizeof a);
+    memset(&b, 0, sizeof b);
+    a.other = &b;
+    b.other = &a;
+    b.as_chrome = true;
+    double now = 0.0;
+    rtc_sctp_start(&a.sctp, false, 5000, like_udp, 1, sctp_wire, sctp_message, &a, now);
+    rtc_sctp_start(&b.sctp, true, 5000, like_udp, 1, sctp_wire, sctp_message, &b, now);
+    rtc_sctp_open(&a.sctp, 1, now);
+    sctp_run(&a, &b, &now, 100);
+    PURR_REQUIRE(a.sctp.channel && b.sctp.channel);
+    const uint8_t message[40] = {0};
+    rtc_sctp_send(&a.sctp, 0, message, sizeof message, now);
+    rtc_sctp_send(&b.sctp, 0, message, sizeof message, now);
+    sctp_run(&a, &b, &now, 50);
+    PURR_CHECK(a.messages == 1 && b.messages == 1);
+    rtc_sctp_free(&a.sctp);
+    rtc_sctp_free(&b.sctp);
+}
+
+// The four channels of PurrLay's gateway, where one in five packets of each side is lost: every message of the reliable
+// ones comes, those of the ordered one in their order, and those of the others that are lost aren't sent again.
+PURR_TEST(rtc_sctp_reliable_channels)
+{
+    static sctp_end a, b;
+    memset(&a, 0, sizeof a);
+    memset(&b, 0, sizeof b);
+    a.other = &b;
+    b.other = &a;
+    a.lose_every = 5;
+    b.lose_every = 5;
+    double now = 0.0;
+    rtc_sctp_start(&a.sctp, false, 5000, gateway_channels, 4, sctp_wire, sctp_message, &a, now);
+    // The side that hears of them only needs their number: how each goes comes with its open
+    static const rtc_channel some[4] = {{"", false, false}, {"", false, false}, {"", false, false}, {"", false, false}};
+    rtc_sctp_start(&b.sctp, true, 5000, some, 4, sctp_wire, sctp_message, &b, now);
+    rtc_sctp_open(&a.sctp, 1, now);
+    sctp_run(&a, &b, &now, 300);
+    PURR_REQUIRE(a.sctp.channel && b.sctp.channel);
+    int at[4] = {-1, -1, -1, -1}; // Of each of a's channels, its place among b's: opens may overtake each other
+    for (int i = 0; i < 4; i++) {
+        for (int k = 0; k < 4; k++) {
+            if (b.sctp.channels[k].stream != a.sctp.channels[i].stream) continue;
+            at[i] = k;
+            PURR_CHECK(strcmp(b.sctp.channels[k].label, gateway_channels[i].label) == 0);
+            PURR_CHECK(b.sctp.channels[k].ordered == gateway_channels[i].ordered);
+            PURR_CHECK(b.sctp.channels[k].reliable == gateway_channels[i].reliable);
+        }
+        PURR_REQUIRE(at[i] >= 0);
+        PURR_CHECK(a.sctp.channels[i].stream == 1 + 2 * i);
+    }
+
+    uint8_t message[RTC_MESSAGE_MOST] = {0};
+    for (uint32_t i = 0; i < 200; i++) {
+        rtc_put32(message, i);
+        for (int k = 0; k < 4; k++) {
+            rtc_sctp_send(&a.sctp, k, message, k == 2 ? sizeof message : 40, now);
+            rtc_sctp_send(&b.sctp, at[k], message, 40, now);
+        }
+        sctp_run(&a, &b, &now, 1);
+    }
+    sctp_run(&a, &b, &now, 300);
+    PURR_CHECK(b.came[at[0]] == 200 && b.came[at[2]] == 200 && a.came[0] == 200 && a.came[2] == 200);
+    PURR_CHECK(b.next[at[2]] == 200 && a.next[2] == 200);
+    PURR_CHECK(b.came[at[3]] < 200 && b.came[at[3]] > 120 && a.came[3] < 200 && a.came[3] > 120);
+    PURR_CHECK(a.sctp.sent_count == 0 && b.sctp.sent_count == 0);
+    PURR_CHECK(!a.sctp.held && !b.sctp.held && !a.sctp.held_bytes && !b.sctp.held_bytes);
+
+    // Its last word on the reliable one, then it goes: both come, however much is lost, and both sides know
+    a.out_of_order = b.out_of_order = 0;
+    for (uint32_t i = 200; i < 210; i++) {
+        rtc_put32(message, i);
+        rtc_sctp_send(&a.sctp, 2, message, 40, now);
+    }
+    rtc_sctp_shutdown(&a.sctp, now);
+    PURR_CHECK(a.sctp.state == RTC_SCTP_OPEN); // Not before they have it
+    sctp_run(&a, &b, &now, 200);
+    PURR_CHECK(b.came[at[2]] == 210 && b.out_of_order == 0);
+    PURR_CHECK(a.sctp.state == RTC_SCTP_CLOSED && b.sctp.state == RTC_SCTP_CLOSED);
+    rtc_sctp_free(&a.sctp);
+    rtc_sctp_free(&b.sctp);
+}
+
+// Messages of more than a packet, as the gateway sends the longest ones: put together whatever order their pieces come
+// in, and passed on in their messages' order
+PURR_TEST(rtc_sctp_pieces)
+{
+    static sctp_end a, b;
+    memset(&a, 0, sizeof a);
+    memset(&b, 0, sizeof b);
+    a.other = &b;
+    b.other = &a;
+    double now = 0.0;
+    rtc_sctp_start(&a.sctp, true, 5000, gateway_channels, 4, sctp_wire, sctp_message, &a, now);
+    rtc_sctp_start(&b.sctp, false, 5000, gateway_channels, 4, sctp_wire, sctp_message, &b, now);
+    rtc_sctp_open(&a.sctp, 0, now);
+    sctp_run(&a, &b, &now, 100);
+    PURR_REQUIRE(a.sctp.channel && b.sctp.channel);
+    // Three messages of three pieces on purr-2, each piece a packet, the last first
+    uint8_t packets[9][12 + 4 + 12 + 40] = {{0}};
+    for (uint32_t i = 0; i < 9; i++) {
+        uint8_t *p = packets[i];
+        rtc_put16(p, 5000);
+        rtc_put16(p + 2, 5000);
+        rtc_put32(p + 4, b.sctp.my_tag);
+        p[13] = (uint8_t)((i % 3 == 0 ? 2 : 0) | (i % 3 == 2 ? 1 : 0)); // Its first piece, its last
+        rtc_put16(p + 14, 4 + 12 + 40);
+        rtc_put32(p + 16, a.sctp.next_tsn + i);
+        rtc_put16(p + 20, a.sctp.channels[2].stream);
+        rtc_put16(p + 22, a.sctp.channels[2].ssn_out + i / 3);
+        rtc_put32(p + 24, 53);
+        if (i % 3 == 0) rtc_put32(p + 28, i / 3);
+        const uint32_t crc = rtc_crc32c(p, sizeof packets[i]);
+        for (int k = 0; k < 4; k++) p[8 + k] = (uint8_t)(crc >> (8 * k));
+    }
+    for (int i = 8; i >= 0; i--) {
+        rtc_sctp_receive(&b.sctp, packets[i], sizeof packets[i], now);
+        PURR_CHECK(b.messages == (i ? 0 : 3));
+    }
+    PURR_CHECK(b.last_size == 120 && b.next[2] == 3 && b.out_of_order == 0 && !b.sctp.held);
+    PURR_CHECK(b.sctp.cumulative == a.sctp.next_tsn + 8);
+    rtc_sctp_free(&a.sctp);
+    rtc_sctp_free(&b.sctp);
 }
 
 // Connecting is the association and then the channel on it, and both have
@@ -736,9 +882,9 @@ static void sctp_never_connects(const bool opener_starts, bool (*opener_never)(c
     opener.never = opener_never;
     other.never = other_never;
     double now = 0.0;
-    rtc_sctp_start(&opener.sctp, opener_starts, 5000, sctp_wire, sctp_message, &opener, now);
-    rtc_sctp_start(&other.sctp, !opener_starts, 5000, sctp_wire, sctp_message, &other, now);
-    rtc_sctp_open_channel(&opener.sctp, 0, now);
+    rtc_sctp_start(&opener.sctp, opener_starts, 5000, like_udp, 1, sctp_wire, sctp_message, &opener, now);
+    rtc_sctp_start(&other.sctp, !opener_starts, 5000, like_udp, 1, sctp_wire, sctp_message, &other, now);
+    rtc_sctp_open(&opener.sctp, 0, now);
     sctp_run(&opener, &other, &now, 1950);
     PURR_CHECK(opener.sctp.state == RTC_SCTP_OPEN && !opener.sctp.channel); // Its association is up: it got that far
     PURR_CHECK(other.sctp.state != RTC_SCTP_FAILED);
@@ -811,15 +957,15 @@ PURR_TEST(rtc_peers_on_this_machine)
         while ((n = rtc_peer_receive(host, got, sizeof got)) != 0) to_host += n == 1000;
         while ((n = rtc_peer_receive(joiner, got, sizeof got)) != 0) to_joiner += n == 3;
         static const uint8_t big[1000];
-        rtc_peer_send(joiner, big, sizeof big);
-        rtc_peer_send(host, "hey", 3);
+        rtc_peer_send(joiner, 0, big, sizeof big);
+        rtc_peer_send(host, 0, "hey", 3);
     }
     PURR_CHECK(joiner->state == RTC_PEER_OPEN && host->state == RTC_PEER_OPEN);
     PURR_CHECK(to_host >= 10 && to_joiner >= 10);
     PURR_CHECK(joiner->dtls_client != host->dtls_client);
     // Send and close before the host polls, as a session leaving a room does. A close in the
     // same poll must not make the room free the peer until it has handed on the final datagram.
-    rtc_peer_send(joiner, "bye", 3);
+    rtc_peer_send(joiner, 0, "bye", 3);
     rtc_peer_free(joiner);
     const double closing = rtc_now();
     while (host->state == RTC_PEER_OPEN && rtc_now() - closing < 5.0) rtc_peer_update(host, rtc_now());
@@ -914,9 +1060,10 @@ static void far_sctp_out(void *user, const void *data, const size_t size)
     rtc_dtls_send(&f->dtls, data, size);
 }
 
-static void far_message(void *user, const void *data, const size_t size)
+static void far_message(void *user, const int channel, const void *data, const size_t size)
 {
     (void)user;
+    (void)channel;
     (void)data;
     (void)size;
 }
@@ -1043,7 +1190,7 @@ static void far_turn(far_side *f, rtc_peer *p, const double now)
 
 static void far_start_sctp(far_side *f, const double now)
 {
-    rtc_sctp_start(&f->sctp, true, 5000, far_sctp_out, far_message, f, now);
+    rtc_sctp_start(&f->sctp, true, 5000, like_udp, 1, far_sctp_out, far_message, f, now);
     f->sctp_started = true;
     rtc_sctp_update(&f->sctp, now); // Its INIT
 }

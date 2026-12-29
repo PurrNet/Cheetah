@@ -172,6 +172,7 @@ purr_relay_udp *purr_relay_udp_open(const char *host, const uint16_t port, const
 {
     purr_relay_udp *u = calloc(1, sizeof *u);
     if (!u) return NULL;
+    rtc_p256_prepare(); // Which the thread's keys and a match's own (gate.c) both use
     memcpy(u->certificate, certificate, 32);
     u->socket = rtc_resolve(host, port, &u->to) ? rtc_udp_open() : RTC_NO_SOCKET;
     u->lite = u->socket == RTC_NO_SOCKET ? NULL : rtc_lite_new(u->to, "PurrNet", send_datagram, hear_sealed, u);
