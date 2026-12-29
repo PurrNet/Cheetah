@@ -1,0 +1,67 @@
+// entity.DestroyAlone<T>(): what is right under it and has a T as the tick ends stays, where it is, and the rest goes
+// with it. destroy_alone_test.c drives it.
+
+component Rider { }
+
+[Sparse]
+component Ticket { }
+
+component Cart { }
+
+singleton Yard
+{
+    Entity cart;
+    Entity other;
+    Entity rider;  // Under the cart since before
+    Entity late;   // ...put there in the tick it goes
+    Entity leaver; // ...and put under the other in that tick
+    Entity bag;    // Under the rider
+    Entity wheel;  // Under the cart, no Rider
+    Entity<Cart> second;
+    Entity ticketed;
+    Entity plain;
+    int ticks;
+    Entity[7] under; // What each is under as a tick starts: rider, late, leaver, bag, wheel, ticketed, plain
+}
+
+scene Main { }
+
+event(EarlySpawned) Start(with Main, mut Yard yard)
+{
+    yard.cart = Spawn(Cart, Transform { localPosition = float3(10, 0, 0) });
+    yard.other = Spawn(Cart, Transform { localPosition = float3(50, 0, 0) });
+    yard.rider = Spawn(Rider, Transform { localPosition = float3(11, 0, 0) });
+    yard.late = Spawn(Rider, Transform { localPosition = float3(12, 0, 0) });
+    yard.leaver = Spawn(Rider, Transform { localPosition = float3(13, 0, 0) });
+    yard.bag = Spawn(Rider, Transform { localPosition = float3(14, 0, 0) });
+    yard.wheel = Spawn(Transform { localPosition = float3(15, 0, 0) });
+    yard.rider.SetParent(yard.cart);
+    yard.leaver.SetParent(yard.cart);
+    yard.wheel.SetParent(yard.cart);
+    yard.bag.SetParent(yard.rider);
+    yard.second = Spawn(Cart, Transform { });
+    yard.ticketed = Spawn(Ticket, Transform { });
+    yard.plain = Spawn(Rider, Transform { });
+    yard.ticketed.SetParent(yard.second);
+    yard.plain.SetParent(yard.second);
+}
+
+[Tick]
+system Go(mut Yard yard, World world)
+{
+    yard.under[0] = world.Parent(yard.rider);
+    yard.under[1] = world.Parent(yard.late);
+    yard.under[2] = world.Parent(yard.leaver);
+    yard.under[3] = world.Parent(yard.bag);
+    yard.under[4] = world.Parent(yard.wheel);
+    yard.under[5] = world.Parent(yard.ticketed);
+    yard.under[6] = world.Parent(yard.plain);
+    yard.ticks += 1;
+    if (yard.ticks == 2)
+    {
+        yard.late.SetParent(yard.cart);
+        yard.leaver.SetParent(yard.other);
+        yard.cart.DestroyAlone<Rider>();
+        yard.second.DestroyAlone<Ticket>();
+    }
+}
