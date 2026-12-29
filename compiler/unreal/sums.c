@@ -199,7 +199,7 @@ static const unreal_sum sums[] = {
     {"FVector2D.", "SphericalToUnitCartesian", "", NULL, 'v', "UnrealFromSpherical($s)"},
     {"FVector2D.", "Equals", "w,f", "0.0001", 'b', "UnrealEquals($s, $0, $1)"},
     {"FVector2D.", "IsNearlyZero", ",f", "0.0001", 'b', "UnrealEquals($s, float2(0, 0), $0)"},
-    {"FVector2D.", "IntPoint", "", NULL, 'p', "int2($s)"},
+    {"FVector2D.", "IntPoint", "", NULL, 'p', "int2(int(UnrealRound(($s).x)), int(UnrealRound(($s).y)))"},
     {"FVector2D.", "ToString", "", NULL, 's', "UnrealText($s)"},
     {"FVector.", "ToString", "", NULL, 's', "UnrealText($s)"},
     {"FRotator.", "ToString", "", NULL, 's', "UnrealTurnText($s)"},
