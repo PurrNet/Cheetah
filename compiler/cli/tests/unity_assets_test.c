@@ -1118,6 +1118,53 @@ PURR_TEST(unity_simulated_class_list_by_its_digits_letter)
     sys_remove_tree(PURR_UNITY_SCRATCH);
 }
 
+// A struct's field the file has nothing of, as it was saved before the struct had it, is what the script's own value
+// starts with (`public Stats size = new Stats();`, the facts' `starts`), as Unity's object keeps it: a number, a text with
+// a comma and a brace in it, a struct inside, whole or in part, by the name the prefab's text has its type by. With no
+// `starts` (`public Stats size;`), and in a list's element, it is left out, which is its zero.
+PURR_TEST(unity_simulated_class_struct_saved_before_it_had_a_field)
+{
+#define STATS "{\"form\": \"struct\", \"type\": \"Stats\", \"fields\": [" \
+        "{\"name\": \"hp\", \"key\": \"hp\", \"shape\": 1}, {\"name\": \"name\", \"key\": \"name\", \"shape\": 2}, " \
+        "{\"name\": \"gear\", \"key\": \"gear\", \"shape\": 3}, {\"name\": \"plain\", \"key\": \"plain\", \"shape\": 1}]}, " AN_INT ", " \
+        "{\"form\": \"string\", \"type\": \"string\"}, " \
+        "{\"form\": \"struct\", \"type\": \"Thing\", \"fields\": [{\"name\": \"armor\", \"key\": \"armor\", \"shape\": 1}, " \
+        "{\"name\": \"weight\", \"key\": \"weight\", \"shape\": 1}]}"
+#define SIZED(shapes, starts) "{\"version\": 1, \"assembly\": \"Game\", \"identities\": [{\"name\": \"Thing\", " \
+        "\"class\": \"Game.Thing\", \"file\": \"Assets/Scripts/Thing.cs\", \"line\": 4, \"fields\": [{\"name\": \"size\", " \
+        "\"key\": \"size\", \"formerly\": [], \"kind\": \"state\", \"serialized\": true, \"shape\": 0" starts "}], " \
+        "\"requires\": [], \"methods\": [], \"commands\": []}], \"shapes\": [" shapes "], \"enums\": []}\n"
+#define STARTS ", \"starts\": \"Stats { hp = 3, name = \\\"a, {b}\\\", gear = Thing { armor = Rules_Start + Max(1, 2), weight = 4 } }\""
+    static const char made[] = SIZED(STATS, STARTS), unset[] = SIZED(STATS, "");
+    static const char listed[] = SIZED("{\"form\": \"list\", \"type\": \"List<Stats>\", \"element\": 4}, " AN_INT ", "
+                                       "{\"form\": \"string\", \"type\": \"string\"}, " AN_INT ", "
+                                       "{\"form\": \"struct\", \"type\": \"Stats\", \"fields\": [{\"name\": \"hp\", \"key\": \"hp\", \"shape\": 1}, "
+                                       "{\"name\": \"plain\", \"key\": \"plain\", \"shape\": 1}]}", STARTS);
+    static const struct { const char *facts, *saved, *read; } values[] = {
+        {made, "\n    hp: 7\n    name: saved\n    gear:\n      armor: 0\n      weight: 1\n    plain: 2",
+         "size = Stats { hp = 7, name = \"saved\", gear = PurrGame.Thing.Type { armor = 0, weight = 1 }, plain = 2 }"},
+        {made, "\n    plain: 2", "size = Stats { hp = 3, name = \"a, {b}\", gear = PurrGame.Thing.Type { armor = Rules_Start + Max(1, 2), "
+                                 "weight = 4 }, plain = 2 }"},
+        {made, "\n    hp: 0\n    gear:\n      weight: 1", "size = Stats { hp = 0, name = \"a, {b}\", gear = PurrGame.Thing.Type { armor = "
+                                                          "Rules_Start + Max(1, 2), weight = 1 } }"},
+        {unset, "\n    plain: 2", "size = Stats { plain = 2 }"},
+        {listed, "\n  - plain: 2", "size = [Stats { plain = 2 }]"},
+    };
+    for (size_t i = 0; i < sizeof values / sizeof values[0]; i++) {
+        char expected[512];
+        valued_project("Thing", values[i].facts, true, values[i].saved);
+        unity_sources s;
+        PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", NULL, 0, &s));
+        snprintf(expected, sizeof expected, "    PurrGame.Thing.Type { %s };\n", values[i].read);
+        PURR_CHECK(has(text_of(&s, "Assets/Thing.prefab"), expected));
+        unity_sources_free(&s);
+    }
+#undef STATS
+#undef SIZED
+#undef STARTS
+    sys_remove_tree(PURR_UNITY_SCRATCH);
+}
+
 // A float Unity saved as infinity is the largest float, and its negative the lowest, as `Mathf.Infinity` is in the
 // simulation's code: a field that starts at infinity is one value in an entity spawned by code and in one a prefab or
 // a scene has, so a search that starts from the field finds what it is given in both. What is no number is 0. A

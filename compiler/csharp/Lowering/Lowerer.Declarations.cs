@@ -102,7 +102,7 @@ namespace PurrNet.Cheetah.CSharp
             var parts = data ? symbol.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<TypeDeclarationSyntax>().ToList() : new List<TypeDeclarationSyntax> { syntax };
             foreach (var constructor in parts.SelectMany(part => part.Members).OfType<ConstructorDeclarationSyntax>())
             {
-                // C# 10's parameterless constructor is what lets fields have initializers: those are the defaults.
+                // C# 10's parameterless constructor is what lets fields have initializers: those are what `new` starts with.
                 if (constructor.ParameterList.Parameters.Count == 0 && (constructor.Body == null || constructor.Body.Statements.Count == 0) && constructor.ExpressionBody == null)
                     continue;
                 if (constructor.Modifiers.Any(m => m.IsKind(SyntaxKind.StaticKeyword)))
@@ -244,7 +244,11 @@ namespace PurrNet.Cheetah.CSharp
             else if (def != null)
                 value = DefaultValue(member, type, def, syntax);
             else if (initializer != null)
+            {
                 value = TagFieldDefault(member, initializer) ?? DefaultExpression(initializer);
+                if (StartsInConstructor(member.ContainingType)) // (said where one is made: Lowerer.Small.cs)
+                    value = null;
+            }
             if (value != null)
                 text.Append(" = ").Append(value);
             From(syntax);

@@ -1,0 +1,207 @@
+settings
+{
+    title = "What default is";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Kit);
+}
+
+component Mark
+{
+    int value = 6;
+    int other;
+}
+
+component Kit
+{
+    Foo unset;
+    Foo made = Foo { bar = 1, speed = Rules_Start * 0.5, name = "foo" };
+    Foo handed = Foo { bar = 1, name = "foo", plain = 2, speed = 9 };
+    Pack pack = Pack { made = Foo { bar = 1, speed = Rules_Start * 0.5, name = "foo", plain = 4 }, loot = Loot { count = 3, Worth = 8 } };
+    Pack noPack;
+    int fields;
+    int news;
+    int defaults;
+    int elements;
+    int missing;
+    int nullable;
+    int handedOn;
+    int returned;
+    int marks;
+    int kept;
+    int stored;
+    int grips;
+}
+
+[Tick]
+system Kit_Look(mut Kit kit)
+{
+    kit.fields = kit.unset.Sum() + kit.noPack.Sum();
+    kit.kept = kit.made.Sum() + kit.handed.Sum() + kit.pack.Sum();
+    kit.news = Foo { bar = 1, speed = Rules_Start * 0.5, name = "foo" }.Sum() + Foo_New(2).Sum() + Foo { speed = Rules_Start * 0.5, name = "foo", bar = 3 }.Sum() + Loot { }.Sum() * 3 + Loot_New(5).Sum() + Pack { made = Foo { bar = 1, speed = Rules_Start * 0.5, name = "foo", plain = 4 }, loot = Loot { count = 3, Worth = 8 } }.Sum();
+}
+
+[Tick]
+system Kit_Nothing(mut Kit kit)
+{
+    Foo a = default;
+    Foo b = default;
+    mut Foo c = Foo { bar = 1, speed = Rules_Start * 0.5, name = "foo" };
+    c = default;
+    Pack p = default;
+    kit.defaults = a.Sum() + b.Sum() + c.Sum() + p.Sum() + Loot { }.Sum();
+    kit.handedOn = Kit_Of(default) + Kit_Of(Foo_New(1)) + Kit_Omitted();
+    kit.returned = Kit_Pick(false).Sum() + Kit_Pick(true).Sum();
+    Mark mark = Mark { value = default };
+    Mark full = Mark { };
+    kit.marks = mark.value + Mark { value = default }.value + full.value * 10;
+}
+
+[Tick]
+system Kit_Kept(mut Kit kit)
+{
+    mut List<Foo> foos = []; foos.Resize(2);
+    foos[1] = Foo_New(3);
+    kit.elements = foos[0].Sum() * 7 + foos[1].Sum();
+    Map<int, Foo> named = [1: Foo_New(1)];
+    kit.missing = (named.TryGet(2, out var no) ? 1 : no.Sum() * 7) + (named.TryGet(1, out var yes) ? yes.Sum() : 1);
+    Foo? maybe = null;
+    kit.nullable = maybe!.Sum();
+}
+
+[Tick]
+system Kit_Stored(mut Kit kit)
+{
+    Stores.Crate crate = default;
+    Stores.Box<int> none = default;
+    kit.stored = crate.Sum() * 7 + Stores.Crate { room = Stores.Sizes_Room + Stores.Crate_Least, kind = Stores.Kind.Iron }.Sum() + Stores.Crate_New(4).Sum() + none.count * 7 + Stores.Box<int> { count = 2 }.count + Stores.Box<int> { count = 2, value = 9 }.Sum(9);
+    Grip grip = default;
+    kit.grips = grip.Sum() * 7 + Grip { hold = Rules_Start + 1 }.Sum() + Grip_New(3).Sum() + (Grip { }).Sum() * 7;
+}
+
+struct Foo
+{
+    int bar;
+    float speed;
+    int plain;
+    string name;
+
+    int Sum()
+    {
+        return bar * 100 + int((speed * 10)) + plain + name.length * 1000;
+    }
+}
+
+const int Rules_Start = 5;
+
+struct Pack
+{
+    Foo made;
+    Foo none;
+    Loot loot;
+
+    int Sum()
+    {
+        return made.Sum() + none.Sum() * 7 + loot.Sum();
+    }
+}
+
+struct Loot
+{
+    int count;
+    int Worth;
+
+    int Sum()
+    {
+        return count * 10 + Worth;
+    }
+}
+
+Foo Foo_New(int plain)
+{
+    return Foo { bar = 1, name = "foo", plain = plain, speed = 9 };
+}
+
+Loot Loot_New(int worth)
+{
+    return Loot { count = 3, Worth = worth };
+}
+
+int Kit_Of(Foo foo)
+{
+    return foo.Sum();
+}
+
+int Kit_Omitted(Foo foo = default)
+{
+    return foo.Sum();
+}
+
+Foo Kit_Pick(bool made)
+{
+    return made ? Foo { bar = 1, speed = Rules_Start * 0.5, name = "foo" } : default;
+}
+
+struct Grip
+{
+    int hold;
+    int view;
+
+    int Sum()
+    {
+        return hold * 10 + view;
+    }
+}
+
+Grip Grip_New(int view)
+{
+    return Grip { hold = Rules_Start + 1, view = view };
+}
+
+namespace Stores
+{
+    struct Crate
+    {
+        int room;
+        Kind kind;
+        int held;
+
+        int Sum()
+        {
+            return room * 100 + int(kind) * 10 + held + (held < 30 ? 0 : 1);
+        }
+    }
+
+    struct Box<T>
+    {
+        int count;
+        T value;
+
+        int Sum(int more)
+        {
+            return count + more;
+        }
+    }
+
+    const int Sizes_Room = 12;
+
+    const int Crate_Least = 2;
+
+    enum Kind
+    {
+        None,
+        Wood,
+        Iron,
+    }
+
+    Crate Crate_New(int held)
+    {
+        return Crate { room = Sizes_Room + Crate_Least, kind = Kind.Iron, held = held };
+    }
+}

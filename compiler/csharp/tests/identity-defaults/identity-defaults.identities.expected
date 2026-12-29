@@ -1,0 +1,38 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Kit", "class": "Kit", "file": "Kit.cs", "line": 72, "transform": false,
+      "fields": [
+        { "name": "unset", "key": "unset", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "made", "key": "made", "kind": "state", "serialized": true, "shape": 0, "default": "Foo { bar = 1, speed = Rules_Start * 0.5, name = \"foo\" }", "starts": "Foo { bar = 1, speed = Rules_Start * 0.5, name = \"foo\" }" },
+        { "name": "handed", "key": "handed", "kind": "state", "serialized": true, "shape": 0, "default": "Foo { bar = 1, name = \"foo\", plain = 2, speed = 9 }", "starts": "Foo { bar = 1, name = \"foo\", plain = 2, speed = 9 }" },
+        { "name": "pack", "key": "pack", "kind": "state", "serialized": true, "shape": 4, "default": "Pack { made = Foo { bar = 1, speed = Rules_Start * 0.5, name = \"foo\", plain = 4 }, loot = Loot { count = 3, Worth = 8 } }", "starts": "Pack { made = Foo { bar = 1, speed = Rules_Start * 0.5, name = \"foo\", plain = 4 }, loot = Loot { count = 3, Worth = 8 } }" },
+        { "name": "noPack", "key": "noPack", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "fields", "key": "fields", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "news", "key": "news", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "defaults", "key": "defaults", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "elements", "key": "elements", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "missing", "key": "missing", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "nullable", "key": "nullable", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "handedOn", "key": "handedOn", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "returned", "key": "returned", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "marks", "key": "marks", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "kept", "key": "kept", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "stored", "key": "stored", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "grips", "key": "grips", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Kit_Look", "method": "Look", "kind": "simulate", "line": 95 }, { "purr": "Kit_Nothing", "method": "Nothing", "kind": "simulate", "line": 103 }, { "purr": "Kit_Kept", "method": "Kept", "kind": "simulate", "line": 118 }, { "purr": "Kit_Stored", "method": "Stored", "kind": "simulate", "line": 131 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "struct", "type": "Foo", "fields": [{ "name": "bar", "key": "bar", "shape": 1 }, { "name": "speed", "key": "speed", "shape": 2 }, { "name": "plain", "key": "plain", "shape": 1 }, { "name": "name", "key": "name", "shape": 3 }] },
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "string", "type": "string" },
+    { "form": "struct", "type": "Pack", "fields": [{ "name": "made", "key": "made", "shape": 0 }, { "name": "none", "key": "none", "shape": 0 }, { "name": "loot", "key": "loot", "shape": 5 }] },
+    { "form": "struct", "type": "Loot", "fields": [{ "name": "count", "key": "count", "shape": 1 }] }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Kit.cs", "line": 15, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 20 }], "commands": [] }
+  ] }

@@ -30,8 +30,8 @@ namespace PurrNet.Cheetah.CSharp
 
         // A constructor that sets fields from what it is handed, and nothing else, is the value written with those
         // fields: `public Wave(int count, float delay) { this.count = count; this.delay = delay; }` makes
-        // `Wave { count = count, delay = delay }`. The fields it leaves take their defaults, as in C# since its
-        // field initializers. Anything more (a statement of another kind, a field read back, a clock, a roll) has
+        // `Wave { count = count, delay = delay }`, with what the fields it leaves start with (`Starting`, below).
+        // Anything more (a statement of another kind, a field read back, a clock, a roll) has
         // no meaning in a value made in one expression, and says what to write.
         MadeBy MakerOf(IMethodSymbol constructor)
         {
@@ -192,7 +192,8 @@ namespace PurrNet.Cheetah.CSharp
             string name = TypeName(type, syntax);
             Line(0, name + " " + made.Name + "(" + Parameters(constructor.Parameters, syntax) + ")" + Given(HiddenParameters(code)));
             Line(0, "{");
-            Line(1, "return " + name + " { " + string.Join(", ", made.Sets.Select(s => s.Key + " = " + Expression(s.Value))) + (made.Sets.Count > 0 ? " " : "") + "};");
+            var sets = Starting(type, constructor, set => made.Sets.Any(s => s.Key == set)).Concat(made.Sets.Select(s => Word(s.Key) + " = " + Expression(s.Value))).ToList();
+            Line(1, "return " + name + " { " + string.Join(", ", sets) + (sets.Count > 0 ? " " : "") + "};");
             Line(0, "}");
         }
 
@@ -227,6 +228,88 @@ namespace PurrNet.Cheetah.CSharp
             Reach(constructor);
             var of = SpaceOf(type);
             return MakerCall((of.Length == 0 || of == space ? "" : of + ".") + made.Name, constructor, args, creation);
+        }
+
+        // ---- What a struct's fields start with ----
+
+        // `public int bar = 1;` in a struct is a line of its constructors, in C#: `new Foo()` runs it, and a Foo nobody made
+        // (`default`, a field with no value, an array's element, a dictionary's answer for a key it hasn't) is all zeros. So
+        // the struct is written without it, and each `new` with it. A class of the game's data is null until it is made, and
+        // the match's own structs (a component, an event, an input) have starting values an editor shows and a scene leaves
+        // out: those are declared, and their `default` says its zeros (`ZeroOf`).
+        static bool StartsInConstructor(INamedTypeSymbol type) =>
+            type != null && type.TypeKind == TypeKind.Struct && !IsGenerated(type) && Kind(type) == "struct";
+
+        static ExpressionSyntax InitializerOf(ISymbol member)
+        {
+            var syntax = member.DeclaringSyntaxReferences.Length == 0 ? null : member.DeclaringSyntaxReferences[0].GetSyntax();
+            return (syntax as VariableDeclaratorSyntax)?.Initializer?.Value ?? (syntax as PropertyDeclarationSyntax)?.Initializer?.Value;
+        }
+
+        // The fields of a struct of the game's with an initializer, in the order they are written, and that initializer
+        static IEnumerable<KeyValuePair<ISymbol, ExpressionSyntax>> Initialized(INamedTypeSymbol type)
+        {
+            if (type.TypeKind != TypeKind.Struct || IsGenerated(type))
+                yield break;
+            foreach (var member in type.OriginalDefinition.GetMembers().Where(m => !m.IsStatic && (m is IFieldSymbol || m is IPropertySymbol)))
+            {
+                if (InitializerOf(member) is ExpressionSyntax value)
+                    yield return new KeyValuePair<ISymbol, ExpressionSyntax>(member, value);
+            }
+        }
+
+        // What `new` by `constructor` starts a struct's fields with that nothing else sets (`set`), each `field = value`. A
+        // struct whose constructors all take something has no `new Foo()` of its own: C#'s is all zeros, as `default` is.
+        List<string> Starting(INamedTypeSymbol type, IMethodSymbol constructor, Func<string, bool> set)
+        {
+            var starts = new List<string>();
+            bool runs = constructor != null && !constructor.IsImplicitlyDeclared, inConstructor = StartsInConstructor(type);
+            if (type.TypeKind != TypeKind.Struct || runs != inConstructor)
+                return starts;
+            var saved = model;
+            try
+            {
+                foreach (var field in Initialized(type).Where(f => !set(f.Key.Name)))
+                {
+                    model = ModelOf(field.Value.SyntaxTree);
+                    starts.Add(Word(field.Key.Name) + " = " + (runs ? TagFieldDefault(field.Key, field.Value) ?? DefaultExpression(field.Value) : "default"));
+                }
+            }
+            finally
+            {
+                model = saved;
+            }
+            return starts;
+        }
+
+        // `default` of one of the match's own structs that declares what its fields start with: its zeros. Null for any other.
+        string ZeroOf(ITypeSymbol type, SyntaxNode at)
+        {
+            if (!(type is INamedTypeSymbol named) || StartsInConstructor(named) || IsIdentity(named))
+                return null;
+            var fields = Initialized(named).Select(f => Word(f.Key.Name) + " = default").ToList();
+            return fields.Count == 0 ? null : TypeName(named, at) + " { " + string.Join(", ", fields) + " }";
+        }
+
+        // What `public Stats stats = new Stats();` starts with, for the bake (`<assembly>.identities.json`): a scene saved
+        // before Stats had one of its fields has none of it, and Unity's object keeps what the constructor set. Named from
+        // outside every namespace. Nothing for a struct that starts as zeros, which is what one a scene leaves out is.
+        string StartsFact(ISymbol field, ITypeSymbol type)
+        {
+            if (!StartsInConstructor(type as INamedTypeSymbol) || Attribute(field, "Default") != null || !(InitializerOf(field) is ExpressionSyntax value))
+                return "";
+            string text = "";
+            var saved = model;
+            HeldBack(() => // (what is wrong with it is said where the field is written)
+            {
+                model = ModelOf(value.SyntaxTree);
+                // `= Presets.Heavy`: a `static readonly` one's own
+                for (int i = 0; i < 8 && model.GetSymbolInfo(Strip(value)).Symbol is IFieldSymbol { IsStatic: true, IsReadOnly: true } preset && InitializerOf(preset) is ExpressionSyntax its; i++)
+                    model = ModelOf((value = its).SyntaxTree);
+                text = Outside(() => DefaultExpression(value));
+            });
+            model = saved;
+            return text.Contains(" = ") ? ", \"starts\": " + Json(text) : "";
         }
 
         // ---- A constructor in a field's default ----
@@ -275,11 +358,11 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 foreach (var pair in given)
                     handed[pair.Key] = pair.Value;
-                var sets = new List<string>();
+                var sets = Starting(constructor.ContainingType, constructor, set => made.Sets.Any(s => s.Key == set));
                 foreach (var set in made.Sets)
                 {
                     model = ModelOf(set.Value.SyntaxTree);
-                    sets.Add(set.Key + " = " + Expression(set.Value));
+                    sets.Add(Word(set.Key) + " = " + Expression(set.Value));
                 }
                 return name + " { " + string.Join(", ", sets) + (sets.Count > 0 ? " " : "") + "}";
             }

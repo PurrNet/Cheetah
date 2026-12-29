@@ -1256,6 +1256,7 @@ namespace PurrNet.Cheetah.CSharp
             public List<KeyValuePair<string, int>> Fields;
             public List<string> Keys;
             public List<List<string>> Formerly; // Each field's names before ([FormerlySerializedAs])
+            public List<string> Starts; // ...and what its struct starts with, in a class of the game's data (StartsFact)
         }
 
         // For each identity: its component, where its class is, its fields (the simulation's, this machine's and
@@ -1325,6 +1326,7 @@ namespace PurrNet.Cheetah.CSharp
                         json.Append(", \"shape\": ").Append(ShapeOf(field.Type, field.Member, shapes, enums, field.Prefab ? field.Member : null));
                         if (field.Default != null)
                             json.Append(", \"default\": ").Append(Json(field.Default));
+                        json.Append(StartsFact(field.Member, field.Type)); // ...and what a scene saved before its struct had a field leaves out (Small)
                         // A readonly PlayerID has no Inspector data. Tell the bake which arrays
                         // declare slots in code, without changing ordinary List<T> overrides.
                         if (!IsGodotHost && field.Type is IArrayTypeSymbol slots && IsPlayerID(slots.ElementType)
@@ -1408,7 +1410,7 @@ namespace PurrNet.Cheetah.CSharp
                     json.Append(", \"fields\": [").Append(string.Join(", ", shape.Fields.Select((f, k) =>
                         "{ \"name\": " + Json(f.Key) + ", \"key\": " + Json(shape.Keys[k])
                         + (shape.Formerly[k].Count > 0 ? ", \"formerly\": [" + string.Join(", ", shape.Formerly[k].Select(Json)) + "]" : "")
-                        + ", \"shape\": " + f.Value.ToString(CultureInfo.InvariantCulture) + " }"))).Append(']');
+                        + ", \"shape\": " + f.Value.ToString(CultureInfo.InvariantCulture) + (shape.Starts?[k] ?? "") + " }"))).Append(']');
                 json.Append(" }");
             }
             json.Append(shapes.Count == 0 ? "],\n" : "\n  ],\n");
@@ -1762,12 +1764,14 @@ namespace PurrNet.Cheetah.CSharp
                 shape.Fields = new List<KeyValuePair<string, int>>();
                 shape.Keys = new List<string>();
                 shape.Formerly = new List<List<string>>();
+                shape.Starts = new List<string>();
                 // (code, which Unity saves none of, is the match's alone: Identity.Events.Code)
                 foreach (var field in ((INamedTypeSymbol)type).GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic && !f.IsConst && !f.IsImplicitlyDeclared && !KeptAsCode(f.Type)))
                 {
                     shape.Fields.Add(new KeyValuePair<string, int>(field.Name, ShapeOf(field.Type, field, shapes, enums, prefabs.Contains(field) ? field : null)));
                     shape.Keys.Add(field.Name);
                     shape.Formerly.Add(FormerNames(field));
+                    shape.Starts.Add(type.TypeKind == TypeKind.Struct ? "" : StartsFact(field, field.Type)); // (a struct's are its own maker's)
                 }
             }
             return at;

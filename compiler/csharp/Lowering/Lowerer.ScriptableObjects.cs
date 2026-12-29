@@ -190,7 +190,7 @@ namespace PurrNet.Cheetah.CSharp
                     if (prefabs.Contains(field) && prefabUses.TryGetValue(field, out var use))
                         json.Append(", \"spawned\": { \"file\": ").Append(Json(path(use.GetLocation().GetLineSpan().Path))).Append(", \"line\": ")
                             .Append(use.GetLocation().GetLineSpan().StartLinePosition.Line + 1).Append(" }");
-                    json.Append(", \"shape\": ").Append(ShapeOf(field.Type, field, shapes, enums, prefabs.Contains(field) ? field : null)).Append(" }");
+                    json.Append(", \"shape\": ").Append(ShapeOf(field.Type, field, shapes, enums, prefabs.Contains(field) ? field : null)).Append(StartsFact(field, field.Type)).Append(" }");
                 }
                 json.Append(held.Count == 0 ? "] }" : "\n      ] }");
             }

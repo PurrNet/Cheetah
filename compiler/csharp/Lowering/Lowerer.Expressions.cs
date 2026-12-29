@@ -435,7 +435,7 @@ namespace PurrNet.Cheetah.CSharp
                 case SyntaxKind.FalseLiteralExpression:
                     return "false";
                 case SyntaxKind.DefaultLiteralExpression:
-                    return Material2DNull(literal) ? Material2DType() + " { }" : "default";
+                    return Material2DNull(literal) ? Material2DType() + " { }" : ZeroOf(model.GetTypeInfo(literal).ConvertedType, literal) ?? "default";
                 case SyntaxKind.NullLiteralExpression:
                     // A material that is none (Unity.Physics2D.Materials)
                     if (Material2DNull(literal))
@@ -1091,9 +1091,10 @@ namespace PurrNet.Cheetah.CSharp
             // A class under another is its component and those of the classes above it (Identity.Inherit)
             if (IsIdentity(type) && LineageCreation(creation, type, later) is string lineage)
                 return lineage;
-            if (inits.Count == 0 && later == null)
+            var fields = Starting(type, model.GetSymbolInfo(creation).Symbol as IMethodSymbol,
+                set => inits.OfType<AssignmentExpressionSyntax>().Any(a => a.Left is IdentifierNameSyntax to && to.Identifier.ValueText == set) || later != null && later.Any(l => l.Key == set));
+            if (inits.Count == 0 && later == null && fields.Count == 0)
                 return creation.Parent is ArgumentSyntax arg && IsSpawnArgument(arg) ? name : name + " { }";
-            var fields = new List<string>();
             foreach (var init in inits)
             {
                 if (init is AssignmentExpressionSyntax a && a.Left is IdentifierNameSyntax field)
