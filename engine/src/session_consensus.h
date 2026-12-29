@@ -128,6 +128,11 @@ typedef struct consensus_client {
     uint32_t piece_bytes;
     uint64_t active, seen; // A bit a seat
     uint32_t sent, uploaded;
+    bool changes_only, refresh; // Send the current input with this checkpoint report
+    uint32_t probe;             // Its tick plus one, to try again if it was late
+    uint32_t since, taken;      // First tick of this input, and one past the last one accepted from this player
+    // A tick ahead that we sampled but didn't send, plus one. At most a second ahead (windows_for).
+    uint32_t omitted[CONSENSUS_MOST_RATE];
     uint32_t received[CONSENSUS_PLAYERS], applied[CONSENSUS_PLAYERS];
     // Each player's last input as it was sent, never as the world has it: the game's Sanitize may have made another of it.
     // 0 bytes for one this machine never had, as after a checkpoint's world.
@@ -156,6 +161,7 @@ typedef struct consensus_client {
     // Length-prefixed samples have no assigned tick until the relay replies.
     uint8_t opening[5 + (CONSENSUS_LEAD + 1) * (1 + CONSENSUS_INLINE)];
     uint16_t opening_size;
+    double opening_sent_at; // The ready packet can supply several ticks before any ordinary input goes
     uint8_t handoff;
     consensus_snapshot snapshot;
     uint32_t retained_tick;
@@ -337,6 +343,7 @@ static void consensus_forget_inputs(consensus_client *room)
 {
     memset(room->sizes, 0, sizeof room->sizes);
     room->stands = room->settled = 0;
+    room->taken = 0;
 }
 
 // The hash of a world as the room compares it. After a change of build the running one is part of it: a machine with
@@ -421,6 +428,7 @@ static bool consensus_ready(purr_client *c)
         room->opening_size = (uint16_t)w.size;
     }
     w.size = room->opening_size;
+    room->opening_sent_at = c->now;
     room->pulling = true;
     send_packet(&c->desc.transport, c->desc.server, &w, &c->traffic);
     return true;
@@ -442,6 +450,7 @@ static void consensus_adopt_opening(purr_client *c)
         n = (uint8_t)(n - before);
         const uint32_t slot = tick % c->w.inputs;
         memcpy(c->inputs + (size_t)slot * c->game->max_input_bytes, room->opening + at, n);
+        if (room->changes_only) room->sent_at[tick % CONSENSUS_PAST] = room->opening_sent_at;
         c->input_tick[slot] = tick++;
         c->input_size[slot] = n;
         at += n;
@@ -451,6 +460,7 @@ static void consensus_adopt_opening(purr_client *c)
         c->sampled = tick;
     }
     room->sent = c->sampled;
+    if (tick > room->history) room->since = tick - 1u; // The opening may itself have changed inputs
 }
 
 // Whether the decisions read so far are the ones the relay closed, once all it said there are came. The digest covers
@@ -1293,10 +1303,48 @@ static uint32_t consensus_input_of(purr_client *c, uint32_t tick, uint32_t playe
     return whole && consensus_input(c, out, whole) ? whole : 0;
 }
 
+// Send a fresh timing sample with each checkpoint. The transport batches messages of the same update.
+static bool consensus_reports(consensus_client *room, uint32_t tick)
+{
+    if (!room->changes_only) return true;
+    if ((tick + 1u) % CONSENSUS_CHECKPOINT_INTERVAL) return false;
+    room->refresh = true;
+    return true;
+}
+
+static bool consensus_omitted(const consensus_client *room, uint32_t tick)
+{
+    return room->omitted[tick % CONSENSUS_MOST_RATE] == tick + 1u;
+}
+
+// Reliable delivery can still miss a tick. Even a quick return to the old input needs a closed tick of its
+// own: the intervening change may be on its way. Compare the whole sample before packing any delta.
+static bool consensus_can_hold(purr_client *c, uint32_t tick, const uint8_t *input, uint32_t n)
+{
+    consensus_client *room = c->consensus;
+    const purr_game *g = c->game;
+    const uint32_t player = (uint32_t)c->player;
+    uint32_t size;
+    const uint8_t *previous = tick ? own_input(c, tick - 1u, &size) : NULL;
+    if (!previous || size != n || memcmp(previous, input, n)) room->since = tick;
+    if (room->refresh || room->taken <= room->since || !g->world_input || !(room->stands & consensus_bit(player)) ||
+        room->sizes[player] != n || memcmp(room->held[player], input, n)) return false;
+
+    // A tick with no input spends movement. Sanitize can also add movement or change other fields by it.
+    uint8_t left[CONSENSUS_INLINE];
+    return !g->spend_input || (g->read_input(input, n, c->input) && spent_input(g, c->input, left) == n &&
+                              !memcmp(left, input, n));
+}
+
 // This machine's input of a tick, as short as it can be said: what differs from its last one everybody has, or whole
 static void consensus_send_input(purr_client *c, uint32_t tick, const uint8_t *input, uint32_t n)
 {
     consensus_client *room = c->consensus;
+    if (room->refresh) {
+        room->probe = tick + 1u;
+        room->refresh = false;
+    }
+    room->sent_at[tick % CONSENSUS_PAST] = c->now;
     if (!room->past) {
         consensus_send(c, 0x10, tick, input, n);
         return;
@@ -1482,6 +1530,13 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
         const uint8_t size = room->settled & consensus_bit(p) ? room->sizes[p] : 0;
         room->past_sizes[tick % CONSENSUS_PAST][p] = size;
         memcpy(consensus_past(c, tick, p), room->held[p], size);
+    }
+    if (!historical && room->changes_only) {
+        if (!(late & mine)) room->taken = tick + 1u;
+        // Leave the relay's decision intact for the digest. Only the local frame uses this mask for
+        // late counts, owed movement and deciding whether the prediction was right.
+        else if (consensus_omitted(room, tick)) late &= ~mine;
+        else if (room->probe == tick + 1u && tick >= room->since) room->refresh = true;
     }
     // A bit a seat, seven to a byte, as read_players reads them
     if (changed) purr_write_varint64(&w, changed);
@@ -1767,7 +1822,7 @@ static bool consensus_frame(purr_client *c, purr_reader *r, const bool historica
     }
 #if !defined(PURR_CONSENSUS_FIXED_TEST)
     // Only protocol 3 has the recovery and live-input contract we measured.
-    else if (room->paged && !room->replay) {
+    else if (room->paged && !room->replay && !consensus_omitted(room, tick)) {
         consensus_judge(c, tick);
         consensus_pace(c, tick);
     }
@@ -2404,9 +2459,22 @@ static void consensus_update(purr_client *c)
     while (room->sent < c->sampled && room->sent < room->limit) {
         uint32_t n = 0;
         const uint8_t *input = own_input(c, room->sent, &n);
-        if (input) consensus_send_input(c, room->sent, input, n);
-        room->sent_at[room->sent % CONSENSUS_PAST] = c->now;
+        if (input) {
+            if (room->changes_only && consensus_can_hold(c, room->sent, input, n))
+                room->omitted[room->sent % CONSENSUS_MOST_RATE] = room->sent + 1u;
+            else consensus_send_input(c, room->sent, input, n);
+        }
         room->sent++;
+    }
+    // The checkpoint may close between samples. Its latest unsent sample can still go with it.
+    if (room->refresh && room->sent > c->heard_tick && consensus_omitted(room, room->sent - 1u)) {
+        const uint32_t tick = room->sent - 1u;
+        uint32_t n;
+        const uint8_t *input = own_input(c, tick, &n);
+        if (input) {
+            room->omitted[tick % CONSENSUS_MOST_RATE] = 0;
+            consensus_send_input(c, tick, input, n);
+        }
     }
     consensus_say_build(c);
     confirm_commands(c);

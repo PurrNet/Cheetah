@@ -34,6 +34,16 @@ Session.leave();
 
 - `region: "france"` picks where your rooms open. By default, the region that answers first is used.
 
+## Sending fewer inputs
+
+By default, each page sends an input and reports the match hash every tick. With
+`await Simulation.load(game, { changesOnly: true })`, this page sends each change immediately and repeats it until
+a closed tick confirms it or another change takes its place. Movement that a tick consumes still goes every tick.
+
+While idle or holding a button, the page sends the current input and hash every 300 ticks (5 seconds at 60 Hz).
+They go in one message when the relay accepts batches. Ping updates less often and a disagreement can go
+undetected between checkpoints. A moving camera also changes the input.
+
 ## When a room won't open
 
 - **No project**: rooms without one work on the dev server's pages and on a [temporary link](share-link.md) only.

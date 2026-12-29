@@ -449,9 +449,11 @@ try {
             const stale = { ...game, typesHash: 'stale' };
             await assert.rejects(() => Simulation.load(stale), /PWB0007/);
             assert.equal(live.size, 0);
-            sim = await Simulation.load(game);
+            await assert.rejects(() => Simulation.load(game, { changesOnly: "false" }), /changesOnly.*true or false/);
+            sim = await Simulation.load(game, { changesOnly: true });
             for (let i = 0; i < 100; ++i) {
                 const old = [...live][0];
+                assert.ok(old.arguments.includes("--changes-only"));
                 const reload = sim.reload(game);
                 sim.frame();
                 assert.equal(await reload, true);

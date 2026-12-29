@@ -61,12 +61,13 @@ typedef struct peer {
     purr_session *s;
     purr_game game;
     uint32_t slot, history;
-    bool here, live, entering;
+    bool here, live, entering, margins;
     message *in;
     uint32_t in_from, in_count, in_room;
     uint8_t inputs[TICKS][64], sizes[TICKS];
     uint64_t hashes[TICKS];
     bool said[TICKS];
+    uint32_t sent_at[TICKS]; // Frame of each submission, even one that misses its tick
 } peer;
 
 static struct {
@@ -131,6 +132,8 @@ static void peer_send(void *self, const purr_address to, const void *data, const
     const uint32_t number = size >= 5u ? purr_read_u32(&r) : 0;
     if (m[0] == 0x10) {
         MUST(number < TICKS && size > 5u && size - 5u <= sizeof p->inputs[0]);
+        MUST(!p->sent_at[number]);
+        p->sent_at[number] = room.frame;
         if (number < room.tick || (room.late && room.late(p->slot, number))) return;
         memcpy(p->inputs[number], m + 5, size - 5u);
         p->sizes[number] = (uint8_t)(size - 5u);
@@ -182,11 +185,11 @@ static void sample(void *user, const uint32_t tick, void *input)
     *(Controls *)input = in;
 }
 
-static void enter(const uint32_t slot, const bool from_checkpoint)
+static void enter_with(const uint32_t slot, const bool from_checkpoint, const bool changes_only)
 {
     peer *p = &room.peers[slot];
-    *p = (peer){.slot = slot, .game = purr_game_api, .here = true};
-    p->s = purr_session_create(&(purr_session_desc){.game = &p->game, .sample = sample, .user = p});
+    *p = (peer){.slot = slot, .game = purr_game_api, .here = true, .margins = changes_only};
+    p->s = purr_session_create(&(purr_session_desc){.game = &p->game, .sample = sample, .user = p, .changes_only = changes_only});
     purr_session_join_consensus(p->s, (purr_transport){.self = p, .send = peer_send, .receive = peer_receive, .close = peer_close},
                                 purr_loopback_address(1), NULL, 0);
     uint8_t bytes[1200];
@@ -226,6 +229,11 @@ static void enter(const uint32_t slot, const bool from_checkpoint)
         tell(p, bytes, w.size);
     }
     p->entering = !room.tick;
+}
+
+static void enter(const uint32_t slot, const bool from_checkpoint)
+{
+    enter_with(slot, from_checkpoint, false);
 }
 
 // An input as it came, whole or as what differs from the sender's of an earlier tick, given to `truth`
@@ -308,9 +316,18 @@ static void close_tick(void)
     memcpy(linked, room.chains[tick], 32);
     memcpy(linked + 32, w.data, w.size);
     purr_sha256_of(linked, 32u + w.size, room.chains[tick + 1u]);
-    uint8_t row[257] = {0x82};
-    memcpy(row + 1, w.data, w.size);
-    for (uint32_t i = 0; i < SEATS; i++) if (room.peers[i].live) tell(&room.peers[i], row, w.size + 1u);
+    for (uint32_t i = 0; i < SEATS; i++) {
+        peer *p = &room.peers[i];
+        if (!p->live) continue;
+        uint8_t row[258] = {0x82};
+        if (p->margins) {
+            row[0] = 0x8a; // One tick of round trip, the rest spent waiting at the relay
+            row[1] = p->sizes[tick] ? (uint8_t)((room.frame - p->sent_at[tick] - 1u) * 16u) : UINT8_MAX;
+        }
+        const uint32_t header = p->margins ? 2u : 1u;
+        memcpy(row + header, w.data, w.size);
+        tell(p, row, w.size + header);
+    }
     purr_world_tick(&room.truth);
     room.hashes[tick] = purr_world_hash(&room.truth);
     room.tick++;
@@ -454,6 +471,64 @@ static void close_room(void)
     free(room.rows);
     free(room.world);
     purr_world_free(&room.truth);
+}
+
+static void hold_count(const uint32_t slot, const uint32_t tick, Controls *in)
+{
+    if (slot) return;
+    // Sanitize doubles the count. A brief release can still be on its way when the player presses again.
+    in->count = tick >= 350u && tick != 700u;
+#ifdef MOVES
+    in->steps = tick >= 750u && tick < 760u;
+    in->autoStep = tick >= 800u && tick < 810u;
+#endif
+}
+
+static bool late_press_and_refresh(const uint32_t slot, const uint32_t tick)
+{
+    return !slot && ((tick >= 350u && tick < 355u) || (tick >= 900u && tick < 910u));
+}
+
+PURR_TEST(consensus_changes_only_waits_for_a_closed_tick_and_refreshes_at_checkpoints)
+{
+    open_room(0, hold_count, late_press_and_refresh);
+    enter_with(0, false, true);
+    enter(1, false); // The same relay with the default sends
+    play_to(610);
+    enter_with(2, true, true);
+    play_to(960);
+    const peer *p = &room.peers[0];
+    PURR_CHECK(p->sent_at[0]);
+    uint32_t idle = 0, held = 0;
+    for (uint32_t t = 0; t < room.tick; t++) {
+        PURR_CHECK(room.peers[1].sent_at[t] && room.peers[1].said[t]);
+        PURR_CHECK(room.peers[1].hashes[t] == room.hashes[t]);
+        PURR_CHECK(p->said[t] == ((t + 1u) % CHECKPOINT == 0));
+        if (p->said[t]) PURR_CHECK(p->hashes[t] == room.hashes[t]);
+        if (t >= 20u && t < 340u && p->sent_at[t]) idle++;
+        if (t >= 380u && t < 680u && p->sent_at[t]) held++;
+    }
+    PURR_CHECK(idle == 1 && held == 1);
+    PURR_CHECK(room.peers[2].said[899] && room.peers[2].hashes[899] == room.hashes[899]);
+    // Frame 10 closes tick 0. Every sample up to the frame closing 355 must go, even after the first miss.
+    for (uint32_t t = 350; t <= 355; t++) PURR_CHECK(p->sent_at[t]);
+    PURR_CHECK(p->sent_at[356] && p->sent_at[356] < 365);
+    PURR_CHECK(p->sent_at[700] && p->sent_at[701] && p->sent_at[702]);
+    uint32_t late = 5, refreshed = 0;
+    for (uint32_t t = 900; t < 930; t++) {
+        if (p->sent_at[t] && t < 910) late++;
+        if (p->sizes[t]) refreshed++;
+    }
+    const purr_client_status status = purr_session_status_of(p->s).client;
+    PURR_CHECK(late > 5 && refreshed == 1 && status.late_ticks == late && !status.inputs_late);
+    PURR_CHECK(status.ping_ms == 17);
+    const Runner first = runner_of(&room.truth, 0);
+    PURR_CHECK(first.counted == (960 - 355 - 1) * 2);
+#ifdef MOVES
+    PURR_CHECK(first.steps == 20); // Movement supplied by the player and movement added by Sanitize
+#endif
+    check_record();
+    close_room();
 }
 
 #ifdef MOVES

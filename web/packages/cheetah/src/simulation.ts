@@ -144,6 +144,8 @@ export interface LoadOptions {
     readonly hosting?: HostingMode;
     /** Where a Consensus room opens, like "france". Default: the region that answers first. */
     readonly region?: string;
+    /** In Consensus, send changes until confirmed, then refresh the input and report the hash every 300 ticks. Default: false. */
+    readonly changesOnly?: boolean;
     /**
      * How this page joins a Consensus match that's under way, over the game's own setting (`purr({ lateJoiners })` in the
      * Vite config). `sim.lateJoiners` changes it for the next join. Default: the game's setting.
@@ -1078,7 +1080,7 @@ export class Simulation implements SimulatedHost {
 
     /** @internal The options load takes. */
     static readonly optionNames: readonly string[] = [
-        "start", "relay", "projectKey", "hosting", "region", "lateJoiners", "lateJoinLimit", "print", "printErr", "canvas", "camera", "correctionSmoothing", "desyncCheck", "timeTravel", "checkpoint",
+        "start", "relay", "projectKey", "hosting", "region", "changesOnly", "lateJoiners", "lateJoinLimit", "print", "printErr", "canvas", "camera", "correctionSmoothing", "desyncCheck", "timeTravel", "checkpoint",
     ];
 
     /** @internal A binding's options, checked by its class. */
@@ -2499,8 +2501,10 @@ function checkOptions(options: LoadOptions, known: readonly string[]): void {
             throw new PurrError("PWB0010", `Simulation.load's \`${key}\` must be a string, not ${described(options[key])}`);
         }
     }
-    if (options.start !== undefined && typeof options.start !== "boolean") {
-        throw new PurrError("PWB0010", `Simulation.load's \`start\` must be true or false, not ${described(options.start)}`);
+    for (const key of ["start", "changesOnly"] as const) {
+        if (options[key] !== undefined && typeof options[key] !== "boolean") {
+            throw new PurrError("PWB0010", `Simulation.load's \`${key}\` must be true or false, not ${described(options[key])}`);
+        }
     }
     if (options.hosting !== undefined && !Object.hasOwn(HOSTING_WORDS, options.hosting)) {
         throw new PurrError("PWB0010", `Simulation.load's \`hosting\` must be ${Object.keys(HOSTING_WORDS).map(mode => `"${mode}"`).join(", ").replace(/, (?=[^,]*$)/, " or ")}, not ${described(options.hosting)}`);
@@ -2816,6 +2820,7 @@ async function boot(game: Game, options: LoadOptions,
     const words = initialJoin ? ["--join", initialJoin] : options.start ? ["--start"] : [];
     words.push("--hosting", HOSTING_WORDS[options.hosting ?? "consensus"]);
     if (options.region) words.push("--region", options.region);
+    if (options.changesOnly) words.push("--changes-only");
     if (options.lateJoiners) {
         words.push("--late-joiners", options.lateJoiners === "always-checked" ? "always" : options.lateJoiners === "never-checked" ? "never"
             : String(options.lateJoinLimit ?? LATE_JOIN_LIMIT));

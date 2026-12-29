@@ -9831,6 +9831,7 @@ static bool journal_known(purr_client *c, pending_frame *f)
 static void consensus_retain(purr_client *c, uint32_t boundary, uint64_t hash);
 static uint64_t consensus_hash(const purr_client *c, uint64_t actual);
 static bool consensus_changes(const purr_client *c);
+static bool consensus_reports(struct consensus_client *room, uint32_t tick);
 
 static inline bool check_endpoint(purr_client *c, const pending_frame *f, uint64_t expected, uint64_t actual)
 {
@@ -9847,6 +9848,7 @@ static inline bool check_endpoint(purr_client *c, const pending_frame *f, uint64
             purr_write_u64(&update, f->rejoined);
             send_packet(&c->desc.transport, c->desc.server, &update, &c->traffic);
         }
+        if (!consensus_reports(c->consensus, f->tick)) return true;
         // A closed frame has no server hash. Send the actual hash for
         // comparison, both for reused predictions and for corrected ticks.
         uint8_t bytes[13];
@@ -13639,6 +13641,7 @@ static void join_session(purr_session *s, purr_transport network, const purr_add
     }
     // A world it had in the room it lost, if this is that room: the relay says
     if (consensus && s->client) {
+        s->client->consensus->changes_only = s->desc.changes_only;
         s->client->consensus->claim = s->kept;
         s->kept = (consensus_world){0};
     } else {
