@@ -949,7 +949,7 @@ func _set_before_added(component: bool) -> void:
 	var lower := _lower(_root([maker, enemy]), scripts)
 	if component:
 		_case("a link to a component on the spawned root needs no GodotPart handlers", lower,
-			["Godot.Links.Put0(root) at root;", "PurrEmbed_Hidden_GodotScene"], [], ["GodotPart"])
+			["Godot.Links.Put1(root, [root]) at root;", "PurrEmbed_Hidden_GodotScene"], [], ["GodotPart"])
 		return
 	_case("a slot code set before adding a scene it instantiates keeps the code's node; the Inspector's fills only an empty one",
 		lower, ["if (linked.target == default) linked.target = target;", "if (linked.marks.count == 0) linked.marks = marks;",
