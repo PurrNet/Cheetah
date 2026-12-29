@@ -225,6 +225,7 @@ purr_e2e_test(flags)
 purr_e2e_test(properties)
 purr_e2e_test(transforms) # Shared component placement, checked parenting and hierarchy state
 purr_e2e_test(children) # What is under an entity, in the order its children were given their parent
+purr_e2e_test(destroy_alone) # What is under an entity as it is destroyed: who has the component stays, where it is
 # Whether an entity is there (world.Exists), of one spawned in the same tick by a row on a thread too
 purr_e2e_test(exists)
 purr_test_parallel_work(purrc_e2e_exists 1u)

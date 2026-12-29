@@ -2443,6 +2443,7 @@ typedef struct program {
     // Some Add, Remove, Destroy, Snap or SetParent is of an Entity<T>'s entity not known to have its T, in the
     // match's world [0] or the local one [1]: its commands say which T (codegen.c, "through")
     bool through_changes[2];
+    bool lets_go;            // Something says DestroyAlone
     change_sites removes;      // Every Remove, likewise
     VEC(parent_site) parent_sites; // Every place an entity is given a parent
     // Per archetype: 1 + the parent_site that can put its entities under an entity that holds a Transform, now or

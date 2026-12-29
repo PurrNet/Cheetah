@@ -122,9 +122,9 @@ static void put_life_spans_end(lowering *l)
     for (int i = 0; i < l->prog.decls.count; i++)
         if (l->prog.decls.items[i]->expires) sb_printf(&but, ", without " STR_FMT, STR_ARG(l->prog.decls.items[i]->name));
     if (l->sets_lives) put_timers_order(l); // One set again in the tick it would end in lasts
-    put(l, (loc){0}, "system UnrealLifeSpans(UnrealLifeSpan life, Time time%s%s)", l->attaches ? ", World world" : "", but.len ? but.data : "");
+    put(l, (loc){0}, "system UnrealLifeSpans(UnrealLifeSpan life, Time time%s)", but.len ? but.data : "");
     put(l, (loc){0}, "{");
-    put(l, (loc){0}, "    if (life.due > 0 && life.due <= time.ticks + 0.001) %s;", l->attaches ? "UnrealDestroy(world, this)" : "this.Destroy()");
+    put(l, (loc){0}, "    if (life.due > 0 && life.due <= time.ticks + 0.001) %s;", l->attaches ? "this.DestroyAlone<ASimulatedActor>()" : "this.Destroy()");
     put(l, (loc){0}, "}");
     put(l, (loc){0}, "");
 }

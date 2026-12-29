@@ -290,14 +290,6 @@ quaternion UnrealTurnOf(World world, Entity e, Transform at)
     return world.Parent(e) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(e)), at.localRotation));
 }
 
-// As Unreal destroys one: what's attached to it is let go of, and stays where it is
-void UnrealDestroy(World world, Entity e)
-{
-    for (var under = world.FirstChild(e); under != default; under = world.NextSibling(under))
-        if (world.Has<ASimulatedActor>(under)) under.SetParent(default);
-    e.Destroy();
-}
-
 // One that's spawned on another has its body there from the start, and isn't brought there over a step
 event(Spawned) UnrealPlaceOn(mut Box3D.Body body, Transform at, World world)
 {
