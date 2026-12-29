@@ -126,8 +126,7 @@ typedef struct asset {
     bool model_wanted, model_said; // A model an instance adds to, whose objects the editor exports (unity_models.inc)
 } asset;
 
-// The game's components as Unity has them (Packages/dev.purrnet.cheetah.generated/components.json, which purr unity writes with their
-// C#: unity_code.h): each one's script GUID, and how each field of it is serialized, which its YAML is read by. A
+// The game's components as Unity has them (UNITY_COMPONENTS_FILE, which purr unity writes with their C#: unity_code.h): each one's script GUID, and how each field of it is serialized, which its YAML is read by. A
 // field names its shape, which says what Unity wrote of it (its form), its Purr type, and what it's made of.
 // And the game's own simulated classes (Library/Purr/csharp/<assembly>.identities.json, which the lowering of its C#
 // writes): each a component the same way, its script the class's own file's.
@@ -1265,7 +1264,7 @@ static void read_components_file(project *p, const char *path, const bool gone)
     free(body);
 }
 
-// The game's .purr components, as the build found them (unity_assets_set_components) or the project's package has them, and
+// The game's .purr components, as the build found them (unity_assets_set_components) or the last build left them, and
 // its simulated classes, if its C# has been lowered (each assembly's identities.json, in name order).
 static void read_components(project *p)
 {

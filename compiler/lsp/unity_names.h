@@ -5,6 +5,13 @@
 
 #include "json.h"
 
+// What purr keeps, on this machine, of the C# it last wrote into the project's Packages/dev.purrnet.cheetah.generated,
+// from the project's folder. Not beside that C#, which is in source control: each of these is another for a field more
+// of a simulated class or one prefab more, which change none of it, and two branches of those would conflict.
+#define UNITY_RECORDS_FOLDER "Library/Purr/package/"
+#define UNITY_SCHEMA_FILE UNITY_RECORDS_FOLDER "schema.json"         // The game's schema it was written from
+#define UNITY_COMPONENTS_FILE UNITY_RECORDS_FOLDER "components.json" // How Unity saves its components (unity_code.h)
+
 // The names a game's types have in C#, as purr unity writes them into a Unity project's Packages/dev.purrnet.cheetah.generated
 // (compiler/cli/unity_code.c) from the game's schema: shared with purrls, whose renames reach the project's C# by
 // them, so both name every type, field and enum member alike.

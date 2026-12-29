@@ -260,7 +260,7 @@ static const change changes[] = {
     {"the match's settings", "project/" UNITY_MATCH_PATH, "maxPlayers: 8", "maxPlayers: 9", NULL, false, false},
     {"the build's scenes", "project/ProjectSettings/EditorBuildSettings.asset", NULL, "%YAML 1.1\n--- !u!1045 &1\nEditorBuildSettings:\n  m_Scenes: []\n", NULL, false, false},
     // ...and what purr has of the game and its packages
-    {"the components' list", "project/Packages/dev.purrnet.cheetah.generated/components.json", "\n", "\n ", NULL, false, false},
+    {"the components' list", "project/" UNITY_COMPONENTS_FILE, "\n", "\n ", NULL, false, false},
     {"a package's rules", "box3d/unity.json", "\n", "\n ", NULL, false, false},
 };
 

@@ -23,6 +23,7 @@
 #include "sha256.h"
 #include "purr_test.h"
 #include "server.h"
+#include "unity_names.h"
 
 static lsp_server server;
 static char *sent[16];
@@ -5615,11 +5616,12 @@ static bool has_edit(const char *renamed, const char *edit)
 }
 
 // A game in a Unity project's Assets: a rename of a type, a field, an enum's member reaches the project's C#, which
-// uses the C# purr unity wrote of them (Packages/dev.purrnet.cheetah.generated, its schema.json naming them): scripts in Assets, an
-// embedded package and a local one, never dev.purrnet.cheetah.generated itself. References are found conservatively: a member of
+// uses the C# purr unity wrote of them (Packages/dev.purrnet.cheetah.generated, by the schema purr kept of it in
+// Library/Purr/package): scripts in Assets, an embedded package and a local one, never dev.purrnet.cheetah.generated itself. References are found conservatively: a member of
 // the game's type where what it's a member of is the type (a field, a variable, a parameter, a lambda's, a generic
 // call's, `new` and its initializer, foreach), a type where the usings make it the game's; not another type's member
-// of that name, nor text in strings and comments, nor a type of the project's own of that name.
+// of that name, nor text in strings and comments, nor a type of the project's own of that name. Where the schema isn't
+// on this machine, or is of other C# than the project has now, nothing is renamed: the scripts would be left out.
 PURR_TEST(lsp_rename_reaches_unity_scripts)
 {
     if (!find_game_dir()) return;
@@ -5634,6 +5636,9 @@ PURR_TEST(lsp_rename_reaches_unity_scripts)
     make_folder("lsp_unity_cs/Packages/dev.purrnet.cheetah.generated/Components");
     make_folder("lsp_unity_cs/Packages/com.studio.tools");
     make_folder("lsp_unity_cs/LocalPackage");
+    make_folder("lsp_unity_cs/Library");
+    make_folder("lsp_unity_cs/Library/Purr");
+    make_folder("lsp_unity_cs/" UNITY_RECORDS_FOLDER);
     write_file("lsp_unity_cs/ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.6.0f1\n");
     static const char game[] = "component Health { int hp; int armor; Trail trail; int Value; local int heard; }\n"
                                "component Shield { int hp; }\n"
@@ -5646,8 +5651,8 @@ PURR_TEST(lsp_rename_reaches_unity_scripts)
                                "component Comet { List<Trail> tail; Trail[2] ends; Map<int, Trail> seen; Mode mode; List<Mode> modes; }\n";
     write_file("lsp_unity_cs/Assets/Purr/game.purr", game);
     // As purr unity writes it: the types' names and fields, and what each field is (`shape`)
-    write_file("lsp_unity_cs/Packages/dev.purrnet.cheetah.generated/schema.json",
-               "{\"hash\": \"1\", \"types\": [\n"
+    static const char schema[] =
+               "{\"abi\": 2, \"typesHash\": \"00112233445566FF\", \"types\": [\n"
                "{\"name\": \"Trail\", \"kind\": \"struct\", \"local\": -1, \"fields\": [{\"name\": \"length\", \"type\": \"float\"}]},\n"
                "{\"name\": \"Health\", \"kind\": \"component\", \"local\": 6, \"fields\": [{\"name\": \"hp\", \"type\": \"int\"}, "
                "{\"name\": \"armor\", \"type\": \"int\"}, {\"name\": \"trail\", \"type\": \"Trail\", \"shape\": 0}, {\"name\": \"Value\", \"type\": \"int\"}]},\n"
@@ -5661,7 +5666,11 @@ PURR_TEST(lsp_rename_reaches_unity_scripts)
                "{\"name\": \"ends\", \"shape\": 2}, {\"name\": \"seen\", \"shape\": 4}, {\"name\": \"mode\", \"shape\": 5}, {\"name\": \"modes\", \"shape\": 6}]}\n"
                "], \"shapes\": [{\"kind\": \"struct\", \"ref\": 0}, {\"kind\": \"list\", \"item\": 0}, {\"kind\": \"array\", \"count\": 2, \"item\": 0}, "
                "{\"kind\": \"int\", \"dim\": 1}, {\"kind\": \"map\", \"item\": 3, \"value\": 0}, {\"kind\": \"enum\", \"ref\": 0}, "
-               "{\"kind\": \"list\", \"item\": 5}], \"enums\": [{\"name\": \"Mode\", \"members\": [\"Calm\", \"Angry\"], \"values\": [0, 1]}]}\n");
+               "{\"kind\": \"list\", \"item\": 5}], \"enums\": [{\"name\": \"Mode\", \"members\": [\"Calm\", \"Angry\"], \"values\": [0, 1]}]}\n";
+    write_file("lsp_unity_cs/" UNITY_SCHEMA_FILE, schema);
+    static const char types[] = "namespace PurrNet.Cheetah.Game\n{\n    public static class PurrGameSchema\n    {\n"
+                                "        public static string Hash => \"00112233445566FF\";\n    }\n}\n";
+    write_file("lsp_unity_cs/Packages/dev.purrnet.cheetah.generated/PurrGame.cs", types);
     write_file("lsp_unity_cs/Packages/dev.purrnet.cheetah.generated/package.json", "{\"name\": \"dev.purrnet.cheetah.generated\"}\n");
     static const char generated[] = "namespace PurrNet.Cheetah.Authoring\n{\n    public sealed partial class Health : global::PurrNet.Cheetah.Unity.PurrComponent\n"
                                     "    {\n        public int hp;\n    }\n}\n";
@@ -5897,9 +5906,32 @@ PURR_TEST(lsp_rename_reaches_unity_scripts)
     PURR_CHECK(has_edit(combat, "{\"range\":{\"start\":{\"line\":4,\"character\":75},\"end\":{\"line\":4,\"character\":87}},\"newText\":\"Fight.Blade\"}"));
     PURR_CHECK(has_edit(combat, "{\"range\":{\"start\":{\"line\":10,\"character\":10},\"end\":{\"line\":10,\"character\":22}},\"newText\":\"Fight.Blade\"}"));
 
+    // The project's C# is another commit's than what purr last wrote here, then purr never built it here: no name of
+    // it is known for sure, so neither the .purr files nor the prefabs change, and what to do is said
+    static const char refusal[] = "\"error\":{\"code\":-32803,\"message\":\"Can't rename in the project's C# scripts yet: purr hasn't "
+                                  "built this project here since its generated C# last changed. Open the project in Unity, wait for its "
+                                  "build to finish, then rename again.\"}";
+    write_file("lsp_unity_cs/Packages/dev.purrnet.cheetah.generated/PurrGame.cs",
+               "namespace PurrNet.Cheetah.Game { public static class PurrGameSchema { public static string Hash => \"00112233445566EE\"; } }\n");
+    const char *pulled = request_at(uri, "textDocument/rename", 0, 23, "\"newName\":\"health\"");
+    PURR_CHECK(has(pulled, refusal) && !has(pulled, "changes"));
+    write_file("lsp_unity_cs/Packages/dev.purrnet.cheetah.generated/PurrGame.cs", types);
+    remove_game_file("lsp_unity_cs/" UNITY_SCHEMA_FILE);
+    const char *cloned = request_at(uri, "textDocument/rename", 7, 12, "\"newName\":\"Fight\"");
+    PURR_CHECK(has(cloned, refusal) && !has(cloned, "changes"));
+    // A project an older purr builds, which kept that schema beside the C#
+    write_file("lsp_unity_cs/Packages/dev.purrnet.cheetah.generated/schema.json", schema);
+    const char *older = request_at(uri, "textDocument/rename", 0, 23, "\"newName\":\"health\"");
+    PURR_CHECK(has_edit(older, cs_edit(player, "health.hp += 1", 0, 7, 2, "health")));
+    // ...and one with no C# of purr's, whose scripts name nothing of the game
+    remove_game_file("lsp_unity_cs/Packages/dev.purrnet.cheetah.generated/schema.json");
+    remove_game_file("lsp_unity_cs/Packages/dev.purrnet.cheetah.generated/PurrGame.cs");
+    const char *alone = request_at(uri, "textDocument/rename", 0, 23, "\"newName\":\"health\"");
+    PURR_CHECK(has(alone, "game.purr") && !has(alone, "Player.cs") && !has(alone, "error"));
+
     static const char *const files[] = {"Assets/Purr/game.purr", "Assets/Scripts/Player.cs", "Assets/Scripts/Own.cs", "Assets/Samples~/Left.cs",
                                         "Assets/Scripts/State.cs", "Assets/Scripts/StateMore.cs", "Assets/Blade.prefab",
-                                        "Packages/dev.purrnet.cheetah.generated/schema.json", "Packages/dev.purrnet.cheetah.generated/package.json",
+                                        "Packages/dev.purrnet.cheetah.generated/package.json",
                                         "Packages/dev.purrnet.cheetah.generated/Components/Health.cs", "Packages/com.studio.tools/package.json",
                                         "Packages/com.studio.tools/Tool.cs", "Packages/manifest.json", "LocalPackage/package.json",
                                         "LocalPackage/Thing.cs", "ProjectSettings/ProjectVersion.txt"};
@@ -5909,7 +5941,8 @@ PURR_TEST(lsp_rename_reaches_unity_scripts)
         remove_game_file(name);
     }
     static const char *const folders[] = {"Assets/Purr", "Assets/Scripts", "Assets/Samples~", "Assets", "Packages/dev.purrnet.cheetah.generated/Components",
-                                          "Packages/dev.purrnet.cheetah.generated", "Packages/com.studio.tools", "Packages", "LocalPackage", "ProjectSettings", ""};
+                                          "Packages/dev.purrnet.cheetah.generated", "Packages/com.studio.tools", "Packages", "LocalPackage", "ProjectSettings",
+                                          UNITY_RECORDS_FOLDER, "Library/Purr", "Library", ""};
     for (size_t i = 0; i < sizeof folders / sizeof folders[0]; i++) {
         char name[256];
         snprintf(name, sizeof name, "lsp_unity_cs/%s", folders[i]);

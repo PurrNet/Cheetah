@@ -11286,7 +11286,7 @@ static const char *check_new_name(const occurrence *target, const str name)
     return NULL;
 }
 
-static void unity_renames(const occurrence *target, const char *new_name, jbuf *out, int *files_written);
+static const char *unity_renames(const occurrence *target, const char *new_name, jbuf *out, int *files_written);
 
 const char *analysis_rename(const char *uri, const int line, const int character, const char *new_name, jbuf *out)
 {
@@ -11320,7 +11320,7 @@ const char *analysis_rename(const char *uri, const int line, const int character
         }
         if (written) jb_put(out, "]");
     }
-    unity_renames(target, new_name, out, &files_written);
+    error = unity_renames(target, new_name, out, &files_written);
     jb_put(out, "}}");
 done:
     arena_rewind(temporary);
@@ -11904,7 +11904,8 @@ static void unity_move(unity_rename *u, const decl *component, const char *type,
     m->which = unity_authored(component) ? unity_guid_index(u, component) : -1;
 }
 
-static void unity_renames(const occurrence *target, const char *new_name, jbuf *out, int *files_written)
+// Returns why it can't, NULL once done
+static const char *unity_renames(const occurrence *target, const char *new_name, jbuf *out, int *files_written)
 {
     const decl *component = NULL, *structure = NULL;
     const field *renamed = NULL;
@@ -11917,7 +11918,7 @@ static void unity_renames(const occurrence *target, const char *new_name, jbuf *
         structure = target->decl;
         renamed = target->field;
     }
-    if (!asset_roots.game_folder) return;
+    if (!asset_roots.game_folder) return NULL;
     // The Unity project the game's folder is in: the folder above it with ProjectSettings and Assets
     char project[1024];
     snprintf(project, sizeof project, "%s", asset_roots.game_folder);
@@ -11927,7 +11928,7 @@ static void unity_renames(const occurrence *target, const char *new_name, jbuf *
         snprintf(probe, sizeof probe, "%s/ProjectSettings/ProjectVersion.txt", project);
         if (folder_file_info(probe, NULL, NULL)) break;
         while (len > 0 && project[len - 1] != '/' && project[len - 1] != '\\') project[--len] = '\0';
-        if (len == 0) return;
+        if (len == 0) return NULL;
     }
     // The project's C#, which uses the game's types' C# twins (csharp.h)
     const decl *d = target->decl;
@@ -11939,15 +11940,17 @@ static void unity_renames(const occurrence *target, const char *new_name, jbuf *
         const str named = target->kind == OCC_FIELD ? target->field->name : target->name;
         snprintf(old_name, sizeof old_name, STR_FMT, STR_ARG(named));
         const csharp_what what = target->kind == OCC_TYPE ? CSHARP_TYPE : target->kind == OCC_FIELD ? CSHARP_FIELD : CSHARP_MEMBER;
-        csharp_renames(project, what, qualified, what == CSHARP_TYPE ? NULL : old_name, new_name, out, files_written);
+        const char *error = csharp_renames(project, what, qualified, what == CSHARP_TYPE ? NULL : old_name, new_name, out, files_written);
+        if (error) return error;
     }
     // A namespace's: every component in it moves, in the project's assets as in its C#
     char space[512] = "";
     if (target->kind == OCC_NAMESPACE && target->name.len) {
         snprintf(space, sizeof space, STR_FMT, STR_ARG(target->name));
-        csharp_renames(project, CSHARP_NAMESPACE, space, NULL, new_name, out, files_written);
+        const char *error = csharp_renames(project, CSHARP_NAMESPACE, space, NULL, new_name, out, files_written);
+        if (error) return error;
     }
-    if (!component && !structure && !space[0]) return;
+    if (!component && !structure && !space[0]) return NULL;
     unity_rename u = {0};
     u.out = out;
     u.files_written = files_written;
@@ -11980,7 +11983,7 @@ static void unity_renames(const occurrence *target, const char *new_name, jbuf *
             snprintf(moved_to, sizeof moved_to, "%s%s", to, qualified + n);
             unity_move(&u, c, qualified, moved_to);
         }
-        if (!u.moved_count) return;
+        if (!u.moved_count) return NULL;
     }
     if (renamed) snprintf(field_name, sizeof field_name, STR_FMT, STR_ARG(renamed->name));
     u.field = field_name;
@@ -12005,7 +12008,7 @@ static void unity_renames(const occurrence *target, const char *new_name, jbuf *
                     for (int k = before; k < u.path_count; k++) u.paths[k].which = which;
                 }
             }
-            if (!u.path_count) return;
+            if (!u.path_count) return NULL;
         }
     }
     char assets[1100];
@@ -12024,6 +12027,7 @@ static void unity_renames(const occurrence *target, const char *new_name, jbuf *
     free(u.paths);
     free(u.guids);
     free(u.moved);
+    return NULL;
 }
 
 // ---------------------------------------------------------------------------
