@@ -196,8 +196,9 @@ double purr_embed_frame(purr_embed *e, float seconds, const purr_embed_input *in
 
 // The same frame on a thread of its own, so a slow one (ticks run again) doesn't hold up the program's: begin one,
 // go on, and show it once purr_embed_frame_ready says it's done. `input` is copied. False where it isn't begun, and
-// purr_embed_frame is to be called instead: on the web, and on a machine of one core. No tick runs beside the views of
-// a frame begun so (ticksAlongsideViews): the whole of it is beside the program's already.
+// purr_embed_frame is to be called instead: on the web, on a machine of one core, and while the ticks a Consensus room
+// had before this player came are run, which that thread is for then. No tick runs beside the views of a frame begun so
+// (ticksAlongsideViews): the whole of it is beside the program's already.
 // Until frame_ready has said so, every call here is safe from the program's own thread, and is of the frame before:
 //   - purr_embed_view gives the packet it gave last, whose bytes stay as they are until the next one is taken;
 //   - purr_embed_status_of says what it said as the frame began;

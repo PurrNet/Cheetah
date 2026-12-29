@@ -13794,6 +13794,11 @@ bool purr_session_hostless(const purr_session *s)
     return s->client && s->client->consensus && s->client->state != PURR_SESSION_OFFLINE;
 }
 
+bool purr_session_comes_late(const purr_session *s)
+{
+    return purr_session_hostless(s) && s->client->consensus->missed;
+}
+
 bool purr_session_can_reload(const purr_session *s)
 {
     if (purr_session_hostless(s)) return false; // Everyone in it has to agree first (purr_session_rebuild)

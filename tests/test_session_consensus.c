@@ -2109,6 +2109,7 @@ PURR_TEST(consensus_session_runs_the_ticks_it_missed_beside_the_frames)
     const purr_jobs jobs = room_pool(&lead);
     room_link link;
     room_come_late(&link, &game, &m, &jobs, room_clock);
+    PURR_CHECK(purr_session_comes_late(link.s));
     uint32_t served = 0, most = 0, updates = 0;
     while (room_costly_ticks < m.count) {
         const uint32_t ran = room_costly_ticks;
@@ -2123,8 +2124,9 @@ PURR_TEST(consensus_session_runs_the_ticks_it_missed_beside_the_frames)
     PURR_CHECK(most == 1024u && updates < 12u); // So it asks further ahead, up to eight pages
     PURR_CHECK(lead.handed <= updates);
     purr_session_update(link.s, 0.1 + ++updates / 60.0);
-    PURR_CHECK(link.cursor == m.count && link.next == m.count);
+    PURR_CHECK(link.cursor == m.count && link.next == m.count && purr_session_comes_late(link.s));
     room_let_in(&link, &m, 0.2 + updates / 60.0, &lead);
+    PURR_CHECK(!purr_session_comes_late(link.s));
     PURR_CHECK(room_costly_ticks == m.count + 1u && room_clock_ns == 1250000ull * room_costly_ticks);
     purr_session_destroy(link.s);
     free(m.rows);

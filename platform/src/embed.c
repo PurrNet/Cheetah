@@ -2328,6 +2328,8 @@ bool purr_embed_frame_begin(purr_embed *e, const float seconds, const purr_embed
     if (!here(e)) return false;
     const purr_jobs *const jobs = purr_platform_jobs();
     if (!jobs || !jobs->lead || !jobs->led) return false;
+    // The thread has the ticks this player missed, and there's little else to a frame until they've run
+    if (purr_run_session && purr_session_comes_late(purr_run_session)) return false;
     // A tick beside the frame before (ticksAlongsideViews) ends here, on the thread that began it
     if (purr_run_session) purr_session_set_alongside(purr_run_session, false);
     purr_embed_status_of(e, &beside.status);
