@@ -1553,7 +1553,7 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 		carried = carried or resolved_scenes[idx].carried
 	out.append_array(_links.link_handlers())
 	if nested:
-		out.append(PurrLower.parts_code(_gives))
+		out.append(PurrLower.parts_code(out.any(func(line: String) -> bool: return line.contains("GodotHolds"))))
 		out.append("")
 	if _puts_under:
 		out.append(PurrLowerScene.put_under(phys_mode == "2d"))

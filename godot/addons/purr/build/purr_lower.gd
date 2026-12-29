@@ -664,7 +664,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	if carried:
 		_emit(PurrLowerCarried.glue(flat, _carries), "", 0)
 	if _parted:
-		_emit(parts_code(moves.gives), "", 0)
+		_emit(parts_code(_out.any(func(line: String) -> bool: return line.contains("GodotHolds"))), "", 0)
 	if _helpers_used.has("Animate2D"):
 		_emit(animate_2d(), "", 0)
 	if _helpers_used.has("Animate3D"):
@@ -4920,8 +4920,9 @@ system Godot_FollowBody(Box%s.Body body, mut Transform transform%s)
 const PART_SCENE := 65536
 
 ## What stands under the root of a scene code makes: which node each is, and what it goes with where that isn't what it's
-## under in the match. `gives`: whether the game's code puts a node under another, which takes what it holds along
-static func parts_code(gives: bool) -> String:
+## under in the match. `held`: whether a scene has one under its root that others go with, which only a game whose code puts
+## a node under another says
+static func parts_code(held: bool) -> String:
 	var out := """// Which node under the root of a scene code instantiated an entity stands for (-1: none shown). `holder`: what it goes
 // with, where that isn't its parent
 component GodotPart { Entity root; int node; Entity holder; }
@@ -4934,7 +4935,7 @@ event(Destroyed) Godot_PartsGo(with GodotScene, query (GodotPart part) parts)
         if (p.part.holder == this) p.entity.Destroy();
     }
 }"""
-	if gives:
+	if held:
 		out += """
 
 [Sparse] component GodotHolds { } // One under a scene's root that others go with, wherever code puts it
