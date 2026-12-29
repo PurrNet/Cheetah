@@ -821,7 +821,8 @@ export interface SimulatedHost {
     ownerOf(entity: object): number;
     isOwner(entity: object): boolean;
     isAlive(entity: object): boolean;
-    sendCommand(command: Command, values: Record<string, unknown>, entity: object): void;
+    /** `entity`: none for a static one. */
+    sendCommand(command: Command, values: Record<string, unknown>, entity?: object): void;
     /**
      * Starts the game's worker `worker` with `values`, by their names in the game, at `priority` (0 normal, 1 urgent,
      * 2 background); `asking` names the call in messages, and `written` each value as the method declares it, where
@@ -1297,6 +1298,31 @@ export function bindSimulated(type: abstract new () => Simulated, info: Simulate
     }
     for (const [name, { command, values: named }] of Object.entries(info.commands)) {
         const values = Object.keys(named), sentAs = Object.values(named);
+        const send = (host: SimulatedHost, given: readonly unknown[], entity?: object): void => {
+            if (given.length > values.length) {
+                throw new PurrError("PWB0013", `${info.name}.${name} takes ${values.length ? values.join(", ") : "nothing"}, not ${given.length} values. ` +
+                    "Pass entity references explicitly. Omit physics components, PurrAnimator and the final sender?: Sender. The match supplies them.");
+            }
+            const sent: Record<string, unknown> = {};
+            sentAs.forEach((value, i) => { if (given[i] !== undefined) sent[value] = given[i]; });
+            host.sendCommand(command, sent, entity);
+        };
+        if (!command.perEntity) { // A static one, called on the class: Score.add(5)
+            Object.defineProperty(type, name, {
+                configurable: true,
+                writable: true,
+                value(...given: unknown[]) {
+                    const running = hosts.filter(h => h.matchesGame(info.game));
+                    if (!running.length) throw new PurrError("PWB0013", `${info.name}.${name} needs a running match. Call it once the match started, and before it's closed.`);
+                    if (running.length > 1) {
+                        throw new PurrError("PWB0013", `${info.name}.${name} can't tell which of this page's ${running.length} matches to send to. ` +
+                            `Name it: sim.send(${command.name}, { ${sentAs.join(", ")} }).`);
+                    }
+                    send(running[0]!, given);
+                },
+            });
+            continue;
+        }
         Object.defineProperty(proto, name, {
             configurable: true,
             writable: true,
@@ -1304,13 +1330,7 @@ export function bindSimulated(type: abstract new () => Simulated, info: Simulate
                 if (!(this instanceof Simulated) || !this[HOST]) {
                     throw new PurrError("PWB0013", `${info.name}.${name} must be called on an entity from sim.entities(${info.name}), not ${described(this)}`);
                 }
-                if (given.length > values.length) {
-                    throw new PurrError("PWB0013", `${info.name}.${name} takes ${values.length ? values.join(", ") : "nothing"}, not ${given.length} values. ` +
-                        "Pass entity references explicitly. Omit physics components, PurrAnimator and the final sender?: Sender. The match supplies them.");
-                }
-                const sent: Record<string, unknown> = {};
-                sentAs.forEach((value, i) => { if (given[i] !== undefined) sent[value] = given[i]; });
-                this[HOST].sendCommand(command, sent, this[ENTITY]);
+                send(this[HOST], given, this[ENTITY]);
             },
         });
     }
