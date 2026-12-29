@@ -21,6 +21,7 @@ PURR_TEST(agents_move_their_bodies)
     purr_world_init(&w, 1.0f / 60.0f);
     purr_world_tick(&w);
     PURR_CHECK(purr_list_count(w.Log.all) == 4);
+    PURR_CHECK(near(w.Log.deck, 60, 5, -3)); // ground on a body is where the body is, turned as it is
     w.Told.go = 1;
     for (int i = 0; i < 200; i++) purr_world_tick(&w);
     PURR_CHECK(near(of(0).at, -6, 1, 6)); // the static one's Transform, which is what an engine places its body by

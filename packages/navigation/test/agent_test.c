@@ -1,4 +1,5 @@
 #include <math.h>
+#include <stdio.h>
 
 #include "agent.h"
 #include "purr_test.h"
@@ -372,8 +373,39 @@ PURR_TEST(follower_chases)
     PURR_CHECK(w.Told.changed >= 1 && w.Told.changed < 5);
 }
 
+// Its path bends where the ground does, so what goes straight from corner to corner goes over a hill and not through it
+// How far off the ground it was at the most, going over the hill to a target that moves as it goes up
+static float over_the_hill(const float desired)
+{
+    start();
+    hike(24, purr_f3(0, 0, 0), 0, false);
+    hike(32, purr_f3(0, 0, 0), 100, false);
+    hike(33, purr_f3(0, 0, 0), 0, false);
+    hike(35, purr_f3(0, 0, 0), desired, false);
+    hike(31, purr_f3(1, 0, 52), 0, false);
+    hike(30, purr_f3(19, 0, 58), 0, false);
+    PURR_CHECK(w.Told.changed == 1 && w.Told.count == 5);
+    float most = 0;
+    int ticks = 0;
+    for (; ticks < 600 && !w.Told.done; ticks++) {
+        if (ticks > 60 && ticks < 180) hike(30, purr_f3(19, 0, 58 - (ticks - 60) * 0.01f), 0, false);
+        else purr_world_tick(&w);
+        const float x = w.Told.at.x;
+        most = fmaxf(most, fabsf(w.Told.at.y - fmaxf(0, fminf((x - 5) * 2 / 3, (12 - x) / 2))));
+    }
+    PURR_CHECK(ticks < 500 && across(w.Told.at, purr_f3(19, 0, 56.8f)) < 1);
+    return most;
+}
+
+// It goes for the next corner from `pathDesired` before one, as Godot's does: from a metre before the top, the straight
+// line to the hill's foot is 0.8 m under it
+PURR_TEST(follower_goes_over_a_hill)
+{
+    PURR_CHECK(over_the_hill(1) < 0.81f);
+    PURR_CHECK(over_the_hill(0.2f) < 0.17f);
+}
+
 // What a crowd costs: said, not held to a time
-#include <stdio.h>
 #include <time.h>
 static double ms(void)
 {

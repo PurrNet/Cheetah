@@ -9,9 +9,10 @@ singleton Told { int go; int soft; }
 
 component Lane { int n; }
 component Crate { }
+component Raft { }
 
 struct Stood { int n; float3 body; float3 at; float3 velocity; bool any; bool placed; }
-singleton Log { List<Stood> all; float3 crate; }
+singleton Log { List<Stood> all; float3 crate; float3 deck; }
 
 event(EarlySpawned) Setup(with Main)
 {
@@ -25,6 +26,10 @@ event(EarlySpawned) Setup(with Main)
     Spawn(Lane { n = 1 }, Transform { localPosition = float3(-2, 1, 0), localScale = float3(1, 2, 1) }, Agent { baseOffset = 0.5 }, Body { type = BodyType.Kinematic, position = float3(-2, 1, 0) }, Box { });
     Spawn(Lane { n = 2 }, Agent { baseOffset = 1 }, Body { type = BodyType.Kinematic, position = float3(2, 1, 0) }, Box { });
     Spawn(Lane { n = 3 }, Transform { localPosition = float3(6, 1, 0) }, Agent { baseOffset = 1 }, Body { type = BodyType.Dynamic, position = float3(6, 1, 0) }, Box { });
+    // Ground on a body that's no Transform's, turned a quarter
+    mut Geometry.Mesh deck = default;
+    deck.AddGrid(float3(4, 0, 0), float2(2), int2(1, 1), []);
+    Navigation.SetGround(Spawn(Raft, Body { type = BodyType.Kinematic, position = float3(60, 5, 0), rotation = quaternion.AxisAngle(float3(0, 1, 0), 1.5707963) }, Box { }), FromMesh(deck));
     Spawn(Crate, Body { position = float3(2, 0.5, 3) }, Box { });
 }
 
@@ -44,4 +49,5 @@ system Tell(mut Log log, mut Told told, query (Lane lane, Agent agent, Body body
         log.all.Add(Stood { n = row.lane.n, body = row.body.position, at = world.TryGet<Transform>(row.entity, out var at) ? at.localPosition : row.body.position,
             velocity = row.agent.velocity, any = row.agent.way.route.any, placed = row.agent.way.placed });
     foreach (var row in crates) log.crate = row.body.position;
+    Navigation.BakedNearest("", float3(60, 5, 0), -1, out log.deck);
 }

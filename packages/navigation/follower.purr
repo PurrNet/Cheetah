@@ -29,7 +29,7 @@ component Follower
 
 // What it's told as it looks
 event PathChanged { }
-event WaypointReached { float3 position; }
+event WaypointReached { float3 position; } // on the ground, as PathOf has it
 event TargetReached { }
 event PathFinished { }
 
@@ -80,7 +80,7 @@ void Look(mut Follower follower, Entity self, float3 feet) given (World purrWorl
         ground = GroundOf(follower.way);
         if (all) follower.way.route = default;
         follower.asked = false;
-        if (LeadOn(follower.way, ground))
+        if (LeadOn(follower.way, ground, true)) // (Godot's own path has a corner at each polygon it goes into)
         {
             follower.way.route.next = 0;
             follower.finished = false;
@@ -109,7 +109,7 @@ void Advance(mut Follower follower, Entity self, float3 feet)
 {
     while (!follower.last && Math.Distance(feet, PlaceAt(follower, follower.way.route.next)) < follower.pathDesired)
     {
-        self.Send(WaypointReached { position = PlaceAt(follower, follower.way.route.next) });
+        self.Send(WaypointReached { position = OutOf(follower.way, follower.way.route.corners[follower.way.route.next]) });
         if (follower.way.route.next >= follower.way.route.corners.count - 1) follower.last = true;
         else follower.way.route.next++;
     }
@@ -156,11 +156,19 @@ float3 LastPlace(mut Follower follower, Entity self, float3 feet)
 }
 
 // Every corner of its path, those it passed too
-void AllCorners(mut Follower follower, Entity self, float3 feet, mut List<float3> corners)
+List<float3> PathOf(mut Follower follower, Entity self, float3 feet)
 {
     Look(follower, self, feet);
-    corners.Clear();
-    if (!follower.way.route.any) return;
+    mut List<float3> corners = [];
+    if (!follower.way.route.any) return corners;
     for (var i = 0; i < follower.way.route.corners.count; i++) corners.Add(OutOf(follower.way, follower.way.route.corners[i]));
+    return corners;
+}
+
+// Which of them it goes to now
+int CornerOf(mut Follower follower, Entity self, float3 feet)
+{
+    Look(follower, self, feet);
+    return follower.way.route.any ? follower.way.route.next : 0;
 }
 #endif

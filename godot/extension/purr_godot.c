@@ -3233,8 +3233,8 @@ static event_kind *event_kind_of(purr_simulation *self, const purr_view_type *t)
         read_change_kind(self, t, kind);
         return kind;
     }
-    // The events the runner knows by name: a view's, a contact, and an entity's own (_raise_step)
-    static const char *const starts[] = {"Godot.", "Box3D.", "Box2D.", "PurrShown_", "PurrShownVerified_"};
+    // The events the runner knows by name: a view's, a contact, an agent's, and an entity's own (_raise_step)
+    static const char *const starts[] = {"Godot.", "Box3D.", "Box2D.", "Navigation.", "PurrShown_", "PurrShownVerified_"};
     static const char *const names[] = {"PlayerJoined", "PlayerLeft", "Spawned", "Destroyed", "Shown", "Hidden"};
     for (size_t i = 0; i < sizeof starts / sizeof *starts; i++) if (starts_with(t->name, starts[i])) kind->how = EVENT_RUNNER;
     for (size_t i = 0; i < sizeof names / sizeof *names; i++) if (strcmp(t->name, names[i]) == 0) kind->how = EVENT_RUNNER;

@@ -110,13 +110,25 @@ bool Carry(mut Walker way, SurfaceNear ground, out quaternion by)
 // `mesh` is the ground's, handed on as it is from where it's kept: one returned, chosen with `?` or put in a local is a copy, all
 // of it
 
+// `bends`: its path has a corner where the ground bends up or down too, for who goes straight from one to the next
+
 // Searches the whole path to a goal on its ground
-void SearchAll(mut Walker way, SurfaceNear ground, NavMesh mesh, float3 goal, float3 asked, bool here)
+void SearchAll(mut Walker way, SurfaceNear ground, NavMesh mesh, float3 goal, float3 asked, bool here, bool bends = false)
 {
     mut Route route = default;
     PathStatus status = mesh.FindPath(way.at, goal, ground.mask, route.corners);
     if (status != PathStatus.Invalid)
     {
+        if (bends)
+        {
+            List<float3> turns = route.corners;
+            route.corners = [turns[0]];
+            for (var i = 1; i < turns.count; i++)
+            {
+                mesh.Bends(turns[i - 1], turns[i], ground.mask, route.corners);
+                route.corners.Add(turns[i]);
+            }
+        }
         route.any = true;
         route.status = here ? status : PathStatus.Partial;
         route.here = here;
@@ -137,30 +149,30 @@ void SearchAgain(mut Walker way, SurfaceNear ground, NavMesh mesh)
 }
 
 // Takes its path to where its goal is now: true where it had to be searched for
-bool Lead(mut Walker way, SurfaceNear ground, NavMesh mesh) given (World purrWorld)
+bool Lead(mut Walker way, SurfaceNear ground, NavMesh mesh, bool bends = false) given (World purrWorld)
 {
     SurfaceNear there = NearestSurface(way.type, way.destination, way.mask);
     bool here = IsOn(way, there);
     float3 asked = Into(ground, way.destination);
     float3 goal = here ? Into(ground, there.point) : asked;
-    if (way.route.any && way.route.here == here && Follows(way.route, mesh, way.at, goal, ground.mask))
+    if (way.route.any && way.route.here == here && Follows(way.route, mesh, way.at, goal, ground.mask, bends))
     {
         way.route.asked = asked;
         return false;
     }
-    SearchAll(way, ground, mesh, goal, asked, here);
+    SearchAll(way, ground, mesh, goal, asked, here, bends);
     return true;
 }
 
-bool LeadOn(mut Walker way, SurfaceNear ground) given (World purrWorld)
+bool LeadOn(mut Walker way, SurfaceNear ground, bool bends = false) given (World purrWorld)
 {
-    if (ground.index < 0) return Lead(way, ground, purrWorld.Get<Ground>(ground.entity).mesh);
-    return Lead(way, ground, ground.baked.mesh);
+    if (ground.index < 0) return Lead(way, ground, purrWorld.Get<Ground>(ground.entity).mesh, bends);
+    return Lead(way, ground, ground.baked.mesh, bends);
 }
 
 // Whether a path is still one to a goal that has moved, with its end moved after it. That's so while the goal is about where
 // the path was searched for and is seen from the corner before it: a chase then searches now and again, and not every tick
-bool Follows(mut Route route, NavMesh mesh, float3 at, float3 goal, int mask)
+bool Follows(mut Route route, NavMesh mesh, float3 at, float3 goal, int mask, bool bends)
 {
     if (Math.LengthSq(goal - route.goal) <= 1e-8) return true;
     int last = route.corners.count - 1;
@@ -180,6 +192,14 @@ bool Follows(mut Route route, NavMesh mesh, float3 at, float3 goal, int mask)
         // It's seen from one further back
         route.corners.RemoveAt(last - 1);
         if (route.next == last - 1) route.leg = at;
+    }
+    if (bends)
+    {
+        int end = route.corners.count - 1;
+        float3 from = route.next < end ? route.corners[end - 1] : at;
+        route.corners.RemoveAt(end);
+        mesh.Bends(from, goal, mask, route.corners);
+        route.corners.Add(goal);
     }
     return true;
 }

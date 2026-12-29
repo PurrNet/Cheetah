@@ -919,6 +919,13 @@ struct NavMesh
     // ...and with `priced`, what walking it costs in the areas it goes through
     bool Walk(float3 from, float3 to, int mask, bool priced, out float3 hit, out float spent)
     {
+        mut List<float3> none = [];
+        return Walk(from, to, mask, priced, false, none, out hit, out spent);
+    }
+
+    // ...and with `kept`, where it goes from one triangle into the next, added to `over`
+    bool Walk(float3 from, float3 to, int mask, bool priced, bool kept, mut List<float3> over, out float3 hit, out float spent)
+    {
         spent = 0;
         hit = from;
         mut int t = Nearest(from, mask, out var start);
@@ -1091,12 +1098,39 @@ struct NavMesh
                 entered = OnTriangle(next, there);
                 spent += Entering(t, next);
             }
+            if (kept) over.Add(OnTriangle(next, there));
             walked = t;
             came = t;
             facing = -1;
             t = next;
         }
         return true;
+    }
+
+    // Where the ground bends up or down on the straight way from a point to another, which one can walk, added to `bends`: who goes
+    // straight from each to the next is never more than 2 cm off the ground
+    void Bends(float3 from, float3 to, int mask, mut List<float3> bends)
+    {
+        mut List<float3> over = [];
+        Walk(from, to, mask, false, true, over, out _, out _);
+        over.Add(to);
+        mut float3 last = from;
+        mut float3 before = from;
+        mut float slope = 0;
+        mut bool sloped = false; // it's known how it goes on from `last`
+        foreach (var p in over)
+        {
+            if (Across(before, p) < 0.01) continue; // At a corner of several
+            if (sloped && Math.Abs(last.y + slope * Across(last, p) - p.y) > 0.02)
+            {
+                bends.Add(before);
+                last = before;
+                sloped = false;
+            }
+            if (!sloped) slope = (p.y - last.y) / Across(last, p);
+            sloped = true;
+            before = p;
+        }
     }
 
     // Whether one can walk straight from a point to another, on the same floor
@@ -1398,7 +1432,7 @@ int AreasOf(List<int> layers, int mask)
     return areas;
 }
 
-// Where one of an entity's surfaces is
+// Where one of an entity's surfaces is: where the entity's Transform has it, or its body where it has none (Godot's bodies)
 SurfaceNear Placed(Entity entity, int index, float3 position, quaternion rotation, bool zUp = false) given (World purrWorld)
 {
     mut SurfaceNear on = SurfaceNear { found = true, entity = entity, index = index, position = position, rotation = rotation };
@@ -1409,6 +1443,13 @@ SurfaceNear Placed(Entity entity, int index, float3 position, quaternion rotatio
         on.position = place.c0.xyz * position.x + place.c1.xyz * position.y + place.c2.xyz * position.z + place.c3.xyz;
         on.rotation = Math.Mul(quaternion.LookRotation(place.c2.xyz, place.c1.xyz), rotation);
     }
+#if PACKAGE_BOX3D
+    else if (purrWorld.TryGet<Box3D.Body>(entity, out var body))
+    {
+        on.position = body.position + Math.Rotate(body.rotation, position);
+        on.rotation = Math.Mul(body.rotation, rotation);
+    }
+#endif
     on.turned = Math.LengthSq(on.rotation.value.xyz) > 1e-12;
     return on;
 }

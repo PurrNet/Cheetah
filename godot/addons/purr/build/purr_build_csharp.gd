@@ -640,7 +640,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 						_navigation.read(sroot, spath, PurrBuild._world_of)
 						_build().free_instance(sroot))
 		_settle(sdesc.nodes, sdesc.fixed, sdesc.root.merged({"path": ".", "body": sdesc.body, "animator_desc": sdesc.get("animator_desc", {})}, true), moves)
-		_navigation.settle(spath, sdesc.nodes + sdesc.fixed, true)
+		_navigation.settle(spath, sdesc.nodes + sdesc.fixed, sdesc.root)
 		var parts := _parts_shown(sdesc.nodes)
 		_bind_contact_bodies(parts, sdesc.fixed, heard_events)
 		sdesc["shape_parts"] = _shapes_shown(parts, [{"path": ".", "body": sdesc.body}] + sdesc.nodes + sdesc.fixed)

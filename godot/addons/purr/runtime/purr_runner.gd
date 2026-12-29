@@ -97,6 +97,8 @@ var hosts_found: Array[String]:
 var _authentication := PurrAuthentication.new()
 ## What a PurrAnimator answers this machine's own code, GDScript's and C#'s
 var _animators := preload("res://addons/purr/runtime/animator_shown.gd").new(self)
+## ...and a PurrNavigationAgent3D
+var _agents := preload("res://addons/purr/runtime/agent_shown.gd").new(self)
 var _guest_frame_us := -1
 var _asked := {}        # Each request made with ask() that isn't over yet, by its number: what hears how it went
 var _asked_early: Array[Array] = []   # ...and those made before the game runs (_too_early): [kind, text, number, told]
@@ -208,6 +210,7 @@ func _after_build_frame() -> void:
 
 func _open_match() -> void:
 	_animators.next_game()
+	_agents.next_game()
 	var copies := other_copies()
 	if copies != "":
 		push_error(copies)
@@ -715,6 +718,9 @@ func _hear_here(s: int) -> void:
 # The signal an attribute names: the node's own (its body's, for a component without it), the whole match's or an events
 # autoload's
 func _signal_here(body: Node, node: Node, one: Dictionary) -> Signal:
+	if one.has("agent"):   # ...or its PurrNavigationAgent3D's
+		var agent := _agent_of(body)
+		return Signal(agent, one.on) if agent != null else Signal()
 	match one.of:
 		"":
 			var on := node if node.has_signal(one.on) else body
@@ -845,6 +851,15 @@ static func _clear_scene_owner(node: Node, scene: Node) -> void:
 		_clear_scene_owner(child, scene)
 
 
+# The node's PurrNavigationAgent3D, GDScript's or C#'s: null for none
+static func _agent_of(node: Node) -> Node:
+	for child in node.get_children():
+		var script := child.get_script() as Script
+		if script != null and (script.resource_path.ends_with("/purr_navigation_agent_3d.gd") or script.resource_path.ends_with("/PurrNavigationAgent3D.cs")):
+			return child
+	return null
+
+
 # Resolve a static view once when the slot is filled. Bound arguments follow the event's own.
 func _bind_system_views(slot: int, node: Node, cls: String) -> void:
 	var chain := _chain_of(node, cls)
@@ -863,6 +878,10 @@ func _bind_system_views(slot: int, node: Node, cls: String) -> void:
 					if child is PurrAnimator:
 						args.append(child)
 						break
+			elif type == "PurrNavigationAgent3D":
+				var agent := _agent_of(node)
+				if agent != null:
+					args.append(agent)
 		if args.size() != plan.types.size():
 			continue
 		var fn: Callable = plan.callable.bindv(args)
@@ -1278,7 +1297,7 @@ func _sync_view_want() -> void:
 	if schema != null:
 		for t in schema.types:
 			var tname: String = t.get("name", "")
-			if (tname == "Animator.Animated" or tname.begins_with(VIEWS) or tname.begins_with("PurrShown_") or tname.begins_with("PurrShownVerified_") or tname.begins_with("Changed<")) and not wanted_seen.has(tname):
+			if (tname in ["Animator.Animated", "Navigation.Follower"] or AGENT_SIGNALS.has(tname) or tname.begins_with(VIEWS) or tname.begins_with("PurrShown_") or tname.begins_with("PurrShownVerified_") or tname.begins_with("Changed<")) and not wanted_seen.has(tname):
 				wanted_seen[tname] = true
 				wanted.append(tname)
 			else:
@@ -2784,6 +2803,9 @@ const BODY_SIGNALS := {"Box3D.Touched": "body_entered", "Box3D.Parted": "body_ex
 # ...and C#'s names of the physics' events. A Hit is C#'s alone, and shown only where a class hears one
 const CSHARP_CONTACTS := {"Box2D.Touched": "Touched2D", "Box2D.Parted": "Parted2D", "Box2D.Hit": "Hit2D",
 	"Box3D.Touched": "Touched", "Box3D.Parted": "Parted", "Box3D.Hit": "Hit"}
+# What the match tells a node's PurrNavigationAgent3D, in GDScript or C#, as its signals
+const AGENT_SIGNALS := {"Navigation.PathChanged": "path_changed", "Navigation.WaypointReached": "waypoint_reached",
+	"Navigation.TargetReached": "target_reached", "Navigation.PathFinished": "navigation_finished"}
 const WORLD_SIGNALS := {"PlayerJoined": "player_joined", "PlayerLeft": "player_left"}   # Simulated's
 const ENTITY_SIGNALS := {"Spawned": "spawned", "Destroyed": "destroyed", "Shown": "shown", "Hidden": "hidden"}   # the simulated bases'
 
@@ -2926,6 +2948,16 @@ func _raise_step(events: Array) -> void:
 			continue
 		var sig := ""
 		var args := []
+		if AGENT_SIGNALS.has(ename):   # Its agent sends it, and a static function hears it by its node
+			sig = AGENT_SIGNALS[ename]
+			if fields.has("position"):
+				args.append(_convert_val(fields.position))
+			if _system_signals.has("PurrNavigationAgent3D." + sig):
+				_hear_systems("PurrNavigationAgent3D." + sig, node, args, predicted, verified)
+			var agent := _agent_of(node)
+			if agent != null:
+				_emit_on(agent, sig if agent.has_signal(sig) else sig.to_pascal_case(), args, predicted, verified)
+			continue
 		if ENTITY_SIGNALS.has(ename):
 			sig = ENTITY_SIGNALS[ename]
 		elif ename.begins_with(SIGNALS):
@@ -3751,6 +3783,7 @@ func _frame_after(delta: float, poll_us: int) -> void:
 		_find_lost()
 	var step: Array = simulation.view_step()
 	_animators.next_frame()
+	_agents.next_frame()
 	if step.is_empty() or not bool(step[0]):
 		_fail(simulation.last_error())
 		simulation.close()

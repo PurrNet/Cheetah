@@ -88,7 +88,7 @@ func _baked_ground() -> void:
 	bake._navigation.read(raft, "res://raft.tscn", PurrBuild._world_of)
 	bake._settle(nodes, [], {}, moves)
 	bake._navigation.settle(main, nodes)
-	bake._navigation.settle("res://raft.tscn", [], true)
+	bake._navigation.settle("res://raft.tscn", [], {"class": "Raft", "chain_comps": []})
 	var made := {"path": "res://raft.tscn", "class": "Raft", "flat": false, "typed_body": true, "scale": Vector3.ONE, "nodes": [], "fixed": [], "joints": [], "shape_parts": {},
 		"body": {"type": "Dynamic", "shapes": []}, "root": {"class": "Raft", "chain_comps": []}}
 	var purr := bake._emit_scene_purr("component GodotScene { int scene; }\n", nodes, [], [], [made], [], "3d")
