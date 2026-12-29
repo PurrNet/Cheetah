@@ -1,0 +1,77 @@
+// Heapy world targeting route_all_sum/route_all_seen and memo invalidation across
+// full-audience, component-denied, restricted-audience, holes, reused rows and scenes.
+
+settings { maxPlayers = 6; }
+
+input Controls { int move; }
+
+component Item
+{
+    int id;
+    List<int> bag;
+}
+
+component Secret { int code; }
+
+singleton Control
+{
+    VisibilityGroup allGroup;
+    VisibilityGroup someGroup;
+    VisibilityGroup noneGroup;
+    VisibilityGroup sceneGroup;
+    Entity[8] items;
+    Entity sceneItem;
+    int step;
+}
+
+scene Main { }
+scene Vault { }
+
+event(EarlySpawned) Setup(with Main, mut Control c)
+{
+    c.allGroup = Visibility.CreateGroup(Audience.All);
+    c.someGroup = Visibility.CreateGroup(Audience.From([PlayerID(0), PlayerID(2), PlayerID(5)]));
+    c.noneGroup = Visibility.CreateGroup(Audience.None);
+    c.sceneGroup = Visibility.CreateGroup(Audience.All);
+    for (var i = 0; i < 8; i++)
+    {
+        c.items[i] = Spawn(Item { id = i + 1 }, Secret { code = 100 + i }, Visibility { group = c.allGroup });
+    }
+    Scene.Load(Vault, Visibility { group = c.sceneGroup });
+}
+
+event(Spawned) PopulateVault(with Vault, mut Control c)
+{
+    c.sceneItem = Spawn(Item { id = 99 }, Secret { code = 999 }, Visibility { group = c.allGroup });
+}
+
+system StepItems(mut Item item, mut Visibility vis, Control c, Time time)
+{
+    if (c.step == 1 && this == c.items[2]) vis.Set<Secret>(c.someGroup);
+    else if (c.step == 2)
+    {
+        if (this == c.items[4]) vis.group = c.someGroup;
+        if (this == c.items[0]) item.bag.Add(time.tick);
+    }
+    else if (c.step == 4 && this == c.items[2]) vis.Set<Secret>(c.allGroup);
+    else if (c.step == 5)
+    {
+        if (this == c.items[4]) vis.group = c.allGroup;
+        if (this == c.items[0]) vis.group = c.noneGroup;
+    }
+}
+
+system StepWorld(mut Control c, World world)
+{
+    if (c.step == 3)
+    {
+        if (world.Exists(c.items[1])) c.items[1].Destroy();
+        Visibility.Set(c.sceneGroup, Audience.Only(PlayerID(0)));
+    }
+    else if (c.step == 4)
+    {
+        c.items[1] = Spawn(Item { id = 500 }, Secret { code = 500 }, Visibility { group = c.allGroup });
+        Visibility.Set(c.sceneGroup, Audience.All);
+    }
+    c.step = 0;
+}

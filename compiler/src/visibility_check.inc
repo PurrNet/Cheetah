@@ -112,7 +112,12 @@ static type check_visibility_static(checker *c, expr *e)
     const bool group_hidden = !audience && str_eq_c(e->name, "IsClientHidden");
     bool logged = false;
     if (!audience && !group_hidden && !visibility_match(c, e, str_eq_c(e->name, "Set"), &logged)) return T_ERR;
-    if (!audience && !group_hidden) note_changes_visibility(c);
+    if (!audience && !group_hidden) {
+        note_changes_visibility(c);
+        // (A group just made hides nothing until something is given it)
+        decl *code = str_eq_c(e->name, "CreateGroup") ? NULL : reading_code(c);
+        if (code) code->hides_others = true;
+    }
     e->visibility_operation = (audience || group_hidden) ? 0 : VISIBILITY_WORLD | VISIBILITY_MUT | (logged ? VISIBILITY_LOGGED : 0u);
     e->call = CALL_VISIBILITY;
     return result;
@@ -224,6 +229,28 @@ static int by_caller(const void *a, const void *b)
     return x->at < y->at ? -1 : x->at > y->at;
 }
 
+static code_calls calls_by_code(const checker *c)
+{
+    code_calls calls = {0};
+    for (int i = 0; i < c->calls.count; i++) {
+        const call_site *site = &c->calls.items[i];
+        const code_call call = {site->from, i, site->to};
+        if (!site->to->is_extern) vec_push(calls, call);
+    }
+    if (calls.count) qsort(calls.items, (size_t)calls.count, sizeof *calls.items, by_caller);
+    return calls;
+}
+
+// The components some player's world may have an entity without
+static comp_mask components_denied(const program *prog)
+{
+    comp_mask denied = mask_none();
+    for (int i = 0; i < prog->components.count; i++) {
+        if (prog->components.items[i]->visibility_optional) denied = mask_or(denied, mask_bit(i));
+    }
+    return denied;
+}
+
 static void code_reaches(reached_code *all, decl *code)
 {
     for (int i = 0; i < all->count; i++) {
@@ -241,66 +268,190 @@ static comp_mask scenes_asked(const scene_filters *f)
     return asked;
 }
 
-// What the code in `all`, and all it leads to in the match, uses of an entity's components: what it calls and starts,
-// the handlers of the events it sends, and Spawned's and EarlySpawned's of what it makes. Into the `client_uses` and
-// `client_beyond` of `of`, whose own code `all` starts with, up to code that changes who sees what: `of` is then the
-// server's alone, as what it goes by can be what it hides.
+// What a piece of code uses of an entity's components by its own text, whichever entity's they are; those of one that
+// isn't, or may not be, the one it runs for; and whether it changes who sees what
+typedef struct code_use {
+    comp_mask uses, beyond;
+    bool changes;
+} code_use;
+
+static code_use code_uses(const program *prog, const decl *code)
+{
+    code_use of = {code->touches, code->touches_beyond, code->changes_visibility};
+    if (code->kind == DECL_SYSTEM) of.uses = mask_or(of.uses, mask_or(code->need_mask, code->without_mask));
+    of.beyond = mask_or(of.beyond, scenes_asked(&code->scenes)); // (Of the entity's scene, which is another entity)
+    for (int j = 0; j < code->params.count; j++) {
+        const param *p = &code->params.items[j];
+        if (p->type.kind == TY_COMPONENT && p->type.decl) {
+            if (p->type.decl->index >= 0 && (code->kind == DECL_SYSTEM || p->task_ref)) of.uses = mask_or(of.uses, mask_bit(p->type.decl->index));
+            of.changes |= p->type.decl == prog->visibility && p->mode == PARAM_MUT;
+        } else if (p->type.kind == TY_QUERY) {
+            of.beyond = mask_or(of.beyond, mask_or(p->query_need_mask, p->query_without_mask));
+            of.beyond = mask_or(of.beyond, scenes_asked(&p->query_scenes));
+            for (int q = 0; q < p->query.count; q++) {
+                const param *row = &p->query.items[q];
+                if (row->type.kind == TY_COMPONENT && row->type.decl && row->type.decl->index >= 0) {
+                    of.beyond = mask_or(of.beyond, mask_bit(row->type.decl->index));
+                }
+            }
+        }
+    }
+    return of;
+}
+
+static bool hears_spawns(const program *prog, const decl *handler)
+{
+    return !handler->is_local && (handler->event == prog->spawned || handler->event == prog->early_spawned);
+}
+
+// Whether a handler of Spawned's or EarlySpawned's runs for what is made of the components `made`
+static bool hears_made(const decl *handler, const comp_mask made)
+{
+    return mask_subset(handler->need_mask, made) && !mask_intersects(handler->without_mask, made);
+}
+
+// Into `all`, what `code` leads to in the match: Spawned's and EarlySpawned's handlers of what it makes, those of the
+// events it sends, and what it calls and starts
+static void code_leads(const program *prog, const code_calls *calls, const decl *code, reached_code *all)
+{
+    for (int m = 0; m < code->makes.count; m++) {
+        for (int h = 0; h < prog->handlers.count; h++) {
+            decl *handler = prog->handlers.items[h];
+            if (hears_spawns(prog, handler) && hears_made(handler, code->makes.items[m])) code_reaches(all, handler);
+        }
+    }
+    for (int e = 0; e < code->sent_events.count; e++) {
+        for (int h = 0; h < prog->handlers.count; h++) {
+            decl *handler = prog->handlers.items[h];
+            if (!handler->is_local && handler->event == code->sent_events.items[e]) code_reaches(all, handler);
+        }
+    }
+    int first = 0;
+    for (int end = calls->count; first < end;) {
+        const int middle = first + (end - first) / 2;
+        if ((uintptr_t)calls->items[middle].from < (uintptr_t)code) first = middle + 1;
+        else end = middle;
+    }
+    for (; first < calls->count && calls->items[first].from == code; first++) code_reaches(all, calls->items[first].to);
+}
+
+// What the code in `all`, and all it leads to in the match (code_leads), uses of an entity's components. Into the
+// `client_uses` and `client_beyond` of `of`, whose own code `all` starts with, up to code that changes who sees what:
+// `of` is then the server's alone, as what it goes by can be what it hides.
 static void settle_reached(const program *prog, const code_calls *calls, decl *of, reached_code all)
 {
     const int own = all.count;
     for (int k = 0; k < all.count && !of->server_only; k++) {
         const decl *code = all.items[k];
-        comp_mask uses = code->touches, beyond = code->touches_beyond;
-        bool changes = code->changes_visibility;
-        if (code->kind == DECL_SYSTEM) uses = mask_or(uses, mask_or(code->need_mask, code->without_mask));
-        beyond = mask_or(beyond, scenes_asked(&code->scenes)); // (Of the entity's scene, which is another entity)
-        for (int j = 0; j < code->params.count; j++) {
-            const param *p = &code->params.items[j];
-            if (p->type.kind == TY_COMPONENT && p->type.decl) {
-                if (p->type.decl->index >= 0 && (code->kind == DECL_SYSTEM || p->task_ref)) uses = mask_or(uses, mask_bit(p->type.decl->index));
-                changes |= p->type.decl == prog->visibility && p->mode == PARAM_MUT;
-            } else if (p->type.kind == TY_QUERY) {
-                beyond = mask_or(beyond, mask_or(p->query_need_mask, p->query_without_mask));
-                beyond = mask_or(beyond, scenes_asked(&p->query_scenes));
-                for (int q = 0; q < p->query.count; q++) {
-                    const param *row = &p->query.items[q];
-                    if (row->type.kind == TY_COMPONENT && row->type.decl && row->type.decl->index >= 0) {
-                        beyond = mask_or(beyond, mask_bit(row->type.decl->index));
-                    }
-                }
-            }
-        }
-        for (int m = 0; m < code->makes.count; m++) {
-            const comp_mask made = code->makes.items[m];
-            for (int h = 0; h < prog->handlers.count; h++) {
-                decl *handler = prog->handlers.items[h];
-                if (handler->is_local || (handler->event != prog->spawned && handler->event != prog->early_spawned)) continue;
-                if (mask_subset(handler->need_mask, made) && !mask_intersects(handler->without_mask, made)) code_reaches(&all, handler);
-            }
-        }
-        if (k >= own) beyond = mask_or(beyond, uses); // (Another entity's, for all its code says)
-        of->client_uses = mask_or(of->client_uses, mask_or(uses, beyond));
+        const code_use use = code_uses(prog, code);
+        const comp_mask beyond = k < own ? use.beyond : mask_or(use.beyond, use.uses); // (Another entity's, for all its code says)
+        of->client_uses = mask_or(of->client_uses, mask_or(use.uses, beyond));
         of->client_beyond = mask_or(of->client_beyond, beyond);
-        if (changes) {
+        if (use.changes) {
             sb why = {0};
             if (k < own) sb_put(&why, "its code changes who sees what");
             else sb_printf(&why, "it leads to '" STR_FMT "', which changes who sees what", STR_ARG(code->name));
             of->server_only = true;
             of->server_why = why.data;
         }
-        for (int e = 0; e < code->sent_events.count; e++) {
-            for (int h = 0; h < prog->handlers.count; h++) {
-                decl *handler = prog->handlers.items[h];
-                if (!handler->is_local && handler->event == code->sent_events.items[e]) code_reaches(&all, handler);
+        code_leads(prog, calls, code, &all);
+    }
+}
+
+// Whether match code takes a player's input, or a part of it: the devices they sent, or when they saw what they see
+static bool takes_input(const decl *code)
+{
+    for (int i = 0; i < code->params.count; i++) {
+        const param *p = &code->params.items[i];
+        if (p->type.kind == TY_INPUT || p->type.kind == TY_RECORD || p->view_time_param) return true;
+    }
+    return false;
+}
+
+static bool has_scene(const program *prog, const comp_mask comps)
+{
+    for (int i = 0; i < prog->components.count; i++) {
+        if (prog->components.items[i]->is_scene && mask_has(comps, i)) return true;
+    }
+    return false;
+}
+
+// Whether a system or handler can run for a scene, which hides all in it as it is hidden
+static bool runs_for_scenes(const program *prog, const decl *code)
+{
+    for (int a = 0; a < prog->archetypes.count; a++) {
+        const comp_mask has = mask_or(prog->archetypes.items[a], prog->possible.items[a]);
+        if (!prog->archetype_local.items[a] && mask_subset(code->need_mask, has) && has_scene(prog, has)) return true;
+    }
+    return false;
+}
+
+static void input_changes(program *prog, const comp_mask has)
+{
+    vec_push(prog->input_works, ((input_work){.with = has, .changed = true}));
+}
+
+static void input_hides_made(program *prog, const comp_mask made)
+{
+    prog->input_hides |= has_scene(prog, made); // (All in a scene are hidden with it)
+    vec_push(prog->input_works, ((input_work){.with = made}));
+}
+
+// In a match that hides state, whose inputs a player is told (purr_client_input_mask): those of each player they see
+// all of that the inputs have to do with. A tick without one comes out otherwise for whatever it moves, and is
+// repaired, so nothing else a player owns keeps theirs back; and an input says nothing of what's hidden but where the
+// code that takes it, or what that leads to,
+//   - runs for it, or uses a component of it that some player may lack, as with a command;
+//   - sets something of it, destroys it or changes it any other way (decl.changes), changes who sees it, or makes it
+//     hidden: what the player did is then part of it.
+// Code that only looks at an entity it doesn't run for has nothing of the input in it. Once the archetypes are derived.
+static void settle_inputs(const checker *c)
+{
+    program *prog = c->prog;
+    if (!prog->visibility_state || !prog->input) return;
+    const comp_mask denied = components_denied(prog);
+    const code_calls calls = calls_by_code(c);
+    for (int i = 0; i < prog->decls.count; i++) {
+        const decl *owner = prog->decls.items[i];
+        for (int k = -1; k < owner->methods.count; k++) prog->input_cameras |= (k < 0 ? owner : owner->methods.items[k])->reads_cameras;
+    }
+    for (int i = 0; i < prog->decls.count; i++) {
+        decl *d = prog->decls.items[i];
+        if (d->kind != DECL_SYSTEM || d->is_view || d->is_local || (!takes_input(d) && !d->reads_cameras)) continue;
+        reached_code all = {0};
+        code_reaches(&all, d);
+        const code_use own = code_uses(prog, d);
+        if (d->per_entity) vec_push(prog->input_works, ((input_work){.code = d, .takes = true, .own = mask_and(own.uses, denied)}));
+        else prog->input_of_server = true;
+        for (int k = 0; k < all.count; k++) {
+            const decl *code = all.items[k];
+            const code_use use = k ? code_uses(prog, code) : own;
+            prog->input_uses = mask_or(prog->input_uses, mask_and(k || !d->per_entity ? mask_or(use.uses, use.beyond) : use.beyond, denied));
+            const bool runs = code->kind == DECL_SYSTEM, spawns = runs && hears_spawns(prog, code);
+            bool sets = code->changes_own, hides = code->hides_own;
+            for (int j = 0; j < code->params.count; j++) {
+                const param *p = &code->params.items[j];
+                if (p->type.kind != TY_COMPONENT || !p->type.decl || p->mode != PARAM_MUT) continue;
+                if (runs) sets = true;
+                else if (p->task_ref && p->type.decl->index >= 0) input_changes(prog, mask_bit(p->type.decl->index));
+                hides |= p->type.decl == prog->visibility;
             }
+            // Those it runs for: `d`'s are above, and a handler of Spawned's are what is made, below
+            if (k && sets && runs && !spawns) vec_push(prog->input_works, ((input_work){.code = code}));
+            for (int m = 0; m < code->changes.count; m++) input_changes(prog, code->changes.items[m]);
+            prog->input_hides |= code->hides_others || (hides && !runs);
+            if (hides && runs) prog->input_hides |= runs_for_scenes(prog, code);
+            for (int m = 0; m < code->hides_made.count; m++) input_hides_made(prog, code->hides_made.items[m]);
+            for (int m = 0; m < code->makes.count; m++) {
+                for (int h = 0; h < prog->handlers.count; h++) {
+                    const decl *handler = prog->handlers.items[h];
+                    if (hears_spawns(prog, handler) && hears_made(handler, code->makes.items[m]) && code_uses(prog, handler).changes) {
+                        input_hides_made(prog, code->makes.items[m]);
+                    }
+                }
+            }
+            code_leads(prog, &calls, code, &all);
         }
-        int first = 0;
-        for (int end = calls->count; first < end;) {
-            const int middle = first + (end - first) / 2;
-            if ((uintptr_t)calls->items[middle].from < (uintptr_t)code) first = middle + 1;
-            else end = middle;
-        }
-        for (; first < calls->count && calls->items[first].from == code; first++) code_reaches(&all, calls->items[first].to);
     }
 }
 
@@ -317,17 +468,8 @@ static void settle_client_runs(checker *c)
         any |= (d->kind == DECL_EVENT && d->is_command) || d->is_async;
     }
     if (!any) return;
-    comp_mask denied = mask_none(); // The components some player's world may have an entity without
-    for (int i = 0; i < prog->components.count; i++) {
-        if (prog->components.items[i]->visibility_optional) denied = mask_or(denied, mask_bit(i));
-    }
-    code_calls calls = {0};
-    for (int i = 0; i < c->calls.count; i++) {
-        const call_site *site = &c->calls.items[i];
-        const code_call call = {site->from, i, site->to};
-        if (!site->to->is_extern) vec_push(calls, call);
-    }
-    if (calls.count) qsort(calls.items, (size_t)calls.count, sizeof *calls.items, by_caller);
+    const comp_mask denied = components_denied(prog);
+    const code_calls calls = calls_by_code(c);
     for (int i = 0; i < prog->decls.count; i++) {
         decl *d = prog->decls.items[i];
         const bool command = d->kind == DECL_EVENT && d->is_command;
