@@ -85,7 +85,7 @@ static bool repair(match *m, const int i)
     purr_writer plan = {.grows = true}, now = {.grows = true}, was = {.grows = true};
     uint32_t changed = 0;
     bool ok = purr_game_api.client_changes(&m->server, &m->before, &m->server, player, m->whole ? NULL : &sums, m->whole ? NULL : apart,
-                                           &plan, &now, &was, &changed);
+                                           &plan, &now, &was, &changed, NULL);
     if (!m->whole) {
         ok = ok && purr_game_api.client_changes_back(&m->own[i], &m->client[i], player, apart, sums.count);
         purr_world_copy(&m->client[i], &m->own[i]);

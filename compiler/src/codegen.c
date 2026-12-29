@@ -37175,6 +37175,9 @@ static void gen_game_api(gen *g)
     // Its settings: here rather than in the header, so they don't change the game's hash
     if (prog->tick_rate) sb_printf(o, "    .tick_rate = %uu,\n", (unsigned)prog->tick_rate);
     if (prog->timeout) sb_printf(o, "    .timeout = %uu,\n", (unsigned)prog->timeout);
+    if (prog->late_join == PURR_LATE_JOIN_ALWAYS) sb_put(o, "    .late_join = PURR_LATE_JOIN_ALWAYS,\n");
+    else if (prog->late_join == PURR_LATE_JOIN_NEVER) sb_put(o, "    .late_join = PURR_LATE_JOIN_NEVER,\n");
+    else if (prog->late_join) sb_printf(o, "    .late_join = %d,\n", prog->late_join);
     if (prog->max_rewind > 0.0f) sb_printf(o, "    .max_rewind = %.9ef,\n", (double)prog->max_rewind);
     if (prog->host_migration) sb_put(o, "    .host_migration = true,\n");
     if (prog->delay_prediction) sb_put(o, "    .prediction = PURR_PREDICTION_DELAY,\n");

@@ -1,0 +1,3 @@
+// expect: lateJoinLimit must be 1 to 3600 seconds, not 0
+settings { lateJoinLimit = 0; }
+scene Main { }

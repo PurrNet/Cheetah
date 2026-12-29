@@ -162,3 +162,5 @@ bool setting_of_host(const setting *s);
 
 // Every setting, and how many there are.
 const setting *settings_list(int *count);
+// The engine's enum a TY_ENUM setting is one of: `prediction` a Prediction
+decl *setting_enum(const program *prog, const setting *s);

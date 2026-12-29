@@ -57,6 +57,7 @@ function makeCheckpointEmbed({ schema, gameHash, initialEntities, migrateEntity,
     let savedBytes = new Uint8Array(0);
     let desyncCheck = false;
     let smoothing = 1;
+    let lateJoin = null; // As it was last said
     let timeTravelSeconds = 0;
     let loadCalls = 0;
     let saveCalls = 0;
@@ -84,6 +85,9 @@ function makeCheckpointEmbed({ schema, gameHash, initialEntities, migrateEntity,
         },
         purr_page_correction_smoothing(scale) {
             smoothing = scale;
+        },
+        purr_page_late_join(how) {
+            lateJoin = how;
         },
         purr_page_travel_keep(seconds) {
             timeTravelSeconds = seconds;
@@ -124,6 +128,7 @@ function makeCheckpointEmbed({ schema, gameHash, initialEntities, migrateEntity,
         get entities() { return entities; },
         get desyncCheck() { return desyncCheck; },
         get smoothing() { return smoothing; },
+        get lateJoin() { return lateJoin; },
         get timeTravelSeconds() { return timeTravelSeconds; },
         get loadCalls() { return loadCalls; },
         get saveCalls() { return saveCalls; },
@@ -352,6 +357,20 @@ try {
         assert.equal(runtimeV1.smoothing, 2);
         sim.correctionSmoothing = 0.5;
         assert.equal(runtimeV1.smoothing, 0.5);
+        assert.throws(() => { sim.lateJoinLimit = 60; }, /only used with lateJoiners: "checked", and lateJoiners is the game's own setting/);
+        assert.throws(() => { sim.lateJoiners = "always"; }, /must be "checked", "always-checked" or "never-checked", not "always"/);
+        sim.lateJoiners = "checked";
+        assert.equal(runtimeV1.lateJoin, 20);
+        assert.throws(() => { sim.lateJoinLimit = 0; }, /whole number of seconds from 1 to 3600, not 0/);
+        sim.lateJoinLimit = 60;
+        assert.equal(runtimeV1.lateJoin, 60);
+        sim.lateJoiners = "never-checked";
+        assert.equal(runtimeV1.lateJoin, -2);
+        assert.throws(() => { sim.lateJoinLimit = 60; }, /and lateJoiners is "never-checked"/);
+        sim.lateJoiners = undefined;
+        assert.equal(runtimeV1.lateJoin, 0);
+        sim.lateJoiners = "always-checked";
+        assert.equal(runtimeV1.lateJoin, -1);
         let listenerTicks = [];
         sim.listen(packet => listenerTicks.push(packet.header?.tick ?? -1));
         try {
@@ -371,6 +390,7 @@ try {
             assert.equal(runtimeV2.desyncCheck, true);
             assert.equal(runtimeV2.smoothing, 0.5);
             assert.equal(sim.correctionSmoothing, 0.5);
+            assert.equal(runtimeV2.lateJoin, -1);
             assert.equal(runtimeV2.timeTravelSeconds, 5);
 
             // Wanted bitset remapped Runner from bit 1 -> bit 2 (Transform bit 0 + Runner bit 2 = 0b101 = 5n)

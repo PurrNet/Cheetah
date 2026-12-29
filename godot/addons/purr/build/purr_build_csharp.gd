@@ -952,17 +952,19 @@ func _settings_unused(game_text: String) -> void:
 static func settings_unused(block: String, script_unused: bool) -> PackedStringArray:
 	var had := PackedStringArray()
 	for one: Array in [["Max Players", _build().MAX_PLAYERS, "maxPlayers", str(PurrLower.DEFAULT_MAX_PLAYERS)], ["Timeout", _build().TIMEOUT, "timeout", str(PurrLower.DEFAULT_TIMEOUT)],
+			["Late Joiners", _build().LATE_JOINERS, "lateJoiners", "Checked"], ["Late Join Limit", _build().LATE_JOIN_LIMIT, "lateJoinLimit", str(PurrLower.DEFAULT_LATE_JOIN_LIMIT)],
 			["Host Migration", _build().HOST_MIGRATION, "hostMigration", "false"], ["Propagate Ownership", _build().PROPAGATE_OWNERSHIP, "propagateOwnership", "true"],
 			["Max Rewind", _build().MAX_REWIND, "maxRewind", "0"], ["Prediction", _build().PREDICTION, "prediction", "Rollback"]]:
 		if not ProjectSettings.has_setting(one[1]):
 			continue
 		var value := str(ProjectSettings.get_setting(one[1]))
-		if one[0] == "Prediction":
-			value = PurrLower.PREDICTIONS[clampi(value.to_int(), 0, PurrLower.PREDICTIONS.size() - 1)]
+		var names: Array = {"Prediction": PurrLower.PREDICTIONS, "Late Joiners": PurrLower.LATE_JOINERS}.get(one[0], [])
+		if not names.is_empty():
+			value = names[clampi(value.to_int(), 0, names.size() - 1)]
 		var code := RegEx.create_from_string("\\b%s = ([^;]+);" % one[2]).search(block)
-		var match_has := code.get_string(1).trim_prefix("Prediction.") if code != null else one[3] as String
+		var match_has := code.get_string(1).trim_prefix("Prediction.").trim_prefix("LateJoiners.") if code != null else one[3] as String
 		if not _same_setting(value, one[3]) and not _same_setting(value, match_has):
-			had.append("%s (%s)" % [one[0], {"true": "on", "false": "off"}.get(value, value)])
+			had.append("%s (%s)" % [one[0], {"true": "on", "false": "off"}.get(value, value.capitalize() if not names.is_empty() else value)])
 	if script_unused:
 		had.append("Authenticator (%s)" % PurrAuthentication.named())
 	var said := PackedStringArray()
@@ -1421,6 +1423,8 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 		var timeout := clampi(int(ProjectSettings.get_setting(_build().TIMEOUT, PurrLower.DEFAULT_TIMEOUT)), 2, 3600)
 		if timeout != PurrLower.DEFAULT_TIMEOUT:
 			extra += " timeout = %d;" % timeout
+		extra += PurrLower.late_join_setting(int(ProjectSettings.get_setting(_build().LATE_JOINERS, 0)),
+				int(ProjectSettings.get_setting(_build().LATE_JOIN_LIMIT, PurrLower.DEFAULT_LATE_JOIN_LIMIT)))
 		var rewind := float(ProjectSettings.get_setting(_build().MAX_REWIND, 0.0))
 		if rewind > 0.0:
 			extra += " maxRewind = %s;" % PurrLower._float(rewind)
@@ -2073,7 +2077,7 @@ static func shape_problems(nodes: Array, scene: String) -> Array[Dictionary]:
 static func _purr_literal(val, shape: int, shapes: Array = []) -> String:
 	if typeof(val) >= TYPE_ARRAY: # ...and each packed array
 		var of: Dictionary = shapes[shape] if shape >= 0 and shape < shapes.size() else {}
-		if val.is_empty() or str(of.get("form", "")) != "list" and int(of.get("length", -1)) != val.size():
+		if str(of.get("form", "")) != "list" and (val.is_empty() or int(of.get("length", -1)) != val.size()):
 			return ""
 		var each := PackedStringArray()
 		for v in val:
@@ -2099,6 +2103,15 @@ static func _purr_literal(val, shape: int, shapes: Array = []) -> String:
 			return PurrLower._float3(val as Vector3)
 		TYPE_QUATERNION:
 			return PurrLower._quat(val as Quaternion)
+		TYPE_VECTOR2I, TYPE_VECTOR3I, TYPE_COLOR:
+			return PurrLower._value(val)
+		# ...and as the C# lowering has these (Lowerer.Godot.Math.cs, GodotValueTypes)
+		TYPE_VECTOR4:
+			return "float4(%s, %s, %s, %s)" % [_field_float(val.x), _field_float(val.y), _field_float(val.z), _field_float(val.w)]
+		TYPE_RECT2:
+			return "Rect(%s, %s, %s, %s)" % [_field_float(val.position.x), _field_float(val.position.y), _field_float(val.size.x), _field_float(val.size.y)]
+		TYPE_BASIS:
+			return "float3x3(%s, %s, %s)" % [PurrLower._float3(val.x), PurrLower._float3(val.y), PurrLower._float3(val.z)]
 		TYPE_STRING:
 			var is_string := shape == -1
 			if not is_string and shape >= 0 and shape < shapes.size():

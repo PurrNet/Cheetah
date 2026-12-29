@@ -266,7 +266,7 @@
     function programHost({ exports, natives, frame, failure, stop, kept = new Map() }) {
         // Bytes of purr/embed.h's structs
         // <embed_api sizes>
-        const SIZE = { input: 748, status: 408, session_event: 336, travel: 336, checkpoint: 788, profile_totals: 48, network: 276 };
+        const SIZE = { input: 748, status: 416, session_event: 336, travel: 336, checkpoint: 788, profile_totals: 48, network: 276 };
         // </embed_api>
         const MOST = 64 << 20; // purr_page_buffer's limit
         const HIGH = 4294967296; // A work's number is 64 bits, and crosses in halves

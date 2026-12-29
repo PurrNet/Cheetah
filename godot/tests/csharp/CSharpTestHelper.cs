@@ -202,6 +202,12 @@ public partial class CSharpTestHelper : Node
     public byte[] InspectPacket() => Session.InspectPacket();
     public void SetCorrectionSmoothing(float scale) => Session.CorrectionSmoothing = scale;
     public float GetCorrectionSmoothing() => Session.CorrectionSmoothing;
+    public string LateJoin(int how, int limit)
+    {
+        Session.LateJoiners = how < 0 ? null : (LateJoiners)how;
+        if (limit > 0) Session.LateJoinLimit = limit;
+        return $"{(Session.LateJoiners is LateJoiners now ? now.ToString() : "null")} {Session.LateJoinLimit} {Session.JoinProgress}";
+    }
     public void SetSeparateThread(bool on) => Session.SeparateThread = on;
     public void SetDesyncCheck(bool on) => Session.SetDesyncCheck(on);
     public byte[] SaveCheckpoint() => Session.SaveCheckpoint();

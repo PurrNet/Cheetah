@@ -286,19 +286,19 @@ static bool repaired_by_changes(const purr_world *base, const purr_world *server
     const purr_player_id recipient = purr_player_from_index(0);
     uint32_t changed = 0, again_size = 0;
     purr_writer plan_w = {0}, now_w = {0}, was_w = {0};
-    const bool made = purr_game_api.client_changes(server, base, server, recipient, NULL, NULL, &plan_w, &now_w, &was_w, &changed);
+    const bool made = purr_game_api.client_changes(server, base, server, recipient, NULL, NULL, &plan_w, &now_w, &was_w, &changed, NULL);
     uint8_t *plan = made ? plan_w.data : NULL, *now = now_w.data, *was = was_w.data;
     const uint32_t plan_size = plan_w.size, now_size = now_w.size, was_size = was_w.size;
     if (!made) free(plan_w.data);
     (void)purr_game_api.client_hash(server, recipient); // The tick's check, which keeps what each row came to
     purr_writer kept_plan = {0}, kept_now = {0}, kept_was = {0};
-    const bool kept_made = purr_game_api.client_changes(server, base, server, recipient, NULL, NULL, &kept_plan, &kept_now, &kept_was, &changed);
+    const bool kept_made = purr_game_api.client_changes(server, base, server, recipient, NULL, NULL, &kept_plan, &kept_now, &kept_was, &changed, NULL);
     bool ok = plan && kept_made && kept_plan.size == plan_size && !memcmp(kept_plan.data, plan, plan_size) && kept_now.size == now_size
               && !memcmp(kept_now.data, now, now_size) && kept_was.size == was_size && !memcmp(kept_was.data, was, was_size);
     free(kept_plan.data);
     free(kept_now.data);
     free(kept_was.data);
-    uint8_t *again = plan ? purr_game_api.client_changes_base(client, recipient, plan, plan_size, &again_size) : NULL;
+    uint8_t *again = plan ? purr_game_api.client_changes_base(client, recipient, plan, plan_size, &again_size, NULL) : NULL;
     // The recipient makes `was` again from the world it confirmed, byte for byte
     ok = ok && again && again_size == was_size && !memcmp(again, was, was_size);
     purr_world_copy(out, client);

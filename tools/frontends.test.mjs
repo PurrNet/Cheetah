@@ -131,7 +131,8 @@ test("a setting has the same default in every engine", () => {
     const { dir, write, cleanup } = makeTempTree();
     try {
         const files = ["compiler/src/builtins.c", "compiler/unreal/command.c", "godot/addons/purr/build/purr_lower.gd", "unreal/Purr/Source/Purr/Public/PurrSettings.h",
-            "unity/dev.purrnet.cheetah/Runtime/PurrRunner.Timeout.cs"];
+            "unity/dev.purrnet.cheetah/Runtime/PurrRunner.Timeout.cs", "unity/dev.purrnet.cheetah/Runtime/PurrRunner.LateJoin.cs", "godot/addons/purr/runtime/purr_runner.gd",
+            "web/packages/cheetah/src/simulation.ts"];
         for (const file of files) write(file, readFileSync(join(ROOT, file), "utf8"));
         assert.deepEqual(checkSettingDefaults(dir), []);
         write(files[2], readFileSync(join(ROOT, files[2]), "utf8").replace(/DEFAULT_MAX_PLAYERS := \d+/, "DEFAULT_MAX_PLAYERS := 4"));

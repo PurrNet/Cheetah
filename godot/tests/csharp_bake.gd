@@ -204,18 +204,18 @@ func _settings_in_code() -> void:
 	var migrates: Variant = ProjectSettings.get_setting(PurrBuild.HOST_MIGRATION)   # The demo's
 	ProjectSettings.set_setting(PurrBuild.HOST_MIGRATION, false)
 	var none := PurrBuildCSharp.settings_unused("settings\n{\n}", false)
-	var had := {PurrBuild.MAX_PLAYERS: 8, PurrBuild.PROPAGATE_OWNERSHIP: false, PurrBuild.PREDICTION: 2}
+	var had := {PurrBuild.MAX_PLAYERS: 8, PurrBuild.PROPAGATE_OWNERSHIP: false, PurrBuild.PREDICTION: 2, PurrBuild.LATE_JOINERS: 1}
 	var before := {}
 	for name: String in had:
 		before[name] = ProjectSettings.get_setting(name)
 		ProjectSettings.set_setting(name, had[name])
 	var written := PurrBuildCSharp.new()._emit_scene_purr(empty, [], [], [], [], [], "none")
-	_check("settings in code: none of the project's are written", not RegEx.create_from_string("title|tickRate|maxPlayers|propagateOwnership|prediction").search(written), written)
+	_check("settings in code: none of the project's are written", not RegEx.create_from_string("title|tickRate|maxPlayers|propagateOwnership|prediction|lateJoin").search(written), written)
 	var said := PurrBuildCSharp.settings_unused("settings\n{\n}", false)
 	_check("settings in code: the project's that do nothing are said", none.is_empty() and said.size() == 1 \
-			and said[0].begins_with("Max Players (8), Propagate Ownership (off), Prediction (Owned) in Project Settings > Cheetah do nothing, because"), str(none) + str(said))
-	var agreed := PurrBuildCSharp.settings_unused("settings\n{\n    maxPlayers = 8;\n    propagateOwnership = false;\n    prediction = Prediction.Owned;\n}", false)
-	var other := PurrBuildCSharp.settings_unused("settings\n{\n    maxPlayers = 4;\n    propagateOwnership = false;\n    prediction = Prediction.Owned;\n}", false)
+			and said[0].begins_with("Max Players (8), Late Joiners (Always Checked), Propagate Ownership (off), Prediction (Owned) in Project Settings > Cheetah do nothing, because"), str(none) + str(said))
+	var agreed := PurrBuildCSharp.settings_unused("settings\n{\n    maxPlayers = 8;\n    propagateOwnership = false;\n    prediction = Prediction.Owned;\n    lateJoiners = LateJoiners.AlwaysChecked;\n}", false)
+	var other := PurrBuildCSharp.settings_unused("settings\n{\n    maxPlayers = 4;\n    propagateOwnership = false;\n    prediction = Prediction.Owned;\n    lateJoiners = LateJoiners.AlwaysChecked;\n}", false)
 	_check("settings in code: a value the code has too isn't said, and one it has otherwise is", agreed.is_empty() and other.size() == 1 \
 			and other[0].begins_with("Max Players (8) in Project Settings > Cheetah does nothing, because"), str(agreed) + str(other))
 	for name: String in had:
@@ -446,15 +446,16 @@ func _bodies_2d() -> void:
 	_has("a one-way shape beside a solid one: a part of its own", mixed, [], ["Box2D.OneWay { angle = 3.1415927, arc = 3.1 }"])
 	var hero := CharacterBody2D.new()
 	hero.floor_snap_length = 4.0
+	hero.platform_on_leave = CharacterBody2D.PLATFORM_ON_LEAVE_DO_NOTHING
 	hero.collision_mask = 61
 	_shape(hero, Vector2(20, 40), Vector2(0, -20))
 	_has("a CharacterBody2D: its settings of MoveAndSlide and the shape it moves by", hero,
-		["Godot.Character2D { up = float2(0.0, -1.0)", "snap = 4.0", "meets = 0x3d, shape = 0, size = float2(20.0, 40.0), offset = float2(0.0, -20.0)"])
+		["Godot.Character2D { up = float2(0.0, -1.0)", "snap = 4.0", "onLeave = 2", "meets = 0x3d, shape = 0, size = float2(20.0, 40.0), offset = float2(0.0, -20.0)"])
 	# A 3D one's, as PurrBuild describes it
 	var b := {"type": "Character", "layer": 1, "mask": 5, "shapes": [{"kind": "Box", "size": Vector3(1, 2, 3), "offset": Vector3(0, 1, 0), "rotation": Quaternion.IDENTITY, "scale": Vector3.ONE}],
-		"character": {"up": Vector3.UP, "floor_max_angle": 0.5, "snap": 0.4, "margin": 0.01, "slides": 3, "stop_on_slope": false}}
+		"character": {"up": Vector3.UP, "floor_max_angle": 0.5, "snap": 0.4, "margin": 0.01, "slides": 3, "stop_on_slope": false, "on_leave": 1}}
 	var own := _resolved(", ".join(PurrBuildCSharp._body_components({"flat": false, "position": Vector3.ZERO, "rotation": Quaternion.IDENTITY, "scale": Vector3.ONE, "body": b})))
-	var wanted := "Godot.Character3D { up = float3(0.0, 1.0, 0.0), floorMaxAngle = 0.5, snap = 0.4, margin = 0.01, slides = 3, meets = 0x5, stopOnSlope = false, shape = 0, size = float3(1.0, 2.0, 3.0), offset = float3(0.0, 1.0, 0.0) }"
+	var wanted := "Godot.Character3D { up = float3(0.0, 1.0, 0.0), floorMaxAngle = 0.5, snap = 0.4, margin = 0.01, slides = 3, meets = 0x5, stopOnSlope = false, onLeave = 1, shape = 0, size = float3(1.0, 2.0, 3.0), offset = float3(0.0, 1.0, 0.0) }"
 	if own.contains(wanted):
 		print("ok: a CharacterBody3D: its settings of MoveAndSlide, its mask and the shape it moves by")
 	else:

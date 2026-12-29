@@ -109,7 +109,7 @@ static func describe(node: Node, node_key := "") -> Dictionary:
 		var is_any := from_name == "Any" or from_name == "AnyState"
 		var is_exit := to_name == "End" or to_name == "Exit"
 		if (not is_any and not state_index.has(from_name)) or (not is_exit and not state_index.has(to_name)) \
-				or tr.advance_mode == AnimationNodeStateMachineTransition.ADVANCE_MODE_DISABLED:
+				or tr.advance_mode != AnimationNodeStateMachineTransition.ADVANCE_MODE_AUTO:   # (an Enabled one is travel()'s alone)
 			continue
 		var t := {"conditions": []}
 		if is_exit:
@@ -120,11 +120,10 @@ static func describe(node: Node, node_key := "") -> Dictionary:
 		if adv_cond != "":
 			t.conditions.append({"mode": "If", "parameter": _parameter(d, adv_cond, "Flag")})
 		_read_advance_expression(d, str(tr.advance_expression).strip_edges(), "%s to %s" % [from_name, to_name], t.conditions)
-		if tr.switch_mode == AnimationNodeStateMachineTransition.SWITCH_MODE_AT_END \
-				or (tr.advance_mode == AnimationNodeStateMachineTransition.ADVANCE_MODE_AUTO and t.conditions.is_empty()):
-			t["hasExitTime"] = true
-			t["exitTime"] = 1.0
 		t["duration"] = maxf(float(tr.xfade_time), 0.0)
+		if tr.switch_mode == AnimationNodeStateMachineTransition.SWITCH_MODE_AT_END \
+				and not _at_end(t.conditions, null if is_any else sm.get_node(from_name), d.player, from_name, t.duration, tr.break_loop_at_end):
+			continue
 		if is_any:
 			t["canTransitionToSelf"] = false
 			anys.append(t)
@@ -215,6 +214,52 @@ static func _scene_of(node: Node) -> String:
 	return at.scene_file_path.trim_prefix("res://") if at != null else ""
 
 
+# Adds when a transition At End of a state goes: once no more of its animation is left than it fades for, and from then on.
+# False for a loop's that never does, having no end without Break Loop At End
+static func _at_end(conditions: Array, state: AnimationNode, player: AnimationPlayer, called: String, fade: float, breaks: bool) -> bool:
+	var loop := _loop_of(state, player, called)
+	if loop != Animation.LOOP_NONE:
+		if not breaks:
+			return false
+		fade = maxf(fade, 1.0 / Engine.physics_ticks_per_second)   # Before it starts over
+	fade += 0.0001   # (the time left is a float's)
+	if loop == Animation.LOOP_PINGPONG:   # Its end is where it turns, halfway through its clip
+		var turn: float = _pieces(state, _lookup_animation(player, _animation_of(state, called)))[-1][1] * 0.5
+		conditions.append({"mode": "GreaterOrEqual", "of": "Seconds", "threshold": turn - fade})
+		conditions.append({"mode": "LessOrEqual", "of": "Seconds", "threshold": turn + fade})
+	else:
+		conditions.append({"mode": "LessOrEqual", "of": "Ending", "threshold": fade})
+	return true
+
+
+# How a state loops; a blend space as its first point does, as the match has it (MotionLoops)
+static func _loop_of(state: AnimationNode, player: AnimationPlayer, called: String) -> int:
+	if state is AnimationNodeBlendSpace1D or state is AnimationNodeBlendSpace2D:
+		if state.call("get_blend_point_count") == 0:
+			return Animation.LOOP_NONE
+		return mini(_loop_of(state.call("get_blend_point_node", 0), player, called + "_0"), Animation.LOOP_LINEAR)
+	if not (state is AnimationNodeAnimation):
+		return Animation.LOOP_NONE
+	if state.use_custom_timeline:
+		return state.loop_mode
+	var anim := _lookup_animation(player, _animation_of(state, called))
+	return anim.loop_mode if anim != null else Animation.LOOP_NONE
+
+
+## What to say of a node's transitions Godot never takes by itself, and that a condition says were meant to be taken
+static func never_taken(node: Node) -> Array[String]:
+	var said: Array[String] = []
+	var purr_anim := _find_purr_animator(node)
+	var tree := _find_animation_tree(node, purr_anim) if purr_anim != null else null
+	var sm := _find_state_machine(tree.tree_root) if tree != null else null
+	for i in (sm.get_transition_count() if sm != null else 0):
+		var tr := sm.get_transition(i)
+		if tr.advance_mode == AnimationNodeStateMachineTransition.ADVANCE_MODE_ENABLED and (str(tr.advance_condition) != "" or tr.advance_expression.strip_edges() != ""):
+			said.append("The transition from %s to %s of `%s`'s AnimationTree has a condition and is never taken: its Advance Mode is Enabled, which Godot takes only when code calls travel(). Set its Advance Mode to Auto." % [
+				sm.get_transition_from(i), sm.get_transition_to(i), node.name])
+	return said
+
+
 # Blend Parameters as {state: [its parameter for X, for Y]}: a Dictionary's, `"Move": "Speed"` or `"Move": "X,Y"` or a list,
 # and C#'s list of `Move=Speed`
 static func _blend_parameters(given: Variant) -> Dictionary:
@@ -244,9 +289,7 @@ static func _bake_motion(d: Dictionary, anim_node: AnimationNode, sname: String)
 		d.faults.append([UNPLAYED, "The state `%s` of `%s`'s AnimationTree is %s, which the match doesn't play. Make it an Animation, a BlendSpace1D or a BlendSpace2D." % [
 			sname, d.node, "an " + anim_node.get_class() if anim_node != null else "empty"]])
 		return -1
-	var anim_name := str((anim_node as AnimationNodeAnimation).animation)
-	if anim_name == "":
-		anim_name = sname
+	var anim_name := _animation_of(anim_node, sname)
 	var how := _how(anim_node)
 	var called := anim_name + how
 	if not d.clip_of.has(called):
@@ -306,6 +349,11 @@ static func _bake_blend(d: Dictionary, space: AnimationNode, sname: String) -> i
 		return -1
 	d.motions.append(m)
 	return d.motions.size() - 1
+
+
+# The animation a node plays: with none chosen, its own name's
+static func _animation_of(node: AnimationNodeAnimation, called: String) -> String:
+	return called if str(node.animation) == "" else str(node.animation)
 
 
 # What a node says of how it plays its animation, as text: "" where it plays it as it is

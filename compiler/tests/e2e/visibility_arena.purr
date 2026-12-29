@@ -1,0 +1,21 @@
+// What the program that plays visibility_arena's match (visibility_arena_test.c) says to start it, on each player's
+// machine; the game is C# (compiler/csharp/tests/identity-arena-sight)
+using PredictionBench;
+
+local singleton Start
+{
+    int players;
+    int actors;
+    int sight;
+}
+
+view Begin(mut Start start, query (with Arena) arenas)
+{
+    if (start.players == 0) return;
+    foreach (var arena in arenas)
+    {
+        arena.entity.Arena_Ready(start.players, start.actors, start.sight);
+        start.players = 0;
+        return;
+    }
+}

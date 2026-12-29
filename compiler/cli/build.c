@@ -5599,13 +5599,13 @@ static const char *const embed_exports[] = {
     "purr_embed_checkpoint_load_bytes", "purr_embed_background", "purr_embed_profile", "purr_embed_profile_window",
     "purr_embed_profile_clear", "purr_embed_profile_of", "purr_embed_desync_check",
     "purr_embed_correction_smoothing", "purr_embed_network_supply", "purr_embed_tick_rate", "purr_embed_timeout",
-    "purr_embed_network_says_lost", "purr_embed_network_reliable", "purr_embed_network_takes_codes",
-    "purr_embed_consensus_room", "purr_embed_consensus_roster", "purr_embed_consensus_registers",
-    "purr_embed_consensus_unregistered", "purr_embed_consensus_registered", "purr_embed_consensus_refusal",
-    "purr_embed_network_of", "purr_embed_network_address", "purr_embed_network_peer", "purr_embed_network_failed",
-    "purr_embed_network_place", "purr_embed_network_self", "purr_embed_network_in", "purr_embed_network_out",
-    "purr_embed_authenticates", "purr_embed_proof_wanted", "purr_embed_prove", "purr_embed_prove_failed",
-    "purr_embed_check_next", "purr_embed_check_answer",
+    "purr_embed_late_join", "purr_embed_network_says_lost", "purr_embed_network_reliable",
+    "purr_embed_network_takes_codes", "purr_embed_consensus_room", "purr_embed_consensus_roster",
+    "purr_embed_consensus_registers", "purr_embed_consensus_unregistered", "purr_embed_consensus_registered",
+    "purr_embed_consensus_refusal", "purr_embed_network_of", "purr_embed_network_address",
+    "purr_embed_network_peer", "purr_embed_network_failed", "purr_embed_network_place", "purr_embed_network_self",
+    "purr_embed_network_in", "purr_embed_network_out", "purr_embed_authenticates", "purr_embed_proof_wanted",
+    "purr_embed_prove", "purr_embed_prove_failed", "purr_embed_check_next", "purr_embed_check_answer",
     // </embed_api>
     NULL};
 
@@ -7002,6 +7002,7 @@ static const char *const page_plain_exports[] = {
     "PURR_PAGE_EXPORT(purr_page_network_supply) void purr_page_network_supply(int supplied, uint32_t datagram) { purr_embed_network_supply(page_embed, supplied != 0, datagram); }\n",
     "PURR_PAGE_EXPORT(purr_page_tick_rate) void purr_page_tick_rate(uint32_t rate) { purr_embed_tick_rate(page_embed, rate); }\n",
     "PURR_PAGE_EXPORT(purr_page_timeout) void purr_page_timeout(uint32_t seconds) { purr_embed_timeout(page_embed, seconds); }\n",
+    "PURR_PAGE_EXPORT(purr_page_late_join) void purr_page_late_join(int32_t how) { purr_embed_late_join(page_embed, how); }\n",
     "PURR_PAGE_EXPORT(purr_page_network_says_lost) void purr_page_network_says_lost(int says) { purr_embed_network_says_lost(page_embed, says != 0); }\n",
     "PURR_PAGE_EXPORT(purr_page_network_reliable) void purr_page_network_reliable(uint32_t serial, int reliable) { purr_embed_network_reliable(page_embed, serial, reliable != 0); }\n",
     "PURR_PAGE_EXPORT(purr_page_network_takes_codes) void purr_page_network_takes_codes(int takes) { purr_embed_network_takes_codes(page_embed, takes != 0); }\n",

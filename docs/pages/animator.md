@@ -75,7 +75,10 @@ curves that swap sprites.
    **Custom Timeline**. A state named `Any` holds the transitions that can start from every state.
 3. Transitions can use advance conditions, **Switch Mode: At End** and advance expressions that compare parameters:
    `speed > 2 and not crouched`. Anything else in an expression is an error that says what to write. Work it out in your
-   script and set a parameter to it.
+   script and set a parameter to it. Set **Advance Mode: Auto** on each: as in Godot, one left at Enabled isn't taken by
+   itself, and the match has no `travel()`, so use `play` or `cross_fade` from code. An At End
+   transition starts its **Xfade Time** before the animation ends. A looping animation only has an end with
+   **Break Loop At End** on, as in Godot.
 4. In the `PurrAnimator`'s Inspector, **Blend Parameters** names the parameter each blend space reads
    (`{"Move": "Speed"}`: the `Move` state blends by `Speed`). A 2D one reads two, across then up: `{"Strafe": "x,y"}`.
    **Triggers** lists the parameters that reset once a transition uses them (those your code sets with a trigger call

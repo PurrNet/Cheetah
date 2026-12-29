@@ -8512,7 +8512,7 @@ static void complete_settings(completion *c, const int open, const int last)
         }
         if (set) continue;
         sb detail = {0};
-        const type t = {all[i].kind, all[i].kind == TY_ENUM ? A.prog->prediction : NULL}; // The one enum setting's
+        const type t = {all[i].kind, setting_enum(A.prog, &all[i])};
         sb_printf(&detail, "%s %s", type_name(t), all[i].name);
         sb snippet = {0};
         sb_printf(&snippet, "%s = $0;", all[i].name);
@@ -11163,7 +11163,7 @@ static const char *check_new_name(const occurrence *target, const str name)
                                              "fails", "in", "by", "offset", "void"};
     enum { DECL_WORDS = 13 };
     static const char *const reserved[] = {"Math", "Devices", "Time", "Owner", "Visibility", "VisibilityGroup", "Audience", "Spawn", "Send",
-                                           "EarlySpawned", "Spawned", "Destroyed", "Shown", "Hidden", "PlayerJoined", "PlayerLeft", "Scene", "Prediction",
+                                           "EarlySpawned", "Spawned", "Destroyed", "Shown", "Hidden", "PlayerJoined", "PlayerLeft", "Scene", "Prediction", "LateJoiners",
                                            "Debug", "Frame", "Action", "Session", "SessionState", "Clipboard", "Vertex", "Vertex3",
                                            "WorkerPriority", "Random", "DisconnectReason", "Connected", "Disconnected", "Wait", "File",
                                            "Directory", "Path", "Application", "Storage", "IOError", "Json", "List", "Map", "Set", "Grid2",
@@ -14249,7 +14249,7 @@ void analysis_graph_names(jbuf *out)
     int count;
     const setting *all = settings_list(&count);
     for (int i = 0; i < count; i++) {
-        const type t = {all[i].kind, all[i].kind == TY_ENUM && A.prog ? A.prog->prediction : NULL};
+        const type t = {all[i].kind, A.prog ? setting_enum(A.prog, &all[i]) : NULL};
         jb_put(out, i ? "," : "");
         jb_string(out, all[i].name);
         jb_put(out, ":{\"type\":");
