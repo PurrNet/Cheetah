@@ -8,12 +8,13 @@
 // What each front end needs is in its file (godot.mjs, unity.mjs, ...), and linux.sh makes all of it on a Linux machine.
 //
 // Each project is taken whole: every script handed to the front end's port tool, or to the front end's marks where it
-// has none (its file says which), then built. Then each script it made simulated is taken alone, in a fresh copy. The scripts that build alone are the
-// number to raise. What is refused is said by its code, grouped by groups.mjs, and compared with baseline.json: a project or a
-// script that built and doesn't, and a line refused that wasn't, fail the run. --write takes the run as the new baseline.
+// has none (its file says which), then built. Then each script it made simulated is taken alone, in a fresh copy. The scripts
+// that build alone are the number to raise. What is refused is said by its code, grouped by groups.mjs, and compared with
+// baseline.json: a project or a script that built and doesn't, and a line refused that wasn't, fail the run. --write takes the
+// run as the new baseline.
 //
 // Nothing of a project is kept in this repository: the baseline names a refused line by a hash of its text. The lines
-// themselves are in <work>/report.json and <work>/report.md.
+// themselves are in <work>/<front end>.json and <work>/<front end>.md.
 //
 // Exit codes: 0 no worse than the baseline, 1 worse, 2 it couldn't be measured.
 
