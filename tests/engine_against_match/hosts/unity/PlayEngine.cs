@@ -21,7 +21,7 @@ namespace EngineAgainstMatch
 
         static PlayEngine()
         {
-            EditorApplication.update += Update;
+            EditorApplication.update += Run.OrFail(Update);
         }
 
         static void Update()
@@ -40,7 +40,7 @@ namespace EngineAgainstMatch
                     if (!Application.isPlaying || scenarios != null) return;
                     scenarios = Kept.Read(Run.File_).scenarios;
                     Time.captureDeltaTime = Time.fixedDeltaTime;
-                    Loops.First<UnityEngine.PlayerLoop.FixedUpdate>(Step);
+                    Loops.First<UnityEngine.PlayerLoop.FixedUpdate>(new UnityEngine.LowLevel.PlayerLoopSystem.UpdateFunction(Run.OrFail(Step)));
                     Next();
                     return;
             }
@@ -73,6 +73,9 @@ namespace EngineAgainstMatch
                 return;
             }
             loading = true;
+            Physics.gravity = new Vector3(0, -9.81f, 0); // What a script before set stays Unity's, and is no match's
+            Physics2D.gravity = new Vector2(0, -9.81f);
+            Time.timeScale = 1;
             EditorSceneManager.LoadSceneAsyncInPlayMode(scenarios[at].scene, new LoadSceneParameters(LoadSceneMode.Single));
         }
     }

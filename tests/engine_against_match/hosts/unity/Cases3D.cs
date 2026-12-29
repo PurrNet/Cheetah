@@ -49,6 +49,21 @@ namespace EngineAgainstMatch
 
         protected static GameObject Wall(float x, float turned = 0, string name = "Wall") => Box(name, V(x + 0.5f, 3), V(1, 6, 20), V(0, turned));
 
+        /// <summary>An object with a mesh collider of its own mesh: `triangles` name three of `corners` each.</summary>
+        protected static GameObject Shape(string name, Vector3 at, Vector3[] corners, int[] triangles, bool convex = false, Vector3 turned = default, GameObject under = null)
+        {
+            var mesh = Saved(new Mesh { name = name, vertices = corners, triangles = triangles }, name);
+            var made = Thing(name, at, turned, under);
+            var its = made.AddComponent<MeshCollider>();
+            its.sharedMesh = mesh;
+            its.convex = convex;
+            return made;
+        }
+
+        /// <summary>A flat floor of two triangles, `half` meters to each side.</summary>
+        protected static GameObject Quad(string name, float half, Vector3 at = default, Vector3 turned = default) =>
+            Shape(name, at, new[] { V(-half, 0, -half), V(-half, 0, half), V(half, 0, half), V(half, 0, -half) }, new[] { 0, 1, 2, 0, 2, 3 }, false, turned);
+
         /// <summary>Gives an object a body of Unity's own.</summary>
         protected static GameObject Body(GameObject on, float mass = 1, bool falls = true, bool kinematic = false)
         {

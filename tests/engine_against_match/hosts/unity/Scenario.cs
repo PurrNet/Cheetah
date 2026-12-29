@@ -67,6 +67,13 @@ namespace EngineAgainstMatch
 
         public static bool AtRest => !EditorApplication.isCompiling && !EditorApplication.isUpdating;
 
+        /// <summary>Does it, and ends the run with what it threw: an editor that only logs that would wait for ever.</summary>
+        public static EditorApplication.CallbackFunction OrFail(Action act) => () =>
+        {
+            try { act(); }
+            catch (Exception e) { Fail(e.ToString()); }
+        };
+
         public static void Say(string what) => Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "[against] {0:F1} s: {1}", EditorApplication.timeSinceStartup, what);
 
         public static void Fail(string why)

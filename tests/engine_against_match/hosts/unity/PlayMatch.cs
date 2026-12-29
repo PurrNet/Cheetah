@@ -35,7 +35,7 @@ namespace EngineAgainstMatch
 
         static PlayMatch()
         {
-            EditorApplication.update += Update;
+            EditorApplication.update += Run.OrFail(Update);
             CompilationPipeline.assemblyCompilationFinished += (_, messages) => compiled.AddRange(messages);
             CompilationPipeline.compilationFinished += _ => Compiled();
         }
@@ -205,7 +205,7 @@ namespace EngineAgainstMatch
                 var later = typeof(PurrRunner).GetField("LaterRunners", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
                 later.SetValue(null, false); // Each match's runner is made here
                 Time.captureDeltaTime = Time.fixedDeltaTime;
-                Loops.First<UnityEngine.PlayerLoop.PostLateUpdate>(Frame);
+                Loops.First<UnityEngine.PlayerLoop.PostLateUpdate>(new UnityEngine.LowLevel.PlayerLoopSystem.UpdateFunction(Run.OrFail(Frame)));
                 Next();
             }
         }

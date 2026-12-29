@@ -87,7 +87,7 @@ namespace EngineAgainstMatch
             Finish();
             scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             now = new Scenario { name = $"{Folder}/{name}", says = says, unit = "m", ticks = Mathf.RoundToInt(seconds * Rate) };
-            now.scene = $"Assets/Scenes/{Folder}_{name}.unity";
+            now.scene = $"Assets/Scenes/{now.name.Replace('/', '_')}.unity";
             now.allow = Allowances.Where(a => allow.All(b => b.kind != a.kind)).Concat(allow).ToList();
         }
 
