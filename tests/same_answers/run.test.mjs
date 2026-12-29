@@ -85,7 +85,7 @@ test("lost parentheses and a hidden field are found, and made small", () => {
 });
 
 test("what is judged", () => {
-    const [plain, refused, differs] = readCases("### A\nx\n### B: refused PCS0300\ny\n### C: differs, text.md\nz\n", "f.txt");
+    const [plain, refused, differs, wrong] = readCases("### A\nx\n### B: refused PCS0300\ny\n### C: differs, text.md\nz\n### D: wrong, sharing.ts shares\nw\n", "f.txt");
     assert.equal(plain.source, "x\n");
     assert.equal(judge(plain, ["1"], ["1"]), null);
     assert.match(judge(plain, ["1"], ["2"]), /another answer/);
@@ -96,5 +96,10 @@ test("what is judged", () => {
     assert.match(judge(refused, ["1"], ["1"]), /accepted/);
     assert.equal(judge(differs, ["1"], ["2"]), null);
     assert.match(judge(differs, ["1"], ["1"]), /no longer/);
+    assert.equal(wrong.wrong, "sharing.ts shares");
+    assert.equal(judge(wrong, ["1"], ["2"]), null);
+    assert.equal(judge(wrong, ["1"], { leak: "bad" }), null);
+    assert.match(judge(wrong, ["1"], ["1"]), /right now/);
+    assert.match(judge(wrong, ["1"], { refused: [{ code: "PCS1", message: "m" }] }), /refused now/);
     assert.throws(() => readCases("### A: maybe\nx", "f.txt"), /f\.txt/);
 });
