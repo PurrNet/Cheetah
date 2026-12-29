@@ -62,12 +62,12 @@ const OWN = [
 
 const STAGES = { purr: "purrc refuses what it wrote", "front end": "its own compile fails", csharp: "C# of the project no longer compiles" };
 
-// The rule of a list that fits, as { what, example, member }: `$1` is the first name its message gave, and the next is its member
+// The rule of a list that fits, as { what, example, member }: `$1` is the first name its message gave, and the next, or what its line gave, is its member
 function ruled(rules, { code, message, text }) {
     for (const [codes, says, what, example, line] of rules) {
-        const found = codes.test(code) && (!line || line.test(text)) && says.exec(message);
-        if (!found) continue;
-        const names = found.slice(1).filter(Boolean), name = what.includes("$1") ? names.shift() ?? "" : "", [member] = names;
+        const found = codes.test(code) && says.exec(message), there = found && (line ? line.exec(text) : []);
+        if (!there) continue;
+        const names = [...found.slice(1), ...there.slice(1)].filter(Boolean), name = what.includes("$1") ? names.shift() ?? "" : "", [member] = names;
         return { what: what.replace("$1", name), example: typeof example === "string" ? example : example?.[name] ?? name, ...(member && { member }) };
     }
     return null;
