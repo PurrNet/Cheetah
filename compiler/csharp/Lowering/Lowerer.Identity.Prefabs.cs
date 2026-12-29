@@ -878,7 +878,9 @@ namespace PurrNet.Cheetah.CSharp
                         fields.RemoveAll(before => before.Field == set.Field);
                         fields.Add(set);
                     }
-                    parts.Add(ComponentName(component) + " { " + string.Join(", ", fields.Select(f => Word(f.Field) + " = " + f.Value)) + " }");
+                    // A body is one the prefab has: a prefab with none gets none, as in Unity
+                    string held = IsRigidbody(component) || IsRigidbody2D(component) ? "ifPresent: " : "";
+                    parts.Add(held + ComponentName(component) + " { " + string.Join(", ", fields.Select(f => Word(f.Field) + " = " + f.Value)) + " }");
                 }
             }
             if (spawnedOwner.TryGetValue(call, out var ownerValue))

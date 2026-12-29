@@ -184,6 +184,7 @@ add_test(NAME purrc_e2e_entity_of_kept_all COMMAND purrc_e2e_entity_of_kept_all)
 purr_e2e_test(prefab_value)
 # ...and in a game with no prefab it can name: it makes nothing, and its components are checked and passed
 purr_e2e_test(prefab_value_none)
+purr_e2e_test(prefab_if_present)
 purr_e2e_test(prefab_value_alias)
 # Data rows read through a value of their type, and the same game written by hand as an enum and functions: one hash
 set(PURR_DATA_ROWS_HASH 234471794609232356ull)

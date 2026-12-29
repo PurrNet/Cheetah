@@ -536,6 +536,7 @@ public class Faceoff : SimulatedIdentity
     {
         var made = Instantiate(puckPrefab, Vector3.up, Quaternion.identity);
         puck = made.GetComponent<PurrRigidbody>();
+        puck.isKinematic = true;                 // what it is made with, over the prefab's
     }
 
     [Simulate]
@@ -546,6 +547,12 @@ public class Faceoff : SimulatedIdentity
     }
 }
 ```
+
+The lines right after `Instantiate` can set the new body's `isKinematic`, `linearVelocity`, `angularVelocity`, `mass`,
+`useGravity`, `linearDamping` and `angularDamping`. The prefab keeps its other values, and one with no body still gets none.
+Set `isKinematic` before a velocity. Of a `PurrRigidbody2D` they can set the same but `mass` and `useGravity`, and also
+`gravityScale`, `simulated` and `freezeRotation`. Anything else of a body made this tick, `AddForce` too, is an error
+(PCS0524): do it in the object's own `[On<Events.EarlySpawned>]` method, or on a later tick.
 
 ### Unity's own `Rigidbody` and joints in simulated code
 
