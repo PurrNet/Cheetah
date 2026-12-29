@@ -116,6 +116,14 @@ int32 UPurrBridgeCommandlet::Main(const FString& Params)
 		FParse::Value(*Params, TEXT("Share="), Share, false);
 		const bool bFirst = Only.IsEmpty() && (Share.IsEmpty() || Share.StartsWith(TEXT("1/")));
 		SaveStreamedLevel(); // What the project's C++ streams
+		if (Share == TEXT("rest")) // All that what comes after Play's checks needs of them
+		{
+			Game->Shutdown();
+			GEngine->DestroyWorldContext(World);
+			World->DestroyWorld(false);
+			UE_LOG(LogTemp, Display, TEXT("PURR_TEST %s"), Failed ? TEXT("FAILED") : TEXT("PASSED"));
+			return Failed ? 1 : 0;
+		}
 		if (bFirst)
 		{
 			CheckPackages();
