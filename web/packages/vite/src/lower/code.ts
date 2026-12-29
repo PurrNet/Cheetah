@@ -324,6 +324,9 @@ const VECTOR_CONSTANTS: Record<string, string> = {
     "Vec3.forward": "float3(0, 0, 1)", "Vec3.back": "float3(0, 0, -1)", "Quat.identity": "quaternion.identity",
 };
 
+/** Vec3's constants that have length 1, as Purr writes them. */
+const UNIT_AXES: ReadonlySet<string> = new Set(["up", "down", "right", "left", "forward", "back"].map(name => VECTOR_CONSTANTS[`Vec3.${name}`]!));
+
 /** @purrnet/cheetah's names that are the match's: a worker, which has only what it is passed, uses none of them. */
 const MATCH_OWN = new Set(["Match", "Session", "Physics3D", "Physics2D", "PurrMeshCollider", "Chunks", "Audience", "Visibility",
                            "VisibilityGroup", "PlayerCamera"]);
@@ -5154,7 +5157,9 @@ export class Code {
         switch (name) {
         case "axisAngle": {
             const [axis, angle] = this.args(node, 2);
-            return { code: `quaternion.AxisAngle(${this.typed(axis!, VEC3)}, ${this.typed(angle!, FLOAT)})`, type: QUAT };
+            // Purr's takes an axis of length 1 as it is, where the page's gives any that length
+            const about = this.typed(axis!, VEC3);
+            return { code: `quaternion.AxisAngle(${UNIT_AXES.has(about) ? about : `Math.Normalize(${about})`}, ${this.typed(angle!, FLOAT)})`, type: QUAT };
         }
         case "euler": {
             const [x, y, z] = this.args(node, 3);
