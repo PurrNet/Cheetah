@@ -419,9 +419,10 @@ int purr_consensus_hand_tick(purr_consensus_hand *hand, uint64_t *hash)
     }
     // What a seat's input has of movement is the tick's just run, and not the next one's again
     const purr_game *g = c->game;
-    for (uint32_t p = 0; g->spend_input && step == 1 && p < room->players; p++) {
+    for (uint32_t p = 0; (g->clear_movement || g->spend_input) && step == 1 && p < room->players; p++) {
         if (!(hand->taken & ~hand->gone & consensus_bit(p))) continue;
-        g->spend_input(hand->inputs + (size_t)p * g->input_size);
+        if (g->clear_movement) g->clear_movement(hand->inputs + (size_t)p * g->input_size);
+        else g->spend_input(hand->inputs + (size_t)p * g->input_size);
         if (!hand_pack(hand, p)) return -1;
     }
     hand->failed = false;

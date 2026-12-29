@@ -1042,7 +1042,9 @@ static void consensus_spend(purr_client *c, uint32_t player)
     const purr_game *g = c->game;
     consensus_client *room = c->consensus;
     if (!g->spend_input || !room->sizes[player] || !g->read_input(room->held[player], room->sizes[player], c->input)) return;
-    if (!g->spend_input(c->input)) room->stands &= ~consensus_bit(player);
+    const uint64_t bit = consensus_bit(player);
+    if (!(room->stands & bit) && g->clear_movement) g->clear_movement(c->input);
+    else if (!g->spend_input(c->input)) room->stands &= ~bit;
     room->sizes[player] = (uint8_t)g->write_input(c->input, room->held[player], CONSENSUS_INLINE);
 }
 

@@ -758,3 +758,200 @@ PURR_TEST(held_input_is_as_new_code_makes_it)
     PURR_CHECK(((const purr_world *)purr_session_server_world(alone))->inputs[0].count == 18);
     purr_session_destroy(alone);
 }
+
+// Three players on a server: in HIDDEN, slot 1 is hidden from 0 and 2, so 0 and 2 take non-contiguous slices of the
+// tick's packed inputs, across both idempotent (count == 0) and non-idempotent (count > 0) Sanitize steps.
+static void check_three_served(const purr_game *game, const script does, const char *what)
+{
+    purr_client *three[SEATS] = {0};
+    now = 0.0;
+    plays = NULL;
+    net = purr_loopback_create(11);
+    purr_loopback_set_conditions(net, (purr_net_conditions){.latency = 0.03});
+    server = purr_server_create(&(purr_server_desc){.game = game, .tick_rate = 60, .transports = {purr_loopback_endpoint(net, 1)}}, now);
+    PURR_REQUIRE(server);
+    for (int i = 0; i < SEATS; i++) {
+        three[i] = purr_client_create(&(purr_client_desc){.game = game, .transport = purr_loopback_endpoint(net, 2u + (uint32_t)i),
+            .server = purr_loopback_address(1), .sample = sample_for_server, .user = (void *)(uintptr_t)i, .lead = 3}, now);
+        PURR_REQUIRE(three[i]);
+        for (const double until = now + 0.5; now < until;) {
+            now += 1.0 / 60.0;
+            purr_loopback_set_time(net, now);
+            for (int k = 0; k <= i; k++) purr_client_update(three[k], now);
+            purr_server_update(server, now);
+        }
+    }
+    plays = does;
+    for (const double until = now + 4.0; now < until;) {
+        now += 1.0 / 60.0;
+        purr_loopback_set_time(net, now);
+        for (int k = 0; k < SEATS; k++) purr_client_update(three[k], now);
+        purr_server_update(server, now);
+    }
+    plays = NULL;
+    for (const double until = now + 0.5; now < until;) {
+        now += 1.0 / 60.0;
+        purr_loopback_set_time(net, now);
+        for (int k = 0; k < SEATS; k++) purr_client_update(three[k], now);
+        purr_server_update(server, now);
+    }
+    for (int i = 0; i < SEATS; i++) {
+        const purr_client_status status = purr_client_status_of(three[i]);
+        PURR_CHECK(status.state == PURR_SESSION_CONNECTED);
+        printf("    %s, player %d: %u resyncs, %u worlds sent again, %u repairs, %u ticks run again, %u late\n", what, i,
+               status.resyncs, status.world_resends, status.repairs, status.again_ticks, status.late_ticks);
+        PURR_CHECK(status.resyncs == 0 && status.world_resends == 0);
+        PURR_CHECK(status.repairs <= 2); // At most once per other visible player joining
+        const Runner own = runner_of(purr_client_verified_world(three[i]), (uint32_t)i), is = runner_of(purr_server_world(server), (uint32_t)i);
+        PURR_CHECK(is.ticks > 200 && own.counted == is.counted && own.boosts == is.boosts && own.extras == is.extras
+                   && own.steps == is.steps && own.shots == is.shots);
+        if (i != 1) {
+            const uint32_t peer = i == 0 ? 2u : 0u;
+            const Runner seen = runner_of(purr_client_verified_world(three[i]), peer), truth = runner_of(purr_server_world(server), peer);
+            PURR_CHECK(seen.counted == truth.counted && seen.boosts == truth.boosts && seen.extras == truth.extras
+                       && seen.steps == truth.steps && seen.shots == truth.shots);
+        }
+    }
+    for (int i = 0; i < SEATS; i++) purr_client_destroy(three[i]);
+    purr_server_destroy(server);
+    purr_loopback_destroy(net);
+}
+
+static void settles_and_rolls(const uint32_t slot, const uint32_t tick, Controls *in)
+{
+    const uint32_t a = roll_of(slot, tick / 5u, 19);
+    const bool settled = (tick / 30u & 1u) == 0;
+    in->gear = settled ? 0 : (int32_t)(a & 1u);
+    in->boost = true; // Cleared by Sanitize when gear == 0
+    in->extra = (int32_t)((tick * 13u + slot * 7u) & 255u) * 8;
+    in->count = settled ? 0 : (int32_t)(1u + (a >> 2 & 3u));
+#ifdef MOVES
+    in->autoStep = !settled && (a >> 5 & 3u) == 0;
+    in->fire = a >> 7 & 1u;
+    in->steps = (tick + slot) % 4u == 0;
+    in->turn = (tick + slot * 2u) % 6u == 0;
+#endif
+}
+
+PURR_TEST(sanitized_settled_inputs_with_hidden_slot_in_middle)
+{
+    check_three_served(&purr_game_api, settles_and_rolls, "three");
+    purr_game without = purr_game_api;
+    without.sanitize_input = NULL;
+    without.clear_movement = NULL;
+    check_three_served(&without, settles_and_rolls, "three, optional NULL");
+}
+
+// A game that has less of what packs and filters inputs is told the same, each in its own way: as bits or bytes, by what
+// differs or whole, and every player's worked out together or one player's at a time
+static void check_ways_to_tell(purr_game game, const script does, const char *what)
+{
+    static const char *const packs[] = {"bits", "bytes", "whole"}, *const filters[] = {"together", "a player", "a slot"};
+    for (int pack = 0; pack < 3; pack++) {
+        if (pack == 1) game.write_input_delta_bits = NULL, game.read_input_delta_bits = NULL;
+        if (pack == 2) game.write_input_delta = NULL, game.read_input_delta = NULL;
+        purr_game told = game;
+        for (int filter = 0; filter < 3; filter++) {
+            char name[96];
+            snprintf(name, sizeof name, "%s, %s, %s", what, packs[pack], filters[filter]);
+            if (filter == 1) told.client_input_masks = NULL;
+            if (filter == 2) told.filter_client_inputs = NULL;
+            check_three_served(&told, does, name);
+        }
+    }
+}
+
+PURR_TEST(sanitized_inputs_are_told_the_same_in_every_way_there_is)
+{
+    check_ways_to_tell(purr_game_api, settles_and_rolls, "three");
+}
+
+// Idempotent Sanitize whose output does not survive lossy packing (extra rounded to a multiple of 8 on the wire):
+// sending the sanitized input would decode to 12344 instead of 12345, so the engine must fall back to the raw one.
+static void lossy_sanitize_fn(Controls *in)
+{
+    if (in->gear == 2 && in->extra == 0) in->extra = 12345;
+    if (in->gear == 0) in->boost = false;
+    in->count = in->count * 2;
+#ifdef MOVES
+    if (in->autoStep) in->steps = 1;
+    if (in->turn > 0) in->fire = false;
+#endif
+}
+
+static void lossy_sanitize_input(void *input) { lossy_sanitize_fn(input); }
+
+static void lossy_set_input(void *w, const purr_player_id player, const void *input)
+{
+    Controls in = *(const Controls *)input;
+    lossy_sanitize_fn(&in);
+    const int32_t index = purr_player_index(player);
+    if (index < 0 || index >= (int32_t)PURR_GAME_PLAYERS) return;
+    ((purr_world *)w)->inputs[index] = in;
+#ifdef MOVES
+    ((purr_world *)w)->purr_inputs_given[index >> 6] |= UINT64_C(1) << (index & 63);
+#endif
+}
+
+static void lossy_set_server_input(void *w, const void *input)
+{
+    Controls in = *(const Controls *)input;
+    lossy_sanitize_fn(&in);
+    ((purr_world *)w)->inputs[PURR_SERVER_INPUT] = in;
+#ifdef MOVES
+    ((purr_world *)w)->purr_inputs_given[PURR_SERVER_INPUT / 64u] |= UINT64_C(1) << (PURR_SERVER_INPUT % 64u);
+#endif
+}
+
+static void lossy_write_bits(const void *input, purr_bits *b)
+{
+    Controls rounded = *(const Controls *)input;
+    rounded.extra &= ~7;
+    purr_game_api.write_input_bits(&rounded, b);
+}
+
+static uint32_t lossy_write(const void *input, uint8_t *out, const uint32_t capacity)
+{
+    Controls rounded = *(const Controls *)input;
+    rounded.extra &= ~7;
+    return purr_game_api.write_input(&rounded, out, capacity);
+}
+
+static void lossy_write_delta_bits(const void *input, const void *previous, purr_bits *b)
+{
+    Controls rounded = *(const Controls *)input;
+    rounded.extra &= ~7;
+    purr_game_api.write_input_delta_bits(&rounded, previous, b);
+}
+
+static uint32_t lossy_write_delta(const void *input, const void *previous, uint8_t *out, const uint32_t capacity)
+{
+    Controls rounded = *(const Controls *)input;
+    rounded.extra &= ~7;
+    return purr_game_api.write_input_delta(&rounded, previous, out, capacity);
+}
+
+static void lossy_play(const uint32_t slot, const uint32_t tick, Controls *in)
+{
+    const bool round_case = ((tick / 8u + slot) & 1u) != 0;
+    in->gear = round_case ? 2 : 0; // gear == 2 with extra == 0 becomes 12345 in Sanitize, which rounds to 12344 if packed
+    in->boost = !round_case;       // gear == 0 clears boost to false, which survives packing
+    in->extra = round_case ? 0 : 16;
+    in->count = 0;
+#ifdef MOVES
+    in->steps = (tick + slot) % 3u == 0;
+#endif
+}
+
+PURR_TEST(sanitized_lossy_packing_falls_back_to_sent)
+{
+    purr_game lossy = purr_game_api;
+    lossy.set_input = lossy_set_input;
+    lossy.set_server_input = lossy_set_server_input;
+    lossy.sanitize_input = lossy_sanitize_input;
+    lossy.write_input = lossy_write;
+    lossy.write_input_bits = lossy_write_bits;
+    lossy.write_input_delta = lossy_write_delta;
+    lossy.write_input_delta_bits = lossy_write_delta_bits;
+    check_ways_to_tell(lossy, lossy_play, "lossy pack");
+}
