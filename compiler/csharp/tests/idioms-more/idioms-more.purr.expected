@@ -27,6 +27,10 @@ component Made
     int typed;
     int read;
     int rounds;
+    float2 aim = float2(0, 0);
+    Color tint = Color(0, 0, 0, 0);
+    int zeros;
+    float moved;
 }
 
 [Tick]
@@ -130,6 +134,26 @@ system Made_Reads(mut Made made)
         at++;
         made.rounds++;
     }
+}
+
+[Tick]
+system Made_Zeros(mut Made made)
+{
+    mut float3 move = float3(0, 0, 0);
+    if (made.ticks % 2 == 0) move.x = 1.0;
+    mut float4 wider = float4(0, 0, 0, 0);
+    wider.w += made.ticks % 3;
+    made.moved = Made_Sum(float3(0, 0, 0) + move) + Made_Sum(float3(0, 0, 0)) + float4(0, 0, 0, 0).w + wider.w + made.aim.x + made.tint.r;
+    made.zeros = 0;
+    if (quaternion(0, 0, 0, 0).value.w == 0.0) made.zeros |= 1;
+    if (Rect(0, 0, 0, 0).width == 0.0) made.zeros |= 2;
+    if (int2(0, 0) == int2(0, 0)) made.zeros |= 4;
+    if ((move - float3(0, 0, 0)).x == 0.0) made.zeros |= 8;
+    if (Mood(0) == Mood.Wander) made.zeros |= 16;
+    if (Color(0, 0, 0, 0).a == 0.0) made.zeros |= 32;
+    if (0.0 == made.half - made.half && 0L == made.big - made.big && !false) made.zeros |= 64;
+    made.aim = float2(made.ticks % 4, 1.0);
+    if (made.ticks % 5 == 0) made.aim = float2(0, 0);
 }
 
 component More
@@ -445,6 +469,11 @@ enum Mood
     Wander,
     Chase = 3,
     Rest,
+}
+
+float Made_Sum(float3 of)
+{
+    return of.x + of.y + of.z;
 }
 
 struct Span

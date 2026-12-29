@@ -1047,6 +1047,8 @@ namespace PurrNet.Cheetah.CSharp
             // A StringBuilder is text that grows: empty, or what it is given to start with (Lowerer.Text.cs)
             if (IsBuilder(type))
                 return args.Count >= 1 && model.GetTypeInfo(args[0].Expression).Type?.SpecialType == SpecialType.System_String ? Expression(args[0].Expression) : "\"\"";
+            if (args.Count == 0 && (creation.Initializer == null || creation.Initializer.Expressions.Count == 0) && MadeOfNothing(type, creation) is string zeros)
+                return zeros; // (Lowerer.Numbers.cs)
             if (PhysicsCreation(creation, type) is string physical)
                 return physical;
             if (CurveCreation(creation, type) is string curve)

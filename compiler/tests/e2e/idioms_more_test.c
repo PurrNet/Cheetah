@@ -47,8 +47,8 @@ static void same_made(const csharp_Made *c)
 {
     Made f = {0};
     PURR_REQUIRE(find_Made(&f));
-    SAME(ticks); SAME(mood); SAME(found); SAME(typed); SAME(big); SAME(small); SAME(read); SAME(rounds);
-    PURR_CHECK(f.half == (float)c->half && f.wide == c->wide);
+    SAME(ticks); SAME(mood); SAME(found); SAME(typed); SAME(big); SAME(small); SAME(read); SAME(rounds); SAME(zeros);
+    PURR_CHECK(f.half == (float)c->half && f.wide == c->wide && f.moved == (float)c->moved);
 }
 
 PURR_TEST(more_idioms_are_what_csharp_gives_tick_by_tick)
