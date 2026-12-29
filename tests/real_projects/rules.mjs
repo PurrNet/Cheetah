@@ -127,6 +127,7 @@ export const ENGINE = [
     [/^PCS0510$/, /PackedScene/, "a scene loaded by its path", "bullet = GD.Load<PackedScene>(\"res://bullet.tscn\");"],
     [/^PCS0508$/, /./, "a coroutine's other waits", "yield return new WaitForEndOfFrame();"],
     [/^PCS(0512|0524)$/, /./, "what was just spawned, used at once", "var shot = Instantiate(prefab); shot.Fire();"],
+    [/^$/, /an instance of a prefab that isn't in the project/, "an instance of a prefab the project has lost, of which Unity only warns", "a scene with an instance whose prefab was deleted"],
     [/^PGD006[45]$/, /./, "what was just spawned, used at once", "add_child(shot); shot.fire()"],
     [/^PCS0523$/, /./, "a copy of an object, or of a prefab the code picks", "Instantiate(waves[level].enemy);"],
     [/^PGC0003$|^PCS0200$/, /must finish a spawn|spawning node's/, "a scene made in one place and added in another", "Node shot = big ? Big.Instantiate() : Small.Instantiate(); AddChild(shot);"],
