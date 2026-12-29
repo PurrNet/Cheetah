@@ -40,7 +40,7 @@ static void same_tables(const csharp_Tables *c)
 {
     Tables f = {0};
     PURR_REQUIRE(find_Tables(&f));
-    SAME(ticks); SAME(winner); SAME(moves); SAME(cools); SAME(looked); SAME(copied); SAME(filled);
+    SAME(ticks); SAME(winner); SAME(moves); SAME(cools); SAME(looked); SAME(copied); SAME(filled); SAME(stored); SAME(got);
 }
 
 static void same_made(const csharp_Made *c)

@@ -119,4 +119,29 @@ public class Tables : SimulatedIdentity
         filled = 0;
         foreach (float v in f) filled = filled * 7 % 10007 + (int)(v * 2);
     }
+
+    // C# finds each place before it works the values out: where the values move `next`, what they fill is the slot it was at
+    int[] slots = new int[4];
+    int next;
+    public int stored, got;
+
+    (int, int) Take() { next = (next + 1) % slots.Length; return (next, ticks); }
+    int Step() { next = (next + 1) % slots.Length; return ticks * 2; }
+    int Move(ref int at) { at = (at + 1) % slots.Length; return at; }
+
+    [Simulate]
+    void Store()
+    {
+        (got, slots[next]) = Take();
+        stored = Hash(slots);
+        (got, slots[next]) = (Step(), 7 + ticks);
+        stored = (stored * 3 + Hash(slots)) % 1000003;
+        (slots[next], got) = (got, Step());
+        stored = (stored * 3 + Hash(slots)) % 1000003;
+        int at = ticks % 4;
+        (slots[at], got) = (ticks * 3, Move(ref at));
+        slots[at] = got = Move(ref at) + ticks;
+        (slots[at], slots[(next + 1) % 4]) = Take();
+        stored = (stored * 3 + Hash(slots) + got) % 1000003;
+    }
 }

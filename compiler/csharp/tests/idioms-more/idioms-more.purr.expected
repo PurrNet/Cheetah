@@ -355,6 +355,10 @@ component Tables
     List<float> f = [default, default, default, default, default];
     int copied;
     int filled;
+    List<int> slots = [default, default, default, default];
+    int next;
+    int stored;
+    int got;
 }
 
 [Tick]
@@ -464,6 +468,40 @@ system Tables_Whole(mut Tables tables)
     foreach (float v in tables.f) tables.filled = tables.filled * 7 % 10007 + int((v * 2));
 }
 
+[Tick]
+system Tables_Store(mut Tables tables)
+{
+    var at2 = tables.next;
+    var values = Tables_Take();
+    tables.got = values.Item1;
+    tables.slots[at2] = values.Item2;
+    tables.stored = Tables_Hash(tables.slots);
+    var at3 = tables.next;
+    tables.got = Tables_Step();
+    tables.slots[at3] = 7 + tables.ticks;
+    tables.stored = (tables.stored * 3 + Tables_Hash(tables.slots)) % 1000003;
+    var at4 = tables.next;
+    var nextNext = tables.got;
+    var gotNext = Tables_Step();
+    tables.slots[at4] = nextNext;
+    tables.got = gotNext;
+    tables.stored = (tables.stored * 3 + Tables_Hash(tables.slots)) % 1000003;
+    mut int at = tables.ticks % 4;
+    var at5 = at;
+    var atNext = tables.ticks * 3;
+    var gotNext2 = Tables_Move(at);
+    tables.slots[at5] = atNext;
+    tables.got = gotNext2;
+    var at6 = at;
+    tables.got = Tables_Move(at) + tables.ticks;
+    tables.slots[at6] = tables.got;
+    var at7 = (tables.next + 1) % 4;
+    var values2 = Tables_Take();
+    tables.slots[at] = values2.Item1;
+    tables.slots[at7] = values2.Item2;
+    tables.stored = (tables.stored * 3 + Tables_Hash(tables.slots) + tables.got) % 1000003;
+}
+
 enum Mood
 {
     Wander,
@@ -566,6 +604,24 @@ int Tables_Hash(List<int> values)
     mut int h = 7;
     foreach (int v in values) h = h * 31 % 1000003 + v;
     return h;
+}
+
+Tuple2<int, int> Tables_Take() given (mut Tables tables)
+{
+    tables.next = (tables.next + 1) % tables.slots.count;
+    return Tuple2<int, int> { Item1 = tables.next, Item2 = tables.ticks };
+}
+
+int Tables_Step() given (mut Tables tables)
+{
+    tables.next = (tables.next + 1) % tables.slots.count;
+    return tables.ticks * 2;
+}
+
+int Tables_Move(mut int at) given (Tables tables)
+{
+    at = (at + 1) % tables.slots.count;
+    return at;
 }
 
 // The statics of `Luck` that the simulation's code reads or writes: one value each for the match

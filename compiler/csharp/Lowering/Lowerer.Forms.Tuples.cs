@@ -158,14 +158,6 @@ namespace PurrNet.Cheetah.CSharp
             bool held = places.Count > 0 && assigns.Count > 1 && assigns.Select((x, i) => (x, i)).Any(p =>
                 p.x.Value != null && (p.i > 0 && !Calm(p.x.Value) || Mentions(p.x.Value, roots)));
             if (held)
-            {
-                // ...and a place's own index must be what it was before any value was worked out
-                foreach (var place in places)
-                    if (PlaceIndexes(place.Place).Any() && assigns.Any(x => x.Value != null && !Calm(x.Value)))
-                    {
-                        RefuseAt(place.Place, "PCS0133", $"The index in `{place.Place}` could change while this line runs. Assign the parts one at a time.");
-                        return true;
-                    }
                 foreach (var x in assigns.Where(x => x.Value != null && !(x.Target.Discard && Calm(x.Value))))
                 {
                     string kept = FormLocal(x.Target.At, (x.Target.Name.ValueText is string n && n.Length > 0 ? n : LastName(x.Target.Place) ?? "value") + "Next");
@@ -173,11 +165,14 @@ namespace PurrNet.Cheetah.CSharp
                     x.Text = kept;
                     x.Value = null;
                 }
-            }
+            // ...and finds every place before the first value: `(got, slots[next]) = Take();`, where Take changes `next`
+            var indexes = KeptIndexes(places.Select(p => p.Place), a.Right, depth);
             foreach (var line in before)
                 Line(depth, line);
             foreach (var x in assigns)
                 TupleAssigned(x, depth);
+            foreach (var index in indexes)
+                chainKept.Remove(index);
             return true;
         }
 
