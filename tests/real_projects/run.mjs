@@ -64,7 +64,7 @@ async function slot(does) {
     }
 }
 
-const hash = (text) => createHash("sha256").update(text).digest("hex").slice(0, 12);
+const hash = (text) => createHash("sha256").update(text).digest("hex").slice(0, 10);
 const text = (file) => (existsSync(file) ? readFileSync(file, "utf8").replaceAll("\r\n", "\n") : "");
 
 /** One taking of a project in `folder`: the scripts `chosen` made simulated, then all of it built. */
@@ -74,7 +74,7 @@ async function taken({ project, folder, template, tools, chosen, alone }) {
     const problems = [...ported.faults, ...built.problems].filter((problem) => problem.severity === "error").map((problem) => {
         const line = problem.file && problem.line ? (text(join(folder, problem.file)).split("\n")[problem.line - 1] ?? "").trim() : "";
         const said = { ...problem, text: line };
-        return { ...said, ...groupOf(said, options.frontend), shape: shapeOf(said), name: nameOf(said), key: [problem.code || problem.stage, problem.file, hash(line || problem.message)].join("|") };
+        return { ...said, ...groupOf(said, options.frontend), shape: shapeOf(said), name: nameOf(said), key: [problem.code || problem.stage, problem.file, hash(line || shapeOf(said))].join("|") };
     });
     frontend.reset({ project, folder, template, changed: ported.changed, tools });
     return { ok: built.ok && !problems.length, ported: ported.ported, plain: ported.plain, problems };

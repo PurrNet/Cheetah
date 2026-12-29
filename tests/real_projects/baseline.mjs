@@ -62,41 +62,47 @@ export function summary(name, results, groups) {
     return { said, page };
 }
 
+/** The refusals of one build as the baseline has them: "code#hash of the line", and "code@file#hash" of another file's. */
+const kept = (problems, path) => [...new Set(problems.map(({ key }) => {
+    const [code, file, hash] = key.split("|");
+    return `${code}${file === path ? "" : `@${file.replaceAll(" ", "%20")}`}#${hash}`;
+}))].sort();
+
 /**
  * This run held to the baseline. Worse: a project or a script that built and doesn't, a script the port no longer takes, and
- * a line refused that wasn't. A build stops at its first kind of problem, so where refusals of a project went, others may
- * only show now: those are said, and aren't worse.
+ * a line refused that wasn't, each build (the whole, and each script alone) held to its own. A build stops at its first kind
+ * of problem, so where refusals of one went, others may only show now: those are said, and aren't worse.
  */
 export function compare(baseline, results) {
-    const now = {}, worse = [], better = [], shown = [];
+    const now = {}, worse = new Set(), better = [], shown = new Set();
     for (const result of results) {
-        const found = refusals(result);
-        now[result.id] = {
-            whole: result.whole.ok,
-            alone: result.gameplay.filter((path) => result.alone[path].ok),
-            refused: Object.fromEntries(result.gameplay.filter((path) => !result.alone[path].ok).map((path) => [path, result.alone[path].problems.length])),
-            lines: [...found.keys()].sort(),
-        };
-        const before = baseline[result.id];
+        const { id, whole, alone, gameplay } = result, before = baseline[id];
+        now[id] = { whole: whole.ok ? "builds" : kept(whole.problems).join(" "), alone: Object.fromEntries(gameplay.map((path) => [path, alone[path].ok ? "builds" : kept(alone[path].problems, path).join(" ")])) };
         if (!before) {
-            shown.push(`${result.id}: not in the baseline yet`);
+            shown.add(`${id}: not in the baseline yet`);
             continue;
         }
-        const is = now[result.id];
-        if (before.whole && !is.whole) worse.push(`${result.id}: the whole project built, and is refused`);
-        if (!before.whole && is.whole) better.push(`${result.id}: the whole project builds now`);
-        for (const path of before.alone) {
-            if (!result.gameplay.includes(path)) worse.push(`${result.id}: ${path} is no longer made simulated`);
-            else if (!is.alone.includes(path)) worse.push(`${result.id}: ${path} built alone, and is refused: ${short(result.alone[path].problems[0]?.message ?? "")}`);
+        const held = (was, build, path, name) => {
+            if (build.ok) {
+                if (was !== "builds") better.push(`${id}: ${name} builds now`);
+                return;
+            }
+            if (was === "builds") return void worse.add(`${id}: ${name} built, and is refused${build.problems.length ? `: ${short(build.problems[0].message)}` : ""}`);
+            const had = was.split(" ").filter(Boolean), has = kept(build.problems, path), gone = had.filter((key) => !has.includes(key)).length;
+            for (const problem of build.problems) {
+                if (had.includes(kept([problem], path)[0])) continue;
+                const line = `${id}: ${problem.file}:${problem.line}: ${problem.code || problem.stage}: ${short(problem.message.split("\n")[0])}${problem.text ? `\n    ${short(problem.text)}` : ""}`;
+                if (gone) shown.add(`shown now that others are gone: ${line}`);
+                else worse.add(line);
+            }
+            if (gone) better.push(`${id}: ${gone} refusals of ${name} are gone`);
+        };
+        held(before.whole, whole, undefined, "the whole project");
+        for (const path of new Set([...Object.keys(before.alone), ...gameplay])) {
+            if (!alone[path]) worse.add(`${id}: ${path} is no longer made simulated`);
+            else if (before.alone[path] !== undefined) held(before.alone[path], alone[path], path, path);
+            else shown.add(`${id}: ${path} is made simulated now`);
         }
-        for (const path of is.alone) if (!before.alone.includes(path)) better.push(`${result.id}: ${path} builds alone now`);
-        const gone = before.lines.filter((key) => !found.has(key)), fresh = [...found].filter(([key]) => !before.lines.includes(key));
-        for (const [, problem] of fresh) {
-            const line = `${result.id}: ${problem.file}:${problem.line}: ${problem.code || problem.stage}: ${short(problem.message.split("\n")[0])}${problem.text ? `\n    ${short(problem.text)}` : ""}`;
-            if (gone.length) shown.push(`shown now that others are gone: ${line}`);
-            else worse.push(line);
-        }
-        if (gone.length) better.push(`${result.id}: ${gone.length} refusals are gone`);
     }
-    return { now, worse, better, shown };
+    return { now, worse: [...worse], better, shown: [...shown] };
 }
