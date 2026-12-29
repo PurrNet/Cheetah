@@ -1903,6 +1903,70 @@ PURR_TEST(consensus_session_first_guest_replays_a_long_solo_room_in_bounded_page
     purr_session_destroy(link.s);
 }
 
+// A game whose ticks take a while, by a clock of the test's
+static uint64_t room_clock_ns;
+static uint32_t room_costly_ticks;
+
+static uint64_t room_clock(void)
+{
+    return room_clock_ns;
+}
+
+static void room_costly_tick(void *world, const purr_jobs *jobs)
+{
+    room_clock_ns += 1250000u;
+    room_costly_ticks++;
+    room_tick(world, jobs);
+}
+
+static void room_costly_events(void *world, const purr_jobs *jobs, purr_event_log *events)
+{
+    (void)events;
+    room_costly_tick(world, jobs);
+}
+
+// Somebody who comes late waits to play, so an update spends 12 ms on the ticks they missed, and no more: the program's
+// frames go on. The rest of a page waits for the next.
+PURR_TEST(consensus_session_spends_most_of_a_frame_on_the_ticks_it_missed)
+{
+    enum { history = 128 };
+    room_record rows[history];
+    uint8_t hello[192], chain[32] = {0};
+    room_world world = {.seed = 87, .numbered = 1, .active = 1, .inputs = {1}};
+    const uint8_t first[] = {1, 0, 0, 0, 1, 1, 0}, same[] = {0, 1, 0};
+    for (uint32_t t = 0; t < history; t++) {
+        world.tick++;
+        world.score++;
+        rows[t] = room_next(&world, t ? same : first, t ? sizeof same : sizeof first, true, chain);
+    }
+    for (uint32_t own = 0; own < 2; own++) { // What the program allows for predicted ticks counts where it's more
+        purr_game game = room_extended();
+        game.start_events = room_old_start;
+        game.tick = room_costly_tick;
+        game.tick_events = room_costly_events;
+        room_link link = {.limit = history + 1, .first_report = history};
+        room_clock_ns = room_costly_ticks = 0;
+        link.s = purr_session_create(&(purr_session_desc){.game = &game, .sample = room_sample, .user = &link,
+                                                          .now_ns = room_clock, .resim_budget = own ? 0.02 : 0.001});
+        purr_session_join_consensus(link.s, (purr_transport){.self = &link, .send = room_send, .receive = room_receive,
+                                                             .close = room_close}, purr_loopback_address(1), NULL, 0);
+        purr_session_update(link.s, 0);
+        room_deliver(&link, 0.1, hello, room_offer(hello, 4, 1, link.limit, history, chain, NULL));
+        PURR_REQUIRE(link.pulls == 1 && !room_costly_ticks);
+        link.batch = rows;
+        link.queued = history;
+        const uint32_t each = own ? 16 : 10;
+        for (uint32_t updates = 1; link.queued; updates++) {
+            purr_session_update(link.s, 0.1 + updates / 60.0);
+            room_hidden(&link);
+            PURR_REQUIRE(!link.closes && updates < 20);
+            PURR_CHECK(room_costly_ticks == (updates * each < history ? updates * each : history));
+        }
+        PURR_CHECK(link.pulls == 2 && link.cursor == history);
+        purr_session_destroy(link.s);
+    }
+}
+
 // Produce a real donor checkpoint with a virtual clock. The fourth seat
 // leaves after sending five commands. Invalid commands consume relay numbers
 // but leave the game sequence alone. Two inputs change just before packing.
