@@ -6,13 +6,3 @@ public partial class Lift : SimulatedAnimatableBody3D
 {
     [Simulate] void Step() { SetCollisionMaskValue(2, true); }
 }
-
-public partial class Walker : SimulatedCharacterBody3D
-{
-    [Simulate] void Step() { CollisionMask = 4; MoveAndSlide(); }
-}
-
-public partial class Crate : SimulatedRigidBody3D
-{
-    [Simulate] void Step() { CollisionMask = 4; }
-}
