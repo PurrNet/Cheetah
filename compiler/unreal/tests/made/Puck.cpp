@@ -1,7 +1,5 @@
 #include "Puck.h"
 
-#include "Components/BoxComponent.h"
-
 APuck::APuck()
 {
 	RootComponent = CreateDefaultSubobject<UBoxComponent>(TEXT("Box"));
@@ -68,6 +66,35 @@ void AFlag::Step()
 	UE_LOG(LogTemp, Log, TEXT("The flag is at %.0f %.0f %.0f"), At.X, At.Y, At.Z);
 }
 
+AWagon::AWagon()
+{
+	Box = CreateDefaultSubobject<UBoxComponent>(TEXT("Box"));
+	RootComponent = Box;
+	Body = CreateDefaultSubobject<UPurrBodyComponent>(TEXT("Body"));
+	Front = CreateDefaultSubobject<UPurrWheelComponent>(TEXT("Front"));
+	Front->SetupAttachment(Box);
+	Side = CreateDefaultSubobject<UBoxComponent>(TEXT("Side"));
+	Side->SetupAttachment(Box);
+	Side->SetRelativeLocation(FVector(0, 200, 0));
+	Hitch = CreateDefaultSubobject<UPhysicsConstraintComponent>(TEXT("Hitch"));
+	Hitch->SetupAttachment(Box);
+}
+
+void AWagon::Step()
+{
+	if (++Age != 20) return;
+	const FVector At = GetActorLocation();
+	FHitResult Hit;
+	const bool bSide = Match::LineTrace(Hit, At + FVector(0, 200, 90), At + FVector(0, 200, -90));
+	UE_LOG(LogTemp, Log, TEXT("%s wagon is at %.0f %.0f %.0f, its wheel driven by %.0f, its side there %d"), *Named, At.X, At.Y, At.Z, Front->GetDriveTorque(), bSide);
+}
+
+// By the world, where it is
+void AWagon::Hold()
+{
+	Hitch->SetConstrainedComponents(Box, NAME_None, nullptr, NAME_None);
+}
+
 APuck* AThrower::Make(int32 Number, const FVector& At)
 {
 	APuck* Made = Match::Spawn<APuck>(Kind, At);
@@ -128,7 +155,11 @@ void AThrower::Throw()
 			All.Last()->Body->SetPhysicsLinearVelocity(FVector(0, 0, 60 * (I + 1)));
 		}
 	}
-	if (Ticks == 1) Plant();
+	if (Ticks == 1)
+	{
+		Plant();
+		Roll();
+	}
 	if (Ticks == 2)
 	{
 		UE_LOG(LogTemp, Log, TEXT("%d and %d are kept"), Kept->Number, All[1]->Number);
@@ -157,6 +188,26 @@ void AThrower::Plant()
 	AFlag* Flag = Match::Spawn<AFlag>(FVector(0, 6000, 100));
 	Flag->AttachToActor(Bearer, FAttachmentTransformRules::KeepWorldTransform);
 	UE_LOG(LogTemp, Log, TEXT("%.0f kg, with a flag at %.0f"), Bearer->Body->GetMass(), Flag->GetActorLocation().Y);
+}
+
+// By what stands under it: a wheel, a box and a constraint, each by its name or looked for
+void AThrower::Roll()
+{
+	AWagon* Free = Match::Spawn<AWagon>(WagonKind, FVector(0, 9000, 0));
+	Free->Named = TEXT("The first");
+	Free->Front->SetDriveTorque(5);
+	Free->FindComponentByClass<UPurrWheelComponent>()->SetDriveTorque(Free->Front->GetDriveTorque() + 2);
+	Free->Body->SetPhysicsLinearVelocity(FVector(60, 0, 0));
+	TArray<UPurrWheelComponent*> Wheels;
+	Free->GetComponents(Wheels);
+	UE_LOG(LogTemp, Log, TEXT("%d wheel at %.0f, driven by %.0f"), Wheels.Num(), Wheels[0]->GetComponentLocation().Y, Wheels[0]->GetDriveTorque());
+
+	AWagon* Held = Match::Spawn<AWagon>(WagonKind, FVector(0, 10000, 0));
+	Held->Named = TEXT("The second");
+	Held->Side->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Held->SetActorLocation(FVector(0, 11000, 0));
+	Held->Hold();
+	Held->Body->SetPhysicsLinearVelocity(FVector(60, 0, 0));
 }
 
 // Its own methods too, once it has begun

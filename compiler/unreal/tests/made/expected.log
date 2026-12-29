@@ -1,4 +1,5 @@
 1 is there, 2 hits, at 120 a second
+1 wheel at 9000, driven by 7
 1 begins at 0 0 0, going 120 0 0, hit 2 times
 1 and 5 are kept
 1 is at 38 0 0
@@ -23,6 +24,8 @@
 8 is at 19 7000 39
 20 kg, with a flag at 6000
 The first post is on the floor
+The first wagon is at 19 9000 0, its wheel driven by 7, its side there 1
 The flag is at 19 6000 100
 The second post is under it
+The second wagon is at 0 11000 0, its wheel driven by 0, its side there 0
 The third post is under it

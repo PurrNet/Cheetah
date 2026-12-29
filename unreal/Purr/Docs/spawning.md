@@ -51,11 +51,8 @@ how it's turned (`Match::Spawn<ABullet>(At, GetActorRotation())`), or an `FTrans
 **Match Spawn**. A Blueprint's Details, and what a class's constructor sets, are what the Actor starts with.
 
 For the rest of its run, the code that spawned an Actor can use it as any other: its fields, its methods, its place, its
-owner and its body (`Puck->Body->SetPhysicsLinearVelocity(Aim * 1200)`). All of that is part of the spawn. Its own
-`ON(EarlySpawned)` runs at the end of the tick, after those lines.
-
-Its wheels, colliders and constraints are made then too, so they can't be used before that (PUE0010).
-`co_await Match::NextTick();`, or a Blueprint's **Delay Until Next Tick**, waits for them.
+owner, its body (`Puck->Body->SetPhysicsLinearVelocity(Aim * 1200)`) and its wheels, colliders and constraints. All of that
+is part of the spawn. Its own `ON(EarlySpawned)` runs at the end of the tick, after those lines.
 
 ## Removing it when they leave
 

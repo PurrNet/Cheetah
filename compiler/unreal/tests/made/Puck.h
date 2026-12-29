@@ -4,6 +4,9 @@
 #include "CoreMinimal.h"
 #include "Simulated.h"
 #include "PurrBody.h"
+#include "PurrWheel.h"
+#include "Components/BoxComponent.h"
+#include "PhysicsEngine/PhysicsConstraintComponent.h"
 #include "Puck.generated.h"
 
 UINTERFACE()
@@ -71,6 +74,27 @@ public:
 	SIMULATE() void Step();
 };
 
+// A wheel, a box beside its own and a constraint that holds nothing yet
+UCLASS()
+class AWagon : public ASimulatedActor
+{
+	GENERATED_BODY()
+
+public:
+	AWagon();
+
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UBoxComponent> Box;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UPurrBodyComponent> Body;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UPurrWheelComponent> Front;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UBoxComponent> Side;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UPhysicsConstraintComponent> Hitch;
+	UPROPERTY(EditAnywhere) FString Named;
+	UPROPERTY() int32 Age = 0;
+
+	SIMULATE() void Step();
+	void Hold();
+};
+
 UCLASS()
 class AThrower : public ASimulatedActor
 {
@@ -79,6 +103,7 @@ class AThrower : public ASimulatedActor
 public:
 	UPROPERTY(EditAnywhere) TSubclassOf<APuck> Kind;
 	UPROPERTY(EditAnywhere) TSubclassOf<APost> PostKind;
+	UPROPERTY(EditAnywhere) TSubclassOf<AWagon> WagonKind;
 	UPROPERTY() TObjectPtr<APuck> Kept;
 	UPROPERTY() TArray<TObjectPtr<APuck>> All;
 	UPROPERTY() int32 Ticks = 0;
@@ -87,5 +112,6 @@ public:
 	APuck* Make(int32 Number, const FVector& At);
 	void Push(APuck* Puck, const FVector& By) const;
 	void Plant();
+	void Roll();
 	FMatchTask Later();
 };
