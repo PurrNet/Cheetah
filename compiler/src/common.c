@@ -927,12 +927,109 @@ static bool diagnose(const diag_severity severity, const loc at, const char *fmt
     return !muted;
 }
 
+// Purr's own text has no mistake by itself: one after another error only echoes it (a game's own WebRequest)
+static bool only_echoes(const loc at)
+{
+    const source *src = error_count > 0 ? diag_source(at.file) : NULL;
+    return src && src->path && strncmp(src->path, "<purr", 5) == 0;
+}
+
+// The line `p` begins, with no space around it
+static str line_of(const char *p, const char *stop)
+{
+    const char *end = p;
+    while (end < stop && *end != '\n') end++;
+    while (p < end && isspace((unsigned char)*p)) p++;
+    while (end > p && isspace((unsigned char)end[-1])) end--;
+    return (str){p, (int)(end - p)};
+}
+
+// Says `message` once for each line of the developer's, wherever in its Purr it's found: true where that's now
+static bool said_of_line(const loc at, const char *message)
+{
+    const lines_place *e = lowered_entry_at(at);
+    char where[1200];
+    snprintf(where, sizeof where, "%s\t%d\t%s", e ? e->file : "", e ? e->line : 0, message);
+    noted_file = at.file;
+    if (said_before(DIAG_ERROR, (loc){e ? 0 : at.line, 0, at.file}, where)) return false;
+    if (sink) to_sink(DIAG_ERROR, at, message);
+    else report(at, DIAG_ERROR, message);
+    error_count++;
+    return true;
+}
+
+static void note_as_is(const char *text)
+{
+    if (sink) to_sink(DIAG_NOTE, (loc){0, 0, 0}, text);
+    else say_note_under(text);
+}
+
+#define CHEETAHS_OWN "That's a mistake of Cheetah's, not yours: "
+
+// `message`, purrc's of Purr that isn't right, where a front end wrote it: said as the front end's mistake. What the
+// Purr is and what's wrong with it is for the report, and the developer's line is where to go around it.
+static void front_ends_mistake(const loc at, const char *message)
+{
+    const bool theirs = lowered_entry_at(at) != NULL;
+    const bool said_now = said_of_line(at, theirs
+        ? "PUR0002: Cheetah made this line into Purr that doesn't compile. " CHEETAHS_OWN
+          "write the line another way for now, and report it with what's below"
+        : "PUR0002: Cheetah wrote Purr here that doesn't compile, for no one line of the game's. " CHEETAHS_OWN
+          "undo the last change for now, and report it with what's below");
+    if (said_now) {
+        const source *src = diag_source(at.file);
+        const char *p = src->text, *stop = p ? p + src->len : p;
+        for (int k = 1; k < at.line && p < stop; p++) k += *p == '\n';
+        const str purr = line_of(p, stop);
+        char text[2048]; // As Purr has it: in no host's words
+        snprintf(text, sizeof text, "%s:%d:%d: %s", say_shown_path(src->path), at.line, at.col, message);
+        note_as_is(text);
+        snprintf(text, sizeof text, "its Purr: " STR_FMT, STR_ARG(purr));
+        note_as_is(text);
+    }
+    muted = true; // What else is said of it is how to write Purr
+}
+
+int diag_lost_lines(const int file)
+{
+    const source *src = diag_source(file);
+    if (!src || !src->text || !strstr(src->text, DIAG_LOST) || !lowered_of(file)) return 0;
+    int lost = 0, line = 1;
+    for (const char *p = src->text, *stop = p + src->len; p < stop; line++) {
+        const char *end = memchr(p, '\n', (size_t)(stop - p));
+        const char *next = end ? end + 1 : stop;
+        if (str_eq_c(line_of(p, stop), DIAG_LOST)) {
+            const loc at = {line, 1, file};
+            said_of_line(at, "PUR0001: this isn't in the match: Cheetah left it out, and doesn't say why. " CHEETAHS_OWN
+                             "write it another way for now, and report it with the line");
+            lost++;
+        }
+        p = next;
+    }
+    return lost;
+}
+
 void diag_error(const loc at, const char *fmt, ...)
 {
-    // Purr's own text has none by itself: one after another error only echoes it (a game's own WebRequest)
-    const source *src = error_count > 0 ? diag_source(at.file) : NULL;
-    if (src && src->path && strncmp(src->path, "<purr", 5) == 0) {
+    if (only_echoes(at)) {
         muted = true; // Its notes too
+        return;
+    }
+    va_list args;
+    va_start(args, fmt);
+    if (at.line > 0 && lowered_of(at.file)) {
+        char fixed[1024];
+        char *message = message_of(fixed, sizeof fixed, fmt, args);
+        front_ends_mistake(at, message);
+        if (message != fixed) free(message);
+    } else if (diagnose(DIAG_ERROR, at, fmt, args)) error_count++;
+    va_end(args);
+}
+
+void diag_error_rule(const loc at, const char *fmt, ...)
+{
+    if (only_echoes(at)) {
+        muted = true;
         return;
     }
     va_list args;

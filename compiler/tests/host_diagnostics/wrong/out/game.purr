@@ -1,0 +1,24 @@
+component Ball
+{
+    int x;
+}
+
+system Ball_Tick(mut Ball ball)
+{
+    ball.x = 1;
+    ball.x = float2(1.0, 2.0);
+    ball.y = ball.w;
+    Ball_Fly(this);
+}
+
+void Ball_Fly(Entity self)
+{
+    if (Devices.keyboard.space.isDown) Ball_Fly(self);
+}
+
+void Ball_Own()
+{
+    int z = "own";
+}
+
+scene Main { }

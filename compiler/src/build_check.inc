@@ -142,7 +142,7 @@ static void build_asset_function(checker *c, decl *k)
     const char *why;
     type_ref *result = build_result(k, &why);
     if (!result) {
-        diag_error(k->value->at, "%s", why);
+        diag_error_rule(k->value->at, "%s", why);
         return;
     }
     build_function(c, k, result, k->value);
@@ -183,7 +183,7 @@ static void check_build_code(const checker *c)
         const call_site *site = &c->calls.items[k];
         if (!site->to->is_build || site->to->build_owner || (site->from && site->from->is_build)) continue;
         const loc at = site->call ? site->call->at : site->to->at;
-        diag_error(at, "'" STR_FMT "' is a build function, so only build code can call it", STR_ARG(site->to->name));
+        diag_error_rule(at, "'" STR_FMT "' is a build function, so only build code can call it", STR_ARG(site->to->name));
         diag_note("call it from an asset's or a constant's value, or from another build function, like 'const "
                   STR_FMT " VALUE = " STR_FMT "(...);'", STR_ARG(site->to->return_type_name), STR_ARG(site->to->name));
     }
@@ -199,7 +199,7 @@ static void check_build_code(const checker *c)
                 const decl *owner = root->build_owner;
                 if (owner) diag_error(owner->at, "%s '" STR_FMT "' is made by build code, which can't %s",
                                       owner->kind == DECL_ASSET ? "asset" : "constant", STR_ARG(owner->name), effect);
-                else diag_error(root->build_at, "build function '" STR_FMT "' can't %s", STR_ARG(root->name), effect);
+                else diag_error_rule(root->build_at, "build function '" STR_FMT "' can't %s", STR_ARG(root->name), effect);
                 if (d != root) diag_note_at(d->at, "it calls '" STR_FMT "', which does", STR_ARG(d->name));
                 break;
             }

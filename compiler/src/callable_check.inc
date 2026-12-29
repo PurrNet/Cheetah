@@ -45,7 +45,7 @@ static void callable_find_captures(checker *c, expr *e, decl *fn, callable_captu
 {
     if (!e) return;
     if (e->lambda) {
-        diag_error(e->at, "a lambda that captures variables can't contain another lambda yet. Use a named helper");
+        diag_error_rule(e->at, "a lambda that captures variables can't contain another lambda yet. Use a named helper");
         return;
     }
     if (e->kind == E_NAME || e->kind == E_CALL) {
@@ -55,13 +55,13 @@ static void callable_find_captures(checker *c, expr *e, decl *fn, callable_captu
             const type t = check_expr(c, value);
             if (t.kind == TY_ERROR) return;
             if (callable_contains(t, signature, 0)) {
-                diag_error(e->at, "a Func can't capture a value of its own type. Pass it to a helper as an argument");
+                diag_error_rule(e->at, "a Func can't capture a value of its own type. Pass it to a helper as an argument");
                 return;
             }
             if (holds_heap(t) || holds_grid(t) || holds_render_resource(t) || t.kind == TY_COMPONENT
                 || t.kind == TY_SINGLETON || t.kind == TY_WORLD || t.kind == TY_QUERY || t.kind == TY_INPUT
                 || t.kind == TY_ACTION || t.kind == TY_MESH) {
-                diag_error(e->at, "a stored callable can only capture plain values, not %s. Pass it as an argument",
+                diag_error_rule(e->at, "a stored callable can only capture plain values, not %s. Pass it as an argument",
                            type_name(t));
                 return;
             }
@@ -72,7 +72,7 @@ static void callable_find_captures(checker *c, expr *e, decl *fn, callable_captu
         }
     }
     if (e->block) {
-        diag_error(e->at, "a lambda can't hold a block. Put '" STR_FMT "' in a function, and name that", STR_ARG(e->name));
+        diag_error_rule(e->at, "a lambda can't hold a block. Put '" STR_FMT "' in a function, and name that", STR_ARG(e->name));
         return;
     }
     callable_find_captures(c, e->object, fn, captures, signature);
@@ -218,7 +218,7 @@ static type check_callable_value(checker *c, expr *e, const type want)
             fn->params.items[i].mode == PARAM_MUT ? "mut " : "", type_name(fn->params.items[i].type));
         const int tag = (int)callable_hash(identity.data) + (callable_hash(identity.data) == 0);
         for (int i = 0; i < signature->call_tags.count; i++) {
-            if (signature->call_tags.items[i] == tag) diag_error(e->at, "these two functions get the same internal id. "
+            if (signature->call_tags.items[i] == tag) diag_error_rule(e->at, "these two functions get the same internal id. "
                                                                  "Rename one of them");
         }
         vec_push(signature->call_targets, fn);

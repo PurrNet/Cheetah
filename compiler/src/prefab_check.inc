@@ -106,7 +106,7 @@ static void prefab_compose(checker *c, prefab_instance *p, const int index,
                            const bool inherited, const bool from_base)
 {
     if (depth >= PREFAB_DEPTH) {
-        diag_error(node->at, "prefabs can nest at most %d levels deep", PREFAB_DEPTH);
+        diag_error_rule(node->at, "prefabs can nest at most %d levels deep", PREFAB_DEPTH);
         return;
     }
     if (inherited && node->base.len) {
@@ -125,7 +125,7 @@ static void prefab_compose(checker *c, prefab_instance *p, const int index,
         } else {
             bool cycle = false;
             for (int i = 0; i < depth; i++) cycle |= stack[i] == base;
-            if (cycle) diag_error(node->at, "prefab '" STR_FMT "' can't contain itself", STR_ARG(base->qualified));
+            if (cycle) diag_error_rule(node->at, "prefab '" STR_FMT "' can't contain itself", STR_ARG(base->qualified));
             else {
                 stack[depth] = base;
                 prefab_compose(c, p, index, base->prefab_root, p->entities.items[index].path, stack, depth + 1, false, true);
@@ -241,7 +241,7 @@ static void prefab_compose(checker *c, prefab_instance *p, const int index,
         // the objects in a level, so none of them consume this budget.
         if (from_base && ++p->expanded > PREFAB_EXPANDED) {
             if (!p->declaration->prefab_checked)
-                diag_error(p->declaration->at, "nested prefabs add more than %d entities. Split the tree into smaller prefabs",
+                diag_error_rule(p->declaration->at, "nested prefabs add more than %d entities. Split the tree into smaller prefabs",
                            PREFAB_EXPANDED);
             break;
         }
@@ -517,7 +517,7 @@ static decl *prefab_scene_marker(program *prog, const bool local)
     d->name = d->qualified = str_from(local ? "purr_local_prefab_scene" : "purr_prefab_scene");
     d->gen_name = str_to_cstr(d->name);
     d->index = prog->components.count;
-    if (d->index >= MAX_COMPONENTS) diag_error((loc){1, 1, 0}, "too many components. The limit is %d for now",
+    if (d->index >= MAX_COMPONENTS) diag_error_rule((loc){1, 1, 0}, "too many components. The limit is %d for now",
                                                MAX_COMPONENTS);
     vec_push(prog->components, d);
     prog->prefab_scene[local] = d;
@@ -540,7 +540,7 @@ static type check_prefab_spawn(checker *c, expr *e, decl *d, const bool load, co
     const bool local = load ? (inherits(c) || in_async_function(c) ? placed : local_code(c)) : e->placement_local;
     if (in_async_function(c)) note_task_side(c, local ? TASK_LOCAL : TASK_MATCH, e->at);
     if (!inherits(c) && !in_async_function(c) && local != local_code(c)) {
-        diag_error(e->at, local ? "the match can't spawn a local prefab" : "local code can't change the match. "
+        diag_error_rule(e->at, local ? "the match can't spawn a local prefab" : "local code can't change the match. "
                                                             "Use 'local Spawn(Prefab)' for local entities");
     }
     e->call = load ? CALL_LOAD : CALL_SPAWN;
@@ -672,7 +672,7 @@ static type check_prefab_choice(checker *c, expr *e, const type value)
     e->names_taken = true;
     e->spawns_value = true;
     if (!inherits(c) && !in_async_function(c) && local != local_code(c)) {
-        diag_error(e->at, local ? "the match can't spawn a local prefab" : "local code can't change the match. "
+        diag_error_rule(e->at, local ? "the match can't spawn a local prefab" : "local code can't change the match. "
                                                             "Use 'local Spawn(prefab)' for local entities");
         return made;
     }

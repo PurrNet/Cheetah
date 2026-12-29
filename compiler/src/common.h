@@ -223,7 +223,17 @@ void diag_add_source(source *src);
 const source *diag_source(int file);
 int diag_source_count(void);
 void diag_set_sink(diag_sink sink, void *user); // NULL says them again (say.h).
+// Purr that isn't right as Purr: a name, a type, a word. In Purr a front end lowered no developer can have written that,
+// so there it's said as Cheetah's own mistake, at their line, with what Purr says of it for the report (PUR0002).
 void diag_error(loc at, const char *fmt, ...);
+// What the game's own code did: a rule of the match's it breaks, a limit it goes over, an asset that isn't there. Every
+// front end passes these on as they're written, so it's said as it is wherever the code was lowered from.
+void diag_error_rule(loc at, const char *fmt, ...);
+// The lines of `file`, one a front end lowered, that say `//lost` (DIAG_LOST): the front end wrote it where a statement
+// of the developer's gave no Purr, and neither an error nor a reason was given. Each is an error at their line
+// (PUR0001). How many there are.
+#define DIAG_LOST "//lost"
+int diag_lost_lines(int file);
 void diag_warning(loc at, const char *fmt, ...);
 void diag_info(loc at, const char *fmt, ...);
 // While true, warnings and infos aren't said (nor their notes): code checked for its errors alone, as a generic nothing

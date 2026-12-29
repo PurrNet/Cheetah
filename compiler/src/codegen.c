@@ -32513,7 +32513,7 @@ static bool fingerprint_assets(gen *g, asset_dependency *assets, const int count
     uint32_t failed;
     if (!pack_fingerprints(g->pack_bytes, g->pack_size, requests, (uint32_t)count, hashes, NULL, &failed)) {
         const decl *d = assets[failed < (uint32_t)count ? failed : 0u].asset;
-        diag_error(d->at, "can't fingerprint asset '" STR_FMT "'%s", STR_ARG(d->qualified),
+        diag_error_rule(d->at, "can't fingerprint asset '" STR_FMT "'%s", STR_ARG(d->qualified),
                    defaults ? " used by skinned vertex defaults" : " imported as a skinned model");
         return false;
     }
@@ -37278,11 +37278,11 @@ static void gen_game_api(gen *g)
     // the largest datagram has room for would never be sent on any network, and the match would go on with every
     // player's input doing nothing (purr/net.h's purr_input_room; a session refuses the same on a smaller network)
     if (input && bytes > purr_input_room(PURR_NET_MTU) && several_inputs(prog)) {
-        diag_error(input->at, "the game's %d inputs can pack to %u bytes together, and the limit is %u; make them smaller, and "
+        diag_error_rule(input->at, "the game's %d inputs can pack to %u bytes together, and the limit is %u; make them smaller, and "
                    "send big or rare data with a command", prog->inputs.count, (unsigned)bytes,
                    (unsigned)purr_input_room(PURR_NET_MTU));
     } else if (input && bytes > purr_input_room(PURR_NET_MTU)) {
-        diag_error(input->at, "input '" STR_FMT "' can pack to %u bytes, and the limit is %u; make it smaller, and "
+        diag_error_rule(input->at, "input '" STR_FMT "' can pack to %u bytes, and the limit is %u; make it smaller, and "
                    "send big or rare data with a command", STR_ARG(input->name), (unsigned)bytes,
                    (unsigned)purr_input_room(PURR_NET_MTU));
     }
@@ -38493,7 +38493,7 @@ bool codegen(program *prog, const codegen_options *opts)
     if (identities.count > 1) qsort(identities.items, (size_t)identities.count, sizeof *identities.items, mesh_identity_compare);
     for (int i = 1; i < identities.count; i++) {
         if (identities.items[i].id != identities.items[i - 1].id) continue;
-        diag_error(identities.items[i].asset->at, "asset reference has the same ID as '" STR_FMT "'; rename one of them",
+        diag_error_rule(identities.items[i].asset->at, "asset reference has the same ID as '" STR_FMT "'; rename one of them",
                    STR_ARG(identities.items[i - 1].asset->qualified));
         return false;
     }
@@ -38505,7 +38505,7 @@ bool codegen(program *prog, const codegen_options *opts)
         for (int j = 0; j < i; j++) {
             const decl *b = g.tasks.items[j].fn;
             if (b->is_async && b->handles_tasks && task_code(a) == task_code(b)) {
-                diag_error(a->at, "task has the same ID as '" STR_FMT "'; rename one of them", STR_ARG(b->qualified));
+                diag_error_rule(a->at, "task has the same ID as '" STR_FMT "'; rename one of them", STR_ARG(b->qualified));
                 return false;
             }
         }

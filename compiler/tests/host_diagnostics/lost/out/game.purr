@@ -1,0 +1,18 @@
+component Ball
+{
+    int x;
+    int y;
+}
+
+system Ball_Tick(mut Ball ball)
+{
+    ball.x = 1;
+    //lost
+    if (ball.x > 2) {
+        //lost
+        ball.z = 3;
+    }
+    //lost and found: a comment of the front end's, no mark
+}
+
+scene Main { }

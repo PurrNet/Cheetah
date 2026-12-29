@@ -291,7 +291,7 @@ static bool place(root_info *roots, const int count, const int i, decl_list *ord
 {
     if (roots[i].state == 2) return true;
     if (roots[i].state == 1) {
-        diag_error(roots[i].d->at, "the build code for '" STR_FMT "' reads its own result",
+        diag_error_rule(roots[i].d->at, "the build code for '" STR_FMT "' reads its own result",
                    STR_ARG(roots[i].d->qualified));
         diag_note("it may read it through another asset or constant: remove that use");
         return false;
@@ -387,7 +387,7 @@ static bool apply(program *prog, decl *d, const uint8_t *data, const size_t size
     blob b[3];
     size_t at = 0;
     if (!take_blobs(data, size, &at, b, blobs_of(d)) || at != size) {
-        diag_error(d->at, "the build code's result for '" STR_FMT "' is incomplete; build the game again",
+        diag_error_rule(d->at, "the build code's result for '" STR_FMT "' is incomplete; build the game again",
                    STR_ARG(d->qualified));
         return false;
     }
@@ -403,7 +403,7 @@ static bool apply(program *prog, decl *d, const uint8_t *data, const size_t size
             const type element = d->return_type.decl->fields.items[0].type;
             v->element = (uint32_t)type_layout(element).size;
             if (!v->element || v->size % v->element) {
-                diag_error(d->at, "the build code's result for '" STR_FMT "' is invalid; build the game again",
+                diag_error_rule(d->at, "the build code's result for '" STR_FMT "' is invalid; build the game again",
                            STR_ARG(d->qualified));
                 return false;
             }
@@ -447,23 +447,23 @@ static bool apply(program *prog, decl *d, const uint8_t *data, const size_t size
         int32_t wh[2] = {0, 0};
         if (b[0].size == sizeof wh) memcpy(wh, b[0].data, sizeof wh);
         if (wh[0] <= 0 || wh[1] <= 0) {
-            diag_error(d->at, "build code returned an image with no size for '" STR_FMT "'", STR_ARG(d->name));
+            diag_error_rule(d->at, "build code returned an image with no size for '" STR_FMT "'", STR_ARG(d->name));
             diag_note("create the grid with a size, like 'Grid2<Color> image = Grid2(256, 256);'");
             return false;
         }
         if (wh[0] > 16384 || wh[1] > 16384 || (uint64_t)wh[0] * (uint64_t)wh[1] > 16777216u) {
-            diag_error(d->at, "build code made '" STR_FMT "' %d by %d: an image can be at most 16384 pixels a side, "
+            diag_error_rule(d->at, "build code made '" STR_FMT "' %d by %d: an image can be at most 16384 pixels a side, "
                        "and 4096 by 4096 pixels in total", STR_ARG(d->name), (int)wh[0], (int)wh[1]);
             return false;
         }
         const size_t pixels = (size_t)wh[0] * (size_t)wh[1];
         if (b[1].size != pixels * sizeof(purr_color)) {
-            diag_error(d->at, "the build code's result for '" STR_FMT "' is invalid; build the game again",
+            diag_error_rule(d->at, "the build code's result for '" STR_FMT "' is invalid; build the game again",
                        STR_ARG(d->qualified));
             return false;
         }
         if (!finite_floats(b[1].data, pixels * 4u)) {
-            diag_error(d->at, "build code made a pixel of '" STR_FMT "' that's NaN or infinite", STR_ARG(d->name));
+            diag_error_rule(d->at, "build code made a pixel of '" STR_FMT "' that's NaN or infinite", STR_ARG(d->name));
             return false;
         }
         asset_match *item = built_item(d);
@@ -481,17 +481,17 @@ static bool apply(program *prog, decl *d, const uint8_t *data, const size_t size
         const decl *vertex = t.kind == TY_STRUCT && t.decl->asset_ref_of ? t.decl->asset_ref_of->fields.items[0].type.decl : NULL;
         const uint32_t vertex_size = vertex ? (uint32_t)type_layout((type){TY_STRUCT, (decl *)vertex}).size : 0u;
         if (!vertex_size || b[0].size % vertex_size || b[1].size % 4u) {
-            diag_error(d->at, "the build code's result for '" STR_FMT "' is invalid; build the game again",
+            diag_error_rule(d->at, "the build code's result for '" STR_FMT "' is invalid; build the game again",
                        STR_ARG(d->qualified));
             return false;
         }
         const uint64_t vertices = b[0].size / vertex_size, indices = b[1].size / 4u;
         if (vertices > UINT32_MAX || indices > UINT32_MAX) {
-            diag_error(d->at, "build code made '" STR_FMT "' too big for a mesh", STR_ARG(d->name));
+            diag_error_rule(d->at, "build code made '" STR_FMT "' too big for a mesh", STR_ARG(d->name));
             return false;
         }
         if (indices % 3u) {
-            diag_error(d->at, "build code made '" STR_FMT "' with %llu indices, which isn't a multiple of 3",
+            diag_error_rule(d->at, "build code made '" STR_FMT "' with %llu indices, which isn't a multiple of 3",
                        STR_ARG(d->name), (unsigned long long)indices);
             return false;
         }
@@ -501,7 +501,7 @@ static bool apply(program *prog, decl *d, const uint8_t *data, const size_t size
             int32_t n;
             memcpy(&n, b[1].data + i * 4u, sizeof n);
             if (n < 0 || (uint64_t)n >= vertices) {
-                diag_error(d->at, "a triangle of '" STR_FMT "' uses vertex %d, and the mesh only has %llu vertices",
+                diag_error_rule(d->at, "a triangle of '" STR_FMT "' uses vertex %d, and the mesh only has %llu vertices",
                            STR_ARG(d->name), (int)n, (unsigned long long)vertices);
                 free(index);
                 return false;
@@ -524,17 +524,17 @@ static bool apply(program *prog, decl *d, const uint8_t *data, const size_t size
                 from += 8u;
                 const uint32_t level = levels->count;
                 if (level >= PURR_MESH_LEVELS) {
-                    diag_error(d->at, "'" STR_FMT "' has more than %d levels of detail", STR_ARG(d->name),
+                    diag_error_rule(d->at, "'" STR_FMT "' has more than %d levels of detail", STR_ARG(d->name),
                                (int)PURR_MESH_LEVELS);
                     return false;
                 }
                 if (!(error - error == 0.0f) || error < before || error <= 0.0f) {
-                    diag_error(d->at, "level %u of '" STR_FMT "' has an error of %g: it must be positive, and not less "
+                    diag_error_rule(d->at, "level %u of '" STR_FMT "' has an error of %g: it must be positive, and not less "
                                "than the level before", level + 1u, STR_ARG(d->name), (double)error);
                     return false;
                 }
                 if (n <= 0 || n % 3 || (uint64_t)n * 4u > b[2].size - from) {
-                    diag_error(d->at, "level %u of '" STR_FMT "' has %d indices: it must be a multiple of 3, above 0",
+                    diag_error_rule(d->at, "level %u of '" STR_FMT "' has %d indices: it must be a multiple of 3, above 0",
                                level + 1u, STR_ARG(d->name), (int)n);
                     return false;
                 }
@@ -545,7 +545,7 @@ static bool apply(program *prog, decl *d, const uint8_t *data, const size_t size
                     int32_t index;
                     memcpy(&index, b[2].data + from + (size_t)k * 4u, 4);
                     if (index < 0 || (uint64_t)index >= vertices) {
-                        diag_error(d->at, "level %u of '" STR_FMT "' uses vertex %d, and the mesh only has %llu "
+                        diag_error_rule(d->at, "level %u of '" STR_FMT "' uses vertex %d, and the mesh only has %llu "
                                    "vertices", level + 1u, STR_ARG(d->name), (int)index, (unsigned long long)vertices);
                         return false;
                     }
@@ -558,7 +558,7 @@ static bool apply(program *prog, decl *d, const uint8_t *data, const size_t size
             levels->index = all.items;
             levels->index_count = (uint32_t)all.count;
             if (d->lod) {
-                diag_error(d->at, "'" STR_FMT "' has [LOD], but its code already makes levels", STR_ARG(d->name));
+                diag_error_rule(d->at, "'" STR_FMT "' has [LOD], but its code already makes levels", STR_ARG(d->name));
                 diag_note("remove [LOD] or the code's levels");
                 return false;
             }
@@ -583,7 +583,7 @@ static bool apply(program *prog, decl *d, const uint8_t *data, const size_t size
         return true;
     }
     default:
-        diag_error(d->at, "build code can't make this kind of asset: '" STR_FMT "'", STR_ARG(d->qualified));
+        diag_error_rule(d->at, "build code can't make this kind of asset: '" STR_FMT "'", STR_ARG(d->qualified));
         return false;
     }
 }
@@ -709,7 +709,7 @@ static bool engine_start(const codegen_options *opts, const char *folder, const 
     folder_find(include.data, ".h", found_header, &e->files);
     e->files.hash = NULL; // Only while it's found
     if (!e->files.sources.count) {
-        diag_error((loc){0}, "can't run build code: no engine sources in '%s'", opts->build_engine);
+        diag_error_rule((loc){0}, "can't run build code: no engine sources in '%s'", opts->build_engine);
         return false;
     }
     uint8_t key[32];
@@ -718,7 +718,7 @@ static bool engine_start(const codegen_options *opts, const char *folder, const 
     for (int i = 0; i < 8; i++) snprintf(hex + i * 2, 3, "%02x", key[i]);
     sb_printf(&e->dir, "%s/engine-%s", folder, hex);
     if (!folder_make(e->dir.data)) {
-        diag_error((loc){0}, "can't create the folder '%s' for build code", e->dir.data);
+        diag_error_rule((loc){0}, "can't create the folder '%s' for build code", e->dir.data);
         return false;
     }
     sb_printf(&e->stamp, "%s/done", e->dir.data);
@@ -740,7 +740,7 @@ static bool engine_finish(const codegen_options *opts, engine_build *e)
     int failed = -1;
     const bool ok = compile_finish(&e->batch, &failed);
     if (!ok) {
-        diag_error((loc){0}, "can't run build code: the engine source '%s' didn't compile", failed >= 0 ?
+        diag_error_rule((loc){0}, "can't run build code: the engine source '%s' didn't compile", failed >= 0 ?
                    e->files.sources.items[failed] : "?");
         if (failed >= 0) {
             sb log = {0};
@@ -759,7 +759,7 @@ static bool run_program(program *prog, const codegen_options *opts, root_info *r
 {
     const decl *first = roots[0].d;
     if (!opts->build_cc || !opts->build_cc[0] || !opts->build_include || !opts->build_engine) {
-        diag_error(first->at, "can't run the build code for '" STR_FMT "': no C compiler was given",
+        diag_error_rule(first->at, "can't run the build code for '" STR_FMT "': no C compiler was given",
                    STR_ARG(first->qualified));
         diag_note("use purr run or purr build, or pass purrc '--build-cc <clang>', '--build-include <engine/include>' "
                   "and '--build-engine <engine/src>'");
@@ -768,7 +768,7 @@ static bool run_program(program *prog, const codegen_options *opts, root_info *r
     sb folder = {0};
     sb_printf(&folder, "%s/.purr/build-code", cache_folder(opts));
     if (!folder_make(folder.data)) {
-        diag_error(first->at, "can't create the folder '%s' for build code", folder.data);
+        diag_error_rule(first->at, "can't create the folder '%s' for build code", folder.data);
         return false;
     }
     // The program: the game's C and its main, generated from `prog`, and a pack of what its code starts from
@@ -838,7 +838,7 @@ static bool run_program(program *prog, const codegen_options *opts, root_info *r
     }
     free(manifest);
     if (!sources.count) {
-        diag_error(first->at, "the build code's program wasn't written: '%s' is missing", manifest_path.data);
+        diag_error_rule(first->at, "the build code's program wasn't written: '%s' is missing", manifest_path.data);
         return false;
     }
     sb here = {0};
@@ -851,7 +851,7 @@ static bool run_program(program *prog, const codegen_options *opts, root_info *r
     sb_printf(&part_logs, "%s/parts", folder.data);
     int failed = -1;
     if (!folder_make(part_logs.data) || !compile_all(opts, part_flags.items, &sources, part_objects.items, part_logs.data, &failed)) {
-        diag_error(first->at, "the build code didn't compile");
+        diag_error_rule(first->at, "the build code didn't compile");
         if (failed >= 0) {
             sb part_log = {0};
             sb_printf(&part_log, "%s/%d.log", part_logs.data, failed);
@@ -874,7 +874,7 @@ static bool run_program(program *prog, const codegen_options *opts, root_info *r
     vec_push(argv, NULL);
     build_process cc = start_process(argv.items, log.data);
     if (wait_process(&cc, 0) != 0) {
-        diag_error(first->at, "the build code didn't compile");
+        diag_error_rule(first->at, "the build code didn't compile");
         note_log(log.data, 12);
         return false;
     }
@@ -906,9 +906,9 @@ static bool run_program(program *prog, const codegen_options *opts, root_info *r
     free(data);
     if (code != 0 || finished != count) {
         const decl *stopped = finished < count ? roots[finished].d : first;
-        if (code < 0) diag_error(stopped->at, "the build code for '" STR_FMT "' didn't start, or ran for over %u "
+        if (code < 0) diag_error_rule(stopped->at, "the build code for '" STR_FMT "' didn't start, or ran for over %u "
                                  "minutes", STR_ARG(stopped->qualified), BUILD_CODE_SECONDS / 60u);
-        else diag_error(stopped->at, "the build code for '" STR_FMT "' failed", STR_ARG(stopped->qualified));
+        else diag_error_rule(stopped->at, "the build code for '" STR_FMT "' failed", STR_ARG(stopped->qualified));
         note_log(run_log.data, 12);
         return false;
     }

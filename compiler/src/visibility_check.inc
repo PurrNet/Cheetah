@@ -25,7 +25,7 @@ static bool visibility_match(checker *c, const expr *e, const bool set, bool *lo
 {
     *logged = false;
     if (c->in_input || (!c->system && !c->method)) {
-        diag_error(e->at, "only match code can change visibility groups");
+        diag_error_rule(e->at, "only match code can change visibility groups");
         return false;
     }
     if (inherits(c)) {
@@ -33,7 +33,7 @@ static bool visibility_match(checker *c, const expr *e, const bool set, bool *lo
     } else if (in_async_function(c)) {
         if (!note_task_side(c, TASK_MATCH, e->at)) return false;
     } else if (c->method || local_code(c)) {
-        diag_error(e->at, "only match code can change visibility groups");
+        diag_error_rule(e->at, "only match code can change visibility groups");
         return false;
     }
     decl *sys = c->system;
@@ -155,11 +155,11 @@ static type check_visibility_method(checker *c, expr *e, const type object)
         }
         decl *component = find_type(c, e->type_arg, e->type_arg_at);
         if (!component || component->kind != DECL_COMPONENT || component->is_scene || component == prog->visibility) {
-            diag_error(e->type_arg_at, "a visibility override needs an ordinary component, not a scene or Visibility");
+            diag_error_rule(e->type_arg_at, "a visibility override needs an ordinary component, not a scene or Visibility");
             return T_ERR;
         }
         if (component->is_local) {
-            diag_error(e->type_arg_at, "Visibility only works on match components, not local ones");
+            diag_error_rule(e->type_arg_at, "Visibility only works on match components, not local ones");
             return T_ERR;
         }
         component_placement(prog, component, false, e->type_arg_at);

@@ -122,21 +122,21 @@ static type check_storage_static(checker *c, expr *e)
     }
     if (!typed) return T_ERR;
     if (c->in_input || (!c->system && !c->method)) {
-        diag_error(e->at, "only match code can use the server's store");
+        diag_error_rule(e->at, "only match code can use the server's store");
         return T_ERR;
     }
     if (inherits(c)) {
         note_act(c, false, e->at, "uses the server's store", false, true);
     } else if (in_async_function(c)) {
         if (c->method->task_side == TASK_LOCAL) { // What it did before made it this machine's
-            diag_error(e->at, "'" STR_FMT "' uses local state on line %d, so it's a local task and can't use "
+            diag_error_rule(e->at, "'" STR_FMT "' uses local state on line %d, so it's a local task and can't use "
                        "Storage." STR_FMT, STR_ARG(c->method->name), c->method->task_side_at.line, STR_ARG(e->name));
             diag_note("keep this machine's files with File and Directory, or use Storage in a match task");
             return T_ERR;
         }
         if (!note_task_side(c, TASK_MATCH, e->at)) return T_ERR;
     } else if (c->method || local_code(c)) {
-        diag_error(e->at, "only match code can use Storage." STR_FMT, STR_ARG(e->name));
+        diag_error_rule(e->at, "only match code can use Storage." STR_FMT, STR_ARG(e->name));
         diag_note("keep this machine's files with File and Directory. To save match data, send a command and save in "
                   "its handler");
         return T_ERR;

@@ -1703,7 +1703,7 @@ static void gen_client_hashes(gen *g)
         if (arch_local(g, a)) continue;
         const int n = client_deniable(g, a, deniable);
         if (n > 64) {
-            diag_error(prog->components.items[deniable[0]]->at, "at most 64 components can have their own visibility");
+            diag_error_rule(prog->components.items[deniable[0]]->at, "at most 64 components can have their own visibility");
             break;
         }
         gen_client_entity_parts(g, &codec, a, heapy, deniable, n);

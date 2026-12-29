@@ -316,7 +316,7 @@ static expr *given_pass_with(given_walk *w, expr *call, const given_code *to, co
     const expr *got = whose ? NULL : given_got_of(w->code, held->name);
     if (got) whose = given_copy(got);
     if (whose) return need->of ? given_as(w, whose, need->of) : whose;
-    diag_error(held->at, "'" STR_FMT "' asks for the entity it's of, and whose '" STR_FMT "' is isn't known here", STR_ARG(to->code->name),
+    diag_error_rule(held->at, "'" STR_FMT "' asks for the entity it's of, and whose '" STR_FMT "' is isn't known here", STR_ARG(to->code->name),
                STR_ARG(held->name));
     diag_note("say it: '" STR_FMT "(...) at entity with " STR_FMT "'", STR_ARG(to->code->name), STR_ARG(held->name));
     return given_new(E_DEFAULT, call->at);

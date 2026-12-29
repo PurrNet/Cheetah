@@ -74,7 +74,7 @@ static void data_collect(checker *c)
             if (str_eq(d->data_rows.items[k]->name, r->name)) first = d->data_rows.items[k];
         }
         if (first) {
-            diag_error(r->at, "'" STR_FMT "' already has a row '" STR_FMT "'", STR_ARG(d->name), STR_ARG(r->name));
+            diag_error_rule(r->at, "'" STR_FMT "' already has a row '" STR_FMT "'", STR_ARG(d->name), STR_ARG(r->name));
             diag_note_at(first->at, "the first one is here");
             continue;
         }
@@ -188,7 +188,7 @@ static void data_check_rows(checker *c)
                 bool twice = false;
                 for (int j = 0; j < n && !twice; j++) twice = str_eq(r->value->inits.items[j].name, init->name);
                 if (twice) {
-                    diag_error(init->at, "'" STR_FMT "' is given twice in row '" STR_FMT "'", STR_ARG(init->name), STR_ARG(r->name));
+                    diag_error_rule(init->at, "'" STR_FMT "' is given twice in row '" STR_FMT "'", STR_ARG(init->name), STR_ARG(r->name));
                     continue;
                 }
                 init->field = f;

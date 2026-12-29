@@ -61,6 +61,34 @@ expect(named out/game.purr
     "Scripts/Ball.cs(8,31): error: 'speed' is a parameter, which simulated code can't change"
     "= note: copy it into a local variable and change that")
 
+# A statement the front end gave no Purr, no error and no reason for, which it marks `//lost`: an error at the
+# developer's line, whichever front end it was, and nothing is said of what only echoes it (the `z` under it)
+expect(lost out/game.purr
+    "Scripts/Ball.cs(8,9): error: PUR0001: this isn't in the match: Cheetah left it out, and doesn't say why. That's a mistake of Cheetah's, not yours: write it another way for now, and report it with the line"
+    "Scripts/Ball.cs(9,22): error: PUR0001: ")
+execute_process(COMMAND "${PURRC}" out/game.purr -o "${OUT}/lost" WORKING_DIRECTORY "${SOURCE}/lost" OUTPUT_QUIET ERROR_VARIABLE said)
+string(REGEX MATCHALL "error: " errors "${said}")
+list(LENGTH errors count)
+if(NOT count EQUAL 2)
+    message(FATAL_ERROR "lost: two lines are lost, and purrc said:
+${said}")
+endif()
+
+# Purr of a front end's that isn't right is its own mistake, said once for each line of the developer's, with what purrc
+# says of it for the report; what the game's own code did is said as it is
+expect(wrong out/game.purr
+    "Scripts/Ball.cs(8,9): error: PUR0002: Cheetah made this line into Purr that doesn't compile. That's a mistake of Cheetah's, not yours: write the line another way for now, and report it with what's below"
+    "= note: out/game.purr:9:14: can't assign float2 to int"
+    "= note: its Purr: ball.x = float2(1.0, 2.0);"
+    "error: PUR0002: Cheetah wrote Purr here that doesn't compile, for no one line of the game's. That's a mistake of Cheetah's, not yours: undo the last change for now")
+execute_process(COMMAND "${PURRC}" out/game.purr -o "${OUT}/wrong" WORKING_DIRECTORY "${SOURCE}/wrong" OUTPUT_QUIET ERROR_VARIABLE said)
+string(REGEX MATCHALL "Ball.cs\\(8,9\\): error: " errors "${said}")
+list(LENGTH errors count)
+if(NOT count EQUAL 1)
+    message(FATAL_ERROR "wrong: the line's mistake is one, and purrc said:
+${said}")
+endif()
+
 # A method no node runs for, of a script on a character: named as Godot's node type, not the lowering's component; and
 # nothing of the lowering's own system for characters (Godot_Still, at no script's line), nor of an addon's (Drifter)
 expect(godot-unmatched .godot/purr/src/game.purr FAILS FALSE

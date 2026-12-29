@@ -428,7 +428,7 @@ void check_native_entries(const program *prog)
     for (int i = 0; i < c.calls.count; i++) {
         const decl *fn = c.calls.items[i].to;
         if (!has_code(fn) || fn->is_cached || fn->is_build || (!fn->native_entry && !fn->pure)) {
-            diag_error(c.calls.items[i].at, "[Native] can't call '" STR_FMT "': %s. Pass plain values to a pure helper",
+            diag_error_rule(c.calls.items[i].at, "[Native] can't call '" STR_FMT "': %s. Pass plain values to a pure helper",
                        STR_ARG(fn->name), fn->impure_why ? fn->impure_why : "it needs runtime state");
             continue;
         }
@@ -446,7 +446,7 @@ void check_native_entries(const program *prog)
         }
         check_flags(&c);
         walk_stmt(&c, fn->body);
-        if (!copy.pure) diag_error(copy.impure_at, "[Native] can't run '" STR_FMT "' independently: it %s. Pass plain values and index buffers directly",
+        if (!copy.pure) diag_error_rule(copy.impure_at, "[Native] can't run '" STR_FMT "' independently: it %s. Pass plain values and index buffers directly",
                                    STR_ARG(fn->name), copy.impure_why);
     }
 }
@@ -602,7 +602,7 @@ static void say_cached_errors(const program *prog)
         const decl *d = prog->decls.items[i];
         if (!d->is_cached || d->kind != DECL_FUNCTION || !d->body) continue;
         if (d->return_type.kind == TY_VOID) {
-            diag_error(d->cached_at, "'" STR_FMT "' is cached, but it returns nothing", STR_ARG(d->name));
+            diag_error_rule(d->cached_at, "'" STR_FMT "' is cached, but it returns nothing", STR_ARG(d->name));
             diag_note("give it a return type, or remove 'cached'");
             suggest_replacement(str_from("cached "), "");
             continue;
@@ -621,7 +621,7 @@ static void say_cached_errors(const program *prog)
                  depth++) {
                 cause = cause->impure_through;
             }
-            diag_error(d->cached_at, "'" STR_FMT "' is cached, but it isn't pure: it %s", STR_ARG(d->name),
+            diag_error_rule(d->cached_at, "'" STR_FMT "' is cached, but it isn't pure: it %s", STR_ARG(d->name),
                        cause->impure_why ? cause->impure_why : "has side effects");
             const decl *at = d;
             for (int depth = 0; depth < 8 && at != cause; depth++) {
@@ -638,12 +638,12 @@ static void say_cached_errors(const program *prog)
             const param *p = &d->params.items[k];
             if (p->type.kind != TY_INPUT) continue;
             input = true;
-            diag_error(p->at, "'" STR_FMT "' is cached, so it can't take the input", STR_ARG(d->name));
+            diag_error_rule(p->at, "'" STR_FMT "' is cached, so it can't take the input", STR_ARG(d->name));
             diag_note("pass the fields it reads as values: 'cached float Turn(float2 move)'");
         }
         if (input) continue;
         if (holds_grid(d->return_type, 0)) {
-            diag_error(d->cached_at, "'" STR_FMT "' is cached, so it can't return a grid, which can't be copied",
+            diag_error_rule(d->cached_at, "'" STR_FMT "' is cached, so it can't return a grid, which can't be copied",
                        STR_ARG(d->name));
             diag_note("return what the caller needs from the grid, or remove 'cached'");
         }
