@@ -284,7 +284,7 @@ typedef struct gen {
     VEC(transition) moves;
     int indent;
     bool in_input; // Generating the input's constructor: fields live in purr_self.
-    bool no_objects; // What it writes a default of has none of the objects a new one makes: `out` of a component that isn't there
+    bool no_objects; // What it writes a default of has none of the objects a new one makes (gen_missing)
     const decl *routine; // The method or function being generated: a mut method's fields are purr_self->
     const borrow_variant *borrow;
     VEC(borrow_variant *) borrows;
@@ -3987,6 +3987,16 @@ static void gen_default(gen *g, sb *o, const type t)
     case TY_EVENT: gen_value(g, o, t.decl, NULL, 0); return;
     default: sb_printf(o, "((%s){0})", c_type(t)); return; // Vectors, matrices, quaternion, Color, Rect, Entity, PlayerID
     }
+}
+
+// The value of what isn't there: what a map gives for a key it doesn't have, a variable that code gives a value before it
+// reads it, an element nothing was put in. Its type's default, and an object is none (`null`), not a new one
+static void gen_missing(gen *g, sb *o, const type t)
+{
+    const bool had = g->no_objects;
+    g->no_objects = true;
+    gen_default(g, o, t);
+    g->no_objects = had;
 }
 
 static void gen_load(gen *g, sb *o, const expr *e);
@@ -9602,7 +9612,7 @@ static void hoist_unwrap(gen *g, expr *e)
     if (e->kind == E_DEFAULTED) { // Its value, or the default
         indent(g, o);
         sb_printf(o, "%s = %s.ok ? %s.value : ", const_decl(value, name.data), r, r);
-        gen_default(g, o, value);
+        gen_missing(g, o, value);
         sb_put(o, ";\n");
         task_declare(g, name.data, value);
         return;
@@ -9671,7 +9681,7 @@ static void declare_bindings(gen *g, const expr *cond)
         const bool typed = typed_list_local(g, b); // A list is its debugger struct, as other list locals are
         indent(g, &g->c);
         sb_printf(&g->c, "%s %s = %s", typed ? typed_list_cname(b->type) : c_type(b->type), name, typed ? "{" : "");
-        gen_default(g, &g->c, b->type);
+        gen_missing(g, &g->c, b->type);
         sb_put(&g->c, typed ? "};\n" : ";\n");
         line(g, &g->c, "(void)%s;", name);
         task_declare_local(g, name, b->type, b);
@@ -9708,7 +9718,7 @@ static void declare_outs(gen *g, const expr *e)
         const char *name = local_cname(g, l->name);
         indent(g, &g->c);
         sb_printf(&g->c, "%s %s = ", c_type(l->type), name);
-        gen_default(g, &g->c, l->type);
+        gen_missing(g, &g->c, l->type);
         sb_put(&g->c, ";\n");
         line(g, &g->c, "(void)%s;", name);
         task_declare_local(g, name, l->type, l);
@@ -10161,7 +10171,7 @@ static void gen_worker_checkpoint(gen *g)
         if (g->comparing) sb_put(o, " false");
         else if (g->routine && g->routine->result.kind != TY_VOID) {
             sb_put(o, " ");
-            gen_default(g, o, g->routine->result);
+            gen_missing(g, o, g->routine->result);
         }
         sb_put(o, ";\n");
     }
@@ -13467,7 +13477,7 @@ static void gen_list_helpers(gen *g, const bool bodies)
                          "    purr_list%d_resize(&l, count, PURR_IN_SCRATCH);\n", k, k);
             if (e.kind == TY_STRUCT && has_defaults(e.decl)) { // Its fields' own, where they aren't all zero
                 sb_printf(o, "    for (int32_t i = 0; i < purr_list_count(l); i++) purr_list%d_set(&l, i, ", k);
-                gen_default(g, o, e);
+                gen_missing(g, o, e);
                 sb_put(o, ", PURR_IN_SCRATCH);\n");
             }
             sb_put(o, "    return l;\n}\n\n");
@@ -13743,7 +13753,7 @@ static void gen_map_helpers(gen *g, const bool bodies)
                 sb_put(o, "    purr_textref_set(value, e ? purr_text_view(e->value) : PURR_STR_EMPTY);\n");
             } else {
                 sb_printf(o, "    const %s found = e ? %se->value%s : ", vv, element_copy_open(value), type_has_list(value) ? ")" : "");
-                gen_default(g, o, value);
+                gen_missing(g, o, value);
                 sb_put(o, ";\n");
                 if (container) sb_printf(o, "    purr_%s%d_assign(value, found, where);\n", value.kind == TY_LIST ? "list" : "map", value.decl->index);
                 else if (value.kind == TY_ARRAY && array_needs_own(value.decl)) sb_printf(o, "    purr_array%d_assign(value, found, where);\n", value.decl->index);

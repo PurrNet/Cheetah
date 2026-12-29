@@ -10609,8 +10609,9 @@ static type check_method(checker *c, expr *e)
         const loc at = e->at;
         *e = *e->object;
         e->at = at;
+        const type value = is_kept(obj) ? open_object(c, e) : obj; // An object's fields as they are now: what is in them is in both
         e->copied = true;
-        return obj;
+        return value;
     }
     if (obj.kind == TY_LIST) return check_list_method(c, e, obj);
     bool skin_handled;
