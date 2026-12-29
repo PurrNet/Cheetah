@@ -582,6 +582,12 @@ static partial class Program
                 expectPurrc = args[++i];
                 continue;
             }
+            // For measuring (Lowerer.Sharing.cs): the copies the C# makes are written, and what is refused is written too
+            if (args[i] == "--say-copies")
+            {
+                Lowerer.SayCopies = true;
+                continue;
+            }
             if (args[i] == "-o" && i + 1 < args.Length)
                 output = args[++i];
             else if (args[i] == "--expect" && i + 1 < args.Length)
@@ -688,7 +694,7 @@ static partial class Program
             return CheckErrors(trees, result.Diagnostics, home);
         foreach (var diagnostic in result.Diagnostics.Where(d => !d.IsHint))
             Say(diagnostic);
-        if (result.Failed)
+        if (result.Failed && !(Lowerer.SayCopies && output != null))
             return 1;
         // A hint says what the code costs and lowers it as it is: a test names the ones it expects. One that says a
         // method is kept on one thread is held to purrc's schedule where there is one (HeldToSchedule)
@@ -720,6 +726,8 @@ static partial class Program
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output)));
             File.WriteAllText(output, result.Purr);
+            if (result.Failed)
+                return 1;
             // An assembly with no identity has no facts, as Unity's compile leaves none
             if (identities != null)
                 File.WriteAllText(Path.ChangeExtension(output, ".identities.json"), identities);

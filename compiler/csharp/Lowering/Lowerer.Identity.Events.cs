@@ -373,6 +373,7 @@ namespace PurrNet.Cheetah.CSharp
 
         void ListDeclared(Subscribers h)
         {
+            PlainValue(h.Struct ?? HeardStruct);
             if (h.Struct != null)
                 HeardStructDeclared(h);
             else

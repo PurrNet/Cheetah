@@ -7164,6 +7164,12 @@ func _note_nobody_in(list: Dictionary, part: String, value: Dictionary) -> void:
 		note_nobody(of + part, _place_text(list), value)
 
 
+# For measuring what the simulation's code shares (purrc's `--sharing`): `PURR_SAY_COPIES=1` writes `a.duplicate()` as
+# the copy it is, which Purr says nothing of, as its values are copied wherever they are put
+func _said_copy() -> String:
+	return ".Copy()" if OS.get_environment("PURR_SAY_COPIES") == "1" else ""
+
+
 func _array_method(e: Dictionary, recv: String, arr_type: String, name: String, args: Array, texts: PackedStringArray, recv_node := {}) -> Array:
 	if name in ["has", "find", "rfind", "count"] and args.size() > 0 and not recv_node.is_empty():
 		var held := PurrLowerLists.sought(self, recv_node, [recv, arr_type], e.args[0], args[0])
@@ -7230,7 +7236,7 @@ func _array_method(e: Dictionary, recv: String, arr_type: String, name: String, 
 				return [PurrLowerRects.found(self, recv, elem_ctx, texts[0]), "int"]
 			return ["%s.IndexOf(%s)" % [recv, elem_arg.call(0)], "int"]
 		"duplicate":
-			return [recv, arr_type]
+			return [recv + _said_copy(), arr_type]
 		"front":
 			return ["%s[0]" % recv, elem_ctx]
 		"back":
@@ -7329,7 +7335,7 @@ func _dict_method(e: Dictionary, recv: String, dict_type: String, name: String, 
 		"clear":
 			return ["%s.Clear()" % recv, "void"]
 		"duplicate":
-			return [recv, dict_type]
+			return [recv + _said_copy(), dict_type]
 		"keys":
 			if k_purr == "" or v_purr == "":
 				return ["", "Array[%s]" % k_ctx]

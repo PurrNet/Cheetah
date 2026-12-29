@@ -250,7 +250,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             // A copy is the value: `(int[])costs.Clone()`, `list.ToArray()`
             if (receiver != null && args.Count == 0 && (owner?.SpecialType == SpecialType.System_Array && method.Name == "Clone" || IsCollection(owner, "List") && method.Name == "ToArray"))
-                return Expression(receiver);
+                return Copied(Expression(receiver));
             return null;
         }
     }
