@@ -104,7 +104,7 @@ func _csg() -> void:
 		return _lowered(_level(whole))
 	var lower: PurrLower = made.call(true)
 	_case("a CSGCombiner3D that uses collision: one static mesh, on its layer", lower,
-		["type = Box3D.BodyType.Static, position = float3(5.0, 0.0, 0.0)", "Box3D.MeshCollider { vertices = [", "float3(2.0, 0.5, 2.0)", "category = 0x100000002"])
+		["type = Box3D.BodyType.Static, position = float3(5.0, 0.0, 0.0)", "Box3D.MeshCollider { vertices = [", "float3(2.0, 0.5, 2.0)", "category = 0x2"])
 	_same("one body of it", lower.text.count("Box3D.MeshCollider {"), 2)
 	_same("one that doesn't use collision has none", (made.call(false) as PurrLower).text.count("Box3D.Body {"), 0)
 
@@ -136,7 +136,7 @@ func _grid() -> void:
 	var lower := _lowered(_level(grid))
 	_case("a GridMap: its 18 slabs one box, a ball where its cell is, and its meshes one mesh, each turned as its cell is", lower,
 		["Box3D.Box { size = float3(12.0, 0.5, 6.0), offset = float3(6.0, 0.25, 3.0)", "Box3D.Sphere { radius = 0.75, offset = float3(1.0, 3.0, 1.0)",
-			"category = 0x100000004", "Box3D.MeshCollider { vertices = ["])
+			"category = 0x4", "Box3D.MeshCollider { vertices = ["])
 	_same("one box, one ball, one mesh", [lower.text.count("Box3D.Box {"), lower.text.count("Box3D.Sphere {"), lower.text.count("Box3D.MeshCollider {")], [2, 2, 2])
 
 

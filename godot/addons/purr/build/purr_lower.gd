@@ -5458,6 +5458,43 @@ func _scene_nobody(slot: String, name: String, number: int) -> void:
 	_file = was
 
 
+# The value `v` a field of the GDScript type `t` has in the Inspector, or one in its list or dictionary, as Purr; "" for one
+# Purr has no literal of (a node, which _links gives it). `said`: whether an int for no player is worth a word
+func _shown_value(v: Variant, t: String, cls: String, name: String, said := true) -> String:
+	var of := parse_generic(t)
+	if of.size() == 2 and of[0] == "Array":
+		if not v is Array:
+			return ""
+		var items := PackedStringArray()
+		for one in v:
+			items.append(_shown_value(one, of[1], cls, name + "[]"))
+		return "" if "" in items else "[%s]" % ", ".join(items)
+	if of.size() == 3 and of[0] == "Dictionary":
+		if not v is Dictionary:
+			return ""
+		var pairs := PackedStringArray()
+		for key in v:
+			var held := [_shown_value(key, of[1], cls, name + "[]"), _shown_value(v[key], of[2], cls, name + "[]")]
+			if "" in held:
+				return ""
+			pairs.append(": ".join(held))
+		return "[%s]" % ", ".join(pairs)
+	if t == "PackedScene":
+		if v is PackedScene and v.resource_path != "":
+			return str(scene_of(v.resource_path))
+		return "-1" if name.ends_with("]") else ""   # (a field alone is -1 by itself)
+	var ek := resolve_enum(t, cls)
+	if ek != "":
+		return "%s(%d)" % [_enums[ek].purr, int(v)] if typeof(v) == TYPE_INT else ""
+	if t == "PlayerID":
+		if typeof(v) != TYPE_INT:
+			return ""
+		if int(v) != 0 or said:   # `var seeker: int` alone is 0 before any script says who
+			_scene_nobody("field:%s.%s" % [cls, name], "%s.%s" % [cls, name.get_slice("[", 0)], int(v))
+		return "PlayerID(%d)" % (int(v) - 1) if int(v) > 0 else "default"
+	return _value(v) if TYPES.has(t) or PACKED_ARRAYS.has(t) else ""
+
+
 func _field_values(cls: String, values: Dictionary) -> Array:
 	var out := []
 	var info: Dictionary = _classes[cls]
@@ -5465,37 +5502,12 @@ func _field_values(cls: String, values: Dictionary) -> Array:
 		if not info.fields.has(name):
 			continue
 		var t: String = info.fields[name].type
-		var v := ""
-		if t == "PackedScene":
-			var res = values[name]
-			if res is PackedScene and res.resource_path != "":
-				v = str(scene_of(res.resource_path))
-		elif t == "Array[PackedScene]":
-			if values[name] is Array:
-				var sitems := PackedStringArray()
-				for res in values[name]:
-					sitems.append(str(scene_of(res.resource_path)) if res is PackedScene and res.resource_path != "" else "-1")
-				v = "[%s]" % ", ".join(sitems)
-		elif resolve_enum(t, cls) != "":
-			var ek := resolve_enum(t, cls)
-			if typeof(values[name]) == TYPE_INT:
-				v = "%s(%d)" % [_enums[ek].purr, int(values[name])]
-		elif t == "PlayerID":
-			if typeof(values[name]) == TYPE_INT:
-				var pn := int(values[name])
-				if pn != 0 or info.fields[name].value != null:   # `var seeker: int` alone is 0 before any script says who
-					_scene_nobody("field:%s.%s" % [cls, name], "%s.%s" % [cls, name], pn)
-				v = "PlayerID(%d)" % (pn - 1) if pn > 0 else "default"
-		elif t == "Array[PlayerID]":
-			if values[name] is Array:
-				var pitems := PackedStringArray()
-				for elem in values[name]:
-					var pn := int(elem)
-					_scene_nobody("field:%s.%s[]" % [cls, name], "%s.%s" % [cls, name], pn)
-					pitems.append("PlayerID(%d)" % (pn - 1) if pn > 0 else "default")
-				v = "[%s]" % ", ".join(pitems)
-		elif TYPES.has(t) or t.begins_with("Array[") or PACKED_ARRAYS.has(t):
-			v = _value(values[name])
+		var v := _shown_value(values[name], t, cls, name, info.fields[name].value != null)
+		if v == "" and t.begins_with("Dictionary[") and values[name] is Dictionary and "Entity" in _purr_type(t, cls):
+			var was := _file
+			_file = _scene_file()
+			_error(0, 0, "PGD0106", "`%s` of %s is a dictionary of nodes set in the Inspector, which the match can't fill. Export the nodes as an `Array` and fill the dictionary from it in simulated code." % [name, cls])
+			_file = was
 		if v != "":
 			out.append("%s = %s" % [word(name), v])
 	return out

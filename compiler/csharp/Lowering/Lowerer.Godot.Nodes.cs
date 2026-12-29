@@ -1498,7 +1498,9 @@ namespace PurrNet.Cheetah.CSharp
             {
                 string kind = GodotBodyKind(code.Identity);
                 Line(depth, $"layers.{field} = {value("layers." + field)};");
-                Line(depth, $"Godot.SetFilter(filter, layers.layer, layers.mask, {(kind is "Area2D" or "Area3D" ? "true" : "false")});");
+                // A body physics doesn't move has no mask in its filter: Godot's holds nothing up
+                string asked = kind is "Kinematic2D" or "Kinematic3D" or "Character2D" or "Character3D" or "Static2D" or "Static3D" ? "0" : "layers.mask";
+                Line(depth, $"Godot.SetFilter(filter, layers.layer, {asked}, {(kind is "Area2D" or "Area3D" ? "true" : "false")});");
                 if (!isLayer && kind is "Character2D" or "Character3D") Line(depth, "character.meets = layers.mask;");
                 return;
             }
