@@ -2402,6 +2402,11 @@ typedef enum type_place {
     ARG_CELL,       // A grid's cell: Grid2<here>, Grid3<here>
 } type_place;
 
+// objects_check.inc
+static bool is_collection(type t);
+static bool keeps_objects(const checker *c, type_place place);
+static type kept_type(const checker *c, type t, loc at);
+
 static bool routine_place(const type_place place)
 {
     return place == PLACE_FUNCTION || place == PLACE_RETURN;
@@ -2664,6 +2669,7 @@ static type resolve_type(const checker *c, const type_ref *r, const type_place p
     type t = resolve_named(c, r, place, at);
     // int[4][8]: 4 arrays of 8, so the last length wraps first
     for (int i = r->sizes.count - 1; i >= 0; i--) t = array_type((checker *)c, t, r->sizes.items[i], at);
+    if (is_collection(t) && keeps_objects(c, place)) return kept_type(c, t, at);
     // A long array is a field's, and a 'mut' parameter's: which fields and which parameters, check_long_arrays
     // says once every signature is known. Here, before every struct's fields are, nothing can be asked.
     if (c->fields_ordered && place != PLACE_FIELD && place != PLACE_FUNCTION && holds_long_array(t)) {
@@ -3529,13 +3535,17 @@ static type check_expr_want_any(checker *c, expr *e, const type stored, const bo
     return t;
 }
 
+#include "objects_check.inc"
+
 // An expression where a value of `want` goes: [a, b] and `default` take their
 // type from it. A T? or a failable call's value only goes where its own type
 // does; elsewhere it has to be unwrapped.
 static type check_expr_want_checked(checker *c, expr *e, const type stored, const bool checked)
 {
     const type want = read_type(stored);
-    const type t = check_expr_want_any(c, e, want, checked);
+    if (is_box(want.kind == TY_OPTIONAL ? wrapped_value(want) : want)) return check_expr_want_box(c, e, want, checked);
+    type t = check_expr_want_any(c, e, want, checked);
+    if (is_box(t) && is_collection(want.kind == TY_OPTIONAL ? wrapped_value(want) : want)) t = open_box(c, e); // What's in it now
     if (want.kind == TY_STRUCT && t.kind == TY_STRUCT && want.decl->task_handle && t.decl->task_handle
         && t.decl->task_origin && !want.decl->task_origin && same_type(want.decl->task_value, t.decl->task_value))
         note_side(t.decl->task_origin, want.decl->task_local ? TASK_LOCAL : TASK_MATCH, e->at);
@@ -6416,6 +6426,9 @@ static decl *struct_instance(checker *c, decl *g, const type *args, const loc at
     d->generic_probe = probe;
     d->is_dev = g->is_dev;
     d->dev_at = g->dev_at;
+    d->is_shared = g->is_shared;
+    d->is_object = g->is_object;
+    d->is_box = g->is_box;
     d->generic_depth = depth;
     d->generic_at = at;
     d->generic_name = name.data;
@@ -10560,7 +10573,7 @@ static type check_method(checker *c, expr *e)
         return T_ERR;
     }
     if (names_snapped_field(c, e, obj)) return check_field_snap(c, e);
-    if (c->prog->sharing && str_eq_c(e->name, "Copy") && !e->args.count && !e->block
+    if ((c->prog->sharing || c->prog->objects) && str_eq_c(e->name, "Copy") && !e->args.count && !e->block
         && (obj.kind == TY_LIST || obj.kind == TY_MAP || obj.kind == TY_SET || obj.kind == TY_ARRAY
             || (obj.kind == TY_STRUCT && !find_method(obj.decl, e->name)))) { // The value itself, which the front end says is a copy
         const loc at = e->at;
@@ -12864,7 +12877,10 @@ static void add_written_lists(expr *e, written_lists *to)
 // its Has
 static type check_read(checker *c, expr *e, const bool set)
 {
-    if (!untyped_list_side(e)) return check_expr(c, e);
+    if (!untyped_list_side(e)) {
+        const type t = check_expr(c, e);
+        return is_box(t) ? open_box(c, e) : t;
+    }
     written_lists lists = {0};
     add_written_lists(e, &lists);
     bool sized = false, entries = false;
@@ -17308,6 +17324,7 @@ static void check_var(checker *c, stmt *s)
         diag_note("write the type: 'int? " STR_FMT " = null;'", STR_ARG(s->name));
     } else if (s->type_name.len == 0) {
         value = check_expr_any(c, s->value); // `var` holds a failable call's result, or a T?, as it is
+        value = kept_value(c, s->value, value);
         if (s->value->kind == E_NAME && s->value->bind == BIND_TYPE) value = T_ERR;
     }
 
@@ -17342,7 +17359,7 @@ static void check_var(checker *c, stmt *s)
         if (optional) s->type = optional_type(c, s->type, at);
         if (s->value->kind == E_DEFAULT || s->value->kind == E_NULL || (optional && s->value->kind == E_LIST)) {
             value = check_expr_want(c, s->value, s->type);
-        } else if (s->value->kind == E_LIST) {
+        } else if (s->value->kind == E_LIST && !is_box(s->type)) {
             if (s->type.kind != TY_LIST && s->type.kind != TY_SET && s->type.kind != TY_MAP && s->type.kind != TY_ARRAY && s->type.kind != TY_ERROR) {
                 diag_error(s->value->at, "can't initialize %s with a list", type_name(s->type));
                 const type_kind k = s->type.kind;
@@ -28104,6 +28121,7 @@ bool check(program *prog)
     checker c = {0};
     c.prog = prog;
     c.root = &c;
+    objects_begin(prog);
 
     add_builtins(prog);
     builtins_use_io(NULL, NULL); // Another program's: this one's come with its first use of them

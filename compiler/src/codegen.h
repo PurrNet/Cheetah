@@ -70,6 +70,7 @@ typedef struct codegen_options {
     bool replay_reactor;     // No page exports, refusal diagnostics or application metadata in a private replay.
     bool no_loop_indexes;    // Every loop gone through plainly, none through an index: for comparisons.
     bool no_call_merging;    // Every call as written, a pure function's repeated ones too: for comparisons.
+    int objects;             // Every list, map and class of the game's languages is an object in a store: for comparisons.
     const struct sharing_options *sharing; // If set, which places keep objects nobody else keeps is written there (sharing.h)
     bool no_cached;          // `cached` functions run every time they're called, remembering nothing: for comparisons.
     bool keep_transforms;    // Every Transform a prefab offers is kept, reached or not (transform_kept.inc): for comparisons.

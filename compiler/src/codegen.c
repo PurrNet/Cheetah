@@ -3815,7 +3815,7 @@ static bool has_defaults(const decl *d)
     if (d->optional_of) return false; // A T? field with no value is zeros, whatever its value's defaults are
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
-        if (declared_default(f) || (f->type.kind == TY_STRUCT && !f->type.decl->is_shared && has_defaults(f->type.decl))) return true;
+        if (declared_default(f) || (f->type.kind == TY_STRUCT && f->type.decl->is_object) || (f->type.kind == TY_STRUCT && !f->type.decl->is_shared && has_defaults(f->type.decl))) return true;
     }
     return false;
 }
@@ -3829,11 +3829,13 @@ static void gen_value(gen *g, sb *o, const decl *d, const field_init *inits, con
         sb_printf(o, "(%s){0}", type_cname(d));
         return;
     }
+    const bool data = g->shared_literal_data, owned = g->shared_alloc_owned; // Said of this value, not of what's in it
+    g->shared_literal_data = g->shared_alloc_owned = false;
     if (d->is_shared) {
-        if (g->shared_literal_data) {
+        if (data) {
             sb_printf(o, "(purr_shared_data_%s){", type_cname(d));
         } else {
-            sb_printf(o, "purr_snew_%s%s(", g->shared_alloc_owned ? "owned_" : "", type_cname(d));
+            sb_printf(o, "purr_snew_%s%s(", owned ? "owned_" : "", type_cname(d));
             gen_store_ptr(g, o, d->shared_index);
             sb_printf(o, ", (purr_shared_data_%s){", type_cname(d));
         }
@@ -3849,7 +3851,7 @@ static void gen_value(gen *g, sb *o, const decl *d, const field_init *inits, con
             // literals retain an arena copy of a field from before that growth.
             if (inits[j].field == f || (d->callable && str_eq(inits[j].name, f->name))) value = inits[j].value;
         }
-        if (!value && f->type.kind == TY_STRUCT && !f->type.decl->is_shared && has_defaults(f->type.decl)) {
+        if (!value && f->type.kind == TY_STRUCT && (f->type.decl->is_object || (!f->type.decl->is_shared && has_defaults(f->type.decl)))) {
             sb_printf(o, "%s.%s = ", written++ ? ", " : "", field_cname(f));
             gen_value(g, o, f->type.decl, NULL, 0); // The struct's own defaults
             continue;
@@ -3865,7 +3867,9 @@ static void gen_value(gen *g, sb *o, const decl *d, const field_init *inits, con
         gen_value_of(g, o, value, f->type);
     }
     if (written == 0) sb_put(o, "0");
-    sb_put(o, d->is_shared && !g->shared_literal_data ? "})" : "}");
+    sb_put(o, d->is_shared && !data ? "})" : "}");
+    g->shared_literal_data = data;
+    g->shared_alloc_owned = owned;
 }
 
 static void gen_literal(gen *g, sb *o, const expr *e)
@@ -3894,7 +3898,7 @@ static void gen_default(gen *g, sb *o, const type t)
     case TY_SINGLETON:
     case TY_INPUT:
     case TY_STRUCT:
-        if (t.decl && t.decl->is_shared) { sb_printf(o, "((%s){0})", c_type(t)); return; }
+        if (t.decl && t.decl->is_shared && !t.decl->is_object) { sb_printf(o, "((%s){0})", c_type(t)); return; }
         gen_value(g, o, t.decl, NULL, 0); return;
     case TY_EVENT: gen_value(g, o, t.decl, NULL, 0); return;
     default: sb_printf(o, "((%s){0})", c_type(t)); return; // Vectors, matrices, quaternion, Color, Rect, Entity, PlayerID

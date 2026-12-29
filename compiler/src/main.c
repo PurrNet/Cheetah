@@ -416,6 +416,8 @@ static int compile_main(const int argc, char **argv)
             opts.no_loop_indexes = true;
         } else if (strcmp(argv[i], "--no-call-merging") == 0) { // Hidden: for differential tests and benchmarks
             opts.no_call_merging = true;
+        } else if (strcmp(argv[i], "--objects-stored") == 0) { // Hidden, the same: every object of the game's language in a store
+            opts.objects = 1;
         } else if (strcmp(argv[i], "--sharing") == 0 && i + 1 < argc) { // Hidden: which places keep objects nobody else keeps
             sharing.out = argv[++i];
             opts.sharing = &sharing;

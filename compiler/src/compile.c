@@ -501,6 +501,23 @@ void compile_symbols(const compile_input *inputs, const int count, const codegen
     lex_define_named(game_names, &game);
 }
 
+// The structs that are values in the language they were written in, which its front end says in a line of the Purr it
+// writes: `// plain values: Row,Cell`. All the files' together
+static const char *plain_values_said(const char *const *texts, const int count)
+{
+    static const char mark[] = "// plain values: ";
+    sb all = {0};
+    for (int i = 0; i < count; i++) {
+        for (const char *at = texts[i]; (at = strstr(at, mark)) != NULL;) {
+            at += sizeof mark - 1;
+            const size_t len = strcspn(at, "\r\n");
+            if (len && all.len) sb_put(&all, ",");
+            sb_putn(&all, at, len);
+        }
+    }
+    return all.data;
+}
+
 static bool compile_inputs_impl(const compile_input *inputs, const int count, const codegen_options *opts, sb *schedule)
 {
     // A rename can break the previous C# lowering. Unity's recovery pass omits executable
@@ -602,6 +619,17 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
         diag_add_source(src);
         token *toks = lex(src);
         if (!toks || !parse_file(prog, src, toks, false)) return false;
+    }
+    if (opts->objects) {
+        source *src = NEW(source);
+        src->path = OBJECTS_PRELUDE_PATH;
+        src->text = "shared struct PurrKept<T> { T value; }\n";
+        src->len = strlen(src->text);
+        diag_add_source(src);
+        token *toks = lex(src);
+        if (!toks || !parse_file(prog, src, toks, false)) return false;
+        prog->objects = opts->objects;
+        prog->plain_values = plain_values_said(texts, count);
     }
     if (scenes && !add_scene_loads(prog, scenes)) return false;
 

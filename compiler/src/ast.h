@@ -833,6 +833,8 @@ typedef struct decl {
     bool query_row;   // Compiler-only foreach row: entity and named read-only component values
     struct param *query_source; // Its query parameter, for editor binding lookup
     bool is_shared;   // `shared struct Slot { ... }`: reference-counted object in a purr_store
+    bool is_object;   // ...by what its language means by it, not by a word (objects_check.inc): a place that has no T? always has one
+    bool is_box;      // ...and what it is there for is the collection in its one field: PurrKept<List<int>>
     int shared_index; // Index in prog->shared_structs, or -1
     bool can_cycle;   // `shared struct` can reach itself in the shared-reference graph
     int cycle_scc;    // Strongly connected component ID among `shared_structs` (-1 if !can_cycle)
@@ -2432,6 +2434,9 @@ typedef struct program {
     bool tests_ordered;       // order_own_tests (own_tests.c) has gone through its code: a row's own tests come before its reads of others
     bool calls_merged;        // merge_repeats (repeats.c) has gone through its code: what it works out more than once is one
     bool calls_as_written;    // ...or is to leave it as written (purrc --no-call-merging), for comparisons
+    int objects;               // Whether the lists, maps and classes of the game's languages are objects in stores (objects_check.inc)
+    decl *object_box;          // ...PurrKept<T>, the box a collection is one in
+    const char *plain_values;  // The structs that are values in their language too, by name with commas between them
     const struct sharing_options *sharing; // purrc --sharing: which places keep objects nobody else keeps (sharing.h), or NULL
     bool tweaks_live;         // A dev build with tweaks: code reads them from PurrTweaks (BIND_TWEAK), which they change through
     VEC(decl *) left_out;     // `dev` declarations a build without dev left out, for code naming one to be told why
