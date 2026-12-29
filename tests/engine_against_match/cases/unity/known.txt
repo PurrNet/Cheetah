@@ -136,7 +136,7 @@ game/root/with_body: differs: a body walks faster by root motion, by the frictio
 3d/scaled/grows_asleep: differs: what grows into a resting body wakes it. The page says so: Unity's own
 3d/scaled/body_grows_asleep: differs: what grows into a resting body wakes it. The page says so: Unity's own
 3d/scaled/turned_child: differs: a box turned under an uneven scale is left out. The page and the build say so
-2d/characters/constant_force: differs: a ConstantForce2D keeps its body Unity's own. The build warns of it, and the page of the 3D one
+2d/characters/constant_force: differs: a ConstantForce2D keeps its body Unity's own, and it pushes no body of the match. The build warns of it, and the page of the 3D one
 2d/characters/area_effector: differs: effectors but the platform's aren't read. The page says so
 2d/characters/surface_effector: differs: effectors but the platform's aren't read. The page says so
 3d/pushed/attached: refused: PCS0533

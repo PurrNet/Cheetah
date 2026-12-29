@@ -355,10 +355,10 @@ public class Bodies2D : Cases2D
         belt.GetComponent<BoxCollider2D>().usedByEffector = true;
         belt.AddComponent<SurfaceEffector2D>().speed = 3;
         Watch(Body(Box("Box", V(0, 0.52f), Vector2.one)), "place");
-        Scenario("characters/constant_force", 2, "A box with a ConstantForce2D.", Place(0.1f, 2));
+        Scenario("characters/constant_force", 2, "A box with a ConstantForce2D pushes a ball.", Place(0.1f, 2));
         var pushed = Body(Box("Box", V(0, 0), Vector2.one), 1, 0);
         pushed.AddComponent<ConstantForce2D>().force = P(1, 0);
-        Watch(pushed, "place");
+        Watch(Body(Ball("Ball", V(1.5f, 0)), 1, 0), "place");
     }
 
     static void Tiles()

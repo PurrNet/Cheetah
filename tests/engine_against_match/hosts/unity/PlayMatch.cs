@@ -292,6 +292,13 @@ namespace EngineAgainstMatch
                     }
                     last = travel.shown;
                     waited = 0;
+                    // A scene with nothing simulated has no match of its own: the game's first scene is opened beside it, and
+                    // what it stands on is that one's (docs/pages/scenes.md)
+                    if (SceneManager.sceneCount > 1)
+                    {
+                        Broken("nothing in this scene is simulated, so the match opened the game's first scene beside it. Give it a simulated object");
+                        return;
+                    }
                     trace.Tick();
                     if (trace.Ticks == kept.scenarios[at].ticks)
                     {
