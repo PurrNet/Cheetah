@@ -1110,6 +1110,8 @@ func _animated(root: Node, node: Node, d: Dictionary, field: String) -> Dictiona
 # What Godot does of a body or an area that the match doesn't, and that a game would only find by playing it: said, as a
 # warning, since the rest of the node is as it should be
 func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
+	for said in PurrBuildAnimator.never_taken(node):
+		_warn(root, said)
 	if not (node is CollisionObject3D or node is CollisionObject2D):
 		return
 	var path := str(root.get_path_to(node))
