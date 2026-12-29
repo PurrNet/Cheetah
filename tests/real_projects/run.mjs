@@ -7,8 +7,8 @@
 //
 // What each front end needs is in its file (godot.mjs, unity.mjs, ...), and linux.sh makes all of it on a Linux machine.
 //
-// Each project is taken whole: every script handed to the front end's port tool, or to the marks of marks.mjs where it has
-// none, then built. Then each script it made simulated is taken alone, in a fresh copy. The scripts that build alone are the
+// Each project is taken whole: every script handed to the front end's port tool, or to the front end's marks where it
+// has none (its file says which), then built. Then each script it made simulated is taken alone, in a fresh copy. The scripts that build alone are the
 // number to raise. What is refused is said by its code, grouped by groups.mjs, and compared with baseline.json: a project or a
 // script that built and doesn't, and a line refused that wasn't, fail the run. --write takes the run as the new baseline.
 //
@@ -24,7 +24,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { fetchProject } from "./fetch.mjs";
-import { groupOf, GROUPS, shapeOf } from "./groups.mjs";
+import { groupOf, GROUPS, nameOf, shapeOf } from "./groups.mjs";
 import { compare, summary } from "./baseline.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -34,7 +34,7 @@ const { values: options } = parseArgs({
     options: {
         frontend: { type: "string" }, only: { type: "string" }, work: { type: "string" }, jobs: { type: "string" }, write: { type: "boolean" },
         mine: { type: "string" }, purr: { type: "string" }, godot: { type: "string" }, "godot-addon": { type: "string" },
-        "godot-dotnet": { type: "string" }, unity: { type: "string" }, dotnet: { type: "string", default: "dotnet" }, csharp: { type: "string" },
+        unity: { type: "string" }, dotnet: { type: "string", default: "dotnet" }, csharp: { type: "string" },
     },
 });
 const fail = (text) => {
@@ -73,7 +73,7 @@ async function taken({ project, folder, template, tools, chosen, alone }) {
     const problems = [...ported.faults, ...built.problems].filter((problem) => problem.severity === "error").map((problem) => {
         const line = problem.file && problem.line ? (text(join(folder, problem.file)).split("\n")[problem.line - 1] ?? "").trim() : "";
         const said = { ...problem, text: line };
-        return { ...said, group: groupOf(said, options.frontend), shape: shapeOf(said), key: [problem.code || problem.stage, problem.file, hash(line || problem.message)].join("|") };
+        return { ...said, ...groupOf(said, options.frontend), shape: shapeOf(said), name: nameOf(said), key: [problem.code || problem.stage, problem.file, hash(line || problem.message)].join("|") };
     });
     frontend.reset({ project, folder, template, changed: ported.changed, tools });
     return { ok: built.ok && !problems.length, ported: ported.ported, plain: ported.plain, problems };
@@ -92,8 +92,9 @@ async function measure(project, tools) {
         return folder;
     };
     const whole = await slot(() => taken({ project, folder: from("whole"), template, tools, chosen: project.code ?? ["."], alone: false }));
-    // Those the port took in, and of its own: a script the project's own engine doesn't take is nobody's to measure
+    // Those the port took in: a script the project's own engine doesn't take is nobody's to measure
     const own = new Set(broken.map(({ path }) => path)), gameplay = whole.ported.map(({ path }) => path).filter((path) => !own.has(path)).sort();
+    if (!gameplay.length) whole.ok = false; // Plain code builds, and none of it is in a match
     const alone = {}, queue = [...gameplay], copies = [];
     const worker = async () => {
         let folder;
@@ -107,7 +108,7 @@ async function measure(project, tools) {
     await Promise.all(Array.from({ length: Math.min(jobs, gameplay.length) }, worker));
     const seconds = Math.round((performance.now() - began) / 1000);
     const good = gameplay.filter((path) => alone[path].ok).length;
-    console.log(`${project.id}: ${good} of ${gameplay.length} scripts build alone, the whole ${whole.ok ? "builds" : `is refused (${whole.problems.length})`}. ${scripts.length} scripts${broken.length ? `, ${broken.length} the engine doesn't take` : ""}, ${seconds} s`);
+    console.log(`${project.id}: ${good} of ${gameplay.length} scripts build alone, the whole ${whole.ok ? "builds" : gameplay.length ? `is refused (${whole.problems.length})` : "has none made simulated"}. ${scripts.length} scripts${broken.length ? `, ${broken.length} the engine doesn't take` : ""}, ${seconds} s`);
     return { id: project.id, scripts: scripts.length, broken, gameplay, whole, alone, seconds };
 }
 

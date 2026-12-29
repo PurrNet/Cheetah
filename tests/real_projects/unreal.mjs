@@ -67,7 +67,7 @@ const EVENTS = [
     { name: "BeginPlay", as: "MatchBegin", mark: "ON(Spawned)" },
     { name: "EndPlay", as: "MatchEnd", mark: "ON(Destroyed)" },
 ];
-const HELD = /^(?!.*(?:std::|Delegate|Signature|Handle\b|T(?:Unique|Shared|Weak)Ptr|TSharedRef|TFunction))(?:const\s+)?(?:class\s+|struct\s+|enum\s+)?(?:bool|float|double|u?int(?:8|16|32|64)?|[FAUE][A-Z]\w*(?:::\w+)?|T(?:Array|Map|Set|SubclassOf|EnumAsByte|ObjectPtr)\s*<.*>)\s*\*?\s*(?:const\s*)?\w+(?:\s*=\s*[^;]+|\s*\{[^;]*\})?;/;
+const HELD = /^(?!.*(?:std::|Delegate|Signature|T(?:Unique|Shared|Weak)Ptr|TSharedRef|TFunction))(?:const\s+)?(?:class\s+|struct\s+|enum\s+)?(?:bool|float|double|u?int(?:8|16|32|64)?|[FAUE][A-Z]\w*(?:::\w+)?|T(?:Array|Map|Set|SubclassOf|EnumAsByte|ObjectPtr)\s*<.*>)\s*\*?\s*(?:const\s*)?\w+(?:\s*=\s*[^;]+|\s*\{[^;]*\})?;/;
 
 /** The classes `chosen` (headers, or "." for all) marked, with their families. */
 export function mark(folder, chosen) {

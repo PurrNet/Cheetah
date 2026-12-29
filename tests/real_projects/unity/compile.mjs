@@ -49,7 +49,10 @@ export function editorOf(data, dotnet) {
 // ---- Packages ----
 
 /** The folder of a package of the editor's or, at PACKAGES' version, of Unity's registry; null for one that isn't taken. */
-async function packageFolder(editor, name, work) {
+const unpacked = new Map();
+const packageFolder = (editor, name, work) => unpacked.get(name) ?? unpacked.set(name, unpack(editor, name, work)).get(name);
+
+async function unpack(editor, name, work) {
     const own = `${editor.data}/Resources/PackageManager/BuiltInPackages/${name}`;
     if (existsSync(own)) return own;
     const version = PACKAGES[name];
@@ -62,8 +65,8 @@ async function packageFolder(editor, name, work) {
     rmSync(making, { recursive: true, force: true });
     mkdirSync(making, { recursive: true });
     writeFileSync(join(making, "package.tgz"), Buffer.from(await got.arrayBuffer()));
-    const unpacked = await run("tar", ["-xzf", "package.tgz"], { what: `unpacking ${name}`, cwd: making, seconds: 300 });
-    if (unpacked.why) throw new Error(`${unpacked.why}\n${unpacked.out}`);
+    const ran = await run("tar", ["-xzf", "package.tgz"], { what: `unpacking ${name}`, cwd: making, seconds: 300 });
+    if (ran.why) throw new Error(`${ran.why}\n${ran.out}`);
     renameSync(join(making, "package"), at);
     rmSync(making, { recursive: true, force: true });
     return slashes(at);
@@ -181,7 +184,8 @@ function compilesOf(editor, roots, versions, symbols) {
         if (!(definition?.defineConstraints ?? []).every(meets) || !one.sources.length) continue;
         const needs = definition ? definition.references?.map(named).filter((name) => name && all.has(name)) ?? []
             : [...all.values()].filter((other) => (other.definition ? other.definition.autoReferenced !== false && !other.editor : one.name === "Assembly-CSharp" && other.name === "Assembly-CSharp-firstpass")).map((other) => other.name);
-        if (one.name !== "UnityEngine.UI" && all.has("UnityEngine.UI") && !needs.includes("UnityEngine.UI")) needs.push("UnityEngine.UI"); // As Unity hands it to every one
+        // As Unity hands them to every one
+        for (const [at, name] of ["UnityEngine.UI", "UnityEditor.UI"].entries()) if (all.has(name) && !needs.includes(name) && !["UnityEngine.UI", "UnityEditor.UI"].slice(0, at + 1).includes(one.name)) needs.push(name);
         const beside = definition?.overrideReferences ? dlls.filter((dll) => definition.precompiledReferences?.includes(basename(dll.path))) : dlls.filter((dll) => !dll.explicit && !dll.editor);
         compiles.set(one.name, { name: one.name, sources: one.sources, defines, needs, dlls: beside.map((dll) => dll.path), unsafe: !!definition?.allowUnsafeCode, engine: !definition?.noEngineReferences, editor: one.editor, own: one.own });
     }
@@ -240,7 +244,7 @@ async function compilePackage(editor, compile, built, work) {
         const dll = slashes(join(out, `${compile.name}.dll`));
         if (existsSync(join(out, ".made"))) return dll;
         const made = await csc(editor, compile, { folder: dirname(out), out, built });
-        if (made.errors.length || made.ran.why) throw new Error(`${compile.name} of a package doesn't compile with this editor: ${made.errors.slice(0, 3).map((error) => `${error.file}(${error.line}): ${error.code} ${error.message}`).join("; ") || made.ran.why}`);
+        if (made.errors.length || made.ran.why) throw new Error(`${compile.name} of a package doesn't compile with this editor: ${made.errors.slice(0, 3).map((error) => `${error.file}(${error.line}): ${error.code} ${error.message}`).join("; ") || `${made.ran.why}\n${made.ran.out.slice(-600)}`}`);
         writeFileSync(join(out, ".made"), "");
         return dll;
     })());

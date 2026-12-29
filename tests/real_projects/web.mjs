@@ -3,9 +3,10 @@
 //
 //   - A class with an `update`, `tick` or `fixedUpdate` method extends Simulated in place of Phaser's or three.js's object or of
 //     nothing, with the project's classes above and under it. Scenes, managers, cameras, sound, input and the page's own are left,
-//     by their names and bases.
-//   - That method is marked @simulate where it takes nothing but times, which become Match's own.
-//   - A field of the engine's or the browser's types is @local, and `super(...)` passes nothing.
+//     by their names, bases and folders.
+//   - That method is marked @simulate where it takes nothing but times, which become Match's own. One that another class made
+//     simulated calls itself stays that class's to call.
+//   - A field of the engine's or the browser's types is @local, and `super(...)` passes nothing, or is added.
 //
 // Everything else stays as its author wrote it. Then @purrnet/vite's lowering takes the project, as its plugin does, and
 // `purr schedule` checks the Purr it wrote. The project's packages aren't installed and nothing of it runs: TypeScript has

@@ -64,8 +64,15 @@ async function prepared({ source, folder, tools }) {
     await godot(tools, folder, ["--import"], 900);
     const checked = await take(tools, folder, { do: "check" }, 300);
     if (!checked.answer) throw new Error(`Godot can't look at the project: ${checked.faults.map((fault) => fault.message).join("; ")}\n${checked.out.slice(-1500)}`);
-    const of = (compiles) => checked.answer.scripts.filter((script) => script.compiles === compiles).map(({ path, lines }) => ({ path: path.replace("res://", ""), lines }));
-    return { scripts: of(true), broken: of(false) };
+    // Why each one that didn't load didn't. No autoload is running here, so a script that names one, and those that name that
+    // script, stop at "Identifier not found" after Godot took all that is written: those are its own
+    const why = new Map();
+    for (const [, kind, said, path] of checked.out.matchAll(/^SCRIPT ERROR: (Parse|Compile) Error: (.*)\r?\n\s+at: .*\((res:\/\/[^:]*):\d+\)/gm)) {
+        const unknown = /^Identifier not found: (\w+)/.exec(said)?.[1];
+        if (kind === "Parse" || unknown && !(unknown in autoloads)) why.set(path, why.get(path) ?? said);
+    }
+    const all = checked.answer.scripts.map(({ path, lines, compiles }) => ({ path: path.replace("res://", ""), lines, why: compiles ? "" : why.get(path) ?? "" }));
+    return { scripts: all.filter((one) => !one.why).map(({ path, lines }) => ({ path, lines })), broken: all.filter((one) => one.why) };
 }
 
 const keep = (folder, about) => writeFileSync(`${folder}.autoloads.json`, JSON.stringify(about));

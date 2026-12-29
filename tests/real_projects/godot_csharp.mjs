@@ -81,7 +81,7 @@ export const prepare = (asked) => asked.slot(() => prepared(asked));
 async function prepared({ source, folder, tools }) {
     cpSync(source, folder, { recursive: true, filter: (path) => !/[\\/]\.(git|fetched)$/.test(path) });
     // Those C# doesn't take without a package of NuGet's, or at all, are taken out, with those that fail without them
-    const broken = new Set(), why = [];
+    const broken = new Map(), why = [];
     for (let round = 0; ; round++) {
         const errors = await csharp(tools, folder, `${folder}.csc`, scriptsOf(folder));
         if (!errors.length) break;
@@ -89,13 +89,13 @@ async function prepared({ source, folder, tools }) {
         const files = new Set(errors.map((error) => error.file).filter((file) => file && existsSync(join(folder, file))));
         if (!files.size || round === 12) throw new Error(`its C# doesn't compile untouched: ${why.slice(0, 5).join("; ")}`);
         for (const file of files) {
-            broken.add(file);
+            broken.set(file, errors.find((error) => error.file === file).message);
             rmSync(join(folder, file));
         }
     }
     writeFileSync(`${folder}.broken.txt`, why.join("\n"));
     const scripts = scriptsOf(folder).map((path) => ({ path, lines: linesOf(textOf(join(folder, path))) }));
-    return { scripts, broken: [...broken].map((path) => ({ path })) };
+    return { scripts, broken: [...broken].map(([path, why]) => ({ path, why })) };
 }
 
 export const copy = (from, to) => cpSync(from, to, { recursive: true });

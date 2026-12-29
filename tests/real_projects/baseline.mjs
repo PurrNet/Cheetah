@@ -16,8 +16,9 @@ export function summary(id, name, results, groups) {
     const scripts = results.reduce((sum, one) => sum + one.gameplay.length, 0);
     const alone = results.reduce((sum, one) => sum + one.gameplay.filter((path) => one.alone[path].ok).length, 0);
     const whole = results.filter((one) => one.whole.ok).length;
-    // A refusal's shape: its code and what it is of, counted by the projects it hits, then by its lines
-    const shapes = new Map(), codes = new Map(), counts = Object.fromEntries(Object.keys(groups).map((group) => [group, 0]));
+    // A refusal by its shape (what is said, whatever the names in it) and by the engine's name it is about, counted by the
+    // projects it hits, then by its lines
+    const shapes = new Map(), names = new Map(), counts = Object.fromEntries(Object.keys(groups).map((group) => [group, 0])), whys = new Map();
     const count = (into, key, problem, project) => {
         if (!into.has(key)) into.set(key, { key, projects: new Set(), lines: 0, group: new Map(), example: null });
         const one = into.get(key);
@@ -31,8 +32,9 @@ export function summary(id, name, results, groups) {
     for (const result of results) {
         for (const problem of refusals(result).values()) {
             counts[problem.group]++;
+            if (problem.why) whys.set(`${problem.group}: ${problem.why}`, (whys.get(`${problem.group}: ${problem.why}`) ?? 0) + 1);
             count(shapes, problem.shape, problem, result.id);
-            count(codes, problem.code || problem.stage, problem, result.id);
+            if (problem.name) count(names, problem.name, problem, result.id);
         }
     }
     const ranked = (of) => [...of.values()].sort((a, b) => b.projects.size - a.projects.size || b.lines - a.lines);
@@ -45,14 +47,17 @@ export function summary(id, name, results, groups) {
     const page = [
         `# ${name}`, "", said, "",
         "| Project | Scripts made simulated | Build alone | Whole | Refused lines | Left plain | The engine doesn't take |", "|---|---|---|---|---|---|---|",
-        ...results.map((one) => `| ${one.id} | ${one.gameplay.length} of ${one.scripts} | ${one.gameplay.filter((path) => one.alone[path].ok).length} | ${one.whole.ok ? "builds" : "refused"} | ${refusals(one).size} | ${one.whole.plain.length} | ${one.broken.length} |`),
-        "", "## By code", "", "| Code | Projects | Lines | Group | A line | What is said |", "|---|---|---|---|---|---|",
-        ...ranked(codes).map((one) => `| ${one.key} | ${one.projects.size} | ${one.lines} | ${mostly(one)} | \`${cell(short(one.example.text, 110))}\` | ${cell(short(one.example.message, 220))} |`),
-        "", "## By what is refused", "", "| What | Projects | Lines | Group | A line |", "|---|---|---|---|---|",
-        ...ranked(shapes).map((one) => `| ${cell(one.key)} | ${one.projects.size} | ${one.lines} | ${mostly(one)} | \`${cell(short(one.example.text, 110))}\` (${one.example.project}, ${one.example.file}:${one.example.line}) |`),
+        ...results.map((one) => `| ${one.id} | ${one.gameplay.length} of ${one.scripts} | ${one.gameplay.filter((path) => one.alone[path].ok).length} | ${one.whole.ok ? "builds" : one.gameplay.length ? "refused" : "none made simulated"} | ${refusals(one).size} | ${one.whole.plain.length} | ${one.broken.length} |`),
+        "", "## By what is said", "", "| Projects | Lines | Group | What is said | A line |", "|---|---|---|---|---|",
+        ...ranked(shapes).map((one) => `| ${one.projects.size} | ${one.lines} | ${mostly(one)} | ${cell(one.key)} | \`${cell(short(one.example.text, 110))}\` (${one.example.project}, ${one.example.file}:${one.example.line}) |`),
+        "", "## By the name it is about, where more than one project has it", "", "| Projects | Lines | Group | Name | A line |", "|---|---|---|---|---|",
+        ...ranked(names).filter((one) => one.projects.size > 1).map((one) => `| ${one.projects.size} | ${one.lines} | ${mostly(one)} | ${cell(one.key)} | \`${cell(short(one.example.text, 110))}\` |`),
+        "", "## By the rule that sorted it", "", "| Rule | Lines |", "|---|---|", ...[...whys].sort((a, b) => b[1] - a[1]).map(([why, lines]) => `| ${why} | ${lines} |`),
+        "", "## Left plain by the port tool", "", ...results.flatMap((one) => one.whole.plain.map(({ path, why }) => `- ${one.id} ${path}: ${short((why ?? "").replaceAll("\n", " "), 200)}`)),
+        "", "## Not taken by the engine or its language as they came, and left out", "", ...results.flatMap((one) => one.broken.map(({ path, why }) => `- ${one.id} ${path}${why ? `: ${short(why, 200)}` : ""}`)),
         "", "## Every refusal", "",
         ...results.flatMap((one) => [`### ${one.id}`, "", ...[...refusals(one).values()].map((problem) =>
-            `- ${problem.code || problem.stage} (${problem.group}) ${problem.file}:${problem.line} \`${short(problem.text, 200)}\`\n  ${problem.message.replaceAll("\n", "\n  ")}`), ""]),
+            `- ${problem.code || problem.stage} (${problem.group}${problem.why ? `: ${problem.why}` : ""}) ${problem.file}:${problem.line} \`${short(problem.text, 200)}\`\n  ${problem.message.replaceAll("\n", "\n  ")}`), ""]),
     ].join("\n");
     return { said, page };
 }

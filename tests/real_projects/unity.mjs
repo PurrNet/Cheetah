@@ -78,13 +78,13 @@ export async function prepare({ project, source, folder, tools, slot }) {
     found.components = await componentsOf(tools, found, slot);
     const ours = found.order.flatMap((one) => one.sources);
     // Scripts that don't compile as they came aren't measured: they are taken out, with those that fail without them
-    const broken = new Set(), why = [];
+    const broken = new Map(), why = [];
     for (let round = 0; round < 8; round++) {
         const errors = await compile(tools, folder, found, null, slot), files = new Set(errors.map((error) => error.file).filter((file) => ours.includes(file)));
         if (!errors.length) break;
         why.push(...errors.slice(0, 5).map((error) => `${error.file}(${error.line}): ${error.code} ${error.message}`));
         if (!files.size || round === 7) throw new Error(`it doesn't compile in this Unity: ${why.slice(0, 5).join("; ")}${found.without.length ? `\nPackages left out: ${found.without.join("; ")}` : ""}`);
-        for (const file of files) broken.add(file);
+        for (const file of files) broken.set(file, errors.find((error) => error.file === file).message);
         for (const one of found.order) one.sources = one.sources.filter((path) => !broken.has(path));
     }
     rmSync(join(folder, "Library/ScriptAssemblies"), { recursive: true, force: true });
@@ -92,7 +92,7 @@ export async function prepare({ project, source, folder, tools, slot }) {
     about.set(project.id, found);
     const code = (project.code ?? ["Assets"]).map((path) => `${path}/`), chosen = (path) => code.some((under) => `${path}/`.startsWith(under));
     const scripts = found.order.flatMap((one) => one.sources).filter(chosen).map((path) => ({ path, lines: linesOf(textOf(join(folder, path))) }));
-    return { scripts, broken: [...broken].filter(chosen).map((path) => ({ path })) };
+    return { scripts, broken: [...broken].map(([path, why]) => ({ path, why })).filter(({ path }) => chosen(path)) };
 }
 
 export const copy = (from, to) => cpSync(from, to, { recursive: true });

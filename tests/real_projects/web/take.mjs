@@ -20,8 +20,11 @@ function program() {
 // ---- Which classes ----
 
 const TICKS = ["update", "tick", "fixedUpdate"];
-// What shows, asks for keys, makes sound or runs the page, by the names games give it: this machine's
-const PLAIN = /(scene|game|app|engine|manager|hud|ui|menu|button|screen|overlay|camera|audio|sound|music|text|label|score|input|control(s|ler)?|keyboard|gamepad|render(er)?|debug|loader|particles?|effects?|shader|sky|postprocess\w*)$/i;
+// What shows, asks for keys, makes sound or runs the page, by the names games give classes and folders: this machine's
+const RUNS = /(scene|game|app|engine|manager|text|label|score|button|screen|overlay|control(s|ler)?|loader|sky|world)$/i;
+const SHOWS = new Set("hud ui gui menu menus camera cameras audio sound sounds sfx music input keyboard gamepad pointer render renderer rendering debug particle particles fx vfx effects shader shaders postprocess postprocessing scenes atmosphere info loading".split(" "));
+const shows = (name) => name.split(/[^A-Za-z]+|(?<=[a-z])(?=[A-Z])/).some((word) => SHOWS.has(word.toLowerCase()));
+const isPlain = (name) => RUNS.test(name) || shows(name);
 const isTime = (name) => /^(_?time|now|_?delta\w*|_?dt|_?elapsed\w*|time_?step|seconds|t)$/i.test(name);
 const named = (node) => (node.heritageClauses ?? []).find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword)?.types[0];
 
@@ -32,14 +35,30 @@ function lines(files) {
     for (const one of all.values()) one.base = named(one.node)?.expression.getText(one.file) ?? "";
     for (const one of all.values()) for (one.top = one; all.has(one.top.base) && one.top.base !== one.top.name; one.top = all.get(one.top.base));
     const ticks = new Set([...all.values()].filter((one) => one.node.members.some((member) => ts.isMethodDeclaration(member) && member.body && TICKS.includes(member.name.getText(one.file)))).map((one) => one.top.name));
-    return [...all.values()].map((one) => ({ ...one, ticks: ticks.has(one.top.name), plain: PLAIN.test(one.top.name) || PLAIN.test(one.name) || /(Scene|Game|Camera|Text|Container|Controls|Layer|Zone)$/.test(one.top.base) || !!one.node.typeParameters }));
+    return [...all.values()].map((one) => ({ ...one, ticks: ticks.has(one.top.name), plain: isPlain(one.top.name) || isPlain(one.name) || at(one.file.fileName).split("/").slice(0, -1).some(shows) || /(Scene|Game|Camera|Text|Container|Controls|Layer|Zone)$/.test(one.top.base) || !!one.node.typeParameters }));
 }
 
 // ---- The marks ----
 
-function mark({ files }) {
+/** The lines of classes whose tick another class of the match's calls itself: it stays that class's to call */
+function driven(program, all, taken) {
+    const types = program.getTypeChecker(), found = new Set();
+    for (const { node, top } of taken) {
+        const look = (inner) => {
+            if (ts.isCallExpression(inner) && ts.isPropertyAccessExpression(inner.expression) && TICKS.includes(inner.expression.name.text) && inner.expression.expression.kind !== ts.SyntaxKind.SuperKeyword) {
+                const owner = types.getResolvedSignature(inner)?.declaration?.parent, name = owner?.name?.text;
+                for (const one of all) if (one.name === name || ts.isInterfaceDeclaration(owner ?? inner) && (one.node.heritageClauses ?? []).some((clause) => clause.types.some((type) => type.expression.getText(one.file) === name))) if (one.top.name !== top.name) found.add(one.top.name);
+            }
+            ts.forEachChild(inner, look);
+        };
+        look(node);
+    }
+    return found;
+}
+
+function mark({ all: program, files }) {
     const all = lines(files), whole = asked.chosen.includes("."), tops = new Set(all.filter((one) => one.ticks && !one.plain && (whole || asked.chosen.includes(at(one.file.fileName)))).map((one) => one.top.name));
-    const taken = all.filter((one) => tops.has(one.top.name) && one.ticks), edits = new Map(), ported = new Map();
+    const taken = all.filter((one) => tops.has(one.top.name) && one.ticks), calledByAnother = driven(program, all, taken), edits = new Map(), ported = new Map();
     for (const { node, file, base, top, name } of taken) {
         const own = edits.get(file) ?? edits.set(file, []).get(file), uses = new Set(["Simulated"]), first = top.name === name;
         ported.set(at(file.fileName), whole || asked.chosen.includes(at(file.fileName)) ? "chosen" : `it is in one line of classes with ${top.name}`);
@@ -50,17 +69,23 @@ function mark({ files }) {
         }
         for (const member of node.members) {
             const starts = member.getStart(file), called = member.name?.getText(file);
-            if (ts.isConstructorDeclaration(member) && member.body && first && base) {
+            if (ts.isConstructorDeclaration(member) && member.body && first && !base) own.push([member.body.getStart(file) + 1, member.body.getStart(file) + 1, " super();"]);
+            else if (ts.isConstructorDeclaration(member) && member.body && first) {
                 const look = (inner) => {
                     if (ts.isCallExpression(inner) && inner.expression.kind === ts.SyntaxKind.SuperKeyword) own.push([inner.getStart(file), inner.end, "super()"]);
                     else ts.forEachChild(inner, look);
                 };
                 look(member.body);
-            } else if (ts.isMethodDeclaration(member) && member.body && TICKS.includes(called) && member.parameters.every((one) => ts.isIdentifier(one.name) && isTime(one.name.text))) {
+            } else if (ts.isMethodDeclaration(member) && member.body && TICKS.includes(called) && !calledByAnother.has(top.name) && member.parameters.every((one) => ts.isIdentifier(one.name) && isTime(one.name.text))) {
                 // One that overrides a tick of the line is one by its base's mark
                 const over = all.some((other) => other.top.name === top.name && other.name !== name && isUnder(all, name, other.name) && other.node.members.some((theirs) => theirs.name?.getText(other.file) === called));
                 if (!over) own.push([starts, starts, "@simulate "]), uses.add("simulate");
                 const ms = member.parameters.length > 1 ? " * 1000" : "", kinds = member.parameters.map((one) => (/time$|now|^t$/i.test(one.name.text) ? `Match.time${ms}` : `Match.deltaTime${ms}`));
+                const look = (inner) => {
+                    if (ts.isCallExpression(inner) && inner.arguments.length && inner.expression.getText(file) === `super.${called}`) own.push([inner.arguments.pos, inner.arguments.end, ""]);
+                    ts.forEachChild(inner, look);
+                };
+                look(member.body);
                 if (member.parameters.length) {
                     own.push([member.parameters.pos, member.parameters.end, ""], [member.body.getStart(file) + 1, member.body.getStart(file) + 1, ` const ${member.parameters.map((one, i) => `${one.name.text} = ${kinds[i]}`).join(", ")};`]);
                     uses.add("Match");
