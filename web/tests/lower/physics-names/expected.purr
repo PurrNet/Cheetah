@@ -59,6 +59,7 @@ event(Box3D.Hit h) Ball_bump(mut Ball purrSelf)
 event(Box3D.Touched) Ball_meet(mut Ball purrSelf)
 {
     purrSelf.meets += 1;
+    this.Send(Touched { by = 1 });
 }
 
 event(Hit h) Ball_hit(mut Ball purrSelf)
