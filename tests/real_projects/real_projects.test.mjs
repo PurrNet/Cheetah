@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { compare } from "./baseline.mjs";
+import { compare, packed, unpacked } from "./baseline.mjs";
 import { groupOf, nameOf, shapeOf } from "./groups.mjs";
 
 const refusal = (hash, more = {}) => ({ key: `PCS0300|${more.file ?? "A.cs"}|${hash}`, code: "PCS0300", file: "A.cs", line: 3, message: "`uint` isn't supported.", text: "uint a;", group: "refused", ...more });
@@ -53,6 +53,12 @@ test("a line refused that wasn't is worse, but where others went it may only sho
 test("what went of one script hides nothing new of another", () => {
     const more = { file: "B.cs" }, before = baselineOf(result([refusal("w")], { "A.cs": [refusal("a")], "B.cs": [refusal("b", more)] }));
     assert.equal(compare(before, [result([refusal("w")], { "A.cs": [], "B.cs": [refusal("b", more), refusal("c", more)] })]).worse.length, 1);
+});
+
+test("the baseline keeps each refusal once and gives back every build", () => {
+    const other = refusal("c", { file: "a b/C.cs" }), now = baselineOf(result([refusal("a"), refusal("b"), other], { "A.cs": [refusal("a"), other], "B.cs": [] }))["unity/one"], small = packed(now);
+    assert.deepEqual([small.refused.length, small.whole, small.alone["B.cs"]], [3, "0-2", "builds"]);
+    assert.deepEqual(unpacked(JSON.parse(JSON.stringify(small))), now);
 });
 
 test("each refusal falls under one group", () => {

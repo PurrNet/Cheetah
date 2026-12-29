@@ -3,10 +3,12 @@
 //   bug       a crash, a hang, purrc's error about Purr the front end wrote, or C# that doesn't compile where the project's did
 //   message   what is said is known to be wrong or of no use there (WRONG, each found by reading a refusal beside its code)
 //   outside   the line, or what the message names, is what docs/pages/porting.md and views.md leave to this machine: UI, sound,
-//             cameras, particles, animation, files, the engine's own networking, the page or the window
+//             cameras, particles, animation, files, the engine's own networking, the page or the window. Or its script is, by its name
 //   refused   everything else: ordinary code of a match
 //
-// `why` says which rule it was. How often they were wrong, read by hand: README.md.
+// `why` says which rule it was. Read by hand beside their code, 70 refusals picked at random (14 a front end), none of them
+// seen while the rules were made: 6 were sorted wrong (Unity 3, web 3), 5 of them called refused where they only show or are
+// the window's. So what is said to be refused is a little too much. Those six are in the rules since.
 
 export const GROUPS = {
     outside: { short: "that aren't the match's (UI, sound, files, network)" },
@@ -17,19 +19,19 @@ export const GROUPS = {
 
 // Each engine's names for what isn't the match's. Whole words, but for those with a * of their own
 const OUTSIDE = {
-    UI: /\b(UI|GUI\w*|HUD\w*|\w*(Label|Button|Canvas|CanvasLayer|CanvasGroup|Panel|Slider|Toggle|TextMesh|TextMeshPro\w*|TMP_\w+|RectTransform|ProgressBar|TextureRect|TextureProgress\w*|RichText\w*|Dropdown|InputField|UserWidget|Widget\w*|Tooltip|EventSystem|Cursor|Crosshair|Scoreboard)|\w*(label|button|canvas|panel|hud|tooltip|widget|crosshair)|Text|Image|RawImage|Control|AHUD|GEngine|AddOnScreenDebugMessage|SetInputMode\w*|\w*KeyMapping\w*|FInputMode\w*|EMouseCursor\w*|bShowMouseCursor|mouse_mode|MouseMode\w*|[Tt]r(?=\())\b/,
+    UI: /\b(UI|UI[A-Z]\w*|GUI\w*|HUD\w*|\w*(Label|Button|Canvas|CanvasLayer|CanvasGroup|Panel|Slider|Toggle|TextMesh|TextMeshPro\w*|TMP_\w+|RectTransform|ProgressBar|TextureRect|TextureProgress\w*|RichText\w*|Dropdown|InputField|UserWidget|Widget\w*|Tooltip|EventSystem|Cursor|Crosshair|Scoreboard)|\w*(label|button|canvas|panel|hud|tooltip|widget|crosshair)|Text|Image|RawImage|Control|AHUD|GEngine|AddOnScreenDebugMessage|SetInputMode\w*|\w*KeyMapping\w*|FInputMode\w*|EMouseCursor\w*|bShowMouseCursor|mouse_mode|MouseMode\w*|[Tt]r(?=\())\b/,
     sound: /\b(\w*(Audio|Sound|Music|Sfx|SFX)\w*|\w*(audio|sound|music|sfx)\w*|PlayOneShot|FMOD\w*|AkAudio\w*)\b/,
     camera: /\b(\w*Camera\w*|camera\w*|\w*_camera|cam|SpringArm\w*|CineMachine\w*|Cinemachine\w*)\b/,
     particles: /\b(\w*(Particle|Particles|ParticleSystem|Niagara|Emitter|Trail|TrailRenderer|LineRenderer|Decal|Vfx|VFX|FX)\w*|\w*(particle|particles|emitter|emitting|trail|_fx|vfx)\w*)\b/,
-    looks: /\b(\w*(Material|Renderer|Shader|Texture|Tween|Sprite|MeshInstance|SpotLight|PointLight|OmniLight|DirectionalLight|SkyLight)\w*|DrawDebug\w*|modulate|self_modulate|tint|setTint|clearTint|setFrame|setDepth|setOrigin|setAlpha|setFlip[XY]?|flip[XY]|lineStyle|beginPath|lineTo|strokePath|flip_[hv]|Flip[HV])\b/,
+    looks: /\b(\w*(Material|Renderer|Shader|Texture|Tween|Sprite|MeshInstance|SpotLight|PointLight|OmniLight|DirectionalLight|SkyLight)\w*|DrawDebug\w*|modulate|self_modulate|tint|setTint|clearTint|setFrame|setDepth|setOrigin|setAlpha|setFlip[XY]?|flip[XY]|lineStyle|beginPath|lineTo|(stroke|fill)[A-Z]\w*|flip_[hv]|Flip[HV])\b/,
     animation: /\b(\w*([aA]nimationController|Animator|AnimationPlayer|AnimationTree|AnimInstance|AnimMontage|Montage|AnimatedSprite)\w*|\w*(Anim|Animation|animator|anim|animation|animations|animated_sprite\w*)|anims|SetTrigger|SetBool|SetFloat|CrossFade)\b/,
     files: /\b(File|Directory|StreamReader|StreamWriter|PlayerPrefs|FileAccess|DirAccess|ConfigFile|ResourceSaver|USaveGame\w*|\w*SaveGame\w*|FFileHelper|localStorage|sessionStorage|JsonUtility|BinaryFormatter|user:\/\/)\b/,
     network: /\b(UnityWebRequest|HTTPRequest|HttpClient|multiplayer|rpc\w*|Rpc\w*|NetMulticast|Replicated|ReplicatedUsing|DOREPLIFETIME\w*|GetLifetimeReplicatedProps|HasAuthority|GetLocalRole|SetReplicates\w*|bReplicates|ForceNetUpdate|MultiplayerPeer|WebSocket|socket|Photon\w*|NetworkBehaviour|OnRep_\w+|FHttp\w*|\w*Analytics\w*|OnlineSession\w*|OnlineSubsystem\w*)\b/,
-    "the page or the window": /\b(document|window|DisplayServer|Screen|get_viewport|GetViewport|ViewportClient|GameViewport|Application|URL|OpenURL|navigator|UGameUserSettings|GameUserSettings)\b/,
+    "the page or the window": /\b(document|window|DisplayServer|Screen|Resolution|get_viewport|GetViewport|ViewportClient|GameViewport|Application|URL|OpenURL|navigator|UGameUserSettings|GameUserSettings)\b/,
 };
 
 // A script that is one of these by its own name, a word of it: `CameraFollow`, `ui_popup`, `SaveData`
-const SCRIPTS = { UI: /^(ui|hud|gui|menu|popup|button|label|crosshairs?)$/, camera: /^camera$/, sound: /^(audio|sound|sounds|music)$/, files: /^save$/ };
+const SCRIPTS = { UI: /^(ui|hud|gui|menu|popup|button|label|crosshairs?)$/, camera: /^camera$/, sound: /^(audio|sound|sounds|music)$/, files: /^save$/, particles: /^(vfx|fx|particles?)$/ };
 
 // A message that is wrong or of no use where it is said: its code, what it says, and the line it is said of. Each was seen
 const WRONG = [

@@ -62,11 +62,35 @@ export function summary(name, results, groups) {
     return { said, page };
 }
 
-/** The refusals of one build as the baseline has them: "code#hash of the line", and "code@file#hash" of another file's. */
-const kept = (problems, path) => [...new Set(problems.map(({ key }) => {
+/** The refusals of one build as the baseline has them: "code@file#hash of the line". */
+const kept = (problems) => [...new Set(problems.map(({ key }) => {
     const [code, file, hash] = key.split("|");
-    return `${code}${file === path ? "" : `@${file.replaceAll(" ", "%20")}`}#${hash}`;
+    return `${code}@${file.replaceAll(" ", "%20")}#${hash}`;
 }))].sort();
+
+/** A project as baseline.json has it: each refusal once, in `refused`, and each build as their places there ("0-12 15"). */
+export function packed({ whole, alone }) {
+    const places = new Map(), place = (key) => places.get(key) ?? places.set(key, places.size).get(key);
+    const pack = (build) => {
+        if (build === "builds") return build;
+        const runs = [];
+        for (const at of build.split(" ").filter(Boolean).map(place).sort((a, b) => a - b)) {
+            if (runs.at(-1)?.[1] === at - 1) runs.at(-1)[1] = at;
+            else runs.push([at, at]);
+        }
+        return runs.map(([from, to]) => (from === to ? from : `${from}-${to}`)).join(" ");
+    };
+    const builds = { whole: pack(whole), alone: Object.fromEntries(Object.entries(alone).map(([path, build]) => [path, pack(build)])) };
+    return { refused: [...places.keys()], ...builds };
+}
+
+export function unpacked({ refused, whole, alone }) {
+    const unpack = (build) => (build === "builds" ? build : build.split(" ").filter(Boolean).flatMap((run) => {
+        const [from, to = from] = run.split("-").map(Number);
+        return refused.slice(from, to + 1);
+    }).join(" "));
+    return { whole: unpack(whole), alone: Object.fromEntries(Object.entries(alone).map(([path, build]) => [path, unpack(build)])) };
+}
 
 /**
  * This run held to the baseline. Worse: a project or a script that built and doesn't, a script the port no longer takes, and
@@ -77,30 +101,30 @@ export function compare(baseline, results) {
     const now = {}, worse = new Set(), better = [], shown = new Set();
     for (const result of results) {
         const { id, whole, alone, gameplay } = result, before = baseline[id];
-        now[id] = { whole: whole.ok ? "builds" : kept(whole.problems).join(" "), alone: Object.fromEntries(gameplay.map((path) => [path, alone[path].ok ? "builds" : kept(alone[path].problems, path).join(" ")])) };
+        now[id] = { whole: whole.ok ? "builds" : kept(whole.problems).join(" "), alone: Object.fromEntries(gameplay.map((path) => [path, alone[path].ok ? "builds" : kept(alone[path].problems).join(" ")])) };
         if (!before) {
             shown.add(`${id}: not in the baseline yet`);
             continue;
         }
-        const held = (was, build, path, name) => {
+        const held = (was, build, name) => {
             if (build.ok) {
                 if (was !== "builds") better.push(`${id}: ${name} builds now`);
                 return;
             }
             if (was === "builds") return void worse.add(`${id}: ${name} built, and is refused${build.problems.length ? `: ${short(build.problems[0].message)}` : ""}`);
-            const had = was.split(" ").filter(Boolean), has = kept(build.problems, path), gone = had.filter((key) => !has.includes(key)).length;
+            const had = was.split(" ").filter(Boolean), has = kept(build.problems), gone = had.filter((key) => !has.includes(key)).length;
             for (const problem of build.problems) {
-                if (had.includes(kept([problem], path)[0])) continue;
+                if (had.includes(kept([problem])[0])) continue;
                 const line = `${id}: ${problem.file}:${problem.line}: ${problem.code || problem.stage}: ${short(problem.message.split("\n")[0])}${problem.text ? `\n    ${short(problem.text)}` : ""}`;
                 if (gone) shown.add(`shown now that others are gone: ${line}`);
                 else worse.add(line);
             }
             if (gone) better.push(`${id}: ${gone} refusals of ${name} are gone`);
         };
-        held(before.whole, whole, undefined, "the whole project");
+        held(before.whole, whole, "the whole project");
         for (const path of new Set([...Object.keys(before.alone), ...gameplay])) {
             if (!alone[path]) worse.add(`${id}: ${path} is no longer made simulated`);
-            else if (before.alone[path] !== undefined) held(before.alone[path], alone[path], path, path);
+            else if (before.alone[path] !== undefined) held(before.alone[path], alone[path], path);
             else shown.add(`${id}: ${path} is made simulated now`);
         }
     }

@@ -25,7 +25,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { fetchProject } from "./fetch.mjs";
 import { groupOf, GROUPS, nameOf, shapeOf } from "./groups.mjs";
-import { compare, summary } from "./baseline.mjs";
+import { compare, packed, summary, unpacked } from "./baseline.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FRONTENDS = { unity: "Unity C#", godot: "Godot GDScript", "godot-csharp": "Godot C#", unreal: "Unreal C++", web: "web TypeScript" };
@@ -134,10 +134,11 @@ console.log(`\n${report.said}\nEvery refusal with its line: ${join(work, `${opti
 if (options.mine) process.exit(unmeasured.length ? 2 : 0);
 
 const file = join(here, "baseline.json"), baseline = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
-const found = compare(baseline[options.frontend] ?? {}, results);
+const each = (projects, does) => Object.fromEntries(Object.entries(projects ?? {}).map(([id, project]) => [id, does(project)]));
+const found = compare(each(baseline[options.frontend], unpacked), results);
 for (const line of [...found.better, ...found.shown]) console.log(line);
 if (options.write) {
-    baseline[options.frontend] = { ...(options.only || unmeasured.length ? baseline[options.frontend] : {}), ...found.now };
+    baseline[options.frontend] = { ...(options.only || unmeasured.length ? baseline[options.frontend] : {}), ...each(found.now, packed) };
     writeFileSync(file, `${JSON.stringify(Object.fromEntries(Object.keys(FRONTENDS).filter((name) => baseline[name]).map((name) => [name, baseline[name]])), null, 1)}\n`);
     console.log(`Written: ${file}`);
 } else if (found.worse.length) {
