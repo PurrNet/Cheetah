@@ -45,8 +45,9 @@ static posed_need posed_mark(node *n, const node *a, const anim_pair *x, const c
     for (int i = 0; !animator_owned(n) && i < n->child_count; i++) {
         node *c = n->children[i];
         if (!in_match(c)) continue;
-        char *below = grab(strlen(path) + strlen(c->name) + 2);
-        sprintf(below, "%s/%s", path, c->name);
+        const size_t size = strlen(path) + strlen(c->name) + 2;
+        char *below = grab(size);
+        snprintf(below, size, "%s/%s", path, c->name);
         const posed_need need = posed_mark(c, a, x, below);
         if (need > under) under = need;
         free(below);
