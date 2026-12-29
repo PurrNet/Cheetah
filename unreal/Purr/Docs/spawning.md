@@ -140,6 +140,10 @@ simulated code reads that player's input too, with nothing to write.
 Children here are the Actors [attached](#changing-the-parent) to it. To give each one its own owner instead, turn off
 **Project Settings > Plugins > PurrNet Cheetah > Propagate Ownership** ([A game's settings](settings.md)).
 
+### A player's own object
+
+Look through the class's Actors for the one whose `OwnerId` is the player.
+
 A player takes or hands back an object by sending a command: see [Commands](commands.md).
 
 ## Finding objects, and other objects' fields

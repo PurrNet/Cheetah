@@ -128,6 +128,10 @@ simulated code reads that player's input too, with nothing to write.
 To give each child its own owner instead, set `purr({ propagateOwnership: false })` in `vite.config.ts`
 ([A game's settings](settings.md)).
 
+### A player's own object
+
+Look through `T.findAll()` for the object whose `owner` is the player.
+
 A player takes or hands back an object by sending a command: see [Commands](commands.md).
 
 ## Finding objects, and other objects' fields

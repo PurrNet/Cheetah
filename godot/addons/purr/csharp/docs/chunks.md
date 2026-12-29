@@ -95,8 +95,7 @@ public partial class WorldStreamer : SimulatedIdentity
     [On<Events.PlayerJoined>]
     void Join(Events.PlayerJoined e)
     {
-        foreach (var theirs in FindAll<Explorer>())
-            if (theirs.OwnerId == e.Player) return;   // they came back, and still have it
+        if (Match.TryGetPlayer<Explorer>(e.Player, out _)) return;   // they came back, and still have it
 
         var player = ExplorerScene.Instantiate<Explorer>();
         player.Position = Vector3.Zero;
