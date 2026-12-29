@@ -4529,12 +4529,15 @@ void CheckBlueprints(UGameInstance* Game, UWorld* World, const FString& Only, co
 	Check(Wait->bHasCompilerMessage && Wait->ErrorType == EMessageSeverity::Error && Wait->ErrorMsg.Contains(TEXT("Type the function's name in Function Name")), TEXT("and says so on the node"));
 	Wait->BreakAllNodeLinks();
 	Brain.Compile();
-	UEdGraphNode* Early = Brain.Call(AActor::StaticClass(), TEXT("K2_DestroyActor"));
+	UEdGraphNode* Early = Brain.Call(AMark::StaticClass(), TEXT("Spend")); // Its own function, before its On Early Spawned
 	Brain.Wire(Keep, TEXT("Output_Get"), Early, TEXT("self"));
 	Brain.Then(Poke, Early);
 	Brain.Compile();
 	Check(!FPurrBuild::Build(World) && Early->bHasCompilerMessage && Early->ErrorMsg.Contains(TEXT("spawns at the end of the tick")), TEXT("what purr refuses is said on its node too"));
 	Early->BreakAllNodeLinks();
+	Early = Brain.Call(AActor::StaticClass(), TEXT("K2_AddActorWorldOffset")); // What any Actor has, it has at once
+	Brain.Wire(Keep, TEXT("Output_Get"), Early, TEXT("self"));
+	Brain.Then(Poke, Early);
 	Brain.Compile();
 	Check(FPurrBuild::Build(World) && !Early->bHasCompilerMessage && !Wait->bHasCompilerMessage, TEXT("which is taken back when it's mended"));
 }

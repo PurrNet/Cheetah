@@ -292,13 +292,16 @@ static func with_scene_values(text: String, values: Dictionary) -> String:
 				lines[i] = "%s GodotScene%s__%s() { return %s; }%s%s" % [made[2], made[0], made[1].trim_prefix("@"),
 					_purr_literal(values[key], -1), SCENE_MARK, of]
 			continue
-		lines[i] = "%s GodotScene%s_%s() { return %s; }%s%s" % [made[1], made[0], made[1].replace(".", "_"),
-			_component(made[1], values.get(of, {})), SCENE_MARK, of]
+		if values.has(of):   # (a body the bake wrote nothing of keeps what purr-cs did)
+			var its = values[of]
+			lines[i] = "%s GodotScene%s_%s() { return %s; }%s%s" % [made[1], made[0], made[1].replace(".", "_"),
+				its if its is String else _component(made[1], its), SCENE_MARK, of]
 	return "\n".join(lines)
 
 
-# A spawn `as Enemy` of a scene whose root is a Ghost, which extends Enemy: the Ghost's own component goes on it too, as the
-# scene has it. The mark goes, so that a line is given them once
+# A spawn with what the scene's root has besides: the component of a class that extends the one the line names (a Ghost made
+# `as Enemy`), its shapes, layers and settings (_spawned_values), and its mode, but where the code set one. The mark goes, so
+# that a line is given them once
 static func _as_whole(line: String, values: Dictionary) -> String:
 	var at := line.find(SPAWN_MARK)
 	var made := line.substr(at + SPAWN_MARK.length()).strip_edges().split(" ")
@@ -307,6 +310,10 @@ static func _as_whole(line: String, values: Dictionary) -> String:
 	var more := ""
 	for c: String in chain.slice(own + 1) if own >= 0 else []:
 		more += _component(c, values.get(made[0] + " " + c, {})) + ", "
+	for key: String in ["@more", "@mode"]:
+		var its: String = values.get(made[0] + " " + key, "").trim_prefix(", ")   # (_put_on)
+		if its != "" and not (key == "@mode" and line.contains("Godot.ProcessMode {")):
+			more += its + ", "
 	var scene := "GodotScene { scene = %s }" % made[0]
 	return line.substr(0, at).replace(scene, more + scene)
 
@@ -812,18 +819,15 @@ func _spawners(nodes: Array, file: String, scenes: Array, resolved: Array) -> Di
 
 # What spawns a scene for a player spawner: its root as the code that makes one spawns it (Lowerer.Godot.Nodes.cs,
 # GodotSpawnStatements); the rest of it follows by its GodotScene, as theirs does
-static func _spawned_root(i: int, s: Dictionary) -> String:
+static func _spawned_root(i: int, s: Dictionary, turns := false) -> String:
 	var parts := _values({"chain_comps": s.root.get("chain_comps", []), "animator": s.root.get("animator", false), "animator_desc": s.root.get("animator_desc", {})})
 	var type: String = s.body.get("type", "")
 	if type != "" and s.typed_body:
-		var still: String = "type = %s.BodyType.Static, " % ("Box2D" if s.flat else "Box3D") if type == "Static" else ""
-		parts.append(("Box2D.Body { %sposition = flatPosition, angle = flatRotation }" if s.flat else "Box3D.Body { %sposition = position, rotation = rotation }") % still)
-		if s.body.has("vehicle"):
-			parts.append("Vehicles.Vehicle")
-		if type == "Character":
-			parts.append("Godot.Character2D" if s.flat else "Godot.Character3D")
+		parts.append_array(_body_components(s.merged({"place": "flatPosition", "turn": "flatRotation"}) if s.flat else s))
 	else:
 		parts.append("Transform { localPosition = position, localRotation = rotation }")
+	if turns:
+		parts.append_array(_modes_of(s))
 	parts.append("GodotScene { scene = %d }" % i)
 	parts.append("Owner { player = owner }")
 	return "return Spawn(%s);" % ", ".join(parts)
@@ -1499,7 +1503,8 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 			out.append(PurrLower.levels_code(level_paths, _level_text.contains("Godot.Levels.Named("), false, PackedStringArray(), false).strip_edges(false, true))
 			out.append("")
 
-	# Attach baked Box3D / Box2D shapes, settings, and body properties onto dynamically spawned PackedScene entities.
+	# The bodies of the scenes code makes: a root of a body's class is spawned with its own (_spawned_values), and here the
+	# shapes it has beside them are
 	for flat in [false, true]:
 		var made := []
 		for idx in resolved_scenes.size():
@@ -1508,29 +1513,32 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 		var dim := "2D" if flat else "3D"
 		if made.is_empty() or phys_mode != dim.to_lower():
 			continue
-		out.append("event(EarlySpawned) GodotCSharp_AttachSceneBodies%s(GodotScene gs, mut Box%s.Body body)" % [dim, dim])
-		out.append("{")
+		var beside := PackedStringArray()
 		for entry in made:
-			var b: Dictionary = entry.scene.body
-			out.append("    if (gs.scene == %d)" % entry.index)
-			out.append("    {")
-			for given in PurrLower.body_settings_2d(b) if flat else PurrLower.body_settings_3d(b):
-				# The speed the code that spawned it gave it stays
-				var unset: String = {"velocity": "if (Math.LengthSq(body.velocity) == 0.0) ", "spin": "if (body.spin == 0.0) ",
-					"angularVelocity": "if (Math.LengthSq(body.angularVelocity) == 0.0) "}.get(given[0], "")
-				out.append("        %sbody.%s = %s;" % [unset, given[0], given[1]])
-			for comp in _body_components(entry.scene).slice(1):
-				if comp != "Vehicles.Vehicle":   # the code that made it gave it one
-					out.append("        this.Add(%s);" % comp)
-			for part in _parts_beside(entry.scene):
-				out.append("        Spawn(%s);" % (part % "this"))
-			out.append("    }")
-		out.append("}")
-		out.append("")
+			if not _made_with_body(entry.scene):
+				continue
+			_spawned_values(entry.index, entry.scene)
+			var parts := _parts_beside(entry.scene)
+			if parts.is_empty():
+				continue
+			beside.append("    if (gs.scene == %d)" % entry.index)
+			beside.append("    {")
+			for part in parts:
+				beside.append("        Spawn(%s);" % (part % "this"))
+			beside.append("    }")
+		if not beside.is_empty():
+			out.append("event(EarlySpawned) GodotCSharp_AttachSceneBodies%s(GodotScene gs, with Box%s.Body)" % [dim, dim])
+			out.append("{")
+			out.append_array(beside)
+			out.append("}")
+			out.append("")
 		out.append_array(_give_bodies(made, dim))
 
 	if _turns:
-		out.append_array(_scene_modes(resolved_scenes))
+		for i in resolved_scenes.size():
+			var its := _modes_of(resolved_scenes[i])
+			_scene_values["%d @mode" % i] = its[0]
+			_put_on(i, its.slice(1))
 
 	# The nodes under the root of a scene code makes
 	var nested := false
@@ -1565,7 +1573,7 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 	var has_spawner := func(s: Dictionary) -> bool: return s.nodes.any(func(n: Dictionary) -> bool: return n.has("spawner"))
 	if has_spawner.call({"nodes": scene_nodes}) or levels.any(has_spawner):
 		out.append(PurrLowerSpawner.text(spawned.keys().map(func(i: int) -> Dictionary:
-			return {"number": i, "flat": resolved_scenes[i].flat, "spawn": _spawned_root(i, resolved_scenes[i])})))
+			return {"number": i, "flat": resolved_scenes[i].flat, "spawn": _spawned_root(i, resolved_scenes[i], _turns)})))
 		out.append("")
 
 	# Embed local event hooks so Purr delivers lifecycle & [On<T>, Local] events to PurrRunner.
@@ -1628,7 +1636,14 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 	_mesh_fields = {}
 	var lower := PurrLower.new()
 	lower.flat = phys_mode == "2d"
-	var text := PurrLowerLayers.resolve(lower, "\n".join(out) + "\n", _layers_in_code(game_text))
+	# (what the lines that make a scene are given of its root, in the game's text, meets the same bodies: _spawned_values)
+	const APART := "\n@@spawned@@\n"
+	var spawned_with := _scene_values.keys().filter(func(key: String) -> bool: return _scene_values[key] is String)
+	var text := PurrLowerLayers.resolve(lower, "\n".join(out) + "\n" + "".join(spawned_with.map(func(key: String) -> String: return APART + _scene_values[key])), _layers_in_code(game_text))
+	var each := text.split(APART)
+	text = each[0]
+	for i in spawned_with.size():
+		_scene_values[spawned_with[i]] = each[i + 1]
 	for e in lower.errors:
 		diagnostics.append(e.merged({"severity": "error", "notes": []}))
 	return text
@@ -1637,8 +1652,8 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 # What a C# game's code does of collision layers, for PurrLowerLayers.resolve: Lowerer.Godot.cs says a query's mask that may
 # leave layer 1 out in a line, `// @layers masks`
 static func _layers_in_code(game_text: String) -> Dictionary:
-	return {"kept": game_text.contains("Godot.Layers"), "masked": game_text.contains("// @layers masks"),
-		"tagged": game_text.contains("Godot.SetLayer(") or game_text.contains("Godot.SetMask(")}
+	var sets := game_text.contains("Godot.SetLayer(") or game_text.contains("Godot.SetMask(")
+	return {"kept": sets or game_text.contains("Godot.Layers"), "masked": game_text.contains("// @layers masks"), "tagged": sets}
 
 
 # The lines that spawn a scene's nodes, in its fill (the main scene's or a level's): its static bodies, its simulated
@@ -1853,7 +1868,7 @@ func _spawn_parts(idx: int, s: Dictionary) -> PackedStringArray:
 	var box := "Box2D" if flat else "Box3D"
 	var body: bool = not (s.body as Dictionary).is_empty()
 	# One whose class is a plain node's is made with a Transform (GodotCSharp_GiveSceneBodies)
-	var by_body: bool = body and s.get("typed_body", s.body.get("type", "") != "Static")
+	var by_body: bool = body and _made_with_body(s)
 	var above_root: bool = body and _over(s)
 	var out := PackedStringArray()
 	var one: Variant = Vector2.ONE if flat else Vector3.ONE
@@ -1928,15 +1943,37 @@ func _over(s: Dictionary) -> bool:
 	return PurrLowerCarried.any_under_root(s.nodes + s.fixed) or _navigation.of_made(s.path) != ""
 
 
-# The `ProcessMode` of the root of each scene code makes, as the scene has it: one the code set before it was added stays
-static func _scene_modes(scenes: Array) -> PackedStringArray:
-	var out := PackedStringArray(["event(EarlySpawned) GodotCSharp_SceneModes(GodotScene gs, World world)", "{"])
-	for i in scenes.size():
-		var its: Array = PurrLowerOff.components(scenes[i].root, {"mode": scenes[i].root.get("off", {}).get("mode", 0), "between": 0}, true)
-		out.append("    if (gs.scene == %d%s) this.Add(%s);" % [i, " && !world.Has<Godot.ProcessMode>(this)", its[0]])
-		for more: String in its.slice(1):
-			out.append("    if (gs.scene == %d) this.Add(%s);" % [i, more])
-	return out + PackedStringArray(["}", ""]) if not scenes.is_empty() else PackedStringArray()
+# The `ProcessMode` of the root of a scene code makes, as the scene has it, and whether its body stays while it's off
+static func _modes_of(s: Dictionary) -> Array:
+	return PurrLowerOff.components(s.root, {"mode": s.root.get("off", {}).get("mode", 0), "between": 0}, true)
+
+
+# Whether the root of a scene code makes is spawned with its body: its class is a body's own (_typed_body)
+static func _made_with_body(s: Dictionary) -> bool:
+	return s.get("typed_body", s.body.get("type", "") != "Static")
+
+
+# What the Spawn of a scene's root is given of its body, for with_scene_values: the body's settings and a character's in the
+# functions purr-cs reads them from, which the code sets its own values over, and the rest on the line itself
+func _spawned_values(i: int, s: Dictionary) -> void:
+	var settings := {}
+	for given in PurrLower.body_settings_2d(s.body) if s.flat else PurrLower.body_settings_3d(s.body):
+		settings[given[0]] = given[1]
+	_scene_values["%d Box%s.Body" % [i, "2D" if s.flat else "3D"]] = settings
+	var more := []
+	for comp in _body_components(s).slice(1):
+		if comp.begins_with("Godot.Character"):
+			_scene_values["%d %s" % [i, comp.get_slice(" ", 0)]] = comp
+		elif comp != "Vehicles.Vehicle":   # (the line has it)
+			more.append(comp)
+	_put_on(i, more)
+
+
+# ...and each of these on the line, a comma before it as the marks of its layers are read with (PurrLowerLayers.resolve)
+func _put_on(i: int, components: Array) -> void:
+	var key := "%d @more" % i
+	if not components.is_empty():
+		_scene_values[key] = _scene_values.get(key, "") + "".join(components.map(func(c: String) -> String: return ", " + c))
 
 
 # The line that says where the root of a made scene is in the world, by its Transform `at` and what it was added under
@@ -1967,7 +2004,7 @@ func _give_bodies(made: Array, dim: String) -> PackedStringArray:
 	var out := PackedStringArray()
 	for entry in made:
 		var s: Dictionary = entry.scene
-		if s.get("typed_body", s.body.get("type", "") != "Static"):
+		if _made_with_body(s):
 			continue
 		if out.is_empty():
 			out.append("event(EarlySpawned) GodotCSharp_GiveSceneBodies%s(GodotScene gs, Transform tr, %swithout Box%s.Body)" % [dim, "World world, " if _under else "", dim])

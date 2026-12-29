@@ -129,7 +129,7 @@ the name the scene saved it under, so rename it yourself and set it again in the
 | `_input(event)`, `_unhandled_input(event)` | Read `Input` in a tick. For mouse look, see [Input](input.md) |
 | `body_entered.connect(_hit)` | `#@on(body_entered)` above `_hit`. A signal connected in the editor's Node dock: disconnect it there |
 | `$HitBox.body_entered.connect(...)` | A script that extends `SimulatedArea3D` on `HitBox`, which calls its parent's |
-| `scene.instantiate()` | `scene.instantiate() as Enemy`, with everything set before `add_child` ([Spawning](spawning.md)) |
+| `scene.instantiate()` | `scene.instantiate() as Enemy` ([Spawning](spawning.md)) |
 | `get_tree().get_nodes_in_group("enemies")` | `Simulated.find_all(Enemy)` |
 | `await get_tree().create_timer(1.0).timeout` | The same, in the match's time |
 | A `Timer` node | A field counted down in a tick, or the `await` above |

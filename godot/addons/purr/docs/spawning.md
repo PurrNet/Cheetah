@@ -52,12 +52,12 @@ simulated parent and neither is a physics body, both values are local to that pa
 For example, a 2D stamp saved at (36, 22) with a rotation of 0.75 radians keeps that rotation
 when you override only its position. If you override only the rotation, its local offset stays (36, 22).
 
-In simulated GDScript, the local returned by `instantiate()` is only for setting up and adding the node.
-You can write `p.number = joined` before adding it. You can't save the node itself in a field
-(`last_player = p`), either before or after `add_child(p)` or `add_sibling(p)` (PGD0065).
+Before `add_child(p)` or `add_sibling(p)`, a new node can only be set up: `p.number = joined`. After that line, and for the
+rest of its run, the code that made the node can keep it in a field (`last_player = p`) and read and set its fields, its
+place and its body (`p.linear_velocity = Vector3.UP`). All of that is part of the spawn.
 
-To find that player later, save its number when you spawn it. On a later tick, loop over
-`Simulated.find_all(Player)` and compare each player's `number` with the saved number.
+Its own functions can't be called before its `#@on(early_spawned)` has run, at the end of the tick, and the nodes under it
+can't be used before that either (PGD0065).
 
 Where it goes is the line that adds it, as in Godot:
 

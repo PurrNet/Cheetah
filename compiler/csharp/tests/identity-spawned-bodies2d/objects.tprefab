@@ -1,0 +1,30 @@
+// The prefabs as Unity's bake writes them, and the Rink whose fields the Inspector set: a Puck, a box that
+// gravity would pull, with a body under it, and a Post with no body.
+prefab PuckPrefab
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Puck;
+    Box2D.Body;
+    Box2D.Weight { mass = 1 };
+    Box2D.Box { size = float2(1, 1) };
+    entity Blade
+    {
+        offered Transform { localPosition = float3(0, -3, 0) };
+        Box2D.Body { type = Box2D.BodyType.Kinematic };
+        Box2D.Box;
+    }
+}
+prefab PostPrefab
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Post;
+}
+prefab Court
+{
+    offered Transform { localPosition = float3(100, 0, 0) };
+    Rink { puckPrefab = PuckPrefab, postPrefab = PostPrefab };
+}
+prefab Start
+{
+    Level { court = Court };
+}

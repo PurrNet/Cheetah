@@ -43,7 +43,7 @@ PURR_TEST(each_untested_use_is_said_once_and_no_tested_one)
         for (int k = 0; k < i; k++) PURR_CHECK(strcmp(said_text[i], said_text[k]) != 0);
     }
     // (Not a Transform's, nor a helper's, nor a change of what an object is or where it hangs, which a release never said)
-    PURR_CHECK(said_count > uses / 3 && said_count <= uses / 2);
+    PURR_CHECK(said_count > uses / 3 && said_count < uses * 2 / 3);
 #else
     for (int k = 0; k < uses; k++) {
         int times = 0;

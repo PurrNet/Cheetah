@@ -42,14 +42,29 @@ public class Arena : SimulatedIdentity
 }
 ```
 
-`Instantiate` takes a prefab set in the Inspector (`public Player playerPrefab;`, or a `GameObject` field). The lines
-right after it that set the new object's fields and its transform are what it is made with; a line of something else
-between them is an error that says so. Its `[On<Events.EarlySpawned>]` and `[On<Events.Spawned>]` methods run at the
-end of the tick, after those lines (Unity runs `Awake` inside `Instantiate`, before them).
+`Instantiate` takes a prefab set in the Inspector (`public Player playerPrefab;`, or a `GameObject` field). For the rest
+of its run, the code that made an object can set its fields, its transform and its body, and keep it or its body in a
+field. All of that is part of the spawn:
 
-You can read a saved struct field here (`island.stock = saved.stock;`). If a value needs a helper you wrote,
-compute it before `Instantiate` and assign the local afterwards. A call such as `island.seed = MakeSeed(x, z);`
-ends the initializer sequence, so PCS0524 can also appear on the field assignments that follow.
+```csharp
+public class Rink : SimulatedIdentity
+{
+    public GameObject puckPrefab;
+    public PurrRigidbody puck;
+
+    [On<Events.EarlySpawned>]
+    void Begin()
+    {
+        var spawnedPuck = Instantiate(puckPrefab, transform.position, Quaternion.identity);
+        puck = spawnedPuck.GetComponent<PurrRigidbody>();
+        puck.isKinematic = true;
+    }
+}
+```
+
+Its `[On<Events.EarlySpawned>]` and `[On<Events.Spawned>]` methods run at the end of the tick, after those lines (Unity
+runs `Awake` inside `Instantiate`, before them). Until then its fields can't be read and its methods can't be called
+(PCS0524).
 
 An object of the match can't be copied: `Instantiate` of one is refused (PCS0523). Instantiate a prefab asset.
 

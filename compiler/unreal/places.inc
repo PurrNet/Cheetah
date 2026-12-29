@@ -22,10 +22,11 @@ static void resizes(lowering *l)
 }
 
 // `line`, where `$P` is a Transform's place in the level, `$A` the entity `e`'s, whose Transform `at` is as its method has left it
-// so far, and `$W` a World for what asks what's above it. In a match with nothing attached that's its own place, with nothing to ask
+// so far, and `$W` a World for what asks what's above it (`$V` for a function it's handed to, which takes it as `$X`). In a match with nothing attached that's its own place, with nothing to ask
 static const char *placed(const lowering *l, const char *line)
 {
-    static const char *const words[][3] = {{"$P", "localPosition", "position"}, {"$A", "at.localPosition", "Math.Transform(world.ParentToWorld(e), at.localPosition)"}, {"$W", "", ", World world"}};
+    static const char *const words[][3] = {{"$P", "localPosition", "position"}, {"$A", "at.localPosition", "Math.Transform(world.ParentToWorld(e), at.localPosition)"},
+        {"$W", "", ", World world"}, {"$V", "", ", world, this"}, {"$X", "", ", World world, Entity me"}};
     if (!strchr(line, '$')) return line;
     sb out = {0};
     while (*line) {
@@ -286,21 +287,15 @@ static value attach_call(lowering *l, const expr *call, const value on, const de
     if (rules[2] != RULE_WORLD) resizes(l);
     use(l, to.type->of);
     // Its place where it is now is put on the other before the tick's end
-    for (int i = l->linked.count - 1; !on.fresh && !all_of(rules, RULE_WORLD) && !all_of(rules, RULE_RELATIVE) && i >= 0; i--) {
+    for (int i = l->linked.count - 1; !all_of(rules, RULE_WORLD) && !all_of(rules, RULE_RELATIVE) && i >= 0; i--) {
         if (strcmp(l->linked.items[i].who, on.own ? me(l) : on.s) != 0) continue;
         if (!l->linked.items[i].world && rules[0] != RULE_WORLD && rules[1] != RULE_WORLD && rules[2] != RULE_WORLD) break;
         SAY(l, call->at, "PUE0010: what it's attached to changes as the tick ends, and a line before this one changes it too: this one alone lets go of what it was on");
         NOTE(l, "leave out the DetachFromActor, or the AttachToActor, before this line");
         return lost(l);
     }
-    // One the lines before spawned has no place yet but the one it's spawned at, which lower_list has put where a snap does
-    const bool moves = !on.fresh && !all_of(rules, RULE_WORLD) && !all_of(rules, RULE_RELATIVE);
-    if (on.fresh && !all_of(rules, RULE_WORLD) && !all_of(rules, RULE_RELATIVE) && (rules[0] != RULE_SNAP || rules[1] != RULE_SNAP || l->snapped != call)) {
-        SAY(l, call->at, "PUE0010: this Actor spawns at the end of the tick, so its place in the level can't be worked out here yet");
-        if (rules[0] == RULE_SNAP && rules[1] == RULE_SNAP) NOTE(l, "write this line right after its Match::Spawn, which then spawns it there");
-        else NOTE(l, "spawn it at its place on the other, and write FAttachmentTransformRules::KeepRelativeTransform after it, or KeepWorldTransform to have it stay where it's spawned in the level");
-        return lost(l);
-    }
+    // One that snaps right after the line that spawns it was spawned there (spawn_snapped)
+    const bool moves = !all_of(rules, RULE_WORLD) && !all_of(rules, RULE_RELATIVE) && l->snapped != call;
     const char *in = by_name(l, call->at, to), *who = by_name(l, call->at, on);
     const bool sure = to.own || (to.fresh && !to.chosen);
     if (!sure) { // To nothing, or to one that's gone, it isn't attached, and stays on what it was, as in Unreal

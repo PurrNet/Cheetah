@@ -12,34 +12,40 @@ component ArenaAfter
 event(PlayerJoined purrEvent) ArenaAfter__on_joined(with ArenaAfter, World world)
 {
     Pawn e = Godot.Scenes.Pawn(0, out var e__position, out var e__rotation);
-    var e__ent = Godot.Scenes.SpawnPawnUnder(world, this, 0, e__position, e__rotation, e, false, default);
-    e__ent.Add(Owner { player = purrEvent.player });
+    mut PlayerID e__owner = default;
+    mut bool e__owned = false;
+    e__owner = purrEvent.player;
+    e__owned = true;
+    Godot.Scenes.SpawnPawnUnder(world, this, 0, e__position, e__rotation, e, e__owned, e__owner);
     Pawn lent = Godot.Scenes.Pawn(0, out var lent__position, out var lent__rotation);
     mut PlayerID lent__owner = default;
     mut bool lent__owned = false;
     lent__owner = purrEvent.player;
     lent__owned = true;
-    var lent__ent = Godot.Scenes.SpawnPawnUnder(world, this, 0, lent__position, lent__rotation, lent, lent__owned, lent__owner);
+    var lent__ent = Entity<Pawn>(Godot.Scenes.SpawnPawnUnder(world, this, 0, lent__position, lent__rotation, lent, lent__owned, lent__owner));
     if (purrEvent.player == PlayerID(1))
     {
         lent__ent.Remove(Owner);
     }
     Pawn placed = Godot.Scenes.Pawn(0, out var placed__position, out var placed__rotation);
-    mut Entity placed__ent = default;
+    mut Entity<Pawn> placed__ent = default;
     if (purrEvent.player == PlayerID(0))
     {
-        placed__ent = Godot.Scenes.SpawnPawnUnder(world, this, 0, placed__position, placed__rotation, placed, false, default);
+        placed__ent = Entity<Pawn>(Godot.Scenes.SpawnPawnUnder(world, this, 0, placed__position, placed__rotation, placed, false, default));
     }
     else
     {
-        placed__ent = Godot.Scenes.SpawnPawnUnder(world, world.Parent(this), 0, placed__position, placed__rotation, placed, false, default);
+        placed__ent = Entity<Pawn>(Godot.Scenes.SpawnPawnUnder(world, world.Parent(this), 0, placed__position, placed__rotation, placed, false, default));
     }
     placed__ent.Add(Owner { player = purrEvent.player });
     for (mut int i = 0; i < 2; i++)
     {
         Pawn each = Godot.Scenes.Pawn(0, out var each__position, out var each__rotation);
-        var each__ent = Godot.Scenes.SpawnPawnUnder(world, this, 0, each__position, each__rotation, each, false, default);
-        each__ent.Add(Owner { player = purrEvent.player });
+        mut PlayerID each__owner = default;
+        mut bool each__owned = false;
+        each__owner = purrEvent.player;
+        each__owned = true;
+        Godot.Scenes.SpawnPawnUnder(world, this, 0, each__position, each__rotation, each, each__owned, each__owner);
     }
 }
 

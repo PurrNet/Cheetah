@@ -391,6 +391,17 @@ void Seeker_Tested(mut Seeker seeker, World world, Entity<Health> who)
     seeker.kept = world.Get<Health>(who).hp + world.Get<Health>(seeker.target).hp;
 }
 
+// A new object given a value of a component its prefab has, and one whose prefab has none
+prefab Stocked { Health { hp = 5 }; }
+
+prefab Bare { Armor; }
+
+event(EarlySpawned) Stock(with Main)
+{
+    Spawn(Stocked, ifPresent: Health { hp = 6 });
+    Spawn(Bare, ifPresent: Health { hp = 6 });
+}
+
 // own
 void Own_Move(mut World world, Entity e, float3 by)
 {

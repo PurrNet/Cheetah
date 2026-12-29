@@ -3,6 +3,7 @@
 // until the tick ends.
 
 using System.Collections.Generic;
+using System.Collections;
 using PurrNet.Cheetah;
 using UnityEngine;
 
@@ -144,7 +145,8 @@ public class Makes : SimulatedIdentity
     [Simulate]
     void Places() => transform.localPosition = shieldPrefab.transform.localPosition; // expect: PCS0529
 
-    // An entity is made at the end of the tick: past the lines that set what it is made with, there is none yet
+    // An entity is made at the end of the tick, and hasn't run its OnEarlySpawned before then: what it holds can't be read
+    // yet. A field set after other lines is what it is made with too
     [Simulate]
     void TooSoon()
     {
@@ -152,7 +154,8 @@ public class Makes : SimulatedIdentity
         shield.left = 5;
         count += 1;
         count += shield.left; // expect: PCS0524
-        shield.left = 2; // expect: PCS0524
+        shield.left = 2; // expect: PCS0906
+        shield.left += 2; // expect: PCS0524
     }
 
     [Simulate]
@@ -170,8 +173,21 @@ public class Makes : SimulatedIdentity
     {
         count += Instantiate(shieldPrefab).left; // expect: PCS0524
         count += Spawn(new Shield()).GetComponent<Shield>().left; // expect: PCS0524
-        // Its place in the world, under the parent it is made with, is known once it is there
-        Instantiate(shieldPrefab, transform).transform.position = Vector3.zero; // expect: PCS0524
+        Instantiate(shieldPrefab, transform).transform.position = Vector3.zero; // expect: PCS0903
+    }
+
+    // ...and once a coroutine has waited, it is there
+    [Simulate]
+    void Waits() => StartCoroutine(Waited()); // expect: PCS0915
+
+    IEnumerator Waited()
+    {
+        var shield = Instantiate(shieldPrefab);
+        count += shield.left; // expect: PCS0524
+        yield return null;
+        var next = Instantiate(shieldPrefab);
+        count += shield.left;
+        count += next.left; // expect: PCS0524
     }
 
     // What a line sets, the Spawn has to make
@@ -222,10 +238,11 @@ public class Makes : SimulatedIdentity
         copy.capacity = count > 0 ? count : 1;
         copy.left = copy.capacity; // expect: PCS0524
         var bad = Instantiate(shieldPrefab);
-        bad.left = Initial(count); // expect: PCS0524
+        bad.left = Initial(count); // expect: PCS0906
+        bad.capacity = Initial(bad.left); // expect: PCS0524
         var plank = Instantiate(bodyPrefab);
-        plank.mass = Initial(count); // expect: PCS0524
-        plank.velocity = count > 0 ? Vector3.up : Vector3.zero; // expect: PCS0524
+        plank.mass = Initial(count); // expect: PCS0906
+        plank.velocity = count > 0 ? Vector3.up : Vector3.zero;
     }
 
     // ...and one with a line between it and its Spawn that is no such line, said so

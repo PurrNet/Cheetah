@@ -47,12 +47,15 @@ public:
 ```
 
 `Match::Spawn` takes a `TSubclassOf` set in Details, or the C++ class itself (`Match::Spawn<ABullet>(At)`), where it goes and
-how it's turned (`Match::Spawn<ABullet>(At, GetActorRotation())`), or an `FTransform`. What it gives is a simulated
-Actor: set its fields, its scale and its owner on the lines right after it, before anything else happens. A Blueprint's
-Details, and what a class's constructor sets, are what it starts with.
+how it's turned (`Match::Spawn<ABullet>(At, GetActorRotation())`), or an `FTransform`. A Blueprint graph spawns with
+**Match Spawn**. A Blueprint's Details, and what a class's constructor sets, are what the Actor starts with.
 
-It's in the match from the end of the tick, so its methods, its place and what it touches can't be asked before that: an
-`ON(Spawned)` method of its own does what it starts with. A Blueprint graph spawns with **Match Spawn**.
+For the rest of its run, the code that spawned an Actor can keep it in a field, and read and set its fields, its place, its
+owner and its body (`Puck->Body->SetPhysicsLinearVelocity(Aim * 1200)`). All of that is part of the spawn.
+
+Its own methods can't be called before its `ON(EarlySpawned)` has run, at the end of the tick, and its wheels, colliders and
+constraints can't be used before that either (PUE0010). `co_await Match::NextTick();`, or a Blueprint's **Delay Until Next
+Tick**, waits for it.
 
 ## Removing it when they leave
 

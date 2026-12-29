@@ -64,13 +64,11 @@ The bake can't follow another node's field such as `arena.PlayerScene` (PGC0003)
 Keep `Instantiate<T>()`, the assignments and `AddSibling` or `AddChild` together in one block. Decide whether to
 spawn before calling `Instantiate<T>()`. If a value depends on a condition, compute it first.
 
-In Godot C#, you can save the reference after adding the node. GDScript doesn't support this step. For example, a crane with a `public Cargo Hooked;`
-field can write `AddSibling(crate); Hooked = crate;` and use `Hooked` on later ticks.
+After that line, and for the rest of its run, the code that made the node can keep it in a field (`Hooked = crate;`) and
+read and set its fields, its place and its body (`crate.GlobalPosition = hookPoint;`). All of that is part of the spawn.
 
-What you set on the lines right after `AddSibling(crate);` is part of the spawn too, as in Godot:
-`AddSibling(crate); crate.GlobalPosition = hookPoint;`. The node is in the match from the end of the tick, so moving it
-or calling its methods later in the same method is refused (PCS0524). Do that in the node's own
-`[On<Events.EarlySpawned>]` method.
+Its own methods can't be called before its `[On<Events.EarlySpawned>]` has run, at the end of the tick, and the nodes under
+it can't be used before that either (PCS0524).
 
 Where it goes is the line that adds it, as in Godot:
 

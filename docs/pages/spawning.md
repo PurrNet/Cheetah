@@ -163,14 +163,29 @@ public:
 ```
 
 :::unity
-`Instantiate` takes a prefab set in the Inspector (`public Player playerPrefab;`, or a `GameObject` field). The lines
-right after it that set the new object's fields and its transform are what it is made with; a line of something else
-between them is an error that says so. Its `[On<Events.EarlySpawned>]` and `[On<Events.Spawned>]` methods run at the
-end of the tick, after those lines (Unity runs `Awake` inside `Instantiate`, before them).
+`Instantiate` takes a prefab set in the Inspector (`public Player playerPrefab;`, or a `GameObject` field). For the rest
+of its run, the code that made an object can set its fields, its transform and its body, and keep it or its body in a
+field. All of that is part of the spawn:
 
-You can read a saved struct field here (`island.stock = saved.stock;`). If a value needs a helper you wrote,
-compute it before `Instantiate` and assign the local afterwards. A call such as `island.seed = MakeSeed(x, z);`
-ends the initializer sequence, so PCS0524 can also appear on the field assignments that follow.
+```csharp unity
+public class Rink : SimulatedIdentity
+{
+    public GameObject puckPrefab;
+    public PurrRigidbody puck;
+
+    [On<Events.EarlySpawned>]
+    void Begin()
+    {
+        var spawnedPuck = Instantiate(puckPrefab, transform.position, Quaternion.identity);
+        puck = spawnedPuck.GetComponent<PurrRigidbody>();
+        puck.isKinematic = true;
+    }
+}
+```
+
+Its `[On<Events.EarlySpawned>]` and `[On<Events.Spawned>]` methods run at the end of the tick, after those lines (Unity
+runs `Awake` inside `Instantiate`, before them). Until then its fields can't be read and its methods can't be called
+(PCS0524).
 
 An object of the match can't be copied: `Instantiate` of one is refused (PCS0523). Instantiate a prefab asset.
 
@@ -271,12 +286,12 @@ when you override only its position. If you override only the rotation, its loca
 :::
 
 :::godot
-In simulated GDScript, the local returned by `instantiate()` is only for setting up and adding the node.
-You can write `p.number = joined` before adding it. You can't save the node itself in a field
-(`last_player = p`), either before or after `add_child(p)` or `add_sibling(p)` (PGD0065).
+Before `add_child(p)` or `add_sibling(p)`, a new node can only be set up: `p.number = joined`. After that line, and for the
+rest of its run, the code that made the node can keep it in a field (`last_player = p`) and read and set its fields, its
+place and its body (`p.linear_velocity = Vector3.UP`). All of that is part of the spawn.
 
-To find that player later, save its number when you spawn it. On a later tick, loop over
-`Simulated.find_all(Player)` and compare each player's `number` with the saved number.
+Its own functions can't be called before its `#@on(early_spawned)` has run, at the end of the tick, and the nodes under it
+can't be used before that either (PGD0065).
 :::
 
 :::godot-csharp
@@ -292,13 +307,11 @@ The bake can't follow another node's field such as `arena.PlayerScene` (PGC0003)
 Keep `Instantiate<T>()`, the assignments and `AddSibling` or `AddChild` together in one block. Decide whether to
 spawn before calling `Instantiate<T>()`. If a value depends on a condition, compute it first.
 
-In Godot C#, you can save the reference after adding the node. GDScript doesn't support this step. For example, a crane with a `public Cargo Hooked;`
-field can write `AddSibling(crate); Hooked = crate;` and use `Hooked` on later ticks.
+After that line, and for the rest of its run, the code that made the node can keep it in a field (`Hooked = crate;`) and
+read and set its fields, its place and its body (`crate.GlobalPosition = hookPoint;`). All of that is part of the spawn.
 
-What you set on the lines right after `AddSibling(crate);` is part of the spawn too, as in Godot:
-`AddSibling(crate); crate.GlobalPosition = hookPoint;`. The node is in the match from the end of the tick, so moving it
-or calling its methods later in the same method is refused (PCS0524). Do that in the node's own
-`[On<Events.EarlySpawned>]` method.
+Its own methods can't be called before its `[On<Events.EarlySpawned>]` has run, at the end of the tick, and the nodes under
+it can't be used before that either (PCS0524).
 
 Where it goes is the line that adds it, as in Godot:
 
@@ -326,20 +339,24 @@ stays at the top of the scene, where its `position` put it.
 :::
 
 :::web
-`spawn` takes the class's fields, `position`, `rotation`, `owner` and `parent`. You can pass the returned
-reference into another spawn immediately. The new object's fields become available at the end of the tick.
-Set initial values in the call, as in `Player.spawn({ owner: e.player, number: Arena.joined })` above.
-A separate assignment to `player.number` immediately after spawning would arrive before the field exists.
+`spawn` takes the class's fields, `position`, `rotation`, `owner` and `parent`. For the rest of its run, the code that
+spawned an entity can also keep it in a field, and read and set its fields, its place and its body
+(`puck.body.velocity = new Vec3(3, 0, 0)`). All of that is part of the spawn.
+
+Its class's methods can't be called before its `@on(Events.EarlySpawned)` has run, at the end of the tick (PTS0002).
 :::
 
 :::unreal
 `Match::Spawn` takes a `TSubclassOf` set in Details, or the C++ class itself (`Match::Spawn<ABullet>(At)`), where it goes and
-how it's turned (`Match::Spawn<ABullet>(At, GetActorRotation())`), or an `FTransform`. What it gives is a simulated
-Actor: set its fields, its scale and its owner on the lines right after it, before anything else happens. A Blueprint's
-Details, and what a class's constructor sets, are what it starts with.
+how it's turned (`Match::Spawn<ABullet>(At, GetActorRotation())`), or an `FTransform`. A Blueprint graph spawns with
+**Match Spawn**. A Blueprint's Details, and what a class's constructor sets, are what the Actor starts with.
 
-It's in the match from the end of the tick, so its methods, its place and what it touches can't be asked before that: an
-`ON(Spawned)` method of its own does what it starts with. A Blueprint graph spawns with **Match Spawn**.
+For the rest of its run, the code that spawned an Actor can keep it in a field, and read and set its fields, its place, its
+owner and its body (`Puck->Body->SetPhysicsLinearVelocity(Aim * 1200)`). All of that is part of the spawn.
+
+Its own methods can't be called before its `ON(EarlySpawned)` has run, at the end of the tick, and its wheels, colliders and
+constraints can't be used before that either (PUE0010). `co_await Match::NextTick();`, or a Blueprint's **Delay Until Next
+Tick**, waits for it.
 :::
 
 ## Removing it when they leave

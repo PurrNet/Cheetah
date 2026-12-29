@@ -995,6 +995,11 @@ typedef struct decl {
     bool tried;           // Components: some code calls world.TryGet of it, so generated C has its helper
     bool world_set_used;  // Components: World.Set needs the owned-value/active-binding helper
     bool world_held;      // Components: read through the World by what code that holds a changed copy runs (parallel.c, find_world_held)
+    bool made_looked;     // Components: code asks for it of an entity it has just spawned (expr.made)
+    struct decl *made_by; // ...and the [Made] function that says what it starts as, which such a look runs first (made.h)
+    bool made_in;         // Code: a run that looks at what it spawned gets to it (made.h)
+    bool sees_made;       // ...and it makes such a call, itself or in what it calls
+    bool made_run;        // Systems, views, handlers and async functions: such a call can find what their runs spawned, so each says where its Spawns start
     bool rows_held;       // Components: some loop's rows are read after code that holds one has changed it. Code: such a loop is in it, or in what it calls (held_rows.inc)
     bool above_read;      // Transform: some code reads where an entity is by the walk up from it, which takes each one's (hierarchy_codegen.inc)
     bool world_edit_used; // Components: world.Edit needs its helper, which finds an active binding or loads the row
@@ -1849,6 +1854,9 @@ struct expr {
     // A World read (held_reads.inc): HELD_READ_FIRST where the system's own code gets to it before it can have changed
     // the copy it holds, HELD_READ_LATE where it may have. 0 in code nothing was worked out of: as LATE
     unsigned char held_read;
+    // A World call, CALL_TRANSFORM or CALL_SCENE_OF whose entity can be one the run of the code has just spawned: where it has
+    // no row yet, the call goes to its Spawn, in the queue (made.h)
+    bool made;
     bool world_previous;  // CALL_WORLD: world.GetPrevious, TryGetPrevious, HasPrevious: `name` is Get, TryGet or Has, of the tick's start (previous_codegen.inc)
     bool local_world;     // CALL_SPAWN, CALL_ADD, CALL_REMOVE, CALL_DESTROY and CALL_SEND: in the local world
     // A World call's or an entity method's entity is an Entity<T> whose entity isn't known to have T: the T, which
@@ -2297,6 +2305,7 @@ typedef struct program {
     VEC(parent_site) move_sites;
     decl *preparation_order;
     bool uses_prepared;
+    bool sees_made;   // Some code looks at an entity it has just spawned (made.h)
     bool uses_givens; // Some function has a `given` clause or is a dispatch, or some call has an `at` (given.inc)
     bool changes_world; // Some call is an Edit or a Set of a component: a query's row may be read after it (given.inc)
     int trees; // The `tree` statements parsed so far: each one's nodes are a constant with its number in its name

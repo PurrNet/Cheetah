@@ -22,7 +22,11 @@ Wrong.h:25:37: error: PUE0005: this is FMatchMesh, and FMatchNavMesh goes here
 Wrong.h:26:31: error: PUE0005: this is int32, and ASimulatedActor* goes here
    26 | 		FMatchNavigation::SetGround(Hits, FMatchNavMesh());
       | 		                            ^
-Wrong.h:31:22: error: PUE0007: simulated code can't read EPathFollowingResult::Success
-   31 | 		if (Move.Result == EPathFollowingResult::Success) Hits += 1;
+Wrong.h:34:15: error: PUE0010: this Actor spawns at the end of the tick, and its own ON(EarlySpawned) runs then, so MoveToActor can't be called on it yet
+   34 | 		Made->Path->MoveToActor(Foe);
+      | 		            ^
+      = note: here, set its fields (Bullet->Speed = 5), its location, its body's velocity and the rest of what Unreal says of it, and call MoveToActor in its ON(EarlySpawned) method, or here once an FMatchTask has waited: co_await Match::NextTick() (in a Blueprint, after a Delay Until Next Tick)
+Wrong.h:39:22: error: PUE0007: simulated code can't read EPathFollowingResult::Success
+   39 | 		if (Move.Result == EPathFollowingResult::Success) Hits += 1;
       | 		                   ^
       = note: a UPurrPathFollowing says it as an EMoveResult, whose names are the same: EMoveResult::Success

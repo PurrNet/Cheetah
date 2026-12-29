@@ -86,9 +86,6 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (api == Api.TryGetComponent)
                     return TriedBody(call, type, entity, world, previous);
-                // One made this tick has no body to look for yet: it is named as it is, which is its body once the tick ends
-                if (api == Api.GetComponent && !previous && MadeHere(receiver, call, 0))
-                    return "Entity<" + name + ">(" + entity + ")";
                 string body = OtherBody(call, type, entity, previous);
                 return api == Api.HasComponent ? world + (previous ? ".HasPrevious<" : ".Has<") + name + ">(" + body + ")" : body;
             }
@@ -1041,15 +1038,8 @@ namespace PurrNet.Cheetah.CSharp
                 // Its arguments are worked out in the Spawn, as a set's value is
                 if (call.ArgumentList.Arguments.Any(a => !a.RefKindKeyword.IsKind(SyntaxKind.None) || namesMade(a.Expression) || CallsCode(a.Expression) || Writes(a.Expression).Any()))
                     return false;
-                // `agent.SetDestination(goal);`
-                if (IsAgent(component))
-                {
-                    if (!(AgentSentAsMade(call, method, line) is SetLater sent))
-                        return false;
-                    found.Add(sent);
-                    passed.Add(call.Expression);
-                    return true;
-                }
+                if (IsAgent(component)) // (`agent.SetDestination(goal);` looks for the way where it's written)
+                    return false;
                 var those = MethodSets(call, method, component, line, parented, placed, out _);
                 if (those == null)
                     return false;
@@ -1515,39 +1505,46 @@ namespace PurrNet.Cheetah.CSharp
             local.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<VariableDeclaratorSyntax>().Select(v => v.Initializer?.Value)
                 .Where(v => v != null).Select(v => MakingCall(v, out _)).FirstOrDefault();
 
-        // A refused value ends the whole run of sets. Point later sets back to it too, even when
-        // the Edit groups several lines into one diagnostic. Only retrace the run on the error path.
+        // `made.health = made.maxHealth;`: what to write, where a set of the new object's field reads another of its own
         string MadeValueOff(SyntaxNode at, ILocalSymbol local)
         {
-            var line = at.FirstAncestorOrSelf<StatementSyntax>();
-            if (!(line?.Parent is BlockSyntax block) || !(local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax()
-                .FirstAncestorOrSelf<LocalDeclarationStatementSyntax>() is LocalDeclarationStatementSyntax declaration) || declaration.Parent != block)
+            if (!((at.FirstAncestorOrSelf<StatementSyntax>() as ExpressionStatementSyntax)?.Expression is AssignmentExpressionSyntax set) || !set.IsKind(SyntaxKind.SimpleAssignmentExpression)
+                || !(Strip(set.Left) is MemberAccessExpressionSyntax target) || !(model.GetSymbolInfo(target).Symbol is IFieldSymbol field)
+                || !(Strip(set.Right) is MemberAccessExpressionSyntax read) || !(Strip(read.Expression) is IdentifierNameSyntax receiver)
+                || !Same(model.GetSymbolInfo(receiver).Symbol, local) || !(model.GetSymbolInfo(read).Symbol is IFieldSymbol { IsStatic: false } source) || Same(source, field))
                 return null;
-            bool fieldSet(StatementSyntax s, out AssignmentExpressionSyntax set)
-            {
-                set = (s as ExpressionStatementSyntax)?.Expression as AssignmentExpressionSyntax;
-                return set != null && set.IsKind(SyntaxKind.SimpleAssignmentExpression) && Strip(set.Left) is MemberAccessExpressionSyntax target
-                    && Strip(target.Expression) is IdentifierNameSyntax id && Same(model.GetSymbolInfo(id).Symbol, local)
-                    && model.GetSymbolInfo(target).Symbol is IFieldSymbol;
-            }
-            int from = block.Statements.IndexOf(declaration), here = block.Statements.IndexOf(line);
-            if (from < 0 || from >= here || !fieldSet(line, out _))
-                return null;
-            int first = from + SpawnSets(block.Statements, from, out var spawn, out _, out _, out _, out _);
-            if (first > here || !fieldSet(block.Statements[first], out var stopped))
-                return null;
-            for (int i = first + 1; i < here; i++)
-                if (!fieldSet(block.Statements[i], out _))
-                    return null;
-            string maker = (model.GetSymbolInfo(spawn).Symbol as IMethodSymbol)?.Name ?? "Spawn";
-            if (Strip(stopped.Right) is MemberAccessExpressionSyntax read && Strip(read.Expression) is IdentifierNameSyntax receiver
-                && Same(model.GetSymbolInfo(receiver).Symbol, local) && model.GetSymbolInfo(read).Symbol is IFieldSymbol { IsStatic: false } source
-                && !Same(source, model.GetSymbolInfo(Strip(stopped.Left)).Symbol))
-                return $"`{local.Name}` spawns at the end of the tick, so the assignment to `{Brief(stopped.Left)}` can't read `{Brief(read)}` yet. Store the initial value in a local before `{maker}`, then assign that local to both fields.";
-            if (!CallsCode(stopped.Right) || stopped.Right.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(id => Same(model.GetSymbolInfo(id).Symbol, local)))
-                return null;
-            return $"`{Brief(stopped.Right)}` calls code, so `{Brief(stopped.Left)}` and the following fields can't be set as part of `{maker}`. Store the result in a local before `{maker}`, then assign that local to `{Brief(stopped.Left)}`.";
+            string maker = (LocalMaker(local) is InvocationExpressionSyntax spawn ? model.GetSymbolInfo(spawn).Symbol as IMethodSymbol : null)?.Name ?? "Spawn";
+            return $"`{local.Name}` spawns at the end of the tick, so the assignment to `{Brief(target)}` can't read `{Brief(read)}` yet. Store the initial value in a local before `{maker}`, then assign that local to both fields.";
         }
+
+        // `made.health = 50;` anywhere after the line that makes it: what the object starts with, as in the lines right after
+        // that one (SpawnSets), so its own OnEarlySpawned reads it. Not a set that reads or calls the new object itself
+        bool SetsMade(SyntaxNode at)
+        {
+            if (!(at is AssignmentExpressionSyntax set) || !set.IsKind(SyntaxKind.SimpleAssignmentExpression) || !(set.Parent is ExpressionStatementSyntax)
+                || !(Strip(set.Left) is MemberAccessExpressionSyntax target) || !(model.GetSymbolInfo(target).Symbol is ISymbol field)
+                || !(field is IFieldSymbol || field is IPropertySymbol) || field.IsStatic || HasCode(field) || !IsIdentity(field.ContainingType))
+                return false;
+            return !set.Right.DescendantNodesAndSelf().OfType<MemberAccessExpressionSyntax>().Any(read => model.GetSymbolInfo(read).Symbol is ISymbol of
+                && !of.IsStatic && IsIdentity(of.ContainingType) && NamesMade(read.Expression, at));
+        }
+
+        // Whether what this method made may be in the match by `at`: the method (a coroutine, an async one) waited since, for
+        // a tick or more
+        static bool WaitedSince(ILocalSymbol local, SyntaxNode at) =>
+            local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is SyntaxNode made
+            && at.Ancestors().FirstOrDefault(n => n is BaseMethodDeclarationSyntax || n is LocalFunctionStatementSyntax || n is AnonymousFunctionExpressionSyntax) is SyntaxNode method
+            && method.DescendantNodes().Any(wait => (wait is AwaitExpressionSyntax || wait.IsKind(SyntaxKind.YieldReturnStatement)) && wait.SpanStart > made.SpanStart
+                && (wait.Span.End <= at.SpanStart || InLoopWith(wait, at, made)));
+
+        // ...or waits in a loop around the line, which comes again after it
+        static bool InLoopWith(SyntaxNode wait, SyntaxNode at, SyntaxNode made) =>
+            at.Ancestors().Any(n => (n is ForStatementSyntax || n is CommonForEachStatementSyntax || n is WhileStatementSyntax || n is DoStatementSyntax) && n.Span.Contains(wait.Span) && !n.Span.Contains(made.Span));
+
+        // Whether `e` is what a Spawn of this method made, by the local it was given or by another name, or the call that makes it
+        bool NamesMade(ExpressionSyntax e, SyntaxNode at) =>
+            e != null && ((Uncast(e) is IdentifierNameSyntax id && model.GetSymbolInfo(id).Symbol is ILocalSymbol local && made.Contains(local) ? local : MadeThrough(e, at, 0)) is ILocalSymbol spawned
+                ? !WaitedSince(spawned, at) : MakingCall(e, out _) != null);
 
         // `((Crate)made)` and `(made as Crate)` name what `made` does
         static ExpressionSyntax Uncast(ExpressionSyntax e)
@@ -1558,9 +1555,21 @@ namespace PurrNet.Cheetah.CSharp
                 else return e;
         }
 
-        // Whether a reference is to an entity a Spawn of this method made: there is none until the tick ends.
+        // Whether the line at `at` calls a method of a node this one made, or listens to it. Godot's code reads a node's fields right
+        // after it adds it, and they are what it was made with
+        bool CallsMade(SyntaxNode at) =>
+            (at.FirstAncestorOrSelf<StatementSyntax>() ?? at).DescendantNodesAndSelf().Any(n => n is InvocationExpressionSyntax call
+                    && model.GetSymbolInfo(call).Symbol is IMethodSymbol { IsStatic: false } method && (IsIdentity(method.ContainingType) || method.ContainingType.TypeKind == TypeKind.Interface) && NamesMade(ReceiverOf(call), call)
+                || n is AssignmentExpressionSyntax set && model.GetSymbolInfo(set.Left).Symbol is IEventSymbol && NamesMade(ReceiverOf(set.Left), set));
+
+        // Whether a reference is to one of the game's classes on an entity a Spawn of this method made, which has not run
+        // its OnEarlySpawned: what it holds isn't yet what the object starts with. What the packages keep of it (its body, its
+        // animator, a wheel) and its place are as the prefab has them, and the World finds those on what this code has just
+        // made (made.h in purrc)
         bool JustMade(Held held, SyntaxNode at)
         {
+            if (held.Transform || held.Type != null && !IsIdentity(held.Type) || SetsMade(at) || IsGodotHost && !CallsMade(at))
+                return false;
             // The object a making call gives, read or changed where it is made (`Instantiate(prefab).Fire();`,
             // `count = Spawn(new Enemy()).GetComponent<Enemy>().health;`)
             if (held.Variable == null && held.Entity != null && MakingCall(held.Entity, out _) is InvocationExpressionSyntax making)
@@ -1571,30 +1580,23 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (held.Variable != null)
                 return false;
-            if (Uncast(held.Entity) is IdentifierNameSyntax id && model.GetSymbolInfo(id).Symbol is ILocalSymbol local && made.Contains(local) && !(IsGodotHost && GodotWaited(local, at)))
+            if (Uncast(held.Entity) is IdentifierNameSyntax id && model.GetSymbolInfo(id).Symbol is ILocalSymbol local && made.Contains(local) && !WaitedSince(local, at))
             {
-                if (IsSetAsMade(held.Type))
-                    return PartTooSoon(held, at);
                 if (MadeCallRefused(at, local))
                     return true;
-                string after = LocalMaker(local) is InvocationExpressionSyntax maker && model.GetSymbolInfo(maker).Symbol?.Name == "Instantiate"
-                    ? "`Instantiate`" : "the Spawn";
-                RefuseAt(at, "PCS0524", MadeValueOff(at, local) ?? $"`{local.Name}` spawns at the end of the tick, so it can't be used here yet. Set its fields right after {after}, and do the rest in its own `[On<Events.EarlySpawned>] void OnEarlySpawned()`.");
+                RefuseAt(at, "PCS0524", MadeValueOff(at, local) ?? $"`{local.Name}` spawns at the end of the tick, so its fields can't be read and its methods can't be called here yet. Set fields here (`{local.Name}.health = 50;`), and do the rest in its own `[On<Events.EarlySpawned>] void OnEarlySpawned()`.");
                 return true;
             }
             // ...and through another name the new object was given before this line, with nothing set to it since:
             // a field (`fighter1 = f1; fighter1.Damaged += OnDamaged;`) or a local of one of its components
-            // (`var viewer = miner.GetComponent<PurrChunkViewer>(); viewer.radius = r;`)
-            if (MadeThrough(held.Entity, at, 0) is ILocalSymbol spawned)
+            // (`var gun = miner.GetComponent<Gun>(); gun.Load(r);`)
+            if (MadeThrough(held.Entity, at, 0) is ILocalSymbol spawned && !WaitedSince(spawned, at))
             {
                 string through = Strip(held.Entity).ToString();
-                if (IsSetAsMade(held.Type))
-                    return PartTooSoon(held, at);
-                RefuseAt(at, "PCS0524", $"`{through}` is `{spawned.Name}`, which spawns at the end of the tick, so it can't be used here yet. Set its fields right after the Spawn (`{spawned.Name}.health = 50;`), and do the rest in its own `[On<Events.EarlySpawned>] void OnEarlySpawned()`.");
+                RefuseAt(at, "PCS0524", $"`{through}` is `{spawned.Name}`, which spawns at the end of the tick, so its fields can't be read and its methods can't be called here yet. Set fields here (`{spawned.Name}.health = 50;`), and do the rest in its own `[On<Events.EarlySpawned>] void OnEarlySpawned()`.");
                 return true;
             }
-            // ...and a body or an agent kept from the call itself (`puck = Instantiate(prefab).GetComponent<PurrRigidbody>();`)
-            return IsSetAsMade(held.Type) && !held.Previous && MadeHere(held.Entity, at, 0) && PartTooSoon(held, at);
+            return false;
         }
 
         // The local a Spawn of this method made that `e` names at `at` through another name: a field or a local the
@@ -1615,27 +1617,6 @@ namespace PurrNet.Cheetah.CSharp
             if (!(symbol is ILocalSymbol || symbol is IFieldSymbol field && !field.IsStatic || symbol is IPropertySymbol auto && !auto.IsStatic && IsAutoProperty(auto)))
                 return null;
             return LastGiven(symbol, at) is ExpressionSyntax last ? MadeThrough(last, last, depth + 1) : null;
-        }
-
-        // Whether `e` names an entity a making call of this method made, at `at`: the call itself, or a local or a field
-        // its object was kept in on a line before, with nothing else given to it since and no wait between.
-        bool MadeHere(ExpressionSyntax e, SyntaxNode at, int depth)
-        {
-            e = Uncast(e);
-            if (e == null || depth > 4)
-                return false;
-            if (MakingCall(e, out _) is InvocationExpressionSyntax making)
-                return !effectCalls.Contains(making);
-            var symbol = model.GetSymbolInfo(e).Symbol;
-            if (symbol is IPropertySymbol p && IsUnity(p.ContainingType) && (p.Name == "gameObject" || p.Name == "transform")
-                || e is InvocationExpressionSyntax get && symbol is IMethodSymbol asked && ApiOf(asked) == Api.GetComponent)
-                return ReceiverOf(e) is ExpressionSyntax receiver && !(Strip(receiver) is ThisExpressionSyntax) && MadeHere(receiver, at, depth + 1);
-            bool own = e is IdentifierNameSyntax || e is MemberAccessExpressionSyntax access && Strip(access.Expression) is ThisExpressionSyntax;
-            if (!own || !(symbol is ILocalSymbol || symbol is IFieldSymbol { IsStatic: false } || symbol is IPropertySymbol { IsStatic: false } auto && IsAutoProperty(auto))
-                || !(LastGiven(symbol, at) is ExpressionSyntax last))
-                return false;
-            var waits = BodyAround(at).DescendantNodes().Where(n => n is AwaitExpressionSyntax || n is YieldStatementSyntax);
-            return !waits.Any(w => w.SpanStart >= last.SpanStart && w.SpanStart < at.SpanStart) && MadeHere(last, last, depth + 1);
         }
 
         // The body of code a line is in: a method's, a local function's, a lambda's or an accessor's.

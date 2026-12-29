@@ -13,14 +13,14 @@ public:
 	void Fill(int32 By) { Seats += By; }
 };
 
-// An Actor spawned by a method of one's own, used by what called it: it isn't in the match before the tick ends, and the
-// log says so
+// An Actor spawned by a method of one's own, used by what called it: it's there at once, as one spawned in place is
 UCLASS()
 class AGarage : public ASimulatedActor
 {
 	GENERATED_BODY()
 public:
 	UPROPERTY() ACar* Kept = nullptr;
+	UPROPERTY() int32 First = 0;
 	UPROPERTY() int32 Seats = 0;
 	UPROPERTY() int32 Ticks = 0;
 
@@ -38,7 +38,7 @@ public:
 		if (Ticks == 1)
 		{
 			ACar* Car = Build(4);
-			Seats = Car->Seats;
+			First = Car->Seats;
 		}
 		if (Ticks == 2)
 		{
@@ -51,7 +51,8 @@ public:
 		{
 			if (Kept) UE_LOG(LogTemp, Display, TEXT("kept has %d seats"), Kept->Seats);
 			ACar* Tested = Build(3);
-			if (!Tested) UE_LOG(LogTemp, Display, TEXT("a tested one is not here yet"));
+			if (Tested) UE_LOG(LogTemp, Display, TEXT("a tested one is here, with %d seats"), Tested->Seats);
+			UE_LOG(LogTemp, Display, TEXT("the first had %d seats, and the next %d"), First, Seats);
 		}
 	}
 };

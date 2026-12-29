@@ -159,7 +159,7 @@ async function lower(name) {
         // (a crate says its walker's, and is another)
         const crate = (line) => / has a crate /.test(line);
         const whose = (line) => (/^\d/.test(line) ? parseInt(line) : Infinity); // What the engine says is nobody's
-        if (["walks", "planes", "paths", "timers", "lifespans"].includes(name)) said.sort((a, b) => whose(a) - whose(b) || crate(a) - crate(b));
+        if (["walks", "planes", "paths", "timers", "lifespans"].includes(name)) said.sort((a, b) => (!a - !b) || whose(a) - whose(b) || crate(a) - crate(b) || (whose(a) === Infinity ? a.localeCompare(b, "en") : 0));
         // ...and channels, collision-enabled, collision-sizes, joints, constraints, rescale, resize and tick-order by the name or the place each says first
         const of = { channels: /^\w+/, "collision-enabled": /^\w+/, "collision-sizes": /^\w+/, joints: /^\w+/, constraints: /^\w+/, rescale: /^.*/, resize: /^.*/, "tick-order": /^(the dancer)?/ }[name];
         if (of) said.sort((a, b) => (!a - !b) || (of.exec(a) ?? [""])[0].localeCompare((of.exec(b) ?? [""])[0], "en"));

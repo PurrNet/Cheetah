@@ -233,6 +233,13 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_exists PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_exists PRIVATE PURR_EXISTS_THREADS=1)
 endif()
+# Code reads and changes what it has just spawned, for the rest of its run (compiler/src/made.h), on a thread too
+purr_e2e_test(made)
+purr_test_parallel_work(purrc_e2e_made 1u)
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_made PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_made PRIVATE PURR_MADE_THREADS=1)
+endif()
 # Transform.position reads its entity's ancestors' Transform: the schedule counts it, and the world on threads is one thread's
 purr_e2e_test(position_roots SOURCES e2e/position_roots.purr e2e/position_roots.tprefab)
 if(PURR_PLATFORM)
@@ -835,7 +842,7 @@ if(NOT PURR_TOOLS_ONLY)
         "${CMAKE_CURRENT_BINARY_DIR}/identity_kept_bodies_run/game.purr"
         PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
     target_link_libraries(purrc_e2e_identity_kept_bodies_run PRIVATE purr_box3d)
-    # ...and that of an object the same tick made, kept on the line after its Instantiate: there from the next tick, and
+    # ...and that of an object the same tick made, kept on the line after its Instantiate: there from that line on, and
     # none for a prefab with no body (compiler/csharp/tests/identity-made-bodies)
     foreach(file identity-made-bodies.purr.expected objects.tprefab)
         string(REPLACE "identity-made-bodies.purr.expected" "game.purr" to "${file}")
@@ -957,6 +964,11 @@ if(NOT PURR_TOOLS_ONLY)
     purr_e2e_test(web_sweeps2d_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_sweeps2d_run/game.purr"
         PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
     target_link_libraries(purrc_e2e_web_sweeps2d_run PRIVATE purr_box2d)
+    # ...what a method does with an entity it has just spawned (web/tests/lower/made)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/made/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_made_run/game.purr" COPYONLY)
+    purr_e2e_test(web_made_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_made_run/game.purr"
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+    target_link_libraries(purrc_e2e_web_made_run PRIVATE purr_box3d)
     # ...and a class whose objects have a body, all or some of them (web/tests/lower/body-under-base, body-on-some)
     configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/body-under-base/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_body_under_base_run/game.purr" COPYONLY)
     purr_e2e_test(web_body_under_base_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_body_under_base_run/game.purr"

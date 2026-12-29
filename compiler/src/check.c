@@ -24,6 +24,7 @@
 #include "indexing.h"
 #include "purity.h"
 #include "edits.h"
+#include "made.h"
 #include "own_tests.h"
 #include "repeats.h"
 #include "host_words.h"
@@ -25519,6 +25520,41 @@ static void check_embed_attribute(const program *prog, decl *d, const attribute 
     if (prog->embedding) d->embed_tap = true;
 }
 
+// [Made] on a function that says what a component of a new entity starts as, from the others it's spawned with and where it
+// is (`[Made] void Place(mut Body body, Transform at, World world, Entity entity)`). A handler of EarlySpawned calls it, and
+// code that has just spawned the entity finds the component as it leaves it (made.h)
+static void check_made_attribute(decl *d, const attribute *attr)
+{
+    static const char *form = "[Made] void Place(mut Body body, Transform at, World world, Entity entity)";
+    decl *made = NULL;
+    int changed = 0, entities = 0;
+    const param *odd = NULL;
+    bool fits = d->kind == DECL_FUNCTION && d->body && !d->is_extern && !d->is_async && !d->is_worker && !d->is_build && !d->is_cached
+        && !d->type_params.count && d->result.kind == TY_VOID;
+    for (int i = 0; i < d->params.count && fits; i++) {
+        const param *p = &d->params.items[i];
+        if (p->type.kind == TY_COMPONENT && p->type.decl->kind == DECL_COMPONENT && !p->type.decl->is_local && !p->is_out) {
+            if (p->mode == PARAM_MUT) made = p->type.decl;
+            changed += p->mode == PARAM_MUT;
+        } else if (p->type.kind == TY_ENTITY) entities++;
+        else fits = p->type.kind == TY_WORLD && p->mode != PARAM_MUT;
+        if (!fits) odd = p;
+    }
+    if (attr->values.count || attr->args.count) diag_error(attr->at, "Made takes no arguments: '[Made]'");
+    else if (!fits || changed != 1 || entities > 1) {
+        diag_error(attr->at, "a [Made] function changes one component of a new entity, and can also take its other components, the World "
+                             "and the entity");
+        if (odd) diag_note("'" STR_FMT "' is none of those: this function takes it, or one it calls asks for it", STR_ARG(odd->name));
+        diag_note("write it like '%s'", form);
+    } else if (made->builtin) {
+        diag_error(attr->at, "[Made] can't be on a function that changes '" STR_FMT "', which is the engine's own", STR_ARG(made->name));
+        diag_note("change a component of the game's or a package's");
+    } else if (made->made_by && made->made_by != d) {
+        diag_error(attr->at, "'" STR_FMT "' already has a [Made] function, '" STR_FMT "'", STR_ARG(made->name), STR_ARG(made->made_by->name));
+        diag_note("put what this one does in it");
+    } else made->made_by = d;
+}
+
 static void check_tick_attribute(checker *c, decl *d, attribute *attr);
 static void check_step_attribute(checker *c, decl *d, attribute *attr, bool before);
 
@@ -25617,6 +25653,7 @@ static void check_attributes(checker *c)
                 else d->native_entry = true;
                 continue;
             }
+            if (str_eq_c(attr->name, "Made")) continue; // Read before the calls merge
             if (str_eq_c(attr->name, "SceneContainer")) {
                 if (attr->values.count || attr->args.count)
                     diag_error(attr->at, "'" STR_FMT "' takes no arguments", STR_ARG(attr->name));
@@ -25694,6 +25731,7 @@ static void check_attributes(checker *c)
                 suggest_consider_c(&s, "Each");
                 suggest_consider_c(&s, "SceneNumber");
                 suggest_consider_c(&s, "Embed");
+                suggest_consider_c(&s, "Made");
                 suggest_consider_c(&s, "Channel");
                 suggest_consider_c(&s, "Unordered");
                 suggest_consider_c(&s, "Secret");
@@ -28472,6 +28510,13 @@ bool check(program *prog)
     // are planned, from the code as written, and before the schedule, which goes by the code as it will run.
     // An editor reads the tree as written.
     infer_purity(prog);
+    // What can look at an entity its own run has just spawned (made.h): what makes two looks one goes by it, and so does
+    // the schedule
+    for (int i = 0; i < prog->decls.count; i++) {
+        const attribute *says = attribute_named(prog->decls.items[i], "Made");
+        if (says) check_made_attribute(prog->decls.items[i], says);
+    }
+    if (diag_error_count() == 0) find_made(prog);
     if (diag_error_count() == 0 && !prog->asset_metadata_only && !prog->calls_as_written) {
         merge_edits(prog); // Neighbouring Edits of one entity's component too (edits.c), first: a merged call's local would part them
         order_own_tests(prog); // And a row's own tests come before its reads of other entities (own_tests.c)
