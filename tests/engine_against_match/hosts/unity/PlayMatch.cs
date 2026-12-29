@@ -1,0 +1,286 @@
+// The match's run, in one editor: the simulated scripts are compiled, the scenarios' scenes made of them with the bodies
+// made the package's by its own menu's functions, the game built, and each scene played as a match of its own, paused and
+// stepped a tick at a time, so that a frame shows a tick as it is, and nothing between two. What the compiler or the build
+// refuses is said with its codes and left out, and the rest is built again.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using PurrNet.Cheetah.Editor;
+using PurrNet.Cheetah.Unity;
+using UnityEditor;
+using UnityEditor.Compilation;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
+
+namespace EngineAgainstMatch
+{
+    [InitializeOnLoad]
+    static class PlayMatch
+    {
+        const string Refusals = "refusals.txt"; // <script>\t<error or warning>\t<code>\t<message>, each the compiler gave
+        const int LongFrames = 3000;            // A match that hasn't come to its next tick by then won't
+
+        static readonly List<CompilerMessage> compiled = new List<CompilerMessage>();
+        static Kept kept;
+        static readonly List<string> traces = new List<string>();
+        static Trace trace;
+        static PurrRunner runner;
+        static int at = -1, waited;
+        static uint last;
+        static string state = "";
+
+        static PlayMatch()
+        {
+            EditorApplication.update += Update;
+            CompilationPipeline.assemblyCompilationFinished += (_, messages) => compiled.AddRange(messages);
+            CompilationPipeline.compilationFinished += _ => Compiled();
+        }
+
+        static void Update()
+        {
+            if (!Run.AtRest || PurrBuild.Building) return;
+            switch (Run.Step)
+            {
+                case "":
+                    // The scripts come once this has loaded: a project whose scripts don't compile as the editor opens
+                    // runs nothing of it
+                    PurrSettings.instance.buildWhileEditing = false;
+                    File.Delete(Refusals);
+                    Directory.CreateDirectory("Assets/Game");
+                    foreach (var file in Directory.GetFiles("Game")) File.Copy(file, "Assets/Game/" + Path.GetFileName(file), true);
+                    Run.Step = "compiling";
+                    AssetDatabase.Refresh();
+                    if (!EditorApplication.isCompiling) Run.Fail("the scripts were copied in, and nothing was compiled");
+                    return;
+                case "compiled":
+                    Run.Say("the scripts are compiled");
+                    Run.Step = "making";
+                    Cases.MakeAll(Simulate);
+                    Refused();
+                    Run.Step = "building";
+                    return;
+                case "building":
+                    Build();
+                    return;
+                case "built":
+                    Run.Step = "playing";
+                    EditorApplication.EnterPlaymode();
+                    return;
+                case "playing":
+                    if (Application.isPlaying) Play();
+                    return;
+            }
+        }
+
+        // ---- The compile ----
+
+        static void Compiled()
+        {
+            var messages = compiled.ToArray();
+            compiled.Clear();
+            if (Run.Step != "compiling") return;
+            var gone = new HashSet<string>();
+            using (var said = File.AppendText(Refusals))
+            {
+                foreach (var m in messages)
+                {
+                    var code = Regex.Match(m.message, @"\b(error|warning) ([A-Z]+\d+): (.*)$", RegexOptions.Singleline);
+                    var script = ScriptOf(m.file);
+                    var error = m.type == CompilerMessageType.Error;
+                    if (script == null)
+                    {
+                        if (error) { Run.Fail("the compiler refuses what is no scenario's script: " + m.message); return; }
+                        continue;
+                    }
+                    said.WriteLine($"{script}\t{(error ? "error" : "warning")}\t{code.Groups[2].Value}\t{code.Groups[3].Value.Replace('\n', ' ').Replace("\r", "")}");
+                    if (error) gone.Add(script);
+                }
+            }
+            if (gone.Count == 0)
+            {
+                Run.Step = "compiled";
+                return;
+            }
+            Run.Say($"the compiler refuses {gone.Count} scripts: {string.Join(", ", gone)}");
+            foreach (var script in gone)
+            {
+                foreach (var file in new[] { script + ".cs", script + "Read.cs" }) AssetDatabase.DeleteAsset("Assets/Game/" + file);
+            }
+            EditorApplication.delayCall += () => { AssetDatabase.Refresh(); CompilationPipeline.RequestScriptCompilation(); };
+        }
+
+        static string ScriptOf(string file)
+        {
+            file = (file ?? "").Replace('\\', '/');
+            var name = Path.GetFileNameWithoutExtension(file);
+            return !file.Contains("Assets/Game/") ? null : name.EndsWith("Read", StringComparison.Ordinal) ? name.Substring(0, name.Length - 4) : name;
+        }
+
+        // Each scenario that has a script the compiler refused, which its scene was made without
+        static void Refused()
+        {
+            var all = Kept.Read(Run.File_);
+            var lines = File.Exists(Refusals) ? File.ReadAllLines(Refusals).Select(l => l.Split('\t')).ToList() : new List<string[]>();
+            foreach (var one in all.scenarios.ToArray())
+            {
+                var its = lines.Where(l => one.scripts.Contains(l[0])).ToList();
+                foreach (var l in its) Said(all, one, l[1] == "error" ? l[2].Length == 7 && l[2].StartsWith("PCS") ? "refused" : "broken" : "warned", l[2], l[3]);
+                if (its.Any(l => l[1] == "error")) Drop(all, one);
+            }
+            all.Write(Run.File_);
+        }
+
+        static void Said(Kept all, Scenario one, string state, string code, string message)
+        {
+            if (!all.said.Any(s => s.scenario == one.name && s.code == code && s.state == state))
+                all.said.Add(new Said { scenario = one.name, state = state, code = code, message = message });
+        }
+
+        static void Drop(Kept all, Scenario one)
+        {
+            AssetDatabase.DeleteAsset(one.scene);
+            foreach (var asset in one.assets) AssetDatabase.DeleteAsset(asset);
+            all.dropped.Add(one);
+            all.scenarios.Remove(one);
+        }
+
+        // ---- The scenes ----
+
+        // An object made with Unity's own bodies, joints and animator, made the match's as its right-clicks do
+        static void Simulate(GameObject root)
+        {
+            PurrBodies.MakeSimulated(root);
+            var menu = typeof(PurrBodies).Assembly.GetType("PurrNet.Cheetah.Editor.PurrAnimatorMenu").GetMethod("MakeSimulated", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            foreach (var animator in root.GetComponentsInChildren<Animator>(true)) menu.Invoke(null, new object[] { animator, false });
+        }
+
+        // ---- The build ----
+
+        static void Build()
+        {
+            var all = Kept.Read(Run.File_);
+            if (all.scenarios.Count == 0)
+            {
+                Trace.Write(Run.Traces, traces);
+                Run.Done();
+                return;
+            }
+            EditorBuildSettings.scenes = all.scenarios.Select(s => new EditorBuildSettingsScene(s.scene, true)).ToArray();
+            PurrBuild.Changed();
+            var built = PurrBuild.Now();
+            Run.Say($"{all.scenarios.Count} scenarios {(built ? "built" : "refused")}");
+            var of = all.scenarios.ToDictionary(s => s, s => new HashSet<string>(s.assets.Append(s.scene).Concat(s.scripts.Select(n => $"Assets/Game/{n}.cs"))));
+            var dropped = 0;
+            foreach (var m in PurrBuild.Messages)
+            {
+                var code = Regex.Match(m.text, @"\b(P[A-Z]{2}\d{4})\b");
+                foreach (var one in all.scenarios.Where(s => m.file != null && of[s].Contains(m.file)).ToArray())
+                {
+                    Said(all, one, !m.error ? "warned" : code.Success ? "refused" : "broken", code.Value, m.text);
+                    if (!m.error) continue;
+                    Drop(all, one);
+                    dropped++;
+                }
+            }
+            if (!built && dropped == 0)
+            {
+                Run.Fail("the build failed, of no scenario:\n" + string.Join("\n", PurrBuild.Messages.Where(m => m.error).Select(m => $"{m.file}:{m.line}: {m.text}")));
+                return;
+            }
+            all.Write(Run.File_);
+            if (built) Run.Step = "built"; // (once the C# purr wrote of the game is compiled: Update waits for it)
+        }
+
+        // ---- The match ----
+
+        static void Play()
+        {
+            if (kept == null)
+            {
+                kept = Kept.Read(Run.File_);
+                var later = typeof(PurrRunner).GetField("LaterRunners", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+                later.SetValue(null, false); // Each match's runner is made here
+                Time.captureDeltaTime = Time.fixedDeltaTime;
+                Loops.First<UnityEngine.PlayerLoop.PostLateUpdate>(Frame);
+                Next();
+            }
+        }
+
+        static void Next()
+        {
+            if (runner != null) Object.Destroy(runner.gameObject);
+            runner = null;
+            trace = null;
+            waited = 0;
+            if (++at == kept.scenarios.Count)
+            {
+                Trace.Write(Run.Traces, traces);
+                Run.Done();
+                return;
+            }
+            state = "loading";
+            EditorSceneManager.LoadSceneAsyncInPlayMode(kept.scenarios[at].scene, new LoadSceneParameters(LoadSceneMode.Single));
+        }
+
+        // As a frame ends, its scripts' Update and the runner's done
+        static void Frame()
+        {
+            if (state.Length == 0) return;
+            if (++waited > LongFrames)
+            {
+                Broken($"the match didn't come to {(trace == null ? "its first tick" : $"tick {trace.Ticks + 1}")}: {(runner == null ? "no runner" : $"{runner.message} {runner.state} {runner.travel.state} {runner.travel.why}")}");
+                return;
+            }
+            switch (state)
+            {
+                case "loading":
+                    if (SceneManager.GetActiveScene().path != kept.scenarios[at].scene || !SceneManager.GetActiveScene().isLoaded) return;
+                    var made = new GameObject("Purr");
+                    made.SetActive(false);
+                    runner = made.AddComponent<PurrRunner>();
+                    runner.tickRate = Mathf.RoundToInt(1 / Time.fixedDeltaTime);
+                    made.SetActive(true);
+                    if (!runner.running) { Broken("the runner doesn't run: " + runner.message); return; }
+                    runner.KeepTicks();
+                    if (!runner.Request(PurrRequest.Start)) { Broken("the match can't be started: " + runner.message); return; }
+                    state = "starting";
+                    return;
+                case "starting":
+                    // Paused in one of its first frames, a match steps to its first tick (purr/embed.h, purr_embed_step)
+                    if (!runner.Pause()) return;
+                    last = runner.travel.shown;
+                    if (last != 0 || !runner.Step()) { Broken($"the match can't be paused before its first tick: {last} {runner.travel.why}"); return; }
+                    trace = new Trace(kept.scenarios[at]);
+                    state = "playing";
+                    return;
+                case "playing":
+                    var travel = runner.travel;
+                    if (travel.state != PurrTravelState.Paused || travel.shown == last)
+                    {
+                        if (travel.state == PurrTravelState.Paused && waited % 100 == 0) runner.Step();
+                        return;
+                    }
+                    last = travel.shown;
+                    waited = 0;
+                    trace.Tick();
+                    if (trace.Ticks == kept.scenarios[at].ticks)
+                    {
+                        traces.Add(trace.Json());
+                        Next();
+                    }
+                    else if (!runner.Step()) Broken($"the match can't be stepped past tick {last}: {runner.travel.why}");
+                    return;
+            }
+        }
+
+        static void Broken(string why)
+        {
+            traces.Add(Trace.Broken(kept.scenarios[at], why));
+            Next();
+        }
+    }
+}
