@@ -11,6 +11,7 @@
 #include "lexer.h"
 #include "graph.h"
 #include "packages.h"
+#include "sharing.h"
 
 static void usage(void)
 {
@@ -273,6 +274,7 @@ static int compile_main(const int argc, char **argv)
     input_list inputs = {0};
     codegen_options opts = {0};
     asset_sizes sizes = {0};
+    sharing_options sharing = {0};
     const char **build_cc = calloc(2, sizeof *build_cc);
     const char **build_flags = calloc((size_t)argc + 1u, sizeof *build_flags);
     const char **build_libs = calloc((size_t)argc + 1u, sizeof *build_libs);
@@ -414,6 +416,11 @@ static int compile_main(const int argc, char **argv)
             opts.no_loop_indexes = true;
         } else if (strcmp(argv[i], "--no-call-merging") == 0) { // Hidden: for differential tests and benchmarks
             opts.no_call_merging = true;
+        } else if (strcmp(argv[i], "--sharing") == 0 && i + 1 < argc) { // Hidden: which places keep objects nobody else keeps
+            sharing.out = argv[++i];
+            opts.sharing = &sharing;
+        } else if (strcmp(argv[i], "--sharing-values") == 0 && i + 1 < argc) { // ...and the structs that are plain values, `Row,Cell`
+            sharing.values = argv[++i];
         } else if (strcmp(argv[i], "--no-cached") == 0) { // Hidden, the same
             opts.no_cached = true;
         } else if (strcmp(argv[i], "--keep-transforms") == 0) { // Hidden, the same: another layout, which plays with no other build

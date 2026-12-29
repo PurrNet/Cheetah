@@ -27,6 +27,7 @@
 #include "made.h"
 #include "own_tests.h"
 #include "repeats.h"
+#include "sharing.h"
 #include "host_words.h"
 #include "say.h"
 
@@ -10569,6 +10570,15 @@ static type check_method(checker *c, expr *e)
         return T_ERR;
     }
     if (names_snapped_field(c, e, obj)) return check_field_snap(c, e);
+    if (c->prog->sharing && str_eq_c(e->name, "Copy") && !e->args.count && !e->block
+        && (obj.kind == TY_LIST || obj.kind == TY_MAP || obj.kind == TY_SET || obj.kind == TY_ARRAY
+            || (obj.kind == TY_STRUCT && !find_method(obj.decl, e->name)))) { // The value itself, which the front end says is a copy
+        const loc at = e->at;
+        *e = *e->object;
+        e->at = at;
+        e->copied = true;
+        return obj;
+    }
     if (obj.kind == TY_LIST) return check_list_method(c, e, obj);
     bool skin_handled;
     const type skin_result = check_skinned_method(c, e, obj, &skin_handled);
@@ -28640,6 +28650,7 @@ bool check(program *prog)
         if (says) check_made_attribute(prog->decls.items[i], says);
     }
     if (diag_error_count() == 0) find_made(prog);
+    if (prog->sharing && diag_error_count() == 0 && !prog->asset_metadata_only) settle_sharing(prog); // (From the code as written, too)
     if (diag_error_count() == 0 && !prog->asset_metadata_only && !prog->calls_as_written) {
         merge_edits(prog); // Neighbouring Edits of one entity's component too (edits.c), first: a merged call's local would part them
         order_own_tests(prog); // And a row's own tests come before its reads of other entities (own_tests.c)
