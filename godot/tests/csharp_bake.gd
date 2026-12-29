@@ -265,8 +265,8 @@ func _followed() -> void:
 		root.free()
 
 
-# Collision layers and masks as Godot has them (PurrLowerLayers, for both languages): two bodies meet where either's mask
-# has the other's layer, an Area and a body where the Area's mask has the body's layer, and a query finds what its own mask
+# Collision layers and masks as Godot has them (PurrLowerLayers, for both languages): two bodies meet where the mask of one
+# that physics moves has the other's layer, an Area and a body where the Area's mask has the body's layer, and a query finds what its own mask
 # has. Box3D's and Box2D's shapes meet where each one's category is in the other's mask, so every pair of these bodies and
 # every query is asked of the filters written.
 func _filters() -> void:
@@ -274,7 +274,7 @@ func _filters() -> void:
 		var bodies := []
 		for layer in layers:
 			for mask in masks:
-				for type in ["Static", "Area"]:
+				for type in ["Dynamic", "Static", "Kinematic", "Character", "Area"]:
 					bodies.append({"layer": layer, "mask": mask, "type": type})
 		return bodies
 	var top := 1 << 31
@@ -333,7 +333,11 @@ func _check_filters(what: String, bodies: Array, code := {}) -> void:
 				var b: Dictionary = bodies[j]
 				if a.type == "Area" and b.type == "Area":
 					continue   # Box never has two sensors meet, nor Godot
-				var godot: bool = (a.mask & b.layer) != 0 and b.type != "Area" or (b.mask & a.layer) != 0 and a.type != "Area"
+				var asks := ["Dynamic", "Area"]
+				if not (a.type in asks or b.type in asks):
+					continue   # Nor two that physics doesn't move
+				var godot: bool = (a.mask & b.layer) != 0 and a.type in asks and b.type != "Area" \
+					or (b.mask & a.layer) != 0 and b.type in asks and a.type != "Area"
 				if ((got[i][0] & got[j][1]) != 0 and (got[j][0] & got[i][1]) != 0) != godot:
 					wrong.append("%s and %s should %s" % [a, b, "meet" if godot else "not meet"])
 			for k in queries.size():

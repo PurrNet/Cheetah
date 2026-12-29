@@ -421,6 +421,70 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -70, 21, 0)
 [node name="Shape" type="CollisionShape3D" parent="OnPolygon"]
 shape = SubResource("unit")
 
+[node name="SkippedFloor" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 90, 0, 0)
+collision_layer = 2
+collision_mask = 1
+
+[node name="Shape" type="CollisionShape3D" parent="SkippedFloor"]
+shape = SubResource("unit")
+
+[node name="Skipped" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 90, 2, 0)
+collision_layer = 1
+collision_mask = 1
+
+[node name="Shape" type="CollisionShape3D" parent="Skipped"]
+shape = SubResource("unit")
+
+[node name="SkippedMoverFloor" type="AnimatableBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 94, 0, 0)
+collision_layer = 2
+collision_mask = 1
+
+[node name="Shape" type="CollisionShape3D" parent="SkippedMoverFloor"]
+shape = SubResource("unit")
+
+[node name="SkippedMover" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 94, 2, 0)
+collision_layer = 1
+collision_mask = 1
+
+[node name="Shape" type="CollisionShape3D" parent="SkippedMover"]
+shape = SubResource("unit")
+
+[node name="UnaskedFloor" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 98, 0, 0)
+collision_layer = 1
+collision_mask = 1
+
+[node name="Shape" type="CollisionShape3D" parent="UnaskedFloor"]
+shape = SubResource("unit")
+
+[node name="Unasked" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 98, 2, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Unasked"]
+shape = SubResource("unit")
+
+[node name="KeptFloor" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 102, 0, 0)
+collision_layer = 2
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="KeptFloor"]
+shape = SubResource("unit")
+
+[node name="Kept" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 102, 2, 0)
+collision_layer = 1
+collision_mask = 2
+
+[node name="Shape" type="CollisionShape3D" parent="Kept"]
+shape = SubResource("unit")
+
 [node name="Doors" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 60, 20, 0)
 
