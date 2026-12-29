@@ -1440,6 +1440,16 @@ foreach(dimension 2 3)
     set_tests_properties(purr_box${dimension}d_scenery PROPERTIES TIMEOUT 300)
 endforeach()
 
+# Static bodies that say they never change (Box3D's Immutable): a match comes out as it does without, whatever is done to
+# one, and no system looks at one again; and what a level of them costs, with and without. With DEBUG, which has what
+# code writes into one said
+purr_add_game(purr_box3d_immutable SOURCES box3d/bridge.c box3d/test/immutable.purr NAME immutable PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/immutable_test.c DEFINES DEBUG)
+target_include_directories(purr_box3d_immutable PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_immutable PRIVATE purr_box3d)
+add_test(NAME purr_box3d_immutable COMMAND purr_box3d_immutable)
+set_tests_properties(purr_box3d_immutable PROPERTIES TIMEOUT 300)
+
 # The same of Box2D's capsules, polygons, segments and chains, which are looked at where their rows were written:
 # a match comes out as it does with every one looked at every tick, and as it did before any was left alone
 # (box2d/test/shapes_test.c, box2d/others.inc)

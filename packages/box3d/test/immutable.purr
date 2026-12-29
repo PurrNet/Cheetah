@@ -1,0 +1,139 @@
+// A level whose static bodies are Immutable, for what that costs and for what it must never change
+// (immutable_test.c): a static body with each kind of shape, one with a Part, rows of boxes, crates that fall on them,
+// and everything code can do to such a body, one thing a tick, as the host says. The same match with `marked` false
+// has the same bodies with no Immutable, and comes out the same.
+
+using Box3D;
+
+scene Main { }
+
+component Wall { int index; }
+
+// Every other wall has this, so that no two in a row are in one archetype: each is a run of rows by itself, as a
+// level's are whose entities' keys aren't in the order of their rows
+component Odd { }
+
+component Crate { int touched; int parted; }
+
+component Post { }
+component Twin { }
+
+singleton Plan
+{
+    bool marked; // The static bodies are Immutable
+    bool shapes; // ...and there is one of each shape, and one with a Part
+    int walls;
+    int crates;
+    bool built;
+    int edit; // What's done this tick, to the wall `which`: 0 for nothing
+    int which;
+    int more;
+    Entity ray; // What a ray down the walls' row met first after the last step
+    float fraction;
+}
+
+void Mark(Entity entity, Plan plan)
+{
+    if (plan.marked) entity.Add(Immutable);
+}
+
+Body Still(float3 at)
+{
+    return Body { type = BodyType.Static, position = at };
+}
+
+void MakeWall(Plan plan, int index)
+{
+    var body = Still(float3(2.0 * (index % 40) - 40, 0.5, 2.0 * (index / 40)));
+    if (index % 2 == 0) Mark(Spawn(body, Box, Wall { index = index }), plan);
+    else Mark(Spawn(body, Box, Wall { index = index }, Odd), plan);
+}
+
+[Before(PhysicsStages.Step)]
+system Build(mut Plan plan)
+{
+    if (plan.built) return;
+    plan.built = true;
+    for (int i = 0; i < plan.walls; i++) MakeWall(plan, i);
+    for (int i = 0; i < plan.crates; i++) Spawn(Body { position = float3(2.1 * (i % 40) - 40, 2 + i / 40, 2.2 * (i / 40)) }, Box, Crate);
+    if (!plan.shapes) return;
+    // One with each shape, in a row of their own, and a crate over each
+    Mark(Spawn(Still(float3(0, 0, -10)), Sphere { radius = 1 }, Wall { index = 1000 }), plan);
+    Mark(Spawn(Still(float3(4, 0, -10)), Capsule { radius = 0.8, height = 3 }, Wall { index = 1001 }), plan);
+    Mark(Spawn(Still(float3(8, 0, -10)), MeshCollider { vertices = [float3(-2, 0, -2), float3(-2, 0, 2), float3(2, 0, 2),
+        float3(2, 0, -2)], indices = [0, 1, 2, 0, 2, 3] }, Wall { index = 1002 }), plan);
+    Mark(Spawn(Still(float3(12, 0, -10)), HullCollider { vertices = [float3(-1, 0, -1), float3(1, 0, -1), float3(0, 0, 1),
+        float3(0, 2, 0)] }, Wall { index = 1003 }), plan);
+    Mark(Spawn(Still(float3(15, 0, -11)), HeightFieldCollider { columns = 3, rows = 3, heights = [0, 0, 0, 0, 1, 0, 0, 0, 0] },
+        Wall { index = 1004 }), plan);
+    // Crates of the second category fall through this one, which is only for the first
+    Mark(Spawn(Still(float3(20, 0, -10)), Box { size = float3(2, 1, 2) }, CollisionFilter { category = 1, mask = 1 },
+        Wall { index = 1005 }), plan);
+    Mark(Spawn(Still(float3(24, 0, -10)), Box { size = float3(3, 1, 3), sensor = true }, Wall { index = 1006 }), plan);
+    // A body with two boxes, the second a Part
+    var post = Spawn(Still(float3(28, 0, -10)), Box { size = float3(1, 2, 1) }, Wall { index = 1007 }, Post);
+    Mark(post, plan);
+    Spawn(Part { of = post }, Box { size = float3(3, 0.5, 3), offset = float3(0, 1.5, 0) }, Post);
+    for (int i = 0; i < 8; i++)
+    {
+        Spawn(Body { position = float3(4.0 * i + 0.2, 4, -10) }, Box { size = float3(0.6, 0.6, 0.6) }, Crate,
+            CollisionFilter { category = i == 5 ? 2 : 1 });
+    }
+}
+
+event(Touched touched) CrateTouched(mut Crate crate) { crate.touched += 1; }
+event(Parted parted) CrateParted(mut Crate crate) { crate.parted += 1; }
+
+[Before(PhysicsStages.Step)]
+system Edit(mut Body body, Wall wall, Plan plan)
+{
+    if (wall.index != plan.which) return;
+    if (plan.edit == 6) body.position += float3(0, 0.5, 0);
+}
+
+system Change(Body body, Wall wall, Plan plan)
+{
+    if (wall.index != plan.which) return;
+    if (plan.edit == 1) this.Destroy();
+    if (plan.edit == 2) this.Add(Off);
+    if (plan.edit == 3) this.Remove(Off);
+    if (plan.edit == 5 && plan.marked) this.Remove(Immutable);
+    if (plan.edit == 7 && plan.marked) this.Add(Immutable);
+    if (plan.edit == 8) this.Remove(Body);
+    if (plan.edit == 11) this.Remove(Box); // Its shape goes, and it stays with none
+    // Another entity with this one's Body, as code that copies one makes it: when that goes, it takes the body along
+    if (plan.edit == 12) Spawn(body, Twin);
+}
+
+system Again(Wall wall, Plan plan, without Body)
+{
+    if (plan.edit == 9 && wall.index == plan.which) this.Add(Body { type = BodyType.Static, position = float3(-30, 1, 6) });
+}
+
+system More(mut Plan plan)
+{
+    if (plan.edit != 4) return;
+    MakeWall(plan, 2000 + plan.more);
+    plan.more += 1;
+}
+
+system Untwin(Plan plan, with Twin)
+{
+    if (plan.edit == 13) this.Destroy();
+}
+
+[Before(PhysicsStages.Step)]
+system Shift(mut Box box, Plan plan, with Post, with Part)
+{
+    if (plan.edit == 10) box.offset.x += 0.5;
+}
+
+[After(PhysicsStages.Step)]
+system Look(mut Plan plan, Physics physics)
+{
+    plan.ray = default;
+    plan.fraction = 1;
+    if (!physics.Raycast(float3(-50, 0.5, 0), float3(50, 0.5, 0), out var hit)) return;
+    plan.ray = hit.entity;
+    plan.fraction = hit.fraction;
+}

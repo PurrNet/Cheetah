@@ -1490,6 +1490,21 @@ void b3t_enter(purr_rows *rows, physics *p)
     if (nothing) kept_add(key);
 }
 
+// For the system SayWritten, of a build with DEBUG: a body Box3D has as one that never changes (Settled), where code wrote
+// into it all the same, which Enter doesn't see. Nothing else says why it stays where it was
+void b3t_say_written(const purr_entity entity, const body *b)
+{
+    if (b->id != 0 && same(b->position, b->step_position) && same_turn(b->rotation, b->step_rotation) && none(b->velocity)
+        && none(b->angular_velocity) && none(b->impulse) && none(b->angular_impulse) && b->type == b->step_type) return;
+    const char *const words = purr_entity_words(tick_entities, entity);
+    const float at[3] = {b->step_position.x, b->step_position.y, b->step_position.z};
+    char who[256], key[320], text[512];
+    purr_refused_who(who, sizeof who, words, at, 3);
+    snprintf(key, sizeof key, "Box3D immutable %s", words ? words : "");
+    snprintf(text, sizeof text, "purr: Box3D: %s is Immutable, so what code wrote into its Body does nothing. Remove its Immutable first", who);
+    purr_debug_error_once(key, text);
+}
+
 // The bodies the tick's Enter made, for the system that gives each its entity:
 // how many, and then each with whose it is, in the order Enter made them. A
 // tick that makes none costs the one call.

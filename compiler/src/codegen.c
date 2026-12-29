@@ -33531,8 +33531,15 @@ static void gen_projected_box3d(gen *g)
     if (!has_projected_box3d(prog)) return;
     sb_put(o, "    if (w->purr_visibility_state.client && w->Time.tick && !w->Box3D_Physics.stamp) {\n"
               "        extern void b3t_project_begin(void), b3t_project(Box3D_Physics *);\n"
-              "        b3t_project_begin();\n"
-              "        const purr_system_tasks setup[] = {\n");
+              "        b3t_project_begin();\n");
+    // Its bodies Box3D had whole on the server (Settled) are to be looked at, as the rest: none is Settled from here on
+    for (int j = 0; j < prog->systems.count; j++) {
+        if (strcmp(decl_cname(prog->systems.items[j]), "Box3D_UnsettleAll")) continue;
+        sb_printf(o, "        const purr_tick_systems unsettle = {&purr_systems[%d], 1u, purr_prepare, &w->commands, &w->entities};\n"
+                     "        purr_run_systems(w, &unsettle, NULL);\n"
+                     "        purr_apply_commands(w);\n", j);
+    }
+    sb_put(o, "        const purr_system_tasks setup[] = {\n");
     for (int j = 0; j < prog->systems.count; j++) {
         const decl *sys = prog->systems.items[j];
         const char *name = decl_cname(sys);

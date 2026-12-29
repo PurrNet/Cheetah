@@ -175,6 +175,26 @@ component BodySettings
 // An entity that's never off pays nothing for it.
 [Sparse] component Off { }
 
+// On a static body that code never changes: a level's walls. Once Box3D has the body and the shapes on its entity, no
+// system of the package looks at either again, so it costs a tick next to nothing, where any other body is looked at in
+// every tick for what code may have written into it.
+//
+// - What it is after its first step it stays. Code doesn't write into its Body, its shapes or its CollisionFilter, nor add
+//   a shape to it: the step wouldn't see that, and a client whose world hides something from it makes its bodies again from
+//   what the server's say, and would. A build with DEBUG says so of a Body.
+// - Destroying its entity takes the body along, and an Off takes it out of the world and back, as any other's.
+// - Code that has to change it removes this first. The step sees what it writes from the second tick after.
+// - Its Parts are as they'd be without: looked at, and changed as code changes them.
+// - A body that isn't static, one with `rewind`, and every body of a sharded world, which may go to another shard, are
+//   looked at as if they had none.
+component Immutable { }
+
+// The package's own: Box3D has all there is of this Immutable body (Settle), so the systems that look at bodies and
+// shapes for what changed leave it out. It isn't [Sparse], so that its rows are in tables those systems never come to,
+// rather than passed by one at a time. And it has a field, as a tag with none is made sparse where a game has more
+// archetypes than there may be, which a system written in C can't leave out.
+component Settled { bool whole = true; }
+
 // Shared by the shapes on this entity, including a Part's shapes. Categories
 // and masks are bit sets. Equal nonzero groups override the masks: positive
 // groups collide and negative groups do not. Sensors never see other sensors.
@@ -1178,7 +1198,7 @@ extern void Contacts(out List<Contacted> contacts, long stamp, long body, List<l
 // orders its own systems by, naming the stage or one of these, can put them in
 // another order: each rests on what the ones before it did to C's world.
 [Stage(PhysicsStages.Step, 1)]
-system Begin(Time time, World world, mut Physics physics)
+system Begin(Time time, World world, mut Physics physics, query (with Body, with Settled) settled)
 {
     if (!time.stepping) HoldStep(); // Ahead of all that asks whether this tick's step is held
     OpenWorld(physics.state);
@@ -1187,8 +1207,10 @@ system Begin(Time time, World world, mut Physics physics)
 #endif
     // In a tick in which an entity came, went or changed: every owner whose entity no longer has its body. The
     // bridge followed the tick's bodies (changed.inc), and where every body that has an owner is still its
-    // entity's there's none to find
-    if (physics.topologyChanged && !OwnersWhole(physics.owners.count)) foreach (var entry in physics.owners)
+    // entity's there's none to find. It didn't come to the settled ones, each of which has its own (Settle)
+    mut int followed = physics.owners.count;
+    if (physics.topologyChanged) foreach (var row in settled) followed--;
+    if (physics.topologyChanged && !OwnersWhole(followed)) foreach (var entry in physics.owners)
     {
         if (!world.TryGet<Body>(entry.value, out var body) || body.id != entry.key || !Shards.Owns(entry.value))
         {
@@ -1234,7 +1256,21 @@ system Begin(Time time, World world, mut Physics physics)
 // on one thread: what it does to the world is noted in the order of its rows.
 [Stage(PhysicsStages.Step, 4)]
 [NativeName("b3t_enter")]
-extern system Enter(mut Body body, mut Physics physics);
+extern system Enter(mut Body body, mut Physics physics, without Settled);
+
+#if DEBUG && PACKAGE_NAMED_Immutable
+// Of the bodies Enter leaves out: whether code wrote into one all the same, which is said. What was written stays in the
+// Body, so a look now and then finds it, and a level of them costs a debug build next to nothing too
+[NativeName("b3t_say_written")]
+extern void SayWrittenInto(Entity entity, in Body body);
+
+[Stage(PhysicsStages.Step, 4)]
+system SayWritten(Time time, query (Body body, with Settled, with Immutable) settled)
+{
+    if (time.tick % 32 != 0) return;
+    foreach (var row in settled) SayWrittenInto(row.entity, row.body);
+}
+#endif
 
 // The bodies Enter made are their entities' from here on: whose each body is,
 // the match keeps in a map, which is Purr's to write. C says which it made,
@@ -1472,28 +1508,28 @@ extern system DropPruned(mut Physics physics);
 
 [Stage(PhysicsStages.Step, 6)]
 [NativeName("b3t_live_box")]
-extern system AttachBoxes(mut Body body, mut Box shape, mut Physics physics, without Part);
+extern system AttachBoxes(mut Body body, mut Box shape, mut Physics physics, without Part, without Settled);
 [Stage(PhysicsStages.Step, 9)]
 [NativeName("b3t_live_box_parts")]
 extern system AttachBoxesParts(Part part, mut Box shape, mut Physics physics);
 
 [Stage(PhysicsStages.Step, 7)]
 [NativeName("b3t_live_sphere")]
-extern system AttachSpheres(mut Body body, mut Sphere shape, mut Physics physics, without Part);
+extern system AttachSpheres(mut Body body, mut Sphere shape, mut Physics physics, without Part, without Settled);
 [Stage(PhysicsStages.Step, 10)]
 [NativeName("b3t_live_sphere_parts")]
 extern system AttachSpheresParts(Part part, mut Sphere shape, mut Physics physics);
 
 [Stage(PhysicsStages.Step, 8)]
 [NativeName("b3t_live_capsule")]
-extern system AttachCapsules(mut Body body, mut Capsule shape, mut Physics physics, without Part);
+extern system AttachCapsules(mut Body body, mut Capsule shape, mut Physics physics, without Part, without Settled);
 [Stage(PhysicsStages.Step, 11)]
 [NativeName("b3t_live_capsule_parts")]
 extern system AttachCapsulesParts(Part part, mut Capsule shape, mut Physics physics);
 
 [Stage(PhysicsStages.Step, 12)]
 [NativeName("b3t_live_mesh")]
-extern system AttachMeshes(mut Body body, mut MeshCollider shape, mut Physics physics, without Part);
+extern system AttachMeshes(mut Body body, mut MeshCollider shape, mut Physics physics, without Part, without Settled);
 [Stage(PhysicsStages.Step, 13)]
 [NativeName("b3t_live_mesh_parts")]
 extern system AttachMeshesParts(Part part, mut MeshCollider shape, mut Physics physics);
@@ -1505,14 +1541,14 @@ extern system SayMeshAlone(MeshCollider shape, without Body, without Part);
 
 [Stage(PhysicsStages.Step, 14)]
 [NativeName("b3t_live_hull")]
-extern system AttachHulls(mut Body body, mut HullCollider shape, mut Physics physics, without Part);
+extern system AttachHulls(mut Body body, mut HullCollider shape, mut Physics physics, without Part, without Settled);
 [Stage(PhysicsStages.Step, 15)]
 [NativeName("b3t_live_hull_parts")]
 extern system AttachHullsParts(Part part, mut HullCollider shape, mut Physics physics);
 
 [Stage(PhysicsStages.Step, 16)]
 [NativeName("b3t_live_height")]
-extern system AttachHeightFields(mut Body body, mut HeightFieldCollider shape, mut Physics physics, without Part);
+extern system AttachHeightFields(mut Body body, mut HeightFieldCollider shape, mut Physics physics, without Part, without Settled);
 [Stage(PhysicsStages.Step, 17)]
 [NativeName("b3t_live_height_parts")]
 extern system AttachHeightFieldsParts(Part part, mut HeightFieldCollider shape, mut Physics physics);
@@ -1568,7 +1604,7 @@ system Simulate(Time time, mut Physics physics)
 // Where the step left each body that it moved, into the fields that say so.
 [Stage(PhysicsStages.Step, 21)]
 [NativeName("b3t_leave")]
-extern system Leave(mut Body body, Physics physics, without Far);
+extern system Leave(mut Body body, Physics physics, without Far, without Settled);
 
 // What's far from this client's player, in its predicted ticks under
 // predictionRange, is held where it is for the step (b3World_HoldBodies): a
@@ -1640,14 +1676,46 @@ system Report(Physics physics, World world)
     }
 }
 
+#if PACKAGE_NAMED_Immutable // Only in a game that has one: any other's systems are as they were
+// The Immutable bodies Box3D has all of: the tick that made a body made its shapes after it. Only one that is where the
+// step left it, which one that's Far isn't said to be, and that is its own entity's (Begin counts on it).
+[Stage(PhysicsStages.Step, 22)]
+system Settle(Body body, Physics physics, with Immutable, without Settled, without Part)
+{
+    if (body.type != BodyType.Static || body.rewind || body.id == 0 || Shards.on) return;
+    if (body.position != body.stepPosition || body.rotation.value != body.stepRotation.value) return;
+    if (physics.owners.TryGet(body.id, out var owner) && owner == this) this.Add(Settled);
+}
+
+// ...and the ones that aren't any more: code took the Immutable off, or the Body
+[Stage(PhysicsStages.Step, 22)]
+system Unsettle(with Settled, without Immutable) { this.Remove(Settled); }
+[Stage(PhysicsStages.Step, 22)]
+system UnsettleBare(with Settled, with Immutable, without Body) { this.Remove(Settled); }
+
+// A client's projection has the server's Settled and none of Box3D's world, which is made again from the bodies before
+// the client's first tick of it (gen_projected_box3d, compiler/src/codegen.c, which runs this before all else): every
+// body is to be looked at for that. In any other tick there's a world, and no body is come to here.
+[Stage(PhysicsStages.Step, 0)]
+system UnsettleAll(Physics physics, query (with Settled) settled)
+{
+    if (physics.stamp != 0) return;
+    foreach (var row in settled) row.entity.Remove(Settled);
+}
+#endif
+
 // An entity that goes takes its body with it, at the next step.
-event(Destroyed) Remove(Body body, mut Physics physics)
+event(Destroyed) Remove(Body body, mut Physics physics, World world)
 {
     if (body.id != 0)
     {
         // Another entity's body, which this one's Body named (a copy of the owner's): it goes all the same, from
         // under an owner whose rows say nothing of it, and the bridge is told so (shapes.inc, b3t_orphan)
-        if (physics.owners.TryGet(body.id, out var owner) && owner != this) Orphan(body.id);
+        if (physics.owners.TryGet(body.id, out var owner) && owner != this)
+        {
+            Orphan(body.id);
+            if (world.Has<Settled>(owner)) owner.Remove(Settled); // It has no body of its own any more (Begin counts them)
+        }
         physics.gone.Add(body.id);
         physics.owners.Remove(body.id);
     }
@@ -2197,7 +2265,7 @@ system BeginHistory(Time time, mut Physics physics)
 
 [Stage(PhysicsStages.Step, 23)]
 [NativeName("b3t_capture_history")]
-extern system CaptureHistory(Body body, mut Physics physics);
+extern system CaptureHistory(Body body, mut Physics physics, without Settled);
 
 [Stage(PhysicsStages.Step, 24)]
 system EndHistory(mut Physics physics)
@@ -2650,7 +2718,7 @@ extern bool HullOverlapCapsule(in Collider collider, in HullGeometry hull, in Ca
 
 [Stage(PhysicsStages.Step, 19)]
 [NativeName("b3t_default_body_settings")]
-extern system DefaultBodySettings(mut Body body, mut Physics physics, without BodySettings);
+extern system DefaultBodySettings(mut Body body, mut Physics physics, without BodySettings, without Settled);
 
 // ...and the bodies whose entity is on again, back in the world with the speeds their component has: the ones out of
 // it that neither an Off nor their BodySettings kept out this tick (off.inc). A body with BodySettings that say it's
@@ -2682,20 +2750,20 @@ system TurnOn(World world, mut Physics physics)
 // step. Box3D is asked only on a change.
 [Stage(PhysicsStages.Step, 19)]
 [NativeName("b3t_weigh")]
-extern system Weigh(mut Body body, mut Physics physics);
+extern system Weigh(mut Body body, mut Physics physics, without Settled);
 
 [Stage(PhysicsStages.Step, 0)]
 [NativeName("b3t_topology")]
 extern system CheckTopology(mut Physics physics);
 [Stage(PhysicsStages.Step, 18)]
 [NativeName("b3t_apply_filters")]
-extern system ApplyFilters(CollisionFilter filter, mut Physics physics);
+extern system ApplyFilters(CollisionFilter filter, mut Physics physics, without Settled);
 
 // A remove/add can return an entity to exactly the same archetype and row.
 // Its fresh Body still has id zero, so the old owner must be pruned.
 [Stage(PhysicsStages.Step, 0)]
 [NativeName("b3t_check_bodies")]
-extern system CheckBodies(Body body, mut Physics physics);
+extern system CheckBodies(Body body, mut Physics physics, without Settled);
 
 // Where a body is to be after the next step, which takes it there (Unity's Rigidbody.MovePosition and MoveRotation):
 // a kinematic body goes there over the step, as fast as that takes, so it carries what rides it and pushes what's in

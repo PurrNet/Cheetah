@@ -1,7 +1,8 @@
 // A client's world is the server's projection for it: Box3D's Resident isn't
 // in it, nor its [Native] handles and bookkeeping. The client's own tick makes
 // Box3D's world again from the Bodies and asks it what the server's world was
-// asked (projected_test.c).
+// asked (projected_test.c). The floors that come later are Immutable: the server's world is done with those, and the
+// client's has yet to be given them.
 using Box3D;
 settings { maxPlayers = 2; }
 
@@ -36,7 +37,7 @@ event(EarlySpawned) Setup(with Main)
 system Build(Time time)
 {
     if (time.tick == 8) Spawn(Body { type = BodyType.Static, position = float3(-6, 5, 0) }, Box { sensor = true }, Sensor);
-    if (time.tick % 9 == 4) Spawn(Body { type = BodyType.Static, position = float3(float(time.tick % 11), 2.5, 0) }, Box, Floor { kind = 100 + time.tick });
+    if (time.tick % 9 == 4) Spawn(Body { type = BodyType.Static, position = float3(float(time.tick % 11), 2.5, 0) }, Box, Floor { kind = 100 + time.tick }, Immutable);
 }
 
 // What's under each probe, as it goes along
