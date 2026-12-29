@@ -1,0 +1,27 @@
+using System.Collections.Generic;
+using PurrNet.Cheetah;
+
+public struct ComboHit : IEvent { }
+
+// combo.gd in C#: goes from state to state by its AnimationTree alone, for switches.gd
+public partial class Combo : SimulatedIdentity
+{
+    public int Ticks;
+    public int State = -1;
+    public List<int> Entered = new();
+    public List<int> Hits = new();
+
+    [Simulate, After(Stages.Animation)]
+    void Look(PurrAnimator anim)
+    {
+        Ticks++;
+        var now = anim.IsInTransition(0) ? anim.GetNextAnimatorStateInfo(0) : anim.GetCurrentAnimatorStateInfo(0);
+        var at = now.IsName("Idle") ? 0 : now.IsName("Jab") ? 1 : now.IsName("Spin") ? 2 : now.IsName("Sway") ? 3 : now.IsName("Pass") ? 4 : now.IsName("Rest") ? 5 : -1;
+        if (at < 0 || at == State) return;
+        State = at;
+        Entered.Add(Ticks);
+    }
+
+    [On<ComboHit>]
+    void OnHit() => Hits.Add(Ticks);
+}

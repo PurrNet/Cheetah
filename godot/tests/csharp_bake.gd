@@ -457,15 +457,16 @@ func _bodies_2d() -> void:
 	_has("a one-way shape beside a solid one: a part of its own", mixed, [], ["Box2D.OneWay { angle = 3.1415927, arc = 3.1 }"])
 	var hero := CharacterBody2D.new()
 	hero.floor_snap_length = 4.0
+	hero.platform_on_leave = CharacterBody2D.PLATFORM_ON_LEAVE_DO_NOTHING
 	hero.collision_mask = 61
 	_shape(hero, Vector2(20, 40), Vector2(0, -20))
 	_has("a CharacterBody2D: its settings of MoveAndSlide and the shape it moves by", hero,
-		["Godot.Character2D { up = float2(0.0, -1.0)", "snap = 4.0", "meets = 0x3d, shape = 0, size = float2(20.0, 40.0), offset = float2(0.0, -20.0)"])
+		["Godot.Character2D { up = float2(0.0, -1.0)", "snap = 4.0", "onLeave = 2", "meets = 0x3d, shape = 0, size = float2(20.0, 40.0), offset = float2(0.0, -20.0)"])
 	# A 3D one's, as PurrBuild describes it
 	var b := {"type": "Character", "layer": 1, "mask": 5, "shapes": [{"kind": "Box", "size": Vector3(1, 2, 3), "offset": Vector3(0, 1, 0), "rotation": Quaternion.IDENTITY, "scale": Vector3.ONE}],
-		"character": {"up": Vector3.UP, "floor_max_angle": 0.5, "snap": 0.4, "margin": 0.01, "slides": 3, "stop_on_slope": false}}
+		"character": {"up": Vector3.UP, "floor_max_angle": 0.5, "snap": 0.4, "margin": 0.01, "slides": 3, "stop_on_slope": false, "on_leave": 1}}
 	var own := _resolved(", ".join(PurrBuildCSharp._body_components({"flat": false, "position": Vector3.ZERO, "rotation": Quaternion.IDENTITY, "scale": Vector3.ONE, "body": b})))
-	var wanted := "Godot.Character3D { up = float3(0.0, 1.0, 0.0), floorMaxAngle = 0.5, snap = 0.4, margin = 0.01, slides = 3, meets = 0x5, stopOnSlope = false, shape = 0, size = float3(1.0, 2.0, 3.0), offset = float3(0.0, 1.0, 0.0) }"
+	var wanted := "Godot.Character3D { up = float3(0.0, 1.0, 0.0), floorMaxAngle = 0.5, snap = 0.4, margin = 0.01, slides = 3, meets = 0x5, stopOnSlope = false, onLeave = 1, shape = 0, size = float3(1.0, 2.0, 3.0), offset = float3(0.0, 1.0, 0.0) }"
 	if own.contains(wanted):
 		print("ok: a CharacterBody3D: its settings of MoveAndSlide, its mask and the shape it moves by")
 	else:

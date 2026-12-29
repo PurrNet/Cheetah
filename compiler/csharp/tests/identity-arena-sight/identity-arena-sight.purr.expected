@@ -1,0 +1,599 @@
+settings
+{
+    title = "The arena, with sight";
+    maxPlayers = 64;
+}
+
+scene Main { }
+
+namespace PredictionBench
+{
+    component ArenaPawn
+    {
+        int index;
+        ArenaActor actor;
+        ArenaShot shot0;
+        ArenaShot shot1;
+        ArenaShot shot2;
+        VisibilityGroup seen;
+    }
+
+    event(EarlySpawned) ArenaPawn_OnEarlySpawned(mut ArenaPawn arenaPawn, ArenaStatics arenaStatics)
+    {
+        arenaPawn.actor = ArenaRules_Born(arenaPawn.index, arenaStatics.Side);
+        arenaPawn.seen = Visibility.CreateGroup(Audience.None);
+        this.Add(Visibility { group = arenaPawn.seen });
+    }
+
+    local singleton Asked
+    {
+        int sequence;
+        int x;
+        int z;
+    }
+
+    input DriveInput
+    {
+        int sequence;
+        int x;
+        int z;
+
+        Sample(Asked asked)
+        {
+            sequence = asked.sequence;
+            x = asked.x;
+            z = asked.z;
+        }
+    }
+
+    component Arena
+    {
+        List<PlayerID> ready;
+    }
+
+    event(PlayerJoined) Arena_Open(mut ArenaStatics arenaStatics)
+    {
+        if (arenaStatics.Opened) return;
+        arenaStatics.Opened = true;
+        Spawn(Arena);
+    }
+
+    command(int players, int actors, int sight) Arena_Ready(mut Arena arena, PlayerID sender, mut ArenaStatics arenaStatics)
+    {
+        if (arenaStatics.Actors > 0 || arena.ready.Contains(sender)) return;
+        arena.ready.Add(sender);
+        if (arena.ready.count < players) return;
+        arenaStatics.Actors = actors;
+        arenaStatics.Players = players;
+        arenaStatics.Sight = sight;
+        arenaStatics.Side = ArenaRules_Side(actors);
+        for (var i = 0; i < actors; i++)
+        {
+            if (i < players) Spawn(ArenaPawn { index = i }, Owner { player = arena.ready[i] });
+            else Spawn(ArenaPawn { index = i });
+        }
+    }
+
+    [Tick]
+    system Arena_Command(mut ArenaPawn player, DriveInput input, with Owner)
+    {
+        ArenaRules_Command(player.actor.lastSequence, player.actor.buttons, input.sequence, input.x, input.z);
+    }
+
+    [Tick]
+    system Arena_Step(Arena arena, query (ArenaPawn arenaPawn) everyArenaPawn, mut World world, mut ArenaStatics arenaStatics)
+    {
+        if (arenaStatics.Actors == 0) return;
+        mut List<bool> there = []; there.Resize(arenaStatics.Actors);
+        mut List<ArenaActor> actors = []; actors.Resize(arenaStatics.Actors);
+        mut List<ArenaShot> shots = []; shots.Resize(arenaStatics.Actors * ArenaRules_Slots);
+        foreach (var one in everyArenaPawn)
+        {
+            there[one.arenaPawn.index] = true;
+            actors[one.arenaPawn.index] = one.arenaPawn.actor;
+            shots[one.arenaPawn.index * ArenaRules_Slots] = one.arenaPawn.shot0;
+            shots[one.arenaPawn.index * ArenaRules_Slots + 1] = one.arenaPawn.shot1;
+            shots[one.arenaPawn.index * ArenaRules_Slots + 2] = one.arenaPawn.shot2;
+        }
+        mut List<int> first = []; first.Resize(arenaStatics.Side * arenaStatics.Side);
+        mut List<int> next = []; next.Resize(arenaStatics.Actors);
+        Arena_Place(actors, first, next);
+        Arena_Think(actors, first, next);
+        for (var i = 0; i < arenaStatics.Actors; i++)
+        {
+            mut var a = actors[i];
+            if (a.health <= 0) continue;
+            a.aim = ArenaRules_Aim(a.buttons, a.aim);
+            ArenaRules_Move(a.x, a.z, a.vx, a.vz, a.buttons, arenaStatics.Side);
+            actors[i] = a;
+        }
+        Arena_Place(actors, first, next);
+        Arena_Separate(actors, first, next);
+        Arena_Place(actors, first, next);
+        mut List<int> hits = []; hits.Resize(arenaStatics.Actors);
+        mut List<int> kills = []; kills.Resize(arenaStatics.Actors);
+        Arena_Fly(actors, shots, first, next, hits, kills);
+        Arena_Finish(there, actors, shots, hits, kills);
+        arenaStatics.Tick++;
+        foreach (var one in everyArenaPawn)
+        {
+            world.Edit<ArenaPawn>(one.entity, arenaPawn)
+            {
+                arenaPawn.actor = actors[arenaPawn.index];
+            }
+            world.Edit<ArenaPawn>(one.entity, arenaPawn)
+            {
+                arenaPawn.shot0 = shots[arenaPawn.index * ArenaRules_Slots];
+            }
+            world.Edit<ArenaPawn>(one.entity, arenaPawn)
+            {
+                arenaPawn.shot1 = shots[arenaPawn.index * ArenaRules_Slots + 1];
+            }
+            world.Edit<ArenaPawn>(one.entity, arenaPawn)
+            {
+                arenaPawn.shot2 = shots[arenaPawn.index * ArenaRules_Slots + 2];
+            }
+            Arena_Show(arena, world.Get<ArenaPawn>(one.entity), actors);
+        }
+    }
+
+    struct ArenaActor
+    {
+        int x;
+        int z;
+        int vx;
+        int vz;
+        int buttons;
+        int aim;
+        int health;
+        int wait;
+        int kills;
+        int deaths;
+        int lastSequence;
+        int shots;
+    }
+
+    struct ArenaShot
+    {
+        int x;
+        int z;
+        int aim;
+        int life;
+        int owner;
+    }
+
+    ArenaActor ArenaRules_Born(int index, int side)
+    {
+        mut var actor = ArenaActor { health = ArenaRules_Health, aim = ArenaRules_Right, wait = index % ArenaRules_ShotWait };
+        ArenaRules_SpawnPoint(index, 0, side, out actor.x, out actor.z);
+        return actor;
+    }
+
+    int ArenaRules_Side(int actors)
+    {
+        mut var side = 12;
+        while (side * side < actors * 6) side++;
+        return side + 2;
+    }
+
+    void ArenaRules_Command(mut int lastSequence, mut int buttons, int sequence, int x, int z)
+    {
+        if (sequence <= lastSequence) return;
+        lastSequence = sequence;
+        buttons = ArenaRules_Buttons(x, z);
+    }
+
+    const int ArenaRules_Slots = 3;
+
+    void Arena_Place(List<ArenaActor> actors, mut List<int> first, mut List<int> next) given (ArenaStatics arenaStatics)
+    {
+        for (var tile = 0; tile < first.count; tile++) first[tile] = -1;
+        for (var i = 0; i < actors.count; i++)
+        {
+            if (actors[i].health <= 0) continue;
+            var tile = ArenaRules_TileOf(actors[i].x, actors[i].z, arenaStatics.Side);
+            next[i] = first[tile];
+            first[tile] = i;
+        }
+    }
+
+    void Arena_Think(mut List<ArenaActor> actors, List<int> first, List<int> next) given (ArenaStatics arenaStatics)
+    {
+        for (var i = arenaStatics.Players; i < actors.count; i++)
+        {
+            if (actors[i].health <= 0 || !ArenaRules_Thinks(i, arenaStatics.Tick)) continue;
+            int fromX = actors[i].x;
+            int fromZ = actors[i].z;
+            int tileX = fromX / ArenaRules_Tile;
+            int tileZ = fromZ / ArenaRules_Tile;
+            int toTileX = ArenaRules_Min(arenaStatics.Side - 1, tileX + ArenaRules_Sight);
+            int toTileZ = ArenaRules_Min(arenaStatics.Side - 1, tileZ + ArenaRules_Sight);
+            mut int best = 2147483647;
+            mut int target = -1;
+            mut int toX = 0;
+            mut int toZ = 0;
+            for (var z = ArenaRules_Max(0, tileZ - ArenaRules_Sight); z <= toTileZ; z++)
+            {
+                for (var x = ArenaRules_Max(0, tileX - ArenaRules_Sight); x <= toTileX; x++)
+                {
+                    for (var other = first[z * arenaStatics.Side + x]; other >= 0; other = next[other])
+                    {
+                        if (other == i) continue;
+                        int dx = actors[other].x - fromX;
+                        int dz = actors[other].z - fromZ;
+                        if (!ArenaRules_Nearer(dx, dz, other, best, target)) continue;
+                        best = ArenaRules_Away(dx, dz);
+                        target = other;
+                        toX = dx;
+                        toZ = dz;
+                    }
+                }
+            }
+            actors[i].buttons = ArenaRules_Thought(i, arenaStatics.Tick, target >= 0, toX, toZ);
+        }
+    }
+
+    int ArenaRules_Aim(int buttons, int aim)
+    {
+        return ArenaRules_AxisX(buttons) != 0 || ArenaRules_AxisZ(buttons) != 0 ? buttons & 15 : aim;
+    }
+
+    void ArenaRules_Move(mut int x, mut int z, mut int vx, mut int vz, int buttons, int side)
+    {
+        vx = ArenaRules_Towards(vx, ArenaRules_AxisX(buttons) * ArenaRules_TopSpeed);
+        vz = ArenaRules_Towards(vz, ArenaRules_AxisZ(buttons) * ArenaRules_TopSpeed);
+        var toX = ArenaRules_SlideX(x, z, vx, side);
+        if (toX != x + vx) vx = 0;
+        x = toX;
+        var toZ = ArenaRules_SlideZ(x, z, vz, side);
+        if (toZ != z + vz) vz = 0;
+        z = toZ;
+    }
+
+    void Arena_Separate(mut List<ArenaActor> actors, List<int> first, List<int> next) given (ArenaStatics arenaStatics)
+    {
+        mut List<int> pushX = []; pushX.Resize(actors.count);
+        mut List<int> pushZ = []; pushZ.Resize(actors.count);
+        for (var i = 0; i < actors.count; i++)
+        {
+            if (actors[i].health <= 0) continue;
+            mut int byX = 0;
+            mut int byZ = 0;
+            int x = actors[i].x;
+            int z = actors[i].z;
+            int tileX = x / ArenaRules_Tile;
+            int tileZ = z / ArenaRules_Tile;
+            for (var atZ = tileZ - 1; atZ <= tileZ + 1; atZ++)
+            {
+                for (var atX = tileX - 1; atX <= tileX + 1; atX++)
+                {
+                    for (var other = first[atZ * arenaStatics.Side + atX]; other >= 0; other = next[other])
+                    {
+                        if (other != i) ArenaRules_Push(x - actors[other].x, z - actors[other].z, i < other, byX, byZ);
+                    }
+                }
+            }
+            pushX[i] = byX;
+            pushZ[i] = byZ;
+        }
+        for (var i = 0; i < actors.count; i++)
+        {
+            mut var a = actors[i];
+            if (a.health <= 0) continue;
+            ArenaRules_Pushed(a.x, a.z, pushX[i], pushZ[i], arenaStatics.Side);
+            actors[i] = a;
+        }
+    }
+
+    void Arena_Fly(List<ArenaActor> actors, mut List<ArenaShot> shots, List<int> first, List<int> next, mut List<int> hits, mut List<int> kills) given (ArenaStatics arenaStatics)
+    {
+        mut List<int> victims = []; victims.Resize(shots.count);
+        for (var s = 0; s < shots.count; s++)
+        {
+            victims[s] = -1;
+            mut var shot = shots[s];
+            if (shot.life <= 0) continue;
+            if (!ArenaRules_Fly(shot.x, shot.z, shot.aim, shot.life, arenaStatics.Side))
+            {
+                shots[s] = default;
+                continue;
+            }
+            shots[s] = shot;
+            mut var victim = 2147483647;
+            int toX = (shot.x + ArenaRules_Radius) / ArenaRules_Tile;
+            int toZ = (shot.z + ArenaRules_Radius) / ArenaRules_Tile;
+            for (var z = (shot.z - ArenaRules_Radius) / ArenaRules_Tile; z <= toZ; z++)
+            {
+                for (var x = (shot.x - ArenaRules_Radius) / ArenaRules_Tile; x <= toX; x++)
+                {
+                    for (var other = first[z * arenaStatics.Side + x]; other >= 0; other = next[other])
+                    {
+                        if (other < victim && ArenaRules_Hits(shot.x, shot.z, shot.owner, other, actors[other].x, actors[other].z)) victim = other;
+                    }
+                }
+            }
+            if (victim == 2147483647) continue;
+            victims[s] = victim;
+            hits[victim]++;
+        }
+        for (var s = 0; s < shots.count; s++)
+        {
+            var victim = victims[s];
+            if (victim < 0) continue;
+            if (ArenaRules_Kills(actors[victim].health, hits[victim])) kills[shots[s].owner]++;
+            shots[s] = default;
+        }
+    }
+
+    void Arena_Finish(List<bool> there, mut List<ArenaActor> actors, mut List<ArenaShot> shots, List<int> hits, List<int> kills) given (ArenaStatics arenaStatics)
+    {
+        for (var i = 0; i < actors.count; i++)
+        {
+            if (!there[i]) continue;
+            mut var a = actors[i];
+            a.kills += kills[i];
+            switch (ArenaRules_Finish(a.health, a.wait, a.deaths, a.shots, a.buttons, hits[i]))
+            {
+                case ArenaRules_Reborn:
+                    a.vx = 0;
+                    a.vz = 0;
+                    ArenaRules_SpawnPoint(i, a.deaths, arenaStatics.Side, out a.x, out a.z);
+                    break;
+                case ArenaRules_Fired:
+                    shots[i * ArenaRules_Slots + (a.shots - 1) % ArenaRules_Slots] = ArenaShot { x = a.x, z = a.z, aim = a.aim, life = ArenaRules_ShotLife, owner = i };
+                    break;
+            }
+            actors[i] = a;
+        }
+    }
+
+    void Arena_Show(in Arena arena, in ArenaPawn one, List<ArenaActor> actors) given (ArenaStatics arenaStatics)
+    {
+        if (arenaStatics.Sight == 0)
+        {
+            Visibility.Set(one.seen, Audience.All);
+            return;
+        }
+        mut var who = Audience.None;
+        for (var p = 0; p < arenaStatics.Players; p++)
+        {
+            if (ArenaRules_Away(actors[p].x - one.actor.x, actors[p].z - one.actor.z) <= arenaStatics.Sight * ArenaRules_Tile) who.Add(arena.ready[p]);
+        }
+        Visibility.Set(one.seen, who);
+    }
+
+    const int ArenaRules_Health = 100;
+
+    const int ArenaRules_Right = 2;
+
+    const int ArenaRules_ShotWait = 15;
+
+    void ArenaRules_SpawnPoint(int index, int life, int side, out int x, out int z)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            var h = ArenaRules_Hash(index * 31 + attempt, life * 17 + 5);
+            var tileX = 1 + h % (side - 2);
+            var tileZ = 1 + h / 4096 % (side - 2);
+            if (ArenaRules_Wall(tileX, tileZ, side)) continue;
+            x = tileX * ArenaRules_Tile + ArenaRules_Tile / 2;
+            z = tileZ * ArenaRules_Tile + ArenaRules_Tile / 2;
+            return;
+        }
+    }
+
+    int ArenaRules_Buttons(int x, int z)
+    {
+        return (x & 15) | (z & 3) << 4;
+    }
+
+    int ArenaRules_TileOf(int x, int z, int side)
+    {
+        return z / ArenaRules_Tile * side + x / ArenaRules_Tile;
+    }
+
+    bool ArenaRules_Thinks(int index, int tick)
+    {
+        return (index + tick) % ArenaRules_ThinkEvery == 0;
+    }
+
+    const int ArenaRules_Tile = 1024;
+
+    int ArenaRules_Min(int a, int b)
+    {
+        return a < b ? a : b;
+    }
+
+    const int ArenaRules_Sight = 3;
+
+    int ArenaRules_Max(int a, int b)
+    {
+        return a > b ? a : b;
+    }
+
+    bool ArenaRules_Nearer(int dx, int dz, int index, int best, int bestIndex)
+    {
+        var away = ArenaRules_Away(dx, dz);
+        return away < best || (away == best && index < bestIndex);
+    }
+
+    int ArenaRules_Away(int dx, int dz)
+    {
+        return ArenaRules_Max(ArenaRules_Abs(dx), ArenaRules_Abs(dz));
+    }
+
+    int ArenaRules_Thought(int index, int tick, bool found, int dx, int dz)
+    {
+        if (!found) return ArenaRules_Hash(index, tick / 64) & 15;
+        mut var buttons = 0;
+        if (dx > ArenaRules_Radius) buttons |= ArenaRules_Right;
+        else if (dx < -ArenaRules_Radius) buttons |= ArenaRules_Left;
+        if (dz > ArenaRules_Radius) buttons |= ArenaRules_Up;
+        else if (dz < -ArenaRules_Radius) buttons |= ArenaRules_Down;
+        var across = ArenaRules_Abs(dx);
+        var along = ArenaRules_Abs(dz);
+        if (across < ArenaRules_Radius || along < ArenaRules_Radius || ArenaRules_Abs(across - along) < ArenaRules_Radius) buttons |= ArenaRules_Fire;
+        return buttons;
+    }
+
+    int ArenaRules_AxisX(int buttons)
+    {
+        return (buttons >> 1 & 1) - (buttons & 1);
+    }
+
+    int ArenaRules_AxisZ(int buttons)
+    {
+        return (buttons >> 3 & 1) - (buttons >> 2 & 1);
+    }
+
+    int ArenaRules_Towards(int speed, int wanted)
+    {
+        return speed < wanted ? ArenaRules_Min(speed + ArenaRules_Acceleration, wanted) : ArenaRules_Max(speed - ArenaRules_Acceleration, wanted);
+    }
+
+    const int ArenaRules_TopSpeed = 48;
+
+    int ArenaRules_SlideX(int x, int z, int by, int side)
+    {
+        if (by == 0) return x;
+        var to = x + by;
+        var edge = by > 0 ? to + ArenaRules_Radius : to - ArenaRules_Radius;
+        var tile = edge / ArenaRules_Tile;
+        if (!ArenaRules_Wall(tile, (z - ArenaRules_Radius) / ArenaRules_Tile, side) && !ArenaRules_Wall(tile, (z + ArenaRules_Radius) / ArenaRules_Tile, side)) return to;
+        return by > 0 ? tile * ArenaRules_Tile - ArenaRules_Radius - 1 : (tile + 1) * ArenaRules_Tile + ArenaRules_Radius;
+    }
+
+    int ArenaRules_SlideZ(int x, int z, int by, int side)
+    {
+        if (by == 0) return z;
+        var to = z + by;
+        var edge = by > 0 ? to + ArenaRules_Radius : to - ArenaRules_Radius;
+        var tile = edge / ArenaRules_Tile;
+        if (!ArenaRules_Wall((x - ArenaRules_Radius) / ArenaRules_Tile, tile, side) && !ArenaRules_Wall((x + ArenaRules_Radius) / ArenaRules_Tile, tile, side)) return to;
+        return by > 0 ? tile * ArenaRules_Tile - ArenaRules_Radius - 1 : (tile + 1) * ArenaRules_Tile + ArenaRules_Radius;
+    }
+
+    void ArenaRules_Push(int dx, int dz, bool lower, mut int pushX, mut int pushZ)
+    {
+        var across = ArenaRules_Abs(dx);
+        var along = ArenaRules_Abs(dz);
+        var away = ArenaRules_Max(across, along);
+        if (away >= 2 * ArenaRules_Radius) return;
+        var by = (2 * ArenaRules_Radius - away + 3) / 4;
+        if (across >= along) pushX += dx > 0 || (dx == 0 && lower) ? by : -by;
+        else pushZ += dz > 0 ? by : -by;
+    }
+
+    void ArenaRules_Pushed(mut int x, mut int z, int pushX, int pushZ, int side)
+    {
+        x = ArenaRules_SlideX(x, z, ArenaRules_Clamp(pushX, -64, 64), side);
+        z = ArenaRules_SlideZ(x, z, ArenaRules_Clamp(pushZ, -64, 64), side);
+    }
+
+    bool ArenaRules_Fly(mut int x, mut int z, int aim, mut int life, int side)
+    {
+        x += ArenaRules_AxisX(aim) * ArenaRules_ShotSpeed;
+        z += ArenaRules_AxisZ(aim) * ArenaRules_ShotSpeed;
+        life--;
+        return life > 0 && !ArenaRules_Wall(x / ArenaRules_Tile, z / ArenaRules_Tile, side);
+    }
+
+    const int ArenaRules_Radius = 180;
+
+    bool ArenaRules_Hits(int shotX, int shotZ, int owner, int index, int x, int z)
+    {
+        return index != owner && ArenaRules_Abs(shotX - x) < ArenaRules_Radius && ArenaRules_Abs(shotZ - z) < ArenaRules_Radius;
+    }
+
+    bool ArenaRules_Kills(int health, int hits)
+    {
+        return health > 0 && health - hits * ArenaRules_Damage <= 0;
+    }
+
+    int ArenaRules_Finish(mut int health, mut int wait, mut int deaths, mut int shots, int buttons, int hits)
+    {
+        if (wait > 0) wait--;
+        if (health <= 0)
+        {
+            if (wait > 0) return ArenaRules_Nothing;
+            health = ArenaRules_Health;
+            return ArenaRules_Reborn;
+        }
+        health = ArenaRules_Max(0, health - hits * ArenaRules_Damage);
+        if (health == 0)
+        {
+            deaths++;
+            wait = ArenaRules_RespawnWait;
+            return ArenaRules_Died;
+        }
+        if ((buttons & ArenaRules_Fire) == 0 || wait > 0) return ArenaRules_Nothing;
+        wait = ArenaRules_ShotWait;
+        shots++;
+        return ArenaRules_Fired;
+    }
+
+    const int ArenaRules_Reborn = 1;
+
+    const int ArenaRules_Fired = 3;
+
+    const int ArenaRules_ShotLife = 40;
+
+    int ArenaRules_Hash(int a, int b)
+    {
+        {
+            mut var h = (a * 73856093) ^ (b * 19349663);
+            h ^= h >> 13 & 0x7ffff;
+            h *= 1274126177;
+            h ^= h >> 16 & 0xffff;
+            return h & 0x7fffffff;
+        }
+    }
+
+    bool ArenaRules_Wall(int tileX, int tileZ, int side)
+    {
+        return tileX <= 0 || tileZ <= 0 || tileX >= side - 1 || tileZ >= side - 1 || ArenaRules_Hash(tileX, tileZ) % 11 == 0;
+    }
+
+    const int ArenaRules_ThinkEvery = 8;
+
+    int ArenaRules_Abs(int a)
+    {
+        return a < 0 ? -a : a;
+    }
+
+    const int ArenaRules_Left = 1;
+
+    const int ArenaRules_Up = 8;
+
+    const int ArenaRules_Down = 4;
+
+    const int ArenaRules_Fire = 16;
+
+    const int ArenaRules_Acceleration = 6;
+
+    int ArenaRules_Clamp(int a, int least, int most)
+    {
+        return a < least ? least : a > most ? most : a;
+    }
+
+    const int ArenaRules_ShotSpeed = 160;
+
+    const int ArenaRules_Damage = 25;
+
+    const int ArenaRules_Nothing = 0;
+
+    const int ArenaRules_RespawnWait = 90;
+
+    const int ArenaRules_Died = 2;
+
+    // The statics of `Arena` that the simulation's code reads or writes: one value each for the match
+    singleton ArenaStatics
+    {
+        int Tick;
+        int Actors;
+        int Players;
+        int Side;
+        int Sight;
+        bool Opened;
+    }
+}

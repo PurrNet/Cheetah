@@ -223,11 +223,12 @@ typedef struct purr_game {
     // `base` to `world`'s tick came to: the entities of a group whose sum is
     // the same here are left out of all three, and `apart`
     // (PURR_CLIENT_GROUPS_MOST / 8 bytes) has a bit for each group that isn't.
+    // `ends`, where it isn't NULL, receives each record's byte end, archetype and kind for record-level packing.
     bool (*client_changes)(const void *world, const void *base, const void *lineage, purr_player_id recipient,
                            const purr_client_sums *own, uint8_t *apart, purr_writer *plan, purr_writer *now,
-                           purr_writer *was, uint32_t *changed_size);
+                           purr_writer *was, uint32_t *changed_size, purr_writer *ends);
     uint8_t *(*client_changes_base)(const void *world, purr_player_id recipient, const uint8_t *plan, uint32_t plan_size,
-                                    uint32_t *size);
+                                    uint32_t *size, purr_writer *ends);
     bool (*apply_client_changes)(void *world, const uint8_t *plan, uint32_t plan_size, const uint8_t *now, uint32_t now_size,
                                  const uint8_t *was, uint32_t was_size);
     // Optional, with them: the recipient's side of `own`. The sums of its own
@@ -295,7 +296,9 @@ typedef struct purr_game {
     uint64_t (*client_event_same)(const purr_heard *heard);
     // A snapshot: `to` becomes `from`, sharing its pages until one of them
     // changes. The hash covers what's in use, and only reads what changed since
-    // it was last taken.
+    // it was last taken. Any change changes both of its halves (purr_hash_finish
+    // does that): a server's ticks are sent with the upper one alone. So with
+    // client_hash.
     void (*copy_world)(void *to, const void *from);
     uint64_t (*hash_world)(const void *world);
     // The same hash, with the pages that changed since the last one hashed on

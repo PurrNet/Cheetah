@@ -191,6 +191,23 @@ PURR_TEST(animator_exit_events_at_45_hz)
     purr_world_free(&w);
 }
 
+// A state left by how far it has played has the events up to where it's left, without a blend and where one ends
+PURR_TEST(animator_events_of_the_last_tick)
+{
+    static purr_world w;
+    PURR_REQUIRE(purr_assets_load(purr_game_pack, purr_game_pack_size));
+    purr_world_init(&w, 1.0f / 60.0f);
+    w.Fixture.atEnd = true;
+    ticks(&w, 37); // 0.61 s
+    PURR_CHECK(current(&w) == 1 && count(w.Fixture.fired, 10) == 1 && count(w.Fixture.fired, 11) == 1);
+    ticks(&w, 18);
+    PURR_CHECK(current(&w) == 1 && next(&w) == 0 && count(w.Fixture.fired, 12) == 1 && count(w.Fixture.fired, 13) == 0);
+    ticks(&w, 4); // 0.367 s, as the blend ends
+    PURR_CHECK(current(&w) == 0 && next(&w) == -1 && count(w.Fixture.fired, 13) == 1);
+    PURR_CHECK(purr_list_count(w.Fixture.fired) == 4);
+    purr_world_free(&w);
+}
+
 PURR_TEST(animator_exit_cycle_at_45_hz)
 {
     static purr_world w;

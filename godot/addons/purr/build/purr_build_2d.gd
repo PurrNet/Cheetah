@@ -115,7 +115,7 @@ static func _body(root: Node, node: Node2D) -> Dictionary:
 		b = {"type": "Character", "character": {"up": c.up_direction, "floor_max_angle": c.floor_max_angle,
 			"snap": c.floor_snap_length, "stop_on_slope": c.floor_stop_on_slope, "margin": c.safe_margin,
 			"slides": c.max_slides, "floating": c.motion_mode == CharacterBody2D.MOTION_MODE_FLOATING,
-			"wall_min_slide": c.wall_min_slide_angle,
+			"wall_min_slide": c.wall_min_slide_angle, "on_leave": c.platform_on_leave,
 			"velocity": c.velocity}}
 	elif node is AnimatableBody2D:
 		b = {"type": "Kinematic", "animatable": true}

@@ -212,16 +212,16 @@ PURR_TEST(visibility_traffic)
 {
     const scenario cases[] = {
         // (A tenth or so more than each sends as this is written: a change that costs more says so here)
-        {"100 bots walk", 100, 0, 0, 0, 0, false, {3150, 3300, 5500}},
-        {"100 bots walk, commands", 100, 0, 0, 120, 0, false, {3250, 3400, 5700}},
-        {"100 bots walk, some wait", 100, 0, 10, 0, 0, false, {3150, 3300, 5500}},
-        {"100 bots shoot", 100, 60, 0, 0, 0, false, {3150, 3950, 6900}},
-        {"100 bots shoot, 2% lost", 100, 60, 0, 0, 0.02, false, {4300, 5400, 10300}},
-        {"100 bots shoot, all told", 100, 60, 0, 0, 0, true, {3150, 3950, 19000}},
-        {"400 bots walk", 400, 0, 0, 0, 0, false, {3150, 3300, 10100}},
-        {"400 bots shoot", 400, 60, 0, 0, 0, false, {3150, 3950, 21500}},
-        {"400 bots shoot, commands", 400, 60, 0, 120, 0, false, {3250, 4100, 21700}},
-        {"400 bots, all of it", 400, 60, 10, 120, 0.02, false, {4500, 5700, 26800}},
+        {"100 bots walk", 100, 0, 0, 0, 0, false, {2550, 2700, 3350}},
+        {"100 bots walk, commands", 100, 0, 0, 120, 0, false, {2650, 2800, 3500}},
+        {"100 bots walk, some wait", 100, 0, 10, 0, 0, false, {2550, 2700, 3400}},
+        {"100 bots shoot", 100, 60, 0, 0, 0, false, {2550, 3300, 4450}},
+        {"100 bots shoot, 2% lost", 100, 60, 0, 0, 0.02, false, {3300, 4500, 7300}},
+        {"100 bots shoot, all told", 100, 60, 0, 0, 0, true, {2550, 3300, 16700}},
+        {"400 bots walk", 400, 0, 0, 0, 0, false, {2550, 2700, 5350}},
+        {"400 bots shoot", 400, 60, 0, 0, 0, false, {2550, 3350, 14050}},
+        {"400 bots shoot, commands", 400, 60, 0, 120, 0, false, {2650, 3450, 14150}},
+        {"400 bots, all of it", 400, 60, 10, 120, 0.02, false, {3550, 4800, 19400}},
     };
     for (uint32_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
         result r;

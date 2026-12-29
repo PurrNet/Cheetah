@@ -1,6 +1,7 @@
 // A game's table written in C so a full reload can be checked without the
 // transpiler: local state, a match, and a C static all have different owners.
 #include "purr/host.h"
+#include "purr/net.h"
 
 typedef struct world { uint32_t ticks; } world;
 static uint32_t starts;
@@ -47,7 +48,7 @@ static void tick(void *w, const purr_jobs *jobs)
 }
 
 static void copy(void *to, const void *from) { memcpy(to, from, sizeof(world)); }
-static uint64_t hash(const void *w) { return ((const world *)w)->ticks; }
+static uint64_t hash(const void *w) { return purr_hash_finish(((const world *)w)->ticks); }
 static void player(void *w, purr_player_id id) { (void)w; (void)id; }
 
 static uint8_t *pack(const void *w, const void *base, const uint8_t *need, uint32_t need_size, bool assets, uint32_t *size)

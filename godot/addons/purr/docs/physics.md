@@ -519,7 +519,7 @@ the spawn point. For a stationary respawn, set the position and clear velocity b
 - `is_on_floor()`, `is_on_wall()`, `is_on_ceiling()` and their `_only` forms, `get_floor_normal()`, `get_wall_normal()`
   read what its last move left.
 - What it stands on takes it along (a body code moves or turns, or one with a speed), and it keeps that speed as it
-  jumps or walks off; `get_platform_velocity()` is it.
+  jumps or walks off, or not, by **Platform On Leave**; `get_platform_velocity()` is it.
 - `get_gravity()` is the project's **Default Gravity**, whatever an area sets. A direction turned as the character is
   is `transform.basis * direction` (`Transform.Basis * direction` in C#).
 - `get_slide_collision_count()`, `get_slide_collision(i)` and `get_last_slide_collision()` give what its move met, a
@@ -533,6 +533,9 @@ the spawn point. For a stationary respawn, set the position and clear velocity b
   meet](#what-a-body-would-meet)).
 - In **Floating** motion mode all it meets is a wall: nothing is a floor or a ceiling, snaps it or takes it along, and
   it doesn't slide along what it meets more squarely than **Wall Min Slide Angle**.
+
+**Constant Speed**, **Block On Wall**, **Slide On Ceiling**, **Wall Min Slide Angle** (but in Floating), **Platform Floor
+Layers** and **Platform Wall Layers** do nothing in the match. The build warns where one isn't Godot's default (PGD0092).
 
 `move_and_slide()` and the others on another class, or a character whose shape isn't one box, sphere or capsule, are
 refused (PGD0093; PGC0003 in C#).

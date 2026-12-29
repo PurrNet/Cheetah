@@ -64,7 +64,7 @@ PURR_TEST(task_visibility_repair_across_a_wait_applies_the_effect_once)
     // As in the session, apply the server's changes to a copy of the last verified client world.
     purr_writer plan = {0}, now = {0}, was = {0};
     uint32_t changed = 0;
-    PURR_REQUIRE(purr_game_api.client_changes(&server, &base, &server, player, NULL, NULL, &plan, &now, &was, &changed));
+    PURR_REQUIRE(purr_game_api.client_changes(&server, &base, &server, player, NULL, NULL, &plan, &now, &was, &changed, NULL));
     purr_world_copy(&repaired, &client);
     PURR_REQUIRE(purr_game_api.apply_client_changes(&repaired, plan.data, plan.size, now.data, now.size, was.data, was.size));
     PURR_CHECK(live_bytes(&repaired) == initial_heap);
@@ -170,7 +170,7 @@ static bool pair_tick(pair *p, const bool unseen, const bool whole)
     purr_writer plan = {.grows = true}, now = {.grows = true}, was = {.grows = true};
     uint32_t changed = 0;
     bool ok = purr_game_api.client_changes(&p->server, &p->before, &p->server, player, whole ? NULL : &sums, whole ? NULL : apart,
-                                           &plan, &now, &was, &changed);
+                                           &plan, &now, &was, &changed, NULL);
     if (!whole) {
         ok = ok && purr_game_api.client_changes_back(&p->own, &p->client, player, apart, sums.count);
         purr_world_copy(&p->client, &p->own);

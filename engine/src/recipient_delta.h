@@ -15,3 +15,10 @@ uint8_t *purr_recipient_delta_pack_with(const uint8_t *now, uint32_t count,
     const uint8_t *base, uint32_t base_count, uint32_t *size, uint32_t *index);
 bool purr_recipient_delta_unpack(uint8_t *out, uint32_t count,
     const uint8_t *base, uint32_t base_count, const uint8_t *data, uint32_t size);
+
+// Raw mode + body without base/output hashes or declared size, for callers that
+// already bound `count` and verify the decoded state's authoritative hash.
+uint8_t *purr_recipient_delta_pack_raw(const uint8_t *now, uint32_t count,
+    const uint8_t *base, uint32_t base_count, uint32_t *size, uint32_t *index);
+bool purr_recipient_delta_unpack_raw(uint8_t *out, uint32_t count,
+    const uint8_t *base, uint32_t base_count, const uint8_t *data, uint32_t size);

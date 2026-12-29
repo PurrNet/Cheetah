@@ -257,11 +257,11 @@ PURR_TEST(visibility_runs_a_players_world_is_its_projection)
         // The repair: what changed for it since the world it has, which it makes again itself
         uint32_t changed = 0;
         purr_writer plan_w = {0}, now_w = {0}, was_w = {0};
-        PURR_REQUIRE(purr_game_api.client_changes(&server, &before, &server, me, NULL, NULL, &plan_w, &now_w, &was_w, &changed));
+        PURR_REQUIRE(purr_game_api.client_changes(&server, &before, &server, me, NULL, NULL, &plan_w, &now_w, &was_w, &changed, NULL));
         uint8_t *plan = plan_w.data, *now = now_w.data, *was = was_w.data;
         const uint32_t plan_size = plan_w.size, now_size = now_w.size, was_size = was_w.size;
         uint32_t mine_size = 0;
-        uint8_t *mine = purr_game_api.client_changes_base(&client, me, plan, plan_size, &mine_size);
+        uint8_t *mine = purr_game_api.client_changes_base(&client, me, plan, plan_size, &mine_size, NULL);
         PURR_REQUIRE(mine != NULL);
         PURR_CHECK(mine_size == was_size && memcmp(mine, was, was_size) == 0); // Its values, wherever they are
         static purr_world next;
