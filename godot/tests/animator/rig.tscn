@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://tests/animator/grip.gd" id="grip"]
 [ext_resource type="Script" path="res://tests/animator/reacher.gd" id="reacher"]
 [ext_resource type="Script" path="res://tests/animator/planter.gd" id="planter"]
+[ext_resource type="Script" path="res://tests/animator/combo.gd" id="combo"]
 
 [sub_resource type="Animation" id="raise"]
 resource_name = "Raise"
@@ -91,6 +92,103 @@ transitions = ["Start", "Walk", SubResource("start")]
 states/Stand/node = SubResource("steps_once")
 states/Stand/position = Vector2(400, 100)
 transitions = ["Start", "Stand", SubResource("start")]
+
+[sub_resource type="Animation" id="once"]
+resource_name = "Once"
+length = 0.5
+loop_mode = 0
+tracks/0/type = "method"
+tracks/0/path = NodePath(".")
+tracks/0/keys = {
+"times": PackedFloat32Array(0.5),
+"transitions": PackedFloat32Array(1),
+"values": [{
+"args": [],
+"method": &"hit"
+}]
+}
+
+[sub_resource type="Animation" id="round"]
+resource_name = "Round"
+length = 0.5
+loop_mode = 1
+tracks/0/type = "method"
+tracks/0/path = NodePath(".")
+tracks/0/keys = {
+"times": PackedFloat32Array(0.25),
+"transitions": PackedFloat32Array(1),
+"values": [{
+"args": [],
+"method": &"hit"
+}]
+}
+
+[sub_resource type="Animation" id="back"]
+resource_name = "Back"
+length = 0.5
+loop_mode = 2
+tracks/0/type = "method"
+tracks/0/path = NodePath(".")
+tracks/0/keys = {
+"times": PackedFloat32Array(0.25),
+"transitions": PackedFloat32Array(1),
+"values": [{
+"args": [],
+"method": &"hit"
+}]
+}
+
+[sub_resource type="AnimationLibrary" id="halves"]
+_data = { &"Once": SubResource("once"), &"Round": SubResource("round"), &"Back": SubResource("back") }
+
+[sub_resource type="AnimationNodeAnimation" id="plays_once"]
+animation = &"Once"
+
+[sub_resource type="AnimationNodeAnimation" id="plays_round"]
+animation = &"Round"
+
+[sub_resource type="AnimationNodeAnimation" id="plays_back"]
+animation = &"Back"
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="faded_end"]
+advance_mode = 2
+switch_mode = 2
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="end"]
+advance_mode = 2
+switch_mode = 2
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="no_end"]
+advance_mode = 2
+switch_mode = 2
+priority = 0
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="faded_break"]
+advance_mode = 2
+switch_mode = 2
+xfade_time = 0.1
+break_loop_at_end = true
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="break"]
+advance_mode = 2
+switch_mode = 2
+break_loop_at_end = true
+
+[sub_resource type="AnimationNodeStateMachine" id="combo_states"]
+states/Idle/node = SubResource("plays_once")
+states/Idle/position = Vector2(400, 100)
+states/Jab/node = SubResource("plays_once")
+states/Jab/position = Vector2(600, 100)
+states/Spin/node = SubResource("plays_round")
+states/Spin/position = Vector2(800, 100)
+states/Sway/node = SubResource("plays_back")
+states/Sway/position = Vector2(1000, 100)
+states/Pass/node = SubResource("plays_once")
+states/Pass/position = Vector2(1200, 100)
+states/Rest/node = SubResource("plays_round")
+states/Rest/position = Vector2(1400, 100)
+transitions = ["Start", "Idle", SubResource("start"), "Idle", "Jab", SubResource("faded_end"), "Jab", "Spin", SubResource("end"), "Spin", "Sway", SubResource("faded_break"), "Sway", "Pass", SubResource("break"), "Pass", "Rest", SubResource("start"), "Rest", "Idle", SubResource("no_end")]
 
 [node name="World" type="Node3D"]
 
@@ -221,6 +319,20 @@ libraries = { &"": SubResource("steps") }
 
 [node name="AnimationTree" type="AnimationTree" parent="Asked"]
 tree_root = SubResource("moves")
+anim_player = NodePath("../AnimationPlayer")
+active = false
+
+[node name="Combo" type="Node3D" parent="."]
+script = ExtResource("combo")
+
+[node name="PurrAnimator" type="Node" parent="Combo"]
+script = ExtResource("animator")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Combo"]
+libraries = { &"": SubResource("halves") }
+
+[node name="AnimationTree" type="AnimationTree" parent="Combo"]
+tree_root = SubResource("combo_states")
 anim_player = NodePath("../AnimationPlayer")
 active = false
 

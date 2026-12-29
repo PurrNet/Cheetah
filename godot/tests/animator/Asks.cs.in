@@ -8,6 +8,9 @@ public partial class Asks : Node
     public string Wrong = "";
     public bool Done;
     public int Blended;
+    // Combo's, as arrays GDScript reads (switches.gd)
+    public int[] Entered => GetNode<Combo>("../Combo").Entered.ToArray();
+    public int[] Hits => GetNode<Combo>("../Combo").Hits.ToArray();
     PurrAnimator anim;
     bool changed;
 

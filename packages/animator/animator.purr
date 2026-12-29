@@ -1126,6 +1126,14 @@ struct ExitInterval
     bool fresh;
 }
 
+// Whether a transition goes by how far its state has played, which then plays to where it's left, as Godot's At End has it
+bool OfTime(Controller c, Transition t)
+{
+    for (var i = 0; i < t.conditions; i++)
+        if (c.conditions[t.firstCondition + i].of != Measure.Parameter) return true;
+    return false;
+}
+
 void Begin(Controller c, mut Animated a, int layer, mut LayerPlay l, int index, bool fromAny, float scale,
     mut List<ExitInterval> exits)
 {
@@ -1152,6 +1160,8 @@ void Begin(Controller c, mut Animated a, int layer, mut LayerPlay l, int index, 
                 exits.Add(ExitInterval { layer = layer, state = l.state, last = l.last, boundary = boundary, fresh = l.fresh });
         }
     }
+    else if (duration <= 0 && !l.held && OfTime(c, t))
+        exits.Add(ExitInterval { layer = layer, state = l.state, last = l.last, boundary = l.time, fresh = l.fresh });
     mut var entered = Entered(c, a, destination, t.offset);
     if (carry > 0) entered.time = Advanced(c, a, layer, destination, entered.time, carry, entered.timeError);
     Change(a, layer, destination, true);
@@ -1358,7 +1368,12 @@ void StepLayer(Controller c, mut Animated a, int index, float dt, mut List<ExitI
             if (other >= 0) Interrupt(c, a, index, l, other, bySource, scale, exits);
         }
     }
-    if (l.next >= 0 && l.elapsed >= l.duration) Finish(a, index, l);
+    if (l.next >= 0 && l.elapsed >= l.duration)
+    {
+        if (l.transition >= 0 && !l.held && OfTime(c, c.transitions[l.transition]))
+            exits.Add(ExitInterval { layer = index, state = l.state, last = l.last, boundary = l.time, fresh = l.fresh });
+        Finish(a, index, l);
+    }
     a.layers[index] = l;
 }
 
