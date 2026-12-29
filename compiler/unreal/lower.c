@@ -5856,7 +5856,8 @@ static char *needs_of(const lowering *l, const method *m, const decl *of)
     if (n->bits & N_ACTIONS || (n->bits & N_INPUT && l->takes_inputs < 2)) ADD("%s purrInput", input_name(l));
     for (int i = 0; of && l->takes_inputs > 1 && i < m->params.count; i++)
         if (is_input(m->params.items[i].type)) ADD(STR_FMT " %s", STR_ARG(m->params.items[i].type->of->name), input_param(l, m->params.items[i].type->of));
-    if (n->bits & N_WORLD) ADD("%sWorld purrWorld", n->bits & N_WORLD_SET ? "mut " : "");
+    const bool jumps = n->bits & N_JUMP && !has_body((method *)(uintptr_t)m);
+    if (n->bits & N_WORLD || jumps) ADD("%sWorld purrWorld", n->bits & N_WORLD_SET || jumps ? "mut " : "");
     for (int i = 0; i < n->queries.count; i++) ADD("%s", query_of(n, n->queries.items[i]));
 #undef ADD
     return out.data;
