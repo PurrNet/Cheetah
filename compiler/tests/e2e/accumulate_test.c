@@ -147,6 +147,9 @@ static purr_server *server;
 static purr_client *clients[2];
 static double now;
 static bool moves;
+#ifdef SANITIZED
+static bool walking;
+#endif
 static Aim sampled[2]; // All each one's inputs had, added up
 static int tapped[2];  // How many of them had a tap: far enough apart that none is owed to the next one's
 
@@ -155,6 +158,9 @@ static void sample(void *user, const uint32_t tick, void *input)
     const int i = (int)(uintptr_t)user;
     Aim in = {0};
     in.yaw = 10.0f * (float)(1 + i);
+#ifdef SANITIZED
+    in.walks = walking;
+#endif
     if (moves) { // The same in every tick, but for a tick with none now and then
         if (tick % 7u != (uint32_t)i) {
             in.look = purr_f2(i ? -1.5f : 1.0f, 0.25f);
@@ -242,6 +248,31 @@ PURR_TEST(accumulated_all_arrives_on_a_quiet_network)
     check_moved("quiet");
     played();
 }
+
+#ifdef SANITIZED
+// The same input in every tick, with no movement in it but what Sanitize puts there
+PURR_TEST(accumulated_by_sanitize_is_in_every_tick)
+{
+    Aim in = {.walks = true};
+    PURR_CHECK(!purr_game_api.spend_input(&in));
+    about_to_play((purr_net_conditions){.latency = 0.03}, 7);
+    walking = true;
+    run(1.0);
+    Gun before[2];
+    for (int i = 0; i < 2; i++) before[i] = gun_of(purr_server_world(server), i);
+    run(3.0);
+    for (int i = 0; i < 2; i++) {
+        const Gun g = gun_of(purr_server_world(server), i);
+        const purr_client_status status = purr_client_status_of(clients[i]);
+        printf("    player %d: %d steps in %d ticks, %u late, %u resyncs\n", i, (int)(g.steps - before[i].steps),
+               (int)(g.ticks - before[i].ticks), status.late_ticks, status.resyncs);
+        PURR_CHECK(g.ticks > before[i].ticks + 100 && g.steps - before[i].steps == g.ticks - before[i].ticks);
+        PURR_CHECK(status.resyncs == 0 && status.world_resends == 0);
+    }
+    walking = false;
+    played();
+}
+#endif
 
 PURR_TEST(accumulated_all_arrives_when_inputs_are_late)
 {

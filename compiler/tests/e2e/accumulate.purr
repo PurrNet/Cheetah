@@ -16,8 +16,13 @@ input Aim
     [Absolute] float yaw;
     Trigger trigger;
 #if SANITIZED
-    // Never fires in a fast turn
-    Sanitize() { if (look.x > 50) trigger.held = false; }
+    bool walks;
+    // Never fires in a fast turn, and one who walks takes a step in every tick
+    Sanitize()
+    {
+        if (look.x > 50) trigger.held = false;
+        if (walks) steps = 1;
+    }
 #endif
 }
 

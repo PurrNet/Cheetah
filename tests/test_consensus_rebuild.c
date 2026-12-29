@@ -375,9 +375,16 @@ static void peer_close(void *self)
     if (tool) say_tools();
 }
 
+static void (*script)(const peer *p, uint32_t tick, void *input); // What a test has everyone do, instead
+static uint32_t lost_from, lost_to; // The first seat's inputs of these ticks come too late
+
 static void sample(void *user, uint32_t tick, void *input)
 {
     peer *p = user;
+    if (script) {
+        script(p, tick, input);
+        return;
+    }
     const uint32_t value = 1u + (tick / 5u + p->slot * 3u) % 9u;
     const uint32_t wide = value | value << 8u;
     if (p->wide) memcpy(input, &wide, sizeof wide);
@@ -450,7 +457,7 @@ static void hear(peer *p, const uint8_t *m, uint32_t size)
     const uint32_t number = size >= 5u ? purr_read_u32(&r) : 0;
     if (m[0] == 0x10) {
         MUST(number < TICKS && size > 5u && size <= 13u);
-        if (number < room.tick) return; // Too late
+        if (number < room.tick || (!p->slot && number >= lost_from && number < lost_to)) return; // Too late
         memcpy(p->inputs[number], m + 5, size - 5u);
         p->sizes[number] = (uint8_t)(size - 5u);
     } else if (m[0] == 0x11) {
@@ -704,6 +711,206 @@ PURR_TEST(consensus_rebuild_takes_new_code_in_at_one_tick_on_every_machine)
         }
         close_all();
     }
+}
+
+// A game whose Sanitize makes another input of its own result
+static void doubled_input(void *world, purr_player_id p, const void *input)
+{
+    ((first_world *)world)->inputs[purr_player_index(p)] = *(const uint8_t *)input * 2u;
+}
+
+static void doubled_script(const peer *p, uint32_t tick, void *input)
+{
+    (void)tick;
+    *(uint8_t *)input = !p->slot && p->game->simulation == same_id ? 2 : 1;
+}
+
+PURR_TEST(consensus_rebuild_gives_the_new_code_the_inputs_sanitize_changes_again)
+{
+    purr_game before = first_game, after = same_game();
+    before.set_input = after.set_input = doubled_input;
+    memset(&room, 0, sizeof room);
+    script = doubled_script;
+    for (uint32_t i = 0; i < 2; i++) enter(i, &before, 1, 0, 0, NULL, 0);
+    steps(100);
+    room.peers[0].next = room.peers[1].next = &after;
+    steps(100);
+    PURR_CHECK(room.peers[0].game == &after && room.peers[1].game == &after);
+    PURR_CHECK(((const first_world *)verified(0))->inputs[0] == 4u && ((const first_world *)verified(1))->inputs[0] == 4u);
+    PURR_CHECK(agreed() > 150u);
+    script = NULL;
+    close_all();
+}
+
+// ---- Inputs a game's Sanitize changes, for one who joins from a checkpoint and those who were there ----
+
+typedef struct clean_input {
+    uint8_t gear, boost, turn, extra; // `turn` is movement: one tick's (purr_game.spend_input)
+} clean_input;
+
+static void (*sanitize)(clean_input *in);
+
+// (As a generated game's: false where the world that has it isn't the one it would make now)
+static bool clean_spend(void *input)
+{
+    clean_input *in = input;
+    const bool moved = in->turn != 0;
+    in->turn = 0;
+    clean_input again = *in;
+    sanitize(&again);
+    return !moved && !again.turn;
+}
+
+static void clean_set(void *world, purr_player_id p, const void *input)
+{
+    first_world *w = world;
+    clean_input in = *(const clean_input *)input;
+    sanitize(&in);
+    memcpy(&w->inputs[purr_player_index(p)], &in, sizeof in);
+    w->active |= 0x100u << purr_player_index(p); // Given for this tick
+}
+
+static void clean_get(const void *world, uint32_t slot, void *input)
+{
+    memcpy(input, &((const first_world *)world)->inputs[slot], sizeof(clean_input));
+}
+
+static void clean_tick(void *world, const purr_jobs *jobs)
+{
+    (void)jobs;
+    first_world *w = world;
+    for (uint32_t p = 0; p < SEATS; p++) {
+        clean_input in;
+        memcpy(&in, &w->inputs[p], sizeof in);
+        if (!(w->active >> (8u + p) & 1u)) in.turn = 0;
+        memcpy(&w->inputs[p], &in, sizeof in);
+    }
+    w->active &= 0xffu;
+    first_run(w, 1);
+}
+
+static bool clean_read(const uint8_t *bytes, uint32_t n, void *input)
+{
+    if (n != sizeof(clean_input)) return false;
+    memcpy(input, bytes, n);
+    return true;
+}
+
+static uint32_t clean_write(const void *input, uint8_t *out, uint32_t capacity)
+{
+    if (capacity < sizeof(clean_input)) return 0;
+    memcpy(out, input, sizeof(clean_input));
+    return sizeof(clean_input);
+}
+
+static uint32_t clean_write_delta(const void *input, const void *previous, uint8_t *out, uint32_t capacity)
+{
+    const uint8_t *in = input, *from = previous;
+    uint32_t n = 1;
+    if (!capacity) return 0;
+    out[0] = 0;
+    for (uint32_t i = 0; i < sizeof(clean_input); i++) {
+        if (in[i] == from[i]) continue;
+        if (n == capacity) return 0;
+        out[0] |= (uint8_t)(1u << i);
+        out[n++] = in[i];
+    }
+    return n;
+}
+
+static bool clean_read_delta(const uint8_t *bytes, uint32_t size, const void *previous, void *input)
+{
+    uint8_t *to = input;
+    uint32_t n = 1;
+    if (!size) return false;
+    memcpy(to, previous, sizeof(clean_input));
+    for (uint32_t i = 0; i < sizeof(clean_input); i++) {
+        if (!(bytes[0] >> i & 1u)) continue;
+        if (n == size) return false;
+        to[i] = bytes[n++];
+    }
+    return n == size;
+}
+
+static void clean_owe(const void *missed, void *input)
+{
+    ((clean_input *)input)->turn = (uint8_t)(((clean_input *)input)->turn + ((const clean_input *)missed)->turn);
+}
+
+static void no_boost_in_a_turn(clean_input *in) { if (in->turn) in->boost = 0; }
+static void no_boost_in_neutral(clean_input *in) { if (!in->gear) in->boost = 0; }
+static void turns_in_gear(clean_input *in) { if (in->gear) in->turn = 1; }
+static void doubles(clean_input *in) { in->extra = (uint8_t)(in->extra * 2u); }
+
+static void turn_script(const peer *p, uint32_t tick, void *input)
+{
+    *(clean_input *)input = p->slot ? (clean_input){.gear = 1} : (clean_input){.boost = 1, .turn = tick < 299u};
+}
+
+static void neutral_script(const peer *p, uint32_t tick, void *input)
+{
+    *(clean_input *)input = p->slot ? (clean_input){.gear = 1} : (clean_input){.gear = tick >= 304u, .boost = 1, .extra = 123};
+}
+
+static void gear_script(const peer *p, uint32_t tick, void *input)
+{
+    (void)tick;
+    *(clean_input *)input = (clean_input){.gear = !p->slot};
+}
+
+static void double_script(const peer *p, uint32_t tick, void *input)
+{
+    *(clean_input *)input = (clean_input){.extra = !p->slot && tick >= 300u ? 2 : 1};
+}
+
+PURR_TEST(consensus_sanitized_inputs_are_the_same_for_one_who_joins_from_a_checkpoint)
+{
+    static const struct {
+        const char *what;
+        void (*sanitize)(clean_input *in);
+        void (*script)(const peer *p, uint32_t tick, void *input);
+        uint32_t lost_from, lost_to;
+    } cases[] = {
+        {"changed by the movement, then a late tick", no_boost_in_a_turn, turn_script, 299, 300},
+        {"late from the checkpoint on, then a difference", no_boost_in_neutral, neutral_script, 300, 304},
+        {"movement of Sanitize's own", turns_in_gear, gear_script, 0, 0},
+        {"another each time", doubles, double_script, 0, 0},
+    };
+    purr_game game = first_game;
+    game.tick = clean_tick;
+    game.input_size = game.max_input_bytes = sizeof(clean_input);
+    game.set_input = clean_set;
+    game.world_input = clean_get;
+    game.read_input = clean_read;
+    game.write_input = clean_write;
+    game.read_input_delta = clean_read_delta;
+    game.write_input_delta = clean_write_delta;
+    game.spend_input = clean_spend;
+    game.owe_input = clean_owe;
+    for (uint32_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        printf("    %s\n", cases[i].what);
+        sanitize = cases[i].sanitize;
+        script = cases[i].script;
+        lost_from = cases[i].lost_from;
+        lost_to = cases[i].lost_to;
+        memset(&room, 0, sizeof room);
+        for (uint32_t p = 0; p < 2; p++) enter(p, &game, 1, 0, 0, NULL, 0);
+        first_world world = {0};
+        while (room.tick < 400u) {
+            step_room();
+            const purr_view_worlds view = purr_session_view(room.peers[0].s);
+            if (view.verified && view.verified_tick == 300u) memcpy(&world, view.verified, sizeof world);
+        }
+        MUST(world.tick == 300u && room.peers[0].said[299]);
+        enter(2, &game, 2, 300, room.peers[0].hashes[299], &world, sizeof world);
+        steps(200);
+        uint32_t said = 0;
+        for (uint32_t t = 0; t < room.tick; t++) said += room.peers[2].said[t];
+        PURR_CHECK(connected(&room.peers[2]) && said > 100u && agreed() > 500u);
+        close_all();
+    }
+    script = NULL;
+    lost_from = lost_to = 0;
 }
 
 PURR_TEST(consensus_rebuild_takes_another_data_layout_in_and_its_inputs_count_again)

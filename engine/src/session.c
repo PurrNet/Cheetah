@@ -8832,12 +8832,15 @@ static bool as_predicted(const purr_client *c, const pending_frame *f)
     for (uint32_t slot = 0; slot <= c->players; slot++) {
         if (!purr_players_has(&mask, slot)) {
             // No delta means the server kept its previous value, which may
-            // differ from our sample after it rejected an old view timestamp.
-            // Check that held input too before reusing a predicted world.
+            // differ from our sample after it rejected an old view timestamp,
+            // or as Sanitize makes another of the sample than it made before.
+            // So what the tick starts from is compared with what the
+            // predicted one had, before reusing its world.
             if (g->world_input && purr_players_has(&mine, slot)) {
                 g->world_input(world_at(c, f->tick), slot, theirs);
                 if (g->spend_input) g->spend_input(theirs);
-                if (memcmp(theirs, c->input, g->input_size) != 0) return false;
+                g->world_input(world_at(c, f->tick + 1u), slot, base);
+                if (memcmp(theirs, base, g->input_size) != 0) return false;
             }
             continue;
         }

@@ -88,6 +88,10 @@ typedef struct consensus_client {
     uint32_t received[CONSENSUS_PLAYERS], applied[CONSENSUS_PLAYERS];
     uint8_t held[CONSENSUS_PLAYERS][CONSENSUS_INLINE];
     uint8_t sizes[CONSENSUS_PLAYERS];
+    // A bit a seat. `fresh`: the held input came since the last checkpoint, so it's as it was sent on every machine, one
+    // that took the world there included, which has only what the game's Sanitize made of an older one. `stays`: the world
+    // has what the held input would make of it again, so one equal to it needn't be given.
+    uint64_t fresh, stays;
     // Raw wire bytes of each slot's last accepted input, for compact decisions (same_mask).
     uint8_t prev_wire[CONSENSUS_PLAYERS][CONSENSUS_INLINE];
     uint8_t prev_len[CONSENSUS_PLAYERS];
@@ -653,6 +657,7 @@ static bool consensus_players_of(purr_client *c, const void *world)
             room->sizes[p] = (uint8_t)n;
         }
     }
+    room->fresh = room->stays = 0;
     return true;
 }
 
@@ -1030,15 +1035,14 @@ static uint32_t consensus_varint(purr_reader *r)
 
 // A player's held input as a tick that has none of theirs leaves it: with the movement in it gone, which the tick it came
 // for had (purr_game.spend_input). Every machine does it to each one it holds, whether it was there for the tick or took
-// the world after it. False: one equal to what's left still goes to the world.
-static bool consensus_spend(purr_client *c, uint32_t player)
+// the world after it. One equal to what's left may still have to go to the world (`stays`).
+static void consensus_spend(purr_client *c, uint32_t player)
 {
     const purr_game *g = c->game;
     consensus_client *room = c->consensus;
-    if (!g->spend_input || !room->sizes[player] || !g->read_input(room->held[player], room->sizes[player], c->input)) return true;
-    const bool same = g->spend_input(c->input);
+    if (!g->spend_input || !room->sizes[player] || !g->read_input(room->held[player], room->sizes[player], c->input)) return;
+    if (!g->spend_input(c->input)) room->stays &= ~consensus_bit(player);
     room->sizes[player] = (uint8_t)g->write_input(c->input, room->held[player], CONSENSUS_INLINE);
-    return same;
 }
 
 // Validate the ordered envelope once. A malformed player payload consumes
@@ -1069,7 +1073,10 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
     uint32_t written = 0;
     for (uint32_t i = 0; i < events; i++)
         written += r->data[r->at + 2u * i] == 0 && c->game->player_numbered ? 2u : 1u;
-    if (tick % CONSENSUS_CHECKPOINT_INTERVAL == 0) consensus_forget_builds(room);
+    if (tick % CONSENSUS_CHECKPOINT_INTERVAL == 0) {
+        consensus_forget_builds(room);
+        room->fresh = room->stays = 0;
+    }
     uint64_t joined = 0;
     uint32_t first = CONSENSUS_PLAYERS; // Who came first of those who join: the relay says them in that order
     if (events) purr_write_varint(&w, written);
@@ -1153,14 +1160,20 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
             consensus_spend(c, p);
             continue;
         }
-        if (consensus_spend(c, p) && room->sizes[p] == size && !memcmp(room->held[p], whole, size)) continue;
+        consensus_spend(c, p);
+        if ((room->stays & bit) && room->sizes[p] == size && !memcmp(room->held[p], whole, size)) continue;
+        room->fresh |= bit;
+        room->stays |= bit;
         room->sizes[p] = (uint8_t)size;
         memcpy(room->held[p], whole, size);
         changed |= bit;
     }
     if (room->past) {
-        memcpy(room->past_sizes[tick % CONSENSUS_PAST], room->sizes, sizeof room->sizes);
-        for (uint32_t p = 0; p < room->players; p++) memcpy(consensus_past(c, tick, p), room->held[p], room->sizes[p]);
+        for (uint32_t p = 0; p < room->players; p++) {
+            const uint8_t size = room->fresh & consensus_bit(p) ? room->sizes[p] : 0u;
+            room->past_sizes[tick % CONSENSUS_PAST][p] = size;
+            memcpy(consensus_past(c, tick, p), room->held[p], size);
+        }
     }
     // A bit a seat, seven to a byte, as read_players reads them
     if (changed) purr_write_varint64(&w, changed);

@@ -36837,9 +36837,18 @@ static void gen_game_api(gen *g)
                      "    *(%s *)input = ((const purr_world *)w)->inputs[slot < PURR_SERVER_INPUT ? slot : PURR_SERVER_INPUT];\n}\n\n",
                   in);
         if (input_moves(prog)) {
-            // (Sanitize saw the movement, so what it made of the rest may not be what it makes of the same without any)
+            // (Sanitize saw the movement, so what it made of the rest may not be what it makes of the same without any.
+            // And it may put movement in what has none, which every tick given it has)
             sb_put(o, "static bool purr_game_spend_input(void *input)\n{\n");
-            sb_put(o, inputs_sanitize(prog) ? "    return !purr_input_spend(input);\n}\n\n" : "    purr_input_spend(input);\n    return true;\n}\n\n");
+            if (inputs_sanitize(prog)) {
+                sb_printf(o, "    if (purr_input_spend(input)) return false;\n    %s again = ", in);
+                sb value = {0};
+                sb_printf(&value, "*(const %s *)input", in);
+                gen_incoming_input(g, o, value.data);
+                sb_put(o, ";\n    return !purr_input_spend(&again);\n}\n\n");
+            } else {
+                sb_put(o, "    purr_input_spend(input);\n    return true;\n}\n\n");
+            }
             sb_printf(o, "static void purr_game_owe_input(const void *missed, void *input)\n{\n    const %s *from = missed;\n    %s *to = input;\n", in, in);
             const movements moves = movements_of(prog);
             for (int i = 0; i < moves.count; i++) {

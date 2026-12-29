@@ -364,7 +364,8 @@ typedef struct purr_game {
     // it out of the input of a slot it was given none for, whose other fields stay as they were, so a tick whose input
     // came too late doesn't turn a player again by what they moved before. spend_input does the same to `input`. False:
     // an input equal to what's left still has to be given to the world, as the game's Sanitize saw the movement and may
-    // have changed other fields by it. NULL: the game reads no movement, and a tick keeps an input as it was.
+    // have changed other fields by it, or puts movement of its own in what's left. NULL: the game reads no movement, and
+    // a tick keeps an input as it was.
     bool (*spend_input)(void *input);
     // Adds the movement in `missed` to `input`'s: what a client whose input came too late for its tick does with the
     // next one it samples, so no movement is lost and none counts twice. NULL with spend_input.
