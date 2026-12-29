@@ -10,12 +10,12 @@
 #include "Puck.generated.h"
 
 UINTERFACE()
-class UStruck : public UInterface
+class UStrikeable : public UInterface
 {
 	GENERATED_BODY()
 };
 
-class IStruck
+class IStrikeable
 {
 	GENERATED_BODY()
 
@@ -24,7 +24,7 @@ public:
 };
 
 UCLASS()
-class APuck : public ASimulatedActor, public IStruck
+class APuck : public ASimulatedActor, public IStrikeable
 {
 	GENERATED_BODY()
 

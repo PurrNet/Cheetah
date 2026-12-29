@@ -141,7 +141,7 @@ void AThrower::Throw()
 		Fourth->Launch(FVector(60, 0, 0));
 		APuck* Same = Cast<APuck>(Fourth);
 		Same->Launch(FVector(0, 0, 60));
-		IStruck* Its8 = Cast<IStruck>(Fourth);
+		IStrikeable* Its8 = Cast<IStrikeable>(Fourth);
 		const int32 Struck = Its8 ? Its8->Struck(2) : 0;
 		Fourth->Rings();
 		UE_LOG(LogTemp, Log, TEXT("%d was struck %d times, going %.0f"), Fourth->Number, Struck, Fourth->Speed());
