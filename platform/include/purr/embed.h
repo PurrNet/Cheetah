@@ -1005,6 +1005,13 @@ void purr_embed_timeout(purr_embed *e, uint32_t seconds);
 // connection goes on after the match: a goodbye lost there is a player who never leaves.
 void purr_embed_network_says_lost(purr_embed *e, bool says);
 
+// Whether what this machine sends in the match `serial` asked for arrives, once and in order, while its connections
+// live: the supplied network has no unreliable way to send, as a WebSocket hasn't. Its datagrams then go once each,
+// where copies of them would only wait in line before what's new. For a network with several kinds of connection it's
+// so only where all of them are. Said as the match's network is up, and again where that changes; each match starts
+// with false, which is right for any network and only sends more than one like this needs. Both ends have to say it.
+void purr_embed_network_reliable(purr_embed *e, uint32_t serial, bool reliable);
+
 // Whether the supplied network's matches are joined by a name the game can choose, as a relay's rooms are: then the code
 // of `Session.Open("Friday")` is the state's `text`, as the game wrote it, 1 to 63 printable ASCII characters. Without,
 // an open with a code does nothing and says so. purr_embed_network_supply takes it back.

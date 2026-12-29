@@ -297,7 +297,7 @@ Or move a simulated node the deck is under, and [the deck goes with it](#a-body-
 | A CSG shape with **Use Collision** on, a `GridMap` | A static body: the shape's triangles; the shapes of the grid's tiles, boxes side by side joined into one |
 | A second shape of a kind | One more part of the body |
 | The node's scale and the shape's | In the shape: a box's size by each axis, a sphere's radius by the largest, a capsule's radius by x and z and its height by y |
-| Collision Layer and Collision Mask | The same, met by Godot's rule: two meet where either one's mask has the other's layer (Layers, below) |
+| Collision Layer and Collision Mask | The same, met by Godot's rule: a body meets what its own mask has (Layers, below) |
 | Bodies and joints under the root of a scene your code instantiates | The same, placed where the code puts the root |
 
 Use a rigid body for an object that responds to impulses, such as a ball. Move an animatable body
@@ -1915,8 +1915,10 @@ only as its `height` or `radius` is set, not its `direction`; the simulation doe
 :::
 
 :::godot godot-csharp
-A body is on its **Collision Layer** and meets by its **Collision Mask**, as in Godot: two bodies meet where either
-one's mask has the other's layer; an area by its own mask. A body's own code reads and sets its layers:
+A body is on its **Collision Layer** and meets by its **Collision Mask**, as in Godot: a rigid
+body meets what its own mask has, a character's moves meet what the character's has, and an area finds what the area's
+has. Two rigid bodies meet where either one's mask has the other's layer. A static or animatable body's mask stops
+nobody: give the falling body the floor's layer. A body's own code reads and sets its layers:
 `collision_layer` and `collision_mask` (`=` or `|=` a number written there), `set_collision_layer_value(n, on)` and
 `set_collision_mask_value(n, on)` with `n` and `on` written there, and `get_collision_layer_value(n)` (in C#
 `CollisionLayer`, `CollisionMask`, `SetCollisionLayerValue` and the others). The change is in the next step. Another
@@ -2754,7 +2756,8 @@ Extend `SimulatedCharacterBody3D`, set `velocity` and call `move_and_slide()` (i
 in Godot. Its one shape (a box, sphere or capsule) is cast along `velocity * delta`, stopped where it meets what its
 mask has, and slid along what it met, up to **Max Slides** times; what it met is a floor, a wall or a ceiling by **Floor
 Max Angle** against **Up Direction**. A floor doesn't slide it down (**Stop On Slope**), and while it stood on a floor
-and isn't going up, it's put back down on it within **Floor Snap Length**. It pushes the bodies it walks into.
+and isn't going up, it's put back down on it within **Floor Snap Length**. A slope steeper than that is a wall: it stops
+at the foot of one, and slides down one it lands on. It pushes the bodies it walks into.
 
 The call computes the slide and contacts immediately. The physics step applies the displacement later
 in the tick. Reading `position` (`Position` in C#) just after the call still gives the starting point.

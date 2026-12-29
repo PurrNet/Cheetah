@@ -1,0 +1,14 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/scenes/scene_pack.gd" id="pack"]
+[ext_resource type="Script" path="res://tests/scenes/scene_strap.gd" id="strap"]
+
+[node name="Pack" type="Node3D"]
+script = ExtResource("pack")
+
+[node name="Strap" type="Node3D" parent="."]
+script = ExtResource("strap")
+
+[node name="Lid" type="Node3D" parent="."]
+script = ExtResource("strap")
+lid = true

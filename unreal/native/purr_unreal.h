@@ -350,6 +350,7 @@ typedef struct purr_unreal_api {
     void (*correction_smoothing)(purr_unreal_match *match, float scale);
     void (*timeout)(purr_unreal_match *match, uint32_t seconds);
     void (*network_says_lost)(purr_unreal_match *match, bool says);
+    void (*network_reliable)(purr_unreal_match *match, uint32_t serial, bool reliable);
     void (*network_takes_codes)(purr_unreal_match *match, bool takes);
     void (*consensus_registers)(purr_unreal_match *match, bool registers);
     bool (*proof_wanted)(purr_unreal_match *match);

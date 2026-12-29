@@ -1,0 +1,5 @@
+// One of them
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, ABag, Transform { });
+}

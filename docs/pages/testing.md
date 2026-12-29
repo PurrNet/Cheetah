@@ -861,6 +861,7 @@ when predicting other players' moves. Investigate a rise in `resyncs` in a full-
 |---|---|
 | `state`, `player` | 0 offline, 1 connecting, 2 playing. Player numbers start at 1, with 0 for no player. |
 | `server`, `open`, `room` | Whether this machine hosts, whether others can join it, and the room code or address (empty if unavailable). Solo play counts as hosting. |
+| `match` | Which match this machine is in, or was in last: another number once one is started, joined or taken over. |
 | `verified_tick`, `predicted_tick` | Ticks confirmed by the server and ticks simulated here including prediction. Subtract the first from the second to get the current lead. |
 | `delay_ticks`, `ping_ms` | Delay applied to local input in ticks and round-trip time to the server in milliseconds. |
 | `again_ticks` | Total predicted ticks rerun this match after a wrong prediction. A single correction can rerun several ticks. |
@@ -1125,7 +1126,8 @@ try {
   no project, runs a relay of its own, where matches are Player Hosted: start `npx purr-relay` (it comes with `@purrnet/vite`, and prints its address first, like
   `ws://192.168.1.20:5280`), and give both pages that address, `?host&relay=ws://...` and `?join=CODE&relay=ws://...`
   with the hooks above. With `PURR_HIDDEN=1` it listens on this machine alone and prints `ws://127.0.0.1:5280`;
-  `PORT=0` gives it any free port.
+  `PORT=0` gives it any free port. It only introduces players, who then connect straight to each other and can see each
+  other's IP address.
 - **Keep the local relay out of the game.** `relay` and `hosting: "player-hosted"` are for a test, a LAN or no
   internet. Pass them only when the page's address asks for them, as the hooks above do. Written into the game, they
   keep everyone off PurrLay: players on other networks can't join, and the match ends when its host leaves or freezes.
@@ -2241,7 +2243,7 @@ when it opens for the tests. Check other paths separately for files the test sho
 
 The editor's test hosts, and a built player of the same project, started from the test with `-batchmode -nographics`,
 joins it on this machine. Put this plain script on its **own root GameObject** in the game's first scene.
-Joining can replace the scene. Keep the bot alive through the load and have the new copy skip the join.
+Joining a host in another scene replaces this one. Keep the bot alive through that and have a new copy skip the join.
 Keep simulated identities off the bot's root and its children, or a scene search can find an old solo copy.
 The example uses a scene without a transport. For Lion's UDP Transport, use the changes below.
 With `-report`, the guest waits for its owned player, holds D and writes a verified tick and hash.

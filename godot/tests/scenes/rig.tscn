@@ -5,6 +5,8 @@
 [ext_resource type="PackedScene" path="res://tests/scenes/body.tscn" id="body"]
 [ext_resource type="Script" path="res://tests/scenes/scene_keeper.gd" id="keeper"]
 [ext_resource type="PackedScene" path="res://tests/scenes/part.tscn" id="part"]
+[ext_resource type="PackedScene" path="res://tests/scenes/pack.tscn" id="pack"]
+[ext_resource type="Script" path="res://tests/scenes/scene_item.gd" id="item"]
 
 [node name="Level1" type="Node3D"]
 
@@ -24,3 +26,13 @@ body = ExtResource("body")
 
 [node name="Keeper" type="Node3D" parent="."]
 script = ExtResource("keeper")
+pack = ExtResource("pack")
+
+[node name="Shelf" type="Node3D" parent="."]
+
+[node name="Sign" type="Label3D" parent="Shelf"]
+text = "Take one"
+
+[node name="Item" type="Node3D" parent="Shelf"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 0)
+script = ExtResource("item")

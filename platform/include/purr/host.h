@@ -2280,6 +2280,7 @@ static inline void purr_run_end(void)
     purr_run_consensus_room = CONSENSUS_OUT;
     purr_run_consensus_failure[0] = '\0';
     purr_platform_consensus_finish(); // Its goodbye reaches the relay, or its seat waits for a player who left
+    purr_platform_room_finish();
     purr_run_session = NULL;
     purr_run_room[0] = '\0'; // The next match's isn't known before its first frame
     purr_gate_destroy(purr_run_host_gate);

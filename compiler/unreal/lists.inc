@@ -191,6 +191,12 @@ static void remove_range(lowering *l, const loc where, const value v, const char
     put_hand(l, where, v, all, "");
 }
 
+// `if` the list `s` has an item at `at`
+static const char *item_there(const char *s, const char *at)
+{
+    return at[strspn(at, "0123456789")] ? text("if (%s >= 0 && %s < %s.count) ", at, at, s) : text("if (%s < %s.count) ", at, s);
+}
+
 // The items of `from` put in at `at`
 static void insert_all(lowering *l, const loc where, const value v, const char *from, const char *at)
 {
@@ -348,8 +354,8 @@ static bool list_change(lowering *l, const expr *call, const value v, const str 
     } else if (IS("Swap") || IS("SwapMemory")) {
         const char *a = held(l, call, 0, &t_int), *b = held(l, call, 1, &t_int), *was = text("purrAt%d", ++l->made);
         put(l, at, "%s %s = %s[%s];", type_name(l, item, at), was, v.s, a);
-        put_change(l, at, item_at(v, a, a), "", text(" = %s[%s]", in, b));
-        put_change(l, at, item_at(v, b, b), "", text(" = %s", was));
+        put_change(l, at, item_at(v, a, a), item_there(in, b), text(" = %s[%s]", in, b)); // (one past the end changes neither)
+        put_change(l, at, item_at(v, b, b), item_there(in, a), text(" = %s", was));
     } else if (IS("Init") || empties) {
         const char *it = empties ? default_of(l, item, at) : held(l, call, 0, item);
         const char *count = empties ? (args ? held(l, call, 0, &t_int) : "1") : held(l, call, 1, &t_int), *i = text("purrI%d", ++l->made);

@@ -282,15 +282,15 @@ namespace PurrNet.Cheetah.Unity
                         return (false, url.AbsoluteUri, "Replay storage is suspended for this project. Only build metadata is registered. Hosted rooms can still open.");
                     const string description = "Hosted Consensus stores private match inputs for replay. ";
                     return (true, url.AbsoluteUri, description + (policy.uploadsAvailable
-                        ? "Player builds upload the simulation and its assets, whatever platform they are for. Play Mode registers metadata only. Rooms can start while the build is being prepared. Results remain unverified."
+                        ? "Player builds upload the simulation, its assets and its code, whatever platform they are for. Play Mode registers metadata only. Rooms can start while the build is being prepared. Results remain unverified."
                         : "Private build uploads are unavailable for this account or project. Only build metadata is registered."));
                 }
             }
             catch (Exception) { return (null, null, ReplayUnavailable); }
         }
 
-        // Registers what `what` names, as `purr register` takes it: null and null once purrnet.dev has it, or purr's word
-        // for why not and what to do.
+        // Registers what `what` names, as `purr register` takes it: purr's word for why purrnet.dev doesn't have it and what
+        // to do, or a null word once it does, and what purr warns of, null for nothing.
         internal async Task<(string word, string why)> Register(string what, CancellationToken token = default)
         {
             if (purr == null) return ("purr", noPurr);
@@ -307,7 +307,11 @@ namespace PurrNet.Cheetah.Unity
 
         // The match the editor plays, for no system and with no file to watch it by. Null, or why it isn't registered.
         internal static async Task<string> RegisterMatch(PurrConsensusRegistration editor, string build, uint players, CancellationToken token)
-            => editor == null ? Setup : (await editor.Register($"{build} --players {players}", token).ConfigureAwait(false)).why;
+        {
+            if (editor == null) return Setup;
+            var (word, why) = await editor.Register($"{build} --players {players}", token).ConfigureAwait(false);
+            return word == null ? null : why;
+        }
 
         // A line of what purr says (--messages json), as far as it's read here
         [Serializable]
@@ -317,6 +321,8 @@ namespace PurrNet.Cheetah.Unity
             public string severity, code, text;
             public string[] notes;
 #pragma warning restore 0649
+
+            public string Words => string.Join("\n", new[] { text }.Concat(notes ?? Array.Empty<string>()));
         }
 
         // One purr, which is handed the sign-in on its input, where no other program of the machine reads it. A CI
@@ -355,15 +361,16 @@ namespace PurrNet.Cheetah.Unity
             var lines = process.StandardError.ReadToEnd().Trim();
             process.WaitForExit();
             token.ThrowIfCancellationRequested();
-            if (process.ExitCode == 0) return default;
-            foreach (var line in lines.Split('\n'))
+            var messages = lines.Split('\n').Where(line => line.StartsWith("{\"event\":\"message\"", StringComparison.Ordinal))
+                .Select(JsonUtility.FromJson<Said>).ToArray();
+            if (process.ExitCode == 0)
             {
-                if (!line.StartsWith("{\"event\":\"message\"", StringComparison.Ordinal)) continue;
-                var said = JsonUtility.FromJson<Said>(line);
-                if (said.severity != "error" || string.IsNullOrEmpty(said.code)) continue;
-                return (said.code, said.code switch { "sign-in" => SignIn, "project" => Setup, "players" => Players,
-                    _ => string.Join("\n", new[] { said.text }.Concat(said.notes ?? Array.Empty<string>())) });
+                var warnings = messages.Where(said => said.severity == "warning").Select(said => said.Words).ToArray();
+                return (null, warnings.Length == 0 ? null : string.Join("\n", warnings));
             }
+            var refusal = messages.FirstOrDefault(said => said.severity == "error" && !string.IsNullOrEmpty(said.code));
+            if (refusal != null)
+                return (refusal.code, refusal.code switch { "sign-in" => SignIn, "project" => Setup, "players" => Players, _ => refusal.Words });
             return ("purr", $"purr register ended with {process.ExitCode}:\n{lines}{answer.Result.Trim()}");
         }
     }

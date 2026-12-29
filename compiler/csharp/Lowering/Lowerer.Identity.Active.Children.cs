@@ -127,6 +127,7 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             }
             // An entity worked out by code (`transform.GetChild(0)`) is worked out once, into a local the change is of
+            NoteTaken(transform);
             string moved = FreshLocal(e, "moved");
             code.Taken.Add(moved);
             if (e is InvocationExpressionSyntax call)

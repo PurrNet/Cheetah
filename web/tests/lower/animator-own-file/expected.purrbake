@@ -1,0 +1,78 @@
+{
+ "purrbake": 1,
+ "host": "web",
+ "animators": {
+  "controllers": [
+   {
+    "name": "K_Rig",
+    "called": "Rig",
+    "parameters": [
+     {
+      "name": "speed",
+      "kind": "Float",
+      "value": 0
+     }
+    ],
+    "layers": [
+     {
+      "name": "Base",
+      "weight": 1,
+      "blending": "Override",
+      "machine": 0,
+      "anys": []
+     }
+    ],
+    "machines": [
+     {
+      "defaultState": 0
+     }
+    ],
+    "states": [
+     {
+      "name": "Idle",
+      "tag": "",
+      "machine": 0,
+      "motion": 0,
+      "speed": 1,
+      "transitions": []
+     }
+    ],
+    "motions": [
+     {
+      "clip": "C_Rig_0_Idle_0"
+     }
+    ],
+    "bones": [],
+    "at": 1
+   }
+  ],
+  "clips": [
+   {
+    "name": "C_Rig_0_Idle_0",
+    "called": "Idle",
+    "length": 0.5,
+    "loop": true,
+    "events": []
+   }
+  ],
+  "clipEvents": [],
+  "players": [
+   {
+    "controller": "K_Rig",
+    "classes": [
+     "Dancer"
+    ]
+   }
+  ],
+  "uses": [
+   {
+    "class": "Dancer",
+    "kind": "parameter",
+    "name": "speed",
+    "type": "Float",
+    "layer": -1,
+    "at": 2
+   }
+  ]
+ }
+}

@@ -22,6 +22,9 @@
 #define SURE ((const decl *)1)
 #define LIKELY ((const decl *)2)
 #define MET ((const decl *)3)
+// SPAWNED: made by a Spawn of this tick. Where the Spawn is, the code is sure of it too (a front end refuses there what
+// can't be yet); what a function of the developer's gives it to has an entity that is in the match once the tick ends
+#define SPAWNED ((const decl *)4)
 
 typedef struct fact {
     int id;
@@ -79,7 +82,7 @@ typedef struct need {
     handed bad;
 } need;
 
-typedef enum given_kind { GIVES_NEVER, GIVES_SURE, GIVES_PLACE, GIVES_ANY } given_kind;
+typedef enum given_kind { GIVES_NEVER, GIVES_SURE, GIVES_SPAWNED, GIVES_PLACE, GIVES_ANY } given_kind;
 
 typedef struct code_info {
     decl *code;
@@ -456,7 +459,7 @@ static int facts_from(const state *st, const int id)
 static bool anything_known(const state *st, const int id)
 {
     for (int i = facts_from(st, id); i < st->facts.count && st->facts.items[i].id == id; i++) {
-        if (st->facts.items[i].of != LIKELY) return true;
+        if (st->facts.items[i].of != LIKELY && st->facts.items[i].of != SPAWNED) return true;
     }
     return false;
 }
@@ -526,7 +529,9 @@ static bool join(flow *f, state *into, const state *other)
     // A number either has facts of: kept where both do
     for (int i = 0; i < into->facts.count; i++) {
         const fact one = into->facts.items[i];
-        if (one.of == LIKELY && !anything_known(into, one.id)) {
+        if (one.of == SPAWNED) {
+            if (fact_is(other, one.id, SPAWNED)) learn(&out, one.id, SPAWNED);
+        } else if (one.of == LIKELY && !anything_known(into, one.id)) {
             if (likely(other, one.id)) learn(&out, one.id, LIKELY);
             else less = true;
         } else if (fact_is(other, one.id, one.of) || fact_is(other, one.id, SURE)) {
@@ -656,7 +661,7 @@ static bool met_without(const program *prog, const loc at, const decl *of)
 // there with or without a component. `named`: the class the reference itself is of.
 static bool tells(const program *prog, const loc at, const decl *has, const decl *of, const decl *named)
 {
-    if (has == LIKELY) return false;
+    if (has == LIKELY || has == SPAWNED) return false;
     if (has == MET) return !of || of == prog->owner || (engines(of) && !met_without(prog, at, of));
     if (has == SURE || !of || has == of || is_transform(prog, of) || of == prog->owner || (!has && of == named)) return true;
     // (what an engine's one component is baked as, a Rigidbody's Body, BodySettings and Weight, is there together)
@@ -1187,7 +1192,7 @@ static int cast_of(flow *f, state *st, const int id, const decl *from, const dec
     f->numbers.items[as].base = id;
     for (int i = facts_from(st, id); i < st->facts.count && st->facts.items[i].id == id; i++) { // (`as` sorts after them)
         const fact one = st->facts.items[i];
-        if (one.of && one.of != LIKELY && (one.of != MET || engines(to))) learn(st, as, one.of);
+        if (one.of && one.of != LIKELY && one.of != SPAWNED && (one.of != MET || engines(to))) learn(st, as, one.of);
     }
     return as;
 }
@@ -1308,7 +1313,7 @@ static const decl *class_of(flow *f, state *st, const expr *call, const expr *en
     if (names_class(m, uncast(entity)->type.of)) return uncast(entity)->type.of;
     for (int i = facts_from(st, base_of(f, id)); i < st->facts.count && st->facts.items[i].id == base_of(f, id); i++) {
         const decl *of = st->facts.items[i].of;
-        if (of && of != SURE && of != LIKELY && of != MET && names_class(m, of)) return of;
+        if (of && of != SURE && of != LIKELY && of != MET && of != SPAWNED && names_class(m, of)) return of;
     }
     return NULL;
 }
@@ -1424,6 +1429,12 @@ static int call_of(flow *f, state *st, expr *e)
         if (info->gives == GIVES_SURE || info->gives == GIVES_NEVER) {
             const int id = number(f);
             learn(st, id, SURE);
+            return id;
+        }
+        if (info->gives == GIVES_SPAWNED) {
+            const int id = number(f);
+            learn(st, id, SPAWNED);
+            learn(st, id, info->own ? SURE : LIKELY);
             return id;
         }
         if (info->gives == GIVES_PLACE) {
@@ -1872,6 +1883,7 @@ static int value(flow *f, state *st, expr *e)
         }
         const int id = number(f);
         if (e->call == CALL_SPAWN || e->call == CALL_LOAD || e->call == CALL_SCENE_OF) learn(st, id, SURE);
+        if (e->call == CALL_SPAWN) learn(st, id, SPAWNED);
         hit_says(f, st, e, id);
         return id;
     }
@@ -2096,7 +2108,7 @@ static void says_true(flow *f, const state *yes)
     VEC(said) now = {0};
     for (int i = 0; i < yes->facts.count && !yes->waited; i++) {
         const fact one = yes->facts.items[i];
-        if (one.id == 0 || (one.of == LIKELY && !web)) continue;
+        if (one.id == 0 || one.of == SPAWNED || (one.of == LIKELY && !web)) continue;
         const int place = f->numbers.items[base_of(f, one.id)].place;
         const int put = place >= 0 ? held_id(yes, settled(f, yes, place)) : -1;
         const char *name = put < 0 || put == one.id ? place_outside(f, place) : NULL;
@@ -2106,7 +2118,7 @@ static void says_true(flow *f, const state *yes)
         const int id = yes->held.items[i].id;
         const char *name = (web ? likely : anything_known)(yes, id) ? place_outside(f, yes->held.items[i].place) : NULL;
         for (int k = facts_from(yes, id); name && k < yes->facts.count && yes->facts.items[k].id == id; k++) {
-            if (yes->facts.items[k].of != LIKELY || web) vec_push(now, ((said){name, yes->facts.items[k].of}));
+            if (yes->facts.items[k].of != SPAWNED && (yes->facts.items[k].of != LIKELY || web)) vec_push(now, ((said){name, yes->facts.items[k].of}));
         }
     }
     // An engine's hit that met something met it whole: its body as its collider
@@ -2177,11 +2189,13 @@ static void returns(flow *f, state *st, const expr *e, const int id)
         callers_again(f->u, info);
     }
     const char *outside = outside_of(f, id);
-    const given_kind gives = id == 0 || fact_is(st, id, SURE) ? GIVES_SURE : outside ? GIVES_PLACE : GIVES_ANY;
+    const given_kind gives = fact_is(st, id, SPAWNED) ? GIVES_SPAWNED : id == 0 || fact_is(st, id, SURE) ? GIVES_SURE : outside ? GIVES_PLACE : GIVES_ANY;
     const given_kind was = info->gives;
     if (was == GIVES_NEVER) {
         info->gives = gives;
         if (gives == GIVES_PLACE) info->gives_place = kept(outside);
+    } else if ((was == GIVES_SURE && gives == GIVES_SPAWNED) || (was == GIVES_SPAWNED && gives == GIVES_SURE)) {
+        info->gives = GIVES_SPAWNED;
     } else if (was != gives || (gives == GIVES_PLACE && strcmp(info->gives_place, outside) != 0)) {
         info->gives = GIVES_ANY;
     }

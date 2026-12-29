@@ -200,6 +200,8 @@ typedef struct map_component {
     bool finds;    // ...and finds under it by name (the facts' `finds`): unity_names.inc
     char *keeps;   // ...and keeps its own object across scene loads (DontDestroyOnLoad(gameObject), the facts' `keeps`):
     int keeps_line; // the C# file and line of the first, which an object not at the top of its scene can't (check_identities)
+    bool moves_scene; // ...or code moves its objects to another scene (MoveGameObjectToScene, the facts' `movesScene`)
+    bool taken; // ...or puts them under another object, which may be of another scene (SetParent, the facts' `taken`)
     char *assembly; // ...and the assembly its facts are of (unity_listeners.inc)
     unsigned touches; // ...and the physics' touches its methods hear (the facts' `touches`, TOUCHES_3D...): physics_hears
     char **collisions; // ...and Unity's 3D collision messages it has (the facts' `collisions`): physics_part_unheard
@@ -918,6 +920,10 @@ static void read_identities(void *user, const char *path)
             free(m->keeps);
             m->keeps = keeps ? json_dup(keeps, "file") : NULL;
             m->keeps_line = keeps ? json_int(json_get(keeps, "line"), 0) : 0;
+            const json *scene = json_get(j, "movesScene");
+            m->moves_scene = scene && scene->kind == JSON_TRUE;
+            const json *taken = json_get(j, "taken");
+            m->taken = taken && taken->kind == JSON_TRUE;
             const json *touches = json_get(j, "touches"); // The physics' touch events its methods hear (physics_hears)
             m->touches = 0;
             for (int k = 0; touches && touches->kind == JSON_ARRAY && k < touches->count; k++) {
@@ -3912,6 +3918,7 @@ typedef struct emitter {
     bool scene;
     bool row; // A data type's row is being written, `root` its asset (write_rows)
     const char *start; // What the value being written starts with (map_field.starts), NULL for zeros
+    text carried; // The numbers of a scene's nodes that can outlive it (carried)
 } emitter;
 
 static char *written_name(const emitter *e, const char *name);
@@ -4844,7 +4851,7 @@ static char *write_rows(project *p)
         }
         free(x.refs);
         owned *o = &n->owned[0];
-        emitter e = {p, a, n, {0}, 0, {0}, 0, NULL, "", false, true, NULL};
+        emitter e = {p, a, n, {0}, 0, {0}, 0, NULL, "", false, true, NULL, {0}};
         text values = {0};
         puts_(&values, "");
         // Its name, Object.name, where the class has no field of that name
@@ -5587,6 +5594,20 @@ static trs placement_under(const node *entity_parent, node *n)
     return t;
 }
 
+// Whether `n` is an object of its scene that the match can have without the scene: one at the top that its code keeps
+// across scene loads or some code moves to another scene, or one anywhere that some code puts under another object. A machine that joins later never had the scene, so the map says
+// which they are, and a player's build brings a copy of each (PurrCarried)
+static bool carried(const emitter *e, const node *n)
+{
+    if (!e->scene || n == e->root) return false;
+    const bool top = !n->parent || n->parent == e->root;
+    for (int i = 0; i < n->owned_count; i++) {
+        const owned *o = &n->owned[i];
+        if (!o->removed && ((top && (o->component->keeps || o->component->moves_scene)) || o->component->taken)) return true;
+    }
+    return false;
+}
+
 static void write_entity(emitter *e, node *n, const trs placement, const int depth, const bool transform)
 {
     // Which GameObject shows it
@@ -5596,6 +5617,7 @@ static void write_entity(emitter *e, node *n, const trs placement, const int dep
     if (e->node_count) puts_(&e->nodes, ", ");
     put_json(&e->nodes, path.s);
     free(path.s);
+    if (carried(e, n)) putf(&e->carried, "%s%d", e->carried.n ? ", " : "", e->node_count);
     indent(&e->out, depth);
     putf(&e->out, "UnityEngine.Source { asset = %d, node = %d };\n", e->asset, e->node_count++);
     // Its tag, where the game's simulated C# names it
@@ -5843,8 +5865,11 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
     put_json(map, a->guid);
     puts_(map, ", \"path\": ");
     put_json(map, untitled(a->local) ? "" : a->local);
-    putf(map, ", \"scene\": %s, \"nodes\": [%s]}", scene ? "true" : "false", e.nodes.s);
+    putf(map, ", \"scene\": %s, \"nodes\": [%s]", scene ? "true" : "false", e.nodes.s);
+    if (e.carried.n) putf(map, ", \"carried\": [%s]", e.carried.s);
+    puts_(map, "}");
     free(e.nodes.s);
+    free(e.carried.s);
     return e.out.s;
 }
 
@@ -6023,6 +6048,8 @@ static void scene_loads(text *t, const unity_scene *scenes, const int count, con
             "        if (request.again) scene = request.index == 0 ? scenes.current : BuildScene(SceneBuildIndex(scenes.current) + request.index);\n"
             "        else if (request.index >= 0) scene = BuildScene(request.index);\n"
             "        else scene = BuildSceneNamed(request.name);\n"
+            "        // One to unload is open, which one the editor opened is without being in Build Settings\n"
+            "        if (scene == 0 && request.mode == 2 && request.index < 0) scene = LoadedSceneNamed(scenes, request.name);\n"
             "        if (scene == 0)\n        {\n"
             "            // As Unity says it, once: a name or an index worked out as the game runs that Build Settings doesn't have\n"
             "            if (request.index >= 0 && !request.again) Debug.Log($\"Cannot load scene: invalid build index {request.index}. Build Settings has %d scenes\");\n"

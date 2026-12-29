@@ -12,7 +12,10 @@ int purr_unity(const char *root, const build_options *opts) { (void)root; (void)
 int purr_web(const char *root, const build_options *opts) { (void)root; (void)opts; return 0; }
 bool purr_register_can(const char *project, const bool fed) { (void)project; (void)fed; return true; }
 int purr_register_built(const build_options *opts, const char *project, const bool fed) { (void)opts; (void)project; (void)fed; return 0; }
-int purr_replay(const char *root, const build_options *opts, const char *simulation) { (void)root; (void)opts; (void)simulation; return 0; }
+int purr_replay(const char *root, const build_options *opts, const char *simulation, const char *source) { (void)root; (void)opts; (void)simulation; (void)source; return 0; }
+int purr_replay_again(const char *root, const build_options *opts) { (void)root; (void)opts; return 0; }
+int purr_replay_unpack(const char *source, const char *to) { (void)source; (void)to; return 0; }
+bool purr_is_source(const char *path) { (void)path; return false; }
 static size_t call_count;
 static const char *passed[128]; // What the last run was given for its game
 static int passed_count;

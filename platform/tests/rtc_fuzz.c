@@ -230,6 +230,16 @@ static void record(void *user, const void *data, const size_t size)
     }
 }
 
+static const rtc_channel some[] = {{"purr-0", false, true}, {"purr-1", false, false}, {"purr-2", true, true}, {"purr-4", false, false}};
+
+static void ignore_message(void *user, const int channel, const void *data, const size_t size)
+{
+    (void)user;
+    (void)channel;
+    (void)data;
+    (void)size;
+}
+
 static void ignore(void *user, const void *data, const size_t size)
 {
     (void)user;
@@ -294,9 +304,9 @@ static sctp_side sctp_a, sctp_b;
 static void fuzz_sctp(const int rounds)
 {
     // Two ends talking: an association, the channel, messages and acks
-    rtc_sctp_start(&sctp_a.sctp, true, 5000, record, ignore, &sctp_a.sent, 0.0);
-    rtc_sctp_start(&sctp_b.sctp, false, 5000, record, ignore, &sctp_b.sent, 0.0);
-    rtc_sctp_open_channel(&sctp_a.sctp, 0, 0.0);
+    rtc_sctp_start(&sctp_a.sctp, true, 5000, some, 4, record, ignore_message, &sctp_a.sent, 0.0);
+    rtc_sctp_start(&sctp_b.sctp, false, 5000, some, 4, record, ignore_message, &sctp_b.sent, 0.0);
+    rtc_sctp_open(&sctp_a.sctp, 0, 0.0);
     int a_read = 0, b_read = 0;
     for (int step = 0; step < 40; step++) {
         const double now = 0.05 * step;
@@ -312,8 +322,8 @@ static void fuzz_sctp(const int rounds)
         }
         if (step > 10 && step % 3 == 0) {
             uint8_t big[1200] = {0};
-            rtc_sctp_send(&sctp_a.sctp, big, 100 + (size_t)step * 20, now);
-            rtc_sctp_send(&sctp_b.sctp, "x", 1, now);
+            rtc_sctp_send(&sctp_a.sctp, step / 3 % 4, big, 100 + (size_t)step * 20, now);
+            rtc_sctp_send(&sctp_b.sctp, step / 3 % 4, "x", 1, now);
         }
     }
     const rtc_sctp open_a = sctp_a.sctp, open_b = sctp_b.sctp;
@@ -323,10 +333,13 @@ static void fuzz_sctp(const int rounds)
         const recording *theirs = to_b ? &sctp_a.sent : &sctp_b.sent;
         static rtc_sctp s;
         s = below(4) ? (to_b ? open_b : open_a) : open_a;
-        if (s.state != RTC_SCTP_OPEN) rtc_sctp_start(&s, false, 5000, ignore, ignore, NULL, 0.0);
-        s.send = ignore;
-        s.message = ignore;
         if (!theirs->count) break;
+        s.sent_count = 0; // What it holds is the one's it was copied from
+        s.held = NULL;
+        s.held_bytes = 0;
+        if (s.state != RTC_SCTP_OPEN) rtc_sctp_start(&s, false, 5000, some, 4, ignore, ignore_message, NULL, 0.0);
+        s.send = ignore;
+        s.message = ignore_message;
         message m = theirs->messages[below((uint32_t)theirs->count)];
         m.size = mutate(m.data, m.size, sizeof m.data);
         if (m.size >= 12 && below(8)) {
@@ -339,7 +352,10 @@ static void fuzz_sctp(const int rounds)
         }
         rtc_sctp_receive(&s, m.data, m.size, 5.0);
         rtc_sctp_update(&s, 5.5);
+        rtc_sctp_free(&s);
     }
+    rtc_sctp_free(&sctp_a.sctp);
+    rtc_sctp_free(&sctp_b.sctp);
 }
 
 // ---------------------------------------------------------------------------

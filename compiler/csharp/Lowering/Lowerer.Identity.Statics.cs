@@ -938,6 +938,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (code?.Identity == null || !KeepsAcrossScenes(line, model))
                 return false;
+            sceneChanges = true;
             Line(depth, "Scene.Keep(" + OwnEntity(line) + ", " + Quote(KeepWords(line)) + ");");
             return true;
         }

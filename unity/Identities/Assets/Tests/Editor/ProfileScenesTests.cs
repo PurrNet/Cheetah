@@ -4,12 +4,14 @@
 // An EditMode test: a Build Profile is the editor's. Unity 2022.3 has none.
 
 #if UNITY_6000_0_OR_NEWER
+using System.Collections;
 using System.Reflection;
 using NUnit.Framework;
 using PurrNet.Cheetah.Editor;
 using PurrNet.Cheetah.Unity;
 using UnityEditor;
 using UnityEditor.Build.Profile;
+using UnityEngine.TestTools;
 
 namespace Identities.EditorTests
 {
@@ -28,12 +30,17 @@ namespace Identities.EditorTests
             listed = EditorBuildSettings.globalScenes;
         }
 
-        [TearDown]
-        public void PutBack()
+        // Unity compiles the scripts again once another profile is active, some editor frames later: loaded here, as
+        // the next test would lose its variables in the middle
+        [UnityTearDown]
+        public IEnumerator PutBack()
         {
             BuildProfile.SetActiveBuildProfile(before);
             EditorBuildSettings.globalScenes = listed;
             AssetDatabase.DeleteAsset(Asset);
+            var since = EditorApplication.timeSinceStartup;
+            while (!HintTests.Compiling && EditorApplication.timeSinceStartup - since < 2) yield return null;
+            if (HintTests.Compiling) yield return new WaitForDomainReload();
         }
 
         // Unity makes a profile only from its window: its own maker, by name

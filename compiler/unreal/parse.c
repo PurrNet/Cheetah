@@ -1328,6 +1328,28 @@ static const tok *past_sets(const tok *t)
     return t;
 }
 
+// Whether `m` and one `d` has are a BlueprintNativeEvent and its body in the class: int32 Loudness(); and
+// virtual int32 Loudness_Implementation() { ... }, one method here (lex.c)
+static bool with_its_body(decl *d, const method *m)
+{
+    for (int i = 0; i < d->methods.count; i++) {
+        method *const had = d->methods.items[i];
+        if (had->executes == m->executes || had->constant != m->constant || !cpp_same(had, m)) continue;
+        const method first = *had, *const event = m->executes ? m : &first, *const body = m->executes ? &first : m;
+        *had = *event;
+        had->from = body->from;
+        for (int k = 0; body->from && k < had->params.count; k++) had->params.items[k].name = body->params.items[k].name;
+        if (had->mark == M_NONE && body->mark != M_NONE) {
+            *had = *body;
+            had->executes = had->is_virtual = true;
+            had->is_function = event->is_function;
+        }
+        had->again = first.again;
+        return true;
+    }
+    return false;
+}
+
 static void add_method(decl *d, method *m)
 {
     m->owner = d;
@@ -1727,12 +1749,13 @@ static void parse_decl(program *prog, decl *d)
                     break;
                 }
             }
-            const method *same = cpp_method(d, m->name);
+            const bool whole = with_its_body(d, m);
+            const method *same = whole ? NULL : cpp_method(d, m->name);
             if (same && (same->mark || m->mark)) {
                 diag_error(m->at, "PUE0003: " STR_FMT " has two methods named " STR_FMT ", and one is the match's. Give each its own name",
                     STR_ARG(d->name), STR_ARG(m->name));
             }
-            add_method(d, m);
+            if (!whole) add_method(d, m);
         } else if (type && name->kind == T_NAME && !tok_is(name + 1, "(")) {
             field f = {.name = name->s, .type = type, .at = name->at, .constant = constant || (is_static && fixed), .guess = guess, .guess_at = guess_at, .smooth = smooth, .smooth_at = smooth_at,
                 .replicated = replicated, .purr = purr, .precision = precision};

@@ -215,8 +215,9 @@ public class JoinMenu : MonoBehaviour
   can be open without a room code: `result.room` is empty then, and `result.message` says why.
 - **From a menu scene**, name the level: `await Session.JoinAsync(code, scene: "Race")`. The menu stays if it fails
   ([A menu before the match](scenes.md#a-menu-before-the-match)).
-- **From the match's own scene**, a join that works loads the scene again, and the menu in it with it. So write in the menu
-  after a failure only, or keep it with `DontDestroyOnLoad`.
+- **From the match's own scene**, a join that works keeps the scene, and the menu in it. If the host is in another scene,
+  that one is loaded and the menu goes: check that it's still there (`if (this == null) return;`) before you write in it,
+  or keep it with `DontDestroyOnLoad`.
 
 ### Show who is in the match
 
@@ -359,7 +360,9 @@ Every machine in a match needs a build with the same number. The game's other se
 
 Call `Session.Open()` with the default transport to open a room on PurrNet's relay.
 
-A player anywhere can join with the room code. Nobody needs to forward a port.
+A player anywhere can join with the room code. Nobody needs to forward a port. The match goes through the relay, so
+players don't see each other's IP address. They reach it over WebRTC, or over a secure WebSocket where a network blocks
+WebRTC.
 
 Until you [link your PurrNet project](link-project.md), Player Hosted rooms are on PurrNet's shared test relay, which is
 not for a released game.

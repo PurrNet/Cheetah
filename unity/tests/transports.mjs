@@ -7,14 +7,15 @@
 //
 //   node unity/tests/transports.mjs --editor <Unity executable> --purr <purr command> --purrnet <PurrNet's package>
 //       --work <folder> [--limit <seconds a launch may take, 1200>] [--clean]
-//       [--only build|one|two|manager|manager-scenes|manager-identities|manager-migrate|lossy|paced|reliable|shown|menu|cost|live|live-manager|live-refused|virtual|virtual-live|cost8|relay|scene|migrate|auth|auth-manager|auth-server|auth-server-linux|auth-players|player|players|player-joins|player-hosts[,<another>...]]
+//       [--only build|one|two|scenes|manager|manager-scenes|manager-identities|manager-migrate|lossy|paced|reliable|shown|menu|cost|live|live-manager|live-refused|virtual|virtual-live|cost8|relay|scene|migrate|auth|auth-manager|auth-server|auth-server-linux|auth-players|player|players|player-joins|player-hosts[,<another>...]]
 //       [--backend mono|il2cpp|coreclr] [--relay <master server>] [--relay-key <key>] [--page]
 //
 //   --purrnet  the folder that has PurrNet's package.json (dev.purrnet.purrnet; in its repository, Assets/PurrNet).
 //              It is read and never written: the project gets a copy, in its own Packages folder
 //   --clean    starts from no Library (a first import) and takes PurrNet's folder anew
 //   --only     the steps to run, with commas between them (the others' results are the last run's): the build, the one-editor checks, the
-//              match of two editors, the same with packets dropped and held, the same at thirty frames a second,
+//              match of two editors, which scenes a machine that joins keeps and loads (JoinScenesTests.cs), the
+//              two editors' match with packets dropped and held, the same at thirty frames a second,
 //              the same on a carrier of the tests' own that has one reliable channel (TCP on the loopback address),
 //              a match in which the client predicts lines shown once ahead of a host that changes and stops them
 //              (ShownLinesTests.cs),
@@ -122,7 +123,7 @@ if (!existsSync(editor)) fail(`there is no Unity editor at ${editor}`);
 if (!existsSync(purr)) fail(`there is no purr command at ${purr}: build and install one (compiler/cli/CMakeLists.txt, PURR_TEST_INSTALLATION)`);
 const limit = Number(options.limit);
 if (!(limit > 0)) fail(`--limit ${options.limit} isn't a number of seconds`);
-const steps = ["build", "one", "two", "manager", "manager-scenes", "manager-identities", "manager-migrate", "lossy", "paced", "reliable", "shown", "menu", "cost", "live", "live-manager", "live-refused", "virtual", "virtual-live", "cost8", "relay", "scene", "migrate", "auth", "auth-manager", "auth-server", "auth-server-linux", "auth-players", "player", "players", "player-joins", "player-hosts"];
+const steps = ["build", "one", "two", "scenes", "manager", "manager-scenes", "manager-identities", "manager-migrate", "lossy", "paced", "reliable", "shown", "menu", "cost", "live", "live-manager", "live-refused", "virtual", "virtual-live", "cost8", "relay", "scene", "migrate", "auth", "auth-manager", "auth-server", "auth-server-linux", "auth-players", "player", "players", "player-joins", "player-hosts"];
 const only = options.only ? options.only.split(",") : null;
 for (const step of only ?? []) {
     if (!steps.includes(step)) fail(`--only ${step} isn't one of ${steps.join(", ")}`);
@@ -773,10 +774,12 @@ if (building) {
 }
 if (run("one")) passed += judge([await tests("one", host, "OneEditor", {})], "the one-editor checks");
 // The client's project, for the steps that have a second editor
-const twoEditors = ["two", "manager", "manager-scenes", "manager-identities", "manager-migrate", "lossy", "paced", "reliable", "shown", "menu", "cost", "live", "live-manager", "live-refused", "cost8", "relay", "migrate", "auth", "auth-manager", "auth-server", "auth-server-linux"];
+const twoEditors = ["two", "scenes", "manager", "manager-scenes", "manager-identities", "manager-migrate", "lossy", "paced", "reliable", "shown", "menu", "cost", "live", "live-manager", "live-refused", "cost8", "relay", "migrate", "auth", "auth-manager", "auth-server", "auth-server-linux"];
 if (building) copyForClient(true);
 else if (only.some((step) => twoEditors.includes(step))) copyForClient(false);
 if (run("two")) passed += await match("two", {});
+// Which scenes a machine that joins has: the ones already open, where the match has them (JoinScenesTests.cs)
+if (run("scenes")) passed += await match("scenes", { category: { host: "JoinScenesHost", client: "JoinScenesClient" } });
 // The match on PurrNet's own connection: a NetworkManager in each editor, a host and a client (ManagerTests.cs)
 if (run("manager")) passed += await match("manager", { category: { host: "ManagerHost", client: "ManagerClient" } });
 // ...and its scenes: a project that starts in a menu, whose server loads the game's scene with PurrNet's scene module,

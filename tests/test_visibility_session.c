@@ -690,7 +690,7 @@ static uint32_t visibility_wire_receive(void *self, purr_address *from, void *da
     }
     uint32_t size = w->inner.receive(w->inner.self, from, data, capacity);
     const uint8_t *bytes = data;
-    // Protocol 38 connected packets: 3-byte header (magic2, 0x80|type) + 8-byte session tag (11 bytes total).
+    // Connected packets: 3-byte header (magic2, 0x80|type) + 8-byte session tag (11 bytes total).
     // CHUNK (4): u8 flags at 11 (bits 0..1: repair kind 1..3, bit 3: multi-chunk, bit 4: has_index), varint number,
     // optional varint tick & total_size, optional varint index, then payload bytes to end of datagram.
     // SPARE (14): u32 number at 11, u32 first at 15, stride at 19, group at 20.

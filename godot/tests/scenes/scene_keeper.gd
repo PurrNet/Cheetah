@@ -5,6 +5,7 @@ extends SimulatedIdentity
 # the first level's copy keeps itself, a later level's copy frees itself, and each tick it reads which scene the match has
 # and the match's time since it came (Match.time_since_level_load), with the tick it read it at.
 
+@export var pack: PackedScene
 var born := -1
 var seen_path := ""
 var seen_name := ""
@@ -19,6 +20,8 @@ func _setup() -> void:
 		queue_free()
 		return
 	born = Match.tick
+	var made := pack.instantiate() as ScenePack
+	add_sibling(made)
 	reparent(get_tree().root)
 
 

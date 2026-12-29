@@ -1,7 +1,7 @@
 // A peer connection (see rtc.h): the offer and answer, ICE, then DTLS, then
 // SCTP and the channel, as a browser's RTCPeerConnection does them.
 //
-// The side that joins offers (actpass) and opens the channel; the host
+// The side that joins offers (actpass) and opens the channels; the host
 // answers as the DTLS client (active), which also starts SCTP. Candidates
 // trickle: each goes as a signal of its own once the description has.
 
@@ -26,7 +26,8 @@ static const char *our_mid(const rtc_peer *p)
     return p->offerer ? "0" : p->remote.mid;
 }
 
-static void tell_description(rtc_peer *p)
+// `candidates`: ours so far with it, rather than each in a signal of its own
+static bool describe(const rtc_peer *p, const bool candidates, char *sdp, const size_t capacity)
 {
     rtc_description d;
     memset(&d, 0, sizeof d);
@@ -37,15 +38,32 @@ static void tell_description(rtc_peer *p)
     d.setup = p->offerer ? RTC_SETUP_ACTPASS : RTC_SETUP_ACTIVE;
     snprintf(d.mid, sizeof d.mid, "%s", our_mid(p));
     d.sctp_port = 5000;
-    char sdp[2048];
-    rtc_text t = {sdp, 0, sizeof sdp, false};
+    for (int i = 0; candidates && i < p->ice.local_count; i++) d.candidates[d.candidate_count++] = p->ice.locals[i];
+    rtc_text t = {sdp, 0, capacity, false};
     rtc_sdp_write(&t, &d, p->session);
-    char json[4096];
+    return !t.overflow;
+}
+
+bool rtc_peer_offer(const rtc_peer *p, char *json, const size_t capacity)
+{
+    char sdp[2048];
+    if (!describe(p, true, sdp, sizeof sdp)) return false;
+    rtc_text j = {json, 0, capacity, false};
+    rtc_text_put(&j, "{\"type\":\"offer\",\"sdp\":");
+    rtc_text_json_string(&j, sdp);
+    rtc_text_put(&j, "}");
+    return !j.overflow;
+}
+
+static void tell_description(rtc_peer *p)
+{
+    char sdp[2048], json[4096];
+    const bool fits = describe(p, false, sdp, sizeof sdp);
     rtc_text j = {json, 0, sizeof json, false};
     rtc_text_put(&j, p->offerer ? "{\"description\":{\"type\":\"offer\",\"sdp\":" : "{\"description\":{\"type\":\"answer\",\"sdp\":");
     rtc_text_json_string(&j, sdp);
     rtc_text_put(&j, "}}");
-    if (!t.overflow && !j.overflow) signal_out(p, json);
+    if (fits && !j.overflow) signal_out(p, json);
     p->description_told = true;
 }
 
@@ -80,9 +98,13 @@ static void sctp_out(void *user, const void *data, const size_t size)
     rtc_dtls_send(&p->dtls, data, size);
 }
 
-static void sctp_in(void *user, const void *data, const size_t size)
+static void sctp_in(void *user, const int channel, const void *data, const size_t size)
 {
     rtc_peer *p = user;
+    if (p->message) {
+        p->message(p->user, channel, data, size);
+        return;
+    }
     if (p->inbox_count == RTC_PEER_INBOX || size > sizeof p->inbox[0].data) return; // Like UDP: lost
     const int at = (p->inbox_head + p->inbox_count++) % RTC_PEER_INBOX;
     p->inbox[at].size = (uint16_t)size;
@@ -91,12 +113,12 @@ static void sctp_in(void *user, const void *data, const size_t size)
 }
 
 // SCTP, once DTLS is open: the DTLS client starts the association, and whoever
-// joined opens the channel.
+// joined opens the channels.
 static void start_sctp(rtc_peer *p)
 {
     if (p->sctp_started) return;
-    rtc_sctp_start(&p->sctp, p->dtls_client, p->remote.sctp_port, sctp_out, sctp_in, p, p->now);
-    if (p->offerer) rtc_sctp_open_channel(&p->sctp, p->dtls_client ? 0 : 1, p->now);
+    rtc_sctp_start(&p->sctp, p->dtls_client, p->remote.sctp_port, p->channels, p->channel_count, sctp_out, sctp_in, p, p->now);
+    if (p->offerer) rtc_sctp_open(&p->sctp, p->dtls_client ? 0 : 1, p->now);
     p->sctp_started = true;
 }
 
@@ -147,24 +169,43 @@ static void give_held(rtc_peer *p, const double now)
     p->held_count = 0;
 }
 
-rtc_peer *rtc_peer_new(const bool offerer, const rtc_ice_config *config)
+static rtc_peer *peer_new(const bool offerer, const rtc_ice_config *config, const rtc_channel *channels, const int count)
 {
     rtc_peer *p = calloc(1, sizeof *p);
     if (!p) return NULL;
     p->offerer = offerer;
+    p->channels = channels;
+    p->channel_count = count;
     p->now = rtc_now();
     if (!rtc_identity_new(&p->identity) || !rtc_ice_start(&p->ice, offerer, config)
         || !rtc_random(&p->session, sizeof p->session)) {
         free(p);
         return NULL;
     }
-    if (offerer) tell_description(p);
+    return p;
+}
+
+rtc_peer *rtc_peer_new(const bool offerer, const rtc_ice_config *config)
+{
+    static const rtc_channel like_udp[] = {{"purr", false, false}};
+    rtc_peer *p = peer_new(offerer, config, like_udp, 1);
+    if (p && offerer) tell_description(p);
+    return p;
+}
+
+rtc_peer *rtc_peer_to_server(const rtc_channel *channels, const int count, const rtc_message_fn message, void *user)
+{
+    rtc_peer *p = peer_new(true, &(rtc_ice_config){.waited = true}, channels, count);
+    if (!p) return NULL;
+    p->message = message;
+    p->user = user;
     return p;
 }
 
 void rtc_peer_free(rtc_peer *p)
 {
     if (!p) return;
+    if (p->sctp_started) rtc_sctp_free(&p->sctp);
     if (p->dtls_started) rtc_dtls_close(&p->dtls);
     rtc_ice_close(&p->ice);
     for (int i = 0; i < p->signal_count; i++) free(p->signals[i]);
@@ -249,13 +290,13 @@ void rtc_peer_update(rtc_peer *p, const double now)
     if (p->sctp_started) rtc_sctp_update(&p->sctp, now);
 
     const bool open = p->sctp_started && p->sctp.state == RTC_SCTP_OPEN && p->sctp.channel;
-    if (open && p->state != RTC_PEER_OPEN) rtc_debug("peer: the channel is open");
+    if (open && p->state != RTC_PEER_OPEN) rtc_debug("peer: the channels are open");
     if (open) p->state = RTC_PEER_OPEN;
     const bool dtls_down = p->dtls_started && (p->dtls.state == RTC_DTLS_FAILED || p->dtls.state == RTC_DTLS_CLOSED);
     const bool sctp_down = p->sctp_started && (p->sctp.state == RTC_SCTP_FAILED || p->sctp.state == RTC_SCTP_CLOSED);
     const bool closed = p->state == RTC_PEER_OPEN && !open;
     if (p->ice.state == RTC_ICE_FAILED || dtls_down || sctp_down || closed) {
-        const char *why = "its channel closed";
+        const char *why = "a channel closed";
         if (p->ice.state == RTC_ICE_FAILED) why = "no pair answers";
         else if (dtls_down) why = "DTLS ended";
         else if (sctp_down) why = "SCTP ended";
@@ -264,9 +305,9 @@ void rtc_peer_update(rtc_peer *p, const double now)
     }
 }
 
-void rtc_peer_send(rtc_peer *p, const void *data, const size_t size)
+void rtc_peer_send(rtc_peer *p, const int channel, const void *data, const size_t size)
 {
-    if (p->state == RTC_PEER_OPEN) rtc_sctp_send(&p->sctp, data, size, p->now);
+    if (p->state == RTC_PEER_OPEN) rtc_sctp_send(&p->sctp, channel, data, size, p->now);
 }
 
 size_t rtc_peer_receive(rtc_peer *p, void *out, const size_t capacity)

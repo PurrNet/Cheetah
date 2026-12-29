@@ -32,6 +32,7 @@
 #include "purr/session.h"
 #include "purr/time.h"
 #include "purrlay.h"
+#include "relay_rtc.h"
 #include "rtc/rtc.h" // Its JSON
 
 #define ASK_SECONDS 10.0f  // A balancer's answer
@@ -392,15 +393,10 @@ static void read_direct(lay_room *r, const rtc_json m, const char *host)
             d->certificate[i / 2] = (uint8_t)(d->certificate[i / 2] << 4 | digit);
         }
     }
-    // The balancer passes a page's offer on to its relay: at its own address and nowhere else
-    const size_t length = strlen(r->balancer);
+    // The balancer passes a page's offer on to its relay
     char offer[320];
-    if (rtc_json_string(rtc_json_get(m, "webRtcUrl"), offer, sizeof offer) && strncmp(offer, r->balancer, length) == 0
-        && strncmp(offer + length, "/relay/", 7) == 0) {
-        const char *at = offer + length + 7;
-        size_t n = 0;
-        while ((at[n] >= '0' && at[n] <= '9') || (at[n] >= 'a' && at[n] <= 'f')) n++;
-        if (n == 32 && strcmp(at + n, "/webrtc/offer") == 0) memcpy(d->offer, offer, sizeof d->offer);
+    if (rtc_json_string(rtc_json_get(m, "webRtcUrl"), offer, sizeof offer) && purr_relay_rtc_url(r->balancer, offer)) {
+        memcpy(d->offer, offer, sizeof d->offer);
     }
 }
 
@@ -1460,11 +1456,7 @@ void purr_platform_consensus_finish(void)
     while (leaving) {
         step_leaving(false);
         if (!leaving) break;
-#ifdef _WIN32
-        Sleep(1);
-#else
-        nanosleep(&(struct timespec){0, 1000000}, NULL);
-#endif
+        rtc_nap();
     }
 }
 

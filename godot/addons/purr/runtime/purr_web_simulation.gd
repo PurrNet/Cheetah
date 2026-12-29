@@ -458,6 +458,7 @@ func status() -> Dictionary:
 		"quit": s[_StatusAt.QUIT] != 0, "disconnects": s.decode_u32(_StatusAt.DISCONNECTS), "again_ticks": s.decode_u32(_StatusAt.AGAIN_TICKS),
 		"sent_rate": s.decode_u32(_StatusAt.SENT_RATE), "received_rate": s.decode_u32(_StatusAt.RECEIVED_RATE),
 		"again_rate": s.decode_u32(_StatusAt.AGAIN_RATE), "ahead_ticks": s.decode_u32(_StatusAt.AHEAD_TICKS),
+		"match": s.decode_u16(_StatusAt.MATCH),
 	}
 
 
@@ -1168,6 +1169,10 @@ func timeout(seconds: int) -> void:
 
 func network_says_lost(says: bool) -> void:
 	_keep("network_says_lost", str(int(says)))
+
+
+func network_reliable(serial: int, reliable: bool) -> void:
+	_keep("network_reliable", str(serial) + "," + str(int(reliable)))
 
 
 func network_takes_codes(takes: bool) -> void:

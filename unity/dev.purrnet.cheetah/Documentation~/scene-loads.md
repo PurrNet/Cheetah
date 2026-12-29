@@ -90,9 +90,8 @@ When another simulated object needs the score, loop over `FindAll<Score>()` and 
 `kept` set. Guard the score's own tick with `if (!kept) return;` so a new copy waiting for destruction
 cannot also score.
 
-Keep a persistent menu or test driver on a separate plain root GameObject. If plain Unity code calls
-`DontDestroyOnLoad(gameObject)` on a root with a `SimulatedIdentity`, joining can leave the last match's
-copy beside the joined one. A scene search can then return the old score even as the match plays on.
+Keep a persistent menu or test driver on a separate plain root GameObject. One under a root with a
+`SimulatedIdentity` is hidden, and goes, with that object of the match.
 
 **Test a late join after a level change.** Give the host a point in the lobby, switch to the race,
 then connect a built player. Check the score on the guest before letting it change the match.
@@ -102,9 +101,12 @@ its Inspector values while Unity loads the level. In plain Unity code, check
 `score.TryGetComponent<PurrNet.Cheetah.Unity.PurrEntity>(out var view) && view.showing`
 before reading the score. Have the guest earn a second point and check for two on both machines.
 
-If players can join without ever loading the scene where a persistent object came from,
-make that object a prefab the match instantiates. The guest can create the prefab without
-opening the original level or running its startup scripts.
+**A player who joins after the first scene is gone has the kept object too.** Their machine makes it from a copy of the
+scene's own, in DontDestroyOnLoad, with the match's values, and doesn't load the scene or run its scripts. As when Unity
+unloads the scene, a field that names another object of that scene is null there. A field that names one of the kept
+object's children, or an asset, is set. A prefab the match made and kept, such as a player, is there as well, and so is
+an object of the scene that a kept one picked up, where the code names its class: `item.transform.SetParent(transform)`
+with an `Item item`. With only a `Transform` to go by, the Console says which object is missing.
 
 ## Scenes beside each other
 
@@ -151,8 +153,8 @@ says so once: move the object it's under instead, or call `transform.SetParent(n
 loaded is said the same way. The move is done at the end of the tick, so a scene loaded in this tick can be moved to
 from the next one.
 
-If players can join after the scene an object came from is unloaded, make that object a prefab the match
-instantiates, as for [an object kept across loads](#keeping-an-object-across-loads).
+A player who joins after the scene it came from is unloaded has the object too, as with
+[an object kept across loads](#keeping-an-object-across-loads).
 
 ## Waiting for a load
 

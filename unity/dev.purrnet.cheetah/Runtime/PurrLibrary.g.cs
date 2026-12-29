@@ -37,6 +37,7 @@ namespace PurrNet.Cheetah.Unity
         public void TickRate(IntPtr embed, uint rate) => PurrWebTickRate(rate);
         public void Timeout(IntPtr embed, uint seconds) => PurrWebTimeout(seconds);
         public void NetworkSaysLost(IntPtr embed, byte says) => PurrWebNetworkSaysLost(says);
+        public void NetworkReliable(IntPtr embed, uint serial, byte reliable) => PurrWebNetworkReliable(serial, reliable);
         public void NetworkTakesCodes(IntPtr embed, byte takes) => PurrWebNetworkTakesCodes(takes);
         public byte NetworkPeer(IntPtr embed, uint serial, uint peer, byte connected) => (byte)PurrWebNetworkPeer(serial, peer, connected);
         public void NetworkSelf(IntPtr embed, uint number) => PurrWebNetworkSelf(number);
@@ -59,6 +60,7 @@ namespace PurrNet.Cheetah.Unity
         [DllImport("__Internal")] static extern void PurrWebTickRate(uint rate);
         [DllImport("__Internal")] static extern void PurrWebTimeout(uint seconds);
         [DllImport("__Internal")] static extern void PurrWebNetworkSaysLost(byte says);
+        [DllImport("__Internal")] static extern void PurrWebNetworkReliable(uint serial, byte reliable);
         [DllImport("__Internal")] static extern void PurrWebNetworkTakesCodes(byte takes);
         [DllImport("__Internal")] static extern int PurrWebNetworkPeer(uint serial, uint peer, byte connected);
         [DllImport("__Internal")] static extern void PurrWebNetworkSelf(uint number);
@@ -85,6 +87,7 @@ namespace PurrNet.Cheetah.Unity
         public void TickRate(IntPtr embed, uint rate) => purr_embed_tick_rate(embed, rate);
         public void Timeout(IntPtr embed, uint seconds) => purr_embed_timeout(embed, seconds);
         public void NetworkSaysLost(IntPtr embed, byte says) => purr_embed_network_says_lost(embed, says);
+        public void NetworkReliable(IntPtr embed, uint serial, byte reliable) => purr_embed_network_reliable(embed, serial, reliable);
         public void NetworkTakesCodes(IntPtr embed, byte takes) => purr_embed_network_takes_codes(embed, takes);
         public byte NetworkPeer(IntPtr embed, uint serial, uint peer, byte connected) => purr_embed_network_peer(embed, serial, peer, connected);
         public void NetworkSelf(IntPtr embed, uint number) => purr_embed_network_self(embed, number);
@@ -161,6 +164,7 @@ namespace PurrNet.Cheetah.Unity
         [DllImport("__Internal")] static extern void purr_embed_tick_rate(IntPtr embed, uint rate);
         [DllImport("__Internal")] static extern void purr_embed_timeout(IntPtr embed, uint seconds);
         [DllImport("__Internal")] static extern void purr_embed_network_says_lost(IntPtr embed, byte says);
+        [DllImport("__Internal")] static extern void purr_embed_network_reliable(IntPtr embed, uint serial, byte reliable);
         [DllImport("__Internal")] static extern void purr_embed_network_takes_codes(IntPtr embed, byte takes);
         [DllImport("__Internal")] static extern byte purr_embed_consensus_room(IntPtr embed, uint serial, byte* route, uint port, byte create);
         [DllImport("__Internal")] static extern uint purr_embed_consensus_roster(IntPtr embed, ulong* players);
@@ -256,6 +260,7 @@ namespace PurrNet.Cheetah.Unity
         delegate* unmanaged[Cdecl]<IntPtr, uint, void> purr_embed_tick_rate;
         delegate* unmanaged[Cdecl]<IntPtr, uint, void> purr_embed_timeout;
         delegate* unmanaged[Cdecl]<IntPtr, byte, void> purr_embed_network_says_lost;
+        delegate* unmanaged[Cdecl]<IntPtr, uint, byte, void> purr_embed_network_reliable;
         delegate* unmanaged[Cdecl]<IntPtr, byte, void> purr_embed_network_takes_codes;
         delegate* unmanaged[Cdecl]<IntPtr, uint, byte*, uint, byte, byte> purr_embed_consensus_room;
         delegate* unmanaged[Cdecl]<IntPtr, ulong*, uint> purr_embed_consensus_roster;
@@ -355,6 +360,7 @@ namespace PurrNet.Cheetah.Unity
             purr_embed_tick_rate = (delegate* unmanaged[Cdecl]<IntPtr, uint, void>)Find("purr_embed_tick_rate", ref lacks);
             purr_embed_timeout = (delegate* unmanaged[Cdecl]<IntPtr, uint, void>)Find("purr_embed_timeout", ref lacks);
             purr_embed_network_says_lost = (delegate* unmanaged[Cdecl]<IntPtr, byte, void>)Find("purr_embed_network_says_lost", ref lacks);
+            purr_embed_network_reliable = (delegate* unmanaged[Cdecl]<IntPtr, uint, byte, void>)Find("purr_embed_network_reliable", ref lacks);
             purr_embed_network_takes_codes = (delegate* unmanaged[Cdecl]<IntPtr, byte, void>)Find("purr_embed_network_takes_codes", ref lacks);
             purr_embed_consensus_room = (delegate* unmanaged[Cdecl]<IntPtr, uint, byte*, uint, byte, byte>)Find("purr_embed_consensus_room", ref lacks);
             purr_embed_consensus_roster = (delegate* unmanaged[Cdecl]<IntPtr, ulong*, uint>)Find("purr_embed_consensus_roster", ref lacks);
