@@ -61,10 +61,11 @@ static func scaled_how(base: String) -> String:
 
 
 ## What a game's own code moves or takes away, read from the Purr it became: {names: the words of every signature that
-## changes a place or ends its own (its class's among them), others: whether any changes another node's, ends: whether any
+## changes a place or ends its own (its class's among them), others: whether any changes another node's, gives:
+## whether any puts a node there is under another, ends: whether any
 ## frees another, under: whether any puts a node under another, scales: whether any scales a node}
 static func moves(code: String) -> Dictionary:
-	var out := {"names": {}, "others": false, "ends": false, "under": false, "scales": false}
+	var out := {"names": {}, "others": false, "gives": false, "ends": false, "under": false, "scales": false}
 	var word := RegEx.create_from_string("[A-Za-z_][\\w.]*")
 	var spawns := RegEx.create_from_string("^\\s*Entity(?:<[^>]*>)? (\\w+) = Spawn\\(")
 	var of := ""   # the signature a line is under
@@ -81,7 +82,9 @@ static func moves(code: String) -> Dictionary:
 			out.under = true
 		if line.contains(".SetParent("):
 			out.under = true
-			out.others = out.others or not (line.contains("__ent.SetParent(") or made != "" and line.strip_edges().begins_with(made + ".SetParent("))   # (one it just made)
+			var its_own := made != "" and line.strip_edges().begins_with(made + ".SetParent(")   # (one it just made)
+			out.gives = out.gives or not its_own
+			out.others = out.others or not (line.contains("__ent.SetParent(") or its_own)
 		var spawned := spawns.search(line)
 		made = spawned.get_string(1) if spawned != null else ""
 	out.others = out.others or RegEx.create_from_string("world\\.Edit<(Transform|Box[23]D\\.Body)>|Godot\\.Set\\w*(Position|Rotation|Angle)Of").search(code) != null

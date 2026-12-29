@@ -16,6 +16,18 @@ public partial class RepairMaker : SimulatedIdentity
         AddSibling(crate);
     }
 
+    // Takes the crates' lids off, and the crates away
+    [Command]
+    public void Split([Sender] PlayerID sender = default)
+    {
+        foreach (var tower in Match.FindAll<RepairTower>())
+        {
+            if (tower.Lid == null) continue;
+            tower.Lid.Reparent(null);
+            tower.QueueFree();
+        }
+    }
+
     [Command]
     public void Clear([Sender] PlayerID sender = default)
     {
