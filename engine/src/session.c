@@ -2523,11 +2523,6 @@ static uint32_t repair_gap_after(const purr_server *s, const connection *c)
     return gap < most ? gap : most;
 }
 
-// A repair by what changed for a player from the world it confirmed to the server's as it is now, in place of the
-// one it asked for (of one tick, `size` bytes), where entities have come into its sight since that tick
-// (connection.came_at): a view arriving (chunks shown over many ticks, a scene it came into), which its own run of
-// the ticks after can't have either, so the repair asked for would be followed by another, a round trip later, for
-// the rest. NULL where the later repair is no bigger or can't be made: the one asked for goes.
 // Whether the client already confirmed holding the complete frame for `to - 1`, which carries `to`'s projection hash.
 static bool client_has_frame_hash(const connection *c, const uint32_t to)
 {
@@ -2536,6 +2531,11 @@ static bool client_has_frame_hash(const connection *c, const uint32_t to)
     return offset < FRAMES_SAID && ((c->frame_mask >> offset) & 1u) != 0;
 }
 
+// A repair by what changed for a player from the world it confirmed to the server's as it is now, in place of the
+// one it asked for (of one tick, `size` bytes), where entities have come into its sight since that tick
+// (connection.came_at): a view arriving (chunks shown over many ticks, a scene it came into), which its own run of
+// the ticks after can't have either, so the repair asked for would be followed by another, a round trip later, for
+// the rest. NULL where the later repair is no bigger or can't be made: the one asked for goes.
 static bool repair_as_it_is_now(purr_server *s, const connection *c, const void *base, const purr_player_id player,
                                 repair_made *made)
 {
@@ -7088,7 +7088,7 @@ void purr_server_update(purr_server *s, const double now)
                 // (it couldn't run them)
                 send_welcome(s, c);
             } else if (c->sending) {
-                if (c->snapshot_kind < SEND_CLIENT_REPAIR || c->chunk_count == 0u) send_welcome(s, c);
+                if (c->snapshot_kind < SEND_CLIENT_REPAIR) send_welcome(s, c);
                 send_chunks(s, c);
                 if (c->snapshot_kind == SEND_CLIENT_HASHES) send_frames(s, c);
             } else {
@@ -8340,7 +8340,7 @@ static bool on_welcome(purr_client *c, purr_reader *r)
     // The longest datagram is the server's to say, no longer than this machine's network carries, and one number
     // for as long as the connection lasts: every part's length goes by it
     if (r->failed || r->at != r->size || nonce != c->nonce || !cookie || (c->welcomed && cookie != c->cookie)
-        || player >= c->players || tick_rate == 0 || tick_rate > PURR_TICK_RATE_MOST || kind > SEND_CLIENT_PATCH
+        || player >= c->players || tick_rate == 0 || tick_rate > PURR_TICK_RATE_MOST || kind >= SEND_CLIENT_REPAIR
         || (number && ((kind >= SEND_CLIENT_WORLD) != (c->game->client_state != NULL)))
         || limit < PURR_NET_MTU_LEAST || limit > limit_of(&c->desc.transport) || (c->welcomed && limit != c->limit)
         || chunks != chunks_of(size, limit - PART_ROOM)) return false;
@@ -8371,14 +8371,11 @@ static bool on_welcome(purr_client *c, purr_reader *r)
     // and its pages, even if prediction already ran past the server.
     const bool rewind = (flags & WELCOME_REWIND) != 0;
     const bool restarted = (rewind || kind == SEND_CLIENT_WORLD) && number && c->loaded && tick >= c->verified;
-    const bool wanted = !c->loaded || (c->need_snapshot && tick >= c->verified) || tick > c->ahead
-        || (kind >= SEND_CLIENT_REPAIR && c->loaded && tick > c->verified) || restarted;
+    const bool wanted = !c->loaded || (c->need_snapshot && tick >= c->verified) || tick > c->ahead || restarted;
     // One older than what's being received came late: the server stopped
     // sending it when it started this one. Taken, the chunks had of this one
     // would go, which the server heard it has and doesn't send again.
     if (!wanted || number <= c->got_number || (c->receiving && number <= c->snapshot_number)) return true;
-    if (kind == SEND_CLIENT_PATCH && (!c->answered || c->answered_tick != tick
-        || number != c->answered_number + 1u || c->repair_candidate_target != tick)) return false;
     begin_transfer(c, tick, number, kind, (flags & 2u) != 0, (flags & WELCOME_EDIT) != 0, size, chunks, cut, rewind);
     return true;
 }
