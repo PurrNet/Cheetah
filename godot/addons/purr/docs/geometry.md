@@ -8,6 +8,7 @@ has the same bits on every machine. Hand it to a mesh collider to make it the gr
 `Navigation.NavMesh` to walk AI over it (see [Navigation](navigation.md)).
 
 ```gdscript
+# On a StaticBody3D: that is the body the mesh collides as
 class_name Island
 extends SimulatedIdentity
 
@@ -71,6 +72,8 @@ backwards, or call `FlipWinding()` on a copy.
 Only a static body can have a mesh collider. Dynamic and kinematic bodies collide with it. Set it again whenever the
 mesh changes, or clear it.
 
+- Put the script on a `StaticBody3D`. On a plain `Node3D` the mesh has no body, so everything falls through it, and the
+  Output panel says so.
 - `PurrMeshCollider.set_mesh(node, mesh)` sets it on a `StaticBody3D` (`set_triangles(node, vertices, indices)` from
   your own lists), and `PurrMeshCollider.clear(node)` removes it.
 - To spawn pieces of ground, make a scene with a `SimulatedIdentity` root, a `StaticBody3D` child and a
