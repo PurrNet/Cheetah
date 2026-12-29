@@ -349,7 +349,8 @@ alone can be normal. For a refused join, read `(PurrDisconnect)status.reason` an
 
 ## How many can play
 
-`[assembly: Settings(maxPlayers = 8)]`, once in any script. 16 unless you set it.
+**Project Settings > PurrNet Cheetah > Match > Max players**, or `[assembly: Settings(maxPlayers = 8)]` once in any
+script. 16 unless you set it.
 
 Every machine in a match needs a build with the same number. The game's other settings are in
 [A game's settings](settings.md).
@@ -448,7 +449,8 @@ A clean departure or a disconnect reported by the transport can start the handov
 If the host simply goes silent, connected guests wait for the [timeout](settings.md) (five seconds unless you
 change it) after the last message before starting the handover. Reconnecting to the new host takes additional time.
 
-`[assembly: Settings(hostMigration = true)]`. It works in relay rooms, on a `NetworkManager` or a UDP Transport whose
+**Project Settings > PurrNet Cheetah > Match > Host migration**, or `[assembly: Settings(hostMigration = true)]` once in
+any script. It works in relay rooms, on a `NetworkManager` or a UDP Transport whose
 players can reach each other (one network, or the port forwarded), and not for a machine joined with
 `Session.Connect`. On a `NetworkManager`, the new host's manager starts as a host by itself and the others' reconnect
 to it: your game calls nothing.

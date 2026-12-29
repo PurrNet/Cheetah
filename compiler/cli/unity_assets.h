@@ -198,6 +198,10 @@ char *unity_csharp_saved_since(const char *assets);
 // source of the game's here: with Box3D in the build, Physics' gravity and Bounce Threshold as the match starts, and
 // with Box2D, Physics 2D's.
 #define UNITY_PROJECT_PATH "Library/Purr/UnityProject.purr"
+// ...and Project Settings > PurrNet Cheetah > Match, which the package's editor saves there, a source by the file's own
+// name: a game with no [assembly: Settings] in its C# has the match's settings from it (unity_match.inc)
+#define UNITY_MATCH_FILE "PurrCheetahMatch.asset"
+#define UNITY_MATCH_PATH "ProjectSettings/" UNITY_MATCH_FILE
 
 // A MeshCollider is the Box3D package's MeshCollider of the mesh the editor exported as
 // Library/Purr/meshes/<guid>_<fileID>.mesh, each such mesh an asset of the game's in a

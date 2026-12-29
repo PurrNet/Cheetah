@@ -4074,6 +4074,8 @@ static bool generate_sources(build *b, const char *gen, const char *key, const b
         for (int i = 0; prefabs && i < unity.count; i++) {
             // The game's lowered C# is where its messages say already
             if (strncmp(unity.items[i].path, UNITY_CSHARP_FOLDER, strlen(UNITY_CSHARP_FOLDER)) == 0) continue;
+            // ...and the match's settings, the project's own file
+            if (strcmp(unity.items[i].path, UNITY_MATCH_PATH) == 0) continue;
             if (strcmp(unity.items[i].path, UNITY_SOURCE_PATH) == 0 || strcmp(unity.items[i].path, UNITY_PROJECT_PATH) == 0
                 || strcmp(unity.items[i].path, UNITY_MESHES_PATH) == 0 || strcmp(unity.items[i].path, UNITY_ANIMATORS_PATH) == 0
                 || strcmp(unity.items[i].path, UNITY_NAVMESHES_PATH) == 0

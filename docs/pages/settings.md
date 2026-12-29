@@ -17,9 +17,19 @@ the one every player uses.
 | Propagate ownership | An owner given to an object is given to its children too, and taken from them with it ([Owners](spawning.md#its-children-get-the-owner-too)). Turn it off to give each child its own |
 | Authenticator | Who may join ([Who may join a match](who-joins.md)). Without one, anyone can join |
 
-:::unity godot-csharp
-One line of C#, once, in any script of the game:
+:::unity
+**Edit > Project Settings > PurrNet Cheetah > Match** has all of them but the tick rate, which is on the
+`PurrRunner` ([below](#the-tick-rate)). It is saved in `ProjectSettings/PurrCheetahMatch.asset`: commit that file.
 
+Or set them in C#, with one line in any script of the game. That line is then all its settings: a field it leaves out has
+its default, not the page's value, and the page shows what the line says.
+:::
+
+:::godot-csharp
+One line of C#, once, in any script of the game:
+:::
+
+:::unity godot-csharp
 ```csharp unity
 using PurrNet.Cheetah;
 using UnityEngine;
@@ -88,8 +98,8 @@ built with the rate of the build's scenes, and `--tick-rate <n>` starts it at an
 
 ## The timeout
 
-`[assembly: Settings(timeout = 10)]` sets it for the game. The `PurrRunner`'s Inspector shows it as **Timeout**; turn
-on **Override Timeout** there to use another. From plain C#, `PurrRunner.current.timeout = 30` changes it at once, in a
+**Timeout** in **Project Settings > PurrNet Cheetah > Match**, or `[assembly: Settings(timeout = 10)]`, sets it for the
+game. The `PurrRunner`'s Inspector shows it too; turn on **Override Timeout** there to use another. From plain C#, `PurrRunner.current.timeout = 30` changes it at once, in a
 running match too, and `0` goes back to the game's.
 
 **On PurrNet, its transport's timeout is used instead.** When the transport disconnects a player, they leave the match

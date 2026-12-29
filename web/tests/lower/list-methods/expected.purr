@@ -70,6 +70,13 @@ system Squad_tick(mut Squad purrSelf, World purrWorld)
     purrSelf.said = purrSelf.names.Fold<string>("", line, name, i) { return line + (i > 0 ? ", " : "") + name; };
     List<float> spread = purrSelf.times.Fold<List<float>>([], all, t) { all.Add(t + most); return all; };
     purrSelf.times = spread;
+    purrSelf.scores = purrJoined<int>(purrSelf.scores, [3]);
+    purrSelf.slots = purrJoined<Slot>([Slot { id = 0, weight = 1.0, name = "new" }], purrSelf.slots);
+    purrSelf.times = purrJoined<float>(purrJoined<float>(purrJoined<float>([0.5, 1.0], purrSelf.times), [most]), spread);
+    foreach (var s in purrJoined<int>(purrSelf.scores, [4]))
+    {
+        purrSelf.average += s;
+    }
     var hurt = purrSelf.units.First(u) { return purrWorld.Get<Unit>(u).hp < 5; };
     if (hurt != null)
     {
@@ -100,6 +107,14 @@ system Squad_tick(mut Squad purrSelf, World purrWorld)
 local worker int Squad_largest(List<int> values)
 {
     return values.Where(v) { return v > 0; }.Reduce(a, b) { return a > b ? a : b; };
+}
+
+/// TypeScript's [...all, ...more].
+List<purrItem> purrJoined<purrItem>(List<purrItem> all, List<purrItem> more)
+{
+    mut List<purrItem> joined = all;
+    foreach (var item in more) joined.Add(item);
+    return joined;
 }
 
 struct Slot

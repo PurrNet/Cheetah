@@ -415,7 +415,10 @@ static void words_in(void *user, const char *path, const int extension, const ui
     if (w->said) return;
     char *body = sys_read_file(path, NULL);
     if (!body && notes.on && sys_exists(path)) atomic_store(&notes_unsure, true);
-    for (int i = 0; body && w->words[i] && !w->said; i++) w->said = strstr(body, w->words[i]) != NULL;
+    for (int i = 0; body && w->words[i] && !w->said; i++) {
+        const char *word = w->words[i]; // One that starts with a line's end is said by the file's first line too
+        w->said = strstr(body, word) != NULL || (*word == '\n' && strncmp(body, word + 1, strlen(word + 1)) == 0);
+    }
     free(body);
 }
 
@@ -424,6 +427,16 @@ static bool says_now(const char *dir, const char *extension, const char *const *
     words_asked w = {words, false};
     find_files(dir, &extension, 1, words_in, &w);
     return w.said;
+}
+
+// A line's end in a word asked for, as a note has it: a note is a line itself
+#define NOTE_LINE '\x1F'
+
+static void swap_ends(char *text, const char from, const char to)
+{
+    for (; *text; text++) {
+        if (*text == from) *text = to;
+    }
 }
 
 static bool note_same(const note_kind kind, char *of, const uint64_t value)
@@ -441,6 +454,7 @@ static bool note_same(const note_kind kind, char *of, const uint64_t value)
     enum { PARTS = 16 };
     const char *parts[PARTS + 1] = {0};
     int count = 0;
+    if (kind == NOTE_SAYS) swap_ends(of, NOTE_LINE, '\n');
     for (char *tab = strchr(of, '\t'); tab; tab = strchr(tab + 1, '\t')) {
         if (count == PARTS) return false;
         *tab = '\0';
@@ -614,6 +628,7 @@ bool disk_says(const char *dir, const char *extension, const char *const *words)
     more[0] = extension;
     for (int i = 0; i < count; i++) more[i + 1] = words[i];
     char *of = joined(dir, more, count + 1);
+    swap_ends(of, '\n', NOTE_LINE);
     note_add(NOTE_SAYS, of, said);
     free(of);
     free(more);

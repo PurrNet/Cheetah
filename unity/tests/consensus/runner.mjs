@@ -132,7 +132,7 @@ if (steps.includes("refused")) {
     const many = await step("many", "RunnerSetup.Refused", {}, undefined, true);
     writeFileSync(lobby, text);
     assert.equal(many.length, 1, many.join("\n"));
-    assert.match(many[0], /Consensus takes 2 to 64 players\. Set maxPlayers in \[assembly: Settings\]/);
+    assert.match(many[0], /Consensus takes 2 to 64 players\. Set Max players in Project Settings > PurrNet Cheetah > Match/);
     assert.equal(site.requests.length, before, "Nothing is asked for a build no room can hold");
     assert.deepEqual(lay.registered, []);
     say("Builds that aren't registered are made, and say why");
