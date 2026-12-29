@@ -675,7 +675,9 @@ namespace PurrNet.Cheetah.CSharp
                 Reach(constructor);
                 Reach(family.Root);
                 var of = SpaceOf(family.Root);
-                return (of.Length == 0 || of == space ? "" : of + ".") + MakerName(constructor) + "(" + string.Join(", ", args.Select(Argument)) + ")";
+                if (inDefault && HiddenParameters(Known(constructor)).Count > 0)
+                    return RefuseAt(creation, "PCS0109", $"The constructor of `{type.Name}` reads another object, which a field's starting value can't do. Set the field in `[On<Events.Spawned>] void OnSpawned()`.");
+                return MakerCall((of.Length == 0 || of == space ? "" : of + ".") + MakerName(constructor), constructor, args, creation);
             }
             if (FamilyLineageWhy(type, family) is string madeWhy)
             {
@@ -771,8 +773,6 @@ namespace PurrNet.Cheetah.CSharp
             var m = ModelOf(syntax);
             if (constructor.Parameters.FirstOrDefault(p => p.RefKind != RefKind.None || p.IsParams) is IParameterSymbol odd)
                 return $"takes `{odd.Name}` as `{(odd.IsParams ? "params" : odd.RefKind == RefKind.Out ? "out" : "ref")}`";
-            if (constructor.Parameters.FirstOrDefault(p => IsIdentity(p.Type)) is IParameterSymbol reference)
-                return $"takes the reference `{reference.Name}`";
             foreach (var handed in syntax.Initializer?.ArgumentList.Arguments ?? default)
                 if (FamilyNotHanded(handed.Expression, family, m) is string why)
                     return why;
@@ -853,14 +853,14 @@ namespace PurrNet.Cheetah.CSharp
             if (output.Length > 0)
                 output.Append('\n');
             string root = family.Root.Name;
-            Line(0, root + " " + MakerName(constructor) + "(" + Parameters(constructor.Parameters, syntax) + ")");
+            Line(0, root + " " + MakerName(constructor) + "(" + Parameters(constructor.Parameters, syntax) + ")" + Given(HiddenParameters(code)));
             Line(0, "{");
             bool chained = syntax.Initializer != null && syntax.Initializer.IsKind(SyntaxKind.ThisConstructorInitializer);
             string start;
             if (syntax.Initializer != null && m.GetSymbolInfo(syntax.Initializer).Symbol is IMethodSymbol above && above.DeclaringSyntaxReferences.Length > 0)
             {
                 Reach(above);
-                start = MakerName(above) + "(" + string.Join(", ", syntax.Initializer.ArgumentList.Arguments.Select(Argument)) + ")";
+                start = MakerCall(MakerName(above), above, syntax.Initializer.ArgumentList.Arguments, syntax.Initializer);
             }
             else
             {

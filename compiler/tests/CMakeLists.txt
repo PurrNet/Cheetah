@@ -608,6 +608,11 @@ purr_e2e_test(identity_messages_sent_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/id
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-lookups-handed/identity-lookups-handed.purr.expected"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_lookups_handed_run/game.purr" COPYONLY)
 purr_e2e_test(identity_lookups_handed_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_lookups_handed_run/game.purr")
+# `new Pose(transform)`, `new Report(post, 2)`: a value whose constructor reads the object it is handed, as that object is
+# where the `new` stands (compiler/csharp/tests/identity-made-from)
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-made-from/identity-made-from.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_made_from_run/game.purr" COPYONLY)
+purr_e2e_test(identity_made_from_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_made_from_run/game.purr")
 # `BroadcastMessage` and `SendMessageUpwards` by a name (compiler/csharp/tests/identity-messages-broadcast): each class
 # of the game with the method, on each object under the sender or above it that is on, in Unity's order of them, the
 # classes in the order of their files

@@ -135,6 +135,13 @@ system Handed_Burn(mut Box3D.Body rb, mut Fuel fuel, Time time, with Handed)
     }
 }
 
+[Tick]
+system Handed_Made(mut Handed handed, World world, with Box3D.Body)
+{
+    var state = BodyState_New(Entity<Box3D.Body>(this));
+    handed.speed = Math.Dot(state.velocity, state.up);
+}
+
 component Hopper
 {
     float rising;
@@ -236,6 +243,19 @@ system Strider_Walk(mut Transform transform, mut Strider strider, mut Box3D.Char
 {
     UnityControllerMove(physics, controller, capsule, collisionFilter, transform, float3(0, 0, 1) * time.delta, time.delta);
     strider.grounded = ((controller.collisionFlags & 4) != 0);
+}
+
+struct BodyState
+{
+    float3 position;
+    float3 velocity;
+    float3 com;
+    float3 up;
+}
+
+BodyState BodyState_New(Entity<Box3D.Body> body) given (Box3D.Physics physics, World world)
+{
+    return BodyState { position = world.Get<Box3D.Body>(body).position, velocity = world.Get<Box3D.Body>(body).velocity, com = physics.LocalCenterOf(world.Get<Box3D.Body>(body)), up = Math.Mul(world.Get<Box3D.Body>(body).rotation, float3(0, 1, 0)) };
 }
 
 // The statics of `BounceOnSpace` that the simulation's code reads or writes: one value each for the match

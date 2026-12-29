@@ -63,8 +63,6 @@ namespace PurrNet.Cheetah.CSharp
                 return $"calls another constructor (`{Short(syntax.Initializer)}`)";
             if (constructor.Parameters.FirstOrDefault(p => p.RefKind != RefKind.None || p.IsParams) is IParameterSymbol odd)
                 return $"takes `{odd.Name}` as `{(odd.IsParams ? "params" : odd.RefKind == RefKind.Out ? "out" : "ref")}`";
-            if (constructor.Parameters.FirstOrDefault(p => IsIdentity(p.Type)) is IParameterSymbol reference)
-                return $"takes the reference `{reference.Name}`";
             var lines = new List<ExpressionSyntax>();
             if (syntax.ExpressionBody != null)
                 lines.Add(syntax.ExpressionBody.Expression);
@@ -121,8 +119,12 @@ namespace PurrNet.Cheetah.CSharp
                     case InvocationExpressionSyntax call when m.GetSymbolInfo(call).Symbol is IMethodSymbol method:
                         if (method.ContainingType?.Name == "Random")
                             return $"uses a random value (`{Short(call)}`)";
-                        if (method.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(method) && HiddenParameters(Known(method.OriginalDefinition)).Count > 0)
-                            return $"calls `{method.Name}`, which needs the match time or an entity";
+                        // (one that only reads what it is handed is given what it reads it from, as the constructor is)
+                        if (method.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(method) && MoreThanReads(method) is string more)
+                        {
+                            Reach(method); // (simulated code all the same: nothing else is said of it)
+                            return $"calls `{method.Name}`, which {more}";
+                        }
                         break;
                     case MemberAccessExpressionSyntax member when m.GetSymbolInfo(member).Symbol is ISymbol reached && reached.IsStatic
                         && (IsMatchClock(reached) || (reached.ContainingType?.Name == "Time" || reached.ContainingType?.Name == "Random") && (IsUnity(reached.ContainingType) || IsPurrApi(reached))):
@@ -130,6 +132,41 @@ namespace PurrNet.Cheetah.CSharp
                 }
             }
             return null;
+        }
+
+        // What a method a constructor calls does more than read what it is handed: null where it only does that
+        string MoreThanReads(IMethodSymbol method)
+        {
+            var needs = HiddenParameters(Known(method.OriginalDefinition));
+            return needs.Any(p => p.StartsWith("mut ", StringComparison.Ordinal)) ? "changes the match"
+                : needs.Any(p => new[] { "Time ", "ViewTime ", "Devices ", "Screen " }.Any(of => p.StartsWith(of, StringComparison.Ordinal))) ? "needs the match time, input or the screen" : null;
+        }
+
+        // The code of a constructor that makes a value of the game's, which is learned as a method's is: what it asks of an
+        // entity it is handed (`position = body.position;`) it asks the World. Null for any other method.
+        SyntaxNode MakerDeclaration(IMethodSymbol method) =>
+            method.MethodKind == MethodKind.Constructor && !IsIdentity(method.ContainingType) && (method.ContainingType.TypeKind == TypeKind.Struct || IsDataClass(method.ContainingType))
+                ? method.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<ConstructorDeclarationSyntax>().FirstOrDefault() : null;
+
+        // `new Wave(3, 0.5f)`, and a constructor's `: base(...)`: a call of the function the constructor is
+        void MakerSite(Facts f, SyntaxNode made)
+        {
+            if (f.Model.GetSymbolInfo(made).Symbol is IMethodSymbol constructor && MakerDeclaration(constructor.OriginalDefinition) != null)
+                f.Calls.Add(new CallSite { Callee = constructor.OriginalDefinition });
+        }
+
+        // The call of that function
+        string MakerCall(string name, IMethodSymbol constructor, SeparatedSyntaxList<ArgumentSyntax> args, SyntaxNode at) =>
+            Called(name, Known(constructor), HandedArguments(args, constructor), at);
+
+        // The first field a constructor of no parameters sets, as its declaration would say it: `public int bar = 1;`
+        string StartingValue(ConstructorDeclarationSyntax syntax)
+        {
+            var m = ModelOf(syntax);
+            foreach (var set in syntax.DescendantNodes().OfType<AssignmentExpressionSyntax>().Where(s => s.IsKind(SyntaxKind.SimpleAssignmentExpression)))
+                if (m.GetSymbolInfo(set.Left).Symbol is IFieldSymbol field && field.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<VariableDeclaratorSyntax>().FirstOrDefault()?.Parent is VariableDeclarationSyntax { Parent: FieldDeclarationSyntax declared } of)
+                    return $"{declared.Modifiers} {of.Type} {field.Name} = {Short(set.Right)};".TrimStart();
+            return "public int count = 1;";
         }
 
         const string MakerAdvice = "In simulated code, a constructor can only set fields from its parameters.";
@@ -153,7 +190,7 @@ namespace PurrNet.Cheetah.CSharp
             if (output.Length > 0)
                 output.Append('\n');
             string name = TypeName(type, syntax);
-            Line(0, name + " " + made.Name + "(" + Parameters(constructor.Parameters, syntax) + ")");
+            Line(0, name + " " + made.Name + "(" + Parameters(constructor.Parameters, syntax) + ")" + Given(HiddenParameters(code)));
             Line(0, "{");
             Line(1, "return " + name + " { " + string.Join(", ", made.Sets.Select(s => s.Key + " = " + Expression(s.Value))) + (made.Sets.Count > 0 ? " " : "") + "};");
             Line(0, "}");
@@ -182,10 +219,14 @@ namespace PurrNet.Cheetah.CSharp
             // (the struct and the function are written where the game's other declarations are)
             string name = TypeName(type, creation);
             if (inDefault)
+            {
+                if (HiddenParameters(Known(constructor)).Count > 0)
+                    return RefuseAt(creation, "PCS0109", $"The constructor of `{type.Name}` reads another object, which a field's starting value can't do. Set the field in `[On<Events.Spawned>] void OnSpawned()`.");
                 return MadeInPlace(name, constructor, made, args);
+            }
             Reach(constructor);
             var of = SpaceOf(type);
-            return (of.Length == 0 || of == space ? "" : of + ".") + made.Name + "(" + string.Join(", ", args.Select(Argument)) + ")";
+            return MakerCall((of.Length == 0 || of == space ? "" : of + ".") + made.Name, constructor, args, creation);
         }
 
         // ---- A constructor in a field's default ----

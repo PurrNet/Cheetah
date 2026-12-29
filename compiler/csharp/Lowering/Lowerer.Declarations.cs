@@ -110,7 +110,9 @@ namespace PurrNet.Cheetah.CSharp
                 // One that only sets fields from what it is handed is a function that makes the value (Lowerer.Small.cs)
                 if (model.GetDeclaredSymbol(constructor) is IMethodSymbol made && MakerOf(made) is MadeBy maker)
                 {
-                    if (maker.Why != null)
+                    if (constructor.ParameterList.Parameters.Count == 0)
+                        Report(constructor.Identifier, "PCS0003", $"The constructor of `{symbol.Name}` takes no parameters, so it has to be empty in simulated code. Set starting values where the fields are declared: `{StartingValue(constructor)}`.");
+                    else if (maker.Why != null)
                         Report(constructor.Identifier, "PCS0003", $"The constructor of `{symbol.Name}` {maker.Why}. {MakerAdvice} Use `new {symbol.Name} {{ ... }}` instead.");
                     continue;
                 }

@@ -66,6 +66,9 @@ namespace PurrNet.Cheetah.CSharp
                 code = Known(getter);
                 lowered.Add(getter.OriginalDefinition);
             }
+            // ...and so is a constructor that makes a value (Lowerer.Small.cs)
+            else if (node is ConstructorDeclarationSyntax making && model.GetDeclaredSymbol(making) is IMethodSymbol maker)
+                code = Known(maker);
         }
 
         void Code(ClassDeclarationSyntax syntax, INamedTypeSymbol symbol)

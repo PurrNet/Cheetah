@@ -1,0 +1,36 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Post", "class": "Post", "file": "Post.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Post_Wear", "method": "Wear", "kind": "simulate", "line": 10 }],
+      "commands": [] },
+    { "name": "Scout", "class": "Scout", "file": "Scout.cs", "line": 59, "transform": false,
+      "fields": [
+        { "name": "post", "key": "post", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "taken", "key": "taken", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "before", "key": "before", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "after", "key": "after", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "twice", "key": "twice", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "total", "key": "total", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "mine", "key": "mine", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "up", "key": "up", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "place", "key": "place", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Scout_Look", "method": "Look", "kind": "simulate", "line": 66 }, { "purr": "Scout_Take", "method": "Take", "kind": "simulate", "line": 79 }, { "purr": "Scout_Sum", "method": "Sum", "kind": "simulate", "line": 87 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Post" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Report", "class": "Report", "file": "Scout.cs", "line": 20, "methods": [], "commands": [] },
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 12, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 15 }], "commands": [] }
+  ] }

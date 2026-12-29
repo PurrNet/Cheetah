@@ -65,16 +65,43 @@ public struct Odd
     public float b;
 
     public Odd(int a, int again) { this.a = a; this.a = again; b = 0f; } // expect: PCS0003
-    public Odd(Small owner) { a = owner.hp; b = 0f; } // expect: PCS0003
+    public Odd(Small owner) { a = 1; b = owner.Waited(); } // expect: PCS0003
     public Odd(int a, out int was) { this.a = a; b = 0f; was = a; } // expect: PCS0003
     public Odd(float scale, float by) { a = 2; b = a * scale * by; } // expect: PCS0003
     public Odd(int a, float b, int c) { this.a = a; this.b = b; c = 0; } // expect: PCS0003
+}
+
+// One of no parameters is empty, and the fields say what they start with
+public struct Filled
+{
+    public int hp;
+    public float speed;
+
+    public Filled() { hp = 1; speed = 2.5f; } // expect: PCS0003
+}
+
+// A constructor changes nothing it is handed, through a method of it either
+public struct Struck
+{
+    public int hp;
+
+    public Struck(Small of) { hp = of.Strike(); } // expect: PCS0003
+}
+
+// A constructor that reads what it is handed is code, and a field's starting value isn't
+public struct Seen
+{
+    public int hp;
+
+    public Seen(Small of) { hp = of != null ? of.hp : -1; }
 }
 
 public class Small : SimulatedIdentity
 {
     public int hp, total;
     public Odd odd;
+    public Filled filled;
+    public Seen seen = new Seen(null); // expect: PCS0109
     public List<int> scores = new List<int>();
     public Shot shot;
     public Burst burst;
@@ -98,6 +125,8 @@ public class Small : SimulatedIdentity
 
     static int Apply(Func<int, int> change, int value) => change(value);
 
+    public float Waited() => Match.time * hp;
+    public int Strike() { hp -= 1; return hp; }
     void Stagger(int by) => hp -= by;
     public void Hurt(int by) => hp -= by;
 
@@ -108,6 +137,7 @@ public class Small : SimulatedIdentity
         burst = new Burst(2, 0.5f) { count = 4 }; // expect: PCS0109
         Fill(scores);
         total = Read(other);
+        total += new Struck(other).hp; // expect: PCS0109
         Stagger(1);
         Hurt(1);
         // A method of Unity's kept as code: the simulation keeps a lambda that calls it

@@ -392,7 +392,10 @@ PCS0112 The local function `Local` can't send messages. Make it a method of the 
 PCS0200 Store `Random.value` in a local before calling `float.IsNaN`: `var value = Random.value;`
 PCS0015 You can't assign another `Small` to the parameter `target`. Use a local: `var current = target;`
 PCS0003 The constructor of `Odd` sets `a` twice. In simulated code, a constructor can only set fields from its parameters. Use `new Odd { ... }` instead.
-PCS0003 The constructor of `Odd` takes the reference `owner`. In simulated code, a constructor can only set fields from its parameters. Use `new Odd { ... }` instead.
+PCS0003 The constructor of `Odd` calls `Waited`, which needs the match time, input or the screen. In simulated code, a constructor can only set fields from its parameters. Use `new Odd { ... }` instead.
+PCS0003 The constructor of `Filled` takes no parameters, so it has to be empty in simulated code. Set starting values where the fields are declared: `public int hp = 1;`.
+PCS0003 The constructor of `Struck` calls `Strike`, which changes the match. In simulated code, a constructor can only set fields from its parameters. Use `new Struck { ... }` instead.
+PCS0109 The constructor of `Seen` reads another object, which a field's starting value can't do. Set the field in `[On<Events.Spawned>] void OnSpawned()`.
 PCS0003 The constructor of `Odd` takes `was` as `out`. In simulated code, a constructor can only set fields from its parameters. Use `new Odd { ... }` instead.
 PCS0003 The constructor of `Odd` reads its own `a`. In simulated code, a constructor can only set fields from its parameters. Use `new Odd { ... }` instead.
 PCS0003 The constructor of `Odd` sets something that isn't its own field (`c`). In simulated code, a constructor can only set fields from its parameters. Use `new Odd { ... }` instead.

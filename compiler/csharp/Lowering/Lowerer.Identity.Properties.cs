@@ -365,7 +365,8 @@ namespace PurrNet.Cheetah.CSharp
         // A method's name as its author wrote it: a `get`'s is its property's.
         static string NameSaid(IMethodSymbol method) =>
             method.MethodKind == MethodKind.PropertyGet && method.AssociatedSymbol != null ? method.AssociatedSymbol.Name
-            : method.MethodKind == MethodKind.AnonymousFunction ? LambdaSaid(method) : method.Name; // (a lambda subscribed to an event: Identity.Events.Lambdas)
+            : method.MethodKind == MethodKind.AnonymousFunction ? LambdaSaid(method)
+            : method.MethodKind == MethodKind.Constructor ? "new " + method.ContainingType.Name : method.Name; // (a lambda subscribed to an event: Identity.Events.Lambdas)
 
         // The first [Local] field a `get`'s own code names: null where it names none.
         string LocalIn(Facts getter)

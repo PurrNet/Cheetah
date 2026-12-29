@@ -805,6 +805,9 @@ namespace PurrNet.Cheetah.CSharp
             // ...and a slot of a closed hierarchy of the game's data, by its declaration (Lowerer.Values.Hierarchy.cs)
             if (syntax == null && accessor == null)
                 accessor = FamilySlotDeclaration(method);
+            // ...and a constructor that makes a value, which asks the match about what it is handed (Lowerer.Small.cs)
+            if (syntax == null && accessor == null)
+                accessor = MakerDeclaration(method);
             if (syntax == null && accessor == null || IsGenerated(method))
                 return null;
             var f = new Facts { Method = method, Syntax = syntax, Accessor = accessor, Model = ModelOf((SyntaxNode)syntax ?? accessor), Entry = syntax != null && Entries.Any(k => Has(method, k)) };
@@ -1084,6 +1087,10 @@ namespace PurrNet.Cheetah.CSharp
                     // `new PhysicsMaterial2D()`, which the match counts (Unity.Physics2D.Materials)
                     case BaseObjectCreationExpressionSyntax made:
                         Material2DFacts(f, made);
+                        MakerSite(f, made); // (Lowerer.Small.cs)
+                        break;
+                    case ConstructorInitializerSyntax chained:
+                        MakerSite(f, chained);
                         break;
                     // The identity itself, handed on: the component is held. Compared, or kept in a place (`Instance =
                     // this`), it is the entity, and nothing of the component is read

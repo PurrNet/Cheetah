@@ -301,6 +301,9 @@ namespace PurrNet.Cheetah.CSharp
 
         bool UsedAsEntity(IParameterSymbol p)
         {
+            // A constructor sets the value's fields and changes nothing it is handed: it asks the World (Lowerer.Small.cs)
+            if (p.ContainingSymbol is IMethodSymbol { MethodKind: MethodKind.Constructor })
+                return true;
             if (!(p.ContainingSymbol is IMethodSymbol method) || method.MethodKind != MethodKind.Ordinary)
                 return false;
             if (Entries.Any(k => Has(method, k)))
