@@ -43,6 +43,7 @@ purr_add_game(purrc_e2e_scene_readiness SOURCES e2e/scene_preparation_empty.purr
 target_include_directories(purrc_e2e_scene_readiness PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_scene_readiness COMMAND purrc_e2e_scene_readiness)
 purr_e2e_test(move_clamp)
+purr_e2e_test(entity_order)
 purr_e2e_test(map_iteration)
 purr_e2e_test(structural)
 purr_e2e_test(reach)
