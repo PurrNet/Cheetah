@@ -13,7 +13,7 @@
 //
 // Language and engine are what a front end could take: the page ranks them by what is refused, with an example of each.
 
-import { DESIGN, ENGINE, KNOCK_ON, LANGUAGE, WRONG } from "./rules.mjs";
+import { DESIGN, ENGINE, KNOCK_ON, LANGUAGE, LANGUAGE_USED, WRONG } from "./rules.mjs";
 
 export const GROUPS = {
     language: { short: "plain code of the language" },
@@ -27,11 +27,11 @@ export const GROUPS = {
 
 // Each engine's names for what isn't the match's. Whole words, but for those with a * of their own
 const OUTSIDE = {
-    UI: /\b(UI|UI[A-Z]\w*|GUI\w*|HUD\w*|\w*(Label|Button|Canvas|CanvasLayer|CanvasGroup|Panel|Slider|Toggle|TextMesh|TextMeshPro\w*|TMP_\w+|RectTransform|ProgressBar|TextureRect|TextureProgress\w*|RichText\w*|Dropdown|InputField|UserWidget|Widget\w*|Tooltip|EventSystem|Cursor|Crosshair|Scoreboard)|\w*(label|button|canvas|panel|hud|tooltip|widget|crosshair)|Text|Image|RawImage|Control|AHUD|GEngine|AddOnScreenDebugMessage|SetInputMode\w*|\w*KeyMapping\w*|FInputMode\w*|EMouseCursor\w*|bShowMouseCursor|mouse_mode|MouseMode\w*|[Tt]r(?=\())\b/,
+    UI: /\b(UI|UI[A-Z]\w*|ui[A-Z]\w*|\w*UI|[a-z]\w*Text|_?rectTransform|GUI\w*|HUD\w*|\w*(Label|Button|Canvas|CanvasLayer|CanvasGroup|Panel|Slider|Toggle|TextMesh|TextMeshPro\w*|TMP_\w+|RectTransform|ProgressBar|TextureRect|TextureProgress\w*|RichText\w*|Dropdown|InputField|UserWidget|Widget\w*|Tooltip|EventSystem|Cursor|Crosshair|Scoreboard)|\w*(label|button|canvas|panel|hud|tooltip|widget|crosshair)|Text|Image|RawImage|Control|AHUD|GEngine|AddOnScreenDebugMessage|SetInputMode\w*|\w*KeyMapping\w*|FInputMode\w*|EMouseCursor\w*|bShowMouseCursor|mouse_mode|MouseMode\w*|[Tt]r(?=\())\b/,
     sound: /\b(\w*(Audio|Sound|Music|Sfx|SFX)\w*|\w*(audio|sound|music|sfx)\w*|PlayOneShot|FMOD\w*|AkAudio\w*)\b/,
     camera: /\b(\w*Camera\w*|camera\w*|\w*_camera|cam|SpringArm\w*|CineMachine\w*|Cinemachine\w*)\b/,
     particles: /\b(\w*(Particle|Particles|ParticleSystem|Niagara|Emitter|Trail|TrailRenderer|LineRenderer|Decal|Vfx|VFX|FX)\w*|\w*(particle|particles|emitter|emitting|trail|_fx|vfx)\w*)\b/,
-    looks: /\b(\w*(Material|Renderer|Shader|Texture|Tween|Sprite|MeshInstance|SpotLight|PointLight|OmniLight|DirectionalLight|SkyLight)\w*|modulate|self_modulate|tint|setTint|clearTint|setFrame|SetHiddenInGame|SetActorHiddenInGame|SetVisibility|setDepth|setOrigin|setAlpha|setFlip[XY]?|flip[XY]|lineStyle|beginPath|lineTo|(stroke|fill)[A-Z]\w*|flip_[hv]|Flip[HV])\b/,
+    looks: /\b(\w*(Material|Renderer|Shader|Texture|Tween|Sprite|MeshInstance|SpotLight|PointLight|OmniLight|DirectionalLight|SkyLight)\w*|_?light(Comp\w*|Source)?|\w*Light(Comp\w*|Component)?|materials?|modulate|self_modulate|tint|setTint|clearTint|setFrame|SetHiddenInGame|SetActorHiddenInGame|SetVisibility|setDepth|setOrigin|setAlpha|setFlip[XY]?|flip[XY]|lineStyle|beginPath|lineTo|(stroke|fill)[A-Z]\w*|flip_[hv]|Flip[HV])\b/,
     animation: /\b(\w*([aA]nimationController|Animator|AnimationPlayer|AnimationTree|AnimInstance|AnimMontage|Montage|AnimatedSprite)\w*|\w*(Anim|Animation|animator|anim|animation|animations|animated_sprite\w*)|anims|SetTrigger|SetBool|SetFloat|CrossFade)\b/,
     files: /\b(File|Directory|StreamReader|StreamWriter|PlayerPrefs|FileAccess|DirAccess|ConfigFile|ResourceSaver|USaveGame\w*|\w*SaveGame\w*|FFileHelper|localStorage|sessionStorage|JsonUtility|BinaryFormatter|user:\/\/)\b/,
     network: /\b(UnityWebRequest|HTTPRequest|HttpClient|multiplayer|rpc\w*|Rpc\w*|NetMulticast|Replicated|ReplicatedUsing|DOREPLIFETIME\w*|GetLifetimeReplicatedProps|HasAuthority|GetLocalRole|SetReplicates\w*|bReplicates|ForceNetUpdate|MultiplayerPeer|WebSocket|socket|Photon\w*|NetworkBehaviour|OnRep_\w+|FHttp\w*|\w*Analytics\w*|OnlineSession\w*|OnlineSubsystem\w*)\b/,
@@ -56,12 +56,12 @@ const OWN = [
 
 const STAGES = { purr: "purrc refuses what it wrote", "front end": "its own compile fails", csharp: "C# of the project no longer compiles" };
 
-// The rule of a list that fits, as { what, example, member }: `$1` is the first name its message gave, and a second is its member
-function ruled(rules, { code, message }) {
-    for (const [codes, says, what, example] of rules) {
-        const found = codes.test(code) && says.exec(message);
+// The rule of a list that fits, as { what, example, member }: `$1` is the first name its message gave, and the next is its member
+function ruled(rules, { code, message, text }) {
+    for (const [codes, says, what, example, line] of rules) {
+        const found = codes.test(code) && (!line || line.test(text)) && says.exec(message);
         if (!found) continue;
-        const [name = "", member] = found.slice(1).filter(Boolean);
+        const names = found.slice(1).filter(Boolean), name = what.includes("$1") ? names.shift() ?? "" : "", [member] = names;
         return { what: what.replace("$1", name), example: typeof example === "string" ? example : example?.[name] ?? name, ...(member && { member }) };
     }
     return null;
@@ -85,11 +85,11 @@ function sorted(problem, frontend) {
     if (problem.code === "PUE0020") return { group: "outside", what: "network" };
     // What it is about, and no more: not the state a method changes too, and of TypeScript's own words the one name it lacks
     const said = problem.message.split("\n")[0].replace(/\bchanges simulation state \(.*?, \S+ line \d+\)/, ""), lacks = /^TypeScript says: Property '(\w+)' does not exist/.exec(said)?.[1];
-    const named = [...said.matchAll(/`([^`]+)`|\buses (\w+)/g)].map((one) => one[1] ?? one[2]).join(" "), words = lacks ?? `${bare(problem.text)}  ${bare(named)}`;
+    const named = [...said.matchAll(/`([^`]+)`|(?:\buses|can't (?:hold|call|keep)) ([\w:]+)/g)].map((one) => one[1] ?? one[2]).join(" "), words = lacks ?? `${bare(problem.text)}  ${bare(named)}`;
     for (const [what, names] of Object.entries(OUTSIDE)) if (names.test(words)) return { group: "outside", what };
-    // Godot's sprite only shows. Phaser's is where its body is too
-    if (frontend?.startsWith("godot") && /\b\w*sprite\w*\b/.test(words)) return { group: "outside", what: "looks" };
-    for (const [group, rules] of [["knock-on", KNOCK_ON], ["engine", ENGINE], ["design", DESIGN]]) {
+    // Godot's and Unity's sprite only shows. Phaser's is where its body is too
+    if (/^(godot|unity)/.test(frontend) && /\b\w*sprite\w*\b/.test(words)) return { group: "outside", what: "looks" };
+    for (const [group, rules] of [["knock-on", KNOCK_ON], ["language", LANGUAGE_USED], ["engine", ENGINE], ["design", DESIGN]]) {
         const found = ruled(rules, problem);
         if (found) return { group, ...found };
     }

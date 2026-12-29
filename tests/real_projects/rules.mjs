@@ -1,6 +1,6 @@
 // The rules groups.mjs sorts refusals by, first to last. Each: the code, what the message says, and what is refused. In LANGUAGE
 // and ENGINE that is a line of the ranked lists, with an example written for it here (no project's line). `$1` in it is the
-// class or the kind of name the message has, and a second name is one of that class's, listed behind it.
+// name the message has there, and a further name is listed behind it (`Bounds (min, size)`). A last pattern is of the line.
 
 /** Plain code of the language, which a developer rightly expects to work. */
 export const LANGUAGE = [
@@ -69,7 +69,7 @@ export const LANGUAGE = [
     [/^PTS0001$/, /^Add a return type/, "a method without its return type", "update(dt: number) { return dt * 2; }"],
     [/^PTS0001$/, /enum member/, "an enum of texts", "enum Kind { Shell = \"shell\" }"],
     [/^PTS0001$/, /can't be null/, "an interface or a struct that may be null", "track: Track | null = null;"],
-    [/^PTS000[12]$/, /can't be optional|^Remove the (\?|default)|needs a starting value/, "`?`, `!` or a default value", "jump(speed = 4) { }"],
+    [/^PTS000[12]$/, /can't be optional|^Remove the (?:\?|default)|needs a starting value/, "`?`, `!` or a default value", "jump(speed = 4) { }"],
     [/^PTS0001$/, /^((?:Float|Uint|Int)\d+)Array/, "a typed array", "heights = new Float32Array(64);"],
     [/^PTS0002$/, /^% needs/, "`%` of fractions", "angle % 6.28"],
     [/^PTS0002$/, /condition must be a boolean/, "a number or an object as a condition", "if (this.timer) return;"],
@@ -85,20 +85,31 @@ export const LANGUAGE = [
     [/^PTS0002$/, /don't support forEach/, "`forEach`", "items.forEach((item) => item.step());"],
     [/^PTS0002$/, /can't share|^The match copies/, "one object held in two places", "const input = this.input; input.up = true;"],
     [/^PTS0003$/, /is a plain function|^\w+ is page code/, "a function outside the class", "const wrap = (a: number) => a + 1;"],
-    [/^PTS000[37]$/, /is computed on the page|^(?!THREE|CANNON|Phaser)[\w.]+ belongs to the page\..*Only literal|uses (?!THREE|CANNON|Phaser|Object3D|Vector\d|Body)\w+(?: \(\S+\))?, which belongs/, "a constant or an object outside the class", "const TAU = Math.PI * 2;"],
+    [/^PTS000[37]$/, /is computed on the page|(?:^|uses )(?!THREE|CANNON|Phaser|Object3D|Vector\d|Body)[A-Z_]\w*(?: \(\S+\))?,? (?:which )?belongs to the page/, "a constant, an object or a module outside the class", "const TAU = Math.PI * 2;"],
     [/^PTS0003$/, /part of JavaScript/, "JavaScript's own library", "list.fill(0);"],
     [/^PTS0006$/, /./, "a class with a name the match keeps", "class Path { }"],
     [/^PTS0008$/, /already declares/, "a field declared again in a derived class", "class Goomba extends Enemy { body: Body; }"],
 ];
 
+/** Of the language too, but what it is said of may be UI or sound, so these come after that is asked. */
+export const LANGUAGE_USED = [
+    [/^PCS05(48|81)$/, /uses? plain C#/, "what a plain or a static class holds, used by the match", "class Wallet { public int gold; } … wallet.gold -= price;"],
+];
+
 /** A call, a member or a type of the engine that a match could have. */
 export const ENGINE = [
+    [/^PCS05(41|42|48)$/, /(?:objects \(|from |on |uses )`[^`]*\b(GetComponents\w*|FindObject\w*|FindGameObject\w*)\b/, "$1", { GetComponentsInChildren: "foreach (var gun in GetComponentsInChildren<Gun>()) { }", GetComponents: "GetComponents<Gun>()" }],
+    [/^PCS0548$/, /Godot's objects \(`[^`]*(?:SignalName\.|EmitSignal\()/, "a signal emitted by the match", "EmitSignal(SignalName.Died);"],
+    [/^PCS0548$/, /Godot's objects \(`(?:\w*[tT]imer\b[^`]*|[^`]*\.(?:WaitTime|TimeLeft|Start\(\)|Stop\(\)))`/, "Timer", "cooldown.Start();"],
+    [/^PCS05(42|48)$/, /`[^`]*\.(?:GetNextPathPosition|IsNavigationFinished|SetDestination|remainingDistance|MaxSpeed)\b/, "a navigation agent", "Vector3 next = agent.GetNextPathPosition();"],
+    [/^PCS0548$/, /RandomNumberGenerator/, "RandomNumberGenerator", "var dice = new RandomNumberGenerator();"],
     [/^PCS0200$/, /^`(Debug)\.(Draw\w+)`/, "$1", "Debug.DrawRay(from, Vector3.down);"],
     [/^PCS0300$/, /^`(?:UnityEngine\.)?(Bounds|Key|KeyCode|Color32|Plane)\b/, "$1", { Bounds: "Bounds area = box.bounds;", Key: "public Key jump = Key.Space;", Color32: "Color32 red = new Color32(255, 0, 0, 255);", Plane: "var floor = new Plane(Vector3.up, 0);" }],
+    [/^PCS0(200|510)$/, /^`(?:Godot\.)?Area[23]D\.(\w+)/, "Area2D and Area3D", "area.BodyEntered += OnEntered;"],
     [/^PCS0(200|108|510)$/, /^`(?:[A-Z]\w*\.)*?([A-Z]\w*)\.(\w+)(?:\(\))?` (?:has no simulated|isn't supported|is a (?:Unity|Godot) API)/, "$1", {
         Bounds: "if (area.size.x > 2) { }", Object: "string label = target.name;", InputControlExtensions: "if (pad.buttonSouth.IsPressed()) { }", Transform: "item.SetParent(hand);",
         TerrainData: "float width = terrain.terrainData.bounds.size.x;", Node: "GetNode<Gun>(\"Gun\").Fire();", Node3D: "LookAt(target, Vector3.Up);",
-        Area2D: "area.BodyEntered += OnEntered;", Area3D: "area.BodyEntered += OnEntered;", Timer: "timer.Timeout += OnTimeout;", ProjectSettings: "ProjectSettings.GetSetting(\"physics/2d/default_gravity\")", Plane: "if (floor.Raycast(ray, out float far)) { }", CanvasItem: "Hide();", GD: "GD.PrintRich(\"[b]hit[/b]\");",
+        Timer: "cooldown.Start();", ProjectSettings: "ProjectSettings.GetSetting(\"physics/2d/default_gravity\")", Plane: "if (floor.Raycast(ray, out float far)) { }", CanvasItem: "Hide();", GD: "GD.PrintRich(\"[b]hit[/b]\");",
     }],
     [/^PCS0533$/, /^`(Collider\w*)\.(\w+)` has no/, "$1", "float top = box.bounds.max.y;"],
     [/^PCS0510$/, /needs a fixed key/, "a key chosen while the game runs", "if (Input.GetKey(jumpKey)) { }"],
@@ -111,11 +122,13 @@ export const ENGINE = [
     [/^PGD006[45]$/, /./, "what was just spawned, used at once", "add_child(shot); shot.fire()"],
     [/^PCS0523$/, /./, "a copy of an object, or of a prefab the code picks", "Instantiate(waves[level].enemy);"],
     [/^PGC0003$|^PCS0200$/, /must finish a spawn|spawning node's/, "a scene made in one place and added in another", "Node shot = big ? Big.Instantiate() : Small.Instantiate(); AddChild(shot);"],
-    [/^PCS0529$/, /./, "a prefab's own fields", "int cost = towerPrefab.cost;"],
+    [/^PCS0529$/, /./, "a prefab's own fields and methods", "int cost = towerPrefab.cost;"],
     [/^PCS0538$/, /./, "a tag as text", "if (other.tag == wanted) { }"],
     [/^PCS056[046]$/, /./, "a ScriptableObject written or made in play", "health.current -= 1;"],
     [/^PCS0589$/, /./, "a new parent and a local place in one go", "t.parent = hand; t.localPosition = Vector3.zero;"],
     [/^PGC0010$/, /./, "a body's own Velocity turned or read back", "Velocity = Velocity.Rotated(Vector3.Up, turn);"],
+    // The port tool gives a field that holds a node its `_`, which keeps it on this machine
+    [/^PGD00(18|74)$/, /^`_\w+` is local|^Unknown simulation value `_/, "a child node read through a field (a RayCast2D, a Timer, a body)", "if floor_ray.is_colliding():", /\b_\w+\.\w/],
     [/^PGD0015$/, /./, "basis", "basis = Basis.looking_at(direction)"],
     [/^PGD0018$/, /value `(constant_\w+|floor_\w+|[a-z]\w*)`/, "$1", { constant_force: "constant_force = push", floor_stop_on_slope: "floor_stop_on_slope = false" }],
     [/^PGD0021$/, /^`(\w+)` takes/, "$1 with every value it has", "look_at(target, Vector3.UP, true)"],
@@ -124,8 +137,8 @@ export const ENGINE = [
     [/^PGD0027$/, /./, "the mouse wheel as an action", "Input.is_action_just_released(\"zoom_out\")"],
     [/^PGD0071$/, /`(\w+)\(\)` can't be called on another node/, "$1", { is_in_group: "if body.is_in_group(\"mob\"):", has_method: "if body.has_method(\"hurt\"):" }],
     [/^PGD0087$/, /is a (\w+)/, "$1", "a floor with a WorldBoundaryShape3D"],
-    [/^PUE000[26]$/, /\b(check|checkf|ensure|verifyf?|DECLARE_SCOPE_CYCLE_COUNTER)\b/, "check, ensure and the counters", "check(Target);"],
-    [/^PUE0002$/, /can't call (DrawDebug\w+)/, "DrawDebug…", "DrawDebugLine(GetWorld(), From, To, FColor::Red);"],
+    [/^PUE000[26]$/, /\b(?:check|checkf|ensure|verifyf?|DECLARE_SCOPE_CYCLE_COUNTER)\b/, "check, ensure and the counters", "check(Target);"],
+    [/^PUE0002$/, /can't call DrawDebug\w+/, "DrawDebug…", "DrawDebugLine(GetWorld(), From, To, FColor::Red);"],
     [/^PUE0002$/, /can't call (UGameplayStatics|UKismet\w+|FMath|FApp|FPlatform\w+|FCollision\w+)::(\w+)/, "$1", { UGameplayStatics: "UGameplayStatics::GetPlayerCharacter(this, 0)", FCollisionShape: "FCollisionShape::MakeSphere(50.f)", FMath: "FMath::RandRange(0, 3)", FPlatformTime: "FPlatformTime::Seconds()", FApp: "FApp::GetDeltaTime()", FPlatformMisc: "FPlatformMisc::GetUseVirtualJoysticks()" }],
     [/^PUE0002$/, /can't call (AttachToComponent|GetWorld|GetWorldSettings|GetTransform|NewObject|CastChecked|GetName|GetClass|GetMesh|GetRootComponent|IsPlayerControlled|SetActorTickEnabled|ActorLineTraceSingle)\b/, "$1", {
         GetWorld: "GetWorld()->GetTimeSeconds()", GetWorldSettings: "GetWorldSettings()->GetEffectiveTimeDilation()", IsPlayerControlled: "if (IsPlayerControlled()) { }", GetTransform: "Muzzle->GetTransform()", NewObject: "NewObject<UStats>(this)", AttachToComponent: "Gun->AttachToComponent(Mesh, Rules);", GetName: "GetName()", GetMesh: "GetMesh()",
@@ -135,9 +148,9 @@ export const ENGINE = [
     [/^PUE0004$/, /can't keep \w+, an (FMatrix)/, "$1", "UPROPERTY() FMatrix Turn;"],
     [/^PUE0004$/, /two U\w+ components/, "two components of one class", "UPROPERTY() UStats* Base; UPROPERTY() UStats* Now;"],
     [/^PUE0004$/, /can't hold (FCollision\w+|FHitResult|FTimerHandle|FSoftObjectPath)/, "$1", { FCollisionQueryParams: "FCollisionQueryParams Params;", FCollisionShape: "FCollisionShape Ball;", FSoftObjectPath: "FSoftObjectPath Path;" }],
-    [/^PUE0004$/, /can't hold F(On|\w+(?:Signature|Changed|On[A-Z]|NotifyActor))\w*/, "a delegate kept in a class", "FOnDied OnDied; … OnDied.Broadcast();"],
-    [/^PUE0004$/, /can't hold (UTimelineComponent|UInputComponent)/, "$1", { UTimelineComponent: "UPROPERTY() UTimelineComponent* Opening;", UInputComponent: "InputComponent->BindAction(…);" }],
-    [/^PUE0004$/, /can't hold (TSubclassOf<U|T\w*Ptr<|U)\w+/, "an object that is no Actor or component (UObject)", "UPROPERTY() UStats* Stats;"],
+    [/^PUE0004$/, /can't hold F(?:On|\w+(?:Signature|Changed|On[A-Z]|NotifyActor))\w*/, "a delegate kept in a class", "FOnDied OnDied; … OnDied.Broadcast();"],
+    [/^PUE0004$/, /can't hold U(TimelineComponent|InputComponent)/, "$1", { TimelineComponent: "UPROPERTY() UTimelineComponent* Opening;", InputComponent: "InputComponent->BindAction(…);" }],
+    [/^PUE0004$/, /can't hold (?:TSubclassOf<U|T\w*Ptr<|U)\w+/, "an object that is no Actor or component (UObject)", "UPROPERTY() UStats* Stats;"],
     [/^PUE0005$/, /is FQuat, and float/, "FMath::Lerp of rotations", "FMath::Lerp(From, To, 0.5f)"],
     [/^PUE0005$/, /a component/, "a component looked for or cast", "Cast<UPrimitiveComponent>(RootComponent)"],
     [/^PUE0007$/, /a (?:collision )?component has no (\w+)/, "a component's own $1", { OnComponentHit: "Box->OnComponentHit.AddDynamic(this, &ACrate::OnHit);", OnComponentBeginOverlap: "Box->OnComponentBeginOverlap.AddDynamic(…);", AttachToComponent: "Box->AttachToComponent(Mesh, Rules);", GetSocketLocation: "Mesh->GetSocketLocation(\"Hand\")", SetNotifyRigidBodyCollision: "Box->SetNotifyRigidBodyCollision(true);", AddRadialImpulse: "Box->AddRadialImpulse(From, 500.f, 900.f, RIF_Linear);", GetStaticMesh: "Mesh->GetStaticMesh()", GetName: "Box->GetName()", GetSplineLength: "Path->GetSplineLength()" }],
@@ -158,6 +171,7 @@ export const DESIGN = [
     [/^PCS0108$/, /This listener/, "the match's and this machine's in one place"],
     [/^PCS05(10|33)$/, /Make Bodies Simulated/, "a body that has to be made simulated"],
     [/^$/, /^An object's Events calls/, "the match's and this machine's in one place"],
+    [/^PGD0074$/, /is local\. Read it/, "a field whose name starts with `_`, which makes it this machine's"],
     [/^PGD00(18|21|74|97|99)$/, /this machine's|is local|^Unknown simulation value `_|command|Nothing runs|Unknown signal/, "the match's and this machine's in one place"],
     [/^PUE0002$/, /under `#if/, "code that differs by platform"],
     [/^PUE0002$/, /can't call (?:\w+ here|U\w+::)/, "the match's and this machine's in one place"],
