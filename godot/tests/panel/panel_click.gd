@@ -5,6 +5,7 @@
 @tool
 extends EditorPlugin
 
+const Kit := preload("res://tests/test_kit.gd")
 const BROKEN := "res://panel_broken.gd"
 const SOURCE := "class_name PanelBroken\nextends SimulatedIdentity\n\nvar ok := 1.0\n\n#@simulate\nfunc _step(_delta: float) -> void:\n\tok += missing\n\nfunc _process(_delta: float) -> void:\n\tself.ok += 1.0\n"
 const LINE := 11        # local write, PGD0099
@@ -21,6 +22,7 @@ const SYSTEM_LINES := {"Long_Tick": LONG_LINE, "Other_Tick": 2, "Gone_Tick": 3} 
 var _step := 0
 var _wait := 0
 var _start := 0
+var _addon := {}   # when each of the addon's scripts was last written
 var _row: TreeItem
 var _tree: Tree
 var _api: GDScript
@@ -35,6 +37,7 @@ const COUNT := 256
 
 func _enter_tree() -> void:
 	_start = Time.get_ticks_msec()
+	_addon = Kit.addon_times()
 	resource_saved.connect(func(r: Resource) -> void: print("panel test: the editor saved ", r.resource_path))
 	# A save from code (ResourceSaver.save) isn't one the editor tells its plugins of: the test saves as a developer does
 
@@ -561,5 +564,8 @@ func _click(at: Vector2, pressed: bool, double: bool) -> void:
 
 func _finish(result: String) -> void:
 	set_process(false)
+	var written: String = Kit.addon_written(_addon)
+	if result.begins_with("ok") and written != "":
+		result = "FAIL: " + written
 	(print if result.begins_with("ok") else printerr).call(result)
 	EditorInterface.get_base_control().get_tree().quit(0 if result.begins_with("ok") else 1)

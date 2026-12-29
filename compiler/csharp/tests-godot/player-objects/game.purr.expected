@@ -22,7 +22,10 @@ component Shop
 event(PlayerJoined e) Shop_Joined(query (with Player) everyPlayer, World world, with Shop)
 {
     if (TryObjectOfPlayer(world, everyPlayer, e.player, out _)) return;
-    Spawn(Player, Box3D.Body { position = GodotScene0__position(), rotation = GodotScene0__rotation() }, Godot.Character3D, GodotScene { scene = 0 }, Owner { player = e.player });
+    mut Box3D.Body madeBody = GodotScene0_Box3D_Body();
+    madeBody.position = GodotScene0__position();
+    madeBody.rotation = GodotScene0__rotation();
+    Spawn(Player, madeBody, GodotScene0_Godot_Character3D(), GodotScene { scene = 0 }, Owner { player = e.player }); // @spawn 0 Player
 }
 
 command(int price) Shop_Buy(mut Shop shop, PlayerID buyerId, query (with Player) everyPlayer, mut World world)
@@ -55,6 +58,10 @@ system Shop_Count(mut Shop shop, query (with Player) everyPlayer, mut World worl
         }
     }
 }
+
+Box3D.Body GodotScene0_Box3D_Body() { return Box3D.Body { }; } // @scene 0 Box3D.Body
+
+Godot.Character3D GodotScene0_Godot_Character3D() { return Godot.Character3D { }; } // @scene 0 Godot.Character3D
 
 float3 GodotScene0__position() { return default; } // @scene 0 @position float3
 
