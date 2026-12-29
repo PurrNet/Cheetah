@@ -6,6 +6,8 @@
 #
 # The results (<front end>.md, .json, and baseline.json as run.mjs --write would have it) go to <results>, $PWD/build/real-projects/out
 # by default. Exit code: the worst of run.mjs's: 0 no worse than the baseline, 1 worse, 2 not measured.
+# Any CPU does, but for Unity's, whose C# compiler is for x86-64. A machine for each front end is quickest: with 8 CPUs, 4 to 15
+# minutes each.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 repo=$PWD at=$PWD/build/real-projects out=$PWD/build/real-projects/out fronts=()
@@ -22,6 +24,7 @@ mkdir -p "$at/engines" "$out"
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 if command -v ccache > /dev/null; then export CMAKE_C_COMPILER_LAUNCHER=ccache CMAKE_CXX_COMPILER_LAUNCHER=ccache CCACHE_DIR=$PWD/build/ccache CCACHE_MAXSIZE=500M CCACHE_COMPILERCHECK=content; fi
 cpu=$(uname -m) GODOT=4.7.2 UNITY=6000.3.29f1 UNITY_BUILD=96d2fe17529c
+if has unity && [ "$cpu" != x86_64 ]; then echo "real projects: Unity's C# compiler runs on x86-64 alone, and this machine is $cpu" >&2; exit 2; fi
 get() { curl -fsSL --retry 6 --retry-all-errors --retry-max-time 240 "$@"; }
 
 tools() {

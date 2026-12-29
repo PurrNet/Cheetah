@@ -36,8 +36,6 @@ const WRONG = [
     // ...and what it doesn't know is one of the engine's own, or a field the port tool itself gave its `_`: the project compiled
     { code: /^PGD0018$/, says: /^Unknown simulation value/, why: "says to declare what is declared" },
     { code: /^PGD0025$/, says: /vibrate/, why: "says to read a key where the pad is shaken" },
-    // C#'s, after its port tool ran: what that tool is there to write
-    { code: /^PCS0540$|^PCS0584$/, says: /./, why: "says to do the port tool's work" },
     // TypeScript's takes a value whose type it has no words for as a number
     { code: /^PTS0002$/, says: /\ba number (?:has no|isn't a)|is a number, which has no/, why: "calls what isn't a number a number" },
     // Unreal's: a class named U... is no Actor, and Unreal's own header tool refuses one that derives from it
@@ -50,6 +48,8 @@ const OWN = [
     { code: /^PGD0134$/, says: /./, why: "Godot refuses what the port tool made" },
     { code: /^PGD0099$/, says: /^`Simulated\.view` can't capture/, why: "refuses what the port tool wrote" },
     { only: "unity", code: /^PCS0544$/, says: /./, why: "refuses what the port tool wrote" },
+    // The port tool marks `Start` and names it `OnSpawned` only once nothing else is refused, so each is refused till then
+    { only: "unity", code: /^PCS0540$|^PCS0584$/, says: /./, why: "asks for what the port tool left undone" },
     { code: /^PGD0102$/, says: /./, line: /^(?!.*class_name)/, why: "refuses a name it made itself" },
 ];
 
