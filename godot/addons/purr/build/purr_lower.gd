@@ -671,7 +671,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	if carried:
 		_emit(PurrLowerCarried.glue(flat, _carries), "", 0)
 	if _parted:
-		_emit(parts_code(_out.any(func(line: String) -> bool: return line.contains("GodotHolds"))), "", 0)
+		_emit(parts_code("\n".join(_out).contains("GodotHolds")), "", 0)
 	if _helpers_used.has("Animate2D"):
 		_emit(animate_2d(), "", 0)
 	if _helpers_used.has("Animate3D"):
