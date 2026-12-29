@@ -239,6 +239,42 @@ event(Spawned) Maker_Handed(Maker maker, mut World world)
     Godot.PutUnder(world, box, this);
 }
 
+event(Spawned) Maker_Counted(mut Maker maker, World world)
+{
+    _ = Maker_Next();
+    float3 onePosition = float3(0, 1, 0) * Maker_Next();
+    _ = Maker_Next();
+    int oneHp = Maker_Next();
+    Entity<Box> one = Spawn(Box { Armor = 2, Hp = oneHp }, Transform { localPosition = onePosition, localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = this }); // @spawn 0 Box
+    one.SetParent(this, false);
+    int twoHp = Maker_Next();
+    if (maker.Skip)
+    {
+        Entity<Box> two = Spawn(Box { Hp = twoHp }, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(this) }); // @spawn 0 Box
+        two.SetParent(world.Parent(this), false);
+    }
+    else
+    {
+        _ = Maker_Next();
+    }
+}
+
+event(Spawned) Maker_Told(mut Maker maker, World world)
+{
+    int oneArmor = maker.Seen;
+    if (maker.Skip)
+    {
+        int oneArmor2 = Maker_Next();
+        Entity<Box> one = Spawn(Box { Hp = 4, Armor = oneArmor2 }, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(this) }); // @spawn 0 Box
+        one.SetParent(world.Parent(this), false);
+    }
+    else
+    {
+        Entity<Box> one = Spawn(Box { Armor = oneArmor }, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(this) }); // @spawn 0 Box
+        one.SetParent(world.Parent(this), false);
+    }
+}
+
 [Tick]
 system Maker_Drawn(Transform transform, mut Maker maker)
 {
@@ -270,6 +306,12 @@ Entity<Box> Maker_Boxed(int hp) given (Maker maker)
 {
     Entity<Box> box = Spawn(maker.BoxScene, Box { Hp = hp });
     return box;
+}
+
+int Maker_Next() given (mut Maker maker)
+{
+    maker.Seen++;
+    return maker.Seen;
 }
 
 // A place in the world as a node put under another has it

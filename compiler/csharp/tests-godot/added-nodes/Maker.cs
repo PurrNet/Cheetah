@@ -231,6 +231,51 @@ public partial class Maker : SimulatedIdentity
         AddChild(box);
     }
 
+    int Next()
+    {
+        Seen++;
+        return Seen;
+    }
+
+    // What working out a value does is done once, where its line is, whether the node is made with it, with a later one or never
+    [On<Events.Spawned>]
+    void Counted()
+    {
+        var one = BoxScene.Instantiate<Box>();
+        one.Hp = Next();
+        one.Hp = 5;
+        one.Position = Vector3.Up * Next();
+        one.Armor = Next();
+        AddChild(one);
+        one.Armor = 2;
+        one.Hp = Next();
+        var two = BoxScene.Instantiate<Box>();
+        two.Hp = Next();
+        if (Skip)
+            AddSibling(two);
+        else
+        {
+            two.Hp = Next();
+            two.QueueFree();
+        }
+    }
+
+    // What a branch says once it added the node is of that branch's
+    [On<Events.Spawned>]
+    void Told()
+    {
+        var one = BoxScene.Instantiate<Box>();
+        one.Armor = Seen;
+        if (Skip)
+        {
+            AddSibling(one);
+            one.Hp = 4;
+            one.Armor = Next();
+        }
+        else
+            AddSibling(one);
+    }
+
     // A node only drawn is Godot's own
     [Simulate]
     void Drawn()

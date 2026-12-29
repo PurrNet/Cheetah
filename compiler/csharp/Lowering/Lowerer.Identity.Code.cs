@@ -408,8 +408,9 @@ namespace PurrNet.Cheetah.CSharp
             for (int i = 0; i < statements.Count; i++)
             {
                 // A line of a scene that is being made (Godot.Nodes)
+                int line = i;
                 From(statements[i]);
-                if (GodotSpawnLine(statements[i], depth))
+                if (Together(statements, line, depth, () => GodotSpawnLine(statements[line], depth) ? 1 : 0) > 0)
                     continue;
                 // A shown line is no statement of the simulation's (Identity.Shown)
                 if (IsShown(statements[i]))

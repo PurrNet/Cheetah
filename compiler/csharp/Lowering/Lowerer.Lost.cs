@@ -14,6 +14,7 @@ namespace PurrNet.Cheetah.CSharp
     {
         const string Lost = "//lost";
         const string AnotherName = "it's another name for what the match already has";
+        const string InItsSpawn = "it's in the Spawn, which is written where the node goes into the match";
         const string KeepsRoom = "the match keeps room for what it holds by itself";
 
         // Lines with something on them, written so far (Line)

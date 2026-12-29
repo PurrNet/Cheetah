@@ -20,8 +20,8 @@ const breaks = {
     // A kind of statement that is given up on, with no error said: a line of its own, and with all that's in it
     early: ['Lowerer.Statements.cs', 'case WhileStatementSyntax w:\n', 'case WhileStatementSyntax w when Broken("early"):\n                    break;\n                case WhileStatementSyntax w:\n'],
     // A list of statements that isn't gone through whole
-    skips: ['Lowerer.Identity.Code.cs', 'for (int i = 0; i < statements.Count; i++)\n            {\n                // A shown line',
-        'for (int i = statements.Count == 2 && Broken("skips") ? 1 : 0; i < statements.Count; i++)\n            {\n                // A shown line'],
+    skips: ['Lowerer.Identity.Code.cs', 'for (int i = 0; i < statements.Count; i++)\n            {\n                // A line of a scene',
+        'for (int i = statements.Count == 2 && Broken("skips") ? 1 : 0; i < statements.Count; i++)\n            {\n                // A line of a scene'],
     // A part of a statement that is left out of it
     half: ['Lowerer.Statements.cs', '                            Embedded("else", e.Statement, depth);', '                            if (!Broken("half"))\n                                Embedded("else", e.Statement, depth);'],
     // A call that comes to nothing, and nobody said why
@@ -30,7 +30,12 @@ const breaks = {
     gives_up: ['Lowerer.Expressions.cs', '                    return Cast(cast);', '                    return Broken("gives_up") ? "" : Cast(cast);'],
     // Purr that doesn't compile
     misnames: ['Lowerer.Unity.cs', '                        case "Abs": case "Sqrt":', '                        case "Abs" when Broken("misnames"):\n                            return "Math.Abz(" + all + ")";\n                        case "Abs": case "Sqrt":'],
+    // A Godot node that code makes: its Spawn, and the lines that are in it
+    unspawned: ['Lowerer.Godot.Nodes.cs', '            making.There.Add(line);\n            var type = making.Type;', '            making.There.Add(line);\n            if (Broken("unspawned")) return;\n            var type = making.Type;'],
+    undeclared: ['Lowerer.Godot.Nodes.cs', '                godotMaking[decl] = GodotBegin(decl, local, instantiated, spawned);\n', '                godotMaking[decl] = GodotBegin(decl, local, instantiated, spawned);\n                if (Broken("undeclared")) return true;\n'],
+    unsaid: ['Lowerer.Godot.Nodes.cs', '                if (lines.With.Contains(line))\n                {\n', '                if (lines.With.Contains(line))\n                {\n                    if (Broken("unsaid")) return true;\n'],
 };
+const inGodot = ['unspawned', 'undeclared', 'unsaid'];
 
 rmSync(work, { recursive: true, force: true });
 mkdirSync(work, { recursive: true });
@@ -69,11 +74,17 @@ cpSync(resolve(args.get('--purr-cs')), purrCs, { recursive: true });
 run(dotnet, ['build', copy, '-c', 'Release', '-o', join(work, 'built'), '--nologo', '-v', 'q']);
 cpSync(join(work, 'built', 'PurrNet.Cheetah.CSharp.dll'), join(purrCs, 'PurrNet.Cheetah.CSharp.dll'));
 
-const source = join(here, 'Gate.cs'), sources = [[source, readFileSync(source, 'utf8')]];
-for (const name of ['nothing', ...Object.keys(breaks)]) {
-    const purr = join(work, name, 'game.purr');
-    mkdirSync(dirname(purr));
-    run(dotnet, [join(purrCs, 'purr-cs.dll'), source, '-o', purr, '--line-map', purr + '.map'], { PURR_BREAK: name });
-    check('C#', name, expected(sources, name), said(purrc, ['--schedule', purr, '--packages', join(root, 'packages')]));
+const games = [
+    ['C#', [join(here, 'Gate.cs')], [], Object.keys(breaks).filter(name => !inGodot.includes(name))],
+    ['Godot C#', [join(here, 'godot', 'Gate.cs'), join(here, 'godot', 'Crate.cs')], ['--host', 'godot', '--packages', join(root, 'packages')], inGodot],
+];
+for (const [front, files, given, names] of games) {
+    const sources = files.map(file => [file, readFileSync(file, 'utf8')]);
+    for (const name of ['nothing', ...names]) {
+        const purr = join(work, front === 'C#' ? 'unity' : 'godot', name, 'game.purr');
+        mkdirSync(dirname(purr), { recursive: true });
+        run(dotnet, [join(purrCs, 'purr-cs.dll'), ...files, '-o', purr, '--line-map', purr + '.map', ...given], { PURR_BREAK: name });
+        check(front, name, expected(sources, name), said(purrc, ['--schedule', purr, '--packages', join(root, 'packages')]));
+    }
 }
 done();
