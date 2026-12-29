@@ -466,6 +466,7 @@ static struct {
     uint32_t serial;    // Said anew with each `ask`: the transport made for it is its number, never 0
     uint32_t port;
     bool connected;     // Joining: the other program's connection to the host is made
+    bool reliable;      // What this machine sends arrives, the other program said (purr_embed_network_reliable)
     purr_address host;  // Joining: where the host's datagrams come from
     bool moved;         // The asking is of a match that changed hands...
     bool moving;        // ...and waits for the other program still: to listen, or to reach the new host
@@ -516,7 +517,7 @@ static void network_ask(const uint32_t ask, const char *text)
     network.ask = ask;
     if (!++network.serial) network.serial = 1u;
     network.port = 0u;
-    network.connected = false;
+    network.connected = network.reliable = false;
     network.host = (purr_address){0};
     network.moved = network.moving = false;
     network.successor = 0u;
@@ -623,19 +624,26 @@ static uint32_t network_number(void *self, const purr_address peer)
     return peer.kind == PURR_ADDRESS_NETWORK && peer.port == NETWORK_PLAYER ? peer.host : 0u;
 }
 
+static bool network_reliable(void *self, const purr_address to)
+{
+    (void)to;
+    return network_is(self) && network.reliable;
+}
+
 static purr_transport network_transport(void)
 {
     return (purr_transport){.self = (void *)(uintptr_t)network.serial, .send = network_send, .receive = network_receive,
                             .close = network_close, .datagram = network.datagram, .number = network_number,
                             // (A Consensus room is on purr's own connection, which nobody else watches)
-                            .says_lost = network.says_lost && !purr_run_supplied_consensus};
+                            .says_lost = network.says_lost && !purr_run_supplied_consensus,
+                            .reliable = network_reliable};
 }
 
 static bool network_host(void *self, purr_transport *out)
 {
     (void)self;
     if (purr_run_supplied_consensus || !network_carries()) return false;
-    network_ask(PURR_EMBED_NETWORK_HOST, NULL);
+    network_ask(PURR_EMBED_NETWORK_HOST, purr_run_open_code);
     network.port = purr_run_open_port;
     *out = network_transport();
     return true;
@@ -792,7 +800,7 @@ static bool network_stays(const purr_network *on)
 static void network_supply(const bool supplied, const uint32_t datagram)
 {
     network.supplied = supplied;
-    purr_run_supplied_consensus = purr_run_supplied_opens = false;
+    purr_run_supplied_consensus = purr_run_supplied_opens = purr_run_supplied_codes = false;
     network.datagram = supplied ? datagram : 0u;
     network.says_lost = false;
     purr_run_supplied_network = supplied ? &network_supplied : NULL;
@@ -817,6 +825,16 @@ void purr_embed_network_supply(purr_embed *e, const bool supplied, const uint32_
 void purr_embed_network_says_lost(purr_embed *e, const bool says)
 {
     if (here(e)) network.says_lost = says && network.supplied;
+}
+
+void purr_embed_network_reliable(purr_embed *e, const uint32_t serial, const bool reliable)
+{
+    if (here(e) && serial == network.serial) network.reliable = reliable;
+}
+
+void purr_embed_network_takes_codes(purr_embed *e, const bool takes)
+{
+    if (here(e)) purr_run_supplied_codes = takes && network.supplied;
 }
 
 void purr_embed_timeout(purr_embed *e, const uint32_t seconds)
@@ -948,6 +966,11 @@ bool purr_embed_network_failed(purr_embed *e, const uint32_t serial, const uint3
     const purr_disconnect_reason why = reason <= PURR_DISCONNECT_DENIED ? (purr_disconnect_reason)reason : PURR_DISCONNECT_FAILED;
     // A host that went or stopped answering, in a match that changes hands: it waits to, and nothing ends here
     if ((why == PURR_DISCONNECT_TIMED_OUT || why == PURR_DISCONNECT_SERVER_LEFT) && network_host_lost()) return true;
+    if (why == PURR_DISCONNECT_DENIED && network.ask == PURR_EMBED_NETWORK_HOST && !network.moved) {
+        last_view = VIEW_NONE;
+        purr_run_unopen(message); // Closes its transport: nothing is asked any more
+        return true;
+    }
     network_fail(why, message);
     return true;
 }
@@ -1561,7 +1584,7 @@ void purr_embed_destroy(purr_embed *e)
         network.serial = serial;
         network_self = 0u;
         purr_run_supplied_network = NULL;
-        purr_run_supplied_consensus = purr_run_supplied_opens = false;
+        purr_run_supplied_consensus = purr_run_supplied_opens = purr_run_supplied_codes = false;
         purr_run_open_port = PURR_PORT_UNSAID;
         purr_platform_room_want(NULL);
     }

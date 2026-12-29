@@ -472,6 +472,8 @@ static void use(lowering *l, decl *d)
     l->physics |= str_eq_c(d->name, "UPurrCarComponent"); // Which is over the package's Car (cars.inc)
     if (!d->library) return;
     if (d->parent) use(l, d->parent);
+    for (int i = 0; i < d->fields.count; i++) // UPurrPathFollowing walks the UPurrCharacterMovement beside it
+        if (is_part(&d->fields.items[i])) use(l, d->fields.items[i].type->of);
     run_marked(d);
 }
 
@@ -1250,8 +1252,22 @@ static bool shows(lowering *l, loc at, str name, bool bare);
 static bool says_shows(lowering *l, loc at, method *m);
 static const field *plain_of(const decl *d, str name);
 
+// What one of the plugin's own components has to call, where a line names what it hasn't
+static void note_calls(const decl *d)
+{
+    sb all = {0};
+    int left = 0;
+    for (int i = 0; i < d->methods.count; i++) left += d->methods.items[i]->is_function;
+    for (int i = 0; i < d->methods.count; i++) {
+        const method *m = d->methods.items[i];
+        if (m->is_function) sb_printf(&all, "%s" STR_FMT, !all.len ? "" : left == 1 ? " and " : ", ", STR_ARG(m->name)), left--;
+    }
+    if (all.len) diag_note("a " STR_FMT " has %s", STR_ARG(d->name), all.data);
+}
+
 static const char *unreal_only(const str name)
 {
+    static const char walks_by_path[] = "the match walks an Actor by its UPurrPathFollowing, which has an AI Controller's names, beside its UPurrCharacterMovement: Path->MoveToActor(Target, 150)";
     static const struct {
         const char *name, *instead;
     } known[] = {
@@ -1287,6 +1303,7 @@ static const char *unreal_only(const str name)
         {"PlaySound", "play it in a method of this class marked VIEW_CALL() UFUNCTION(), and call that here: it runs on each machine, after the tick"},
         {"SetInput", "this machine sets its player's input, in Tick or where a device is read: Session::SetInput(Aim). Simulated code takes it: void Move(const FAim& In)"},
         {"AddMovementInput", "move the Actor with AddActorWorldOffset, by what Input says"},
+        {"MoveToActor", walks_by_path}, {"MoveToLocation", walks_by_path}, {"SimpleMoveToActor", walks_by_path}, {"SimpleMoveToLocation", walks_by_path}, {"GetAIController", walks_by_path},
         {"IsValid", "write IsValid(Pointer)"},
         {"AsNumber", "FText writes in the machine's own language. Write FString::FormatAsNumber(Points), or FString::Printf(TEXT(\"%.2f\"), Speed)"},
         {"AsPercent", "FText writes in the machine's own language. Write FString::Printf(TEXT(\"%.0f%%\"), Share * 100)"},
@@ -2865,6 +2882,23 @@ static value push_call(lowering *l, const expr *call)
     return made("", &t_void);
 }
 
+// The path following's Purr::CapsuleOf(Actor), and its Purr::SayNoWay(Agent, AreaMask, Feet, To)
+static value walker_call(lowering *l, const expr *call, const bool says)
+{
+    if (!takes(l, call, says ? 4 : 1, says ? 4 : 1)) return lost(l);
+    l->physics = true;
+    if (!says) {
+        const value who = lower_expr(l, call->args.items[0]);
+        if (who.type->kind == K_BAD) return lost(l);
+        own_need(l, "UnrealCapsuleOf(");
+        return made(text("UnrealCapsuleOf(%s, %s)", world(l, false), who.s), &t_vec3);
+    }
+    own_need(l, "UnrealSayNoWay(");
+    const char *const agent = arg(l, call, 0, &t_name), *const mask = arg(l, call, 1, &t_int), *const feet = arg(l, call, 2, &t_vec3);
+    put(l, call->at, "UnrealSayNoWay(%s, Navigation.AgentType { name = %s }, %s, %s, %s);", me(l), agent, mask, feet, arg(l, call, 3, &t_vec3));
+    return made("", &t_void);
+}
+
 static value level_time(lowering *l, const expr *call);
 static value match_call(lowering *l, const expr *call, const str n)
 {
@@ -3506,6 +3540,7 @@ static value static_call(lowering *l, const expr *call, const expr *f)
     if (str_eq_c(of, "Purr") && str_eq_c(n, "StepsNow")) return steps_now(l, call);
     if (str_eq_c(of, "Purr") && str_eq_c(n, "FloorMotion")) return floor_call(l, call, true);
     if (str_eq_c(of, "Purr") && str_eq_c(n, "PushBeside")) return push_call(l, call);
+    if (str_eq_c(of, "Purr") && (str_eq_c(n, "CapsuleOf") || str_eq_c(n, "SayNoWay"))) return walker_call(l, call, str_eq_c(n, "SayNoWay"));
     if (str_eq_c(of, "UGameplayStatics") && str_eq_c(n, "OpenLevel")) return open_level(l, call);
     if (str_eq_c(of, "UGameplayStatics") && (str_eq_c(n, "LoadStreamLevel") || str_eq_c(n, "UnloadStreamLevel")))
         return stream_level(l, call, str_eq_c(n, "LoadStreamLevel"));
@@ -3953,7 +3988,8 @@ static value lower_call(lowering *l, const expr *e)
         const char *instead = unreal_only(n);
         if (!instead && shows(l, e->at, n, false)) return lost(l);
         SAY(l, e->at, "PUE0002: simulated code can't call " STR_FMT " here", STR_ARG(n));
-        NOTE(l, "%s", instead ? instead : "what Unreal alone has is reached from Tick, which runs every frame on this machine");
+        if (instead || t->kind != K_OBJECT || !t->of || !t->of->library) NOTE(l, "%s", instead ? instead : "what Unreal alone has is reached from Tick, which runs every frame on this machine");
+        else if (l->said) note_calls(t->of);
         return lost(l);
     }
     if (f->kind != E_NAME) {
@@ -4668,6 +4704,11 @@ static value lower_scope(lowering *l, const expr *e)
     decl *const lone = lone_constant(l, e);
     if (lone) return lone_value(l, e, lone);
     SAY(l, e->at, "PUE0007: simulated code can't read " STR_FMT "::" STR_FMT, STR_ARG(e->scope), STR_ARG(e->name));
+    static const struct {
+        const char *unreals, *ours;
+    } moves[] = {{"EPathFollowingResult", "EMoveResult"}, {"EPathFollowingRequestResult", "EMoveRequestResult"}, {"EPathFollowingStatus", "EMoveStatus"}};
+    for (size_t i = 0; i < sizeof moves / sizeof *moves; i++)
+        if (str_eq_c(e->scope, moves[i].unreals)) NOTE(l, "a UPurrPathFollowing says it as an %s, whose names are the same: %s::" STR_FMT, moves[i].ours, moves[i].ours, STR_ARG(e->name));
     return lost(l);
 }
 
@@ -4847,6 +4888,13 @@ static bool can_change(lowering *l, const expr *e, const value v)
 {
     if (sets_constraint(l, e->at, v)) return false;
     if (v.place) return true;
+    const expr *bare = e;
+    while (bare->kind == E_PAREN) bare = bare->a;
+    const local *named = v.own && v.type->kind == K_OBJECT && bare->kind == E_NAME ? find_local(l, bare->name) : NULL;
+    if (named && named->is) { // ALink* At = this; At = At->Next;, a local of its own from here on (the method is lowered again)
+        changes(l, named->slot);
+        return true;
+    }
     if (v.type->kind == K_BAD) return false;
     if (v.asset) {
         say_asset(l, e->at);
@@ -8202,7 +8250,7 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
         if (!i) l.scene = one;
     }
     l.collider->parent = l.scene; // A pointer to a component takes one
-    char *const headers[] = {text("%s%s%s%s", transform_fields, transform_ways, transform_sums, matrix_types), text("%s%s%s", matrix_makers, math_library(), collision_types), text("%s%s%s%s%s%s%s", color_fields, color_ways, color_turns, byte_colors, color_gamma, color_linear, color_power), text("%s%s%s%s%s", curve_types, curve_at, curve_kinds, timeline_types, table_types), text("%s%s", mesh_types, baked_types), chunk_types, text("%s%s%s", tracked_types, animator_types, animator_poses), declared};
+    char *const headers[] = {text("%s%s%s%s", transform_fields, transform_ways, transform_sums, matrix_types), text("%s%s%s", matrix_makers, math_library(), collision_types), text("%s%s%s%s%s%s%s", color_fields, color_ways, color_turns, byte_colors, color_gamma, color_linear, color_power), text("%s%s%s%s%s", curve_types, curve_at, curve_kinds, timeline_types, table_types), text("%s%s%s", mesh_types, baked_types, way_types), chunk_types, text("%s%s%s", tracked_types, animator_types, animator_poses), declared};
     for (size_t i = 0; i < sizeof headers / sizeof *headers; i++) {
         l.prog.names_purr = i > 3; // The methods of a transform's, a curve's and a Timeline's are lowered, and what the others have is purr's
         source *own = NEW(source);

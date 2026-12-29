@@ -22,3 +22,10 @@ godot/addons/purr/csharp/obj/
 godot/DemoCSharp/bin/
 godot/DemoCSharp/obj/
 godot/DemoCSharp/.godot/
+# The projects Unity 7 writes beside every .asmdef while an editor is open, with this machine's paths in them
+*.gen.csproj
+*.gen.csproj.meta
+*.gen.props
+*.gen.props.meta
+*.gen.targets
+*.gen.targets.meta

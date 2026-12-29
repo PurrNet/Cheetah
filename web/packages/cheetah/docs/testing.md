@@ -167,7 +167,8 @@ try {
   no project, runs a relay of its own, where matches are Player Hosted: start `npx purr-relay` (it comes with `@purrnet/vite`, and prints its address first, like
   `ws://192.168.1.20:5280`), and give both pages that address, `?host&relay=ws://...` and `?join=CODE&relay=ws://...`
   with the hooks above. With `PURR_HIDDEN=1` it listens on this machine alone and prints `ws://127.0.0.1:5280`;
-  `PORT=0` gives it any free port.
+  `PORT=0` gives it any free port. It only introduces players, who then connect straight to each other and can see each
+  other's IP address.
 - **Keep the local relay out of the game.** `relay` and `hosting: "player-hosted"` are for a test, a LAN or no
   internet. Pass them only when the page's address asks for them, as the hooks above do. Written into the game, they
   keep everyone off PurrLay: players on other networks can't join, and the match ends when its host leaves or freezes.

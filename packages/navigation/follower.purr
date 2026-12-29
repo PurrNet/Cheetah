@@ -1,0 +1,182 @@
+// Who is told the way and moved by someone else: `Follower`, as Godot's NavigationAgent3D is. Code gives it a target, asks it
+// for the next place to go to and moves the object there its own way. A game has it where its own code names it.
+//
+//     SetTarget(follower, target);
+//     ...every tick
+//     if (!Finished(follower, this)) velocity = Math.Normalize(NextPlace(follower, this) - position) * speed;
+//
+// It looks once a tick, as it's first asked, from where its object is then: its Transform's place, or its body's.
+
+namespace Navigation;
+
+#if PACKAGE_NAMED_Follower || PACKAGE_DECLARED
+
+component Follower
+{
+    Walker way;
+    float pathDesired = 1; // how near it comes to a corner of its path before it goes for the next
+    float targetDesired = 1; // ...and to the target to have reached it
+    float maxDistance = 5; // this far off its path it searches for another
+    float heightOffset; // how far its path is taken to be above the ground
+
+    // The package's own from here
+    bool asked; // it was told where to since it last looked
+    int looked = -1; // the tick it last looked in
+    bool reached;
+    bool finished = true;
+    bool last; // it came to its path's end
+}
+
+// What it's told as it looks
+event PathChanged { }
+event WaypointReached { float3 position; } // on the ground, as PathOf has it
+event TargetReached { }
+event PathFinished { }
+
+void SetTarget(mut Follower follower, float3 to)
+{
+    if (!Finite(to))
+    {
+        Debug.Log($"Error: an agent was given the target {to}, which is no place. It keeps the one it had");
+        return;
+    }
+    follower.way.destination = to;
+    follower.way.wants = true;
+    follower.asked = true;
+    follower.looked = -1;
+    follower.reached = false;
+    follower.finished = false;
+    follower.last = false;
+}
+
+// A corner of its path in the world, as high as its object is to be
+float3 PlaceAt(Follower follower, int corner)
+{
+    return OutOf(follower.way, follower.way.route.corners[corner]) - float3(0, follower.heightOffset, 0);
+}
+
+// Where its object is, as code has it now
+float3 StandsAt(Entity self) given (World purrWorld) { return Placed(self, -1, float3(0), quaternion.identity).position; }
+
+void Look(mut Follower follower, Entity self) given (Time purrTime)
+{
+    if (!follower.way.wants || follower.looked == purrTime.tick) return;
+    float3 feet = StandsAt(self);
+    if (!Finite(feet)) return;
+    follower.looked = purrTime.tick;
+    mut SurfaceNear ground = GroundOf(follower.way);
+    mut bool all = !ground.found || !follower.way.route.any;
+    if (!all)
+    {
+        if (Carry(follower.way, ground, out _)) follower.asked = true;
+        int next = follower.way.route.next;
+        if (follower.way.route.any && next > 0 && next < follower.way.route.corners.count)
+        {
+            float3 a = PlaceAt(follower, next - 1);
+            float3 along = PlaceAt(follower, next) - a;
+            float whole = Math.LengthSq(along);
+            float3 on = a + along * (whole > 0 ? Math.Clamp(Math.Dot(feet - a, along) / whole, 0, 1) : 0);
+            all = Math.LengthSq(feet - on) >= follower.maxDistance * follower.maxDistance;
+        }
+    }
+    if (all || follower.asked)
+    {
+        if (!Settle(follower.way, feet, 3e18)) return; // The match has no ground: it looks again the next tick
+        ground = GroundOf(follower.way);
+        if (all) follower.way.route = default;
+        follower.asked = false;
+        if (LeadOn(follower.way, ground, true)) // (Godot's own path has a corner at each polygon it goes into)
+        {
+            follower.way.route.next = 0;
+            follower.finished = false;
+            follower.last = false;
+            self.Send(PathChanged { });
+        }
+    }
+    if (!follower.way.route.any || follower.finished) return;
+    if (Math.Distance(feet, follower.way.destination) < follower.targetDesired)
+    {
+        Advance(follower, self, feet);
+        if (!follower.reached)
+        {
+            follower.reached = true;
+            self.Send(TargetReached { });
+        }
+        Finish(follower, self);
+        return;
+    }
+    Advance(follower, self, feet);
+    // It goes on past the path's end where the target is near enough to it to be reached
+    if (follower.last && !Reaches(follower)) Finish(follower, self);
+}
+
+void Advance(mut Follower follower, Entity self, float3 feet)
+{
+    while (!follower.last && Math.Distance(feet, PlaceAt(follower, follower.way.route.next)) < follower.pathDesired)
+    {
+        self.Send(WaypointReached { position = OutOf(follower.way, follower.way.route.corners[follower.way.route.next]) });
+        if (follower.way.route.next >= follower.way.route.corners.count - 1) follower.last = true;
+        else follower.way.route.next++;
+    }
+}
+
+void Finish(mut Follower follower, Entity self)
+{
+    follower.finished = true;
+    self.Send(PathFinished { });
+}
+
+// Whether its path's end is near enough to its target, as it last looked
+bool Reaches(Follower follower) { return follower.targetDesired >= Math.Distance(FinalPlace(follower), follower.way.destination); }
+
+float3 FinalPlace(Follower follower)
+{
+    return follower.way.route.any ? PlaceAt(follower, follower.way.route.corners.count - 1) : float3(0);
+}
+
+// ---------------------------------------------------------------- what a game's code asks one, which looks first
+
+float3 NextPlace(mut Follower follower, Entity self)
+{
+    Look(follower, self);
+    return follower.way.route.any ? PlaceAt(follower, follower.way.route.next) : StandsAt(self);
+}
+
+bool Finished(mut Follower follower, Entity self)
+{
+    Look(follower, self);
+    return follower.finished;
+}
+
+bool Reachable(mut Follower follower, Entity self)
+{
+    Look(follower, self);
+    return Reaches(follower);
+}
+
+float3 LastPlace(mut Follower follower, Entity self)
+{
+    Look(follower, self);
+    return FinalPlace(follower);
+}
+
+// How far its target is, straight
+float ToTarget(Follower follower, Entity self) { return Math.Distance(StandsAt(self), follower.way.destination); }
+
+// Every corner of its path, those it passed too
+List<float3> PathOf(mut Follower follower, Entity self)
+{
+    Look(follower, self);
+    mut List<float3> corners = [];
+    if (!follower.way.route.any) return corners;
+    for (var i = 0; i < follower.way.route.corners.count; i++) corners.Add(OutOf(follower.way, follower.way.route.corners[i]));
+    return corners;
+}
+
+// Which of them it goes to now
+int CornerOf(mut Follower follower, Entity self)
+{
+    Look(follower, self);
+    return follower.way.route.any ? follower.way.route.next : 0;
+}
+#endif

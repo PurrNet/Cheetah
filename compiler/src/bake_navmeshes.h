@@ -8,12 +8,14 @@
 //     "meshes": [{ "name": "N_arena", "called": "arena.tscn", "at": 1, "agent": "Humanoid", "first": true,
 //       "step": 0.4, "reach": 0.25, "vertices": [0, 0, 0, 0, 0, 4, 4, 0, 0], "indices": [0, 1, 2], "areas": [0],
 //       "costs": [1, 4], "entering": [0, 2], "layers": [1, 6] }],
-//     "asks": [{ "agent": "Large", "said": "Navigation.For(\"Large\").FindPath", "at": 2 }]
+//     "asks": [{ "agent": "Large", "said": "Navigation.For(\"Large\").FindPath", "at": 2 },
+//       { "agent": "", "said": "The PurrNavigationAgent3D of player.tscn", "walks": true, "at": 1 }]
 //   }
 //
 // `vertices` are three numbers each, +y up, in the place the surface's entity gives them; `indices` three a triangle,
 // facing either way; `areas` one a triangle (0 to 31), or none: all 0. `costs`, `entering` and `layers` are the areas',
-// as the package has them. `asks` is where the game's code asks a baked NavMesh, by the agent type it names ("" for none).
+// as the package has them. `asks` is where the game's code asks a baked NavMesh, by the agent type it names ("" for none), and
+// each of its agents that walks one.
 //
 // An engine bakes a big NavMesh in tiles, and one in regions of its own: the triangles on either side of a border have
 // corners in other places along it, and at other heights. The package walks from a triangle to one with the same two
@@ -43,5 +45,6 @@ bake_navmesh *bake_navmesh_read(baker *b, const graph_json *is);
 void bake_navmesh_write(baker *b, const bake_navmesh *mesh);
 
 // What the game's code asks of baked NavMeshes, held to those there are: `agents` are their agent types, "" among them
-// where one is the project's first. The first of what's wrong with an ask, or false. `problem` and `fix` in the host's words
-bool bake_navmesh_lacks(diag_host host, const str *agents, int count, str asked, sb *problem, sb *fix);
+// where one is the project's first. The first of what's wrong with an ask, or false. `problem` and `fix` in the host's words,
+// of an agent of the match that `walks` one, or of a call that asks one
+bool bake_navmesh_lacks(diag_host host, const str *agents, int count, str asked, bool walks, sb *problem, sb *fix);

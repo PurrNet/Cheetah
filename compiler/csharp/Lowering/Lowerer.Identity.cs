@@ -244,6 +244,11 @@ namespace PurrNet.Cheetah.CSharp
                 return CarComponent;
             if (IsPurrAnimator(type))
                 return AnimatorComponent;
+            if (IsAgent(type))
+            {
+                asksForAgents = true;
+                return AgentOf(type).Component;
+            }
             if (IsPurrMeshCollider(type))
             {
                 usesPurrMeshCollider = true;
@@ -1352,6 +1357,7 @@ namespace PurrNet.Cheetah.CSharp
                 json.Append(TouchesKey(symbol)); // ...and the touches its handlers hear (Touches)
                 json.Append(InterfacesKey(symbol));
                 json.Append(KeepsKey(symbol, path)); // ...and whether it keeps its own object across scene loads (Identity.Statics)
+                json.Append(MovesSceneKey(symbol)); // ...or code moves it to another scene (Identity.Scenes)
                 json.Append(GodotShapesKey(symbol, path)); // ...and the collision shapes its code finds by path (Godot.Shapes)
                 json.Append(PlaceKey(symbol, path)); // ...and where its code has its node's own place (Godot.Nodes)
 
@@ -1531,6 +1537,8 @@ namespace PurrNet.Cheetah.CSharp
                 return CarDriveEnum;
             if (IsPurrAnimator(symbol as ITypeSymbol))
                 return AnimatorComponent;
+            if (AgentOf(symbol as ITypeSymbol) is AgentWords agent)
+                return agent.Component;
             if (IsPurrMeshCollider(symbol as ITypeSymbol))
                 return MeshColliderComponent;
             if (IsPurrChunkViewer(symbol as ITypeSymbol))

@@ -3148,6 +3148,33 @@ static bool method_in_place(const checker *c, const expr *receiver, const decl *
     return slots_reach(c, receiver);
 }
 
+// A list, a map or a set in a list's element, a map's value or an array's element, handed to a function that changes
+// it: `Shuffle(hands[i].cards)`, `Pop(byName[key].cards)`. Generated code hands over its slot (gen_routine_call), so
+// nothing the function has may move the element while it runs, or share what the element is in: no World, no Action,
+// nothing else to change, and nothing with lists inside but a plain list, map or set of values.
+static bool arg_in_place(const checker *c, const expr *arg, const decl *m)
+{
+    const type_kind kind = arg->type.kind;
+    if (kind != TY_LIST && kind != TY_MAP && kind != TY_SET) return false;
+    if (c->parallel || m->kind != DECL_FUNCTION || !m->body || m->owner || m->is_extern || m->is_async || m->is_virtual || m->is_override) return false;
+    int changed = 0;
+    for (int i = 0; i < m->params.count; i++) {
+        const param *p = &m->params.items[i];
+        const type_kind k = p->type.kind;
+        if (p->is_out || k == TY_WORLD || k == TY_ACTION || k == TY_QUERY || k == TY_COMPONENT || k == TY_SINGLETON) return false;
+        if (p->mode == PARAM_MUT) {
+            changed++;
+        } else if (k == TY_LIST || k == TY_MAP || k == TY_SET) {
+            for (int f = 0; f < p->type.decl->fields.count; f++) {
+                if (holds_list(p->type.decl->fields.items[f].type)) return false;
+            }
+        } else if (holds_list(p->type)) {
+            return false;
+        }
+    }
+    return changed == 1 && slots_reach(c, arg);
+}
+
 // A field of a struct that's a list's element, a map's value or an array's
 // element, written where it is: `rows[i].x = 1`, `rings[b].cells[j] = v`,
 // `rows[i].count++`. Generated code finds the element's slot and writes into
@@ -5585,7 +5612,7 @@ static void check_arg_types(checker *c, expr *e, decl *m)
                        STR_ARG(p->name), type_name(arg->type));
             note_conversion(p->type, arg->type);
         } else if (p->mode == PARAM_MUT) {
-            if (through_element(arg)) {
+            if (through_element(arg) && !arg_in_place(c, arg, m)) {
                 diag_error(arg->at, "an indexed element can't be a 'mut' argument to '" STR_FMT "'", STR_ARG(m->name));
                 if (c->fields_ordered && holds_long_array(arg->type)) { // Nothing takes one out to put it back
                     diag_note("pass what holds the element as 'mut', with its index, and change it there: "
@@ -7820,8 +7847,10 @@ static type check_session_call(checker *c, expr *e)
         const expr *arg = e->args.items[0];
         const type t = check_expr(c, e->args.items[0]);
         if (t.kind == TY_STRING && arg->kind == E_STRING && !room_code(arg->text)) {
-            diag_error(arg->at, "\"" STR_FMT "\" can't be a room's code. A code has 6 characters: letters and digits, without "
-                       "I, O, 0 or 1", STR_ARG(arg->text));
+            // ...but a network whose rooms have names of any kind takes it (Unity's Purr Transport), which purrc can't see
+            diag_warning(arg->at, "\"" STR_FMT "\" can't be a room's code on PurrNet's relay. A code there has 6 characters: "
+                         "letters and digits, without I, O, 0 or 1", STR_ARG(arg->text));
+            diag_note("with Unity's Purr Transport any name works: pass it in a constant");
         } else if (t.kind != TY_ERROR && t.kind != TY_STRING && !type_assignable(T_INT_, t)) {
             diag_error(arg->at, "Session.Open takes a port, like 7777, or a room's code as text, like \"K7QF2M\"");
         }
@@ -13021,7 +13050,7 @@ static type check_sort(checker *c, expr *e, const type list)
     }
     decl *changer = NEW(decl);
     changer->name = str_from("List.Sort");
-    if (through_element(e->object)) {
+    if (through_element(e->object) && (c->parallel || !slots_reach(c, e->object))) {
         diag_error(e->at, "sorting a list inside another list only sorts a copy");
         diag_note("sort it in a variable: 'mut var inner = rows[i]; inner.Sort(a, b) { ... } rows[i] = inner;'");
     } else {

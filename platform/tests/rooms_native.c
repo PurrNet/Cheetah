@@ -55,6 +55,9 @@ static void nap(void)
 // goes on playing meanwhile.
 static bool told(const char *what)
 {
+    static char line[64]; // ...which stays until it's what's asked for
+    if (line[0] && strncmp(line, what, strlen(what)) != 0) return false;
+    if (line[0]) return line[0] = '\0', true;
 #ifdef _WIN32
     DWORD waiting = 0;
     if (!PeekNamedPipe(GetStdHandle(STD_INPUT_HANDLE), NULL, 0, NULL, &waiting, NULL) || waiting == 0) return false;
@@ -62,8 +65,7 @@ static bool told(const char *what)
     struct pollfd in = {.fd = 0, .events = POLLIN};
     if (poll(&in, 1, 0) <= 0) return false;
 #endif
-    char line[64];
-    return fgets(line, sizeof line, stdin) && strncmp(line, what, strlen(what)) == 0;
+    return fgets(line, sizeof line, stdin) && told(what);
 }
 
 static double clock_seconds(void);
@@ -236,7 +238,9 @@ static int play(const bool host, const char *code)
         purr_session_event event;
         while (purr_session_next_event(session, &event)) {
             if (event.kind == PURR_SESSION_DISCONNECTED_EVENT) {
-                printf("FAIL: the match ended, reason %d\n", (int)event.reason);
+                const purr_client_status had = purr_session_status_of(session).client;
+                printf("FAIL: the match ended, reason %d, at tick %u, a ping of %u ms, after %.1f s\n", (int)event.reason,
+                       (unsigned)had.verified_tick, (unsigned)had.ping_ms, now);
                 return 1;
             }
             printf("connected\n");
@@ -350,6 +354,10 @@ static int handover(const bool host, const char *code, const int number)
         const world *w = purr_session_world(session);
         const purr_session_status status = purr_session_status_of(session);
         const bool in = status.client.state == PURR_SESSION_CONNECTED;
+        if (host && told("hang")) {
+            printf("hanging\n");
+            for (;;) nap(); // Until it's killed
+        }
         if (host && told("leave")) {
             printf("leaving\n");
             purr_session_leave(session);

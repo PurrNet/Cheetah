@@ -29,6 +29,10 @@ namespace Identities
             SceneManager.MoveGameObjectToScene(gameObject, to);
         }
 
+        // Out of its scene, whatever scene goes (CarriedTests.cs)
+        [Command]
+        public void Keep([Sender] PlayerID sender = default) => DontDestroyOnLoad(gameObject);
+
         // Unloads the scene the match is in, the first it had open
         [Command]
         public void CloseScene([Sender] PlayerID sender = default) => SceneManager.UnloadSceneAsync(SceneManager.GetActiveScene());

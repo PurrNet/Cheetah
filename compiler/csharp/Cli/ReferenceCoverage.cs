@@ -136,6 +136,9 @@ static partial class Program
                 {
                     if (member.IsStatic || member.DeclaredAccessibility != Accessibility.Public || !seen.Add(member.Name))
                         continue;
+                    // One that's there only for C# to say what to write in its place (PurrNavMeshAgent.avoidancePriority)
+                    if (member.GetAttributes().Any(a => a.AttributeClass?.Name == "ObsoleteAttribute" && a.ConstructorArguments.Length == 2 && a.ConstructorArguments[1].Value is true))
+                        continue;
                     var of = member is IPropertySymbol { IsIndexer: false, GetMethod: { }, SetMethod: { IsInitOnly: false, DeclaredAccessibility: Accessibility.Public } } p ? p.Type
                         : member is IFieldSymbol { IsReadOnly: false, IsConst: false } f ? f.Type : null;
                     if (of != null && ReferenceValue(of) != null)

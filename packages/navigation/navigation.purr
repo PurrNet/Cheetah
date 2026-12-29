@@ -239,6 +239,14 @@ struct NavMesh
         return area != AreaOf(from) && area >= 0 && area < entering.count ? Math.Max(entering[area], 0) : 0;
     }
 
+    // How far beside all of its ground a point is, along x and along z, or a little less
+    float2 Off(float3 p)
+    {
+        float2 low = float2(gridX, gridZ);
+        float2 high = low + float2(float(gridCols), float(gridRows)) * gridCell;
+        return Math.Max(Math.Max(low - p.xz, p.xz - high) - gridCell * 0.01, float2(0));
+    }
+
     // The point on a walkable triangle nearest `p`, and its triangle; -1 with no walkable triangle.
     int Nearest(float3 p, int mask, out float3 point)
     {
@@ -252,6 +260,7 @@ struct NavMesh
         int cx = BucketX(p.x);
         int cz = BucketZ(p.z);
         int most = Math.Max(gridCols, gridRows);
+        float2 off = Off(p); // From a point beside the ground, what's ahead is further by how far beside it that is
         for (var r = 0; r < most; r++)
         {
             for (var z = cz - r; z <= cz + r; z++)
@@ -278,14 +287,14 @@ struct NavMesh
                 }
             }
             mut bool more = false;
-            mut float lower = 3.4e38;
-            if (cx + r + 1 < gridCols) { more = true; lower = Math.Min(lower, gridX + float(cx + r + 1) * gridCell - p.x); }
-            if (cx - r > 0) { more = true; lower = Math.Min(lower, p.x - (gridX + float(cx - r) * gridCell)); }
-            if (cz + r + 1 < gridRows) { more = true; lower = Math.Min(lower, gridZ + float(cz + r + 1) * gridCell - p.z); }
-            if (cz - r > 0) { more = true; lower = Math.Min(lower, p.z - (gridZ + float(cz - r) * gridCell)); }
+            mut float2 lower = float2(3.4e38);
+            if (cx + r + 1 < gridCols) { more = true; lower.x = Math.Min(lower.x, gridX + float(cx + r + 1) * gridCell - p.x); }
+            if (cx - r > 0) { more = true; lower.x = Math.Min(lower.x, p.x - (gridX + float(cx - r) * gridCell)); }
+            if (cz + r + 1 < gridRows) { more = true; lower.y = Math.Min(lower.y, gridZ + float(cz + r + 1) * gridCell - p.z); }
+            if (cz - r > 0) { more = true; lower.y = Math.Min(lower.y, p.z - (gridZ + float(cz - r) * gridCell)); }
             if (!more) break;
-            float sure = Math.Max(lower - gridCell * 0.01, 0); // less a margin for the rounding of the sides
-            if (best >= 0 && sure * sure > bestSq) break;
+            float2 sure = Math.Max(lower - gridCell * 0.01, float2(0)); // less a margin for the rounding of the sides
+            if (best >= 0 && Math.Min(sure.x * sure.x + off.y * off.y, sure.y * sure.y + off.x * off.x) > bestSq) break;
         }
         return best;
     }
@@ -910,6 +919,13 @@ struct NavMesh
     // ...and with `priced`, what walking it costs in the areas it goes through
     bool Walk(float3 from, float3 to, int mask, bool priced, out float3 hit, out float spent)
     {
+        mut List<float3> none = [];
+        return Walk(from, to, mask, priced, false, none, out hit, out spent);
+    }
+
+    // ...and with `kept`, where it goes from one triangle into the next, added to `over`
+    bool Walk(float3 from, float3 to, int mask, bool priced, bool kept, mut List<float3> over, out float3 hit, out float spent)
+    {
         spent = 0;
         hit = from;
         mut int t = Nearest(from, mask, out var start);
@@ -1082,12 +1098,95 @@ struct NavMesh
                 entered = OnTriangle(next, there);
                 spent += Entering(t, next);
             }
+            if (kept) over.Add(OnTriangle(next, there));
             walked = t;
             came = t;
             facing = -1;
             t = next;
         }
         return true;
+    }
+
+    // Where the ground bends up or down on the straight way from a point to another, which one can walk, added to `bends`: who goes
+    // straight from each to the next is never more than 2 cm off the ground
+    void Bends(float3 from, float3 to, int mask, mut List<float3> bends)
+    {
+        mut List<float3> over = [];
+        Walk(from, to, mask, false, true, over, out _, out _);
+        over.Add(to);
+        mut float3 last = from;
+        mut float3 before = from;
+        mut float slope = 0;
+        mut bool sloped = false; // it's known how it goes on from `last`
+        foreach (var p in over)
+        {
+            if (Across(before, p) < 0.01) continue; // At a corner of several
+            if (sloped && Math.Abs(last.y + slope * Across(last, p) - p.y) > 0.02)
+            {
+                bends.Add(before);
+                last = before;
+                sloped = false;
+            }
+            if (!sloped) slope = (p.y - last.y) / Across(last, p);
+            sloped = true;
+            before = p;
+        }
+    }
+
+    // Whether one can walk straight from a point to another, on the same floor
+    bool Clear(float3 from, float3 to, int mask) { return !Walk(from, to, mask, false, out var there, out _) && Math.Abs(there.y - to.y) <= climb + 0.01; }
+
+    // Where a short step from `from` toward `to` ends, sliding along what isn't walked: seen from above, the point nearest `to`
+    // of the ground that's reached from `from` no further off than the step goes. `from` where there's no ground
+    float3 Slide(float3 from, float3 to, int mask)
+    {
+        int start = Nearest(from, mask, out var on);
+        if (start < 0 || !Finite(to)) return from;
+        float2 a = float2(from.x, from.z);
+        float2 b = float2(to.x, to.z);
+        float2 middle = (a + b) * 0.5;
+        float reach = Math.Distance(a, b) * 0.5 + Math.Distance(a, float2(on.x, on.z)) + 0.001;
+        mut float3 found = on;
+        mut float best = Math.LengthSq(float2(on.x, on.z) - b);
+        mut List<int> open = [start]; // the triangles reached, in the order they're looked at
+        for (var i = 0; i < open.count; i++)
+        {
+            int t = open[i];
+            if (Inside(t, b)) return OnTriangle(t, b);
+            for (var e = 0; e < 3; e++)
+            {
+                float3 p = Corner(t, e);
+                float3 q = Corner(t, (e + 1) % 3);
+                int next = neighbors[t * 3 + e];
+                bool goes = next >= 0 && Walkable(next, mask);
+                if (goes && !Gap(t, e))
+                {
+                    if (Near(p, q, middle, reach) && !open.Contains(next)) open.Add(next);
+                    continue;
+                }
+                float2 left = float2(p.x, p.z);
+                float2 along = float2(q.x, q.z) - left;
+                float whole = Math.LengthSq(along);
+                float2 edge = left + along * (whole > 0 ? Math.Clamp(Math.Dot(b - left, along) / whole, 0, 1) : 0);
+                float far = Math.LengthSq(edge - b);
+                if (goes)
+                {
+                    // Over the gap to the ground across it: as far into it as the step goes
+                    int back = EdgeTo(next, t);
+                    float wide = 0.0001 + Math.Max(Across(p, Corner(next, (back + 1) % 3)), Across(q, Corner(next, back)));
+                    if (Near(p, q, middle, reach + wide) && !open.Contains(next)) open.Add(next);
+                    if (far <= wide * wide && Side(p, q, float3(b.x, 0, b.y)) <= 0 && far < best)
+                    {
+                        best = 0;
+                        found = OnTriangle(t, b);
+                    }
+                }
+                if (far >= best) continue;
+                best = far;
+                found = OnTriangle(t, edge);
+            }
+        }
+        return found;
     }
 
     // Whether a point seen from above is in a triangle (its edges included)
@@ -1250,7 +1349,7 @@ float3 ClosestOnTriangle(float3 p, float3 a, float3 b, float3 c)
     return a + ab * (vb * denom) + ac * (vc * denom);
 }
 
-// ---------------------------------------------------------------- what an engine's editor baked
+// ---------------------------------------------------------------- the ground in the match: what an engine's editor baked, and what code gave an object
 
 // A NavMesh baked in an engine's editor: a row each, which purr's baker writes built (compiler/src/bake_navmeshes.c)
 data Baked
@@ -1258,6 +1357,8 @@ data Baked
     NavMesh mesh;
     string agent; // the agent type it's for, by the project's name for it
     bool first; // ...which is the one code that names none asks for
+    float radius; // that agent's size, where who names none is given the ground that fits them (AgentThatFits)
+    float height; // ...0 where only how wide they are counts
     List<int> layers; // the bits of a query's mask that walk each area, where they aren't 1 << area
 }
 
@@ -1273,8 +1374,34 @@ struct Surface
 // Those an entity's object has, on it and on what is under it that's no entity: there as the entity is
 component Surfaces { List<Surface> all; }
 
-// On an entity whose surfaces are off: no path is on them until this is taken away
+// The ground code gave an object (SetGround), in the object's own space. Every agent type walks it
+component Ground
+{
+    NavMesh mesh;
+    int since; // the tick it was given in, by which who walks it knows it from the one before
+    bool zUp; // its object's place is Unreal's, in centimetres with z up: the mesh is in metres with y up all the same
+}
+
+// On an entity whose surfaces are off: no path is on them, and it walks nowhere itself, until this is taken away
 [Sparse] component Off { }
+
+// Gives an object the ground that's walked on it, from the next tick on: it's where the object is, turns with it, and goes
+// with it. Its scale moves it and doesn't size it, as a baked one's. One with no triangles takes away what it had
+void SetGround(Entity on, NavMesh mesh, bool zUp = false) given (Time purrTime)
+{
+    if (mesh.TriangleCount() == 0 && mesh.vertices.count == 0)
+    {
+        on.Remove(Ground);
+        return;
+    }
+    mut NavMesh made = mesh;
+    if (!made.built && !made.Build())
+    {
+        Debug.Log("Error: Navigation.SetGround was given a NavMesh nothing can walk: its indices have to be three a triangle, each of one of its points, and its areas one a triangle. The object keeps the ground it had");
+        return;
+    }
+    on.Add(Ground { mesh = made, since = purrTime.tick, zUp = zUp });
+}
 
 // The NavMeshes of an agent type, which `Navigation.For("Large")` is in an engine's code. "": the project's first
 struct AgentType { string name; }
@@ -1284,7 +1411,8 @@ struct SurfaceNear
 {
     bool found; // false: no NavMesh of that agent type is in the match, or none of its ground is in the mask
     Entity entity;
-    int index; // ...of its entity's
+    int index; // ...of its entity's, -1 for its Ground
+    int since; // ...that one's
     Baked baked;
     float3 position;
     quaternion rotation;
@@ -1306,28 +1434,46 @@ int AreasOf(List<int> layers, int mask)
     return areas;
 }
 
-SurfaceNear NearestSurface(string agent, float3 p, int mask) given (query (Surfaces surfaces, without Off) purrSurfaces, World purrWorld)
+// Where one of an entity's surfaces is: where the entity's Transform has it, or its body where it has none (Godot's bodies)
+SurfaceNear Placed(Entity entity, int index, float3 position, quaternion rotation, bool zUp = false) given (World purrWorld)
+{
+    mut SurfaceNear on = SurfaceNear { found = true, entity = entity, index = index, position = position, rotation = rotation };
+    if (purrWorld.Has<Transform>(entity))
+    {
+        mut float4x4 place = purrWorld.LocalToWorld(entity);
+        if (zUp) place = float4x4(float4(place.c0.xzy, 0), float4(place.c2.xzy, 0), float4(place.c1.xzy, 0), float4(place.c3.xzy / 100, 1));
+        on.position = place.c0.xyz * position.x + place.c1.xyz * position.y + place.c2.xyz * position.z + place.c3.xyz;
+        on.rotation = Math.Mul(quaternion.LookRotation(place.c2.xyz, place.c1.xyz), rotation);
+    }
+#if PACKAGE_BOX3D
+    else if (purrWorld.TryGet<Box3D.Body>(entity, out var body))
+    {
+        on.position = body.position + Math.Rotate(body.rotation, position);
+        on.rotation = Math.Mul(body.rotation, rotation);
+    }
+#endif
+    on.turned = Math.LengthSq(on.rotation.value.xyz) > 1e-12;
+    return on;
+}
+
+SurfaceNear NearestSurface(string agent, float3 p, int mask)
+    given (query (Surfaces surfaces, without Off) purrSurfaces, query (Ground ground, without Off) purrGrounds, World purrWorld)
 {
     mut SurfaceNear best = default;
     mut float bestSq = 0;
     foreach (var row in purrSurfaces)
     {
-        bool placed = purrWorld.Has<Transform>(row.entity);
-        float4x4 place = placed ? purrWorld.LocalToWorld(row.entity) : float4x4.identity;
         for (var i = 0; i < row.surfaces.all.count; i++)
         {
             Surface surface = row.surfaces.all[i];
             Baked baked = surface.baked;
             if (agent.length == 0 ? !baked.first : baked.agent != agent) continue;
-            mut SurfaceNear on = SurfaceNear { found = true, entity = row.entity, index = i, baked = baked, position = surface.position, rotation = surface.rotation };
-            if (placed)
-            {
-                on.position = place.c0.xyz * surface.position.x + place.c1.xyz * surface.position.y + place.c2.xyz * surface.position.z + place.c3.xyz;
-                on.rotation = Math.Mul(quaternion.LookRotation(place.c2.xyz, place.c1.xyz), surface.rotation);
-            }
-            on.turned = Math.LengthSq(on.rotation.value.xyz) > 1e-12;
+            mut SurfaceNear on = Placed(row.entity, i, surface.position, surface.rotation);
+            on.baked = baked;
             on.mask = AreasOf(baked.layers, mask);
-            if (baked.mesh.Nearest(Into(on, p), on.mask, out var ground) < 0) continue;
+            float3 there = Into(on, p);
+            if (best.found && Math.LengthSq(baked.mesh.Off(there)) > bestSq) continue; // all of it is further off than what's found
+            if (baked.mesh.Nearest(there, on.mask, out var ground) < 0) continue;
             on.point = OutOf(on, ground);
             float sq = Math.LengthSq(on.point - p);
             if (best.found && sq >= bestSq) continue;
@@ -1335,16 +1481,43 @@ SurfaceNear NearestSurface(string agent, float3 p, int mask) given (query (Surfa
             bestSq = sq;
         }
     }
+    foreach (var row in purrGrounds)
+    {
+        mut SurfaceNear on = Placed(row.entity, -1, float3(0), quaternion.identity, row.ground.zUp);
+        on.since = row.ground.since;
+        on.mask = mask;
+        float3 there = Into(on, p);
+        if (best.found && Math.LengthSq(row.ground.mesh.Off(there)) > bestSq) continue;
+        if (row.ground.mesh.Nearest(there, mask, out var ground) < 0) continue;
+        on.point = OutOf(on, ground);
+        float sq = Math.LengthSq(on.point - p);
+        if (best.found && sq >= bestSq) continue;
+        best = on;
+        bestSq = sq;
+    }
     return best;
 }
 
-// The path over the baked NavMesh nearest `from`: Complete where the ground nearest `to` is on it too
+// A path over a mesh in the world, found into a type of its own: a list of points could be one of the mesh's, which is then a copy
+struct PathFound { PathStatus status; List<float3> corners; }
+
+void FindOver(NavMesh mesh, float3 from, float3 to, int mask, mut PathFound found) { found.status = mesh.FindPath(from, to, mask, found.corners); }
+
+// The path over the NavMesh nearest `from`, baked or an object's Ground: Complete where the ground nearest `to` is on it too
 PathStatus BakedPath(string agent, float3 from, float3 to, int mask, mut List<float3> corners)
 {
     corners.Clear();
     SurfaceNear start = NearestSurface(agent, from, mask);
     if (!start.found || !Finite(to)) return PathStatus.Invalid;
-    PathStatus status = start.baked.mesh.FindPath(Into(start, from), Into(start, to), start.mask, corners);
+    mut PathStatus status = PathStatus.Invalid; // (each mesh asked where it's kept: one chosen with `?` is a copy, all of it)
+    if (start.index < 0)
+    {
+        mut PathFound found = default;
+        FindOver(purrWorld.Get<Ground>(start.entity).mesh, Into(start, from), Into(start, to), start.mask, found);
+        status = found.status;
+        corners = found.corners;
+    }
+    else status = start.baked.mesh.FindPath(Into(start, from), Into(start, to), start.mask, corners);
     for (var i = 0; i < corners.count; i++) corners[i] = OutOf(start, corners[i]);
     if (status != PathStatus.Complete) return status;
     SurfaceNear end = NearestSurface(agent, to, mask);
@@ -1370,7 +1543,10 @@ bool BakedRaycast(string agent, float3 from, float3 to, int mask, out float3 hit
     hit = from;
     SurfaceNear on = NearestSurface(agent, from, mask);
     if (!on.found) return true;
-    bool blocked = on.baked.mesh.Raycast(Into(on, from), Into(on, to), on.mask, out var at);
+    mut bool blocked = false;
+    mut float3 at = default;
+    if (on.index < 0) blocked = purrWorld.Get<Ground>(on.entity).mesh.Raycast(Into(on, from), Into(on, to), on.mask, out at);
+    else blocked = on.baked.mesh.Raycast(Into(on, from), Into(on, to), on.mask, out at);
     hit = OutOf(on, at);
     return blocked;
 }

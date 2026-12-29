@@ -405,7 +405,7 @@ PURR_TEST(handover_a_lost_room_is_a_server_that_left)
 
 // The next host goes too, before a player on the way to it is there (it left at once, or the relay introduced the
 // player to a host it hadn't heard had left): the room is asked again, and the match goes on. A room that never has
-// a host again ends it, 30 seconds after the first host left.
+// a host again ends it, 40 seconds after the first host left.
 PURR_TEST(handover_goes_on_past_a_host_that_left_before_it_was_reached)
 {
     setup();
@@ -440,7 +440,7 @@ PURR_TEST(handover_goes_on_past_a_host_that_left_before_it_was_reached)
         asked++;
     }
     run(0.1);
-    PURR_CHECK(asked >= 28 && asked <= 31);
+    PURR_CHECK(asked >= 38 && asked <= 41);
     PURR_CHECK(disconnected[1] == 1 && gone[1] == PURR_DISCONNECT_FAILED);
     teardown();
 }

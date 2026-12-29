@@ -250,7 +250,7 @@ namespace PurrNet.Cheetah.CSharp
             // Its Transform or its GameObject as a value is the entity
             if (IsUnityObject(owner) && (symbol.Name == "transform" || symbol.Name == "gameObject"))
                 return EntityText(binding);
-            return AnimatorProperty(binding, symbol) ?? ControllerProperty(binding, symbol) ?? WheelProperty(binding, symbol) ?? CarProperty(binding, symbol)
+            return AnimatorProperty(binding, symbol) ?? ControllerProperty(binding, symbol) ?? WheelProperty(binding, symbol) ?? CarProperty(binding, symbol) ?? AgentProperty(binding, symbol)
                 ?? (IsKeptBody(owner) ? Rigidbody2DProperty(binding, symbol) ?? RigidbodyProperty(binding, symbol) : null)
                 ?? LayerProperty(binding, symbol) ?? ActiveProperty(binding, symbol) ?? ChunksMember(binding, symbol) ?? GameObjectRefusal(binding, symbol);
         }

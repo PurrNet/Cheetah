@@ -1,0 +1,7 @@
+// Three in a row
+event(EarlySpawned) Rig(with Main)
+{
+    Entity third = Spawn(ASimulatedActor, ALink { Number = 3 }, Transform { });
+    Entity second = Spawn(ASimulatedActor, ALink { Number = 2, Next = third }, Transform { });
+    Spawn(ASimulatedActor, ALink { Number = 1, Next = second }, Transform { });
+}

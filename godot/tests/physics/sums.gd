@@ -39,6 +39,9 @@ func work() -> void:
 		numbers.append(remap(x, -3.0, 3.0, 10.0, 20.0))
 		numbers.append(inverse_lerp(-3.0, 5.0, x))
 		numbers.append(move_toward(x, 1.0, 0.75))
+		numbers.append(acos(x))
+		numbers.append(asin(x))
+		numbers.append(acos(i))
 		for curve: float in [2.4, 0.4, 0.0, -0.5, -3.0]:
 			numbers.append(ease(x * 0.4, curve))
 		numbers.append(cubic_interpolate(1.0, 4.0, x, 2.0, 0.3))

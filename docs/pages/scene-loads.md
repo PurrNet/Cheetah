@@ -166,9 +166,10 @@ its Inspector values while Unity loads the level. In plain Unity code, check
 `score.TryGetComponent<PurrNet.Cheetah.Unity.PurrEntity>(out var view) && view.showing`
 before reading the score. Have the guest earn a second point and check for two on both machines.
 
-If players can join without ever loading the scene where a persistent object came from,
-make that object a prefab the match instantiates. The guest can create the prefab without
-opening the original level or running its startup scripts.
+**A player who joins after the first scene is gone has the kept object too.** Their machine makes it from a copy of the
+scene's own, in DontDestroyOnLoad, with the match's values, and doesn't load the scene or run its scripts. As when Unity
+unloads the scene, a field that names another object of that scene is null there. A field that names one of the kept
+object's children, or an asset, is set.
 :::
 
 :::godot
@@ -445,8 +446,8 @@ says so once: move the object it's under instead, or call `transform.SetParent(n
 loaded is said the same way. The move is done at the end of the tick, so a scene loaded in this tick can be moved to
 from the next one.
 
-If players can join after the scene an object came from is unloaded, make that object a prefab the match
-instantiates, as for [an object kept across loads](#keeping-an-object-across-loads).
+A player who joins after the scene it came from is unloaded has the object too, as with
+[an object kept across loads](#keeping-an-object-across-loads).
 :::
 
 ## Waiting for a load

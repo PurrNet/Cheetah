@@ -1,0 +1,1 @@
+{ "purrbake": 1, "host": "unreal", "navmeshes": { "meshes": [], "asks": [{ "agent": "", "said": "Guard has a Purr Path Following that", "walks": true }] } }

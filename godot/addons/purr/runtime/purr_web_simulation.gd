@@ -5,7 +5,7 @@ class_name PurrWebSimulation
 extends Object
 
 # <embed_api abi>
-const EMBED_ABI := 68
+const EMBED_ABI := 69
 # </embed_api>
 const TEXT_MAX := 32
 
@@ -1169,6 +1169,14 @@ func timeout(seconds: int) -> void:
 
 func network_says_lost(says: bool) -> void:
 	_keep("network_says_lost", str(int(says)))
+
+
+func network_reliable(serial: int, reliable: bool) -> void:
+	_keep("network_reliable", str(serial) + "," + str(int(reliable)))
+
+
+func network_takes_codes(takes: bool) -> void:
+	_keep("network_takes_codes", str(int(takes)))
 # </embed_api>
 
 

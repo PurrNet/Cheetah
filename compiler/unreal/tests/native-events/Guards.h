@@ -43,3 +43,30 @@ class AMarshal : public ASentry
 public:
 	virtual int32 Armor_Implementation() const override { return Super::Armor_Implementation() * 2; }
 };
+
+
+// Its bodies in the class, before and after the event, with a name of their own for what they're handed
+UCLASS()
+class AHorn : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY() int32 Volume = 0;
+
+	UFUNCTION(BlueprintNativeEvent) int32 Loudness(int32 By) const;
+	virtual int32 Loudness_Implementation(int32 Times) const { return 11 * Times; }
+	virtual void Rest_Implementation() { Volume = 0; }
+	UFUNCTION(BlueprintNativeEvent) void Rest();
+	VIEW_CALL() UFUNCTION(BlueprintNativeEvent) void Shine(int32 Times);
+	virtual void Shine_Implementation(int32 Times) { Shone += Times; }
+	int32 Shone = 0;
+
+	SIMULATE() void Honk()
+	{
+		if (Volume) return;
+		Rest();
+		Volume = Loudness(2);
+		Shine(1);
+		UE_LOG(LogTemp, Display, TEXT("a horn at %d"), Volume);
+	}
+};

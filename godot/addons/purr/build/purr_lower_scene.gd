@@ -136,6 +136,9 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 		parts.append_array(says.values.call(n))
 		if walked != "":
 			parts.append(walked)
+		var told: String = lower.navigation.agent(n)
+		if told != "":
+			parts.append(told)
 		if n.has("spawner"):
 			parts.append(PurrLowerSpawner.component(lower, n.spawner))
 		if n.has("ray"):

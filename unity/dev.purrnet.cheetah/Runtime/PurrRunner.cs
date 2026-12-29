@@ -1101,6 +1101,7 @@ namespace PurrNet.Cheetah.Unity
             }
             scenesLeftBefore.Clear();
             scenesMissing.Clear();
+            carriedSaid.Clear();
             sceneOf.Clear();
             sceneLoads.Clear();
             placeTaken = 0;
@@ -1125,6 +1126,7 @@ namespace PurrNet.Cheetah.Unity
             holdsStarts = ReadStartScenes(); // The scenes open, which its matches start with
             embed = Create();
             profilingApplied = false; // A new embed measures nothing until it's told
+            takesCodesSaid = null;    // ...and knows nothing of the network's codes
             smoothingApplied = 1f;
             if (embed != IntPtr.Zero && FindDesyncCheck != null && FindDesyncCheck()) library.DesyncCheck(embed, 1);
             if (embed != IntPtr.Zero && networkSelf != 0) library.NetworkSelf(embed, networkSelf);
@@ -1596,6 +1598,7 @@ namespace PurrNet.Cheetah.Unity
         {
             settled = false; // Another map of the prefabs and scenes: each entity's GameObject is found again
             mapSeen = MapSerial;
+            ForgetCarried();
             // A player's is its build's: this runner's own where a scene was given one, else what the build put in the
             // player's first scene (PurrBuilt), and a file beside the game only where the build left neither
             var built = Application.isEditor ? null : PurrBuilt.Map;
@@ -1747,6 +1750,7 @@ namespace PurrNet.Cheetah.Unity
             cloneNames.Clear();
             waking.Clear();
             if (poolRoot != null) Destroy(poolRoot.gameObject);
+            ForgetCarried();
             if (networkNow != null && embed != IntPtr.Zero)
             {
                 // The match ends here, and its goodbyes go out on the network that carried it while there is one
@@ -2167,6 +2171,7 @@ namespace PurrNet.Cheetah.Unity
             }
             asks &= schema != null;
 #endif
+            SayTakesCodes();
             if (handLoaded.Count > 0) NextStartsWith(); // First, so a Session.Start() after the load has it
             if (asks)
             {
@@ -3542,13 +3547,24 @@ namespace PurrNet.Cheetah.Unity
             var path = a != null && (uint)node < (uint)a.nodes.Length ? a.nodes[node] : null;
             if (path == null) return null; // A build the map isn't of yet
             Transform found;
-            UnityEngine.SceneManagement.Scene from = default;
+            UnityEngine.SceneManagement.Scene from = default; // The scene open here that it's an object of
+            var carried = false; // Made from a copy of the scene's (PurrRunner.Carried.cs)
             if (a.scene)
             {
                 // A scene's own GameObject, where the scene is open
                 from = SceneOf(row, asset);
                 found = FoundInScene(from, path);
                 if (found != null && Another(found, path)) found = null;
+                // One that left its scene, which this machine may never have had, or has again with another in it
+                if (!entity.local && (found == null || a.carried.Length > 0) && LeftItsScene(row, asset))
+                {
+                    if (found != null && TakenByAnother(found, entity, asset, node)) found = null;
+                    if (found == null)
+                    {
+                        found = Carried(entity, asset, a, node, out carried);
+                        from = default;
+                    }
+                }
             }
             else if (node == 0)
             {
@@ -3582,8 +3598,9 @@ namespace PurrNet.Cheetah.Unity
             view.Authored = true;
             view.Path = path;
             view.FromScene = from;
-            if (a.scene) ShowedIn(from, path, found);
-            if (remade.Remove(found.gameObject))
+            if (from.IsValid()) ShowedIn(from, path, found);
+            if (carried) view.KeptAcross = true;
+            if (remade.Remove(found.gameObject) || carried)
             {
                 view.Waking = true;
                 waking.Add(view);
@@ -5609,6 +5626,7 @@ namespace PurrNet.Cheetah.Unity
             {
                 library.FrameReady(embed, 1);
                 library.Status(embed, &before);
+                SayTakesCodes();
             }
             uint request;
             if (text == null) request = library.Request(embed, (uint)kind, null, number);
@@ -5790,11 +5808,23 @@ namespace PurrNet.Cheetah.Unity
                 }
                 library.NetworkSupply(embed, (byte)(value != null ? 1 : 0), Carries(value));
                 library.NetworkSaysLost(embed, (byte)(value is IPurrNetworkSaysLost ? 1 : 0));
+                takesCodesSaid = null;
+                SayTakesCodes();
                 GiveTickRate();
             }
         }
 
         IPurrNetwork networkNow;
+        bool? takesCodesSaid; // What the embed was told of it last (SayTakesCodes)
+
+        // Whether Session.Open's code is one of the network's, before anything opens a match
+        void SayTakesCodes()
+        {
+            var takes = networkNow is IPurrNetworkTakesCodes names && names.TakesCodes;
+            if (takesCodesSaid == takes) return;
+            takesCodesSaid = takes;
+            library.NetworkTakesCodes(embed, (byte)(takes ? 1 : 0));
+        }
 
         IPurrNetwork FindOwnNetwork()
         {
@@ -5871,6 +5901,14 @@ namespace PurrNet.Cheetah.Unity
         public bool NetworkPeer(uint serial, uint peer, bool connected)
         {
             return embed != IntPtr.Zero && library.NetworkPeer(embed, serial, peer, (byte)(connected ? 1 : 0)) != 0;
+        }
+
+        // Whether all this machine sends in the match `serial` asked for arrives, once and in order, as over a WebSocket:
+        // each datagram then goes once, with no copies for lost ones (purr_embed_network_reliable). Say it as the match's
+        // network is up. Unsaid it's false.
+        public void NetworkReliable(uint serial, bool reliable)
+        {
+            if (embed != IntPtr.Zero) library.NetworkReliable(embed, serial, (byte)(reliable ? 1 : 0));
         }
 
         // The network can't carry the match `serial` asked for: it ends on this machine, and the game's

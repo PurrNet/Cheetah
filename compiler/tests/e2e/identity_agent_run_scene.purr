@@ -1,0 +1,5 @@
+// The Lair of compiler/csharp/tests/identity-agent/objects.tprefab, made as the scene loads
+event(EarlySpawned) Fill(with Main)
+{
+    Spawn(Lair);
+}

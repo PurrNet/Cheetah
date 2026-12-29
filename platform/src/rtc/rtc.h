@@ -86,6 +86,8 @@ bool rtc_aes_open(const uint8_t key[16], const uint8_t nonce[12], const uint8_t 
 // order. Public keys are 65: 4, then x and y, big-endian.
 
 bool rtc_p256_keys(uint8_t private_key[32], uint8_t public_key[65]);
+// What every call works out the first time, ahead: before a thread is started that makes them beside this one
+void rtc_p256_prepare(void);
 // A private key's public key: false if it isn't one.
 bool rtc_p256_public(const uint8_t private_key[32], uint8_t public_key[65]);
 // The shared secret: x of private_key times their key, which must be a point
@@ -143,6 +145,7 @@ static inline bool rtc_addr_equal(const rtc_addr a, const rtc_addr b)
 }
 
 double rtc_now(void); // Seconds, from some point
+void rtc_nap(void);   // A millisecond, or a little more
 // A UDP socket on a port of its own, or RTC_NO_SOCKET: on every address, or
 // on loopback only when PURR_RTC_LOCAL is set (for tests).
 rtc_socket rtc_udp_open(void);
@@ -344,6 +347,7 @@ typedef struct rtc_ice_config {
     rtc_addr turn;
     char username[256];
     char credential[256];
+    bool waited; // Its caller has a thread that waits for the socket (rtc_udp_wait), and so reads a datagram as it arrives
 } rtc_ice_config;
 
 enum { RTC_ICE_CHECKING, RTC_ICE_CONNECTED, RTC_ICE_FAILED };
@@ -467,6 +471,7 @@ typedef struct rtc_dtls {
     uint8_t premaster[32];
     bool extended_master; // RFC 7627
     bool renegotiation_info;
+    bool srtp; // An SRTP profile agreed on (RFC 5764), which nothing here uses
     rtc_sha256 transcript;
     uint8_t hello[512];   // Our ClientHello, until it gets a ServerHello
     size_t hello_size;
@@ -512,17 +517,46 @@ void rtc_dtls_close(rtc_dtls *d);
 
 // ---------------------------------------------------------------------------
 // SCTP (sctp.c, RFC 9260) over DTLS (RFC 8261), as data channels use it (RFC
-// 8831 and 8832): one channel, whose messages are neither ordered nor sent
-// again, like UDP. Only what that needs: the association's setup, DATA with
-// its acknowledgements, FORWARD-TSN for what won't be sent again, heartbeats,
-// stream resets, and the channel's own open and ack.
+// 8831 and 8832): a few channels, each either like UDP, its messages neither
+// ordered nor sent again, or reliable. Only what that needs: the
+// association's setup and end, DATA with its acknowledgements, FORWARD-TSN
+// for what won't be sent again, heartbeats, stream resets, and the channels'
+// own open and ack. Nothing holds back what's sent: how much goes is its
+// caller's to pace, as over UDP.
 
 enum { RTC_SCTP_CLOSED, RTC_SCTP_CONNECTING, RTC_SCTP_OPEN, RTC_SCTP_FAILED };
 
-typedef void (*rtc_message_fn)(void *user, const void *data, size_t size);
+// A channel, by its place among those agreed (rtc_sctp_start)
+typedef void (*rtc_message_fn)(void *user, int channel, const void *data, size_t size);
 
+#define RTC_SCTP_CHANNELS 4
 #define RTC_SCTP_WINDOW 1024 // TSNs tracked past the cumulative one
-#define RTC_SCTP_FRAGMENTS 16
+#define RTC_SCTP_FRAGMENTS 32
+#define RTC_SCTP_SENT 256    // Messages of ours not yet acknowledged that it keeps track of
+#define RTC_MESSAGE_MOST 1232 // Bytes in a message we send: a session's longest datagram, and what a relay has before it
+
+typedef struct rtc_channel {
+    const char *label; // 15 letters at most
+    bool ordered;      // Its messages come in the order they were sent...
+    bool reliable;     // ...and are sent again until they're acknowledged
+} rtc_channel;
+
+typedef struct rtc_sctp_channel {
+    char label[16];
+    bool ordered, reliable;
+    bool open;
+    uint16_t stream;
+    uint16_t ssn_out; // The next message's place in its order, for those that have one
+    uint16_t ssn_in;
+} rtc_sctp_channel;
+
+typedef struct rtc_sctp_held { // A message that came before one it goes after
+    struct rtc_sctp_held *next;
+    uint16_t stream, ssn;
+    uint32_t ppid;
+    size_t size;
+    uint8_t data[];
+} rtc_sctp_held;
 
 typedef struct rtc_sctp {
     int state;
@@ -555,6 +589,9 @@ typedef struct rtc_sctp {
         uint8_t data[1200];
     } fragments[RTC_SCTP_FRAGMENTS];
 
+    rtc_sctp_held *held;
+    size_t held_bytes;
+
     // Sending
     uint32_t next_tsn;
     uint32_t their_cumulative; // What their SACKs say they have
@@ -564,39 +601,51 @@ typedef struct rtc_sctp {
         uint32_t tsn;
         double sent;
         bool acked;
-        bool reliable; // The channel's open and ack: sent until acknowledged
+        uint8_t flags;
+        uint8_t missed;  // Acknowledgements that had later ones and not this
+        bool hurried;    // Sent again for that
         size_t size;
-        uint8_t chunk[128];
-    } sent[64];
+        uint8_t *chunk;  // What's sent until it's acknowledged, NULL for what isn't
+    } sent[RTC_SCTP_SENT];
     int sent_count;
+    bool leaving; // rtc_sctp_shutdown
+    double shutdown_sent;
 
-    // The channel
-    bool channel;      // Open
-    bool connected;    // It opened, at some point: nothing is left to wait for
-    bool opening;      // We sent DATA_CHANNEL_OPEN
-    uint16_t stream;
-    uint16_t ssn;      // Our next stream sequence number, for the ordered open/ack
-    uint32_t messages_in, messages_out; // Its messages so far, each way
+    // The channels
+    rtc_sctp_channel channels[RTC_SCTP_CHANNELS];
+    int channel_count;   // Ours, or those of theirs that opened so far, in the order they did
+    int channels_wanted;
+    bool channel;        // Every one is open
+    bool connected;      // ...or was, at some point: nothing is left to wait for
+    bool opening;        // We send DATA_CHANNEL_OPEN
+    uint32_t messages_in, messages_out; // Their messages so far, each way
 } rtc_sctp;
 
-void rtc_sctp_start(rtc_sctp *s, bool initiator, uint16_t their_port, rtc_send_fn send, rtc_message_fn message,
-                    void *user, double now);
+// `channels`: `count` of them, 4 at most, the same on both sides. The one that opens them (rtc_sctp_open) says how each
+// one's messages go; the other takes them as it hears, in that order.
+void rtc_sctp_start(rtc_sctp *s, bool initiator, uint16_t their_port, const rtc_channel *channels, int count,
+                    rtc_send_fn send, rtc_message_fn message, void *user, double now);
 // A packet from DTLS
 void rtc_sctp_receive(rtc_sctp *s, const uint8_t *packet, size_t size, double now);
-// What's due. It fails (RTC_SCTP_FAILED) when the association and the channel
-// on it aren't both up 20 seconds after it started.
+// What's due. It fails (RTC_SCTP_FAILED) when the association and the channels
+// on it aren't all up 20 seconds after it started.
 void rtc_sctp_update(rtc_sctp *s, double now);
-// Opens the channel: the side that creates it (the one who joins), with a
-// stream number of the parity its DTLS role gives it.
-void rtc_sctp_open_channel(rtc_sctp *s, uint16_t stream, double now);
-// A message on the channel, once it's open. Up to 1200 bytes.
-void rtc_sctp_send(rtc_sctp *s, const void *data, size_t size, double now);
+// Opens the channels: the side that creates them (the one who joins), from
+// stream `stream`, of the parity its DTLS role gives it, every other one.
+void rtc_sctp_open(rtc_sctp *s, uint16_t stream, double now);
+// A message on a channel, once they're open. Up to RTC_MESSAGE_MOST bytes.
+void rtc_sctp_send(rtc_sctp *s, int channel, const void *data, size_t size, double now);
+// Ends the association, behind what's still sent until it's acknowledged. RTC_SCTP_CLOSED once they know.
+void rtc_sctp_shutdown(rtc_sctp *s, double now);
+void rtc_sctp_free(rtc_sctp *s); // What it holds, once it started; nothing is said to them
 
 // ---------------------------------------------------------------------------
-// A peer connection (peer.c): ICE, DTLS and SCTP together, for one data
-// channel to one other machine, like a browser's RTCPeerConnection. The side
-// that joins makes the offer and the channel; signals (descriptions and
-// candidates) go through the relay, as JSON the browser's side reads.
+// A peer connection (peer.c): ICE, DTLS and SCTP together, for data channels
+// to one other machine, like a browser's RTCPeerConnection. The side that
+// joins makes the offer and the channels. To another player there's one
+// channel, like UDP, and signals (descriptions and candidates) go through the
+// relay, as JSON the browser's side reads. To a server (rtc_peer_to_server)
+// the channels are its caller's to name, and the one offer has it all.
 
 enum { RTC_PEER_CONNECTING, RTC_PEER_OPEN, RTC_PEER_FAILED };
 
@@ -615,6 +664,10 @@ typedef struct rtc_peer {
     rtc_ice ice;
     rtc_dtls dtls;
     rtc_sctp sctp;
+    const rtc_channel *channels;
+    int channel_count;
+    rtc_message_fn message; // To a server: what comes, as it does. Otherwise it's in the inbox
+    void *user;
     rtc_description remote;
     uint64_t session;
     double now;
@@ -651,6 +704,11 @@ static inline bool rtc_peer_keep(const rtc_peer *p)
 
 // Heap-allocated: it's big.
 rtc_peer *rtc_peer_new(bool offerer, const rtc_ice_config *config);
+// A connection to a server on the internet, over `channels`, which outlive it: `message` is called with what comes on
+// each, from rtc_peer_update, when `reading` says it arrived. No STUN or TURN: a server needs none to be reached.
+rtc_peer *rtc_peer_to_server(const rtc_channel *channels, int count, rtc_message_fn message, void *user);
+// ...and its whole offer, as JSON ({type, sdp}): false where it doesn't fit
+bool rtc_peer_offer(const rtc_peer *p, char *json, size_t capacity);
 void rtc_peer_free(rtc_peer *p);
 // Signals from the other side: a description (its type and SDP) or a candidate.
 void rtc_peer_description(rtc_peer *p, const char *type, const char *sdp);
@@ -658,7 +716,7 @@ void rtc_peer_candidate(rtc_peer *p, const char *candidate);
 // Our next signal, as JSON ({description: ...} or {candidate: ...}): false if none.
 bool rtc_peer_next_signal(rtc_peer *p, char *json, size_t capacity);
 void rtc_peer_update(rtc_peer *p, double now);
-void rtc_peer_send(rtc_peer *p, const void *data, size_t size);
+void rtc_peer_send(rtc_peer *p, int channel, const void *data, size_t size);
 size_t rtc_peer_receive(rtc_peer *p, void *out, size_t capacity);
 
 // ---------------------------------------------------------------------------

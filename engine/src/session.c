@@ -80,6 +80,11 @@
 // copy costs a round trip, and one whose acknowledgements are lost too goes
 // again once it should have been acknowledged (resend_after). See send_frames.
 //
+// Over a connection that brings everything, as a WebSocket does (purr_transport.reliable), copies would only wait with
+// what they copy, behind the packet that was lost: a tick and an input go once, and the rest again only when it's
+// likelier that the connection was lost and made again (RELIABLE_AGAIN). Both ends' connections have to be such:
+// each says whether its own is (HEADER_RELIABLE_BIT).
+//
 // A tick, as the server sends it (a "frame"): the hash of the world after it,
 // which of the rest it has (FRAME_*), the players who joined or left before
 // it (and, in a game that keeps them, what the host's network calls one:
@@ -123,8 +128,13 @@
 // the world's pages, says which of them its world lacks, and gets those.
 
 #define MAGIC 0x5449u // "TI"
-#define PROTOCOL 37u
+#define PROTOCOL 38u
 #define HEADER_CONNECTED_BIT 0x80u
+// On a CLIENT's or a SERVER's type: its sender's own connection brings everything (purr_transport.reliable). Two
+// machines that meet through a relay each know their own way to it alone, and what either says arrives only where
+// both do.
+#define HEADER_RELIABLE_BIT 0x40u
+#define HEADER_TYPE 2u // Where a connected datagram's type is, after MAGIC
 
 enum { MSG_HELLO = 1, MSG_WELCOME, MSG_REFUSE, MSG_CHUNK, MSG_CLIENT, MSG_SERVER, MSG_BYE, MSG_HANDOVER, MSG_COMMAND,
        MSG_UPLOAD, MSG_DOWNLOAD, MSG_LOCAL_INTEREST, MSG_LOCAL_DATA, MSG_SPARE, MSG_SHARE, MSG_WAIT };
@@ -336,6 +346,10 @@ static double timeout_of(const purr_game *game, const uint32_t said)
 #define HELLO_TIMEOUT 2.0 // ...or on one that said hello and never wrote again: it may not be where it said
 #define ROOM_TIMEOUT 15.0 // ...or on a room's host before it first answers: WebRTC can take a while to connect,
                           // as can a game's own network (purr/network.h)
+// Seconds the players of a match that lost its host have to find each other again, however often the room's next host
+// goes too before they reached it. A relay can take 30 to notice that a host's machine is gone, and the room is that
+// host's until then: a player who's back in it by then waits there
+#define HANDOVER_SECONDS 40.0
 #define HELLO_EVERY 0.2 // Seconds between HELLOs until the server answers
 #define WAITS 960.0     // The parts of a second a server says an input's wait in: a 16th of a 60th
 #define WAIT_MOST 30000 // The longest wait it says, either way...
@@ -364,6 +378,7 @@ static double timeout_of(const purr_game *game, const uint32_t said)
 #define VERIFIED_SPARE_KEEP 1.0    // ...but for this many: a packet lost now and then would stop the clock
 #define VERIFIED_SPEND 0.1         // They're made up by a clock faster by this share of the time that passes
 #define PRESENT_SECONDS 20.0  // How long players of a world a server went on from have to come back
+#define RELIABLE_AGAIN 2.0    // Seconds before what went over a reliable connection (purr_transport.reliable) goes again
 #define HANDOVER_EVERY 1.0    // Seconds between HANDOVERs, once it's been the same that long
 
 // How far each side looks, in ticks at the match's tick rate.
@@ -466,14 +481,23 @@ static void authenticated_header(purr_writer *w, const uint8_t type, const uint6
     purr_write_u64(w, session_tag(cookie, nonce));
 }
 
-// The datagram's type, or 0 if it isn't ours.
-static uint8_t read_header(purr_reader *r)
+// A CLIENT or a SERVER to `to`, its header just written, says whether this machine's own connection is reliable
+static void say_reliable(purr_writer *w, const purr_transport *t, const purr_address to)
 {
+    if (purr_transport_reliable(t, to)) w->data[HEADER_TYPE] |= HEADER_RELIABLE_BIT;
+}
+
+// The datagram's type, or 0 if it isn't ours. `reliable`: its sender's connection is, as a CLIENT and a SERVER say.
+static uint8_t read_header(purr_reader *r, bool *reliable)
+{
+    *reliable = false;
     if (purr_read_u16(r) != MAGIC) return 0;
     const uint8_t b = purr_read_u8(r);
     if (r->failed) return 0;
     if (b & HEADER_CONNECTED_BIT) {
-        const uint8_t type = (uint8_t)(b & ~HEADER_CONNECTED_BIT);
+        const uint8_t type = (uint8_t)(b & ~(HEADER_CONNECTED_BIT | HEADER_RELIABLE_BIT));
+        *reliable = (b & HEADER_RELIABLE_BIT) != 0;
+        if (*reliable && type != MSG_CLIENT && type != MSG_SERVER) return 0;
         if (type == MSG_HELLO || type == MSG_WELCOME || type == MSG_REFUSE || type == MSG_WAIT) return 0;
         return type;
     }
@@ -1428,6 +1452,10 @@ typedef struct connection {
     uint16_t their_time;
     double their_arrived; // When the datagram that said so arrived, by its transport's clock
     uint32_t rtt_ms;
+    bool far_reliable; // Its own connection brings everything, its last CLIENT said (HEADER_RELIABLE_BIT)...
+    bool reliable;     // ...and so does this server's to it (purr_transport.reliable): what it's sent goes once
+    uint32_t handover_gone; // The HANDOVER it was last sent, and when
+    double handover_at;
     uint32_t limit; // The longest datagram it's sent: the lesser of what its network (its HELLO) and this server's carry
     uint32_t part;  // ...and the bytes of a part of what goes in several: limit - PART_ROOM
     // It wrote back after its hello, so it is where it said: only then does it
@@ -2131,10 +2159,13 @@ static bool mirrors(const purr_server *s, const connection *c)
     return s->mirrors_local && c->local;
 }
 
-static double resend_after(const uint32_t rtt_ms)
+// How long what was sent may go unacknowledged before it's sent again. Over a reliable connection it's on its way
+// however long that takes, a second and more where the network loses much, and a copy would only be in the way of
+// what's new
+static double resend_after(const uint32_t rtt_ms, const bool reliable)
 {
-    const double rtt = (double)rtt_ms / 1000.0;
-    return rtt * 1.5 > 0.05 ? rtt * 1.5 : 0.05;
+    const double rtt = (double)rtt_ms / 1000.0, least = reliable ? RELIABLE_AGAIN : 0.05;
+    return rtt * 1.5 > least ? rtt * 1.5 : least;
 }
 
 // A join or leave for the next tick, in order. A player who joins and leaves
@@ -2262,7 +2293,7 @@ static void drop_snapshot(purr_server *s, connection *c)
 // none), a spare for 16 up to 2% lost, for 8 up to 5.6%, for 4 past that.
 static uint32_t spare_group(const connection *c)
 {
-    if (!c->loss_counted || c->frame_copies <= FRAME_COPIES) return 0u;
+    if (c->reliable || !c->loss_counted || c->frame_copies <= FRAME_COPIES) return 0u;
     return c->frame_copies == FRAME_COPIES + 1u ? 16u : c->frame_copies == FRAME_COPIES + 2u ? 8u : SPARE_GROUP_LEAST;
 }
 
@@ -4216,13 +4247,13 @@ static bool write_share(share_stream *share, purr_writer *w, const uint32_t limi
 }
 
 static void send_share(share_stream *share, const purr_transport *t, const purr_address to, const uint64_t cookie,
-                       const uint32_t limit, const uint32_t rtt_ms, const double now, traffic *counted)
+                       const uint32_t limit, const uint32_t rtt_ms, const bool reliable, const double now, traffic *counted)
 {
     for (uint32_t i = 0; i < SHARE_PER_UPDATE; i++) {
         uint8_t data[PURR_NET_MTU];
         purr_writer w = {data, limit, 0, false, false};
         authenticated_header(&w, MSG_SHARE, cookie, share->nonce);
-        if (!write_share(share, &w, limit, now, resend_after(rtt_ms))) return;
+        if (!write_share(share, &w, limit, now, resend_after(rtt_ms, reliable))) return;
         send_packet(t, to, &w, counted);
     }
 }
@@ -4238,7 +4269,8 @@ static void server_receive(purr_server *s, const uint32_t transport)
         if (from.kind != PURR_ADDRESS_LOOPBACK) s->traffic.received += size;
         s->arrived = arrived_of(t, s->now);
         purr_reader r = {data, size, 0, false};
-        const uint8_t type = read_header(&r);
+        bool reliable;
+        const uint8_t type = read_header(&r, &reliable);
         if (type == MSG_HELLO) {
             on_hello(s, transport, from, &r);
             continue;
@@ -4261,8 +4293,10 @@ static void server_receive(purr_server *s, const uint32_t transport)
         }
         const uint64_t cookie = c ? s->cookies[c - s->connections] : 0u;
         if (!c || !cookie || tag != session_tag(cookie, c->nonce)) continue;
-        if (type == MSG_CLIENT) on_client(s, c, &r);
-        else if (type == MSG_COMMAND) on_command(s, c, &r);
+        if (type == MSG_CLIENT) {
+            c->far_reliable = reliable;
+            on_client(s, c, &r);
+        } else if (type == MSG_COMMAND) on_command(s, c, &r);
         else if (type == MSG_UPLOAD) on_upload(s, c, &r);
         else if (type == MSG_LOCAL_INTEREST || type == MSG_LOCAL_DATA) on_local_data(s, c, &r, type == MSG_LOCAL_INTEREST);
         else if (type == MSG_SHARE) {
@@ -6108,13 +6142,14 @@ static void send_welcome(purr_server *s, connection *c)
 // takes it back). A player that loses none has one datagram a chunk, as before.
 static uint8_t chunk_copies_for(const connection *c)
 {
+    if (c->reliable) return 1u;
     const uint8_t counted = c->loss_counted && c->frame_copies > FRAME_COPIES ? c->frame_copies : 1u;
     return counted > c->copies_most ? counted : c->copies_most;
 }
 
 static void send_chunks(purr_server *s, connection *c)
 {
-    const double again = resend_after(c->rtt_ms);
+    const double again = resend_after(c->rtt_ms, c->reliable);
     const uint32_t part = c->part;
     uint32_t sent = 0;
     const uint8_t copies = chunk_copies_for(c);
@@ -6202,6 +6237,7 @@ static void start_server_packet(const purr_server *s, const connection *c, purr_
 {
     *w = (purr_writer){s->packet, c->limit, 0, false, false};
     authenticated_header(w, MSG_SERVER, s->cookies[c - s->connections], c->nonce);
+    say_reliable(w, &s->desc.transports[c->transport], c->address);
     purr_write_u16(w, said);
     purr_write_u16(w, c->their_time);
     const uint32_t held = held_ms(s, c);
@@ -6277,7 +6313,7 @@ static void send_downloads(purr_server *s, connection *c)
         stop_download(c);
         return;
     }
-    const double again = resend_after(c->rtt_ms);
+    const double again = resend_after(c->rtt_ms, c->reliable);
     const uint32_t part = c->part;
     const uint32_t chunks = chunks_of(p->size, part);
     uint32_t sent = 0;
@@ -6336,7 +6372,7 @@ static int frame_goes(const purr_server *s, const connection *c, const uint32_t 
     const uint32_t kept = windows_for(s->desc.tick_rate).history; // What a client keeps ahead, however long the server's history
     const bool spoken_of = tick - c->frame_ack < (kept < FRAMES_SAID ? kept : FRAMES_SAID);
     if (spoken_of && c->heard_any && (int16_t)(uint16_t)(c->heard_said - mark->said) > 0) return FRAME_LOST;
-    if (mark->sends < c->frame_copies) return FRAME_COPY;
+    if (mark->sends < c->frame_copies && !c->reliable) return FRAME_COPY;
     return s->now - mark->at >= again ? FRAME_AGAIN : FRAME_STAYS;
 }
 
@@ -6398,7 +6434,7 @@ static void send_frames(purr_server *s, connection *c)
     // behind gets the world again, rather than the server keeping every tick
     if (c->catching_up && s->tick - c->frame_ack <= windows_for(s->desc.tick_rate).history / 2u) c->catching_up = false;
     const stored_frame *frames = c->client_frames ? c->client_frames : s->frames;
-    const double again = resend_after(c->rtt_ms);
+    const double again = resend_after(c->rtt_ms, c->reliable);
     const purr_transport *t = &s->desc.transports[c->transport];
     const uint16_t new_said = millis16(s->now);
     said_mark *existing = NULL;
@@ -6828,8 +6864,11 @@ static void send_handover(purr_server *s)
     s->handover_sent = s->now;
     // To each player in parts of its connection's length
     for (uint32_t i = 0; i < s->players; i++) {
-        const connection *c = &s->connections[i];
+        connection *c = &s->connections[i];
         if (!c->used || c->local) continue;
+        if (c->reliable && c->handover_gone == s->handover_version && s->now - c->handover_at < HANDOVER_EVERY) continue;
+        c->handover_gone = s->handover_version;
+        c->handover_at = s->now;
         const uint32_t parts = (w.size + c->part - 1u) / c->part;
         for (uint32_t part = 0; part < parts; part++) {
             purr_writer p = {s->packet, c->limit, 0, false, false};
@@ -6894,6 +6933,7 @@ void purr_server_update(purr_server *s, const double now)
     for (uint32_t i = 0; i < 2; i++) server_receive(s, i);
     for (uint32_t i = 0; i < s->players; i++) {
         connection *c = &s->connections[i];
+        if (c->used) c->reliable = c->far_reliable && purr_transport_reliable(&s->desc.transports[c->transport], c->address);
         if (!c->used || (c->greeted && s->desc.transports[c->transport].says_lost)) continue;
         if (now - c->last_heard > (c->greeted ? timeout_of(s->game, s->desc.timeout) : HELLO_TIMEOUT)) drop_connection(s, c);
     }
@@ -7332,6 +7372,7 @@ struct purr_client {
     double created;
     double last_hello;
     double last_heard;
+    double patience; // How long a room's host has to answer its HELLO, where that's more than ROOM_TIMEOUT
     double now;
     // Its session's server runs ticks beside the frame: views are of `view_now`, the frame before's update
     bool view_behind;
@@ -7354,6 +7395,8 @@ struct purr_client {
     bool heard_timed;
     uint64_t updates; // Updates it has had
     uint16_t their_time;
+    bool far_reliable; // The server's own connection brings everything, its last SERVER said (HEADER_RELIABLE_BIT)...
+    bool reliable;     // ...and so does this machine's (purr_transport.reliable): what it sends goes once
     uint32_t rtt_ms;  // What an answer takes to be read: from the update that sent to the update that reads it
     uint32_t ping_ms; // ...and the network's part of that alone (measure)
     double arrived;   // When the datagram being read arrived, by the transport's clock (arrived_of)
@@ -7507,8 +7550,11 @@ struct purr_client {
     uint32_t client_sent_read_at;
     uint32_t client_sent_verified;
     uint32_t client_sent_first;
+    uint32_t client_sent_inputs_at; // Where its inputs began, and its flags but for theirs
+    uint8_t client_sent_flags;
     bool heard_since_sent;
     double input_spare_until;
+    uint32_t inputs_gone; // The ticks before this one had their inputs sent
     uint8_t servers_read; // SERVERs it has read, a count that wraps: each CLIENT says it
     // The first of the inputs it sampled in a row up to `sampled`: it sampled
     // none for the ticks before, which the server runs without one (skip_inputs)
@@ -8795,7 +8841,8 @@ static void client_receive(purr_client *c)
         if (!purr_address_equal(from, c->desc.server)) continue;
         c->arrived = arrived_of(t, c->now);
         purr_reader r = {data, size, 0, false};
-        uint8_t type = read_header(&r);
+        bool reliable;
+        uint8_t type = read_header(&r, &reliable);
         // A refusal is read in any protocol (FIXED_*): another build's server says why it won't take this one
         const bool other_protocol = !type && size >= FIXED_REFUSE && data[3] == MSG_REFUSE
             && purr_read_u16(&(purr_reader){data, size, 0, false}) == MAGIC;
@@ -8818,6 +8865,7 @@ static void client_receive(purr_client *c)
         case MSG_SPARE: on_spare(c, &r); break;
         case MSG_DOWNLOAD: on_download(c, &r); break;
         case MSG_SERVER:
+            c->far_reliable = reliable;
             on_server(c, &r);
             // A SERVER isn't answered for being heard: what it changed is (send_client), as ticks it brought
             c->last_heard = c->now;
@@ -9610,7 +9658,7 @@ static uint32_t say_own_run(purr_client *c, purr_writer *w, const uint32_t room)
     }
     const uint32_t ticks = own->to - own->from;
     const uint32_t size = 1u + 5u + JOURNAL_DIGEST * ticks + 1u + 2u * own->sums.count;
-    if (size > room || (own->said >= 0.0 && (c->receiving || c->now - own->said < resend_after(c->rtt_ms)))) {
+    if (size > room || (own->said >= 0.0 && (c->receiving || c->now - own->said < resend_after(c->rtt_ms, c->reliable)))) {
         purr_write_u8(w, OWN_SAID);
         return w->size - at;
     }
@@ -11177,10 +11225,10 @@ static void send_client(purr_client *c, const uint32_t fresh)
     const purr_game *g = c->game;
     purr_writer w = {c->packet, c->limit, 0, false, false};
     authenticated_header(&w, MSG_CLIENT, c->cookie, c->nonce);
+    say_reliable(&w, &c->desc.transport, c->desc.server);
     const uint32_t said_at = w.size;
     purr_write_u16(&w, 0); // When it's said, once it's sent
     purr_write_u16(&w, c->their_time);
-    const uint32_t times_end = w.size;
     const uint32_t cflags_at = w.size;
     purr_write_u8(&w, 0); // Compact top-level flags, patched once fields are known
     uint8_t cflags = 0;
@@ -11336,7 +11384,12 @@ static void send_client(purr_client *c, const uint32_t fresh)
             const uint32_t trim = c->sampled - kept < fresh ? c->sampled - kept : fresh;
             if (first < trim) first = trim;
         }
+        // Over a reliable connection each goes once. One that went as the connection was lost isn't sent again: its tick
+        // runs before a new one is made
+        if (c->reliable && c->inputs_gone <= c->sampled && first < c->inputs_gone) first = c->inputs_gone;
     }
+    const uint32_t inputs_at = w.size;
+    const uint8_t said_flags = cflags; // ...and but for what its inputs add to them
     const uint32_t first_delta = first - c->verified;
     const uint32_t first_bytes = varint_size(first_delta);
     uint8_t input_buf[PURR_NET_MTU];
@@ -11431,10 +11484,14 @@ static void send_client(purr_client *c, const uint32_t fresh)
     // goes once a tick: answering every SERVER for it had the server answer that, and so on, an update each.
     const double every = c->tick_rate ? 0.99 / (double)c->tick_rate : 0.0;
     uint8_t *last = c->packet + PURR_NET_MTU;
-    const bool same = w.size == c->client_sent_size && read_at == c->client_sent_read_at && !w.overflow
-                   && c->verified == c->client_sent_verified && first == c->client_sent_first
-                   && memcmp(c->packet + times_end, last + times_end, read_at - times_end) == 0
-                   && memcmp(c->packet + read_at + 1u, last + read_at + 1u, w.size - read_at - 1u) == 0;
+    // (Where each input goes once, one with none is compared with what the last said beside its inputs)
+    const bool once = c->reliable && !count;
+    const uint32_t end = once ? inputs_at : w.size;
+    const bool same = (once ? inputs_at == c->client_sent_inputs_at && said_flags == c->client_sent_flags
+                            : w.size == c->client_sent_size && first == c->client_sent_first && cflags == last[cflags_at])
+                   && read_at == c->client_sent_read_at && !w.overflow && c->verified == c->client_sent_verified
+                   && memcmp(c->packet + cflags_at + 1u, last + cflags_at + 1u, read_at - cflags_at - 1u) == 0
+                   && memcmp(c->packet + read_at + 1u, last + read_at + 1u, end - read_at - 1u) == 0;
     if (same && !c->heard_since_sent && c->now - c->client_sent < every) return;
     const uint16_t said_val = said_time(c);
     purr_writer said = {c->packet + said_at, 2u, 0, false, false};
@@ -11454,6 +11511,9 @@ static void send_client(purr_client *c, const uint32_t fresh)
     c->client_sent_read_at = read_at;
     c->client_sent_verified = c->verified;
     c->client_sent_first = first;
+    c->client_sent_inputs_at = inputs_at;
+    c->client_sent_flags = said_flags;
+    c->inputs_gone = first + count;
     c->client_sent = c->now;
     c->heard_since_sent = false;
     send_packet(&c->desc.transport, c->desc.server, &w, &c->traffic);
@@ -11565,7 +11625,7 @@ static void send_upload(purr_client *c)
         return;
     }
     if (cmd->uploaded) return; // Whole at the server: waiting to be told its download's number
-    const double again = resend_after(c->rtt_ms);
+    const double again = resend_after(c->rtt_ms, c->reliable);
     uint32_t sent = 0;
     for (uint32_t i = c->upload_ack; i < c->upload_chunks && sent < COMMAND_CHUNKS_PER_UPDATE; i++) {
         if (i > c->upload_ack && i - c->upload_ack <= 64u && (c->upload_mask >> (i - c->upload_ack - 1u) & 1u)) continue;
@@ -11591,7 +11651,7 @@ static void send_commands(purr_client *c)
     if (c->state != PURR_SESSION_CONNECTED || !c->loaded || c->commands_need_world) return;
     confirm_commands(c);
     uint32_t sent = 0;
-    const double again = resend_after(c->rtt_ms);
+    const double again = resend_after(c->rtt_ms, c->reliable);
     for (uint32_t i = 0; i < c->commands.count && sent < PACKETS_PER_UPDATE; i++) {
         pending_command *cmd = &c->commands.items[i];
         if (cmd->size > command_whole(c->limit) || (cmd->sent > 0 && c->now - cmd->sent < again)) continue;
@@ -11852,17 +11912,22 @@ static void update_client(purr_client *c, const double now)
     }
     client_receive(c);
     if (c->state == PURR_SESSION_OFFLINE) return;
+    c->reliable = c->far_reliable && purr_transport_reliable(&c->desc.transport, c->desc.server);
     if (c->receiving && c->snapshot_kind == SEND_HASHES && c->chunks_had == c->chunk_count) answer_hashes(c);
     if (c->receiving && c->snapshot_kind == SEND_CLIENT_HASHES && c->chunks_had == c->chunk_count) answer_client_hashes(c);
     const bool slow_start = c->desc.server.kind == PURR_ADDRESS_ROOM || c->desc.server.kind == PURR_ADDRESS_NETWORK;
     const double timeout = timeout_of(c->desc.game, c->desc.timeout);
-    const double patience = !c->welcomed && slow_start && timeout < ROOM_TIMEOUT ? ROOM_TIMEOUT : timeout;
+    const double slow = c->patience > ROOM_TIMEOUT ? c->patience : ROOM_TIMEOUT;
+    const double patience = !c->welcomed && slow_start && timeout < slow ? slow : timeout;
     const bool watched = c->desc.transport.says_lost && c->state == PURR_SESSION_CONNECTED;
     if (!watched && now - c->last_heard > patience) {
         say_unanswered(c, patience);
         go_offline(c, PURR_DISCONNECT_TIMED_OUT);
         return;
     }
+    // Nothing came after the server's welcome: it let go of this player before it wrote back, as of one whose game stood
+    // still loading its level, and answers nothing but another hello
+    if (c->welcomed && !c->loaded && !c->chunks_had && now - c->last_heard > HELLO_TIMEOUT) c->welcomed = false;
     if (!c->welcomed) {
         if (now - c->last_hello >= HELLO_EVERY) send_hello(c);
         return;
@@ -12827,6 +12892,16 @@ void purr_session_close(purr_session *s)
     s->open = false;
 }
 
+void purr_session_unopen(purr_session *s, const char *message)
+{
+    if (!s->server || !s->server->desc.transports[1].send) return;
+    purr_session_kick_all(s, message);
+    purr_session_close(s);
+    const purr_transport was = s->server->desc.transports[1];
+    s->server->desc.transports[1] = (purr_transport){0};
+    if (was.close) was.close(was.self);
+}
+
 bool purr_session_kick(purr_session *s, const purr_player_id player, const char *message)
 {
     settle(s);
@@ -13052,6 +13127,7 @@ static void join_session(purr_session *s, purr_transport network, const purr_add
         s->client->commands = s->stale->commands;
         s->stale->commands = (command_queue){0};
         s->client->commands_rebase = true;
+        s->client->patience = HANDOVER_SECONDS - (now - s->handover_since);
     }
     s->last_state = PURR_SESSION_CONNECTING;
 }
@@ -13118,10 +13194,6 @@ static void begin_migration(purr_session *s)
     s->handover_since = s->last_now;
 }
 
-// Seconds the players of a match that lost its host have to find each other again, however often the room's next host
-// goes too before they reached it.
-#define HANDOVER_SECONDS 30.0
-
 // The match's next host went before this machine reached it (it left at once, or the relay hadn't heard yet that the
 // last one had): the room is asked again who hosts it, as after the last host. False where this machine isn't on its
 // way back to a match, or was for too long.
@@ -13182,11 +13254,11 @@ static void send_shares(purr_session *s)
         connection *c = &server->connections[i];
         if (!c->used || !c->greeted || c->local) continue;
         send_share(share_of(&c->share, c->nonce), &server->desc.transports[c->transport], c->address, server->cookies[i],
-                   c->limit, c->rtt_ms, server->now, &server->traffic);
+                   c->limit, c->rtt_ms, c->reliable, server->now, &server->traffic);
     }
     purr_client *c = s->client;
     if (!server && c && !c->consensus && c->welcomed && c->state != PURR_SESSION_OFFLINE) {
-        send_share(share_of(&c->share, c->nonce), &c->desc.transport, c->desc.server, c->cookie, c->limit, c->rtt_ms, c->now,
+        send_share(share_of(&c->share, c->nonce), &c->desc.transport, c->desc.server, c->cookie, c->limit, c->rtt_ms, c->reliable, c->now,
                    &c->traffic);
     }
     if (c && c->consensus) consensus_send_tools(c);

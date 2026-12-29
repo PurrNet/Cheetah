@@ -69,6 +69,8 @@ Two more have no node of their own: `SimulatedSystem` (in place of `RefCounted`)
 
 - **A leading underscore says which is which**: `var _flash`, `static var _cache` and `@onready var _visual` are this
   machine's; every other field, typed, is the match's.
+  A constant, a signal or a class inside the script can have one too: `const _SPARKS := preload("res://sparks.tscn")`,
+  `signal _lid_moved`, `class _Popup extends Label:`.
 - **A node dragged into a field in the Inspector** (`@export var goal: Goal`, `@export var doors: Array[Door]`) is the
   match's too. The node needs no script: a `Marker3D`, a `Node3D` or an `Area3D` comes into the match because the field is
   set to it, for its place (`@export var muzzle: Marker3D`, then `muzzle.global_position`). It goes with the simulated node

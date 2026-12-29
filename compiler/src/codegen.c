@@ -5786,6 +5786,20 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
         gen_slot(g, o, e->object);
         sb_put(o, "; if (!purr_at) memset(&purr_none, 0, sizeof purr_none); ");
     }
+    // Shuffle(hands[i].cards): the element's slot, as the receiver's above (arg_in_place in check.c). No other argument
+    // writes once it's taken (in_slot), and the function has nothing to move it by.
+    int slot_arg = -1;
+    for (int i = 0; i < e->args.count && i < m->params.count && !in_place; i++) {
+        const type_kind k = m->params.items[i].type.kind;
+        if (m->params.items[i].mode != PARAM_MUT || m->params.items[i].is_out || (k != TY_LIST && k != TY_MAP && k != TY_SET)) continue;
+        if (is_slot(e->args.items[i])) slot_arg = i;
+    }
+    if (slot_arg >= 0) {
+        const char *holds = c_type(m->params.items[slot_arg].type);
+        sb_printf(o, "__extension__({ %s purr_none; %s *purr_at = ", holds, holds);
+        gen_slot(g, o, e->args.items[slot_arg]);
+        sb_put(o, "; if (!purr_at) memset(&purr_none, 0, sizeof purr_none); ");
+    }
     // Handed its caches from this code's, where they last as long as this code runs
     if (nested_caches(g, o, callee)) args++;
     else sb_printf(o, "%s(", callee);
@@ -5873,6 +5887,8 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
                    && !lent_meshes(e->args.items[i])
                    && call_changes_lists_of(m, e, m->params.items[i].type, e->args.items[i], g->routine ? g->routine : g->code, false)) {
             gen_value_of(g, o, e->args.items[i], e->arg_want.items[i]);
+        } else if (i == slot_arg) {
+            sb_printf(o, "purr_at ? purr_at : &purr_none, purr_at ? %s : PURR_IN_SCRATCH", place_where(g, e->args.items[i]));
         } else if (m->params.items[i].mode == PARAM_MUT && m->params.items[i].type.kind == TY_STRING) {
             gen_text_ref(g, o, e->args.items[i]);
         } else if (m->params.items[i].mode == PARAM_MUT) {
@@ -5900,7 +5916,7 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
             if (m->params.items[i].owner_world) sb_printf(o, ", %s", component_owner_world(g, e->args.items[i]));
         }
     }
-    sb_put(o, in_place ? "); })" : ")");
+    sb_put(o, in_place || slot_arg >= 0 ? "); })" : ")");
 }
 
 // input.buttons.jump on last tick's input: purr_prev_input->buttons.jump.
@@ -20324,14 +20340,25 @@ static void gen_sort_call(gen *g, const expr *sort)
     for (int k = 0; k < caps.count; k++) sb_printf(o, ", %s", caps.items[k].name);
     sb_put(o, "};\n");
     indent(g, o);
+    const bool slot = is_slot(sort->object); // hands[i].cards.Sort: where it is, or nothing past the end
+    if (slot) {
+        sb_printf(o, "%s *const purr_at = ", c_type(sort->object->type));
+        gen_slot(g, o, sort->object);
+        sb_put(o, ";\n");
+        line(g, o, "if (purr_at) {");
+        g->indent++;
+        indent(g, o);
+    }
     sb_put(o, "purr_list_prepare(&(");
-    gen_expr(g, o, sort->object);
+    if (slot) sb_put(o, "*purr_at");
+    else gen_expr(g, o, sort->object);
     sb_printf(o, "), sizeof(%s), %s);\n", elem_ctype(list_elem(sort->type_decl)), place_where(g, sort->object));
     indent(g, o);
     const sort_by_key by = pure_sort_key(sort);
     const bool text = by.key && by.key->type.kind == TY_STRING;
     sb_printf(o, "purr_list_sort%s(&(", text ? "_text" : by.key ? "_keyed" : "");
-    gen_expr(g, o, sort->object);
+    if (slot) sb_put(o, "*purr_at");
+    else gen_expr(g, o, sort->object);
     sb_printf(o, "), sizeof(%s), ", elem_ctype(list_elem(sort->type_decl)));
     if (by.key) sb_printf(o, "%s_key, ", name);
     sb_printf(o, "%s, &purr_cx", name);
@@ -20341,6 +20368,10 @@ static void gen_sort_call(gen *g, const expr *sort)
         sb_printf(o, ", %s, %s", !folds ? "PURR_FOLD_NONE" : upper ? "PURR_FOLD_UPPER" : "PURR_FOLD_LOWER", by.down ? "true" : "false");
     }
     sb_printf(o, "%s);\n", by.key ? by.ties ? ", true" : ", false" : "");
+    if (slot) {
+        g->indent--;
+        line(g, o, "}");
+    }
     g->indent--;
     line(g, o, "}");
 }

@@ -3,6 +3,10 @@
 // own calls, which purrc hands what they need of the match. Each is told the editor (game.asks), which has the match's
 // NavMeshes in the build only where one is (PurrNavBake.cpp), and purr says one that no NavMesh of the match answers.
 //
+// An Actor's own ground, made in code, is FMatchNavigation::SetGround(this, Nav): the package's too, which is told that this
+// Actor's place is Unreal's. The plugin's Purr Path Following (unreal/Purr/Source/Purr/Simulated/PurrPathFollowing.cpp) walks
+// both by an FPurrWay, the package's Walker.
+//
 // An AreaMask has a bit for each area, as the editor numbers them: FMatchNavigation::MaskOf(UNavArea_Road::StaticClass())
 // is a constant that it writes with the level, UnrealNavArea_UNavArea_Road.
 // Included by geometry.inc, whose points are turned the same: the package's have y up and are meters.
@@ -13,12 +17,30 @@ static const char baked_types[] =
     "UFUNCTION(meta = (Purr = \"UnrealBakedNearest(default, $0, $1, $2)\")) static bool Nearest(FVector Point, FVector& OnGround, int32 AreaMask = -1);\n"
     "UFUNCTION(meta = (Purr = \"UnrealBakedRaycast(default, $0, $1, $2, $3)\")) static bool Raycast(FVector From, FVector To, FVector& Hit, int32 AreaMask = -1);\n"
     "UFUNCTION(meta = (Purr = \"Navigation.AgentType { name = $0 }\")) static FMatchNavAgent For(FString Agent);\n"
-    "UFUNCTION(meta = (Purr = \"$0\")) static int32 MaskOf(int32 Area); };\n"
+    "UFUNCTION(meta = (Purr = \"$0\")) static int32 MaskOf(int32 Area);\n"
+    "UFUNCTION(meta = (Purr = \"Navigation.SetGround($0, $1, true)\")) static void SetGround(ASimulatedActor* Actor, FMatchNavMesh Ground); };\n"
     "USTRUCT(meta = (Purr = \"Navigation.AgentType\")) struct FMatchNavAgent { GENERATED_BODY()\n"
     "UPROPERTY(meta = (Purr = \"name\")) FName Name;\n"
     "UFUNCTION(meta = (Purr = \"UnrealBakedPath($s, $0, $1, $2, $3)\")) EPathStatus FindPath(FVector From, FVector To, TArray<FVector>& Corners, int32 AreaMask = -1) const;\n"
     "UFUNCTION(meta = (Purr = \"UnrealBakedNearest($s, $0, $1, $2)\")) bool Nearest(FVector Point, FVector& OnGround, int32 AreaMask = -1) const;\n"
     "UFUNCTION(meta = (Purr = \"UnrealBakedRaycast($s, $0, $1, $2, $3)\")) bool Raycast(FVector From, FVector To, FVector& Hit, int32 AreaMask = -1) const; };\n";
+
+static const char way_types[] =
+    "USTRUCT(meta = (Purr = \"Navigation.Route\")) struct FPurrRoute { GENERATED_BODY()\n"
+    "UPROPERTY(meta = (Purr = \"status\")) EPathStatus Status; UPROPERTY(meta = (Purr = \"corners\")) TArray<FVector> Corners; };\n"
+    "USTRUCT(meta = (Purr = \"Navigation.Walker\")) struct FPurrWay { GENERATED_BODY()\n"
+    "UPROPERTY(meta = (Purr = \"route\")) FPurrRoute Route; UPROPERTY(meta = (Purr = \"type\")) FName Type;\n"
+    "UPROPERTY(meta = (Purr = \"groundPosition\")) FVector GroundPosition; UPROPERTY(meta = (Purr = \"groundRotation\")) FQuat GroundRotation;\n"
+    "UFUNCTION(meta = (Purr = \"Navigation.SetType($s, UnrealAgentFor(Navigation.AgentType { name = $0 }, $1, $2))\")) void WalksFor(FString Agent, float Radius, float Height);\n"
+    "UFUNCTION(meta = (Purr = \"Navigation.SetMask($s, $0)\")) void WalksOver(int32 AreaMask);\n"
+    "UFUNCTION(meta = (Purr = \"UnrealSends($s, $0)\")) void Sends(FVector To);\n"
+    "UFUNCTION(meta = (Purr = \"UnrealHeads($s, $0, $1, $2)\")) bool Heads(FVector Feet, float Height, float Near);\n"
+    "UFUNCTION(meta = (Purr = \"(Navigation.NextCorner($s).xzy * 100)\")) FVector NextPoint() const;\n"
+    "UFUNCTION(meta = (Purr = \"(Navigation.LastCorner($s).xzy * 100)\")) FVector LastPoint() const;\n"
+    "UFUNCTION(meta = (Purr = \"($s.destination.xzy * 100)\")) FVector Goal() const;\n"
+    "UFUNCTION(meta = (Purr = \"($s.at.xzy * 100)\")) FVector StandsAt() const;\n"
+    "UFUNCTION(meta = (Purr = \"(Navigation.Beyond($s) * 100)\")) float LeftPastNext() const;\n"
+    "UFUNCTION(meta = (Purr = \"UnrealWayPoints($s, $0)\")) TArray<FVector> Points(bool bGoes) const; };\n";
 
 static bool loose(const method *m);
 
@@ -46,7 +68,7 @@ static const str *name_written(const expr *e)
 }
 
 // What the editor holds to the match's NavMeshes, a line each: `navigation <class> <first, agent or any> <its name> <the call>
-// <where>`. The editor leaves out what a class asks that none of a match's levels has or spawns
+// <where>`, where nobody in the match makes ground of its own, `navground <class>`. The editor leaves out what a class asks that none of a match's levels has or spawns
 static void tell_navigation(lowering *l, const char *which, const str agent, const char *said, const loc at)
 {
     if (!l->said) return;
@@ -97,8 +119,13 @@ static value area_mask(lowering *l, const expr *call)
 static bool navigates(lowering *l, const expr *call, const method *m, value *out)
 {
     const bool agent = str_eq_c(m->owner->name, "FMatchNavAgent");
+    l->navigates |= agent || str_eq_c(m->owner->name, "FMatchNavigation") || str_eq_c(m->owner->name, "FPurrWay");
     if (!agent && !str_eq_c(m->owner->name, "FMatchNavigation")) return false;
-    l->navigates = true;
+    if (str_eq_c(m->name, "SetGround")) {
+        char *const line = text("navground\t%s\n", who_asks(l));
+        if (l->said && (!l->asks.data || !strstr(l->asks.data, line))) sb_put(&l->asks, line);
+        return false;
+    }
     if (str_eq_c(m->name, "MaskOf")) {
         *out = area_mask(l, call);
         return true;

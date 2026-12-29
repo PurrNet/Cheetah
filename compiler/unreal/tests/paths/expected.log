@@ -1,0 +1,57 @@
+1 goes (200 100 0) (865 835 0) (1035 835 0) (1200 100 0) at 200 100 90, tick 10
+1 arrives, 0 a second, there, at 1183 129 90, tick 215
+2 goes after it at 1500 700 91, tick 0
+2 arrives, 0 a second, there, at 1658 497 90, tick 36
+2 goes after it at 1658 497 90, tick 84
+2 arrives, 0 a second, there, at 1698 542 90, tick 98
+2 goes after it at 1698 542 90, tick 100
+2 arrives, 0 a second, there, at 1733 610 90, tick 116
+2 goes after it at 1733 610 90, tick 118
+2 arrives, 0 a second, there, at 1749 660 90, tick 131
+2 goes after it at 1749 660 90, tick 205
+2 arrives, 0 a second, there, at 1771 555 90, tick 224
+2 goes after it at 1771 555 90, tick 226
+2 arrives, 0 a second, there, at 1783 459 90, tick 244
+2 goes after it at 1783 459 90, tick 246
+2 arrives, 0 a second, there, at 1788 391 90, tick 261
+2 goes after it at 1788 391 90, tick 336
+2 arrives, 0 a second, there, at 1793 488 90, tick 354
+2 goes after it at 1793 488 90, tick 356
+2 arrives, 0 a second, there, at 1796 595 90, tick 375
+2 goes after it at 1796 595 90, tick 377
+2 arrives, 0 a second, there, at 1796 615 90, tick 385
+3 goes (100 250 0) (700 250 0) at 100 250 90, tick 10
+3 is blocked, 0 a second, at 404 255 90, tick 136
+4 goes part of the way (1500 400 0) (2000 300 0) at 1500 400 90, tick 10
+4 arrives, 0 a second, at 1963 318 90, tick 69
+5 doesn't go at 1200 300 90, tick 10
+5 can't go, 0 a second, at 1200 300 90, tick 10
+6 doesn't go at -5000 -5000 77, tick 10
+6 can't go, 0 a second, at -5000 -5000 75, tick 10
+7 doesn't go at 1200 500 90, tick 10
+7 can't go, 0 a second, at 1200 500 90, tick 10
+8 goes (100 450 0) (700 450 0) at 100 450 90, tick 10
+8 goes (100 450 0) (700 500 0) at 217 450 90, tick 30
+8 is stopped, 600 a second, at 227 450 90, tick 30
+8 is stopped, 0 a second, at 416 467 90, tick 50
+9 goes (100 600 0) (700 600 0) at 100 600 90, tick 10
+9 has stood still, paused, at 317 600 90, tick 70
+9 arrives, 0 a second, there, at 664 600 90, tick 113
+10 goes (-400 -1000 20) (400 -900 20) at -400 -1000 110, tick 10
+10 arrives, 0 a second, there, at 361 -1033 110, tick 95
+11 goes at 1500 550 90, tick 10
+11 arrives, 0 a second, there, at 1181 687 90, tick 53
+12 goes (100 750 0) (700 750 0) at 100 750 250, tick 0
+12 arrives, 0 a second, there, at 661 750 90, tick 96
+13 goes (1700 120 0) (1300 200 0) at 1700 120 90, tick 10
+13 arrives, 0 a second, there, at 1340 192 90, tick 55
+14 goes, as its boss sees
+14 arrives, 0 a second, there, at 567 900 90, tick 65
+15 goes (100 350 0) (300 350 0) at 100 350 90, tick 10
+15 arrives, 0 a second, there, at 267 350 90, tick 35
+15 is there already at 267 350 90, tick 100
+15 arrives, 0 a second, there, at 267 350 90, tick 100
+16 goes (1750 290 0) (1450 290 0) at 1750 290 90, tick 100
+16 arrives, 0 a second, there, at 1513 290 90, tick 132
+Error: the Purr Path Following of entity Entity(0000000000000001:91a4a1ab3acecdf0) has no way to (700, 500, 0): its feet are at (-5000, -5000, -10.6111145), and the nearest ground for the agent default is at (-500, -1200, 20). Put the Actor on the ground
+Error: the Purr Path Following of entity Entity(0000000000000001:f50d79e32b5b0dd6) has no way to (700, 500, 0): its feet are at (1200, 500, 1.9999924), and the nearest ground for the agent small is at (500, -800, 20). Put the Actor on the ground

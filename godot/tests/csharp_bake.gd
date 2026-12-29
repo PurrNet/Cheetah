@@ -54,6 +54,7 @@ func _initialize() -> void:
 	_tick_rate()
 	_settings_in_code()
 	_baked_ground()
+	_agents()
 	quit(1 if _failed > 0 else 0)
 
 
@@ -88,7 +89,7 @@ func _baked_ground() -> void:
 	bake._navigation.read(raft, "res://raft.tscn", PurrBuild._world_of)
 	bake._settle(nodes, [], {}, moves)
 	bake._navigation.settle(main, nodes)
-	bake._navigation.settle("res://raft.tscn", [], true)
+	bake._navigation.settle("res://raft.tscn", [], {"class": "Raft", "chain_comps": []})
 	var made := {"path": "res://raft.tscn", "class": "Raft", "flat": false, "typed_body": true, "scale": Vector3.ONE, "nodes": [], "fixed": [], "joints": [], "shape_parts": {},
 		"body": {"type": "Dynamic", "shapes": []}, "root": {"class": "Raft", "chain_comps": []}}
 	var purr := bake._emit_scene_purr("component GodotScene { int scene; }\n", nodes, [], [], [made], [], "3d")
@@ -120,6 +121,68 @@ func _baked_ground() -> void:
 	bake._navigation = PurrBuildNavigation.new()
 	root.free()
 	raft.free()
+
+
+# PurrNavigationAgent3Ds in a C# game: a node's, one of a scene code makes, and one a field holds, which is the entity of the node
+# it's under; and what's wrong with the others is said
+func _agents() -> void:
+	var here := "res://addons/purr/csharp/PurrNavigationAgent3D.cs"
+	var script := _script(here, "extends Node\nvar PathDesiredDistance := 1.0\nvar NavigationLayers := 1\n")
+	var under := func(node: Node, its: Script, name := "PurrNavigationAgent3D") -> Node:
+		var agent := Node.new()
+		agent.name = name
+		agent.set_script(its)
+		node.add_child(agent)
+		return agent
+	var root := Node3D.new()
+	var dog_script := _script("res://Dog.cs", "extends Node3D\nvar Lead: Node\n")
+	var sheep_script := _script("res://Sheep.cs", "extends Node3D\n")
+	for name in ["Dog", "Sheep", "Lost", "Wrong"]:
+		var node := Node3D.new()
+		node.name = name
+		node.set_script(dog_script if name == "Dog" else sheep_script)
+		root.add_child(node)
+	var agent: Node = under.call(root.get_node("Sheep"), script)
+	agent.PathDesiredDistance = 0.5
+	agent.NavigationLayers = 0x80000001
+	root.get_node("Dog").Lead = agent
+	under.call(root.get_node("Wrong"), load("res://addons/purr/runtime/purr_navigation_agent_3d.gd"))
+	var pup := Node3D.new()
+	pup.set_script(sheep_script)
+	under.call(pup, script)
+	var sheep := {"name": "Sheep", "file": "Sheep.cs", "fields": [], "requires": ["Navigation.Follower"]}
+	var dog := {"name": "Dog", "file": "Dog.cs", "requires": [], "fields": [{"name": "Lead", "kind": "state", "serialized": true, "shape": 0}]}
+	var by_path := {"res://sheep.cs": sheep, "res://dog.cs": dog}
+	var by_name := {"Sheep": sheep, "Dog": dog}
+	var main := PurrLower.main_scene_path()
+	var bake := PurrBuildCSharp.new()
+	bake._navigation = PurrBuildNavigation.new()
+	bake._navigation.walks = true
+	bake._navigation.asked = true
+	bake._navigation.classes_on = PurrBuildCSharp._classes_on
+	bake._navigation.askers = {"Sheep": "whose code uses its PurrNavigationAgent3D"}
+	bake._navigation.read(root, main, PurrBuild._world_of)
+	bake._navigation.read(pup, "res://pup.tscn", PurrBuild._world_of)
+	var nodes := []
+	bake._read_scene(root, by_path, by_name, [{"form": "entity"}], nodes, [], [], {})
+	bake._navigation.settle(main, nodes)
+	var its_root := {"class": "Sheep", "chain_comps": [{"class": "Sheep", "fields": {}, "links": {}, "scenes": {}, "requires": []}]}
+	bake._navigation.settle("res://pup.tscn", [], its_root)
+	var made := {"path": "res://pup.tscn", "class": "Sheep", "flat": false, "typed_body": false, "scale": Vector3.ONE, "nodes": [], "fixed": [], "joints": [], "shape_parts": {}, "body": {}, "root": its_root}
+	var purr := bake._emit_scene_purr("component GodotScene { int scene; }\ncomponent Dog\n{\n    Entity<Navigation.Follower> Lead;\n}\n", nodes, [], [], [made], [], "none")
+	_check("an agent is a component of the node it's under, with its settings",
+		purr.contains("Navigation.Follower { way = Navigation.Walker { mask = %d }, pathDesired = 0.5 }" % (0x80000001 - 0x100000000)), purr)
+	var at := purr.find("GodotCSharp_SpawnScene0(")
+	_check("a scene code makes has its root's agent", at > 0 and purr.find("this.Add(Navigation.Follower { way = Navigation.Walker { mask = 1 } });", at) > at, purr)
+	var dog_at: Dictionary = nodes.filter(func(n: Dictionary) -> bool: return n.path == "Dog")[0]
+	_check("a field's agent is the entity of the node it's under", dog_at.chain_comps[0].links == {"Lead": "Sheep"}, str(dog_at.chain_comps))
+	var said := bake._navigation.problems(true).map(func(d: Dictionary) -> String: return "%s %s %s" % [d.severity, d.code, d.message])
+	_check("one that's missing and one of GDScript's: each said, with what to do", said.size() == 2
+		and said[0].begins_with("error PGC0097 Lost has the class Sheep, whose code uses its PurrNavigationAgent3D, and none is right under it")
+		and said[1].begins_with("error PGC0097 Wrong/PurrNavigationAgent3D has the script res://addons/purr/runtime/purr_navigation_agent_3d.gd, which this game's C# can't use. Attach %s" % here), "\n".join(said))
+	bake._navigation = PurrBuildNavigation.new()
+	root.free()
+	pup.free()
 
 
 # A game with no Settings attribute ticks at the project's Physics Ticks per Second, as GDScript's does

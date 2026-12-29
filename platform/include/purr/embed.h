@@ -23,7 +23,7 @@ typedef struct purr_embed purr_embed;
 
 // What another language binds against: a change to anything here that it lays
 // out or calls changes the number, and purr_embed_abi says it.
-#define PURR_EMBED_ABI 68u
+#define PURR_EMBED_ABI 69u
 uint32_t purr_embed_abi(void);
 
 typedef struct purr_embed_desc {
@@ -968,8 +968,9 @@ typedef struct purr_embed_network {
     uint8_t connected; // _JOIN: the connection to the host is made (purr_embed_network_peer): datagrams go out
     uint8_t moved;     // The asking is of a match that changed hands: `text` is where it goes on, as its host said
     uint8_t migrates;  // The game's matches change hands when their host goes: a host names who takes one over
-    // _JOIN: what the game passed `Session.Join`, as it said it. With `moved`, _HOST and _JOIN: what the host that
-    // went had passed purr_embed_network_place as `where`
+    // _JOIN: what the game passed `Session.Join`, as it said it. _HOST: the code `Session.Open` gave the match, "" for
+    // none (purr_embed_network_takes_codes). With `moved`, _HOST and _JOIN: what the host that went had passed
+    // purr_embed_network_place as `where`
     char text[PURR_MESSAGE_BYTES];
 } purr_embed_network;
 
@@ -1003,6 +1004,18 @@ void purr_embed_timeout(purr_embed *e, uint32_t seconds);
 // match (what purr_embed_network_out gives as purr_embed_network_of's `serial` changes) so that it arrives, where its
 // connection goes on after the match: a goodbye lost there is a player who never leaves.
 void purr_embed_network_says_lost(purr_embed *e, bool says);
+
+// Whether what this machine sends in the match `serial` asked for arrives, once and in order, while its connections
+// live: the supplied network has no unreliable way to send, as a WebSocket hasn't. Its datagrams then go once each,
+// where copies of them would only wait in line before what's new. For a network with several kinds of connection it's
+// so only where all of them are. Said as the match's network is up, and again where that changes; each match starts
+// with false, which is right for any network and only sends more than one like this needs. Both ends have to say it.
+void purr_embed_network_reliable(purr_embed *e, uint32_t serial, bool reliable);
+
+// Whether the supplied network's matches are joined by a name the game can choose, as a relay's rooms are: then the code
+// of `Session.Open("Friday")` is the state's `text`, as the game wrote it, 1 to 63 printable ASCII characters. Without,
+// an open with a code does nothing and says so. purr_embed_network_supply takes it back.
+void purr_embed_network_takes_codes(purr_embed *e, bool takes);
 
 // A match on the supplied network with --consensus is in a room of PurrLay's with no host, which this program reaches
 // itself (platform/src/consensus.c). Once the state asks to join (_JOIN), the other program says which room: `route` is
@@ -1053,7 +1066,9 @@ bool purr_embed_network_peer(purr_embed *e, uint32_t serial, uint32_t peer, bool
 // stopped answering, _SERVER_LEFT for one that went) and `message`, up to 255
 // bytes of UTF-8 that say what to do, or NULL. Hosting too: a match that
 // can't take players where it said it would ends, rather than go on unseen.
-// False for a `serial` that isn't the state's.
+// But _DENIED turns only the opening down, as where another match has its
+// code: the match goes on closed to others, the open fails with `message`,
+// and the next one asks anew. False for a `serial` that isn't the state's.
 bool purr_embed_network_failed(purr_embed *e, uint32_t serial, uint32_t reason, const char *message);
 
 // Hosting a game whose matches change hands: the player at `peer` takes the

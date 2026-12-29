@@ -3,13 +3,23 @@
 // graph's nodes; a level saved, and read with no navigation system; the tiles a World Partition's cells hold; and what the
 // build says of ground that isn't there
 
+#include "AIController.h"
 #include "ActorFactories/ActorFactory.h"
 #include "Builders/CubeBuilder.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/Engine.h"
+#include "Engine/SCS_Node.h"
+#include "Engine/SimpleConstructionScript.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/WorldSettings.h"
+#include "K2Node_MatchEvent.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "NavAreas/NavArea_LowHeight.h"
@@ -18,16 +28,20 @@
 #include "NavMesh/RecastNavMesh.h"
 #include "NavMesh/RecastNavMeshDataChunk.h"
 #include "NavModifierVolume.h"
+#include "Navigation/PathFollowingComponent.h"
 #include "NavigationSystem.h"
 #include "PurrBuild.h"
+#include "PurrCharacterMovement.h"
 #include "PurrDrawing.h"
 #include "PurrMatch.h"
 #include "PurrNodes.h"
+#include "PurrPathFollowing.h"
 #include "PurrTestCheck.h"
 #include "UObject/SavePackage.h"
 #include "WorldPartition/NavigationData/NavigationDataChunkActor.h"
 #include "navigation/Surveyor.h"
 #include "navigation/Scout.h"
+#include "paths/Chaser.h"
 
 namespace
 {
@@ -327,6 +341,307 @@ namespace
 		Drawn->Destroy();
 	}
 
+	// Where a Purr Path Following goes, and an AI Controller's Character beside it in a world of its own
+	struct FWalk
+	{
+		const TCHAR* What;
+		FVector From, To;
+		bool bToOne = false; // Who stands there, and not the place
+		float Radius = 34, HalfHeight = 88; // Whose ground it walks is by its capsule: a Character's of 176 cm fits a Large one's alone
+	};
+	const FWalk Walks[] = {
+		{ TEXT("round the wall"), FVector(-1500, -1000, 73), FVector(-1700, 500, 0), false, 30, 70 },
+		{ TEXT("up on the platform"), FVector(600, 1500, 91), FVector(-1000, 1000, 400) },
+		{ TEXT("to ground nobody gets to"), FVector(800, 1600, 91), FVector(0, 3500, 0) },
+		{ TEXT("to another"), FVector(500, -1500, 91), FVector(-1000, -1700, 91), true },
+		{ TEXT("into a box its ground doesn't know of"), FVector(900, -1000, 91), FVector(1800, -1000, 0) },
+		{ TEXT("as one larger than any agent, up to a wall"), FVector(700, -1700, 113), FVector(700, -170, 0), false, 120, 110 },
+	};
+	constexpr float NearOne = 150;
+	constexpr int32 Longest = 700;
+
+	void Unknown(UWorld* World) // Not in the ground: what stops the last
+	{
+		AStaticMeshActor* Made = World->SpawnActor<AStaticMeshActor>(FVector(1400, -1000, 150), FRotator::ZeroRotator);
+		Made->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
+		Made->GetStaticMeshComponent()->SetCanEverAffectNavigation(false);
+		Made->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+		Made->GetStaticMeshComponent()->SetMobility(EComponentMobility::Static);
+		Made->SetActorScale3D(FVector(0.4, 5, 3));
+	}
+
+	struct FWent
+	{
+		int32 At = 0; // The tick it was done in, from its order. 0 for never
+		FVector Where = FVector::ZeroVector;
+		int32 How = -1;
+		bool bThere = false;
+		TArray<FVector> By; // Where it was, ten times a second
+		TArray<FVector> Points; // Its path's
+	};
+
+	TArray<FWent> UnrealsOwn()
+	{
+		UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+		GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+		World->InitializeActorsForPlay(FURL());
+		World->BeginPlay();
+		World->GetWorldSettings()->NotifyBeginPlay();
+		World->GetWorldSettings()->NotifyMatchStarted();
+		Yard(World);
+		Unknown(World);
+		Paths(World, FNavigationSystemRunMode::GameMode);
+		constexpr int32 Num = UE_ARRAY_COUNT(Walks);
+		TArray<FWent> Went;
+		Went.SetNum(Num);
+		TArray<ACharacter*> Men;
+		TArray<AAIController*> Minds;
+		const auto Man = [World](const FVector& At, float Radius = 34, float HalfHeight = 88)
+		{
+			FActorSpawnParameters How;
+			How.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			ACharacter* Made = World->SpawnActor<ACharacter>(At, FRotator::ZeroRotator, How);
+			Made->GetCapsuleComponent()->SetCapsuleSize(Radius, HalfHeight);
+			Made->GetCharacterMovement()->UpdateNavAgent(*Made->GetCapsuleComponent());
+			return Made;
+		};
+		int32 Tick = 0;
+		for (int32 i = 0; i < Num; i++)
+		{
+			Men.Add(Man(Walks[i].From, Walks[i].Radius, Walks[i].HalfHeight));
+			Minds.Add(World->SpawnActor<AAIController>());
+			Minds[i]->Possess(Men[i]);
+			Minds[i]->GetPathFollowingComponent()->OnRequestFinished.AddLambda([&Went, &Men, &Minds, &Tick, i](FAIRequestID, const FPathFollowingResult& Result)
+			{
+				Went[i].At = Went[i].At ? Went[i].At : Tick;
+				Went[i].Where = Men[i]->GetActorLocation();
+				Went[i].How = Result.Code;
+				Went[i].bThere = Minds[i]->GetPathFollowingComponent()->DidMoveReachGoal();
+			});
+		}
+		for (; Tick < Longest; Tick++)
+		{
+			for (int32 i = 0; i < Num && Tick == 10; i++)
+			{
+				if (Walks[i].bToOne)
+				{
+					Minds[i]->MoveToActor(Man(Walks[i].To), NearOne);
+				}
+				else
+				{
+					Minds[i]->MoveToLocation(Walks[i].To);
+				}
+			}
+			GFrameCounter++;
+			World->Tick(LEVELTICK_All, 1 / 60.0f);
+			for (int32 i = 0; i < Num && Tick % 6 == 0; i++)
+			{
+				Went[i].By.Add(Men[i]->GetActorLocation());
+			}
+			for (int32 i = 0; i < Num && Tick == 12; i++)
+			{
+				if (const FNavPathSharedPtr Its = Minds[i]->GetPathFollowingComponent()->GetPath())
+				{
+					for (const FNavPathPoint& Point : Its->GetPathPoints()) Went[i].Points.Add(Point.Location);
+				}
+			}
+		}
+		for (AActor* One : FActorRange(World)) One->RouteEndPlay(EEndPlayReason::LevelTransition);
+		World->DestroyWorld(true);
+		World->SetPhysicsScene(nullptr);
+		GEngine->DestroyWorldContext(World);
+		return Went;
+	}
+
+	FString Said(const TArray<FVector>& Points, int32 Each = 1)
+	{
+		FString All;
+		for (int32 i = 0; i < Points.Num(); i += Each) All += FString::Printf(TEXT(" (%.0f %.0f %.0f)"), Points[i].X, Points[i].Y, Points[i].Z);
+		return All;
+	}
+
+	// How far a point is from a line of others, on the ground
+	double Off(const FVector& At, const TArray<FVector>& Line)
+	{
+		double Least = MAX_dbl;
+		for (int32 i = 1; i < Line.Num(); i++)
+		{
+			Least = FMath::Min(Least, FMath::PointDistToSegment(FVector(At.X, At.Y, 0), FVector(Line[i - 1].X, Line[i - 1].Y, 0), FVector(Line[i].X, Line[i].Y, 0)));
+		}
+		return Least;
+	}
+
+	// One whose agent the level has no ground of, or that has none at all
+	void Lost(UWorld* World, FName Agent, const TCHAR* What)
+	{
+		AChaser* One = World->SpawnActor<AChaser>(FVector(0, 0, 91), FRotator::ZeroRotator);
+		One->SetActorLabel(TEXT("Guard"));
+		One->Path->Agent = Agent;
+		FListens Listens;
+		const bool bRefused = !FPurrBuild::Build(World);
+		Check(bRefused && Listens.Said.Contains(What), *FString::Printf(TEXT("one with no ground is said by its name: %s"), *Listens.Said.Left(400).Replace(TEXT("\n"), TEXT(" "))));
+		One->Destroy();
+	}
+
+	void Follow(UPurrMatch* Match, UWorld* World)
+	{
+		const TArray<FWent> Unreals = UnrealsOwn();
+		const TSet<AActor*> Before([&] { TSet<AActor*> Has; for (TActorIterator<AActor> One(World); One; ++One) Has.Add(*One); return Has; }());
+		FActorSpawnParameters Always;
+		Always.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		Unknown(World);
+		TArray<AChaser*> Its;
+		for (const FWalk& One : Walks)
+		{
+			AChaser* Made = World->SpawnActor<AChaser>(One.From, FRotator::ZeroRotator, Always);
+			Made->Goal = One.To;
+			Made->Lane = Its.Add(Made);
+			Made->FindComponentByClass<UCapsuleComponent>()->SetCapsuleSize(One.Radius, One.HalfHeight);
+			if (One.bToOne)
+			{
+				AChaser* Stands = World->SpawnActor<AChaser>(One.To, FRotator::ZeroRotator, Always);
+				Stands->GoAt = MAX_int32;
+				Made->Prey = Stands;
+			}
+		}
+		// Ground its own code makes, a raft that goes along, and who crosses it
+		World->SpawnActor<ARaft>(FVector(0, -6000, 0), FRotator::ZeroRotator);
+		Lay(World, FVector(0, -6600, -50), FVector(1000, 1600, 100)); // What stands under it all along
+		AChaser* Rides = World->SpawnActor<AChaser>(FVector(-400, -6000, 111), FRotator::ZeroRotator, Always);
+		Rides->Goal = FVector(400, -5900, 20);
+
+		// A Blueprint's: sent once everything has spawned, its end heard, and a raft that a graph gives its ground
+		FFlowDrawing On(TEXT("BP_Follower"), ASimulatedActor::StaticClass());
+		USimpleConstructionScript* Parts = On.Blueprint->SimpleConstructionScript;
+		USCS_Node* Capsule = Parts->CreateNode(UCapsuleComponent::StaticClass(), TEXT("Capsule"));
+		CastChecked<UCapsuleComponent>(Capsule->ComponentTemplate)->SetCapsuleSize(34, 88);
+		CastChecked<UCapsuleComponent>(Capsule->ComponentTemplate)->SetCollisionProfileName(TEXT("Pawn"));
+		Parts->AddNode(Capsule);
+		Parts->AddNode(Parts->CreateNode(UPurrCharacterMovement::StaticClass(), TEXT("Movement")));
+		USCS_Node* Path = Parts->CreateNode(UPurrPathFollowing::StaticClass(), TEXT("Path"));
+		Parts->AddNode(Path);
+		On.Variable(TEXT("Goal"), FDrawing::Type(S::PC_Struct, TBaseStructure<FVector>::Get()));
+		On.Variable(TEXT("Heard"), FDrawing::Type(S::PC_Int));
+		On.Variable(TEXT("There"), FDrawing::Type(S::PC_Boolean));
+		On.Variable(TEXT("Asked"), FDrawing::Type(S::PC_Byte, StaticEnum<EMoveRequestResult>()));
+		On.Variable(TEXT("How"), FDrawing::Type(S::PC_Byte, StaticEnum<EMoveResult>()));
+		On.Compile();
+		On.From(On.Event(TEXT("OnSpawned")));
+		On.Do(On.Call(UKismetSystemLibrary::StaticClass(), TEXT("DelayUntilNextTick")));
+		UEdGraphNode* Go = On.Do(On.Call(UPurrPathFollowing::StaticClass(), TEXT("MoveToLocation")));
+		On.Wire(On.Get(TEXT("Path")), TEXT("Path"), Go, TEXT("self"));
+		On.Wire(On.Get(TEXT("Goal")), TEXT("Goal"), Go, TEXT("Dest"));
+		On.Say(Go, TEXT("Radius"), TEXT("20"));
+		On.Keep(TEXT("Asked"), Go);
+		UEdGraphNode* Done = On.Add<UK2Node_MatchEvent>([](UK2Node_MatchEvent* Node) { Node->Event = FMoveCompleted::StaticStruct(); });
+		GetDefault<S>()->SplitPin(On.Pin(Done, TEXT("Event"), EGPD_Output));
+		On.From(Done);
+		On.Wire(Done, TEXT("Event_Result"), On.Do(On.Set(TEXT("How"))), TEXT("How"));
+		On.Grow(TEXT("Heard"));
+		UEdGraphNode* Reached = On.Call(UPurrPathFollowing::StaticClass(), TEXT("DidMoveReachGoal"));
+		On.Wire(On.Get(TEXT("Path")), TEXT("Path"), Reached, TEXT("self"));
+		On.Keep(TEXT("There"), Reached);
+		UClass* Follower = On.Compile();
+		const auto Sent = [&](const FVector& From, const FVector& To)
+		{
+			ASimulatedActor* Made = World->SpawnActor<ASimulatedActor>(Follower, From, FRotator::ZeroRotator, Always);
+			*Made->GetClass()->FindPropertyByName(TEXT("Goal"))->ContainerPtrToValuePtr<FVector>(Made) = To;
+			return Made;
+		};
+		FFlowDrawing Raft(TEXT("BP_Raft"), ASimulatedActor::StaticClass());
+		Raft.Variable(TEXT("Floor"), FDrawing::Type(S::PC_Struct, FMatchMesh::StaticStruct()));
+		Raft.Compile();
+		Raft.From(Raft.Event(TEXT("OnSpawned")));
+		UEdGraphNode* Grid = Raft.Do(Raft.Call(UPurrMatchNodes::StaticClass(), TEXT("MatchMeshAddGrid")));
+		Raft.Wire(Raft.Get(TEXT("Floor")), TEXT("Floor"), Grid, TEXT("Mesh"));
+		Raft.Say(Grid, TEXT("Size"), TEXT("(X=1000,Y=1000)"));
+		Raft.Say(Grid, TEXT("Cells"), TEXT("(X=1,Y=1)"));
+		UEdGraphNode* Nav = Raft.Do(Raft.Call(UPurrMatchNodes::StaticClass(), TEXT("MatchNavMeshFromMesh")));
+		Raft.Wire(Raft.Get(TEXT("Floor")), TEXT("Floor"), Nav, TEXT("Mesh"));
+		UEdGraphNode* Lays = Raft.Do(Raft.Call(UPurrMatchNodes::StaticClass(), TEXT("MatchNavigationSetGround")));
+		Raft.Wire(Nav, TEXT("ReturnValue"), Lays, TEXT("Ground"));
+		World->SpawnActor<ASimulatedActor>(Raft.Compile(), FVector(0, -9000, 0), FRotator::ZeroRotator);
+		Lay(World, FVector(0, -9000, -50), FVector(1000, 1000, 100)); // What it stands on there
+		ASimulatedActor* Drawn[] = { Sent(FVector(1700, 1700, 91), FVector(1200, 1300, 0)), Sent(FVector(-400, -9000, 91), FVector(400, -8800, 0)) };
+
+		const bool bBuilt = FPurrBuild::Build(World);
+		for (const FDrawing* Of : { static_cast<const FDrawing*>(&On), static_cast<const FDrawing*>(&Raft) })
+		{
+			for (const UEdGraphNode* Node : Of->Graph->Nodes)
+			{
+				if (Node->bHasCompilerMessage)
+				{
+					UE_LOG(LogTemp, Display, TEXT("PURR_TEST      %s: %s"), *Node->GetNodeTitle(ENodeTitleType::ListView).ToString(), *Node->ErrorMsg);
+				}
+			}
+		}
+		Check(bBuilt && Match->Start(FString()), TEXT("a level whose Actors walk by a Purr Path Following builds"));
+		TArray<TArray<FVector>> By;
+		By.SetNum(Its.Num());
+		for (int32 Frame = 0; Frame < Longest * 2 && Match->GetTick() < Longest; Frame++)
+		{
+			Match->Advance(1 / 60.0f);
+			for (int32 i = 0; i < Its.Num() && Match->GetTick() == 40; i++)
+			{
+				const UPurrPathFollowing* Walk = Its[i]->Path;
+				const TArray<FVector> Points = Walk->GetPathPoints();
+				const bool bGoes = Walk->GetMoveStatus() == EMoveStatus::Moving && Points.Num() > 1 && Walk->GetImmediateMoveDestination() != FVector::ZeroVector && Walk->HasPartialPath() == (i == 2);
+				Check(bGoes && Walk->GoalActor == Its[i]->Prey, *FString::Printf(TEXT("this machine sees one go %s, by %d points"), Walks[i].What, Points.Num()));
+			}
+			for (int32 i = 0; i < Its.Num() && Frame % 6 == 0; i++)
+			{
+				By[i].Add(Its[i]->GetActorLocation());
+			}
+		}
+		for (int32 i = 0; i < Its.Num(); i++)
+		{
+			const AChaser& One = *Its[i];
+			const FWent& Is = Unreals[i];
+			double Far = 0;
+			for (const FVector& At : By[i])
+			{
+				Far = FMath::Max(Far, Off(At, Is.By));
+			}
+			UE_LOG(LogTemp, Display, TEXT("PURR_TEST      %s: Unreal's is done in tick %d at %s, result %d, there %d; the match's in tick %d at %s, result %d, there %d, %d events, %.0f cm off its way at most"), Walks[i].What,
+				Is.At, *Is.Where.ToCompactString(), Is.How, Is.bThere, One.CameAt, *One.CameTo.ToCompactString(), int32(One.Came), One.Path->DidMoveReachGoal(), One.Moves, Far);
+			UE_LOG(LogTemp, Display, TEXT("PURR_TEST      Unreal's path is%s, and it went by%s"), *Said(Is.Points), *Said(Is.By, 5));
+			const int32 Result = Is.How == EPathFollowingResult::Success ? int32(EMoveResult::Success) : Is.How == EPathFollowingResult::Blocked ? int32(EMoveResult::Blocked) : -1;
+			Check(One.Moves == 1 && int32(One.Came) == Result && One.Path->DidMoveReachGoal() == Is.bThere, *FString::Printf(TEXT("%s, it ends as an AI Controller's move does"), Walks[i].What));
+			Check(FMath::Abs(One.CameAt - Is.At) <= 6 + Is.At / 20 && FVector::Dist(One.CameTo, Is.Where) < 40 && Far < 60, *FString::Printf(TEXT("%s, by its way, when and where that does"), Walks[i].What));
+		}
+		Check(Rides->Moves == 1 && Rides->Came == EMoveResult::Success && Rides->Path->DidMoveReachGoal(), *FString::Printf(TEXT("one crosses a raft whose own code makes its ground: at %s"), *Rides->CameTo.ToString()));
+		for (const ASimulatedActor* One : Drawn)
+		{
+			const FVector At = One->GetActorLocation(), To = Read<FVector>(One, TEXT("Goal"));
+			Check(Read<uint8>(One, TEXT("Asked")) == uint8(EMoveRequestResult::RequestSuccessful) && Read<uint8>(One, TEXT("How")) == uint8(EMoveResult::Success) && Read<int32>(One, TEXT("Heard")) == 1 && Read<bool>(One, TEXT("There")) && FVector::Dist2D(At, To) < 60,
+				*FString::Printf(TEXT("a graph sends one to %s and hears it come: it's at %s"), *To.ToCompactString(), *At.ToCompactString()));
+		}
+		Match->Stop();
+
+		// Nothing to walk, and an agent none of the ground is for
+		const auto Says = [World](const TCHAR* What, const TCHAR* Whose)
+		{
+			FListens Listens;
+			const bool bRefused = !FPurrBuild::Build(World);
+			Check(bRefused && Listens.Said.Contains(What) && Listens.Said.Contains(Whose), *FString::Printf(TEXT("the build says it: %s"), *Listens.Said.Left(400).Replace(TEXT("\n"), TEXT(" "))));
+		};
+		for (TActorIterator<ARaft> One(World); One; ++One) One->Destroy();
+		for (TActorIterator<ASimulatedActor> One(World); One; ++One) if (One->GetClass() == Raft.Blueprint->GeneratedClass) One->Destroy();
+		Raft.Blueprint->SimpleConstructionScript->AddNode(Raft.Blueprint->SimpleConstructionScript->CreateNode(UPurrPathFollowing::StaticClass(), TEXT("Path")));
+		ASimulatedActor* Lame = World->SpawnActor<ASimulatedActor>(Raft.Compile(), FVector(0, -9000, 0), FRotator::ZeroRotator);
+		Lame->SetActorLabel(TEXT("Lame"));
+		Says(TEXT("has a Purr Path Following and no Purr Character Movement"), TEXT("Lame"));
+		Lame->Destroy();
+		Lost(World, TEXT("Tiny"), TEXT("Guard has a Purr Path Following that walks the NavMesh of the agent \"Tiny\""));
+		for (TActorIterator<AActor> One(World); One; ++One)
+		{
+			if (!Before.Contains(*One))
+			{
+				One->Destroy();
+			}
+		}
+	}
+
 	// Saved, and read as another level of a match is, with no navigation system; and with its tiles in cells of their own
 	void Saved()
 	{
@@ -389,6 +704,7 @@ namespace
 		}
 		Check(Said.Contains(TEXT("Scout.cpp:19:")) && Said.Contains(TEXT("PUE0088")) && Said.Contains(TEXT("Add a Nav Mesh Bounds Volume")), *FString::Printf(TEXT("and it's said where it asks, with what to do: %s"), *Said.Left(300).Replace(TEXT("\n"), TEXT(" "))));
 		Scout->Destroy();
+		Lost(World, NAME_None, TEXT("Guard has a Purr Path Following that walks a baked NavMesh, and the match has none. Add a Nav Mesh Bounds Volume"));
 	}
 }
 
@@ -409,6 +725,7 @@ void CheckNavigation(UPurrMatch* Match, UWorld* World)
 	{
 		Survey(Match, World, System);
 		Walk(Match, World);
+		Follow(Match, World);
 	}
 	if (System)
 	{
