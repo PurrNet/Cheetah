@@ -43,6 +43,9 @@ namespace UnityEngine.AI
         public bool hasPath => false;
         public bool isStopped { get; set; }
         public bool isOnNavMesh => false;
+        public bool updateRotation { get; set; }
+        public int avoidancePriority { get; set; }
+        public NavMeshPathStatus pathStatus => NavMeshPathStatus.PathInvalid;
         public Vector3 velocity { get; set; }
         public NavMeshPath path { get; set; }
         public bool SetDestination(Vector3 target) => false;

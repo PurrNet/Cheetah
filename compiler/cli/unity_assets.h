@@ -229,6 +229,7 @@ void unity_assets_set_meshes(bool required);
 #define PURR_MESH_COLLIDER_GUID "7b3c8d42e6a94520b11f3d7e9c5a2b43" // PurrMeshCollider.cs.meta's (Runtime/Api)
 #define PURR_CHUNK_VIEWER_GUID "5f8a2b75d9e14842b33f5a9b2e7c4d65"  // PurrChunkViewer.cs.meta's (Runtime/Api)
 #define PURR_CAR_GUID "495488126f3542dea596692d50ce9fc0"           // PurrCar.cs.meta's (Runtime/Api)
+#define PURR_NAVMESH_AGENT_GUID "6a499d28b63948818e3ca02520449402" // PurrNavMeshAgent.cs.meta's (Runtime/Api)
 
 // The packages that come with purr the scenes and prefabs in `assets` ask for, by their lines' names in a purr.packages
 // (packages_set_unity_builtins), into `names`, which has room for four: box3d, box2d, animator and chunks, by their

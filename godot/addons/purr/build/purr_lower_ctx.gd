@@ -32,10 +32,11 @@ class _Needs:
 	var vehicle := 0     # a car's Vehicles.Vehicle (engine_force, steering, brake): 1 read, 2 written
 	var chunks_streaming := 0 # Chunks.Streaming singleton: 1 read, 2 written
 	var animator := 0         # Animator.Animated component: 1 read, 2 written
+	var agent := 0            # Navigation.Follower component, its PurrNavigationAgent3D's: 1 read, 2 written
 	var random := false       # the match's random numbers (randf, randi): no parameter, and what a worker can't use
 
 	func key() -> String:
-		return "%s%d%s%s%d%s%d%s%s%d%s%s%s%s%d%d%d%d%d%s%d" % [inputs, comp, parents, statics, xf, time, time_scale, devices, screen, world, physics, view_time, queries, me, layers, character, character3d, chunks_streaming, animator, random, vehicle]
+		return "%s%d%s%s%d%s%d%s%s%d%s%s%s%s%d%d%d%d%d%d%s%d" % [inputs, comp, parents, statics, xf, time, time_scale, devices, screen, world, physics, view_time, queries, me, layers, character, character3d, chunks_streaming, animator, agent, random, vehicle]
 
 
 const TYPES := PurrLower.TYPES
@@ -348,10 +349,10 @@ func _block(stmts: Array, depth: int) -> Array:
 				if t == "" or purr == "":
 					if type.begins_with("Dictionary["):
 						lower._type_error(s.line, s.col, "PGD0008", "`%s`" % s.name, type, "var %s: Dictionary[int, int] = {}" % s.name)
-					elif r[1] != "":
-						err(s, "PGD0008", "`%s` can't hold %s in simulated code. Keep a number, a vector, a String, a simulated node or an `Array[T]` of them." % [s.name, "a " + r[1] if type == "" else "a " + type])
 					elif lower.instead("", type) != "":
 						err(s, "PGD0008", lower.instead("`%s`" % s.name, type))
+					elif r[1] != "":
+						err(s, "PGD0008", "`%s` can't hold %s in simulated code. Keep a number, a vector, a String, a simulated node or an `Array[T]` of them." % [s.name, "a " + r[1] if type == "" else "a " + type])
 					else:
 						err(s, "PGD0008", "Give `%s` a supported type, e.g. `var %s: float = 0.0`." % [s.name, s.name])
 					locals[s.name] = "Failed"
@@ -385,7 +386,7 @@ func _block(stmts: Array, depth: int) -> Array:
 				s = _in_place(s)
 				if s.is_empty():
 					continue
-				if _query_assign(s) or _shape_assign(s, pad, out) or PurrLowerOff.assign(self, s, pad, out) or PurrLowerVehicle.assign(self, s, pad, out) or PurrLowerShape.assign(self, s, pad, out) or PurrLowerRay.assign(self, s, pad, out) or _layer_assign(s, pad, out) or _match_assign(s, pad, out) or PurrLowerRects.assign(self, s, pad, out):
+				if _query_assign(s) or _shape_assign(s, pad, out) or PurrLowerOff.assign(self, s, pad, out) or PurrLowerVehicle.assign(self, s, pad, out) or PurrLowerShape.assign(self, s, pad, out) or PurrLowerRay.assign(self, s, pad, out) or PurrLowerAgent.assign(self, s, pad, out) or _layer_assign(s, pad, out) or _match_assign(s, pad, out) or PurrLowerRects.assign(self, s, pad, out):
 					continue
 				var spawned := _spawn_assign(s, pad, out)
 				if spawned or _pixel_kept(s):
@@ -1064,7 +1065,7 @@ func _written_list(s: Dictionary, it: Dictionary, pad: String, out: Array) -> Ar
 # for it: an inner block's statement is met before the one holding it, and kept
 func _needs_now() -> Array:
 	return [needs.xf, needs.character + needs.character3d + needs.vehicle, needs.comp, needs.world, needs.layers, needs.animator,
-		needs.parents.size()]
+		needs.parents.size(), needs.agent]
 
 
 func _note_firsts(s: Dictionary, had: Array) -> void:
@@ -1078,7 +1079,7 @@ func _note_firsts(s: Dictionary, had: Array) -> void:
 				lower.note_place(info.name, firsts[key], info.file)
 
 
-const FIRSTS := ["xf", "character", "write", "world", "layers", "animator", "parents"]
+const FIRSTS := ["xf", "character", "write", "world", "layers", "animator", "parents", "agent"]
 
 
 # ---------------------------------------------------------------------------
@@ -2050,7 +2051,7 @@ func _worker_reach(next: Dictionary) -> void:
 		reached = "reads Input"
 	elif n.time or n.time_scale > 0 or n.view_time:
 		reached = "reads the match's clock"
-	elif n.xf > 0 or n.character > 0 or n.character3d > 0 or n.vehicle > 0 or n.layers > 0 or n.animator > 0 or n.me:
+	elif n.xf > 0 or n.character > 0 or n.character3d > 0 or n.vehicle > 0 or n.layers > 0 or n.animator > 0 or n.agent > 0 or n.me:
 		reached = "reaches its node"
 	elif n.world > 0 or n.physics or not n.queries.is_empty() or n.chunks_streaming > 0:
 		reached = "reaches the match"
@@ -2085,6 +2086,7 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 	# Both APIs write the same group. Capture the last executed value before add_child,
 	# and keep the returned entity for calls after it, even in a system without a parent.
 	var added := false
+	var added_inside := false   # ...in a branch or a loop, whose entity the lines after that may want
 	var sets_position := false
 	var sets_rotation := false
 	for pair in _all_stmts(rest):
@@ -2095,6 +2097,7 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 			if (callee.k == "name" and callee.id in ["add_child", "add_sibling"]) \
 					or (callee.k == "attr" and callee.name in ["add_child", "add_sibling"]):
 				added = true
+				added_inside = added_inside or pair[1]
 			elif callee.k == "attr" and callee.obj.k == "name" and r.e.args.size() == 2 \
 					and ((callee.obj.id == "Visibility" and callee.name == "set_group") \
 					or (callee.obj.id == "Chunks" and callee.name == "attach")):
@@ -2112,8 +2115,11 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 					sp.needs_ent = true
 				_: sp.fields = true
 		elif r.k == "expr" and r.e.k == "call" and r.e.callee.k == "attr" and r.e.callee.obj.k == "name" \
-				and r.e.callee.obj.id == s.name and r.e.callee.name == "give_ownership":
-			sp.owner = "%s__owner" % s.name
+				and r.e.callee.obj.id == s.name and r.e.callee.name in ["give_ownership", "remove_ownership"]:
+			if added:
+				sp.needs_ent = true
+			elif r.e.callee.name == "give_ownership":
+				sp.owner = "%s__owner" % s.name
 		elif r.k == "expr" and r.e.k == "call" and r.e.callee.k == "attr" and r.e.callee.obj.k == "name" \
 				and r.e.callee.obj.id == "Chunks" and r.e.callee.name == "set_viewer" and r.e.args.size() >= 2 \
 				and r.e.args[0].k == "name" and r.e.args[0].id == s.name:
@@ -2125,6 +2131,9 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 	var rot_out := "out mut var " if sets_rotation else "out var "
 	out.append({"text": "%s%s%s %s = Godot.Scenes.%s(%s, %s, %s);" % [pad, "mut " if sp.fields else "", cls,
 		s.name, cls, scene, pos_out + sp.position, rot_out + sp.rotation], "line": s.line})
+	if sp.needs_ent and added_inside:
+		sp.ent_said = true
+		out.append({"text": "%smut Entity %s = default;" % [pad, sp.ent], "line": s.line})
 	if sp.owner != "":   # set where the lines give it, in a branch or a loop too: owned as they run
 		out.append({"text": "%smut PlayerID %s = default;" % [pad, sp.owner], "line": s.line})
 		out.append({"text": "%smut bool %s__owned = false;" % [pad, s.name], "line": s.line})
@@ -2236,11 +2245,16 @@ func _spawn_call(s: Dictionary, pad: String, out: Array) -> bool:
 		if name == "give_ownership":
 			var pv := expr(e.args[0]) if not e.args.is_empty() else ["default", "PlayerID"]
 			var pid := _as_player_id(pv)
+			if sp.done:   # Added already: its entity is given it, as any node is
+				out.append({"text": "%s%s.Add(Owner { player = %s });" % [pad, sp.ent, pid], "line": s.line})
+				return true
 			out.append({"text": "%s%s = %s;" % [pad, sp.owner, pid], "line": s.line})
 			out.append({"text": "%s%s__owned = true;" % [pad, e.callee.obj.id], "line": s.line})
 			return true
 		if name == "remove_ownership":
-			if sp.owner != "":
+			if sp.done:
+				out.append({"text": "%s%s.Remove(Owner);" % [pad, sp.ent], "line": s.line})
+			elif sp.owner != "":
 				out.append({"text": "%s%s = default;" % [pad, sp.owner], "line": s.line})
 				out.append({"text": "%s%s__owned = false;" % [pad, e.callee.obj.id], "line": s.line})
 			return true
@@ -2293,7 +2307,7 @@ func _spawn_call(s: Dictionary, pad: String, out: Array) -> bool:
 		# Another node, named: where there's none, this line's SetParent says so
 		var named := parent != "" and parent != me() and parent != "world.Parent(%s)" % me()
 		if sp.needs_ent or named:
-			out.append({"text": "%svar %s = %s;" % [pad, sp.ent, spawn_call], "line": s.line})
+			out.append({"text": "%s%s%s = %s;" % [pad, "" if sp.get("ent_said", false) else "var ", sp.ent, spawn_call], "line": s.line})
 			if named:
 				out.append({"text": "%s%s.SetParent(%s, false);%s" % [pad, sp.ent, parent, PurrLowerOff.moved(sp.ent)], "line": s.line})
 			if sp.get("mode", "") != "":
@@ -3559,6 +3573,8 @@ func _name(e: Dictionary, target: bool) -> Array:
 		return own
 	if sys_params.has(id):
 		var sp: Dictionary = sys_params[id]
+		if sp.kind == "agent":
+			return [id, PurrLowerAgent.TYPE]
 		return [me(), "Entity:" + sp.cls if sp.cls != "" else "Entity"]
 	if locals.get(id, "") == "Failed":
 		return ["", ""]   # its problem is said where it was declared
@@ -3608,6 +3624,8 @@ func _name(e: Dictionary, target: bool) -> Array:
 	if not info.is_empty() and info.get("animators", {}).has(id):
 		lower.uses_animator = true
 		return ["anim", "PurrAnimator"]
+	if PurrLowerAgent.of_class(self, id):
+		return PurrLowerAgent.own(self)
 	if target and _own_pedals(e):
 		err(e, "PGD0128", "`%s` is the PurrCar right under this node, so it can't become another. Keep another car's in a field of its own: `var other: PurrCar`." % id)
 		return ["", ""]
@@ -3695,6 +3713,9 @@ func _name(e: Dictionary, target: bool) -> Array:
 		return ["", ""]
 	if PurrLower.INSTEAD.has(id):
 		err(e, "PGD0018", lower.instead("This", id), id)
+		return ["", ""]
+	if PurrLowerAgent.godots(id) != "":
+		err(e, PurrLowerAgent.CODE, PurrLowerAgent.godots(id), id)
 		return ["", ""]
 	err(e, "PGD0018", "Unknown simulation value `%s`. Declare a field or read local values in a view." % id, id)
 	return ["", ""]
@@ -4383,6 +4404,8 @@ func _attr(e: Dictionary, target: bool) -> Array:
 		return _tracked_attr(e, o[0], name, target)
 	if o[1] == "PurrAnimator":
 		return _animator_attr(e, o[0], name, target)
+	if o[1] == PurrLowerAgent.TYPE:
+		return PurrLowerAgent.read(self, e, o[0], name, target)
 	if o[1] == "PurrAnimatorStateInfo":
 		return _animator_state_attr(e, o[0], name, target)
 	if o[1] == "PurrAnimatorTransitionInfo":
@@ -4446,7 +4469,9 @@ func _attr(e: Dictionary, target: bool) -> Array:
 				return ["", ""]
 			needs.world = maxi(needs.world, 1)
 			return ["world.Get<%s>(%s).%s" % [owner, o[0], name], lower.field_ctx_type(lower._classes[owner].fields[name], owner)]
-		if other == "":
+		if other == "" and e.has("obj") and PurrLowerAgent.godots(_gd_text(e.obj)) != "":
+			err(e, PurrLowerAgent.CODE, PurrLowerAgent.godots(_gd_text(e.obj)))
+		elif other == "":
 			err(e, "PGD0060", "Can't read `%s` without the node's class. Write `(node as Target).%s` or type the variable (`var t: Target`)." % [name, name], _godots(name))
 		else:
 			err(e, "PGD0060", "%s has no simulated field `%s`. Fields starting with `_` are local." % [other, name])
@@ -4470,8 +4495,8 @@ func _attr(e: Dictionary, target: bool) -> Array:
 const MATH := {"abs": "Abs", "absf": "Abs", "absi": "Abs", "sign": "Sign", "signf": "Sign", "signi": "Sign",
 	"min": "Min", "minf": "Min", "mini": "Min", "max": "Max", "maxf": "Max", "maxi": "Max", "clamp": "Clamp",
 	"clampf": "Clamp", "clampi": "Clamp", "floor": "Floor", "floorf": "Floor", "ceil": "Ceil", "ceilf": "Ceil",
-	"sqrt": "Sqrt", "sin": "Sin", "cos": "Cos", "tan": "Tan", "asin": "Asin",
-	"acos": "Acos", "atan": "Atan", "atan2": "Atan2", "pow": "Pow", "exp": "Exp", "log": "Log", "lerp": "Lerp",
+	"sqrt": "Sqrt", "sin": "Sin", "cos": "Cos", "tan": "Tan",
+	"atan": "Atan", "atan2": "Atan2", "pow": "Pow", "exp": "Exp", "log": "Log", "lerp": "Lerp",
 	"lerpf": "Lerp", "move_toward": "MoveTowards", "deg_to_rad": "Radians", "rad_to_deg": "Degrees", "smoothstep": "SmoothStep"}
 const VECTOR_METHODS := {"length": ["Length", "float"], "length_squared": ["LengthSq", "float"],
 	"normalized": ["Normalize", ""], "dot": ["Dot", "float"], "cross": ["Cross", ""],
@@ -4634,9 +4659,14 @@ func _called(e: Dictionary) -> Array:
 			return ["%s.count" % callee.obj.id, "int"]
 		err(e, "PGD0089", "Shape query results support `size()`, `is_empty()` and `for r in %s:`." % callee.obj.id)
 		return ["", ""]
+	if callee.k == "attr" and callee.obj.k == "name" and PurrLowerAgent.godots(callee.obj.id) != "":
+		err(e, PurrLowerAgent.CODE, PurrLowerAgent.godots(callee.obj.id))
+		return ["", ""]
 	if callee.k == "attr" and callee.obj.k == "name" and sys_params.has(callee.obj.id):
 		if sys_params[callee.obj.id].kind == "animator":
 			return _animator_method(e, callee.obj.id, callee.name, callee.obj.id)
+		if sys_params[callee.obj.id].kind == "agent":
+			return PurrLowerAgent.call_on(self, e, callee.obj.id, callee.name)
 		var spc := _sys_param_call(e, callee.obj.id, callee.name)
 		if not spc.is_empty():
 			return spc
@@ -4868,9 +4898,11 @@ func _called(e: Dictionary) -> Array:
 		texts.append(a[0])
 	var joined := ", ".join(texts)
 	if callee.k == "name":
+		if args.is_empty() and _EMPTY.has(name):
+			return [_EMPTY[name], name]
 		match name:
-			"PackedInt32Array", "PackedFloat32Array", "PackedVector2Array", "PackedVector3Array", "PackedColorArray" when args.size() == 1:
-				return [joined, PurrLower.PACKED_ARRAYS[name][1]]
+			"PackedInt32Array", "PackedFloat32Array", "PackedVector2Array", "PackedVector3Array", "PackedColorArray" when args.size() < 2:
+				return [joined if not args.is_empty() else "[]", PurrLower.PACKED_ARRAYS[name][1]]
 			"Vector3": return ["float3(%s)" % joined, "Vector3"]
 			"Vector4": return ["float4(%s)" % joined, "Vector4"]
 			"Vector2": return ["float2(%s)" % joined, "Vector2"]
@@ -5005,6 +5037,9 @@ func _called(e: Dictionary) -> Array:
 			err(e, "PGD0020", "`%s` isn't supported in simulated code. Use `randf()`, `randi()`, `randf_range()` or `randi_range()`." % name)
 			return ["", ""]
 		var extra_hint := ""
+		if PurrLower.INSTEAD.has(name):
+			err(e, "PGD0021", lower.instead("This", name), name)
+			return ["", ""]
 		if NOT_THERE.has(name):
 			err(e, "PGD0020", "`%s` isn't in the match. %s" % [name, NOT_THERE[name]])
 			return ["", ""]
@@ -5045,6 +5080,8 @@ func _called(e: Dictionary) -> Array:
 		return _audience_method(e, o[0], name, args)
 	if o[1] == "PurrAnimator":
 		return _animator_method(e, o[0], name, "")
+	if o[1] == PurrLowerAgent.TYPE:
+		return PurrLowerAgent.call_on(self, e, o[0], name)
 	if o[1] == "PurrAnimatorStateInfo":
 		return _animator_state_method(e, o[0], name)
 	if o[1] == "PurrAnimatorTransitionInfo":
@@ -5097,9 +5134,9 @@ func _called(e: Dictionary) -> Array:
 				needs.world = 2
 				lower._helpers_used["Impulse"] = true
 				return ["Godot.Impulse(world, %s, %s)" % [o[0], joined], "void"]
-			"apply_central_force", "apply_torque", "apply_torque_impulse", "apply_impulse", "apply_force" when not lower.flat:
+			"apply_central_force", "apply_torque", "apply_torque_impulse", "apply_impulse", "apply_force":
 				needs.world = 2
-				return _force_3d(e, name, "edited.", o[0])
+				return _force_2d(e, name, "edited.", o[0]) if lower.flat else _force_3d(e, name, "edited.", o[0])
 			"give_ownership":
 				if args.size() != 1:
 					err(e, "PGD0100", "`give_ownership` takes one player: `give_ownership(player)`.")
@@ -5911,56 +5948,62 @@ func _force_3d(e: Dictionary, name: String, of: String, other := "") -> Array:
 	return [change % values, "void"]
 
 
-# Godot's own methods of a 2D body this node is: a RigidBody2D's forces and impulses (a force is the step's: its
-# impulse over the tick, as Godot's apply_force lasts one physics frame), a CharacterBody2D's move_and_slide and what
-# its last move met. [] for none of these
+# The same of a 2D rigid body, whose turns are amounts
 #
 #     apply_central_impulse(j)          body.impulse += j
 #     apply_impulse(j, at)              body.impulse += j; body.turn += at.x * j.y - at.y * j.x
 #     apply_force(f, at)                ... the same, times time.dt
 #     apply_torque_impulse(t)           body.turn += t
+func _force_2d(e: Dictionary, name: String, of: String, other := "") -> Array:
+	var f: Array = FORCES[name]
+	var n: int = e.args.size()
+	var torque := "torque" in name
+	if n < f[0] or n > f[1]:
+		err(e, "PGD0094", "`%s` needs %s." % [name, "a Vector2 and an offset from the body's center (`%s(Vector2(0, -100), Vector2(8, 0))`)" % name if f[1] == 2 else ("an amount (float)" if torque else "a Vector2")])
+		return ["", ""]
+	var a := expr(e.args[0])
+	if a[0] == "":
+		return ["", ""]
+	if a[1] != ("float" if torque else "Vector2") and not (torque and a[1] == "int"):
+		err(e.args[0], "PGD0094", "`%s` needs %s. This is a %s." % [name, "a float" if torque else "a Vector2", a[1]])
+		return ["", ""]
+	var amount: String = a[0]
+	if f[2]:
+		needs.time = true
+		amount = "(%s) * time.dt" % amount
+	if torque or n == 1:
+		var field := "turn" if torque else "impulse"
+		return ["%s%s += %s" % [of, field, amount] if other == "" else _edited("Box2D.Body", other, "edited.%s += %%s;" % field, [amount]), "void"]
+	var at := expr(e.args[1])
+	if at[0] == "":
+		return ["", ""]
+	if at[1] != "Vector2":
+		err(e.args[1], "PGD0094", "The position in `%s` must be a Vector2 offset from the body's center. This is a %s." % [name, at[1]])
+		return ["", ""]
+	# Its turn: where it pushes across the push (Godot's position is from the body's middle, in the world's axes)
+	if other != "":
+		return [_edited("Box2D.Body", other, "var push = %s; var at = %s; edited.impulse += push; edited.turn += at.x * push.y - at.y * push.x;", [amount, at[0]]), "void"]
+	var j := "(%s)" % amount
+	return ["%simpulse += %s; %sturn += (%s).x * %s.y - (%s).y * %s.x" % [of, j, of, at[0], j, at[0], j], "void"]
+
+
+# Godot's own methods of a 2D body this node is: a RigidBody2D's forces and impulses (a force is the step's: its
+# impulse over the tick, as Godot's apply_force lasts one physics frame), a CharacterBody2D's move_and_slide and what
+# its last move met. [] for none of these
+#
+#     apply_impulse(j, at)              _force_2d
 #     move_and_slide()                  Godot.MoveAndSlide(physics, body, character, time.dt)
 #     is_on_floor()                     character.onFloor
 func _own_call_2d(e: Dictionary, name: String) -> Array:
 	var rigid: bool = info.base == "SimulatedRigidBody2D"
 	var character: bool = info.base == "SimulatedCharacterBody2D"
 	var n: int = e.args.size()
-	var forces := {"apply_central_impulse": [1, 1, false, false], "apply_impulse": [1, 2, true, false],
-		"apply_central_force": [1, 1, false, true], "apply_force": [1, 2, true, true],
-		"apply_torque_impulse": [1, 1, false, false], "apply_torque": [1, 1, false, true]}
-	if forces.has(name):
+	if FORCES.has(name):
 		if not rigid:
 			err(e, "PGD0094", "`%s` is only for a RigidBody2D. %s extends %s%s." % [name, info.name, info.base, ", which moves with `velocity` and `move_and_slide()`" if character else ""])
 			return ["", ""]
-		var f: Array = forces[name]
-		if n < f[0] or n > f[1]:
-			err(e, "PGD0094", "`%s` needs %s." % [name, "a Vector2 and an offset from the body's center (`%s(Vector2(0, -100), Vector2(8, 0))`)" % name if f[2] else ("an amount (float)" if "torque" in name else "a Vector2")])
-			return ["", ""]
-		var a := expr(e.args[0])
-		if a[0] == "":
-			return ["", ""]
-		var torque := "torque" in name
-		if a[1] != ("float" if torque else "Vector2"):
-			err(e.args[0], "PGD0094", "`%s` needs %s. This is a %s." % [name, "a float" if torque else "a Vector2", a[1]])
-			return ["", ""]
 		needs.xf = 2
-		var amount: String = a[0]
-		if f[3]:
-			needs.time = true
-			amount = "(%s) * time.dt" % amount
-		if torque:
-			return ["body.turn += %s" % amount, "void"]
-		if n == 2:
-			var at := expr(e.args[1])
-			if at[0] == "":
-				return ["", ""]
-			if at[1] != "Vector2":
-				err(e.args[1], "PGD0094", "The position in `%s` must be a Vector2 offset from the body's center. This is a %s." % [name, at[1]])
-				return ["", ""]
-			# Its turn: where it pushes across the push (Godot's position is from the body's middle, in the world's axes)
-			var j := "(%s)" % amount
-			return ["body.impulse += %s; body.turn += (%s).x * %s.y - (%s).y * %s.x" % [j, at[0], j, at[0], j], "void"]
-		return ["body.impulse += %s" % amount, "void"]
+		return _force_2d(e, name, "body.")
 	var states := {"is_on_floor": ["character.onFloor", "bool"], "is_on_wall": ["character.onWall", "bool"],
 		"is_on_ceiling": ["character.onCeiling", "bool"], "is_on_floor_only": ["(character.onFloor && !character.onWall && !character.onCeiling)", "bool"],
 		"is_on_wall_only": ["(character.onWall && !character.onFloor && !character.onCeiling)", "bool"],
@@ -7303,6 +7346,11 @@ func _sum(e: Dictionary, name: String, sum: Array, on: String, type: String, arg
 	return [PurrLowerMath.written(sum, on, args, lower), gives]
 
 
+# What Godot makes of a type's name with nothing in its brackets
+const _EMPTY := {"Vector2": "float2(0.0, 0.0)", "Vector3": "float3(0.0, 0.0, 0.0)", "Vector4": "float4(0.0, 0.0, 0.0, 0.0)",
+	"Vector2i": "int2(0, 0)", "Vector3i": "int3(0, 0, 0)", "Color": "Color(0.0, 0.0, 0.0, 1.0)", "Quaternion": "quaternion.identity"}
+
+
 func _bad_arity(e: Dictionary, fn: String, want: int) -> Array:
 	err(e, "PGD0022", "`%s` takes %d argument%s." % [fn, want, "" if want == 1 else "s"])
 	return ["", ""]
@@ -7317,6 +7365,8 @@ static func _mangle_type(pt: String) -> String:
 
 func _sys_param_attr(e: Dictionary, pid: String, name: String, target: bool) -> Array:
 	var sp: Dictionary = sys_params[pid]
+	if sp.kind == "agent":
+		return PurrLowerAgent.read(self, e, pid, name, target)
 	if name == "process_mode":
 		return PurrLowerOff.read(self, e, [me(), "Entity:" + sp.cls if sp.cls != "" else "Entity"], target)
 	if name == "owner_id":
@@ -7474,36 +7524,12 @@ func _sys_param_call(e: Dictionary, pid: String, name: String) -> Array:
 	if is_flat:
 		var rigid: bool = sp.base == "SimulatedRigidBody2D"
 		var character: bool = sp.base == "SimulatedCharacterBody2D"
-		var forces := {"apply_central_impulse": [1, 1, false, false], "apply_impulse": [1, 2, true, false],
-			"apply_central_force": [1, 1, false, true], "apply_force": [1, 2, true, true],
-			"apply_torque_impulse": [1, 1, false, false], "apply_torque": [1, 1, false, true]}
-		if forces.has(name):
+		if FORCES.has(name):
 			if not rigid:
 				err(e, "PGD0094", "`%s` is only for a RigidBody2D. `%s` is %s." % [name, pid, sp.base])
 				return ["", ""]
-			var f: Array = forces[name]
-			var n_args: int = e.args.size()
-			if n_args < f[0] or n_args > f[1]:
-				err(e, "PGD0094", "`%s` takes %s." % [name, "one or two arguments" if f[2] else "one argument"])
-				return ["", ""]
-			var a := expr(e.args[0])
-			if a[0] == "":
-				return ["", ""]
-			var torque := "torque" in name
 			_mark_sys_body(bvar, sp.base, true)
-			var amount: String = a[0]
-			if f[3]:
-				needs.time = true
-				amount = "(%s) * time.dt" % amount
-			if torque:
-				return ["%s.turn += %s" % [bvar, amount], "void"]
-			if n_args == 2:
-				var at := expr(e.args[1])
-				if at[0] == "":
-					return ["", ""]
-				var j := "(%s)" % amount
-				return ["%s.impulse += %s; %s.turn += (%s).x * %s.y - (%s).y * %s.x" % [bvar, j, bvar, at[0], j, at[0], j], "void"]
-			return ["%s.impulse += %s" % [bvar, amount], "void"]
+			return _force_2d(e, name, bvar + ".")
 		var states := {"is_on_floor": ["character.onFloor", "bool"], "is_on_wall": ["character.onWall", "bool"],
 			"is_on_ceiling": ["character.onCeiling", "bool"], "is_on_floor_only": ["(character.onFloor && !character.onWall && !character.onCeiling)", "bool"],
 			"is_on_wall_only": ["(character.onWall && !character.onFloor && !character.onCeiling)", "bool"],
@@ -7615,17 +7641,17 @@ func _navigation_call(e: Dictionary, name: String) -> Array:
 		args.append(expr(a))
 		if args[-1][0] == "":
 			return ["", ""]
+	if name == "set_ground":
+		return _set_ground(e, args)
 	var takes: Array = {"find_path": [3, "from, to, corners"], "raycast": [2, "from, to"], "nearest": [1, "point"]}.get(name, [])
 	if takes.is_empty():
-		err(e, "PGD0022", "`Navigation` has no method `%s`. Use `find_path`, `raycast` or `nearest`, or make a mesh of code's own with `Navigation.NavMesh.from_mesh`." % name)
+		err(e, "PGD0022", "`Navigation` has no method `%s`. Use `find_path`, `raycast`, `nearest` or `set_ground`, or make a mesh of code's own with `Navigation.NavMesh.from_mesh`." % name)
 		return ["", ""]
 	if args.size() < takes[0] or args.size() > takes[0] + 1:
 		err(e, "PGD0022", "`Navigation.%s(%s[, mask])` takes %d or %d arguments." % [name, takes[1], takes[0], takes[0] + 1])
 		return ["", ""]
 	var mask: String = args[takes[0]][0] if args.size() > takes[0] else "-1"
-	# (a static function's callers may be any)
-	var whose: String = fclass if lower._classes.has(fclass) and not lower._find_func_any(fclass, fname).get("static", false) else ""
-	var ask := {"agent": "", "said": "Navigation." + name, "at": "%s:%d:%d" % [lower._file.trim_prefix("res://"), e.get("line", 0), e.get("col", 1)], "class": whose}
+	var ask := {"agent": "", "said": "Navigation." + name, "at": "%s:%d:%d" % [lower._file.trim_prefix("res://"), e.get("line", 0), e.get("col", 1)], "class": _navigates()}
 	if not planning and not lower.navigation_asks.has(ask):   # (an ancestor's function is lowered for each class that has it)
 		lower.navigation_asks.append(ask)
 	match name:
@@ -7639,6 +7665,23 @@ func _navigation_call(e: Dictionary, name: String) -> Array:
 	lower._extra_helpers["NavNearest_struct"] = NAV_NEAREST
 	lower._extra_helpers["NavBakedNearest"] = "    NavNearest NavBakedNearest(float3 p, int mask)\n    {\n        bool found = Navigation.BakedNearest(\"\", p, mask, out var pt);\n        return NavNearest { found = found, triangle = -1, point = pt };\n    }"
 	return ["Godot.NavBakedNearest(%s, %s)" % [args[0][0], mask], "Navigation.NearestPoint"]
+
+
+# Whose code a navigation call is: "" for a static function, whose callers may be any
+func _navigates() -> String:
+	return fclass if lower._classes.has(fclass) and not lower._find_func_any(fclass, fname).get("static", false) else ""
+
+
+# `Navigation.set_ground(self, mesh)`: what the code's agents and `Navigation.find_path` walk is then not only what's baked
+func _set_ground(e: Dictionary, args: Array) -> Array:
+	if args.size() != 2 or not (args[0][1] == "Entity" or args[0][1].begins_with("Entity:")) or args[1][1] != "Navigation.NavMesh":
+		err(e, "PGD0022", "`Navigation.set_ground(node, mesh)` takes a simulated node and a `Navigation.NavMesh`: `Navigation.set_ground(self, Navigation.NavMesh.from_mesh(floor))`.")
+		return ["", ""]
+	if _flat_node(args[0][1]):
+		err(e, "PGD0022", "`Navigation.set_ground` is for a 3D node, as ground lies across x and z with y up. For a 2D game keep the mesh in a field, and ask that one: `ground.find_path(from, to, corners)`.")
+		return ["", ""]
+	lower.navigation.grounds[_navigates()] = true
+	return ["Navigation.SetGround(%s, %s)" % [args[0][0], args[1][0]], "void"]
 
 
 func _nav_mesh_method(e: Dictionary, recv: String, name: String, args: Array) -> Array:

@@ -83,6 +83,7 @@ public partial class Runner : SimulatedCharacterBody3D
 | A tween or an `AnimationPlayer` that shows | In a `View(() => ...)` |
 | A tween that moves a platform or a door | Move it in a tick |
 | An `AnimationPlayer` the game depends on | [PurrAnimator](animator.md) |
+| A `NavigationAgent3D` that leads a body | [PurrNavigationAgent3D](navigation.md#an-agent) |
 | A button that changes the match | A [command](commands.md) |
 | A game manager autoload | A simulated node in the main scene. Its statics are one for the whole match |
 

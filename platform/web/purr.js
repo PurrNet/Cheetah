@@ -3038,7 +3038,14 @@
     }
     // </purr run>
 
+    // A page that's loaded again or left stops what it still downloads, which is no failure of the game's. It's said a
+    // moment later: by then the page is gone, unless it stayed after all
+    let leaving = false;
+    const leaves = () => { leaving = true; };
+    globalThis.addEventListener?.('beforeunload', leaves);
     const { program, error } = await loaded || { error: new Error('the page has no program (PURR_PROGRAM or PURR_FILES)') };
+    globalThis.removeEventListener?.('beforeunload', leaves);
+    if (error && leaving) await new Promise(next => setTimeout(next, 2000));
     if (disposed) return;
     if (error) {
         fail(error);

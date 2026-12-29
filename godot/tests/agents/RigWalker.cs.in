@@ -1,0 +1,66 @@
+using System.Collections;
+using System.Collections.Generic;
+using Godot;
+using PurrNet.Cheetah;
+
+// walker.gd in C#: goes from goal to goal by what its agent says, as play_agents.gd has Godot's own NavigationAgent3D do
+// beside it. What it was told and where it went is kept for that to look at
+public partial class RigWalker : SimulatedIdentity
+{
+    [Export] public Vector3[] Goals;
+    [Export] public float Speed = 4f;
+    [Export] public int Strays = -1;
+    [Export] public int Narrows = -1;
+    public int Ticks;
+    public int Leg = -1;
+    public List<Vector3> Trail = new List<Vector3>(), Told = new List<Vector3>(), Corners = new List<Vector3>(), Ends = new List<Vector3>();
+    public List<bool> Reachable = new List<bool>();
+
+    PurrNavigationAgent3D agent;
+
+    public override void _Ready() => agent = GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D");
+
+    // A list, which Godot itself can't read of a C# class
+    public Godot.Collections.Array Listed(string name)
+    {
+        var all = new Godot.Collections.Array();
+        foreach (var one in (IEnumerable)GetType().GetField(name).GetValue(this))
+            all.Add(one is bool yes ? yes : (Variant)(Vector3)one);
+        return all;
+    }
+
+    [Simulate]
+    void Walk()
+    {
+        Ticks++;
+        if (Ticks < 10) return;
+        if (Ticks == Strays) Position += new Vector3(0, 0, 4);
+        if (Ticks == Narrows) agent.SetNavigationLayerValue(4, false);
+        if (agent.IsNavigationFinished())
+        {
+            if (Leg + 1 >= Goals.Length) return;
+            Leg++;
+            agent.TargetPosition = Goals[Leg];
+            Ends.Add(agent.GetFinalPosition());
+            Reachable.Add(agent.IsTargetReachable());
+        }
+        Position = Position.MoveToward(agent.GetNextPathPosition(), Speed * Match.DeltaTime);
+        Trail.Add(Position);
+    }
+
+    [On<Events.PathChanged>]
+    void Changed() => Told.Add(new Vector3(1, Ticks, Leg));
+
+    [On<Events.WaypointReached>]
+    void Passed(Events.WaypointReached at)
+    {
+        Told.Add(new Vector3(2, Ticks, Leg));
+        Corners.Add(at.Position);
+    }
+
+    [On<Events.TargetReached>]
+    void There() => Told.Add(new Vector3(3, Ticks, Leg));
+
+    [On<Events.NavigationFinished>]
+    void Done() => Told.Add(new Vector3(4, Ticks, Leg));
+}

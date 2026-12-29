@@ -85,12 +85,13 @@ static bool names(const source *s, const char *word)
     return false;
 }
 
-// The plugin's own simulated classes, a file a class, of those the project's code or its level names: unreal_lower leaves
-// out one that only code of this machine's names
+// The plugin's own simulated classes, a file a class, of those the project's code or its level names, or one of these does:
+// unreal_lower leaves out one that only code of this machine's names
 static void take_library(found *f, const found *library)
 {
     const int own = f->files.count;
-    for (int i = 0; i < library->files.count; i++) {
+    VEC(source) taken = {0};
+    for (int i = library->files.count; i-- > 0;) { // One names those before it alone: UPurrPathFollowing walks a UPurrCharacterMovement
         const source *s = &library->files.items[i];
         const char *name = strrchr(s->path, '/') + 1, *end = strrchr(name, '.');
         char *word = arena_alloc((size_t)(end - name) + 1);
@@ -98,9 +99,11 @@ static void take_library(found *f, const found *library)
         word[end - name] = '\0';
         bool named = false;
         for (int k = 0; k < own && !named; k++) named = names(&f->files.items[k], word);
+        for (int k = 0; k < taken.count && !named; k++) named = names(&taken.items[k], word);
         for (int k = 0; k < library->classes.count && !named; k++) named = strstr(library->classes.items[k], word) != NULL;
-        if (named) vec_push(f->files, *s);
+        if (named) vec_push(taken, *s);
     }
+    for (int i = taken.count; i-- > 0;) vec_push(f->files, taken.items[i]);
 }
 
 // The whole number `said`, from `least` to `most`. False, with an error said, for anything else

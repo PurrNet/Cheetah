@@ -1,0 +1,331 @@
+settings
+{
+    title = "Agents";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Cart
+{
+    float3 stop;
+    bool jumps;
+}
+
+event(Spawned) Cart_Begin(Cart cart, mut Navigation.Agent agent)
+{
+    agent.updatePosition = false;
+    agent.updateRotation = false;
+    Navigation.SetDestination(agent, this, cart.stop);
+}
+
+[Tick]
+system Cart_Rolls(mut Transform transform, mut Cart cart, mut Navigation.Agent agent, Time time)
+{
+    transform.position = UnityVector3MoveTowards(transform.position, Navigation.SteeringTarget(agent, this), 2 * time.delta);
+    Navigation.SetPosition(agent, this, transform.position);
+    if (!cart.jumps) return;
+    cart.jumps = false;
+    if (!Navigation.Warp(agent, this, cart.stop)) Navigation.ResetPath(agent);
+}
+
+component Chaser
+{
+    Entity target;
+    int bites;
+    bool tunes;
+    float far;
+    float fast;
+    float3 next;
+    float3 end;
+    float3 stands;
+    float3 goes;
+    float3 wish;
+    bool way;
+    bool here;
+    bool waits;
+    int turns;
+    Navigation.PathStatus how;
+    local float shown;
+    local float left;
+    local int drawn;
+}
+
+[Tick]
+system Chaser_Chase(mut Chaser chaser, mut Navigation.Agent agent, World world)
+{
+    if (!world.Exists(chaser.target)) return;
+    Navigation.SetDestination(agent, this, world.LocalToWorld(chaser.target).c3.xyz);
+    if (Navigation.Remaining(agent) < 1.5) chaser.bites++;
+}
+
+[Tick]
+system Chaser_Ask(mut Chaser chaser, Navigation.Agent agent)
+{
+    chaser.far = Navigation.Remaining(agent);
+    chaser.fast = Math.Length(agent.velocity);
+    chaser.wish = agent.desired;
+    chaser.next = Navigation.SteeringTarget(agent, this);
+    chaser.end = Navigation.PathEnd(agent, this);
+    chaser.stands = Navigation.NextPosition(agent, this);
+    chaser.goes = Navigation.Destination(agent, this);
+    chaser.way = agent.way.route.any && !false;
+    chaser.here = Navigation.IsOnGround(agent, this);
+    chaser.how = Navigation.StatusOf(agent);
+    chaser.turns = Navigation.CornersOf(agent).count;
+    foreach (var corner in Navigation.CornersOf(agent)) chaser.end = corner;
+    chaser.waits = agent.stopped || !agent.enabled || Navigation.Remaining(agent) >= 3.4028235E+38;
+}
+
+[Tick]
+system Chaser_Tune(mut Chaser chaser, mut Navigation.Agent agent)
+{
+    if (!chaser.tunes) return;
+    chaser.tunes = false;
+    agent.speed *= 2;
+    agent.angularSpeed = 360;
+    agent.acceleration += 4;
+    agent.stoppingDistance = agent.radius * 2;
+    agent.autoBraking = !agent.autoBraking;
+    agent.baseOffset = 0;
+    agent.radius = 0.25;
+    agent.height = 1.8;
+    agent.updateRotation = agent.updatePosition;
+    Navigation.SetMask(agent.way, agent.way.mask | (1 << 3));
+    Navigation.SetMask(agent.way, agent.way.mask & (~(1 << 4)));
+    Navigation.SetType(agent.way, "");
+    float3 destinationNext = Navigation.NextPosition(agent, this);
+    Navigation.SetDestination(agent, this, destinationNext);
+    chaser.goes = destinationNext;
+    agent.stopped = false;
+    agent.velocity = float3(0, 0, 0);
+    agent.enabled = true;
+}
+
+component Den
+{
+    Prefab wolfPrefab;
+    float3 prey;
+    bool opens;
+    bool sends;
+    Entity<Navigation.Agent> wolf;
+    Entity<Navigation.Agent> sent;
+    bool hunts;
+}
+
+[Tick]
+system Den_Hunt(Transform transform, mut Den den, mut World world)
+{
+    if (!den.opens) return;
+    if (world.Has<Navigation.Agent>(den.wolf)) den.hunts = AgentSetDestination(world, den.wolf, den.prey);
+    else
+    {
+        var made = Spawn(den.wolfPrefab, Transform { localPosition = transform.position, localRotation = quaternion.identity });
+        den.wolf = Entity<Navigation.Agent>(made);
+    }
+}
+
+[Tick]
+system Den_Send(Transform transform, mut Den den)
+{
+    if (!den.sends) return;
+    den.sends = false;
+    var made = Spawn(den.wolfPrefab, Transform { localPosition = transform.position, localRotation = quaternion.identity }, ifPresent: Navigation.Agent { speed = 8, stoppingDistance = 1, sent = den.prey });
+    den.sent = Entity<Navigation.Agent>(made);
+    Spawn(den.wolfPrefab, Transform { localPosition = transform.position, localRotation = quaternion.identity }, ifPresent: Navigation.Agent { sent = den.prey, stopped = true });
+}
+
+component Island
+{
+    float drift;
+    bool sinks;
+}
+
+event(Spawned) Island_Lays(with Island)
+{
+    Navigation.SetGround(this, Navigation.NavMesh { vertices = [float3(0, 0, 0), float3(0, 0, 2), float3(10, 0, 2), float3(10, 0, 0), float3(8, 0, 2), float3(8, 0, 10), float3(10, 0, 10)], indices = [0, 1, 4, 0, 4, 3, 3, 4, 2, 4, 5, 6, 4, 6, 2] });
+}
+
+[Tick]
+system Island_Drifts(mut Transform transform, mut Island island, Time time)
+{
+    transform.position += float3(0, 1, 0) * island.drift * time.delta;
+    if (!island.sinks) return;
+    island.sinks = false;
+    Navigation.SetGround(this, Navigation.NavMesh { });
+}
+
+component Lent
+{
+    Entity<Shepherd> to;
+    int at;
+}
+
+event(Spawned) Lent_Hand(Lent lent, mut World world, with Navigation.Agent)
+{
+    if (!world.Has<Shepherd>(lent.to)) return;
+    if (lent.at == 0)
+    {
+        world.Edit<Shepherd>(lent.to, to)
+        {
+            to.dog = Entity<Navigation.Agent>(this);
+        }
+    }
+    else if (lent.at == 1)
+    {
+        world.Edit<Shepherd>(lent.to, to)
+        {
+            to.flock.Add(Entity<Navigation.Agent>(this));
+        }
+    }
+    else
+    {
+        world.Edit<Shepherd>(lent.to, to)
+        {
+            to.other = this;
+        }
+    }
+}
+
+component Prey
+{
+    float runs;
+}
+
+[Tick]
+system Prey_Runs(mut Transform transform, Prey prey, Time time)
+{
+    transform.position += float3(0, 0, 1) * prey.runs * time.delta;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Island, Transform);
+    var prey = Spawn(Prey, Transform { localPosition = float3(9, 0, 5) });
+    Spawn(Chaser { target = prey }, Navigation.Agent, Transform { localPosition = float3(1, 0, 1) });
+    var shepherd = Spawn(Shepherd { flock = [], pasture = float3(9, 0, 9), home = float3(1, 0, 1) });
+    Spawn(Lent { to = shepherd }, Navigation.Agent { speed = 5 }, Transform { localPosition = float3(2, 0, 1) });
+    Spawn(Lent { to = shepherd, at = 1 }, Navigation.Agent { speed = 2 }, Transform { localPosition = float3(9, 0, 9) });
+    Spawn(Lent { to = shepherd, at = 2 }, Navigation.Agent, Transform { localPosition = float3(3, 0, 1) });
+    Spawn(Cart { stop = float3(5, 0, 1) }, Navigation.Agent, Transform { localPosition = float3(1, 0, 1) });
+}
+
+component Shepherd
+{
+    Entity<Navigation.Agent> dog;
+    List<Entity<Navigation.Agent>> flock;
+    Entity other;
+    float3 home;
+    float3 pasture;
+    bool sent;
+    bool reaches;
+    bool calls;
+    float was;
+    float slowest;
+    int agents;
+}
+
+[Tick]
+system Shepherd_Sends(mut Shepherd shepherd, mut World world)
+{
+    if (!world.Has<Navigation.Agent>(shepherd.dog)) return;
+    if (!shepherd.sent)
+    {
+        shepherd.sent = AgentSetDestination(world, shepherd.dog, shepherd.pasture);
+        shepherd.reaches = Navigation.StatusOf(world.Get<Navigation.Agent>(shepherd.dog)) == Navigation.PathStatus.Complete && world.Get<Navigation.Agent>(shepherd.dog).way.route.any;
+    }
+    else if (shepherd.calls)
+    {
+        shepherd.calls = false;
+        world.Edit<Navigation.Agent>(shepherd.dog, dog)
+        {
+            Navigation.SetDestination(dog, shepherd.dog, shepherd.home);
+        }
+        world.Edit<Navigation.Agent>(shepherd.dog, dog)
+        {
+            dog.speed = 6;
+        }
+    }
+    shepherd.was = Navigation.Remaining(world.GetPrevious<Navigation.Agent>(shepherd.dog));
+}
+
+[Tick]
+system Shepherd_Gathers(Shepherd shepherd, Time time, mut World world)
+{
+    foreach (var sheep in shepherd.flock)
+    {
+        if (!world.Get<Navigation.Agent>(sheep).way.route.any)
+        {
+            world.Edit<Navigation.Agent>(sheep, purrNavMeshAgent)
+            {
+                Navigation.SetDestination(purrNavMeshAgent, sheep, shepherd.home);
+            }
+        }
+    }
+    if (world.Exists(shepherd.other) && UnityKept(Entity<Navigation.Agent>(shepherd.other), out var stray) && world.Has<Navigation.Agent>(stray) && Navigation.IsOnGround(world.Get<Navigation.Agent>(stray), stray))
+    {
+        world.Edit<Navigation.Agent>(stray, purrNavMeshAgent)
+        {
+            Navigation.Move(purrNavMeshAgent, stray, float3(1, 0, 0) * time.delta);
+        }
+    }
+}
+
+[Tick]
+system Shepherd_Counts(mut Shepherd shepherd, query (with Navigation.Agent) everyPurrNavMeshAgent, mut World world)
+{
+    shepherd.agents = CountOfNavigationAgent(everyPurrNavMeshAgent);
+    shepherd.slowest = 1000;
+    world.Edit<Navigation.Agent>(this, own)
+    {
+        Navigation.ResetPath(own);
+    }
+    foreach (var agent in AllOfNavigationAgent(everyPurrNavMeshAgent)) shepherd.slowest = Math.Min(shepherd.slowest, world.Get<Navigation.Agent>(agent).speed);
+}
+
+// SetDestination of another entity's agent, and what it says
+bool AgentSetDestination(mut World world, Entity entity, float3 target)
+{
+    mut bool said = default;
+    world.Edit<Navigation.Agent>(entity, agent)
+    {
+        said = Navigation.SetDestination(agent, entity, target);
+    }
+    return said;
+}
+
+// Unity's FindObjectsOfType<NavMeshAgent>(): every entity that has an agent, in the order the simulation keeps its
+// entities: a list made where it is asked for
+List<Entity<Navigation.Agent>> AllOfNavigationAgent(query (with Navigation.Agent) rows)
+{
+    mut List<Entity<Navigation.Agent>> found = [];
+    foreach (var row in rows)
+        found.Add(row.entity);
+    return found;
+}
+
+// Unity's FindObjectsOfType<NavMeshAgent>().Length: how many entities have an agent
+int CountOfNavigationAgent(query (with Navigation.Agent) rows)
+{
+    mut var count = 0;
+    foreach (var row in rows)
+        count += 1;
+    return count;
+}
+
+// A value, named: what is asked of it and read of it is of the one it was worked out as.
+bool UnityKept<T>(T value, out T kept)
+{
+    kept = value;
+    return true;
+}
+
+// Unity's Vector3.MoveTowards: current moved straight toward target by at most maxDistanceDelta.
+float3 UnityVector3MoveTowards(float3 current, float3 target, float maxDistanceDelta)
+{
+    var toward = target - current;
+    var squared = Math.LengthSq(toward);
+    if (squared == 0 || maxDistanceDelta >= 0 && squared <= maxDistanceDelta * maxDistanceDelta) return target;
+    return current + toward / Math.Sqrt(squared) * maxDistanceDelta;
+}

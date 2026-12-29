@@ -1203,6 +1203,8 @@ namespace PurrNet.Cheetah.CSharp
             ControllerFacts(f, call, original);
             WheelFacts(f, call, original); // (Unity.Physics.Wheels)
             AnimatorCallFacts(f, call, original); // (Unity.Animator)
+            AgentCallFacts(f, call, original); // (Unity.Agents)
+            NavigationCallFacts(f, call, original);
             GodotLearnCall(f, call, original);
             ChunksNoteCall(f, call, original);
             BehaviorTreeNoteCall(f, call, original, f.Model);
@@ -1362,6 +1364,9 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             // ...and a car's (Unity.Physics.Cars)
             if (CarMemberFacts(f, node, symbol, receiver))
+                return;
+            // ...and a NavMesh agent's (Unity.Agents)
+            if (AgentMemberFacts(f, node, symbol, receiver))
                 return;
             // ...and a PurrAnimator's, and a bone's place (Unity.Animator)
             if (AnimatorMemberFacts(f, node, symbol, receiver))

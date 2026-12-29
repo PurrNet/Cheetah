@@ -6,6 +6,7 @@ component GodotScene { int scene; } // Which scene an entity code instantiated s
 
 component Pad
 {
+    Entity ball;
 }
 
 event(Box2D.Touched t) Pad__entered(with Pad, mut World world)
@@ -19,6 +20,21 @@ event(Box2D.Touched t) Pad__entered(with Pad, mut World world)
     {
         world.Edit<Godot.Character2D>(t.other, edited) { edited.velocity.y = -300.0; }
     }
+}
+
+[Tick]
+system Pad__push(Pad pad, Box2D.Body body, Time time, mut World world)
+{
+    if (!world.Exists(pad.ball))
+    {
+        return;
+    }
+    world.Edit<Box2D.Body>(pad.ball, edited) { var push = float2(1, 0); var at = float2(0, 8); edited.impulse += push; edited.turn += at.x * push.y - at.y * push.x; }
+    { var given0 = world.Get<Box2D.Body>(pad.ball).velocity; world.Edit<Box2D.Body>(pad.ball, edited) { edited.impulse += given0; } }
+    world.Edit<Box2D.Body>(pad.ball, edited) { edited.impulse += (float2(200, 0)) * time.dt; }
+    { var given1 = Godot.LocalPositionOf2D(world, pad.ball) - body.position; world.Edit<Box2D.Body>(pad.ball, edited) { var push = (float2(5, 0)) * time.dt; var at = given1; edited.impulse += push; edited.turn += at.x * push.y - at.y * push.x; } }
+    world.Edit<Box2D.Body>(pad.ball, edited) { edited.turn += (3.0) * time.dt; }
+    world.Edit<Box2D.Body>(pad.ball, edited) { edited.turn += 2.0; }
 }
 
 // Box2D's world in Godot's 2D units: a meter is 100.0 pixels, told before each step (a machine that joins from a
@@ -52,4 +68,11 @@ namespace Godot
 {
     component RigidBody { }
     component CharacterBody { }
+    float2 LocalPositionOf2D(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Box2D.Body>(e, out var b)) return b.position;
+        if (world.TryGet<Transform>(e, out var t)) return t.localPosition.xy;
+        return default;
+    }
 }

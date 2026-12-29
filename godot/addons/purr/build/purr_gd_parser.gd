@@ -1195,8 +1195,9 @@ func _var_decl(class_level := false) -> Dictionary:
 		if class_level and (v.type in WHEEL_TYPES or v.type in SHAPE_TYPES or v.type in RAY_TYPES or PurrLowerShape.SHAPES.has(v.type)) and _is(_peek(), "=") and _nodes_of(v, 1):
 			return v
 		# A class-level PurrAnimator field (`@onready var anim: PurrAnimator = $PurrAnimator`) binds this entity's
-		# Animator.Animated component; skip its scene-tree node initializer so `$PurrAnimator` isn't parsed as match code.
-		if class_level and v.type == "PurrAnimator":
+		# Animator.Animated component, and a PurrNavigationAgent3D one its Navigation.Follower; skip its scene-tree node
+		# initializer so `$PurrAnimator` isn't parsed as match code.
+		if class_level and v.type in PurrLower.PARTS_OF_NODE:
 			_skip_func(false)
 			return v
 		if _accept("="):

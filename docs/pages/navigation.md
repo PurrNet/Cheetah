@@ -7,8 +7,8 @@ Simulated code finds paths over walkable ground: the shortest path between two p
 whether a straight walk along the ground is blocked. Every machine gets the same path, to the bit.
 
 :::unity godot godot-csharp unreal
-The ground is the navigation mesh you bake in your editor, or, for a level made in code,
-[triangles your code gives](#a-navigation-mesh-made-in-code).
+The ground is the navigation mesh you bake in your editor, or [what your code gives](#ground-your-code-gives). An
+[agent](#an-agent) walks it for you.
 
 ## The ground you bake
 :::
@@ -217,21 +217,294 @@ levels and sublevels have their ground in the match whole.
 :::
 
 :::unity godot godot-csharp unreal
-A search costs far more than a step. With many walkers, keep the corners in a field, and ask again when the goal has moved.
-
-What it doesn't do yet:
-
-- **The ground is as it was baked.** An obstacle or a new wall doesn't cut into it while the match plays.
-- **Links aren't walked**: a jump, a ladder or a door between two pieces of ground.
-- **Nothing walks by itself or steers round others.** Your code follows the corners.
+A search costs far more than a step. With many walkers, use agents, which search only when they have to.
 :::
 
+## An agent
+
+:::unity
+A **PurrNavMeshAgent** walks its object to where you send it, as Unity's `NavMeshAgent` does, with the same names and defaults.
+Right-click a `NavMeshAgent` in the Inspector and choose **Make Simulated** to swap it, or use **Add Component**.
+:::
+
+:::godot godot-csharp
+A **PurrNavigationAgent3D** tells its node the way, as Godot's `NavigationAgent3D` does, with the same names: you give it a
+target, it gives the next point, and your code moves the body there.
+:::
+
+:::godot
+Add one right under a simulated node.
+:::
+
+:::godot-csharp
+Add a `Node` right under a simulated node, and attach `addons/purr/csharp/PurrNavigationAgent3D.cs` to it. (The
+**PurrNavigationAgent3D** in the Add Child Node dialog is GDScript's, which C# can't use.)
+:::
+
+:::unreal
+A **Purr Path Following** component walks its Actor to where you send it, with the names of an AI Controller's moves. It walks
+the Actor's **Purr Character Movement**, so add both.
+:::
+
+:::web
+A `PurrNavMeshAgent` walks its entity to where you send it, over [ground your code gives](#ground-your-code-gives):
+:::
+
+```csharp unity project=agent
+public class Chaser : SimulatedIdentity
+{
+    public Transform target;
+    public int bites;
+
+    [Simulate]
+    void Chase(PurrNavMeshAgent agent)
+    {
+        if (target == null) return;
+        agent.SetDestination(target.position);
+        if (agent.remainingDistance < 1.5f) bites++;
+    }
+}
+```
+
+```gdscript godot project=agent file=chaser.gd
+class_name Chaser
+extends SimulatedCharacterBody3D
+
+@export var target: Node3D
+@export var speed := 4.0
+
+@onready var agent: PurrNavigationAgent3D = $PurrNavigationAgent3D
+
+var bites := 0
+
+
+#@simulate
+func _chase(_delta: float) -> void:
+	if target == null:
+		return
+	agent.target_position = target.position
+	if agent.is_navigation_finished():
+		return
+	velocity = position.direction_to(agent.get_next_path_position()) * speed
+	move_and_slide()
+
+
+#@on(agent.target_reached)
+func _bite() -> void:
+	bites += 1
+```
+
+```csharp godot-csharp project=agent file=Chaser.cs
+public partial class Chaser : SimulatedCharacterBody3D
+{
+    [Export] public Node3D Target;
+    [Export] public float Speed = 4f;
+    public int Bites;
+
+    PurrNavigationAgent3D agent;
+
+    public override void _Ready() => agent = GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D");
+
+    [Simulate]
+    void Chase()
+    {
+        if (Target == null) return;
+        agent.TargetPosition = Target.Position;
+        if (agent.IsNavigationFinished()) return;
+        Velocity = Position.DirectionTo(agent.GetNextPathPosition()) * Speed;
+        MoveAndSlide();
+    }
+
+    [On<Events.TargetReached>]
+    void Bite() => Bites++;
+}
+```
+
+```ts web project=agent file=chaser.ts
+import { defineEntity, PurrNavMeshAgent, Simulated, simulate, Vec3, type i32 } from "@purrnet/cheetah";
+
+export class Chaser extends Simulated {
+    goal = new Vec3(8, 0, 8);
+    bites: i32 = 0;
+
+    @simulate chase(agent: PurrNavMeshAgent) {
+        agent.setDestination(this.goal);
+        if (agent.remainingDistance < 1.5) this.bites++;
+    }
+}
+
+export const ChaserEntity = defineEntity({
+    chaser: Chaser,
+    agent: new PurrNavMeshAgent({ speed: 3.5 }),
+});
+```
+
+```cpp unreal project=agent file=Chaser.h
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/CapsuleComponent.h"
+#include "PurrPathFollowing.h"
+#include "Chaser.generated.h"
+
+UCLASS()
+class AChaser : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY(EditAnywhere) TObjectPtr<AChaser> Target;
+	UPROPERTY() int32 Bites = 0;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UPurrCharacterMovement> Movement;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UPurrPathFollowing> Path;
+
+	AChaser()
+	{
+		RootComponent = CreateDefaultSubobject<UCapsuleComponent>(TEXT("Capsule"));
+		Movement = CreateDefaultSubobject<UPurrCharacterMovement>(TEXT("Movement"));
+		Path = CreateDefaultSubobject<UPurrPathFollowing>(TEXT("Path"));
+	}
+
+	SIMULATE() void Chase()
+	{
+		if (Target) Path->MoveToActor(Target, 150);
+	}
+
+	ON(MoveCompleted) void Arrived(const FMoveCompleted& Move)
+	{
+		if (Move.Result == EMoveResult::Success) Bites++;
+	}
+};
+```
+
+:::unity web
+- **The path is there in the tick you ask**, so what the agent says of it is right at once. `corners` is the whole path.
+- **It moves the object itself.** On an object with a dynamic body, make the body kinematic, or turn `updatePosition` off
+  and move the object by the agent's `desiredVelocity`.
+:::
+
+:::unity
+- **Agent Type** is whose NavMesh it walks, by its name in the Navigation window.
+- **One you just made can be sent at once**: `wolf.GetComponent<PurrNavMeshAgent>().SetDestination(den);` works on the line
+  after `var wolf = Instantiate(wolfPrefab);`, and so does setting its `speed`.
+:::
+
+:::web
+- **One you spawn can be sent as it comes**: `WolfEntity.spawn({ agent: { speed: 6, destination: this.den } })`.
+:::
+
+:::godot
+- **The path is there in the tick you set the target.** `navigation_layers` are the regions it walks.
+- **Its signals** are handled with `#@on(agent.target_reached)`, and as well `navigation_finished`, `path_changed` and
+  `waypoint_reached`, whose handler takes the `position`.
+:::
+
+:::godot-csharp
+- **The path is there in the tick you set the target.** `NavigationLayers` are the regions it walks.
+- **Its signals** are events: `Events.TargetReached`, `Events.NavigationFinished`, `Events.PathChanged` and
+  `Events.WaypointReached`, with its `Position`.
+:::
+
+:::unreal
+- **Asking for the same goal each tick goes on with the move**, so a chase asks every tick. `MoveToLocation` goes to a place,
+  and `StopMovement`, `PauseMove` and `ResumeMove` do as an AI Controller's do.
+- **The path is there in the tick you ask.** It walks the ground of the agent its capsule fits, as Unreal's AI does, or of
+  the one you name in `Agent`.
+- **In a Blueprint** its calls are nodes of the component, and Move Completed is an event of the Actor.
+:::
+
+- **A HUD or an animation reads it** on any machine as simulated code does. To send it somewhere from there, send a
+  [command](commands.md).
+
+What agents don't do yet:
+
+- **They pass through each other.** None steers round another.
+- **They don't cross links**: a jump, a ladder or a door between two pieces of ground.
 :::unity godot godot-csharp unreal
-## A navigation mesh made in code
+- **The ground is as it was baked.** An obstacle or a new wall doesn't cut into it while the match plays.
 :::
 
-A level made in code gives its walkable triangles itself, to a `Navigation.NavMesh`. Up is +Y, and the triangles face up.
-Build one from a mesh (see [Procedural geometry](geometry.md)), keep it in a field, and query it each tick.
+## Ground your code gives
+
+A level made in code, a raft or a lift gives its own ground to walk. Agents walk it, and {{navigation-find-path}} finds paths
+over it. It moves and turns with its object, and goes when that is destroyed.
+
+```csharp unity project=agent
+public class Raft : SimulatedIdentity
+{
+    [On<Events.Spawned>]
+    void Build()
+    {
+        var floor = new Geometry.Mesh();
+        floor.AddGrid(Vector3.zero, new Vector2(10f, 4f), Vector2Int.one);
+        Navigation.SetGround(this, Navigation.NavMesh.FromMesh(floor));
+    }
+}
+```
+
+```gdscript godot project=agent file=raft.gd
+class_name Raft
+extends SimulatedIdentity
+
+
+#@on(spawned)
+func _build() -> void:
+	var floor := Geometry.MeshData.new()
+	floor.add_grid(Vector3.ZERO, Vector2(10.0, 4.0), Vector2i.ONE)
+	Navigation.set_ground(self, Navigation.NavMesh.from_mesh(floor))
+```
+
+```csharp godot-csharp project=agent file=Raft.cs
+public partial class Raft : SimulatedIdentity
+{
+    [On<Events.Spawned>]
+    void Build()
+    {
+        var floor = new Geometry.Mesh();
+        floor.AddGrid(Vector3.Zero, new Vector2(10f, 4f), Vector2I.One);
+        Navigation.SetGround(this, Navigation.NavMesh.FromMesh(floor));
+    }
+}
+```
+
+```ts web project=agent file=raft.ts
+import { Events, Geometry, Navigation, on, Simulated, Vec2, Vec3 } from "@purrnet/cheetah";
+
+export class Raft extends Simulated {
+    @on(Events.Spawned) build() {
+        const floor = new Geometry.Mesh();
+        floor.addGrid(Vec3.zero, new Vec2(10, 4), 1, 1);
+        Navigation.setGround(this, Navigation.NavMesh.fromMesh(floor));
+    }
+}
+```
+
+```cpp unreal project=agent file=Raft.h
+UCLASS()
+class ARaft : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	ON(Spawned) void Build()
+	{
+		FMatchMesh Floor;
+		Floor.AddGrid(FVector::ZeroVector, FVector2D(1000, 400), FIntPoint(1, 1));
+		FMatchNavigation::SetGround(this, FMatchNavMesh::FromMesh(Floor));
+	}
+};
+```
+
+Its points are the object's own, so the mesh above lies round the raft wherever that is. Give it another mesh to change it, and
+an empty one to take it away. For what a mesh is made of, see [Procedural geometry](geometry.md).
+
+:::web
+`Navigation.findPath(from, to)`, `Navigation.nearest(point)` and `Navigation.raycast(from, to)` ask all the ground your code
+has given, and answer as [a mesh's own calls](#what-it-answers) do.
+:::
+
+## A navigation mesh of your own
+
+To ask one mesh and no other ground, keep a `Navigation.NavMesh` in a field and query that. Up is +Y, and the triangles face
+up.
 
 :::unreal
 In Unreal it is `FMatchNavMesh`, over an `FMatchMesh`, with Z up and lengths in centimeters. Only triangles that face up are
@@ -435,7 +708,7 @@ public:
 ```
 
 :::unity
-Unity's own `NavMeshAgent`, and the rest of `UnityEngine.AI`, stay outside simulated code.
+Unity's own `NavMeshAgent`, and the rest of `UnityEngine.AI`, move only this machine's copy of an object.
 :::
 
 :::godot godot-csharp

@@ -34,6 +34,7 @@ public static class PlainMembers
         ["PurrCharacterController.enableOverlapRecovery"] = Stands,
         ["PurrWheelCollider.*"] = Stands,
         ["PurrCar.*"] = Stands,
+        ["PurrNavMeshAgent.*"] = Stands,
         ["PurrJoint.autoConfigureConnectedOrientation"] = Stands,
         ["PurrJoint.connectedOrientation"] = Stands,
         ["PurrHingeJoint2D.limitState"] = Stands,

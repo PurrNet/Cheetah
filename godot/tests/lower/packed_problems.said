@@ -1,0 +1,6 @@
+6:5 can't be a PackedStringArray in the match. Write `Array[String]`.
+7:5 Write `Array[int]`.
+9:5 Write `Array[float]`.
+10:5 Write `Array[Vector4]`.
+15:14 Write `Array[String]`.
+16:6 Write `Array[String]`.

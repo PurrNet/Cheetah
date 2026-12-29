@@ -3148,6 +3148,33 @@ static bool method_in_place(const checker *c, const expr *receiver, const decl *
     return slots_reach(c, receiver);
 }
 
+// A list, a map or a set in a list's element, a map's value or an array's element, handed to a function that changes
+// it: `Shuffle(hands[i].cards)`, `Pop(byName[key].cards)`. Generated code hands over its slot (gen_routine_call), so
+// nothing the function has may move the element while it runs, or share what the element is in: no World, no Action,
+// nothing else to change, and nothing with lists inside but a plain list, map or set of values.
+static bool arg_in_place(const checker *c, const expr *arg, const decl *m)
+{
+    const type_kind kind = arg->type.kind;
+    if (kind != TY_LIST && kind != TY_MAP && kind != TY_SET) return false;
+    if (c->parallel || m->kind != DECL_FUNCTION || !m->body || m->owner || m->is_extern || m->is_async || m->is_virtual || m->is_override) return false;
+    int changed = 0;
+    for (int i = 0; i < m->params.count; i++) {
+        const param *p = &m->params.items[i];
+        const type_kind k = p->type.kind;
+        if (p->is_out || k == TY_WORLD || k == TY_ACTION || k == TY_QUERY || k == TY_COMPONENT || k == TY_SINGLETON) return false;
+        if (p->mode == PARAM_MUT) {
+            changed++;
+        } else if (k == TY_LIST || k == TY_MAP || k == TY_SET) {
+            for (int f = 0; f < p->type.decl->fields.count; f++) {
+                if (holds_list(p->type.decl->fields.items[f].type)) return false;
+            }
+        } else if (holds_list(p->type)) {
+            return false;
+        }
+    }
+    return changed == 1 && slots_reach(c, arg);
+}
+
 // A field of a struct that's a list's element, a map's value or an array's
 // element, written where it is: `rows[i].x = 1`, `rings[b].cells[j] = v`,
 // `rows[i].count++`. Generated code finds the element's slot and writes into
@@ -3830,6 +3857,18 @@ static decl *note_through(const checker *c, const expr *entity, decl *component,
         vec_push(prog->through_uses, u);
     }
     return of;
+}
+
+// The helper that says whether an entity has `of` (purr_at_<T>), for a change that asks as it's done
+static void note_through_type(const checker *c, decl *of, const loc at)
+{
+    program *prog = c->prog;
+    if (is_transform(prog, of)) record_transform(c, NULL, of->is_local, at, through_transform_what);
+    for (int i = 0; i < prog->through_uses.count; i++) {
+        if (prog->through_uses.items[i].of == of && !prog->through_uses.items[i].component) return;
+    }
+    const through_use u = {of, NULL, 0, at, c->system, true};
+    vec_push(prog->through_uses, u);
 }
 
 // A SetParent that gives a parent (ast.h, parent_site): whose the child and the parent are, as an Add's entity is said
@@ -5573,7 +5612,7 @@ static void check_arg_types(checker *c, expr *e, decl *m)
                        STR_ARG(p->name), type_name(arg->type));
             note_conversion(p->type, arg->type);
         } else if (p->mode == PARAM_MUT) {
-            if (through_element(arg)) {
+            if (through_element(arg) && !arg_in_place(c, arg, m)) {
                 diag_error(arg->at, "an indexed element can't be a 'mut' argument to '" STR_FMT "'", STR_ARG(m->name));
                 if (c->fields_ordered && holds_long_array(arg->type)) { // Nothing takes one out to put it back
                     diag_note("pass what holds the element as 'mut', with its index, and change it there: "
@@ -10415,7 +10454,7 @@ static type check_method(checker *c, expr *e)
 
     const type obj = check_read(c, e->object, str_eq_c(e->name, "Has"));
     // A value of the game's type: its method's call says it (refuse_type_args), or picks the generic one
-    if (stray_type_arg && !named_receiver && !(obj.kind == TY_ENTITY && str_eq_c(e->name, "PatchVisibility"))
+    if (stray_type_arg && !named_receiver && !(obj.kind == TY_ENTITY && (str_eq_c(e->name, "PatchVisibility") || str_eq_c(e->name, "DestroyAlone")))
         && !(obj.kind == TY_LIST && e->block && (str_eq_c(e->name, "Select") || str_eq_c(e->name, "Fold")))
         && obj.kind != TY_ERROR && obj.kind != TY_STRUCT && obj.kind != TY_COMPONENT
         && obj.kind != TY_SINGLETON) {
@@ -10587,7 +10626,7 @@ static type check_method(checker *c, expr *e)
     }
     if (str_eq_c(e->name, "Send")) return check_send(c, e);
     // fighter.PickCard(0): a command, for that entity
-    if (!str_eq_c(e->name, "Add") && !str_eq_c(e->name, "Remove") && !str_eq_c(e->name, "Destroy") && !str_eq_c(e->name, "Snap")) {
+    if (!str_eq_c(e->name, "Add") && !str_eq_c(e->name, "Remove") && !str_eq_c(e->name, "Destroy") && !str_eq_c(e->name, "DestroyAlone") && !str_eq_c(e->name, "Snap")) {
         decl *const command = find_type(c, e->name, e->at);
         if (command && command->kind == DECL_EVENT && command->is_command) return check_command_call(c, e, command);
     }
@@ -10703,6 +10742,26 @@ static type check_method(checker *c, expr *e)
         record_change(c, e, mask, &c->prog->removes);
         if (names_transform(c->prog, mask)) record_transform(c, e->object, e->local_world, e->at, "Remove(Transform)");
         if (passed) note_act(c, e->local_world, e->at, e->local_world ? "removes local components" : "removes components", false, false);
+        return T_VOID_;
+    }
+
+    // entity.DestroyAlone<T>(): what is right under it and has a T, as the destroy is done, is let go of first and stays
+    // where it is. A walk of its children here would miss who is put under it in the same tick, and take back who left
+    if (str_eq_c(e->name, "DestroyAlone")) {
+        decl *const kept = e->type_arg.len ? find_type(c, e->type_arg, e->type_arg_at) : NULL;
+        if (e->args.count != 0 || !kept || kept->kind != DECL_COMPONENT || kept->is_scene || kept->is_local || e->local_world) {
+            diag_error(e->at, "DestroyAlone<T>() takes no arguments and the match component of the children it lets go of, on a match entity");
+            return T_ERR;
+        }
+        ensure_hierarchy(c->prog, false);
+        component_placement(c->prog, find_type(c, str_from("Transform"), e->at), false, e->at);
+        note_through_type(c, kept, e->at);
+        c->prog->through_changes[0] = c->prog->lets_go = true;
+        record_transform(c, NULL, false, e->at, "DestroyAlone"); // Each keeps its place, as a SetParent(default) has it
+        e->type_decl = kept;
+        e->call = CALL_DESTROY;
+        c->prog->uses_destroy = true;
+        if (passed) note_act(c, false, e->at, "destroys entities", false, false);
         return T_VOID_;
     }
 
@@ -12989,7 +13048,7 @@ static type check_sort(checker *c, expr *e, const type list)
     }
     decl *changer = NEW(decl);
     changer->name = str_from("List.Sort");
-    if (through_element(e->object)) {
+    if (through_element(e->object) && (c->parallel || !slots_reach(c, e->object))) {
         diag_error(e->at, "sorting a list inside another list only sorts a copy");
         diag_note("sort it in a variable: 'mut var inner = rows[i]; inner.Sort(a, b) { ... } rows[i] = inner;'");
     } else {

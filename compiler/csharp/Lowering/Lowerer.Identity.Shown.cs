@@ -122,8 +122,12 @@ namespace PurrNet.Cheetah.CSharp
         static bool InShownPart(ISymbol symbol) =>
             symbol.DeclaringSyntaxReferences.Length > 0 && symbol.DeclaringSyntaxReferences.All(r => IsShownTree(r.SyntaxTree));
 
+        // ...and what Godot's own generators write of each script, which reads and sets every field of it: the editor's
+        // compile has them (the analyzer), and purr-cs, which lowers the game's files, doesn't
+        static bool IsWrittenTree(SyntaxTree tree) => IsShownTree(tree) || tree.FilePath != null && tree.FilePath.IndexOf("Godot.SourceGenerators", StringComparison.Ordinal) >= 0;
+
         // The trees the game wrote, in the order its files are read in (Lowerer.Order)
-        IReadOnlyList<SyntaxTree> GameTrees() => gameTrees ??= trees.Where(t => !IsShownTree(t)).ToList();
+        IReadOnlyList<SyntaxTree> GameTrees() => gameTrees ??= trees.Where(t => !IsWrittenTree(t)).ToList();
         List<SyntaxTree> gameTrees;
 
         // ...that may have one of the words: a search for a name asks no other file anything (Lowerer.Words.cs)
@@ -141,7 +145,7 @@ namespace PurrNet.Cheetah.CSharp
             if (member.DeclaredAccessibility != Accessibility.Private || member.ContainingType == null)
                 return GameTrees(member.Name);
             var own = member.ContainingType.DeclaringSyntaxReferences.Select(r => r.SyntaxTree).Distinct().ToList();
-            return own.Count > 1 ? GameTrees(member.Name).Where(own.Contains) : own.Where(t => !IsShownTree(t) && MayHave(t, member.Name));
+            return own.Count > 1 ? GameTrees(member.Name).Where(own.Contains) : own.Where(t => !IsWrittenTree(t) && MayHave(t, member.Name));
         }
 
         // ...that may declare something of a type by that name: every file, where one says it another way for all of
@@ -444,6 +448,9 @@ namespace PurrNet.Cheetah.CSharp
                 return Wants.Nothing;
             // The match's animator, what it gives (a bone) and a name's hash: the lowering's (Unity.Animator)
             if (AnimatorReached(e, symbol, m))
+                return Wants.Nothing;
+            // ...and a search for the bodies, animators or agents there are, which it says is by class
+            if (symbol is IMethodSymbol { TypeArguments: { Length: 1 } searched } search && ApiOf(search) == Api.FindAll && IsKeptBody(searched[0]))
                 return Wants.Nothing;
             // `CollisionShape3D.PropertyName.Disabled`, which SetDeferred is given (Godot.Shapes), and `Node.PropertyName.ProcessMode`
             if (symbol?.ContainingType is { Name: "PropertyName" } names && (IsGodotShape(names.ContainingType) || symbol.Name == "ProcessMode" && IsGodot(names.ContainingType)))

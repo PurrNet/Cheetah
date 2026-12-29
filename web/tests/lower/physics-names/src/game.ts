@@ -24,7 +24,7 @@ export class Ball extends Simulated {
         this.fast = h.speed;
         this.send(Hit, { damage: 2 });
     }
-    @on(Physics3D.Touched) meet() { this.meets += 1; }
+    @on(Physics3D.Touched) meet() { this.meets += 1; this.send(Touched, { by: 1 }); }
     @on(Hit) hit(h: Hit) { this.hurt += h.damage; }
 
     @before(Stages.Physics) @simulate look(body: Physics3D.Body) {

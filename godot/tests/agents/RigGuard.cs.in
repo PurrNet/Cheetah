@@ -1,0 +1,38 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// guard.gd in C#: a body that goes to one place and back, moved by its velocity as Godot's docs have it, and what its agent
+// told this machine
+public partial class RigGuard : SimulatedCharacterBody3D
+{
+    [Export] public Vector3 Goal;
+    [Export] public float Speed = 5f;
+    public Vector3 Home;
+    public int Arrivals;
+    [Local] public int Cheers;
+    [Local] public Vector3 Seen;
+
+    [On<Events.Spawned>]
+    void Start() => Home = Position;
+
+    [Simulate]
+    void Patrol(PurrNavigationAgent3D agent)
+    {
+        agent.TargetPosition = Arrivals % 2 == 0 ? Goal : Home;
+        if (agent.IsNavigationFinished())
+        {
+            Arrivals++;
+            return;
+        }
+        var velocity = Position.DirectionTo(agent.GetNextPathPosition()) * Speed;
+        velocity.Y = -1f;
+        Velocity = velocity;
+        MoveAndSlide();
+    }
+
+    [On<Events.TargetReached>, Local]
+    void Cheer() => Cheers++;
+
+    [On<Events.WaypointReached>, Local]
+    void Pass(Events.WaypointReached at) => Seen = at.Position;
+}

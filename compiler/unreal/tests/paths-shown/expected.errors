@@ -1,0 +1,24 @@
+Shown.h:18:9: error: PUE0006: Tick is this machine's, and what MoveToActor changes (Status) is the match's, which writes over this
+   18 | 		Path->MoveToActor(Foe, 150);
+      | 		      ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shown.h:19:9: error: PUE0006: Tick is this machine's, and what MoveToLocation changes (AskedAt) is the match's, which writes over this
+   19 | 		Path->MoveToLocation(FVector(0, 0, 0));
+      | 		      ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shown.h:20:9: error: PUE0006: Tick is this machine's, and what StopMovement changes (Status) is the match's, which writes over this
+   20 | 		Path->StopMovement();
+      | 		      ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shown.h:21:9: error: PUE0006: Tick is this machine's, and what PauseMove changes (Status) is the match's, which writes over this
+   21 | 		Path->PauseMove();
+      | 		      ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shown.h:22:9: error: PUE0006: Tick is this machine's, and what ResumeMove changes (Status) is the match's, which writes over this
+   22 | 		Path->ResumeMove();
+      | 		      ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shown.h:23:9: error: PUE0006: Tick is this machine's, and AcceptanceRadius is the match's, which writes over this
+   23 | 		Path->AcceptanceRadius = 20;
+      | 		      ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand

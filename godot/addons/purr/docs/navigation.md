@@ -5,8 +5,8 @@
 Simulated code finds paths over walkable ground: the shortest path between two points, the nearest walkable point, and
 whether a straight walk along the ground is blocked. Every machine gets the same path, to the bit.
 
-The ground is the navigation mesh you bake in your editor, or, for a level made in code,
-[triangles your code gives](#a-navigation-mesh-made-in-code).
+The ground is the navigation mesh you bake in your editor, or [what your code gives](#ground-your-code-gives). An
+[agent](#an-agent) walks it for you.
 
 ## The ground you bake
 
@@ -42,18 +42,80 @@ func _walk(delta: float) -> void:
 Each takes a mask of navigation layers last, to walk only the regions on them: `1 << 1` is layer 2. Travel and enter costs
 count as they do for Godot's agents. For a larger agent, bake a region with its radius on a layer of its own.
 
-A search costs far more than a step. With many walkers, keep the corners in a field, and ask again when the goal has moved.
+A search costs far more than a step. With many walkers, use agents, which search only when they have to.
 
-What it doesn't do yet:
+## An agent
 
+A **PurrNavigationAgent3D** tells its node the way, as Godot's `NavigationAgent3D` does, with the same names: you give it a
+target, it gives the next point, and your code moves the body there.
+
+Add one right under a simulated node.
+
+```gdscript
+class_name Chaser
+extends SimulatedCharacterBody3D
+
+@export var target: Node3D
+@export var speed := 4.0
+
+@onready var agent: PurrNavigationAgent3D = $PurrNavigationAgent3D
+
+var bites := 0
+
+
+#@simulate
+func _chase(_delta: float) -> void:
+	if target == null:
+		return
+	agent.target_position = target.position
+	if agent.is_navigation_finished():
+		return
+	velocity = position.direction_to(agent.get_next_path_position()) * speed
+	move_and_slide()
+
+
+#@on(agent.target_reached)
+func _bite() -> void:
+	bites += 1
+```
+
+- **The path is there in the tick you set the target.** `navigation_layers` are the regions it walks.
+- **Its signals** are handled with `#@on(agent.target_reached)`, and as well `navigation_finished`, `path_changed` and
+  `waypoint_reached`, whose handler takes the `position`.
+
+- **A HUD or an animation reads it** on any machine as simulated code does. To send it somewhere from there, send a
+  [command](commands.md).
+
+What agents don't do yet:
+
+- **They pass through each other.** None steers round another.
+- **They don't cross links**: a jump, a ladder or a door between two pieces of ground.
 - **The ground is as it was baked.** An obstacle or a new wall doesn't cut into it while the match plays.
-- **Links aren't walked**: a jump, a ladder or a door between two pieces of ground.
-- **Nothing walks by itself or steers round others.** Your code follows the corners.
 
-## A navigation mesh made in code
+## Ground your code gives
 
-A level made in code gives its walkable triangles itself, to a `Navigation.NavMesh`. Up is +Y, and the triangles face up.
-Build one from a mesh (see [Procedural geometry](geometry.md)), keep it in a field, and query it each tick.
+A level made in code, a raft or a lift gives its own ground to walk. Agents walk it, and `Navigation.find_path` finds paths
+over it. It moves and turns with its object, and goes when that is destroyed.
+
+```gdscript
+class_name Raft
+extends SimulatedIdentity
+
+
+#@on(spawned)
+func _build() -> void:
+	var floor := Geometry.MeshData.new()
+	floor.add_grid(Vector3.ZERO, Vector2(10.0, 4.0), Vector2i.ONE)
+	Navigation.set_ground(self, Navigation.NavMesh.from_mesh(floor))
+```
+
+Its points are the object's own, so the mesh above lies round the raft wherever that is. Give it another mesh to change it, and
+an empty one to take it away. For what a mesh is made of, see [Procedural geometry](geometry.md).
+
+## A navigation mesh of your own
+
+To ask one mesh and no other ground, keep a `Navigation.NavMesh` in a field and query that. Up is +Y, and the triangles face
+up.
 
 The first corner is the start projected onto the mesh. On open ground a direct path usually
 has just two corners, the start and the goal. A turn can lie on a tile edge, and adjacent corners

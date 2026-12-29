@@ -27,11 +27,13 @@
 #include "PurrCurves.h"
 #include "PurrBodies.h"
 #include "PurrBody.h"
+#include "PurrCharacterMovement.h"
 #include "PurrJoints.h"
 #include "PurrBuildRun.h"
 #include "PurrMatch.h"
 #include "PurrModule.h"
 #include "PurrNames.h"
+#include "PurrPathFollowing.h"
 #include "PurrPlayerSpawner.h"
 #include "PurrServer.h"
 #include "PurrSettings.h"
@@ -806,7 +808,7 @@ namespace
 			}
 			TArray<const USimulatedComponent*> Simulated;
 			AActor::ForEachComponentOfActorClassDefault<USimulatedComponent>(const_cast<UClass*>(Class), [&Simulated](const USimulatedComponent* Part) { Simulated.Add(Part); return true; });
-			Parts(Simulated, Class->GetName(), Made, Has, nullptr);
+			Parts(Simulated, *Class, Class->GetName(), Made, Has, nullptr);
 			Answers(Class, Simulated, Class->GetName());
 			Has.Append(Its.Parts);
 			Lasts(Class, Has);
@@ -828,8 +830,8 @@ namespace
 			return Out + TEXT("}\n");
 		}
 
-		// `USimulatedComponent`, `UHealth { Hp = 3 }` of an Actor's simulated components
-		void Parts(const TArray<const USimulatedComponent*>& Its, const FString& Whose, const AActor* Made, TArray<FString>& Out, TArray<FString>* Own)
+		// `USimulatedComponent`, `UHealth { Hp = 3 }` of the simulated components of In, an Actor or a class of them
+		void Parts(const TArray<const USimulatedComponent*>& Its, const UObject& In, const FString& Whose, const AActor* Made, TArray<FString>& Out, TArray<FString>* Own)
 		{
 			TMap<const UClass*, const USimulatedComponent*> By;
 			for (const USimulatedComponent* Part : Its)
@@ -848,6 +850,17 @@ namespace
 						By.Add(Class, Part);
 						Component(Class, Part, Made ? Made->FindComponentByClass(Part->GetClass()) : nullptr, Out, Own);
 					}
+				}
+			}
+			if (const USimulatedComponent* const* Path = By.Find(UPurrPathFollowing::StaticClass()))
+			{
+				if (Ground)
+				{
+					Ground->Walks(*CastChecked<UPurrPathFollowing>(*Path), In, Whose);
+				}
+				if (!By.Contains(UPurrCharacterMovement::StaticClass()))
+				{
+					Errors.AddUnique(FString::Printf(TEXT("%s has a Purr Path Following and no Purr Character Movement, which is what that walks, so it goes nowhere. Add a Purr Character Movement to it, or remove its Purr Path Following."), *Whose));
 				}
 			}
 		}
@@ -977,7 +990,7 @@ namespace
 			}
 			TArray<const USimulatedComponent*> Its;
 			Actor->ForEachComponent<USimulatedComponent>(false, [&Its](const USimulatedComponent* Part) { Its.Add(Part); });
-			Parts(Its, Actor->GetActorNameOrLabel(), nullptr, Has, Apart);
+			Parts(Its, *Actor, Actor->GetActorNameOrLabel(), nullptr, Has, Apart);
 			Answers(Actor->GetClass(), Its, Actor->GetActorNameOrLabel());
 			Has.Append(Known->Parts);
 			Lasts(Actor->GetClass(), Has);

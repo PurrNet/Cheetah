@@ -1,0 +1,52 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+const float2 Blank_START = float2(0.0, 0.0);
+
+component Blank
+{
+    Color tint = Color(0.0, 0.0, 0.0, 1.0);
+    float3 place = float3(0.0, 0.0, 0.0);
+    quaternion turned = quaternion.identity;
+    float4 whole = float4(0.0, 0.0, 0.0, 0.0);
+    int2 cell = int2(0, 0);
+    int3 block = int3(0, 0, 0);
+}
+
+[Tick]
+system Blank__t(mut Blank blank)
+{
+    mut float2 motion = float2(0.0, 0.0);
+    motion.x += 1.0;
+    if (blank.place == float3(0.0, 0.0, 0.0))
+    {
+        blank.place = float3(motion.x, Blank_START.y, 0);
+    }
+    blank.tint = Color(0.0, 0.0, 0.0, 1.0);
+    blank.turned = quaternion.identity;
+    blank.whole = float4(0.0, 0.0, 0.0, 0.0);
+    blank.cell = (motion == float2(0.0, 0.0) ? int2(0, 0) : int2(1, 2));
+    blank.block = Blank_far(int3(0, 0, 0));
+}
+
+int3 Blank_far(int3 from)
+{
+    return from + int3(1, 1, 1);
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

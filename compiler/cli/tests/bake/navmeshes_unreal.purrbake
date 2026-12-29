@@ -5,7 +5,8 @@
     "asks": [
       { "agent": "", "said": "FMatchNavigation::FindPath", "at": 1 },
       { "agent": "Small", "said": "FMatchNavigation::For(TEXT(\"Small\")).Raycast", "at": 2 },
-      { "agent": "LARGE", "said": "FMatchNavigation::For(TEXT(\"LARGE\")).FindPath", "at": 3 }
+      { "agent": "LARGE", "said": "FMatchNavigation::For(TEXT(\"LARGE\")).FindPath", "at": 3 },
+      { "agent": "", "said": "Guard has a Purr Path Following that", "at": 3, "walks": true }
     ]
   }
 }
