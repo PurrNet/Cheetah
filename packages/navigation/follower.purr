@@ -3,9 +3,9 @@
 //
 //     SetTarget(follower, target);
 //     ...every tick
-//     if (!Finished(follower, this, feet)) velocity = Math.Normalize(NextPlace(follower, this, feet) - feet) * speed;
+//     if (!Finished(follower, this)) velocity = Math.Normalize(NextPlace(follower, this) - position) * speed;
 //
-// It looks once a tick, as it's first asked, from `feet`: where its object is, in the ground's metres, y up.
+// It looks once a tick, as it's first asked, from where its object is then: its Transform's place, or its body's.
 
 namespace Navigation;
 
@@ -55,9 +55,14 @@ float3 PlaceAt(Follower follower, int corner)
     return OutOf(follower.way, follower.way.route.corners[corner]) - float3(0, follower.heightOffset, 0);
 }
 
-void Look(mut Follower follower, Entity self, float3 feet) given (World purrWorld, Time purrTime)
+// Where its object is, as code has it now
+float3 StandsAt(Entity self) given (World purrWorld) { return Placed(self, -1, float3(0), quaternion.identity).position; }
+
+void Look(mut Follower follower, Entity self) given (Time purrTime)
 {
-    if (!follower.way.wants || follower.looked == purrTime.tick || !Finite(feet)) return;
+    if (!follower.way.wants || follower.looked == purrTime.tick) return;
+    float3 feet = StandsAt(self);
+    if (!Finite(feet)) return;
     follower.looked = purrTime.tick;
     mut SurfaceNear ground = GroundOf(follower.way);
     mut bool all = !ground.found || !follower.way.route.any;
@@ -131,34 +136,37 @@ float3 FinalPlace(Follower follower)
 
 // ---------------------------------------------------------------- what a game's code asks one, which looks first
 
-float3 NextPlace(mut Follower follower, Entity self, float3 feet)
+float3 NextPlace(mut Follower follower, Entity self)
 {
-    Look(follower, self, feet);
-    return follower.way.route.any ? PlaceAt(follower, follower.way.route.next) : feet;
+    Look(follower, self);
+    return follower.way.route.any ? PlaceAt(follower, follower.way.route.next) : StandsAt(self);
 }
 
-bool Finished(mut Follower follower, Entity self, float3 feet)
+bool Finished(mut Follower follower, Entity self)
 {
-    Look(follower, self, feet);
+    Look(follower, self);
     return follower.finished;
 }
 
-bool Reachable(mut Follower follower, Entity self, float3 feet)
+bool Reachable(mut Follower follower, Entity self)
 {
-    Look(follower, self, feet);
+    Look(follower, self);
     return Reaches(follower);
 }
 
-float3 LastPlace(mut Follower follower, Entity self, float3 feet)
+float3 LastPlace(mut Follower follower, Entity self)
 {
-    Look(follower, self, feet);
+    Look(follower, self);
     return FinalPlace(follower);
 }
 
+// How far its target is, straight
+float ToTarget(Follower follower, Entity self) { return Math.Distance(StandsAt(self), follower.way.destination); }
+
 // Every corner of its path, those it passed too
-List<float3> PathOf(mut Follower follower, Entity self, float3 feet)
+List<float3> PathOf(mut Follower follower, Entity self)
 {
-    Look(follower, self, feet);
+    Look(follower, self);
     mut List<float3> corners = [];
     if (!follower.way.route.any) return corners;
     for (var i = 0; i < follower.way.route.corners.count; i++) corners.Add(OutOf(follower.way, follower.way.route.corners[i]));
@@ -166,9 +174,9 @@ List<float3> PathOf(mut Follower follower, Entity self, float3 feet)
 }
 
 // Which of them it goes to now
-int CornerOf(mut Follower follower, Entity self, float3 feet)
+int CornerOf(mut Follower follower, Entity self)
 {
-    Look(follower, self, feet);
+    Look(follower, self);
     return follower.way.route.any ? follower.way.route.next : 0;
 }
 #endif

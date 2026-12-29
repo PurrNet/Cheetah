@@ -18,11 +18,11 @@ component Enemy
 system Enemy__chase(Enemy enemy, mut Box3D.Body body, mut Godot.Character3D character, Time time, World world, Box3D.Physics physics, mut Navigation.Follower pathAgent)
 {
     Navigation.SetTarget(pathAgent, Godot.LocalPositionOf(world, enemy.target));
-    if (Navigation.Finished(pathAgent, this, body.position))
+    if (Navigation.Finished(pathAgent, this))
     {
         return;
     }
-    character.velocity = Math.Normalize((Navigation.NextPlace(pathAgent, this, body.position)) - body.position) * enemy.speed;
+    character.velocity = Math.Normalize((Navigation.NextPlace(pathAgent, this)) - body.position) * enemy.speed;
     Godot.MoveAndSlide(physics, body, character, time.dt);
 }
 
@@ -38,17 +38,17 @@ event(Spawned) Enemy__start(with Enemy, mut Navigation.Follower pathAgent)
 }
 
 [Tick]
-system Enemy__look(mut Enemy enemy, Box3D.Body body, mut Navigation.Follower pathAgent)
+system Enemy__look(mut Enemy enemy, mut Navigation.Follower pathAgent)
 {
-    enemy.left = Math.Distance(body.position, pathAgent.way.destination);
-    if (Navigation.Reachable(pathAgent, this, body.position) && !pathAgent.reached)
+    enemy.left = Navigation.ToTarget(pathAgent, this);
+    if (Navigation.Reachable(pathAgent, this) && !pathAgent.reached)
     {
-        enemy.corner = Navigation.LastPlace(pathAgent, this, body.position);
+        enemy.corner = Navigation.LastPlace(pathAgent, this);
     }
-    enemy.way = Navigation.PathOf(pathAgent, this, body.position);
-    if (Navigation.CornerOf(pathAgent, this, body.position) < enemy.way.count && ((pathAgent.way.mask & (1 << (2 - 1))) != 0))
+    enemy.way = Navigation.PathOf(pathAgent, this);
+    if (Navigation.CornerOf(pathAgent, this) < enemy.way.count && ((pathAgent.way.mask & (1 << (2 - 1))) != 0))
     {
-        enemy.corner = enemy.way[Godot.At(Navigation.CornerOf(pathAgent, this, body.position), enemy.way.count)];
+        enemy.corner = enemy.way[Godot.At(Navigation.CornerOf(pathAgent, this), enemy.way.count)];
     }
     if (pathAgent.way.destination.y > 2.0)
     {
@@ -92,12 +92,12 @@ event(Navigation.TargetReached) Boss__rest(mut Boss boss, Enemy enemy, World wor
 }
 
 [Tick]
-system Herd__graze(Sheep sheep, mut Navigation.Follower agent, mut Transform transform, Time time, World world)
+system Herd__graze(Sheep sheep, mut Navigation.Follower agent, mut Transform transform, Time time)
 {
     Navigation.SetTarget(agent, sheep.pasture);
     agent.pathDesired = Math.Max(agent.pathDesired, 0.5);
     Navigation.SetTarget(agent, float3(agent.way.destination.x, agent.way.destination.y - (0.5), agent.way.destination.z));
-    transform.localPosition += Godot.LimitLength(((Navigation.NextPlace(agent, this, Godot.PositionOf(world, this)) - transform.localPosition)), time.delta);
+    transform.localPosition += Godot.LimitLength(((Navigation.NextPlace(agent, this) - transform.localPosition)), time.delta);
 }
 
 event(Navigation.TargetReached) Herd__full(mut Sheep sheep)
@@ -128,13 +128,6 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 // What the scripts call of Godot's nodes, on another entity
 namespace Godot
 {
-    float3 PositionOf(World world, Entity e)
-    {
-        Expected(e);
-        if (world.TryGet<Box3D.Body>(e, out var b)) return b.position;
-        if (world.Has<Transform>(e)) return world.LocalToWorld(e).c3.xyz;
-        return default;
-    }
     float3 LocalPositionOf(World world, Entity e)
     {
         Expected(e);

@@ -141,8 +141,8 @@ system Hike(mut Hiker hiker, mut Follower follower, mut Transform at, Order orde
     if (order.what == 33) follower.heightOffset = order.by;
     if (order.what == 34) hiker.still = order.flag;
     if (order.what == 35) follower.pathDesired = order.by;
-    if (hiker.still || Finished(follower, this, at.localPosition)) return;
-    float3 way = NextPlace(follower, this, at.localPosition) - at.localPosition;
+    if (hiker.still || Finished(follower, this)) return;
+    float3 way = NextPlace(follower, this) - at.localPosition;
     if (Math.LengthSq(way) > 0) at.localPosition += Math.Normalize(way) * hiker.speed * time.delta;
 }
 
@@ -155,11 +155,11 @@ event(PathFinished) Finished(with Hiker, mut Told told) { told.finished++; }
 system Ask(with Hiker, mut Follower follower, Transform at, mut Told told)
 {
     told.at = at.localPosition;
-    told.next = NextPlace(follower, this, at.localPosition);
-    told.final = LastPlace(follower, this, at.localPosition);
-    told.done = Finished(follower, this, at.localPosition);
-    told.reachable = Reachable(follower, this, at.localPosition);
-    told.count = PathOf(follower, this, at.localPosition).count;
+    told.next = NextPlace(follower, this);
+    told.final = LastPlace(follower, this);
+    told.done = Finished(follower, this);
+    told.reachable = Reachable(follower, this);
+    told.count = PathOf(follower, this).count;
 }
 
 // 40: a crowd over a room of its own, 40 by 40 with 81 pillars in it, each sent across it. 41: each chases another from then on

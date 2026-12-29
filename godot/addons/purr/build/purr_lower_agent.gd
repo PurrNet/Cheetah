@@ -67,20 +67,6 @@ static func _uses(ctx: RefCounted, a: String, changes: bool) -> void:
 		ctx.needs.agent = maxi(ctx.needs.agent, how)
 
 
-# Where the node it's under is now, as code has it
-static func _feet(ctx: RefCounted, e: Dictionary) -> String:
-	if ctx.info.is_empty():
-		if ctx.sys_body_base != "":
-			var its: String = ctx.sys_body_param if ctx.sys_body_param != "" else "body"
-			ctx._mark_sys_body(its, ctx.sys_body_base, false)
-			return its + ".position"
-	elif not ctx.info.get("base", "") in ["", "SimulatedComponent"]:
-		return ctx.expr({"k": "name", "id": "global_position", "line": e.get("line", 0), "col": e.get("col", 1)})[0]
-	ctx.lower._helpers_used["PositionOf"] = true
-	ctx.needs.world = maxi(ctx.needs.world, 1)
-	return "Godot.PositionOf(world, %s)" % ctx.me()
-
-
 static func _refused(ctx: RefCounted, e: Dictionary, name: String, called: bool) -> Array:
 	var bare := name.trim_prefix("set_").trim_prefix("get_")
 	var said := "`%s%s` of a PurrNavigationAgent3D" % [name, "()" if called else ""]
@@ -161,14 +147,11 @@ static func call_on(ctx: RefCounted, e: Dictionary, a: String, name: String) -> 
 	if name == "is_target_reached":
 		_uses(ctx, a, false)
 		return [a + ".reached", "bool"]
-	var feet := _feet(ctx, e)
-	if feet == "":
-		return ["", ""]
 	if name == "distance_to_target":
 		_uses(ctx, a, false)
-		return ["Math.Distance(%s, %s.way.destination)" % [feet, a], "float"]
+		return ["Navigation.ToTarget(%s, %s)" % [a, ctx.me()], "float"]
 	_uses(ctx, a, true)
-	return ["Navigation.%s(%s, %s, %s)" % [ASKS[name][0], a, ctx.me(), feet], ASKS[name][1]]
+	return ["Navigation.%s(%s, %s)" % [ASKS[name][0], a, ctx.me()], ASKS[name][1]]
 
 
 ## The signal of an agent that `#@on(agent.target_reached)` names, as the lowering has a signal's: {} for one of another's.
