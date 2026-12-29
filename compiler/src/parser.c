@@ -2697,6 +2697,7 @@ static decl *parse_data_decl(parser *p, const decl_kind kind, const bool is_scen
     const token *name = expect_ident(p, what);
     decl *d = new_decl(kind, name);
     d->is_scene = is_scene;
+    if (kind == DECL_STRUCT && p->prog->objects) d->generic_parser = save_generic_parser(p, &start); // Read again where it's an object (struct_instance)
     if (at(p, T_LT) && peek_at(p, 1)->kind == T_IDENT) { // struct Pair<T> { ... }: read again for each instantiation
         const token *open = peek(p);
         parse_type_params(p, d);

@@ -2404,9 +2404,7 @@ typedef enum type_place {
 } type_place;
 
 // objects_check.inc
-static bool is_collection(type t);
-static bool keeps_objects(const checker *c, type_place place);
-static type kept_type(const checker *c, type t, loc at);
+static type kept_here(const checker *c, type t, type_place place, loc written, loc at);
 
 static bool routine_place(const type_place place)
 {
@@ -2667,10 +2665,11 @@ static type resolve_type(const checker *c, const type_ref *r, const type_place p
         inner.optional = false;
         return optional_type(c, resolve_type(c, &inner, place, at), at);
     }
-    type t = resolve_named(c, r, place, at);
+    type t = kept_here(c, resolve_named(c, r, place, at), place, r->at, at);
     // int[4][8]: 4 arrays of 8, so the last length wraps first
-    for (int i = r->sizes.count - 1; i >= 0; i--) t = array_type((checker *)c, t, r->sizes.items[i], at);
-    if (is_collection(t) && keeps_objects(c, place)) return kept_type(c, t, at);
+    for (int i = r->sizes.count - 1; i >= 0; i--) {
+        t = kept_here(c, array_type((checker *)c, t, r->sizes.items[i], at), place, r->sizes.items[i]->at, at);
+    }
     // A long array is a field's, and a 'mut' parameter's: which fields and which parameters, check_long_arrays
     // says once every signature is known. Here, before every struct's fields are, nothing can be asked.
     if (c->fields_ordered && place != PLACE_FIELD && place != PLACE_FUNCTION && holds_long_array(t)) {
@@ -3544,7 +3543,7 @@ static type check_expr_want_any(checker *c, expr *e, const type stored, const bo
 static type check_expr_want_checked(checker *c, expr *e, const type stored, const bool checked)
 {
     const type want = read_type(stored);
-    if (is_box(want.kind == TY_OPTIONAL ? wrapped_value(want) : want)) return check_expr_want_box(c, e, want, checked);
+    if (is_kept(want.kind == TY_OPTIONAL ? wrapped_value(want) : want)) return check_expr_want_object(c, e, want, checked);
     type t = check_expr_want_any(c, e, want, checked);
     if (is_box(t) && is_collection(want.kind == TY_OPTIONAL ? wrapped_value(want) : want)) t = open_box(c, e); // What's in it now
     if (want.kind == TY_STRUCT && t.kind == TY_STRUCT && want.decl->task_handle && t.decl->task_handle
@@ -6403,18 +6402,20 @@ static void ready_struct_instances(checker *c, const int step)
 }
 
 // Generic struct `g` with type arguments `args`: the instantiation that has them, a struct of the program's made
-// the first time and taken as far as every struct is. A probe's is its own, never the program's.
-static decl *struct_instance(checker *c, decl *g, const type *args, const loc at, const bool probe)
+// the first time and taken as far as every struct is. A probe's is its own, never the program's. With `value_of`, the
+// one whose values are objects in a store, of the struct whose own are plain (objects_check.inc); `g` can be that struct.
+static decl *struct_instance(checker *c, decl *g, const type *args, const loc at, const bool probe, decl *value_of)
 {
     for (int i = 0; !probe && i < g->generic_instances.count; i++) {
         decl *d = g->generic_instances.items[i];
-        bool same = true;
+        bool same = d->value_of == value_of;
         for (int k = 0; k < g->type_params.count && same; k++) same = same_type_arg(d->type_args.items[k], args[k]);
         if (same) return d;
     }
     sb name = {0};
-    put_generic_name(&name, g, args);
-    const int depth = c->generic ? c->generic->generic_depth + 1 : 1;
+    if (g->type_params.count) put_generic_name(&name, g, args);
+    else sb_printf(&name, STR_FMT, STR_ARG(g->name));
+    const int depth = c->generic && g->type_params.count ? c->generic->generic_depth + 1 : 1;
     if (depth > GENERIC_DEPTH) {
         diag_error(at, "'%s' would instantiate generics without end", name.data);
         diag_note_at(c->generic->generic_at, "'%s' is instantiated here", c->generic->generic_name);
@@ -6427,9 +6428,14 @@ static decl *struct_instance(checker *c, decl *g, const type *args, const loc at
     d->generic_probe = probe;
     d->is_dev = g->is_dev;
     d->dev_at = g->dev_at;
-    d->is_shared = g->is_shared;
-    d->is_object = g->is_object;
+    d->is_shared = g->is_shared || value_of;
+    d->is_object = g->is_object || value_of;
     d->is_box = g->is_box;
+    d->is_class = g->is_class;
+    d->value_of = value_of;
+    for (int k = 0; value_of && k < d->methods.count; k++) { // `this` is one more name of the object, and nothing puts another in it
+        if (!d->methods.items[k]->accessor) d->methods.items[k]->is_mut_method = false;
+    }
     d->generic_depth = depth;
     d->generic_at = at;
     d->generic_name = name.data;
@@ -6445,6 +6451,7 @@ static decl *struct_instance(checker *c, decl *g, const type *args, const loc at
     sb cname = {0};
     c_name_of(g, &cname);
     put_type_args_suffix(&cname, d);
+    if (value_of) sb_put(&cname, "_object");
     d->c_name = cname.data;
     if (!probe) {
         vec_push(g->generic_instances, d);
@@ -6471,7 +6478,7 @@ static void probe_generic(checker *c, decl *g)
     const bool quiet = diag_quiet_warnings(true);
     checker probe = {.prog = c->prog, .fields_ordered = true, .unit = g->unit, .probing = true, .root = c->root};
     if (g->kind == DECL_GENERIC_STRUCT) {
-        decl *d = struct_instance(&probe, g, unknown, g->at, true);
+        decl *d = struct_instance(&probe, g, unknown, g->at, true, NULL);
         g->probe = d;
         for (int k = 0; d && k < d->generic_methods.count; k++) probe_generic(&probe, d->generic_methods.items[k]);
     } else {
@@ -6549,7 +6556,7 @@ static type resolve_instance(const checker *c, const type_ref *r, const type_pla
         if (!type_arg_ok(args[k], arg->at, g->type_params.items[k])) return T_ERR;
     }
     if (!type_rules_met(c, g, args, at, true)) return T_ERR;
-    decl *d = struct_instance((checker *)c, g, args, at, false);
+    decl *d = struct_instance((checker *)c, g, args, at, false, NULL);
     return d ? (type){TY_STRUCT, d} : T_ERR;
 }
 
@@ -17873,7 +17880,7 @@ static bool is_constant(const checker *c, const expr *e)
             || is_constant(c, e->object) || names_only(e);
     case E_LITERAL: {
         const decl *lt = find_type(c, e->name, e->at);
-        if (lt && lt->kind == DECL_STRUCT && lt->is_shared && !(lt->is_object && c->assets_constant)) return false; // (A field starts with a new one)
+        if (lt && lt->kind == DECL_STRUCT && lt->is_shared) return false;
         for (int i = 0; i < e->inits.count; i++) { // null: the nothing of a T? field, which checking the literal tells
             const expr *value = e->inits.items[i].value;
             if (value->kind != E_NULL && !is_constant(c, value)) return false;

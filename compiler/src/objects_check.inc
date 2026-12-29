@@ -1,18 +1,21 @@
 // Objects kept by reference (program.objects). In C#, GDScript and TypeScript a list, a map, an array or an instance of a
 // class is an object: `a = b` gives it a second name, and a change through one shows through the other. Purr's own are
 // values. Where an object can really be in two places it goes in a store (shared_check.inc) and every place that has it
-// keeps its number, so both languages mean the same by the same line.
+// keeps its number, so both languages mean the same by the same line. Everywhere else it stays the value it is, and costs
+// what it did.
 //
-// A class is a struct its places name as `shared struct` does. A collection has no declaration to say that of, so it goes
-// in a box: `PurrKept<List<int>>`, a shared struct of one field, `value` (OBJECTS_PRELUDE_PATH). A place's type is the box,
-// and what the code does with the list in it is done to `value`: `bag.items.Add(1)` is `bag.items.value.Add(1)`, which
-// changes the one list everybody has. Only this file knows that boxes are there. The code is written, and its messages
-// are said, with the collection's own type.
+// A place that keeps objects has another type than one that keeps values:
+//  - of a class, the struct's own twin (decl.value_of): the same fields and methods, read again from its text, declared as
+//    `shared struct` declares one. It's made where a place first needs it.
+//  - of a collection, which has no declaration to have a twin of, a box: `PurrKept<List<int>>`, a shared struct of one
+//    field, `value` (OBJECTS_PRELUDE_PATH). What the code does with the list is done to `value`: `bag.items.Add(1)` is
+//    `bag.items.value.Add(1)`, which changes the one list everybody has.
+// Only this file knows of either. The code is written, and its messages are said, with the type as it's written.
 //
 // The rules, all of them:
 //  - An object put in a place is the same object: the number is copied.
 //  - A value nobody has a name for yet (a list written out, what a call made) becomes a new object where a place takes it.
-//  - An object read where a plain collection goes (a built-in's argument, a loop, `.Copy()`) is what's in it now.
+//  - An object read where a plain value goes (a built-in's argument, a loop, `.Copy()`) is what's in it now.
 //  - What comes from outside the match or goes out of it (an input, a command) is a value: numbers mean nothing there.
 
 enum { OBJECTS_VALUES, OBJECTS_STORED }; // program.objects: every object is a value, or every one is in a store
@@ -67,7 +70,7 @@ static bool replaces_name(const expr *e, const void *with)
 static void assigns_name(const stmt *s, void *with)
 {
     str *name = with;
-    if (s->kind == S_ASSIGN && s->target && s->target->kind == E_NAME && str_eq(s->target->name, *name)) name->ptr = NULL;
+    if (name->ptr && s->kind == S_ASSIGN && s->target && s->target->kind == E_NAME && str_eq(s->target->name, *name)) name->ptr = NULL;
 }
 
 static void passes_nothing(const expr *e, void *with)
@@ -125,10 +128,8 @@ static void objects_begin(program *prog)
         if (d->unit && d->unit->src && strcmp(d->unit->src->path, OBJECTS_PRELUDE_PATH) == 0) {
             d->is_object = d->is_box = true;
             prog->object_box = d;
-        } else if (!d->builtin && !d->is_local && objects_unit(d->unit) && !plain_value(prog, d->name)) {
-            d->is_shared = d->is_object = true;
-            // `this` is a name too, and no code can put another object in it
-            for (int k = 0; k < d->methods.count; k++) if (!d->methods.items[k]->accessor) d->methods.items[k]->is_mut_method = false;
+        } else if (!d->builtin && !d->is_local && !d->is_shared && objects_unit(d->unit) && !plain_value(prog, d->name)) {
+            d->is_class = true;
         }
     }
 }
@@ -138,27 +139,46 @@ static bool is_box(const type t)
     return t.kind == TY_STRUCT && t.decl && t.decl->is_box;
 }
 
+// Whether a `t` is the number of an object: a box, or a class's twin
+static bool is_kept(const type t)
+{
+    return t.kind == TY_STRUCT && t.decl && t.decl->is_object;
+}
+
 static bool is_collection(const type t)
 {
     return t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET || t.kind == TY_ARRAY;
 }
 
-// What a box has in it
-static type unboxed(const type t)
+// Whether a plain `t` is an object in its language
+static bool is_value_of_object(const type t)
 {
-    return t.decl->fields.items[0].type;
+    return is_collection(t) || (t.kind == TY_STRUCT && t.decl && t.decl->is_class && !t.decl->is_object);
 }
 
-static decl *struct_instance(checker *c, decl *g, const type *args, loc at, bool probe);
+// The plain value of an object: what a box has in it, or the class's own struct
+static type unkept(const type t)
+{
+    return t.decl->is_box ? t.decl->fields.items[0].type : (type){TY_STRUCT, t.decl->value_of, t.of};
+}
+
+static bool same_value(const type a, const type b) { return a.kind == b.kind && a.decl == b.decl; }
+
+static decl *struct_instance(checker *c, decl *g, const type *args, loc at, bool probe, decl *value_of);
 static bool local_code(const checker *c);
 
-// The type of a place that keeps a `t` as an object: a collection's box, and any other type itself
+// The type of a place that keeps a `t` as an object
 static type kept_type(const checker *c, const type t, const loc at)
 {
     if (t.kind == TY_OPTIONAL) return optional_type(c, kept_type(c, t.decl->fields.items[0].type, at), at);
-    if (!is_collection(t) || !c->prog->object_box) return t;
+    if (!is_value_of_object(t) || !c->prog->object_box) return t;
+    if (t.kind == TY_STRUCT) {
+        decl *g = t.decl->generic_of ? (decl *)t.decl->generic_of : t.decl;
+        decl *twin = struct_instance((checker *)c, g, t.decl->type_args.items, at, false, t.decl);
+        return twin ? (type){TY_STRUCT, twin, t.of} : T_ERR;
+    }
     const type args[1] = {{t.kind, t.decl, NULL}};
-    decl *box = struct_instance((checker *)c, c->prog->object_box, args, at, false);
+    decl *box = struct_instance((checker *)c, c->prog->object_box, args, at, false, NULL);
     if (!box) return T_ERR;
     if (box->name.len > 8 && memcmp(box->name.ptr, "PurrKept", 8) == 0) { // What messages say of it: the collection, as it's written
         sb shown = {0};
@@ -168,14 +188,21 @@ static type kept_type(const checker *c, const type t, const loc at)
     return (type){TY_STRUCT, box, t.of};
 }
 
-// Whether a type written at `place` is one that keeps objects as objects
+// Whether a type written at `place` can keep objects
 static bool keeps_objects(const checker *c, const type_place place)
 {
     if (!c->prog->object_box || !objects_unit(c->unit)) return false;
-    if (place == PLACE_CONST || place == PLACE_ASSET || place == PLACE_ALIAS) return false;
+    if (place == PLACE_CONST || place == PLACE_ASSET || place == PLACE_ALIAS || place == ARG_KEY || place == ARG_CELL) return false;
     const decl *d = c->declaring;
-    if (d && (d->kind == DECL_INPUT || (d->kind == DECL_EVENT && d->is_command) || d->is_local)) return false;
+    if (d && (d->kind == DECL_INPUT || (d->kind == DECL_EVENT && d->is_command) || d->is_local || d->is_extern)) return false;
     return !local_code(c) && !c->in_input;
+}
+
+// The type `t`, which is written at `written` for a `place`: what that place keeps of it
+static type kept_here(const checker *c, const type t, const type_place place, const loc written, const loc at)
+{
+    (void)written;
+    return is_value_of_object(t) && keeps_objects(c, place) ? kept_type(c, t, at) : t;
 }
 
 // The checked expression `e` has moved to `to`, and something else is where it was: what was noted of it is of `to`
@@ -192,9 +219,21 @@ static void moved_expr(checker *c, const expr *e, expr *to)
     }
 }
 
-// The checked expression `e`, a value nobody has a name for, as a new object of `box`
-static type box_value(checker *c, expr *e, const type box)
+// The checked expression `e`, a plain value nobody has a name for, as a new object of the type `kept`
+static type new_object(checker *c, expr *e, const type kept)
 {
+    c->prog->uses_text = true; // Made in the scratch area, and then the match's own
+    decl *d = kept.decl;
+    if (!d->is_box && e->kind == E_LITERAL && !e->of_value) { // Row { count = 1 }: written out, so it's made as one
+        for (int i = 0; i < e->inits.count; i++) {
+            field_init *init = &e->inits.items[i];
+            if (!init->field) continue;
+            init->field = &d->fields.items[init->field - e->type_decl->fields.items];
+            init->field->code_writes = true;
+        }
+        e->type_decl = d;
+        return e->type = kept;
+    }
     expr *held = NEW(expr);
     *held = *e;
     moved_expr(c, e, held);
@@ -202,14 +241,16 @@ static type box_value(checker *c, expr *e, const type box)
     e->kind = E_LITERAL;
     e->at = held->at;
     e->end = held->end;
-    e->name = box.decl->name;
-    e->type_decl = box.decl;
-    e->type = box;
+    e->name = d->name;
+    e->type_decl = d;
+    e->type = kept;
     e->prechecked = true;
-    const field_init value = {.name = box.decl->fields.items[0].name, .at = held->at, .value = held, .field = &box.decl->fields.items[0]};
+    e->of_value = !d->is_box;
+    const field_init value = {.name = d->is_box ? d->fields.items[0].name : str_from(""), .at = held->at, .value = held,
+                              .field = d->is_box ? &d->fields.items[0] : NULL};
     vec_push(e->inits, value);
-    c->prog->uses_text = true; // Made in the scratch area, and then the match's own
-    return box;
+    for (int i = 0; i < d->fields.count; i++) d->fields.items[i].code_writes = true;
+    return kept;
 }
 
 // The checked expression `e`, a box, as what's in it, in place
@@ -229,7 +270,7 @@ static type open_box(checker *c, expr *e)
     e->prechecked = true;
     if (box->kind == E_INDEX && box->object->type.decl && (box->object->type.kind == TY_LIST || box->object->type.kind == TY_MAP)
         && builds(c->prog)) box->object->type.decl->paths = true;
-    e->type = unboxed(t);
+    e->type = unkept(t);
     e->type.of = t.of;
     return e->type;
 }
@@ -238,24 +279,23 @@ static type check_expr_want_any(checker *c, expr *e, type stored, bool checked);
 static type check_conditional(checker *c, expr *e, type want_list, bool checked);
 static bool untyped_list_side(const expr *e);
 
-// An expression where a box goes, or a T? of one: `want`
-static type check_expr_want_box(checker *c, expr *e, const type want, const bool checked)
+// An expression where an object goes, or a T? of one: `want`
+static type check_expr_want_object(checker *c, expr *e, const type want, const bool checked)
 {
-    const type box = want.kind == TY_OPTIONAL ? wrapped_value(want) : want;
-    const type held = unboxed(box);
+    const type kept = want.kind == TY_OPTIONAL ? wrapped_value(want) : want;
+    const type plain = unkept(kept);
     if (want.kind == TY_OPTIONAL && (e->kind == E_NULL || e->kind == E_DEFAULT)) return check_expr_want_any(c, e, want, checked);
     if (e->kind == E_CONDITIONAL) return e->type = check_conditional(c, e, want, checked); // Each side is one, or becomes one
-    const bool written = e->kind == E_LIST || e->kind == E_DEFAULT || untyped_list_side(e);
-    const type t = check_expr_want_any(c, e, written ? held : want, checked);
-    if (t.kind == held.kind && t.decl == held.decl) return box_value(c, e, box);
-    return t;
+    const bool written = e->kind == E_LIST || (e->kind == E_DEFAULT && kept.decl->is_box) || untyped_list_side(e);
+    const type t = check_expr_want_any(c, e, written ? plain : want, checked);
+    return same_value(t, plain) ? new_object(c, e, kept) : t;
 }
 
 // The type `t` of the checked expression `e`, for a place that takes its type from it (`var x = ...`): an object is kept
 // as one
 static type kept_value(checker *c, expr *e, const type t)
 {
-    if (!is_collection(t) || !keeps_objects(c, PLACE_LOCAL)) return t;
-    const type box = kept_type(c, t, e->at);
-    return box.kind == TY_ERROR ? T_ERR : box_value(c, e, box);
+    if (!is_value_of_object(t) || !keeps_objects(c, PLACE_LOCAL)) return t;
+    const type kept = kept_type(c, t, e->at);
+    return kept.kind == TY_ERROR ? T_ERR : new_object(c, e, kept);
 }

@@ -545,6 +545,7 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
     diag_reset();
     diag_phase(NULL);
     program *prog = program_new();
+    prog->objects = opts->objects;
     prog->startup_name = opts->scene;
     compile_symbols(inputs, count, opts);
     unsigned stored = 0; // A file loads or lists from the server's store, whose answers' events are Purr's own code too
@@ -628,7 +629,6 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
         diag_add_source(src);
         token *toks = lex(src);
         if (!toks || !parse_file(prog, src, toks, false)) return false;
-        prog->objects = opts->objects;
         prog->plain_values = plain_values_said(texts, count);
     }
     if (scenes && !add_scene_loads(prog, scenes)) return false;

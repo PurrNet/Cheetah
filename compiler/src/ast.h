@@ -834,6 +834,8 @@ typedef struct decl {
     struct param *query_source; // Its query parameter, for editor binding lookup
     bool is_shared;   // `shared struct Slot { ... }`: reference-counted object in a purr_store
     bool is_object;   // ...by what its language means by it, not by a word (objects_check.inc): a place that has no T? always has one
+    struct decl *value_of; // ...that is the same as this struct but for that, which places that keep a plain value have
+    bool is_class;    // Its values are objects in its language, and plain ones here wherever that is the same
     bool is_box;      // ...and what it is there for is the collection in its one field: PurrKept<List<int>>
     int shared_index; // Index in prog->shared_structs, or -1
     bool can_cycle;   // `shared struct` can reach itself in the shared-reference graph
@@ -1728,6 +1730,7 @@ struct expr {
     bool prechecked;           // Checked already, to pick what takes it: checking it again gives its type
     bool shared_place; // A property compound operation reuses this receiver path.
     bool pure_seen;    // merge_repeats has been here: a node two places hold is gone through once
+    bool of_value;     // E_LITERAL of a class's twin: its one value is a whole plain one, whose fields a new object takes
     bool copied;       // Written `a.Copy()`: the language makes a copy here, which for Purr's own values is `a` (sharing.h)
     prefab_instance *prefab;
     // A prefab as a value. A prefab's name where a Prefab or a Prefab<T> is
