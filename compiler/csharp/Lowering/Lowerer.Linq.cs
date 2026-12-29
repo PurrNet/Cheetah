@@ -302,6 +302,10 @@ namespace PurrNet.Cheetah.CSharp
 
         // ---- Whether the loop may stand before its statement ----
 
+        // Whether an assignment gives a new object one of its own fields, which changes nothing that was there:
+        // `new Row { score = s }`
+        static bool SetsNew(AssignmentExpressionSyntax set) => set.Parent is InitializerExpressionSyntax { Parent: BaseObjectCreationExpressionSyntax _ };
+
         // Whether a lambda only works a value out: no assignment, no call that changes or rolls, no lambda of its own.
         bool ChainQuiet(SyntaxNode body, bool lambdas = false)
         {
@@ -310,7 +314,7 @@ namespace PurrNet.Cheetah.CSharp
                 switch (node)
                 {
                     case AnonymousFunctionExpressionSyntax _ when !lambdas:
-                    case AssignmentExpressionSyntax _:
+                    case AssignmentExpressionSyntax set when !SetsNew(set):
                     case AwaitExpressionSyntax _:
                     case PrefixUnaryExpressionSyntax up when up.IsKind(SyntaxKind.PreIncrementExpression) || up.IsKind(SyntaxKind.PreDecrementExpression):
                     case PostfixUnaryExpressionSyntax down when down.IsKind(SyntaxKind.PostIncrementExpression) || down.IsKind(SyntaxKind.PostDecrementExpression):
@@ -505,7 +509,7 @@ namespace PurrNet.Cheetah.CSharp
                     continue;
                 switch (node)
                 {
-                    case AssignmentExpressionSyntax _:
+                    case AssignmentExpressionSyntax set when !SetsNew(set):
                     case AwaitExpressionSyntax _:
                     case PrefixUnaryExpressionSyntax up when up.IsKind(SyntaxKind.PreIncrementExpression) || up.IsKind(SyntaxKind.PreDecrementExpression):
                     case PostfixUnaryExpressionSyntax down when down.IsKind(SyntaxKind.PostIncrementExpression) || down.IsKind(SyntaxKind.PostDecrementExpression):

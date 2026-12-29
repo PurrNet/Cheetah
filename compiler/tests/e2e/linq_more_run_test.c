@@ -187,6 +187,16 @@ PURR_TEST(linq_more_is_what_csharp_gives_tick_by_tick)
         SAME(joinedQuery);
         SAME(joinedBins);
         SAME(addedMany);
+        // Rows made as they go, `new Line { id = ..., weight = ... }`: a Select's, a query's, a group's, a pair's
+        SAME(madeList);
+        SAME(madeQuery);
+        SAME(madeFiltered);
+        SAME(madeLooped);
+        SAME(madeGroups);
+        SAME(madeJoined);
+        SAME(madePairs);
+        SAME(madeBeside);
+        SAME(madeBest);
         // A sort in an order of the game's own: a comparer class (its Compare an expression, and statements), a static
         // method by its name, Comparer<T>.Create, an anonymous method, Comparer<T>.Default, StringComparer.Ordinal and
         // OrdinalIgnoreCase; Array.Sort of a local and of a field; Comparer<T>.Default handed to OrderBy and MaxBy

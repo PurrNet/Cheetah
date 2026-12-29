@@ -1,6 +1,6 @@
 { "version": 1, "assembly": "Game",
   "identities": [
-    { "name": "Shelf", "class": "Shelf", "file": "Shelf.cs", "line": 33, "transform": false,
+    { "name": "Shelf", "class": "Shelf", "file": "Shelf.cs", "line": 46, "transform": false,
       "fields": [
         { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "items", "key": "items", "kind": "state", "serialized": true, "shape": 4, "default": "[]" },
@@ -127,6 +127,15 @@
         { "name": "addedMany", "key": "addedMany", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "addedJoined", "key": "addedJoined", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "sortedByCalls", "key": "sortedByCalls", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "madeList", "key": "madeList", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "madeQuery", "key": "madeQuery", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "madeFiltered", "key": "madeFiltered", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "madeLooped", "key": "madeLooped", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "madeGroups", "key": "madeGroups", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "madeJoined", "key": "madeJoined", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "madePairs", "key": "madePairs", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "madeBeside", "key": "madeBeside", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "madeBest", "key": "madeBest", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "ranks", "key": "ranks", "kind": "state", "serialized": true, "shape": 6, "default": "[default, default, default, default, default, default]" },
         { "name": "settled", "key": "settled", "kind": "state", "serialized": true, "shape": 6, "default": "[5, 3, 9, 1]" },
         { "name": "byComparer", "key": "byComparer", "kind": "state", "serialized": true, "shape": 0 },
@@ -150,7 +159,7 @@
         { "name": "settledFirst", "key": "settledFirst", "kind": "state", "serialized": true, "shape": 0 }
       ],
       "requires": [],
-      "methods": [{ "purr": "Shelf_Fill", "method": "Fill", "kind": "simulate", "line": 100 }, { "purr": "Shelf_Texts", "method": "Texts", "kind": "simulate", "line": 123 }, { "purr": "Shelf_Queries", "method": "Queries", "kind": "simulate", "line": 191 }, { "purr": "Shelf_Many", "method": "Many", "kind": "simulate", "line": 244 }, { "purr": "Shelf_Orders", "method": "Orders", "kind": "simulate", "line": 407 }, { "purr": "Shelf_Settle", "method": "Settle", "kind": "simulate", "line": 481 }],
+      "methods": [{ "purr": "Shelf_Fill", "method": "Fill", "kind": "simulate", "line": 113 }, { "purr": "Shelf_Texts", "method": "Texts", "kind": "simulate", "line": 136 }, { "purr": "Shelf_Queries", "method": "Queries", "kind": "simulate", "line": 204 }, { "purr": "Shelf_Many", "method": "Many", "kind": "simulate", "line": 257 }, { "purr": "Shelf_Made", "method": "Made", "kind": "simulate", "line": 413 }, { "purr": "Shelf_Orders", "method": "Orders", "kind": "simulate", "line": 452 }, { "purr": "Shelf_Settle", "method": "Settle", "kind": "simulate", "line": 526 }],
       "commands": [] }
   ],
   "shapes": [
