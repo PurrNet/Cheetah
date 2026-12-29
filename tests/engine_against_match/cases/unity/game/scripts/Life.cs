@@ -7,7 +7,8 @@ public class Life : SimulatedIdentity
     public Log log;
     public string mark = "a";
     public string own = "";
-    public int fixedUpdates, starts, awakes;
+    public int starts, awakes;
+    public float fixedUpdates; // (no int: two of them may be a tick apart and still the same)
 
     [On<Events.EarlySpawned>]
     void OnEarlySpawned() { awakes++; Tell("A"); }

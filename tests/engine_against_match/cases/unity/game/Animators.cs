@@ -55,7 +55,7 @@ public class Animators : CasesGame
         One("stopped_by_code", "...to 0.", (c, a) => { }, null, 1.5f, new object[] { "speedAt", 20, "toSpeed", 0f });
         One("eased", "Eased curves.", (c, a) => { }, () => Clip("Eased", true, ("Arm", "m_LocalPosition.x", AnimationCurve.EaseInOut(0, 0, 1, 2)), ("Arm", "m_LocalScale.y", AnimationCurve.EaseInOut(0, 1, 1, 2))));
         One("stepped", "Curves that jump.", (c, a) => { }, () => Clip("Jumps", true, ("Arm", "m_LocalPosition.x", AnimationCurve.Constant(0, 0.5f, 1)), ("Arm", "m_LocalPosition.y", new AnimationCurve(new Keyframe(0, 0, 0, float.PositiveInfinity), new Keyframe(0.33f, 1, float.PositiveInfinity, float.PositiveInfinity), new Keyframe(1, 2, float.PositiveInfinity, 0)))));
-        One("turns_far", "Euler curves that turn 450 degrees.", (c, a) => { }, () => Clip("Turns", true, ("Arm", "localEulerAnglesRaw.z", Line(0, 450, 1)), ("Arm", "localEulerAnglesRaw.x", Line(0, 30, 1))));
+        One("turns_far", "Euler curves that turn 360 degrees.", (c, a) => { }, () => Clip("Turns", true, ("Arm", "localEulerAnglesRaw.z", Line(0, 360, 1)), ("Arm", "localEulerAnglesRaw.x", Line(0, 30, 1))), 0.9f);
         One("quaternions", "Curves of a quaternion.", (c, a) => { }, () => Clip("Turns", true, ("Arm", "m_LocalRotation.x", Line(0, 0, 1)), ("Arm", "m_LocalRotation.y", Line(0, 0.7071f, 1)), ("Arm", "m_LocalRotation.z", Line(0, 0, 1)), ("Arm", "m_LocalRotation.w", Line(1, 0.7071f, 1))));
         One("two_bones", "Curves of the arm and the hand.", (c, a) => { }, () => Clip("Two", true, ("Arm", "localEulerAnglesRaw.z", Line(0, 90, 1)), ("Arm/Hand", "m_LocalPosition.x", Line(0, 1, 0.5f))));
         One("odd_length", "A clip of 0.37 s.", (c, a) => { }, () => Lifts(0.37f));

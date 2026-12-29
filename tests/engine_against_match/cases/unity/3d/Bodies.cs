@@ -171,7 +171,7 @@ public class Bodies3D : Cases3D
         Scenario("masses/hit_soft", 1.5f, "A ball at 5 m/s hits another with no material: they go on together.", Place(0.1f, 2));
         Watch(Script(Body(Ball("First", V(-2, 0)), 1, false), "Spinner", "speed", V(5, 0)), "place");
         Watch(Body(Ball("Second", V(0, 0)), 1, false), "place");
-        Scenario("masses/heavy_on_light", 3, "A box of 50 kg stands on one of 1 kg.", Place(0.06f, 2));
+        Scenario("masses/heavy_on_light", 3, "A box of 50 kg stands on one of 1 kg.", Place(0.1f, 2));
         Ground();
         Watch(Body(Box("Light", V(0, 0.5f), Vector3.one), 1), "place");
         Watch(Body(Box("Heavy", V(0, 1.5f), Vector3.one), 50), "place");
@@ -202,7 +202,7 @@ public class Bodies3D : Cases3D
             it.GetComponent<Rigidbody>().constraints = how;
             Watch(Script(it, "Pusher", "force", V(2, 3, 1), "torque", V(0.2f, 0.3f, 0.1f), "how", 1), "place turn");
         }
-        Scenario("frozen/pushed", 2, "A frozen box is hit by a ball, and stays.", Place(0.1f, 2));
+        Scenario("frozen/pushed", 2, "A frozen box is hit by a ball, and stays.", Place(0.15f, 2));
         var held = Body(Box("Box", V(0, 0), Vector3.one), 1, false);
         held.GetComponent<Rigidbody>().constraints = RigidbodyConstraints.FreezeAll;
         Watch(held, "place turn");

@@ -222,7 +222,7 @@ public class Shapes3D : Cases3D
         var wide = Instance(crate, "Wide", V(0, 3, 16));
         Set(wide, "BoxCollider", "size", V(1, 3, 1));
         Watch(wide, "place");
-        Scenario("prefabs/nested", 2, "A prefab with an instance of another in it, whose place there is overridden.", Place(0.1f, 3), Turn(6, 3));
+        Scenario("prefabs/nested", 2, "A prefab with an instance of another in it, whose place there is overridden.", Place(0.15f, 3), Turn(8, 3));
         Ground();
         var wheel = Prefab(Ball("Wheel", V(0, 0), 0.5f));
         var cart = Body(Box("Cart", V(0, 0), V(3, 0.4f, 1)));

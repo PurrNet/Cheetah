@@ -120,7 +120,6 @@ game/root/with_body: differs: a body walks faster by root motion, by the frictio
 3d/told/values_at_once: differs: a speed and a spin set in a body's first tick send it elsewhere: its center of mass isn't known yet
 2d/masses/auto: differs: a body's center of mass reads as nothing in its first tick
 2d/told/rotation: differs: a Rigidbody2D's rotation goes round at 180. The page says so
-2d/sent/dynamic: differs: a turn set in the first tick beside MovePosition comes a tick late
 2d/pushed/frozen_on_a_slope: differs: a ball whose x is frozen sinks 8 cm and more into a steep slope
 2d/scaled/polygon_even: differs: a ball whose x is frozen sinks 8 cm and more into a steep slope
 2d/falls/thin_wall_discrete: differs: a fast Discrete body doesn't go through a thin wall. The page says so
@@ -170,9 +169,7 @@ game/root/with_body: differs: a body walks faster by root motion, by the frictio
 3d/joints/hinge_door: differs: a door that a ball throws against its limit swings back slowly, and in Unity it stays there
 3d/joints/fixed_beam: differs: a fixed joint that holds a heavy weight sags less than Unity's
 3d/joints/spring_pushes: differs: a spring joint pushes what is nearer than its Min Distance otherwise. The page says so
-3d/joints/spring_tolerance: differs: a spring joint swings in another measure
-3d/joints/spring_stiff: differs: a spring joint swings in another measure
-3d/joints/spring_pair: differs: a spring joint swings in another measure
+3d/joints/spring_pair: differs: two bodies on a spring joint swing a tenth faster than in Unity
 3d/joints/configurable_rope: differs: a ConfigurableJoint limited or free on some axes alone. The page says so
 3d/joints/configurable_plane: differs: a ConfigurableJoint limited or free on some axes alone. The page says so
 3d/joints/configurable_hinge_limited: differs: a ConfigurableJoint's Low and High Angular X Limit are the wrong way round
@@ -237,7 +234,6 @@ game/root/with_body: differs: a body walks faster by root motion, by the frictio
 # Animators
 game/clips/speed_half: differs: the last sixtieth of a second of a clip that loops goes back to its beginning
 game/clips/speed_parameter: differs: the last sixtieth of a second of a clip that loops goes back to its beginning
-game/clips/turns_far: differs: the last sixtieth of a second of a clip that loops goes back to its beginning
 game/clips/odd_length: differs: the last sixtieth of a second of a clip that loops goes back to its beginning
 game/blends/along_lengths: differs: the last sixtieth of a second of a clip that loops goes back to its beginning
 game/clips/off_and_on: differs: an animator that is turned off and on goes on where it was, and Unity's begins again
@@ -258,13 +254,10 @@ game/root/off: differs: with Apply Root Motion off, a clip of the object's own p
 game/events/end: differs: an event at a clip's end is sent as it begins too. The page says so
 game/events/both_ends: differs: an event at a clip's end is sent as it begins too. The page says so
 game/events/backwards: differs: a clip that plays backwards sends no events
-game/bones/read: differs: a script reads a bone's place of another tick. The page says so
 
 # What a script is called of
-game/lives/parent_off: differs: a script under a plain parent that is turned off and on isn't called again, and activeInHierarchy says yes all along
+game/lives/parent_off: differs: a script whose plain parent is turned off and on again stays off for good, and activeInHierarchy says yes all along
 game/lives/destroy_script: differs: Destroy(component) sends no OnDisable and no OnDestroy
-game/lives/set_active: differs: an object that another turns off still has that tick's FixedUpdate. The page says so
-game/lives/enabled: differs: an object that another turns off still has that tick's FixedUpdate. The page says so
 game/lives/made_at_a_place: differs: Awake runs after the line that makes an object, not in it. The page says so
 game/lives/made_under_a_parent: differs: Awake runs after the line that makes an object, not in it. The page says so
 game/lives/made_by_choice: broken: Instantiate in a ?: isn't taken

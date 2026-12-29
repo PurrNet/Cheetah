@@ -15,7 +15,7 @@ public class Lives : CasesGame
         var hows = new[] { "set_active", "enabled", "destroy", "destroy_later", "destroy_script", "off_and_on_at_once", "parent_off" };
         for (var how = 0; how < hows.Length; how++)
         {
-            Scenario($"lives/{hows[how]}", 0.8f, $"What a script is called of as another does {hows[how].Replace('_', ' ')} to it.", Count(1));
+            Scenario($"lives/{hows[how]}", 0.8f, $"What a script is called of as another does {hows[how].Replace('_', ' ')} to it. Which of the two Unity calls first in a tick isn't always the same.", Count(1), Number(1.1f, 1));
             var log = Watch(Script(Thing("Log"), "Log"), "said");
             var it = Script(Thing("It", default, default, Thing("Parent")), "Life", "log", log);
             Watch(it, how is 2 or 3 ? "on" : "fixedUpdates");
