@@ -50,7 +50,6 @@
  {"id":"web/coin-runner","frontend":"web","kind":"Phaser, arcade","licence":"MIT","from":"https://github.com/digitsensitive/phaser3-typescript","commit":"05f7c8c7796de8a28a7575d6e0425c1513bbd3a2","folder":"src/games/coin-runner"},
  {"id":"web/dungeon-crawler","frontend":"web","kind":"Phaser, top-down","licence":"MIT","from":"https://github.com/ourcade/phaser3-dungeon-crawler-starter","commit":"186705eb557af3d7042590fc61485a7cbed7b7f0","folder":"."},
  {"id":"web/zelda-like","frontend":"web","kind":"Phaser, top-down adventure","licence":"MIT","from":"https://github.com/devshareacademy/phaser-zelda-like-tutorial","commit":"63b62db25fb9e6ffdff6f54e5230ed304ddfe9cc","folder":"."},
- {"id":"web/jelly-jumper","frontend":"web","kind":"official of Excalibur, platformer","licence":"BSD-2-Clause","from":"https://github.com/excaliburjs/sample-jelly-jumper","commit":"40040db7ef5f5cae53d828ae26de4edcc5a7e8e3","folder":"."},
  {"id":"web/sketchbook","frontend":"web","kind":"three.js, third person and cars","licence":"MIT","from":"https://github.com/swift502/Sketchbook","commit":"62f4b7986fd1ce1e4f91daba89ef032c20a6ce55","folder":"."},
  {"id":"web/turbo-kart-rush","frontend":"web","kind":"three.js, racing","licence":"MIT","from":"https://github.com/bridge-mind/turbo-kart-rush","commit":"6c0456c7642447eae29e0832e7e542fec07ec07d","folder":"."},
  {"id":"web/storm-passage","frontend":"web","kind":"three.js, boats","licence":"MIT","from":"https://github.com/heldeneye/storm-passage","commit":"d19e7d594603a177ae038a84e8d442b9b40ba220","folder":"."}
