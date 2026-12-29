@@ -956,17 +956,19 @@ func _settings_unused(game_text: String) -> void:
 static func settings_unused(block: String, script_unused: bool) -> PackedStringArray:
 	var had := PackedStringArray()
 	for one: Array in [["Max Players", _build().MAX_PLAYERS, "maxPlayers", str(PurrLower.DEFAULT_MAX_PLAYERS)], ["Timeout", _build().TIMEOUT, "timeout", str(PurrLower.DEFAULT_TIMEOUT)],
+			["Late Joiners", _build().LATE_JOINERS, "lateJoiners", "Checked"], ["Late Join Limit", _build().LATE_JOIN_LIMIT, "lateJoinLimit", str(PurrLower.DEFAULT_LATE_JOIN_LIMIT)],
 			["Host Migration", _build().HOST_MIGRATION, "hostMigration", "false"], ["Propagate Ownership", _build().PROPAGATE_OWNERSHIP, "propagateOwnership", "true"],
 			["Max Rewind", _build().MAX_REWIND, "maxRewind", "0"], ["Prediction", _build().PREDICTION, "prediction", "Rollback"]]:
 		if not ProjectSettings.has_setting(one[1]):
 			continue
 		var value := str(ProjectSettings.get_setting(one[1]))
-		if one[0] == "Prediction":
-			value = PurrLower.PREDICTIONS[clampi(value.to_int(), 0, PurrLower.PREDICTIONS.size() - 1)]
+		var names: Array = {"Prediction": PurrLower.PREDICTIONS, "Late Joiners": PurrLower.LATE_JOINERS}.get(one[0], [])
+		if not names.is_empty():
+			value = names[clampi(value.to_int(), 0, names.size() - 1)]
 		var code := RegEx.create_from_string("\\b%s = ([^;]+);" % one[2]).search(block)
-		var match_has := code.get_string(1).trim_prefix("Prediction.") if code != null else one[3] as String
+		var match_has := code.get_string(1).trim_prefix("Prediction.").trim_prefix("LateJoiners.") if code != null else one[3] as String
 		if not _same_setting(value, one[3]) and not _same_setting(value, match_has):
-			had.append("%s (%s)" % [one[0], {"true": "on", "false": "off"}.get(value, value)])
+			had.append("%s (%s)" % [one[0], {"true": "on", "false": "off"}.get(value, value.capitalize() if not names.is_empty() else value)])
 	if script_unused:
 		had.append("Authenticator (%s)" % PurrAuthentication.named())
 	var said := PackedStringArray()
@@ -1425,6 +1427,8 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 		var timeout := clampi(int(ProjectSettings.get_setting(_build().TIMEOUT, PurrLower.DEFAULT_TIMEOUT)), 2, 3600)
 		if timeout != PurrLower.DEFAULT_TIMEOUT:
 			extra += " timeout = %d;" % timeout
+		extra += PurrLower.late_join_setting(int(ProjectSettings.get_setting(_build().LATE_JOINERS, 0)),
+				int(ProjectSettings.get_setting(_build().LATE_JOIN_LIMIT, PurrLower.DEFAULT_LATE_JOIN_LIMIT)))
 		var rewind := float(ProjectSettings.get_setting(_build().MAX_REWIND, 0.0))
 		if rewind > 0.0:
 			extra += " maxRewind = %s;" % PurrLower._float(rewind)

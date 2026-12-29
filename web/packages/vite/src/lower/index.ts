@@ -58,6 +58,10 @@ export interface Settings {
     readonly maxPlayers?: number;
     /** Seconds a silent player stays in the match (5 when left out). */
     readonly timeout?: number;
+    /** How players join a Consensus match under way ("checked" when left out). */
+    readonly lateJoiners?: "checked" | "always-checked" | "never-checked";
+    /** With "checked", the seconds that may take (20 when left out). */
+    readonly lateJoinLimit?: number;
     /** Lag-compensation collider history window in seconds (`0` disables history). */
     readonly maxRewind?: number;
     /** How clients keep up ("rollback" when left out). */
@@ -489,6 +493,9 @@ class Writer {
         if (this.settings.tickRate !== undefined) out.raw(1, `tickRate = ${this.settings.tickRate};`);
         if (this.settings.maxPlayers !== undefined) out.raw(1, `maxPlayers = ${this.settings.maxPlayers};`);
         if (this.settings.timeout !== undefined) out.raw(1, `timeout = ${this.settings.timeout};`);
+        if (this.settings.lateJoiners === "always-checked") out.raw(1, "lateJoiners = LateJoiners.AlwaysChecked;");
+        if (this.settings.lateJoiners === "never-checked") out.raw(1, "lateJoiners = LateJoiners.NeverChecked;");
+        if (this.settings.lateJoinLimit !== undefined) out.raw(1, `lateJoinLimit = ${this.settings.lateJoinLimit};`);
         if (this.settings.maxRewind !== undefined && this.settings.maxRewind > 0) out.raw(1, `maxRewind = ${this.settings.maxRewind};`);
         if (this.settings.prediction === "delay") out.raw(1, "prediction = Prediction.Delay;");
         if (this.settings.prediction === "owned") out.raw(1, "prediction = Prediction.Owned;");

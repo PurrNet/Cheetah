@@ -24,6 +24,14 @@ enum HostingMode {
 	SINGLE_PLAYER,    ## One player and no network. Session.start() starts the match, and nobody can join it
 }
 
+## How this machine joins a Consensus match that's under way
+enum LateJoiners {
+	PROJECT_SETTING, ## Project Settings > Cheetah > Late Joiners, or `[assembly: Settings]` in a C# game that has one
+	CHECKED,         ## Plays every tick since the start itself, so a cheater can't give it a false state. If that would take longer than `late_join_limit`, it takes a player's copy instead
+	ALWAYS_CHECKED,  ## Never takes a copy, however long the join takes
+	NEVER_CHECKED,   ## Takes a player's copy right away, for the fastest joins
+}
+
 ## Who runs the game's matches. Read as the game starts.
 @export var hosting_mode := HostingMode.PROJECT_SETTING
 ## The PurrLay region for new Consensus rooms, like `france`. Empty uses the project's setting, or the region that
@@ -58,6 +66,25 @@ var correction_smoothing := float(ProjectSettings.get_setting(CORRECTION_SMOOTHI
 		correction_smoothing = value
 		if simulation:
 			simulation.correction_smoothing(value)
+## How this machine joins a Consensus match that's under way, over Project Settings > Cheetah > Late Joiners. It applies to
+## the next join, so a game can always check its ranked matches and never those among friends.
+##   Purr.late_joiners = PurrRunner.LateJoiners.ALWAYS_CHECKED
+var late_joiners := LateJoiners.PROJECT_SETTING:
+	set(value):
+		late_joiners = value
+		_say_late_join()
+## With LateJoiners.CHECKED, how many seconds this machine may take to play the match from its start before it takes a
+## player's copy instead: 1 to 3600. Set `late_joiners` to CHECKED first: the others have no limit.
+var late_join_limit := 20:
+	set(value):
+		if value < 1 or value > 3600:
+			push_error("Purr: late_join_limit takes 1 to 3600 seconds, not %d. For no limit, set late_joiners to PurrRunner.LateJoiners.ALWAYS_CHECKED." % value)
+			return
+		if late_joiners != LateJoiners.CHECKED:
+			push_error("Purr: late_join_limit is only used with PurrRunner.LateJoiners.CHECKED, and late_joiners is %s. Set late_joiners to CHECKED first." % LateJoiners.find_key(late_joiners))
+			return
+		late_join_limit = value
+		_say_late_join()
 ## Runs the simulation on its own thread, so a slow tick doesn't hold up the frame. What you see is one frame later, or
 ## more while ticks are slow. Has no effect on the web. Starts as Project Settings > Cheetah > Separate Thread.
 var separate_thread := bool(ProjectSettings.get_setting(SEPARATE_THREAD_SETTING, false))
@@ -174,6 +201,12 @@ static func hosting_of(own: HostingMode) -> HostingMode:
 	return (saved if saved > HostingMode.PROJECT_SETTING and saved <= HostingMode.SINGLE_PLAYER else HOSTING_DEFAULT + 1) as HostingMode
 
 
+# As purr_embed_late_join takes it
+func _say_late_join() -> void:
+	if simulation:
+		simulation.late_join({LateJoiners.CHECKED: late_join_limit, LateJoiners.ALWAYS_CHECKED: -1, LateJoiners.NEVER_CHECKED: -2}.get(late_joiners, 0))
+
+
 # The game's command line, its hosting mode before what `arguments` says. Each mode is said: the embed's own is Consensus
 func _words() -> PackedStringArray:
 	var mode := hosting_of(hosting_mode)
@@ -190,6 +223,8 @@ func _words() -> PackedStringArray:
 		where = str(ProjectSettings.get_setting(REGION_SETTING, "")).strip_edges()
 	if where != "":
 		words.append_array(["--region", where])
+	if late_joiners != LateJoiners.PROJECT_SETTING:   # Set before the game starts, which may join a match by itself
+		words.append_array(["--late-joiners", {LateJoiners.ALWAYS_CHECKED: "always", LateJoiners.NEVER_CHECKED: "never"}.get(late_joiners, str(late_join_limit))])
 	return words + arguments
 
 

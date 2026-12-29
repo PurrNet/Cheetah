@@ -238,7 +238,7 @@ func _first_shield_frame(failures: PackedStringArray) -> void:
 	var stage := Node2D.new()
 	root.add_child(stage)
 	view._scene_root = stage
-	view._scenes.append({"class": "", "packed": packed})
+	view._scenes.append({"class": "", "packed": packed, "parts": []})
 	var step := []
 	step.resize(24)
 	step[6] = 0

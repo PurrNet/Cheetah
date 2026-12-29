@@ -294,7 +294,7 @@ namespace PurrNet.Cheetah.Unity
     {
         internal const int RoomBytes = 64;
         internal const int TextBytes = 256;
-        public const int Size = 408;
+        public const int Size = 416;
 
         public uint state; // PurrSessionState
         public uint reason; // PurrDisconnect: why its last match ended, while it is in none (and `message`)
@@ -349,6 +349,10 @@ namespace PurrNet.Cheetah.Unity
         internal uint receivedRate;
         internal uint againRate; // Ticks a second
         internal uint aheadTicks; // Ticks this machine has run past the last confirmed one
+        // How far this machine is on its way into the match, 0 to 1, for a loading bar (purr_client_status): it never goes
+        // back while one join lasts, and is 1 in the match
+        public float joinProgress;
+        public fixed byte padEnd[4];
     }
 
     // purr_embed_said, byte for byte
