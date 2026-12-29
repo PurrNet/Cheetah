@@ -858,9 +858,12 @@ const NODE_TYPES := ["Node", "Node3D", "SimulatedIdentity", "SimulatedIdentity2D
 
 
 static func _empty_packed_array(e: Dictionary) -> String:
-	if e.k == "call" and e.callee.k == "name" and e.args.is_empty() and PACKED_ARRAYS.has(e.callee.id):
-		return e.callee.id
-	return ""
+	return _packed_array(e) if e.k == "call" and e.args.is_empty() else ""
+
+
+# The Packed array a value makes by its name, `PackedInt32Array([1, 2])`, or ""
+static func _packed_array(e: Dictionary) -> String:
+	return e.callee.id if e.k == "call" and e.callee.k == "name" and PACKED_ARRAYS.has(e.callee.id) else ""
 
 
 ## Splits `Array[T]` -> ["Array", "T"] or `Dictionary[K, V]` -> ["Dictionary", "K", "V"]; [] for non-generic
@@ -942,7 +945,7 @@ func _declare(c: Dictionary) -> void:
 	# value is said where the component or singleton is written
 	for f in c.consts + c.fields + c.get("statics", []):
 		if f.type == "" and f.value != null and (f.get("inferred", false) or f in c.consts):
-			var packed := _empty_packed_array(f.value)
+			var packed := _packed_array(f.value)
 			if packed != "" and f not in c.consts:
 				f.type = packed
 				continue
@@ -1240,6 +1243,11 @@ const INSTEAD := {
 	"Plane": "keep its normal in a Vector3 and its distance in a float",
 	"NodePath": "export the node itself: `@export var door: %s`",
 	"Callable": "keep an enum of what there is to do, and `match` it where it's done",
+	"PackedStringArray": "write `Array[String]`",
+	"PackedByteArray": "write `Array[int]`",
+	"PackedInt64Array": "write `Array[int]`",
+	"PackedFloat64Array": "write `Array[float]`",
+	"PackedVector4Array": "write `Array[Vector4]`",
 }
 
 

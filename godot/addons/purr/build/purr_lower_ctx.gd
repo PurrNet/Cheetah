@@ -349,10 +349,10 @@ func _block(stmts: Array, depth: int) -> Array:
 				if t == "" or purr == "":
 					if type.begins_with("Dictionary["):
 						lower._type_error(s.line, s.col, "PGD0008", "`%s`" % s.name, type, "var %s: Dictionary[int, int] = {}" % s.name)
-					elif r[1] != "":
-						err(s, "PGD0008", "`%s` can't hold %s in simulated code. Keep a number, a vector, a String, a simulated node or an `Array[T]` of them." % [s.name, "a " + r[1] if type == "" else "a " + type])
 					elif lower.instead("", type) != "":
 						err(s, "PGD0008", lower.instead("`%s`" % s.name, type))
+					elif r[1] != "":
+						err(s, "PGD0008", "`%s` can't hold %s in simulated code. Keep a number, a vector, a String, a simulated node or an `Array[T]` of them." % [s.name, "a " + r[1] if type == "" else "a " + type])
 					else:
 						err(s, "PGD0008", "Give `%s` a supported type, e.g. `var %s: float = 0.0`." % [s.name, s.name])
 					locals[s.name] = "Failed"
@@ -4901,8 +4901,8 @@ func _called(e: Dictionary) -> Array:
 		if args.is_empty() and _EMPTY.has(name):
 			return [_EMPTY[name], name]
 		match name:
-			"PackedInt32Array", "PackedFloat32Array", "PackedVector2Array", "PackedVector3Array", "PackedColorArray" when args.size() == 1:
-				return [joined, PurrLower.PACKED_ARRAYS[name][1]]
+			"PackedInt32Array", "PackedFloat32Array", "PackedVector2Array", "PackedVector3Array", "PackedColorArray" when args.size() < 2:
+				return [joined if not args.is_empty() else "[]", PurrLower.PACKED_ARRAYS[name][1]]
 			"Vector3": return ["float3(%s)" % joined, "Vector3"]
 			"Vector4": return ["float4(%s)" % joined, "Vector4"]
 			"Vector2": return ["float2(%s)" % joined, "Vector2"]
@@ -5037,6 +5037,9 @@ func _called(e: Dictionary) -> Array:
 			err(e, "PGD0020", "`%s` isn't supported in simulated code. Use `randf()`, `randi()`, `randf_range()` or `randi_range()`." % name)
 			return ["", ""]
 		var extra_hint := ""
+		if PurrLower.INSTEAD.has(name):
+			err(e, "PGD0021", lower.instead("This", name), name)
+			return ["", ""]
 		if NOT_THERE.has(name):
 			err(e, "PGD0020", "`%s` isn't in the match. %s" % [name, NOT_THERE[name]])
 			return ["", ""]
