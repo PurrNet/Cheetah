@@ -6,13 +6,14 @@
 //   node server_check_test.mjs <purr>
 //   node server_check_test.mjs <an installed purr> --build
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { run, start } from "../../../tools/test_program.mjs";
 
 const purr = resolve(process.argv[2]);
-const work = mkdtempSync(join(tmpdir(), "purr server check ")); // With spaces, as a path can have
+// With spaces, as a path can have, and by its real path: macOS' is a link, which a relative path out of it misses
+const work = realpathSync(mkdtempSync(join(tmpdir(), "purr server check ")));
 const askFrom = async (cwd, ...args) => {
     const { code, late, why, out } = await run(purr, args, { what: "purr", seconds: 600, cwd });
     if (late) throw new Error(`${why}\n${out}`);
