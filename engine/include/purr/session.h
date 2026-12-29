@@ -223,11 +223,12 @@ typedef struct purr_game {
     // `base` to `world`'s tick came to: the entities of a group whose sum is
     // the same here are left out of all three, and `apart`
     // (PURR_CLIENT_GROUPS_MOST / 8 bytes) has a bit for each group that isn't.
+    // `ends`, where it isn't NULL, receives each record's byte end, archetype and kind for record-level packing.
     bool (*client_changes)(const void *world, const void *base, const void *lineage, purr_player_id recipient,
                            const purr_client_sums *own, uint8_t *apart, purr_writer *plan, purr_writer *now,
-                           purr_writer *was, uint32_t *changed_size);
+                           purr_writer *was, uint32_t *changed_size, purr_writer *ends);
     uint8_t *(*client_changes_base)(const void *world, purr_player_id recipient, const uint8_t *plan, uint32_t plan_size,
-                                    uint32_t *size);
+                                    uint32_t *size, purr_writer *ends);
     bool (*apply_client_changes)(void *world, const uint8_t *plan, uint32_t plan_size, const uint8_t *now, uint32_t now_size,
                                  const uint8_t *was, uint32_t was_size);
     // Optional, with them: the recipient's side of `own`. The sums of its own

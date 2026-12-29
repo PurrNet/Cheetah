@@ -147,10 +147,11 @@ static void arriving_project(purr_writer *w, const void *world)
 // of each, which the session sends as what differs between them.
 static bool arriving_changes(const void *world, const void *base, const void *lineage, purr_player_id recipient,
                              const purr_client_sums *own, uint8_t *apart, purr_writer *plan, purr_writer *now,
-                             purr_writer *was, uint32_t *changed_size)
+                             purr_writer *was, uint32_t *changed_size, purr_writer *ends)
 {
     (void)lineage;
     (void)recipient;
+    (void)ends;
     if (own) { // One group, whose sum is always what the server's is (arriving_sums): never found otherwise
         apart[0] = own->count != 1u || own->of[0] != 7u;
         *changed_size = 0;
@@ -165,8 +166,9 @@ static bool arriving_changes(const void *world, const void *base, const void *li
 }
 
 static uint8_t *arriving_changes_base(const void *world, purr_player_id recipient, const uint8_t *plan, uint32_t plan_size,
-                                      uint32_t *size)
+                                      uint32_t *size, purr_writer *ends)
 {
+    (void)ends;
     uint32_t named = 0;
     if (plan_size == sizeof named) memcpy(&named, plan, sizeof named);
     if (named == ARRIVING_ALIKE) {

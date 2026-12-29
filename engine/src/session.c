@@ -21,6 +21,7 @@
 #include "event_pack.h"
 #include "recipient_delta.h"
 #include "recipient_needs.h"
+#include "recipient_records.h"
 #include "share_stream.h"
 
 // Every datagram starts with a header: "PU", the protocol version and a type.
@@ -882,7 +883,7 @@ static void read_room_free(read_room *s)
 // can come an update later (connection.making).
 typedef struct repair_made {
     purr_writer env;                // The envelope up to plan/now/apart/packed
-    purr_writer plan, now, was;     // What was read (purr_game.client_changes)
+    purr_writer plan, now, was, ends; // What was read (purr_game.client_changes) and record boundaries
     uint32_t changed;               // Bytes of `now` that are another value of an entity the player had
     uint32_t groups;                // Of the player's own run, which it's made against; 0 where it isn't
     uint8_t apart[PURR_CLIENT_GROUPS_MOST / 8u]; // ...those of them that came out otherwise
@@ -896,6 +897,7 @@ static void free_repair_made(repair_made *m)
     read_room_give(m->rooms, &m->plan);
     read_room_give(m->rooms, &m->now);
     read_room_give(m->rooms, &m->was);
+    read_room_give(m->rooms, &m->ends);
     memset(m, 0, sizeof *m);
 }
 
@@ -909,12 +911,13 @@ static bool client_changes_read(const purr_game *g, const void *world, const voi
     m->plan = read_room_take(rooms);
     m->now = read_room_take(rooms);
     m->was = read_room_take(rooms);
+    m->ends = read_room_take(rooms);
     if (own) {
         m->groups = own->sums.count;
         m->alike = alike;
     }
     if (!g->client_changes(world, base, lineage, player, own ? &own->sums : NULL, m->apart, &m->plan, &m->now, &m->was,
-                           &m->changed)) {
+                           &m->changed, &m->ends)) {
         free_repair_made(m);
         return false;
     }
@@ -942,23 +945,39 @@ static bool may_be_mostly_changed(const repair_made *m)
 static uint8_t *client_changes_pack(repair_made *m, uint32_t *size, bool *mostly_changed)
 {
     uint32_t packed_size = 0;
-    // (Its index of spans in kept room too: half a megabyte fresh from the system for each, as players' repairs are
-    // packed on several threads at once, had them wait on each other for it)
-    purr_writer index = read_room_take(m->rooms);
-    if (index.capacity < PURR_RECIPIENT_INDEX_BYTES) {
-        free(index.data);
-        index.data = malloc(PURR_RECIPIENT_INDEX_BYTES);
-        if (!index.data) purr_out_of_memory();
-        index.capacity = PURR_RECIPIENT_INDEX_BYTES;
+    uint8_t *packed = NULL;
+    bool record_coded = false;
+    if (m->ends.size && m->now.size && m->now.size <= PURR_RECIPIENT_RECORDS_MAX) {
+        uint32_t rc_size = 0;
+        uint8_t *rc = purr_recipient_records_pack(m->now.data, m->now.size, m->was.data, m->was.size,
+                                                  m->ends.data, m->ends.size, &rc_size);
+        if (rc && rc_size + 1u < m->now.size) {
+            packed = rc;
+            packed_size = rc_size;
+            record_coded = true;
+        } else {
+            free(rc);
+        }
     }
-    uint8_t *packed = purr_recipient_delta_pack_raw(m->now.data, m->now.size, m->was.data, m->was.size, &packed_size,
-                                                    (uint32_t *)(void *)index.data);
-    read_room_give(m->rooms, &index);
     if (!packed) {
-        free_repair_made(m);
-        return NULL;
+        // (Its index of spans in kept room too: half a megabyte fresh from the system for each, as players' repairs are
+        // packed on several threads at once, had them wait on each other for it)
+        purr_writer index = read_room_take(m->rooms);
+        if (index.capacity < PURR_RECIPIENT_INDEX_BYTES) {
+            free(index.data);
+            index.data = malloc(PURR_RECIPIENT_INDEX_BYTES);
+            if (!index.data) purr_out_of_memory();
+            index.capacity = PURR_RECIPIENT_INDEX_BYTES;
+        }
+        packed = purr_recipient_delta_pack_raw(m->now.data, m->now.size, m->was.data, m->was.size, &packed_size,
+                                               (uint32_t *)(void *)index.data);
+        read_room_give(m->rooms, &index);
+        if (!packed) {
+            free_repair_made(m);
+            return NULL;
+        }
     }
-    *mostly_changed = packed_size > 32u * 1024u && may_be_mostly_changed(m);
+    *mostly_changed = (packed_size + (record_coded ? 1u : 0u)) > 32u * 1024u && may_be_mostly_changed(m);
     purr_write_varint(&m->env, m->plan.size);
     purr_write_bytes(&m->env, m->plan.data, m->plan.size);
     purr_write_varint(&m->env, m->now.size);
@@ -966,6 +985,7 @@ static uint8_t *client_changes_pack(repair_made *m, uint32_t *size, bool *mostly
         purr_write_bytes(&m->env, m->apart, (m->groups + 7u) / 8u);
         if (m->alike) purr_write_varint64(&m->env, m->alike);
     }
+    if (record_coded) purr_write_u8(&m->env, PURR_RECIPIENT_MODE_RECORDS);
     purr_write_bytes(&m->env, packed, packed_size);
     free(packed);
     if (m->env.overflow) purr_out_of_memory();
@@ -1101,12 +1121,18 @@ static bool unpack_client_state(const purr_game *g, void *world, const void *bas
         const uint32_t packed_size = in.failed ? 0u : in.size - in.at;
         const uint8_t *packed = purr_read_bytes(&in, packed_size);
         uint32_t was_size = 0;
+        purr_writer was_ends = {.grows = true};
+        const bool record_coded = packed && packed_size >= 1u && packed[0] == PURR_RECIPIENT_MODE_RECORDS;
         uint8_t *was = base && plan && packed && !in.failed && g->client_changes_base && g->apply_client_changes
             && (codec == 2u || (apart && !(alike & ~own->had)))
-            ? g->client_changes_base(base, player, plan, plan_size, &was_size) : NULL;
+            ? g->client_changes_base(base, player, plan, plan_size, &was_size, record_coded ? &was_ends : NULL) : NULL;
         uint8_t *now = was && purr_budget_take(CLIENT_STATE_ROOM * (uint64_t)now_size) ? calloc(now_size ? now_size : 1u, 1) : NULL;
         ok = now && in.at == size
-            && purr_recipient_delta_unpack_raw(now, now_size, was, was_size, packed, packed_size);
+            && (record_coded
+                    ? purr_recipient_records_unpack(now, now_size, was, was_size, was_ends.data, was_ends.size,
+                                                    packed + 1u, packed_size - 1u)
+                    : purr_recipient_delta_unpack_raw(now, now_size, was, was_size, packed, packed_size));
+        free(was_ends.data);
         if (ok) {
             g->copy_world(world, apart ? own->world : base);
             ok = (!apart || g->client_changes_back(world, base, player, apart, own->sums.count))
