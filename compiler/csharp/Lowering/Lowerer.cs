@@ -439,6 +439,7 @@ namespace PurrNet.Cheetah.CSharp
             text.Append(ActionLimitDeclarations()); // ...and how far the actions it reads go (Identity.ActionLimits)
             if (LinesIn(text) > own)
                 sources[own + 1] = null;
+            text.Append(PlainValues()); // (Lowerer.Sharing.cs)
             return text.ToString().Replace("\r\n", "\n");
         }
 
