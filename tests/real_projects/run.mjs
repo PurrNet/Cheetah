@@ -85,7 +85,7 @@ async function measure(project, tools) {
     mkdirSync(at, { recursive: true });
     const source = project.path ? resolve(project.path) : await slot(() => fetchProject(project, join(work, "sources"), frontend.kinds));
     const template = join(at, "as-it-is");
-    const { scripts, broken } = await slot(() => frontend.prepare({ project, source, folder: template, tools }));
+    const { scripts, broken } = await frontend.prepare({ project, source, folder: template, tools, slot });
     const from = (name) => {
         const folder = join(at, name);
         frontend.copy(template, folder);

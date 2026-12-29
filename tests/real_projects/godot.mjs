@@ -48,7 +48,9 @@ async function take(tools, folder, asked, seconds) {
 }
 
 /** `folder` made the project with the addon in it. Its scripts, and those Godot itself doesn't take. */
-export async function prepare({ source, folder, tools }) {
+export const prepare = (asked) => asked.slot(() => prepared(asked));
+
+async function prepared({ source, folder, tools }) {
     cpSync(source, folder, { recursive: true, filter: (path) => !/[\\/]\.git$/.test(path) });
     cpSync(tools.addon, join(folder, "addons/purr"), { recursive: true });
     mkdirSync(join(folder, dirname(TAKE)), { recursive: true });
