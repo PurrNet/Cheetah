@@ -52,7 +52,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (data && changed && planner.dataChangedDirect.Count == 0)
                     return null;
                 planner.model = planner.ModelOf(tree);
-                bool linq = tree.GetRoot(cancel) is CompilationUnitSyntax unit && unit.DescendantNodes(InTypes).OfType<UsingDirectiveSyntax>().Any(u => u.Name?.ToString() == "System.Linq" && u.Alias == null);
+                bool linq = false;
                 foreach (var member in reading.Simulated(tree).Where(d => d.DescendantNodes().Any(candidate)))
                     plan(planner, member, change);
                 if (properties != null)
@@ -60,8 +60,8 @@ namespace PurrNet.Cheetah.CSharp
                         properties(planner, property, change);
                 void change(Rewrite r)
                 {
-                    if (!linq)
-                        Add(rewrites, tree, new Rewrite(new TextSpan(((CompilationUnitSyntax)tree.GetRoot(cancel)).Externs.LastOrDefault()?.Span.End ?? tree.GetRoot(cancel).GetFirstToken().SpanStart, 0), " using System.Linq; "));
+                    if (!linq && UsingLinq(tree, cancel) is Rewrite named)
+                        Add(rewrites, tree, named);
                     linq = true;
                     Add(rewrites, tree, r);
                 }

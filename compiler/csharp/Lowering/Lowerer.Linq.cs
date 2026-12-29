@@ -619,9 +619,11 @@ namespace PurrNet.Cheetah.CSharp
             return into;
         }
 
-        static string Short(SyntaxNode node)
+        static string Short(SyntaxNode node) => Short(node.ToString());
+
+        static string Short(string code)
         {
-            string text = string.Join(" ", node.ToString().Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
+            string text = string.Join(" ", code.Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
             return text.Length > 60 ? text.Substring(0, 57) + "..." : text;
         }
 
@@ -661,7 +663,7 @@ namespace PurrNet.Cheetah.CSharp
                 || IsLanguages(local.Name) || code != null && (code.Aliases.ContainsKey(local) || code.Lookups.ContainsKey(local)))
                 return false;
             From(d);
-            var lines = ChainLines(chain, v.Identifier.ValueText, local, chain.End);
+            var lines = ChainLinesFirst(chain, v.Identifier.ValueText, chain.End, declared: local);
             foreach (var line in lines ?? Enumerable.Empty<string>())
                 Line(depth, line);
             return true;
@@ -707,7 +709,7 @@ namespace PurrNet.Cheetah.CSharp
                 // A list read as a list is one copy
                 var made = chain.Steps.Count == 0 && (IsCollection(sourceType, "List") || sourceType is IArrayTypeSymbol) && FoundSource(chain.Source, model, out _, out _) == null
                     ? new List<string> { "var " + list + " = " + Expression(chain.Source) + ";" }
-                    : ChainLines(chain, list, null, fe.Expression, list: chain.End == null);
+                    : ChainLinesFirst(chain, list, fe.Expression, list: chain.End == null);
                 if (made == null)
                     return;
                 foreach (var line in made)
@@ -731,6 +733,20 @@ namespace PurrNet.Cheetah.CSharp
             for (int i = inner; i > 0; i--)
                 Line(depth + i, "}");
             Line(depth, "}");
+        }
+
+        // A chain's lines where they stand alone, with those of a list one of its sources is made into before them
+        // (`a.Concat(b.Where(...).ToList())`). Null where it is refused.
+        List<string> ChainLinesFirst(LinqChain chain, string into, ExpressionSyntax at, bool list = false, ILocalSymbol declared = null)
+        {
+            var first = new List<string>();
+            List<string> lines = null;
+            WithAhead(at, first, () =>
+            {
+                lines = ChainLines(chain, into, declared, at, list);
+                return "";
+            });
+            return lines == null ? null : first.Concat(lines).ToList();
         }
 
         static bool IsOrder(string step) => step == "OrderBy" || step == "OrderByDescending";
@@ -1408,6 +1424,7 @@ namespace PurrNet.Cheetah.CSharp
                             ? $"{Shown(order)} builds and sorts a list each time this line runs. If you only need the first item, use {(order is InvocationExpressionSyntax ? $"`.{StepName(order, model)}(...).First()`" : "`(from ... orderby ... select ...).First()`")}."
                             : endCall == null
                             ? $"`{Short(at)}` is copied into a list each time this line runs, because the loop changes its source. Loop over a different list to avoid the copy."
+                            : OfListed(endCall) ? "`[..]` builds a list each time this line runs. If you don't need the list, loop over each part with `foreach` instead."
                             : $"`{StepName(endCall, model)}` builds a list each time this line runs. If you don't need the list, use `foreach`, `Count`, `Any` or `First` instead.");
                     break;
             }

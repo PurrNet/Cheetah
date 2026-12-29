@@ -1691,6 +1691,14 @@ configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/linq-run/linq-run.cs
     "${CMAKE_CURRENT_BINARY_DIR}/linq_run/linq_run_csharp.h" COPYONLY)
 purr_e2e_test(linq_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/linq_run/game.purr")
 target_include_directories(purrc_e2e_linq_run PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/linq_run")
+# C# 12's collection expressions in a simulated class (compiler/csharp/tests/listed-run): `[]`, `[1, 2]` and
+# `[..a, b]` in every place one goes, held tick by tick to what C# gives for the same files, as above
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/listed-run/listed-run.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/listed_run/game.purr" COPYONLY)
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/listed-run/listed-run.csharp.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/listed_run/listed_run_csharp.h" COPYONLY)
+purr_e2e_test(listed_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/listed_run/game.purr")
+target_include_directories(purrc_e2e_listed_run PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/listed_run")
 # LINQ's rest in a simulated class (compiler/csharp/tests/linq-more): text in order, held tick by tick to what C#
 # gives for the same files, as above
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/linq-more/linq-more.purr.expected"

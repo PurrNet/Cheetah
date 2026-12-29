@@ -413,17 +413,14 @@ namespace PurrNet.Cheetah.CSharp
                 && c.SyntaxTree == model.SyntaxTree && model.GetSymbolInfo(c).Symbol is IMethodSymbol m && IsGodotCast(m)
                 && Same(model.GetSymbolInfo(Strip(c.ArgumentList.Arguments[0].Expression)).Symbol, query));
 
-        // `Exclude = new Godot.Collections.Array<Rid> { GetRid() }` (or `[GetRid()]`): this body's own alone is true, none
-        // false, anything else null
+        // `Exclude = new Godot.Collections.Array<Rid> { GetRid() }` (or `[GetRid()]`, read as that): this body's own alone
+        // is true, none false, anything else null
         bool? GodotExcludes(ExpressionSyntax value)
         {
             var given = Strip(value);
             List<ExpressionSyntax> items;
             if (given is BaseObjectCreationExpressionSyntax made && (made.ArgumentList == null || made.ArgumentList.Arguments.Count == 0))
                 items = made.Initializer?.Expressions.ToList() ?? new List<ExpressionSyntax>();
-            // `[GetRid()]`, by its kind's name: the analyzer's Roslyn has no collection expressions
-            else if (given.GetType().Name == "CollectionExpressionSyntax")
-                items = given.ChildNodes().Select(element => element.ChildNodes().OfType<ExpressionSyntax>().FirstOrDefault()).ToList();
             else
                 return IsNull(given) ? false : (bool?)null;
             if (items.Count == 0)

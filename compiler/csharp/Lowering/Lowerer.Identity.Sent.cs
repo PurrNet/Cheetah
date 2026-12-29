@@ -75,6 +75,10 @@ namespace PurrNet.Cheetah.CSharp
                     foreach (var c in copies)
                         if (c.Length != c.ToLength && c.ToLength < 200 && SyntaxFacts.IsValidIdentifier(own.ToString(new TextSpan(c.At, c.Length))) && SyntaxFacts.GetKeywordKind(own.ToString(new TextSpan(c.At, c.Length))) == SyntaxKind.None)
                             names[written.ToString(new TextSpan(c.To, c.ToLength))] = own.ToString(new TextSpan(c.At, c.Length));
+                    // (`new List<int> { a, b }`, where the message is about it, is the `[a, b]` it was: Lowerer.ReadAs.Listed.cs)
+                    foreach (var c in tree.Changes)
+                        if (c.Length > 0 && own[c.At] == '[' && at.SourceSpan.IntersectsWith(new TextSpan(c.To, c.ToLength)))
+                            names[Short(written.ToString(new TextSpan(c.To, c.ToLength)))] = Short(own.ToString(new TextSpan(c.At, c.Length)));
                     foreach (var name in names.OrderByDescending(n => n.Key.Length))
                         for (int i = message.IndexOf(name.Key, StringComparison.Ordinal); i >= 0; i = message.IndexOf(name.Key, i + name.Value.Length, StringComparison.Ordinal))
                             if ((i == 0 || !SyntaxFacts.IsIdentifierPartCharacter(message[i - 1])) && (i + name.Key.Length == message.Length || !SyntaxFacts.IsIdentifierPartCharacter(message[i + name.Key.Length])))
