@@ -40,6 +40,16 @@ public partial class Arena
     [On<Events.Parted>, Local, Verified]
     void ConfirmExit3D(Events.Parted e) => ContactTrace = ContactTrace * 10 + (e.Other != null && !e.Trigger ? 5 : 0);
 
+    // The player node of whoever sends it
+    public int Praised;
+    [Command]
+    public void Praise(int points, [Sender] Player by = null)
+    {
+        if (by == null) return;
+        by.Score += points;
+        Praised++;
+    }
+
     public int ConsolePoints;
     [Dev, Command, Local] string SetFov(float degrees) => "local " + degrees;
     [Dev, Command, Local] static string Describe(BuildKind kind) => kind.ToString();

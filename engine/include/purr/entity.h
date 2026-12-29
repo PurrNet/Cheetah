@@ -233,6 +233,17 @@ void purr_entity_snap(purr_entities *t, purr_entity e);
 
 // Its snap count, or 0 if it isn't alive.
 uint32_t purr_entity_snaps(const purr_entities *t, purr_entity e);
+// Same, fast-pathing tables with no snaps and hinting sequential slot walks.
+static inline uint32_t purr_entity_snaps_hinted(const purr_entities *t, const purr_entity e, uint32_t *hint)
+{
+    if (!t->correction_marks)
+        return 0u;
+    const uint32_t at = purr_entity_slot_hinted(t, e, *hint);
+    if (at == UINT32_MAX)
+        return 0u;
+    *hint = at + 1u;
+    return __atomic_load_n(&purr_entity_slot_of(t, at)->snaps, __ATOMIC_RELAXED);
+}
 
 // Archetype is PURR_ARCHETYPE_NONE for dead entities and for pending spawns.
 // (The key as its halves: see purr_entity_slot_index_key.)

@@ -112,6 +112,15 @@ static var room: String:
 		return str(runner.status.get("room", "")) if runner else ""
 
 
+## How far this machine is on its way into the match, from 0 to 1, for a loading bar: 1 once it's in, and 0 outside a match.
+## It never goes back during a join.
+##   bar.value = Session.join_progress
+static var join_progress: float:
+	get:
+		var runner: Variant = _runner()
+		return float(runner.status.get("join_progress", 0.0)) if runner else 0.0
+
+
 ## Starts a match of this machine's own, leaving any current one. `open` lets others join it.
 static func start() -> bool:
 	return _ask(PurrRunner.Request.START)

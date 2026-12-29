@@ -320,7 +320,7 @@ static void status(const purr_unreal_match *m, purr_unreal_status *out)
         .predicted_tick = s.predicted_tick, .again_ticks = s.again_ticks, .disconnects = s.disconnects, .resyncs = s.resyncs, .server = s.server,
         .open = s.open, .quit = s.quit, .in_match = m->shown && m->packet.in_match, .consensus = s.consensus, .start_held = s.start_held,
         .match = s.match, .delay_ticks = s.delay_ticks, .sent_rate = s.sent_rate, .received_rate = s.received_rate,
-        .again_rate = s.again_rate, .ahead_ticks = s.ahead_ticks,
+        .again_rate = s.again_rate, .ahead_ticks = s.ahead_ticks, .join_progress = s.join_progress,
     };
     memcpy(out->room, s.room, sizeof s.room);
     memcpy(out->message, s.message, sizeof s.message);
@@ -911,9 +911,24 @@ static void call_timeout(purr_unreal_match *m, const uint32_t seconds)
     process.api.timeout(m->embed, seconds);
 }
 
+static void call_late_join(purr_unreal_match *m, const int32_t how)
+{
+    process.api.late_join(m->embed, how);
+}
+
 static void call_network_says_lost(purr_unreal_match *m, const bool says)
 {
     process.api.network_says_lost(m->embed, says);
+}
+
+static void call_network_reliable(purr_unreal_match *m, const uint32_t serial, const bool reliable)
+{
+    process.api.network_reliable(m->embed, serial, reliable);
+}
+
+static void call_network_takes_codes(purr_unreal_match *m, const bool takes)
+{
+    process.api.network_takes_codes(m->embed, takes);
 }
 
 static void call_consensus_registers(purr_unreal_match *m, const bool registers)
@@ -1056,8 +1071,9 @@ const purr_unreal_api *purr_unreal(void)
         .player_camera = call_player_camera, .player_at = call_player_at, .keep = call_travel_keep, .pause = call_pause,
         .step = call_step, .show = call_show, .go_on = call_continue, .replay_end = call_replay_end,
         .profile = call_profile, .profile_clear = call_profile_clear, .desync_check = call_desync_check,
-        .correction_smoothing = call_correction_smoothing, .timeout = call_timeout,
-        .network_says_lost = call_network_says_lost, .consensus_registers = call_consensus_registers,
+        .correction_smoothing = call_correction_smoothing, .timeout = call_timeout, .late_join = call_late_join,
+        .network_says_lost = call_network_says_lost, .network_reliable = call_network_reliable,
+        .network_takes_codes = call_network_takes_codes, .consensus_registers = call_consensus_registers,
         .proof_wanted = call_proof_wanted,
         // </embed_api>
         .version = PURR_UNREAL_VERSION, .open = open_match, .close = close_match, .key = key, .frame = frame, .frame_begin = frame_begin, .frame_ready = frame_ready, .request = request, .last_error = last_error,

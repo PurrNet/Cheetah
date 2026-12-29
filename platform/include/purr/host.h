@@ -45,6 +45,7 @@ typedef struct purr_run_desc {
     int height;
     int tick_rate;          // Ticks per second, over the game's tickRate setting; 0 for that, or else 60
     uint32_t timeout;       // Seconds it waits for a silent machine, over the game's timeout setting; 0 for that, or else 5
+    int32_t late_join;      // How it joins a Consensus match under way, over the game's lateJoiners; 0 for that
     // The command line: --host, --join and --connect, --size, --frames, --script and --players (see purr/run.h)
     int argc;
     char **argv;
@@ -367,7 +368,7 @@ static uint32_t purr_run_alongside_ended;
 static char purr_run_room[PURR_NETWORK_ADDRESS_BYTES];
 // The code the room this machine opened last was asked for with (Session.Open's), "" for a random one
 static char purr_run_room_asked[PURR_ROOM_CODE_LENGTH + 1];
-static char purr_run_room_kept[PURR_ROOM_CODE_LENGTH + 1]; // ...and the one it kept as PURR_REFUSED_OTHER_ROOM refused another
+static char purr_run_room_kept[PURR_NETWORK_ADDRESS_BYTES]; // ...and the one it kept as PURR_REFUSED_OTHER_ROOM refused another
 
 // Checkpoints (purr/checkpoint.h), a dev build's: their folder (--checkpoints; purr run gives the project's
 // `checkpoints`), the one the run starts from, and starts over from (--from, then the last loaded). What a script
@@ -510,6 +511,9 @@ static bool purr_run_supplied_consensus;
 static bool purr_run_supplied_opens;
 // The port the Session.Open being served said, for a network that has ports (the supplied one)
 static uint32_t purr_run_open_port = PURR_PORT_UNSAID;
+// ...and the code, for one whose matches are joined by a name the game can choose, which that program says of it. "" for none
+static char purr_run_open_code[PURR_NETWORK_ADDRESS_BYTES];
+static bool purr_run_supplied_codes;
 
 // The network the match is opened and joined on, or NULL: its matches are in Purr's rooms.
 static inline const purr_network *purr_run_registered(void)
@@ -751,6 +755,12 @@ static inline void purr_run_main_start(void *start)
     memcpy(start, &(int32_t){-1}, sizeof(int32_t)); // A purr_start's scene is its first field
 }
 
+// How this machine joins a Consensus match under way: what its host said, or its game
+static inline int32_t purr_run_late_join(void)
+{
+    return purr_run_settings.late_join ? purr_run_settings.late_join : purr_run_game->game->late_join;
+}
+
 // Asks for a room: `code`, or one of its own with NULL. Where `opens`, its match opens with what was held for it
 static inline bool purr_run_consensus_begin(const char *code, const bool opens)
 {
@@ -761,6 +771,7 @@ static inline bool purr_run_consensus_begin(const char *code, const bool opens)
     if (opening) memcpy(&opening_bytes, opening, sizeof opening_bytes);
     purr_consensus_room want = {.code = code, .opens = purr_run_room_asked, .players = purr_game_players(game),
                                 .region = purr_run_region, .tick_rate = purr_run_rate(), .registers = purr_run_registers,
+                                .late_join = purr_run_late_join(),
                                 .opening = opening ? opening + 2u * sizeof opening_bytes : NULL, .opening_bytes = opening_bytes};
     memcpy(want.simulation, purr_game_simulation(game), 32);
     return purr_platform_consensus_begin(&want, &purr_run_consensus_network, &purr_run_consensus_relay);
@@ -794,6 +805,17 @@ static inline void purr_run_deny_as(const purr_disconnect_reason reason, const c
 static inline void purr_run_deny_open(const char *why)
 {
     purr_run_deny_as(PURR_DISCONNECT_DENIED, why);
+}
+
+// The network of the match this machine runs can't open it as it was asked to, as where another match has its code: the
+// match goes on closed to others, and the open failed
+static inline void purr_run_unopen(const char *why)
+{
+    char message[PURR_MESSAGE_BYTES]; // `why` may be the network's, which goes
+    snprintf(message, sizeof message, "%s", why && *why ? why : purr_disconnect_sentence(PURR_DISCONNECT_DENIED));
+    purr_session_unopen(purr_run_session, message);
+    purr_network_match_leave(&purr_run_network);
+    purr_run_deny_open(message);
 }
 
 static inline void purr_run_consensus_deny(const char *why)
@@ -1007,21 +1029,39 @@ static inline bool purr_run_joins_own(const purr_session_request *request)
 
 static inline bool purr_run_opens_room(const purr_session_request *open);
 
+// Whether `code` can be what a match on the program's network is joined by, as Session.room says that: any text up to
+// that long, as it's written. What makes a name is that network's to know
+static inline bool purr_run_network_code(const char *code)
+{
+    size_t length = 0;
+    while (code[length] >= 0x20 && code[length] <= 0x7E) length++;
+    return !code[length] && length < PURR_NETWORK_ADDRESS_BYTES;
+}
+
 // The code `open` is of a room with, as rooms have it, into its text. A room this machine opens or has opened already
 // keeps the code it has; one with none (another room had it, or the relay was lost) is asked for again.
-static inline purr_refusal purr_run_open_code(purr_session_request *open)
+static inline purr_refusal purr_run_open_asks(purr_session_request *open)
 {
     if (!open->text[0]) return PURR_REFUSED_NOT;
-    if (purr_run_registered()) return PURR_REFUSED_NETWORK_ROOMS;
-    char code[PURR_ROOM_CODE_LENGTH + 1], room[PURR_ROOM_CODE_LENGTH + 1] = "";
-    if (!purr_platform_room_read(open->text, code)) return PURR_REFUSED_ROOM_CODE;
+    const bool own = purr_run_registered() != NULL;
+    if (own && !(purr_run_supplied_network && purr_run_supplied_codes)) return PURR_REFUSED_NETWORK_ROOMS;
+    char code[PURR_NETWORK_ADDRESS_BYTES], room[PURR_NETWORK_ADDRESS_BYTES] = "";
+    if (own) {
+        if (!purr_run_network_code(open->text)) return PURR_REFUSED_NETWORK_CODE;
+        snprintf(code, sizeof code, "%s", open->text);
+    } else if (!purr_platform_room_read(open->text, code)) return PURR_REFUSED_ROOM_CODE;
     snprintf(open->text, sizeof open->text, "%s", code);
     const purr_session_status s = purr_session_status_of(purr_run_session);
     const char *has = NULL;
     if (purr_platform_players()) return PURR_REFUSED_NOT; // Its rooms are made up, and so are their codes
     if (purr_run_held) has = purr_run_held_open.kind == PURR_REQUEST_OPEN && purr_run_held_open.text[0] ? purr_run_held_open.text : NULL;
     else if (purr_run_opening.phase != OPEN_IDLE && !purr_run_opening.joins) has = purr_run_opening.request.text;
-    else if (purr_run_consensus_room == CONSENSUS_OPENING || purr_run_room_first) has = purr_run_room_asked;
+    else if (own) {
+        if (s.server && purr_run_network.on) { // (What the network says it's joined by, once it's there)
+            purr_network_match_address(&purr_run_network, room);
+            has = room[0] ? room : purr_run_open_code;
+        }
+    } else if (purr_run_consensus_room == CONSENSUS_OPENING || purr_run_room_first) has = purr_run_room_asked;
     else if (s.server && !purr_platform_room_why()[0]) {
         purr_platform_room_code(room, sizeof room); // (Of a closed match too: it opens again where it was)
         has = room[0] ? room : s.open ? purr_run_room_asked : NULL;
@@ -1041,7 +1081,7 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
     purr_session_request opens;
     if (request->kind == PURR_REQUEST_OPEN) {
         opens = *request;
-        const purr_refusal code = purr_run_open_code(&opens);
+        const purr_refusal code = purr_run_open_asks(&opens);
         if (code) return code;
         request = &opens;
     }
@@ -1232,7 +1272,9 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
         // On the game's own network, where it registered one, and on nothing else: no port, and no room
         if (own) {
             purr_run_open_port = request->port;
+            snprintf(purr_run_open_code, sizeof purr_run_open_code, "%s", request->text);
             if (!purr_network_match_host(&purr_run_network, own, &network)) return PURR_REFUSED_NETWORK;
+            purr_run_opening.failure[0] = '\0'; // What was denied before it
             purr_session_open(s, network);
             break;
         }
@@ -1882,6 +1924,7 @@ static inline purr_session *purr_run_new_session(void)
         .game = purr_run_game->game,
         .tick_rate = (uint32_t)purr_run_settings.tick_rate,
         .timeout = purr_run_settings.timeout,
+        .late_join = purr_run_settings.late_join,
         .sample = purr_run_sample,
         .jobs = purr_run_jobs(),      // Ticks on every core
         .io = purr_run_store,
@@ -2246,6 +2289,7 @@ static inline void purr_run_end(void)
     purr_run_consensus_room = CONSENSUS_OUT;
     purr_run_consensus_failure[0] = '\0';
     purr_platform_consensus_finish(); // Its goodbye reaches the relay, or its seat waits for a player who left
+    purr_platform_room_finish();
     purr_run_session = NULL;
     purr_run_room[0] = '\0'; // The next match's isn't known before its first frame
     purr_gate_destroy(purr_run_host_gate);

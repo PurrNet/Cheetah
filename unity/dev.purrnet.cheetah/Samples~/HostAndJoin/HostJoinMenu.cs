@@ -7,8 +7,8 @@
 //
 // Copy this scene's Host and Join object into your own scene (a player starts with that scene alone), or add this scene
 // to the Scene List and load it with SceneManager.LoadScene("HostAndJoin", LoadSceneMode.Additive).
-// Joining a match loads its scene again. The menu keeps itself through that (Awake), so what was typed and the status
-// line stay.
+// Joining a match that's in another scene loads that one. The menu keeps itself through that (Awake), so what was typed
+// and the status line stay.
 
 using System;
 using System.Runtime.InteropServices;
@@ -33,8 +33,8 @@ namespace HostAndJoin
 
         static HostJoinMenu kept;
 
-        // Keeps the first menu when its scene is loaded again, and drops the new one the scene brings. A menu under
-        // another object can't be kept by itself: it goes and comes back with its scene.
+        // Keeps the first menu when another scene takes its scene's place, and drops the new one when its scene is loaded
+        // again. A menu under another object can't be kept by itself: it goes and comes back with its scene.
         void Awake()
         {
             if (transform.parent != null) return;

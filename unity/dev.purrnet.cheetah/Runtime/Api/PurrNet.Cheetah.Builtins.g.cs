@@ -55,6 +55,22 @@ namespace PurrNet.Cheetah
         public int timeout;
 
         /// <summary>
+        /// How a player who joins a Consensus match under way gets its state. With <c>LateJoiners.Checked</c> their
+        /// machine plays every tick since the start itself, so a cheater can't give them a false one. If that would
+        /// take longer than <c>lateJoinLimit</c>, they take a player's copy instead. <c>LateJoiners.AlwaysChecked</c>
+        /// never takes a copy, however long the join takes. <c>LateJoiners.NeverChecked</c> takes one right away, for
+        /// the fastest joins. Each machine uses its own value. Default: LateJoiners.Checked.
+        /// </summary>
+        public LateJoiners lateJoiners;
+
+        /// <summary>
+        /// With <c>LateJoiners.Checked</c>, how many seconds a joining player's machine may take to play the match from
+        /// its start, from 1 to 3600. If it would take longer, they take a player's copy of the match instead. Default:
+        /// 20.
+        /// </summary>
+        public int lateJoinLimit;
+
+        /// <summary>
         /// The app ID for Android and iOS, like <c>com.studio.game</c>. Keep it the same for every version. Android
         /// release builds need one. Default: dev.purrnet.&lt;the game's name&gt;.
         /// </summary>
@@ -137,6 +153,16 @@ namespace PurrNet.Cheetah
         Rollback = 0,
         Delay = 1,
         Owned = 2,
+    }
+
+    /// <summary>
+    /// How a player who joins a Consensus match under way gets its state: the <c>lateJoiners</c> setting.
+    /// </summary>
+    public enum LateJoiners
+    {
+        Checked = 0,
+        AlwaysChecked = 1,
+        NeverChecked = 2,
     }
 
     /// <summary>
@@ -683,9 +709,9 @@ namespace PurrNet.Cheetah
 
         /// <summary>
         /// Lets others join this machine's match with a room code of your own, like <c>Session.Open(code:
-        /// "K7QF2M")</c>. A code has 6 letters and digits, without I, O, 0 and 1. If another room has it, the room
-        /// doesn't open and the player is told to use another code. Codes people choose are easier to guess than random
-        /// ones.
+        /// "K7QF2M")</c>. A code has 6 letters and digits, without I, O, 0 and 1. With Purr Transport, it's the room's
+        /// name: up to 63 letters, digits, spaces and symbols. If another room has it, the room doesn't open and the
+        /// player is told to use another code. Codes people choose are easier to guess than random ones.
         /// </summary>
         public static void Open(string code) => PlainCSharp.Ask(PlainCSharp.Open, "Session.Open", code, PlainCSharp.NoPort);
 

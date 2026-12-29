@@ -19,6 +19,6 @@ func _on_player_joined(player: int) -> void:
 	if body == null or null != unassigned:
 		return
 	var made := body.instantiate() as SceneBody
-	made.give_ownership(player)
 	made.position = position + Vector3.UP
 	add_sibling(made)
+	made.give_ownership(player)   # (after it's added, as it may be before)

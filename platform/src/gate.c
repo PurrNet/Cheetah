@@ -604,6 +604,12 @@ static uint32_t gate_number(void *self, const purr_address peer)
     return g->inner.number(g->inner.self, peer);
 }
 
+static bool gate_reliable(void *self, const purr_address to)
+{
+    const purr_gate *g = self;
+    return g->inner.reliable(g->inner.self, to);
+}
+
 purr_gate *purr_gate_create(const purr_transport inner, const bool hosts, const purr_address server, const double now)
 {
     purr_gate *g = calloc(1, sizeof *g);
@@ -625,7 +631,7 @@ purr_transport purr_gate_transport(purr_gate *g)
     return (purr_transport){.self = g, .send = gate_send, .receive = gate_receive, .close = gate_close,
         .end = g->inner.end ? gate_end : NULL, .clock = g->inner.clock ? gate_clock : NULL,
         .arrived = g->inner.arrived ? gate_arrived : NULL, .datagram = g->inner.datagram, .says_lost = g->inner.says_lost,
-        .number = g->inner.number ? gate_number : NULL};
+        .number = g->inner.number ? gate_number : NULL, .reliable = g->inner.reliable ? gate_reliable : NULL};
 }
 
 void purr_gate_update(purr_gate *g, const double now)

@@ -1246,7 +1246,7 @@ const FRAMEWORK = /[\\/]cheetah[\\/](?:dist|src)[\\/][\w-]+\.(?:d\.ts|ts)$/;
 const VALUES = /[\\/](?:math|types)\.(?:d\.ts|ts)$/;
 /** The framework's objects whose every function is the match's, and the files of those a method is on. */
 const MATCH_ONLY = /^(?:Match|Physics3D|Physics2D|Chunks|Navigation|Visibility|PlayerCamera|PurrMeshCollider)$/;
-const MATCH_ONLY_FILES = /[\\/](?:physics3d|physics2d|geometry|chunks|navigation|visibility|animator|behavior-trees|state-machines)\.(?:d\.ts|ts)$/;
+const MATCH_ONLY_FILES = /[\\/](?:physics3d|physics2d|geometry|chunks|navigation|nav-agent|visibility|animator|behavior-trees|state-machines)\.(?:d\.ts|ts)$/;
 
 /** A literal, or what's worked out of literals alone: simulated code has it where it's read. */
 export function inside(n: ts.Node, root: ts.Node): boolean {

@@ -266,7 +266,7 @@
     function programHost({ exports, natives, frame, failure, stop, kept = new Map() }) {
         // Bytes of purr/embed.h's structs
         // <embed_api sizes>
-        const SIZE = { input: 748, status: 408, session_event: 336, travel: 336, checkpoint: 788, profile_totals: 48, network: 276 };
+        const SIZE = { input: 748, status: 416, session_event: 336, travel: 336, checkpoint: 788, profile_totals: 48, network: 276 };
         // </embed_api>
         const MOST = 64 << 20; // purr_page_buffer's limit
         const HIGH = 4294967296; // A work's number is 64 bits, and crosses in halves
@@ -804,24 +804,65 @@
         return nextSocket;
     }
     // PurrLay's relay over WebRTC, as much of a WebSocket as is used here. Its gateway wants the four channels PurrNet's
-    // transport has, named by their kinds of delivery; a Consensus room's messages are all on the reliable, ordered one
+    // transport has, named by their kinds of delivery. Two are used: a Consensus room's messages are all on the reliable,
+    // ordered one, and so is what another room says to its relay, whose datagrams are on the last, which is like UDP.
+    //
+    // The gateway keeps 16 datagrams of a page's for its relay, and throws the oldest away for more. A host's frame, one
+    // for every player, or a world's parts, are often more: so DATAGRAMS_AT_ONCE go at once, and the rest DATAGRAMS_APART
+    // later each, or a quarter of them where that's more. A hidden page's timers come once a second: all go at once there.
+    const DATAGRAMS_AT_ONCE = 12, DATAGRAMS_APART = 4; // Milliseconds, a browser's shortest timer
     function relayChannel(url) {
         if (globalThis.isSecureContext === false) throw new Error('A page over http has no WebRTC to a relay');
         const pc = new RTCPeerConnection({ iceServers: [], bundlePolicy: 'max-bundle' });
         const control = new AbortController();
         const channels = [[0, { ordered: false }], [1, { ordered: false, maxRetransmits: 0 }], [2, { ordered: true }],
             [4, { ordered: false, maxRetransmits: 0 }]].map(([kind, how]) => pc.createDataChannel('purr-' + kind, how));
-        const main = channels[2];
-        main.binaryType = 'arraybuffer';
+        const main = channels[2], datagrams = channels[3];
+        const waiting = []; // Datagrams, for their turn
+        let held = 0, went = 0, since = 0, timer = 0, quiet = 0; // Their bytes; how many went since when
         const gone = () => {
             if (link.readyState === 3) return;
             link.readyState = 3;
+            clearTimeout(timer);
+            clearTimeout(quiet);
             control.abort();
             pc.close();
+            queueMicrotask(() => link.onclose?.()); // As a WebSocket's, never from within a call
+        };
+        const release = all => {
+            clearTimeout(timer);
+            timer = 0;
+            since = performance.now();
+            went = all || document.hidden ? waiting.length : Math.max(DATAGRAMS_AT_ONCE, waiting.length >> 2);
+            for (const bytes of waiting.splice(0, went)) {
+                held -= bytes.length;
+                if (datagrams.readyState === 'open') datagrams.send(bytes);
+            }
+            if (waiting.length) timer = setTimeout(release, DATAGRAMS_APART);
         };
         const link = {
             readyState: 0,
+            onopen: null,
             onmessage: null,
+            ondatagram: null,
+            onclose: null,
+            get bufferedAmount() { return datagrams.bufferedAmount + held; },
+            sendDatagram(bytes) {
+                if (link.readyState !== 1 || datagrams.readyState !== 'open') return;
+                const now = performance.now();
+                if (!timer && now - since >= DATAGRAMS_APART) {
+                    since = now;
+                    went = 0;
+                }
+                if (!timer && went < DATAGRAMS_AT_ONCE) {
+                    went++;
+                    return datagrams.send(bytes);
+                }
+                waiting.push(bytes);
+                held += bytes.length;
+                if (document.hidden) release(true);
+                else if (!timer) timer = setTimeout(release, DATAGRAMS_APART);
+            },
             send(bytes) {
                 if (main.bufferedAmount + bytes.length > 1 << 20) gone(); // The relay stopped listening
                 else main.send(bytes);
@@ -829,17 +870,30 @@
             // Behind what was sent, which closing the connection itself would drop
             close() {
                 if (link.readyState !== 1) return gone();
+                release(true);
                 link.readyState = 2;
                 main.close();
                 setTimeout(gone, 2000);
             },
         };
         for (const channel of channels) {
-            channel.onopen = () => { if (!link.readyState && channels.every(c => c.readyState === 'open')) link.readyState = 1; };
+            channel.binaryType = 'arraybuffer';
+            channel.onopen = () => {
+                if (link.readyState || !channels.every(c => c.readyState === 'open')) return;
+                link.readyState = 1;
+                link.onopen?.();
+            };
             channel.onclose = channel.onerror = gone;
         }
         main.onmessage = event => link.onmessage?.(event);
-        pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') gone(); };
+        channels[0].onmessage = datagrams.onmessage = event => link.ondatagram?.(event);
+        // A browser waits up to half a minute for a relay it hears nothing from. Its network may have changed: a new
+        // connection is there long before
+        pc.onconnectionstatechange = () => {
+            clearTimeout(quiet);
+            if (pc.connectionState === 'failed') gone();
+            else if (pc.connectionState === 'disconnected') quiet = setTimeout(gone, 6000);
+        };
         (async () => {
             await pc.setLocalDescription(await pc.createOffer());
             if (pc.iceGatheringState !== 'complete') await new Promise(resolve => {
@@ -862,7 +916,11 @@
             if (s.ws.readyState < 2) s.ws.close(1000);
         }
     }
-    globalThis.addEventListener?.('pagehide', leaveRooms);
+    const leavePage = () => {
+        leaveRooms();
+        rooms.leave();
+    };
+    globalThis.addEventListener?.('pagehide', leavePage);
     function frame() {
         if (stopped) {
             looping = false;
@@ -978,7 +1036,8 @@
         room = null;
         if (r.timer) clearInterval(r.timer);
         const ws = r.ws;
-        if (ws && !onPurrLay && !r.hosting && ws.readyState === WebSocket.CONNECTING) {
+        if (r.leave) r.leave(ws); // PurrLay's
+        else if (ws && !onPurrLay && !r.hosting && ws.readyState === WebSocket.CONNECTING) {
             // A guest can leave or replace a join before the handshake finishes. The room is already
             // detached. Let the handshake finish without announcing the guest, then close normally.
             ws.onmessage = null;
@@ -1309,6 +1368,7 @@
                 } else channel.send(bytes);
             }
         },
+        room_reliable: () => 0, // Players' own WebRTC, which loses some
         room_receive(number, fromPtr, ptr, capacity) {
             if (!room || room.number !== number) return 0;
             for (;;) {
@@ -1362,14 +1422,25 @@
     // is a PurrLay balancer's address (http:// or https://) rather than a relay
     // of Purr's own (ws://, wss://). The balancer finds the room (plain GETs,
     // every parameter a header: /servers, a relay's ping, /join, /allocate_ws),
-    // and its relay carries every datagram over a WebSocket and counts it for
-    // the project `Purr.projectKey` names (none: PurrLay's anonymous development
-    // relay). The relay takes binary messages only. The host hears [0][id...]
-    // joined, [1][id] left and [2][id][datagram], ids int32 little-endian, and
-    // sends [1][id][datagram]; a player sends and hears bare datagrams. These
-    // calls stand in for the room's calls above that differ; a room here is the
-    // same `room`, so the rest (its code, invite, inbox, ping) is shared.
+    // and its relay carries every datagram and counts it for the project
+    // `Purr.projectKey` names (none: PurrLay's anonymous development relay).
+    // The relay takes binary messages only. The host hears [0][id...] joined,
+    // [1][id] left and [2][id][datagram], ids int32 little-endian, and sends
+    // [1][id][datagram]; a player sends and hears bare datagrams.
+    //
+    // The way there is WebRTC to the relay (relayChannel), which tells the
+    // players nothing of each other's addresses. Where the relay has none, or
+    // the network lets none through in 4 s, it's a WebSocket: all of it is
+    // reliable and in order there, so one lost packet holds up all behind it.
+    // Over WebRTC what a page sends says its kind of delivery first, 4 for like
+    // UDP ([1][id][4][datagram], a player's [4][datagram]), and a datagram can
+    // be here before word of its player, or after it left: it's dropped.
+    //
+    // These calls stand in for the room's calls above that differ; a room here
+    // is the same `room`, so the rest (its code, invite, inbox, ping) is shared.
+    let leaveRelay;
     function purrLayRooms() {
+        let blocked = false; // This network lets no WebRTC through: known until the program opens or joins another room
         const base = () => relayUrl.replace(/\/+$/, '');
         const say = (r, why) => {
             if (r.failed) return;
@@ -1400,11 +1471,42 @@
             : `PurrLay's balancer at ${base()} didn't answer while ${doing}. Check the connection and try again`);
         const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+        // A room this player closed, and is in yet: { code, link, timer }. A host that hands its match over leaves its
+        // players in the room, and PurrLay takes away one it left with none: a player sent on to another host may be out
+        // before the relay knows its host is, whose goodbye is on its way yet. So a player stays a moment, and one that
+        // goes on (migrate) until PurrLay answered what it asked.
+        let staying = null;
+        const leaveNow = () => {
+            if (!staying) return;
+            clearTimeout(staying.timer);
+            staying.link.close();
+            staying = null;
+        };
+        const stay = ms => {
+            clearTimeout(staying.timer);
+            staying.timer = setTimeout(leaveNow, ms);
+        };
+        function leave(link) {
+            if (!link) return;
+            if (this.hosting || !this.live) return link.close();
+            leaveNow();
+            staying = { code: this.code, link, timer: 0 };
+            stay(250);
+        }
+        // The browser closes a page's WebSocket with it, and leaves WebRTC for the relay to miss
+        let ending = null; // The way to the relay of a room whose match ended (room_end)
+        leaveRelay = () => {
+            leaveNow();
+            if (ending) ending.close();
+            if (onPurrLay && room && room.ws) room.ws.close();
+        };
+
         function open(hosting, code) {
             closeRoom();
             room = {
                 number: ++opened, hosting, code, failed: false, reachable: false, advertised: false, live: false,
-                opened: performance.now(), ws: null, peers: new Map(), inbox: [], arrived: 0, sent: 0, timer: 0,
+                opened: performance.now(), peers: new Map(), inbox: [], arrived: 0, sent: 0, timer: 0,
+                ws: null, direct: false, leave, // The way to the relay, and whether it's WebRTC
                 moving: false, moved: 0, key: '', // A match changing hands; the key a host's room is taken over with
                 secret: '', since: 0, reopening: false, // What the relay knows a host by, since when it has, and that it's after its room again
                 ids: new Map(), numbers: new Map(), next: 1, // The relay's id of each player, and the number the program knows
@@ -1516,7 +1618,15 @@
         // to the first to ask once its host is gone; the others are refused
         // and join whoever took it, with the secret PurrLay now gives players.
         async function migrate(r, key) {
+            // Refused by the relay it was sent to, let go, or left waiting: the host it was to join went, and no one hosts
+            // the room, or another player took the match over since the room said how to join, and it has other secrets
+            // now. Up to 20 s in all (room_migrate)
+            r.again = async () => {
+                await wait(250);
+                if (room === r && !r.failed) await migrate(r, key);
+            };
             const claim = await ask('/migration/claim', { name: r.code, migration_secret: key });
+            if (staying && staying.code === r.code) leaveNow();
             if (room !== r) return;
             if (claim.status === 200) {
                 r.hosting = true;
@@ -1540,6 +1650,21 @@
 
         function connect(r, host, answer) {
             if (!host || !answer.secret || !answer.port) return say(r, "PurrLay's balancer didn't say where its relay is");
+            if (r.hosting) r.secret = answer.secret;
+            const hello = encoder.encode(JSON.stringify({
+                roomName: answer.roomName || r.code, clientSecret: answer.secret, nat: false, webRtcP2P: false,
+                keepAlive: r.hosting ? true : undefined })); // Its promise to say something every 10 seconds, kept below
+            // Its offers go to the balancer the room is of, and nowhere else
+            const offers = String(answer.webRtcUrl || '');
+            if (!blocked && offers.startsWith(base()) && /^\/relay\/[0-9a-f]{32}\/webrtc\/offer$/.test(offers.slice(base().length))) {
+                let link = null;
+                try { link = relayChannel(offers); } catch { /* No WebRTC here */ }
+                if (link) return go(r, link, hello, () => overWebSocket(r, host, answer, hello));
+            }
+            overWebSocket(r, host, answer, hello);
+        }
+
+        function overWebSocket(r, host, answer, hello) {
             const url = `${answer.ssl ? 'wss' : 'ws'}://${host}:${answer.port}/`;
             let ws;
             try {
@@ -1548,30 +1673,60 @@
                 return say(r, `can't reach PurrLay's relay at ${url}: ${error.message}`);
             }
             ws.binaryType = 'arraybuffer';
-            r.ws = ws;
-            if (r.hosting) r.secret = answer.secret;
+            go(r, ws, hello, null);
+        }
+
+        // Says who this page is on the way to the relay `link`. `otherwise`, for WebRTC: goes another way, where this one
+        // isn't there, or isn't in 4 s.
+        function go(r, link, hello, otherwise) {
+            r.ws = link;
+            r.direct = !!otherwise;
             // The relay reached, the room's code is known; its invite waits for the relay's welcome
-            ws.onopen = () => {
+            link.onopen = () => {
                 if (room === r) r.reachable = true;
-                ws.send(encoder.encode(JSON.stringify({
-                    roomName: answer.roomName || r.code, clientSecret: answer.secret, nat: false, webRtcP2P: false })));
+                r.asked = true;
+                link.send(hello);
+                if (r.moving && !r.hosting) setTimeout(() => {
+                    if (r.ws !== link || r.live) return;
+                    link.close();
+                    lost();
+                }, 2000);
             };
-            ws.onmessage = event => {
-                if (room === r && event.data instanceof ArrayBuffer) heard(r, new Uint8Array(event.data));
+            r.asked = r.refused = false;
+            link.onmessage = event => {
+                if (room === r && r.ws === link && event.data instanceof ArrayBuffer) heard(r, new Uint8Array(event.data));
             };
+            // The host's, ahead of the relay's welcome, is dropped
+            if (r.direct) link.ondatagram = event => { if (r.live) link.onmessage(event); };
             const lost = () => {
+                if (room !== r || r.ws !== link) return;
                 clearInterval(r.timer);
-                if (room !== r || r.ws !== ws) return;
                 r.ws = null;
-                if (!r.hosting && r.live) r.failed = true;
+                if (!r.live && r.moving && !r.hosting && r.asked) r.again().catch(error => say(r, error.message));
+                else if (!r.live && otherwise && !r.refused) otherwise();
+                else if (!r.hosting && r.live) r.failed = true;
                 else if (r.hosting && !r.failed && (r.live || r.reopening)) reopen(r).catch(error => say(r, error.message));
                 else say(r, r.hosting ? "PurrLay's relay closed the connection before the room was open"
                     : "couldn't reach the room's host through PurrLay");
             };
-            ws.onclose = lost;
+            link.onclose = lost;
+            if (otherwise) {
+                // A page that stood still meanwhile, loading its game, heard nothing: that doesn't count
+                let tried = 0, looked = performance.now();
+                const look = setInterval(() => {
+                    if (r.ws !== link || link.readyState !== 0) return clearInterval(look);
+                    tried += Math.min(performance.now() - looked, 1000);
+                    looked = performance.now();
+                    if (tried < 4000) return;
+                    clearInterval(look);
+                    blocked = true;
+                    link.close();
+                    lost();
+                }, 250);
+            }
             if (r.reopening) setTimeout(() => { // A network that just changed may never say it's not there
-                if (r.ws !== ws || r.live) return;
-                ws.close();
+                if (r.ws !== link || r.live) return;
+                link.close();
                 lost();
             }, 10000);
         }
@@ -1585,14 +1740,14 @@
                     r.reopening = false;
                     if (r.moving) r.moved = r.hosting ? 1 : 2;
                     if (r.hosting) readKey(r).catch(() => {});
-                    // A quiet host tells the relay it's there
+                    // A quiet host tells the relay it's there. One that says nothing for 15 seconds may lose its room
                     if (r.hosting) r.timer = setInterval(() => {
-                        if (r.ws && r.ws.readyState === WebSocket.OPEN && performance.now() - r.sent > 10000) {
+                        if (r.ws && r.ws.readyState === WebSocket.OPEN && performance.now() - r.sent > 4000) {
                             r.ws.send(new Uint8Array([0]));
                             r.sent = performance.now();
                         }
                     }, 5000);
-                } else if (m.length === 1 && m[0] === 4 && r.reopening) {
+                } else if (m.length === 1 && m[0] === 4 && (r.refused = r.reopening || (r.moving && !r.hosting))) {
                     r.ws.close(); // Asked for again, as it closes
                 } else if (m.length === 1 && m[0] === 4) {
                     say(r, r.hosting ? "PurrLay's relay refused this machine as the room's host"
@@ -1633,6 +1788,7 @@
         return {
             room_host(codePtr) {
                 const code = string(codePtr);
+                blocked = false;
                 const r = open(true, code || newCode());
                 r.chosen = !!code;
                 host(r).catch(error => say(r, error.message));
@@ -1640,6 +1796,7 @@
             },
             room_join(codePtr) {
                 const code = string(codePtr).replace(/\s+/g, '').toUpperCase();
+                blocked = false;
                 const r = open(false, code);
                 if (!/^[2-9A-HJ-NP-Z]{6}$/.test(code)) say(r, `'${code}' isn't a room code. A code is 6 letters and digits, like K7QF2M`);
                 else join(r).catch(error => say(r, error.message));
@@ -1651,6 +1808,7 @@
                 r.moving = true;
                 if (!/^[0-9A-Za-z]{1,32}$/.test(key)) say(r, "can't take over this match's room, because its key is invalid");
                 else migrate(r, key).catch(error => say(r, error.message));
+                if (staying && staying.code === r.code) stay(10000); // Until PurrLay answers
                 setTimeout(() => {
                     if (room === r && !r.moved) say(r, "the match's new host didn't reach PurrLay's relay in time");
                 }, 20000);
@@ -1671,7 +1829,7 @@
             room_end(number) {
                 const r = room;
                 if (!r || r.number !== number || !r.hosting || !r.ws) return;
-                const ws = r.ws;
+                const ws = ending = r.ws;
                 r.ws = null; // Closing the room leaves it be, and its closing opens no room again
                 clearInterval(r.timer);
                 if (!r.live || ws.readyState !== WebSocket.OPEN || r.ids.size === 0) return ws.close();
@@ -1696,23 +1854,25 @@
                 const ws = r && r.number === number && r.live ? r.ws : null;
                 // Like UDP, what would queue up is lost
                 if (!ws || ws.readyState !== WebSocket.OPEN || ws.bufferedAmount >= 262144) return;
-                let bytes;
+                const direct = r.direct;
+                const front = (r.hosting ? 5 : 0) + (direct ? 1 : 0); // What the relay reads before the datagram
+                const bytes = new Uint8Array(front + size);
                 if (r.hosting) {
                     const id = r.numbers.get(to);
                     if (id === undefined) return;
-                    bytes = new Uint8Array(size + 5);
                     bytes[0] = 1; // Send to one
                     new DataView(bytes.buffer).setInt32(1, id, true);
-                    bytes.set(u8().subarray(ptr, ptr + size), 5);
-                } else {
-                    if (size <= 1) return; // The relay drops a player's message of one byte
-                    bytes = u8().slice(ptr, ptr + size);
-                }
+                } else if (size <= 1) return; // The relay drops a player's message of one byte
+                if (direct) bytes[front - 1] = 4; // Like UDP
+                bytes.set(u8().subarray(ptr, ptr + size), front);
+                const go = () => { if (ws.readyState === WebSocket.OPEN) direct ? ws.sendDatagram(bytes) : ws.send(bytes); };
                 r.sent = performance.now();
                 const late = Math.ceil(added(r) / 2); // The way there's half of what `Purr.lag` adds
-                if (late > 0) setTimeout(() => { if (ws.readyState === WebSocket.OPEN) ws.send(bytes); }, late);
-                else ws.send(bytes);
+                if (late > 0) setTimeout(go, late);
+                else go();
             },
+            // A WebSocket loses nothing: the program sends all once there
+            room_reliable: number => room && room.number === number && room.live && room.ws && !room.direct ? 1 : 0,
         };
     }
     // The program takes its imports as it's made, which is before the page released it (a page that
@@ -1733,6 +1893,7 @@
         calls: own,
         held: () => room,
         close: closeRoom,
+        leave: () => leaveRelay(), // As the page closes
         serve(next) { // Nothing else of this page runs any more
             memory = next.memory;
             printErr = next.printErr;
@@ -2606,7 +2767,7 @@
         disposed = stopped = true;
         looping = false;
         document.removeEventListener('visibilitychange', followVisibility);
-        globalThis.removeEventListener?.('pagehide', leaveRooms);
+        globalThis.removeEventListener?.('pagehide', leavePage);
         stopHeartbeat();
         endThreads();
         if (threadURL) URL.revokeObjectURL(threadURL);
@@ -2796,7 +2957,7 @@
                 throw new Error(location.protocol === 'file:'
                     ? `a page opened from disk can't download ${file.url}. Serve its folder (npx serve or `
                       + 'python -m http.server), or build one page with purr build --web --single-file'
-                    : `couldn't download ${file.url}: ${error && error.message || error}`);
+                    : `couldn't download ${file.url}: ${error && error.message || error}`, { cause: error });
             }
             if (!response.ok) throw new Error(`couldn't download ${file.url}: ${response.status} ${response.statusText}`);
             const parts = [];
@@ -3038,7 +3199,16 @@
     }
     // </purr run>
 
+    // A page that's loaded again or left stops what it still downloads, which is no failure of the game's. It's said a
+    // moment later: by then the page is gone, unless it stayed after all. A page may have been told it goes before its game
+    // began to load, and a browser may stop the download before it says `pagehide`: any that broke off waits for that
+    let leaving = false;
+    const leaves = () => { leaving = true; };
+    for (const left of ['beforeunload', 'pagehide']) globalThis.addEventListener?.(left, leaves);
     const { program, error } = await loaded || { error: new Error('the page has no program (PURR_PROGRAM or PURR_FILES)') };
+    if (error instanceof TypeError || error?.cause instanceof TypeError) await new Promise(next => setTimeout(next, 500));
+    for (const left of ['beforeunload', 'pagehide']) globalThis.removeEventListener?.(left, leaves);
+    if (error && leaving) await new Promise(next => setTimeout(next, 2000));
     if (disposed) return;
     if (error) {
         fail(error);

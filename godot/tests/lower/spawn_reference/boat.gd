@@ -4,10 +4,7 @@ extends SimulatedIdentity
 var buoy: Buoy
 
 
-func _ready() -> void:
-	Simulated.on(spawned, _launch)
-
-
+#@on(spawned)
 func _launch() -> void:
 	var b := preload("res://buoy.tscn").instantiate() as Buoy
 	b.position = position

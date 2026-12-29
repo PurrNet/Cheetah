@@ -141,7 +141,7 @@ static func assign(ctx: RefCounted, s: Dictionary, pad: String, out: Array) -> b
 	var own: bool = t.k == "name" and t.id == "process_mode" and not ctx.locals.has(t.id) and not ctx.info.is_empty()
 	if not own and not (t.k == "attr" and t.name == "process_mode"):
 		return false
-	if not own and t.obj.k == "name" and ctx._spawns.has(t.obj.id):
+	if not own and t.obj.k == "name" and ctx._spawns.has(t.obj.id) and not ctx._spawns[t.obj.id].made:
 		return false   # one it is making (made)
 	var of: Array = _own(ctx) if own else ctx.expr(t.obj)
 	if of[0] == "" or not str(of[1]).begins_with("Entity"):

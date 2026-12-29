@@ -374,6 +374,13 @@ static void put_int(gd_ref *d, const char *key, const int64_t value)
     dictionary_put(d, key, &v);
 }
 
+static void put_float(gd_ref *d, const char *key, const float value)
+{
+    gd_variant v;
+    set_float(&v, value);
+    dictionary_put(d, key, &v);
+}
+
 static void put_bool(gd_ref *d, const char *key, const bool value)
 {
     gd_variant v;
@@ -965,6 +972,8 @@ static void m_status(purr_simulation *self, const void *const *args, void *ret)
         put_int(&d, "received_rate", s.received_rate);
         put_int(&d, "again_rate", s.again_rate);
         put_int(&d, "ahead_ticks", s.ahead_ticks);
+        put_int(&d, "match", s.match);
+        put_float(&d, "join_progress", s.join_progress);
     }
     gd.from_type[GDEXTENSION_VARIANT_TYPE_DICTIONARY](ret, &d);
     gd.destroy[GDEXTENSION_VARIANT_TYPE_DICTIONARY](&d);
@@ -3233,8 +3242,8 @@ static event_kind *event_kind_of(purr_simulation *self, const purr_view_type *t)
         read_change_kind(self, t, kind);
         return kind;
     }
-    // The events the runner knows by name: a view's, a contact, and an entity's own (_raise_step)
-    static const char *const starts[] = {"Godot.", "Box3D.", "Box2D.", "PurrShown_", "PurrShownVerified_"};
+    // The events the runner knows by name: a view's, a contact, an agent's, and an entity's own (_raise_step)
+    static const char *const starts[] = {"Godot.", "Box3D.", "Box2D.", "Navigation.", "PurrShown_", "PurrShownVerified_"};
     static const char *const names[] = {"PlayerJoined", "PlayerLeft", "Spawned", "Destroyed", "Shown", "Hidden"};
     for (size_t i = 0; i < sizeof starts / sizeof *starts; i++) if (starts_with(t->name, starts[i])) kind->how = EVENT_RUNNER;
     for (size_t i = 0; i < sizeof names / sizeof *names; i++) if (strcmp(t->name, names[i]) == 0) kind->how = EVENT_RUNNER;
@@ -5068,9 +5077,29 @@ static void m_timeout(purr_simulation *self, const void *const *args, void *ret)
     gd.variant_new_nil(ret);
 }
 
+static void m_late_join(purr_simulation *self, const void *const *args, void *ret)
+{
+    const int64_t how = variant_int(args[0]);
+    if (self->embed && how >= INT32_MIN && how <= INT32_MAX) process.api.late_join(self->embed, (int32_t)how);
+    gd.variant_new_nil(ret);
+}
+
 static void m_network_says_lost(purr_simulation *self, const void *const *args, void *ret)
 {
     if (self->embed) process.api.network_says_lost(self->embed, variant_bool(args[0]));
+    gd.variant_new_nil(ret);
+}
+
+static void m_network_reliable(purr_simulation *self, const void *const *args, void *ret)
+{
+    const int64_t serial = variant_int(args[0]);
+    if (self->embed && serial >= 0 && serial <= UINT32_MAX) process.api.network_reliable(self->embed, (uint32_t)serial, variant_bool(args[1]));
+    gd.variant_new_nil(ret);
+}
+
+static void m_network_takes_codes(purr_simulation *self, const void *const *args, void *ret)
+{
+    if (self->embed) process.api.network_takes_codes(self->embed, variant_bool(args[0]));
     gd.variant_new_nil(ret);
 }
 
@@ -5834,7 +5863,10 @@ static const method methods[] = {
     {"desync_check", m_desync_check, T(NIL), 1, {T(BOOL)}, {"on"}},
     {"correction_smoothing", m_correction_smoothing, T(NIL), 1, {T(FLOAT)}, {"scale"}},
     {"timeout", m_timeout, T(NIL), 1, {T(INT)}, {"seconds"}},
+    {"late_join", m_late_join, T(NIL), 1, {T(INT)}, {"how"}},
     {"network_says_lost", m_network_says_lost, T(NIL), 1, {T(BOOL)}, {"says"}},
+    {"network_reliable", m_network_reliable, T(NIL), 2, {T(INT), T(BOOL)}, {"serial", "reliable"}},
+    {"network_takes_codes", m_network_takes_codes, T(NIL), 1, {T(BOOL)}, {"takes"}},
     {"consensus_registers", m_consensus_registers, T(NIL), 1, {T(BOOL)}, {"registers"}},
     {"proof_wanted", m_proof_wanted, T(BOOL), 0, {0}, {0}},
     // </embed_api>

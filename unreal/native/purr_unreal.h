@@ -15,7 +15,7 @@ extern "C" {
 // with the embed's own number, so the whole's version has both
 #define PURR_UNREAL_TABLE 30u
 // <embed_api version>
-#define PURR_UNREAL_VERSION (PURR_UNREAL_TABLE * 1000u + 68u)
+#define PURR_UNREAL_VERSION (PURR_UNREAL_TABLE * 1000u + 70u)
 // </embed_api>
 
 typedef struct purr_unreal_match purr_unreal_match;
@@ -45,6 +45,7 @@ typedef struct purr_unreal_status {
     uint32_t delay_ticks;                       // Ticks this machine's input waits before it's used
     uint32_t sent_rate, received_rate, again_rate; // Bytes, bytes and ticks run again a second, of this match
     uint32_t ahead_ticks;                       // Ticks this machine has run past the last confirmed one
+    float join_progress;                        // How far it is on its way into the match, 0 to 1, for a loading bar
 } purr_unreal_status;
 
 typedef struct purr_unreal_entity {
@@ -349,7 +350,10 @@ typedef struct purr_unreal_api {
     void (*desync_check)(purr_unreal_match *match, bool on);
     void (*correction_smoothing)(purr_unreal_match *match, float scale);
     void (*timeout)(purr_unreal_match *match, uint32_t seconds);
+    void (*late_join)(purr_unreal_match *match, int32_t how);
     void (*network_says_lost)(purr_unreal_match *match, bool says);
+    void (*network_reliable)(purr_unreal_match *match, uint32_t serial, bool reliable);
+    void (*network_takes_codes)(purr_unreal_match *match, bool takes);
     void (*consensus_registers)(purr_unreal_match *match, bool registers);
     bool (*proof_wanted)(purr_unreal_match *match);
     // </embed_api>

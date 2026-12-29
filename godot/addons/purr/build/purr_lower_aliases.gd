@@ -45,7 +45,7 @@ static func named(ctx: PurrLowerCtx, s: Dictionary) -> bool:
 		return false   # a copy, which nobody can tell from it
 	if not PurrLower.by_reference(type):
 		return false
-	if own & EDITED == 0 and not _mentions(after, s.name) or _gone(ctx, sources, after, place):
+	if own & EDITED == 0 and not _mentions(after, s.name) or _gone(ctx, sources, after, place, s.name):
 		return false
 	if s.has("lost"):
 		ctx.err(s, "PGD0124", "`%s` names `%s`, and line %d moves that or puts another there, so the match can't find which one `%s` is after it. Use `%s` before that line, or name it again after." % [
@@ -94,7 +94,7 @@ static func _apart(ctx: PurrLowerCtx, at: Dictionary, target: Dictionary, value:
 	var after := _after(ctx, only)
 	var changes := ctx.lower.order.changed_in(after, ctx.fname)
 	var is_field: bool = target.k != "name" or not ctx.locals.has(into)
-	if _gone(ctx, sources, after, from):
+	if _gone(ctx, sources, after, from, into):
 		return true
 	var seen := false
 	for name: String in sources:
@@ -161,20 +161,50 @@ static func _type_of(ctx: PurrLowerCtx, value: Dictionary) -> String:
 
 
 # Whether what a name was given is out of anybody's reach after this: a local nothing reads again, or a field set to
-# something else straight after (`last = now`, then `now = []`)
-static func _gone(ctx: PurrLowerCtx, sources: Dictionary, after: Array, from: Dictionary) -> bool:
+# something else after (`last = now`, then `now = []`), before a line that would tell. `into`: the name it was given to
+static func _gone(ctx: PurrLowerCtx, sources: Dictionary, after: Array, from: Dictionary, into: String) -> bool:
 	for name: String in sources:
 		if sources[name] == PurrLowerOrder.LOCAL and ctx.locals.has(name):
 			if ctx.locals[name] == "Alias" or ctx.is_given(name) or _mentions(after, name):
 				return false
 			continue
-		if after.is_empty():
-			return false
-		var next: Dictionary = after[0]
-		if next.k != "assign" or next.op != "=" or PurrLowerOrder.own_name(next.target) != name and not (_last(from) == name and PurrLowerData._alike(PurrLowerLists.written(next.target), from)) \
-				or ctx.lower.order.sources(next.value, {}, ctx.fname).has(name):
+		var given_up := false
+		for next: Dictionary in _surely(ctx):
+			if next.k == "assign" and next.op == "=" and (PurrLowerOrder.own_name(next.target) == name or _last(from) == name and PurrLowerData._alike(PurrLowerLists.written(next.target), from)):
+				given_up = not ctx.lower.order.sources(next.value, {}, ctx.fname).has(name)
+				break
+			if _may_leave(next) or _tells(ctx, next, [name, into]):
+				break
+		if not given_up:
 			return false
 	return true
+
+
+# The lines that run after this one whatever happens, until one leaves: the rest of its block, then of those around it,
+# up to a loop, whose lines may run again
+static func _surely(ctx: PurrLowerCtx) -> Array:
+	var out := []
+	for i in range(ctx._frames.size() - 1, -1, -1):
+		var frame: Dictionary = ctx._frames[i]
+		out.append_array(frame.stmts.slice(frame.at + 1))
+		if i > 0 and ctx._frames[i - 1].stmts[ctx._frames[i - 1].at].k in ["for", "while", "for_place"]:
+			break
+	return out
+
+
+static func _may_leave(node: Variant) -> bool:
+	if node is Array:
+		return node.any(_may_leave)
+	return node is Dictionary and (node.get("k", "") in ["return", "break", "continue", "await"] or node.values().any(func(one): return (one is Array or one is Dictionary) and _may_leave(one)))
+
+
+# Whether a line may show that two names have one array, for now: it changes what one has, or gives it to a third
+static func _tells(ctx: PurrLowerCtx, line: Dictionary, names: Array) -> bool:
+	var order := ctx.lower.order
+	var changes := order.changed_in([line], ctx.fname)
+	var given: Dictionary = order.sources(line.value, {}, ctx.fname) if line.k in ["var", "assign"] and line.value != null else {}
+	return names.any(func(name: String) -> bool: return changes.has(name) or given.has(name)) \
+		or ctx.aliases.keys().any(func(local: String) -> bool: return _mentions(line, local)) or not order.handed_in([line], names, ctx.fname, ctx.locals).is_empty()
 
 
 # Whether a place can be named again and still be the same one: nothing on the way to it is set to another. `kept`: it is

@@ -62,6 +62,14 @@ namespace PurrNet.Cheetah.Unity
         string JoinsAt { get; }
     }
 
+    // A network whose matches may be joined by a name the game chooses, as Purr Transport's rooms are: Session.Open's code
+    // is then what the state it hosts by says as `text` (purr_embed_network_takes_codes). Asked each frame, as the
+    // transport may be another. A name another match has is NetworkFailed's with Denied, and the match goes on closed.
+    internal interface IPurrNetworkTakesCodes : IPurrNetwork
+    {
+        bool TakesCodes { get; }
+    }
+
     // Explicit opt-in before the embed starts. A server packet or a room name cannot select it.
     internal interface IConsensusNetwork : IPurrNetwork, IPurrNetworkStart
     {

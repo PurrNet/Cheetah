@@ -25,6 +25,11 @@ const PROPAGATE_OWNERSHIP := "cheetah/propagate_ownership"
 const MAX_PLAYERS := "cheetah/max_players"
 ## Project Settings > Cheetah > Timeout: seconds a silent player stays in the match (PurrLower.DEFAULT_TIMEOUT by default)
 const TIMEOUT := "cheetah/timeout"
+## Project Settings > Cheetah > Late Joiners: how a player joins a Consensus match under way, one of PurrLower.LATE_JOINERS
+const LATE_JOINERS := "cheetah/late_joiners"
+## Project Settings > Cheetah > Late Join Limit: the seconds that may take with Checked (PurrLower.DEFAULT_LATE_JOIN_LIMIT
+## by default)
+const LATE_JOIN_LIMIT := "cheetah/late_join_limit"
 ## Project Settings > Cheetah > Max Rewind: historical collider query window in seconds (0 disables history)
 const MAX_REWIND := "cheetah/max_rewind"
 ## Project Settings > Cheetah > Prediction: how clients keep up with the match, one of PurrLower.PREDICTIONS
@@ -660,6 +665,8 @@ static func _project_settings(lower: PurrLower) -> void:
 	lower.propagate_ownership = ProjectSettings.get_setting(PurrBuild.PROPAGATE_OWNERSHIP, true)
 	lower.max_players = maxi(int(ProjectSettings.get_setting(PurrBuild.MAX_PLAYERS, PurrLower.DEFAULT_MAX_PLAYERS)), 1)
 	lower.timeout = int(ProjectSettings.get_setting(PurrBuild.TIMEOUT, PurrLower.DEFAULT_TIMEOUT))
+	lower.late_joiners = int(ProjectSettings.get_setting(PurrBuild.LATE_JOINERS, 0))
+	lower.late_join_limit = int(ProjectSettings.get_setting(PurrBuild.LATE_JOIN_LIMIT, PurrLower.DEFAULT_LATE_JOIN_LIMIT))
 	lower.max_rewind = float(ProjectSettings.get_setting(PurrBuild.MAX_REWIND, 0.0))
 	lower.prediction = int(ProjectSettings.get_setting(PurrBuild.PREDICTION, 0))
 
@@ -1012,6 +1019,7 @@ func _walk(root: Node, node: Node, simulated: Dictionary, out: Array, above := {
 	if _is_component_node(node, simulated) and (above.is_empty() or above.has("joint")):
 		_stray_component(root, node)
 	var d := describe(root, node, simulated, pointed)
+	_unplayed(root, node, d)
 	if not d.is_empty():
 		if d.get("pointed", false):
 			var moved := _animated(root, node, d, pointed[node] if pointed[node] != "" else "A field of simulated code")
@@ -1106,23 +1114,102 @@ func _animated(root: Node, node: Node, d: Dictionary, field: String) -> Dictiona
 			"" if fields_held.is_valid() else ": start the field's name with `_`"), "notes": []}
 
 
+# What Godot does of a body or an area that the match doesn't, and that a game would only find by playing it: said, as a
+# warning, since the rest of the node is as it should be
+func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
+	for said in PurrBuildAnimator.never_taken(node):
+		_warn(root, said)
+	if not (node is CollisionObject3D or node is CollisionObject2D):
+		return
+	var path := str(root.get_path_to(node))
+	var dim := "2D" if node is Node2D else "3D"
+	if path == ".":
+		path = str(node.name)
+	if node is StaticBody3D and (node.constant_linear_velocity != Vector3.ZERO or node.constant_angular_velocity != Vector3.ZERO) \
+			or node is StaticBody2D and (node.constant_linear_velocity != Vector2.ZERO or node.constant_angular_velocity != 0.0):
+		_warn(root, "%s has a Constant Linear or Angular Velocity, which the match doesn't apply: what's on it stays put. Set it to 0 and put a SimulatedArea%s over it: keep what enters and leaves that in a list, and push each from its tick." % [path, dim])
+	if (node is Area3D or node is Area2D) and (node.gravity_space_override != Area3D.SPACE_OVERRIDE_DISABLED
+			or node.linear_damp_space_override != Area3D.SPACE_OVERRIDE_DISABLED or node.angular_damp_space_override != Area3D.SPACE_OVERRIDE_DISABLED):
+		_warn(root, "%s has a Gravity or Damp Space Override, which the match doesn't apply: what's inside falls as it does everywhere. Set it to Disabled and make it a SimulatedArea%s: keep what enters and leaves it in a list, and push each from its tick." % [path, dim])
+	if node is CharacterBody3D or node is CharacterBody2D:
+		var left_out := _unplayed_of_character(node)
+		if not left_out.is_empty():
+			var one := left_out.size() == 1
+			_warn(root, "%s's %s nothing in the match. Set %s back to Godot's default, and change its velocity in its script instead." % [path,
+				left_out[0] + " does" if one else ", ".join(left_out.slice(0, -1)) + " and " + left_out[-1] + " do", "it" if one else "each"])
+	if d.is_empty() or d.has("bone") or not d.get("body", {}).get("type", "") in ["Static", "Kinematic", "Area"]:
+		return
+	var moved := _animations_move(root)
+	if moved.is_empty():
+		return
+	var at := node
+	while at != null:
+		if moved.has(at):
+			if at is Node2D and PurrBuildAnimator.is_bone_2d(root, at):   # the match plays that one
+				return
+			if at == node or not (at is CollisionObject3D or at is CollisionObject2D):   # (what goes with a body that's said needs no word of its own)
+				_warn(root, "%s is moved by the animations of %s%s, which the match doesn't play: in the match it stays where the scene has it. Move it from the tick of a script that extends Simulated%s%s." % [
+					path, moved[at], "" if at == node else " with %s" % root.get_path_to(at), "Area" if node is Area3D or node is Area2D else "AnimatableBody", dim])
+			return
+		if at == root or at.get("top_level"):
+			return
+		at = at.get_parent()
+
+
+# A character's settings that aren't Godot's defaults and that the match moves it without. In Floating none of them counts
+static func _unplayed_of_character(node: Node) -> Array[String]:
+	var out: Array[String] = []
+	if node.motion_mode == CharacterBody3D.MOTION_MODE_FLOATING:
+		return out
+	for one: Array in [["Constant Speed", node.floor_constant_speed], ["Block On Wall", not node.floor_block_on_wall],
+			["Slide On Ceiling", not node.slide_on_ceiling], ["Wall Min Slide Angle", absf(node.wall_min_slide_angle - deg_to_rad(15.0)) > 0.001],
+			["Platform Floor Layers", node.platform_floor_layers != 0xFFFFFFFF], ["Platform Wall Layers", node.platform_wall_layers != 0]]:
+		if one[1]:
+			out.append(one[0])
+	return out
+
+
+func _warn(root: Node, message: String) -> void:
+	var one := {"file": root.scene_file_path if root.scene_file_path != "" else PurrLower.main_scene_path(), "line": 0, "col": 0,
+		"severity": "warning", "code": "PGD0092", "message": message, "notes": []}
+	if not diagnostics.has(one):
+		diagnostics.append(one)
+
+
+const ANIMATIONS_MOVE := &"purr_animations_move"
+
+
+# The nodes of a scene that its AnimationPlayers have tracks to move: {node: the player's path}. Every body asks, so they're
+# looked for once, and kept on the root, which the build made to read its scene
+static func _animations_move(root: Node) -> Dictionary:
+	if not root.has_meta(ANIMATIONS_MOVE):
+		var moved := {}
+		for player: AnimationPlayer in ([root] if root is AnimationPlayer else []) + root.find_children("*", "AnimationPlayer", true, false):
+			var from := player.get_node_or_null(player.root_node)
+			if from == null:
+				continue
+			for name in player.get_animation_list():
+				var animation := player.get_animation(name)
+				for t in animation.get_track_count():
+					var path := animation.track_get_path(t)
+					if _moves(animation.track_get_type(t), path):
+						var node := from.get_node_or_null(NodePath(path.get_concatenated_names()))
+						if node != null and not moved.has(node):
+							moved[node] = str(root.get_path_to(player))
+		root.set_meta(ANIMATIONS_MOVE, moved)
+	return root.get_meta(ANIMATIONS_MOVE)
+
+
+# Whether an animation's track of a kind moves the node its path names
+static func _moves(kind: int, path: NodePath) -> bool:
+	if kind in [Animation.TYPE_VALUE, Animation.TYPE_BEZIER] and path.get_subname_count() > 0:
+		return str(path.get_subname(0)) in MOVED_BY_TRACK
+	return kind in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D, Animation.TYPE_SCALE_3D] and path.get_subname_count() == 0
+
+
 # The AnimationPlayer of a scene that has a track which moves `node`, by its path; "" for none
 static func _moved_by_animation(root: Node, node: Node) -> String:
-	for player: AnimationPlayer in ([root] if root is AnimationPlayer else []) + root.find_children("*", "AnimationPlayer", true, false):
-		var from := player.get_node_or_null(player.root_node)
-		if from == null:
-			continue
-		for name in player.get_animation_list():
-			var animation := player.get_animation(name)
-			for t in animation.get_track_count():
-				var path := animation.track_get_path(t)
-				var kind := animation.track_get_type(t)
-				var moves := kind in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D, Animation.TYPE_SCALE_3D] and path.get_subname_count() == 0
-				if kind in [Animation.TYPE_VALUE, Animation.TYPE_BEZIER] and path.get_subname_count() > 0:
-					moves = str(path.get_subname(0)) in MOVED_BY_TRACK
-				if moves and from.get_node_or_null(NodePath(path.get_concatenated_names())) == node:
-					return str(root.get_path_to(player))
-	return ""
+	return _animations_move(root).get(node, "")
 
 
 # Whether a node's script is a SimulatedComponent's
@@ -1156,6 +1243,7 @@ func _described_root(packed: PackedScene, path: String, simulated: Dictionary) -
 	if _is_component_node(root, simulated):
 		_stray_component(root, root)
 	var d := describe(root, root, simulated)
+	_unplayed(root, root, d)
 	if not d.is_empty():
 		# Its nodes under the root the match has (bodies, simulated nodes, joints), each placed in the root's own frame,
 		# as code puts the root where it wants it
@@ -1435,6 +1523,12 @@ static func _joint(root: Node, j: Joint3D) -> Dictionary:
 	var t := _world_of(root, j)
 	var d := {"kind": "", "a": _joint_end(root, j, j.node_a), "b": _joint_end(root, j, j.node_b),
 		"position": t.origin, "rotation": t.basis.get_rotation_quaternion(), "collide": not j.exclude_nodes_from_collision}
+	# A joint of one body, whichever slot it's in: GodotPhysics takes it for A, Jolt for B
+	if (d.a == "") != (d.b == ""):
+		var jolt := str(ProjectSettings.get_setting("physics/3d/physics_engine", "")).containsn("jolt")
+		var body: String = d.a + d.b
+		d.a = "" if jolt else body
+		d.b = body if jolt else ""
 	if j is PinJoint3D:
 		d.kind = "Pin"
 	elif j is HingeJoint3D:
@@ -1569,7 +1663,7 @@ static func dampings(body: Node, kind: String, angular: float) -> Array[float]:
 	return out
 
 
-# A physics node as Box3D's body: its kind, its settings, its CollisionShape3D children's shapes
+# A physics node as Box3D's body: its kind, its settings, its CollisionShape3D and CollisionPolygon3D children's shapes
 static func _body(node: Node) -> Dictionary:
 	var b := {}
 	if node is RigidBody3D:
@@ -1616,6 +1710,7 @@ static func _body(node: Node) -> Dictionary:
 				"stop_on_slope": cb.floor_stop_on_slope,
 				"floating": cb.motion_mode == CharacterBody3D.MOTION_MODE_FLOATING,
 				"wall_min_slide": cb.wall_min_slide_angle,
+				"on_leave": cb.platform_on_leave,
 			}
 		}
 	elif node is AnimatableBody3D:
@@ -1625,7 +1720,7 @@ static func _body(node: Node) -> Dictionary:
 	elif node is Area3D:
 		b = {"type": "Area"}
 	else:
-		return {}
+		return PurrBuildFloors.body(node)
 	var co := node as CollisionObject3D
 	b["native_class"] = node.get_class()
 	b["layer"] = co.collision_layer
@@ -1636,36 +1731,21 @@ static func _body(node: Node) -> Dictionary:
 	var shapes := []
 	var shapes_off := []   # those disabled in the scene, which only code that names one can turn on (PurrLowerShape.link)
 	for child in node.get_children():
+		if child is CollisionPolygon3D:
+			for s in PurrBuildFloors.polygon(child):
+				if material:
+					s["friction"] = material.friction
+					s["bounce"] = material.bounce
+				shapes.append(s)
 		var c := child as CollisionShape3D
 		if c == null or c.shape == null:
 			continue
 		# Its scale and turn as its basis has them, which go together where it's mirrored (its Scale in the Inspector may not)
 		var s := {"offset": c.position, "rotation": c.basis.get_rotation_quaternion(), "scale": c.basis.get_scale(), "node": str(c.name),
 			"unique": c.unique_name_in_owner, "at": shapes.size() + shapes_off.size(), "sized": PurrLowerShape.sized(c, c.shape)}
-		if c.shape is BoxShape3D:
-			s.merge({"kind": "Box", "size": (c.shape as BoxShape3D).size})
-		elif c.shape is SphereShape3D:
-			s.merge({"kind": "Sphere", "radius": (c.shape as SphereShape3D).radius})
-		elif c.shape is CapsuleShape3D:
-			s.merge({"kind": "Capsule", "radius": (c.shape as CapsuleShape3D).radius, "height": (c.shape as CapsuleShape3D).height})
-		elif c.shape is ConvexPolygonShape3D:
-			s.merge({"kind": "Hull", "points": Array((c.shape as ConvexPolygonShape3D).points)})
-		elif c.shape is CylinderShape3D:
-			# Box3D has no cylinder: a hull of its two rims, 16 points each
-			var cy := c.shape as CylinderShape3D
-			var points := []
-			for i in 16:
-				var a := TAU * i / 16.0
-				for y in [-cy.height / 2.0, cy.height / 2.0]:
-					points.append(Vector3(cos(a) * cy.radius, y, sin(a) * cy.radius))
-			s.merge({"kind": "Hull", "points": points})
-		elif c.shape is ConcavePolygonShape3D:
-			s.merge({"kind": "Mesh", "faces": (c.shape as ConcavePolygonShape3D).get_faces()})
-		elif c.shape is HeightMapShape3D:
-			var h := c.shape as HeightMapShape3D
-			s.merge({"kind": "HeightField", "columns": h.map_width, "rows": h.map_depth, "heights": h.map_data})
-		else:
-			s.merge({"kind": "Unsupported", "class": c.shape.get_class(), "path": str(c.name)})
+		s.merge(PurrBuildFloors.shape(c.shape))
+		if s.kind == "Unsupported":
+			s["path"] = str(c.name)
 		if material:
 			s["friction"] = material.friction
 			s["bounce"] = material.bounce

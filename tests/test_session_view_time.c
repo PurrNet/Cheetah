@@ -558,9 +558,15 @@ static uint32_t delayed_receive(void *self, purr_address *from, void *bytes, uin
     uint32_t size;
     while ((size = t->inner.receive(t->inner.self, from, bytes, capacity)) != 0) {
         // A WELCOME: its protocol, then its type. A connected datagram has a bit set for the first and its player's secret
-        // for the second, which is any byte (session.c's headers)
+        // for the second, which is any byte (session.c's headers). Self-describing repair chunks (CHUNK with flags & 3)
+        // carry their own metadata, so hold chunk 0 across an update while later chunks pass ahead of it.
         const uint8_t *head = bytes;
-        if (size < 4 || (head[2] & 0x80u) || head[3] != 2) return size;
+        bool hold = size >= 4u && !(head[2] & 0x80u) && head[3] == 2u;
+        if (!hold && size >= 12u && (head[2] & 0x80u) && (head[2] & 0x7Fu) == 4u && (head[11] & 3u)) {
+            const uint8_t flags = head[11];
+            hold = !(flags & 16u); // CHUNK_HAS_INDEX clear means chunk 0
+        }
+        if (!hold) return size;
         // Hold metadata across an update while its authenticated chunks pass.
         if (!t->size) {
             t->size = size;
@@ -651,7 +657,7 @@ static purr_writer repair_header(repair_peer *p, uint8_t *bytes, uint8_t type)
     purr_writer w = {bytes, PURR_NET_MTU, 0, false, false};
     purr_write_u16(&w, 0x5449);
     if (type == 1) {
-        purr_write_u8(&w, 37); // PROTOCOL
+        purr_write_u8(&w, 39); // PROTOCOL
         purr_write_u8(&w, type);
     } else {
         purr_write_u8(&w, (uint8_t)(0x80u | type));

@@ -478,6 +478,7 @@ Unity's own `Awake`, `Start`, `OnEnable`, `OnDisable` and `OnDestroy` stay Unity
 | `Events.PlayerJoined`, `Events.PlayerLeft` | A player (`e.Player`) joined or left. A join says whether they [were here before](#a-player-who-comes-back): `e.Rejoined` |
 | `Events.Touched`, `Events.Parted`, `Events.Hit`; `Events.Touched2D`, `Events.Parted2D`, `Events.Hit2D` | Bodies start touching, stop, meet fast (`t.Other`, see [Physics](physics.md)) |
 | `Events.JointBroke` | A joint broke |
+| `Events.TargetReached`, `Events.NavigationFinished` | A node's [agent](navigation.md#an-agent) came to its target, or to the end of its path |
 | `Events.Disconnected` | This machine left a match or couldn't join it. `[On<T>, Local]` only (see [When a join is refused](refused-join.md)) |
 
 Godot's own `_Ready`, `_Process` and `_ExitTree` stay Godot's, on this machine; marking one `[Simulate]` or `[On<T>]`
@@ -493,6 +494,7 @@ is refused (`PGC0001`).
 | `shown`, `hidden` | This machine starts showing it (made, or there as it joined) / stops without its destruction (a rollback took it back). With `@local` only |
 | `Simulated.player_joined`, `Simulated.player_left` | A player (the handler's `int`) joined or left. A join's handler may take a second parameter, `rejoined: bool`: whether they [were here before](#a-player-who-comes-back) |
 | `body_entered`, `body_exited` | On an area: a body comes in or goes out (see [Physics](physics.md)) |
+| `agent.target_reached`, `agent.navigation_finished` | A node's [agent](navigation.md#an-agent) came to its target, or to the end of its path |
 
 A tick has a mark of its own, `#@simulate`. `early_spawned` is the match's alone: `#@on(early_spawned) @local` is refused
 (`PGD0097`), as is `#@on(shown)` or `#@on(hidden)` with no `@local`.
@@ -519,6 +521,7 @@ A tick has a mark of its own, `#@simulate`. `early_spawned` is the match's alone
 | `ON(Shown, Local)`, `ON(Hidden, Local)` | This machine starts showing it (made, or there as it joined) / stops without its destruction (a rollback took it back) |
 | `ON(PlayerJoined)`, `ON(PlayerLeft)` | A player (`FPlayerID Player`) joined or left. A join's method may take a second parameter, `bool bRejoined`: whether they [were here before](#a-player-who-comes-back) |
 | `ON(Touched)`, `ON(Parted)`, `ON(Hit)` | Bodies start touching, stop, meet fast (see [Physics](physics.md)) |
+| `ON(MoveCompleted)` | The Actor's [Purr Path Following](navigation.md#an-agent) ended a move: it arrived, was blocked or was stopped |
 
 Unreal's own `BeginPlay`, `EndPlay` and `Tick` stay Unreal's, on this machine. So are `NotifyHit` and
 `OnComponentBeginOverlap`, which come of Unreal's own physics: the match's bodies are heard by `ON(Hit)` and `ON(Touched)`.
@@ -625,8 +628,7 @@ public partial class Lobby : SimulatedIdentity
     void Joined(Events.PlayerJoined e)
     {
         if (!e.Rejoined) Scores[e.Player] = 0;         // someone new
-        foreach (var body in FindAll<Player>())
-            if (body.OwnerId == e.Player) return;      // they still have their body
+        if (Match.TryGetPlayer<Player>(e.Player, out _)) return;   // they still have their body
 
         var made = PlayerScene.Instantiate<Player>();
         made.GiveOwnership(e.Player);

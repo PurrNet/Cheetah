@@ -100,7 +100,6 @@ static bool is_tags(lowering *l, const expr *e, const char **on)
     const type *t = looked_at(l, e->a, NULL).type;
     if (t->kind != K_OBJECT || !t->of || t->of->component || t->of->apart || field_of(t->of, e->name, NULL)) return false;
     const value a = lower_expr(l, e->a);
-    if (too_early(l, a, e->at)) return *on = "default", true;
     *on = a.own ? NULL : named_once(l, a, e->at);
     return true;
 }
@@ -158,7 +157,10 @@ static void put_tags(lowering *l)
 {
     static const char *const lines[] = {
         "// What the line that spawned it added to the tags its class has",
-        "event(EarlySpawned) UnrealGivesTags(mut ASimulatedActor actor)",
+        "event(EarlySpawned) UnrealGivesTags(mut ASimulatedActor actor) { UnrealGiveTags(actor); }",
+        "",
+        "// The code that spawned it finds them at once",
+        "[Made] void UnrealGiveTags(mut ASimulatedActor actor)",
         "{",
         "    if (actor.TagsGiven.count == 0) return;",
         "    foreach (var one in actor.TagsGiven) actor.Tags.Add(one);",

@@ -344,10 +344,14 @@ func _function(toks: Array, at: int) -> Dictionary:
 			round += 1
 		elif toks[i].text in [")", "]", "}"] and toks[i].k == "op":
 			round -= 1
-		elif round == 0 and toks[i].text == ":" and toks[i].k == "op":
+		elif round == 0 and (toks[i].text == ":" and toks[i].k == "op" or toks[i].k == "newline"):
 			break
 		i += 1
 	f.colon = i
+	if toks[i].k != "op":   # `@abstract func speed() -> float`, which has no body
+		f.body = i
+		f.to = i
+		return f
 	i += 1
 	f.body = i
 	if toks[i].k != "newline":
@@ -1111,6 +1115,27 @@ func _kept_node(toks: Array, s: Dictionary) -> bool:
 	return false
 
 
+# Whether the match goes on with what the statements `i` to `to` make or set: a local declared among them and named after
+# them, or one from before them that they change (`dir = cam_basis * dir`, `dir.y = 0.0`)
+func _needed_after(toks: Array, f: Dictionary, i: int, to: int) -> bool:
+	var own := []
+	for s: Dictionary in f.statements.slice(i, to):
+		var name: String = toks[s.from].text
+		if name == "var":
+			own.append(toks[s.from + 1].text)
+		elif toks[s.from].k == "ident" and not name.begins_with("_") and not own.has(name) \
+				and (toks[s.from + 1].text in ASSIGNS or toks[s.from + 1].text == "." and toks[s.from + 2].text in ["x", "y", "z", "w"] and toks[s.from + 3].text in ASSIGNS):
+			return true
+	var depth: int = f.statements[i].depth
+	for j in range(to, f.statements.size()):
+		var s: Dictionary = f.statements[j]
+		if s.depth < depth:
+			break
+		if toks.slice(s.from, s.to).any(func(t: Dictionary) -> bool: return t.k == "ident" and own.has(t.text)):
+			return true
+	return false
+
+
 # The statement `i` with what must go with it into a view: the one after, or -1 where it can't be in one
 func _whole(lower: Object, path: String, f: Dictionary, i: int) -> int:
 	var toks := _toks(path)
@@ -1124,6 +1149,8 @@ func _whole(lower: Object, path: String, f: Dictionary, i: int) -> int:
 		var j := to
 		while j < f.statements.size() and f.statements[j].depth >= s.depth:
 			var end := _end_of(f.statements, j)
+			while end < f.statements.size() and f.statements[end].depth == f.statements[j].depth and toks[f.statements[end].from].text in ["elif", "else"]:
+				end = _end_of(f.statements, end)   # An `if` moves with its `else`
 			if toks.slice(f.statements[j].from, f.statements[end - 1].to).any(func(t: Dictionary) -> bool: return t.k == "ident" and t.text == toks[s.from + 1].text):
 				to = end
 			j = end
@@ -1143,6 +1170,8 @@ func _whole(lower: Object, path: String, f: Dictionary, i: int) -> int:
 		return -1
 	if toks[s.from].k == "ident" and toks[s.from + 1].text in ASSIGNS and not toks[s.from].text.begins_with("_"):
 		return -1       # A local the rest of the function goes on with
+	if _needed_after(toks, f, i, to):
+		return -1
 	if _changes(lower, path, f, s.from, f.statements[to - 1].to):
 		return -1
 	return to

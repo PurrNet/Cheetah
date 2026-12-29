@@ -1,0 +1,109 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Bell", "class": "Bell", "file": "Bell.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "rung", "key": "rung", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "keeps": { "file": "Bell.cs", "line": 14 },
+      "leavesParent": true,
+      "taken": true,
+      "methods": [{ "purr": "Bell_Tick", "method": "Tick", "kind": "simulate", "line": 17 }],
+      "commands": [] },
+    { "name": "Candle", "class": "Candle", "base": "Lamp", "file": "Candle.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "flame", "key": "flame", "kind": "unity", "serialized": true }
+      ],
+      "requires": ["Lamp"],
+      "leavesParent": true,
+      "taken": true,
+      "methods": [],
+      "commands": [] },
+    { "name": "Gong", "class": "Gong", "file": "Gong.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "rung", "key": "rung", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "keeps": { "file": "Gong.cs", "line": 8 },
+      "methods": [{ "purr": "Gong_Tick", "method": "Tick", "kind": "simulate", "line": 10 }],
+      "commands": [] },
+    { "name": "Lamp", "class": "Lamp", "file": "Lamp.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "lit", "key": "lit", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "keeps": { "file": "Lamp.cs", "line": 13 },
+      "leavesParent": true,
+      "taken": true,
+      "methods": [{ "purr": "Lamp_Tick", "method": "Tick", "kind": "simulate", "line": 16 }],
+      "commands": [] },
+    { "name": "Lantern", "class": "Lantern", "base": "Lamp", "file": "Lantern.cs", "line": 2, "transform": false,
+      "fields": [],
+      "requires": ["Lamp"],
+      "leavesParent": true,
+      "taken": true,
+      "methods": [],
+      "commands": [] },
+    { "name": "Moth", "class": "Moth", "file": "Moth.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "stays", "key": "stays", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "movesTransform": true,
+      "keeps": { "file": "Moth.cs", "line": 15 },
+      "leavesParent": true,
+      "taken": true,
+      "methods": [{ "purr": "Moth_Tick", "method": "Tick", "kind": "simulate", "line": 11 }],
+      "commands": [] },
+    { "name": "Staff", "class": "Staff", "file": "Staff.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "hires", "key": "hires", "kind": "prefab", "serialized": true, "spawned": { "file": "Staff.cs", "line": 15 }, "shape": 2 },
+        { "name": "here", "key": "here", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Staff_Tick", "method": "Tick", "kind": "simulate", "line": 12 }],
+      "commands": [] },
+    { "name": "Steward", "class": "Steward", "file": "Steward.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "score", "key": "score", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "movesTransform": true,
+      "keeps": { "file": "Steward.cs", "line": 14 },
+      "leavesParent": true,
+      "taken": true,
+      "methods": [{ "purr": "Steward_Setup", "method": "Setup", "kind": "on", "line": 11 }, { "purr": "Steward_Tick", "method": "Tick", "kind": "simulate", "line": 17 }],
+      "commands": [] },
+    { "name": "Usher", "class": "Usher", "file": "Usher.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "score", "key": "score", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "keeps": { "file": "Usher.cs", "line": 17 },
+      "leavesParent": true,
+      "taken": true,
+      "methods": [{ "purr": "Usher_Tick", "method": "Tick", "kind": "simulate", "line": 21 }],
+      "commands": [],
+      "statics": { "singleton": "UsherStatics", "fields": [{ "name": "First", "key": "First", "kind": "state", "shape": 3, "plain": true }] } },
+    { "name": "Warden", "class": "Warden", "file": "Warden.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "score", "key": "score", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "keeps": { "file": "Warden.cs", "line": 20 },
+      "leavesParent": true,
+      "taken": true,
+      "methods": [{ "purr": "Warden_Tick", "method": "Tick", "kind": "simulate", "line": 23 }],
+      "commands": [],
+      "statics": { "singleton": "WardenStatics", "fields": [{ "name": "Instance", "key": "<Instance>k__BackingField", "kind": "state", "shape": 4, "plain": true }] } }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "bool", "type": "bool" },
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "entity", "type": "Entity", "of": "Usher" },
+    { "form": "entity", "type": "Entity", "of": "Warden" }
+  ],
+  "enums": [],
+  "setsParents": true }

@@ -4466,6 +4466,8 @@ static void describe(const occurrence *o, sb *out)
                                    "was true, and numbers are added up."},
             {"Snap", "[Snap]", "Views see this field as it is at the latest tick, not blended between the last two. "
                                "Use it for angles that wrap and values that jump."},
+            {"Made", "[Made]", "Says what the one component this function changes starts as in a new entity. Its EarlySpawned handler calls "
+                               "it, and code that has just spawned the entity has it run before it reads or changes that component."},
             {"Kind", "[Kind(\"Hunt\", \"Wander\")]",
                      "For a struct's int field that says what the struct is one of. Where it isn't what it was a tick ago, views see the "
                      "struct's fields as they are, and one kind's values aren't blended into another's. The names are those of 1, 2 and "
@@ -8512,7 +8514,7 @@ static void complete_settings(completion *c, const int open, const int last)
         }
         if (set) continue;
         sb detail = {0};
-        const type t = {all[i].kind, all[i].kind == TY_ENUM ? A.prog->prediction : NULL}; // The one enum setting's
+        const type t = {all[i].kind, setting_enum(A.prog, &all[i])};
         sb_printf(&detail, "%s %s", type_name(t), all[i].name);
         sb snippet = {0};
         sb_printf(&snippet, "%s = $0;", all[i].name);
@@ -10386,6 +10388,10 @@ void analysis_completion(const int line, const int character, jbuf *out)
             item(&c, "Channel", CK_FUNCTION, "[Channel(Channels.Uploads)]",
                  "Puts the command in a channel. Commands in one channel run in order, but not across channels.",
                  "Channel($1)");
+            item(&c, "Made", CK_FUNCTION, "[Made]",
+                 "The function says what the component it changes starts as in a new entity, also for the code that has just "
+                 "spawned it. Call it in an EarlySpawned handler.",
+                 "Made");
             item(&c, "Unordered", CK_FUNCTION, "[Unordered]",
                  "The command has no order. It runs once, in the tick it arrives, before or after commands sent "
                  "earlier.",
@@ -11163,7 +11169,7 @@ static const char *check_new_name(const occurrence *target, const str name)
                                              "fails", "in", "by", "offset", "void"};
     enum { DECL_WORDS = 13 };
     static const char *const reserved[] = {"Math", "Devices", "Time", "Owner", "Visibility", "VisibilityGroup", "Audience", "Spawn", "Send",
-                                           "EarlySpawned", "Spawned", "Destroyed", "Shown", "Hidden", "PlayerJoined", "PlayerLeft", "Scene", "Prediction",
+                                           "EarlySpawned", "Spawned", "Destroyed", "Shown", "Hidden", "PlayerJoined", "PlayerLeft", "Scene", "Prediction", "LateJoiners",
                                            "Debug", "Frame", "Action", "Session", "SessionState", "Clipboard", "Vertex", "Vertex3",
                                            "WorkerPriority", "Random", "DisconnectReason", "Connected", "Disconnected", "Wait", "File",
                                            "Directory", "Path", "Application", "Storage", "IOError", "Json", "List", "Map", "Set", "Grid2",
@@ -14249,7 +14255,7 @@ void analysis_graph_names(jbuf *out)
     int count;
     const setting *all = settings_list(&count);
     for (int i = 0; i < count; i++) {
-        const type t = {all[i].kind, all[i].kind == TY_ENUM && A.prog ? A.prog->prediction : NULL};
+        const type t = {all[i].kind, A.prog ? setting_enum(A.prog, &all[i]) : NULL};
         jb_put(out, i ? "," : "");
         jb_string(out, all[i].name);
         jb_put(out, ":{\"type\":");

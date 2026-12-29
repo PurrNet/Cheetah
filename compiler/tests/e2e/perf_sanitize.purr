@@ -54,7 +54,7 @@ event(PlayerJoined joined) Join()
 {
     Spawn(Runner { }, Owner { player = joined.player });
 #if HIDDEN
-    Spawn(Secret { }, Visibility { group = Visibility.CreateGroup(Audience.Only(joined.player)) });
+    Spawn(Secret { }, Owner { player = joined.player }, Visibility { group = Visibility.CreateGroup(Audience.Only(joined.player)) });
 #endif
 }
 

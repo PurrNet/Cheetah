@@ -1,0 +1,19 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// riders.gd in C#: what sends the riders, each with its node's agent
+public static class RigRiders
+{
+    [Simulate]
+    static void Ride(RigRider rider, PurrNavigationAgent3D agent)
+    {
+        if (rider.Raft == null) return;
+        agent.TargetPosition = rider.Ahead();
+        if (agent.IsNavigationFinished()) return;
+        rider.Position = rider.Position.MoveToward(agent.GetNextPathPosition(), 3 * Match.DeltaTime);
+        rider.Off = Mathf.Max(rider.Off, Mathf.Abs(rider.Position.Y - rider.Raft.Position.Y - 0.5f));
+    }
+
+    [On<Events.TargetReached>]
+    static void Landed(RigRider rider) => rider.Arrivals++;
+}

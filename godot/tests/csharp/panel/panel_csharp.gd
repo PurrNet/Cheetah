@@ -4,6 +4,7 @@
 @tool
 extends EditorPlugin
 
+const Kit := preload("res://tests/test_kit.gd")
 const BROKEN := "res://PanelBrokenCs.cs"
 const SOURCE := "using Godot;\nusing PurrNet.Cheetah;\n\npublic partial class PanelBrokenCs : SimulatedIdentity\n{\n    public int Count;\n\n    [Simulate]\n    void Step()\n    {\n        GetNode(\"Body\");\n    }\n}\n"
 const LINE := 11
@@ -12,6 +13,7 @@ const LIMIT_MS := 60000
 var _step := 0
 var _wait := 0
 var _start := 0
+var _addon := {}   # when each of the addon's scripts was last written
 var _row: TreeItem
 var _tree: Tree
 var _library: String
@@ -22,6 +24,7 @@ const API := "res://PurrShared.g.cs"
 
 func _enter_tree() -> void:
 	_start = Time.get_ticks_msec()
+	_addon = Kit.addon_times()
 	resource_saved.connect(func(r: Resource) -> void: print("panel_csharp: saved ", r.resource_path))
 
 
@@ -70,6 +73,21 @@ func _process(_delta: float) -> void:
 			if not FileAccess.file_exists(game) or not FileAccess.get_file_as_string(game).contains("Combat.CalculateDamage("):
 				return
 			print("ok: Godot C# editor recovered a malformed file, a stale call and the repaired lowering")
+			EditorInterface.open_scene_from_path("res://arena.tscn")
+			_wait = 5
+			_step = 24
+		24:
+			# A scene saved after a check that lowered the match, whose scripts the next check runs. (Godot goes on with its
+			# frames as it saves, and so with this: it waits)
+			_wait = LIMIT_MS
+			EditorInterface.mark_scene_as_unsaved()
+			var saved := EditorInterface.save_scene()
+			_wait = 0
+			if saved != OK:
+				_finish("FAIL: could not save the scene (%s)" % error_string(saved))
+				return
+			_step = 25
+		25:
 			var f := FileAccess.open(BROKEN, FileAccess.WRITE)
 			f.store_string("using Godot;\nusing PurrNet.Cheetah;\n\npublic partial class PanelBrokenCs : SimulatedIdentity { }\n")
 			f.close()
@@ -186,5 +204,8 @@ func _click(at: Vector2, pressed: bool, double: bool) -> void:
 
 func _finish(result: String) -> void:
 	set_process(false)
+	var written: String = Kit.addon_written(_addon)
+	if result.begins_with("ok") and written != "":
+		result = "FAIL: " + written
 	(print if result.begins_with("ok") else printerr).call(result)
 	EditorInterface.get_base_control().get_tree().quit(0 if result.begins_with("ok") else 1)

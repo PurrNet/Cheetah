@@ -1,0 +1,37 @@
+component Crate { }
+
+[Tick]
+system Crate_Step(mut Godot.Layers layers, mut Box3D.CollisionFilter filter, with Crate)
+{
+    layers.mask = long(4) & 0xFFFFFFFFL;
+    Godot.SetFilter(filter, layers.layer, layers.mask, false);
+}
+
+scene Main { }
+
+component Lift { }
+
+event(EarlySpawned) Lift_Setup(with Main)
+{
+    Spawn(Lift, Box3D.Body, Godot.Layers { layer = 1, mask = 1 }, Box3D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
+    Spawn(Walker, Box3D.Body, Godot.Character3D, Godot.Layers { layer = 1, mask = 1 }, Box3D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
+    Spawn(Crate, Box3D.Body, Godot.Layers { layer = 1, mask = 1 }, Box3D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
+}
+
+[Tick]
+system Lift_Step(mut Godot.Layers layers, mut Box3D.CollisionFilter filter, with Lift)
+{
+    layers.mask = layers.mask | 0x2L;
+    Godot.SetFilter(filter, layers.layer, 0, false);
+}
+
+component Walker { }
+
+[Tick]
+system Walker_Step(mut Box3D.Body body, mut Godot.Character3D character, mut Godot.Layers layers, mut Box3D.CollisionFilter filter, Time time, Box3D.Physics physics, with Walker)
+{
+    layers.mask = long(4) & 0xFFFFFFFFL;
+    Godot.SetFilter(filter, layers.layer, 0, false);
+    character.meets = layers.mask;
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+}

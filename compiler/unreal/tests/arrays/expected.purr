@@ -55,8 +55,8 @@ void AShelf_Change() given (mut AShelf self, Entity purrMe)
         Debug.Log($"none");
     }
     int purrAt2 = self.Books[0];
-    self.Books[0] = self.Books[3];
-    self.Books[3] = purrAt2;
+    if (3 < self.Books.count) self.Books[0] = self.Books[3];
+    if (0 < self.Books.count) self.Books[3] = purrAt2;
     Debug.Log($"swap {self.Books[0]} {self.Books[3]}");
     if (!self.Books.Contains(9)) self.Books.Add(9);
     if (!self.Books.Contains(4)) self.Books.Add(4);
@@ -92,8 +92,8 @@ void AShelf_Change() given (mut AShelf self, Entity purrMe)
     self.Names.Insert(0, "a");
     if (UnrealFindText(self.Names, "a") < 0) self.Names.Add("a");
     string purrAt10 = self.Names[0];
-    self.Names[0] = self.Names[1];
-    self.Names[1] = purrAt10;
+    if (1 < self.Names.count) self.Names[0] = self.Names[1];
+    if (0 < self.Names.count) self.Names[1] = purrAt10;
     Debug.Log($"names {self.Names[0]}{self.Names[1]} {UnrealFindText(self.Names, "a")}");
     if (!self.Near.Contains(purrMe)) self.Near.Add(purrMe);
     if (!self.Near.Contains(purrMe)) self.Near.Add(purrMe);
@@ -117,13 +117,13 @@ void AShelf_Inside() given (mut AShelf self)
     int Gone = purrGone9;
     int purrAt11 = AShelf_Next() - 1;
     int purrAt12 = self.Rows[1].Books[0];
-    { mut FShelfRow purrItem13 = self.Rows[1]; purrItem13.Books[0] = self.Rows[1].Books[purrAt11]; self.Rows[1] = purrItem13; }
-    { mut FShelfRow purrItem14 = self.Rows[1]; purrItem14.Books[purrAt11] = purrAt12; self.Rows[1] = purrItem14; }
+    { mut FShelfRow purrItem13 = self.Rows[1]; if (purrAt11 >= 0 && purrAt11 < self.Rows[1].Books.count) purrItem13.Books[0] = self.Rows[1].Books[purrAt11]; self.Rows[1] = purrItem13; }
+    { mut FShelfRow purrItem14 = self.Rows[1]; if (0 < self.Rows[1].Books.count) purrItem14.Books[purrAt11] = purrAt12; self.Rows[1] = purrItem14; }
     { mut FShelfRow purrItem15 = self.Rows[0]; purrItem15.Books.Resize(2); self.Rows[0] = purrItem15; }
     Debug.Log($"inside {self.Rows[1].Books.count}: {self.Rows[1].Books[0]} {self.Rows[1].Books[1]} {self.Rows[1].Books[2]}, gone {Gone}, asked {self.Asked}, {self.Rows[0].Books.count}");
     FShelfRow purrAt16 = self.Rows[0];
-    self.Rows[0] = self.Rows[1];
-    self.Rows[1] = purrAt16;
+    if (1 < self.Rows.count) self.Rows[0] = self.Rows[1];
+    if (0 < self.Rows.count) self.Rows[1] = purrAt16;
     Debug.Log($"rows {self.Rows[1].Label}'{self.Rows[0].Label}' {self.Rows[0].Books.count}");
     self.Rows[1].Room = 8;
     if (4 < self.Rows.count) self.Rows.Resize(4);
@@ -163,8 +163,8 @@ void AShelf_Reach() given (mut AShelf self, Entity purrMe, mut World purrWorld, 
     int Gone = purrGone7;
     Entity purrAt8 = self.Other;
     int purrAt9 = purrWorld.Get<AShelf>(purrAt8).Books[0];
-    purrWorld.Edit<AShelf>(purrAt8, purrOther) { purrOther.Books[0] = purrOther.Books[1]; }
-    purrWorld.Edit<AShelf>(purrAt8, purrOther) { purrOther.Books[1] = purrAt9; }
+    purrWorld.Edit<AShelf>(purrAt8, purrOther) { if (1 < purrOther.Books.count) purrOther.Books[0] = purrOther.Books[1]; }
+    purrWorld.Edit<AShelf>(purrAt8, purrOther) { if (0 < purrOther.Books.count) purrOther.Books[1] = purrAt9; }
     Debug.Log($"reach {At} {Gone}: {purrWorld.Get<AShelf>(self.Other).Books.count}, {purrWorld.Get<AShelf>(self.Other).Books.IndexOf(2)} first {purrWorld.Get<AShelf>(self.Other).Books[0]}");
 }
 

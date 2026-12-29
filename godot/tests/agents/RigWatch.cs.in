@@ -1,0 +1,54 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// watch.gd in C#: a plain script, as a HUD is. It asks a walker's agent what the match shows of it, hears its signals, and
+// once tries to change it, which play_agents.gd sees refused
+public partial class RigWatch : Node
+{
+    [Export] public Node3D Walker;
+    public int Frames, Walking;
+    public Godot.Collections.Array<string> Wrong = new Godot.Collections.Array<string>();
+    public Godot.Collections.Array<int> Heard = new Godot.Collections.Array<int> { 0, 0, 0, 0 };
+    public bool Changes;
+
+    PurrNavigationAgent3D agent;
+
+    public override void _Ready()
+    {
+        agent = Walker.GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D");
+        agent.PathChanged += () => Heard[0]++;
+        agent.WaypointReached += at => Heard[1] += at != Vector3.Zero ? 1 : 100;
+        agent.TargetReached += () => Heard[2]++;
+        agent.NavigationFinished += () => Heard[3]++;
+    }
+
+    public override void _Process(double delta)
+    {
+        if (Changes)
+        {
+            Changes = false;
+            for (var i = 0; i < 2; i++)
+            {
+                agent.TargetPosition = new Vector3(50, 0, 0);
+                agent.PathMaxDistance = 50f;
+            }
+        }
+        if (agent.IsNavigationFinished()) return;
+        Frames++;
+        var way = agent.GetCurrentNavigationPath();
+        if (way.Length == 0) return;
+        Walking++;
+        var down = new Vector3(0, agent.PathHeightOffset, 0);
+        var next = agent.GetNextPathPosition();
+        if (next.DistanceTo(way[agent.GetCurrentNavigationPathIndex()] - down) > 0.001f) Say($"the next place is {next}, and its corner {string.Join(" ", way)}");
+        if (agent.GetFinalPosition().DistanceTo(way[^1] - down) > 0.001f) Say($"its last place is {agent.GetFinalPosition()}, and its path {string.Join(" ", way)}");
+        if (agent.IsTargetReached()) Say("it has reached its target and isn't finished");
+        if (Mathf.Abs(agent.DistanceToTarget() - Walker.GlobalPosition.DistanceTo(agent.TargetPosition)) > 0.001f) Say($"its target is {agent.DistanceToTarget()} off");
+        if (agent.IsTargetReachable() != agent.GetFinalPosition().DistanceTo(agent.TargetPosition) <= agent.TargetDesiredDistance) Say($"whether it can be reached is {agent.IsTargetReachable()}");
+    }
+
+    void Say(string what)
+    {
+        if (Wrong.Count < 5) Wrong.Add(what);
+    }
+}

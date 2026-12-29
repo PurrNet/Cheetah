@@ -1,0 +1,63 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "spawn-helpers"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component ACar
+{
+    int Seats = 2;
+}
+
+component AGarage
+{
+    Entity Kept;
+    int First = 0;
+    int Seats = 0;
+    int Ticks = 0;
+}
+
+Entity AGarage_Build(int Count)
+{
+    Entity Car = Spawn(Class_ACar, ACar { Seats = Count }, Transform { localPosition = float3(0, 0, 100) });
+    return Car;
+}
+
+Entity AGarage_BuildBig()
+{
+    return AGarage_Build(8);
+}
+
+[Tick]
+system AGarage_Run(mut AGarage self, mut World purrWorld)
+{
+    self.Ticks++;
+    if (self.Ticks == 1)
+    {
+        Entity Car = AGarage_Build(4);
+        self.First = purrWorld.Get<ACar>(Car).Seats;
+    }
+    if (self.Ticks == 2)
+    {
+        Entity Big = AGarage_BuildBig();
+        self.Seats = purrWorld.Get<ACar>(Big).Seats;
+        purrWorld.Edit<ACar>(Big, purrOther) { purrOther.Seats = 9; }
+        self.Kept = Big;
+    }
+    if (self.Ticks == 4)
+    {
+        if (purrWorld.Has<ACar>(self.Kept))
+        {
+            Debug.Log($"kept has {purrWorld.Get<ACar>(self.Kept).Seats} seats");
+        }
+        Entity Tested = AGarage_Build(3);
+        if (purrWorld.Has<ACar>(Tested))
+        {
+            Debug.Log($"a tested one is here, with {purrWorld.Get<ACar>(Tested).Seats} seats");
+        }
+        Debug.Log($"the first had {self.First} seats, and the next {self.Seats}");
+    }
+}
+

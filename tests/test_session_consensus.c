@@ -2109,6 +2109,7 @@ PURR_TEST(consensus_session_runs_the_ticks_it_missed_beside_the_frames)
     const purr_jobs jobs = room_pool(&lead);
     room_link link;
     room_come_late(&link, &game, &m, &jobs, room_clock);
+    PURR_CHECK(purr_session_comes_late(link.s));
     uint32_t served = 0, most = 0, updates = 0;
     while (room_costly_ticks < m.count) {
         const uint32_t ran = room_costly_ticks;
@@ -2123,8 +2124,9 @@ PURR_TEST(consensus_session_runs_the_ticks_it_missed_beside_the_frames)
     PURR_CHECK(most == 1024u && updates < 12u); // So it asks further ahead, up to eight pages
     PURR_CHECK(lead.handed <= updates);
     purr_session_update(link.s, 0.1 + ++updates / 60.0);
-    PURR_CHECK(link.cursor == m.count && link.next == m.count);
+    PURR_CHECK(link.cursor == m.count && link.next == m.count && purr_session_comes_late(link.s));
     room_let_in(&link, &m, 0.2 + updates / 60.0, &lead);
+    PURR_CHECK(!purr_session_comes_late(link.s));
     PURR_CHECK(room_costly_ticks == m.count + 1u && room_clock_ns == 1250000ull * room_costly_ticks);
     purr_session_destroy(link.s);
     free(m.rows);
@@ -2201,6 +2203,117 @@ PURR_TEST(consensus_session_takes_its_ticks_back_before_the_join_ends_or_starts_
             room_let_in(&link, &m, 1.02, &lead);
         }
         if (how) purr_session_destroy(link.s);
+        free(m.rows);
+    }
+}
+
+// The bar goes on evenly while the match does too, never back, and is full once the player is in
+PURR_TEST(consensus_session_says_how_far_a_late_join_is)
+{
+    room_solo m = room_solo_match(3000);
+    const purr_game game = room_costly();
+    room_lead lead = {0};
+    const purr_jobs jobs = room_pool(&lead);
+    room_link link;
+    room_come_late(&link, &game, &m, &jobs, room_clock);
+    PURR_CHECK(purr_session_status_of(link.s).client.join_progress < 0.1f);
+    room_costly_turn = 100; // The match closes three ticks in the same time
+    uint32_t served = 0, updates = 0;
+    float last = 0.0f, half = 0.0f;
+    bool again = false;
+    while (room_costly_ticks < m.count) {
+        room_serve(&link, &m, &served, 0.1 + ++updates / 20.0);
+        const float now = purr_session_status_of(link.s).client.join_progress;
+        PURR_REQUIRE(!link.closes && updates < 200);
+        PURR_CHECK(now >= last && now < 1.0f);
+        if (updates == 15) half = now;
+        if (updates == 20 && !again) {
+            // It starts over, from the first tick again: what's left takes as long as it did, and the bar stays
+            again = true;
+            PURR_CHECK(now > 0.55f && now < 0.65f);
+            room_deliver(&link, 0.1 + updates / 20.0, m.hello, m.size);
+            room_costly_ticks = served = 0;
+            PURR_CHECK(purr_session_status_of(link.s).client.join_progress == now);
+        }
+        last = now;
+        room_lead_run(&lead);
+    }
+    PURR_CHECK(half > 0.4f && half < 0.5f && updates >= 49u);
+    purr_session_update(link.s, 0.1 + ++updates / 20.0);
+    PURR_CHECK(purr_session_status_of(link.s).client.join_progress > 0.95f);
+    room_let_in(&link, &m, 0.2 + updates / 20.0, &lead);
+    PURR_CHECK(purr_session_status_of(link.s).client.join_progress == 1.0f);
+    purr_session_destroy(link.s);
+    free(m.rows);
+}
+
+// How this machine joins is its own to say: a world of another player's never gets in where it takes none, whatever the
+// relay does
+PURR_TEST(consensus_session_takes_no_players_world_where_it_checks_all)
+{
+    const room_checkpoint base = {.world = {.seed = 87, .tick = 300, .active = 3, .numbered = 3}, .chain = {0x78}};
+    uint8_t hello[192];
+    const uint32_t size = room_offer(hello, 3, 2, 601, 300, base.chain, &base);
+    const struct {
+        int32_t game, said;
+        bool takes;
+    } joins[] = {{0, 0, true}, {60, 0, true}, {PURR_LATE_JOIN_NEVER, 0, true}, {PURR_LATE_JOIN_ALWAYS, 0, false},
+                 {0, PURR_LATE_JOIN_ALWAYS, false}, {PURR_LATE_JOIN_ALWAYS, 5, true}, {PURR_LATE_JOIN_ALWAYS, PURR_LATE_JOIN_NEVER, true}};
+    for (uint32_t i = 0; i < sizeof joins / sizeof *joins; i++) {
+        purr_game game = room_extended();
+        game.late_join = joins[i].game;
+        room_link link = {.limit = 601};
+        link.s = purr_session_create(&(purr_session_desc){.game = &game, .sample = room_sample, .user = &link});
+        purr_session_set_late_join(link.s, joins[i].said);
+        PURR_CHECK(purr_session_late_join(link.s) == (joins[i].said ? joins[i].said : joins[i].game ? joins[i].game : 20));
+        purr_session_join_consensus(link.s, (purr_transport){.self = &link, .send = room_send, .receive = room_receive,
+                                                             .close = room_close}, purr_loopback_address(1), NULL, 0);
+        purr_session_update(link.s, 0);
+        room_deliver(&link, 0.1, hello, size);
+        room_hidden(&link);
+        const purr_client_status status = purr_session_status_of(link.s).client;
+        PURR_CHECK(link.closes == !joins[i].takes && !link.pulls);
+        if (!joins[i].takes) {
+            PURR_CHECK(status.reason == PURR_DISCONNECT_FAILED && strstr(status.message, "Update the relay"));
+        } else {
+            // Half of it is here: a bar has that for a quarter of the way
+            uint8_t bytes[ROOM_SNAPSHOT] = {0};
+            memcpy(bytes, &base.world, sizeof base.world);
+            room_chunks(&link, 300, bytes, sizeof bytes, sizeof bytes / 2 / 1024 * 1024);
+            const float part = purr_session_status_of(link.s).client.join_progress;
+            PURR_CHECK(part > 0.15f && part < 0.3f);
+        }
+        purr_session_destroy(link.s);
+    }
+}
+
+PURR_TEST(consensus_session_says_why_a_late_player_cant_be_in)
+{
+    static const char *const says[] = {"disagree on this match's history", "too long to check", "too slow", "code was changed",
+                                       "work out whose is right", "couldn't give", NULL};
+    for (uint32_t why = 0; why <= 6; why++) {
+        room_solo m = room_solo_match(300);
+        const purr_game game = room_costly();
+        room_link link;
+        room_come_late(&link, &game, &m, NULL, room_clock);
+        if (why < 6) {
+            room_deliver(&link, 0.12, (const uint8_t[]){0x89, (uint8_t)why}, why ? 2u : 1u);
+        } else {
+            // Two others say one hash of a tick, and its inputs lead to another here
+            m.rows[40].bytes[2] ^= 1;
+            uint32_t served = 0;
+            for (uint32_t updates = 1; !link.closes; updates++) {
+                room_serve(&link, &m, &served, 0.1 + updates / 60.0);
+                PURR_REQUIRE(updates < 100);
+            }
+        }
+        room_hidden(&link);
+        const purr_client_status status = purr_session_status_of(link.s).client;
+        PURR_CHECK(link.closes == 1 && status.reason == PURR_DISCONNECT_FAILED);
+        PURR_CHECK(strstr(status.message, why < 6 ? says[why] : "have another world"));
+        PURR_CHECK(strstr(status.message, "oin") || strstr(status.message, "Open a new room"));
+        PURR_CHECK(strlen(status.message) < PURR_MESSAGE_BYTES - 1u);
+        purr_session_destroy(link.s);
         free(m.rows);
     }
 }
@@ -2723,8 +2836,9 @@ PURR_TEST(consensus_session_gives_a_passing_world_as_far_as_the_relay_says)
 // when it is this room's, also after it began passing it another's; it may pass another's instead, or turn it away.
 PURR_TEST(consensus_session_comes_back_from_a_lost_connection_with_its_own_world)
 {
-    for (uint32_t way = 0; way < 6; way++) {
+    for (uint32_t way = 0; way < 7; way++) {
         purr_game game = room_extended();
+        if (way == 6) game.late_join = PURR_LATE_JOIN_ALWAYS; // It takes nobody else's, and this one is its own
         room_link link;
         room_open(&link, &game);
         link.sample = 0;
@@ -2780,7 +2894,7 @@ PURR_TEST(consensus_session_comes_back_from_a_lost_connection_with_its_own_world
         memset(own + size - 36, 0, 36); // A size of nothing: its own
         memcpy(passing, hello, size);
         memset(passing + size - 32, 0, 32); // A digest of nothing: another's, as it's given
-        if (way == 0 || way == 4) room_deliver(&link, now + 0.01, own, size);
+        if (way == 0 || way == 4 || way == 6) room_deliver(&link, now + 0.01, own, size);
         if (way == 1) {
             room_deliver(&link, now + 0.01, passing, size);
             PURR_CHECK(!link.pulls && !link.closes);
@@ -2795,7 +2909,7 @@ PURR_TEST(consensus_session_comes_back_from_a_lost_connection_with_its_own_world
             else room_deliver(&link, now + 0.02, (const uint8_t[]){0x89}, 1);
         }
         room_hidden(&link);
-        if (way >= 3) {
+        if (way >= 3 && way != 6) {
             const purr_client_status status = purr_session_status_of(link.s).client;
             PURR_CHECK(link.closes == 1 && status.reason == PURR_DISCONNECT_FAILED);
             if (way == 3) PURR_CHECK(strstr(status.message, "disagree") != NULL);

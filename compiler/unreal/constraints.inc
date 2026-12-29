@@ -145,7 +145,7 @@ static const char *holder_of(lowering *l, const expr *e)
         if (of && of->simulated && (roots || (f && ((f->type->kind == K_BAD && f->type->name.ptr[0] == 'U') || is_collider(f->type) || is_scene(f->type))))) {
             if (mine) return me(l);
             const value a = lower_expr(l, what->a);
-            return too_early(l, a, e->at) ? NULL : by_name(l, e->at, a);
+            return by_name(l, e->at, a);
         }
     }
     SAY(l, e->at, "PUE0005: a component of one of the two Actors goes here, each of which is one body in the match: a UPROPERTY of it, as Door->Box");

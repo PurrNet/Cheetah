@@ -10,12 +10,12 @@ override. A coin gives its own points; a jump boost gives one point, and overrid
 first, then bobs.
 
 ```gdscript
+@abstract
 class_name Pickup
 extends SimulatedIdentity
 
 
-func points() -> int:
-	return 0
+@abstract func points() -> int
 
 
 #@simulate

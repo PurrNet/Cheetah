@@ -221,8 +221,7 @@ namespace MatchTransportTests
             Assert.AreEqual(0, runner.askedCount, "and none of them was asked");
         }
 
-        // Joining a match loads its scene again, and the menu in it with it: the one with what was typed and said stays,
-        // and the scene's new one goes
+        // A menu's scene loaded again brings another menu: the one with what was typed and said stays, and the new one goes
         [UnityTest]
         public IEnumerator TheSamplesMenuStaysWhenItsSceneIsLoadedAgain()
         {

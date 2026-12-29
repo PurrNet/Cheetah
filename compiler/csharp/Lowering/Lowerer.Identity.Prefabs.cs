@@ -2,7 +2,8 @@
 // ask of it, as a GameObject's field is the simulation's by what they do (Identity.Objects): the field, the
 // parameter, the local, the element or the method's result that is handed to `Instantiate` or `Spawn`, and every
 // name that value comes from or goes to. It lowers as Purr's `Prefab<Enemy>` where its C# type is a simulated class,
-// and as `Prefab` where it is a GameObject or a Transform (`Prefab<Bullet>` where every object made from the field is
+// or a component of the packages' (`public PurrRigidbody puckPrefab;`, a `Prefab<Box3D.Body>`), and as `Prefab` where
+// it is a GameObject, a Transform or a collider (`Prefab<Bullet>` where every object made from the field is
 // asked for its Bullet with no test: purrc writes a Spawn through a `Prefab` for every prefab of the game, and
 // through a `Prefab<Bullet>` for those whose root has one). The bake writes the prefab the Inspector's field names
 // and holds it to what the code asks (compiler/cli/unity_assets.c): a scene's object in a field the code spawns from,
@@ -45,8 +46,15 @@ namespace PurrNet.Cheetah.CSharp
 
         // ---- What holds a prefab ----
 
-        // What a prefab is held as: a simulated class (the one its root has), a GameObject or a Transform.
-        static bool IsPrefabType(ITypeSymbol type) => type is INamedTypeSymbol named && (IsIdentity(named) || IsEntityObject(named));
+        // What a prefab is held as: a simulated class (the one its root has), a GameObject, a Transform, or a part.
+        static bool IsPrefabType(ITypeSymbol type) => type is INamedTypeSymbol named && (IsIdentity(named) || IsEntityObject(named) || IsPrefabPart(named));
+
+        // ...a component of the packages' on its root (`public PurrRigidbody puckPrefab;`): Unity makes the whole prefab
+        // from it, and gives the new object's. A body, an agent, an animator and their like are a component in Purr too
+        // (`Prefab<Box3D.Body>`); a collider and a joint are named by their entity
+        static bool IsPrefabPart(ITypeSymbol type) => IsPrefabComponent(type) || IsColliderPart(type) || IsUnityJoint(type) || IsJoint2D(type);
+
+        static bool IsPrefabComponent(ITypeSymbol type) => IsKeptBody(type) || IsPurrMeshCollider(type) || IsPurrChunkViewer(type);
 
         // ...and as a list's, an array's or a map's values. Null for any other type.
         static ITypeSymbol PrefabOf(ITypeSymbol type)
@@ -685,7 +693,7 @@ namespace PurrNet.Cheetah.CSharp
             var symbol = m.GetSymbolInfo(e).Symbol;
             if (symbol is IPropertySymbol of && IsUnity(of.ContainingType) && (of.Name == "gameObject" || of.Name == "transform"))
                 return ReceiverOf(e) is ExpressionSyntax receiver ? PrefabClassOf(receiver, m) : null;
-            if (m.GetTypeInfo(e).Type is INamedTypeSymbol type && IsIdentity(type))
+            if (m.GetTypeInfo(e).Type is INamedTypeSymbol type && (IsIdentity(type) || IsPrefabComponent(type)))
                 return type;
             if (e is ElementAccessExpressionSyntax element)
                 symbol = m.GetSymbolInfo(Strip(element.Expression)).Symbol;
@@ -703,9 +711,9 @@ namespace PurrNet.Cheetah.CSharp
                 return "List<" + PrefabType(array.ElementType, symbol, at) + ">";
             if (type is INamedTypeSymbol named)
             {
-                if (IsIdentity(named))
+                if (IsIdentity(named) || IsPrefabComponent(named))
                     return "Prefab<" + ComponentName(named) + ">";
-                if (IsEntityObject(named))
+                if (IsEntityObject(named) || IsPrefabPart(named))
                     return symbol != null && prefabClass.TryGetValue(symbol, out var asked) ? "Prefab<" + ComponentName(asked) + ">" : "Prefab";
                 if (IsCollection(named, "List"))
                     return "List<" + PrefabType(named.TypeArguments[0], symbol, at) + ">";
@@ -878,8 +886,8 @@ namespace PurrNet.Cheetah.CSharp
                         fields.RemoveAll(before => before.Field == set.Field);
                         fields.Add(set);
                     }
-                    // A body is one the prefab has: a prefab with none gets none, as in Unity
-                    string held = IsRigidbody(component) || IsRigidbody2D(component) ? "ifPresent: " : "";
+                    // A body or an agent is one the prefab has: a prefab with none gets none, as in Unity
+                    string held = IsSetAsMade(component) ? "ifPresent: " : "";
                     parts.Add(held + ComponentName(component) + " { " + string.Join(", ", fields.Select(f => Word(f.Field) + " = " + f.Value)) + " }");
                 }
             }
@@ -948,8 +956,11 @@ namespace PurrNet.Cheetah.CSharp
             string what = given == null ? "This" : "`" + given + "`";
             var type = given == null ? null : model.GetTypeInfo(given).Type;
             string holds = kept == null ? "" : $"`{kept.Name}` holds a prefab{SpawnedAt(kept)}, so it can't hold an entity too. ";
+            // Unity's own agent, which the match has another in place of
+            if (NavigationWords(type, what) is string navigation)
+                return RefuseAt(at, "PCS0523", holds + navigation + ".");
             // An effect: a prefab kept by one of Unity's own components
-            if (type != null && IsUnityObject(type) && !IsEntityObject(type) && GamesObject(type) == null)
+            if (type != null && IsUnityObject(type) && !IsPrefabType(type) && GamesObject(type) == null)
                 return RefuseAt(at, "PCS0523", $"{holds}{what} is {An(type.Name)}, which simulated code can't spawn. Use a prefab whose root has a simulated class (`public Enemy enemyPrefab;`). " + EffectForms + NoEffect(given, at));
             // Read from an asset or an object the simulation doesn't keep
             for (var e = given == null ? null : Strip(given); e != null; e = e is MemberAccessExpressionSyntax member ? Strip(member.Expression) : e is ElementAccessExpressionSyntax element ? Strip(element.Expression) : null)

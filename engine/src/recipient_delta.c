@@ -1,6 +1,7 @@
 #include "recipient_delta.h"
 
 #include "purr/delta.h"
+#include "delta_asset.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -100,10 +101,9 @@ uint8_t *purr_recipient_delta_pack(const uint8_t *now, uint32_t count,
     return purr_recipient_delta_pack_with(now, count, base, base_count, size, NULL);
 }
 
-uint8_t *purr_recipient_delta_pack_with(const uint8_t *now, uint32_t count,
-    const uint8_t *base, uint32_t base_count, uint32_t *size, uint32_t *index)
+static uint8_t *pack_raw(const uint8_t *now, uint32_t count, const uint8_t *base, uint32_t base_count,
+                         uint32_t *size, uint32_t *index, bool with_hashes)
 {
-    const uint64_t hash = purr_hash(now, count);
     uint32_t xor_size = UINT32_MAX, copy_size = UINT32_MAX;
     uint8_t *xor_bytes = NULL, *copy = NULL;
     // Mostly new bytes (a view arriving, a first world: at least four times the base's): there is next to nothing
@@ -112,15 +112,19 @@ uint8_t *purr_recipient_delta_pack_with(const uint8_t *now, uint32_t count,
     const bool fresh = count >= FRESH_LEAST && base_count <= count / 4u;
     if (fresh) copy = copy_spans(now, count, base, base_count, &copy_size, index);
     if (!fresh || copy_size > count / 8u) {
-        purr_delta_writer d;
-        purr_delta_begin(&d, base != NULL, NULL, 0, hash);
-        for (uint32_t at = 0; at < count;) {
-            const uint32_t n = count - at < REGION ? count - at : REGION;
-            const uint32_t bn = at < base_count ? (base_count - at < REGION ? base_count - at : REGION) : 0u;
-            purr_delta_region(&d, now + at, n, bn ? base + at : NULL, bn, false, 0);
-            at += n;
+        purr_delta_writer d = {.bytes = {.grows = true}, .xor = base != NULL};
+        if (count > 0u && count <= REGION) {
+            const uint32_t bn = base ? (base_count < count ? base_count : count) : 0u;
+            purr_delta_put_raw_bytes(&d, now, count, bn ? base : NULL, bn, 0);
+        } else if (count > REGION) {
+            for (uint32_t at = 0; at < count;) {
+                const uint32_t n = count - at < REGION ? count - at : REGION;
+                const uint32_t bn = at < base_count ? (base_count - at < REGION ? base_count - at : REGION) : 0u;
+                purr_delta_region(&d, now + at, n, bn ? base + at : NULL, bn, false, 0);
+                at += n;
+            }
+            purr_delta_close(&d);
         }
-        purr_delta_close(&d);
         xor_bytes = purr_delta_end(&d, &xor_size);
     }
     // The common sparse/unchanged path is already tiny. Do not build an LZ
@@ -130,15 +134,29 @@ uint8_t *purr_recipient_delta_pack_with(const uint8_t *now, uint32_t count,
         : copy_size < count ? COPY_SPANS : LITERALS;
     purr_writer w = {.grows = true};
     purr_write_u8(&w, (uint8_t)mode);
-    purr_write_u64(&w, purr_hash(base, base_count));
-    purr_write_u64(&w, hash);
-    purr_write_varint(&w, count);
+    if (with_hashes) {
+        purr_write_u64(&w, purr_hash(base, base_count));
+        purr_write_u64(&w, purr_hash(now, count));
+        purr_write_varint(&w, count);
+    }
     purr_write_bytes(&w, mode == XOR_REGIONS ? xor_bytes : mode == COPY_SPANS ? copy : now,
                      mode == XOR_REGIONS ? xor_size : mode == COPY_SPANS ? copy_size : count);
     free(xor_bytes);
     free(copy);
     *size = w.size;
     return w.data;
+}
+
+uint8_t *purr_recipient_delta_pack_with(const uint8_t *now, uint32_t count,
+    const uint8_t *base, uint32_t base_count, uint32_t *size, uint32_t *index)
+{
+    return pack_raw(now, count, base, base_count, size, index, true);
+}
+
+uint8_t *purr_recipient_delta_pack_raw(const uint8_t *now, uint32_t count,
+    const uint8_t *base, uint32_t base_count, uint32_t *size, uint32_t *index)
+{
+    return pack_raw(now, count, base, base_count, size, index, false);
 }
 
 static bool read_spans(purr_reader *r, uint8_t *out, uint32_t count, const uint8_t *base, uint32_t base_count)
@@ -169,6 +187,45 @@ static bool read_spans(purr_reader *r, uint8_t *out, uint32_t count, const uint8
     return !r->failed && r->at == r->size;
 }
 
+static bool unpack_body(uint8_t mode, purr_reader *r, uint8_t *out, uint32_t count,
+                        const uint8_t *base, uint32_t base_count)
+{
+    if (mode == COPY_SPANS) return read_spans(r, out, count, base, base_count);
+    if (mode == LITERALS) {
+        const uint8_t *bytes = purr_read_bytes(r, count);
+        if (!bytes || r->at != r->size) return false;
+        memcpy(out, bytes, count);
+        return true;
+    }
+    if (mode == XOR_REGIONS) {
+        if (count == 0u) return r->at == r->size;
+        if (count <= REGION) {
+            const uint32_t bn = base ? (base_count < count ? base_count : count) : 0u;
+            return purr_delta_get_raw_bytes(r, out, count, bn ? base : NULL, bn) && r->at == r->size;
+        }
+        memset(out, 0, count);
+        purr_delta_reader d = {.bytes = {r->data + r->at, r->size - r->at, 0, false}, .xor = base != NULL};
+        bool ok = true;
+        for (uint32_t at = 0; ok && at < count;) {
+            const uint32_t n = count - at < REGION ? count - at : REGION;
+            const uint32_t bn = at < base_count ? (base_count - at < REGION ? base_count - at : REGION) : 0u;
+            ok = purr_delta_get(&d, out + at, n, bn ? base + at : NULL, bn);
+            at += n;
+        }
+        return ok && purr_delta_closed(&d) && d.bytes.at == d.bytes.size;
+    }
+    return false;
+}
+
+bool purr_recipient_delta_unpack_raw(uint8_t *out, uint32_t count,
+    const uint8_t *base, uint32_t base_count, const uint8_t *data, uint32_t size)
+{
+    purr_reader r = {data, size, 0, false};
+    const uint8_t mode = purr_read_u8(&r);
+    if (r.failed) return false;
+    return unpack_body(mode, &r, out, count, base, base_count);
+}
+
 bool purr_recipient_delta_unpack(uint8_t *out, uint32_t count,
     const uint8_t *base, uint32_t base_count, const uint8_t *data, uint32_t size)
 {
@@ -178,24 +235,5 @@ bool purr_recipient_delta_unpack(uint8_t *out, uint32_t count,
     const uint64_t hash = purr_read_u64(&r);
     const uint32_t declared = purr_read_varint(&r);
     if (r.failed || declared != count || base_hash != purr_hash(base, base_count)) return false;
-    bool ok = false;
-    if (mode == COPY_SPANS) ok = read_spans(&r, out, count, base, base_count);
-    else if (mode == LITERALS) {
-        const uint8_t *bytes = purr_read_bytes(&r, count);
-        ok = bytes && r.at == r.size;
-        if (ok) memcpy(out, bytes, count);
-    } else if (mode == XOR_REGIONS) {
-        memset(out, 0, count);
-        purr_delta_reader d;
-        uint64_t inner_hash = 0;
-        ok = purr_delta_open(&d, data + r.at, size - r.at, base != NULL, &inner_hash) && inner_hash == hash;
-        for (uint32_t at = 0; ok && at < count;) {
-            const uint32_t n = count - at < REGION ? count - at : REGION;
-            const uint32_t bn = at < base_count ? (base_count - at < REGION ? base_count - at : REGION) : 0u;
-            ok = purr_delta_get(&d, out + at, n, bn ? base + at : NULL, bn);
-            at += n;
-        }
-        ok = ok && purr_delta_closed(&d) && d.bytes.at == d.bytes.size;
-    }
-    return ok && purr_hash(out, count) == hash;
+    return unpack_body(mode, &r, out, count, base, base_count) && purr_hash(out, count) == hash;
 }

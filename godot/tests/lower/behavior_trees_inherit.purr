@@ -1,0 +1,256 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Animal
+{
+    int marches = 0;
+    int did = 0;
+    int rested = 0;
+    int called = 0;
+    BehaviorTrees.Mind purrTree_brain;
+}
+
+[Tick]
+system Animal__think(mut Animal animal, without Cat, without Dog, without Hen, without Kitten)
+{
+    Animal_brain_Run();
+}
+
+BehaviorTrees.Status Animal_march() given (mut Animal animal)
+{
+    animal.marches += 1;
+    Animal_act();
+    return BehaviorTrees.Status.Success;
+}
+
+void Animal_act() given (mut Animal animal)
+{
+    animal.did = 1;
+}
+
+BehaviorTrees.Status Animal_rest() given (mut Animal animal)
+{
+    animal.rested = 1;
+    return BehaviorTrees.Status.Success;
+}
+
+BehaviorTrees.Status Animal_answer()
+{
+    return BehaviorTrees.Status.Failure;
+}
+
+component Cat
+{
+    int purrs = 0;
+    BehaviorTrees.Mind purrTree_prowl;
+}
+
+[Tick]
+system Cat__stalk(mut Cat cat, without Kitten)
+{
+    Cat_prowl_Run();
+}
+
+[Tick]
+system Cat__think(with Cat, mut Animal animal, without Kitten)
+{
+    Animal_brain_Run_Cat();
+}
+
+void Cat_act() given (mut Animal animal)
+{
+    animal.did = 2;
+}
+
+BehaviorTrees.Status Cat_answer() given (mut Cat cat, mut Animal animal)
+{
+    animal.called = 2;
+    cat.purrs += 1;
+    return BehaviorTrees.Status.Success;
+}
+
+BehaviorTrees.Status Cat_march() given (mut Animal animal)
+{
+    animal.marches += 1;
+    Cat_act();
+    return BehaviorTrees.Status.Success;
+}
+
+component Dog
+{
+}
+
+[Tick]
+system Dog__think(with Dog, mut Animal animal)
+{
+    Animal_brain_Run_Dog();
+}
+
+BehaviorTrees.Status Dog_answer() given (mut Animal animal)
+{
+    animal.called = 1;
+    return BehaviorTrees.Status.Success;
+}
+
+component Hen
+{
+}
+
+[Tick]
+system Hen__think(with Hen, mut Animal animal)
+{
+    Animal_brain_Run_Hen();
+}
+
+BehaviorTrees.Status Hen_rest() given (mut Animal animal)
+{
+    animal.rested = 4;
+    return BehaviorTrees.Status.Failure;
+}
+
+BehaviorTrees.Status Hen_answer() given (mut Animal animal)
+{
+    animal.called = 4;
+    return BehaviorTrees.Status.Success;
+}
+
+component Kitten
+{
+}
+
+[Tick]
+system Kitten__think(with Kitten, mut Animal animal)
+{
+    Animal_brain_Run_Kitten();
+}
+
+[Tick]
+system Kitten__stalk(with Kitten, mut Cat cat)
+{
+    Cat_prowl_Run_Kitten();
+}
+
+BehaviorTrees.Status Kitten_rest() given (mut Animal animal)
+{
+    Animal_rest();
+    animal.rested += 2;
+    return BehaviorTrees.Status.Success;
+}
+
+BehaviorTrees.Status Kitten_march() given (mut Animal animal)
+{
+    animal.marches += 1;
+    Cat_act();
+    return BehaviorTrees.Status.Success;
+}
+
+BehaviorTrees.Status Animal_brain_Run() given (mut Animal animal, Time time)
+{
+    tree (animal.purrTree_brain, time.tick)
+    {
+        Sequence
+        {
+            Animal_march();
+            Animal_rest();
+            Animal_answer();
+        }
+    }
+    return animal.purrTree_brain.last;
+}
+
+BehaviorTrees.Status Animal_brain_Run_Cat() given (mut Animal animal, Time time)
+{
+    tree (animal.purrTree_brain, time.tick)
+    {
+        Sequence
+        {
+            Cat_march();
+            Animal_rest();
+            Cat_answer();
+        }
+    }
+    return animal.purrTree_brain.last;
+}
+
+BehaviorTrees.Status Animal_brain_Run_Dog() given (mut Animal animal, Time time)
+{
+    tree (animal.purrTree_brain, time.tick)
+    {
+        Sequence
+        {
+            Animal_march();
+            Animal_rest();
+            Dog_answer();
+        }
+    }
+    return animal.purrTree_brain.last;
+}
+
+BehaviorTrees.Status Animal_brain_Run_Hen() given (mut Animal animal, Time time)
+{
+    tree (animal.purrTree_brain, time.tick)
+    {
+        Sequence
+        {
+            Animal_march();
+            Hen_rest();
+            Hen_answer();
+        }
+    }
+    return animal.purrTree_brain.last;
+}
+
+BehaviorTrees.Status Animal_brain_Run_Kitten() given (mut Animal animal, Time time)
+{
+    tree (animal.purrTree_brain, time.tick)
+    {
+        Sequence
+        {
+            Kitten_march();
+            Kitten_rest();
+            Cat_answer();
+        }
+    }
+    return animal.purrTree_brain.last;
+}
+
+BehaviorTrees.Status Cat_prowl_Run() given (mut Cat cat, Time time)
+{
+    tree (cat.purrTree_prowl, time.tick)
+    {
+        Selector
+        {
+            Cat_march();
+        }
+    }
+    return cat.purrTree_prowl.last;
+}
+
+BehaviorTrees.Status Cat_prowl_Run_Kitten() given (mut Cat cat, Time time)
+{
+    tree (cat.purrTree_prowl, time.tick)
+    {
+        Selector
+        {
+            Kitten_march();
+        }
+    }
+    return cat.purrTree_prowl.last;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

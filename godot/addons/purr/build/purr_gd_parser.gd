@@ -21,6 +21,7 @@ var _car := false        # The script is a car's (SimulatedVehicleBody3D): what 
 var _shapes := {}        # path: the field made for a collision shape written where it's used (`$Door.disabled = true`)
 var _rays := {}          # ...and for a RayCast (`$Ground.is_colliding()`)
 var _nodeless := false   # Reading a static function, which has no node for `$` to start from
+var _abstract := false   # An `@abstract` was read, and not yet the function or class it is of
 
 
 ## {file, name, extends, extends_path, extends_line, line, fields, statics, funcs, signals, consts, bindings, commands,
@@ -65,6 +66,8 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 			_i += 1
 			if t.text.begins_with("@export"):
 				exported = true
+			if t.text == "@abstract":
+				_abstract = true
 			if t.text == "@rpc":
 				rpc_tok = t
 			_skip_parens()
@@ -73,6 +76,7 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 		elif _is(t, "class_name"):
 			_i += 1
 			c.name = _expect_ident().text
+			_abstract = false   # the class's own
 			c.line = t.line
 		elif _is(t, "extends"):
 			_i += 1
@@ -139,6 +143,7 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 				f["rpc_line"] = rpc_tok.line
 				f["rpc_col"] = rpc_tok.col
 			rpc_tok = {}
+			_abstract = false
 			c.funcs.append(f)
 		elif _is(t, "signal"):
 			_i += 1
@@ -172,9 +177,28 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 	return c
 
 
+# Whether the class here is this machine's: `class _Popup extends Label:`, whose name starts with `_` and which extends a
+# class of Godot's, or a script, and not another data class
+func _shown_class() -> bool:
+	if not _peek(1).text.begins_with("_"):
+		return false
+	var at := 2 if _is(_peek(2), "extends") else 3   # `class _Popup: extends Label`, or on the first line of its block
+	while at < 6 and _peek(at).k in ["newline", "indent"]:
+		at += 1
+	if not _is(_peek(at), "extends") or _peek(at + 1).text == "RefCounted":
+		return false
+	for i in _toks.size() - 1:
+		if _is(_toks[i], "class") and _toks[i + 1].text == _peek(at + 1).text:
+			return false
+	return true
+
+
 # `class Slot:`, a data class of the game's (PurrLowerData): its fields and all its functions, `_init` too, as the match
 # runs each of them
 func _data_class(c: Dictionary) -> void:
+	if _shown_class():
+		_skip_func(false)
+		return
 	var kw := _expect("class")
 	var name := _expect_ident()
 	var d := {"name": name.text, "extends": "", "fields": [], "funcs": [], "line": kw.line, "col": name.col, "file": _file}
@@ -1190,8 +1214,9 @@ func _var_decl(class_level := false) -> Dictionary:
 		if class_level and (v.type in WHEEL_TYPES or v.type in SHAPE_TYPES or v.type in RAY_TYPES or PurrLowerShape.SHAPES.has(v.type)) and _is(_peek(), "=") and _nodes_of(v, 1):
 			return v
 		# A class-level PurrAnimator field (`@onready var anim: PurrAnimator = $PurrAnimator`) binds this entity's
-		# Animator.Animated component; skip its scene-tree node initializer so `$PurrAnimator` isn't parsed as match code.
-		if class_level and v.type == "PurrAnimator":
+		# Animator.Animated component, and a PurrNavigationAgent3D one its Navigation.Follower; skip its scene-tree node
+		# initializer so `$PurrAnimator` isn't parsed as match code.
+		if class_level and v.type in PurrLower.PARTS_OF_NODE:
 			_skip_func(false)
 			return v
 		if _accept("="):
@@ -1462,6 +1487,14 @@ func _func(has_rpc: bool, is_static := false) -> Dictionary:
 	_expect(")")
 	if _accept("->"):
 		f.ret = _type()
+	if _abstract and not _is(_peek(), ":"):
+		# `@abstract func points() -> int`: each class under this one gives it a body, so this one's never runs
+		_end_line()
+		if f.ret not in ["", "void"]:
+			f.body = [{"k": "abstract", "line": t.line, "col": t.col}]
+		f.tokens = _toks.slice(signature, _i)
+		f.guess_tokens = []
+		return f
 	_expect(":")
 	if static_view:
 		# Local code can use arbitrary Godot syntax. Keep its tokens for the read-only check.

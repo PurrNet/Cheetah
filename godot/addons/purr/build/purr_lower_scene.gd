@@ -68,6 +68,7 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 	var bodies := {}   # path: {name (its entity's variable), node}
 	var out := PackedStringArray()
 	var carried := []   # [the variable of a body that goes with the node above it, that node's path]
+	var held := {}     # the variables of those that others go with, once told
 	var by := {}       # path: the node there, for what is under it
 	if under:
 		by["."] = root.node.merged({"position": Vector2.ZERO, "angle": 0.0, "scale": root.size} if root.node.get("flat", false)
@@ -76,7 +77,7 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 		if not root.node.get("body", {}).is_empty():
 			bodies["."] = {"name": root.name, "node": {"position": Vector2.ZERO, "angle": 0.0, "body": root.node.body} if root.node.get("flat", false)
 				else {"position": Vector3.ZERO, "rotation": Quaternion.IDENTITY, "body": root.node.body}}
-		out.append_array(PurrLowerShape.spawns(lower, root.node, root.name, names, says.shape_of))
+		out.append_array(PurrLowerShape.spawns(lower, root.node, root.name, names, func(path: String) -> String: return _held_by(says.shape_of.call(path), root.name)))
 	for k in nodes.size():
 		var n: Dictionary = nodes[k]
 		if n.has("joint") or not says.held.call(n):
@@ -86,7 +87,7 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 			if names.has(n.wheel.car):
 				var on_car := PurrLowerVehicle.parts(lower, n, names[n.wheel.car])
 				on_car.append_array(says.values.call(n))
-				on_car.append(says.node_of.call(n))
+				on_car.append(_held_by(says.node_of.call(n), root.get("name", "")))
 				var wheel := ""
 				if owned or linked.has(n.path):
 					wheel = ("part_%d" if under else "wheel_%d") % k
@@ -136,6 +137,9 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 		parts.append_array(says.values.call(n))
 		if walked != "":
 			parts.append(walked)
+		var told: String = lower.navigation.agent(n)
+		if told != "":
+			parts.append(told)
 		if n.has("spawner"):
 			parts.append(PurrLowerSpawner.component(lower, n.spawner))
 		if n.has("ray"):
@@ -147,14 +151,20 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 			parts.append("Animator.Posed { animated = %s, above = %s, %s }" % [names[n.posed.animator], names[n.posed.above], n.posed.on])
 			if n.posed.kept != "":
 				parts.append("Animator.Kept { %s }" % n.posed.kept)
-		var shown_by: String = says.node_of.call(n)
+		var up: String = names.get(n.get("parent", ""), root.get("name", ""))
+		# What it goes with where it isn't under that in the match: the root, or in a game whose code gives nodes other
+		# parents the one it's under here
+		var holder := ""
+		if under and has_body and not goes:
+			holder = up if lower.moves.gives else root.name
+			_holds(lower, out, holder, root, held)
+		var shown_by: String = _held_by(says.node_of.call(n), holder)
 		if shown_by != "":
 			parts.append(shown_by)
 		if turned.has(n.path):
 			parts.append_array(PurrLowerOff.components(n, turned[n.path], shown_by.begins_with("GodotSource") or shown_by.begins_with("GodotPart") and not lower._still(n)))
 		var beside: Array = lower._parts(n)
 		var shaped := PurrLowerShape.any(n)
-		var up: String = names.get(n.get("parent", ""), root.get("name", ""))
 		var name := ""
 		if under:
 			if not has_body or not beside.is_empty() or shaped or joined.has(n.path) or goes or above.has(n.path) or linked.has(n.path) or owned:
@@ -168,10 +178,17 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 			if has_body:
 				bodies[n.path] = {"name": name, "node": n}
 		var its := ["%sSpawn(%s); // %s" % ["" if name == "" else "var %s = " % name, ", ".join(parts), n.path]]
-		for part: Array in beside:   # its shapes past the first of a kind
+		var of: String = root.get("name", "")   # what its shapes past the first of a kind go with
+		if under and lower.moves.gives and holder != root.name:
+			of = name
+			if not beside.is_empty() or shaped:
+				its.append("%s.Add(GodotHolds { });" % name)
+				lower.parts_hold = true
+				held[name] = true
+		for part: Array in beside:
 			its.append("Spawn(%s.Part { of = %s }, %s%s);" % ["Box2D" if flat else "Box3D", name, ", ".join(part + PurrLowerCarried.sized(lower, n, name)),
-				"" if not under else ", GodotPart { root = %s, node = -1 }" % root.name])
-		its.append_array(PurrLowerShape.spawns(lower, n, name, names, says.shape_of))
+				"" if not under else ", GodotPart { root = %s, node = -1, holder = %s }" % [root.name, of]])
+		its.append_array(PurrLowerShape.spawns(lower, n, name, names, func(path: String) -> String: return _held_by(says.shape_of.call(path), of)))
 		for field: Array in n.get("linked_fields", []) if takes else []:
 			carried.append([names[PurrLowerShape.path_of(n, field[0])], n.path])
 		# One that nothing else needs, and that needs nothing else
@@ -198,6 +215,18 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 		if j.has("joint"):
 			out.append_array(says.joint.call(j, bodies))
 	return out
+
+
+# A GodotPart with what it goes with
+static func _held_by(part: String, holder: String) -> String:
+	return part.trim_suffix(" }") + ", holder = %s }" % holder if holder != "" and part.begins_with("GodotPart {") else part
+
+
+static func _holds(lower: PurrLower, out: PackedStringArray, holder: String, root: Dictionary, held: Dictionary) -> void:
+	if holder != root.name and not held.has(holder):
+		held[holder] = true
+		out.append("%s.Add(GodotHolds { });" % holder)
+		lower.parts_hold = true
 
 
 static func _spawned(out: PackedStringArray, says: Dictionary, n: Dictionary, its: Array, alone: bool) -> void:

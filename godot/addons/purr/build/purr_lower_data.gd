@@ -151,7 +151,7 @@ func emit() -> void:
 		lower._cur_class = d.owner
 		lower._emit("\nstruct %s\n{" % type, d.file, d.line)
 		for f in d.fields.values():
-			var line := lower._field_decl_line({"name": d.owner}, f, false)
+			var line := lower._field_decl_line({"name": d.owner, "slot": "data:" + type}, f, false)
 			if line != "":
 				lower._emit(line, d.file, f.line)
 		lower._emit("}", d.file, d.line)
@@ -436,6 +436,7 @@ func _round() -> void:
 
 func _function(c: Dictionary, f: Dictionary) -> void:
 	_cls = c.name
+	var had := lower.errors.size()
 	_data = f.get("data", "")
 	_key = "%s.%s" % [c.name, f.name]
 	_ret = f.get("of", f.ret)
@@ -470,6 +471,10 @@ func _function(c: Dictionary, f: Dictionary) -> void:
 		body.append({"k": "return", "value": {"k": "name", "id": "self__", "line": f.line, "col": 1}, "line": f.line, "col": 1})
 	if _saying:
 		f.body = ahead + body
+		var said := lower.errors.slice(had)   # (one of an object in two places is found out at a later line)
+		said.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.line < b.line or a.line == b.line and a.col < b.col)
+		lower.errors.resize(had)
+		lower.errors.append_array(said)
 
 
 # A local, a parameter or a loop's variable. `kind`: `own`, an object only this function has; `alias`, another name for
@@ -478,7 +483,7 @@ func _function(c: Dictionary, f: Dictionary) -> void:
 func _bind(name: String, kind: String, type: String, slot: String) -> Dictionary:
 	_ids += 1
 	var b := {"id": _ids, "name": name, "kind": kind, "type": type, "slot": slot, "none": false, "node": {}, "path": "@%d" % _ids,
-		"via": [], "popped": false, "copies": []}
+		"via": [], "popped": false, "copies": [], "asks": []}
 	_scopes.back()[name] = b
 	return b
 
@@ -554,6 +559,8 @@ func _taken(path: String, line: int) -> void:
 
 
 func _drop(path: String, line: int, why: String) -> void:
+	if why != "moved":
+		_unseen(func(to): return _meets(path, to))
 	for scope in _scopes:
 		for b in scope.values():
 			if _gone.has(b.id):
@@ -566,6 +573,13 @@ func _drop(path: String, line: int, why: String) -> void:
 				_lose(b, line, why)
 
 
+# A local whose object was put somewhere (`low.append(s)`) reads as it is there, until that is changed, or is kept elsewhere
+func _unseen(asked: Callable) -> void:
+	for id in _gone:
+		if id is int and _gone[id].get("to", []).any(asked):
+			_gone[id] = _gone[id].merged({"to": []}, true)
+
+
 # Something in what is at `path` is changed, or, for an array's `slots/[]`, which it has: what was copied from there, or
 # from what holds it, isn't as it is in Godot any more
 func _changed(path: String, line: int) -> void:
@@ -575,6 +589,10 @@ func _changed(path: String, line: int) -> void:
 	_twice.changed(path)
 	var deep := path.count("/")
 	var inside := func(from: String) -> bool: return from.count("/") < deep and _covers(from, path)
+	_unseen(inside)
+	for id in _gone:
+		if id is int and not _gone[id].get("tests", []).is_empty():
+			_gone[id] = _gone[id].merged({"tests": PurrLowerTwice.still(_gone[id].tests, path)}, true)
 	for scope in _scopes:
 		for b in scope.values():
 			if not _gone.has(b.id) and (b.kind == "shared" and _from(b).any(inside) or b.copies.any(inside)):
@@ -596,6 +614,9 @@ func _lose(b: Dictionary, line: int, why: String) -> void:
 
 # The object at `r` is changed: its class is one whose objects show which they are. `list`: only which ones it has
 func _written(r: Dictionary, at: Dictionary, list := false) -> void:
+	if r.has("said"):
+		_err(at, "PGD0124", r.said)
+		return
 	if r.cat in ["shared", "picked"] and r.get("bind", {}).has("first"):
 		_err(at, "PGD0124", "`%s` may be a copy of the `%s` that is kept, which this would not change. %s" % [r.bind.name, _shown(r.t), r.bind.first])
 		return
@@ -621,6 +642,7 @@ func _block(stmts: Array) -> Array:
 	_out = []
 	_scopes.append({})
 	_twice.rests.push_back({"depth": _scopes.size() - 1, "lines": []})
+	var asked: int = _twice.asking.size()
 	for i in stmts.size():
 		_rest = stmts.slice(i + 1)
 		_twice.rests.back().lines = _rest
@@ -628,6 +650,7 @@ func _block(stmts: Array) -> Array:
 		if not _done:
 			_twice.settle()
 	_twice.rests.pop_back()
+	_twice.asking.resize(asked)
 	_scopes.pop_back()
 	var out := _out
 	_out = outer
@@ -654,6 +677,7 @@ func _statement(s: Dictionary) -> void:
 				_err(s, "PGD0123", "A data class's function can't await. Await in the script's own function, and call this before or after.")
 			_out.append(s.merged({"e": _rw(s.e).n}, true))
 			_twice.told()
+			_unseen(func(_to): return true)
 			for scope in _scopes:   # whatever ran meanwhile may have moved anything
 				for b in scope.values():
 					if b.kind == "alias" and not b.path.begins_with("@"):
@@ -691,6 +715,7 @@ func _if(s: Dictionary) -> void:
 	var ends := []
 	var branches := []
 	var asked: int = _twice.asking.size()
+	var left := asked   # (those before that left: `if s.count < 3: continue`, whose answer was no for all that comes after)
 	for br in s.branches:
 		var c := _truth(br[0])
 		var otherwise := _gone.duplicate()
@@ -698,6 +723,8 @@ func _if(s: Dictionary) -> void:
 		branches.append([c, _block(br[1])])
 		if not _done:
 			ends.append(_gone)
+		elif ends.is_empty():
+			left += 1
 		_done = false
 		_gone = otherwise
 		_twice.asking.pop_back()
@@ -707,7 +734,7 @@ func _if(s: Dictionary) -> void:
 		other = _block(s.else_body)
 	if not _done:
 		ends.append(_gone)
-	_twice.asking.resize(asked)
+	_twice.asking.resize(left)
 	_out.append(s.merged({"branches": branches, "else_body": other}, true))
 	_join(ends)
 
@@ -744,7 +771,12 @@ func _join(ends: Array) -> void:
 	_done = ends.is_empty()
 	_gone = {}
 	for end in ends:
-		_gone.merge(end)
+		for id in end:
+			if not _gone.has(id):
+				_gone[id] = end[id]
+			elif id is int and _gone[id] != end[id] and _gone[id].has("to"):   # (put somewhere by both ways, or by one that lost it)
+				var to: Array = end[id].get("to", [])
+				_gone[id] = _gone[id].merged({"to": [] if to.is_empty() or _gone[id].to.is_empty() else _gone[id].to + to, "tests": []}, true)
 	_twice.keep(PurrLowerTwice.joined(ends))
 
 
@@ -788,6 +820,9 @@ func _var(s: Dictionary) -> void:
 			b["line"] = s
 			_out.append(s)
 			return
+		b.asks = r.get("asks", []).map(func(test): return test.duplicate())
+		b["finds"] = r.get("of", {})
+		b["which"] = r.get("which", 0)
 		_out.append(s if s.value == null else s.merged({"value": r.n}, true))
 		return
 	if not _changes(t) or r.cat in ["fresh", "null", "shared", "picked"]:
@@ -799,6 +834,12 @@ func _var(s: Dictionary) -> void:
 		var kind := "copy" if not _changes(t) else ("shared" if r.cat in ["shared", "picked"] else "own")
 		var b := _bind(s.name, kind, t, slot)
 		b.popped = r.get("popped", false)
+		if kind == "shared" and r.get("whole", false) and _added(_rest, s.name):
+			# `var keep := slots.filter(...)`, then `keep.append(s)`: an array of its own, with some that are in two places
+			_into = {"op": "=", "list": b.path, "to": b.path, "at": s.name}
+			if _twice.put(r, s, _both(r)):
+				kind = "own"
+				b.kind = "own"
 		if kind == "shared":
 			b.path = r.path
 			b.also = r.get("also", [])
@@ -820,8 +861,20 @@ func _var(s: Dictionary) -> void:
 	b.path = r.path
 	b.via = r.via
 	b.of = r.n
+	b.asks = r.get("asks", []).map(func(test): return test.duplicate())
 	_reads(b, r.n)
 	_out.append({"k": "data_alias", "name": s.name, "node": b.node, "line": s.line, "col": s.col})
+
+
+# Whether lines put more in the array a local has
+static func _added(node: Variant, name: String) -> bool:
+	if node is Array:
+		return node.any(func(one): return _added(one, name))
+	if not node is Dictionary:
+		return false
+	if node.get("k", "") == "call" and node.callee.k == "attr" and node.callee.name in ["append", "push_back", "push_front", "insert", "append_array"] and node.callee.obj.k == "name" and node.callee.obj.id == name:
+		return true
+	return node.values().any(func(one): return (one is Array or one is Dictionary) and _added(one, name))
 
 
 # `var slot := by[id] if by.has(id) else Slot.new()`, or `by.get(id, Slot.new())`, whose lines end in `by[id] = slot`: the
@@ -913,15 +966,27 @@ func _sets_on(body: Array, names: Dictionary) -> bool:
 	return false
 
 
-# Whether `asked` is so of the body of a function `node` calls, by its name alone, each once
+# Whether `asked` is so of the body of a function `node` calls, each once: its script's own of the name, or any script's
 func _in_calls(node: Dictionary, seen: Dictionary, asked: Callable) -> bool:
 	if node.get("k", "") != "call" or not node.callee.k in ["name", "attr"]:
 		return false
 	var fn: String = node.callee.id if node.callee.k == "name" else node.callee.name
-	if seen.has(fn):
+	var own := _functions(_cls, fn) if node.callee.k == "name" or node.callee.obj.k == "name" and node.callee.obj.id == "self" else []
+	var once: String = fn if own.is_empty() else "%s.%s" % [own[0][0], fn]
+	if seen.has(once):
 		return false
-	seen[fn] = true
-	return _scripts.values().any(func(c): return c.funcs.any(func(f): return f.name == fn and asked.call(f.body)))
+	seen[once] = true
+	if own.is_empty():
+		for c in _scripts:
+			for f in _scripts[c].funcs:
+				if fn in [f.name, f.get("shown", "")]:
+					own.append([c, f])
+	var inside := _cls
+	return own.any(func(one):
+		_cls = one[0]
+		var so: bool = asked.call(one[1].body)
+		_cls = inside
+		return so)
 
 
 # The field or the local a place is in: `by` of `self.by[id]`
@@ -1040,13 +1105,15 @@ func _assign(s: Dictionary) -> void:
 		if not b.is_empty():
 			_twice.stepping = s.op[0] if s.op in ["+=", "-="] and s.value.k == "num" and not s.value.text.begins_with("-") and s.value.text.to_float() > 0.0 else ""
 			_changed(b.path, s.line)
-			_twice.stepping = ""
 			b.erase("turn")
+			b.erase("finds")
+			b.erase("which")
 	var t := _rw(s.target, true)
 	if _trail.size() > since and t.path.contains("/"):
 		_check_target(s, t.path.left(t.path.rfind("/")), since)
 	if _held(t.t).is_empty():
 		_written(t, s)
+		_twice.stepping = ""
 		if PurrLower.by_reference(t.t):
 			_moved(t.path, s.line)   # (`slot.tags = []`: what named the old one)
 		_out.append(s.merged({"target": t.n, "value": v.n}, true))
@@ -1060,6 +1127,8 @@ func _assign(s: Dictionary) -> void:
 	var itself := _of_itself(v, t.n)
 	if not itself:
 		_take_out(t.n, s, false)
+	else:
+		_take_out_asked(t.n, s, v.get("asks", []))
 	var value: Dictionary = _kept(v, s) if itself else _stored(v, s.value, t.none)
 	_twice.made(t.path + "/[]")
 	_twice.replaced(t.n, t.path, v, itself)
@@ -1216,13 +1285,16 @@ func _stored(r: Dictionary, at: Dictionary, nullable: bool) -> Dictionary:
 		elif r.cat == "own":
 			_twice.moved(r, _into)
 		if r.has("bind") and r.bind.kind != "shared":
-			_gone[r.bind.id] = {"line": at.line, "why": "stored", "at": _into.get("at", "")}
 			_drop(r.path, at.line, "stored")
+			_gone[r.bind.id] = {"line": at.line, "why": "stored", "at": _into.get("at", ""), "tests": _twice.around(),
+				"to": [_into.to] if _into.get("to", "") != "" and (types.has(r.t) or _into.op == "=") else []}
 	return _fits(r, at, nullable)
 
 
 # What is wrong with keeping `r` in a second place
 func _both(r: Dictionary) -> String:
+	if r.has("said"):
+		return r.said
 	var one := _shown(r.t)
 	if r.get("bind", {}).has("first"):
 		return "`%s` may be a copy of the `%s` that is kept already. %s" % [r.bind.name, one, r.bind.first]
@@ -1237,16 +1309,21 @@ func _both(r: Dictionary) -> String:
 # Objects that leave the place they are in
 
 # `slots.remove_at(i)`, `held = null`: an object a local names leaves its place, and the local is all that has it from
-# here on. It is copied out on the line before. `on`: the array's place, for a call that takes some out
-func _take_out(on: Dictionary, s: Dictionary, call: bool) -> void:
+# here on. It is copied out on the line before. `on`: the array's place, for a call that takes some out. `named`: the
+# local that names the one taken out, where that is known (`slots.erase(s)`)
+func _take_out(on: Dictionary, s: Dictionary, call: bool, named := {}) -> void:
 	var name: String = s.callee.name if call else "="
 	var all := name in ["=", "clear"]
 	var found := []
 	for scope in _scopes:
 		for b in scope.values():
-			if b.kind != "alias" or _gone.has(b.id) or b.loose or b.touched == _at_line or not _rest.any(func(line): return PurrLowerOrder.names_in(line).has(b.name)):
+			if b.kind != "alias" or _gone.has(b.id) or b.loose and not is_same(b, named) or b.touched == _at_line or not _rest.any(func(line): return PurrLowerOrder.names_in(line).has(b.name)):
 				continue
-			if name == "=" and _alike(b.of, on):
+			if is_same(b, named):
+				found.push_front(b)
+			elif not named.is_empty():
+				continue
+			elif name == "=" and _alike(b.of, on):
 				all = false
 				found.push_front(b)
 			elif name in ["=", "clear"] and _inside(b.of, on) or _taken_by(b.of, on, name, s.get("args", [])):
@@ -1270,6 +1347,31 @@ func _take_out(on: Dictionary, s: Dictionary, call: bool) -> void:
 		own["of"] = {}
 		own["loose"] = true
 		own["first"] = "Change it before line %d, which puts it somewhere else, or where it is now%s." % [kept[0].at.line, ": `%s`" % kept[0].name if kept[0].name != "" else ""]
+
+
+# `slots = slots.filter(func(x): return x.id != id)`, where `s` is the one of `slots` found by `x.id == id`
+func _take_out_asked(on: Dictionary, s: Dictionary, asks: Array) -> void:
+	for scope in _scopes:
+		for b in scope.values():
+			if b.kind == "alias" and not b.loose and b.get("of", {}).get("k", "") == "index" and _alike(b.of.obj, on) and PurrLowerTwice.opposite(b.asks, asks):
+				_take_out(on, s, false, b)
+				return
+
+
+# The local that names an element of the array `on`, by which `slots.erase(s)` and `slots.find(s)` say which one: {} for any other
+func _element_named(e: Dictionary, on: Dictionary) -> Dictionary:
+	var b := _look(e.id) if e.k == "name" else {}
+	if b.is_empty() or b.kind != "alias" or _gone.has(b.id) or b.node.k != "index":
+		return {}
+	var of: Dictionary = b.get("list", {}) if b.has("list") else b.of.obj
+	return b if _alike(of, on) and (not b.loose or _is_field(on)) else {}
+
+
+# Whether a place is reached with no index on the way
+static func _is_field(e: Dictionary) -> bool:
+	while e.k == "attr":
+		e = e.obj
+	return e.k == "name"
 
 
 # Whether `name(args)` on the array or dictionary `on` takes out the element at `of`
@@ -1390,6 +1492,16 @@ static func _calm(e: Variant) -> bool:
 
 func _r(n: Dictionary, t := "", cat := "", path := "", via := []) -> Dictionary:
 	return {"n": n, "t": t, "cat": cat, "path": path, "via": via, "none": false, "slot": "", "popped": false, "also": []}
+
+
+# What a place is, asked without saying anything
+func _quiet(e: Dictionary) -> Dictionary:
+	_mute += 1
+	var kept := _gone.duplicate()
+	var r := _rw(e)
+	_gone = kept
+	_mute -= 1
+	return r
 
 
 func _rw(e: Dictionary, target := false) -> Dictionary:
@@ -1538,6 +1650,10 @@ func _joined(both: Dictionary, l: Dictionary, r: Dictionary) -> void:
 	both.path = "" if from.is_empty() else from[0]
 	both.also = from.slice(1)
 	both.whole = true
+	if kept.size() == 2 and kept.all(func(side): return side.cat == "shared" and side.get("whole", false) and side.also.is_empty() and not side.get("of", {}).is_empty()) \
+			and _alike(l.of, r.of) and PurrLowerTwice.opposite(l.get("asks", []), r.get("asks", [])):
+		both.also = []   # `slots.filter(a) + slots.filter(not a)`: each of them once
+		both.of = l.of
 	if kept.size() == 1:
 		both.of = kept[0].get("of", {}) if kept[0].cat == "shared" else kept[0].n
 
@@ -1563,12 +1679,21 @@ func _ternary(e: Dictionary) -> Dictionary:
 func _name(e: Dictionary) -> Dictionary:
 	var b := _look(e.id)
 	if not b.is_empty():
+		if _gone.has(b.id) and PurrLowerTwice.opposite(_gone[b.id].get("tests", []), _twice.around()):
+			_gone.erase(b.id)   # (put somewhere by a test whose answer was the other here)
 		if _gone.has(b.id):
 			var at: Dictionary = _gone[b.id]
+			var put := "`%s` was put somewhere else on line %d, and the match keeps that one. Change it before that line, or name it where it is now%s." % [e.id, at.line, ": `%s`" % at.at if at.get("at", "") != "" else ""]
+			if not at.get("to", []).is_empty():   # read as it is where it was put
+				var r := _r(e.merged({"id": b.get("as", e.id)}, true), b.type, "shared", at.to[0])
+				r.also = at.to.slice(1)
+				r.none = _is_null(b)
+				r["said"] = put
+				return r
 			if b.kind == "shared" or b.kind == "param":
 				_err(e, "PGD0125", "`%s` is a copy, and line %d %s, which Godot would show here too. Use `%s` before that line, or find it again after." % [e.id, at.line, "may change what it was copied from" if at.why == "changed" else "puts what it was copied from where it can be changed", e.id])
 			elif at.why == "stored":
-				_err(e, "PGD0124", "`%s` was put somewhere else on line %d, and the match keeps that one. Change it before that line, or name it where it is now%s." % [e.id, at.line, ": `%s`" % at.at if at.get("at", "") != "" else ""])
+				_err(e, "PGD0124", put)
 			else:
 				_err(e, "PGD0125", "`%s` names a place that may hold another one since line %d. Use it before that line, or name it again after." % [e.id, at.line])
 		if b.kind == "alias":
@@ -1633,6 +1758,8 @@ func _attr(e: Dictionary) -> Dictionary:
 		r.also = o.also.map(func(from): return "%s/.%s" % [from, e.name])
 		if o.has("loop"):
 			r["loop"] = o.loop
+		if o.has("said"):
+			r["said"] = o.said
 		r.slot = "data:%s.%s" % [o.t, e.name]
 		r.none = types.has(r.t) and _facts.has("null:" + r.slot)
 		if o.cat == "place":
@@ -1648,8 +1775,11 @@ func _index(e: Dictionary) -> Dictionary:
 	var i := _rw(e.index)
 	var g := PurrLower.parse_generic(o.t)
 	var r := _at(e.merged({"obj": o.n, "index": i.n}, true), o, i.n, g[-1] if not g.is_empty() else "")
-	if e.index.k == "name" and _look(e.index.id).has("turn"):   # (`slots[i]`, of a loop over the numbers)
-		r["loop"] = _look(e.index.id)
+	var number := _look(e.index.id) if e.index.k == "name" else {}
+	if number.has("turn"):   # (`slots[i]`, of a loop over the numbers)
+		r["loop"] = number
+	if not number.get("asks", []).is_empty() and number.has("finds") and _alike(number.finds, o.n) and _twice.is_index(e.index):
+		r["asks"] = number.asks   # (`slots[at]`, where `at` is what `slots.find_custom(...)` gave)
 	return r
 
 
@@ -1662,6 +1792,8 @@ func _at(n: Dictionary, o: Dictionary, index: Dictionary, t: String) -> Dictiona
 	r.also = o.also.map(func(from): return from + "/[]")
 	if o.has("loop"):
 		r["loop"] = o.loop
+	if o.has("said"):
+		r["said"] = o.said
 	if o.cat == "place" and not _held(t).is_empty():
 		_effect("reads", r.path)
 	return r
@@ -1821,7 +1953,7 @@ func _given(e: Dictionary, callee: Dictionary, found: Array, on: Array, args: Ar
 		if since.back() > since[i]:
 			_check_order(r, ats, since, i, writes, i < on.size())
 		if writes and r.cat in ["shared", "picked"]:
-			_err(ats[i], "PGD0124", "`%s` changes the `%s` it's handed, and this one is a copy. %s" % [f.get("shown", f.name), _shown(r.t),
+			_err(ats[i], "PGD0124", r.said if r.has("said") else "`%s` changes the `%s` it's handed, and this one is a copy. %s" % [f.get("shown", f.name), _shown(r.t),
 				rs[i].bind.first if r.get("bind", {}).has("first") else "Hand it the element itself: `%s(slots[i])`." % f.get("shown", f.name)])
 		for from: String in _copied(r) if _changes(r.t) else []:
 			for k in keys:
@@ -1960,9 +2092,32 @@ func _of_list(e: Dictionary, o: Dictionary) -> Dictionary:
 	var data := not _held(elem).is_empty()
 	var changed := _changes(elem)
 	var mine: bool = o.cat == "shared" and o.get("whole", false)   # a copy of an array, whose own order and size may change
+	var which := {}
+	if data and not map and e.args.size() == 1 and o.cat in ["place", "own"]:
+		var one: Dictionary = e.args[0]
+		if name in ["remove_at", "pop_at"] and one.k == "call" and one.callee.k == "attr" and one.callee.name == "find" and one.args.size() == 1:
+			which = _element_named(one.args[0], o.n) if _alike(_quiet(one.callee.obj).n, o.n) else {}
+		elif name in ["remove_at", "pop_at"] and one.k == "name" and _look(one.id).get("which", 0) != 0:   # (`var at := slots.find(s)`)
+			for scope in _scopes:
+				for b in scope.values():
+					if b.id == _look(one.id).which:
+						which = _element_named({"k": "name", "id": b.name}, o.n) if is_same(_look(b.name), b) else {}
+		elif name in ["erase", "find", "has"]:
+			which = _element_named(one, o.n)
+		if not which.is_empty():
+			var at: Dictionary = which.node.index.duplicate(true)
+			if name in ["find", "has"]:
+				var found := _r(at if name == "find" else {"k": "bool", "value": true, "line": e.line, "col": e.col}, "int" if name == "find" else "bool")
+				found["which"] = which.id if name == "find" else 0
+				return found
+			var taken: Dictionary = e.merged({"callee": e.callee.merged({"name": "remove_at" if name == "erase" else name}, true), "args": [at]}, true)
+			if e == _whole:
+				_whole = taken
+			e = taken
+			name = e.callee.name
 	if name in MOVES and e == _whole and not mine:
-		_take_out(o.n, e, true)
-		_twice.removed(o.n, o.path, name, e.args)
+		_take_out(o.n, e, true, which)
+		_twice.removed(o.n, o.path, name, e.args, which.get("id", 0))
 	elif name in MOVES and not mine:
 		if name in POPS:
 			_twice.gone(o.path + "/[]" if o.path != "" else "")
@@ -2058,4 +2213,7 @@ func _of_list(e: Dictionary, o: Dictionary) -> Dictionary:
 		r.also = _from(o).map(func(from): return from + ("" if o.get("whole", false) else "/[]"))
 	elif name in ["size", "find_custom"]:
 		r.t = "int"
+		if name == "find_custom" and e.args.size() == 1 and o.cat in ["place", "own"] and not mine:
+			r["asks"] = _twice.asks(e.args[0]).map(func(test): return test.merged({"reads": test.reads + [o.path]}, true))
+			r["of"] = o.n
 	return r

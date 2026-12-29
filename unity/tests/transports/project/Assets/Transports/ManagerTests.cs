@@ -477,6 +477,12 @@ namespace MatchTransportTests
         {
             Seen.Reset();
             PurrRunner.LaterRunners = true; // As in a game: this one is the package's to make (OwnRunners.cs)
+            var arena = SceneManager.GetSceneByPath(Arena); // A test before this one may have left it open
+            if (arena.isLoaded)
+            {
+                if (SceneManager.sceneCount == 1) SceneManager.CreateScene("Menu");
+                yield return SceneManager.UnloadSceneAsync(arena);
+            }
             Assert.IsNull(Object.FindAnyObjectByType<PurrRunner>(), "nothing simulated is open, and there is no runner");
             Assert.IsNull(Object.FindAnyObjectByType<Identities.Launcher>());
             Manager(port, true);

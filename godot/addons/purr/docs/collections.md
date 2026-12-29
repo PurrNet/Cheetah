@@ -76,18 +76,21 @@ func _use(_delta: float) -> void:
 `slots[i]`, a loop's variable and `var slot := slots[i]` are the object in the array, as in Godot, and `var tags := slot.tags` is
 the object's own array. To get one from a dictionary or make it, put the new one there before anything else looks:
 `var slot: Slot = by_id.get(id)`, `if slot == null:`, `slot = Slot.new()`, `by_id[id] = slot`. Another script writes
-`Backpack.Slot`. `_process` and views read the same objects off the node, each with its fields and functions.
+`Backpack.Slot`. `_process` and views read the same objects off the node, each with its fields and functions. A field can
+keep a player, as a script's own does: `var player := 0` in a `class Row:` of a scoreboard.
 
 An object the match changes is in one place at a time. To put it in a second, take it out of the first, on the line before or the
 line after (`chest.append(slots[0])`, `slots.remove_at(0)`), or make another with `Slot.new()`. One that nothing changes after `new()`, like a price, can be in many.
 
-`String`, `Array[T]`, the `Packed*Array`s and `Dictionary[K, V]`. A `Dictionary[K, bool]` is a set: what it holds is
+`String`, `Array[T]`, `Dictionary[K, V]` and five of the Packed arrays: `PackedInt32Array`, `PackedFloat32Array`,
+`PackedVector2Array`, `PackedVector3Array` and `PackedColorArray`. For another, write the `Array[T]`: `Array[String]` for a
+`PackedStringArray`. A `Dictionary[K, bool]` is a set: what it holds is
 its keys. An untyped `Array` or `Dictionary` is refused (`PGD0005`, `PGD0008`): write the typed one, `Array[int]`,
 `Dictionary[int, String]`.
 
 | Collection | What works |
 |---|---|
-| `Array[T]`, `Packed*Array` | `size`, `is_empty`, `append`, `append_array`, `push_back`, `push_front`, `insert`, `assign`, `fill`, `remove_at`, `erase`, `clear`, `has`, `find`, `rfind`, `count`, `front`, `back`, `pop_back`, `pop_front`, `pop_at`, `slice`, `resize`, `reverse`, `sort`, `max`, `min` and `bsearch` (of `int`, `float` and `String`), `sort_custom`, `filter`, `map`, `reduce`, `any`, `all`, `find_custom`, `pick_random`, `shuffle`, `duplicate`, `[i]`, `[-1]`, `in`, `for` |
+| `Array[T]`, the Packed arrays above | `size`, `is_empty`, `append`, `append_array`, `push_back`, `push_front`, `insert`, `assign`, `fill`, `remove_at`, `erase`, `clear`, `has`, `find`, `rfind`, `count`, `front`, `back`, `pop_back`, `pop_front`, `pop_at`, `slice`, `resize`, `reverse`, `sort`, `max`, `min` and `bsearch` (of `int`, `float` and `String`), `sort_custom`, `filter`, `map`, `reduce`, `any`, `all`, `find_custom`, `pick_random`, `shuffle`, `duplicate`, `[i]`, `[-1]`, `in`, `for` |
 | `Dictionary[K, V]` | `size`, `is_empty`, `has`, `has_all`, `get` (with a default too), `get_or_add`, `merge`, `merged`, `assign`, `erase`, `clear`, `keys`, `values`, `duplicate`, `[key]`, `in`, `for` |
 
 The methods that take a function take one `return` written there, `items.filter(func(i: int) -> bool: return i > 3)`, or a

@@ -17,6 +17,15 @@
 #define PURR_PLAYERS_DEFAULT 16u
 #define PURR_PLAYERS_MOST 65536u
 
+// How a player who joins a Consensus match that's under way gets its world, its
+// `lateJoiners` and `lateJoinLimit` settings (purr_game.late_join). Every machine goes by its own. One that runs
+// every tick since the start itself takes nobody's word for the world. The number is the seconds that may take before a
+// copy of one player's will do (a world two players or more agree on always does), or:
+#define PURR_LATE_JOIN_ALWAYS (-1) // It runs them however long that takes, and takes nobody's copy
+#define PURR_LATE_JOIN_NEVER (-2)  // It takes one player's copy right away
+#define PURR_LATE_JOIN_DEFAULT 20
+#define PURR_LATE_JOIN_MOST 3600
+
 typedef struct purr_player_id {
     uint32_t id; // 0 = no player, otherwise player index + 1
 } purr_player_id;

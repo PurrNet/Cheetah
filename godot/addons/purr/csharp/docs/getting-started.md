@@ -119,8 +119,7 @@ public partial class Spawner : SimulatedIdentity
     [On<Events.PlayerJoined>]
     void Join(Events.PlayerJoined e)
     {
-        foreach (var mover in FindAll<Mover>())
-            if (mover.OwnerId == e.Player) return;   // They came back, and still have theirs
+        if (Match.TryGetPlayer<Mover>(e.Player, out _)) return;   // They came back, and still have theirs
 
         var body = PlayerScene.Instantiate<Mover>();
         body.Position = new Vector3(Joined * 2f, 0f, 0f);

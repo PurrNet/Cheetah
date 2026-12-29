@@ -280,6 +280,15 @@ void sys_hide(const char *path)
 #endif
 }
 
+bool sys_enter(const char *folder)
+{
+#ifdef _WIN32
+    return SetCurrentDirectoryA(folder) != 0;
+#else
+    return chdir(folder) == 0;
+#endif
+}
+
 bool sys_rename(const char *from, const char *to)
 {
 #ifdef _WIN32

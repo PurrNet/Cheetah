@@ -1,0 +1,5 @@
+// What the bake writes of the scene: the shop's node
+namespace Godot.Scene
+{
+    event(EarlySpawned) Made(with Main) { Spawn(Shop, Transform); }
+}

@@ -466,6 +466,7 @@ static struct {
     uint32_t serial;    // Said anew with each `ask`: the transport made for it is its number, never 0
     uint32_t port;
     bool connected;     // Joining: the other program's connection to the host is made
+    bool reliable;      // What this machine sends arrives, the other program said (purr_embed_network_reliable)
     purr_address host;  // Joining: where the host's datagrams come from
     bool moved;         // The asking is of a match that changed hands...
     bool moving;        // ...and waits for the other program still: to listen, or to reach the new host
@@ -516,7 +517,7 @@ static void network_ask(const uint32_t ask, const char *text)
     network.ask = ask;
     if (!++network.serial) network.serial = 1u;
     network.port = 0u;
-    network.connected = false;
+    network.connected = network.reliable = false;
     network.host = (purr_address){0};
     network.moved = network.moving = false;
     network.successor = 0u;
@@ -623,19 +624,26 @@ static uint32_t network_number(void *self, const purr_address peer)
     return peer.kind == PURR_ADDRESS_NETWORK && peer.port == NETWORK_PLAYER ? peer.host : 0u;
 }
 
+static bool network_reliable(void *self, const purr_address to)
+{
+    (void)to;
+    return network_is(self) && network.reliable;
+}
+
 static purr_transport network_transport(void)
 {
     return (purr_transport){.self = (void *)(uintptr_t)network.serial, .send = network_send, .receive = network_receive,
                             .close = network_close, .datagram = network.datagram, .number = network_number,
                             // (A Consensus room is on purr's own connection, which nobody else watches)
-                            .says_lost = network.says_lost && !purr_run_supplied_consensus};
+                            .says_lost = network.says_lost && !purr_run_supplied_consensus,
+                            .reliable = network_reliable};
 }
 
 static bool network_host(void *self, purr_transport *out)
 {
     (void)self;
     if (purr_run_supplied_consensus || !network_carries()) return false;
-    network_ask(PURR_EMBED_NETWORK_HOST, NULL);
+    network_ask(PURR_EMBED_NETWORK_HOST, purr_run_open_code);
     network.port = purr_run_open_port;
     *out = network_transport();
     return true;
@@ -792,7 +800,7 @@ static bool network_stays(const purr_network *on)
 static void network_supply(const bool supplied, const uint32_t datagram)
 {
     network.supplied = supplied;
-    purr_run_supplied_consensus = purr_run_supplied_opens = false;
+    purr_run_supplied_consensus = purr_run_supplied_opens = purr_run_supplied_codes = false;
     network.datagram = supplied ? datagram : 0u;
     network.says_lost = false;
     purr_run_supplied_network = supplied ? &network_supplied : NULL;
@@ -819,12 +827,29 @@ void purr_embed_network_says_lost(purr_embed *e, const bool says)
     if (here(e)) network.says_lost = says && network.supplied;
 }
 
+void purr_embed_network_reliable(purr_embed *e, const uint32_t serial, const bool reliable)
+{
+    if (here(e) && serial == network.serial) network.reliable = reliable;
+}
+
+void purr_embed_network_takes_codes(purr_embed *e, const bool takes)
+{
+    if (here(e)) purr_run_supplied_codes = takes && network.supplied;
+}
+
 void purr_embed_timeout(purr_embed *e, const uint32_t seconds)
 {
     if (!here(e)) return;
     purr_run_settings.timeout = !seconds ? 0u : seconds < PURR_TIMEOUT_LEAST ? PURR_TIMEOUT_LEAST
                               : seconds > PURR_TIMEOUT_MOST ? PURR_TIMEOUT_MOST : seconds;
     if (purr_run_session) purr_session_set_timeout(purr_run_session, purr_run_settings.timeout);
+}
+
+void purr_embed_late_join(purr_embed *e, const int32_t how)
+{
+    if (!here(e)) return;
+    purr_run_settings.late_join = how < PURR_LATE_JOIN_NEVER ? 0 : how > PURR_LATE_JOIN_MOST ? PURR_LATE_JOIN_MOST : how;
+    if (purr_run_session) purr_session_set_late_join(purr_run_session, purr_run_settings.late_join);
 }
 
 void purr_embed_tick_rate(purr_embed *e, const uint32_t rate)
@@ -900,7 +925,7 @@ bool purr_embed_consensus_room(purr_embed *e, const uint32_t serial, const char 
         return true;
     }
     purr_consensus_room want = {.route = &to, .players = purr_game_players(game), .tick_rate = purr_run_rate(),
-                                .registers = purr_run_registers};
+                                .registers = purr_run_registers, .late_join = purr_run_late_join()};
     memcpy(want.simulation, purr_game_simulation(game), 32);
     if (!purr_platform_consensus_begin(&want, &network.room, &network.relay)) return false;
     network.carried = true;
@@ -948,6 +973,11 @@ bool purr_embed_network_failed(purr_embed *e, const uint32_t serial, const uint3
     const purr_disconnect_reason why = reason <= PURR_DISCONNECT_DENIED ? (purr_disconnect_reason)reason : PURR_DISCONNECT_FAILED;
     // A host that went or stopped answering, in a match that changes hands: it waits to, and nothing ends here
     if ((why == PURR_DISCONNECT_TIMED_OUT || why == PURR_DISCONNECT_SERVER_LEFT) && network_host_lost()) return true;
+    if (why == PURR_DISCONNECT_DENIED && network.ask == PURR_EMBED_NETWORK_HOST && !network.moved) {
+        last_view = VIEW_NONE;
+        purr_run_unopen(message); // Closes its transport: nothing is asked any more
+        return true;
+    }
     network_fail(why, message);
     return true;
 }
@@ -1009,7 +1039,7 @@ const uint8_t *purr_embed_network_out(purr_embed *e, uint32_t *size)
     return network.out;
 }
 
-// --tick-rate <n>, --timeout <n>, --seed <n>, --data-dir <folder>, --network <bytes> [--says-lost], --hosting <consensus|player|dedicated|single>, --region <name>, --room <code>, joined network conditions, a sharded game's --shards <n>
+// --tick-rate <n>, --timeout <n>, --late-joiners <always|never|n>, --seed <n>, --data-dir <folder>, --network <bytes> [--says-lost], --hosting <consensus|player|dedicated|single>, --region <name>, --room <code>, joined network conditions, a sharded game's --shards <n>
 // and --shard-width <w> from `desc`'s command line, as purr/run.h and purr run
 // read them, but a bad one is left out with a line saying so: the program Purr
 // is inside of goes on.
@@ -1091,6 +1121,18 @@ static void embed_options(const purr_embed_desc *desc)
             } else {
                 problem("purr: --timeout ignored; it takes a whole number of seconds from %u to %u, not '%s'",
                         PURR_TIMEOUT_LEAST, PURR_TIMEOUT_MOST, value);
+            }
+            i++;
+        } else if (strcmp(arg, "--late-joiners") == 0) {
+            char *end = NULL;
+            const unsigned long seconds = strtoul(value, &end, 10);
+            if (strcmp(value, "always") == 0) purr_run_settings.late_join = PURR_LATE_JOIN_ALWAYS;
+            else if (strcmp(value, "never") == 0) purr_run_settings.late_join = PURR_LATE_JOIN_NEVER;
+            else if (end != value && !*end && value[0] >= '0' && value[0] <= '9' && seconds >= 1ul && seconds <= PURR_LATE_JOIN_MOST) {
+                purr_run_settings.late_join = (int32_t)seconds;
+            } else {
+                problem("purr: --late-joiners ignored; it takes always, never, or the whole seconds from 1 to %d a joining player "
+                        "may take to check the match, not '%s'", PURR_LATE_JOIN_MOST, value);
             }
             i++;
         } else if (strcmp(arg, "--tick-rate") == 0) {
@@ -1215,7 +1257,16 @@ static void take_from(const char *dir)
 
 purr_embed *purr_embed_create(const purr_embed_desc *desc)
 {
-    if (running || !desc || (!desc->game && !desc->library_dir)) return NULL;
+    if (running) {
+        problem("purr: this program already runs a game, and runs one at a time. Stop that one first. If it was stopped "
+                "already, an error kept it from ending: restart this program (in an editor, the editor), and look in its log "
+                "for the first error after the game was stopped");
+        return NULL;
+    }
+    if (!desc || (!desc->game && !desc->library_dir)) {
+        problem("purr: there's no game to start: purr_embed_desc has neither a `game` nor a `library_dir` with a build of one");
+        return NULL;
+    }
     const purr_host_game *game = desc->game;
 #if !defined(__wasm__)
     // What's logged from here on is the other program's to show: the host's engine copy's, and each game's. (A
@@ -1561,7 +1612,7 @@ void purr_embed_destroy(purr_embed *e)
         network.serial = serial;
         network_self = 0u;
         purr_run_supplied_network = NULL;
-        purr_run_supplied_consensus = purr_run_supplied_opens = false;
+        purr_run_supplied_consensus = purr_run_supplied_opens = purr_run_supplied_codes = false;
         purr_run_open_port = PURR_PORT_UNSAID;
         purr_platform_room_want(NULL);
     }
@@ -2328,6 +2379,8 @@ bool purr_embed_frame_begin(purr_embed *e, const float seconds, const purr_embed
     if (!here(e)) return false;
     const purr_jobs *const jobs = purr_platform_jobs();
     if (!jobs || !jobs->lead || !jobs->led) return false;
+    // The thread has the ticks this player missed, and there's little else to a frame until they've run
+    if (purr_run_session && purr_session_comes_late(purr_run_session)) return false;
     // A tick beside the frame before (ticksAlongsideViews) ends here, on the thread that began it
     if (purr_run_session) purr_session_set_alongside(purr_run_session, false);
     purr_embed_status_of(e, &beside.status);
@@ -3365,6 +3418,7 @@ void purr_embed_status_of(const purr_embed *e, purr_embed_status *out)
         .received_rate = measured ? rates.received_rate : 0u,
         .again_rate = measured ? rates.again_rate : 0u,
         .ahead_ticks = c->predicted_tick > c->verified_tick ? c->predicted_tick - c->verified_tick : 0u,
+        .join_progress = c->join_progress,
         .consensus = purr_run_consensus_room == CONSENSUS_OPENING || purr_run_room_first ? 1u
                    : purr_run_consensus_room == CONSENSUS_IN || (purr_run_supplied_consensus && purr_run_network.on) ? 2u : 0u,
     };

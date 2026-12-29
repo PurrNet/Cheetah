@@ -287,6 +287,48 @@ await until('...and asks no page for more', () => {
 writeFileSync(gameFile, good.replace('    speed = 5;', '    speed = 6;'));
 await until('the game is as it was, again', () => readFileSync(purrFile, 'utf8').includes('float speed = 6.0;'));
 check('neither page throws', !profiler.said.length && !player.said.length, [...profiler.said, ...player.said].join('\n'));
+// A page's failure is that page's: the other one plays on with nothing over it. One loaded again while its game still
+// comes down stops coming down, which is no failure
+let held = 0, holds = true;
+server.middlewares.stack.unshift({ route: '', handle: (req, res, next) => {
+    if (!holds || !/\.wasm(\?|$)/.test(req.url)) return next();
+    held++;
+    res.writeHead(200, { 'Content-Type': 'application/wasm', 'Cross-Origin-Resource-Policy': 'same-origin' });
+    res.write(Buffer.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]));
+} });
+const covered = "document.querySelectorAll('vite-error-overlay').length";
+devSaid.length = 0;
+await profiler.go(site);
+await until('a page whose game is still coming down', () => held > 0);
+await new Promise(next => setTimeout(next, 500));
+holds = false;
+await profiler.read('location.reload()');
+await says('...plays once it is loaded again', "document.readyState === 'complete' && document.querySelector('canvas')");
+await new Promise(next => setTimeout(next, 1500));
+check('...and nothing failed', !devSaid.some(text => text.includes('PWB0005')) && await profiler.read(covered) === 0 && await player.read(covered) === 0, devSaid.join('\n'));
+// ...nor where its game begins to come down as the page already goes: an edit loads a page again as it gives it its game
+let turn = 'waits', modules = 0;
+server.middlewares.stack.unshift({ route: '', handle: (req, res, next) => {
+    if (turn === 'waits' && /\/purr-[0-9a-f]+\.js(\?|$)/.test(req.url)) { // Until the page is asked to go
+        modules++;
+        void eventually('the page to go', () => turn !== 'waits').then(() => setTimeout(next, 100), next);
+    } else if (turn === 'goes' && req.headers['sec-fetch-dest'] === 'document') { // ...which it does once its game comes down
+        void eventually('its game to come down', () => held > 0).then(() => { turn = 'gone', holds = false; setTimeout(next, 300); }, next);
+    } else next();
+} });
+devSaid.length = held = 0, holds = true;
+await profiler.go(site);
+await until('a page with no game yet', () => modules > 0);
+turn = 'goes';
+await profiler.read('location.reload()');
+await until('the page to be loaded again as its game came down', () => turn === 'gone');
+await says('...plays once it is loaded again, as its game began to come down', "document.readyState === 'complete' && document.querySelector('canvas')");
+await new Promise(next => setTimeout(next, 2500));
+check('...and that is no failure', !devSaid.some(text => text.includes('PWB0005')) && await profiler.read(covered) === 0, devSaid.join('\n'));
+await profiler.read("dispatchEvent(new CustomEvent('purr:failure', { detail: new Error('PWB0005: on purpose') }))");
+await says('the page whose game fails shows it', `${covered} === 1`);
+await new Promise(next => setTimeout(next, 500));
+check('...and no other page', await player.read(covered) === 0);
 await Promise.all([profiler.close(), player.close()]);
 // The game's program failing on the page (PWB0005, which @purrnet/cheetah says as a `purr:failure` event): the
 // page's script for it, which Vite gives its hot context, sends it, and the overlay shows it at the game's line
@@ -305,11 +347,12 @@ const mapped = readFileSync(`${purrFile}.map`, 'utf8').split(/\r?\n/).map(line =
     .filter(([at]) => Number(at) > 0 && Number(at) <= purrLine).at(-1) ?? [];
 check('the map says which TypeScript a line of the Purr is', String(mapped[1]).endsWith('/src/runner.ts') && Number(mapped[2]) === failedLine,
     `${purrLine} is ${mapped.join(' ')}, not line ${failedLine}`);
-sent.length = 0;
+const answers = [];
+socket.onmessage = ({ data }) => answers.push(JSON.parse(data));
 socket.send(JSON.stringify({ type: 'custom', event: 'purr:failure',
     data: { message: 'PWB0005: the game\'s program failed: on purpose', at: { file: purrFile, line: purrLine, column: 0 } } }));
-await until('the overlay is sent the program\'s failure', () => sent.some(p => p && p.type === 'error'));
-const failed = sent.find(p => p && p.type === 'error').err;
+await until('the overlay is sent the program\'s failure', () => answers.some(p => p && p.type === 'error'));
+const failed = answers.find(p => p && p.type === 'error').err;
 check('...with what it said, at the TypeScript\'s file and line', failed.message.includes('on purpose') && failed.loc
     && failed.loc.file === gameFile.replace(/\\/g, '/') && failed.loc.line === failedLine, JSON.stringify(failed));
 check('...showing the line', new RegExp(`> +${failedLine} \\|`).test(failed.frame) && failed.frame.includes('speed'), failed.frame);

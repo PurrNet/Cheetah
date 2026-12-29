@@ -1,0 +1,41 @@
+// The prefabs as Unity's bake writes them, each by the component its field asks for
+prefab PuckPrefab
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Puck;
+    Box3D.Body { mass = 1 };
+    Box3D.Box { size = float3(1, 1, 1) };
+}
+prefab HeavyPrefab
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Puck { health = 20 };
+    Box3D.Body { mass = 5 };
+    Box3D.Box { size = float3(1, 1, 1) };
+}
+prefab DiscPrefab
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Box2D.Body;
+    Box2D.Circle { radius = 0.5 };
+}
+prefab CratePrefab
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Box3D.Body { type = Box3D.BodyType.Static };
+    Box3D.Box { size = float3(1, 1, 1) };
+}
+prefab WolfPrefab
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Navigation.Agent { speed = 3 };
+}
+prefab Court
+{
+    offered Transform { localPosition = float3(100, 0, 0) };
+    Rink { puckPrefab = PuckPrefab, spares = [HeavyPrefab, PuckPrefab], discPrefab = DiscPrefab, cratePrefab = CratePrefab, wolfPrefab = WolfPrefab };
+}
+prefab Start
+{
+    Level { court = Court };
+}

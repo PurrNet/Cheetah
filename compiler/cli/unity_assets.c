@@ -26,6 +26,7 @@ DISK_READS_ONLY
 #define UNITY_MONO_BEHAVIOUR 114
 #define UNITY_RECT_TRANSFORM 224
 #define UNITY_PREFAB_INSTANCE 1001
+#define UNITY_NAVMESH_AGENT 195
 #define UNITY_NAVMESH_SETTINGS 196
 #define UNITY_SCENE_ROOTS 1660057539
 #define UNITY_PREFAB_ITSELF 100100000 // The ID a reference names a whole prefab asset by (an instance's m_SourcePrefab)
@@ -199,6 +200,9 @@ typedef struct map_component {
     bool finds;    // ...and finds under it by name (the facts' `finds`): unity_names.inc
     char *keeps;   // ...and keeps its own object across scene loads (DontDestroyOnLoad(gameObject), the facts' `keeps`):
     int keeps_line; // the C# file and line of the first, which an object not at the top of its scene can't (check_identities)
+    bool moves_scene; // ...or code moves its objects to another scene (MoveGameObjectToScene, the facts' `movesScene`)
+    bool taken; // ...or puts them under another object, which may be of another scene (SetParent, the facts' `taken`)
+    bool leaves_parent; // ...or takes them out from under theirs (SetParent(null), the facts' `leavesParent`)
     char *assembly; // ...and the assembly its facts are of (unity_listeners.inc)
     unsigned touches; // ...and the physics' touches its methods hear (the facts' `touches`, TOUCHES_3D...): physics_hears
     char **collisions; // ...and Unity's 3D collision messages it has (the facts' `collisions`): physics_part_unheard
@@ -849,8 +853,8 @@ static void wired_reset(void);
 
 static void animators_facts_read(const json *facts); // The names its code uses of PurrAnimators, and its clips' events (unity_animators.inc)
 static void animators_reset(void);
-// ...and its calls that ask a baked NavMesh, without which none is of the match (unity_navmeshes.inc)
-static bool navmeshes_asked;
+// ...and its calls that ask a baked NavMesh and its use of agents, without which none is of the match (unity_navmeshes.inc)
+static bool navmeshes_asked, agents_asked;
 static void navmeshes_facts_read(const json *facts);
 static void navmeshes_reset(void);
 
@@ -917,6 +921,12 @@ static void read_identities(void *user, const char *path)
             free(m->keeps);
             m->keeps = keeps ? json_dup(keeps, "file") : NULL;
             m->keeps_line = keeps ? json_int(json_get(keeps, "line"), 0) : 0;
+            const json *scene = json_get(j, "movesScene");
+            m->moves_scene = scene && scene->kind == JSON_TRUE;
+            const json *taken = json_get(j, "taken");
+            m->taken = taken && taken->kind == JSON_TRUE;
+            const json *leaves = json_get(j, "leavesParent");
+            m->leaves_parent = leaves && leaves->kind == JSON_TRUE;
             const json *touches = json_get(j, "touches"); // The physics' touch events its methods hear (physics_hears)
             m->touches = 0;
             for (int k = 0; touches && touches->kind == JSON_ARRAY && k < touches->count; k++) {
@@ -1716,7 +1726,7 @@ enum {
     SCAN_ANIMATOR = 1u << 4,
     SCAN_MESH_COLLIDER = 1u << 5,
     SCAN_CHUNK_VIEWER = 1u << 6,
-    SCAN_NAVMESH = 1u << 7, // Only where the game's code asks a baked NavMesh (unity_navmeshes.inc)
+    SCAN_NAVMESH = 1u << 7, // A PurrNavMeshAgent, and where the game's code asks a baked NavMesh, one (unity_navmeshes.inc)
 };
 
 #define SCAN_RELEVANT_MASK (SCAN_PURR_ENTITY | SCAN_SCRIPT | SCAN_PHYSICS_3D | SCAN_PHYSICS_2D \
@@ -2105,6 +2115,7 @@ struct node {
     const node *posed_by; // The object of the PurrAnimator it's a bone of, or NULL (unity_posed.inc)
     int posed_bone;       // ...which bone
     bool carries_posed;   // ...and an entity that is no bone is on it: it's an entity too
+    bool unitys_agent; // Has a NavMeshAgent, Unity's own
     bool leads; // ...or to an object under it, both off where nothing turns objects off: in the match, off (in_match)
     authored *components;
     int component_count, component_capacity;
@@ -3045,6 +3056,7 @@ static const map_component animator_component; // The package's PurrAnimator (un
 static const map_component mesh_collider_component = {.name = (char *)"PurrMeshCollider"};
 static const map_component chunk_viewer_component = {.name = (char *)"PurrChunkViewer"};
 static const map_component car_component = {.name = (char *)"PurrCar"};
+static const map_component agent_component = {.name = (char *)"PurrNavMeshAgent"};
 static void physics_modified(owned *o, const char *path, const char *value, const yaml_node *reference, const char *file);
 // A script saved disabled, with what says it is (unity_active.inc)
 static void script_read(node *n, const map_component *c, const yaml_node *body);
@@ -3175,7 +3187,7 @@ static void scan_guid_insert(scan_guid_table *t, const char *guid, const uint32_
 static void build_scan_guids(scan_guid_table *t, const char (*scripts)[33], const int script_count)
 {
     free(t->slots);
-    const int total = 6 + PURR_TWINS + script_count;
+    const int total = 7 + PURR_TWINS + script_count;
     int cap = 64;
     while (cap < total * 2) cap *= 2;
     t->slots = calloc((size_t)cap, sizeof *t->slots);
@@ -3187,6 +3199,7 @@ static void build_scan_guids(scan_guid_table *t, const char (*scripts)[33], cons
     scan_guid_insert(t, PURR_CHUNK_VIEWER_GUID, SCAN_CHUNK_VIEWER);
     scan_guid_insert(t, PURR_CAR_GUID, SCAN_PHYSICS_3D);
     if (navmeshes_asked) scan_guid_insert(t, NAVMESH_SURFACE_GUID, SCAN_NAVMESH);
+    scan_guid_insert(t, PURR_NAVMESH_AGENT_GUID, SCAN_NAVMESH);
     for (int i = 0; i < PURR_TWINS; i++) {
         scan_guid_insert(t, purr_twins[i].guid, physics_2d(purr_twins[i].as) ? SCAN_PHYSICS_2D : SCAN_PHYSICS_3D);
     }
@@ -3239,6 +3252,8 @@ static const char *purr_twin_of(const char *unitys)
 static bool has_component(const node *n, const char *name);
 static bool collider_named(const char *name);
 static bool has_collider(const node *n, const char *name);
+#define COLLIDER_NAMES 64
+static int colliders_had(const node *n, const char *names[COLLIDER_NAMES]);
 static bool has_implementer(const node *n, const char *name);
 static bool emitted_entity(const node *n);
 static bool in_match(const node *n); // On, or kept off (unity_active.inc)
@@ -3301,6 +3316,8 @@ static const char *physics2d_platform_unturned(const node *n);
 // which the bake makes of it (physics_wheel_write)
 #define PHYSICS_WHEEL_NEED "Box3D.Wheel"
 #define PHYSICS_CAR_NEED "Box3D.Car"
+// ...and its PurrNavMeshAgent (Lowerer.Unity.Agents.cs), which the bake makes the Navigation package's Agent of (navmesh_write)
+#define AGENT_NEED "Navigation.Agent"
 // ...and its Rigidbody2D (MovePosition, MoveRotation, MovePositionAndRotation: Lowerer.Unity.Physics2D.Move.cs): the
 // object's Box2D.Target, which the 2D bake writes after its body's (physics2d_write)
 #define PHYSICS2D_TARGET_NEED "Box2D.Target"
@@ -3329,6 +3346,17 @@ static const map_component *keeper(const map_component *c)
         if (c->keeps) return c;
     }
     return NULL;
+}
+
+// ...on an object that isn't at the top of its scene or prefab, where Unity keeps nothing. Not where code takes the
+// class's objects out from under their parent (`transform.SetParent(null)`, the facts' `leavesParent`): the object may be
+// at the top by then, and where it isn't, the match says so as it runs (Scene.Keep's words)
+static const map_component *keeps_nested(const map_component *c)
+{
+    for (const map_component *at = c; at; at = at->above) {
+        if (at->leaves_parent) return NULL;
+    }
+    return keeper(c);
 }
 
 // Another class of the object's own (a script of it, not one above another's) that implements an interface the code
@@ -3384,6 +3412,7 @@ static bool lacks(const node *n, const map_component *c, const int need)
     if (strcmp(c->requires[need], "Chunks.Viewer") == 0)
         return !purr_extra_owned(n, &chunk_viewer_component) && !has_component(n, "Chunks.Viewer");
     if (strcmp(c->requires[need], PHYSICS_CAR_NEED) == 0) return !purr_extra_owned(n, &car_component);
+    if (strcmp(c->requires[need], AGENT_NEED) == 0) return !purr_extra_owned(n, &agent_component) && !has_component(n, AGENT_NEED);
     return strcmp(c->requires[need], "Transform") != 0 && !has_component(n, c->requires[need]);
 }
 
@@ -3402,7 +3431,7 @@ static uint64_t identity_faults(const node *n, const owned *o)
 {
     const char *face = NULL;
     uint64_t faults = (o->twice ? FAULT_TWICE : 0) | (o->unread ? FAULT_UNREAD : 0) | (both_with(n, o, &face) ? FAULT_BOTH : 0)
-                      | (!o->as && keeper(o->component) && n->parent ? FAULT_KEEP : 0); // Under the prefab's root
+                      | (!o->as && keeps_nested(o->component) && n->parent ? FAULT_KEEP : 0); // Under the prefab's root
     for (int i = 0; i < o->component->require_count && i < FAULT_NEEDS; i++) {
         if (lacks(n, o->component, i) && !needed_below(o, o->component->requires[i])) faults |= 1ull << i;
     }
@@ -3433,11 +3462,17 @@ static void physics_read(struct expansion *x);
 static void physics_car_read(owned *o, const yaml_node *body, const char *file);
 static void animator_read(struct expansion *x); // The package's PurrAnimator (unity_animators.inc)
 static void navmesh_read(struct expansion *x); // Unity's NavMeshSurface (unity_navmeshes.inc)
+static void agent_read(owned *o, const yaml_node *body, const char *file); // ...and the package's PurrNavMeshAgent
 static void purr_extras_read(struct expansion *x)
 {
     const yaml_file *f = x->f;
     for (int i = 0; i < f->count; i++) {
         const yaml_document *d = &f->documents[i];
+        if (!d->stripped && d->class_id == UNITY_NAVMESH_AGENT) {
+            char unused[33];
+            node *n = node_of(x, yaml_reference(yaml_get(d->body, "m_GameObject"), unused));
+            if (n) n->unitys_agent = true;
+        }
         if (d->stripped || d->class_id != UNITY_MONO_BEHAVIOUR) continue;
         char guid[33];
         yaml_reference(yaml_get(d->body, "m_Script"), guid);
@@ -3445,6 +3480,7 @@ static void purr_extras_read(struct expansion *x)
         if (strcmp(guid, PURR_MESH_COLLIDER_GUID) == 0) comp = &mesh_collider_component;
         else if (strcmp(guid, PURR_CHUNK_VIEWER_GUID) == 0) comp = &chunk_viewer_component;
         else if (strcmp(guid, PURR_CAR_GUID) == 0) comp = &car_component;
+        else if (strcmp(guid, PURR_NAVMESH_AGENT_GUID) == 0) comp = &agent_component;
         else continue;
         char unused[33];
         node *n = node_of(x, yaml_reference(yaml_get(d->body, "m_GameObject"), unused));
@@ -3458,6 +3494,7 @@ static void purr_extras_read(struct expansion *x)
             flatten(o, "radius", yaml_get(d->body, "radius"));
         }
         if (comp == &car_component) physics_car_read(o, d->body, x->file->guid);
+        if (comp == &agent_component) agent_read(o, d->body, x->file->guid);
         add_id_indexed(x, n, x->file->guid, d->file_id, 3, comp);
     }
 }
@@ -3754,11 +3791,14 @@ static void keep_root(asset *a, node **roots, const int count)
     if (count != 1) return;
     const node *n = roots[0];
     a->root = 1;
-    a->root_has = grab(sizeof *a->root_has * (size_t)(n->owned_count + n->component_count + 1));
+    const char *colliders[COLLIDER_NAMES];
+    const int collider_count = colliders_had(n, colliders);
+    a->root_has = grab(sizeof *a->root_has * (size_t)(n->owned_count + n->component_count + collider_count + 1));
     for (int i = 0; i < n->owned_count; i++) {
         if (!n->owned[i].removed) a->root_has[a->root_has_count++] = dup(n->owned[i].component->name);
     }
     for (int i = 0; i < n->component_count; i++) a->root_has[a->root_has_count++] = dup(n->components[i].type);
+    for (int i = 0; i < collider_count; i++) a->root_has[a->root_has_count++] = dup(colliders[i]);
     a->root_ids = grab(sizeof *a->root_ids * (size_t)(n->id_count + 1));
     for (int i = 0; i < n->id_count; i++) {
         if (strcmp(n->ids[i].guid, a->guid) == 0) a->root_ids[a->root_id_count++] = n->ids[i].file_id;
@@ -3897,6 +3937,7 @@ typedef struct emitter {
     bool scene;
     bool row; // A data type's row is being written, `root` its asset (write_rows)
     const char *start; // What the value being written starts with (map_field.starts), NULL for zeros
+    text carried; // The numbers of a scene's nodes that can outlive it (carried)
 } emitter;
 
 static char *written_name(const emitter *e, const char *name);
@@ -4409,7 +4450,7 @@ static char *asset_name(const char *path);
 //   an asset that isn't a prefab, or isn't in the project;
 //   a prefab none of whose objects is an entity: an effect, which the simulation doesn't make;
 //   an object inside a prefab, which Unity would copy alone, where the simulation makes a prefab whole;
-//   a prefab whose root hasn't the class the field's C# type is (`s->of`).
+//   a prefab whose root hasn't the class or the component the field's C# type is (`s->of`).
 static bool put_prefab(emitter *e, const node *n, const owned *o, const map_shape *s, const char *path, const char *v, text *t)
 {
     const long k = v[0] == '@' ? strtol(v + 1, NULL, 10) : -1;
@@ -4829,7 +4870,7 @@ static char *write_rows(project *p)
         }
         free(x.refs);
         owned *o = &n->owned[0];
-        emitter e = {p, a, n, {0}, 0, {0}, 0, NULL, "", false, true, NULL};
+        emitter e = {p, a, n, {0}, 0, {0}, 0, NULL, "", false, true, NULL, {0}};
         text values = {0};
         puts_(&values, "");
         // Its name, Object.name, where the class has no field of that name
@@ -5323,15 +5364,20 @@ static void check_identities(emitter *e, const node *n)
         const node *top = n;
         while (top->parent && top->parent != e->root) top = top->parent;
         const bool nested = e->scene ? n->parent && n->parent != e->root : n != e->root;
-        const map_component *keeps = o->as ? NULL : keeper(c);
+        const map_component *keeps = o->as ? NULL : keeps_nested(c);
         if (keeps && nested && !(o->said & FAULT_KEEP)) {
-            char *above = object_said(e, e->scene ? top : e->root);
+            const node *over = e->scene ? top : e->root;
+            const char *of = e->scene ? "scene" : "prefab";
+            char *above = object_said(e, over);
+            // (One with no simulated class can keep itself in Unity alone, which the match wouldn't hear of)
+            bool simulated = false;
+            for (int k = 0; k < over->owned_count; k++) simulated = simulated || (!over->owned[k].removed && over->owned[k].component->identity);
             say_error_at(e->file->local, 0, 0,
                          "%s has %s, whose code calls DontDestroyOnLoad(gameObject) (%s:%d), but the object isn't at "
                          "the top of its %s: it is under %s. Only an object at the top is kept across scene loads, in Unity "
-                         "and in the match. Call DontDestroyOnLoad on %s instead, or move %s to the top of the %s",
-                         object, c->name, keeps->keeps, keeps->keeps_line, e->scene ? "scene" : "prefab", above,
-                    e->scene ? top->name : e->root->name, n->name, e->scene ? "scene" : "prefab");
+                         "and in the match. Call transform.SetParent(null) before it%s move %s to the top of the %s%s%s%s",
+                         object, c->name, keeps->keeps, keeps->keeps_line, of, above, simulated ? "," : ", or", n->name, of,
+                         simulated ? ", or call DontDestroyOnLoad on " : "", simulated ? over->name : "", simulated ? " instead" : "");
             free(above);
             e->p->failed = true;
         }
@@ -5355,6 +5401,14 @@ static void check_identities(emitter *e, const node *n)
             if (strcmp(c->requires[need], PHYSICS_CAR_NEED) == 0) {
                 say_error_at(e->file->local, 0, 0, "%s has %s, which needs a PurrCar on the same object. Add a PurrCar to it%s", object,
                         c->name, prefab ? ", or open and save the prefab in Unity to add it" : "");
+                e->p->failed = true;
+                continue;
+            }
+            if (strcmp(c->requires[need], AGENT_NEED) == 0) {
+                say_error_at(e->file->local, 0, 0, "%s has %s, which needs a PurrNavMeshAgent on the same object. %s%s", object, c->name,
+                             n->unitys_agent ? "Its NavMeshAgent is Unity's own. To convert it, right-click it in the Inspector and pick "
+                                               "Make Simulated (PurrNavMeshAgent)" : "Add a PurrNavMeshAgent to it",
+                             prefab && !n->unitys_agent ? ", or open and save the prefab in Unity to add it" : "");
                 e->p->failed = true;
                 continue;
             }
@@ -5442,7 +5496,8 @@ static void indent(text *t, const int depth)
 static bool entity_itself(const node *n)
 {
     bool entity = n->purr || n->referenced || physics_entity(n) || physics2d_entity(n) || animator_owned(n)
-                  || purr_extra_owned(n, &mesh_collider_component) || purr_extra_owned(n, &chunk_viewer_component);
+                  || purr_extra_owned(n, &mesh_collider_component) || purr_extra_owned(n, &chunk_viewer_component)
+                  || purr_extra_owned(n, &agent_component);
     for (int i = 0; !entity && i < n->owned_count; i++) entity = !n->owned[i].removed && n->owned[i].component->identity;
     return entity;
 }
@@ -5563,6 +5618,22 @@ static trs placement_under(const node *entity_parent, node *n)
     return t;
 }
 
+// Whether `n` is an object of its scene that the match can have without the scene: one at the top that its code keeps
+// across scene loads or some code moves to another scene, or one anywhere that some code puts under another object. A machine that joins later never had the scene, so the map says
+// which they are, and a player's build brings a copy of each (PurrCarried)
+static bool carried(const emitter *e, const node *n)
+{
+    if (!e->scene || n == e->root) return false;
+    const bool top = !n->parent || n->parent == e->root;
+    for (int i = 0; i < n->owned_count; i++) {
+        if (n->owned[i].removed) continue;
+        for (const map_component *c = n->owned[i].component; c; c = c->above) { // (One above it can be another assembly's)
+            if ((top && (c->keeps || c->moves_scene)) || c->taken) return true;
+        }
+    }
+    return false;
+}
+
 static void write_entity(emitter *e, node *n, const trs placement, const int depth, const bool transform)
 {
     // Which GameObject shows it
@@ -5572,6 +5643,7 @@ static void write_entity(emitter *e, node *n, const trs placement, const int dep
     if (e->node_count) puts_(&e->nodes, ", ");
     put_json(&e->nodes, path.s);
     free(path.s);
+    if (carried(e, n)) putf(&e->carried, "%s%d", e->carried.n ? ", " : "", e->node_count);
     indent(&e->out, depth);
     putf(&e->out, "UnityEngine.Source { asset = %d, node = %d };\n", e->asset, e->node_count++);
     // Its tag, where the game's simulated C# names it
@@ -5641,7 +5713,7 @@ static void write_entity(emitter *e, node *n, const trs placement, const int dep
     physics_write(e, n, depth); // Unity's own Rigidbody and colliders (unity_physics.inc)
     physics2d_write(e, n, depth); // ...and its 2D ones (unity_physics2d.inc)
     animator_write(e, n, depth); // ...and the package's PurrAnimator (unity_animators.inc)
-    navmesh_write(e, n, depth, !transform); // ...and the NavMeshes baked for it (unity_navmeshes.inc)
+    navmesh_write(e, n, depth, !transform); // ...and the NavMeshes baked for it, and its PurrNavMeshAgent (unity_navmeshes.inc)
     // ...and the bone it is of one (unity_posed.inc)
     if (transform && !physics_transformless(e, n) && !referenced_unplaced(n)) posed_write(e, n, depth);
     const owned *mc = purr_extra_owned(n, &mesh_collider_component);
@@ -5819,8 +5891,11 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
     put_json(map, a->guid);
     puts_(map, ", \"path\": ");
     put_json(map, untitled(a->local) ? "" : a->local);
-    putf(map, ", \"scene\": %s, \"nodes\": [%s]}", scene ? "true" : "false", e.nodes.s);
+    putf(map, ", \"scene\": %s, \"nodes\": [%s]", scene ? "true" : "false", e.nodes.s);
+    if (e.carried.n) putf(map, ", \"carried\": [%s]", e.carried.s);
+    puts_(map, "}");
     free(e.nodes.s);
+    free(e.carried.s);
     return e.out.s;
 }
 
@@ -5999,6 +6074,8 @@ static void scene_loads(text *t, const unity_scene *scenes, const int count, con
             "        if (request.again) scene = request.index == 0 ? scenes.current : BuildScene(SceneBuildIndex(scenes.current) + request.index);\n"
             "        else if (request.index >= 0) scene = BuildScene(request.index);\n"
             "        else scene = BuildSceneNamed(request.name);\n"
+            "        // One to unload is open, which one the editor opened is without being in Build Settings\n"
+            "        if (scene == 0 && request.mode == 2 && request.index < 0) scene = LoadedSceneNamed(scenes, request.name);\n"
             "        if (scene == 0)\n        {\n"
             "            // As Unity says it, once: a name or an index worked out as the game runs that Build Settings doesn't have\n"
             "            if (request.index >= 0 && !request.again) Debug.Log($\"Cannot load scene: invalid build index {request.index}. Build Settings has %d scenes\");\n"

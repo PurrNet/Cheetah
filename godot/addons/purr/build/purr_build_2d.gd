@@ -1,6 +1,6 @@
 ## What the match has of Godot's 2D physics nodes, for the lowering (PurrLower, its 2D half): a body's kind and settings
 ## and its shapes as Box2D's, already in the body's own frame (its place and turn, no scale), a TileMapLayer's tiles as
-## a static body's shapes (full square tiles merged into boxes), and a Joint2D's ends and settings. Box2D's world is in
+## a static body's shapes (full square tiles as one surface), and a Joint2D's ends and settings. Box2D's world is in
 ## Godot's own units, pixels (PurrLower.PIXELS_PER_METER is what Box2D is told a meter is).
 @tool
 class_name PurrBuild2D
@@ -115,7 +115,7 @@ static func _body(root: Node, node: Node2D) -> Dictionary:
 		b = {"type": "Character", "character": {"up": c.up_direction, "floor_max_angle": c.floor_max_angle,
 			"snap": c.floor_snap_length, "stop_on_slope": c.floor_stop_on_slope, "margin": c.safe_margin,
 			"slides": c.max_slides, "floating": c.motion_mode == CharacterBody2D.MOTION_MODE_FLOATING,
-			"wall_min_slide": c.wall_min_slide_angle,
+			"wall_min_slide": c.wall_min_slide_angle, "on_leave": c.platform_on_leave,
 			"velocity": c.velocity}}
 	elif node is AnimatableBody2D:
 		b = {"type": "Kinematic", "animatable": true}
@@ -274,8 +274,9 @@ static func _area(points: Array) -> float:
 
 
 # A TileMapLayer's tiles, a static body a physics layer of its TileSet (its collision layer, mask and material): each
-# tile's collision polygons where the TileSet puts them, and every tile whose one polygon is its whole square merged
-# with its neighbours into as few boxes as rows and columns allow. [] where it collides with nothing.
+# tile's collision polygons where the TileSet puts them, and the tiles whose one polygon is their whole square as one
+# surface: the outline about them, so nothing catches between two that lie flat, and boxes for their inside. [] where it
+# collides with nothing.
 static func _tiles(root: Node, layer: TileMapLayer) -> Array:
 	var set := layer.tile_set
 	if set == null or not layer.collision_enabled:
@@ -318,23 +319,30 @@ static func _tiles(root: Node, layer: TileMapLayer) -> Array:
 					shapes.append(s)
 		if tiles == 0:
 			continue
-		var boxes := []
-		for cells in [full] + ledges.values():
+		var merged := []
+		var corner := layer.map_to_local(Vector2i.ZERO) - size / 2.0   # ...of the cell at 0, 0
+		for r in inside_cells(full):
+			merged.append_array(shapes_of(_rect(r.size * size), local * Transform2D(0.0, corner + r.get_center() * size), "tiles"))
+		for loop in outline_cells(full):
+			var points := []
+			for p in loop:
+				points.append(local * (corner + Vector2(p) * size))
+			if local.determinant() < 0.0:
+				points.reverse()   # Mirrored: the solid is on the left still
+			merged.append({"kind": "Chain", "points": points, "area": 0.0})
+		for cells in ledges.values():
 			for r in merge_cells(cells):
-				var a := layer.map_to_local(Vector2i(r.x, r.y))
-				var b := layer.map_to_local(Vector2i(r.x + r.w - 1, r.y + r.h - 1))
-				for s in shapes_of(_rect(Vector2(r.w, r.h) * size), local * Transform2D(0.0, (a + b) / 2.0), "tiles"):
-					if not is_same(cells, full):
-						s["one_way"] = _up_of(local)
-					boxes.append(s)
-		shapes = boxes + shapes
+				for s in shapes_of(_rect(Vector2(r.w, r.h) * size), local * Transform2D(0.0, corner + (Vector2(r.x, r.y) + Vector2(r.w, r.h) / 2.0) * size), "tiles"):
+					s["one_way"] = _up_of(local)
+					merged.append(s)
+		shapes = merged + shapes
 		var material: PhysicsMaterial = set.get_physics_layer_physics_material(l)
 		for s in shapes:
 			s["friction"] = material.friction if material else 1.0
 			if material and material.bounce != 0.0:
 				s["bounce"] = material.bounce
 		out.append({"type": "Static", "layer": set.get_physics_layer_collision_layer(l), "mask": set.get_physics_layer_collision_mask(l),
-			"shapes": shapes, "tiles": tiles, "merged": boxes.size()})
+			"shapes": shapes, "tiles": tiles})
 	return out
 
 
@@ -408,6 +416,71 @@ static func merge_cells(cells: Dictionary) -> Array:
 				out.append(r)
 			now[key] = r
 		open = now
+	return out
+
+
+## The outlines of the cells, each a loop of the grid's corners with the solid on its left (as Box2D's chains want it, by
+## the numbers: y goes down here). Cells that meet at a corner alone are apart.
+static func outline_cells(cells: Dictionary) -> Array:
+	# The sides of a cell, by the way they go: right along its low y, on along its high x, back, and up its low x
+	const STEP: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]
+	const OUT: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
+	const CORNER: Array[Vector2i] = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]
+	var order := cells.keys()
+	order.sort()
+	var seen := {}   # Vector3i(cell, side)
+	var loops := []
+	for start: Vector2i in order:
+		for first in 4:
+			if cells.has(start + OUT[first]) or seen.has(Vector3i(start.x, start.y, first)):
+				continue
+			var cell := start
+			var side := first
+			var from := -1   # The way the side before went
+			var loop: Array[Vector2i] = []
+			while not seen.has(Vector3i(cell.x, cell.y, side)):
+				seen[Vector3i(cell.x, cell.y, side)] = true
+				if side != from:
+					loop.append(cell + CORNER[side])
+				from = side
+				var next := cell + STEP[side]
+				if not cells.has(next):
+					side = (side + 1) % 4   # Round this cell's corner
+				elif not cells.has(next + OUT[side]):
+					cell = next   # On along the next cell
+				else:   # Into the cell that stands in the way
+					cell = next + OUT[side]
+					side = (side + 3) % 4
+			if from == first:
+				loop.pop_front()   # It began in the middle of a side
+			loops.append(loop)
+	return loops
+
+
+## How much of a tile the boxes inside an outline keep from it
+const INSET := 0.25
+
+
+## The solid of the cells with INSET of a cell taken off all round, as few rectangles, in cells: between neighbours there
+## is no gap, so all of the inside is solid.
+static func inside_cells(cells: Dictionary) -> Array[Rect2]:
+	# A finer grid: a cell's middle at each even place, and at each odd one what joins it to the next
+	var fine := {}
+	for cell: Vector2i in cells:
+		fine[cell * 2] = true
+		var right := cells.has(cell + Vector2i(1, 0))
+		var under := cells.has(cell + Vector2i(0, 1))
+		if right:
+			fine[cell * 2 + Vector2i(1, 0)] = true
+		if under:
+			fine[cell * 2 + Vector2i(0, 1)] = true
+		if right and under and cells.has(cell + Vector2i(1, 1)):
+			fine[cell * 2 + Vector2i(1, 1)] = true
+	var from := func(i: int) -> float: return (i >> 1) + (1.0 - INSET if i & 1 else INSET)
+	var out: Array[Rect2] = []
+	for r in merge_cells(fine):
+		var at := Vector2(from.call(r.x), from.call(r.y))
+		out.append(Rect2(at, Vector2(from.call(r.x + r.w), from.call(r.y + r.h)) - at))
 	return out
 
 

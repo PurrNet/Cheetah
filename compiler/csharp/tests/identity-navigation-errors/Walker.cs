@@ -1,7 +1,6 @@
-// Unity's own navigation in simulated code: the NavMesh baked in the editor is asked by Navigation's own calls, and an agent
-// in a match would be the match's, which isn't built yet. Each use is refused in words that say a View mustn't move it
-// either, and what works today: the path asked for and walked from a [Simulate] method, as the bake's hint on a NavMeshAgent
-// says.
+// Unity's own navigation in simulated code: a NavMeshAgent's place is taken by the package's PurrNavMeshAgent, and the NavMesh
+// baked in the editor is asked by Navigation's own calls. Each use is refused in words that say what works, which the bake's
+// hint on a NavMeshAgent says too.
 
 using PurrNet.Cheetah;
 using UnityEngine;

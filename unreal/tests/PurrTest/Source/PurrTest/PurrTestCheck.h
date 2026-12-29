@@ -120,5 +120,5 @@ void SaveStreamedLevel();
 /** An Input Action made here as the Content Browser would: actions/Pilot.cpp names one, /Game/Input/IA_Lift. */
 class UInputAction* TestAction(const TCHAR* Name, EInputActionValueType Type);
 
-/** ...and Blueprints' simulated graphs. Only: some of the checks after the first, by name (CheckAlso). */
-void CheckBlueprints(class UGameInstance* Game, class UWorld* World, const FString& Only);
+/** ...and Blueprints' simulated graphs. Only: some of the checks after the first, by name. Share: a part of them all, 2/3 (CheckAlso). */
+void CheckBlueprints(class UGameInstance* Game, class UWorld* World, const FString& Only, const FString& Share);

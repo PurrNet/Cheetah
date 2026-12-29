@@ -32,8 +32,11 @@
 //             to be in it: the game's sources as a target of their own with their flags, and its pack (not compiled
 //             or run here: that is Xcode's, on a Mac)
 //
-//   --only    of game (the editor's build of the game), editor (the editor's record), build, run, again, broken
+//   --only    of game (the editor's build of the game), editor (the editor's record), build, run, again, broken, kept
 //
+//             kept, of a Windows or a Linux player: one built with a menu scene first in the list and three scenes more
+//             leaves a match that went on to the second of them and comes back to it, and what the match kept out of
+//             the first is there, and so for the third (Assets/Record/KeptRecord.cs)
 //             menu, asked for alone, of a Windows or a WebGL player: one built with a menu scene first in the list
 //             plays the level the menu loads, twice (Assets/Record/MenuRecord.cs)
 //             and dev, asked for alone, of a Windows or a Linux player whose scripts are .NET's (Mono's or CoreCLR's): it
@@ -59,12 +62,13 @@ const target = options.target, desktop = target === "windows" || target === "lin
 if (!["windows", "linux", "webgl", "android", "ios"].includes(target)) fail(`--target ${target} isn't windows, linux, webgl, android or ios`);
 if (!["mono", "il2cpp", "coreclr"].includes(options.backend)) fail(`--backend ${options.backend} isn't mono, il2cpp or coreclr`);
 if (target === "windows" && process.platform !== "win32") fail("a Windows player is built and run on Windows: --target linux is built on any system");
-const steps = options.only ? options.only.split(",") : ["game", "editor", "build", "run", "again", "broken"];
+const steps = options.only ? options.only.split(",") : ["game", "editor", "build", "run", "again", "broken", ...(desktop ? ["kept"] : [])];
 for (const step of steps) {
-    if (!["game", "editor", "build", "run", "again", "broken", "crowd", "scenes", "dev", "menu"].includes(step)) fail(`Unknown player step: ${step}`);
+    if (!["game", "editor", "build", "run", "again", "broken", "crowd", "scenes", "dev", "menu", "kept"].includes(step)) fail(`Unknown player step: ${step}`);
 }
 if (steps.includes("dev") && (!desktop || backend === "il2cpp")) fail("The dev step reads a Mono or CoreCLR player's scripts: use --target windows or linux, and --backend mono or coreclr");
 if (steps.includes("menu") && target !== "windows" && target !== "webgl") fail("The menu step runs a Windows or a WebGL player");
+if (steps.includes("kept") && !desktop) fail("The kept step runs a Windows or a Linux player");
 const crowd = steps.includes("crowd") || steps.includes("scenes");
 if (crowd && (target !== "windows" || steps.some(s => !["game", "build", "crowd", "scenes"].includes(s)))) fail("Use --target windows --only game,build,crowd,scenes, or any of them");
 const rounds = Number(options.rounds);
@@ -327,15 +331,15 @@ if (steps.includes("run") && target === "windows") {
 }
 
 // A Linux player, on Linux: this machine's, or a container's with nothing of Unity's or purr's in it
-function onLinux(program, record, seconds, log) {
+function onLinux(program, record, seconds, log, asks = "-purr-record") {
     // On a screen nobody sees: with -nographics Unity 6000.3's Linux player ends in a fault of its own (InputProcess)
-    const ran = runOnLinux(program, ["-batchmode", "-force-glcore", "-logFile", "-", "-purr-record", { in: 0, path: basename(record) }],
+    const ran = runOnLinux(program, ["-batchmode", "-force-glcore", "-logFile", "-", asks, { in: 0, path: basename(record) }],
         { folders: [dirname(record)], seconds, env: { HOME: "/tmp" }, display: true, image: "ubuntu:22.04" }); // Unity's own player asks for glibc 2.35, not the game's library
     writeFileSync(log, `${ran.stdout ?? ""}\n${ran.stderr ?? ""}`);
     if (ran.error) fail(`the ${name} player couldn't be run: ${ran.error.message}`);
     return ran.status;
 }
-const notOnLinux = target === "linux" && (steps.includes("run") || steps.includes("broken")) ? noLinux() : null;
+const notOnLinux = target === "linux" && ["run", "broken", "kept"].some((step) => steps.includes(step)) ? noLinux() : null;
 if (notOnLinux) say(`the ${name} player was built and not run: ${notOnLinux}`);
 
 if (steps.includes("run") && target === "linux" && !notOnLinux) {
@@ -462,6 +466,23 @@ if (steps.includes("broken") && target === "windows") {
         say(`the player with ${what} says so and runs no match`);
     }
     gone(broken);
+}
+
+// A player who comes back to a match that left the scene its kept objects are from
+if (steps.includes("kept")) {
+    const folder = join(players, `${name}-kept`), wrote = join(records, `${name}-kept.txt`), log = join(work, `players-${name}-kept-run.log`);
+    const program = join(folder, target === "windows" ? "Identities.exe" : "Identities");
+    gone(folder);
+    mkdirSync(folder, { recursive: true });
+    rmSync(wrote, { force: true });
+    await build("kept", program, ["-purr-menu", "-purr-kept"]);
+    if (!notOnLinux) {
+        if (target === "windows") await launch(program, ["-purr-kept", wrote], { log, limit: 200, what: "the player that comes back to a match" });
+        else onLinux(program, wrote, 200, log, "-purr-kept");
+        const said = existsSync(wrote) ? readFileSync(wrote, "utf8") : "it wrote nothing";
+        if (said !== "ok") fail(`the ${name} player that comes back to a match hasn't what the match kept: ${said}.\n${tail(log, 80)}`);
+        say(`the ${name} player that comes back to a match has what it kept from a scene that is gone`);
+    }
 }
 
 for (const line of measured) console.log("  " + line);

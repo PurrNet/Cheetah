@@ -17,7 +17,8 @@
 //   4. With all that in, worked out again over the scripts together: a method that changes simulation state and that
 //      nothing the simulation runs reaches (a button's, a UI script's) is made a [Command], where the lowering takes
 //      it as written. This changes who runs the code, and is said apart.
-//   5. The other fixes that keep what the script means (Keeps, below). Those that may not are offered, not applied.
+//   5. The other fixes that keep what the script means (Keeps, below), and Unity's NavMeshAgent made the match's
+//      (Porter.Agents.cs). Those that may not are offered, not applied.
 //   6. From 2 again until nothing changes, a few times at most. A script left alone as presentation that the lowering
 //      finds changing the match is made simulated, and the port planned again (Promote).
 

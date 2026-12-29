@@ -24,6 +24,7 @@
 #include "indexing.h"
 #include "purity.h"
 #include "edits.h"
+#include "made.h"
 #include "own_tests.h"
 #include "repeats.h"
 #include "host_words.h"
@@ -1440,6 +1441,42 @@ static void note_changes_visibility(const checker *c)
     if (code) code->changes_visibility = true;
 }
 
+static comp_mask entity_said(const checker *c, const expr *entity, loc at);
+
+// The code being checked changes others that have all of these, or any with none (decl.changes)
+static void note_changed(const checker *c, const comp_mask has)
+{
+    decl *code = reading_code(c);
+    if (!code) return;
+    for (int i = 0; i < code->changes.count; i++) {
+        if (mask_subset(code->changes.items[i], has)) return; // Said already, or more widely
+    }
+    vec_push(code->changes, has);
+}
+
+// The code being checked sets or removes components of `entity`, or of one it doesn't say where that's NULL.
+// `made`: the entity is one it has just made, by that Spawn or Scene.Load
+static void note_changes(const checker *c, const comp_mask comps, const expr *entity, const expr *made)
+{
+    decl *code = reading_code(c);
+    if (!code) return;
+    const decl *visibility = c->prog->visibility;
+    const bool hides = visibility && visibility->index >= 0 && mask_has(comps, visibility->index);
+    if (hides) code->changes_visibility = true;
+    if (made) {
+        if (hides) vec_push(code->hides_made, made->spawn_mask);
+    } else if (entity && entity->kind == E_THIS && code->kind == DECL_SYSTEM && code->per_entity) {
+        code->changes_own = true;
+        code->hides_own |= hides;
+    } else {
+        const comp_mask said = entity ? entity_said(c, entity, entity->at) : mask_none();
+        for (int i = 0; i < c->prog->components.count; i++) {
+            if (mask_has(comps, i)) note_changed(c, mask_or(said, mask_bit(i)));
+        }
+        code->hides_others |= hides;
+    }
+}
+
 static void note_makes(const checker *c, const comp_mask comps)
 {
     decl *code = reading_code(c);
@@ -1450,12 +1487,15 @@ static void note_makes(const checker *c, const comp_mask comps)
     vec_push(code->makes, comps);
 }
 
-// An entity is made with the component `arg` gives it: a Visibility that says anything (its group) hides what is
-// made, and one that says nothing shows it to everyone, as with none
-static void note_made_with(const checker *c, const expr *arg)
+// An entity is made of `comps`, with the component `arg` gives it: a Visibility that says anything (its group) hides
+// what is made, and one that says nothing shows it to everyone, as with none
+static void note_made_with(const checker *c, const expr *arg, const comp_mask comps)
 {
     if (!c->prog->visibility || arg->type_decl != c->prog->visibility || arg->bind == BIND_TYPE) return;
-    if (arg->kind != E_LITERAL || arg->inits.count) note_changes_visibility(c);
+    if (arg->kind == E_LITERAL && !arg->inits.count) return;
+    note_changes_visibility(c);
+    decl *code = reading_code(c);
+    if (code) vec_push(code->hides_made, comps);
 }
 
 // An async function being checked: it runs as a task, in a world, so it can
@@ -2795,10 +2835,12 @@ static type resolve_prefab_of(const checker *c, const type_ref *r, const loc at)
     bool any = !builds(c->prog); // (A package looked at alone has no game's prefabs)
     for (int i = 0; !any && i < c->prog->prefab_valued.count; i++) any = prefab_value_names(c->prog, made, c->prog->prefab_valued.items[i]);
     if (!any && diag_from_csharp(arg->at)) {
-        // A field typed by a simulated class (`public Mover playerPrefab;`) is a prefab with it on its root
-        diag_error(arg->at, "the project has no prefab with " STR_FMT " on its root GameObject", STR_ARG(held->name));
-        diag_note("drag a GameObject with " STR_FMT " into the Project window, then set the field to it in the "
-                  "Inspector", STR_ARG(held->name));
+        // A field typed by a simulated class (`public Mover playerPrefab;`) or by a component of a package's
+        // (`public PurrRigidbody puckPrefab;`) is a prefab with it on its root
+        char name[128];
+        host_type_name(arg->at, str_to_cstr(held->qualified), name, sizeof name);
+        diag_error(arg->at, "the project has no prefab with %s on its root GameObject", name);
+        diag_note("drag a GameObject with %s into the Project window, then set the field to it in the Inspector", name);
         return T_ERR;
     }
     if (!any) {
@@ -3146,6 +3188,33 @@ static bool method_in_place(const checker *c, const expr *receiver, const decl *
         if (p->mode == PARAM_MUT || p->type.kind == TY_WORLD || p->type.kind == TY_ACTION || p->type.kind == TY_QUERY) return false;
     }
     return slots_reach(c, receiver);
+}
+
+// A list, a map or a set in a list's element, a map's value or an array's element, handed to a function that changes
+// it: `Shuffle(hands[i].cards)`, `Pop(byName[key].cards)`. Generated code hands over its slot (gen_routine_call), so
+// nothing the function has may move the element while it runs, or share what the element is in: no World, no Action,
+// nothing else to change, and nothing with lists inside but a plain list, map or set of values.
+static bool arg_in_place(const checker *c, const expr *arg, const decl *m)
+{
+    const type_kind kind = arg->type.kind;
+    if (kind != TY_LIST && kind != TY_MAP && kind != TY_SET) return false;
+    if (c->parallel || m->kind != DECL_FUNCTION || !m->body || m->owner || m->is_extern || m->is_async || m->is_virtual || m->is_override) return false;
+    int changed = 0;
+    for (int i = 0; i < m->params.count; i++) {
+        const param *p = &m->params.items[i];
+        const type_kind k = p->type.kind;
+        if (p->is_out || k == TY_WORLD || k == TY_ACTION || k == TY_QUERY || k == TY_COMPONENT || k == TY_SINGLETON) return false;
+        if (p->mode == PARAM_MUT) {
+            changed++;
+        } else if (k == TY_LIST || k == TY_MAP || k == TY_SET) {
+            for (int f = 0; f < p->type.decl->fields.count; f++) {
+                if (holds_list(p->type.decl->fields.items[f].type)) return false;
+            }
+        } else if (holds_list(p->type)) {
+            return false;
+        }
+    }
+    return changed == 1 && slots_reach(c, arg);
 }
 
 // A field of a struct that's a list's element, a map's value or an array's
@@ -3782,12 +3851,39 @@ static void entity_reach(const checker *c, const expr *o, const decl **from, con
     if (!*from && !*spawn) *of = expected_of(c, o->type, o->at);
 }
 
+// The code being checked changes `entity` as a whole, whatever it has: it destroys or snaps it, or gives it a component,
+// a parent or another scene. One it has just made is nobody's to know of yet
+static void note_acts_on(const checker *c, const expr *entity, const loc at)
+{
+    decl *code = reading_code(c);
+    if (!code) return;
+    const decl *from = NULL, *of = NULL;
+    const expr *spawn = NULL;
+    entity_reach(c, entity, &from, &spawn, &of);
+    if (spawn) return;
+    if (entity->kind == E_THIS && code->kind == DECL_SYSTEM && code->per_entity) code->changes_own = true;
+    else note_changed(c, entity_said(c, entity, at));
+}
+
+// ...and unloads scenes: the scenes' own entities, as whoever sees a scene sees what's in it go
+static void note_unloads(const checker *c)
+{
+    for (int i = 0; i < c->prog->components.count; i++) {
+        if (c->prog->components.items[i]->is_scene) note_changed(c, mask_bit(i));
+    }
+}
+
 static void record_change(const checker *c, const expr *e, const comp_mask comps, change_sites *sites)
 {
     note_touches(c, comps, e->object);
-    if (c->prog->visibility && c->prog->visibility->index >= 0 && mask_has(comps, c->prog->visibility->index)) note_changes_visibility(c);
     change_site s = {comps, NULL, NULL, e->local_world, NULL};
     entity_reach(c, e->object, &s.from, &s.spawn, &s.of);
+    // (What an Add gives is mostly new to the entity: it's told by the entity, not by who has such components)
+    const bool adds = sites == &c->prog->adds;
+    const decl *visibility = c->prog->visibility;
+    if (adds) note_acts_on(c, e->object, e->at);
+    note_changes(c, !adds ? comps : visibility && visibility->index >= 0 ? mask_and(comps, mask_bit(visibility->index)) : mask_none(),
+                 e->object, s.spawn);
     vec_push(*sites, s);
 }
 
@@ -3830,6 +3926,18 @@ static decl *note_through(const checker *c, const expr *entity, decl *component,
         vec_push(prog->through_uses, u);
     }
     return of;
+}
+
+// The helper that says whether an entity has `of` (purr_at_<T>), for a change that asks as it's done
+static void note_through_type(const checker *c, decl *of, const loc at)
+{
+    program *prog = c->prog;
+    if (is_transform(prog, of)) record_transform(c, NULL, of->is_local, at, through_transform_what);
+    for (int i = 0; i < prog->through_uses.count; i++) {
+        if (prog->through_uses.items[i].of == of && !prog->through_uses.items[i].component) return;
+    }
+    const through_use u = {of, NULL, 0, at, c->system, true};
+    vec_push(prog->through_uses, u);
 }
 
 // A SetParent that gives a parent (ast.h, parent_site): whose the child and the parent are, as an Add's entity is said
@@ -5573,7 +5681,7 @@ static void check_arg_types(checker *c, expr *e, decl *m)
                        STR_ARG(p->name), type_name(arg->type));
             note_conversion(p->type, arg->type);
         } else if (p->mode == PARAM_MUT) {
-            if (through_element(arg)) {
+            if (through_element(arg) && !arg_in_place(c, arg, m)) {
                 diag_error(arg->at, "an indexed element can't be a 'mut' argument to '" STR_FMT "'", STR_ARG(m->name));
                 if (c->fields_ordered && holds_long_array(arg->type)) { // Nothing takes one out to put it back
                     diag_note("pass what holds the element as 'mut', with its index, and change it there: "
@@ -7407,7 +7515,7 @@ static type check_call(checker *c, expr *e)
             }
         }
         note_makes(c, e->spawn_mask);
-        for (int i = 0; i < e->args.count; i++) note_made_with(c, e->args.items[i]);
+        for (int i = 0; i < e->args.count; i++) note_made_with(c, e->args.items[i], e->spawn_mask);
         c->prog->spawned_mask = mask_or(c->prog->spawned_mask, e->spawn_mask);
         vec_push(c->spawns, e);
         note_spawn(c);
@@ -7808,8 +7916,10 @@ static type check_session_call(checker *c, expr *e)
         const expr *arg = e->args.items[0];
         const type t = check_expr(c, e->args.items[0]);
         if (t.kind == TY_STRING && arg->kind == E_STRING && !room_code(arg->text)) {
-            diag_error(arg->at, "\"" STR_FMT "\" can't be a room's code. A code has 6 characters: letters and digits, without "
-                       "I, O, 0 or 1", STR_ARG(arg->text));
+            // ...but a network whose rooms have names of any kind takes it (Unity's Purr Transport), which purrc can't see
+            diag_warning(arg->at, "\"" STR_FMT "\" can't be a room's code on PurrNet's relay. A code there has 6 characters: "
+                         "letters and digits, without I, O, 0 or 1", STR_ARG(arg->text));
+            diag_note("with Unity's Purr Transport any name works: pass it in a constant");
         } else if (t.kind != TY_ERROR && t.kind != TY_STRING && !type_assignable(T_INT_, t)) {
             diag_error(arg->at, "Session.Open takes a port, like 7777, or a room's code as text, like \"K7QF2M\"");
         }
@@ -8008,6 +8118,7 @@ static type check_scene_call(checker *c, expr *e)
             c->method->acts_turn = "keeps an entity across scene loads";
         }
         c->prog->keeps_scene = true;
+        if (kind == TY_ENTITY) note_acts_on(c, e->args.items[0], e->at);
         e->call = CALL_KEEP;
         return T_VOID_;
     }
@@ -8065,6 +8176,7 @@ static type check_scene_call(checker *c, expr *e)
         note_give(c, NULL, (str){0}, e->args.items[0], e->args.items[1]);
         record_transform(c, e->args.items[0], false, e->at, "Scene.Move");
         c->prog->moves_scene = true;
+        if (e->args.items[0]->type.kind == TY_ENTITY) note_acts_on(c, e->args.items[0], e->at);
         e->call = CALL_MOVE_SCENE;
         return T_VOID_;
     }
@@ -8276,7 +8388,8 @@ static type check_scene_call(checker *c, expr *e)
             text |= decl_holds_text(comp);
         }
         note_makes(c, e->spawn_mask);
-        for (int i = 1; i < e->args.count; i++) note_made_with(c, e->args.items[i]);
+        for (int i = 1; i < e->args.count; i++) note_made_with(c, e->args.items[i], e->spawn_mask);
+        if (switches && !local) note_unloads(c);
         vec_push(c->spawns, e);
         if (passed) note_act(c, local, e->at, switches ? (local ? "switches local scenes" : "switches scenes") : local ? "loads local scenes" : "loads scenes", true, text);
         if (passed && !local) c->method->acts_turn = switches ? "switches scenes" : "loads scenes";
@@ -8313,6 +8426,7 @@ static type check_scene_call(checker *c, expr *e)
         return T_ERR;
     }
     e->call = CALL_UNLOAD;
+    if (!local) note_unloads(c);
     if (passed) note_act(c, local, e->at, local ? "unloads local scenes" : "unloads scenes", false, false);
     if (passed && !local) c->method->acts_turn = "unloads scenes";
     return T_VOID_;
@@ -8655,6 +8769,15 @@ static bool entity_needs(const checker *c, const expr *e, comp_mask *needs, cons
     return false;
 }
 
+// All that is said of an entity where the code uses it, by what it is and by its type: none where that's nothing
+static comp_mask entity_said(const checker *c, const expr *entity, const loc at)
+{
+    comp_mask said = mask_none();
+    (void)entity_needs(c, entity, &said, 0);
+    const decl *of = expected_of(c, entity->type, at);
+    return of && of->index >= 0 ? mask_or(said, mask_bit(of->index)) : said;
+}
+
 // One more World call of a component, for whose it can be (world_reach): through `entity`, or of any entity
 // where that is NULL or says nothing. Every component the entity is known to have and the T its type says: a
 // call through an Entity<T> that isn't known to have its T asks for it as it runs (note_through), and one that
@@ -8664,12 +8787,7 @@ static void note_reach(const checker *c, world_reach *reach, const expr *entity,
     reach->any = true;
     reach->beyond |= !entity;
     if (reach->every) return;
-    comp_mask needs = mask_none();
-    if (entity) {
-        (void)entity_needs(c, entity, &needs, 0);
-        const decl *of = expected_of(c, entity->type, at);
-        if (of && of->index >= 0) needs = mask_or(needs, mask_bit(of->index));
-    }
+    const comp_mask needs = entity ? entity_said(c, entity, at) : mask_none();
     if (!mask_any(needs)) {
         reach->every = true;
         reach->needs.count = reach->above.count = 0;
@@ -8690,10 +8808,7 @@ static void note_reach_above(const checker *c, world_reach *reach, const expr *e
     reach->any = true;
     reach->beyond = true;
     if (reach->every) return;
-    comp_mask needs = mask_none();
-    (void)entity_needs(c, entity, &needs, 0);
-    const decl *of = expected_of(c, entity->type, at);
-    if (of && of->index >= 0) needs = mask_or(needs, mask_bit(of->index));
+    const comp_mask needs = entity_said(c, entity, at);
     if (!mask_any(needs)) {
         reach->every = true;
         reach->needs.count = reach->above.count = 0;
@@ -8770,6 +8885,7 @@ static void note_world_use(const checker *c, decl *component, const bool writes,
     decl *code = c->system;
     if (component->index >= 0) note_touches(c, mask_bit(component->index), entity);
     if (writes && component == c->prog->visibility) note_changes_visibility(c);
+    if (writes && component->index >= 0) note_changes(c, mask_bit(component->index), entity, NULL);
     world_use *u = NULL;
     for (int i = 0; i < code->world_uses.count && !u; i++) {
         if (code->world_uses.items[i].component == component) u = &code->world_uses.items[i];
@@ -8983,6 +9099,7 @@ static bool edit_allowed(checker *c, const expr *e, const decl *d, const param *
         return false;
     }
     if (world->mode != PARAM_MUT) {
+        if (world->given_refused) return false; // The Edit a call `at` an entity became, which is said there (given.inc)
         diag_error(e->object->at, "'" STR_FMT "' is read-only", STR_ARG(world->name));
         diag_note("to call Edit, declare the parameter as 'mut World " STR_FMT "'", STR_ARG(world->name));
         const fix f = {.kind = FIX_ADD_MUT, .at = e->object->at, .param = world};
@@ -10415,7 +10532,7 @@ static type check_method(checker *c, expr *e)
 
     const type obj = check_read(c, e->object, str_eq_c(e->name, "Has"));
     // A value of the game's type: its method's call says it (refuse_type_args), or picks the generic one
-    if (stray_type_arg && !named_receiver && !(obj.kind == TY_ENTITY && str_eq_c(e->name, "PatchVisibility"))
+    if (stray_type_arg && !named_receiver && !(obj.kind == TY_ENTITY && (str_eq_c(e->name, "PatchVisibility") || str_eq_c(e->name, "DestroyAlone")))
         && !(obj.kind == TY_LIST && e->block && (str_eq_c(e->name, "Select") || str_eq_c(e->name, "Fold")))
         && obj.kind != TY_ERROR && obj.kind != TY_STRUCT && obj.kind != TY_COMPONENT
         && obj.kind != TY_SINGLETON) {
@@ -10587,7 +10704,7 @@ static type check_method(checker *c, expr *e)
     }
     if (str_eq_c(e->name, "Send")) return check_send(c, e);
     // fighter.PickCard(0): a command, for that entity
-    if (!str_eq_c(e->name, "Add") && !str_eq_c(e->name, "Remove") && !str_eq_c(e->name, "Destroy") && !str_eq_c(e->name, "Snap")) {
+    if (!str_eq_c(e->name, "Add") && !str_eq_c(e->name, "Remove") && !str_eq_c(e->name, "Destroy") && !str_eq_c(e->name, "DestroyAlone") && !str_eq_c(e->name, "Snap")) {
         decl *const command = find_type(c, e->name, e->at);
         if (command && command->kind == DECL_EVENT && command->is_command) return check_command_call(c, e, command);
     }
@@ -10630,6 +10747,7 @@ static type check_method(checker *c, expr *e)
         component_placement(c->prog, transform, e->local_world, e->at);
         e->call = CALL_PARENT;
         if (e->args.items[0]->kind != E_DEFAULT) record_parent(c, e); // (null takes the parent away)
+        if (!e->local_world) note_acts_on(c, e->object, e->at);
         // Keeping the child where it is reads its Transform and writes it, a detach's too, and what's under the
         // parent goes by the parent's (transform_kept.inc)
         record_transform(c, e->object, e->local_world, e->at, "SetParent");
@@ -10706,10 +10824,31 @@ static type check_method(checker *c, expr *e)
         return T_VOID_;
     }
 
+    // entity.DestroyAlone<T>(): what is right under it and has a T, as the destroy is done, is let go of first and stays
+    // where it is. A walk of its children here would miss who is put under it in the same tick, and take back who left
+    if (str_eq_c(e->name, "DestroyAlone")) {
+        decl *const kept = e->type_arg.len ? find_type(c, e->type_arg, e->type_arg_at) : NULL;
+        if (e->args.count != 0 || !kept || kept->kind != DECL_COMPONENT || kept->is_scene || kept->is_local || e->local_world) {
+            diag_error(e->at, "DestroyAlone<T>() takes no arguments and the match component of the children it lets go of, on a match entity");
+            return T_ERR;
+        }
+        ensure_hierarchy(c->prog, false);
+        component_placement(c->prog, find_type(c, str_from("Transform"), e->at), false, e->at);
+        note_through_type(c, kept, e->at);
+        c->prog->through_changes[0] = c->prog->lets_go = true;
+        record_transform(c, NULL, false, e->at, "DestroyAlone"); // Each keeps its place, as a SetParent(default) has it
+        e->type_decl = kept;
+        e->call = CALL_DESTROY;
+        c->prog->uses_destroy = true;
+        if (passed) note_act(c, false, e->at, "destroys entities", false, false);
+        return T_VOID_;
+    }
+
     if (str_eq_c(e->name, "Destroy")) {
         e->call = CALL_DESTROY;
         if (e->args.count != 0) diag_error(e->at, "Destroy takes no arguments");
         c->prog->uses_destroy = true;
+        if (!e->local_world) note_acts_on(c, e->object, e->at);
         if (passed) note_act(c, e->local_world, e->at, e->local_world ? "destroys local entities" : "destroys entities", false, false);
         return T_VOID_;
     }
@@ -10756,6 +10895,7 @@ static type check_snap(checker *c, expr *e, decl *singleton)
         if (builds(c->prog)) singleton->snapped = true;
     }
     if (passed && !singleton) note_act(c, false, e->at, "snaps entities", false, false);
+    if (!singleton) note_acts_on(c, e->object, e->at);
     e->call = CALL_SNAP;
     e->type_decl = singleton;
     return T_VOID_;
@@ -11356,6 +11496,8 @@ static type binary_result(const program *prog, const tok_kind op, const type l, 
         if (is_scalar_number(l) && is_scalar_number(r)) return T_BOOL_;
         // Two values of one enum, by their numbers: Phase.Warmup < Phase.Playing as 0 < 5
         if (l.kind == TY_ENUM && same_type(l, r)) return T_BOOL_;
+        // Two entities, by age: the older is the lesser
+        if (l.kind == TY_ENTITY && r.kind == TY_ENTITY) return T_BOOL_;
         break;
     case T_EQ:
     case T_NE:
@@ -12989,7 +13131,7 @@ static type check_sort(checker *c, expr *e, const type list)
     }
     decl *changer = NEW(decl);
     changer->name = str_from("List.Sort");
-    if (through_element(e->object)) {
+    if (through_element(e->object) && (c->parallel || !slots_reach(c, e->object))) {
         diag_error(e->at, "sorting a list inside another list only sorts a copy");
         diag_note("sort it in a variable: 'mut var inner = rows[i]; inner.Sort(a, b) { ... } rows[i] = inner;'");
     } else {
@@ -18272,9 +18414,16 @@ static void check_startup(checker *c)
     prog->by_name.first = prog->by_c_name.first = prog->in_folders.first = NULL;
 }
 
+decl *setting_enum(const program *prog, const setting *s)
+{
+    return s->kind != TY_ENUM ? NULL : strcmp(s->name, "lateJoiners") == 0 ? prog->late_joiners : prog->prediction;
+}
+
 static void check_settings(checker *c)
 {
     program *prog = c->prog;
+    int64_t late_joiners = 0; // LateJoiners.Checked
+    loc late_limit_at = {0};
     for (int b = 0; b < prog->settings.count; b++) {
         const decl *block = prog->settings.items[b];
         c->unit = block->unit;
@@ -18292,8 +18441,7 @@ static void check_settings(checker *c)
                           STR_ARG(f->name));
                 continue;
             }
-            // An enum setting is one of the engine's enums: `prediction` a Prediction
-            f->type = (type){s->kind, s->kind == TY_ENUM ? prog->prediction : NULL};
+            f->type = (type){s->kind, setting_enum(prog, s)};
             const field *other = set_before(prog, b, i);
             if (other) {
                 diag_error(f->at, "'" STR_FMT "' is set twice", STR_ARG(f->name));
@@ -18359,6 +18507,24 @@ static void check_settings(checker *c)
                     diag_error(value->at, "timeout must be 2 to 3600 seconds, not %lld", (long long)seconds);
                 } else {
                     prog->timeout = (uint32_t)seconds;
+                }
+            } else if (str_eq_c(f->name, "lateJoiners")) {
+                if (!fold_int(value, &late_joiners) || late_joiners < 0 || late_joiners > 2) {
+                    late_joiners = 0;
+                    diag_error(value->at, "lateJoiners must be 'LateJoiners.Checked', 'LateJoiners.AlwaysChecked' or "
+                               "'LateJoiners.NeverChecked'");
+                }
+            } else if (str_eq_c(f->name, "lateJoinLimit")) {
+                int64_t seconds;
+                if (!fold_int(value, &seconds)) {
+                    diag_error(value->at, "lateJoinLimit must be a constant whole number of seconds, like 'lateJoinLimit = 60;'");
+                } else if (seconds < 1 || seconds > PURR_LATE_JOIN_MOST) {
+                    diag_error(value->at, "lateJoinLimit must be 1 to %d seconds, not %lld", PURR_LATE_JOIN_MOST, (long long)seconds);
+                    if (seconds < 1) diag_note("to take a player's copy of the match right away, set 'lateJoiners = LateJoiners.NeverChecked;'");
+                    else diag_note("for no time limit, set 'lateJoiners = LateJoiners.AlwaysChecked;'");
+                } else {
+                    prog->late_join = (int)seconds;
+                    late_limit_at = f->at;
                 }
             } else if (str_eq_c(f->name, "hostMigration")) {
                 const expr *known = bool_literal(value);
@@ -18457,6 +18623,12 @@ static void check_settings(checker *c)
         diag_error(prog->shard_range_at, "reach needs 'shards = true;'");
     }
     if (prog->shards && prog->shard_range > 0.0) ensure_shards(prog);
+    if (late_joiners && late_limit_at.line) {
+        diag_error(late_limit_at, "lateJoinLimit needs 'lateJoiners = LateJoiners.Checked;': %s",
+                   late_joiners == 1 ? "LateJoiners.AlwaysChecked has no time limit" : "LateJoiners.NeverChecked checks nothing");
+        diag_note("remove one of the two");
+    }
+    if (late_joiners) prog->late_join = late_joiners == 1 ? PURR_LATE_JOIN_ALWAYS : PURR_LATE_JOIN_NEVER;
     if (prog->predict_range > 0.0 && prog->owned_prediction) {
         diag_error(prog->predict_range_at, "predictionRange needs 'prediction = Prediction.Rollback;': "
                    "Prediction.Owned ignores it");
@@ -20177,7 +20349,7 @@ static void check_world_param(const decl *m, param *p, const int k)
         p->mode = PARAM_READ;
     }
     for (int j = 0; j < k; j++) {
-        if (m->params.items[j].type.kind != TY_WORLD) continue;
+        if (m->params.items[j].type.kind != TY_WORLD || m->params.items[j].given_refused) continue; // (That one's said: given.inc)
         diag_error(p->at, "a %s can only have one World parameter", what);
         p->type = T_ERR;
         return;
@@ -22729,6 +22901,18 @@ static void add_builtins(program *prog)
     vec_push(prediction->members, owned_member);
     prog->prediction = prediction;
 
+    // enum LateJoiners: how a player joins a Consensus match under way, the `lateJoiners` setting
+    decl *late_joiners = NEW(decl);
+    late_joiners->kind = DECL_ENUM;
+    late_joiners->name = str_from("LateJoiners");
+    late_joiners->builtin = true;
+    static const char *const late_joiner_names[] = {"Checked", "AlwaysChecked", "NeverChecked"};
+    for (int i = 0; i < (int)(sizeof late_joiner_names / sizeof late_joiner_names[0]); i++) {
+        const enum_member m = {str_from(late_joiner_names[i]), {0, 0, 0}, NULL, i};
+        vec_push(late_joiners->members, m);
+    }
+    prog->late_joiners = late_joiners;
+
     static const char *const io_errors[] = {"None", "NotFound", "AlreadyExists", "AccessDenied", "InvalidPath", "NotDirectory",
                                             "DirectoryNotEmpty", "OutOfSpace", "StorageUnavailable", "InvalidData", "Failed",
                                             "TimedOut"};
@@ -22881,6 +23065,7 @@ static void add_builtins(program *prog)
     vec_push(decls, visibility_group);
     vec_push(decls, visibility_component);
     vec_push(decls, prediction);
+    vec_push(decls, late_joiners);
     vec_push(decls, io_error);
     vec_push(decls, vertex);
     vec_push(decls, vertex3);
@@ -25458,6 +25643,41 @@ static void check_embed_attribute(const program *prog, decl *d, const attribute 
     if (prog->embedding) d->embed_tap = true;
 }
 
+// [Made] on a function that says what a component of a new entity starts as, from the others it's spawned with and where it
+// is (`[Made] void Place(mut Body body, Transform at, World world, Entity entity)`). A handler of EarlySpawned calls it, and
+// code that has just spawned the entity finds the component as it leaves it (made.h)
+static void check_made_attribute(decl *d, const attribute *attr)
+{
+    static const char *form = "[Made] void Place(mut Body body, Transform at, World world, Entity entity)";
+    decl *made = NULL;
+    int changed = 0, entities = 0;
+    const param *odd = NULL;
+    bool fits = d->kind == DECL_FUNCTION && d->body && !d->is_extern && !d->is_async && !d->is_worker && !d->is_build && !d->is_cached
+        && !d->type_params.count && d->result.kind == TY_VOID;
+    for (int i = 0; i < d->params.count && fits; i++) {
+        const param *p = &d->params.items[i];
+        if (p->type.kind == TY_COMPONENT && p->type.decl->kind == DECL_COMPONENT && !p->type.decl->is_local && !p->is_out) {
+            if (p->mode == PARAM_MUT) made = p->type.decl;
+            changed += p->mode == PARAM_MUT;
+        } else if (p->type.kind == TY_ENTITY) entities++;
+        else fits = p->type.kind == TY_WORLD && p->mode != PARAM_MUT;
+        if (!fits) odd = p;
+    }
+    if (attr->values.count || attr->args.count) diag_error(attr->at, "Made takes no arguments: '[Made]'");
+    else if (!fits || changed != 1 || entities > 1) {
+        diag_error(attr->at, "a [Made] function changes one component of a new entity, and can also take its other components, the World "
+                             "and the entity");
+        if (odd) diag_note("'" STR_FMT "' is none of those: this function takes it, or one it calls asks for it", STR_ARG(odd->name));
+        diag_note("write it like '%s'", form);
+    } else if (made->builtin) {
+        diag_error(attr->at, "[Made] can't be on a function that changes '" STR_FMT "', which is the engine's own", STR_ARG(made->name));
+        diag_note("change a component of the game's or a package's");
+    } else if (made->made_by && made->made_by != d) {
+        diag_error(attr->at, "'" STR_FMT "' already has a [Made] function, '" STR_FMT "'", STR_ARG(made->name), STR_ARG(made->made_by->name));
+        diag_note("put what this one does in it");
+    } else made->made_by = d;
+}
+
 static void check_tick_attribute(checker *c, decl *d, attribute *attr);
 static void check_step_attribute(checker *c, decl *d, attribute *attr, bool before);
 
@@ -25556,6 +25776,7 @@ static void check_attributes(checker *c)
                 else d->native_entry = true;
                 continue;
             }
+            if (str_eq_c(attr->name, "Made")) continue; // Read before the calls merge
             if (str_eq_c(attr->name, "SceneContainer")) {
                 if (attr->values.count || attr->args.count)
                     diag_error(attr->at, "'" STR_FMT "' takes no arguments", STR_ARG(attr->name));
@@ -25633,6 +25854,7 @@ static void check_attributes(checker *c)
                 suggest_consider_c(&s, "Each");
                 suggest_consider_c(&s, "SceneNumber");
                 suggest_consider_c(&s, "Embed");
+                suggest_consider_c(&s, "Made");
                 suggest_consider_c(&s, "Channel");
                 suggest_consider_c(&s, "Unordered");
                 suggest_consider_c(&s, "Secret");
@@ -28411,6 +28633,13 @@ bool check(program *prog)
     // are planned, from the code as written, and before the schedule, which goes by the code as it will run.
     // An editor reads the tree as written.
     infer_purity(prog);
+    // What can look at an entity its own run has just spawned (made.h): what makes two looks one goes by it, and so does
+    // the schedule
+    for (int i = 0; i < prog->decls.count; i++) {
+        const attribute *says = attribute_named(prog->decls.items[i], "Made");
+        if (says) check_made_attribute(prog->decls.items[i], says);
+    }
+    if (diag_error_count() == 0) find_made(prog);
     if (diag_error_count() == 0 && !prog->asset_metadata_only && !prog->calls_as_written) {
         merge_edits(prog); // Neighbouring Edits of one entity's component too (edits.c), first: a merged call's local would part them
         order_own_tests(prog); // And a row's own tests come before its reads of other entities (own_tests.c)
@@ -28523,6 +28752,7 @@ bool check(program *prog)
     settle_prefab_choices(&c);   // Before what they make is asked of
     keep_offered_transforms(&c); // Before the archetypes: an entity whose offered Transform nothing reaches has none
     derive_archetypes(&c);
+    settle_inputs(&c);
     derive_owned(&c);
     for (int i = 0; i < prog->handlers.count; i++) {
         const decl *h = prog->handlers.items[i];

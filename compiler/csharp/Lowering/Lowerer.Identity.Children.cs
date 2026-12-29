@@ -107,6 +107,7 @@ namespace PurrNet.Cheetah.CSharp
             // given, when the tick ends
             if (!(call.Parent is ExpressionStatementSyntax))
                 return RefuseAt(call, "PCS0528", $"Put `{call};` on its own line.");
+            sceneFreesAny = true; // ...of whatever class they are (Identity.Woken)
             return UnityDetachChildren() + "(" + TheWorld(call) + ", " + parent + ")";
         }
 

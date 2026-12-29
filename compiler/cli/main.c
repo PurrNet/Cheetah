@@ -302,6 +302,8 @@ static int command_main(const int argc, char **argv)
     const bool schedule = strcmp(command, "schedule") == 0;
     const bool replay = strcmp(command, "replay") == 0; // purr replay: the file a Consensus match is watched with
     const char *simulation = NULL; // replay --simulation
+    const char *source = NULL;     // ...--source: what the file is made of, in a file of its own
+    const char *unpack = NULL;     // ...and --unpack: the folder the game a source has goes into
     const char *project = NULL;    // unity and web --project: the PurrNet project the build is registered with
     bool project_said = false, token_fed = false;
     if (!run && !build && !unity && !page && !schedule && !replay) {
@@ -337,7 +339,7 @@ static int command_main(const int argc, char **argv)
     for (int i = 2; i < argc; i++) {
         const char *a = argv[i];
         const int left = argc - i - 1; // Arguments after this one
-        if (replay && a[0] == '-' && strcmp(a, "-o") && strcmp(a, "--simulation") && strcmp(a, "--assets") && strcmp(a, "--dev")
+        if (replay && a[0] == '-' && strcmp(a, "-o") && strcmp(a, "--simulation") && strcmp(a, "--source") && strcmp(a, "--unpack") && strcmp(a, "--assets") && strcmp(a, "--dev")
             && strcmp(a, "--define") && strcmp(a, "--project-packages")) {
             say_error("replay doesn't take '%s'; see `purr help replay`", a);
             free(defines);
@@ -625,6 +627,8 @@ static int command_main(const int argc, char **argv)
         else if (unity && strcmp(a, "--declarations") == 0) opts.declarations = true;
         else if (unity && strcmp(a, "--components") == 0) opts.declarations = opts.components = true;
         else if (replay && strcmp(a, "--simulation") == 0 && left) simulation = argv[++i];
+        else if (replay && strcmp(a, "--source") == 0 && left) source = argv[++i];
+        else if (replay && strcmp(a, "--unpack") == 0 && left) unpack = argv[++i];
         else if ((unity || build || run || schedule || replay) && strcmp(a, "--assets") == 0 && i + 1 < argc) opts.unity_assets = argv[++i];
         else if ((unity || build || page || schedule || run || replay) && strcmp(a, "--project-packages") == 0) {
             if (!left || !argv[i + 1][0] || argv[i + 1][0] == '-' || opts.project_packages) {
@@ -672,6 +676,8 @@ static int command_main(const int argc, char **argv)
                 else if ((unity || page) && strcmp(a, "--project") == 0) example = "--project pk_pub_...";
                 else if (unity && strcmp(a, "--staged") == 0) example = "--staged build/game";
                 else if (strcmp(a, "--simulation") == 0) example = "--simulation <the first line of player.simulation>";
+                else if (replay && strcmp(a, "--source") == 0) example = "--source game.prs";
+                else if (replay && strcmp(a, "--unpack") == 0) example = "--unpack game";
                 else if (run && strcmp(a, "--join") == 0) example = "--join K7QF2M";
                 else if (run && strcmp(a, "--connect") == 0) example = "--connect 127.0.0.1:7777";
                 else if (run && strcmp(a, "--port") == 0) example = "--port 7777";
@@ -752,8 +758,20 @@ static int command_main(const int argc, char **argv)
         free(defines);
         return 1;
     }
-    if (replay) {
-        if (!opts.output || !simulation || strlen(simulation) != 64 || strspn(simulation, "0123456789abcdef") != 64) {
+    const bool again = replay && purr_is_source(opts.folder);
+    if (again || unpack) {
+        const bool given = simulation || source || opts.unity_assets || opts.project_packages || opts.define_count || dev >= 0;
+        if (!again || given || !opts.output == !unpack) {
+            say_error(!again ? "--unpack takes a source `purr replay --source` wrote, like `purr replay game.prs --unpack game`"
+                      : given ? "a source says what its game was built with; give `purr replay %s` only -o or --unpack"
+                              : "a source needs a replay file to build, like `purr replay %s -o replay.prw`, or a folder to unpack into "
+                                "with --unpack", opts.folder);
+            free(defines);
+            return 2;
+        }
+        opts.release = true;
+    } else if (replay) {
+        if ((!opts.output && !source) || !simulation || strlen(simulation) != 64 || strspn(simulation, "0123456789abcdef") != 64) {
             say_error("replay needs the built game's simulation, 64 hex digits (the first line of purr unity's "
                       "player.simulation, or `simulation` in purr web's game.js), and a file to write, like "
                       "`purr replay game --simulation <id> -o replay.prw`");
@@ -908,7 +926,8 @@ static int command_main(const int argc, char **argv)
     } else if (page) {
         code = purr_web(root, &opts);
     } else if (replay) {
-        code = purr_replay(root, &opts, simulation);
+        code = unpack ? purr_replay_unpack(opts.folder, unpack) : again ? purr_replay_again(root, &opts)
+             : purr_replay(root, &opts, simulation, source);
     } else {
         char *program = purr_build(root, &opts);
         if (!program) code = 1;

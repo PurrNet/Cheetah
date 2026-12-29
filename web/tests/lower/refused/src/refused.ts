@@ -19,20 +19,6 @@ export class Ferry extends Simulated {
     }
 }
 
-export class Tangle extends Simulated {
-    static players: i32 = 0;
-    seat: i32 = 0;
-
-    @on(Events.PlayerJoined) static join(e: Events.PlayerJoined) {
-        Tangle.players++;
-        const p = Tangle.spawn({ owner: e.player });
-        p.seat = Tangle.players; // expect: PTS0002
-        const alias = p;
-        alias.seat++; // expect: PTS0002
-        Tangle.spawn().seat = 1; // expect: PTS0002
-    }
-}
-
 export class ViewTime extends Simulated { score = 0; } // expect: PTS0006
 export class Runner$ extends Simulated { score = 0; } // expect: PTS0006
 

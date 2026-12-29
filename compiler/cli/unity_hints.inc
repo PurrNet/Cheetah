@@ -65,8 +65,8 @@ typedef struct hint_kind {
 // The kinds the bake reads that aren't Unity's physics, and what it does with each. And after them, editorial: kinds
 // the bake has no code for that a developer would expect to move or stop things in the match, so their falling to
 // "Unity's" is a decision: the tests hold that the bake reads none of them
-// (unity_kinds_editorial_are_none_of_the_bakes). NavMeshAgent's "the path Navigation.FindPath gives" is what the
-// lowering says of an agent in simulated code too (NavigationWords, compiler/csharp/Lowering/Lowerer.cs): change the two together.
+// (unity_kinds_editorial_are_none_of_the_bakes). NavMeshAgent's "Make Simulated (PurrNavMeshAgent)" is what
+// the lowering says of one in simulated code too (NavigationWords, compiler/csharp/Lowering/Lowerer.cs): change the two together.
 static const hint_kind hints_named[] = {
     {"Transform", "simulated", "the object's position in the match, if the object is in the simulation", NULL, NULL, false, false},
     {"RectTransform", "simulated", "the object's position in the match, if the object is in the simulation", NULL, NULL, false, false},
@@ -76,8 +76,8 @@ static const hint_kind hints_named[] = {
 };
 static const hint_kind hints_editorial[] = {
     {"NavMeshAgent", "left", NULL,
-     "which the match doesn't run, so the agent doesn't move the object. Move it from a [Simulate] method along the path "
-     "Navigation.FindPath gives, or remove its simulated classes and body to keep it out of the match", NULL, true, false},
+     "which the match doesn't run, so the agent doesn't move the object. Right-click it in the Inspector and pick Make Simulated "
+     "(PurrNavMeshAgent), or remove the object's simulated classes and body to keep it out of the match", NULL, true, false},
     {"Animator", "left", NULL,
      "with Apply Root Motion, which the match doesn't run. Use a PurrAnimator instead, or turn Apply Root Motion off and "
      "move the object from a [Simulate] method", "m_ApplyRootMotion", true, false},

@@ -5,8 +5,71 @@
 Simulated code finds paths over walkable ground: the shortest path between two points, the nearest walkable point, and
 whether a straight walk along the ground is blocked. Every machine gets the same path, to the bit.
 
-A level made in code gives its walkable triangles itself, to a `Navigation.NavMesh`. Up is +Y, and the triangles face up.
-Build one from a mesh (see [Procedural geometry](geometry.md)), keep it in a field, and query it each tick.
+## An agent
+
+A `PurrNavMeshAgent` walks its entity to where you send it, over [ground your code gives](#ground-your-code-gives):
+
+```ts
+import { defineEntity, PurrNavMeshAgent, Simulated, simulate, Vec3, type i32 } from "@purrnet/cheetah";
+
+export class Chaser extends Simulated {
+    goal = new Vec3(8, 0, 8);
+    bites: i32 = 0;
+
+    @simulate chase(agent: PurrNavMeshAgent) {
+        agent.setDestination(this.goal);
+        if (agent.remainingDistance < 1.5) this.bites++;
+    }
+}
+
+export const ChaserEntity = defineEntity({
+    chaser: Chaser,
+    agent: new PurrNavMeshAgent({ speed: 3.5 }),
+});
+```
+
+- **The path is there in the tick you ask**, so what the agent says of it is right at once. `corners` is the whole path.
+- **It moves the object itself.** On an object with a dynamic body, make the body kinematic, or turn `updatePosition` off
+  and move the object by the agent's `desiredVelocity`.
+
+- **One you spawn can be sent as it comes**: `WolfEntity.spawn({ agent: { speed: 6, destination: this.den } })`. What that
+  returns has its `agent` at once too: `wolf.agent.setDestination(this.den);`.
+
+- **A HUD or an animation reads it** on any machine as simulated code does. To send it somewhere from there, send a
+  [command](commands.md).
+
+What agents don't do yet:
+
+- **They pass through each other.** None steers round another.
+- **They don't cross links**: a jump, a ladder or a door between two pieces of ground.
+
+## Ground your code gives
+
+A level made in code, a raft or a lift gives its own ground to walk. Agents walk it, and `Navigation.findPath` finds paths
+over it. It moves and turns with its object, and goes when that is destroyed.
+
+```ts
+import { Events, Geometry, Navigation, on, Simulated, Vec2, Vec3 } from "@purrnet/cheetah";
+
+export class Raft extends Simulated {
+    @on(Events.Spawned) build() {
+        const floor = new Geometry.Mesh();
+        floor.addGrid(Vec3.zero, new Vec2(10, 4), 1, 1);
+        Navigation.setGround(this, Navigation.NavMesh.fromMesh(floor));
+    }
+}
+```
+
+Its points are the object's own, so the mesh above lies round the raft wherever that is. Give it another mesh to change it, and
+an empty one to take it away. For what a mesh is made of, see [Procedural geometry](geometry.md).
+
+`Navigation.findPath(from, to)`, `Navigation.nearest(point)` and `Navigation.raycast(from, to)` ask all the ground your code
+has given, and answer as [a mesh's own calls](#what-it-answers) do.
+
+## A navigation mesh of your own
+
+To ask one mesh and no other ground, keep a `Navigation.NavMesh` in a field and query that. Up is +Y, and the triangles face
+up.
 
 The first corner is the start projected onto the mesh. On open ground a direct path usually
 has just two corners, the start and the goal. A turn can lie on a tile edge, and adjacent corners

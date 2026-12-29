@@ -147,7 +147,7 @@ func _join(player: int) -> void:
 		var rot := "0.5" if flat else "quaternion(0.0, 1.0, 0.0, 0.0)"
 		if not spawn.text.contains("position = %s;" % pos) or not spawn.text.contains("rotation = %s;" % rot) \
 				or not spawn.text.contains("out mut var room__position, out var room__rotation") \
-				or not spawn.text.contains("SpawnRoomUnder(world, this, 0, room__position, room__rotation,"):
+				or not spawn.text.contains("SpawnRoomUnder(this, 0, room__position, room__rotation,"):
 			failed += 1
 			printerr("FAIL packed root pose (%s): %s %s" % [pos, spawn.errors, spawn.text.left(1200)])
 	cases += 1
@@ -295,6 +295,20 @@ func make_car() -> void:
 		printerr("FAIL timeout: the game's settings should say it only when it isn't 5: '%s'" % waits.text.get_slice("\n", 1))
 	else:
 		print("ok   timeout, the default and another")
+	# Late joiners (Project Settings > Cheetah > Late Joiners, cheetah/late_joiners) too, and the limit of Checked alone
+	var written := PackedStringArray()
+	for one: Array in [[0, 20], [0, 60], [1, 60], [2, 20], [0, 9999]]:
+		var late := PurrLower.new()
+		late.set("late_joiners", one[0])
+		late.set("late_join_limit", one[1])
+		late.lower(stick, [], actions, "Test")
+		written.append(RegEx.create_from_string("late[^;]*;").search_all(late.text.get_slice("\n", 1)).reduce(func(all: String, found: RegExMatch) -> String: return all + found.get_string(), ""))
+	cases += 1
+	if written != PackedStringArray(["", "lateJoinLimit = 60;", "lateJoiners = LateJoiners.AlwaysChecked;", "lateJoiners = LateJoiners.NeverChecked;", "lateJoinLimit = 3600;"]):
+		failed += 1
+		printerr("FAIL late joiners: the game's settings should say what isn't the default, and the limit with Checked alone: '%s'" % "', '".join(written))
+	else:
+		print("ok   late joiners, the default, a limit and the others")
 	# Max players (Project Settings > Cheetah > Max Players, cheetah/max_players) is the game's setting
 	var mp := PurrLower.new()
 	mp.set("max_players", 8)

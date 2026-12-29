@@ -16,6 +16,7 @@
 #include "PurrMatch.h"
 #include "PurrSettings.h"
 #include "PurrTestCheck.h"
+#include "PurrTouch.h"
 
 IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, PurrTest, "PurrTest");
 
@@ -111,20 +112,30 @@ int32 UPurrBridgeCommandlet::Main(const FString& Params)
 	}
 	if (FParse::Param(*Params, TEXT("Play")))
 	{
-		FString Only;
+		FString Only, Share;
 		FParse::Value(*Params, TEXT("Only="), Only, false);
+		FParse::Value(*Params, TEXT("Share="), Share, false);
+		const bool bFirst = Only.IsEmpty() && (Share.IsEmpty() || Share.StartsWith(TEXT("1/")));
 		SaveStreamedLevel(); // What the project's C++ streams
-		if (Only.IsEmpty())
+		if (Share == TEXT("rest")) // All that what comes after Play's checks needs of them
+		{
+			Game->Shutdown();
+			GEngine->DestroyWorldContext(World);
+			World->DestroyWorld(false);
+			UE_LOG(LogTemp, Display, TEXT("PURR_TEST %s"), Failed ? TEXT("FAILED") : TEXT("PASSED"));
+			return Failed ? 1 : 0;
+		}
+		if (bFirst)
 		{
 			CheckPackages();
 		}
 		World->InitializeActorsForPlay(FURL()); // Else no Actor of it runs a script
 		World->BeginPlay();
-		if (Only.IsEmpty())
+		if (bFirst)
 		{
 			CheckPlay(Game, World);
 		}
-		CheckBlueprints(Game, World, Only);
+		CheckBlueprints(Game, World, Only, Share);
 		Game->Shutdown();
 		GEngine->DestroyWorldContext(World);
 		World->DestroyWorld(false);
@@ -214,9 +225,8 @@ int32 UPurrBridgeCommandlet::Main(const FString& Params)
 		{
 			Say(EKeys::W, IE_Pressed, 1.0f);
 			Say(EKeys::W, IE_Released, 0.0f);
-			const FTouchId Finger(INPUTDEVICEID_NONE, ETouchIndex::Touch2);
-			Player->PlayerInput->InputTouch(Finger, ETouchType::Began, FVector2D(40, 50), 1.0f, 0);
-			Player->PlayerInput->InputTouch(Finger, ETouchType::Ended, FVector2D(40, 50), 0.0f, 0);
+			SayTouch(*Player->PlayerInput, ETouchIndex::Touch2, ETouchType::Began, FVector2D(40, 50), 1.0f);
+			SayTouch(*Player->PlayerInput, ETouchIndex::Touch2, ETouchType::Ended, FVector2D(40, 50), 0.0f);
 		}
 		Player->PlayerInput->ProcessInputStack({}, 1.0f / 60.0f, false);
 		Match->Advance(1.0f / 60.0f);

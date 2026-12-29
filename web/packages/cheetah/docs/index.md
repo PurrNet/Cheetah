@@ -51,7 +51,7 @@ account, and rooms work in it.
 | [Physics](physics.md) and [2D physics](physics2d.md) | Bodies, colliders, joints, queries and characters, the same on every machine |
 | [Animation the match depends on](animator.md) | Animations every machine agrees on, with their events and bones |
 | [Behavior trees](behavior-trees.md) | AI that decides the same on every machine |
-| [Navigation](navigation.md) | Paths over walkable ground, rays along it, the nearest walkable point |
+| [Navigation](navigation.md) | Agents that walk where you send them, paths over walkable ground, the nearest walkable point |
 | [Procedural geometry](geometry.md) | Meshes made in code, and colliders made from them |
 | [Endless worlds](chunks.md) | Chunks streamed to the players near them |
 

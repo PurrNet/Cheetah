@@ -4,7 +4,7 @@
 
 export { Session, Simulation } from "./simulation.js";
 export type { ComponentRows } from "./rows.js";
-export type { ComponentOf, Disconnected, DisconnectReason, FieldOf, HostingMode, HotReloadDetail, LoadOptions, SessionResult, Status, TimeTravelOptions, TravelInfo } from "./simulation.js";
+export type { ComponentOf, Disconnected, DisconnectReason, FieldOf, HostingMode, HotReloadDetail, LateJoiners, LoadOptions, SessionResult, Status, TimeTravelOptions, TravelInfo } from "./simulation.js";
 export { AuthenticationResult, MatchAuthenticator } from "./authentication.js";
 export { PurrError } from "./errors.js";
 export type { PurrErrorCode } from "./errors.js";
@@ -54,6 +54,8 @@ export type { BodyType } from "./physics3d.js";
 export { Physics2D } from "./physics2d.js";
 export { Geometry, PurrMeshCollider } from "./geometry.js";
 export { Navigation, PathStatus } from "./navigation.js";
+export { PurrNavMeshAgent } from "./nav-agent.js";
+export type { PurrNavMeshAgentOptions } from "./nav-agent.js";
 export { Chunk, Chunks, Int3 } from "./chunks.js";
 export { Audience, Visibility, VisibilityGroup } from "./visibility.js";
 export { BehaviorStatus, BehaviorTree } from "./behavior-trees.js";

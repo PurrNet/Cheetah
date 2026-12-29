@@ -68,7 +68,7 @@ func put(r: Dictionary, at: Dictionary, message: String) -> bool:
 	var into: Dictionary = data._into
 	if into.get("op", "") == "call" or r.path == "" or not r.get("also", []).is_empty():
 		return false
-	var d := {"place": r.path, "node": {}, "list": {}, "to": into.get("to", ""), "name": into.get("at", ""), "at": at, "message": message, "turn": 0,
+	var d := {"bind": 0, "place": r.path, "node": {}, "list": {}, "to": into.get("to", ""), "name": into.get("at", ""), "at": at, "message": message, "turn": 0,
 		"past": false, "loose": false, "stuck": false, "index": "", "step": "", "tests": [], "reads": [], "far": []}
 	var loop: Dictionary = r.get("loop", {})
 	if r.cat == "shared":
@@ -76,6 +76,8 @@ func put(r: Dictionary, at: Dictionary, message: String) -> bool:
 		if r.get("whole", false):
 			d.place += "/[]"
 			d.list = r.get("of", {})
+			if into.get("op", "") == "=" and d.to != "":
+				d.to += "/[]"   # (an array of its own)
 		elif not loop.is_empty():
 			d.list = loop.get("list", {})
 			asks = loop.get("asks", [])
@@ -84,9 +86,11 @@ func put(r: Dictionary, at: Dictionary, message: String) -> bool:
 		d.loose = true
 		d.tests = asks.duplicate()
 	elif r.has("named"):
+		d.bind = r.named.id
 		d.node = r.named.get("of", {})
 		d.list = r.named.get("list", {})
 		d.loose = r.named.loose
+		d.tests = r.named.get("asks", []).duplicate()
 	else:
 		d.node = r.n
 	if d.node.get("k", "") in ["index", "data_get"]:
@@ -117,8 +121,7 @@ func put(r: Dictionary, at: Dictionary, message: String) -> bool:
 	# (Put in the same array, it may move the others along)
 	if into.get("list", "") != "" and into.list == d.place.left(d.place.rfind("/")) and (into.op in ["insert", "push_front"] or ending):
 		d.loose = true
-	for test in asking:
-		d.tests.append({"e": _said(test.e, at), "no": test.no, "reads": test.reads})
+	d.tests.append_array(around(at))
 	if _clashes(d):
 		return false
 	data._ids += 1
@@ -154,6 +157,16 @@ static func _never_both(p: Dictionary, q: Dictionary) -> bool:
 # ---------------------------------------------------------------------------
 # Tests
 
+## Those asked around the line being read, of `one`
+func around(one := {"k": ""}) -> Array:
+	return asking.map(func(test): return {"e": _said(test.e, one), "no": test.no, "reads": test.reads})
+
+
+## `tests` without those that what is at `path` was asked for
+static func still(tests: Array, path: String) -> Array:
+	return tests.filter(func(test): return not test.reads.any(func(read): return PurrLowerData._meets(path, read)))
+
+
 ## A test asked around what comes next: `if s.count < 3:`, or `no`, after its `else`
 func ask(e: Dictionary, no: bool) -> void:
 	asking.append({"e": e, "no": no, "reads": _read_by(e, "")} if PurrLowerData._calm(e) else {"e": {}, "no": no, "reads": []})
@@ -173,7 +186,7 @@ func _said(e: Variant, one: Dictionary) -> Variant:
 		return e.map(func(part): return _said(part, one))
 	if not e is Dictionary:
 		return e
-	if e.has("k") and PurrLowerData._alike(e, one):
+	if e.has("k") and (e.k == "name" and one.k == "name" and e.id == one.id or PurrLowerData._alike(e, one)):
 		return {"k": "name", "id": "_"}
 	if e.get("k", "") == "name":
 		var b := data._look(e.id)
@@ -194,6 +207,22 @@ func _read_by(e: Dictionary, but: String) -> Array:
 			var b := data._look(name)
 			out.append_array([b.path] if not b.is_empty() else data._chain(data._cls).map(func(c): return "%s.%s" % [c, name]))
 	return out
+
+
+## Whether the local `at`, which `slots.find_custom(...)` gave, isn't the -1 of one that found nothing, by what was asked
+func is_index(at: Dictionary) -> bool:
+	return asking.any(func(test): return test.e.get("k", "") != "" and _above(PurrLowerData._bare(test.e), test.no, at.id))
+
+
+static func _above(e: Dictionary, no: bool, name: String) -> bool:
+	if e.k == "binary" and e.op in ["and", "&&"] and not no:
+		return _above(PurrLowerData._bare(e.l), no, name) or _above(PurrLowerData._bare(e.r), no, name)
+	if e.k == "binary" and e.op in ["or", "||"] and no:
+		return _above(PurrLowerData._bare(e.l), no, name) or _above(PurrLowerData._bare(e.r), no, name)
+	if e.k != "binary" or e.l.k != "name" or e.l.id != name:
+		return false
+	var right := PurrLowerOrder.text(e.r)
+	return [e.op, right] in ([["<", "0"], ["==", "-1"], ["<=", "-1"]] if no else [[">=", "0"], ["!=", "-1"], [">", "-1"]])
 
 
 # ---------------------------------------------------------------------------
@@ -217,7 +246,7 @@ func changed(path: String) -> void:
 			with = {"loose": true, "turn": 0 if d.index != "" and step != "" else d.turn, "step": step if step != "" and d.step in ["", step] else "?"}
 		if d.far.any(func(read): return PurrLowerData._meets(path, read)):
 			with["stuck"] = true
-		var tests: Array = d.tests.filter(func(test): return not test.reads.any(func(read): return PurrLowerData._meets(path, read)))
+		var tests := still(d.tests, path)
 		if tests.size() < d.tests.size():
 			with["tests"] = tests
 		if not with.is_empty():
@@ -321,13 +350,13 @@ func replaced(on: Dictionary, path: String, v: Dictionary, itself: bool) -> void
 			shifted(path)
 
 
-## `slots.remove_at(i)`, `slots.clear()`, alone on a line
-func removed(on: Dictionary, path: String, name: String, args: Array) -> void:
+## `slots.remove_at(i)`, `slots.clear()`, alone on a line. `named`: the local that names what is taken out, `slots.erase(s)`
+func removed(on: Dictionary, path: String, name: String, args: Array, named := 0) -> void:
 	if name == "clear":
 		_own_now(on, null)
 	for id in all():
 		var d: Dictionary = all()[id]
-		if _under(d, on) if name == "clear" else not d.loose and data._taken_by(d.node, on, name, args):
+		if _under(d, on) if name == "clear" else (d.bind == named and not d.past if named != 0 else not d.loose and data._taken_by(d.node, on, name, args)):
 			_given(id)
 	if name != "clear":
 		shifted(path)
@@ -353,6 +382,7 @@ func _given(id: int) -> void:
 
 # What is read of copies of what was at `place` is of what is at `to` too from here on
 func _follow(place: String, to: String, line: int) -> void:
+	data._unseen(func(there): return PurrLowerData._meets(place, there))
 	for scope in data._scopes:
 		for b in scope.values():
 			if data._gone.has(b.id):

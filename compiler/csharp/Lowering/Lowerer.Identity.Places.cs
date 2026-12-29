@@ -305,8 +305,6 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (place.Other != null && place.Held == null)
             {
-                if (JustMade(place.Other, read))
-                    return "default";
                 if (!ChangedRow(read, place.Other))
                     ReadsWhatItChanges(read, place.Other, false, inWorld: true);
             }
@@ -399,6 +397,8 @@ namespace PurrNet.Cheetah.CSharp
                 return sized;
             if (ControllerAssignment(a) is string controller)
                 return controller;
+            if (AgentAssignment(a) is string sent)
+                return sent;
             if (WheelAssignment(a) is string wheel)
                 return wheel;
             if (Rigidbody2DAssignment(a) is string rigidbody2d)

@@ -82,14 +82,19 @@ event(PlayerJoined) Turret_Turn(query (with Turret) everyTurret, query (with She
 [Tick]
 system Turret_Fire(Transform transform, World world, with Turret)
 {
-    Spawn(Shell { Damage = 3 }, Box2D.Body { position = transform.position.xy, angle = Godot.Angle(transform.localRotation), velocity = float2(1, 0), spin = 2.0 }, GodotScene { scene = 0 });
-    Entity<Turret> mark = Spawn(GodotScene1_Turret(), Transform { localPosition = Godot.Place(transform.position.xy), localRotation = Godot.Turn(1.0) }, GodotScene { scene = 1 }, GodotUnder { node = world.Parent(this) });
+    mut Box2D.Body shellBody = GodotScene0_Box2D_Body();
+    shellBody.position = transform.position.xy;
+    shellBody.angle = Godot.Angle(transform.localRotation);
+    shellBody.velocity = float2(1, 0);
+    shellBody.spin = 2.0;
+    Spawn(Shell { Damage = 3 }, shellBody, GodotScene { scene = 0 }); // @spawn 0 Shell
+    Entity<Turret> mark = Spawn(GodotScene1_Turret(), Transform { localPosition = Godot.Place(transform.position.xy), localRotation = Godot.Turn(1.0) }, GodotScene { scene = 1 }, GodotUnder { node = world.Parent(this) }); // @spawn 1 Turret
     mark.SetParent(world.Parent(this), false);
-    Entity<Turret> saved = Spawn(GodotScene1_Turret(), Transform { localPosition = Godot.Place(GodotScene1__position()), localRotation = Godot.Turn(GodotScene1__rotation()) }, GodotScene { scene = 1 }, GodotUnder { node = this });
+    Entity<Turret> saved = Spawn(GodotScene1_Turret(), Transform { localPosition = Godot.Place(GodotScene1__position()), localRotation = Godot.Turn(GodotScene1__rotation()) }, GodotScene { scene = 1 }, GodotUnder { node = this }); // @spawn 1 Turret
     saved.SetParent(this, false);
-    Entity<Turret> straight = Spawn(GodotScene1_Turret(), Transform { localPosition = Godot.Place(GodotScene1__position()), localRotation = Godot.Turn(0.0) }, GodotScene { scene = 1 }, GodotUnder { node = this });
+    Entity<Turret> straight = Spawn(GodotScene1_Turret(), Transform { localPosition = Godot.Place(GodotScene1__position()), localRotation = Godot.Turn(0.0) }, GodotScene { scene = 1 }, GodotUnder { node = this }); // @spawn 1 Turret
     straight.SetParent(this, false);
-    Entity<Turret> aimed = Spawn(GodotScene1_Turret(), Transform { localPosition = GodotPlaceUnder(world, this, Godot.Place(float2(0, -1))), localRotation = GodotTurnUnder2D(world, this, Godot.Turn(1.0)) }, GodotScene { scene = 1 }, GodotUnder { node = this });
+    Entity<Turret> aimed = Spawn(GodotScene1_Turret(), Transform { localPosition = GodotPlaceUnder(world, this, Godot.Place(float2(0, -1))), localRotation = GodotTurnUnder2D(world, this, Godot.Turn(1.0)) }, GodotScene { scene = 1 }, GodotUnder { node = this }); // @spawn 1 Turret
     aimed.SetParent(this, false);
 }
 
@@ -98,6 +103,8 @@ float3 GodotPlaceUnder(World world, Entity above, float3 at)
 {
     return world.Has<Transform>(above) ? Math.Transform(Math.Inverse(world.LocalToWorld(above)), at) : at;
 }
+
+Box2D.Body GodotScene0_Box2D_Body() { return Box2D.Body { }; } // @scene 0 Box2D.Body
 
 Turret GodotScene1_Turret() { return Turret { }; } // @scene 1 Turret
 

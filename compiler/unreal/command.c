@@ -11,7 +11,8 @@
 
 static const char usage[] = "usage: purr unreal <Source folder>... -o <folder> [--title <name>] [--level <the open level's name>] [--physics] [--attached] [--animator] [--life-spans] [--centered] [--gravity <cm/s2>]\n"
                             "                   [--library <folder>] [--library-class <name>]...\n"
-                            "                   [--tick-rate <1 to 1000>] [--max-players <1 to 65536>] [--timeout <2 to 3600>] [--host-migration] [--owners-alone] [--max-rewind <seconds>]\n"
+                            "                   [--tick-rate <1 to 1000>] [--max-players <1 to 65536>] [--timeout <2 to 3600>]\n"
+                            "                   [--late-joiners <always, never or 1 to 3600 seconds>] [--host-migration] [--owners-alone] [--max-rewind <seconds>]\n"
                             "                   [--prediction <rollback, delay or owned>] [--prediction-range <cm>]\n"
                             "                   [--object-channels <number>,<number>...] [--project <the .uproject's folder>]\n"
                             "       purr unreal --shared <the .uproject's folder>\n";
@@ -85,12 +86,13 @@ static bool names(const source *s, const char *word)
     return false;
 }
 
-// The plugin's own simulated classes, a file a class, of those the project's code or its level names: unreal_lower leaves
-// out one that only code of this machine's names
+// The plugin's own simulated classes, a file a class, of those the project's code or its level names, or one of these does:
+// unreal_lower leaves out one that only code of this machine's names
 static void take_library(found *f, const found *library)
 {
     const int own = f->files.count;
-    for (int i = 0; i < library->files.count; i++) {
+    VEC(source) taken = {0};
+    for (int i = library->files.count; i-- > 0;) { // One names those before it alone: UPurrPathFollowing walks a UPurrCharacterMovement
         const source *s = &library->files.items[i];
         const char *name = strrchr(s->path, '/') + 1, *end = strrchr(name, '.');
         char *word = arena_alloc((size_t)(end - name) + 1);
@@ -98,9 +100,11 @@ static void take_library(found *f, const found *library)
         word[end - name] = '\0';
         bool named = false;
         for (int k = 0; k < own && !named; k++) named = names(&f->files.items[k], word);
+        for (int k = 0; k < taken.count && !named; k++) named = names(&taken.items[k], word);
         for (int k = 0; k < library->classes.count && !named; k++) named = strstr(library->classes.items[k], word) != NULL;
-        if (named) vec_push(f->files, *s);
+        if (named) vec_push(taken, *s);
     }
+    for (int i = taken.count; i-- > 0;) vec_push(f->files, taken.items[i]);
 }
 
 // The whole number `said`, from `least` to `most`. False, with an error said, for anything else
@@ -137,7 +141,7 @@ int purr_unreal(const int argc, char **argv)
 {
     if (argc == 4 && strcmp(argv[2], "--shared") == 0) return unreal_shared(argv[3], NULL) ? 0 : 1;
     const char *out = NULL, *project = NULL;
-    unreal_game game = {.title = "Game", .level = "Main", .gravity = -980, .tick_rate = 60, .max_players = 16, .timeout = 5, .objects = 0xE7};
+    unreal_game game = {.title = "Game", .level = "Main", .gravity = -980, .tick_rate = 60, .max_players = 16, .timeout = 5, .late_join_limit = 20, .objects = 0xE7};
     found f = {0}, library = {0};
     VEC(const char *) folders = {0};
     for (int i = 2; i < argc; i++) {
@@ -159,6 +163,16 @@ int purr_unreal(const int argc, char **argv)
             if (!whole_of("--max-players", argv[++i], 1, 65536, &game.max_players)) return 2;
         } else if (strcmp(argv[i], "--timeout") == 0 && i + 1 < argc) {
             if (!whole_of("--timeout", argv[++i], 2, 3600, &game.timeout)) return 2;
+        } else if (strcmp(argv[i], "--late-joiners") == 0 && i + 1 < argc) {
+            const char *said = argv[++i];
+            game.late_joiners = strcmp(said, "always") == 0 ? "AlwaysChecked" : strcmp(said, "never") == 0 ? "NeverChecked" : NULL;
+            char *end;
+            const long seconds = strtol(said, &end, 10);
+            if (!game.late_joiners && (end == said || *end || seconds < 1 || seconds > 3600)) {
+                say_error("--late-joiners takes always, never, or a whole number of seconds from 1 to 3600, not '%s'", said);
+                return 2;
+            }
+            game.late_join_limit = game.late_joiners ? 20 : (int)seconds;
         } else if (strcmp(argv[i], "--max-rewind") == 0 && i + 1 < argc) {
             char *end;
             game.max_rewind = strtof(argv[++i], &end);

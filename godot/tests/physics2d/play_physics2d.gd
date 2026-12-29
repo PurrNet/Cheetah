@@ -5,7 +5,7 @@
 ## by move_and_slide. Prints the table of both and the tolerance each is held to.
 extends SceneTree
 
-const BODIES := ["Deck", "Cargo", "Crate", "Ball", "TileBox", "Bob", "Slider", "Weight", "Hero", "Drop", "Riser", "Jumper", "Cart", "Lift", "Rider", "LiftRider", "Bouncer", "Drifter", "PressLeft", "PressRight", "PressBall", "Climber", "Pushed", "Pusher", "Ducker", "Press"]
+const BODIES := ["Deck", "Cargo", "Crate", "Ball", "TileBox", "Bob", "Slider", "Weight", "Hero", "Drop", "Riser", "Jumper", "Cart", "Lift", "Rider", "LiftRider", "Bouncer", "Drifter", "PressLeft", "PressRight", "PressBall", "Climber", "Pushed", "Pusher", "Ducker", "Press", "Slipper", "Faller"]
 const TICKS := 360
 var twin := {}
 var record := {}   # name: {tick: Vector2}
@@ -103,6 +103,11 @@ func _parity(failures: PackedStringArray) -> void:
 	rows.append(_row(failures, "crate at rest on the floor, y (tick 300)", _at("Crate", 300).y, _twin("Crate", 300 + best).y, 1.5))
 	rows.append(_row(failures, "ball at rest on the floor, y (tick 300)", _at("Ball", 300).y, _twin("Ball", 300 + best).y, 1.5))
 	rows.append(_row(failures, "box at rest on the TileMapLayer, y (tick 300)", _at("TileBox", 300).y, _twin("TileBox", 300 + best).y, 1.5))
+	# Pressed against a wall of tiles as they fall, one missing behind its face: they slide down it, in free fall
+	rows.append(_row(failures, "box down a wall of tiles with a hole behind, y (tick 85)", _at("Slipper", 85).y, _twin("Slipper", 85 + best).y, 24.0))
+	rows.append(_row(failures, "...held by its face, x (tick 85)", _at("Slipper", 85).x, _twin("Slipper", 85 + best).x, 1.5))
+	rows.append(_row(failures, "character down it, y (tick 80, a tick is 22 pixels there)", _at("Faller", 80).y, _twin("Faller", 80).y, 24.0))
+	rows.append(_row(failures, "...held by its face, x (tick 80)", _at("Faller", 80).x, _twin("Faller", 80).x, 1.5))
 	rows.append(_row(failures, "crate in free fall, y (tick 15)", _at("Crate", 15).y, _twin("Crate", 15 + best).y, 2.0))
 	rows.append(_row(failures, "groove's slider at its end, y (tick 300)", _at("Slider", 300).y, _twin("Slider", 300 + best).y, 1.5))
 	rows.append(_row(failures, "spring's weight, mean y over ticks 300-360", _mean("Weight", 300, TICKS, 0), _mean("Weight", 300, TICKS, best, true), 2.0))

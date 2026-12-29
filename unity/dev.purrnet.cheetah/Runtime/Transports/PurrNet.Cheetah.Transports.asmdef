@@ -24,6 +24,16 @@
             "name": "dev.purrnet.purrnet",
             "expression": "1.27.0-beta.1",
             "define": "PURR_PURRNET_RECEIVE"
+        },
+        {
+            "name": "dev.purrnet.purrnet",
+            "expression": "1.27.0-beta.13",
+            "define": "PURR_PURRNET_DISCOVERY"
+        },
+        {
+            "name": "com.unity.modules.unitywebrequest",
+            "expression": "1.0.0",
+            "define": "PURR_UNITY_WEB_REQUEST"
         }
     ],
     "noEngineReferences": false

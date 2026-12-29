@@ -21,6 +21,8 @@ namespace PurrNet.Cheetah.Editor
         Component manager;
         Component transport;     // ...or this carries it
         int managerRate;
+        bool joinsRooms;         // Consensus rooms, whose matches one can join late
+        PurrLateJoiners late;
         bool transportSays;
         string note;
         Color noteColor;
@@ -181,6 +183,29 @@ namespace PurrNet.Cheetah.Editor
             if (transportSays) EditorGUILayout.LabelField("On PurrNet, the transport's own timeout decides when a silent player is dropped. This one is used in Consensus rooms and with Session.Connect.", EditorStyles.wordWrappedMiniLabel);
         }
 
+        // How this machine joins a Consensus match under way: the game's setting unless the runner has its own. No other
+        // Hosting Mode has a match to check
+        void LateJoiners()
+        {
+            var how = serializedObject.FindProperty(PurrRunner.LateJoinersField);
+            EditorGUILayout.PropertyField(how, new GUIContent("Late Joiners", how.tooltip));
+            if (how.hasMultipleDifferentValues) return;
+            var limit = serializedObject.FindProperty(PurrRunner.LateJoinLimitField);
+            if (Event.current.type == EventType.Layout) late = (PurrLateJoiners)how.intValue;
+            if (late == PurrLateJoiners.Checked)
+                using (new EditorGUI.IndentLevelScope()) EditorGUILayout.PropertyField(limit, new GUIContent("Late Join Limit", limit.tooltip));
+            else if (late == PurrLateJoiners.ProjectDefault)
+            {
+                var game = PurrMatchSettings.Values;
+                EditorGUILayout.LabelField(game.lateJoiners switch
+                {
+                    PurrMatchLateJoiners.AlwaysChecked => "The project's: Always Checked.",
+                    PurrMatchLateJoiners.NeverChecked => "The project's: Never Checked.",
+                    _ => $"The project's: Checked, for up to {game.lateJoinLimit} seconds.",
+                }, EditorStyles.wordWrappedMiniLabel);
+            }
+        }
+
         public override void OnInspectorGUI()
         {
             serializedObject.Update();
@@ -203,6 +228,7 @@ namespace PurrNet.Cheetah.Editor
                 transport = managed ? null : targets.Select(t => PurrHostingGUI.Transport((PurrRunner)t)).FirstOrDefault(t => t != null);
                 hosting = managed || mode.hasMultipleDifferentValues ? PurrHostingMode.ProjectDefault
                     : transport != null ? PurrHostingMode.PlayerHosted : PurrRunner.HostingOf((PurrHostingMode)mode.intValue);
+                joinsRooms = managed ? room : hosting == PurrHostingMode.Consensus;
                 managerRate = targets.Select(t => PurrRunner.ManagerTickRate(((PurrRunner)t).gameObject.scene)).FirstOrDefault(rate => rate > 0);
                 transportSays = targets.Any(t => PurrHostingGUI.TransportSaysLost((PurrRunner)t));
                 note = null;
@@ -249,6 +275,7 @@ namespace PurrNet.Cheetah.Editor
             Header("Simulation Settings");
             TickRate();
             Timeout();
+            if (joinsRooms) LateJoiners();
 
             // The rest, folded. The address and port a Player Hosted game's start flags use (this computer, 5000), arguments,
             // relay and a key of the runner's own are set from code.
@@ -261,7 +288,7 @@ namespace PurrNet.Cheetah.Editor
                 {
                     if (!managed && transport == null)
                         using (new EditorGUI.DisabledScope(Application.isPlaying)) PurrHostingGUI.Override(mode);
-                    DrawPropertiesExcluding(serializedObject, "m_Script", server.name, client.name, address.name, port.name, mode.name, region.name, key.name, relay.name, PurrRunner.TickRateField, PurrRunner.OverrideTickRateField, PurrRunner.TimeoutField, PurrRunner.OverrideTimeoutField, nameof(PurrRunner.arguments));
+                    DrawPropertiesExcluding(serializedObject, "m_Script", server.name, client.name, address.name, port.name, mode.name, region.name, key.name, relay.name, PurrRunner.TickRateField, PurrRunner.OverrideTickRateField, PurrRunner.TimeoutField, PurrRunner.OverrideTimeoutField, PurrRunner.LateJoinersField, PurrRunner.LateJoinLimitField, nameof(PurrRunner.arguments));
                 }
             }
             serializedObject.ApplyModifiedProperties();

@@ -1,0 +1,3 @@
+PCS0548 Put a PurrNavigationAgent3D, which has the same members, under this node in its place, and write `PurrNavigationAgent3D` here.
+PCS0533 Set `agent.TargetPosition` in its own statement: `agent.TargetPosition = ...;`
+PCS0524 The nodes under `one` spawn with it at the end of the tick >> Set a field of `one`'s own here >> [On<Events.EarlySpawned>]

@@ -1,0 +1,65 @@
+// A chaser's Blueprint
+prefab Class_AChaser
+{
+    ASimulatedActor;
+    AChaser;
+    UPurrPathFollowing { };
+    UPurrCharacterMovement;
+    Transform;
+    Box3D.Body { type = Box3D.BodyType.Kinematic };
+    Box3D.Target;
+    Box3D.Capsule { radius = 34, height = 176, rotation = quaternion.AxisAngle(float3(1, 0, 0), Math.Radians(90)) };
+}
+
+// A floor of 20 by 10 meters with a wall that a gap goes round, an island beside it, a raft, and who walks them
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(Navigation.Surfaces { all = [Navigation.Surface { baked = Navigation.Baked.Nav_Rig }, Navigation.Surface { baked = Navigation.Baked.Nav_Rig_Large }] });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(1000, 500, -50) }, Box3D.Box { size = float3(2000, 1000, 100) });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(950, 400, 150) }, Box3D.Box { size = float3(100, 800, 300) });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(2300, 300, -50) }, Box3D.Box { size = float3(200, 200, 100) });
+    // Round the wall
+    Walks(AChaser { Lane = 1, Goal = float3(1200, 100, 0) }, float3(200, 100, 91));
+    // After one that goes to and fro, asked each tick
+    Entity prey = Spawn(ASimulatedActor, APrey, Transform { localPosition = float3(1800, 200, 0) });
+    Walks(AChaser { Lane = 2, Prey = prey }, float3(1500, 700, 91));
+    // Into what the NavMesh doesn't know of
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(450, 250, 100) }, Box3D.Box { size = float3(20, 180, 200) });
+    With(AChaser { Lane = 3, Goal = float3(700, 250, 0) }, UPurrPathFollowing { BlockDetectionTime = 1 }, float3(100, 250, 91));
+    // To an island with no way there: as near as it comes, and not at all
+    Walks(AChaser { Lane = 4, Goal = float3(2300, 300, 0) }, float3(1500, 400, 91));
+    With(AChaser { Lane = 5, Goal = float3(2300, 300, 0) }, UPurrPathFollowing { bAllowPartialPath = false }, float3(1200, 300, 91));
+    // With no ground near it, and with none for its agent
+    Walks(AChaser { Lane = 6, Goal = float3(700, 500, 0) }, float3(-5000, -5000, 91));
+    With(AChaser { Lane = 7, Goal = float3(700, 500, 0) }, UPurrPathFollowing { Agent = "Small" }, float3(1200, 500, 91));
+    // Sent elsewhere on its way, then stopped
+    Walks(AChaser { Lane = 8, Goal = float3(700, 450, 0), Then = float3(700, 500, 0), ThenAt = 30, StopAt = 50 }, float3(100, 450, 91));
+    // Paused for a while
+    Walks(AChaser { Lane = 9, Goal = float3(700, 600, 0), PauseAt = 40, ResumeAt = 70 }, float3(100, 600, 91));
+    // On a raft whose own code makes its ground
+    Spawn(ASimulatedActor, ARaft, Transform { localPosition = float3(0, -1000, 0) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target, Box3D.Box { size = float3(1000, 400, 40) });
+    Walks(AChaser { Lane = 10, Goal = float3(400, -900, 20) }, float3(-400, -1000, 111));
+    // Straight there, with no path
+    Walks(AChaser { Lane = 11, Goal = float3(1150, 700, 0), bStraight = true }, float3(1500, 550, 91));
+    // Asked as it spawns, in the air
+    Walks(AChaser { Lane = 12, Goal = float3(700, 750, 0), GoAt = -1 }, float3(100, 750, 250));
+    // The ground of another agent, which isn't as wide
+    With(AChaser { Lane = 13, Goal = float3(1300, 200, 0) }, UPurrPathFollowing { Agent = "LARGE" }, float3(1700, 120, 91));
+    // ...which a wider one walks by itself, as it fits no smaller agent's
+    With(AChaser { Lane = 16, Goal = float3(1450, 290, 0), GoAt = 100 }, UPurrPathFollowing { }, float3(1750, 290, 91), 60);
+    // Sent by another
+    Entity minion = Walks(AChaser { Lane = 14, GoAt = 1000 }, float3(100, 900, 91));
+    Spawn(ASimulatedActor, ABoss { Minion = minion, Goal = float3(600, 900, 0) }, Transform);
+    // Exactly there, and there already
+    Walks(AChaser { Lane = 15, Goal = float3(300, 350, 0), Radius = 0, Then = float3(300, 350, 0), ThenAt = 100 }, float3(100, 350, 91));
+    // Sent by what makes it, in the tick it's made
+    Spawn(ASimulatedActor, ANest { Kind = Class_AChaser }, Transform);
+}
+
+Entity Walks(AChaser chaser, float3 at) { return With(chaser, UPurrPathFollowing { }, at); }
+
+Entity With(AChaser chaser, UPurrPathFollowing path, float3 at, float radius = 34)
+{
+    return Spawn(ASimulatedActor, chaser, path, UPurrCharacterMovement, Transform { localPosition = at }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+                 Box3D.Capsule { radius = radius, height = 176, rotation = quaternion.AxisAngle(float3(1, 0, 0), Math.Radians(90)) });
+}

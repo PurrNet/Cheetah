@@ -52,12 +52,9 @@ simulated parent and neither is a physics body, both values are local to that pa
 For example, a 2D stamp saved at (36, 22) with a rotation of 0.75 radians keeps that rotation
 when you override only its position. If you override only the rotation, its local offset stays (36, 22).
 
-In simulated GDScript, the local returned by `instantiate()` is only for setting up and adding the node.
-You can write `p.number = joined` before adding it. You can't save the node itself in a field
-(`last_player = p`), either before or after `add_child(p)` or `add_sibling(p)` (PGD0065).
-
-To find that player later, save its number when you spawn it. On a later tick, loop over
-`Simulated.find_all(Player)` and compare each player's `number` with the saved number.
+For the rest of its run, the code that made a node can use it as any other: its fields, its functions, its place, its body
+(`p.linear_velocity = Vector3.UP`) and the nodes in its exported fields (`p.gun.ammo = 3`). All of that is part of the spawn.
+Its own `#@on(early_spawned)` runs at the end of the tick, after those lines.
 
 Where it goes is the line that adds it, as in Godot:
 
@@ -173,6 +170,37 @@ simulated code reads that player's input too, with nothing to write.
 
 To give each child its own owner instead, turn off **Project Settings > Cheetah > Propagate Ownership**
 ([A game's settings](settings.md)).
+
+### A player's own object
+
+To get the node that stands for a player, look through its class for the one whose `owner_id` is that player:
+
+```gdscript
+class_name WalletPlayer
+extends SimulatedIdentity
+
+var coins := 100
+```
+
+The shop then takes the buyer's coins:
+
+```gdscript
+class_name Shop
+extends SimulatedIdentity
+
+var sold := 0
+
+
+#@command @sender
+func buy(sender: int, price: int) -> void:
+	for buyer: WalletPlayer in Simulated.find_all(WalletPlayer):
+		if buyer.owner_id != sender:
+			continue
+		if buyer.coins >= price:
+			buyer.coins -= price
+			sold += 1
+		return
+```
 
 A player takes or hands back an object by sending a command: see [Commands](commands.md).
 

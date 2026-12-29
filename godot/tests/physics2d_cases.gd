@@ -270,9 +270,10 @@ func _tiles() -> void:
 	layer.set_cell(Vector2i(4, 1), 0, Vector2i(1, 0))
 	layer.set_cell(Vector2i(-1, 1), 0, Vector2i(1, 0), TileSetAtlasSource.TRANSFORM_FLIP_H)
 	var lowered := _lower(_root([layer]))
-	_case("a TileMapLayer: one static body, its 10 full tiles 2 boxes (4 by 2, 1 by 2), its slopes polygons (one flipped)", lowered,
-		["Box2D.Body { type = Box2D.BodyType.Static, position = float2(0.0, 100.0) }, Box2D.Box { size = float2(256.0, 128.0), offset = float2(128.0, 64.0), friction = 1.0 }",
-			"Box2D.Part { of = body_0 }, Box2D.Box { size = float2(64.0, 128.0), offset = float2(32.0, 192.0), friction = 1.0 }",
+	_case("a TileMapLayer: one static body, its 10 full tiles an outline and 2 boxes a quarter of a tile inside it, its slopes polygons (one flipped)", lowered,
+		["Box2D.Body { type = Box2D.BodyType.Static, position = float2(0.0, 100.0) }, Box2D.Box { size = float2(224.0, 96.0), offset = float2(128.0, 64.0), friction = 1.0 }",
+			"Box2D.Part { of = body_0 }, Box2D.Box { size = float2(32.0, 128.0), offset = float2(32.0, 176.0), friction = 1.0 }",
+			"Box2D.Chain { points = [float2(0.0, 0.0), float2(256.0, 0.0), float2(256.0, 128.0), float2(64.0, 128.0), float2(64.0, 256.0), float2(0.0, 256.0)], loop = true, friction = 1.0 }",
 			"Box2D.Polygon { points = [float2(256.0, 128.0), float2(320.0, 64.0), float2(320.0, 128.0)], friction = 1.0 }",
 			"Box2D.Polygon { points = [float2(0.0, 128.0), float2(-64.0, 64.0), float2(-64.0, 128.0)], friction = 1.0 }"])
 	cases += 1
@@ -282,6 +283,13 @@ func _tiles() -> void:
 		printerr("FAIL the TileMapLayer's 10 full tiles should be 2 boxes, and are %d" % filled.count("Box2D.Box {"))
 	else:
 		print("ok   10 full tiles, 2 boxes")
+	var mirrored := TileMapLayer.new()
+	mirrored.name = "Mirrored"
+	mirrored.tile_set = set
+	mirrored.scale = Vector2(1, -1)
+	mirrored.set_cell(Vector2i(0, 0), 0, Vector2i(0, 0))
+	_case("a mirrored TileMapLayer's outline has its solid on the same side", _lower(_root([mirrored])),
+		["Box2D.Chain { points = [float2(0.0, -64.0), float2(64.0, -64.0), float2(64.0, 0.0), float2(0.0, 0.0)], loop = true, friction = 1.0 }"])
 
 
 # Godot's three 2D joints, as Box2D's
@@ -696,6 +704,45 @@ func _merge() -> void:
 		printerr("FAIL the bench's level should merge into its 14 rectangles %s, and made %d: %s" % [want, got.size(), got])
 	else:
 		print("ok   the bench's level of 1,000 tiles merges into its 14 rectangles")
+	_outlines()
+
+
+# The outlines of cells: solid on the left by the numbers, about an island one way and a hole the other, and cells that
+# meet at a corner alone apart; and the solid inside them, whole
+func _outlines() -> void:
+	for one in [
+			["a wall two wide, a cell missing behind its face", ["##", "#.", "##"], [[Vector2i(0, 0), Vector2i(2, 0), Vector2i(2, 1), Vector2i(1, 1), Vector2i(1, 2), Vector2i(2, 2), Vector2i(2, 3), Vector2i(0, 3)]]],
+			["a ring", ["###", "#.#", "###"], [[Vector2i(0, 0), Vector2i(3, 0), Vector2i(3, 3), Vector2i(0, 3)], [Vector2i(1, 1), Vector2i(1, 2), Vector2i(2, 2), Vector2i(2, 1)]]],
+			["two cells corner to corner", ["#.", ".#"], [[Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)], [Vector2i(1, 1), Vector2i(2, 1), Vector2i(2, 2), Vector2i(1, 2)]]]]:
+		var cells := {}
+		for y in one[1].size():
+			for x in one[1][y].length():
+				if one[1][y][x] == "#":
+					cells[Vector2i(x - 1, y - 1)] = true   # (over the origin: cells left of it and above count too)
+		var got := PurrBuild2D.outline_cells(cells).map(func(loop: Array) -> Array: return loop.map(func(p: Vector2i) -> Vector2i: return p + Vector2i.ONE))
+		cases += 1
+		if got != one[2]:
+			failed += 1
+			printerr("FAIL %s should be outlined %s, and is %s" % [one[0], one[2], got])
+		else:
+			print("ok   the outline of %s" % one[0])
+		# The points of a fine grid, but on the boxes' own edges: in a box where it is a quarter of a cell inside, alone
+		var boxes := PurrBuild2D.inside_cells(cells)
+		var wrong := []
+		for j in range(-16, 32):
+			for i in range(-16, 32):
+				var p := Vector2(i + 0.5, j + 0.5) / 8.0
+				var solid := true
+				for d in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+					solid = solid and cells.has(Vector2i((p + d * 0.25).floor()))
+				if solid != boxes.any(func(b: Rect2) -> bool: return b.has_point(p)):
+					wrong.append(p)
+		cases += 1
+		if not wrong.is_empty():
+			failed += 1
+			printerr("FAIL the inside of %s should be solid: %s, and at %s it differs" % [one[0], boxes, wrong])
+		else:
+			print("ok   the inside of %s, %d boxes" % [one[0], boxes.size()])
 
 
 # A SimulatedComponent child goes on its parent's entity (a plain Node2D or Node3D's included, which it makes one); one
@@ -902,10 +949,10 @@ func _set_before_added(component: bool) -> void:
 	var lower := _lower(_root([maker, enemy]), scripts)
 	if component:
 		_case("a link to a component on the spawned root needs no GodotPart handlers", lower,
-			["root.Send(Godot.Links.", "target = root", "PurrEmbed_Hidden_GodotScene"], [], ["GodotPart"])
+			["Godot.Links.Put1(root, [root]) at root;", "PurrEmbed_Hidden_GodotScene"], [], ["GodotPart"])
 		return
 	_case("a slot code set before adding a scene it instantiates keeps the code's node; the Inspector's fills only an empty one",
-		lower, ["if (linked.target == default) linked.target = e.target;", "if (linked.marks.count == 0) linked.marks = e.marks;",
+		lower, ["if (linked.target == default) linked.target = target;", "if (linked.marks.count == 0) linked.marks = marks;",
 			"PurrEmbed_Destroyed_GodotPart", "PurrEmbed_Shown_GodotPart", "PurrEmbed_Hidden_GodotPart"])
 
 

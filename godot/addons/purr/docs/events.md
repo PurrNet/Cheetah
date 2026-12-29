@@ -139,6 +139,7 @@ leaving, bodies touching.
 | `shown`, `hidden` | This machine starts showing it (made, or there as it joined) / stops without its destruction (a rollback took it back). With `@local` only |
 | `Simulated.player_joined`, `Simulated.player_left` | A player (the handler's `int`) joined or left. A join's handler may take a second parameter, `rejoined: bool`: whether they [were here before](#a-player-who-comes-back) |
 | `body_entered`, `body_exited` | On an area: a body comes in or goes out (see [Physics](physics.md)) |
+| `agent.target_reached`, `agent.navigation_finished` | A node's [agent](navigation.md#an-agent) came to its target, or to the end of its path |
 
 A tick has a mark of its own, `#@simulate`. `early_spawned` is the match's alone: `#@on(early_spawned) @local` is refused
 (`PGD0097`), as is `#@on(shown)` or `#@on(hidden)` with no `@local`.

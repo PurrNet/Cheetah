@@ -48,7 +48,7 @@ function keep(key: string): void {
     chmodSync(file, 0o600); // One written before keeps its mode
 }
 
-/** What `purr register` answers: "" and "" once the build is registered, or a word of its own list and what to do. */
+/** What `purr register` answers: a word of its own list and what to do, or "" once the build is registered, and what it warns of. */
 export interface Answer {
     readonly word: string;
     readonly why: string;
@@ -62,7 +62,7 @@ export interface Answer {
 export async function register(purr: string, what: readonly string[], root: string, publisher = false): Promise<Answer> {
     const { code, messages } = await runPurr(purr, ["register", ...what, ...(publisher ? [] : ["--token-stdin"])], root,
         publisher ? "" : account() + "\n");
-    if (code === 0) return { word: "", why: "" };
+    if (code === 0) return { word: "", why: messages.map(m => m.words ?? m.text).join("\n") };
     const said = messages.find(m => m.kind === "error")!;
     return said.code ? { word: said.code, why: SETTINGS[said.code] ?? said.words! } : { word: "purr", why: said.text };
 }

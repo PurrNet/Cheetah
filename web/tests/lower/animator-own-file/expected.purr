@@ -1,0 +1,31 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "animator-own-file";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Dancer
+{
+    float speed = 1.0;
+}
+
+component Game
+{
+}
+
+component DancerEntity { }
+
+[Tick]
+system Dancer_step(Dancer purrSelf, mut Animator.Animated anim)
+{
+    Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, 254213878), purrSelf.speed);
+}
+
+event(EarlySpawned) Game_begin(with Main)
+{
+    Spawn(DancerEntity, Dancer { speed = 2.0 }, Transform, Animator.Animated { controller = Animator.Controller.K_Rig });
+}

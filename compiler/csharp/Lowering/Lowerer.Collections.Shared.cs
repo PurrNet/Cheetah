@@ -23,7 +23,9 @@ namespace PurrNet.Cheetah.CSharp
 
         // Whether an expression is a place that can be found again: not one in what a method of the game's hands back
         // or .NET's hands back (`Rows()[0]`, `rows.Where(...).ToList()[0]`), which would run once for each use.
-        bool IsLastingPlace(ExpressionSyntax e) => IsPlace(e) && !(Chain(e).Last() is InvocationExpressionSyntax);
+        bool IsLastingPlace(ExpressionSyntax e) =>
+            // (`Player.allPlayers` is a new list wherever it is read: Identity.Players)
+            IsPlace(e) && PlayerLookupOf(model.GetSymbolInfo(Strip(e)).Symbol, out _) == PlayerLookup.None && !(Chain(e).Last() is InvocationExpressionSyntax);
 
         // The place a local of a list names, as it is written where the local is read. Null where it was refused, or where
         // the local is a copy (`copied`).

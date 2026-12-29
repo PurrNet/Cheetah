@@ -345,9 +345,21 @@ var PurrWebLibrary = {
     PurrWebTimeout: function (seconds) {
         PurrWeb.host().keep('timeout', seconds);
     },
+    PurrWebLateJoin__deps: ['$PurrWeb'],
+    PurrWebLateJoin: function (how) {
+        PurrWeb.host().keep('late_join', how);
+    },
     PurrWebNetworkSaysLost__deps: ['$PurrWeb'],
     PurrWebNetworkSaysLost: function (says) {
         PurrWeb.host().keep('network_says_lost', says);
+    },
+    PurrWebNetworkReliable__deps: ['$PurrWeb'],
+    PurrWebNetworkReliable: function (serial, reliable) {
+        PurrWeb.host().keep('network_reliable', serial, reliable);
+    },
+    PurrWebNetworkTakesCodes__deps: ['$PurrWeb'],
+    PurrWebNetworkTakesCodes: function (takes) {
+        PurrWeb.host().keep('network_takes_codes', takes);
     },
     PurrWebNetworkPeer__deps: ['$PurrWeb'],
     PurrWebNetworkPeer: function (serial, peer, connected) {

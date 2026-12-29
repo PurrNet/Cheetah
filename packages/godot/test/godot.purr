@@ -54,6 +54,8 @@ singleton Layered
     Entity shelf; // Put on layer 32 by code...
     Entity lander; // ...and what lands on it, whose mask alone has that layer
     bool stood;
+    Entity ledge;
+    Entity loner; // On a shelf whose mask code sets to its layer, its own having none of the shelf's
 }
 
 bool Meet(long layerA, long maskA, bool areaA, long layerB, long maskB, bool areaB)
@@ -97,6 +99,9 @@ event(EarlySpawned) AskLayers(with Main, mut Layered layered)
         Box3D.CollisionFilter { category = 1, mask = 1L << 32 });
     layered.lander = Spawn(Box3D.Body { position = float3(-13, 4, 0) }, Box3D.Sphere { radius = 0.25 }, Godot.Layers { layer = 0, mask = 1 });
     layered.lander.Add(Box3D.CollisionFilter { category = 1L << 32, mask = 1 });
+    layered.ledge = Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(-17, 2, 0) }, Box3D.Box, Godot.Layers { layer = 1, mask = 0 },
+        Box3D.CollisionFilter { category = 1, mask = 1L << 32 });
+    layered.loner = Spawn(Box3D.Body { position = float3(-17, 4, 0) }, Box3D.Sphere { radius = 0.25 }, Box3D.CollisionFilter { category = 2, mask = 2L << 32 });
     Spawn(Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(-5, 5, 0) }, Box3D.Sphere { radius = 0.5, sensor = true },
         Box3D.CollisionFilter { category = 4, mask = 0 });
 }
@@ -108,6 +113,7 @@ system SetLayers(mut Layered layered, mut World world, Box3D.Physics physics, Ti
     {
         Godot.SetLayer(world, layered.shelf, 0x80000000L);
         Godot.SetMask(world, layered.lander, 0x80000000L);
+        Godot.SetMask(world, layered.ledge, 2);
     }
     if (time.tick != 40) return;
     layered.stood = world.Get<Box3D.Body>(layered.diver).position.y > 0.4;

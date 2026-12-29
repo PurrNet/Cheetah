@@ -89,8 +89,8 @@ bool rtc_ice_start(rtc_ice *ice, const bool controlling, const rtc_ice_config *c
     ice->socket = rtc_udp_open();
     if (ice->socket == RTC_NO_SOCKET) return false;
     // Up to 64 KiB of datagrams between two frames: as much as a socket holds by itself
-    ice->arrivals = purr_arrivals_start((uintptr_t)ice->socket, 65536u, 0u); // ICE makes its own sends
-    if (!ice->arrivals) {
+    if (!config->waited) ice->arrivals = purr_arrivals_start((uintptr_t)ice->socket, 65536u, 0u); // ICE makes its own sends
+    if (!config->waited && !ice->arrivals) {
         rtc_ice_close(ice);
         return false;
     }
@@ -537,8 +537,11 @@ size_t rtc_ice_receive(rtc_ice *ice, const double now, uint8_t *out, const size_
     uint8_t buffer[2048];
     for (;;) {
         rtc_addr from;
-        const size_t size = purr_arrivals_next(ice->arrivals, &from.ip, &from.port, buffer, sizeof buffer, &ice->arrived);
+        const size_t size = ice->arrivals
+            ? purr_arrivals_next(ice->arrivals, &from.ip, &from.port, buffer, sizeof buffer, &ice->arrived)
+            : rtc_udp_receive(ice->socket, &from, buffer, sizeof buffer);
         if (!size) return 0;
+        if (!ice->arrivals) ice->arrived = rtc_now();
         size_t got = 0;
         if (ice->config.has_turn && rtc_addr_equal(from, ice->config.turn) && rtc_stun_is(buffer, size)) {
             rtc_stun m;

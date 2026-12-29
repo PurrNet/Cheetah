@@ -28,6 +28,7 @@ func _initialize() -> void:
 	_made_scene()
 	_no_place()
 	_animated()
+	_unplayed()
 	_bones()
 	_types()
 	_asked_kind()
@@ -94,7 +95,7 @@ func _lists() -> void:
 func _local() -> void:
 	var s := _script("extends SimulatedIdentity\n\n@export var _spot: Node3D\n" + TICKS + "\tpass\n")
 	_case("a field that starts with _ brings nothing in", _lower(_set_spot(_root([_node(Node3D.new(), "Gun", s, []),
-		_node(Marker3D.new(), "Spot", {}, [])]), "Gun", "Spot", "_spot"), [s]), [], [], ["// Spot"])
+		_node(Marker3D.new(), "Spot", {}, [])]), "Gun", "Spot", "_spot"), [s]), [], [], ["// Spot", "var node_0"])
 
 
 func _only_pointed() -> void:
@@ -179,7 +180,7 @@ func _made_scene() -> void:
 	maker.set("gun", load(path))
 	s.text += TICKS + "\tvar one := gun.instantiate() as CasePointedGun\n\tone.position = Vector3.UP\n\tget_parent().add_child(one)\n"
 	_case("a marker in a scene code makes is under its root", _lower(_root([maker]), [gun, s]),
-		["var part_0 = Spawn(Transform { localPosition = float3(0.0, 2.0, 0.0)", "part_0.SetParent(root, false);", "spot = part_0"])
+		["var part_0 = Spawn(Transform { localPosition = float3(0.0, 2.0, 0.0)", "part_0.SetParent(root, false);", "Godot.Links.Put0(part_0) at root;"])
 
 
 func _no_place() -> void:
@@ -199,6 +200,40 @@ func _player(track: String, kind := Animation.TYPE_VALUE) -> AnimationPlayer:
 	player.name = "Player"
 	player.add_animation_library("", library)
 	return player
+
+
+# What of a body Godot does and the match doesn't: said as a warning, once a node, in 3D and in 2D
+func _unplayed() -> void:
+	for flat: bool in [false, true]:
+		var d := "2D" if flat else "3D"
+		var made := func(kind: String, name: String, set := {}, children := []) -> Node:
+			var node: Node = ClassDB.instantiate(kind + d)
+			for p: String in set:
+				node.set(p, set[p])
+			var shape: Node = ClassDB.instantiate("CollisionShape" + d)
+			shape.set("shape", RectangleShape2D.new() if flat else BoxShape3D.new())
+			return _node(node, name, {}, [shape] + children)
+		var along: Variant = Vector2(100, 0) if flat else Vector3(1, 0, 0)
+		var lower := _lower(_root([made.call("StaticBody", "Belt", {"constant_linear_velocity": along}), made.call("StaticBody", "Floor"),
+			made.call("AnimatableBody", "Disc", {"constant_angular_velocity": 2.0 if flat else Vector3(0, 2, 0)})]), [])
+		_says("%s: a body with a Constant Linear or Angular Velocity, and not one without" % d, [
+			"PGD0092 Belt has a Constant Linear or Angular Velocity, which the match doesn't apply",
+			"PGD0092 Disc has a Constant Linear or Angular Velocity, which the match doesn't apply"])
+		lower = _lower(_root([made.call("Area", "Moon", {"gravity_space_override": 3}), made.call("Area", "Mud", {"linear_damp_space_override": 1}),
+			made.call("Area", "Door")]), [])
+		_says("%s: an area's Space Override" % d, ["PGD0092 Moon has a Gravity or Damp Space Override, which the match doesn't apply", "PGD0092 Mud has "])
+		lower = _lower(_root([made.call("CharacterBody", "Hero", {"platform_on_leave": 2, "floor_snap_length": 0.5}), made.call("CharacterBody", "Fast", {"floor_constant_speed": true}),
+			made.call("CharacterBody", "Odd", {"floor_block_on_wall": false, "slide_on_ceiling": false, "wall_min_slide_angle": 1.0, "platform_floor_layers": 1, "platform_wall_layers": 1}),
+			made.call("CharacterBody", "Ship", {"motion_mode": 1, "wall_min_slide_angle": 1.0, "slide_on_ceiling": false})]), [])
+		_says("%s: a character's settings the match hasn't, and not those it has" % d, ["PGD0092 Fast's Constant Speed does nothing in the match.",
+			"PGD0092 Odd's Block On Wall, Slide On Ceiling, Wall Min Slide Angle, Platform Floor Layers and Platform Wall Layers do nothing in the match."])
+		_lower(_root([made.call("AnimatableBody", "Lift", {}, [made.call("AnimatableBody", "Rail")]), made.call("StaticBody", "Wall"), _player("Lift:position")]), [])
+		_says("%s: a body an animation moves, once for what goes with it" % d, ["PGD0092 Lift is moved by the animations of Player, which the match doesn't play"])
+		_lower(_root([made.call("AnimatableBody", "Lift"), made.call("RigidBody", "Ball"), _player("Lift:visible")]), [])
+		_says("%s: ...and not one it only shows" % d, [])
+		_lower(_root([_node(ClassDB.instantiate("Node" + d), "Arm", {}, [made.call("StaticBody", "Deck")]), _player("Arm:position")]), [])
+		_says("%s: ...and one under a node it moves" % d, ["PGD0092 Arm/Deck is moved by the animations of Player with Arm, "])
+	assert(said.is_empty() or said[0].severity == "warning")
 
 
 func _animated() -> void:

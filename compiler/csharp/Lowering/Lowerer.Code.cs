@@ -261,8 +261,10 @@ namespace PurrNet.Cheetah.CSharp
                 return Query(query.TypeArguments[0], p.Name, at, WrittenRowFields(p), p);
             if (Has(p, "Sender"))
             {
-                if (!IsPurr(p.Type, "PlayerID"))
-                    Report(at, "PCS0027", $"[Sender] must be on a `PlayerID` parameter: `[Sender] PlayerID {p.Name}`.");
+                if (kind != "command")
+                    SenderMisplaced(p, kind);
+                else if (!IsPurr(p.Type, "PlayerID"))
+                    Report(at, "PCS0027", $"[Sender] must be on a `PlayerID`, or on the simulated class of the player's object: `[Sender] PlayerID {p.Name}`.");
                 return "PlayerID " + p.Name;
             }
             if (IsMarked(p.Type) && !IsRow(p.Type) || (p.Type is INamedTypeSymbol t && IsPurrApi(t) && t.IsValueType))
@@ -678,6 +680,7 @@ namespace PurrNet.Cheetah.CSharp
             TouchPrelude(depth + 1);
             ActivePrelude(syntax, depth + 1); // Whether a turn's copy runs, and a Start held back (Identity.Active)
             BufferPrelude(syntax, depth + 1); // The lists its NonAlloc queries fill (Unity.Physics.Buffers)
+            SenderPrelude(syntax, depth + 1); // The object of whoever sent the command (Identity.Players)
             // A parameter the code assigns to is a local that starts as what was passed, as it is in C#: the
             // parameter keeps its name (a call may name it), and the code reads and writes the local
             var copied = copiedParameters;
@@ -835,7 +838,7 @@ namespace PurrNet.Cheetah.CSharp
                 // A parameter that names an object, given another object: the reference is what every read of it
                 // in the method is written from, so the one the method works on is a local the code names
                 else if (symbol is IParameterSymbol named && named.RefKind == RefKind.None && IsIdentity(named.Type) && Strip(target) is IdentifierNameSyntax
-                         && !Same(named, entityParameter) && (context == "function" || context == "method"))
+                         && !Same(named, entityParameter) && (context == "function" || context == "method" || IsSenderObject(named)))
                 {
                     Report(target, "PCS0015", $"You can't assign another `{named.Type.Name}` to the parameter `{named.Name}`. Use a local: `var current = {named.Name};`");
                 }

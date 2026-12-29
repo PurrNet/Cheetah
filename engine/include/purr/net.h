@@ -100,7 +100,17 @@ typedef struct purr_transport {
     // the match for their silence, however long: the network's own timeout decides. (Joining still has a limit, as a
     // connection that lives says nothing of a match at its other end.) False where datagrams simply stop coming.
     bool says_lost;
+    // Whether this machine's own connection on the way to `to` brings everything now, once and in order, as a WebSocket
+    // does. Each end tells the other, and where both ends' do a session sends everything once, and again only what
+    // turns out missing, as after a connection that was lost and made again. What keeps lost datagrams from costing
+    // time would only wait in line there, before what's new. NULL where datagrams can be lost.
+    bool (*reliable)(void *self, purr_address to);
 } purr_transport;
+
+static inline bool purr_transport_reliable(const purr_transport *t, const purr_address to)
+{
+    return t->reliable && t->reliable(t->self, to);
+}
 
 // The largest datagram `t` carries (purr_transport.datagram): PURR_NET_MTU where it says none, and never more.
 static inline uint32_t purr_transport_datagram(const purr_transport *t)
@@ -351,6 +361,30 @@ static inline uint64_t purr_hash_u64x2(uint64_t h, const uint64_t a, const uint6
     h = purr_hash_add_word(h, 16ull);
     h = purr_hash_add_word(h, purr_hash_one_nan(a));
     return purr_hash_add_word(h, purr_hash_one_nan(b));
+}
+
+// Inline equivalent of purr_hash for small or compile-time-sized buffers.
+static inline uint64_t purr_hash_inline_seeded(const uint64_t seed, const void *data, const size_t size, const bool check_nan)
+{
+    const uint8_t *p = (const uint8_t *)data;
+    uint64_t h = purr_hash_add_word(seed, (uint64_t)size);
+    size_t i = 0;
+    for (; i + 8u <= size; i += 8u) {
+        uint64_t word;
+        memcpy(&word, p + i, 8u);
+        h = purr_hash_add_word(h, check_nan ? purr_hash_one_nan(word) : word);
+    }
+    if (i < size) {
+        uint64_t tail = 0;
+        for (size_t k = 0; i + k < size; k++) tail |= (uint64_t)p[i + k] << (8u * k);
+        h = purr_hash_add_word(h, check_nan ? purr_hash_one_nan(tail) : tail);
+    }
+    return purr_hash_finish(h);
+}
+
+static inline uint64_t purr_hash_inline(const void *data, const size_t size)
+{
+    return purr_hash_inline_seeded(PURR_HASH_START, data, size, true);
 }
 
 // A hash for a run that's long, like a page of a world: another number than

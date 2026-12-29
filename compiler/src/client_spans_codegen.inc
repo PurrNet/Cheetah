@@ -58,6 +58,7 @@
 // where they differ, and PURR_CLIENT_MEMO_OFF keeps nothing.
 
 static int client_deniable(const gen *g, int a, int *out); // client_state_codegen.inc
+static void gen_input_walk(gen *g, int a, const char *prefix, bool kept);
 static bool client_codec_heapy(const program *prog, type t, int depth);
 static int client_part_of(const gen *g, int a, int component);
 
@@ -154,7 +155,7 @@ static void gen_client_span_helpers(gen *g)
               "    // What its rows add to each player's sum (purr_client_hashes_work's routing): the players, and for each the\n"
               "    // sum of its rows' hashes as that player may have them and how many; kept while no row of it is read\n"
               "    // again or has its audience worked out again (`routed`)\n"
-              "    uint32_t *route_players;\n    uint64_t *route_sums;\n    uint32_t route_count, route_room;\n    bool routed;\n"
+              "    uint32_t *route_players;\n    uint64_t *route_sums;\n    uint64_t route_all_sum, route_all_seen;\n    uint32_t route_count, route_room;\n    bool routed;\n"
               "    // The walk (purr_client_walk) as of which `page_hashes` were every one its page's: a page the walks found\n"
               "    // changed in none since is as it was, and isn't looked at. 0: none\n"
               "    uint64_t valid;\n"
@@ -1225,7 +1226,7 @@ static void gen_client_seen_chunk(gen *g, const int a, int *deniable)
     sb_printf(o, "            const purr_location loc = {%du, row};\n            Visibility policy = {0};\n            bool has_policy = false;\n"
                  "            const Audience seen_was = audience%d[row];\n"
                  "            audience%d[row] = !client ? purr_visibility_base_at(w, e, loc, &policy, &has_policy, walk, groups)\n"
-                 "                : purr_visibility_client_hidden(w, e) ? (Audience){0} : PURR_AUDIENCE_ALL;\n"
+                 "                : purr_visibility_client_hidden_at(w, e, loc, walk) ? (Audience){0} : PURR_AUDIENCE_ALL;\n"
                  "            kept%d->flags[row] = (uint8_t)((flags & PURR_CLIENT_HASHED) | PURR_CLIENT_SEEN\n"
                  "                | (!client && has_policy && purr_visibility_by_groups(&policy) ? PURR_CLIENT_BY_GROUP : 0u));\n"
                  "            purr_client_piece_groups_add(piece, kept%d->flags[row], groups);\n",
@@ -1271,10 +1272,22 @@ static void gen_client_route_chunk(gen *g, const int a, int *deniable)
                  "        if (piece->routed) continue;\n"
                  "        const uint32_t end = first + (here - at < PURR_CLIENT_PIECE ? here : at + PURR_CLIENT_PIECE);\n"
                  "        uint32_t touched = 0;\n"
+                 "        uint64_t all_sum = 0, all_seen = 0;\n"
                  "        for (uint32_t row = first + at; row < end; row++) {\n",
               arch_columns(g, a), table, arch_columns(g, a), a);
     sb_printf(o, "            if (purr_row_gone(%s)) continue;\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
-    sb_printf(o, "            uint32_t words[sizeof(Audience) / sizeof(uint32_t)];\n            memcpy(words, &audience%d[row], sizeof words);\n", a);
+    sb_printf(o, "            const Audience aud = audience%d[row];\n"
+                 "            bool all = purr_audience_equal(aud, PURR_AUDIENCE_ALL);\n", a);
+    if (n) {
+        sb_put(o, "            if (all && !client) {\n");
+        for (int k = 0; k < n; k++) {
+            sb_printf(o, "                if (((has%d[row * 2u] >> %d) & 1u) && !purr_audience_covers(denied%d[row * %du + %du], PURR_AUDIENCE_ALL)) all = false;\n",
+                      a, k, a, (unsigned)n, (unsigned)k);
+        }
+        sb_put(o, "            }\n");
+    }
+    sb_printf(o, "            if (all) {\n                all_sum += purr_client_mix(has%d[row * 2u + 1u]);\n                all_seen++;\n                continue;\n            }\n"
+                 "            uint32_t words[sizeof(Audience) / sizeof(uint32_t)];\n            memcpy(words, &aud, sizeof words);\n", a);
     sb_put(o, "            for (uint32_t word = 0; word < sizeof words / sizeof words[0]; word++) {\n"
               "                for (uint32_t bits = words[word]; bits; bits &= bits - 1u) {\n"
               "                    const uint32_t p = word * 32u + (uint32_t)__builtin_ctz(bits);\n"
@@ -1304,6 +1317,7 @@ static void gen_client_route_chunk(gen *g, const int a, int *deniable)
               "            piece->route_players[j] = route_touched[j];\n"
               "            piece->route_sums[j * 2u] = from[0];\n            piece->route_sums[j * 2u + 1u] = from[1];\n"
               "            from[0] = from[1] = 0;\n        }\n"
+              "        piece->route_all_sum = all_sum;\n        piece->route_all_seen = all_seen;\n"
               "        piece->route_count = touched;\n"
               "#ifndef PURR_CLIENT_MEMO_OFF\n        piece->routed = true;\n#endif\n"
               "    }\n}\n\n");
@@ -1347,7 +1361,7 @@ static void gen_client_check_digest(gen *g, int *deniable, const bool masked)
               "        for (uint32_t i = 0; i < s->heap_pages + s->slot_pages; i++) {\n"
               "            PURR_CLIENT_DIGEST(h, s->pages[i]);\n            PURR_CLIENT_DIGEST(h, s->page_hashes[i]);\n            PURR_CLIENT_DIGEST(h, s->page_lines[i]);\n        }\n"
               "        h = purr_client_items_digest(h, s->row_pages, s->row_page_count);\n    }\n"
-              "    if (s->routed) {\n        PURR_CLIENT_DIGEST(h, s->route_count);\n"
+              "    if (s->routed) {\n        PURR_CLIENT_DIGEST(h, s->route_all_sum);\n        PURR_CLIENT_DIGEST(h, s->route_all_seen);\n        PURR_CLIENT_DIGEST(h, s->route_count);\n"
               "        for (uint32_t i = 0; i < s->route_count; i++) {\n"
               "            PURR_CLIENT_DIGEST(h, s->route_players[i]);\n            PURR_CLIENT_DIGEST(h, s->route_sums[i * 2u]);\n            PURR_CLIENT_DIGEST(h, s->route_sums[i * 2u + 1u]);\n        }\n    }\n"
               "    return h;\n}\n\n"
@@ -1792,28 +1806,13 @@ static void gen_client_hash_rows(gen *g, int *deniable, int *parts)
               "        purr_client_journal_end(journal, node);\n    }\n"
               "    PURR_CLIENT_MARK(3);\n");
     if (!prog->input) return;
-    // Each input slot's audience: every row's, which are kept, so this only reads them
+    // Each input slot's audience: every row's, which are kept, so this only reads them (skipped on a client, which takes all)
+    sb_put(o, "    if (!client) {\n");
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (arch_local(g, a)) continue;
-        const int n = client_deniable(g, a, deniable);
-        sb_printf(o, "    for (uint32_t row = 0; row < rows%d; row++) {\n", a);
-        sb_printf(o, "        if (purr_row_gone(%s)) continue;\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
-        if (arch_stores(g, a, prog->owner->index)) {
-            sb_printf(o, "        %s owner;\n        memset(&owner, 0, sizeof owner);\n        (void)purr_load_%s_at(w, (purr_location){%du, row}, &owner);\n"
-                         "        const int32_t owner_index = purr_player_index(owner.player);\n",
-                      type_cname(prog->owner), type_cname(prog->owner), a);
-            sb_put(o, "        const uint32_t slot = owner_index >= 0 && (uint32_t)owner_index < PURR_GAME_PLAYERS ? (uint32_t)owner_index : PURR_GAME_PLAYERS;\n");
-        } else sb_put(o, "        const uint32_t slot = PURR_GAME_PLAYERS;\n");
-        // (a slot nobody may have already stays so: the rest of an archetype of unowned rows changes nothing)
-        sb_printf(o, "        slot_found[slot] = true;\n"
-                     "        if (memcmp(&slot_audience[slot], &(Audience){0}, sizeof(Audience)) == 0) %s;\n"
-                     "        slot_audience[slot] = purr_audience_intersect(slot_audience[slot], audience%d[row]);\n",
-                  arch_stores(g, a, prog->owner->index) ? "continue" : "break", a);
-        for (int k = 0; k < n; k++) {
-            sb_printf(o, "        slot_audience[slot] = purr_audience_intersect(slot_audience[slot], denied%d[row * %du + %du]);\n", a, (unsigned)n, (unsigned)k);
-        }
-        sb_put(o, "    }\n");
+        gen_input_walk(g, a, "slot_", true);
     }
+    sb_put(o, "    }\n");
 }
 
 // What the routing loop subtracts for a component denied a recipient: its term, as the rows' part keeps it. `k` is its

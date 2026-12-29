@@ -6,7 +6,8 @@
 ## made again as its player joined the new scene; the client's confirmed ticks must have the host's hashes all along.
 ## The first level's keeper (reparent(get_tree().root)) stays through both changes, the one node of its class, under the
 ## tree's root, and reads the scene the match has (get_tree().current_scene's path and name) and the match's time since
-## it came (Match.time_since_level_load): the tick that time goes back to is 0 in the first level and the change's after
+## it came (Match.time_since_level_load). So does the pack it made there, as a player's node is made, with the item it
+## took from that level (pack_seen), for the client that joins again in the next level too. The keeper's: the tick that time goes back to is 0 in the first level and the change's after
 ## each, the same on both machines, and this machine's own code reads the same of it.
 extends SceneTree
 
@@ -191,6 +192,11 @@ static func seen(tree: SceneTree, path: String, after: int) -> String:
 		return "the keeper was born at tick %d, after the change at %d: the first level's wasn't kept" % [keeper.born, after]
 	if after >= 0 and keeper.get_parent() != tree.root:   # moved there as the first change frees its scene
 		return "the keeper is under %s, not the tree's root" % keeper.get_parent()
+	var pack := pack_seen(tree)
+	if pack != "":
+		return pack
+	if scene.has_node("Cone") and scene.get_node("Cone").visible:
+		return "the level's Cone is shown, and it freed itself"
 	var name := "Level2" if path.ends_with("level_2.tscn") else "Level1"
 	if keeper.seen_path != path or keeper.seen_name != name:
 		return "the keeper read the scene as %s (%s), and the match has %s (%s)" % [keeper.seen_path, keeper.seen_name, path, name]
@@ -206,6 +212,36 @@ static func seen(tree: SceneTree, path: String, after: int) -> String:
 	if plain != came:
 		return "this machine's code reads Match.time_since_level_load as going back to tick %d, and simulated code to %d" % [plain, came]
 	return "ok arena born at tick %d, bodies of the players %s, the keeper born at tick %d reading %s, which came at tick %d" % [arena.born, owners.keys(), keeper.born, keeper.seen_name, came]
+
+
+## "" where the pack the first level's keeper made is there whole, kept under the tree's root with its strap and the item
+## it took from that level, without its lid and with nothing else of the level; else what differs
+static func pack_seen(tree: SceneTree) -> String:
+	var packs := Simulated.find_all(ScenePack)
+	if packs.size() != 1:
+		return "%d packs, and the one made in the first level is kept" % packs.size()
+	var pack: ScenePack = packs[0]
+	if pack.steps < 10:
+		return "the pack is at step %d" % pack.steps
+	if pack.get_parent() != tree.root and pack.get_parent() != tree.current_scene:   # (moved as its first scene goes)
+		return "the pack is under %s" % pack.get_parent()
+	if not pack.has_node("Strap") or (pack.has_node("Lid") and not pack.get_node("Lid").is_queued_for_deletion()):
+		return "the pack's nodes are %s, and it has its strap and lost its lid" % [pack.get_children()]
+	var taken := Simulated.find_all(SceneItem).filter(func(item: SceneItem) -> bool: return item.get_parent() == pack)
+	if taken.size() != 1:
+		return "the pack has %d items, and it took one" % taken.size()
+	var item: SceneItem = taken[0]
+	if item.steps < 10 or not item.global_position.is_equal_approx(Vector3(0, 3, 0)):
+		return "the item it took is at step %d, at %s" % [item.steps, item.global_position]
+	if tree.root.has_node("Shelf"):
+		return "the shelf the item lay on is under the tree's root"
+	# A fresh copy of the level has its own item, on its shelf
+	var scene := tree.current_scene
+	if scene.scene_file_path == RIG and level_tick() > 0:
+		var lying := Simulated.find_all(SceneItem).filter(func(one: SceneItem) -> bool: return one != item)
+		if lying.size() != 1 or lying[0] != scene.get_node_or_null("Shelf/Item") or not lying[0].is_visible_in_tree():
+			return "the fresh copy's own item isn't on its shelf: %s" % [lying]
+	return ""
 
 
 ## The tick the scene the match has came at, by the keeper's Match.time_since_level_load and the tick it read it at

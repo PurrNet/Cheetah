@@ -27,6 +27,10 @@ SimulatedIdentity2D: only Godot's
 ISimulatedNode: only Godot's
 Events.JointBroke: Godot's Joint3D Joint
 
+## A player's object has it as its base in Unity, for `Player.TryGetPlayer`; a Godot script's base is its node's class, and
+## Match.TryGetPlayer<Player> is in both
+SimulatedPlayerIdentity<1>: only Unity's
+
 ## PurrNet's in Unity, the addon's in Godot, which has no PurrNet
 PlayerID: only Godot's
 
@@ -174,6 +178,19 @@ PurrAnimator: Godot's Void CrossFade(Int32, *
 ## a navigation layer that a path's mask names
 Navigation: Unity's AgentType For(String)
 Navigation.AgentType: only Unity's
+
+## Whose ground it is, as each engine's reference to an object of the match
+Navigation: Unity's Void SetGround(Simulated, NavMesh)
+Navigation: Godot's Void SetGround(Node, NavMesh)
+
+## Who walks it, by each engine's own names: Unity's NavMeshAgent moves its object, and Godot's NavigationAgent3D tells the
+## way, with signals
+PurrNavMeshAgent: only Unity's
+PurrNavigationAgent3D*: only Godot's
+Events.PathChanged: only Godot's
+Events.WaypointReached: only Godot's
+Events.TargetReached: only Godot's
+Events.NavigationFinished: only Godot's
 
 ## What each engine's component is set up by in its Inspector
 PurrAnimator: Unity's Avatar Avatar

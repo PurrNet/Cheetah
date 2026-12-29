@@ -60,6 +60,8 @@ PURR_TEST(box3d_a_shape_is_sized_by_the_scale_its_spawned_at)
     const Box3D_Wheel wheel = purr_get_Box3D_Wheel(&w, made(&w, 8));
     PURR_CHECK(near(wheel.radius, 1.5f) && near(wheel.suspensionDistance, 0.75f) && near(wheel.forceAppPointDistance, 1.5f));
     PURR_CHECK(is(wheel.center, 2, 3, 4));
+    const Box3D_Wheel sized = purr_get_Box3D_Wheel(&w, w.Scaled.wheel);
+    PURR_CHECK(near(w.Scaled.wheelSeen, 1.5f) && near(sized.radius, 0.7f) && near(sized.suspensionDistance, 0.75f));
     PURR_CHECK(is(purr_get_Box3D_HullCollider(&w, made(&w, 9)).scale, 2, 2, 2));
     PURR_CHECK(is(purr_get_Box3D_HullCollider(&w, made(&w, 9)).offset, 0, 1, 0));
     PURR_CHECK(is(purr_get_Box3D_MeshCollider(&w, made(&w, 10)).scale, 3, 3, 3));

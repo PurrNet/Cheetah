@@ -6,6 +6,7 @@ extends "res://tests/shapes_cases.gd"
 
 const ASKS := "extends SimulatedIdentity\n\nvar seen := 0" + TICKS + "\tvar corners: Array[Vector3] = []\n\tseen = int(Navigation.find_path(Vector3.ZERO, position, corners))\n"
 const IDLES := "extends SimulatedIdentity\n\nvar seen := 0" + TICKS + "\tseen += 1\n"
+const ASKS_WAY := "extends SimulatedIdentity\n\n@onready var agent: PurrNavigationAgent3D = $PurrNavigationAgent3D" + TICKS + "\tagent.target_position = Vector3.ONE\n\tposition = agent.get_next_path_position()\n"
 const MAIN := "|"
 
 var build: PurrBuild
@@ -29,6 +30,9 @@ func _initialize() -> void:
 	_areas()
 	_flat_one()
 	_refused()
+	_agents()
+	_agents_elsewhere()
+	_ground_of_code()
 	print("%d of %d scenes of baked ground as they should be" % [cases - failed, cases])
 	quit(1 if failed > 0 else 0)
 
@@ -280,4 +284,70 @@ func _refused() -> void:
 	_case("a path with nowhere to put its corners", _lower(_root([]), [s]), [],
 		["PGD0022 `Navigation.find_path(from, to, corners[, mask])` takes 3 or 4 arguments."])
 	s = _script("extends SimulatedIdentity" + TICKS + "\tNavigation.bake()\n")
-	_case("what it doesn't have", _lower(_root([]), [s]), [], ["PGD0022 `Navigation` has no method `bake`. Use `find_path`, `raycast` or `nearest`"])
+	_case("what it doesn't have", _lower(_root([]), [s]), [], ["PGD0022 `Navigation` has no method `bake`. Use `find_path`, `raycast`, `nearest` or `set_ground`"])
+
+
+func _agent(settings := {}, name := "PurrNavigationAgent3D") -> Node:
+	var agent := PurrNavigationAgent3D.new()
+	for setting: String in settings:
+		agent.set(setting, settings[setting])
+	return _node(agent, name, {}, [])
+
+
+func _agents() -> void:
+	var s := _script(ASKS_WAY)
+	var idles := _script(IDLES)
+	_case("an agent is of the node it's under, with Godot's layers", _lower(_root([_region("Ground"), _node(Node3D.new(), "Guard", s, [_agent()])]), [s]),
+		["Navigation.Follower { way = Navigation.Walker { mask = 1 } }, GodotSource", "this.Add(%s);" % _row()])
+	_held("...which walks the baked ground", written.asks.size() == 1 and written.asks[0].get("walks", false) and written.asks[0].said == "Guard/PurrNavigationAgent3D is a PurrNavigationAgent3D that", written)
+	_case("...and its settings, those that are its own", _lower(_root([_region("Ground"), _node(Node3D.new(), "Guard", s, [_agent({"path_desired_distance": 0.5, "target_desired_distance": 2.0,
+		"path_max_distance": 5.0, "path_height_offset": -0.25, "navigation_layers": 0x80000002})])]), [s]),
+		["Navigation.Follower { way = Navigation.Walker { mask = -2147483646 }, pathDesired = 0.5, targetDesired = 2.0, heightOffset = -0.25 }"])
+	var walker := _script("extends SimulatedCharacterBody3D\n\n@onready var agent: PurrNavigationAgent3D = $PurrNavigationAgent3D" + TICKS + "\tvelocity = agent.get_next_path_position() - position\n\tmove_and_slide()\n")
+	var body := _node(CharacterBody3D.new(), "Walker", walker, [_shape("Shape", CapsuleShape3D.new()), _agent()])
+	_case("a body's", _lower(_root([_region("Ground"), body]), [walker]), ["Navigation.NextPlace(pathAgent, this)", "Navigation.Follower {"])
+	var part := _script(ASKS_WAY.replace("SimulatedIdentity", "SimulatedComponent").replace("$PurrNavigationAgent3D", "$\"../PurrNavigationAgent3D\"").replace("position = agent.get", "var _at := agent.get"))
+	_case("one that a component of the node asks", _lower(_root([_region("Ground"), _node(Node3D.new(), "Guard", idles, [_agent(), _node(Node.new(), "Legs", part, [])])]), [part, idles]),
+		["Navigation.Follower {", "Navigation.NextPlace(pathAgent, this)"])
+	var made := _script("class_name CaseNavScout\n" + ASKS_WAY)
+	var path := _save("Scout", _node(Node3D.new(), "Scout", made, [_agent({"path_desired_distance": 0.25})]))
+	var maker := _script("extends SimulatedIdentity\n\n@export var scout: PackedScene\nvar seen := 0\n")
+	var asker := _node(Node3D.new(), "Maker", maker, [])
+	asker.set("scout", load(path))
+	maker.text = IDLES.replace("var seen", "@export var scout: PackedScene\nvar seen") + "\tif seen == 1:\n\t\tvar one := scout.instantiate() as CaseNavScout\n\t\tget_parent().add_child(one)\n"
+	_case("one of a scene code makes, on its root", _lower(_root([_region("Ground"), asker]), [maker, made]), ["Navigation.Follower { way = Navigation.Walker { mask = 1 }, pathDesired = 0.25 }"])
+
+
+func _agents_elsewhere() -> void:
+	var s := _script(ASKS_WAY)
+	var idles := _script(IDLES)
+	var lost := _script("class_name CaseNavLost\n" + ASKS_WAY)
+	_case("a node whose code asks an agent it hasn't got", _lower(_root([_region("Ground"), _node(Node3D.new(), "Guard", lost, [])]), [lost]), [],
+		["PGD0206 Guard has the class CaseNavLost, whose `agent` is a PurrNavigationAgent3D, and none is right under it, so that code would never run for it. Add one to it."])
+	_case("an agent no code asks", _lower(_root([_region("Ground"), _node(Node3D.new(), "Idler", idles, [_agent()])]), [idles]), [],
+		["PGD0206 Idler/PurrNavigationAgent3D is a PurrNavigationAgent3D that no simulated code asks the way, so it isn't in the match. Set its target_position"], ["Navigation"])
+	_held("...so there's no file", written.is_empty(), written)
+	_case("one under a node that isn't simulated", _lower(_root([_region("Ground"), _node(Node3D.new(), "Rock", {}, [_agent()]), _node(Node3D.new(), "Guard", s, [_agent()])]), [s]), [],
+		["PGD0206 Rock/PurrNavigationAgent3D is a PurrNavigationAgent3D that isn't right under a simulated Node3D, so it finds its way from nowhere. Move it right under one."])
+	_case("two of one node", _lower(_root([_region("Ground"), _node(Node3D.new(), "Guard", s, [_agent(), _agent({}, "Other")])]), [s]), [],
+		["PGD0206 Guard/PurrNavigationAgent3D and Guard/Other are PurrNavigationAgent3Ds of one node, and a node has one in the match. Remove one of them."])
+	var flat := _script(ASKS_WAY.replace("SimulatedIdentity", "SimulatedIdentity2D").replace("position = agent.get", "var _at := agent.get"))
+	_case("one of a 2D node", _lower(_root([_node(Node2D.new(), "Guard", flat, [_agent()])], true), [flat]), [],
+		["PGD0206 Guard/PurrNavigationAgent3D is a PurrNavigationAgent3D that isn't right under a simulated Node3D"])
+
+
+func _ground_of_code() -> void:
+	var s := _script(ASKS_WAY)
+	var makes := _script("extends SimulatedIdentity\n\nvar ready_ := false" + TICKS + "\tif not ready_:\n\t\tready_ = true\n\t\tvar floor_ := Geometry.MeshData.new()\n\t\tNavigation.set_ground(self, Navigation.NavMesh.from_mesh(floor_))\n")
+	_case("ground code gives a node, for who walks", _lower(_root([_node(Node3D.new(), "Floor", makes, []), _node(Node3D.new(), "Guard", s, [_agent()])]), [makes, s]),
+		["Navigation.SetGround(this, Navigation.FromMesh("])
+	_held("...so no baked one has to be there", written.meshes.is_empty() and written.get("ground", false), written)
+	var asks := _script(ASKS)
+	_case("...and for who asks a path over it", _lower(_root([_node(Node3D.new(), "Floor", makes, []), _node(Node3D.new(), "Asker", asks, [])]), [makes, asks]), ["Navigation.BakedPath(\"\", "])
+	_held("...with none baked", written.meshes.is_empty() and written.get("ground", false), written)
+	_case("ground of a script the match has no node of", _lower(_root([_region("Ground"), _node(Node3D.new(), "Asker", asks, [])]), [makes, asks]), [])
+	_held("...is none", written.asks.size() == 1 and not written.has("ground"), written)
+	s = _script("extends SimulatedIdentity" + TICKS + "\tNavigation.set_ground(self)\n")
+	_case("ground with no mesh", _lower(_root([]), [s]), [], ["PGD0022 `Navigation.set_ground(node, mesh)` takes a simulated node and a `Navigation.NavMesh`"])
+	s = _script("extends SimulatedIdentity2D" + TICKS + "\tNavigation.set_ground(self, Navigation.NavMesh.from_mesh(Geometry.MeshData.new()))\n")
+	_case("ground of a 2D node", _lower(_root([], true), [s]), [], ["PGD0022 `Navigation.set_ground` is for a 3D node, as ground lies across x and z with y up."])

@@ -511,10 +511,11 @@ singleton Physics
     }
 
     // How heavy a body is, as Box3D worked it out of its shapes and `mass` at the last step: 0 for one no force moves
-    // (kinematic, static) and where Box3D has no such body yet
+    // (kinematic, static). Where Box3D has no such body yet, its `mass`, which is 0 where its shapes are to say
     float MassOf(Body body)
     {
-        if (body.type != BodyType.Dynamic || body.id == 0 || !Ready()) return 0;
+        if (body.type != BodyType.Dynamic) return 0;
+        if (body.id == 0 || !Ready()) return body.mass;
         return BodyMass(stamp, body.id);
     }
 
@@ -3117,6 +3118,11 @@ component Wheel
     float forwardSlip;
     float sidewaysSlip;
     Entity ground; // The entity of what it stands on, or the part of it its shape is on
+#if PACKAGE_NAMED_MadeAt || PACKAGE_NAMED_FollowsScale
+    [Native] float madeAtX; // The scale it was sized by as it was spawned (SizeNewWheel), 0 before that
+    [Native] float madeAtY;
+    [Native] float madeAtZ;
+#endif
 }
 
 // What a wheel stands on (Physics.GroundOf): Unity's WheelHit
@@ -3650,13 +3656,24 @@ event(EarlySpawned) RescaleMesh(mut MeshCollider mesh, MadeAt made, Transform tr
 // A wheel's radius, its travel and where it pushes by the scale up its suspension, and its place on its body as a shape's
 event(EarlySpawned) RescaleWheel(mut Wheel wheel, MadeAt made, Transform transform, World world)
 {
-    float3 now = ScaleOf(world, this, transform, made.unreal);
-    if (now == made.scale) return;
-    float by = Rescaled(now.y, made.scale.y);
+    SizeNewWheel(wheel, made, transform, world, this);
+}
+
+// ...and for the code that spawned it, which finds and changes its sizes as they are at that scale: a size it gives stands
+[Made] void SizeNewWheel(mut Wheel wheel, MadeAt made, Transform transform, World world, Entity entity)
+{
+    float3 now = ScaleOf(world, entity, transform, made.unreal);
+    mut float3 was = float3(wheel.madeAtX, wheel.madeAtY, wheel.madeAtZ);
+    if (was == float3(0, 0, 0)) was = made.scale;
+    if (now == was) return;
+    float by = Rescaled(now.y, was.y);
     wheel.radius = wheel.radius * by;
     wheel.suspensionDistance = wheel.suspensionDistance * by;
     wheel.forceAppPointDistance = wheel.forceAppPointDistance * by;
-    wheel.center = RescaledPlace(wheel.center, now, made.scale);
+    wheel.center = RescaledPlace(wheel.center, now, was);
+    wheel.madeAtX = now.x;
+    wheel.madeAtY = now.y;
+    wheel.madeAtZ = now.z;
 }
 #endif
 

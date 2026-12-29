@@ -74,7 +74,7 @@ const UNITY_EDITOR = /^(consensus_(registers|unregistered|registered|refusal)|ed
 // ---------------------------------------------------------------------------
 // The header
 
-const PLAIN = ["bool", "float", "double", "uint32_t", "uint8_t"];
+const PLAIN = ["bool", "float", "double", "uint32_t", "int32_t", "uint8_t"];
 
 export function parse(header) {
     const abi = /^#define PURR_EMBED_ABI (\d+)/m.exec(header)?.[1];
@@ -123,7 +123,7 @@ function wrapped(items, { between = " ", width = 116, end = "" }) {
 // ---------------------------------------------------------------------------
 // Each engine's part
 
-const C_VARIANT = { bool: "BOOL", float: "FLOAT", double: "FLOAT", uint32_t: "INT", uint8_t: "INT", void: "NIL" };
+const C_VARIANT = { bool: "BOOL", float: "FLOAT", double: "FLOAT", uint32_t: "INT", int32_t: "INT", uint8_t: "INT", void: "NIL" };
 
 const parts = {
     // The X list every native host's table is made of
@@ -146,7 +146,7 @@ const parts = {
 
     // What a page's program gives the page, a C string literal each
     page({ functions }) {
-        const type = { bool: "int", float: "float", double: "double", uint32_t: "uint32_t", uint8_t: "int", void: "void" };
+        const type = { bool: "int", float: "float", double: "double", uint32_t: "uint32_t", int32_t: "int32_t", uint8_t: "int", void: "void" };
         const pass = { bool: (n) => `${n} != 0`, uint8_t: (n) => `(uint8_t)${n}` };
         return join_(plain(functions, "page").map((f) => {
             const args = f.values.map((a) => `${type[a.type]} ${a.name}`).join(", ") || "void";
@@ -175,12 +175,12 @@ const parts = {
 
     // Godot's extension: the methods, and their rows of PurrSimulation's
     godotCalls({ functions }) {
+        const limits = { uint32_t: ["0", "UINT32_MAX"], int32_t: ["INT32_MIN", "INT32_MAX"], uint8_t: ["0", "UINT8_MAX"] };
         return plain(functions, "godot").filter((f) => f.match).map((f) => {
-            const wide = f.values.map((a, i) => ({ ...a, i })).filter((a) => a.type.startsWith("uint"));
-            const most = { uint32_t: "UINT32_MAX", uint8_t: "UINT8_MAX" };
+            const wide = f.values.map((a, i) => ({ ...a, i })).filter((a) => limits[a.type]);
             const reads = { bool: (i) => `variant_bool(args[${i}])`, float: (i) => `(float)variant_float(args[${i}])`, double: (i) => `variant_float(args[${i}])` };
             const read = f.values.map((a, i) => reads[a.type]?.(i) ?? `(${a.type})${a.name}`);
-            const when = ["self->embed", ...wide.map((a) => `${a.name} >= 0 && ${a.name} <= ${most[a.type]}`)].join(" && ");
+            const when = ["self->embed", ...wide.map((a) => `${a.name} >= ${limits[a.type][0]} && ${a.name} <= ${limits[a.type][1]}`)].join(" && ");
             const call = `process.api.${FIELD[f.name] ?? f.name}(${["self->embed", ...read].join(", ")})`;
             return [
                 `static void m_${named("godot", f)}(purr_simulation *self, const void *const *args, void *ret)`, "{",
@@ -202,8 +202,8 @@ const parts = {
 
     // ...and the same methods of a web export's
     godotWeb({ functions }) {
-        const type = { bool: "bool", float: "float", double: "float", uint32_t: "int", uint8_t: "int", void: "void" };
-        const text = { bool: (n) => `str(int(${n}))`, float: (n) => `_number(${n})`, double: (n) => `_number(${n})`, uint32_t: (n) => `str(${n})`, uint8_t: (n) => `str(${n})` };
+        const type = { bool: "bool", float: "float", double: "float", uint32_t: "int", int32_t: "int", uint8_t: "int", void: "void" };
+        const text = { bool: (n) => `str(int(${n}))`, float: (n) => `_number(${n})`, double: (n) => `_number(${n})`, uint32_t: (n) => `str(${n})`, int32_t: (n) => `str(${n})`, uint8_t: (n) => `str(${n})` };
         return plain(functions, "page", "godotWeb").filter((f) => f.match).map((f) => {
             const head = `func ${named("godot", f)}(${f.values.map((a) => `${a.name}: ${type[a.type]}`).join(", ")}) -> ${type[f.result]}:`;
             const values = f.values.length ? `, ${f.values.map((a) => text[a.type](a.name)).join(' + "," + ')}` : "";
@@ -478,7 +478,7 @@ const unreal = (f) => NAMES.unreal[f.name] ?? FIELD[f.name] ?? f.name;
 // Unity's whole table: PurrLibrary's calls are written once, by the header's names, and are a field that holds a found
 // function where the library is loaded, and the function itself where it's linked into the player
 const CSHARP = {
-    void: "void", bool: "byte", uint8_t: "byte", uint32_t: "uint", uint64_t: "ulong", float: "float", double: "double",
+    void: "void", bool: "byte", uint8_t: "byte", uint32_t: "uint", int32_t: "int", uint64_t: "ulong", float: "float", double: "double",
     purr_session_request_kind: "uint", purr_embed_work_state: "int", purr_embed_words_kind: "uint",
     "purr_embed *": "IntPtr", "purr_host_game *": "IntPtr", "char *": "byte*", "uint8_t *": "byte*", "uint8_t **": "byte**",
     "void *": "void*", "uint32_t *": "uint*", "uint64_t *": "ulong*", "bool *": "byte*", "purr_entity *": "PurrEntityId*",

@@ -4,6 +4,7 @@ using PurrNet.Cheetah;
 // Test-only: tower.gd in C#
 public partial class RepairTower : SimulatedIdentity
 {
+    [Export] public RepairLamp Lid; // The crate's
     public int Ticks;
     [Local] public int Came;
 

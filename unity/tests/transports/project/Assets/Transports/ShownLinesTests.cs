@@ -42,8 +42,7 @@ namespace MatchTransportTests
         protected const int Ahead = 3;  // Ticks before a pulse at which the host calls the command that changes it
         protected const int Rounds = 3; // Pulses whose count the host changes, and pulses it stops
 
-        // The match's own object of a simulated class, by its name where one is given: a machine that joined
-        // another's match is shown that match's instance of the scene, and the one it played alone in shows nothing
+        // The match's own object of a simulated class, by its name where one is given
         protected static T Of<T>(string name) where T : SimulatedIdentity
         {
             foreach (var one in SceneObjects.All<T>())

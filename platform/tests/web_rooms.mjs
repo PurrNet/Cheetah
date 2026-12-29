@@ -26,7 +26,11 @@
 // match its host ends, whom the host sends away, else PurrLay keeps the room.
 // `reopen+purrlay` closes the host's connection to it, once with the host alone
 // in its room and once with the other player there: the match and its code stay.
+// `quiet+purrlay` lets the other player in once the host, alone in its room, told the relay it's there by itself.
 // `vanish+purrlay` is `handover+purrlay` with a host that never closes its connection, as a machine that loses its power.
+//
+// `closed+purrlay` is it with a host whose page closes, which has to tell the relay itself.
+// They're on WebRTC to it, another frame its gateway (gateway_page.mjs); with `+websocket`, a relay that has none.
 //
 // With PURR_RELAY set, like wss://relay.example.com, the players meet
 // through that relay instead, to check a deployed one. PURR_ICE_POLICY=relay
@@ -41,13 +45,17 @@ import { resolve } from 'node:path';
 
 import { createRelay } from '../../relay/relay.mjs';
 import { killTrees } from '../../tools/test_program.mjs';
+import { gatewayPage } from './gateway_page.mjs';
 import { createPurrLay } from './purrlay_local.mjs';
 
 const [browser, gamePage, profile, mode] = process.argv.slice(2);
 // `handover` or `ended`, each with `+purrlay` too
 const modes = (mode || '').split('+');
 const vanish = modes.includes('vanish'); // On PurrLay
-const handover = modes.includes('handover') || vanish;
+const quiet = modes.includes('quiet'); // On PurrLay
+const closed = modes.includes('closed'); // On PurrLay
+const handover = modes.includes('handover') || vanish || closed;
+const webrtc = modes.includes('purrlay') && !modes.includes('websocket') && !process.env.PURR_RELAY;
 const ended = modes.includes('ended');
 const onPurrLay = modes.includes('purrlay');
 const reopen = modes.includes('reopen'); // On PurrLay: the host loses the relay alone in its room, and with the other player in it
@@ -62,7 +70,8 @@ const relay = createRelay({ iceServers: [] }); // Players on one machine need no
 await listen(relay);
 // A page's host allocates its room with no `GET /join` probe first (a 404 a browser prints in red on every open): the
 // stand-in refuses its first code as taken, and the host has to open the room under another
-const purrlay = onPurrLay ? await createPurrLay({ takenAllocations: handover || ended || reopen ? 0 : 1, silence: 8000 }) : null;
+const purrlay = onPurrLay ? await createPurrLay({ takenAllocations: handover || ended || reopen ? 0 : 1, silence: quiet ? 15000 : 8000,
+    ...(webrtc ? { webrtc: () => 'answer' } : {}) }) : null;
 const relayUrl = process.env.PURR_RELAY || purrlay?.url || `ws://127.0.0.1:${relay.address().port}`;
 const game = await readFile(gamePage);
 
@@ -74,6 +83,8 @@ const page = `<!doctype html>
   const relay = ${JSON.stringify(relayUrl)};
   const handover = ${JSON.stringify(handover)};
   const vanish = ${JSON.stringify(vanish)};
+  const closed = ${JSON.stringify(closed)};
+  let closedAt = 0;
   const ended = ${JSON.stringify(ended)};
   const reopen = ${JSON.stringify(reopen)};
   let reopened = 0, invited = null; // Times its room opened again, and what opens the joiner's page once it has
@@ -120,6 +131,7 @@ const page = `<!doctype html>
       if (data.line !== 'migrated -2') log.push('the relay never said the match ended');
       report(data.line === 'migrated -2');
     }
+    if (data.line === 'gateway ready') host();
     const room = /^room ([0-9A-Z]{6})$/.exec(data.line);
     if (room && data.who === 'host') hostCode = room[1];
     // The joiner's page is the host's invite, as a friend would open it: the host's page without its query, and
@@ -130,6 +142,7 @@ const page = `<!doctype html>
       if (invite[1] !== expected) log.push('the invite is "' + invite[1] + '", not "' + expected + '"'), report(false);
       else invited = invite[1] + '&who=joiner&relay=' + encodeURIComponent(relay) + '&policy=' + policy;
       if (invited && reopen) fetch('cut?code=' + hostCode);
+      else if (invited && ${JSON.stringify(quiet)}) fetch('spoke?code=' + hostCode).then(() => openFrame('joiner', invited));
       else if (invited) openFrame('joiner', invited);
     }
     // The invite it gave before is good again. Then once more with the joiner in the room, who stays in it
@@ -144,6 +157,11 @@ const page = `<!doctype html>
       before[data.who] = number[1];
       if (Object.keys(before).length === 2) {
         if (vanish) fetch('hush?code=' + hostCode);
+        else if (closed) {
+          closedAt = performance.now();
+          playing.host.remove();
+          delete playing.host;
+        }
         else playing.host.contentWindow.postMessage({ tell: 'leave' }, '*');
       }
     }
@@ -155,7 +173,10 @@ const page = `<!doctype html>
         const hosts = done.filter(w => after[w].hosting).length;
         if (!same) log.push('another player after the match changed hands');
         if (hosts !== 1) log.push(hosts + ' of them host the room');
-        report(same && hosts === 1);
+        // A relay that wasn't told misses its host after many seconds more
+        const told = !closed || performance.now() - closedAt < 8000;
+        if (!told) log.push('the relay never heard that the page of the host closed');
+        report(same && hosts === 1 && told);
       }
     }
     if (!handover && data.line.startsWith('ok')) {
@@ -173,10 +194,16 @@ const page = `<!doctype html>
     }
     if (data.line === 'account given' && ++accounts.given === Object.keys(playing).length) report(false);
   });
-  player('host', ended ? 'end-host' : handover ? 'handover-host' : 'host');
+  const host = () => player('host', ended ? 'end-host' : handover ? 'handover-host' : 'host');
+  if (${JSON.stringify(webrtc)}) { // It says when it's ready
+    const gateway = document.createElement('iframe');
+    gateway.src = 'gateway.html';
+    document.body.append(gateway);
+  } else host();
 </script>
 `;
 
+let spokeAfter = 0; // How many ms alone in its room (quiet)
 const said = []; // Every line, as it came
 let finish;
 const result = new Promise(resolve => { finish = resolve; });
@@ -187,6 +214,9 @@ const server = createServer((request, response) => {
     } else if (request.url.startsWith('/game.html')) {
         response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
         response.end(game);
+    } else if (request.url === '/gateway.html') {
+        response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+        response.end(gatewayPage(purrlay.relay));
     } else if (request.url === '/say' && request.method === 'POST') {
         let body = '';
         request.on('data', chunk => { body += chunk; });
@@ -211,6 +241,11 @@ const server = createServer((request, response) => {
         const asked = new URL(request.url, 'http://here').searchParams;
         purrlay.cut(asked.get('code'), { counted: asked.has('counted') });
         response.end();
+    } else if (request.url.startsWith('/spoke?')) { // The host, alone in its room, says something by itself (quiet)
+        purrlay.spoke(new URL(request.url, 'http://here').searchParams.get('code')).then(after => {
+            spokeAfter = after;
+            response.end();
+        });
     } else if (request.url.startsWith('/hush?')) { // The host's machine loses its power (vanish)
         purrlay.hush(new URL(request.url, 'http://here').searchParams.get('code'));
         response.end();
@@ -268,6 +303,19 @@ if (purrlay && !process.env.PURR_RELAY) {
         log.push('it was asked ' + purrlay.asked.map(a => a.path + (a.headers.name ? ' ' + a.headers.name : '')).join(', ')
             + '; its rooms: ' + [...purrlay.rooms].map(([name, r]) => name + (r.host ? ' hosted' : ' with no host')
             + ', ' + r.players.size + ' players').join('; '));
+    }
+    if (purrlay.hellos.some(h => h.hosting !== h.keepAlive)) {
+        passed = false;
+        log.push(`not only every host promised to keep alive: ${JSON.stringify(purrlay.hellos)}`);
+    }
+    if (quiet && !(spokeAfter > 0 && spokeAfter < 13000)) {
+        passed = false;
+        log.push(`the host said something ${spokeAfter / 1000} s after it was let in, and counts as lost after 15`);
+    }
+    // A page whose WebRTC doesn't work goes over a WebSocket: only the relay knows
+    if (!purrlay.hellos.length || purrlay.hellos.some(h => h.webrtc !== webrtc)) {
+        passed = false;
+        log.push(`the players were to be on ${webrtc ? 'WebRTC' : 'a WebSocket'}, and were there as ${JSON.stringify(purrlay.hellos)}`);
     }
     const paths = purrlay.asked.map(a => a.path);
     const allocations = purrlay.asked.filter(a => a.path === '/allocate_ws');
