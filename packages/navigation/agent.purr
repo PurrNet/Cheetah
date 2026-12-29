@@ -4,13 +4,13 @@
 //     Spawn(Transform, Agent { speed = 5 });
 //     ...
 //     SetDestination(agent, this, target); // the path is found here, so the next line can ask it
-//     if (Remaining(agent.way) < 1.5) ...
+//     if (Remaining(agent) < 1.5) ...
 //
 // Agents pass through each other.
 
 namespace Navigation;
 
-#if PACKAGE_NAMED_Agent
+#if PACKAGE_NAMED_Agent || PACKAGE_DECLARED
 
 // Where the agents walk in a tick: after what tells them where to, and before the physics step
 enum AgentStages { Walk }
@@ -22,11 +22,11 @@ component Agent
     float speed = 3.5;
     float angularSpeed = 120; // degrees a second
     float acceleration = 8;
-    float stoppingDistance; // how far from the goal it stops, along the path
+    float stoppingDistance; // with this much of its path left it begins to stop, so it comes to stand within it
     bool autoBraking = true; // it slows down as it comes to the goal
     float baseOffset; // how far above the ground its object's own place is, times the object's scale
     float radius = 0.5;
-    float height = 2; // ground further off than this isn't the ground it stands on
+    float height = 2; // ground four times as far off as this, or 8 m, isn't the ground it stands on
     bool updatePosition = true; // it moves its object
     bool updateRotation = true; // ...and turns it the way it goes
     bool stopped; // it stays on its path and doesn't walk
@@ -83,9 +83,12 @@ float3 FeetOf(Agent agent, Entity self) given (World purrWorld)
     return place.c3.xyz - float3(0, Lift(agent, place), 0);
 }
 
+// How far off the ground it's put on may be: as far as Unity's agent of the same size finds it, and no less
+float Reach(Agent agent) { return Math.Max(agent.height, 2) * 4; }
+
 bool Settle(mut Agent agent, float3 feet) given (World purrWorld)
 {
-    if (Settle(agent.way, feet, Math.Max(agent.height, 1))) return true;
+    if (Settle(agent.way, feet, Reach(agent))) return true;
     agent.velocity = float3(0);
     agent.desired = float3(0);
     return false;
@@ -185,7 +188,7 @@ void Stride(mut Agent agent, SurfaceNear ground, NavMesh mesh, bool leads, bool 
 system PlaceAgents(mut Agent agent, mut Transform at, World world, without Off)
 {
     if (!agent.moves) return;
-    if (agent.updatePosition) at.position = Goes(agent);
+    if (agent.updatePosition || agent.warps) at.position = Goes(agent);
     if (agent.updateRotation && Turns(agent))
     {
         float4x4 over = world.ParentToWorld(this);
@@ -246,7 +249,7 @@ system PlaceAgentBodies(mut Agent agent, mut Box3D.Body body, World world, witho
 
 void PutBody(Agent agent, mut Box3D.Body body)
 {
-    if (agent.updatePosition) body.position = Goes(agent);
+    if (agent.updatePosition || agent.warps) body.position = Goes(agent);
     if (agent.updateRotation && Turns(agent)) body.rotation = Math.Normalize(Math.Mul(agent.turn, body.rotation));
 }
 
@@ -299,9 +302,9 @@ void Step(mut Agent agent, SurfaceNear ground, NavMesh mesh, float dt)
         float far = Math.Length(to.xz);
         // (Further off than it could need to stop, how far exactly is nothing to it)
         float matters = agent.stoppingDistance + agent.speed * (dt + agent.speed / Math.Max(agent.acceleration, 0.001));
-        float left = Left(agent.way.route, agent.way.at, matters) - agent.stoppingDistance;
-        mut float speed = left > 0 ? agent.speed : 0;
-        if (agent.autoBraking && left > 0) speed = Math.Min(speed, Stops(left, agent.acceleration, dt));
+        float left = Left(agent.way.route, agent.way.at, matters);
+        mut float speed = left > agent.stoppingDistance ? agent.speed : 0;
+        if (agent.autoBraking) speed = Math.Min(speed, Stops(left, agent.acceleration, dt));
         if (far > 0) wish = to.xz / far * speed;
     }
     mut float2 velocity = Math.MoveTowards(before.xz, wish, agent.acceleration * dt);
@@ -316,7 +319,7 @@ void Step(mut Agent agent, SurfaceNear ground, NavMesh mesh, float dt)
     if (goes)
     {
         float3 end = agent.way.route.corners[agent.way.route.corners.count - 1];
-        if (Follow(agent.way, ground, mesh, was, agent.radius) && agent.stoppingDistance <= 0)
+        if (Follow(agent.way, ground, mesh, was, agent.radius))
         {
             agent.way.at = end;
             if (Ends(agent.way, ground, mesh))
@@ -350,17 +353,17 @@ void Wake(mut Agent agent, int tick)
     agent.walked = tick;
 }
 
-// With somewhere to go and no ground to walk for a while (a level may still be coming in), it says so once
+// With no ground to walk for a while (a level may still be coming in), it says so once
 void Lost(mut Agent agent, Entity self, float3 feet, float dt) given (World purrWorld)
 {
-    if (!agent.way.wants || agent.lost < 0) return;
+    if (agent.lost < 0) return;
     agent.lost += dt;
     if (agent.lost < 2) return;
     agent.lost = -1;
     SurfaceNear nearest = NearestSurface(agent.way.type, feet, agent.way.mask);
     string whose = agent.way.type.length > 0 ? $" for the agent type \"{agent.way.type}\"" : "";
     if (nearest.found)
-        Debug.Log($"Error: the agent of entity {self} can't walk: it's at {feet}, and the nearest ground{whose} is at {nearest.point}. Put it on the ground, or call Warp to take it there");
+        Debug.Log($"Error: the agent of entity {self} can't walk: it's at {feet}, and the nearest ground{whose} is at {nearest.point}. Put it on the ground, call Warp to take it there, or set its enabled to false while it's in the air");
     else
         Debug.Log($"Error: the agent of entity {self} can't walk: the match has no ground{whose}. Bake a NavMesh in the scene, or give an object one with Navigation.SetGround");
 }
@@ -427,7 +430,11 @@ void Move(mut Agent agent, Entity self, float3 offset) given (World purrWorld)
 {
     if (!Hears(agent, self, offset, "Move")) return;
     if (!GroundOf(agent.way).found && !Settle(agent, FeetOf(agent, self))) return;
-    SurfaceNear ground = GroundOf(agent.way);
+    ShiftOn(agent, GroundOf(agent.way), offset);
+}
+
+void ShiftOn(mut Agent agent, SurfaceNear ground, float3 offset) given (World purrWorld)
+{
     if (ground.index < 0) Shift(agent, ground, purrWorld.Get<Ground>(ground.entity).mesh, offset);
     else Shift(agent, ground, ground.baked.mesh, offset);
 }
@@ -441,11 +448,64 @@ void Shift(mut Agent agent, SurfaceNear ground, NavMesh mesh, float3 offset)
     if (agent.way.route.any && Strays(agent.way.route, agent.way.at) && !Finds(agent.way.route, mesh, agent.way.at, ground.mask)) SearchAgain(agent.way, ground, mesh);
 }
 
-// Where it stands: its object's feet, but where it doesn't move that (updatePosition)
+// Whether it has ground to walk: from its first walk on it stands on it, and before that it's asked here
+bool IsOnGround(Agent agent, Entity self) given (World purrWorld)
+{
+    if (agent.way.placed || !agent.enabled) return agent.way.placed;
+    mut Walker way = agent.way;
+    return Settle(way, FeetOf(agent, self), Reach(agent));
+}
+
+// How far it has to go along its path: 0 with nowhere to go, and without end with no way there, or no ground under it
+float Remaining(Agent agent) { return agent.way.placed ? Remaining(agent.way) : 3.4028235e38; }
+
+PathStatus StatusOf(Agent agent) { return agent.way.placed ? StatusOf(agent.way) : PathStatus.Invalid; }
+
+// What's left of its path: where it stands, and every corner from the next on
+List<float3> CornersOf(Agent agent)
+{
+    mut List<float3> corners = [];
+    if (agent.way.route.any) Corners(agent.way, corners);
+    else if (agent.way.placed) corners.Add(agent.way.position);
+    return corners;
+}
+
+// Where it's going: the ground nearest what it was given, or as near that as its path comes. Where it stands with nowhere to go
+float3 Destination(Agent agent, Entity self) given (World purrWorld)
+{
+    if (!agent.way.wants) return PositionOf(agent, self);
+    if (!agent.way.route.any) return agent.way.destination;
+    return agent.way.route.status == PathStatus.Complete ? OutOf(agent.way, agent.way.route.goal) : PathEnd(agent, self);
+}
+
+// Where it stands on the ground: its object's feet, but where it doesn't move that (updatePosition)
 float3 PositionOf(Agent agent, Entity self) given (World purrWorld) { return agent.way.placed ? agent.way.position : FeetOf(agent, self); }
 
-// ...and moved as near `to` as the ground goes from there, for code that moves the object itself
-void SetPosition(mut Agent agent, Entity self, float3 to) given (World purrWorld) { Move(agent, self, to - PositionOf(agent, self)); }
+// ...and where its object is for it, which is as far above that as its base offset
+float3 NextPosition(Agent agent, Entity self) given (World purrWorld)
+{
+    float4x4 place = ObjectAt(self);
+    return agent.way.placed ? agent.way.position + float3(0, Lift(agent, place), 0) : place.c3.xyz;
+}
+
+// ...put on the ground nearest `to`, which it goes on from, for code that moves the object itself
+void SetPosition(mut Agent agent, Entity self, float3 to) given (World purrWorld)
+{
+    if (!Hears(agent, self, to, "nextPosition")) return;
+    float3 feet = to - float3(0, Lift(agent, ObjectAt(self)), 0);
+    mut SurfaceNear ground = GroundOf(agent.way);
+    if (ground.found)
+    {
+        ShiftOn(agent, ground, feet - agent.way.position);
+        float3 off = agent.way.position - feet;
+        if (Math.LengthSq(off.xz) <= 1e-6 && Math.Abs(off.y) <= 1) return;
+    }
+    // It went past an edge or a wall, or is by another ground
+    if (!Settle(agent.way, feet, 3e18)) return;
+    ground = GroundOf(agent.way);
+    if (agent.way.wants && !agent.way.route.any) LeadOn(agent.way, ground);
+    ShiftOn(agent, ground, float3(0));
+}
 
 // The corner it walks to now, or where it stands
 float3 SteeringTarget(Agent agent, Entity self) given (World purrWorld)

@@ -9,7 +9,7 @@
 
 namespace Navigation;
 
-#if PACKAGE_NAMED_Follower
+#if PACKAGE_NAMED_Follower || PACKAGE_DECLARED
 
 component Follower
 {

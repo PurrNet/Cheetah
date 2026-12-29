@@ -24,15 +24,15 @@ namespace PurrNet.Cheetah.CSharp
     {
         // The types of the bodies the code keeps and reaches as above, each its package's Body (ComponentName):
         // PurrRigidbody2D's member lowering asks BodyHeld where it asks BoundOf (Rigidbody2DOn, as RigidbodyOn does), and
-        // its own members and helpers are Unity.Physics2D.Kept's. A PurrWheelCollider, a PurrAnimator and a
+        // its own members and helpers are Unity.Physics2D.Kept's. A PurrWheelCollider, a PurrAnimator, a PurrNavMeshAgent and a
         // CharacterController (Unity's or PurrCharacterController) are kept and reached the same way.
         static bool IsKeptBody(ITypeSymbol type) => IsMovedBody(type) || IsKeptAlone(type);
 
         // ...those of them that an entity has or hasn't, as it has an identity's class
-        static bool IsKeptAlone(ITypeSymbol type) => IsWheel(type) || IsCar(type) || IsPurrAnimator(type) || IsCharacterController(type);
+        static bool IsKeptAlone(ITypeSymbol type) => IsWheel(type) || IsCar(type) || IsPurrAnimator(type) || IsCharacterController(type) || IsAgent(type);
 
         // What a message calls one
-        static string KeptNoun(ITypeSymbol type) => IsWheel(type) ? "wheel" : IsCar(type) ? "car" : IsPurrAnimator(type) ? "animator" : IsCharacterController(type) ? "character" : "body";
+        static string KeptNoun(ITypeSymbol type) => IsWheel(type) ? "wheel" : IsCar(type) ? "car" : IsPurrAnimator(type) ? "animator" : IsCharacterController(type) ? "character" : IsAgent(type) ? "agent" : "body";
 
         // ...and the bodies among them, each asked for whether it moves (OtherBody): a wheel is there or it isn't, as an
         // identity is (Unity.Physics.Wheels)
@@ -334,7 +334,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // Whether a call of a Rigidbody's changes it, which through a reference is an Edit of its own (WriteOf)
         static bool ChangesBody(IMethodSymbol method) => IsRigidbody(method.ContainingType) && RigidbodyMapped.Contains(method.Name) && !RigidbodyReads.Contains(method.Name)
-                                                       && !RigidbodyMoves.Contains(method.Name) || ChangesBody2D(method) || ChangesWheel(method) || ChangesAnimator(method);
+                                                       && !RigidbodyMoves.Contains(method.Name) || ChangesBody2D(method) || ChangesWheel(method) || ChangesAnimator(method) || ChangesAgent(method);
 
         // ...and the facts of one: the World it is changed or read through
         void BodyReached(Facts f, InvocationExpressionSyntax call, IMethodSymbol method)

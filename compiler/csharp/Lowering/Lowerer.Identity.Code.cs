@@ -221,6 +221,8 @@ namespace PurrNet.Cheetah.CSharp
                 return wheel;
             if (CarProperty(m, symbol) is string car) // (Unity.Physics.Cars)
                 return car;
+            if (AgentProperty(m, symbol) is string agent) // The match's NavMesh agent (Unity.Agents)
+                return agent;
             if (Rigidbody2DProperty(m, symbol) is string body2d)
                 return body2d;
             if (RigidbodyProperty(m, symbol) is string body)
@@ -553,6 +555,8 @@ namespace PurrNet.Cheetah.CSharp
                 return moved;
             if (WheelCall(call, method) is string rolled)
                 return rolled;
+            if (AgentCall(call, method) is string walked) // (Unity.Agents)
+                return walked;
             if (Rigidbody2DCall(call, method) is string pushed2d)
                 return pushed2d;
             if (RigidbodyCall(call, method) is string pushed)

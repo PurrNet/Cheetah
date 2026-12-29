@@ -120,7 +120,8 @@ PURR_TEST(agent_stops_short_goes_on_and_forgets)
     order(FLOOR, NEAR, purr_f3(0, 0, 0), 2, false);
     go(FLOOR, 7, 0.3f, 1);
     for (int i = 0; i < 300; i++) tick(FLOOR);
-    PURR_CHECK(of(FLOOR).any && fabsf(of(FLOOR).remaining - 2) < 0.03f && hypotf(of(FLOOR).velocity.x, of(FLOOR).velocity.z) < 1e-3f);
+    // It begins to stop 2 off, and 3.5 m/s is gone in 0.77 m at 8 m/s each second (Unity's own stands 1.17 off)
+    PURR_CHECK(of(FLOOR).any && fabsf(of(FLOOR).remaining - 1.2f) < 0.06f && hypotf(of(FLOOR).velocity.x, of(FLOOR).velocity.z) < 1e-3f);
     order(FLOOR, NEAR, purr_f3(0, 0, 0), 0, false);
     PURR_CHECK(walk(FLOOR, 3.5f, 300) > 0 && near(of(FLOOR).position, 7, 0.3f, 1));
 
@@ -188,7 +189,7 @@ PURR_TEST(agent_warps_moves_and_is_moved)
     go(FLOOR, 7, 0.3f, 1);
     for (int i = 0; i < 20; i++) tick(FLOOR);
     order(FLOOR, WARP, purr_f3(2, 1, 3), 0, false);
-    PURR_CHECK(w.Order.said && near(of(FLOOR).position, 2, 0, 3) && !of(FLOOR).any);
+    PURR_CHECK(w.Order.said && near(of(FLOOR).position, 2, 0, 3) && !of(FLOOR).any && of(FLOOR).corners == 1);
     order(FLOOR, WARP, purr_f3(2, 40, 3), 0, false); // no ground there: it stays
     PURR_CHECK(!w.Order.said && near(of(FLOOR).position, 2, 0, 3));
     order(FLOOR, MOVE, purr_f3(-5, 0, 0.5f), 0, false); // to the floor's edge, and along it
@@ -210,6 +211,19 @@ PURR_TEST(agent_leaves_its_object_to_code)
     PURR_CHECK(near(of(FLOOR).position, 1, 0, 1) && of(FLOOR).stands.x > 2.5f && of(FLOOR).any); // the agent went, its object didn't
     order(FLOOR, AT, purr_f3(1.5f, 0, 1), 0, false);
     PURR_CHECK(of(FLOOR).stands.x < 1.6f && of(FLOOR).any);
+    // Warp takes its object along all the same, as Unity's does
+    order(FLOOR, WARP, purr_f3(3, 1, 2), 0, false);
+    PURR_CHECK(w.Order.said && near(of(FLOOR).position, 3, 0, 2) && near(of(FLOOR).stands, 3, 0, 2));
+    // Told that its object is elsewhere, it's there: past a wall, off the floor's edge, and over other ground
+    order(ROOMS, UPDATE, purr_f3(0, 0, 0), 0, false);
+    go(ROOMS, 8, 0, 52);
+    PURR_CHECK(of(ROOMS).remaining > 12);
+    order(ROOMS, AT, purr_f3(7, 1, 54), 0, false);
+    PURR_CHECK(across(of(ROOMS).stands, purr_f3(7, 0, 54)) < 0.02f && of(ROOMS).any && of(ROOMS).remaining < 2.3f && of(ROOMS).corners == 2);
+    order(ROOMS, AT, purr_f3(8, 1, 70), 0, false);
+    PURR_CHECK(across(of(ROOMS).stands, purr_f3(8, 0, 60)) < 0.02f && of(ROOMS).any);
+    order(ROOMS, AT, purr_f3(1, 1, 1), 0, false);
+    PURR_CHECK(across(of(ROOMS).stands, purr_f3(1, 0, 1)) < 0.02f && of(ROOMS).status == Navigation_PathStatus_Partial);
     order(FLOOR, UPDATE, purr_f3(0, 0, 0), 0, true);
     PURR_CHECK(across(of(FLOOR).position, of(FLOOR).stands) < 1e-3f);
 }
@@ -218,7 +232,7 @@ PURR_TEST(agent_with_no_ground_goes_once_it_has_some)
 {
     start();
     go(LOST, 8, 0, 52);
-    PURR_CHECK(!w.Order.said && !of(LOST).any && of(LOST).status == Navigation_PathStatus_Invalid && of(LOST).remaining > 1e30f);
+    PURR_CHECK(of(LOST).corners == 0 && !w.Order.said && !of(LOST).any && of(LOST).status == Navigation_PathStatus_Invalid && of(LOST).remaining > 1e30f);
     for (int i = 0; i < 200; i++) tick(LOST);
     PURR_CHECK(of(LOST).lost == -1); // said once
     order(LOST, PUT, purr_f3(2, 0.2f, 52), 0, false);

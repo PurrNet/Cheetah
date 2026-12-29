@@ -220,10 +220,9 @@ system Tell(mut Unit unit, Agent agent, Transform at, World world, mut Log log)
         unit.sought = agent.way.route.sought;
         unit.searched++;
     }
-    mut List<float3> corners = [];
-    Corners(agent.way, corners);
+    List<float3> corners = CornersOf(agent);
     log.all.Add(Seen { id = unit.id, position = at.position, forward = world.LocalToWorld(this).c2.xyz, stands = PositionOf(agent, this),
-        velocity = agent.velocity, desired = agent.desired, destination = agent.way.destination, next = SteeringTarget(agent, this), end = PathEnd(agent, this),
-        remaining = Remaining(agent.way), status = StatusOf(agent.way), any = agent.way.route.any, placed = agent.way.placed, corners = corners.count,
+        velocity = agent.velocity, desired = agent.desired, destination = Destination(agent, this), next = SteeringTarget(agent, this), end = PathEnd(agent, this),
+        remaining = Remaining(agent), status = StatusOf(agent), any = agent.way.route.any, placed = agent.way.placed, corners = corners.count,
         searched = unit.searched, lost = agent.lost });
 }

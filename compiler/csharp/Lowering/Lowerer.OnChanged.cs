@@ -41,7 +41,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (IsPurr(named, "Grid") || IsPurr(named, "Query") || IsPurr(named, "World")
                     || IsPurr(named, "Time") || IsPurr(named, "Session") || IsPurr(named, "Devices")
                     || IsPurr(named, "ViewTime") || IsPurr(named, "PurrAnimator")
-                    || IsPurr(named, "PurrRigidbody") || IsPurr(named, "PurrRigidbody2D") || IsPurr(named, "PurrWheelCollider") || IsPurr(named, "PurrCar")
+                    || IsPurr(named, "PurrRigidbody") || IsPurr(named, "PurrRigidbody2D") || IsPurr(named, "PurrWheelCollider") || IsPurr(named, "PurrCar") || IsPurr(named, "PurrNavMeshAgent")
                     || IsPurr(named, "PurrMesh") || IsPurr(named, "NavMesh") || IsPurr(named, "NavPath"))
                     return true;
                 if (named.TypeKind == TypeKind.Struct && !IsPurrApi(named) && !IsUnity(named) && !IsGodot(named))

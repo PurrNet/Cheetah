@@ -32,7 +32,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // Whether a method asks the NavMeshes baked in the editor: Navigation's own, or an agent type's
         static bool AsksBakedNavMesh(IMethodSymbol method) =>
-            method != null && method.Name != "For" && (IsNavigationType(method.ContainingType) || IsNavigationAgentType(method.ContainingType));
+            method != null && method.Name != "For" && method.Name != "SetGround" && (IsNavigationType(method.ContainingType) || IsNavigationAgentType(method.ContainingType));
 
         static bool ChangesNavigationNavMesh(IMethodSymbol method) =>
             method != null && !method.IsStatic && IsNavigationNavMesh(method.ContainingType)
@@ -165,6 +165,13 @@ namespace PurrNet.Cheetah.CSharp
                 AsksNavigation(call, NavigationAgentNamed(call, out string kept), "Navigation.For");
                 return "Navigation.AgentType { name = " + kept + " }";
             }
+            if (IsSetGround(method))
+            {
+                setsGround = true;
+                var on = ArgumentFor(call, method, 0);
+                string entity = code != null && SelfEntity(on, code) ? OwnEntity(call) : OrNone(on, EntityText(on));
+                return "Navigation.SetGround(" + entity + ", " + Expression(ArgumentFor(call, method, 1)) + ")";
+            }
             if (AsksBakedNavMesh(method))
                 return BakedNavigationCall(call, method);
             if (!IsNavigationNavMesh(owner) || call.Expression is not MemberAccessExpressionSyntax onNav)
@@ -185,6 +192,19 @@ namespace PurrNet.Cheetah.CSharp
                     return NavigationHanded(call, method) is string handed ? receiver + "." + method.Name + "(" + handed + ")" : null;
             }
             return null;
+        }
+
+        // ---- The ground code gives an object ----
+
+        bool setsGround; // The game's code gives an object ground, so a call that asks the baked NavMeshes may walk that alone
+
+        static bool IsSetGround(IMethodSymbol method) => method.Name == "SetGround" && IsNavigationType(method.ContainingType);
+
+        // `Navigation.SetGround(this, mesh)`: the entity the method runs for (Identity.Facts, Call)
+        void NavigationCallFacts(Facts f, InvocationExpressionSyntax call, IMethodSymbol method)
+        {
+            if (IsSetGround(method) && ArgumentFor(call, method, 0) is ExpressionSyntax on && SelfEntity(on, f))
+                f.Entity = true;
         }
 
         // ---- The NavMeshes baked in the editor ----
@@ -257,9 +277,13 @@ namespace PurrNet.Cheetah.CSharp
         // (PurrBuildNavigation.gd's `on`), null for code that runs whatever the scenes have
         string NavigationFacts(Func<string, string> path)
         {
-            if (navigationAsks.Count == 0)
-                return "";
             var json = new StringBuilder();
+            if (asksForAgents)
+                json.Append(",\n  \"navigation_agents\": true"); // The match's agents walk them (Unity.Agents)
+            if (setsGround)
+                json.Append(",\n  \"navigation_ground\": true"); // ...or the ground the code makes, so one that isn't baked is no fault
+            if (navigationAsks.Count == 0)
+                return json.ToString();
             json.Append(",\n  \"navigation\": [");
             for (int i = 0; i < navigationAsks.Count; i++)
             {

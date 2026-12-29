@@ -1159,6 +1159,15 @@ if(NOT PURR_TOOLS_ONLY)
         "${CMAKE_CURRENT_BINARY_DIR}/identity_car_run/game.purr"
         PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
     target_link_libraries(purrc_e2e_identity_car_run PRIVATE purr_box3d)
+    # ...and the package's PurrNavMeshAgent: one that chases by its own object's class, one its class moves, and three another
+    # object sends through its references, on ground the game's code makes (compiler/csharp/tests/identity-agent)
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-agent/identity-agent.purr.expected"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_agent_run/game.purr" COPYONLY)
+    purr_e2e_test(identity_agent_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_agent_run/game.purr"
+        PACKAGES Navigation "${PROJECT_SOURCE_DIR}/packages/navigation/navigation.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/walker.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/agent.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/follower.purr"
+        Geometry "${PROJECT_SOURCE_DIR}/packages/geometry/geometry.purr")
     # ...and Unity's NonAlloc queries into an array the class keeps: the corpus's separation, read to the count the call
     # returns, a ray into an array as long as what it meets and one shorter, and the other forms
     # (compiler/csharp/tests/identity-query-buffers)

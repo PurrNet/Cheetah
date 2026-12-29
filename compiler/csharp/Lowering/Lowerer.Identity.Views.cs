@@ -417,7 +417,8 @@ namespace PurrNet.Cheetah.CSharp
         // A body the view is handed is read: a property set or a call that returns nothing (`rb.AddForce(...)`,
         // `rb.velocity = ...`) changes the match's body, which plain C# can't, and is said where it is written. (A
         // PurrAnimator's setters are this machine's own in a [View]; so is a wheel's mesh,
-        // and `wheel.GetWorldPose(out p, out r)` returns nothing and only reads; a controller's `Move` says what it met)
+        // and `wheel.GetWorldPose(out p, out r)` returns nothing and only reads; a controller's `Move` says what it met, and an
+        // agent's `SetDestination` whether it can go)
         bool OwnUnchanged(MethodDeclarationSyntax syntax, IMethodSymbol m)
         {
             var bodies = m.Parameters.Where(p => IsViewOwn(p.Type) && !IsPurrAnimator(p.Type)
@@ -431,7 +432,7 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     AssignmentExpressionSyntax set => set.Left,
                     InvocationExpressionSyntax call when model.GetSymbolInfo(call).Symbol is IMethodSymbol called
-                        && (IsPurrController(called.ContainingType) || called.ReturnsVoid && (!IsWheel(called.ContainingType) || ChangesWheel(called))) => call.Expression,
+                        && (IsPurrController(called.ContainingType) || ChangesAgent(called) || called.ReturnsVoid && (!IsWheel(called.ContainingType) || ChangesWheel(called))) => call.Expression,
                     _ => null,
                 };
                 if (!(Strip(target) is MemberAccessExpressionSyntax member) || member.Name.Identifier.Text == "wheelMesh" || !(model.GetSymbolInfo(Strip(member.Expression)).Symbol is IParameterSymbol p)

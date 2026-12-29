@@ -6,7 +6,7 @@
 
 namespace Navigation;
 
-#if PACKAGE_NAMED_Agent || PACKAGE_NAMED_Follower
+#if PACKAGE_NAMED_Agent || PACKAGE_NAMED_Follower || PACKAGE_DECLARED
 
 // A path someone walks, in the space of the ground it's on
 struct Route
@@ -197,11 +197,11 @@ bool Skips(Route route, NavMesh mesh, float3 at, int mask)
     return straight <= (before + on) * 1.0001;
 }
 
-// How far it is along a path from `at`, seen from above, as far as that matters
+// How far it is along a path from `at`, as far as that matters
 float Left(Route route, float3 at, float most)
 {
-    mut float left = Across(at, route.corners[route.next]);
-    for (var i = route.next + 1; i < route.corners.count && left < most; i++) left += Across(route.corners[i - 1], route.corners[i]);
+    mut float left = Math.Distance(at, route.corners[route.next]);
+    for (var i = route.next + 1; i < route.corners.count && left < most; i++) left += Math.Distance(route.corners[i - 1], route.corners[i]);
     return left;
 }
 
@@ -261,10 +261,8 @@ bool Ends(mut Walker way, SurfaceNear ground, NavMesh mesh)
 // How far it has to go along its path: 0 with nowhere to go, and without end where it wants to go and has no way
 float Remaining(Walker way)
 {
-    if (!way.route.any) return way.wants ? 3.402823e38 : 0;
-    mut float left = Math.Distance(way.at, way.route.corners[way.route.next]);
-    for (var i = way.route.next + 1; i < way.route.corners.count; i++) left += Math.Distance(way.route.corners[i - 1], way.route.corners[i]);
-    return left;
+    if (!way.route.any) return way.wants ? 3.4028235e38 : 0;
+    return Left(way.route, way.at, 3.4028235e38);
 }
 
 PathStatus StatusOf(Walker way) { return way.route.any ? way.route.status : way.wants ? PathStatus.Invalid : PathStatus.Complete; }
@@ -276,5 +274,22 @@ void Corners(Walker way, mut List<float3> corners)
     if (!way.route.any) return;
     corners.Add(way.position);
     for (var i = way.route.next; i < way.route.corners.count; i++) Add(corners, OutOf(way, way.route.corners[i]));
+}
+
+// The areas it walks from here on: a path that was found through others is searched for again
+void SetMask(mut Walker way, int mask)
+{
+    if (way.mask == mask) return;
+    way.mask = mask;
+    way.route = default;
+}
+
+// ...and whose NavMeshes: it's put on theirs
+void SetType(mut Walker way, string type)
+{
+    if (way.type == type) return;
+    way.type = type;
+    way.route = default;
+    way.placed = false;
 }
 #endif
