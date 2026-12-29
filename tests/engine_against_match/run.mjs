@@ -77,7 +77,8 @@ async function main() {
         }
         console.log(`${why ? "FAIL" : "known"} ${s.name}: ${why ?? `${its.kind}: ${its.why}`}\n    ${s.says}`);
         if (apart.length) console.log("\n" + show(s, judged, m.trace) + "\n");
-        if (why && !its && (apart.length || m?.refused)) console.log(`    If that is so, and is said: \`${s.name}: ${m.refused ? `refused: ${m.refused[0].code}` : "differs: <issue>"}\` in cases/${opts.engine}/known.txt\n`);
+        if (why && !its && (apart.length || m?.refused || m?.broken))
+            console.log(`    If that is so, its line for cases/${opts.engine}/known.txt is \`${s.name}: ${m.refused ? `refused: ${m.refused[0].code}` : m.broken ? "broken: <issue>" : "differs: <issue>"}\`\n`);
         if (m?.warned?.length && its && !its.why.startsWith(m.warned[0].code)) console.log(`    The build says of it: ${m.warned.map(w => `${w.code}: ${w.message}`).join("; ")}\n`);
     }
     if (!only) {
@@ -93,7 +94,7 @@ async function main() {
     }
     const count = kind => differ.filter(([, its]) => its.kind === kind).length;
     console.log(`${opts.engine}: ${scenarios.length} scenarios, ${agree} the same in the match, ${count("differs")} known to differ, `
-        + `${count("refused")} refused as said, ${wrong} wrong, in ${Math.round((Date.now() - began) / 1000)} s`);
+        + `${count("refused")} refused as said, ${count("broken")} known to be broken, ${wrong} wrong, in ${Math.round((Date.now() - began) / 1000)} s`);
     process.exitCode = wrong ? 1 : 0;
 }
 

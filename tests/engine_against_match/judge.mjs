@@ -2,7 +2,8 @@
 // (hosts/<engine>.mjs) says what its scenarios are and gives the two traces of each.
 //
 // A scenario is what a host's cases make, as plain data:
-//   { name, says, ticks, watch: { "<value>": "<kind>" }, allow: { "<kind>": { within, ticks } }, unit }
+//   { name, says, ticks, from, watch: { "<value>": "<kind>" }, allow: { "<kind>": { within, ticks } }, unit }
+//   from    The first tick that's compared, where what it begins with isn't what it's about (1)
 //   says    What happens in it, a sentence a reader of the list can see it from
 //   watch   Each value of the trace and what kind it is of (KINDS)
 //   allow   How far apart two values of a kind may be and still be the same thing: `within` in the kind's own unit, and
@@ -16,6 +17,7 @@
 //   <scenario>: differs: <why>     It differs, and the line is wrong once it doesn't. <why> is the issue ("#238"), the
 //                                  code of the warning the build gives of it, or what's different in a few words
 //   <scenario>: refused: <code>    The match doesn't have it, and the build says so by that code
+//   <scenario>: broken: <why>      The game doesn't build or stops, and the front end says nothing of it
 import assert from "node:assert/strict";
 
 const length = v => Math.hypot(...v);
@@ -67,7 +69,7 @@ export const KINDS = {
 function checkScenario(s) {
     const wrong = what => `${s.name}: ${what}`;
     assert(/^[\w/]+$/.test(s.name ?? ""), `"${s.name}" is no scenario's name: letters, digits, _ and /`);
-    assert(s.ticks > 0, wrong("it has no ticks"));
+    assert(s.ticks - (s.from ?? 1) > 4, wrong(`it is compared from tick ${s.from ?? 1} to ${s.ticks}, which says little`));
     assert(Object.keys(s.watch ?? {}).length, wrong("it watches nothing"));
     for (const [value, kind] of Object.entries(s.watch)) {
         assert(KINDS[kind], wrong(`"${value}" is of the kind "${kind}", and the kinds are ${Object.keys(KINDS).join(", ")}`));
@@ -98,7 +100,8 @@ export function compare(s, engine, match) {
         const { off, exact } = KINDS[kind], within = exact ? 0.5 : s.allow[kind].within, slack = s.allow[kind].ticks ?? 0;
         const [e, m] = [engine[value], match[value]];
         const at = { value, kind, share: 0, first: null, worst: null };
-        for (let t = 0; t < s.ticks; t++) {
+        // Of the last ticks, what the later of the two comes to isn't there yet
+        for (let t = (s.from ?? 1) - 1; t < s.ticks - slack; t++) {
             const near = of => of.slice(Math.max(0, t - slack), t + slack + 1);
             const far = Math.max(off(m[t], near(e)), off(e[t], near(m)));
             at.share = Math.max(at.share, exact ? (far ? Infinity : 0) : far / within);
@@ -111,14 +114,14 @@ export function compare(s, engine, match) {
     });
 }
 
-// known.txt: scenario => { kind: "differs" or "refused", why, line }
+// known.txt: scenario => { kind: "differs", "refused" or "broken", why, line }
 export function readKnown(text, file) {
     const known = new Map();
     text.replace(/\r/g, "").split("\n").forEach((line, i) => {
         if (/^\s*(#|$)/.test(line)) return;
-        const m = /^([\w/]+): (differs|refused): (\S.*)$/.exec(line.trimEnd());
+        const m = /^([\w/]+): (differs|refused|broken): (\S.*)$/.exec(line.trimEnd());
         const at = `${file}:${i + 1}`;
-        if (!m) throw Error(`${at}: "${line}" is no "<scenario>: differs: <why>" or "<scenario>: refused: <code>"`);
+        if (!m) throw Error(`${at}: "${line}" is no "<scenario>: differs: <why>", "<scenario>: refused: <code>" or "<scenario>: broken: <why>"`);
         if (known.has(m[1])) throw Error(`${at}: ${m[1]} is there twice, the first time on line ${known.get(m[1]).line}`);
         if (m[2] === "refused" && !isCode(m[3])) throw Error(`${at}: "${m[3]}" is no code of an error`);
         known.set(m[1], { kind: m[2], why: m[3], line: i + 1 });
@@ -139,6 +142,7 @@ export function judge(s, known, engine, match) {
     if (!engine) return is("the engine says nothing of it");
     if (engine.error) return is(`the engine's own run failed: ${engine.error}`);
     if (!match) return is("the match says nothing of it");
+    if (known?.kind === "broken") return is(match.broken ? null : `it isn't broken any more, and known.txt says it is (${known.why}). Take its line out`);
     if (match.broken) return is(`the game doesn't build or play, and the front end said nothing of it: ${match.broken}`);
     if (known?.kind === "refused") {
         if (!match.refused) return is(`the build should refuse it by ${known.why}, and takes it. Take its line out of known.txt`);
