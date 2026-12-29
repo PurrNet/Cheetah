@@ -490,6 +490,10 @@ purr_e2e_test(machines_and_trees
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-heard/identity-heard.purr.expected"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_heard_run/game.purr" COPYONLY)
 purr_e2e_test(identity_heard_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_heard_run/game.purr")
+# A player's object by the player who owns it: a command's sender, Player.TryGetPlayer and Player.allPlayers
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-player-objects/identity-player-objects.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_player_objects_run/game.purr" COPYONLY)
+purr_e2e_test(identity_player_objects_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_player_objects_run/game.purr")
 # A class given to an entity later, by AddComponent<T>(): its handler of EarlySpawned runs for an entity made with it,
 # not as it is given later (compiler/csharp/tests/identity-added, PCS0512's advice)
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-added/identity-added.purr.expected"

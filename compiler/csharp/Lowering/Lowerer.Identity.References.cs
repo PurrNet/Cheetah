@@ -275,6 +275,9 @@ namespace PurrNet.Cheetah.CSharp
             if (p == null || !IsIdentity(p.Type))
                 return false;
             p = p.OriginalDefinition;
+            // The object of whoever sent the command is no component of the command's own entity (Identity.Players)
+            if (IsSenderObject(p))
+                return true;
             // A prefab is a value the caller hands over, no component of an entity's (Identity.Prefabs)
             if (prefabs.Contains(p))
                 return true;

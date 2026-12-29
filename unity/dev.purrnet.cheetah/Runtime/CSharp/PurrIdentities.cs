@@ -414,6 +414,26 @@ namespace PurrNet.Cheetah.Unity
                 return owned ?? any;
             }
 
+            readonly Dictionary<Type, (SimulatedIdentity[] All, int Binds)> shownOf = new Dictionary<Type, (SimulatedIdentity[], int)>();
+            readonly List<SimulatedIdentity> showing = new List<SimulatedIdentity>();
+
+            internal override SimulatedIdentity[] ShownOf(Type type)
+            {
+                if (Runner == null) return Array.Empty<SimulatedIdentity>();
+                if (shownOf.TryGetValue(type, out var kept) && kept.Binds == Binds) return kept.All;
+                showing.Clear();
+                foreach (var view in Runner.Views)
+                {
+                    if (view == null || !(view.Identities is SimulatedIdentity[] beside)) continue;
+                    foreach (var one in beside)
+                        if (type.IsInstanceOfType(one)) showing.Add(one);
+                }
+                var all = showing.ToArray();
+                showing.Clear();
+                shownOf[type] = (all, Binds);
+                return all;
+            }
+
             // Whether the object `of` is on shows an entity of this game this frame (the package's physics components'
             // writes from plain C#, which the match's own are left by: PurrKept)
             internal override bool Shows(global::UnityEngine.Component of)
@@ -893,6 +913,7 @@ namespace PurrNet.Cheetah.Unity
                 PurrShown.Told(one); // Its lines kept true run once its fields are stored
             }
             found.Clear();
+            Binds++; // What was found of a class before these were told is found again
         }
 
         // Lists an instance where the frame goes through its class, and through each class above its own (a
