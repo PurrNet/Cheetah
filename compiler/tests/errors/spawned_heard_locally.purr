@@ -11,7 +11,7 @@ local event(Spawned) Show(Body body, mut Seen seen)
 
 scene Main { }
 
-singleton Cards { int group; }
+singleton Cards { VisibilityGroup group; }
 
 system Share(Cards cards)
 {
