@@ -821,13 +821,20 @@ func _index_level(scene: Node, data: Dictionary, top := "") -> void:
 
 
 # A join snapshot can contain authored nodes from a level this machine never showed. Only the kept
-# branch enters the tree. Resolve it by its baked source id, even if the current level has the same path.
-func _restore_kept(source: int) -> void:
+# branch enters the tree: from the node, or from the one above it that comes too (`came`: the step's source ids). One
+# taken from what it lay on, by a node that was kept, comes without that.
+# Resolve it by its baked source id, even if the current level has the same path.
+func _restore_kept(source: int, came: Dictionary) -> void:
 	for level in _levels:
-		for entry in level.get("nodes", []):
+		var entries: Array = level.get("nodes", [])
+		for entry in entries:
 			if int(entry.get("id", -1)) != source:
 				continue
-			var top: String = entry.path.get_slice("/", 0)
+			var up := int(entry.get("parent", -1))
+			while up >= 0 and entries[up].path != "." and came.has(int(entries[up].get("id", -1))):
+				entry = entries[up]
+				up = int(entry.get("parent", -1))
+			var top: String = entry.path
 			if top == "." or top == "":
 				return   # The level root is never a kept node (PGD0114).
 			var packed := load(level.path) as PackedScene
@@ -1687,6 +1694,37 @@ func _lose_node(s: int) -> void:
 	simulation._let_go(s)
 
 
+# The parts of `made`, a scene just made and in no tree yet, that the match has no more: a node that code freed before
+# this machine joined, or before the scene was made here again. `came`: the parts the match has. One with a part under it
+# that came waits in `late` till that one is under its own parent.
+func _drop_parts(made: Node, scene_id: int, came: Dictionary, late: Array[Node]) -> void:
+	var parts: Array = _scenes[scene_id].parts
+	for part in parts.size():
+		if came.has(part):
+			continue
+		var path: String = parts[part].path
+		var gone := made.get_node_or_null(NodePath(path))
+		if gone == null or gone == made:
+			continue
+		made.set_meta(&"purr_dropped", true)
+		if came.keys().any(func(other: int) -> bool: return str(parts[other].path).begins_with(path + "/")):
+			late.append(gone)
+		else:
+			gone.free()
+
+
+# The level's nodes that no entity came for, which the match freed before this machine joined: hidden, as those are that
+# it sees go. One that comes back is shown as it's bound
+func _hide_unbound() -> void:
+	var bound := {}
+	for at in _slot_source_at:
+		bound[at] = true
+	for at in _nodes.size():
+		var node = _nodes[at]
+		if not bound.has(at) and is_instance_valid(node) and node != _scene_root and (node is Node3D or node is CanvasItem):
+			node.visible = false
+
+
 # A part of a scene code made, freed alone: from another copy of its scene
 func _make_part(root_slot: int, scene_id: int, part: int) -> Node:
 	var parts: Array = _scenes[scene_id].parts
@@ -1857,10 +1895,24 @@ func _apply_step(step: Array) -> void:
 				_show_level(-2 - int(ls[j + 3]), "%d:%d" % [ls[j + 1], ls[j + 2]])
 			j += 8
 		has_scene = true
+	var restored := false
+	var late: Array[Node] = []
 	if spawned != null and has_scene:
 		var sc: PackedInt64Array = spawned
 		var i := 0
 		var n := sc.size()
+		var came := {}         # The source ids of the authored nodes in this step
+		var parts_came := {}   # ...and the parts of each scene code made, by its root's slot
+		while i < n:
+			if int(sc[i + 5]) >= 0:
+				var root_slot := int(sc[i + 6])
+				if not parts_came.has(root_slot):
+					parts_came[root_slot] = {}
+				parts_came[root_slot][int(sc[i + 5])] = true
+			elif int(sc[i + 3]) >= 0:
+				came[int(sc[i + 3])] = true
+			i += 8
+		i = 0
 		while i < n:
 			var s := int(sc[i])
 			var birth := sc[i + 1]
@@ -1893,7 +1945,7 @@ func _apply_step(step: Array) -> void:
 					var up: int = int(at_d.get("parent", -1))
 					part_parent = part_root if up < 0 or up >= parts.size() else part_root.get_node_or_null(NodePath(parts[up].path))
 					node = part_root.get_node_or_null(NodePath(at_d.path))
-					if node == null and _again.has(s):
+					if node == null and (_again.has(s) or part_root.has_meta(&"purr_dropped")):
 						node = _make_part(part_root_slot, part_root_scene, part_node)
 					cls = at_d["class"]
 					if node != null and not node.has_meta(&"purr_scale"):
@@ -1902,7 +1954,8 @@ func _apply_step(step: Array) -> void:
 				src_at = _index.get(source_node, -1)
 				if src_at < 0 or not is_instance_valid(_nodes[src_at]):
 					if _again.get(s) == null:   # not one that was freed here, or one the match keeps across scenes
-						_restore_kept(source_node)
+						_restore_kept(source_node, came)
+						restored = true
 					else:
 						_make_authored(source_node)
 					src_at = _index.get(source_node, -1)
@@ -1918,6 +1971,7 @@ func _apply_step(step: Array) -> void:
 					node = existing
 				elif _scenes[scene_id].packed != null and _scene_root != null:
 					node = _scenes[scene_id].packed.instantiate()
+					_drop_parts(node, scene_id, parts_came.get(s, {}), late)
 					_freeze_bodies(node)
 					_scene_root.add_child(node)
 			if node == null:
@@ -2012,6 +2066,8 @@ func _apply_step(step: Array) -> void:
 		_again.clear()
 	if spawned != null or gone_slots != null:
 		_sync_field_format()
+	if previous_level != _level_key or restored:
+		_hide_unbound()
 	if previous_level != _level_key:
 		_discard_spare_copies()
 	_binding = false
@@ -2019,6 +2075,9 @@ func _apply_step(step: Array) -> void:
 	var parent_changes = step[22] if step.size() > 22 else null
 	if parent_changes != null:
 		_apply_parents(parent_changes as PackedInt32Array)
+	for gone in late:
+		if not _slot_node.any(func(node) -> bool: return is_instance_valid(node) and gone.is_ancestor_of(node)):
+			gone.queue_free()
 
 	if step.size() > 26 and step[25] != null:
 		_place_wheels(step[25], step[26])
