@@ -296,9 +296,10 @@ function play({ fns, main }, flag, twice) {
         }
     }
     // What a call names is read as it was: no line says where it is
-    const spot = (e, r) => {
+    const spot = (e, r, id) => {
         while (r?.box && r.base.obj.moved) r = r.base.obj.moved;
-        return !ref && (e.k === "call" || e.k === "mine") && r?.base ? { obj: clone(get(r)), held: true } : r;
+        if (r?.box && r.base.obj.id === id) return { obj: r.base.obj.obj }; // (The local's own, which it still is)
+        return !ref && (e.k === "call" || e.k === "mine") && r?.base ? { obj: clone(get(r)), held: true, copy: true } : r;
     };
     // How a parameter that is only read has it: what a list has room for is where it was
     const value = o => (o.t === "I" || o.t === "V" ? { t: o.t, n: o.n, mods: mods(o) ? o.mods : value(o.mods) } : { ...o, v: [...o.v] });
@@ -311,10 +312,12 @@ function play({ fns, main }, flag, twice) {
         return { value: of };
     };
     const plainly = r => ({ base: { obj: { obj: clone(get(r)) } }, f: "obj" });
-    const copied = r => (get(r).t === "V" ? plainly(r) : plain && get(r).t === "I" ? { obj: clone(get(r)), held: true } : r);
+    const copied = r => (get(r).t === "V" ? plainly(r) : plain && get(r).t === "I" ? { obj: clone(get(r)), held: true, copy: true } : r);
     function bind(id, r, env) { // A local's name
         if (get(r).t === "V") { const is = env.get(id); if (is) is.base.obj.obj = clone(get(r)); else env.set(id, plainly(r)); return; }
         if (plain && get(r).t === "I") { env.set(id, copied(r)); return; }
+        const kind = ref || r.copy ? null : r.held ? "a handle" : r.base && !r.box ? "a place" : null; // One name is always one or the other
+        if (kind) { if ((env.get("kind " + id) ?? kind) !== kind) out.push(`!${id} is both`); env.set("kind " + id, kind); }
         if (ref || r.base) { env.set(id, r); return; }
         // Its own object, or a handle: in its slot unless that is one of the store's
         const o = r.obj, handles = twice(id);
@@ -355,11 +358,11 @@ function play({ fns, main }, flag, twice) {
         for (const [n, s] of body.entries()) {
             if (++steps > 20000) throw new Stop();
             switch (s.k) {
-            case "var": { const v = spot(s.v, ev(s.v, env)); named(s.id, s.v, env); bind(s.id, v, env); break; }
+            case "var": { const v = spot(s.v, ev(s.v, env), s.id); named(s.id, s.v, env); bind(s.id, v, env); break; }
             case "push": get(ev(s.of, env)).v.push(s.n); break;
             case "bump": get(ev(s.of, env)).n += s.n; break;
             case "set": {
-                if (s.into.k === "var") { const v = spot(s.v, ev(s.v, env)); named(s.into.id, s.v, env); bind(s.into.id, v, env); break; }
+                if (s.into.k === "var") { const v = spot(s.v, ev(s.v, env), s.into.id); named(s.into.id, s.v, env); bind(s.into.id, v, env); break; }
                 // C# works out what it's in first, then the value
                 const of = s.into.k === "field" ? cr : ev(s.into.of, env);
                 if (s.into.k === "at" && get(of).t !== "MI" && get(of).v[s.into.i] === undefined) throw new Stop();
