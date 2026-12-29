@@ -157,7 +157,7 @@ static func assign(ctx: RefCounted, s: Dictionary, pad: String, out: Array) -> b
 	if t.k == "name":
 		if not SAID.has(name) or ctx.locals.has(name) or ctx.info.get("base", "") != BASE:
 			return false
-	elif t.obj.k == "name" and ctx._spawns.has(t.obj.id) and not ctx._spawns[t.obj.id].done:
+	elif t.obj.k == "name" and ctx._spawns.has(t.obj.id) and not ctx._spawns[t.obj.id].made:
 		return false   # Before it's added: _spawn_assign says what can be set then
 	elif t.obj.k == "name" and ctx.sys_params.has(t.obj.id):
 		if ctx.sys_params[t.obj.id].base != BASE or not SAID.has(name):

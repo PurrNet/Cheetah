@@ -515,6 +515,8 @@ namespace Yard.Editor
             AnimatorSetup.Make();
             // The KeptMeshes scene, whose MeshColliders' meshes are kept in the scene and a prefab (KeptMeshesSetup.cs)
             KeptMeshesSetup.Make();
+            // The Made scene, whose code spawns bodies and says what they are on the lines after (MadeSetup.cs)
+            MadeSetup.Make();
         }
 
         // A rig of the joints: an object with a Rigidbody at `at`, which UnityOnlyPhysics keeps Unity's own where it's

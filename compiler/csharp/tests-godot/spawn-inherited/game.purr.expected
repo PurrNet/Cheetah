@@ -51,7 +51,7 @@ namespace Game
         first.SetParent(world.Parent(this), false);
         Entity<Enemy> second = Spawn(GodotScene1_Game_Enemy(), Transform { localPosition = GodotScene1__position(), localRotation = GodotScene1__rotation() }, GodotScene { scene = 1 }, GodotUnder { node = this }); // @spawn 1 Game.Enemy
         second.SetParent(this, false);
-        Entity<Ghost> third = Spawn(GodotScene1_Game_Enemy(), GodotScene1_Game_Ghost(), Transform { localPosition = GodotScene1__position(), localRotation = GodotScene1__rotation() }, GodotScene { scene = 1 }, GodotUnder { node = world.Parent(this) });
+        Entity<Ghost> third = Spawn(GodotScene1_Game_Enemy(), GodotScene1_Game_Ghost(), Transform { localPosition = GodotScene1__position(), localRotation = GodotScene1__rotation() }, GodotScene { scene = 1 }, GodotUnder { node = world.Parent(this) }); // @spawn 1 Game.Ghost
         third.SetParent(world.Parent(this), false);
     }
 

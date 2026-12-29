@@ -103,8 +103,7 @@ public class Spawner : SimulatedIdentity
     [On<Events.PlayerJoined>]
     void Join(Events.PlayerJoined e)
     {
-        foreach (var mover in FindAll<Mover>())
-            if (mover.owner == e.player) return; // They came back, and still have theirs
+        if (Match.TryGetPlayer<Mover>(e.player, out _)) return; // They came back, and still have theirs
 
         var body = Instantiate(playerPrefab, new Vector3(joined * 2, 0, 0), Quaternion.identity);
         // Set any initial fields here, before giving ownership.
@@ -254,7 +253,7 @@ You can also [build a native dedicated server](network.md#dedicated-servers) and
   a timer that goes from 0.1 back to 60 reads values in between for a frame. What a HUD must show exactly goes in an
   `int` (seconds left), which isn't blended.
 - **A new object's values go on the lines right after `Instantiate`.** `var shot = Instantiate(prefab, ...);
-  shot.direction = facing;` sets them as it is made; a line of something else between them is an error that says so.
+  shot.direction = facing;` sets them as it is made ([Spawning](spawning.md)).
 - **Built-in events are in `Events`**: `[On<Events.PlayerJoined>]`, `Events.PlayerLeft`, `Events.Spawned`,
   `Events.Touched` (a collision or a trigger). Your own are structs that implement `IEvent`, sent with
   `entity.Send(new Hit { damage = 1 })` or `Match.Send(...)` and heard with `[On<Hit>]` at the end of the tick it

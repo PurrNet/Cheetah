@@ -1,0 +1,42 @@
+#pragma once
+
+#include "ast.h"
+
+// Entities the code running has just spawned.
+//
+// A Spawn is made at the tick's end, with the tick's other changes: until then the entity has a handle and no row, so no
+// system, query or event finds it. The code that spawned it does: for the rest of its run, a World call on the entity
+// reads and changes what it will start with, where the Spawn waits in the queue (purr_made_run, purr/jobs.h). So
+//
+//     var ball = Spawn(BallPrefab);
+//     world.Edit<Body>(ball, body) { body.linearVelocity = away; }
+//
+// spawns a ball that moves away, as it would had the Spawn said so. A run is one of a system, a view or a handler, for
+// one entity where it's per entity, with the functions it calls; and of a task, from one wait to the next.
+//
+// Looking in the queue is only for a World call whose entity can be such a one, in code that a run that spawns gets to.
+// This finds those, by following the handles a run's Spawns give through its locals, fields, parameters and what its
+// functions return, and marks them:
+//
+// - expr.made: a World call that looks in the queue where its entity has no row
+// - decl.made_looked: a component such a call asks for
+// - decl.made_run: a system, a view, a handler or an async function whose runs say where their Spawns start
+// - decl.made_in: code such a run gets to, itself among it. decl.sees_made: ...that makes such a call, itself or in what it
+//   calls. The queue is the run's thread's, so its loops that do go on that thread, and a system that does puts none of
+//   its changes off
+//
+// Some of what an entity starts as is worked out as it's made: a body is where its Transform has it. A [Made] function says
+// that (decl.made_by), the EarlySpawned handler calls it, and a look at the component runs it first, so both find the same.
+//
+// A handle it loses track of finds nothing, as one of an entity that's gone. So it follows more than can happen, never
+// less: a field is made where any such field may be.
+void find_made(program *prog);
+
+// Whether a call can run the [Made] function of what it looks at, and that takes `comp` of other entities
+bool made_look_reads(const expr *e, const decl *comp);
+
+// ...or that of the entity it looks at too: a change of either changes what the call gives
+bool made_look_goes_by(const expr *e, const decl *comp);
+
+// Where a statement of `code` can look at an entity the run made, itself or in what it calls: the first such call, or NULL
+const expr *sees_made_in(const decl *code, const stmt *s);

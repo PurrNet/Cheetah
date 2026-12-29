@@ -1080,6 +1080,13 @@ target_include_directories(purr_godot_slopes PRIVATE "${PROJECT_SOURCE_DIR}/test
 target_link_libraries(purr_godot_slopes PRIVATE purr_box2d purr_box3d)
 add_test(NAME purr_godot_slopes COMMAND purr_godot_slopes)
 set_tests_properties(purr_godot_slopes PROPERTIES TIMEOUT 120)
+# ...and off a lift, by each Platform On Leave
+purr_add_game(purr_godot_leaving SOURCES box2d/bridge.c box3d/bridge.c godot/test/leaving.purr NAME leaving
+    PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/character2d.purr godot/character3d.purr godot/filters.purr godot/math.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/leaving_test.c)
+target_include_directories(purr_godot_leaving PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_godot_leaving PRIVATE purr_box2d purr_box3d)
+add_test(NAME purr_godot_leaving COMMAND purr_godot_leaving)
 
 # What 1,000 of its characters cost a tick, in each dimension
 purr_add_game(purr_godot_crowd SOURCES box2d/bridge.c box3d/bridge.c godot/test/crowd.purr NAME crowd
@@ -1283,6 +1290,40 @@ foreach(dimension 2 3)
     target_link_libraries(purr_box${dimension}d_unity PRIVATE purr_box${dimension}d)
     add_test(NAME purr_box${dimension}d_unity COMMAND purr_box${dimension}d_unity)
     set_tests_properties(purr_box${dimension}d_unity PROPERTIES TIMEOUT 120)
+endforeach()
+# ...and in one whose code looks at bodies it has just spawned, and moves them (box3d/test/unity_made.purr and box2d's)
+foreach(dimension 2 3)
+    purr_add_game(purr_box${dimension}d_unity_made
+        SOURCES box${dimension}d/bridge.c box${dimension}d/test/unity_made.purr
+        NAME unity_made PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+            "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.purr"
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/unity_made_test.c)
+    target_include_directories(purr_box${dimension}d_unity_made PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purr_box${dimension}d_unity_made PRIVATE UNITY_GLUE_${dimension}D=1)
+    target_link_libraries(purr_box${dimension}d_unity_made PRIVATE purr_box${dimension}d)
+    add_test(NAME purr_box${dimension}d_unity_made COMMAND purr_box${dimension}d_unity_made)
+endforeach()
+# ...and one written in Unity's C#, which sets a Rigidbody right after its Instantiate (compiler/csharp/tests/
+# identity-spawned-bodies and identity-spawned-bodies2d, whose .purr.expected this is)
+foreach(dimension 2 3)
+    set(made_csharp identity-spawned-bodies)
+    if(dimension EQUAL 2)
+        set(made_csharp identity-spawned-bodies2d)
+    endif()
+    set(made_from "${PROJECT_SOURCE_DIR}/compiler/csharp/tests/${made_csharp}")
+    set(made_to "${CMAKE_CURRENT_BINARY_DIR}/unity_made_csharp/box${dimension}d")
+    configure_file("${made_from}/${made_csharp}.purr.expected" "${made_to}/game.purr" COPYONLY)
+    configure_file("${made_from}/objects.tprefab" "${made_to}/objects.tprefab" COPYONLY)
+    purr_add_game(purr_box${dimension}d_unity_made_csharp
+        SOURCES box${dimension}d/bridge.c "${made_to}/game.purr" "${made_to}/objects.tprefab"
+            "${PROJECT_SOURCE_DIR}/compiler/tests/e2e/identity_purr_joints2d_run_scene.purr"
+        NAME game PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+            "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.purr"
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/unity_made_csharp_test.c)
+    target_include_directories(purr_box${dimension}d_unity_made_csharp PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purr_box${dimension}d_unity_made_csharp PRIVATE UNITY_GLUE_${dimension}D=1)
+    target_link_libraries(purr_box${dimension}d_unity_made_csharp PRIVATE purr_box${dimension}d)
+    add_test(NAME purr_box${dimension}d_unity_made_csharp COMMAND purr_box${dimension}d_unity_made_csharp)
 endforeach()
 # ...and in a game with bodies under bodies, each of which goes its own way (box3d/test/unity_nested.purr and box2d's)
 foreach(dimension 2 3)

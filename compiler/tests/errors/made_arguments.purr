@@ -1,0 +1,10 @@
+// expect: Made takes no arguments: '[Made]'
+component Heat
+{
+    int degrees;
+}
+[Made(1)] void Warm(mut Heat heat)
+{
+    heat.degrees = 20;
+}
+scene Main { }

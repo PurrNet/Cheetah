@@ -1,0 +1,389 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "made"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+    bool Tag_Late;
+}
+
+component APuck
+{
+    int Number = 0;
+    int Hits = 0;
+    int Age = 0;
+}
+
+component APost
+{
+    string Named;
+    int Age = 0;
+}
+
+component AFlag
+{
+    int Age = 0;
+}
+
+component AThrower
+{
+    Prefab<APuck> Kind;
+    Prefab<APost> PostKind;
+    Entity Kept;
+    List<Entity> All;
+    int Ticks = 0;
+}
+
+// How long an Actor lasts (InitialLifeSpan, SetLifeSpan)
+component UnrealLifeSpan
+{
+    float seconds; // 0 for ever
+    int since; // The tick it was set in
+    double due; // The tick it ends in, 0 for none
+}
+
+void UnrealLast(mut UnrealLifeSpan life, float seconds, double now, Time time)
+{
+    life.seconds = seconds;
+    life.since = time.tick;
+    life.due = seconds > 0 ? now + UnrealTimerTicks(seconds, time.dt) : 0;
+}
+
+// One that spawns at the end of this tick has all of its own left
+float UnrealLifeSpanLeft(UnrealLifeSpan life, double now, Time time, float delta) { return life.due > 0 ? float(Math.Max(life.due - now, 0.0)) * time.dt + (life.since == time.tick ? 0.0 : delta) : life.seconds; }
+
+event(EarlySpawned) UnrealLifeSpanStarts(mut UnrealLifeSpan life, Time time)
+{
+    if (life.due == 0) UnrealLast(life, life.seconds, time.ticks, time);
+}
+
+// A body that simulates goes by its physics alone, as in Unreal, so its Actor is attached to nothing
+system UnrealLoose(Box3D.Body body, World world)
+{
+    if (body.type != Box3D.BodyType.Dynamic || world.Parent(this) == default) return;
+    if (world.Get<Box3D.Wheel>(Expected(this, "An Actor whose body simulates physics was attached to another. In the match, as in Unreal, it isn't carried, so it was let go of. Call SetSimulatePhysics(false) on its Purr Body before AttachToActor.")).radius > 0) return; // It has none, which says so
+    this.SetParent(default);
+}
+
+event(EarlySpawned) APuck_Begin(APuck self, Transform purrPlace, Box3D.Body purrBody)
+{
+    float3 At = purrPlace.position;
+    float3 Goes = purrBody.velocity;
+    Debug.Log($"{self.Number} begins at {double(At.x):F0} {double(At.y):F0} {double(At.z):F0}, going {double(Goes.x):F0} {double(Goes.y):F0} {double(Goes.z):F0}, hit {self.Hits} times");
+}
+
+[Tick]
+system APuck_Step(mut APuck self, Transform purrPlace)
+{
+    self.Age++;
+    if (self.Age != 20)
+    {
+        return;
+    }
+    float3 At = purrPlace.position;
+    Debug.Log($"{self.Number} is at {double(At.x):F0} {double(At.y):F0} {double(At.z):F0}");
+}
+
+event(Destroyed) APuck_Gone(APuck self)
+{
+    Debug.Log($"{self.Number} goes at {self.Age}");
+}
+
+void APuck_Hit(int By) given (mut APuck self)
+{
+    self.Hits += By;
+}
+
+[Tick]
+system APost_Step(mut APost self, Transform purrPlace)
+{
+    self.Age++;
+    if (self.Age == 60)
+    {
+        Debug.Log($"{self.Named} is {((purrPlace.position.z > 40) ? "on the floor" : "under it")}");
+    }
+}
+
+[Tick]
+system AFlag_Step(mut AFlag self, Transform purrPlace)
+{
+    self.Age++;
+    if (self.Age != 20)
+    {
+        return;
+    }
+    float3 At = purrPlace.position;
+    Debug.Log($"The flag is at {double(At.x):F0} {double(At.y):F0} {double(At.z):F0}");
+}
+
+[Tick]
+system AThrower_Throw(mut AThrower self, mut World purrWorld)
+{
+    self.Ticks++;
+    if (self.Ticks == 1)
+    {
+        Entity Made = Spawn(self.Kind, Transform { localPosition = float3(0, 0, 0) });
+        self.Kept = Made;
+        if (purrWorld.Has<Box3D.Body>(Made))
+        {
+            purrWorld.Edit<Box3D.Body>(Made, purrOther) { purrOther.velocity = float3(120, 0, 0); }
+        }
+        purrWorld.Edit<APuck>(Made, purrOther) { purrOther.Number = 1; }
+        purrWorld.Edit<APuck>(Made, purrOther) { purrOther.Hits += 2; }
+        Debug.Log($"{purrWorld.Get<APuck>(self.Kept).Number} is there, {purrWorld.Get<APuck>(self.Kept).Hits} hits, at {double(purrWorld.Get<Box3D.Body>(self.Kept).velocity.x):F0} a second");
+        Entity Second = Spawn(self.Kind, APuck { Number = 2 }, Transform { localPosition = float3(0, 1000, 0) });
+        self.Ticks += 0;
+        purrWorld.Edit<Transform>(Second, purrOther) { purrOther.position = float3(0, 1000, 50); }
+        AThrower_Push(Second, float3(60, 0, 0));
+        AThrower_Push(Second, float3(0, 60, 0));
+        Entity Third = Spawn(self.Kind, APuck { Number = 3 }, Transform { localPosition = float3(0, 2000, 0) });
+        AThrower_Push(Third, float3(500, 0, 0));
+        purrWorld.Edit<Box3D.Body>(Third, purrOther) { purrOther.velocity = float3(0); }
+        for (mut int I = 0; I < 2; I++)
+        {
+            Entity Each = Spawn(self.Kind, Transform { localPosition = float3(0, 3000 + 1000 * I, 0) });
+            self.All.Add(Each);
+            purrWorld.Edit<APuck>(Each, purrOther) { purrOther.Number = 4 + I; }
+            purrWorld.Edit<Box3D.Body>(self.All[self.All.count - 1], purrOther) { purrOther.velocity = float3(0, 0, 60 * (I + 1)); }
+        }
+    }
+    if (self.Ticks == 1)
+    {
+        AThrower_Plant();
+    }
+    if (self.Ticks == 2)
+    {
+        Debug.Log($"{purrWorld.Get<APuck>(self.Kept).Number} and {purrWorld.Get<APuck>(self.All[1]).Number} are kept");
+        APuck_Hit(1) at self.Kept;
+        AThrower_Later();
+    }
+}
+
+Entity AThrower_Make(int Number, float3 At) given (AThrower self)
+{
+    Entity Made = Spawn(self.Kind, APuck { Number = Number }, Transform { localPosition = At });
+    return Made;
+}
+
+void AThrower_Push(Entity Puck, float3 By) given (mut World purrWorld)
+{
+    purrWorld.Edit<Box3D.Body>(Puck, purrOther) { if (purrOther.type == Box3D.BodyType.Dynamic) purrOther.velocity = purrOther.velocity + (By); }
+}
+
+void AThrower_Plant() given (AThrower self, Box3D.Physics purrPhysics, mut World purrWorld)
+{
+    Spawn(self.PostKind, APost { Named = "The first post" }, Transform { localPosition = float3(-3000, 0, 60) });
+    Entity Falls = Spawn(self.PostKind, Transform { localPosition = float3(-3500, 0, 60) });
+    UnrealAnswer(purrWorld, Falls, 1L, 0);
+    purrWorld.Edit<APost>(Falls, purrOther) { purrOther.Named = "The second post"; }
+    Entity Sinks = Spawn(self.PostKind, Transform { localPosition = float3(-4000, 0, 60) });
+    UnrealBecome(purrWorld, Sinks, 4L);
+    purrWorld.Edit<APost>(Sinks, purrOther) { purrOther.Named = "The third post"; }
+    Entity Bearer = AThrower_Make(7, float3(0, 6000, 0));
+    purrWorld.Edit<Box3D.Body>(Bearer, purrOther) { purrOther.mass = 20; }
+    purrWorld.Edit<Box3D.Body>(Bearer, purrOther) { purrOther.impulse = purrOther.impulse + (float3(purrPhysics.MassOf(purrOther) * 60, 0, 0)); }
+    Entity Flag = Spawn(Class_AFlag, Transform { localPosition = float3(0, 6000, 100) });
+    if (Bearer != default)
+    {
+        Entity<AFlag>(Flag).SetParent(Entity<APuck>(Bearer));
+    }
+    Debug.Log($"{double(purrPhysics.MassOf(purrWorld.Get<Box3D.Body>(Bearer))):F0} kg, with a flag at {double(purrWorld.LocalToWorld(Flag).c3.xyz.y):F0}");
+}
+
+async void AThrower_Later() given (mut AThrower self, Time purrTime, mut World purrWorld)
+{
+    Entity Made = Spawn(self.Kind, ASimulatedActor { Tag_Late = true }, APuck { Number = 6 }, UnrealLifeSpan { seconds = 0.5 }, Transform { localPosition = float3(0, 5000, 0) });
+    Debug.Log($"{purrWorld.Get<APuck>(Made).Number} has a tag: {(purrWorld.Get<ASimulatedActor>(Made).Tag_Late ? 1 : 0)}, and {double(UnrealLifeSpanLeft(purrWorld.Get<UnrealLifeSpan>(Made), purrTime.ticks, purrTime, purrTime.delta)):F2} s left");
+    await Wait.Ticks(1);
+    APuck_Hit(3) at Made;
+    purrWorld.Edit<Box3D.Body>(Made, purrOther) { purrOther.velocity = float3(60, 0, 0); }
+    Debug.Log($"{purrWorld.Get<APuck>(Made).Number} was hit {purrWorld.Get<APuck>(Made).Hits} times, and still has it: {(purrWorld.Get<ASimulatedActor>(Made).Tag_Late ? 1 : 0)}");
+}
+
+event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0, 0, -980);
+    physics.contactSpeed = 300;
+    physics.bounceSpeed = 100;
+    physics.hitSpeed = 100;
+}
+
+// Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
+// machine of a Consensus room may start the same one
+[Before(Box3D.PhysicsStages.Step)]
+system UnrealUnits() { Box3D.UseLengthUnits(100); }
+
+event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at, World world) { UnrealPutBody(body, at, world, this); }
+
+// The code that spawned it finds it there at once
+[Made] void UnrealPutBody(mut Box3D.Body body, Transform at, World world, Entity me)
+{
+    body.position = at.position;
+    body.rotation = UnrealTurnOf(world, me, at);
+}
+
+// One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
+// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
+[FixedStep, Before(Box3D.PhysicsStages.Step)]
+system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at, World world)
+{
+    quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(this)), at.localRotation));
+    if (at.position != body.position)
+    {
+        target.position = at.position;
+        target.moves = true;
+    }
+    if (turn.value != body.rotation.value)
+    {
+        target.rotation = turn;
+        target.turns = true;
+    }
+}
+
+// The step's last system: every method after the step finds its Actor there
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBody(Box3D.Body body, mut Transform at, World world)
+{
+    if (world.Parent(this) != default) // Its body goes where it's carried, but for one that began to simulate in this tick
+    {
+        if (body.type != Box3D.BodyType.Dynamic) return;
+        at.position = body.position;
+        at.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(world.ParentToWorld(this))), body.rotation);
+        return;
+    }
+    if (body.position != at.localPosition) at.localPosition = body.position;
+    if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
+// component is turned, and what its lengths and its place are times what Unreal calls them
+component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identity; float Scale = 1; float3 Size = float3(1, 1, 1); }
+
+// How far it goes up from where it rests
+float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
+
+// The shapes of a body past its first, each on a Part. PurrAddParts adds them where the match changes what the body meets
+component UnrealShapes { List<Entity> all; }
+
+// On a shape that is only asked for (Query Only), which stops nothing whatever it answers, and the kinds of object it blocks
+component UnrealAsks { long kinds; }
+// ...or that only stops (Physics Only), which no trace finds and nothing hears of coming into
+component UnrealStops { }
+
+// What one shape does from now on with what is of `channels`: 0 lets it through, 1 has it come into it, 2 stops it
+void UnrealAnswerShape(mut World world, Entity shape, long channels, int how)
+{
+    if (!world.TryGet<Box3D.CollisionFilter>(shape, out var was)) return;
+    mut long stops = was.mask & 0x3FFFFFFFL & ~channels;
+    mut long sees = (was.mask >> 32) & 0x3FFFFFFFL & ~channels;
+    if (how == 1) sees |= channels;
+    mut long kinds = 0;
+    if (world.TryGet<UnrealAsks>(shape, out var asks))
+    {
+        kinds = asks.kinds & ~channels;
+        if (how == 2) kinds |= channels & 231L;
+        if (how == 2) stops |= channels & ~231L;
+        if (kinds != asks.kinds) world.Edit<UnrealAsks>(shape, its) { its.kinds = kinds; }
+    }
+    else if (how == 2) stops |= channels;
+    bool asked = !world.Has<UnrealStops>(shape);
+    if (!asked) stops = stops & 231L;
+    if (!asked) sees = 0;
+    long mask = (stops | sees | kinds) == 0 ? 0 : stops | (sees << 32) | (kinds == 0 ? 0 : 0x40000000) | (asked ? 0x4000000000000000 : 0);
+    if (mask == was.mask) return;
+    world.Edit<Box3D.CollisionFilter>(shape, its) { its.mask = mask; }
+}
+
+void UnrealAnswer(mut World world, Entity e, long channels, int how)
+{
+    Expected(e);
+    UnrealAnswerShape(world, e, channels, how);
+    if (!world.TryGet<UnrealShapes>(e, out var more)) return;
+    if (more.all.count == 0) e.Send(UnrealAnswers { channels = channels, how = how });
+    foreach (var shape in more.all) UnrealAnswerShape(world, shape, channels, how);
+}
+
+// The rest of the shapes of one just spawned come with it, and are told then
+event UnrealAnswers { long channels; int how; }
+
+event(UnrealAnswers told) UnrealAnswerRest(UnrealShapes more, mut World world)
+{
+    foreach (var shape in more.all) UnrealAnswerShape(world, shape, told.channels, told.how);
+}
+
+// The kind of object one shape is from now on, a bit
+void UnrealBecomeShape(mut World world, Entity shape, long kind)
+{
+    if (!world.Has<Box3D.CollisionFilter>(shape)) return;
+    world.Edit<Box3D.CollisionFilter>(shape, its) { its.category = kind; }
+}
+
+// ...and to what its wheels stand on
+void UnrealBecome(mut World world, Entity e, long kind)
+{
+    Expected(e);
+    UnrealBecomeShape(world, e, kind);
+    if (world.FirstChild(e) == default) e.Send(UnrealBecomes { kind = kind });
+    else UnrealBecomeUnder(world, e, kind);
+}
+
+void UnrealBecomeUnder(mut World world, Entity e, long kind)
+{
+    for (var part = world.FirstChild(e); part != default; part = world.NextSibling(part))
+    {
+        if (world.Has<Box3D.Wheel>(part)) world.Edit<Box3D.Wheel>(part, wheel) { wheel.category = kind; }
+    }
+    if (!world.TryGet<UnrealShapes>(e, out var more)) return;
+    foreach (var shape in more.all) UnrealBecomeShape(world, shape, kind);
+}
+
+// The wheels and the rest of the shapes of one just spawned come with it, and are told then
+event UnrealBecomes { long kind; }
+
+event(UnrealBecomes told) UnrealBecomeRest(with Box3D.CollisionFilter, mut World world) { UnrealBecomeUnder(world, this, told.kind); }
+
+quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+// The scale of what it's attached to, all the way up, as Unreal counts it
+float3 UnrealScaleAbove(World world, Entity e)
+{
+    mut float3 scale = float3(1, 1, 1);
+    for (var up = world.Parent(e); up != default; up = world.Parent(up))
+        if (world.TryGet<Transform>(up, out var at)) scale = scale * at.localScale;
+    return scale;
+}
+
+float3 UnrealScaleIn(World world, Entity e)
+{
+    Expected(e);
+    return world.TryGet<Transform>(e, out var at) ? at.localScale * UnrealScaleAbove(world, e) : float3(1, 1, 1);
+}
+
+float3 UnrealOver(float3 a, float3 b) { return float3(b.x == 0 ? 0 : a.x / b.x, b.y == 0 ? 0 : a.y / b.y, b.z == 0 ? 0 : a.z / b.z); }
+
+// The turn an Actor has in the level, its own to the bit where it's attached to nothing
+quaternion UnrealTurnOf(World world, Entity e, Transform at)
+{
+    return world.Parent(e) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(e)), at.localRotation));
+}
+
+// One that's spawned on another has its body there from the start, and isn't brought there over a step
+event(Spawned) UnrealPlaceOn(mut Box3D.Body body, Transform at, World world)
+{
+    if (world.Parent(this) == default) return;
+    body.position = at.position;
+    body.rotation = UnrealTurnOf(world, this, at);
+}
+
+// Seconds as ticks, a whole number of them where it's that but for how a float holds it
+double UnrealTimerTicks(float seconds, float dt)
+{
+    double ticks = double(seconds) / double(dt);
+    double whole = Math.Floor(ticks + 0.5);
+    return Math.Max(Math.Abs(ticks - whole) < 0.001 + ticks * 0.000001 ? whole : ticks, 0.01);
+}
+
+system UnrealLifeSpans(UnrealLifeSpan life, Time time)
+{
+    if (life.due > 0 && life.due <= time.ticks + 0.001) this.DestroyAlone<ASimulatedActor>();
+}
+

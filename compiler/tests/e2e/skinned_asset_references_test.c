@@ -87,9 +87,8 @@ PURR_TEST(skinned_asset_references_keep_identity_snapshots_and_current_pack_borr
     purr_local_init(&local);
     frame(&world, &local, &views);
     borrowed_paths();
-    // Local Spawn is deferred until the current view finishes. The new
-    // entity's asset reference is readable on the following frame.
-    PURR_CHECK(local.LocalProbe.count == 0 && purr_world_hash(&world) == hash);
+    // The entity is there when the view ends, and the view that spawned it reads its asset reference at once.
+    PURR_CHECK(local.LocalProbe.count == 6 && purr_world_hash(&world) == hash);
     frame(&world, &local, &views);
     borrowed_paths();
     PURR_CHECK(local.LocalProbe.count == 6 && purr_world_hash(&world) == hash);

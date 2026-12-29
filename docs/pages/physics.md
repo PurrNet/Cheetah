@@ -528,37 +528,10 @@ public class Lifter : SimulatedIdentity
 }
 ```
 
-An object you just made can have its body kept right away. The object is there from the end of the tick, so the field is
-`null` until then and names the body from the next tick on. It stays `null` for a prefab with no `PurrRigidbody`
-and no collider. With a collider alone it isn't `null`, so keep the bodies of prefabs that have a `PurrRigidbody`.
-
-```csharp unity
-public class Faceoff : SimulatedIdentity
-{
-    public GameObject puckPrefab;
-    public PurrRigidbody puck;
-
-    void NewPuck()
-    {
-        var made = Instantiate(puckPrefab, Vector3.up, Quaternion.identity);
-        puck = made.GetComponent<PurrRigidbody>();
-        puck.isKinematic = true;                 // what it is made with, over the prefab's
-    }
-
-    [Simulate]
-    void Run()
-    {
-        if (puck == null && Input.GetKeyDown(KeyCode.Space))
-            NewPuck();
-    }
-}
-```
-
-The lines right after `Instantiate` can set the new body's `isKinematic`, `linearVelocity`, `angularVelocity`, `mass`,
-`useGravity`, `linearDamping` and `angularDamping`. The prefab keeps its other values, and one with no body still gets none.
-Set `isKinematic` before a velocity. Of a `PurrRigidbody2D` they can set the same but `mass` and `useGravity`, and also
-`gravityScale`, `simulated` and `freezeRotation`. Anything else of a body made this tick, `AddForce` too, is an error
-(PCS0524): do it in the object's own `[On<Events.EarlySpawned>]` method, or on a later tick.
+The code that makes an object can use its body at once, and keep it in a field: `puck = made.GetComponent<PurrRigidbody>();`
+right after `Instantiate`, then `puck.isKinematic = true;` ([Spawning](spawning.md) has the whole class). It is `null` for a
+prefab with no `PurrRigidbody`. A method that sets the new body's values on the lines right after `Instantiate` keeps its
+threads. One that pushes it, or changes it further down, runs on one thread.
 
 ### Unity's own `Rigidbody` and joints in simulated code
 
@@ -2757,7 +2730,8 @@ in Godot. Its one shape (a box, sphere or capsule) is cast along `velocity * del
 mask has, and slid along what it met, up to **Max Slides** times; what it met is a floor, a wall or a ceiling by **Floor
 Max Angle** against **Up Direction**. A floor doesn't slide it down (**Stop On Slope**), and while it stood on a floor
 and isn't going up, it's put back down on it within **Floor Snap Length**. A slope steeper than that is a wall: it stops
-at the foot of one, and slides down one it lands on. It pushes the bodies it walks into.
+at the foot of one, and slides down one it lands on. As in Godot, it stops at a rigid body and doesn't push it: your code
+does ([below](#moving-platforms-and-pushing-crates)).
 
 The call computes the slide and contacts immediately. The physics step applies the displacement later
 in the tick. Reading `position` (`Position` in C#) just after the call still gives the starting point.
@@ -2768,7 +2742,7 @@ the spawn point. For a stationary respawn, set the position and clear velocity b
 - `is_on_floor()`, `is_on_wall()`, `is_on_ceiling()` and their `_only` forms, `get_floor_normal()`, `get_wall_normal()`
   read what its last move left.
 - What it stands on takes it along (a body code moves or turns, or one with a speed), and it keeps that speed as it
-  jumps or walks off; `get_platform_velocity()` is it.
+  jumps or walks off, or not, by **Platform On Leave**; `get_platform_velocity()` is it.
 - `get_gravity()` is the project's **Default Gravity**, whatever an area sets. A direction turned as the character is
   is `transform.basis * direction` (`Transform.Basis * direction` in C#).
 - `get_slide_collision_count()`, `get_slide_collision(i)` and `get_last_slide_collision()` give what its move met, a
@@ -2782,6 +2756,9 @@ the spawn point. For a stationary respawn, set the position and clear velocity b
   meet](#what-a-body-would-meet)).
 - In **Floating** motion mode all it meets is a wall: nothing is a floor or a ceiling, snaps it or takes it along, and
   it doesn't slide along what it meets more squarely than **Wall Min Slide Angle**.
+
+**Constant Speed**, **Block On Wall**, **Slide On Ceiling**, **Wall Min Slide Angle** (but in Floating), **Platform Floor
+Layers** and **Platform Wall Layers** do nothing in the match. The build warns where one isn't Godot's default (PGD0092).
 
 `move_and_slide()` and the others on another class, or a character whose shape isn't one box, sphere or capsule, are
 refused (PGD0093; PGC0003 in C#).
@@ -2844,9 +2821,9 @@ public partial class Platform : SimulatedAnimatableBody3D
 }
 ```
 
-A crate is a rigid body with a collision shape (the `Crate` above; one with no script is in the match too). A
-character pushes the bodies it walks into, as hard as it moves: a heavier crate gives way less. For a stronger shove,
-push what it slid into:
+A crate is a rigid body with a collision shape (the `Crate` above; one with no script is in the match too).
+As in Godot, a character stops at a crate it walks into and doesn't move it. To push it, give what it slid into an
+impulse:
 
 ```gdscript godot file=pusher.gd
 class_name Pusher

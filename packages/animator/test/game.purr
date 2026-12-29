@@ -85,6 +85,26 @@ data Controller Stage
     motions = [MotionNode { clip = Clip.Stand }, MotionNode { clip = Clip.Spin }]
 }
 
+// Solid until it has ended, Fade until what's left is what it fades for: as Godot's At End goes
+data Controller AtEnd
+{
+    layers = [Layer { machine = 0 }],
+    machines = [Machine { defaultState = 0 }],
+    states = [
+        State { motion = 0, firstTransition = 0, transitions = 1 },
+        State { motion = 1, firstTransition = 1, transitions = 1 }
+    ],
+    transitions = [
+        Transition { destination = 1, firstCondition = 0, conditions = 1 },
+        Transition { destination = 0, firstCondition = 1, conditions = 1, duration = 0.06 }
+    ],
+    conditions = [
+        Condition { mode = ConditionMode.LessOrEqual, of = Measure.Ending, threshold = 0.0001 },
+        Condition { mode = ConditionMode.LessOrEqual, of = Measure.Ending, threshold = 0.08 }
+    ],
+    motions = [MotionNode { clip = Clip.SolidClip }, MotionNode { clip = Clip.FadeClip }]
+}
+
 data Controller Glass
 {
     layers = [Layer { machine = 0 }],
@@ -904,6 +924,7 @@ singleton Fixture
     int benchSteps;
     int benchPlayback;
     bool glass;
+    bool atEnd;
     bool stage;
     bool dance;
     int humanBench; // ...and the Humanoid's, with its goals (animator_ik_cost)
@@ -1232,6 +1253,7 @@ view SeeShown(mut Shows s, Animated a, with Legged)
 system Drive(mut Fixture f, mut Animated a, with Fighter)
 {
     if (f.glass) a.controller = Controller.Glass;
+    if (f.atEnd) a.controller = Controller.AtEnd;
     if (f.stage) a.controller = Controller.Stage;
     if (f.dance) a.controller = Controller.Dance;
     if (f.set >= 0 && f.damped) SetValue(a, f.set, f.value, f.dampTime, f.deltaTime);

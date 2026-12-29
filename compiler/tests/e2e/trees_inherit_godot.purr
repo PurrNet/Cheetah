@@ -1,0 +1,9 @@
+// The nodes godot/tests/lower/behavior_trees_inherit.gd's scripts are on, which its lowering alone has no scene to have
+event(EarlySpawned) MakeAnimals(with Main)
+{
+    Spawn(Animal { });
+    Spawn(Animal { }, Dog { });
+    Spawn(Animal { }, Cat { });
+    Spawn(Animal { }, Cat { }, Kitten { });
+    Spawn(Animal { }, Hen { });
+}

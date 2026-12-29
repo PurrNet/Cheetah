@@ -165,7 +165,7 @@ interface Value {
     readonly less?: string;
     /** An i32 that Math.floor or the like gave, which TypeScript calls a number: a let that starts from it may hold a fraction later. */
     readonly number?: true;
-    /** A class spawn whose components aren't installed yet. */
+    /** What this code has just spawned, by its class's name: its own code runs once this is over (`tooEarly`). */
     readonly pendingSpawn?: string;
     /** A literal whole number (`2`), which is an i32 beside one and an f32 elsewhere. */
     readonly whole?: number;
@@ -393,6 +393,12 @@ export interface Compile {
 }
 
 /** A component's class's depth, then name: the order a function takes components in. */
+/** Whether a method has to do with the entity it's called on: one with no `this` in it gives the same whenever it's called. */
+function usesItself(method: SimMethod): boolean {
+    const uses = (n: ts.Node): boolean => n.kind === ts.SyntaxKind.ThisKeyword || n.kind === ts.SyntaxKind.SuperKeyword || !!ts.forEachChild(n, uses);
+    return !!method.node.body && uses(method.node.body);
+}
+
 function depthOf(cls: SimClass): number {
     let n = 0;
     for (let at = cls.base; at; at = at.base) n++;
@@ -420,8 +426,8 @@ export class Code {
     /** Its `View(() => ...)`s, as lowered. */
     readonly shown: Shown[] = [];
     private readonly scopes: Map<string, Local>[] = [new Map()];
-    // Track immutable handles and their aliases only until a wait could have drained the queue.
-    private readonly pendingSpawns = new Map<Local, string>();
+    /** The variables and the fields (`this.puck`) that name what this code has just spawned, until it waits. */
+    private pendingSpawns = new Map<Local | string, string>();
     private temps = 0;
     /** The call a statement is made of, which may change another entity's components (other.damage(2);). */
     private statementCall: ts.CallExpression | null = null;
@@ -844,7 +850,7 @@ export class Code {
                 this.out.line(indent + 1, "default:", clause);
             }
             if (!clause.statements.length) return; // A label of the next clause's code
-            for (const s of clause.statements) this.statement(s, indent + 2);
+            this.apart(() => clause.statements.forEach(s => this.statement(s, indent + 2)));
             if (!endsInJump(clause.statements)) {
                 if (i < clauses.length - 1) {
                     throw this.refuse("PTS0002", clause, "This case falls through to the next. End it with break or return.");
@@ -866,7 +872,38 @@ export class Code {
 
     private scoped(run: () => void): void {
         this.scopes.push(new Map());
-        try { run(); } finally { this.scopes.pop(); }
+        try { this.apart(run); } finally { this.scopes.pop(); }
+    }
+
+    /** Code that may not have run: what it spawned or waited for says nothing of the lines after it. */
+    private apart(run: () => void): void {
+        const pending = new Map(this.pendingSpawns);
+        try { run(); } finally { this.pendingSpawns = pending; }
+    }
+
+    /** What a variable or a field of this entity names from now on: `value`, which may be just spawned. */
+    private nowNames(place: ts.Expression, value: Value): void {
+        const key = ts.isIdentifier(place) ? this.find(place.text) : this.ownFieldKey(place);
+        if (!key) return;
+        if (value.pendingSpawn) this.pendingSpawns.set(key, value.pendingSpawn);
+        else this.pendingSpawns.delete(key);
+    }
+
+    /** `this.puck`, as pendingSpawns has it. */
+    private ownFieldKey(place: ts.Expression): string | undefined {
+        return ts.isPropertyAccessExpression(place) && skipOuter(place.expression).kind === ts.SyntaxKind.ThisKeyword ? "this." + place.name.text : undefined;
+    }
+
+    /** With what `place` names, where that is just spawned. */
+    private named(place: ts.Expression, value: Value): Value {
+        const pendingSpawn = this.pendingSpawns.get(this.ownFieldKey(place) ?? "");
+        return pendingSpawn ? { ...value, pendingSpawn } : value;
+    }
+
+    /** What runs an entity's own code before its @on(Events.EarlySpawned) has: refused of one this code has just spawned. */
+    private tooEarly(spawned: string, cls: SimClass, name: string, node: ts.Node): Refused {
+        return this.refuse("PTS0002", node, `This ${spawned} spawns at the end of the tick, and its @on(Events.EarlySpawned) runs then, so ${name}() can't be called on it yet. ` +
+            `Its fields, its place and its body can be read and set here. Call ${name}() in an @on(Events.EarlySpawned) method of ${cls.name}, or here after await Match.nextTick().`);
     }
 
     private variable(d: ts.VariableDeclaration, isConst: boolean, indent: number): void {
@@ -950,7 +987,7 @@ export class Code {
             const scope = this.scopes[this.scopes.length - 1]!;
             scope.set(d.name.text, { ...scope.get(d.name.text)!, shares });
         }
-        if (value.pendingSpawn && !mutable) this.pendingSpawns.set(this.find(d.name.text)!, value.pendingSpawn);
+        this.nowNames(d.name, value);
         if ((type.k === "devices" || type.k === "camera" || type.k === "screen") && mutable) {
             throw this.refuse("PTS0002", d.name, "Devices are read-only");
         }
@@ -1825,6 +1862,7 @@ export class Code {
         const value = this.expression(right, target.type);
         if (operator === "=") {
             this.notShared(right, value);
+            this.nowNames(cleanLeft, value);
             this.notHalved(value.type, () => this.ctx.sharing.halvedBy(right.parent, right));
         }
         if (operator === "+=" && target.type.k === "text" && !was) {
@@ -2053,7 +2091,6 @@ export class Code {
                 const ent = baseVal.ent;
                 const slot = ent.slots.find(s => s.key === slotKey);
                 if (!slot) throw this.refuse("PTS0002", object.name, `${ent.name} has no component ${slotKey}`);
-                if (baseVal.pendingSpawn) throw this.queuedWrite(node, baseVal.pendingSpawn, slotKey, name);
                 this.needs.world = 2;
                 if (slot.kind === "agent") {
                     // (its members are agentAssignment's)
@@ -2107,10 +2144,6 @@ export class Code {
             return { kind: "plain", code: `${this.componentName(owner)}.${field.purr}`, type: field.type };
         }
         const entity = this.receiver(object);
-        if (entity.pendingSpawn) {
-            throw this.refuse("PTS0002", node,
-                `This spawn is queued, so a write to ${node.getText()} here has no effect. Set ${name} in ${entity.pendingSpawn}.spawn({ ${name}: ... }) instead.`);
-        }
         if (localPose(name) && (entity.type.k === "entity" || entity.type.k === "defined")) {
             this.requireTransform(entity.type, object);
             this.needs.world = 2;
@@ -2456,20 +2489,13 @@ export class Code {
     }
 
     /** Checks whether `expr` evaluates to a `defined` entity handle without throwing on non-defined targets. */
-    private tryDefinedExpr(expr: ts.Expression): { code: string; ent: SimEntity; pendingSpawn?: string } | null {
+    private tryDefinedExpr(expr: ts.Expression): { code: string; ent: SimEntity } | null {
         const clean = skipOuter(expr);
         if (ts.isIdentifier(clean)) {
             const local = this.find(clean.text);
-            const pendingSpawn = local && this.pendingSpawns.get(local);
-            if (local?.type.k === "defined") return { code: local.purr, ent: local.type.of, ...(pendingSpawn ? { pendingSpawn } : {}) };
+            if (local?.type.k === "defined") return { code: local.purr, ent: local.type.of };
         }
         return null;
-    }
-
-    /** A write to a part of an entity this code has just spawned, which is only there once the code is over. */
-    private queuedWrite(node: ts.Node, spawned: string, slot: string, field: string): Refused {
-        return this.refuse("PTS0002", node, `This spawn is queued, so a write to ${node.getText()} here has no effect. Set it in ` +
-            `${spawned}.spawn({ ${slot}: { ${field}: ... } }) instead.`);
     }
 
     /** Why a field a step leaves can't be set. */
@@ -2567,9 +2593,6 @@ export class Code {
         }
         const object = skipOuter(access.expression);
         const wheel = this.receiver(object);
-        if (wheel.pendingSpawn) {
-            throw this.queuedWrite(left, wheel.pendingSpawn, ts.isPropertyAccessExpression(object) ? object.name.text : object.getText(), name);
-        }
         const value = this.expression(right, type);
         if (operator === "=") this.notShared(right, value);
         else if (!isNumber(type)) {
@@ -2597,10 +2620,6 @@ export class Code {
     /** `wheel.groundHit()`, `wheel.worldPose()`, and what changes the wheel, which is a statement of its own. */
     private wheelMethod(wheel: Value, name: string, node: ts.CallExpression, callee: ts.PropertyAccessExpression): Value {
         if (WHEEL_CHANGES.has(name)) {
-            if (wheel.pendingSpawn) {
-                throw this.refuse("PTS0002", node, `This spawn is queued, so ${node.getText()} here has no effect. Call it once ${wheel.pendingSpawn} is there, ` +
-                    "in @on(Events.Spawned) of a class on it.");
-            }
             if (this.statementCall !== node) {
                 throw this.refuse("PTS0002", node, `${name} changes the wheel and gives nothing back, so call it on its own line: ${node.getText()};`);
             }
@@ -2695,11 +2714,6 @@ export class Code {
         const name = left.name.text, member = this.agentMember(name, left);
         if (!member.field && !member.set) throw this.refuse("PTS0002", left.name, `PurrNavMeshAgent.${name} is read-only.`);
         const agent = own ? null : this.receiver(object);
-        if (agent?.pendingSpawn) {
-            throw AGENT_OPTIONS.includes(name) ? this.queuedWrite(left, agent.pendingSpawn, ts.isPropertyAccessExpression(object) ? object.name.text : object.getText(), name)
-                : this.refuse("PTS0002", node, `This spawn is queued, so ${node.getText()} here has no effect. Do it once ${agent.pendingSpawn} is there, ` +
-                    "in @on(Events.Spawned) of a class on it that asks for the agent.");
-        }
         const value = this.expression(right, member.type);
         if (operator !== "=" && !isNumber(member.type)) {
             throw this.refuse("PTS0002", node, `${operator} only works on numbers. For ${spoken(member.type)}, assign the result.`);
@@ -2750,15 +2764,6 @@ export class Code {
         if ("purr" in agent) {
             this.needs.param(agent.componentParam!.tsName, 2);
             return { code: agentText(method.call, agent.purr, method.call.includes("{1}") ? this.self() : "", given), type: method.gives };
-        }
-        if (agent.pendingSpawn) {
-            const object = skipOuter(callee.expression);
-            if (name === "setDestination") {
-                throw this.refuse("PTS0002", node, `This spawn is queued, so ${node.getText()} here has no effect. Send it in ${agent.pendingSpawn}.spawn({ ` +
-                    `${ts.isPropertyAccessExpression(object) ? object.name.text : object.getText()}: { destination: ... } }) instead.`);
-            }
-            throw this.refuse("PTS0002", node, `This spawn is queued, so ${node.getText()} here has no effect. Call it once ${agent.pendingSpawn} is there, ` +
-                "in @on(Events.Spawned) of a class on it that asks for the agent.");
         }
         const fn = this.agentFunction(name, method.call, method.gives, true, method.takes);
         return { code: `${fn}(${["purrWorld", agent.code, ...given === undefined ? [] : [given]].join(", ")})`, type: method.gives };
@@ -4224,7 +4229,7 @@ export class Code {
             }
             const { field, owner } = this.readableField(cls, name, node);
             this.need(owner, 1);
-            return { code: `${this.componentName(owner)}.${field.purr}`, type: field.type };
+            return this.named(node, { code: `${this.componentName(owner)}.${field.purr}`, type: field.type });
         }
         const value = this.receiver(object);
         // The struct case checks the original receiver, including a non-null assertion stripped by skipOuter.
@@ -4297,7 +4302,7 @@ export class Code {
             const slot = ent.slots.find(s => s.key === name);
             if (slot) {
                 if (slot.kind === "simulated") {
-                    return { code: `Entity<${slot.cls.name}>(${value.code})`, type: { k: "entity", of: slot.cls } };
+                    return { code: `Entity<${slot.cls.name}>(${value.code})`, type: { k: "entity", of: slot.cls }, ...(value.pendingSpawn ? { pendingSpawn: value.pendingSpawn } : {}) };
                 }
                 if (slot.kind === "agent") {
                     return { code: `${purrType(AGENT)}(${value.code})`, type: AGENT, ownerEntity: value.code,
@@ -4312,8 +4317,7 @@ export class Code {
                     // An entity of its own, which the car keeps
                     this.needs.world = Math.max(this.needs.world, 1) as Access;
                     const part = `purrWorld.Get<${slot.part.kept}>(${value.code}).of`;
-                    const pending = value.pendingSpawn ? { pendingSpawn: value.pendingSpawn } : {};
-                    return isWheel(slot) ? { code: part, type: WHEEL, ownerEntity: value.code, ...pending }
+                    return isWheel(slot) ? { code: part, type: WHEEL, ownerEntity: value.code }
                         : { code: `purrWorld.Get<${PACKAGE}${slot.purr}>(${part})`, type: { k: "physicsComp", dim: slot.dim, name: slot.tsName, purr: slot.purr }, part };
                 }
                 if (slot.tsName !== "TilemapCollider") {
@@ -4923,6 +4927,7 @@ export class Code {
                 const of = value.type.of ?? this.narrowedAny(object);
                 const cls = of ? this.narrowed(object, of) : null;
                 if (cls && this.tree.method(name, cls)) {
+                    if (value.pendingSpawn && usesItself(this.tree.method(name, cls)!)) throw this.tooEarly(value.pendingSpawn, cls, name, node);
                     const typedEntity: Value = value.type.of ? value : { ...value, code: `Entity<${cls.name}>(${value.code})`, type: { k: "entity", of: cls } };
                     return this.otherCall(cls, name, node, typedEntity);
                 }
@@ -7037,7 +7042,7 @@ export class Code {
         }
         const place = this.formPlace(bt, name, node, "A tree runs for the entity whose method calls it.");
         if (name === "reset") return { code: `${place}.Reset()`, type: VOID };
-        return { code: this.formRun(bt, bt.leaves), type: BEHAVIOR_STATUS };
+        return { code: this.formRun(bt), type: BEHAVIOR_STATUS };
     }
 
     /** `Guard.tree.reset(other)`: that entity's place in the tree, through the World. */
@@ -7080,11 +7085,12 @@ export class Code {
         return `${this.componentName(form.owner)}.${form.place}`;
     }
 
-    /** A call of its Run, and that each of the `methods` it runs is written. */
-    private formRun(form: SimBehaviorTree, methods: readonly (SimMethod | null)[]): string {
-        form.used = true;
-        for (const m of methods) if (m) this.ctx.use(this.tree.variant(m, form.owner, "function"));
-        return `${form.run}()`;
+    /** A call of its Run for the class this code runs for, and that each step it runs is written. */
+    private formRun(form: SimBehaviorTree): string {
+        const run = this.tree.treeRun(form, this.runsFor);
+        form.runs.set(run.cls, run.purr);
+        for (const leaf of form.leaves) this.ctx.use(this.tree.step(leaf, run.cls));
+        return `${run.purr}()`;
     }
 
     /**

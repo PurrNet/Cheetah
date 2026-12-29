@@ -137,6 +137,34 @@ static inline purr_queue *purr_recording(purr_queue *world)
     return purr_task_queue ? purr_task_queue : world;
 }
 
+// What the code running on this thread has spawned. An entity gets its row at the tick's end, so until then a look at one
+// its own code made goes to the Spawn, in the queue: a run of code that can ask for one (purrc's made.h) says here
+// where the queue ended as it started, and only what it queued since is looked through. Items stay where they are in a
+// queue while code runs, so a pointer into one is good for as long as the run.
+typedef struct purr_made_run {
+    struct purr_made_run *outer; // The run this one is inside of: a task's start, in the code that starts it
+    const void *world;
+    const purr_queue *queue;
+    purr_queue_place from; // Where the run started
+    purr_queue_place last; // The Spawn found last, which the next look starts from
+} purr_made_run;
+
+extern PURR_THREAD_LOCAL purr_made_run *purr_made_now;
+
+static inline purr_made_run purr_made_begin(purr_made_run *run, const void *world, const purr_queue *queue)
+{
+    const purr_queue_place from = purr_queue_end(queue);
+    *run = (purr_made_run){purr_made_now, world, queue, from, from};
+    purr_made_now = run;
+    return *run;
+}
+
+// However the run's code is left
+static inline void purr_made_end(purr_made_run *run)
+{
+    purr_made_now = run->outer;
+}
+
 // A system whose rows are independent of each other but queue changes (a Send, a Spawn, a Destroy; purrc's
 // system_splits_in_order), run as one task: its rows go in the tables' order, a chunk after another as any
 // system's, each noting what it queued, and what they queued is put in their entities' order at the end. The queue

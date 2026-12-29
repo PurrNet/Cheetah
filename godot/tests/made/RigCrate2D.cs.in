@@ -1,0 +1,15 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// crate2d.gd in C#: a crate of 3 kg that code makes, drifting as its scene says until the code says otherwise
+public partial class RigCrate2D : SimulatedRigidBody2D
+{
+    [Export] public int Kind;
+    public Vector2 Began;
+
+    [On<Events.EarlySpawned>]
+    void Begin()
+    {
+        Began = LinearVelocity;
+    }
+}

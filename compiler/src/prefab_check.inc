@@ -621,9 +621,9 @@ static type check_prefab_spawn(checker *c, expr *e, decl *d, const bool load, co
     for (int i = 0; i < p->entities.count; i++) {
         const expr *spawn = p->entities.items[i].spawn;
         note_makes(c, spawn->spawn_mask);
-        for (int j = 0; j < spawn->args.count; j++) note_made_with(c, spawn->args.items[j]);
+        for (int j = 0; j < spawn->args.count; j++) note_made_with(c, spawn->args.items[j], spawn->spawn_mask);
     }
-    for (int i = 0; i < p->overrides.count; i++) note_made_with(c, p->overrides.items[i]);
+    for (int i = 0; i < p->overrides.count; i++) note_made_with(c, p->overrides.items[i], e->spawn_mask);
     vec_push(c->spawns, e);
     if (inherits(c)) {
         note_act(c, local, e->at, load ? (local ? "loads local prefab scenes" : "loads prefab scenes")

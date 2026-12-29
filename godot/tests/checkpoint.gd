@@ -58,6 +58,17 @@ func _process(_delta: float) -> bool:
 			runner.correction_smoothing = 0.5
 		if runner.correction_smoothing != 0.5:
 			return _fail("the runner's correction smoothing isn't what it was set to")
+		if runner.late_joiners != PurrRunner.LateJoiners.PROJECT_SETTING or Session.join_progress != 1.0:
+			return _fail("a match it's in is %s joined, and late joiners are %d before anything set them" % [Session.join_progress, runner.late_joiners])
+		if helper:
+			if helper.call("LateJoin", -1, 0) != "null 20 1" or helper.call("LateJoin", 0, 60) != "Checked 60 1" or helper.call("LateJoin", 1, 0) != "AlwaysChecked 60 1":
+				return _fail("Session.LateJoiners and LateJoinLimit aren't what they were set to")
+		else:
+			runner.late_joiners = PurrRunner.LateJoiners.CHECKED
+			runner.late_join_limit = 60
+			runner.late_joiners = PurrRunner.LateJoiners.ALWAYS_CHECKED
+		if runner.late_joiners != PurrRunner.LateJoiners.ALWAYS_CHECKED or runner.late_join_limit != 60:
+			return _fail("the runner's late joiners are %d and %d s, not what they were set to" % [runner.late_joiners, runner.late_join_limit])
 		saved_at = tick
 		saved = _save(runner)
 		if saved.is_empty():

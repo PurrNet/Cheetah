@@ -275,6 +275,9 @@ namespace PurrNet.Cheetah.CSharp
             if (p == null || !IsIdentity(p.Type))
                 return false;
             p = p.OriginalDefinition;
+            // The object of whoever sent the command is no component of the command's own entity (Identity.Players)
+            if (IsSenderObject(p))
+                return true;
             // A prefab is a value the caller hands over, no component of an entity's (Identity.Prefabs)
             if (prefabs.Contains(p))
                 return true;
@@ -362,7 +365,7 @@ namespace PurrNet.Cheetah.CSharp
                 var list = node is BlockSyntax block ? block.Statements : node is SwitchSectionSyntax section ? section.Statements : default;
                 for (int i = 0; i < list.Count; i++)
                 {
-                    int count = SpawnSets(list, i, out var spawn, out _, out var sets, out _, out var skipped);
+                    int count = SpawnSets(list, i, out var spawn, out var named, out var sets, out var aliases, out var skipped);
                     if (count == 0 || sets == null)
                         continue;
                     // (what a set sets, a call taken as its sets, a test of the new object: Identity.Entities, SpawnSets)
@@ -375,6 +378,13 @@ namespace PurrNet.Cheetah.CSharp
                         if (unitys && set.Component != null && set.Symbol != null && !setWhereMade.ContainsKey(set.Symbol))
                             setWhereMade[set.Symbol] = set.At;
                     }
+                    // ...and what a line further down sets of it (SetsMade)
+                    if (unitys && named is ILocalSymbol)
+                        foreach (var set in list.Skip(i + count).SelectMany(s => s.DescendantNodes()).OfType<AssignmentExpressionSyntax>())
+                            if (set.IsKind(SyntaxKind.SimpleAssignmentExpression) && Strip(set.Left) is MemberAccessExpressionSyntax target && Strip(target.Expression) is IdentifierNameSyntax of
+                                && model.GetSymbolInfo(of).Symbol is ILocalSymbol local && (Same(local, named) || aliases.Any(a => Same(a.Local, local)))
+                                && model.GetSymbolInfo(target).Symbol is ISymbol field && IsIdentity(field.ContainingType) && !setWhereMade.ContainsKey(field))
+                                setWhereMade[field] = set.FirstAncestorOrSelf<StatementSyntax>();
                 }
             }
             model = saved;
@@ -997,8 +1007,6 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (held.Kind != Hold.Reference)
                 return IdentityField(m, symbol, ComponentText(held, m.Expression));
-            if (GodotMadeField(m, symbol) is string made)
-                return made;
             var edit = EditingOf(held);
             if (edit == null && IsChanged(m) && !ChangedThrough(m, symbol))
                 return held.Previous
@@ -1367,6 +1375,16 @@ namespace PurrNet.Cheetah.CSharp
             if (!Threaded)
                 return;
             string method = code.Said;
+            // What this code has just made waits in its thread's queue, and starts with what the lines right after the one
+            // that makes it set
+            if (held.Variable == null && NamesMade(held.Entity, at))
+            {
+                if (movesSaid.Add((code.Method, KeyOf(held) ?? at.SpanStart.ToString(CultureInfo.InvariantCulture))) && (held.Transform || IsIdentity(held.Type)))
+                    ReportThread(at, held.Transform ? "PCS0903" : "PCS0906", held.Transform && !IsGodotHost
+                        ? $"Changing the `transform` of an object this code has just spawned keeps `{method}` on one thread. If that's too slow, spawn it in its place: `Instantiate(prefab, position, rotation)`."
+                        : $"Setting this on an object the code has just spawned keeps `{method}` on one thread. If that's too slow, work out the value before the spawn and set it on the lines right after the one that spawns it.");
+                return;
+            }
             if (held.Transform)
             {
                 if (KeyOf(held) is string moved && !movesSaid.Add((code.Method, moved)))
@@ -1467,7 +1485,7 @@ namespace PurrNet.Cheetah.CSharp
             // (what is kept beside a body is the body to the code: Unity.Physics2D.Weight, Unity.Physics.Beside)
             string type = held.Transform ? "Transform" : IsBodyWeight2D(held.Type) || IsBodyTarget2D(held.Type) ? "PurrRigidbody2D"
                 : IsBesideBody(held.Type) ? "PurrRigidbody" : (held.Of ?? held.Type).Name;
-            string name = held.Variable?.Name ?? held.Entity?.ToString() ?? type;
+            string name = held.Variable?.Name ?? (held.Entity is CastExpressionSyntax or BinaryExpressionSyntax ? "(" + held.Entity + ")" : held.Entity?.ToString()) ?? type;
             bool own = held.Transform
                 ? MovesItself
                 : RunsAny(f => f.Self != null && Same(f.Self.Type, held.Type) && f.Self.Use == Access.Write
@@ -1490,16 +1508,19 @@ namespace PurrNet.Cheetah.CSharp
             var holds = held.Variable != null ? TypeHeld(held.Variable)
                 : held.Entity != null && held.Entity.SyntaxTree == model.SyntaxTree ? model.GetTypeInfo(held.Entity).Type
                 : held.Transform ? null : held.Type;
-            bool previous = holds != null && (IsIdentity(holds) || IsKeptBody(holds));
+            // ...nor for one this code has just spawned, which wasn't there as the tick started
+            bool spawned = held.Variable == null && NamesMade(held.Entity, at);
+            bool previous = holds != null && (IsIdentity(holds) || IsKeptBody(holds)) && !spawned;
+            string kept = spawned ? $" `{name}` was spawned here, so if that's too slow, keep what it was given in a local and use that." : "";
             if (own && inWorld)
                 ReportThread(at, "PCS0902", told($"`{code.Said}` changes its own `transform` and reads another entity's, so it runs on one thread."
-                    + (previous ? $" If `{name}` has no parent and its place at the start of the tick will do, read `{name}.Previous().transform.localPosition`." : "")), asks);
+                    + (previous ? $" If `{name}` has no parent and its place at the start of the tick will do, read `{name}.Previous().transform.localPosition`." : kept)), asks);
             else if (own)
                 ReportThread(at, "PCS0902", told($"`{code.Said}` changes its own `{what}` and {(test ? "checks whether another entity has one" : "reads another entity's")}, so it runs on one thread."
-                    + (previous ? $" If the value at the start of the tick will do, {(test ? "check" : "read")} `{name}.Previous()`." : "")), asks);
+                    + (previous ? $" If the value at the start of the tick will do, {(test ? "check" : "read")} `{name}.Previous()`." : test ? "" : kept)), asks);
             else if (!test && !held.Transform && code.Edited.Contains(held.Type))
                 ReportThread(at, "PCS0902", told($"`{code.Said}` reads a `{type}` and changes one through a reference, so it runs on one thread."
-                    + (previous ? $" If the value at the start of the tick will do, read `{name}.Previous()`." : "")), ReadsKeep(held));
+                    + (previous ? $" If the value at the start of the tick will do, read `{name}.Previous()`." : kept)), ReadsKeep(held));
             // ...and where the read is through a field or a parameter that says nothing, saying what it holds may be
             // all it takes: held to purrc's own words for it, which name a class that would do and are said only
             // where one would (of a place in the world too, then). Asked of a method that changes the component,

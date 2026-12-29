@@ -434,6 +434,7 @@ static const struct {
                         "all of them."},
     {"Visibility", "Controls which players can see an entity. A scene root's group limits every entity in that scene."},
     {"Prediction", "How clients keep up with the match: the `prediction` setting."},
+    {"LateJoiners", "How a player who joins a Consensus match under way gets its state: the `lateJoiners` setting."},
     {"IOError", "Why a file, storage or web call failed."},
     {"Vertex", "A corner of a 2D mesh."},
     {"Vertex3", "A corner of a 3D mesh."},
@@ -1406,7 +1407,7 @@ bool purr_words_print(void)
 // nothing a Godot game has yet
 static bool godot_writes(const char *name)
 {
-    static const char *const types[] = {"SettingsAttribute", "Prediction", "Math", "World", "EditBlock<T>", "LocalEntity", "Wait"};
+    static const char *const types[] = {"SettingsAttribute", "Prediction", "LateJoiners", "Math", "World", "EditBlock<T>", "LocalEntity", "Wait"};
     for (size_t i = 0; i < sizeof types / sizeof types[0]; i++) {
         if (strcmp(types[i], name) == 0) return true;
     }

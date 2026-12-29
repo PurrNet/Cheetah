@@ -27,10 +27,10 @@
 // Every repair's bytes, hashed together, and the world's hash at the end: the same on every platform and build, and
 // in all three variants
 #ifndef VISIBILITY_REPAIRS_WIDE
-#define REPAIRS UINT64_C(0x75977d281f6e59eb)
+#define REPAIRS UINT64_C(0x1d75a3827f241a22)
 #define WORLD UINT64_C(0x38b24a1a8622905c)
 #else // The _wide variant: 160 players (visibility_repairs_wide.purr), another layout and other bytes
-#define REPAIRS UINT64_C(0xc82f8a7b54cee782)
+#define REPAIRS UINT64_C(0xbdd2c2e8c519f71b)
 #define WORLD UINT64_C(0x2dc7444e8fcdf4f7)
 #endif
 
@@ -61,7 +61,7 @@ static changes changes_of(const purr_world *w, const purr_world *base, const voi
     changes c = {.kept = in_rooms};
     purr_writer fresh[3] = {{0}};
     purr_writer *to = in_rooms ? rooms : fresh;
-    if (!purr_game_api.client_changes(w, base, lineage, player(p), NULL, NULL, &to[0], &to[1], &to[2], &c.changed)) {
+    if (!purr_game_api.client_changes(w, base, lineage, player(p), NULL, NULL, &to[0], &to[1], &to[2], &c.changed, NULL)) {
         for (uint32_t i = 0; i < 3u && !in_rooms; i++) free(to[i].data);
         c.kept = false;
         return c;

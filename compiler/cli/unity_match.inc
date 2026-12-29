@@ -11,24 +11,30 @@
 
 #define MATCH_PAGE "Project Settings > PurrNet Cheetah > Match"
 
-typedef enum match_kind { MATCH_INT, MATCH_FLOAT, MATCH_BOOL, MATCH_PREDICTION, MATCH_CLASS } match_kind;
+typedef enum match_kind { MATCH_INT, MATCH_FLOAT, MATCH_BOOL, MATCH_ENUM, MATCH_CLASS } match_kind;
+
+// What an enum's values are, by number
+static const char *const match_predictions[] = {"Prediction.Rollback", "Prediction.Delay", "Prediction.Owned", NULL};
+static const char *const match_late_joiners[] = {"LateJoiners.Checked", "LateJoiners.AlwaysChecked", "LateJoiners.NeverChecked", NULL};
 
 // Each as the editor saves it, which is as `settings` has it, with its default there and what the page calls it
 static const struct match_setting {
     const char *key, *label;
     match_kind kind;
     double otherwise;
+    const char *const *values; // An enum's
 } match_settings[] = {
     {"maxPlayers", "Max players", MATCH_INT, 16},
     {"timeout", "Timeout", MATCH_INT, 5},
+    {"lateJoiners", "Late joiners", MATCH_ENUM, 0, match_late_joiners},
+    {"lateJoinLimit", "Late join limit", MATCH_INT, 20},
     {"hostMigration", "Host migration", MATCH_BOOL, 0},
     {"propagateOwnership", "Propagate ownership", MATCH_BOOL, 1},
     {"maxRewind", "Max rewind", MATCH_FLOAT, 0},
-    {"prediction", "Prediction", MATCH_PREDICTION, 0},
+    {"prediction", "Prediction", MATCH_ENUM, 0, match_predictions},
     {"predictionRange", "Prediction range", MATCH_FLOAT, 0}, // 0: everything
     {"authenticator", "Authenticator", MATCH_CLASS, 0},      // The editor's and the player's, which purr has no setting for
 };
-static const char *const match_predictions[] = {"Rollback", "Delay", "Owned"}; // Prediction's, by number
 
 // A line of the file as `  key: value`: which setting it is, or NULL, and its value's text, ended there
 static const struct match_setting *match_line(char *line, char **value)
@@ -60,7 +66,7 @@ static void match_value(text *t, const struct match_setting *s, const char *valu
 {
     putf(t, " %s = ", s->key);
     if (s->kind == MATCH_BOOL && numbered && (v == 0 || v == 1)) puts_(t, v == 1 ? "true" : "false");
-    else if (s->kind == MATCH_PREDICTION && numbered && (v == 0 || v == 1 || v == 2)) putf(t, "Prediction.%s", match_predictions[(int)v]);
+    else if (s->kind == MATCH_ENUM && numbered && (v == 0 || v == 1 || v == 2)) puts_(t, s->values[(int)v]);
     else if (numbered) number(t, v);
     else puts_(t, value);
     puts_(t, ";");
@@ -83,8 +89,9 @@ static char *match_settings_source(project *p)
         free(body);
         return NULL;
     }
-    // Everything is predicted without Prediction.Rollback's range, which the page greys out with the others
-    bool rollback = true;
+    // Everything is predicted without Prediction.Rollback's range, which the page greys out with the others, as it does
+    // the limit of LateJoiners.Checked
+    bool rollback = true, checked = true;
     text unused = {0}, out = {0};
     int count = 0;
     for (int pass = 0; pass < 2; pass++) {
@@ -99,10 +106,12 @@ static char *match_settings_source(project *p)
             bool numbered = false;
             if (s && !match_default(s, value, &v, &numbered)) {
                 if (!pass) {
-                    if (s->kind == MATCH_PREDICTION) rollback = false;
+                    if (s->values == match_predictions) rollback = false;
+                    if (s->values == match_late_joiners) checked = false;
                     if (s->kind != MATCH_CLASS) count++;
                     putf(&unused, "%s%s", unused.n ? ", " : "", s->label);
-                } else if (s->kind != MATCH_CLASS && (rollback || strcmp(s->key, "predictionRange") != 0)) {
+                } else if (s->kind != MATCH_CLASS && (rollback || strcmp(s->key, "predictionRange") != 0)
+                           && (checked || strcmp(s->key, "lateJoinLimit") != 0)) {
                     match_value(&out, s, value, v, numbered);
                 }
             }

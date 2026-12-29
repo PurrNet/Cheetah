@@ -58,6 +58,9 @@ component Character3D
 #if PACKAGE_NAMED_MovesBy
     bool off; // None of its shapes is on: it goes through everything (shapes.purr)
 #endif
+#if PACKAGE_NAMED_onLeave
+    int onLeave; // Platform On Leave: 0 adds the speed of what it stood on, 1 leaves out how fast that went down, 2 adds nothing
+#endif
 #if PACKAGE_NAMED_floating
     bool floating; // Motion Mode's Floating: no floor and no ceiling, all it meets is a wall
     float wallMinSlide;
@@ -452,6 +455,15 @@ void Block(mut Character3D character, float3 n, mut float3 motion, float3 rest, 
     if (against < 0.0) character.velocity -= out * against;
 }
 
+float3 Kept(Character3D character) // The speed of what it stood on that it leaves with
+{
+#if PACKAGE_NAMED_onLeave
+    if (character.onLeave == 2) return default;
+    if (character.onLeave == 1) return character.floorVelocity - character.up * Math.Min(Math.Dot(character.floorVelocity, character.up), 0.0);
+#endif
+    return character.floorVelocity;
+}
+
 bool MoveAndSlide(Box3D.Physics physics, mut Box3D.Body body, mut Character3D character, float dt)
 {
 #if PACKAGE_NAMED_floating
@@ -647,10 +659,10 @@ bool MoveAndSlide(Box3D.Physics physics, mut Box3D.Body body, mut Character3D ch
     // Sliding uphill changes this step's displacement, not the next step's jump speed.
     if (character.onFloor && !jumping && Math.Dot(character.velocity, character.up) > 0.0) character.velocity -= character.up * Math.Dot(character.velocity, character.up);
     body.velocity = (at - body.position) / dt;
-    // It jumps or walks off with the speed of what it stood on (Platform On Leave: Add Velocity)
+    // It jumps or walks off with the speed of what it stood on, or what Platform On Leave leaves of it
     if (wasOnFloor && !character.onFloor)
     {
-        character.velocity += character.floorVelocity;
+        character.velocity += Kept(character);
         float3 inherited = character.floorVelocity * dt;
         if (Math.LengthSq(inherited) >= 0.00000001)
             body.velocity += character.floorVelocity * Travel(physics, body, character, at, inherited, default);

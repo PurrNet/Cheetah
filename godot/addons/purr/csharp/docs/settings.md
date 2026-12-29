@@ -11,6 +11,7 @@ the one every player uses.
 | Tick rate | Ticks per second, from 1 to 1000. The match's delta time is one tick. A change takes effect in the next match |
 | Max players | The most players in a match. Network traffic grows with the square of it. Players need builds with the same value to play together |
 | Timeout | How many seconds a player can go silent before they're dropped, and how long players wait for a silent host, from 2 to 3600 ([When a player's game freezes](network.md#when-a-players-game-freezes)). It can change without a new build for the others: each machine goes by its own |
+| Late joiners | How a player who joins a [Consensus](consensus.md#late-joiners) match under way gets its state: checked by their own machine, or a player's copy. Each machine goes by its own |
 | Max rewind | How many seconds back physics queries can look, for lag compensation ([Physics](physics.md)). `0` keeps no collider history |
 | Host migration | When the host leaves, another player's machine takes the match over ([Where a match is played](network.md#when-the-host-leaves)). It can only restore what that player could see, so leave it off in a game that hides state from players ([Visibility](visibility.md)) |
 | Propagate ownership | An owner given to an object is given to its children too, and taken from them with it ([Owners](spawning.md#its-children-get-the-owner-too)). Turn it off to give each child its own |
@@ -40,6 +41,8 @@ A field you leave out keeps its default.
 | `tickRate` | Godot only: ticks per second. `Match.DeltaTime` is one tick. Unity sets it in the Inspector (below) | `60` |
 | `maxPlayers` | Max players, from 1 to 65536 | `16` |
 | `timeout` | Timeout, in whole seconds. In Unity the `PurrRunner` can override it (below) | `5` |
+| `lateJoiners` | How a player who joins a [Consensus](consensus.md#late-joiners) match under way gets its state: `LateJoiners.Checked`, `LateJoiners.AlwaysChecked` or `LateJoiners.NeverChecked`. In Unity the `PurrRunner` can override it | `LateJoiners.Checked` |
+| `lateJoinLimit` | With `LateJoiners.Checked`, how many seconds a late joiner's machine may take to play the match from its start, from 1 to 3600. If it would take longer, they take a player's copy | `20` |
 | `prediction` | How clients keep up. `Prediction.Rollback` has little or no input delay: a client guesses others' inputs and runs ticks again when a guess was wrong. `Prediction.Delay` never guesses, and delays input until it reaches the host in time. `Prediction.Owned` predicts what this player owns (and its children), and shows everything else from the host's confirmed ticks | `Prediction.Rollback` |
 | `predictionRange` | With `Prediction.Rollback`, how far from this player's objects a client predicts, in world units; objects farther away show their last confirmed state. Needs a place (a `Transform`, a node's position) | everything is predicted |
 | `maxRewind` | Max rewind, in seconds | `0` |
@@ -50,7 +53,7 @@ A field you leave out keeps its default.
 | `authenticator` | Who may join: `typeof` a `MatchAuthenticator<T>` of yours | anyone can join |
 
 A game with no `[assembly: Settings(...)]` takes **Project Settings > Cheetah**, as GDScript does (below): Max
-Players (16 unless you change it), Timeout, Host Migration, Propagate Ownership, Max Rewind and Prediction. It ticks at Godot's own rate, **Physics > Common >
+Players (16 unless you change it), Timeout, Late Joiners, Host Migration, Propagate Ownership, Max Rewind and Prediction. It ticks at Godot's own rate, **Physics > Common >
 Physics Ticks per Second**. Once the game has the attribute, whatever it sets, the attribute is all its settings: a
 field it leaves out has the attribute's default, not the Project Settings' value, and the tick rate is 60 unless it sets
 `tickRate`. The build warns you of each project setting that then does nothing. Only an **Authenticator** script named
@@ -58,6 +61,7 @@ there is still asked, unless the attribute names a class. The game's title is Go
 
 For a headless build, set `cheetah/max_players` in `project.godot` before building. For example, to allow eight
 players, put `max_players=8` under `[cheetah]`. The other keys are `cheetah/timeout` (seconds),
+`cheetah/late_joiners` (`0` Checked, `1` Always Checked, `2` Never Checked), `cheetah/late_join_limit` (seconds),
 `cheetah/host_migration`, `cheetah/propagate_ownership`, `cheetah/max_rewind` (seconds), `cheetah/prediction` (`0` Rollback, `1` Delay, `2` Owned),
 `cheetah/correction_smoothing`, `cheetah/separate_thread`, `cheetah/authenticator`, `cheetah/debug/desync_check` and `cheetah/debug/resume_match`.
 

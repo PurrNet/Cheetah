@@ -76,7 +76,7 @@ public partial class Runner : SimulatedCharacterBody3D
 | `_Ready()` that sets the match's fields | An `[On<Events.Spawned>]` method ([When it is made](scripts.md#when-it-is-made-and-destroyed)) |
 | `_Input`, `_UnhandledInput` | Read `Input` in a tick. For mouse look, see [Input](input.md) |
 | `BodyEntered += Hit` | A handler of the match's contact events ([Physics](physics.md)) |
-| `scene.Instantiate<Enemy>()` | The same, with everything set before `AddChild` ([Spawning](spawning.md)) |
+| `scene.Instantiate<Enemy>()` | The same ([Spawning](spawning.md)) |
 | `GetTree().GetNodesInGroup("enemies")` | `FindAll<Enemy>()` |
 | `await ToSignal(GetTree().CreateTimer(1), ...)` | The same, in the match's time, in an `async PurrTask` method ([Waiting](coroutines.md)) |
 | A `Timer` node | A field counted down in a tick, or the `await` above |

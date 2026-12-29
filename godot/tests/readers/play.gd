@@ -29,6 +29,9 @@ func _stays() -> Dictionary:
 	var other := {"birth": int(of[0]), "lineage": int(of[1])}
 	return {
 		"Large": 5000000000, "Exact": 0.1, "Small": 250, "Sure": true, "Rank": 70000, "Zone": FAR, "Empty": "",
+		"Fur": Color(1, 0.5, 0, 1), "Spot": Vector2i(3, -4), "Slab": Vector3i(5, -6, 7), "Broad": Vector4(1, 2.5, 3, 4), "Plot": Rect2(1, 2, 3, 4),
+		"Aim": Basis(Vector3(0, 1, 0), Vector3(-1, 0, 0), Vector3(0, 0, 2)), "Coats": PackedColorArray([Color(1, 0, 0, 1), Color(0, 0.5, 0, 1)]),
+		"Bones": PackedInt32Array(), "Tags": [],
 		"Flat": Vector2(1, 2), "Wide": Vector4(1, 2, 3, 4), "Cell": Vector2i(-1, 2), "Block": Vector3i(1, -2, 3),
 		"Turn": Quaternion(0, 0, 0, 1), "Tint": Color(1, 0.5, 0.25, 1), "Other": other, "Friend": other,
 		"Parts": PackedFloat32Array([0.5, 1, 1.5]), "Longs": PackedInt64Array([5000000000, 10000000000, 15000000000]),

@@ -11,6 +11,7 @@ the one every player uses.
 | Tick rate | Ticks per second, from 1 to 1000. The match's delta time is one tick. A change takes effect in the next match |
 | Max players | The most players in a match. Network traffic grows with the square of it. Players need builds with the same value to play together |
 | Timeout | How many seconds a player can go silent before they're dropped, and how long players wait for a silent host, from 2 to 3600 ([When a player's game freezes](network.md#when-a-players-game-freezes)). It can change without a new build for the others: each machine goes by its own |
+| Late joiners | How a player who joins a [Consensus](consensus.md#late-joiners) match under way gets its state: checked by their own machine, or a player's copy. Each machine goes by its own |
 | Max rewind | How many seconds back physics queries can look, for lag compensation ([Physics](physics.md)). `0` keeps no collider history |
 | Host migration | When the host leaves, another player's machine takes the match over ([Where a match is played](network.md#when-the-host-leaves)). It can only restore what that player could see, so leave it off in a game that hides state from players ([Visibility](visibility.md)) |
 | Propagate ownership | An owner given to an object is given to its children too, and taken from them with it ([Owners](spawning.md#its-children-get-the-owner-too)). Turn it off to give each child its own |
@@ -32,6 +33,8 @@ export default defineConfig({
 | `tickRate` | Tick rate. `Match.deltaTime` is one tick | `60` |
 | `maxPlayers` | Max players | `16` |
 | `timeout` | Timeout, in whole seconds | `5` |
+| `lateJoiners` | How a player who joins a [Consensus](consensus.md#late-joiners) match under way gets its state: `"checked"`, `"always-checked"` or `"never-checked"`. Each page goes by its own | `"checked"` |
+| `lateJoinLimit` | With `"checked"`, how many seconds a late joiner's machine may take to play the match from its start, from 1 to 3600. If it would take longer, they take a player's copy | `20` |
 | `maxRewind` | Max rewind, in seconds | `0` |
 | `prediction` | How clients keep up. `"rollback"` has little or no input delay: a client guesses others' inputs and runs ticks again when a guess was wrong. `"delay"` never guesses, and delays input until it reaches the host in time. `"owned"` predicts what this player owns (and its children), and shows everything else from the host's confirmed ticks | `"rollback"` |
 | `predictionRange` | With `"rollback"`, how far from this player's entities a client predicts, in world units. Entities farther away show their last confirmed state | everything is predicted |

@@ -79,7 +79,7 @@ set(REFUSED
     world_edit_in_parallel)
 set(UNLISTED
     fetch_parallel_helper function_acts_in_parallel function_tasks_in_parallel grid_parallel_local io_parallel
-    io_parallel_helper nested_parallel_list out_in_parallel parallel_break parallel_clear parallel_in_function
+    io_parallel_helper nested_parallel_list nested_sort_element out_in_parallel parallel_break parallel_clear parallel_in_function
     parallel_list_add parallel_list_local parallel_list_other_element parallel_list_resize parallel_list_text
     parallel_mut_argument parallel_nested parallel_other_cell parallel_outer_local parallel_query_in_function
     parallel_query_local_handed parallel_query_local_outer parallel_query_local_text parallel_query_send_local

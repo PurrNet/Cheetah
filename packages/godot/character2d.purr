@@ -46,6 +46,9 @@ component Character2D
 #if PACKAGE_NAMED_MovesBy
     bool off; // None of its shapes is on: it goes through everything (shapes.purr)
 #endif
+#if PACKAGE_NAMED_onLeave
+    int onLeave; // Platform On Leave: 0 adds the speed of what it stood on, 1 leaves out how fast that went down, 2 adds nothing
+#endif
 #if PACKAGE_NAMED_floating
     bool floating; // Motion Mode's Floating: no floor and no ceiling, all it meets is a wall
     float wallMinSlide;
@@ -390,6 +393,15 @@ void Block(mut Character2D character, float2 n, mut float2 motion, float2 rest, 
     if (against < 0.0) character.velocity -= out * against;
 }
 
+float2 Kept(Character2D character) // The speed of what it stood on that it leaves with
+{
+#if PACKAGE_NAMED_onLeave
+    if (character.onLeave == 2) return default;
+    if (character.onLeave == 1) return character.floorVelocity - character.up * Math.Min(Math.Dot(character.floorVelocity, character.up), 0.0);
+#endif
+    return character.floorVelocity;
+}
+
 bool MoveAndSlide(Box2D.Physics physics, mut Box2D.Body body, mut Character2D character, float dt)
 {
 #if PACKAGE_NAMED_floating
@@ -472,10 +484,10 @@ bool MoveAndSlide(Box2D.Physics physics, mut Box2D.Body body, mut Character2D ch
     // Walking uphill moves it this step, and isn't a jump in the next
     if (character.onFloor && !jumping) character.velocity -= character.up * Math.Dot(character.velocity, character.up);
     body.velocity = (at - body.position) / dt;
-    // It jumps or walks off with the speed of what it stood on (Platform On Leave: Add Velocity)
+    // It jumps or walks off with the speed of what it stood on, or what Platform On Leave leaves of it
     if (was && !character.onFloor)
     {
-        character.velocity += character.floorVelocity;
+        character.velocity += Kept(character);
         body.velocity += character.floorVelocity;
     }
 #if PACKAGE_NAMED_realVelocity

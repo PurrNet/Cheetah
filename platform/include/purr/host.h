@@ -45,6 +45,7 @@ typedef struct purr_run_desc {
     int height;
     int tick_rate;          // Ticks per second, over the game's tickRate setting; 0 for that, or else 60
     uint32_t timeout;       // Seconds it waits for a silent machine, over the game's timeout setting; 0 for that, or else 5
+    int32_t late_join;      // How it joins a Consensus match under way, over the game's lateJoiners; 0 for that
     // The command line: --host, --join and --connect, --size, --frames, --script and --players (see purr/run.h)
     int argc;
     char **argv;
@@ -754,6 +755,12 @@ static inline void purr_run_main_start(void *start)
     memcpy(start, &(int32_t){-1}, sizeof(int32_t)); // A purr_start's scene is its first field
 }
 
+// How this machine joins a Consensus match under way: what its host said, or its game
+static inline int32_t purr_run_late_join(void)
+{
+    return purr_run_settings.late_join ? purr_run_settings.late_join : purr_run_game->game->late_join;
+}
+
 // Asks for a room: `code`, or one of its own with NULL. Where `opens`, its match opens with what was held for it
 static inline bool purr_run_consensus_begin(const char *code, const bool opens)
 {
@@ -764,6 +771,7 @@ static inline bool purr_run_consensus_begin(const char *code, const bool opens)
     if (opening) memcpy(&opening_bytes, opening, sizeof opening_bytes);
     purr_consensus_room want = {.code = code, .opens = purr_run_room_asked, .players = purr_game_players(game),
                                 .region = purr_run_region, .tick_rate = purr_run_rate(), .registers = purr_run_registers,
+                                .late_join = purr_run_late_join(),
                                 .opening = opening ? opening + 2u * sizeof opening_bytes : NULL, .opening_bytes = opening_bytes};
     memcpy(want.simulation, purr_game_simulation(game), 32);
     return purr_platform_consensus_begin(&want, &purr_run_consensus_network, &purr_run_consensus_relay);
@@ -1916,6 +1924,7 @@ static inline purr_session *purr_run_new_session(void)
         .game = purr_run_game->game,
         .tick_rate = (uint32_t)purr_run_settings.tick_rate,
         .timeout = purr_run_settings.timeout,
+        .late_join = purr_run_settings.late_join,
         .sample = purr_run_sample,
         .jobs = purr_run_jobs(),      // Ticks on every core
         .io = purr_run_store,

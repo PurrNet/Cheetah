@@ -2470,11 +2470,18 @@ PURR_TEST(unity_match_settings_page)
                            "settings {\n\n\n\n\n\n maxPlayers = 8;\n\n}\n", ""));
     // The defaults, and the authenticator alone, which is no setting of the simulation's
     PURR_CHECK(match_gives(root, MATCH_HEAD "  maxPlayers: 16\n  timeout: 5\n  hostMigration: 0\n  propagateOwnership: 1\n"
-                                 "  maxRewind: 0\n  prediction: 0\n  predictionRange: 0\n  authenticator: \n", NULL, ""));
+                                 "  maxRewind: 0\n  prediction: 0\n  predictionRange: 0\n  lateJoiners: 0\n  lateJoinLimit: 20\n  authenticator: \n", NULL, ""));
     PURR_CHECK(match_gives(root, MATCH_HEAD "  maxPlayers: 16\n  authenticator: Game.SteamAuth\n", NULL, ""));
     // The range is Rollback's: the page greys it out with the others
     PURR_CHECK(match_gives(root, MATCH_HEAD "  prediction: 2\n  predictionRange: 40\n",
                            "settings {\n\n\n\n\n\n prediction = Prediction.Owned;\n\n}\n", ""));
+    // ...as the limit is Checked's
+    PURR_CHECK(match_gives(root, MATCH_HEAD "  lateJoiners: 0\n  lateJoinLimit: 60\n",
+                           "settings {\n\n\n\n\n\n\n lateJoinLimit = 60;\n}\n", ""));
+    PURR_CHECK(match_gives(root, MATCH_HEAD "  lateJoiners: 1\n  lateJoinLimit: 60\n",
+                           "settings {\n\n\n\n\n\n lateJoiners = LateJoiners.AlwaysChecked;\n\n}\n", ""));
+    PURR_CHECK(match_gives(root, MATCH_HEAD "  lateJoiners: 2\n  lateJoinLimit: 20\n",
+                           "settings {\n\n\n\n\n\n lateJoiners = LateJoiners.NeverChecked;\n\n}\n", ""));
     // What isn't a setting's value goes to purrc as it is, which refuses it at that line
     PURR_CHECK(match_gives(root, MATCH_HEAD "  maxPlayers: many\n  hostMigration: 3\n  prediction: 7\n",
                            "settings {\n\n\n\n\n\n maxPlayers = many;\n hostMigration = 3;\n prediction = 7;\n}\n", ""));

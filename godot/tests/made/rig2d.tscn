@@ -1,0 +1,23 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/made/maker2d.gd" id="maker"]
+[ext_resource type="PackedScene" path="res://tests/made/crate2d.tscn" id="crate"]
+[ext_resource type="PackedScene" path="res://tests/made/hero2d.tscn" id="hero"]
+
+[sub_resource type="RectangleShape2D" id="wall"]
+size = Vector2(10, 60)
+
+[node name="Rig" type="Node2D"]
+
+[node name="Maker" type="Node2D" parent="."]
+script = ExtResource("maker")
+crate = ExtResource("crate")
+hero = ExtResource("hero")
+
+[node name="Wall" type="StaticBody2D" parent="."]
+position = Vector2(50, 195)
+collision_layer = 2
+collision_mask = 2
+
+[node name="Shape" type="CollisionShape2D" parent="Wall"]
+shape = SubResource("wall")

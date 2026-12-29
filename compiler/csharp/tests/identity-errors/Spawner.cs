@@ -1,9 +1,9 @@
 using PurrNet.Cheetah;
 using UnityEngine;
 
-// An entity is made at the end of the tick: past the lines that set what it is made with, there is none yet, and the
-// same where it is reached through another name it was given before: a field (`kept = made; kept.Blew += ...`), or a
-// local of one of its components (`var viewer = made.GetComponent<PurrChunkViewer>(); viewer.radius = ...`)
+// An entity is made at the end of the tick, and its own scripts can't be read or called before then: the same where it is
+// reached through another name it was given (`kept = made; kept.Blew += ...`). A field of theirs can be set, and what the
+// packages keep of it is there at once (`var viewer = made.GetComponent<PurrChunkViewer>(); viewer.radius = ...`)
 public class Spawner : SimulatedIdentity
 {
     public Fuse fusePrefab;
@@ -16,7 +16,8 @@ public class Spawner : SimulatedIdentity
         var made = Instantiate(fusePrefab);
         made.left = 5;
         kept = made;
-        kept.left = 2; // expect: PCS0524
+        kept.left = 2; // expect: PCS0906
+        blown = kept.left; // expect: PCS0524
     }
 
     [Simulate]
@@ -34,7 +35,7 @@ public class Spawner : SimulatedIdentity
     {
         var made = Instantiate(fusePrefab);
         made.left = 1;
-        made.GetComponent<PurrChunkViewer>().radius = new Vector3Int(1, 0, 1); // expect: PCS0524
+        made.GetComponent<PurrChunkViewer>().radius = new Vector3Int(1, 0, 1);
     }
 
     [Simulate]
@@ -43,7 +44,7 @@ public class Spawner : SimulatedIdentity
         var made = Instantiate(fusePrefab);
         made.left = 1;
         var viewer = made.GetComponent<PurrChunkViewer>();
-        viewer.radius = new Vector3Int(1, 0, 1); // expect: PCS0524
+        viewer.radius = new Vector3Int(1, 0, 1);
     }
 
     // ...and once the field is given something else, it names that

@@ -266,7 +266,7 @@ namespace PurrNet.Cheetah.Unity
             foreach (var view in partless)
             {
                 if (view == null) continue;
-                if (spawner != null) LetGo(view);
+                if (spawner != null) Ends(() => LetGo(view));
                 else Destroy(view.gameObject);
             }
             partless.Clear();

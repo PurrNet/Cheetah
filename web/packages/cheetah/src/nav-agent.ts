@@ -81,7 +81,7 @@ export class PurrNavMeshAgent implements PhysicsComponent<PurrNavMeshAgentOption
     readonly desiredVelocity: Vec3 = Vec3.zero;
     /** Whether it has a path to walk. */
     readonly hasPath: boolean = false;
-    /** Always false: a path is found in the tick that asks for it. */
+    /** False: a path is found in the tick that asks for it. True only of one that `spawn` gives a destination, for the code that spawns it: its path is there as the tick ends. */
     readonly pathPending: boolean = false;
     /** Whether its path leads all the way, as near as can be walked, or nowhere. */
     readonly pathStatus: PathStatus = PathStatus.Complete;

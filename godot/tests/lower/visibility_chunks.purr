@@ -34,7 +34,7 @@ event(Chunks.ChunkLoading purrHeard) ChunkVault__fill(with ChunkVault, mut World
     b__grouped = true;
     b__group = group;
     b__grouped = true;
-    var b__ent = Godot.Scenes.SpawnChunkVaultUnder(world, this, 0, b__position, b__rotation, b, false, default);
+    var b__ent = Entity<ChunkVault>(Godot.Scenes.SpawnChunkVaultUnder(world, this, 0, b__position, b__rotation, b, false, default));
     if (b__grouped) b__ent.PatchVisibility(Visibility { group = b__group });
     b__ent.PatchVisibility(Visibility { group = chunk.group });
 }

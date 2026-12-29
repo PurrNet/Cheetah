@@ -26,6 +26,14 @@ public:
 		FMatchNavigation::SetGround(Hits, FMatchNavMesh());
 	}
 
+	// One that's only just spawned hears where to go once it's in the match
+	SIMULATE() void Makes()
+	{
+		AWrong* Made = Match::Spawn<AWrong>(FVector::ZeroVector);
+		Made->Path->AcceptanceRadius = 50;
+		Made->Path->MoveToActor(Foe);
+	}
+
 	ON(MoveCompleted) void Arrived(const FMoveCompleted& Move)
 	{
 		if (Move.Result == EPathFollowingResult::Success) Hits += 1;

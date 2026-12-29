@@ -159,7 +159,7 @@ async function lower(name) {
         // (a crate says its walker's, and is another)
         const crate = (line) => / has a crate /.test(line);
         const whose = (line) => (/^\d/.test(line) ? parseInt(line) : Infinity); // What the engine says is nobody's
-        if (["walks", "planes", "paths", "timers", "lifespans"].includes(name)) said.sort((a, b) => whose(a) - whose(b) || crate(a) - crate(b));
+        if (["walks", "planes", "paths", "timers", "lifespans"].includes(name)) said.sort((a, b) => (!a - !b) || whose(a) - whose(b) || crate(a) - crate(b) || (whose(a) === Infinity ? a.localeCompare(b, "en") : 0));
         // ...and channels, collision-enabled, collision-sizes, joints, constraints, rescale, resize and tick-order by the name or the place each says first
         const of = { channels: /^\w+/, "collision-enabled": /^\w+/, "collision-sizes": /^\w+/, joints: /^\w+/, constraints: /^\w+/, rescale: /^.*/, resize: /^.*/, "tick-order": /^(the dancer)?/ }[name];
         if (of) said.sort((a, b) => (!a - !b) || (of.exec(a) ?? [""])[0].localeCompare((of.exec(b) ?? [""])[0], "en"));
@@ -196,13 +196,17 @@ if (!only || only.includes("settings")) {
     const before = failed;
     const plain = set();
     if (plain.code !== 0 || wrote() !== 'settings { title = "Set"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }') fail("settings", `  with none\n  ${wrote()}\n${plain.said}`);
-    const all = set("--tick-rate", "30", "--max-players", "64", "--host-migration", "--owners-alone", "--timeout", "12", "--max-rewind", "0.25", "--prediction", "rollback", "--prediction-range", "4000");
-    if (all.code !== 0 || wrote() !== 'settings { title = "Set"; tickRate = 30; maxPlayers = 64; zUp = true; meter = 100; hostMigration = true; propagateOwnership = false; timeout = 12; maxRewind = 0.250000; predictionRange = 4000.000000; }') fail("settings", `  with each\n  ${wrote()}\n${all.said}`);
+    const all = set("--tick-rate", "30", "--max-players", "64", "--host-migration", "--owners-alone", "--timeout", "12", "--late-joiners", "60", "--max-rewind", "0.25", "--prediction", "rollback", "--prediction-range", "4000");
+    if (all.code !== 0 || wrote() !== 'settings { title = "Set"; tickRate = 30; maxPlayers = 64; zUp = true; meter = 100; hostMigration = true; propagateOwnership = false; timeout = 12; lateJoinLimit = 60; maxRewind = 0.250000; predictionRange = 4000.000000; }') fail("settings", `  with each\n  ${wrote()}\n${all.said}`);
     for (const [flag, member] of [["delay", "Delay"], ["owned", "Owned"]]) {
         const one = set("--prediction", flag, "--prediction-range", "0");
         if (one.code !== 0 || !wrote()?.endsWith(` prediction = Prediction.${member}; }`)) fail("settings", `  predicting ${flag}\n  ${wrote()}\n${one.said}`);
     }
-    for (const [flag, value] of [["--tick-rate", "0"], ["--tick-rate", "fast"], ["--max-players", "70000"], ["--timeout", "1"], ["--max-rewind", "-1"], ["--max-rewind", "nan"], ["--prediction", "Owned"], ["--prediction-range", "-1"], ["--prediction-range", "inf"], ["--object-channels", "0,30"], ["--object-channels", "0,,1"]]) {
+    for (const [flag, says] of [["always", " lateJoiners = LateJoiners.AlwaysChecked;"], ["never", " lateJoiners = LateJoiners.NeverChecked;"], ["20", " meter = 100;"]]) {
+        const one = set("--late-joiners", flag);
+        if (one.code !== 0 || !wrote()?.endsWith(`${says} }`)) fail("settings", `  late joiners ${flag}\n  ${wrote()}\n${one.said}`);
+    }
+    for (const [flag, value] of [["--late-joiners", "0"], ["--late-joiners", "3601"], ["--late-joiners", "Always"], ["--tick-rate", "0"], ["--tick-rate", "fast"], ["--max-players", "70000"], ["--timeout", "1"], ["--max-rewind", "-1"], ["--max-rewind", "nan"], ["--prediction", "Owned"], ["--prediction-range", "-1"], ["--prediction-range", "inf"], ["--object-channels", "0,30"], ["--object-channels", "0,,1"]]) {
         const wrong = set(flag, value);
         if (wrong.code !== 2 || !wrong.said.includes(flag) || !wrong.said.includes(value)) fail("settings", `  ${flag} ${value} ended with ${wrong.code}\n${wrong.said}`);
     }

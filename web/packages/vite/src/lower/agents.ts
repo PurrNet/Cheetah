@@ -46,7 +46,7 @@ export const AGENT_MEMBERS: Readonly<Record<string, AgentMember>> = {
     nextPosition: { type: VEC3, read: "Navigation.NextPosition({0}, {1})", set: "Navigation.SetPosition({0}, {1}, {2})" },
     desiredVelocity: { type: VEC3, read: "{0}.desired" },
     hasPath: { type: BOOL, read: "{0}.way.route.any" },
-    pathPending: { type: BOOL, read: "false" },
+    pathPending: { type: BOOL, read: "Navigation.PathPending({0})" },
     pathStatus: { type: NAV_PATH_STATUS, read: "Navigation.StatusOf({0})" },
     remainingDistance: { type: FLOAT, read: "Navigation.Remaining({0})" },
     corners: { type: { k: "list", of: VEC3 }, read: "Navigation.CornersOf({0})" },

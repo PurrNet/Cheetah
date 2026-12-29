@@ -385,11 +385,12 @@ public:
 :::unity
 - **Agent Type** is whose NavMesh it walks, by its name in the Navigation window.
 - **One you just made can be sent at once**: `wolf.GetComponent<PurrNavMeshAgent>().SetDestination(den);` works on the line
-  after `var wolf = Instantiate(wolfPrefab);`, and so does setting its `speed`.
+  after `var wolf = Instantiate(wolfPrefab);`, and so does everything else of the agent.
 :::
 
 :::web
-- **One you spawn can be sent as it comes**: `WolfEntity.spawn({ agent: { speed: 6, destination: this.den } })`.
+- **One you spawn can be sent as it comes**: `WolfEntity.spawn({ agent: { speed: 6, destination: this.den } })`. What that
+  returns has its `agent` at once too: `wolf.agent.setDestination(this.den);`.
 :::
 
 :::godot

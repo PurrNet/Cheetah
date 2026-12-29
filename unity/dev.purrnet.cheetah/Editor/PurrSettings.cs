@@ -231,7 +231,7 @@ namespace PurrNet.Cheetah.Editor
         static SettingsProvider Create()
         {
             return new PurrSettingsProvider { keywords = new[] { "Purr", "PurrNet", "simulation", "purr command", "netcode", "Consensus", "hosting", "region", "desync", "telemetry", "privacy",
-                "match", "max players", "timeout", "host migration", "propagate ownership", "max rewind", "prediction", "prediction range", "authenticator" } };
+                "match", "max players", "timeout", "late joiners", "late join limit", "host migration", "propagate ownership", "max rewind", "prediction", "prediction range", "authenticator" } };
         }
 
         public override void OnGUI(string searchContext)

@@ -36,24 +36,24 @@ system Faceoff_Run(mut Faceoff faceoff, mut World world)
     if (faceoff.ticks == 1)
     {
         var spawned = Spawn(faceoff.puckPrefab, Transform { localPosition = float3(0, 0, 0), localRotation = quaternion.identity });
-        faceoff.puck = Entity<Box3D.Body>(spawned);
-        faceoff.direct = Entity<Box3D.Body>(Spawn(faceoff.puckPrefab, Transform { localPosition = float3(10, 0, 0), localRotation = quaternion.identity }));
+        faceoff.puck = UnityRigidbodyOn(world, spawned);
+        faceoff.direct = UnityRigidbodyOn(world, Spawn(faceoff.puckPrefab, Transform { localPosition = float3(10, 0, 0), localRotation = quaternion.identity }));
         faceoff.disc = Spawn(faceoff.discPrefab, Transform { localPosition = float3(20, 0, 0), localRotation = quaternion.identity });
-        faceoff.through = Entity<Box3D.Body>(faceoff.disc);
+        faceoff.through = UnityRigidbodyOn(world, faceoff.disc);
         var other = Spawn(faceoff.discPrefab, Transform { localPosition = float3(30, 0, 0), localRotation = quaternion.identity }, Disc { number = 4 });
-        var body = Entity<Box3D.Body>(other);
+        var body = UnityRigidbodyOn(world, other);
         faceoff.named = body;
         var board = Spawn(faceoff.signPrefab);
-        faceoff.sign = Entity<Box3D.Body>(board);
+        faceoff.sign = UnityRigidbodyOn(world, board);
     }
     if (faceoff.ticks == 2)
     {
         var made = Spawn(faceoff.discPrefab, Transform { localPosition = float3(40, 0, 0), localRotation = quaternion.identity }, ifPresent: Box3D.Body { type = UnityMadeKinematic(true), velocity = float3(0, 1, 0), gravityScale = UnityGravityScale(true) }, Disc { number = 5 });
-        faceoff.frozen = Entity<Box3D.Body>(made);
-        faceoff.thrown = Entity<Box3D.Body>(Spawn(faceoff.puckPrefab, Transform { localPosition = float3(50, 0, 0), localRotation = quaternion.identity }, ifPresent: Box3D.Body { velocity = float3(1, 0, 0) * faceoff.ticks, mass = UnityMass(1, faceoff.heavy ? 6 : 3) }));
+        faceoff.frozen = UnityRigidbodyOn(world, made);
+        faceoff.thrown = UnityRigidbodyOn(world, Spawn(faceoff.puckPrefab, Transform { localPosition = float3(50, 0, 0), localRotation = quaternion.identity }, ifPresent: Box3D.Body { velocity = float3(1, 0, 0) * faceoff.ticks, mass = UnityMass(1, faceoff.heavy ? 6 : 3) }));
         Spawn(faceoff.discPrefab, Transform { localPosition = float3(60, 0, 0), localRotation = quaternion.identity }, Disc { number = 7 }, ifPresent: Box3D.Body { linearDamping = 0.5, type = UnityMadeKinematic(faceoff.heavy) });
         Spawn(faceoff.discPrefab, Transform { localPosition = float3(70, 0, 0), localRotation = quaternion.identity }, ifPresent: Box3D.Body { mass = UnityMass(1, 9) });
-        faceoff.blank = Entity<Box3D.Body>(Spawn(faceoff.signPrefab, ifPresent: Box3D.Body { type = UnityMadeKinematic(true) }));
+        faceoff.blank = UnityRigidbodyOn(world, Spawn(faceoff.signPrefab, ifPresent: Box3D.Body { type = UnityMadeKinematic(true) }));
     }
     faceoff.puckThere = world.Has<Box3D.Body>(faceoff.puck);
     faceoff.directThere = world.Has<Box3D.Body>(faceoff.direct);
@@ -137,4 +137,13 @@ float UnityMass(float was, float mass)
         return 1000000000;
     }
     return mass;
+}
+
+// Unity's GetComponent<Rigidbody>() of an object: its entity, where it has a body that moves (dynamic or kinematic,
+// as a Rigidbody is), and none where it has none, is scenery or is a character (a CharacterController's own body).
+Entity<Box3D.Body> UnityRigidbodyOn(World world, Entity entity)
+{
+    if (world.TryGet<Box3D.Body>(entity, out var body) && body.type != Box3D.BodyType.Static && !world.Has<Box3D.CharacterController>(entity))
+        return Entity<Box3D.Body>(entity);
+    return default;
 }
