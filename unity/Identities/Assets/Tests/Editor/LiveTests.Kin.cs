@@ -75,7 +75,7 @@ namespace Identities.EditorTests
         [UnityTest, Timeout(900000)]
         public IEnumerator AnOverrideAndAClassUnderAnotherAddedWhilePlaying()
         {
-            NeedsRecompileAfterPlay();
+            NeedsPlayToGoOn();
             // Unity loads the scripts again after each Play, and the method goes on from where it was with every local
             // and field new: the Medic's script as it was is kept where that leaves it
             var written = Original(MedicScript);

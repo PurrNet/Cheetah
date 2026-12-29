@@ -231,11 +231,12 @@ namespace Identities.EditorTests
             return scripts;
         }
 
-        // Where the editor's user has Unity compile scripts while playing, its own compile lowers them
-        static void NeedsRecompileAfterPlay()
+        // With Unity's own default (Recompile And Continue Playing) as with Recompile After Finished Playing: the package
+        // holds the scripts' load while a match plays. Only an editor told to end Play has no match to go on
+        static void NeedsPlayToGoOn()
         {
-            if (PurrBuild.ScriptsCompileAfterPlay) return;
-            Assert.Ignore("Preferences > General > Script Changes While Playing isn't Recompile After Finished Playing, which the test is of");
+            if (PurrBuild.ScriptsWhilePlaying != 2) return;
+            Assert.Ignore("Preferences > General > Script Changes While Playing is Stop Playing And Recompile, which ends the match the test is of");
         }
 
         // A test that failed or was ended at its time limit leaves nothing of what it wrote either. A script it put
@@ -488,15 +489,15 @@ namespace Identities.EditorTests
             }
         }
 
-        // Simulated C# changed while a match plays, in an editor that leaves a changed script for Play's end (Unity's
-        // Recompile After Finished Playing): the code of a simulated method goes into the match with no script
-        // loaded by Unity; a field added to a simulated class waits for Play's end, said so, with the game as it was
-        // built still taking a .purr file's change; undone, the class's code goes in again; a C# error is said at its
-        // line and leaves the match playing, and its fix goes in.
+        // Simulated C# changed while a match plays, in an editor that leaves a changed script for Play's end: the code of
+        // a simulated method goes into the match with no script loaded by Unity; a view's code says that it waits; a field
+        // added to a simulated class waits for Play's end, said so, with the game as it was built still taking a .purr
+        // file's change; undone, the class's code goes in again; a C# error is said at its line and leaves the match
+        // playing, and its fix goes in.
         [UnityTest, Timeout(900000)]
         public IEnumerator ASimulatedMethodsCodeChangedWhileItPlaysGoesInWithNoScriptLoaded()
         {
-            NeedsRecompileAfterPlay();
+            NeedsPlayToGoOn();
             var handler = Original(Handler);
             var ball = Original(BallScript);
             var mover = Original(MoverScript);
@@ -572,6 +573,18 @@ namespace Identities.EditorTests
             Assert.IsFalse(unityCompiled, "Unity compiled nothing meanwhile");
             Assert.AreSame(loaded, typeof(Ball).Assembly, "and loaded nothing: the game's assembly is the one that was");
 
+            // 1c. A view's code alone: plain C#, which waits for Play's end and says so. Nothing is built of it
+            compiles = PurrLive.Compiles;
+            var had = PurrBuild.Builds;
+            LogAssert.Expect(LogType.Log, new System.Text.RegularExpressions.Regex("no simulated code changed in Assets/Game/Ball\\.cs, so the match goes on as it was"));
+            StringAssert.Contains("if (probe == null) return;", ballWithMethod);
+            Write(BallScript, ballWithMethod.Replace("if (probe == null) return;", "if (probe == null || probe.builds < 0) return;"));
+            yield return Until(() => PurrLive.Compiles > compiles, Limit, "Unity's compiler to have been run for the view's code");
+            Assert.IsEmpty(PurrLive.Waiting);
+            for (var i = 0; i < 60; i++) yield return Frame();
+            Assert.AreEqual(had, PurrBuild.Builds, "nothing is built of a view's code");
+            Assert.AreEqual(2, runner.buildsTaken);
+
             // 2. A field added to a simulated class: more than code. It waits for Play's end, said so, and the
             // lowered game is the bytes it was, so the rest of the game still builds: a .purr file's change goes in.
             var lowered = File.ReadAllBytes(Path.Combine(Project, Lowered + ".purr"));
@@ -628,7 +641,7 @@ namespace Identities.EditorTests
             Assert.AreEqual(3, lookout.counted);
             Assert.IsFalse(unityCompiled, "Unity compiled nothing through all of it");
             Assert.AreSame(loaded, typeof(Ball).Assembly);
-            Debug.Log($"[measured] a simulated method's code changed while the game plays, Unity {Application.unityVersion}: Unity's compiler had lowered its assembly {loweredAt - changedAt:F2} seconds after Unity was told of the script (the compile itself {firstCompile:F2} s, the first here; the sixth {PurrLive.LastSeconds:F2} s), and the match had taken the build in {takenAt - changedAt:F2} seconds after");
+            Debug.Log($"[measured] a simulated method's code changed while the game plays, Unity {Application.unityVersion}: Unity's compiler had lowered its assembly {loweredAt - changedAt:F2} seconds after Unity was told of the script (the compile itself {firstCompile:F2} s, the first here; the seventh {PurrLive.LastSeconds:F2} s), and the match had taken the build in {takenAt - changedAt:F2} seconds after");
 
             // The project as it was, taken in while the game still plays
             File.WriteAllText(Path.Combine(Project, Handler), handler);
@@ -646,7 +659,7 @@ namespace Identities.EditorTests
         [UnityTest, Timeout(900000)]
         public IEnumerator PlayStoppedRightAfterAnUndoLeavesTheUndoneCode()
         {
-            NeedsRecompileAfterPlay();
+            NeedsPlayToGoOn();
             var play = InPlay(Undone(Original(BallScript)));
             while (play != null && play.MoveNext()) yield return play.Current;
             if (HintTests.Compiling) yield return new WaitForDomainReload();
@@ -694,7 +707,7 @@ namespace Identities.EditorTests
         [UnityTest, Timeout(900000)]
         public IEnumerator AConstantOfAnotherAssemblyChangedInPlayIsInTheGameAfterIt()
         {
-            NeedsRecompileAfterPlay();
+            NeedsPlayToGoOn();
             SessionState.SetString(GateKey, Original(GateScript));
             SessionState.SetString(KeyKey, Original(KeyScript));
             var play = InPlay(ConstantChanged(Original(GateScript), Original(KeyScript)));
@@ -737,7 +750,7 @@ namespace Identities.EditorTests
         [UnityTest, Timeout(900000)]
         public IEnumerator AChangedLayoutStaysOutOfTheMatchWithScriptsInPlayOff()
         {
-            NeedsRecompileAfterPlay();
+            NeedsPlayToGoOn();
             PurrSettings.instance.lowerWhilePlaying = false;
             var mover = Original(MoverScript);
             var play = InPlay(OtherChangesGoIn(MoverScript, mover.Replace(Travelled, "public int bumps;\n        " + Travelled), "bumps", Original(Handler)));
@@ -749,7 +762,7 @@ namespace Identities.EditorTests
         [UnityTest, Timeout(900000)]
         public IEnumerator AScriptAddedFirstInPlayLeavesOtherChangesGoingIn()
         {
-            NeedsRecompileAfterPlay();
+            NeedsPlayToGoOn();
             var play = InPlay(OtherChangesGoIn(Veteran, VeteranText, "Veteran", Original(Handler)));
             while (play != null && play.MoveNext()) yield return play.Current;
             if (HintTests.Compiling) yield return new WaitForDomainReload();
