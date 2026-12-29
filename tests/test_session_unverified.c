@@ -221,11 +221,13 @@ typedef struct early_room {
     uint32_t says, said_size, commands[EARLY_PLAYERS];
 } early_room;
 
-static uint32_t early_roll(early_room *room, const uint32_t sides)
+static uint32_t early_throw(uint32_t *dice, const uint32_t sides)
 {
-    room->dice = room->dice * 1664525u + 1013904223u;
-    return (room->dice >> 8) % sides;
+    *dice = *dice * 1664525u + 1013904223u;
+    return (*dice >> 8) % sides;
 }
+
+static uint32_t early_roll(early_room *room, const uint32_t sides) { return early_throw(&room->dice, sides); }
 
 static void early_send(void *self, purr_address to, const void *data, uint32_t size)
 {
@@ -435,6 +437,7 @@ typedef struct early_way {
 
 typedef struct early_played {
     uint32_t again, wrong, taken;
+    uint64_t world; // The relay's, after the last tick
     double known; // How much of what the others did was right in the newest predicted tick
 } early_played;
 
@@ -450,6 +453,7 @@ static early_played early_match(const uint32_t dice, const early_way way)
     early_played played = {0};
     static uint8_t truth[EARLY_FRAMES][EARLY_PLAYERS][EARLY_INPUT];
     uint32_t known = 0, asked = 0, last = 0;
+    uint32_t passing = ~dice; // Dice of their own for what's passed on, so that the match is the same without
     for (uint32_t step = 0; step < EARLY_STEPS; step++) {
         for (uint32_t p = 1; p < EARLY_PLAYERS; p++) {
             const uint32_t tick = step + lead;
@@ -459,14 +463,14 @@ static early_played early_match(const uint32_t dice, const early_way way)
             memcpy(truth[tick % EARLY_FRAMES][p], room.now[p], EARLY_INPUT);
             early_bytes *pass = &passed[p][tick % EARLY_FRAMES];
             pass->size = 0;
-            if (early_roll(&room, 100) >= way.peers) continue;
+            if (early_throw(&passing, 100) >= way.peers) continue;
             pass->tick = tick;
             pass->size = EARLY_INPUT; // Whole, however the relay has it
             memcpy(pass->data, room.now[p], EARLY_INPUT);
-            pass->at = step + 1u + early_roll(&room, 3) + (early_roll(&room, 100) < way.late ? 5u + early_roll(&room, 30) : 0u);
-            if (early_roll(&room, 100) < way.wrong) {
-                pass->data[early_roll(&room, pass->size)] = (uint8_t)early_roll(&room, 256);
-                if (!early_roll(&room, 4)) pass->size = early_roll(&room, 8);
+            pass->at = step + 1u + early_throw(&passing, 3) + (early_throw(&passing, 100) < way.late ? 5u + early_throw(&passing, 30) : 0u);
+            if (early_throw(&passing, 100) < way.wrong) {
+                pass->data[early_throw(&passing, pass->size)] = (uint8_t)early_throw(&passing, 256);
+                if (!early_throw(&passing, 4)) pass->size = early_throw(&passing, 8);
             }
         }
         uint32_t late = 0, going = 0;
@@ -500,6 +504,7 @@ static early_played early_match(const uint32_t dice, const early_way way)
     }
     PURR_CHECK(room.reports > EARLY_STEPS - 60);
     played.wrong = room.wrong;
+    played.world = room.world.mix;
     played.known = (double)known / (double)asked;
     purr_session_destroy(room.s);
     return played;
@@ -525,6 +530,7 @@ PURR_TEST(unverified_inputs_show_what_others_do_sooner)
     for (uint32_t deltas = 0; deltas < 2; deltas++) {
         const early_played alone = early_match(5, (early_way){.deltas = deltas});
         const early_played with = early_match(5, (early_way){.peers = 100, .deltas = deltas});
+        PURR_CHECK(alone.world == with.world);
         PURR_CHECK(!alone.wrong && !with.wrong && !alone.taken && with.taken > 3 * (EARLY_STEPS - 100));
         PURR_CHECK(with.known > alone.known + 0.2);
         PURR_CHECK(with.again < alone.again / 2);
