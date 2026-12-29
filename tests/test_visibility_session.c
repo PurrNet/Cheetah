@@ -1975,3 +1975,102 @@ PURR_TEST(visibility_repairs_send_no_welcome_and_reject_bad_repair_chunks)
     purr_loopback_destroy(net);
     visibility_continuous = false;
 }
+
+typedef struct upload_probe {
+    purr_transport inner;
+    uint64_t tag;
+    purr_address from;
+    uint32_t assets_seen;
+    uint8_t inject[PURR_NET_MTU];
+    uint32_t inject_size;
+} upload_probe;
+
+static void upload_probe_send(void *self, purr_address to, const void *data, uint32_t size)
+{
+    upload_probe *p = self;
+    p->inner.send(p->inner.self, to, data, size);
+}
+
+static uint32_t upload_probe_receive(void *self, purr_address *from, void *data, uint32_t capacity)
+{
+    upload_probe *p = self;
+    if (p->inject_size && p->inject_size <= capacity) {
+        const uint32_t n = p->inject_size;
+        p->inject_size = 0;
+        memcpy(data, p->inject, n);
+        *from = p->from;
+        return n;
+    }
+    const uint32_t size = p->inner.receive(p->inner.self, from, data, capacity);
+    if (size >= 17u) {
+        const uint8_t *b = data;
+        // Authenticated MSG_CLIENT (kind 5): header(11) + times(4) + cflags(1) + optional ext_flags(1).
+        if ((b[2] & 0x80u) && (b[2] & 0x0Fu) == 5u) {
+            p->from = *from;
+            memcpy(&p->tag, b + 3, 8);
+            if ((b[15] & 1u) && (b[16] & 16u)) p->assets_seen++;
+        }
+    }
+    return size;
+}
+
+PURR_TEST(visibility_server_rejects_malformed_own_run_uploads)
+{
+    visibility_continuous = true;
+    purr_loopback *net = purr_loopback_create(9943);
+    PURR_REQUIRE(net);
+    purr_loopback_set_conditions(net, (purr_net_conditions){.latency = 0.03, .jitter = 0.01, .loss = 0.05});
+    upload_probe wire = {.inner = purr_loopback_endpoint(net, 1)};
+    const purr_transport srv_transport = {.self = &wire, .send = upload_probe_send, .receive = upload_probe_receive};
+    purr_server *server = purr_server_create(&(purr_server_desc){.game = &visibility_game, .transports = {srv_transport}}, 0);
+    uint32_t sampled = 5;
+    purr_client *client = purr_client_create(&(purr_client_desc){.game = &visibility_game,
+        .transport = purr_loopback_endpoint(net, 2), .server = purr_loopback_address(1),
+        .sample = visibility_sample, .user = &sampled, .lead = 2}, 0);
+    PURR_REQUIRE(server && client);
+    double now = 0.0;
+    bool injected = false;
+    for (uint32_t step = 1; step <= 480; step++) {
+        now = (double)step / 60.0;
+        purr_loopback_set_time(net, now);
+        purr_client_update(client, now);
+        purr_server_update(server, now);
+        const purr_client_status status = purr_client_status_of(client);
+        if (!injected && step >= 180u && status.state == PURR_SESSION_CONNECTED && status.verified_tick > 10u && wire.tag) {
+            injected = true;
+            // 11 hostile MSG_CLIENT packets carrying malformed own_run payloads.
+            for (uint32_t bad = 0; bad < 11u; bad++) {
+                purr_writer w = {wire.inject, sizeof wire.inject, 0, false, false};
+                purr_write_u16(&w, 0x5449u);
+                purr_write_u8(&w, (uint8_t)(0x80u | 5u)); // Authenticated MSG_CLIENT
+                purr_write_u64(&w, wire.tag);
+                purr_write_u16(&w, 1u); // their_time
+                purr_write_u16(&w, 0u); // echo
+                purr_write_u8(&w, 1u);  // CLIENT_PKT_EXT (0 inputs)
+                purr_write_u8(&w, (uint8_t)(1u | 2u | 32u)); // WANTS | HAS | REPAIR
+                purr_write_varint(&w, bad == 10u ? UINT32_MAX : status.verified_tick); // frame_ack
+                purr_write_u8(&w, 0u); // servers_read
+                if (bad == 0u) purr_write_u8(&w, 0x82u); // Reserved bit 7 set
+                else if (bad == 1u) purr_write_u8(&w, 11u); // groups_code > 10 (512 groups)
+                else if (bad == 2u) { purr_write_u8(&w, (uint8_t)(2u | 0x40u)); purr_write_varint(&w, 0u); } // MULTI_TICK with past=0
+                else if (bad == 3u) { purr_write_u8(&w, (uint8_t)(2u | 0x40u)); purr_write_varint(&w, 32u); } // past >= OWN_TICKS
+                else if (bad == 4u) { purr_write_u8(&w, (uint8_t)(2u | 0x10u)); purr_write_varint(&w, 0u); } // HAS_JOURNALS with jmask=0
+                else if (bad == 5u) { purr_write_u8(&w, (uint8_t)(2u | 0x10u)); purr_write_varint(&w, 2u); purr_write_u32(&w, 9u); } // jmask bit >= ticks
+                else if (bad == 6u) { purr_write_u8(&w, (uint8_t)(2u | 0x10u)); purr_write_varint(&w, 1u); purr_write_u32(&w, 0u); } // zero digest
+                else if (bad == 7u) { purr_write_u8(&w, (uint8_t)(2u | 0x20u)); purr_write_u8(&w, 0x02u); } // unused mask bit for 1 group
+                else if (bad == 8u) { purr_write_u8(&w, (uint8_t)(5u | 0x20u)); purr_write_u8(&w, 0x01u); purr_write_u16(&w, 0u); } // zero sparse sum
+                else if (bad == 9u) { purr_write_u8(&w, (uint8_t)(5u | 0x20u)); purr_write_u8(&w, 0xFFu); purr_write_u16(&w, 7u); } // truncated sparse sums
+                else purr_write_u8(&w, 0u); // OWN_NONE with UINT32_MAX frame_ack
+                wire.inject_size = w.size;
+                purr_server_update(server, now);
+            }
+        }
+    }
+    const purr_client_status status = purr_client_status_of(client);
+    PURR_CHECK(injected && wire.assets_seen == 0u);
+    PURR_CHECK(status.state == PURR_SESSION_CONNECTED && status.repairs >= 5u && status.resyncs == 0u && status.world_resends == 0u);
+    purr_client_destroy(client);
+    purr_server_destroy(server);
+    purr_loopback_destroy(net);
+    visibility_continuous = false;
+}
