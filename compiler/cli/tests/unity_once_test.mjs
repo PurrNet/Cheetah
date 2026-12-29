@@ -107,30 +107,25 @@ try {
     const out = join(project, "Library", "Purr");
     const once = (...more) => run(["unity", "Assets", "-o", "Library/Purr", "--assets", "Assets", ...more]);
     const libraries = () => readdirSync(out).filter(name => /^game-\d+\./.test(name)).sort();
-    // A build is made, and then one more where the first wrote the project's components.json, which the prefabs
-    // and scenes are read by (game_stamp): the one after finds nothing changed
+    // A build is made, and the one after finds nothing changed: also where the first wrote the project's components.json,
+    // by which it had read the prefabs and scenes itself (build.c, components_stand)
     async function settle(what) {
         const first = await once();
         assert.equal(first.code, 0, `${what}:\n${first.said}`);
         assert.match(first.said, built, `${what}: it builds\n${first.said}`);
         assert.doesNotMatch(first.said, nothing, what);
-        await settled(what, first);
+        await settled(what);
         return first;
     }
-    async function settled(what, last) {
-        for (let i = 0; i < 2; i++) {
-            forget();
-            const before = snapshot(project);
-            const again = await once();
-            assert.equal(again.code, 0, again.said);
-            last = again;
-            if (!nothing.test(again.said)) continue;
-            assert.doesNotMatch(again.said, /compiling|linking|built the game/, `${what}: the build after says nothing else\n${again.said}`);
-            assert.deepEqual(changes(before, snapshot(project)), [], `${what}: ...and writes nothing, in its folder or the project`);
-            assert.deepEqual(readdirSync(events), [], `${what}: ...and compiles nothing`);
-            return;
-        }
-        assert.fail(`${what}: a build with nothing changed since the last still builds:\n${last.said}`);
+    async function settled(what) {
+        forget();
+        const before = snapshot(project);
+        const again = await once();
+        assert.equal(again.code, 0, again.said);
+        assert.match(again.said, nothing, `${what}: a build with nothing changed since the last still builds:\n${again.said}`);
+        assert.doesNotMatch(again.said, /compiling|linking|built the game/, `${what}: the build after says nothing else\n${again.said}`);
+        assert.deepEqual(changes(before, snapshot(project)), [], `${what}: ...and writes nothing, in its folder or the project`);
+        assert.deepEqual(readdirSync(events), [], `${what}: ...and compiles nothing`);
     }
 
     // As a plugin runs it: how far it is, which is a step in the JSON and nothing in the text
@@ -142,7 +137,7 @@ try {
         assert(progress.has(step), `${step} is among ${[...progress].join(", ")}`);
     }
     assert(heard.some(event => event.event === "message" && /^built the game for Unity in /.test(event.text)), editor.said);
-    await settled("the first build of a project", editor);
+    await settled("the first build of a project");
     // A follower's build is of the files in its private overlay: only names the project has, and none of the project's
     // own that isn't there. A replacement must be seen on every run, even though neither the local files nor the
     // ordinary build stamp changed.
@@ -485,7 +480,7 @@ system Glow(mut Lit lit)
     const removed = await once();
     assert.match(removed.said, built);
     assert.doesNotMatch(removed.said, /beside\.c/);
-    await settled("the warning's cause went", removed);
+    await settled("the warning's cause went");
 
     // The log Unity's editor has purr write into, which outlives the editor's own hold of the build: its text and, at
     // its end, the exit code beside it

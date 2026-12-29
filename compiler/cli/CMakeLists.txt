@@ -438,13 +438,19 @@ if(PURR_TEST_INSTALLATION AND PURR_NODE)
         COMMAND "${CMAKE_COMMAND}" "-DPURR=${installed_purr}" "-DSOURCE=${PROJECT_SOURCE_DIR}"
                 "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/unity_fresh_animators_test"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/unity_fresh_animators_test.cmake")
+    # The .purr components prefabs and scenes hold are in the first build of a project whose generated package is gone or
+    # another game's (tests/unity_components_test.cmake)
+    add_test(NAME purr_cli_unity_components
+        COMMAND "${CMAKE_COMMAND}" "-DPURR=${installed_purr}" "-DSOURCE=${PROJECT_SOURCE_DIR}"
+                "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/unity_components_test"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/unity_components_test.cmake")
     # A prefab's body spawned at another scale than its prefab's has its shapes sized by it, where the game's code
     # sets a scale, played (tests/unity_spawn_scale_test.cmake)
     add_test(NAME purr_cli_unity_spawn_scale
         COMMAND "${CMAKE_COMMAND}" "-DPURR=${installed_purr}" "-DSOURCE=${PROJECT_SOURCE_DIR}"
                 "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/unity_spawn_scale_test"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/unity_spawn_scale_test.cmake")
-    set_tests_properties(purr_cli_cpp purr_cli_unity_ios purr_cli_unity_fresh_animators purr_cli_unity_spawn_scale
+    set_tests_properties(purr_cli_cpp purr_cli_unity_ios purr_cli_unity_fresh_animators purr_cli_unity_components purr_cli_unity_spawn_scale
         PROPERTIES TIMEOUT 1800 LABELS installation)
     # Colliders whose objects a Unity project's C# moves and sizes, under a body and beside one, lowered and played
     # (tests/unity_follows_test.cmake)

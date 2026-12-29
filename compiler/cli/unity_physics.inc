@@ -2300,21 +2300,56 @@ static void scan_package_files(void *user)
     }
 }
 
+// What `scan` finds in the prefabs, the scenes and the editor's unsaved copies of them
+static uint32_t scan_project(const char *dir, const char *unsaved, package_files *files, void (*scan)(void *))
+{
+    static const char *const exts[2] = {".unity", ".prefab"};
+    disk_find_multi(dir, exts, 2, collect_package_file, files);
+    if (disk_is_dir(unsaved)) {
+        static const char *const uext[1] = {".unity"};
+        disk_find_multi(unsaved, uext, 1, collect_package_file, files);
+    }
+    read_in_parallel(files->count, scan, files);
+    for (int i = 0; i < files->count; i++) free(files->paths[i]);
+    free(files->paths);
+    return atomic_load_explicit(&files->found, memory_order_relaxed);
+}
+
+static void scan_for_scripts(void *user)
+{
+    const file_lane *lane = user;
+    package_files *files = lane->user;
+    for (int i = lane->first; i < files->count && !atomic_load_explicit(&files->found, memory_order_relaxed); i += lane->stride) {
+        const uint32_t flags = scan_unity_file(files->paths[i], files->guids, SCAN_SCRIPT, true, NULL, NULL);
+        if (flags) atomic_fetch_or_explicit(&files->found, flags, memory_order_relaxed);
+    }
+}
+
+bool unity_assets_hold(const char *assets, const char (*scripts)[33], const int count)
+{
+    if (!count) return false;
+    char *dir = path_join(assets, "");
+    char *absolute = path_absolute(assets);
+    char *project = path_dir(absolute);
+    char *unsaved = path_join(project, UNITY_UNSAVED_FOLDER);
+    scan_guid_table guids = {0};
+    build_scan_guids(&guids, scripts, count);
+    package_files files = {.guids = &guids};
+    const bool held = (scan_project(dir, unsaved, &files, scan_for_scripts) & SCAN_SCRIPT) != 0;
+    free(guids.slots);
+    free(unsaved);
+    free(project);
+    free(absolute);
+    free(dir);
+    return held;
+}
+
 // Which SCAN_ flags the prefabs, the scenes and the editor's unsaved copies of them have, of those that ask for a
 // package. A collider's two are one here: whichever a reader met first ended its search for the other.
 static uint32_t packages_scan(const char *dir, const char *unsaved)
 {
     package_files files = {.guids = builtin_scan_guids()};
-    static const char *const exts[2] = {".unity", ".prefab"};
-    disk_find_multi(dir, exts, 2, collect_package_file, &files);
-    if (disk_is_dir(unsaved)) {
-        static const char *const uext[1] = {".unity"};
-        disk_find_multi(unsaved, uext, 1, collect_package_file, &files);
-    }
-    read_in_parallel(files.count, scan_package_files, &files);
-    const uint32_t flags = atomic_load_explicit(&files.found, memory_order_relaxed);
-    for (int i = 0; i < files.count; i++) free(files.paths[i]);
-    free(files.paths);
+    const uint32_t flags = scan_project(dir, unsaved, &files, scan_package_files);
     return (flags & (SCAN_PHYSICS_2D | SCAN_ANIMATOR | SCAN_CHUNK_VIEWER))
            | (flags & (SCAN_PHYSICS_3D | SCAN_MESH_COLLIDER) ? SCAN_PHYSICS_3D : 0u);
 }
