@@ -293,11 +293,3 @@ quaternion UnrealTurnOf(World world, Entity e, Transform at)
     return world.Parent(e) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(e)), at.localRotation));
 }
 
-// As Unreal destroys one: what's attached to it is let go of, and stays where it is
-void UnrealDestroy(World world, Entity e)
-{
-    for (var under = world.FirstChild(e); under != default; under = world.NextSibling(under))
-        if (world.Has<ASimulatedActor>(under)) under.SetParent(default);
-    e.Destroy();
-}
-

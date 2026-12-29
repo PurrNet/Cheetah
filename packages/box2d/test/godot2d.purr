@@ -3,10 +3,11 @@
 // tilemaps.purr's, its tiles 64 pixels: 125 columns of 8, 6, 8 or 10 tiles, five columns a step, y down as Godot's is,
 // so the ground's top is at y = 0 and the columns go up to y = -64 times their height. 300 crates of 64 pixels, a
 // RigidBody2D's with Godot's defaults (friction 1, damping 0.1 and 1 added to none of their own, sleep under 2 pixels
-// a second), are dropped onto it. The level is in one of three forms:
-//   0 merged: a TileMapLayer as the build gives it, its full tiles merged into 14 rectangles, one static body's boxes;
+// a second), are dropped onto it. The level is in one of four forms:
+//   0 merged: a TileMapLayer's full tiles merged into 14 rectangles, one static body's boxes;
 //   1 tiles: the same TileMapLayer a box a tile, unmerged (as Godot's own physics has a TileMapLayer's tiles);
-//   2 bodies: a StaticBody2D a tile, each with its CollisionShape2D (1,000 bodies).
+//   2 bodies: a StaticBody2D a tile, each with its CollisionShape2D (1,000 bodies);
+//   3 outline: the TileMapLayer as the build gives it: its outline, and 14 boxes a quarter of a tile inside it.
 
 using Box2D;
 
@@ -61,18 +62,38 @@ event(EarlySpawned) Godot(with Main, mut Physics physics)
     physics.hitSpeed = 100.0;
 }
 
+// The level's outline, in tiles, as PurrBuild2D.outline_cells makes it (y down, from the grid's corner: the ground is at 1)
+List<float2> Outline()
+{
+    return [
+        float2(15, -9), float2(20, -9), float2(20, -7), float2(25, -7), float2(25, -5), float2(30, -5), float2(30, -7), float2(35, -7),
+        float2(35, -9), float2(40, -9), float2(40, -7), float2(45, -7), float2(45, -5), float2(50, -5), float2(50, -7), float2(55, -7),
+        float2(55, -9), float2(60, -9), float2(60, -7), float2(65, -7), float2(65, -5), float2(70, -5), float2(70, -7), float2(75, -7),
+        float2(75, -9), float2(80, -9), float2(80, -7), float2(85, -7), float2(85, -5), float2(90, -5), float2(90, -7), float2(95, -7),
+        float2(95, -9), float2(100, -9), float2(100, -7), float2(105, -7), float2(105, -5), float2(110, -5), float2(110, -7), float2(115, -7),
+        float2(115, -9), float2(120, -9), float2(120, -7), float2(125, -7), float2(125, 1), float2(0, 1), float2(0, -7), float2(5, -7),
+        float2(5, -5), float2(10, -5), float2(10, -7), float2(15, -7)
+    ];
+}
+
 system Build(mut Level level)
 {
     if (level.built) return;
     level.built = true;
     mut Entity ground = default;
-    if (level.form == 0)
+    if (level.form == 0 || level.form == 3)
     {
         var rects = Merged();
         for (int i = 0; i < rects.count; i++)
         {
             var r = rects[i];
-            var box = Box { size = float2(64.0 * r.z, 64.0 * r.w), offset = Middle(r.x, r.y, r.z, r.w), friction = 1.0 };
+            mut var box = Box { size = float2(64.0 * r.z, 64.0 * r.w), offset = Middle(r.x, r.y, r.z, r.w), friction = 1.0 };
+            if (level.form == 3)
+            {
+                // Inside the outline, the rows meet a quarter of a tile under their seams (inside_cells)
+                box.size -= float2(32.0, i == 0 ? 32.0 : 0.0);
+                box.offset.y += i == 0 ? 0.0 : 16.0;
+            }
             if (i == 0)
                 ground = Spawn(Body { type = BodyType.Static }, box);
             else
@@ -81,7 +102,7 @@ system Build(mut Level level)
     }
     for (int column = 0; column < 125; column++)
     {
-        for (int y = 0; y < Height(column) && level.form != 0; y++)
+        for (int y = 0; y < Height(column) && (level.form == 1 || level.form == 2); y++)
         {
             if (level.form == 2)
                 Spawn(Body { type = BodyType.Static, position = Middle(column, y, 1, 1) }, Box { size = float2(64.0, 64.0), friction = 1.0 });
@@ -90,6 +111,13 @@ system Build(mut Level level)
             else
                 Spawn(Part { of = ground }, Box { size = float2(64.0, 64.0), offset = Middle(column, y, 1, 1), friction = 1.0 });
         }
+    }
+    if (level.form == 3)
+    {
+        mut var points = Outline();
+        for (int i = 0; i < points.count; i++)
+            points[i] = points[i] * 64.0 - float2(0, 64.0);
+        Spawn(Part { of = ground }, Chain { points = points, loop = true, friction = 1.0 });
     }
     // Three rows of 100 over the level, 128 and 256 pixels apart
     for (int i = 0; i < level.crates; i++)

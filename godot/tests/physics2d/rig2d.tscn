@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://tests/physics2d/bouncer2d.gd" id="bouncer"]
 [ext_resource type="Script" path="res://tests/physics2d/drifter2d.gd" id="drifter"]
 [ext_resource type="Script" path="res://tests/physics2d/presser2d.gd" id="presser"]
+[ext_resource type="Script" path="res://tests/physics2d/slipper2d.gd" id="slipper"]
 [ext_resource type="Script" path="res://tests/physics2d/zone2d.gd" id="zone"]
 [ext_resource type="Script" path="res://tests/physics2d/probe2d.gd" id="probe"]
 [ext_resource type="Texture2D" path="res://addons/purrnet/icons/purricon.png" id="icon"]
@@ -19,6 +20,9 @@ size = Vector2(400, 40)
 
 [sub_resource type="RectangleShape2D" id="crate"]
 size = Vector2(64, 64)
+
+[sub_resource type="PhysicsMaterial" id="slippery"]
+friction = 0.0
 
 [sub_resource type="CircleShape2D" id="ball"]
 radius = 20.0
@@ -385,3 +389,25 @@ back_at = 40
 
 [node name="Shape" type="CollisionShape2D" parent="Press"]
 shape = SubResource("ledge")
+
+[node name="TileWall" type="TileMapLayer" parent="."]
+position = Vector2(4000, -2000)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 18, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 18, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 19, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 19, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 21, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 21, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 22, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 22, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 23, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 23, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+tile_set = SubResource("tiles")
+
+[node name="Slipper" type="RigidBody2D" parent="."]
+position = Vector2(3966, -1960)
+physics_material_override = SubResource("slippery")
+lock_rotation = true
+script = ExtResource("slipper")
+
+[node name="Shape" type="CollisionShape2D" parent="Slipper"]
+shape = SubResource("crate")
+
+[node name="Faller" type="CharacterBody2D" parent="."]
+position = Vector2(3988, -1800)
+script = ExtResource("presser")
+walk = 120.0
+
+[node name="Shape" type="CollisionShape2D" parent="Faller"]
+shape = SubResource("hero")

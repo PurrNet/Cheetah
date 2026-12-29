@@ -2085,6 +2085,7 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 	# Both APIs write the same group. Capture the last executed value before add_child,
 	# and keep the returned entity for calls after it, even in a system without a parent.
 	var added := false
+	var added_inside := false   # ...in a branch or a loop, whose entity the lines after that may want
 	var sets_position := false
 	var sets_rotation := false
 	for pair in _all_stmts(rest):
@@ -2095,6 +2096,7 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 			if (callee.k == "name" and callee.id in ["add_child", "add_sibling"]) \
 					or (callee.k == "attr" and callee.name in ["add_child", "add_sibling"]):
 				added = true
+				added_inside = added_inside or pair[1]
 			elif callee.k == "attr" and callee.obj.k == "name" and r.e.args.size() == 2 \
 					and ((callee.obj.id == "Visibility" and callee.name == "set_group") \
 					or (callee.obj.id == "Chunks" and callee.name == "attach")):
@@ -2112,8 +2114,11 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 					sp.needs_ent = true
 				_: sp.fields = true
 		elif r.k == "expr" and r.e.k == "call" and r.e.callee.k == "attr" and r.e.callee.obj.k == "name" \
-				and r.e.callee.obj.id == s.name and r.e.callee.name == "give_ownership":
-			sp.owner = "%s__owner" % s.name
+				and r.e.callee.obj.id == s.name and r.e.callee.name in ["give_ownership", "remove_ownership"]:
+			if added:
+				sp.needs_ent = true
+			elif r.e.callee.name == "give_ownership":
+				sp.owner = "%s__owner" % s.name
 		elif r.k == "expr" and r.e.k == "call" and r.e.callee.k == "attr" and r.e.callee.obj.k == "name" \
 				and r.e.callee.obj.id == "Chunks" and r.e.callee.name == "set_viewer" and r.e.args.size() >= 2 \
 				and r.e.args[0].k == "name" and r.e.args[0].id == s.name:
@@ -2125,6 +2130,9 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 	var rot_out := "out mut var " if sets_rotation else "out var "
 	out.append({"text": "%s%s%s %s = Godot.Scenes.%s(%s, %s, %s);" % [pad, "mut " if sp.fields else "", cls,
 		s.name, cls, scene, pos_out + sp.position, rot_out + sp.rotation], "line": s.line})
+	if sp.needs_ent and added_inside:
+		sp.ent_said = true
+		out.append({"text": "%smut Entity %s = default;" % [pad, sp.ent], "line": s.line})
 	if sp.owner != "":   # set where the lines give it, in a branch or a loop too: owned as they run
 		out.append({"text": "%smut PlayerID %s = default;" % [pad, sp.owner], "line": s.line})
 		out.append({"text": "%smut bool %s__owned = false;" % [pad, s.name], "line": s.line})
@@ -2236,11 +2244,16 @@ func _spawn_call(s: Dictionary, pad: String, out: Array) -> bool:
 		if name == "give_ownership":
 			var pv := expr(e.args[0]) if not e.args.is_empty() else ["default", "PlayerID"]
 			var pid := _as_player_id(pv)
+			if sp.done:   # Added already: its entity is given it, as any node is
+				out.append({"text": "%s%s.Add(Owner { player = %s });" % [pad, sp.ent, pid], "line": s.line})
+				return true
 			out.append({"text": "%s%s = %s;" % [pad, sp.owner, pid], "line": s.line})
 			out.append({"text": "%s%s__owned = true;" % [pad, e.callee.obj.id], "line": s.line})
 			return true
 		if name == "remove_ownership":
-			if sp.owner != "":
+			if sp.done:
+				out.append({"text": "%s%s.Remove(Owner);" % [pad, sp.ent], "line": s.line})
+			elif sp.owner != "":
 				out.append({"text": "%s%s = default;" % [pad, sp.owner], "line": s.line})
 				out.append({"text": "%s%s__owned = false;" % [pad, e.callee.obj.id], "line": s.line})
 			return true
@@ -2293,7 +2306,7 @@ func _spawn_call(s: Dictionary, pad: String, out: Array) -> bool:
 		# Another node, named: where there's none, this line's SetParent says so
 		var named := parent != "" and parent != me() and parent != "world.Parent(%s)" % me()
 		if sp.needs_ent or named:
-			out.append({"text": "%svar %s = %s;" % [pad, sp.ent, spawn_call], "line": s.line})
+			out.append({"text": "%s%s%s = %s;" % [pad, "" if sp.get("ent_said", false) else "var ", sp.ent, spawn_call], "line": s.line})
 			if named:
 				out.append({"text": "%s%s.SetParent(%s, false);%s" % [pad, sp.ent, parent, PurrLowerOff.moved(sp.ent)], "line": s.line})
 			if sp.get("mode", "") != "":
@@ -4470,8 +4483,8 @@ func _attr(e: Dictionary, target: bool) -> Array:
 const MATH := {"abs": "Abs", "absf": "Abs", "absi": "Abs", "sign": "Sign", "signf": "Sign", "signi": "Sign",
 	"min": "Min", "minf": "Min", "mini": "Min", "max": "Max", "maxf": "Max", "maxi": "Max", "clamp": "Clamp",
 	"clampf": "Clamp", "clampi": "Clamp", "floor": "Floor", "floorf": "Floor", "ceil": "Ceil", "ceilf": "Ceil",
-	"sqrt": "Sqrt", "sin": "Sin", "cos": "Cos", "tan": "Tan", "asin": "Asin",
-	"acos": "Acos", "atan": "Atan", "atan2": "Atan2", "pow": "Pow", "exp": "Exp", "log": "Log", "lerp": "Lerp",
+	"sqrt": "Sqrt", "sin": "Sin", "cos": "Cos", "tan": "Tan",
+	"atan": "Atan", "atan2": "Atan2", "pow": "Pow", "exp": "Exp", "log": "Log", "lerp": "Lerp",
 	"lerpf": "Lerp", "move_toward": "MoveTowards", "deg_to_rad": "Radians", "rad_to_deg": "Degrees", "smoothstep": "SmoothStep"}
 const VECTOR_METHODS := {"length": ["Length", "float"], "length_squared": ["LengthSq", "float"],
 	"normalized": ["Normalize", ""], "dot": ["Dot", "float"], "cross": ["Cross", ""],

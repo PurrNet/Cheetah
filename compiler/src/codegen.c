@@ -7129,7 +7129,9 @@ static void gen_method(gen *g, const expr *e)
             sb_printf(o, " %scmd_remove%s(%s, purr_e, %d%s);", prefix, through, world, comp->index, asked);
         }
     }
-    if (e->call == CALL_DESTROY) sb_printf(o, " %scmd_destroy%s(%s, purr_e%s);", prefix, through, world, asked);
+    if (e->call == CALL_DESTROY && e->type_decl) // DestroyAlone<T>
+        sb_printf(o, " purr_cmd_destroy_alone(purr_w, purr_e, %d, %s);", e->type_decl->index + 1, e->through ? "purr_t" : "0");
+    else if (e->call == CALL_DESTROY) sb_printf(o, " %scmd_destroy%s(%s, purr_e%s);", prefix, through, world, asked);
     sb_put(o, " }\n");
 }
 
@@ -7252,7 +7254,7 @@ static const stmt *batch_destroy(const decl *sys)
     if (tail->kind != S_IF || tail->else_stmt || !destroy_row_value(tail->cond)) return NULL;
     const stmt *action = tail->then_stmt;
     if (action->kind == S_BLOCK && action->stmts.count == 1) action = action->stmts.items[0];
-    if (action->kind != S_EXPR || !action->value || action->value->call != CALL_DESTROY
+    if (action->kind != S_EXPR || !action->value || action->value->call != CALL_DESTROY || action->value->type_decl
         || !action->value->object || action->value->object->kind != E_THIS) return NULL;
     for (int i = 0; i < last; i++) {
         const stmt *s = sys->body->stmts.items[i];
@@ -17215,6 +17217,13 @@ static void gen_command_recorders(gen *g)
                          "    purr_cmd_push(w, PURR_CMD_SNAP, 0, e, PURR_COMMAND_HEAD);\n}\n\n",
                       shard ? "    if (!purr_shard_may(w, e)) return;\n" : "");
         }
+        if (!local && prog->lets_go) {
+            sb_printf(o, "// entity.DestroyAlone<T>(): its id is T's number and one\n"
+                         "PURR_HELPER void purr_cmd_destroy_alone(purr_world *w, purr_entity e, uint32_t kept, uint32_t through)\n{\n"
+                         "    if (through == UINT32_MAX) return;\n%s"
+                         "    purr_cmd_push(w, PURR_CMD_DESTROY, kept, e, PURR_COMMAND_HEAD)->through = (uint16_t)through;\n}\n\n",
+                      shard ? "    if (!purr_shard_may(w, e)) return;\n" : "");
+        }
         // The same recorded for an Entity<T>'s entity, with what purr_changing_<T> said of it: nothing for one that has
         // no T, and for one with no place yet the command says which T to ask for as it's done
         if (prog->through_changes[side]) {
@@ -18199,6 +18208,13 @@ static void gen_apply(gen *g, const bool local)
     sb_printf(o, "PURR_HELPER void %sapply_destroy(%s *w, purr_command *c)\n{\n", p, world);
     if (prog->through_changes[local]) {
         sb_printf(o, "    if (c->through && !%sthrough_entity(w, c->through, c->entity)) return; // An Entity<T>'s, and it has no T\n", p);
+    }
+    if (!local && prog->lets_go) {
+        sb_put(o, "    if (c->id && purr_entity_alive(&w->entities, c->entity)) { // DestroyAlone<T>: what has a T under it now stays, where it is\n"
+                  "        for (purr_entity at = purr_hierarchy_get(w, c->entity).first; !purr_entity_is_null(at) && purr_entity_alive(&w->entities, at);) {\n"
+                  "            const purr_entity next = purr_hierarchy_get(w, at).next;\n"
+                  "            if (purr_through_entity(w, c->id, at)) purr_set_parent_now(w, at, (purr_entity){0}, true);\n"
+                  "            at = next;\n        }\n    }\n");
     }
     if (scenes) {
         if (destroy_at) {

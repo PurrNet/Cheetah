@@ -5014,7 +5014,9 @@ func _shapes_2d(n: Dictionary) -> Array:
 				f.append("points = [%s]" % ", ".join(s.points.map(func(p): return _float2(p))))
 			"Segment":
 				f.append_array(["a = " + _float2(s.a), "b = " + _float2(s.b)])
-		if s.kind != "Segment" and density != 1.0:
+			"Chain":   # The outline of a TileMapLayer's tiles
+				f.append_array(["points = [%s]" % ", ".join(s.points.map(func(p): return _float2(p))), "loop = true"])
+		if not s.kind in ["Segment", "Chain"] and density != 1.0:
 			f.append("density = " + _float(density))
 		f.append("friction = " + _float(s.get("friction", 1.0)))
 		if s.get("bounce", 0.0) != 0.0:

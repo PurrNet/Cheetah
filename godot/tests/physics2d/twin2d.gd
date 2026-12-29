@@ -5,7 +5,7 @@
 extends SceneTree
 
 const BODIES := ["Crate", "Ball", "TileBox", "Bob", "Slider", "Weight", "Drop", "Riser", "PressBall"]
-const CHARACTERS := ["Hero", "Jumper", "Cart", "Lift", "Rider", "LiftRider", "Bouncer", "Drifter", "PressLeft", "PressRight", "Climber", "Pushed", "Pusher", "Ducker", "Press"]   # what its own code moves
+const CHARACTERS := ["Hero", "Jumper", "Cart", "Lift", "Rider", "LiftRider", "Bouncer", "Drifter", "PressLeft", "PressRight", "Climber", "Pushed", "Pusher", "Ducker", "Press", "Slipper", "Faller"]   # what its own code moves
 const TICKS := 360
 var out := ""
 var steps := 0
@@ -38,6 +38,8 @@ func _physics_process(delta: float) -> bool:
 	scene.set_meta(&"stepped", true)
 	for c in CHARACTERS:
 		var hero := scene.get_node(c)
+		if hero is RigidBody2D:
+			hero.freeze = false   # (its base holds it still, for the match to move)
 		hero._step(delta)
 		var h := (hero as Node2D).global_position
 		record[c].append([h.x, h.y])
