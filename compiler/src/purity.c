@@ -116,6 +116,16 @@ static bool native_value(const type t, const int depth)
         || t.kind == TY_COLOR || t.kind == TY_RECT || t.kind == TY_ENUM;
 }
 
+// Whether a new `t` with nothing said of it has an object made for it: a class's instance, or a field that holds one
+static bool makes_objects(const type t, const int depth)
+{
+    if (!t.decl || depth > 32 || (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_EVENT && t.kind != TY_SINGLETON)) return false;
+    if (t.decl->is_object) return true;
+    if (t.decl->optional_of) return false;
+    for (int i = 0; i < t.decl->fields.count; i++) if (makes_objects(t.decl->fields.items[i].type, depth + 1)) return true;
+    return false;
+}
+
 static void walk_stmt(pctx *c, const stmt *s);
 
 static void walk_expr(pctx *c, const expr *e)
@@ -145,7 +155,10 @@ static void walk_expr(pctx *c, const expr *e)
         return;
     }
     switch (e->kind) {
-    case E_INT: case E_FLOAT: case E_BOOL: case E_STRING: case E_DEFAULT: case E_NULL: case E_HAS: case E_THIS:
+    case E_DEFAULT:
+        if (makes_objects(e->type, 0)) impure(c, e->at, "creates an object");
+        return;
+    case E_INT: case E_FLOAT: case E_BOOL: case E_STRING: case E_NULL: case E_HAS: case E_THIS:
         return;
     case E_NAME:
         if (e->bind == BIND_DEVICES) impure(c, e->at, "reads Devices");
@@ -223,6 +236,10 @@ static void walk_expr(pctx *c, const expr *e)
     case E_LITERAL:
         if (e->type.kind == TY_STRUCT && e->type.decl && e->type.decl->is_shared) {
             impure(c, e->at, "creates a shared struct");
+            return;
+        }
+        if (makes_objects(e->type, 0)) {
+            impure(c, e->at, "creates an object");
             return;
         }
         for (int i = 0; i < e->inits.count; i++) walk_expr(c, e->inits.items[i].value);

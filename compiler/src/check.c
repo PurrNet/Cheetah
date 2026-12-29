@@ -24,6 +24,7 @@
 #include "indexing.h"
 #include "purity.h"
 #include "edits.h"
+#include "find.h"
 #include "own_tests.h"
 #include "repeats.h"
 #include "sharing.h"
@@ -17872,7 +17873,7 @@ static bool is_constant(const checker *c, const expr *e)
             || is_constant(c, e->object) || names_only(e);
     case E_LITERAL: {
         const decl *lt = find_type(c, e->name, e->at);
-        if (lt && lt->kind == DECL_STRUCT && lt->is_shared) return false;
+        if (lt && lt->kind == DECL_STRUCT && lt->is_shared && !(lt->is_object && c->assets_constant)) return false; // (A field starts with a new one)
         for (int i = 0; i < e->inits.count; i++) { // null: the nothing of a T? field, which checking the literal tells
             const expr *value = e->inits.items[i].value;
             if (value->kind != E_NULL && !is_constant(c, value)) return false;
@@ -20446,6 +20447,7 @@ static void check_signature(checker *c, decl *m)
         c->grid_param = !m->is_extern && !m->is_operator && !m->is_interpolate && !m->takes_action;
         p->type = world ? (type){TY_WORLD, NULL} : method_type(c, type_ref_or_text(p->type_ref, p->type_name), p->type_qual_at, false);
         c->grid_param = false;
+        param_of_object(c, m, p);
         if (p->type.kind == TY_INPUT) {
             if (m->is_async || m->is_extern || m->is_operator || m->is_interpolate) {
                 if (!p->given_refused) diag_error(p->type_at, "only ordinary functions and methods can take input");

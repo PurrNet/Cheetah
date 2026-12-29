@@ -5970,7 +5970,11 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
         if (copy_self) sb_put(o, ")");
         args++;
     } else if (m->owner) {
-        if (m->accessor && m->is_mut_method && under_element(e->object)) {
+        if (m->is_mut_method && m->owner->is_shared) { // Its object, whatever its place comes to hold as the method runs
+            sb_printf(o, "(%s[1]){", c_type(self));
+            gen_expr(g, o, e->object);
+            sb_put(o, "}, PURR_IN_SCRATCH");
+        } else if (m->accessor && m->is_mut_method && under_element(e->object)) {
             gen_property_address(g, o, e->object);
             sb_printf(o, ", %s", place_where(g, e->object));
         } else if (in_place) {

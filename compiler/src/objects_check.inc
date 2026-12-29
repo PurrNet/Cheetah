@@ -36,10 +36,89 @@ static bool plain_value(const program *prog, const str name)
     return false;
 }
 
+// A function's parameter is one more name of the object it's handed, as everything else is: `mut List<int> x` says no more
+// than that the code changes the list, which every name of it shows. Only where the code puts another object in `x` itself
+// is that `mut` the caller's own place (C#'s `ref`), which takes the new one.
+typedef struct replaced_search {
+    const program *prog;
+    str name; // The parameter's
+} replaced_search;
+
+static bool param_named_replaced(const program *prog, const str routine, const int index)
+{
+    for (int i = 0; i < prog->replaced_params.count; i++) {
+        const replaced_param *p = &prog->replaced_params.items[i];
+        if (p->index == index && str_eq(p->routine, routine)) return true;
+    }
+    return false;
+}
+
+static bool replaces_name(const expr *e, const void *with)
+{
+    const replaced_search *s = with;
+    if (e->kind != E_CALL && e->kind != E_METHOD) return false;
+    for (int i = 0; i < e->args.count; i++) {
+        const expr *a = e->args.items[i];
+        if (a && a->kind == E_NAME && str_eq(a->name, s->name) && param_named_replaced(s->prog, e->name, i)) return true;
+    }
+    return false;
+}
+
+static void assigns_name(const stmt *s, void *with)
+{
+    str *name = with;
+    if (s->kind == S_ASSIGN && s->target && s->target->kind == E_NAME && str_eq(s->target->name, *name)) name->ptr = NULL;
+}
+
+static void passes_nothing(const expr *e, void *with)
+{
+    (void)e;
+    (void)with;
+}
+
+// Whether `body` puts another object in its parameter `name`, or hands it to code that does
+static bool param_replaced(const program *prog, const stmt *body, const str name)
+{
+    if (!body) return false;
+    str assigned = name;
+    each_in_stmt(body, &(each_in){.expr = passes_nothing, .stmt = assigns_name, .with = &assigned});
+    return !assigned.ptr || find_in_stmt(body, replaces_name, &(replaced_search){prog, name});
+}
+
+static bool note_replaced(program *prog, const decl *m)
+{
+    bool found = false;
+    for (int i = 0; m->body && i < m->params.count; i++) {
+        const param *p = &m->params.items[i];
+        if (p->mode != PARAM_MUT || param_named_replaced(prog, m->name, i)) continue;
+        if (!p->is_out && !param_replaced(prog, m->body, p->name)) continue;
+        const replaced_param one = {m->name, i};
+        vec_push(prog->replaced_params, one);
+        found = true;
+    }
+    return found;
+}
+
+// The parameter `p` of `m`, whose type is known now: a name of an object is no place of the caller's
+static void param_of_object(const checker *c, const decl *m, param *p)
+{
+    if (!c->prog->objects || p->mode != PARAM_MUT || p->is_out || p->type.kind != TY_STRUCT || !p->type.decl->is_object) return;
+    if (!param_replaced(c->prog, m->body, p->name)) p->mode = PARAM_READ;
+}
+
 // Once the files are read, before any type is: which structs are classes, whose instances are objects
 static void objects_begin(program *prog)
 {
     if (!prog->objects) return;
+    for (bool more = true; more;) {
+        more = false;
+        for (int i = 0; i < prog->decls.count; i++) {
+            const decl *d = prog->decls.items[i];
+            if (note_replaced(prog, d)) more = true;
+            for (int k = 0; k < d->methods.count; k++) if (note_replaced(prog, d->methods.items[k])) more = true;
+            for (int k = 0; k < d->generic_methods.count; k++) if (note_replaced(prog, d->generic_methods.items[k])) more = true;
+        }
+    }
     for (int i = 0; i < prog->decls.count; i++) {
         decl *d = prog->decls.items[i];
         if (d->kind != DECL_STRUCT && d->kind != DECL_GENERIC_STRUCT) continue;
@@ -48,6 +127,8 @@ static void objects_begin(program *prog)
             prog->object_box = d;
         } else if (!d->builtin && !d->is_local && objects_unit(d->unit) && !plain_value(prog, d->name)) {
             d->is_shared = d->is_object = true;
+            // `this` is a name too, and no code can put another object in it
+            for (int k = 0; k < d->methods.count; k++) if (!d->methods.items[k]->accessor) d->methods.items[k]->is_mut_method = false;
         }
     }
 }

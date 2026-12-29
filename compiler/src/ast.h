@@ -2278,6 +2278,12 @@ typedef struct shared_gather_plan {
     VEC(shared_gather_group) groups;
 } shared_gather_plan;
 
+// The `index`th parameter of the functions and methods named `routine`: overloads count together
+typedef struct replaced_param {
+    str routine;
+    int index;
+} replaced_param;
+
 typedef struct program {
     VEC(expr *) prefab_sites;
     // What a Prefab or a Prefab<T> holds: an enum of the compiler's own, made where the game first names such a
@@ -2436,6 +2442,7 @@ typedef struct program {
     bool calls_as_written;    // ...or is to leave it as written (purrc --no-call-merging), for comparisons
     int objects;               // Whether the lists, maps and classes of the game's languages are objects in stores (objects_check.inc)
     decl *object_box;          // ...PurrKept<T>, the box a collection is one in
+    VEC(replaced_param) replaced_params; // The `mut` parameters whose code puts another object in them
     const char *plain_values;  // The structs that are values in their language too, by name with commas between them
     const struct sharing_options *sharing; // purrc --sharing: which places keep objects nobody else keeps (sharing.h), or NULL
     bool tweaks_live;         // A dev build with tweaks: code reads them from PurrTweaks (BIND_TWEAK), which they change through
