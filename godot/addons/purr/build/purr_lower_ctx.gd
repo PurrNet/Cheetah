@@ -133,12 +133,16 @@ func _const(cls: String, name: String) -> Array:
 		var k: Dictionary = lower._classes[owner_cls].consts[name]
 		if k.get("in_match", false):
 			return []   # among the class's statics
+		if lower.shown_const(k, owner_cls):
+			return []
 		var t: String = k.type
 		if t == "":
 			t = expr(k.value)[1]
 		return ["%s_%s" % [owner_cls, name], _const_type(t, owner_cls)]
 	if lower._systems.has(cls) and lower._systems[cls].consts.has(name):
 		var k: Dictionary = lower._systems[cls].consts[name]
+		if lower.shown_const(k, cls):
+			return []
 		var t: String = k.type
 		if t == "":
 			t = expr(k.value)[1]
