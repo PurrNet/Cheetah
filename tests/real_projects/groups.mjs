@@ -17,7 +17,7 @@ export const GROUPS = {
 
 // Each engine's names for what isn't the match's. Whole words, but for those with a * of their own
 const OUTSIDE = {
-    UI: /\b(UI|GUI\w*|HUD\w*|\w*(Label|Button|Canvas|CanvasLayer|CanvasGroup|Panel|Slider|Toggle|TextMesh|TextMeshPro\w*|TMP_\w+|RectTransform|ProgressBar|TextureRect|TextureProgress\w*|RichText\w*|Dropdown|InputField|UserWidget|Widget\w*|Tooltip|EventSystem|Cursor|Crosshair|Scoreboard)|\w*(label|button|canvas|panel|hud|tooltip|widget|crosshair)|Text|Image|RawImage|Control|AHUD|GEngine|AddOnScreenDebugMessage|SetInputMode\w*|\w*KeyMapping\w*|FInputMode\w*|EMouseCursor\w*|bShowMouseCursor|mouse_mode|MouseMode\w*)\b/,
+    UI: /\b(UI|GUI\w*|HUD\w*|\w*(Label|Button|Canvas|CanvasLayer|CanvasGroup|Panel|Slider|Toggle|TextMesh|TextMeshPro\w*|TMP_\w+|RectTransform|ProgressBar|TextureRect|TextureProgress\w*|RichText\w*|Dropdown|InputField|UserWidget|Widget\w*|Tooltip|EventSystem|Cursor|Crosshair|Scoreboard)|\w*(label|button|canvas|panel|hud|tooltip|widget|crosshair)|Text|Image|RawImage|Control|AHUD|GEngine|AddOnScreenDebugMessage|SetInputMode\w*|\w*KeyMapping\w*|FInputMode\w*|EMouseCursor\w*|bShowMouseCursor|mouse_mode|MouseMode\w*|[Tt]r(?=\())\b/,
     sound: /\b(\w*(Audio|Sound|Music|Sfx|SFX)\w*|\w*(audio|sound|music|sfx)\w*|PlayOneShot|FMOD\w*|AkAudio\w*)\b/,
     camera: /\b(\w*Camera\w*|camera\w*|\w*_camera|cam|SpringArm\w*|CineMachine\w*|Cinemachine\w*)\b/,
     particles: /\b(\w*(Particle|Particles|ParticleSystem|Niagara|Emitter|Trail|TrailRenderer|LineRenderer|Decal|Vfx|VFX|FX)\w*|\w*(particle|particles|emitter|emitting|trail|_fx|vfx)\w*)\b/,
@@ -64,6 +64,8 @@ export function groupOf(problem, frontend) {
     if (problem.code === "PUE0020") return { group: "outside", why: "network" };
     const named = [...problem.message.split("\n")[0].matchAll(/`([^`]+)`|\buses (\w+)/g)].map((one) => one[1] ?? one[2]).join(" "), words = `${bare(problem.text)}  ${bare(named)}`;
     for (const [why, names] of Object.entries(OUTSIDE)) if (names.test(words)) return { group: "outside", why };
+    // Godot's sprite only shows. Phaser's is where its body is too
+    if (frontend?.startsWith("godot") && /\b\w*sprite\w*\b/.test(words)) return { group: "outside", why: "looks" };
     return { group: "refused", why: "" };
 }
 
