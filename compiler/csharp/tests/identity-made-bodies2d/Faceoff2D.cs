@@ -18,7 +18,7 @@ public class Faceoff2D : SimulatedIdentity
 {
     public GameObject puckPrefab;
     public Faceoff2D rival;
-    public PurrRigidbody2D puck, second, late, either;
+    public PurrRigidbody2D puck, second, late, either, frozen;
     public int ticks;
 
     [Simulate]
@@ -30,6 +30,12 @@ public class Faceoff2D : SimulatedIdentity
         var spawned = Instantiate(puckPrefab);
         puck = spawned.GetComponent<PurrRigidbody2D>();
         second = Instantiate(puckPrefab).GetComponent<PurrRigidbody2D>();
+        // What the lines right after set of its body is what it is made with
+        frozen = Instantiate(puckPrefab).GetComponent<PurrRigidbody2D>();
+        frozen.linearVelocity = Vector2.up;
+        frozen.angularVelocity = 90;
+        frozen.isKinematic = true;
+        frozen.simulated = false;
         StartCoroutine(Late()); // expect: PCS0915
     }
 
