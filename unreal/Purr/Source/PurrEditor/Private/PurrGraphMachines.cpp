@@ -102,6 +102,7 @@ TArray<FPurrGraphWriter::FLine> FPurrGraphWriter::Part(const UEdGraphNode* Node,
 {
 	bApart = true;
 	Run(Exec, {});
+	Missed(Exec);
 	const TArray<FLine> After = Finish();
 	TArray<FLine> All;
 	All.Add({ Head + TEXT("()"), Node });

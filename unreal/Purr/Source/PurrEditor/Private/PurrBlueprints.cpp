@@ -354,9 +354,12 @@ bool FPurrBlueprints::Say(const FPurrSaid& Said) const
 		Why.Text = Own;
 		Why.Notes.Reset();
 	}
-	else if (Said.Code == TEXT("PUE0000") && !Said.Source.IsEmpty())
+	else if (Said.Code == TEXT("PUR0001") || Said.Code == TEXT("PUR0002")) // Cheetah's own mistake (compiler/src/common.c)
 	{
-		Why.Text += LINE_TERMINATOR + Said.Source.TrimStartAndEnd(); // The line to report
+		if (const FString Is = Said.Source.TrimStartAndEnd(); !Is.IsEmpty() && Is != FPurrGraphWriter::LeftOut)
+		{
+			Why.Text += LINE_TERMINATOR + Is; // The line to report
+		}
 	}
 	SayOf(Node, Why.ToString(), Said.bError);
 	return true;

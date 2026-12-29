@@ -60,6 +60,7 @@ struct FPurrGraphWriter
 	static bool IsExec(const UEdGraphPin* Pin);
 	static bool IsRun(const UEdGraphNode* Node); // Whether a wire runs it, or it begins one
 	static bool IsTimer(const UFunction* Function);
+	static inline const TCHAR* const LeftOut = TEXT("PURR_LEFT_OUT;"); // What stands for a node that is lost (compiler/unreal/lower.c)
 
 	/** The structs, enums and interfaces made in the editor that this build's graphs name, as C++, once all of those are written. */
 	FString EditorTypes();
@@ -84,6 +85,11 @@ private:
 	FString Params(const UEdGraphNode* Node);
 	void AddLocals(const UK2Node_FunctionEntry* Entry);
 	void Put(const UEdGraphNode* Node, const FString& Text);
+	// No node is lost: one the match runs ends as C++, as an error on it, or as nothing for a reason said where it's run. One
+	// that ends as none of them is written as a line `purr` stops the build at, on its node
+	void Because(const UEdGraphNode* Node, const FString& Why);
+	void Lost(const UEdGraphNode* Node);
+	void Missed(const UEdGraphPin* Exec);
 	FString Fail(const UEdGraphNode* Node, const FString& Why);
 	FString CantUse(const UEdGraphNode* Node);
 	FString Keep(const UEdGraphPin* Pin); // The local that holds what a node gave, or the field where others read it
@@ -227,6 +233,7 @@ private:
 	TMap<const UEdGraphPin*, FString> Kept;
 	TArray<const UEdGraphNode*> Running; // To tell a graph that goes back to itself
 	TSet<const UEdGraphNode*> Ran;       // Every node this writer has run
+	TSet<const UEdGraphNode*> Told;      // ...and those that ended as they must, the last time each was
 	TMap<const UEdGraphNode*, FString> Breaks; // Of the loops whose Break is wired: the local that says one was broken
 	int32 Depth = 1;
 	int32 Made = 0;

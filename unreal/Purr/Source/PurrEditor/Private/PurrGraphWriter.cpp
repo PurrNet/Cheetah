@@ -38,6 +38,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetArrayLibrary.h"
 #include "Kismet2/BlueprintEditorUtils.h"
+#include "Misc/ScopeExit.h"
 #include "PurrGraphForms.h"
 #include "PurrNames.h"
 #include "PurrNodes.h"
@@ -71,12 +72,57 @@ void FPurrGraphWriter::Put(const UEdGraphNode* Node, const FString& Text)
 		Fail(Node, TEXT("This graph's branches meet again in too many ways to be written out. Move what they share into a function."));
 	}
 	Lines.Add({ FString::ChrN(Depth, TEXT('\t')) + Text, Real(Node) });
+	Told.Add(Node);
 }
 
 FString FPurrGraphWriter::Fail(const UEdGraphNode* Node, const FString& Why)
 {
 	Owner.Fail(Node, Why);
+	Told.Add(Node);
 	return TEXT("0");
+}
+
+void FPurrGraphWriter::Because(const UEdGraphNode* Node, const FString& Why)
+{
+	Put(Node, TEXT("// ") + Why);
+}
+
+void FPurrGraphWriter::Lost(const UEdGraphNode* Node)
+{
+	Put(Node, LeftOut);
+}
+
+// The nodes a wire from here comes to that this writer never came to
+void FPurrGraphWriter::Missed(const UEdGraphPin* Exec)
+{
+	TArray<const UEdGraphPin*> Open = { Exec };
+	TSet<const UEdGraphNode*> Been;
+	while (Open.Num() && !Owner.bFailed) // A node with an error may well not go on
+	{
+		const UEdGraphPin* To = Next(Open.Pop());
+		const UEdGraphNode* Node = To ? To->GetOwningNode() : nullptr;
+		if (!Node || IsBreak(To) || Been.Contains(Node))
+		{
+			continue;
+		}
+		Been.Add(Node);
+		if (!Ran.Contains(Node))
+		{
+			Lost(Node);
+			continue;
+		}
+		if (Node->IsA<UK2Node_Timeline>()) // What's wired to its own pins is of its class's tick
+		{
+			continue;
+		}
+		for (const UEdGraphPin* Pin : Node->Pins)
+		{
+			if (Pin->Direction == EGPD_Output && IsExec(Pin) && (!Node->IsA<UK2Node_StateMachine>() || Pin->PinName == S::PN_Then)) // A state's is its machine's
+			{
+				Open.Add(Pin);
+			}
+		}
+	}
 }
 
 FString FPurrGraphWriter::Keep(const UEdGraphPin* Pin)
@@ -522,6 +568,10 @@ void FPurrGraphWriter::RunCall(const UK2Node_CallFunction* Node)
 		{
 			Put(Node, Keep(Node->GetReturnValuePin()) + TEXT(" = UGameplayStatics::GetCurrentLevelName(") + Me + TEXT(");"));
 		}
+		else
+		{
+			Because(Node, TEXT("The level it's in, which each Open Level that takes it asks for itself"));
+		}
 		return;
 	}
 	if (IsTimer(Node->GetTargetFunction()))
@@ -575,6 +625,10 @@ void FPurrGraphWriter::RunFind(const UK2Node_CallFunction* Node)
 	else if (!All && Gives && Gives->LinkedTo.Num())
 	{
 		Put(Node, Keep(Gives) + TEXT(" = ") + Does + TEXT(");"));
+	}
+	else
+	{
+		Because(Node, TEXT("Nothing takes what it finds"));
 	}
 }
 
@@ -676,6 +730,14 @@ void FPurrGraphWriter::Run(const UEdGraphPin* Exec, const FStops& Stops)
 		Running.Add(Node);
 		Ran.Add(Node);
 		Owner.Ran.Add(Node);
+		Told.Remove(Node);
+		ON_SCOPE_EXIT
+		{
+			if (!Told.Contains(Node))
+			{
+				Lost(Node);
+			}
+		};
 		const UEdGraphPin* After = Next(Node->FindPin(S::PN_Then, EGPD_Output));
 		if (!Node->IsNodeEnabled())
 		{
@@ -700,12 +762,18 @@ void FPurrGraphWriter::Run(const UEdGraphPin* Exec, const FStops& Stops)
 		{
 			const UEdGraphPin* Of = Node->FindPinChecked(TEXT("StructRef"));
 			const FString Set = Place(Of);
+			bool bAny = false;
 			for (const UEdGraphPin* Pin : Node->Pins)
 			{
 				if (Pin->Direction == EGPD_Input && !IsExec(Pin) && !Pin->ParentPin && Pin != Of)
 				{
+					bAny = true;
 					Put(Node, Set + TEXT(".") + Member(Node, CastChecked<UK2Node_SetFieldsInStruct>(Node)->StructType, Pin->PinName.ToString()) + TEXT(" = ") + In(Pin) + TEXT(";"));
 				}
+			}
+			if (!bAny)
+			{
+				Because(Node, TEXT("No member of the struct is chosen on it"));
 			}
 		}
 		else if (const UK2Node_MatchResult* Ends = Cast<UK2Node_MatchResult>(Node))
@@ -729,6 +797,12 @@ void FPurrGraphWriter::Run(const UEdGraphPin* Exec, const FStops& Stops)
 		}
 		else if (const UK2Node_CallFunction* Calls = Cast<UK2Node_CallFunction>(Node))
 		{
+			const UFunction* Function = Calls->GetTargetFunction();
+			if (Function && (Function->HasMetaData(TEXT("ExpandEnumAsExecs")) || Function->HasMetaData(TEXT("ExpandBoolAsExecs"))))
+			{
+				Fail(Node, TEXT("Its white pins are a value it takes or gives (ExpandEnumAsExecs, ExpandBoolAsExecs), which the match can't follow. Take that off the function, and Switch or Branch on the value."));
+				break;
+			}
 			RunCall(Calls);
 		}
 		else if (const UK2Node_IfThenElse* Branch = Cast<UK2Node_IfThenElse>(Node))
@@ -764,6 +838,7 @@ void FPurrGraphWriter::Run(const UEdGraphPin* Exec, const FStops& Stops)
 					Each.Add(Pin);
 				}
 			}
+			Told.Add(Node); // What's wired to it in their order, which it is
 			for (int32 i = 0; i + 1 < Each.Num(); i++)
 			{
 				Run(Each[i], {});
@@ -921,7 +996,9 @@ TArray<FPurrGraphWriter::FLine> FPurrGraphWriter::Whole(const UEdGraphNode* From
 	{
 		Begin(Asks->GetCommand());
 	}
-	Run(From->FindPin(S::PN_Then, EGPD_Output), {});
+	const UEdGraphPin* const Exec = From->FindPin(S::PN_Then, EGPD_Output);
+	Run(Exec, {});
+	Missed(Exec);
 	const TArray<FLine> After = Finish();
 	TArray<FString> Takes = More;
 	if (const FString Given = Params(From); !Given.IsEmpty())

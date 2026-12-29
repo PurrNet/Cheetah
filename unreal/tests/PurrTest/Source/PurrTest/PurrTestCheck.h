@@ -129,6 +129,9 @@ void CheckNodes(class UPurrMatch* Match, class UWorld* World);
 void CheckEventGraphs(class UWorld* World);
 void CheckPlainGraphs(class UWorld* World);
 
+/** A node the match would do without is an error on it, whatever lost it. */
+void CheckLostNodes(class UWorld* World);
+
 /** What this machine asks of its match, and Blueprints that only a level it goes to has (PurrSessionTest.cpp). */
 void CheckNextLevels(class UPurrMatch* Match, class UWorld* World);
 void CheckStartAgain(class UPurrMatch* Match, class UWorld* World);
