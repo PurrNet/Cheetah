@@ -451,6 +451,16 @@ static void show_in(const char *color, const char *text)
 }
 
 // A new message, its place and text: how it starts as text is the caller's
+static bool errors_alone, left_out; // say_errors_alone, and whether the last message was left out by it
+
+void say_errors_alone(const bool on)
+{
+    lock();
+    errors_alone = on;
+    left_out = false;
+    unlock();
+}
+
 static void begin_message(const say_severity severity, const say_place *at, const char *code, const size_t code_length, const char *text)
 {
     finish_message();
@@ -546,6 +556,11 @@ static void show_place(const say_place *at, const char *otherwise)
 static void say_text(const say_severity severity, const say_place *at, const char *who, const bool kind, const char *text)
 {
     lock();
+    left_out = errors_alone && severity != SAY_ERROR;
+    if (left_out) {
+        unlock();
+        return;
+    }
     char *words = copied_count ? words_of(text) : NULL;
     if (words) text = words;
     const size_t code = code_of(text);
@@ -572,6 +587,10 @@ void say_at(const say_severity severity, const say_place *at, const char *text)
 static void note(const char *text, const char *indent)
 {
     lock();
+    if (left_out) {
+        unlock();
+        return;
+    }
     char *words = copied_count ? words_of(text) : NULL;
     if (words) text = words;
     if (now.any && now.by == &self) {
@@ -717,6 +736,10 @@ static int64_t now_ms(void)
 void say_progress(const char *step, const char *detail, const int done, const int count, const char *text)
 {
     lock();
+    if (errors_alone) { // The steps are the ones it had
+        unlock();
+        return;
+    }
     if (!json) {
         if (text) {
             finish_message();
