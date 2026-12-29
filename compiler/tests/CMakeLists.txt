@@ -58,7 +58,7 @@ add_test(NAME purrc_archetype_tables_codegen
         "-DTAG_FALLBACK_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_tag_fallback/game.c"
         "-DLOOP_KINDS_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_loop_kinds/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/archetype_tables_codegen.cmake")
-foreach(sharing names code) # Which places keep objects nobody else keeps (compiler/src/sharing.h)
+foreach(sharing names forms code) # Which places keep objects nobody else keeps (compiler/src/sharing.h)
     add_test(NAME purrc_sharing_${sharing}
         COMMAND "${CMAKE_COMMAND}" "-DPURRC=$<TARGET_FILE:purrc>" "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/sharing/${sharing}.purr"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/sharing/${sharing}" -DVALUES=Pair -P "${CMAKE_CURRENT_SOURCE_DIR}/sharing.cmake")

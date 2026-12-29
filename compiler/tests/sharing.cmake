@@ -1,6 +1,6 @@
 # Which places keep objects nobody else keeps (compiler/src/sharing.h): each field of `SOURCE` that holds an object says in
-# a comment what `purrc --sharing` finds of it: `nobody's`, or the forms that make it count as kept twice, and after a `|`
-# the same of what is in it.
+# a comment what `purrc --sharing` finds of it: `nobody's`, `never changed` of a class nothing changes, or the forms that make it count
+# as kept twice, and after a `|` the same of what is in it.
 #
 #   cmake -DPURRC=<purrc> -DSOURCE=<file.purr> -DOUT=<folder> [-DVALUES=<types that are plain values>] -P sharing.cmake
 file(MAKE_DIRECTORY "${OUT}")
@@ -27,11 +27,14 @@ foreach(line IN LISTS found)
     if(line MATCHES "\"locals\":")
         set(over ON) # The places of the code's own locals are after this one
     endif()
-    if(NOT line MATCHES "\"path\":\"([^\"]*)\".*\"line\":([0-9]+),\"package\":false,\"twice\":(true|false)")
+    if(NOT line MATCHES "\"path\":\"([^\"]*)\".*\"line\":([0-9]+),\"purrs\":false,\"twice\":(true|false),\"copied\":(true|false)")
         continue()
     endif()
     set(at ${CMAKE_MATCH_2})
     set(says "nobody's")
+    if(CMAKE_MATCH_4 STREQUAL "true")
+        set(says "never changed")
+    endif()
     if(CMAKE_MATCH_3 STREQUAL "true")
         string(REGEX MATCHALL "\"form\":\"[a-z-]+\"" forms "${line}")
         list(TRANSFORM forms REPLACE "\"form\":\"([a-z-]+)\"" "\\1")

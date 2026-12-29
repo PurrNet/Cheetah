@@ -90,9 +90,10 @@ event(Spawned) WaitElement_Run(mut WaitElement c)
     c.bag.RemoveAt(0);
 }
 
+// Taken out of the list, it's the name's own
 component SlotRemoved
 {
-    List<Row> rows; // nobody's | changed
+    List<Row> rows; // nobody's | nobody's
 }
 event(Spawned) SlotRemoved_Run(mut SlotRemoved c)
 {
@@ -144,7 +145,7 @@ event(Spawned) ChoiceWrite_Run(mut ChoiceWrite c)
 
 component FindElse
 {
-    List<Slot> bag; // nobody's | changed
+    List<Slot> bag; // nobody's | nobody's
 }
 int FindElse_Take(int item) given (mut FindElse c)
 {
@@ -164,12 +165,12 @@ event(Spawned) FindElse_Run(mut FindElse c)
     Debug.Log($"{FindElse_Take(1)}");
 }
 
-// Two elements of one list, which may be the same
+// Two elements of one list, which may be the same: both are where they are, for as long as the call takes
 component TwoOfOne
 {
     int i;
     int j;
-    List<Slot> bag; // nobody's | call
+    List<Slot> bag; // nobody's | nobody's
 }
 void TwoOfOne_Pour(mut Slot from, mut Slot to)
 {
