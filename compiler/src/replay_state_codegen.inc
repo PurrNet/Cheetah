@@ -135,10 +135,13 @@ static void replay_say(sb *o, const type t, const char *lv, const char *in, cons
     sb_printf(o, "%spurr_replay_tag(o, 12u, NULL, 0u);\n", in);
 }
 
+// A struct, or one of a game's several inputs, which are structs in the one a player sends (send_inputs)
+static bool replay_struct(const decl *d) { return d->kind == DECL_STRUCT || d->kind == DECL_INPUT; }
+
 static void replay_say_head(sb *o, const decl *d)
 {
     if (d->kind == DECL_ENUM) sb_printf(o, "PURR_HELPER void purr_replay_say_%s(purr_replay_writer *o, const int64_t v)", type_cname(d));
-    else if (d->kind == DECL_STRUCT) sb_printf(o, "PURR_HELPER void purr_replay_say_%s(purr_replay_writer *o, const %s *v)", type_cname(d), type_cname(d));
+    else if (replay_struct(d)) sb_printf(o, "PURR_HELPER void purr_replay_say_%s(purr_replay_writer *o, const %s *v)", type_cname(d), type_cname(d));
     else if (d->kind == DECL_LIST) sb_printf(o, "PURR_HELPER void purr_replay_say_list%d(purr_replay_writer *o, const purr_list l)", d->index);
     else sb_printf(o, "PURR_HELPER void purr_replay_say_map%d(purr_replay_writer *o, const purr_map m)", d->index);
 }
@@ -157,12 +160,12 @@ static void gen_replay_say(sb *o, const decl *d)
             sb_put(o, ");\n        return;\n    }\n");
         }
         sb_put(o, "    purr_replay_int(o, v);\n");
-    } else if (d->kind == DECL_STRUCT && d->optional_of) {
+    } else if (replay_struct(d) && d->optional_of) {
         sb value = {0};
         sb_printf(&value, "v->%s", field_cname(&d->fields.items[0]));
         sb_printf(o, "    if (!v->%s) {\n        purr_replay_tag(o, 0u, NULL, 0u);\n        return;\n    }\n", field_cname(&d->fields.items[1]));
         replay_say(o, d->fields.items[0].type, value.data, "    ", 0);
-    } else if (d->kind == DECL_STRUCT) {
+    } else if (replay_struct(d)) {
         int fields = 0;
         for (int i = 0; i < d->fields.count; i++) fields += !d->fields.items[i].hidden;
         sb_printf(o, "    (void)v;\n    purr_replay_map(o, %d);\n", fields);
@@ -324,8 +327,9 @@ static bool replay_singleton(const decl *d)
 static void gen_replay_row(sb *o, sb *schema, const decl *d, const int type, const char *kind, const char *tag)
 {
     const char *name = type_cname(d);
+    const bool several = d->kind == DECL_INPUT && d->builtin; // The one a game's several inputs are sent as, which has no name in it
     const source *from = d->unit ? d->unit->src : NULL;
-    const bool package = from && from->package && !from->authored;
+    const bool package = !several && from && from->package && !from->authored;
     replay_row r = {0};
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
@@ -338,7 +342,8 @@ static void gen_replay_row(sb *o, sb *schema, const decl *d, const int type, con
     }
     if (!r.count && !r.tagged) replay_column(&r, "present", "bool", "uint8_t", 1, "1u", NULL); // A tag, whose row is that it's there
     sb_printf(schema, "%s{\"kind\":\"%s\",\"name\":", type ? "," : "", kind);
-    replay_json_text(schema, d->qualified.ptr, d->qualified.len);
+    if (several) sb_put(schema, "\"Inputs\"");
+    else replay_json_text(schema, d->qualified.ptr, d->qualified.len);
     if (package) sb_put(schema, ",\"package\":true");
     sb_printf(schema, ",\"rowSize\":%d,\"columns\":[%s],\"managed\":[%s]}", r.size, r.columns.data ? r.columns.data : "", r.managed.data ? r.managed.data : "");
     sb_printf(o, "PURR_HELPER void purr_replay_row_%s(purr_replay_writer *o, const purr_entity e, const %s *v)\n{\n    (void)v;\n"

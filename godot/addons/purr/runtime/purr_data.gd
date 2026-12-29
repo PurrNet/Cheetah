@@ -132,8 +132,16 @@ func given(worker: String, values: Array) -> Array:
 
 
 func _with_nobody(type: String, v: Variant) -> Variant:
-	if type == "PlayerID":
+	if type == "PlayerID" or type.begins_with("Player:"):
 		return 0 if v is int and v < 0 else v
+	type = type.trim_suffix("?")
+	if _scripts.has(type) and v is Dictionary:   # an object of a data class, as values_of has it
+		var fields: Dictionary = v.duplicate()
+		var held := held_by(_scripts[type].script)
+		for f: String in held:
+			if fields.has(f):
+				fields[f] = _with_nobody(held[f], fields[f])
+		return fields
 	if type.begins_with("Array[") and v is Array:
 		return Array(v).map(func(one) -> Variant: return _with_nobody(type.trim_prefix("Array[").trim_suffix("]"), one))
 	if type.begins_with("Dictionary[") and v is Dictionary:

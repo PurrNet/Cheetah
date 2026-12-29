@@ -1,0 +1,116 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+struct Board_Row
+{
+    PlayerID player;
+    int score = 0;
+    List<PlayerID> helpers;
+    PlayerID rival;
+}
+
+struct Board_Seat
+{
+    PlayerID sitter;
+    int before = -1;
+}
+
+component Board
+{
+    List<Board_Row> rows;
+    Board_Row best = Board_Row { };
+    Map<PlayerID, Board_Row> by_name;
+    PlayerID leader;
+    Board_Seat seat = Board_Seat { sitter = default, before = -1 };
+}
+
+[Each]
+event(PlayerJoined e) Board__on_joined(mut Board board)
+{
+    mut Board_Row row = Board_Row { };
+    row.player = e.player;
+    row.helpers.Add(e.player);
+    board.rows.Add(row);
+    board.best.player = e.player;
+    board.by_name[e.player] = Board_Row { };
+    board.by_name[e.player].player = e.player;
+    board.seat = Board_Seat__new(e.player, -1);
+}
+
+[Each]
+event(PlayerLeft e) Board__on_left(mut Board board)
+{
+    if (board.best.rival == default)
+    {
+        board.best.rival = e.player;
+    }
+    for (mut int row__at49 = 0; row__at49 < board.rows.count; row__at49++)
+    {
+        if (board.rows[row__at49].player == e.player)
+        {
+            board.rows[row__at49].player = default;
+        }
+    }
+    if (board.rows.count > 0)
+    {
+        mut Board_Row out__53_7_0 = board.rows[0];
+        Board_Row__give(out__53_7_0, e.player);
+        board.rows[0] = out__53_7_0;
+        board.leader = board.rows[0].player;
+    }
+}
+
+[Tick]
+system Board__step(mut Board board)
+{
+    if (board.best.player != default)
+    {
+        board.best.score = Board_score_of(board.best.player);
+    }
+    if (board.best.rival != default && (board.rows.count == 0))
+    {
+        board.best.rival = default;
+    }
+}
+
+int Board_score_of(PlayerID player) given (Board board)
+{
+    for (mut int row__at58 = 0; row__at58 < board.rows.count; row__at58++)
+    {
+        if (board.rows[row__at58].player == player)
+        {
+            return board.rows[row__at58].score;
+        }
+    }
+    return 0;
+}
+
+void Board_Row__give(mut Board_Row self__, PlayerID to)
+{
+    self__.player = to;
+}
+
+Board_Seat Board_Seat__new(PlayerID who, int had)
+{
+    mut Board_Seat self__ = Board_Seat { };
+    self__.sitter = who;
+    self__.before = had;
+    return self__;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
