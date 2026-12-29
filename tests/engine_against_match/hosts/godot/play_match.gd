@@ -26,6 +26,7 @@ func _initialize() -> void:
 		_stage()
 		var build := PurrBuild.new()
 		var ok := build.run(true)
+		print("%d scenarios built%s, %d ms after the start" % [scenarios.size(), "" if ok else " (refused)", Time.get_ticks_msec()])
 		var wrong := build.diagnostics.filter(func(d: Dictionary) -> bool: return d.severity == "error")
 		if ok:
 			for one: Dictionary in scenarios:
@@ -37,13 +38,23 @@ func _initialize() -> void:
 			if its.is_empty():
 				left.append(one)
 			else:
-				said[one.name] = {"refused": its}
+				var coded := its.any(func(e: Dictionary) -> bool: return e.code != "")
+				said[one.name] = {"refused": its} if coded else {"broken": its[0].message}   # purrc's own error
 				DirAccess.remove_absolute(ProjectSettings.globalize_path(one.scene))
-		if left.size() == scenarios.size():
+		var scripts := 0
+		for d: Dictionary in wrong:   # No scene has it now, and it'd be refused again
+			if (d.file as String).begins_with("res://scripts/"):
+				scripts += 1
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(d.file))
+		if left.size() == scenarios.size() and scripts == 0:
 			printerr("FAIL: the build failed, of no scenario:\n%s\n%s" % ["\n".join(wrong.map(func(d: Dictionary) -> String: return "%s:%d %s: %s" % [d.file, d.line, d.code, d.message])), build.output])
 			quit(1)
 			return
 		scenarios = left
+	if scenarios.is_empty():
+		Record.write(args[1], said)
+		quit(0)
+		return
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	process_frame.connect(_frame)
 
@@ -121,6 +132,7 @@ func _next() -> void:
 		said[scenarios[at].name].trace = trace
 	at += 1
 	if at == scenarios.size():
+		print("all played, %d ms after the start" % Time.get_ticks_msec())
 		Record.write(OS.get_cmdline_user_args()[1], said)
 		quit(0)
 		process_frame.disconnect(_frame)

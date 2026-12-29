@@ -19,6 +19,12 @@ func _ready() -> void:
 	tree.active = true
 
 
+func _process(_delta: float) -> void:   # As the tree itself, which is before it
+	if apply_root_motion:
+		var node := get_parent() as Node3D
+		node.position += node.quaternion * tree.get_root_motion_position()
+
+
 func set_float(name: String, value: float) -> void:
 	values[name] = value
 	for state: String in blend_parameters:
@@ -34,7 +40,3 @@ func set_bool(name: String, value: bool) -> void:
 
 func play(state: String) -> void:
 	(tree["parameters/playback"] as AnimationNodeStateMachinePlayback).start(state)
-
-
-func cross_fade(state: String) -> void:
-	(tree["parameters/playback"] as AnimationNodeStateMachinePlayback).travel(state)

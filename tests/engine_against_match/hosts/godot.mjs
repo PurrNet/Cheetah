@@ -8,7 +8,7 @@
 //   node tests/engine_against_match/run.mjs --engine godot --work <folder> --godot <Godot's console executable, 4.5 or
 //        later> --addon <the built addon> --purr <an installed purr> [--only ...]
 import { spawn } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -60,13 +60,13 @@ export default function godot(options) {
                 said += text;
                 if (/^(SCRIPT ERROR|FAIL)\b/m.test(said)) setTimeout(() => child.kill(), 500); // It would go on, and come to nothing
             });
-            const timer = setTimeout(() => child.kill(), limit * 1000);
+            const timer = setTimeout(() => { limit = 0; child.kill(); }, limit * 1000);
             child.on("error", fail);
             child.on("close", code => {
                 clearTimeout(timer);
                 writeFileSync(join(project, "..", "said.txt"), said, { flag: "a" });
-                const erred = /^(SCRIPT ERROR|FAIL|USER ERROR|ERROR): .*(\n\s+at: .*)?/m.exec(said);
-                if (code !== 0 || erred) fail(Error(`Godot in ${project} (${args.join(" ")}) ended with ${code ?? "nothing in " + limit + " s"}: ${erred?.[0] ?? ""}\n${said.slice(-4000)}`));
+                const erred = /^(SCRIPT ERROR|FAIL|USER ERROR|ERROR): .*(\n.*){0,12}/m.exec(said);
+                if (code !== 0 || erred) fail(Error(`Godot in ${project} (${args.join(" ")}) ended with ${limit ? code ?? "that error" : "nothing in all its time"}:\n${erred?.[0] ?? said.slice(-2000)}`));
                 else done(said);
             });
         });
@@ -109,6 +109,12 @@ ${more}`);
 
     async function playFolder(folder, only) {
         const own = join(options.work, folder);
+        // What purr compiled of itself, kept from one run to the next as a game's project keeps it
+        const compiled = join(own, "match/.godot/purr/src/.purr"), aside = own + "-compiled";
+        if (existsSync(compiled)) {
+            rmSync(aside, { recursive: true, force: true });
+            renameSync(compiled, aside);
+        }
         rmSync(own, { recursive: true, force: true });
         const wrote = name => join(own, name + ".json"), read = name => JSON.parse(readFileSync(wrote(name), "utf8"));
         const [[first, engine], ...others] = ENGINES[folder];
@@ -117,7 +123,7 @@ ${more}`);
         mkdirSync(join(alone, "cases"));
         for (const file of readdirSync(join(cases, folder)).filter(f => f.endsWith(".gd"))) cpSync(join(cases, folder, file), join(alone, "cases", file));
         mkdirSync(join(alone, "addons/purr/runtime"), { recursive: true });
-        cpSync(join(here, "godot/animator_plain.gd"), join(alone, "addons/purr/runtime/purr_animator.gd"));
+        renameSync(join(alone, "harness/animator_plain.gd"), join(alone, "addons/purr/runtime/purr_animator.gd"));
         writeFileSync(join(alone, "stage.tscn"), '[gd_scene format=3]\n\n[node name="Stage" type="Node"]\n');
         writeFileSync(join(alone, "only.json"), JSON.stringify(only ?? ["*"]));
         await importProject(alone);
@@ -133,6 +139,10 @@ ${more}`);
         // Godot 4.7.2's --import faults where it finds a new extension on its way
         mkdirSync(join(both, ".godot"));
         writeFileSync(join(both, ".godot/extension_list.cfg"), "res://addons/purr/purr.gdextension\n");
+        if (existsSync(aside)) {
+            mkdirSync(dirname(compiled), { recursive: true });
+            renameSync(aside, compiled);
+        }
         writeFileSync(join(both, "stage.gd"), `class_name Stage\nextends SimulatedIdentity${folder === "2d" ? "2D" : ""}\n`);
         writeFileSync(join(both, "stage.tscn"), `[gd_scene format=3]\n\n[ext_resource type="Script" path="res://stage.gd" id="1"]\n\n[node name="Stage" type="Node${folder.toUpperCase()}"]\nscript = ExtResource("1")\n`);
 

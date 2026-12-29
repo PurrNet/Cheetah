@@ -27,6 +27,11 @@ func scenario(name: String, seconds: float, says: String, allow := {}) -> void:
 		"unit": _unit(), "reads": {}, "root": root})
 
 
+## The scenario being made is compared from `seconds` on: what it begins with isn't what it's about
+func after(seconds: float) -> void:
+	made.back()["from"] = roundi(seconds * RATE) + 1
+
+
 ## Adds a node to the scene, under `under` where it isn't the scene's root, and gives it back
 func add(node: Node, name: String, under: Node = null) -> Node:
 	node.name = name
@@ -81,3 +86,46 @@ func _allowed() -> Dictionary:
 
 func _unit() -> String:
 	return ""
+
+
+## The state machine of an AnimationTree. `states` are its nodes by name, a clip's name for a state that plays it.
+## `goes` are its transitions, each [from, to, {what is set of it}]
+func machine(states: Dictionary, goes: Array) -> AnimationNodeStateMachine:
+	var made_ := AnimationNodeStateMachine.new()
+	for state: String in states:
+		var node: Variant = states[state]
+		made_.add_node(state, plays(node) if node is String else node)
+	for one: Array in goes:
+		var going := AnimationNodeStateMachineTransition.new()
+		if one[0] == "Start":
+			going.advance_mode = AnimationNodeStateMachineTransition.ADVANCE_MODE_AUTO
+		for setting: String in (one[2] if one.size() > 2 else {}):
+			going.set(setting, one[2][setting])
+		made_.add_transition(one[0], one[1], going)
+	return made_
+
+
+## A node of an AnimationTree that plays a clip
+func plays(clip: String, settings := {}) -> AnimationNodeAnimation:
+	var node := AnimationNodeAnimation.new()
+	node.animation = clip
+	for setting: String in settings:
+		node.set(setting, settings[setting])
+	return node
+
+
+## Gives a node an AnimationPlayer with `clips`, an AnimationTree of `tree_root` and a PurrAnimator
+func animate(node: Node, clips: Dictionary, tree_root: AnimationRootNode, settings := {}) -> AnimationTree:
+	var library := AnimationLibrary.new()
+	for clip: String in clips:
+		library.add_animation(clip, clips[clip])
+	(add(AnimationPlayer.new(), "AnimationPlayer", node) as AnimationPlayer).add_animation_library("", library)
+	var tree := add(AnimationTree.new(), "AnimationTree", node) as AnimationTree
+	tree.tree_root = tree_root
+	tree.anim_player = ^"../AnimationPlayer"
+	tree.advance_expression_base_node = ^".."
+	var animator := add(Node.new(), "PurrAnimator", node)
+	animator.set_script(load("res://addons/purr/runtime/purr_animator.gd"))
+	for setting: String in settings:
+		animator.set(setting, settings[setting])
+	return tree

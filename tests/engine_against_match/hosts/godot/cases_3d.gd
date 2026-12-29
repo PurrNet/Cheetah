@@ -1,6 +1,9 @@
 ## The nodes of 3D scenarios. Lengths are meters.
 extends "res://harness/cases.gd"
 
+## How far a clip of half a second goes in a tick, as those of animated.gd are
+const LOOPS := {"within": 0.04}
+
 ## For what lands hard: the match's contacts are soft, and a ball that comes at 8 m/s is 9 cm in the floor for a tick or two
 const SOFT := {"place": {"within": 0.12, "ticks": 2}}
 
@@ -21,7 +24,7 @@ func _allowed() -> Dictionary:
 
 
 ## A body with one shape, `at` where its middle is, turned by `turned` degrees
-func body(node: CollisionObject3D, name: String, shape: Shape3D, at: Vector3, turned := Vector3.ZERO, under: Node = null) -> Node:
+func body(node: CollisionObject3D, name: String, shape: Shape3D, at: Vector3, turned := Vector3.ZERO, under: Node = null) -> CollisionObject3D:
 	add(node, name, under)
 	node.position = at
 	node.rotation_degrees = turned
@@ -74,3 +77,57 @@ func ramp(from: Vector3, degrees: float, name := "Ramp", length := 60.0) -> Stat
 func walker(feet: Vector3, values := {}, name := "Hero", file := "walker") -> CharacterBody3D:
 	var hero := body(CharacterBody3D.new(), name, capsule(0.4, 1.8), feet + Vector3(0, 0.9, 0)) as CharacterBody3D
 	return script(hero, file, values)
+
+
+## A node with a rig of two bones, Root at its middle and Tip 1 m over it, that plays `clips` by `tree_root` and has
+## the script `file`
+func dancer(clips: Dictionary, tree_root: AnimationRootNode, file := "dancer", values := {}, settings := {}) -> Node3D:
+	var node := add(Node3D.new(), "Dancer") as Node3D
+	var rig := add(Skeleton3D.new(), "Rig", node) as Skeleton3D
+	for bone in ["Root", "Tip"]:
+		rig.add_bone(bone)
+	rig.set_bone_parent(1, 0)
+	rig.set_bone_rest(1, Transform3D(Basis(), Vector3.UP))
+	rig.reset_bone_poses()
+	animate(node, clips, tree_root, settings)
+	watch_bone(rig, "Root", "place")
+	return script(node, file, values)
+
+
+## The bone Tip's own values too
+func watch_tip(what: String) -> void:
+	watch_bone(root.get_node("Dancer/Rig"), "Tip", what)
+
+
+## A clip in which a bone goes along x from `from` to `to` over all of it. `tip`: the bone Tip, which keeps its height
+func slide(length: float, loop: int, from: float, to: float, tip := false) -> Animation:
+	return keyed(length, loop, {0.0: from, length: to}, tip)
+
+
+## ...from key to key: { second: x }
+func keyed(length: float, loop: int, keys: Dictionary, tip := false, interpolation := Animation.INTERPOLATION_LINEAR) -> Animation:
+	var clip := Animation.new()
+	clip.length = length
+	clip.loop_mode = loop
+	slide_too(clip, keys, tip, interpolation)
+	return clip
+
+
+func slide_too(clip: Animation, keys: Dictionary, tip := false, interpolation := Animation.INTERPOLATION_LINEAR) -> int:
+	var track := clip.add_track(Animation.TYPE_POSITION_3D)
+	clip.track_set_path(track, ^"Rig:Tip" if tip else ^"Rig:Root")
+	clip.track_set_interpolation_type(track, interpolation)
+	for at: float in keys:
+		clip.position_track_insert_key(track, at, Vector3(keys[at], 1.0 if tip else 0.0, 0))
+	return track
+
+
+## ...and one that turns and grows the Tip, by [second, degrees about z, how large along y]
+func turn_too(clip: Animation, keys: Array) -> void:
+	var turning := clip.add_track(Animation.TYPE_ROTATION_3D)
+	clip.track_set_path(turning, ^"Rig:Tip")
+	var growing := clip.add_track(Animation.TYPE_SCALE_3D)
+	clip.track_set_path(growing, ^"Rig:Tip")
+	for key: Array in keys:
+		clip.rotation_track_insert_key(turning, key[0], Quaternion(Vector3.BACK, deg_to_rad(key[1])))
+		clip.scale_track_insert_key(growing, key[0], Vector3(1, key[2], 1))
