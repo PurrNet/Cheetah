@@ -17,6 +17,7 @@
 #include "indexing.h"
 #include "bake.h"
 #include "lines_map.h"
+#include "objects.h"
 #include "graph.h"
 #include "script_api.h"
 #include "unreal_api.h"
@@ -546,6 +547,7 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
     diag_phase(NULL);
     program *prog = program_new();
     prog->objects = opts->objects;
+    if (opts->object_marks && !(prog->marks = object_marks_read(opts->object_marks))) return false;
     prog->startup_name = opts->scene;
     compile_symbols(inputs, count, opts);
     unsigned stored = 0; // A file loads or lists from the server's store, whose answers' events are Purr's own code too

@@ -304,6 +304,12 @@ typedef struct sig_item {
 
 typedef VEC(sig_item) sig_items;
 
+// A version of a function that keeps objects a call hands it, where the function itself has plain values (objects.h)
+typedef struct object_version {
+    uint64_t groups; // The groups of its places that do, a bit each from group 1 on
+    uint64_t params; // ...and the parameters that do though nothing is said of their places, a bit each
+} object_version;
+
 // A name that may be qualified by a namespace: Health, Combat.Health.
 typedef struct qname {
     str text;    // Without spaces: "Combat.Health"
@@ -446,6 +452,7 @@ typedef struct param {
     loc name_at;
     bool read;    // The body names it
     bool written; // The body assigns through it
+    bool object_changed; // ...or changes an object in a store that it names, which leaves what's here as it is
     bool heap_written; // A function's: its code can change text, lists or grids through it (check.c, settle_heap_passes)
     bool c_passed;     // A function's: its code hands it, whole or in part, to C, itself or through other functions (settle_c_lends)
     bool c_indirect; // Internal CPU ABI: a proven read-only aggregate can borrow its caller's storage
@@ -937,6 +944,9 @@ typedef struct decl {
     // An instantiation: the DECL_GENERIC it's of, its type arguments in the parameters' order, and for each of
     // them a DECL_ALIAS (type_param) that its code finds the parameter's name as, which no other code does
     struct decl *generic_of;
+    uint64_t object_groups;        // Which groups of its places can keep objects a call hands it (objects.h)
+    bool object_takes;             // ...or it changes a list, a map or a class's value it's handed, which can be such an object
+    object_version object_version; // ...and which of them do, in this version of the function `generic_of`
     VEC(type) type_args;
     VEC(struct decl *) type_arg_decls;
     const char *generic_name; // As tools and messages write it: "Max<float>"
@@ -2444,6 +2454,7 @@ typedef struct program {
     bool calls_merged;        // merge_repeats (repeats.c) has gone through its code: what it works out more than once is one
     bool calls_as_written;    // ...or is to leave it as written (purrc --no-call-merging), for comparisons
     int objects;               // Whether the lists, maps and classes of the game's languages are objects in stores (objects_check.inc)
+    const struct object_marks *marks; // ...and which places keep them (objects.h)
     decl *object_box;          // ...PurrKept<T>, the box a collection is one in
     VEC(replaced_param) replaced_params; // The `mut` parameters whose code puts another object in them
     const char *plain_values;  // The structs that are values in their language too, by name with commas between them

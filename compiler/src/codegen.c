@@ -5884,7 +5884,32 @@ static bool row_walks(const program *prog)
     return false;
 }
 
+// A field of an object in a store that a call changes (gen_stored_args): the object, and the copy the call has
+typedef struct stored_arg {
+    expr *member;
+    const char *object;
+    const char *value;
+    bool again; // The copy is one of another argument's too
+} stored_arg;
+
+typedef VEC(stored_arg) stored_args;
+
+static bool gen_stored_args(gen *g, sb *o, const expr *e, stored_args *out);
+static void gen_stored_args_back(gen *g, sb *o, const expr *e, const stored_args *of);
+static void gen_routine_run(gen *g, sb *o, const expr *e);
+
 static void gen_routine_call(gen *g, sb *o, const expr *e)
+{
+    stored_args stored = {0};
+    if (e->hoisted || !gen_stored_args(g, o, e, &stored)) {
+        gen_routine_run(g, o, e);
+        return;
+    }
+    gen_routine_run(g, o, e);
+    gen_stored_args_back(g, o, e, &stored);
+}
+
+static void gen_routine_run(gen *g, sb *o, const expr *e)
 {
     const decl *m = e->method;
     // Position of the Transform a system runs for, read or set where the row's code is: by the row's one walk up

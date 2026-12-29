@@ -2519,6 +2519,7 @@ static decl *parse_method(parser *p, decl *owner)
             m->generic_parser = save_generic_parser(p, &start);
         }
     }
+    if (p->prog->objects) m->generic_parser = save_generic_parser(p, &start); // Read again for a version of it on objects (version_called)
     m->unit = p->unit;
     m->owner = owner;
     m->is_mut_method = is_mut;

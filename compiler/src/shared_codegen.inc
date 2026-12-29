@@ -256,7 +256,7 @@ static void gen_shared_store_accessors(gen *g)
             }
 
             // Raw bit-setter for owned/container fields mutated in-place via a temporary (no assign/release).
-            if (type_needs_own(ft) && !(ft.kind == TY_STRUCT && ft.decl && ft.decl->is_shared)) {
+            if (type_needs_own(ft)) {
                 sb_printf(o, "PURR_INLINE_HELPER void purr_sput_%s_%s(purr_store *st, const %s h, const %s v)\n{\n"
                              "    const uint32_t idx = h.id - 1u;\n"
                              "    if (__builtin_expect(idx >= st->count, 0)) return;\n"
@@ -749,6 +749,94 @@ static void gen_shared_handle_of(gen *g, sb *o, const expr *sm)
     }
 }
 
+static bool shared_cg_expr_equal(const expr *a, const expr *b)
+{
+    if (a == b) return true;
+    if (!a || !b || a->kind != b->kind) return false;
+    switch (a->kind) {
+    case E_NAME:
+        return a->bind == b->bind
+            && (a->bind == BIND_LOCAL ? a->local == b->local
+                : a->bind == BIND_PARAM ? a->param == b->param
+                : a->bind == BIND_CONST ? a->constant == b->constant
+                : str_eq(a->name, b->name));
+    case E_MEMBER:
+        return a->field == b->field && a->property == b->property && a->local_field == b->local_field
+            && a->swizzle_len == b->swizzle_len && str_eq(a->member, b->member)
+            && shared_cg_expr_equal(a->object, b->object);
+    case E_INDEX:
+        return shared_cg_expr_equal(a->object, b->object) && shared_cg_expr_equal(a->lhs, b->lhs);
+    case E_INT: return a->int_value == b->int_value;
+    case E_FLOAT: return a->float_value == b->float_value;
+    case E_BOOL: return a->bool_value == b->bool_value;
+    case E_BINARY: return a->op == b->op && shared_cg_expr_equal(a->lhs, b->lhs) && shared_cg_expr_equal(a->rhs, b->rhs);
+    case E_UNARY: return a->op == b->op && shared_cg_expr_equal(a->lhs, b->lhs);
+    default: return false;
+    }
+}
+
+// The field of an object in a store that the place `e` is in or is, whose columns have no address: NULL for other places
+static expr *stored_field_of(const gen *g, const expr *e)
+{
+    for (; e->kind == E_MEMBER || e->kind == E_INDEX; e = e->object) {
+        if (e->hoisted) return NULL;
+        if (e->kind == E_MEMBER && e->field && e->object->type.kind == TY_STRUCT && e->object->type.decl->is_shared) return (expr *)(uintptr_t)e;
+    }
+    const decl *owner = g->routine ? g->routine->owner : NULL;
+    return e->kind == E_NAME && !e->hoisted && e->bind == BIND_FIELD && owner && owner->is_shared ? (expr *)(uintptr_t)e : NULL;
+}
+
+// What the call `e` changes of objects in a store: handed to it as a copy, which goes back once it has run. The checker
+// lets it reach the same field no other way. Whether there was any; gen_stored_args_back ends it
+static bool gen_stored_args(gen *g, sb *o, const expr *e, stored_args *out)
+{
+    const decl *m = e->method;
+    if (!g->prog->uses_shared) return false;
+    for (int i = -1; i < e->args.count && i < m->params.count; i++) {
+        const expr *place = i >= 0 ? e->args.items[i] : e->kind == E_METHOD && m->owner && !m->owner->is_shared && m->is_mut_method ? e->object : NULL;
+        if (!place || (i >= 0 && m->params.items[i].mode != PARAM_MUT && !m->params.items[i].is_out)) continue;
+        expr *sm = stored_field_of(g, place);
+        if (!sm) continue;
+        stored_arg one = {.member = sm};
+        for (int k = 0; k < out->count && !one.value; k++) { // Two parts of one field: the same copy
+            if (shared_cg_expr_equal(out->items[k].member, sm)) one = (stored_arg){sm, out->items[k].object, out->items[k].value, true};
+        }
+        if (!one.value) {
+            if (!out->count) sb_put(o, "__extension__({ ");
+            const decl *d = sm->kind == E_NAME ? g->routine->owner : sm->object->type.decl;
+            const char *object = made_up(g, "sh"), *value = made_up(g, "sv");
+            sb_printf(o, "const %s %s = ", type_cname(d), object);
+            gen_shared_handle_of(g, o, sm);
+            sb_printf(o, "; %s %s = purr_sget_%s_%s(", sm->field->type.kind == TY_STRING ? "purr_str" : c_type(sm->field->type), value,
+                      type_cname(d), field_cname(sm->field));
+            gen_store_ptr(g, o, d->shared_index);
+            sb_printf(o, ", %s); ", object);
+            one.object = object;
+            one.value = value;
+        }
+        vec_push(*out, one);
+    }
+    for (int i = 0; i < out->count; i++) out->items[i].member->hoisted = out->items[i].value;
+    if (out->count && e->type.kind != TY_VOID) sb_put(o, "__auto_type purr_sr = ");
+    return out->count > 0;
+}
+
+static void gen_stored_args_back(gen *g, sb *o, const expr *e, const stored_args *of)
+{
+    sb_put(o, "; ");
+    for (int i = 0; i < of->count; i++) {
+        const stored_arg *a = &of->items[i];
+        a->member->hoisted = NULL;
+        if (a->again) continue;
+        const decl *d = a->member->kind == E_NAME ? g->routine->owner : a->member->object->type.decl;
+        const type ft = a->member->field->type;
+        sb_printf(o, "purr_s%s_%s_%s(", type_needs_own(ft) && ft.kind != TY_STRING ? "put" : "set", type_cname(d), field_cname(a->member->field));
+        gen_store_ptr(g, o, d->shared_index);
+        sb_printf(o, ", %s, %s); ", a->object, a->value);
+    }
+    sb_put(o, e->type.kind != TY_VOID ? "purr_sr; })" : "})");
+}
+
 // Emits an assignment whose target traverses a `shared struct` field (e.g. `s.count += 1`, `m.at += m.speed * 0.016`).
 static void gen_shared_assign(gen *g, sb *o, const stmt *s, expr *left, const expr *sm_const)
 {
@@ -919,32 +1007,6 @@ static bool shared_can_free_now(const decl *code, const stmt *s, const decl *d)
     if (!code || !s || !d || !d->is_shared || d->shared_index < 0) return false;
     if (decl_needs_own(d) || d->can_cycle) return false;
     return s->shared_free_now;
-}
-
-static bool shared_cg_expr_equal(const expr *a, const expr *b)
-{
-    if (a == b) return true;
-    if (!a || !b || a->kind != b->kind) return false;
-    switch (a->kind) {
-    case E_NAME:
-        return a->bind == b->bind
-            && (a->bind == BIND_LOCAL ? a->local == b->local
-                : a->bind == BIND_PARAM ? a->param == b->param
-                : a->bind == BIND_CONST ? a->constant == b->constant
-                : str_eq(a->name, b->name));
-    case E_MEMBER:
-        return a->field == b->field && a->property == b->property && a->local_field == b->local_field
-            && a->swizzle_len == b->swizzle_len && str_eq(a->member, b->member)
-            && shared_cg_expr_equal(a->object, b->object);
-    case E_INDEX:
-        return shared_cg_expr_equal(a->object, b->object) && shared_cg_expr_equal(a->lhs, b->lhs);
-    case E_INT: return a->int_value == b->int_value;
-    case E_FLOAT: return a->float_value == b->float_value;
-    case E_BOOL: return a->bool_value == b->bool_value;
-    case E_BINARY: return a->op == b->op && shared_cg_expr_equal(a->lhs, b->lhs) && shared_cg_expr_equal(a->rhs, b->rhs);
-    case E_UNARY: return a->op == b->op && shared_cg_expr_equal(a->lhs, b->lhs);
-    default: return false;
-    }
 }
 
 // Emits a single direct shared-store assignment or helper call where the target handle is already in C variable `purr_sh`.

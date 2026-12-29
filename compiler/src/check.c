@@ -27,6 +27,7 @@
 #include "find.h"
 #include "own_tests.h"
 #include "repeats.h"
+#include "objects.h"
 #include "sharing.h"
 #include "host_words.h"
 #include "say.h"
@@ -5790,6 +5791,7 @@ static bool arg_fits(const expr *arg, const param *p)
     if (is_new_grid(arg)) return false; // Functions take no grids
     const type t = arg->type;
     if (t.kind == TY_ERROR || p->type.kind == TY_ERROR) return true;
+    if (same_but_kept(inner, t.kind == TY_OPTIONAL && p->type.kind == TY_OPTIONAL ? wrapped_value(t) : t)) return true; // As an object, or what it is now
     if (p->mode == PARAM_MUT) return same_type(p->type, t); // The variable itself
     if (inner.kind == TY_STRUCT && inner.decl->asset_ref_of && arg->bind == BIND_ASSET
         && type_asset_reference_accepts(inner.decl, arg->constant->return_type)) return true;
@@ -5805,8 +5807,8 @@ static bool arg_fits(const expr *arg, const param *p)
 static int better_conversion(const expr *arg, const type a, const type b)
 {
     if (same_type(a, b) || untyped_arg(arg) || arg->type.kind == TY_ERROR || a.kind == TY_ERROR || b.kind == TY_ERROR) return 0;
-    const bool exact_a = same_type(a, arg->type);
-    const bool exact_b = same_type(b, arg->type);
+    const bool exact_a = same_but_kept(a, arg->type);
+    const bool exact_b = same_but_kept(b, arg->type);
     if (exact_a != exact_b) return exact_a ? 1 : -1;
     const bool a_to_b = type_assignable(b, a);
     const bool b_to_a = type_assignable(a, b);
@@ -6011,17 +6013,20 @@ static bool same_type_arg(const type a, const type b)
 
 // Generic `g` with type arguments `args`: the instantiation that has them, made
 // the first time (its signature checked, its body when a call picks it).
-static decl *generic_instance(checker *c, decl *g, const type *args, const loc at)
+// `version` is of which groups of its places keep objects (objects.h). With any, `g` can be a function with no type
+// parameters, whose code with none is its own.
+static decl *generic_instance(checker *c, decl *g, const type *args, const loc at, const object_version version)
 {
     for (int i = 0; i < g->generic_instances.count; i++) {
         decl *d = g->generic_instances.items[i];
-        bool same = true;
+        bool same = d->object_version.groups == version.groups && d->object_version.params == version.params;
         for (int k = 0; k < g->type_params.count && same; k++) same = same_type_arg(d->type_args.items[k], args[k]);
         if (same) return d;
     }
     sb name = {0};
-    put_generic_name(&name, g, args);
-    const int depth = c->generic ? c->generic->generic_depth + 1 : 1;
+    if (g->type_params.count) put_generic_name(&name, g, args);
+    else sb_printf(&name, STR_FMT, STR_ARG(g->name));
+    const int depth = !g->type_params.count ? c->generic ? c->generic->generic_depth : 0 : c->generic ? c->generic->generic_depth + 1 : 1;
     if (depth > GENERIC_DEPTH) {
         diag_error(at, "'%s' would instantiate generics without end", name.data);
         diag_note_at(c->generic->generic_at, "'%s' is instantiated here", c->generic->generic_name);
@@ -6041,6 +6046,7 @@ static decl *generic_instance(checker *c, decl *g, const type *args, const loc a
     d->qualified = g->qualified;
     d->is_local = g->is_local;
     d->local_at = g->local_at;
+    d->object_version = version;
     given_write_instance(c, g, d);
     bind_type_params(d, g, args);
     if (!c->probing) vec_push(g->generic_instances, d);
@@ -6058,8 +6064,10 @@ static decl *generic_instance(checker *c, decl *g, const type *args, const loc a
     sb suffix = {0};
     put_type_args_suffix(&suffix, d);
     if (g->shares_name) put_c_suffix(&suffix, d->params.items, d->params.count);
+    if (version.groups) sb_printf(&suffix, "_objects%llx", (unsigned long long)version.groups);
+    if (version.params) sb_printf(&suffix, "_keeps%llx", (unsigned long long)version.params);
     d->c_suffix = suffix.data;
-    d->signature = d->generic_name;
+    d->signature = g->type_params.count ? d->generic_name : g->signature;
     return d;
 }
 
@@ -6128,10 +6136,10 @@ static void place_generic_instance(checker *c, decl *d)
         break;
     }
     checker nested = {.prog = c->prog, .fields_ordered = c->fields_ordered, .unit = d->unit, .generic = d, .declaring = d, .root = c->root};
-    const bool quiet = diag_quiet_warnings(false); // A real instantiation's warnings are said, though a probe made it
+    const bool quiet = diag_quiet_warnings(d->object_version.groups || d->object_version.params); // A real instantiation's warnings are said, though a probe made it; a version's were
     const int errors = diag_error_count();
     check_method_body(&nested, d);
-    if (diag_error_count() > errors) diag_note_at(d->generic_at, "in '%s', which this call instantiates", d->generic_name);
+    if (diag_error_count() > errors && d->type_args.count) diag_note_at(d->generic_at, "in '%s', which this call instantiates", d->generic_name);
     diag_quiet_warnings(quiet);
     merge_nested(c, &nested);
 }
@@ -6158,7 +6166,7 @@ static decl *instantiate_for_call(checker *c, const expr *e, decl *g, const bool
             if (bound[k].kind == TY_ERROR || !type_arg_ok(bound[k], r->at, g->type_params.items[k])) return NULL;
         }
         if (!type_rules_met(c, g, bound, e->at, loud)) return NULL;
-        return generic_instance(c, g, bound, e->at);
+        return generic_instance(c, g, bound, e->at, (object_version){0});
     }
     int *param_of = arena_alloc(sizeof(int) * (size_t)(e->args.count ? e->args.count : 1));
     if (!bind_args(c, e, g, param_of, !loud)) return NULL;
@@ -6192,7 +6200,7 @@ static decl *instantiate_for_call(checker *c, const expr *e, decl *g, const bool
         return NULL;
     }
     if (!type_rules_met(c, g, bound, e->at, loud)) return NULL;
-    return generic_instance(c, g, bound, e->at);
+    return generic_instance(c, g, bound, e->at, (object_version){0});
 }
 
 // ---------------------------------------------------------------------------
@@ -6488,7 +6496,7 @@ static void probe_generic(checker *c, decl *g)
         g->probe = d;
         for (int k = 0; d && k < d->generic_methods.count; k++) probe_generic(&probe, d->generic_methods.items[k]);
     } else {
-        decl *d = generic_instance(&probe, g, unknown, g->at);
+        decl *d = generic_instance(&probe, g, unknown, g->at, (object_version){0});
         g->probe = d;
         if (d) {
             probe.generic = d;
@@ -6680,7 +6688,8 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
                                   "one has");
         return NULL;
     }
-    decl *m = same.items[best];
+    decl *m = version_called(c, e, same.items[best], param_of[best]);
+    if (!m) return NULL;
     if (m->generic_of) place_generic_instance(c, m);
     e->call = m->kind == DECL_FUNCTION ? CALL_FUNCTION : CALL_METHOD;
     e->method = m;
@@ -6705,6 +6714,7 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
             continue;
         }
         const param *taken_by = &m->params.items[param_of[best][i]];
+        if (c->prog->objects && same_but_kept(want, arg->type) && !same_type(want, arg->type)) check_expr_want_checked(c, arg, want, true);
         if (taken_by->mode != PARAM_MUT && arg->bind == BIND_ASSET) check_expr_want_checked(c, arg, want, true);
         if ((arg->type.kind == TY_STRUCT || arg->type.kind == TY_ARRAY) && holds_long_array(arg->type)
             && (taken_by->mode != PARAM_MUT || taken_by->is_out)) {
@@ -6737,9 +6747,15 @@ static void refuse_type_args(const expr *e, const decl *m)
     diag_note("remove the '<...>'");
 }
 
+// Whether which code a call of `m` runs is told by its arguments: one of several with the name, or of its own versions
+static bool picked_by_args(const decl *m)
+{
+    return m->shares_name || m->kind == DECL_GENERIC || m->object_groups || m->object_takes;
+}
+
 static decl *check_routine_args(checker *c, expr *e, decl *m)
 {
-    if (m->shares_name || m->kind == DECL_GENERIC) return check_overloaded_args(c, e, m);
+    if (picked_by_args(m)) return check_overloaded_args(c, e, m);
     refuse_type_args(e, m);
     check_method_args(c, e, m);
     return m;
@@ -7025,7 +7041,7 @@ static const char *routines(const checker *c)
 
 static type check_self_call(checker *c, expr *e, decl *m)
 {
-    const bool shared = m->shares_name || m->kind == DECL_GENERIC; // Which of them it is comes first
+    const bool shared = picked_by_args(m); // Which of them it is comes first
     if (!shared) refuse_type_args(e, m);
     if (shared) m = check_overloaded_args(c, e, m);
     if (!m) return T_ERR;
@@ -10689,7 +10705,7 @@ static type check_method(checker *c, expr *e)
             diag_error(e->at, "only views call Interpolate, to blend %s between ticks", type_name(obj));
             return T_ERR;
         }
-        const bool shared = m->shares_name || m->kind == DECL_GENERIC; // Which of them it is comes first
+        const bool shared = picked_by_args(m); // Which of them it is comes first
         if (!shared) refuse_type_args(e, m);
         if (shared) m = check_overloaded_args(c, e, m);
         if (!m) return T_ERR;
@@ -14249,6 +14265,10 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
     for (const expr *part = target; part && (part->kind == E_MEMBER || part->kind == E_INDEX); part = part->object) {
         if (part->kind == E_MEMBER && part->object && part->object->type.kind == TY_STRUCT
             && part->object->type.decl && part->object->type.decl->is_shared) {
+            const expr *name = part->object; // What the object was found through is used by this, and stays as it is
+            while (name->kind == E_MEMBER || name->kind == E_INDEX) name = name->object;
+            if (name->kind == E_NAME && name->bind == BIND_LOCAL) name->local->read = true;
+            if (name->kind == E_NAME && name->bind == BIND_PARAM) name->param->object_changed = true;
             return true;
         }
     }
@@ -17345,7 +17365,7 @@ static void check_var(checker *c, stmt *s)
         diag_note("write the type: 'int? " STR_FMT " = null;'", STR_ARG(s->name));
     } else if (s->type_name.len == 0) {
         value = check_expr_any(c, s->value); // `var` holds a failable call's result, or a T?, as it is
-        value = kept_value(c, s->value, value);
+        value = kept_value(c, s->value, value, s->at);
         if (s->value->kind == E_NAME && s->value->bind == BIND_TYPE) value = T_ERR;
     }
 
@@ -20468,6 +20488,7 @@ static void check_signature(checker *c, decl *m)
         c->grid_param = !m->is_extern && !m->is_operator && !m->is_interpolate && !m->takes_action;
         p->type = world ? (type){TY_WORLD, NULL} : method_type(c, type_ref_or_text(p->type_ref, p->type_name), p->type_qual_at, false);
         c->grid_param = false;
+        if (k < 64 && (m->object_version.params >> k & 1)) p->type = kept_type(c, p->type, p->at);
         param_of_object(c, m, p);
         if (p->type.kind == TY_INPUT) {
             if (m->is_async || m->is_extern || m->is_operator || m->is_interpolate) {
@@ -22508,7 +22529,7 @@ static void warn_unused_params(checker *c, const decl *sys)
             if (sys->is_handler || sys->is_view) diag_note("remove it");
             else diag_note("remove it: systems that write " STR_FMT " wait for this one because of it", STR_ARG(type));
             remove_param_fix(c, p);
-        } else if (p->mode == PARAM_MUT && !p->written) {
+        } else if (p->mode == PARAM_MUT && !p->written && !p->object_changed) {
             diag_warning(p->at, "'" STR_FMT "' is 'mut' but never written", STR_ARG(p->name));
             if (sys->is_handler || sys->is_view) diag_note("remove 'mut': it only reads " STR_FMT, STR_ARG(type));
             else diag_note("remove 'mut', so systems that read " STR_FMT " can run alongside this one", STR_ARG(type));

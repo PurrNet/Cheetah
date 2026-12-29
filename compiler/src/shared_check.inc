@@ -95,6 +95,14 @@ static void shared_note_reads(decl *fn, const decl *d)
     if (d && d->is_shared && d->shared_index >= 0) fn->shared_reads = mask_or(fn->shared_reads, mask_bit(d->shared_index));
 }
 
+// `fn` hands a place to code that changes it: where that is an object's text or list, the match's heap is written
+static void shared_hands_out(decl *fn, const expr *place)
+{
+    if (place->kind == E_THIS || !is_world_stored_place(place)) return;
+    if (type_in_heap(place->type, 0) && shared_member_owner(fn, place)) shared_add_match_heap(fn);
+    fn->shared_rcs = mask_or(fn->shared_rcs, shared_type_mask_in(place->type, 0));
+}
+
 static void shared_walk_stmt(decl *fn, const stmt *s);
 
 static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, const bool compound)
@@ -192,11 +200,13 @@ static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, c
         }
         if (e->object) {
             const bool mut_recv = e->method && e->method->is_mut_method;
+            if (mut_recv) shared_hands_out(fn, e->object);
             shared_walk_expr(fn, e->object, mut_recv, mut_recv);
         }
         for (int i = 0; i < e->args.count; i++) {
             const bool is_mut_arg = e->method && i < e->method->params.count
                 && (e->method->params.items[i].mode == PARAM_MUT || e->method->params.items[i].is_out);
+            if (is_mut_arg) shared_hands_out(fn, e->args.items[i]);
             shared_walk_expr(fn, e->args.items[i], is_mut_arg, is_mut_arg);
         }
         if (e->block) shared_walk_stmt(fn, e->block);
