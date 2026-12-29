@@ -114,6 +114,9 @@ func _away(runner: PurrRunner) -> bool:
 	if away == 3:
 		if arena.born != born:
 			return _write(["joining again shows the arena born at tick %d, and the host's was at %d" % [arena.born, born]])
+		var pack := ScenesHost.pack_seen(self)
+		if pack != "":
+			return _write(["joined again in the fresh copy: " + pack])
 		away = 4
 		said.append("the same copy of the level alone and joined again")
 		_shown()

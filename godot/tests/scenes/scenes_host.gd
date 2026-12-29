@@ -235,6 +235,12 @@ static func pack_seen(tree: SceneTree) -> String:
 		return "the item it took is at step %d, at %s" % [item.steps, item.global_position]
 	if tree.root.has_node("Shelf"):
 		return "the shelf the item lay on is under the tree's root"
+	# A fresh copy of the level has its own item, on its shelf
+	var scene := tree.current_scene
+	if scene.scene_file_path == RIG and level_tick() > 0:
+		var lying := Simulated.find_all(SceneItem).filter(func(one: SceneItem) -> bool: return one != item)
+		if lying.size() != 1 or lying[0] != scene.get_node_or_null("Shelf/Item") or not lying[0].is_visible_in_tree():
+			return "the fresh copy's own item isn't on its shelf: %s" % [lying]
 	return ""
 
 
