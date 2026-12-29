@@ -426,6 +426,7 @@ static struct {
     uint32_t serial;    // Said anew with each `ask`: the transport made for it is its number, never 0
     uint32_t port;
     bool connected;     // Joining: the other program's connection to the host is made
+    bool reliable;      // What this machine sends arrives, the other program said (purr_embed_network_reliable)
     purr_address host;  // Joining: where the host's datagrams come from
     bool moved;         // The asking is of a match that changed hands...
     bool moving;        // ...and waits for the other program still: to listen, or to reach the new host
@@ -476,7 +477,7 @@ static void network_ask(const uint32_t ask, const char *text)
     network.ask = ask;
     if (!++network.serial) network.serial = 1u;
     network.port = 0u;
-    network.connected = false;
+    network.connected = network.reliable = false;
     network.host = (purr_address){0};
     network.moved = network.moving = false;
     network.successor = 0u;
@@ -583,12 +584,19 @@ static uint32_t network_number(void *self, const purr_address peer)
     return peer.kind == PURR_ADDRESS_NETWORK && peer.port == NETWORK_PLAYER ? peer.host : 0u;
 }
 
+static bool network_reliable(void *self, const purr_address to)
+{
+    (void)to;
+    return network_is(self) && network.reliable;
+}
+
 static purr_transport network_transport(void)
 {
     return (purr_transport){.self = (void *)(uintptr_t)network.serial, .send = network_send, .receive = network_receive,
                             .close = network_close, .datagram = network.datagram, .number = network_number,
                             // (A Consensus room is on purr's own connection, which nobody else watches)
-                            .says_lost = network.says_lost && !purr_run_supplied_consensus};
+                            .says_lost = network.says_lost && !purr_run_supplied_consensus,
+                            .reliable = network_reliable};
 }
 
 static bool network_host(void *self, purr_transport *out)
@@ -777,6 +785,11 @@ void purr_embed_network_supply(purr_embed *e, const bool supplied, const uint32_
 void purr_embed_network_says_lost(purr_embed *e, const bool says)
 {
     if (e == &the_embed && running) network.says_lost = says && network.supplied;
+}
+
+void purr_embed_network_reliable(purr_embed *e, const uint32_t serial, const bool reliable)
+{
+    if (e == &the_embed && running && serial == network.serial) network.reliable = reliable;
 }
 
 void purr_embed_timeout(purr_embed *e, const uint32_t seconds)

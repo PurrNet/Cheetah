@@ -1168,6 +1168,10 @@ func timeout(seconds: int) -> void:
 
 func network_says_lost(says: bool) -> void:
 	_keep("network_says_lost", str(int(says)))
+
+
+func network_reliable(serial: int, reliable: bool) -> void:
+	_keep("network_reliable", str(serial) + "," + str(int(reliable)))
 # </embed_api>
 
 

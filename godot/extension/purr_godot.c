@@ -5048,6 +5048,13 @@ static void m_network_says_lost(purr_simulation *self, const void *const *args, 
     gd.variant_new_nil(ret);
 }
 
+static void m_network_reliable(purr_simulation *self, const void *const *args, void *ret)
+{
+    const int64_t serial = variant_int(args[0]);
+    if (self->embed && serial >= 0 && serial <= UINT32_MAX) process.api.network_reliable(self->embed, (uint32_t)serial, variant_bool(args[1]));
+    gd.variant_new_nil(ret);
+}
+
 static void m_consensus_registers(purr_simulation *self, const void *const *args, void *ret)
 {
     if (self->embed) process.api.consensus_registers(self->embed, variant_bool(args[0]));
@@ -5809,6 +5816,7 @@ static const method methods[] = {
     {"correction_smoothing", m_correction_smoothing, T(NIL), 1, {T(FLOAT)}, {"scale"}},
     {"timeout", m_timeout, T(NIL), 1, {T(INT)}, {"seconds"}},
     {"network_says_lost", m_network_says_lost, T(NIL), 1, {T(BOOL)}, {"says"}},
+    {"network_reliable", m_network_reliable, T(NIL), 2, {T(INT), T(BOOL)}, {"serial", "reliable"}},
     {"consensus_registers", m_consensus_registers, T(NIL), 1, {T(BOOL)}, {"registers"}},
     {"proof_wanted", m_proof_wanted, T(BOOL), 0, {0}, {0}},
     // </embed_api>
