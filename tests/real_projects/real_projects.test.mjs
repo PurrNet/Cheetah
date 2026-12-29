@@ -3,10 +3,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { compare, packed, unpacked } from "./baseline.mjs";
-import { groupOf, nameOf, shapeOf } from "./groups.mjs";
+import { compare, packed, summary, unpacked } from "./baseline.mjs";
+import { groupOf, GROUPS, nameOf, placeOf, shapeOf } from "./groups.mjs";
 
-const refusal = (hash, more = {}) => ({ key: `PCS0300|${more.file ?? "A.cs"}|${hash}`, code: "PCS0300", file: "A.cs", line: 3, message: "`uint` isn't supported.", text: "uint a;", group: "refused", ...more });
+const refusal = (hash, more = {}) => ({ key: `PCS0300|${more.file ?? "A.cs"}|${hash}`, code: "PCS0300", file: "A.cs", line: 3, message: "`uint` isn't supported.", text: "uint a;", ...more });
 const result = (wholeProblems, alone) => ({
     id: "unity/one", gameplay: Object.keys(alone), broken: [], scripts: 2,
     whole: { ok: !wholeProblems.length, problems: wholeProblems, plain: [] },
@@ -74,6 +74,24 @@ test("each refusal falls under one group", () => {
     assert.equal(of("PCS0548", "Simulated code can't use Unity's objects (`hit.Play()`).", "hitSound.Play();"), "outside");
     assert.equal(of("PCS0300", "`uint` isn't supported in simulated code. Use `int`.", "uint mask = 1;"), "language");
     assert.equal(of("PCS0548", "Simulated code can't use Unity's objects (`body.mass`).", 'body.mass = 2; Log("sound");'), "design"); // A text's words are of no API
+});
+
+test("a refusal that is only there as one script was tried alone is a knock-on", () => {
+    const scripts = ["Hero.cs", "Score.cs"], tried = (problem) => groupOf({ stage: "lowering", text: "", ...problem, ...placeOf(problem, "Hero.cs", scripts) }, "unity").group;
+    const changed = { code: "PCS0506", message: "`Hit` changes simulation state (`lives = 2`, Hero.cs line 9), and `Update` runs only on this machine." };
+    assert.equal(tried({ ...changed, file: "Score.cs" }), "knock-on");
+    assert.equal(tried({ ...changed, file: "Shop.cs" }), "design"); // Not a gameplay script, so it stays this machine's
+    const uses = (what) => ({ code: "PCS0548", file: "Hero.cs", message: `\`Hit\` changes simulation state (\`lives = 2\`, Hero.cs line 9) and also uses plain C# (\`${what}\`).` });
+    assert.equal(tried(uses("Score.best")), "knock-on");
+    assert.equal(tried(uses("wallet.gold")), "language");
+});
+
+test("what a front end could take is ranked by the projects it is in, with the rule's own example", () => {
+    const said = refusal("a", { message: "`uint` isn't supported in simulated code. Use `int`." });
+    const one = result([{ ...said, ...groupOf(said, "unity"), shape: shapeOf(said) }], {});
+    const { page } = summary("Unity C#", [one, { ...one, id: "unity/two" }], GROUPS);
+    assert.match(page, /## Plain code of the language\n\n.*\n.*\n\| 2 \| 2 \| the type `uint` \| `uint mask = 1;` \|/);
+    assert.match(page, /2 plain code of the language/);
 });
 
 test("one refusal of two projects has one shape, and the engine's name it is about", () => {

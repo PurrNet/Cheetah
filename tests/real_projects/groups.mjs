@@ -6,12 +6,17 @@
 //               particles, files (SCRIPTS)
 //   language    plain code of the language, which a developer rightly expects to work, whatever the line is about (rules.mjs)
 //   outside     the line, or what the message names, is what is this machine's (OUTSIDE)
-//   knock-on    said only because of an earlier refusal, or of the marks this harness or the port tool put on (rules.mjs)
+//   knock-on    said only because of an earlier refusal, of the marks this harness or the port tool put on (rules.mjs), or of
+//               trying one script alone, with the other scripts it uses left plain (placeOf)
 //   engine      a call, a member or a type of the engine that a match could have (rules.mjs)
 //   design      our own rule that the match and what one machine has are apart (rules.mjs)
 //   not sorted  what no rule took: read it, and write the rule
 //
 // Language and engine are what a front end could take: the page ranks them by what is refused, with an example of each.
+//
+// Read by hand beside their code, 133 refusals picked at random (Unity 33, the others 25 each): 6 were sorted wrong (Unity 2,
+// TypeScript 2, GDScript 1, Unreal 1). Three of those have a rule since. What no message tells: that a GDScript line is refused as
+// the match doesn't run `_integrate_forces` (it is under design), or that a GameObject kept in a field is no other script's.
 
 import { DESIGN, ENGINE, KNOCK_ON, LANGUAGE, LANGUAGE_USED, WRONG } from "./rules.mjs";
 
@@ -27,19 +32,20 @@ export const GROUPS = {
 
 // Each engine's names for what isn't the match's. Whole words, but for those with a * of their own
 const OUTSIDE = {
-    UI: /\b(UI|UI[A-Z]\w*|ui[A-Z]\w*|\w*UI|[a-z]\w*Text|_?rectTransform|GUI\w*|HUD\w*|\w*(Label|Button|Canvas|CanvasLayer|CanvasGroup|Panel|Slider|Toggle|TextMesh|TextMeshPro\w*|TMP_\w+|RectTransform|ProgressBar|TextureRect|TextureProgress\w*|RichText\w*|Dropdown|InputField|UserWidget|Widget\w*|Tooltip|EventSystem|Cursor|Crosshair|Scoreboard)|\w*(label|button|canvas|panel|hud|tooltip|widget|crosshair)|Text|Image|RawImage|Control|AHUD|GEngine|AddOnScreenDebugMessage|SetInputMode\w*|\w*KeyMapping\w*|FInputMode\w*|EMouseCursor\w*|bShowMouseCursor|mouse_mode|MouseMode\w*|[Tt]r(?=\())\b/,
-    sound: /\b(\w*(Audio|Sound|Music|Sfx|SFX)\w*|\w*(audio|sound|music|sfx)\w*|PlayOneShot|FMOD\w*|AkAudio\w*)\b/,
-    camera: /\b(\w*Camera\w*|camera\w*|\w*_camera|cam|SpringArm\w*|CineMachine\w*|Cinemachine\w*)\b/,
-    particles: /\b(\w*(Particle|Particles|ParticleSystem|Niagara|Emitter|Trail|TrailRenderer|LineRenderer|Decal|Vfx|VFX|FX)\w*|\w*(particle|particles|emitter|emitting|trail|_fx|vfx)\w*)\b/,
-    looks: /\b(\w*(Material|Renderer|Shader|Texture|Tween|Sprite|MeshInstance|SpotLight|PointLight|OmniLight|DirectionalLight|SkyLight)\w*|_?light(Comp\w*|Source)?|\w*Light(Comp\w*|Component)?|materials?|modulate|self_modulate|tint|setTint|clearTint|setFrame|SetHiddenInGame|SetActorHiddenInGame|SetVisibility|setDepth|setOrigin|setAlpha|setFlip[XY]?|flip[XY]|lineStyle|beginPath|lineTo|(stroke|fill)[A-Z]\w*|flip_[hv]|Flip[HV])\b/,
-    animation: /\b(\w*([aA]nimationController|Animator|AnimationPlayer|AnimationTree|AnimInstance|AnimMontage|Montage|AnimatedSprite)\w*|\w*(Anim|Animation|animator|anim|animation|animations|animated_sprite\w*)|anims|SetTrigger|SetBool|SetFloat|CrossFade)\b/,
+    UI: /\b(UI|UI[A-Z]\w*|ui[A-Z]\w*|\w*UI|[a-z]\w*Text|_?rectTransform|GUI\w*|HUD\w*|\w*(Label|Button|Canvas|CanvasLayer|CanvasGroup|Panel|Slider|Toggle|TextMesh|TextMeshPro\w*|TMP_\w+|RectTransform|ProgressBar|ColorRect|TextureRect|TextureProgress\w*|RichText\w*|Dropdown|InputField|UserWidget|Widget\w*|Tooltip|EventSystem|Cursor|Crosshair|Scoreboard)|\w*(label|button|canvas|panel|hud|tooltip|widget|crosshair)|\w*([lL]ife|[hH]ealth)[bB]ar\w*|Text|Image|RawImage|Control|AHUD|GEngine|AddOnScreenDebugMessage|SetInputMode\w*|\w*KeyMapping\w*|FInputMode\w*|EMouseCursor\w*|bShowMouseCursor|mouse_mode|MouseMode\w*|[Tt]r(?=\())\b/,
+    sound: /\b(\w*(Audio|Sound|Music|Sfx|SFX|BGM|Bgm)\w*|\w*(audio|sound|music|sfx)\w*|PlayOneShot|FMOD\w*|AkAudio\w*)\b/,
+    camera: /\b(\w*[cC]amera\w*|cam|SpringArm\w*|CineMachine\w*|Cinemachine\w*)\b/,
+    particles: /\b(\w*(Particle|Particles|ParticleSystem|Niagara|Emitter|Trail|TrailRenderer|LineRenderer|Decal|Vfx|VFX|FX(?![a-z]))\w*|\w*(particle|particles|emitter|emitting|trail|_fx|vfx)\w*)\b/,
+    looks: /\b(\w*(Material|Renderer|Shader|Texture|Tween|Sprite|MeshInstance|SpotLight|PointLight|OmniLight|DirectionalLight|SkyLight)\w*|_?light(Comp\w*|Source)?|\w*Light([A-Z0-9]\w*)?|\w*[pP]ost[pP]ro\w*|ChromaticAberration|Bloom|Vignette|materials?|modulate|self_modulate|tint|setTint|clearTint|setFrame|SetHiddenInGame|SetActorHiddenInGame|SetVisibility|setDepth|setOrigin|setAlpha|setFlip[XY]?|flip[XY]|lineStyle|beginPath|lineTo|(stroke|fill)[A-Z]\w*|flip_[hv]|Flip[HV])\b/,
+    animation: /\b(\w*([aA]nimationController|Animator|AnimationPlayer|AnimationTree|AnimInstance|AnimMontage|Montage|AnimatedSprite)\w*|\w*(Anim|Animation|animator|anim|animation|animations|animated_sprite\w*)|_?anim[A-Z]\w*|\w*[pP]layable[A-Z]\w*|anims|SetTrigger|SetBool|SetFloat|CrossFade)\b/,
     files: /\b(File|Directory|StreamReader|StreamWriter|PlayerPrefs|FileAccess|DirAccess|ConfigFile|ResourceSaver|USaveGame\w*|\w*SaveGame\w*|FFileHelper|localStorage|sessionStorage|JsonUtility|BinaryFormatter|user:\/\/)\b/,
     network: /\b(UnityWebRequest|HTTPRequest|HttpClient|multiplayer|rpc\w*|Rpc\w*|NetMulticast|Replicated|ReplicatedUsing|DOREPLIFETIME\w*|GetLifetimeReplicatedProps|HasAuthority|GetLocalRole|SetReplicates\w*|bReplicates|ForceNetUpdate|MultiplayerPeer|WebSocket|socket|Photon\w*|NetworkBehaviour|OnRep_\w+|FHttp\w*|\w*Analytics\w*|OnlineSession\w*|OnlineSubsystem\w*)\b/,
-    loading: /\b(Addressable\w*|AsyncOperation\w*|AssetReference\w*|SceneInstance|LoadSceneAsync)\b/,
-    "the page or the window": /\b(document|window|HTML\w*|(?:Mouse|Keyboard|Wheel|Touch|Pointer)Event|DisplayServer|IConsole\w+|Screen|Resolution|get_viewport|GetViewport|ViewportClient|GameViewport|Application|URL|OpenURL|navigator|UGameUserSettings|GameUserSettings)\b/,
+    loading: /\b(Addressable\w*|AsyncOperation\w*|AssetReference\w*|SceneInstance|OperationHandle|LoadSceneAsync)\b/,
+    "the editor": /\b(Undo|EditorUtility|AssetDatabase|Handles|Gizmos)\b/,
+    "the page or the window": /\b(document|_?window|HTML\w*|(?:Mouse|Keyboard|Wheel|Touch|Pointer)Event|DisplayServer|IConsole\w+|Screen|Resolution|get_viewport|GetViewport|ViewportClient|GameViewport|Application|URL|OpenURL|navigator|UGameUserSettings|GameUserSettings)\b/,
 };
 
-// A script that is one of these by its own name, a word of it: `CameraFollow`, `ui_popup`, `SaveData`
+// A script that is one of these by its own name, a word of it, or by its folder's: `CameraFollow`, `ui_popup`, `SaveData`, `UI/Card`
 const SCRIPTS = { UI: /^(ui|hud|gui|menu|popup|button|label|crosshairs?)$/, camera: /^camera$/, sound: /^(audio|sound|sounds|music)$/, files: /^save$/, particles: /^(vfx|fx|particles?)$/ };
 
 // What a front end says of code it can't read or that its port tool wrote, which the project's own compiler took
@@ -78,7 +84,7 @@ function sorted(problem, frontend) {
     const fits = ({ code, says, line, only }) => (!only || only === frontend) && code.test(problem.code) && says.test(problem.message) && (!line || line.test(problem.text));
     const own = OWN.find(fits);
     if (own) return { group: "bug", what: own.why };
-    const script = (problem.file ?? "").split("/").at(-1).split(".")[0].split(/[^A-Za-z]+|(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/).map((word) => word.toLowerCase());
+    const folders = (problem.file ?? "").split("/"), script = folders.pop().split(".")[0].split(/[^A-Za-z]+|(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/).concat(folders).map((word) => word.toLowerCase());
     for (const [what, words] of Object.entries(SCRIPTS)) if (script.some((word) => words.test(word))) return { group: "outside", what };
     const language = ruled(LANGUAGE, problem);
     if (language) return { group: "language", ...language };
@@ -91,9 +97,22 @@ function sorted(problem, frontend) {
     if (/^(godot|unity)/.test(frontend) && /\b\w*sprite\w*\b/.test(words)) return { group: "outside", what: "looks" };
     for (const [group, rules] of [["knock-on", KNOCK_ON], ["language", LANGUAGE_USED], ["engine", ENGINE], ["design", DESIGN]]) {
         const found = ruled(rules, problem);
-        if (found) return { group, ...found };
+        if (!found) continue;
+        // Each script is tried alone too, and what the others hold is plain then: a refusal of that is no rule of ours to meet
+        if (problem.leans || group === "design" && (problem.elsewhere || problem.alone && /'s objects \(`|, which isn't simulated/.test(said))) return { group: "knock-on", what: "another script, left plain as this one was tried alone" };
+        return { group, ...found };
     }
     return { group: "not sorted", what: `${problem.code} ${short(said)}` };
+}
+
+/**
+ * Of a refusal in the build of one script alone, where the project's other gameplay scripts are left plain: that it is so,
+ * whether it is said in one of those (`elsewhere`), and whether what the script uses is one's (`leans`: `Score.best`)
+ */
+export function placeOf({ file, message }, script, gameplay) {
+    const stem = (path) => path.replace(/\.\w+$/, ""), others = gameplay.map(stem).filter((path) => path !== stem(script));
+    const used = / uses .*?\(`(\w+)\./.exec(message.replace(/\bchanges simulation state \(.*?, \S+ line \d+\)/, ""))?.[1];
+    return { alone: true, elsewhere: others.includes(stem(file ?? "")), leans: others.some((path) => path.split("/").at(-1) === used) };
 }
 
 const short = (words) => (words.length > 90 ? `${words.slice(0, 89)}…` : words);

@@ -23,6 +23,7 @@ export const LANGUAGE = [
     [/^PCS(0300|0500|0510|0583)$/, /type parameter|is generic|can't be generic/, "a generic class", "class Pool<T> : MonoBehaviour { }"],
     [/^PCS0501$/, /./, "a method that hides its base's", "public new void Init() { }"],
     [/^PCS0504$/, /interface/, "`GetComponent` of an interface", "other.GetComponent<IDamageable>().Hit();"],
+    [/^PCS0506$/, /nothing the simulation runs reaches/, "a property whose `set` changes a field, and the match doesn't call it", "public int Health { get => health; set => health = value; }", /\bvalue\b/],
     [/^PCS0515$/, /./, "one part of a place set by itself", "transform.eulerAngles.y = 90;"],
     [/^PCS0517$/, /./, "a virtual property with a `set`", "public virtual int Max { get; set; }"],
     [/^PCS0522$/, /./, "a virtual method of a component handed over", "void Kill(Unit unit) { unit.Die(); }"],
@@ -84,7 +85,7 @@ export const LANGUAGE = [
     [/^PTS0002$/, /^NaN isn't/, "`NaN`", "best = NaN;"],
     [/^PTS0002$/, /don't support forEach/, "`forEach`", "items.forEach((item) => item.step());"],
     [/^PTS0002$/, /can't share|^The match copies/, "one object held in two places", "const input = this.input; input.up = true;"],
-    [/^PTS0003$/, /is a plain function|^\w+ is page code/, "a function outside the class", "const wrap = (a: number) => a + 1;"],
+    [/^PTS0003$/, /is a plain function|^\w+ is page code|calls [a-z]\w*, which belongs to the page/, "a function outside the class", "const wrap = (a: number) => a + 1;"],
     [/^PTS000[37]$/, /is computed on the page|(?:^|uses )(?!THREE|CANNON|Phaser|Object3D|Vector\d|Body)[A-Z_]\w*(?: \(\S+\))?,? (?:which )?belongs to the page/, "a constant, an object or a module outside the class", "const TAU = Math.PI * 2;"],
     [/^PTS0003$/, /part of JavaScript/, "JavaScript's own library", "list.fill(0);"],
     [/^PTS0006$/, /./, "a class with a name the match keeps", "class Path { }"],
@@ -94,13 +95,20 @@ export const LANGUAGE = [
 /** Of the language too, but what it is said of may be UI or sound, so these come after that is asked. */
 export const LANGUAGE_USED = [
     [/^PCS05(48|81)$/, /uses? plain C#/, "what a plain or a static class holds, used by the match", "class Wallet { public int gold; } … wallet.gold -= price;"],
+    [/^PCS0541$/, /also uses/, "an event of another object, listened to", "channel.Raised += Respond;", /^[\w.]+ [+-]= \w+;/],
 ];
 
 /** A call, a member or a type of the engine that a match could have. */
 export const ENGINE = [
     [/^PCS05(41|42|48)$/, /(?:objects \(|from |on |uses )`[^`]*\b(GetComponents\w*|FindObject\w*|FindGameObject\w*)\b/, "$1", { GetComponentsInChildren: "foreach (var gun in GetComponentsInChildren<Gun>()) { }", GetComponents: "GetComponents<Gun>()" }],
-    [/^PCS0548$/, /Godot's objects \(`[^`]*(?:SignalName\.|EmitSignal\()/, "a signal emitted by the match", "EmitSignal(SignalName.Died);"],
-    [/^PCS0548$/, /Godot's objects \(`(?:\w*[tT]imer\b[^`]*|[^`]*\.(?:WaitTime|TimeLeft|Start\(\)|Stop\(\)))`/, "Timer", "cooldown.Start();"],
+    [/^PCS0547$/, /./, "GetComponentsInChildren", "foreach (var gun in GetComponentsInChildren<Gun>()) { }", /GetComponentsInChildren/],
+    [/^PCS0548$/, /Unity's objects \(`[^`]*CompareTag/, "CompareTag of what was hit", "hit.collider.CompareTag(\"Player\")"],
+    [/^PCS0548$/, /Godot's objects.*?\b(GetNode|GetParent|GetChild\w*)</, "Node", "GetNode<Gun>(\"Gun\").Fire();"],
+    [/^PCS0548$/, /SetDeferred\("disabled"|\.Disabled\b/, "a collider turned off", "shape.SetDeferred(\"disabled\", true);"],
+    [/^PCS0548$/, /\.(GetCellSourceId|MapToLocal|LocalToMap)\b/, "TileMap", "map.GetCellSourceId(0, cell)"],
+    [/^PCS0541$/, /`((?:Body|Area)(?:Entered|Exited))\b/, "Area2D and Area3D", "area.BodyEntered += OnEntered;"],
+    [/^PCS0548$/, /Godot's objects \(`[^`]*(?:SignalName\.|EmitSignal\(|nameof\()/, "a signal emitted by the match", "EmitSignal(SignalName.Died);"],
+    [/^PCS05(42|48)$/, /(?:Godot's objects \(|on )`(?:\w*[tT]imer\b[^`]*|[^`]*\.(?:WaitTime|TimeLeft|Start\(\)|Stop\(\)))`/, "Timer", "cooldown.Start();"],
     [/^PCS05(42|48)$/, /`[^`]*\.(?:GetNextPathPosition|IsNavigationFinished|SetDestination|remainingDistance|MaxSpeed)\b/, "a navigation agent", "Vector3 next = agent.GetNextPathPosition();"],
     [/^PCS0548$/, /RandomNumberGenerator/, "RandomNumberGenerator", "var dice = new RandomNumberGenerator();"],
     [/^PCS0200$/, /^`(Debug)\.(Draw\w+)`/, "$1", "Debug.DrawRay(from, Vector3.down);"],
@@ -115,7 +123,7 @@ export const ENGINE = [
     [/^PCS0510$/, /needs a fixed key/, "a key chosen while the game runs", "if (Input.GetKey(jumpKey)) { }"],
     [/^PCS0510$/, /^`(Input)\.(\w+)` can't be/, "$1", "if (Input.anyKeyDown) { }"],
     [/^PCS0510$/, /own navigation/, "NavMeshSurface", "surface.BuildNavMesh();"],
-    [/^PCS(0108|0300|0510|0566)$/, /UnityAction|UnityEvent|event of a Unity object/, "UnityEvent and UnityAction", "public UnityEvent opened; … opened.Invoke();"],
+    [/^PCS(0108|0300|0510|0566)$/, /UnityAction|UnityEvent|event of a Unity object|^This listener/, "UnityEvent and UnityAction", "public UnityEvent opened; … opened.Invoke();"],
     [/^PCS0510$/, /PackedScene/, "a scene loaded by its path", "bullet = GD.Load<PackedScene>(\"res://bullet.tscn\");"],
     [/^PCS0508$/, /./, "a coroutine's other waits", "yield return new WaitForEndOfFrame();"],
     [/^PCS(0512|0524)$/, /./, "what was just spawned, used at once", "var shot = Instantiate(prefab); shot.Fire();"],
@@ -139,7 +147,7 @@ export const ENGINE = [
     [/^PGD0087$/, /is a (\w+)/, "$1", "a floor with a WorldBoundaryShape3D"],
     [/^PUE000[26]$/, /\b(?:check|checkf|ensure|verifyf?|DECLARE_SCOPE_CYCLE_COUNTER)\b/, "check, ensure and the counters", "check(Target);"],
     [/^PUE0002$/, /can't call DrawDebug\w+/, "DrawDebug…", "DrawDebugLine(GetWorld(), From, To, FColor::Red);"],
-    [/^PUE0002$/, /can't call (UGameplayStatics|UKismet\w+|FMath|FApp|FPlatform\w+|FCollision\w+)::(\w+)/, "$1", { UGameplayStatics: "UGameplayStatics::GetPlayerCharacter(this, 0)", FCollisionShape: "FCollisionShape::MakeSphere(50.f)", FMath: "FMath::RandRange(0, 3)", FPlatformTime: "FPlatformTime::Seconds()", FApp: "FApp::GetDeltaTime()", FPlatformMisc: "FPlatformMisc::GetUseVirtualJoysticks()" }],
+    [/^PUE0002$/, /can't call (UGameplayStatics(?!::GetPlayerController)|UKismet\w+|FMath|FApp|FPlatform\w+|FCollision\w+)::(\w+)/, "$1", { UGameplayStatics: "UGameplayStatics::GetPlayerCharacter(this, 0)", FCollisionShape: "FCollisionShape::MakeSphere(50.f)", FMath: "FMath::RandRange(0, 3)", FPlatformTime: "FPlatformTime::Seconds()", FApp: "FApp::GetDeltaTime()", FPlatformMisc: "FPlatformMisc::GetUseVirtualJoysticks()" }],
     [/^PUE0002$/, /can't call (AttachToComponent|GetWorld|GetWorldSettings|GetTransform|NewObject|CastChecked|GetName|GetClass|GetMesh|GetRootComponent|IsPlayerControlled|SetActorTickEnabled|ActorLineTraceSingle)\b/, "$1", {
         GetWorld: "GetWorld()->GetTimeSeconds()", GetWorldSettings: "GetWorldSettings()->GetEffectiveTimeDilation()", IsPlayerControlled: "if (IsPlayerControlled()) { }", GetTransform: "Muzzle->GetTransform()", NewObject: "NewObject<UStats>(this)", AttachToComponent: "Gun->AttachToComponent(Mesh, Rules);", GetName: "GetName()", GetMesh: "GetMesh()",
         GetClass: "Other->GetClass()", GetRootComponent: "GetRootComponent()", CastChecked: "CastChecked<ABall>(Other)", SetActorTickEnabled: "SetActorTickEnabled(false);", ActorLineTraceSingle: "Wall->ActorLineTraceSingle(Hit, From, To, …)",
@@ -153,6 +161,7 @@ export const ENGINE = [
     [/^PUE0004$/, /can't hold (?:TSubclassOf<U|T\w*Ptr<|U)\w+/, "an object that is no Actor or component (UObject)", "UPROPERTY() UStats* Stats;"],
     [/^PUE0005$/, /is FQuat, and float/, "FMath::Lerp of rotations", "FMath::Lerp(From, To, 0.5f)"],
     [/^PUE0005$/, /a component/, "a component looked for or cast", "Cast<UPrimitiveComponent>(RootComponent)"],
+    [/^PUE0006$/, / uses (IsSimulatingPhysics|RelativeLocation|RelativeRotation|GetSplineLength|GetRootComponent)\b/, "a component's own $1", { IsSimulatingPhysics: "if (Other->IsSimulatingPhysics()) { }", RelativeRotation: "Door->RelativeRotation.Yaw", GetRootComponent: "GetRootComponent()", GetSplineLength: "Path->GetSplineLength()" }],
     [/^PUE0007$/, /a (?:collision )?component has no (\w+)/, "a component's own $1", { OnComponentHit: "Box->OnComponentHit.AddDynamic(this, &ACrate::OnHit);", OnComponentBeginOverlap: "Box->OnComponentBeginOverlap.AddDynamic(…);", AttachToComponent: "Box->AttachToComponent(Mesh, Rules);", GetSocketLocation: "Mesh->GetSocketLocation(\"Hand\")", SetNotifyRigidBodyCollision: "Box->SetNotifyRigidBodyCollision(true);", AddRadialImpulse: "Box->AddRadialImpulse(From, 500.f, 900.f, RIF_Linear);", GetStaticMesh: "Mesh->GetStaticMesh()", GetName: "Box->GetName()", GetSplineLength: "Path->GetSplineLength()" }],
     [/^PUE0007$/, /^(FHitResult|UCurve\w+) has no '?(\w+)/, "$1", { FHitResult: "Hit.Component", UCurveVector: "Curve->GetLinearColorValue(Time)" }],
     [/^PUE0007$/, /there's no '(Controller|InputComponent|TG_\w+)'/, "$1", { Controller: "if (Controller) { }", InputComponent: "InputComponent->BindAction(…);", TG_PostPhysics: "PrimaryActorTick.TickGroup = TG_PostPhysics;" }],
@@ -166,9 +175,8 @@ export const ENGINE = [
 /** Our own rule: the match and what one machine has are apart, or the match has another thing for it. */
 export const DESIGN = [
     [/^PCS(0506|0532|0541|0542|0543|0545|0548|0553|0581)$/, /./, "the match's and this machine's in one place"],
-    [/^PCS0547$/, /holds (Unity|Godot)'s objects/, "the match's and this machine's in one place"],
+    [/^PCS0547$/, /holds (?:Unity|Godot)'s objects/, "the match's and this machine's in one place"],
     [/^PCS0510$/, /can't change this object here/, "the match's and this machine's in one place"],
-    [/^PCS0108$/, /This listener/, "the match's and this machine's in one place"],
     [/^PCS05(10|33)$/, /Make Bodies Simulated/, "a body that has to be made simulated"],
     [/^$/, /^An object's Events calls/, "the match's and this machine's in one place"],
     [/^PGD0074$/, /is local\. Read it/, "a field whose name starts with `_`, which makes it this machine's"],
@@ -180,7 +188,7 @@ export const DESIGN = [
     [/^PTS0007$/, /./, "the match's and this machine's in one place"],
     [/^PTS0002$/, /is @local/, "the match's and this machine's in one place"],
     [/^PTS0002$/, /^Use .*spawn/, "`new` for an object of the match"],
-    [/^PTS0001$/, /^(THREE|CANNON|Phaser)\.[\w.]+ isn't|^(Object3D|Group\b.*|Stats|CSM|\w+Renderer) isn't|can only extend a class/, "an object of the engine kept in the match"],
+    [/^PTS0001$/, /^(?:THREE|CANNON|Phaser)\.[\w.]+ isn't|^(?:Object3D|Group\b.*|Stats|CSM|\w+Renderer) isn't|can only extend a class/, "an object of the engine kept in the match"],
 ];
 
 /** Said only because of an earlier refusal, or of the marks this harness or the port tool put on. */
@@ -194,8 +202,9 @@ export const KNOCK_ON = [
     [/^PUE0007$/, /^(?:an? A|U)\w+ has no|no simulated class that/, "a class that wasn't marked"],
     [/^PUE0009$/, /no simulated class implements/, "a class that wasn't marked"],
     [/^PTS0010$/, /./, "the base class the marks took away"],
-    [/^PTS0002$/, /has no simulated (?:field|method)|a Quat\b|a number (?:has no|isn't)|is a number, which has no/, "the base class the marks took away"],
-    [/^PTS0001$/, /^\w+ isn't supported|^Expected an? /, "a class that wasn't marked"],
+    [/^PTS0002$/, /has no simulated (?:field|method)/, "a field refused before it, or of the base class the marks took away"],
+    [/^PTS0002$/, /a Quat\b|a number (?:has no|isn't)|is a number, which has no/, "the base class the marks took away"],
+    [/^PTS0001$/, /^(?!Vector\d|Quaternion|Euler|Matrix\d)\w+ isn't supported|^Expected an? /, "a class that wasn't marked"],
 ];
 
 /** A message known to be wrong or of no use there, each found by reading a refusal beside its code. Said beside the group. */

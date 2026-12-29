@@ -25,7 +25,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { fetchProject } from "./fetch.mjs";
-import { groupOf, GROUPS, nameOf, shapeOf } from "./groups.mjs";
+import { groupOf, GROUPS, nameOf, placeOf, shapeOf } from "./groups.mjs";
 import { compare, packed, summary, unpacked } from "./baseline.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -69,12 +69,12 @@ const hash = (text) => createHash("sha256").update(text).digest("hex").slice(0, 
 const text = (file) => (existsSync(file) ? readFileSync(file, "utf8").replaceAll("\r\n", "\n") : "");
 
 /** One taking of a project in `folder`: the scripts `chosen` made simulated, then all of it built. */
-async function taken({ project, folder, template, tools, chosen, alone }) {
+async function taken({ project, folder, template, tools, chosen, alone, gameplay }) {
     const ported = await frontend.port({ project, folder, tools, chosen, alone });
     const built = ported.faults.length ? { ok: false, problems: [] } : await frontend.build({ project, folder, tools, full: !alone, ported });
     const problems = [...ported.faults, ...built.problems].filter((problem) => problem.severity === "error").map((problem) => {
         const line = problem.file && problem.line ? (text(join(folder, problem.file)).split("\n")[problem.line - 1] ?? "").trim() : "";
-        const said = { ...problem, text: line };
+        const said = { ...problem, text: line, ...(alone && placeOf(problem, chosen[0], gameplay)) };
         return { ...said, ...groupOf(said, options.frontend), shape: shapeOf(said), name: nameOf(said), key: [problem.code || problem.stage, problem.file, hash(line || shapeOf(said))].join("|") };
     });
     frontend.reset({ project, folder, template, changed: ported.changed, tools });
@@ -103,7 +103,7 @@ async function measure(project, tools) {
         for (let path; (path = queue.shift()) !== undefined;) {
             await slot(async () => {
                 if (!folder) copies.push((folder = from(`alone-${copies.length + 1}`)));
-                alone[path] = await taken({ project, folder, template, tools, chosen: [path], alone: true });
+                alone[path] = await taken({ project, folder, template, tools, chosen: [path], alone: true, gameplay });
             });
         }
     };
