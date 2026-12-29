@@ -1389,7 +1389,7 @@ bool purr_session_host_lost(purr_session *s);
 // The room this machine met its match in is gone: the relay closed it, or
 // sent this machine away. Where the match can change hands, it waits to
 // (purr_session_host_lost) and this returns at once; so does a match on its way to
-// its next host, whose room went before this machine reached it, for 30 seconds
+// its next host, whose room went before this machine reached it, for 40 seconds
 // after the first one went. Otherwise a client that was in the match hears
 // Disconnected with _SERVER_LEFT, and one that hosted or was still joining with
 // _FAILED and `why` ("" for a sentence of the session's own), each with a

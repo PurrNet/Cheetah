@@ -751,7 +751,7 @@ if(NOT PURR_WEB)
             COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/purrlay.mjs" $<TARGET_FILE:purr_platform_rooms>
                 $<TARGET_FILE:purr_platform_gateway>)
         # (Six cases at once)
-        set_tests_properties(purr_platform_purrlay PROPERTIES TIMEOUT 240 PROCESSORS 6)
+        set_tests_properties(purr_platform_purrlay PROPERTIES TIMEOUT 400 PROCESSORS 6)
         purr_threads_test(purr_platform_purrlay purr_platform_rooms purr_platform_gateway) # The way there's own thread
     endif()
 

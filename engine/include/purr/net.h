@@ -100,10 +100,10 @@ typedef struct purr_transport {
     // the match for their silence, however long: the network's own timeout decides. (Joining still has a limit, as a
     // connection that lives says nothing of a match at its other end.) False where datagrams simply stop coming.
     bool says_lost;
-    // Whether what this machine sends to `to` now arrives, once and in order, as over a WebSocket: a session then sends
-    // everything once, and again only what turns out missing, as after a connection that was lost and made again. What
-    // keeps lost datagrams from costing time would only wait in line there, before what's new. NULL where datagrams
-    // can be lost.
+    // Whether this machine's own connection on the way to `to` brings everything now, once and in order, as a WebSocket
+    // does. Each end tells the other, and where both ends' do a session sends everything once, and again only what
+    // turns out missing, as after a connection that was lost and made again. What keeps lost datagrams from costing
+    // time would only wait in line there, before what's new. NULL where datagrams can be lost.
     bool (*reliable)(void *self, purr_address to);
 } purr_transport;
 

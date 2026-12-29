@@ -43,8 +43,8 @@ const char *purrlay_why(void); // purr_platform_room_why
 void purrlay_send(uint32_t number, uint32_t to, const void *data, uint32_t size);
 uint32_t purrlay_receive(uint32_t number, uint32_t *from, void *data, uint32_t capacity);
 double purrlay_arrived(void);
-// Whether what this machine sends in room `number` arrives, whole and in order, while its connection lives: it goes over
-// a WebSocket now, not WebRTC (purr_transport.reliable).
+// Whether this machine's own way to the relay in room `number` brings everything, in order: it's a WebSocket now, not
+// WebRTC (purr_transport.reliable).
 bool purrlay_reliable(uint32_t number);
 // The room open on PurrLay, 0 for none.
 uint32_t purrlay_current(void);
