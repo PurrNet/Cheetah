@@ -29,7 +29,7 @@ namespace PurrNet.Cheetah
         [SerializeField] float m_Radius = 0.5f;
         [SerializeField] float m_Height = 2f;
         [SerializeField] bool m_DetectCollisions = true;
-        [Tooltip("Keep this character's collider history for lag-compensated PurrPhysics.Rewind queries. Needs [assembly: Settings(maxRewind = ...)].")]
+        [Tooltip("Keep this character's collider history for lag-compensated PurrPhysics.Rewind queries. Needs Max rewind in Project Settings > PurrNet Cheetah > Match.")]
         [SerializeField] bool m_Rewind;
 
         [NonSerialized] internal Component Entity; // Its object's PurrEntity, once found (PurrControllersShown)

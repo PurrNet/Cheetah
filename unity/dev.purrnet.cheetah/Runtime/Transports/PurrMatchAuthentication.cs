@@ -17,7 +17,7 @@ namespace PurrNet.Cheetah.Unity
     }
 
     /// <summary>
-    /// The game's authenticator (<c>[assembly: Settings(authenticator = ...)]</c>) on PurrNet's connection, so a
+    /// The game's authenticator (<c>[assembly: Settings(authenticator = ...)]</c>, or Project Settings') on PurrNet's connection, so a
     /// player gets its PlayerID once its check accepted it. The package puts one on every NetworkManager that has no
     /// authenticator of its own, before it starts. The player's cookie in PurrNet is its account's SHA-256, which is
     /// what Purr's own networks keep of it: the same account gets the same PlayerID back. <c>onDeniedByServer</c> says why this machine was turned away, as the runner's
@@ -32,12 +32,14 @@ namespace PurrNet.Cheetah.Unity
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Hook()
         {
+            // Whether the game has a check is asked of each scene: a player knows its Project Settings from its first (PurrBuilt)
             SceneManager.sceneLoaded -= Loaded;
-            if (PurrAuthentication.Named != null) SceneManager.sceneLoaded += Loaded;
+            SceneManager.sceneLoaded += Loaded;
         }
 
         static void Loaded(Scene scene, LoadSceneMode mode)
         {
+            if (PurrAuthentication.Named == null) return;
             foreach (var root in scene.GetRootGameObjects())
             {
                 foreach (var manager in root.GetComponentsInChildren<NetworkManager>(true)) Give(manager);

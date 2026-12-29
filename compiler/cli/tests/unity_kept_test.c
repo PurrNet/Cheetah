@@ -128,6 +128,7 @@ static void kept_project(void)
     PURR_REQUIRE(sys_write_text(file_of("project/ProjectSettings/NavMeshAreas.asset"),
         "%YAML 1.1\n--- !u!126 &1\nNavMeshProjectSettings:\n  areas:\n  - name: Walkable\n    cost: 1\n  - name: Mud\n    cost: 3\n"
         "  m_Settings:\n  - agentTypeID: 0\n    agentClimb: 0.75\n  m_SettingNames:\n  - Humanoid\n"));
+    PURR_REQUIRE(sys_write_text(file_of("project/" UNITY_MATCH_PATH), "%YAML 1.1\n--- !u!114 &1\nMonoBehaviour:\n  maxPlayers: 8\n"));
     // An action of the Input System's that the C# reads, whose bindings are in a file only this asks for
     PURR_REQUIRE(sys_write_text(file_of(CSHARP "Aims.identities.json"),
         "{\"version\": 1, \"assembly\": \"Aims\", \"identities\": [],\n"
@@ -237,6 +238,8 @@ static const change changes[] = {
     {"another assembly", CSHARP "Newer.identities.json", NULL, "{\"version\": 1, \"assembly\": \"Newer\", \"identities\": []}", NULL, false, false},
     {"C# that loads scenes", CSHARP "Assembly-CSharp.purr", "\n", "\n// UnityEngine.LoadSceneAt(next, 0)\n", NULL, false, false},
     {"C# that asks physics", CSHARP "Assembly-CSharp.purr", "\n", "\n// UnityQueryFilter(1)\n", NULL, false, false},
+    {"C# that sets the match's settings", CSHARP "Newer.purr", NULL, "settings\n{\n    maxPlayers = 4;\n}\n", NULL, false, false},
+    {"C# that sets none", CSHARP "Newer.purr", NULL, "component settings_of\n{\n}\n", NULL, true, false},
     // What the assets are
     {"a prefab", "project/Assets/Enemy.prefab", "m_IsActive: 1", "m_IsActive: 1 ", NULL, false, false},
     {"a scene", "project/Assets/Fixture/Yard.unity", "m_IsActive: 1", "m_IsActive: 1 ", NULL, false, false},
@@ -254,6 +257,7 @@ static const change changes[] = {
     {"what the NavMesh's areas cost", "project/ProjectSettings/NavMeshAreas.asset", "cost: 3", "cost: 4", NULL, false, false},
     {"C# that no longer asks a NavMesh", CSHARP "Walks.identities.json", "\"navigation\"", "\"navigated\"", NULL, false, false},
     {"the physics settings", "project/ProjectSettings/DynamicsManager.asset", "y: -20,", "y: -2,", NULL, false, false},
+    {"the match's settings", "project/" UNITY_MATCH_PATH, "maxPlayers: 8", "maxPlayers: 9", NULL, false, false},
     {"the build's scenes", "project/ProjectSettings/EditorBuildSettings.asset", NULL, "%YAML 1.1\n--- !u!1045 &1\nEditorBuildSettings:\n  m_Scenes: []\n", NULL, false, false},
     // ...and what purr has of the game and its packages
     {"the components' list", "project/Packages/dev.purrnet.cheetah.generated/components.json", "\n", "\n ", NULL, false, false},

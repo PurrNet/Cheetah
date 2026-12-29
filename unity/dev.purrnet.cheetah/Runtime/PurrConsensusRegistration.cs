@@ -29,7 +29,7 @@ namespace PurrNet.Cheetah.Unity
         const string Website = "https://purrnet.dev";
         const string SignIn = "Sign in to PurrNet under Project Settings > PurrNet Cheetah as a member of this project and try again.";
         const string Setup = "Link a PurrNet project under Project Settings > PurrNet Cheetah, or for a PurrTransport under Tools > PurrNet > PurrServices. Its public key starts with pk_pub_.";
-        const string Players = "Consensus takes 2 to 64 players. Set maxPlayers in [assembly: Settings] to a number from 2 to 64 and build the game again.";
+        const string Players = "Consensus takes 2 to 64 players. Set Max players in Project Settings > PurrNet Cheetah > Match (or maxPlayers in [assembly: Settings]) to a number from 2 to 64 and build the game again.";
         const string ReplayUnavailable = "Could not read replay status. Check the project and the connection to purrnet.dev, then refresh.";
         readonly string site;
         readonly string[] sessions; // What signs this editor in, each tried after the one before is refused

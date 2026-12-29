@@ -20,7 +20,7 @@ namespace PurrNet.Cheetah.Editor
         bool managed;            // One starts the match, `manager` where it's PurrNet's...
         Component manager;
         Component transport;     // ...or this carries it
-        int managerRate, gameTimeout;
+        int managerRate;
         bool transportSays;
         string note;
         Color noteColor;
@@ -32,7 +32,6 @@ namespace PurrNet.Cheetah.Editor
 
         void OnEnable()
         {
-            gameTimeout = GameTimeout(); // Compiled code's, so the same until a reload makes this editor anew
             EditorApplication.update += Watch;
         }
 
@@ -167,6 +166,7 @@ namespace PurrNet.Cheetah.Editor
         // transports have a timeout of their own, which a match on them goes by
         void Timeout()
         {
+            var gameTimeout = PurrMatchSettings.Values.timeout;
             var seconds = serializedObject.FindProperty(PurrRunner.TimeoutField);
             var over = serializedObject.FindProperty(PurrRunner.OverrideTimeoutField);
             var label = new GUIContent("Timeout", seconds.tooltip);
@@ -179,25 +179,6 @@ namespace PurrNet.Cheetah.Editor
             EditorGUILayout.PropertyField(over, new GUIContent("Override Timeout", over.tooltip));
             if (EditorGUI.EndChangeCheck() && over.boolValue) seconds.intValue = gameTimeout;
             if (transportSays) EditorGUILayout.LabelField("On PurrNet, the transport's own timeout decides when a silent player is dropped. This one is used in Consensus rooms and with Session.Connect.", EditorStyles.wordWrappedMiniLabel);
-        }
-
-        // The game's `timeout` setting, as the project's code has it compiled. The attribute is the API's, an assembly
-        // this one doesn't reference, and only an assembly that does reference it can have the setting
-        static int GameTimeout()
-        {
-            foreach (var assembly in PurrLoadedAssemblies.All)
-            {
-                if (assembly.IsDynamic || !assembly.GetReferencedAssemblies().Any(one => one.Name == "PurrNet.Cheetah.Api")) continue;
-                foreach (var said in assembly.GetCustomAttributesData())
-                {
-                    if (said.AttributeType.FullName != "PurrNet.Cheetah.SettingsAttribute") continue;
-                    foreach (var named in said.NamedArguments)
-                    {
-                        if (named.MemberName == "timeout" && named.TypedValue.Value is int seconds) return seconds;
-                    }
-                }
-            }
-            return PurrRunner.DefaultTimeout;
         }
 
         public override void OnInspectorGUI()

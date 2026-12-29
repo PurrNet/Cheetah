@@ -1,0 +1,16 @@
+settings
+{
+}
+
+scene Main { }
+
+singleton Score
+{
+    int points;
+}
+
+[Tick]
+system Game_Count(mut Score score)
+{
+    score.points++;
+}

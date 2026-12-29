@@ -97,7 +97,8 @@ namespace PurrNet.Cheetah.Editor
             {
                 return "a virtual player can't build it. Set the PurrRunner's Start Server Flags to Editor, so the main editor runs the server, and join it from here.";
             }
-            if (!Build(out var why)) return why;
+            var authenticator = PurrMatchSettings.Authenticator(out var why);
+            if (why != null || !Build(out why)) return why;
             var goes = Path.Combine(Folder, Goes);
             // Names in its own folder: a path with letters of another alphabet doesn't reach it on Windows
             var words = new StringBuilder("--one-match --udp-only --while " + Goes);
@@ -105,7 +106,7 @@ namespace PurrNet.Cheetah.Editor
             words.Append(" --port ").Append(runner.port.ToString(CultureInfo.InvariantCulture));
             words.Append(' ').Append(runner.ServerWords());
             if (PurrRunner.IsHere(runner.address)) words.Append(" --local");
-            if (PurrAuthenticatorBuild.Named() == null) words.Append(" --anonymous");
+            if (authenticator == null) words.Append(" --anonymous");
             try
             {
                 File.WriteAllText(goes, "");

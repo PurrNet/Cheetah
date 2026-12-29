@@ -176,7 +176,7 @@ namespace PurrNet.Cheetah.Unity
             if (state.port > seatsMost)
             {
                 runner.NetworkFailed(serial, PurrDisconnect.Failed, $"This game takes up to {state.port} players and the installed PurrNet " +
-                    $"plays Consensus with up to {seatsMost}. Update PurrNet, or set maxPlayers to {seatsMost} or fewer in [assembly: Settings].");
+                    $"plays Consensus with up to {seatsMost}. Update PurrNet, or set Max players to {seatsMost} or fewer in Project Settings > PurrNet Cheetah > Match (or maxPlayers in [assembly: Settings]).");
                 return;
             }
             var room = request();

@@ -23,6 +23,7 @@ public class Asker : SimulatedIdentity
     public bool found;
     public int onIsland;
     public List<Vector3> islandCorners = new List<Vector3>();
+    public int rewind; // The match's Max rewind in milliseconds, which Project Settings has (Game.cs). A float is shown smoothed
 
     [On<Events.Spawned>]
     void Begin()
@@ -37,10 +38,11 @@ public class Asker : SimulatedIdentity
     }
 
     [Simulate]
-    void Answer()
+    void Answer(in PurrNet.Cheetah.Builtins.Time time)
     {
         if (answered) return;
         answered = true;
+        rewind = (int)(time.maxRewind * 1000);
         var path = new List<Vector3>();
         var large = Navigation.For("Large");
         for (var i = 0; i < from.Count; i++)
