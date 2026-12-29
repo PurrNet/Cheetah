@@ -812,6 +812,22 @@ static void shape_crowded(const int kind, const char *words, const int64_t on)
     purr_refused_shape("Box3D", shape_words[kind], words, joint_place(on, at), 3, "no room", why);
 }
 
+// Meshes of entities with no body, but for one that's off or has nothing in it yet
+void b3t_say_mesh_alone(purr_rows *rows)
+{
+    if (projecting) return;
+    const purr_entity *const entities = purr_rows_entities(rows);
+    const int32_t *lanes[sizeof(mesh_collider) / 4];
+    for (size_t j = 0; j < sizeof(mesh_collider) / 4; j++) lanes[j] = purr_rows_ints(rows, 0, j * 4);
+    for (uint32_t i = 0; i < purr_rows_count(rows); i++) {
+        mesh_collider s;
+        for (size_t j = 0; j < sizeof(mesh_collider) / 4; j++) memcpy((uint8_t *)&s + j * 4, &lanes[j][i], 4);
+        if (s.off || (purr_list_count(s.vertices) == 0 && purr_list_count(s.baked) == 0)) continue;
+        purr_refused_shape("Box3D", shape_words[3], purr_entity_words(rows->entities, entities[i]), NULL, 3, "no body",
+                           "it has no body. Give it a static one");
+    }
+}
+
 // Says why an entity's shape wasn't made: nothing else of a match does
 static void shape_said(const purr_entity entity, const int64_t on, const int kind, const void *data)
 {

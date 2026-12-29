@@ -1,0 +1,74 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "body-under-base";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Pickup
+{
+    int spins;
+    int touches;
+    float3 at;
+}
+
+component Coin
+{
+    int points = 1;
+    int risen;
+}
+
+component Finder
+{
+    float3 found;
+}
+
+component CoinBox { }
+
+[Tick]
+system Pickup_spin(mut Pickup purrSelf, mut Body purrBody, Time purrTime)
+{
+    purrSelf.spins += 1;
+    purrBody.rotation = (purrBody.rotation * quaternion.AxisAngle(float3(0, 1, 0), purrTime.delta));
+}
+
+event(Touched) Pickup_touched(mut Pickup purrSelf, Body purrBody)
+{
+    purrSelf.touches += 1;
+    purrSelf.at = purrBody.position;
+}
+
+void Pickup_lift() given (mut Body purrBody)
+{
+    purrBody.position = (purrBody.position + float3(0.0, 0.5, 0.0));
+}
+
+[Tick]
+system Coin_rise(mut Coin purrSelf)
+{
+    if (purrSelf.risen > 3)
+    {
+        return;
+    }
+    purrSelf.risen += 1;
+    Pickup_lift();
+}
+
+[Tick]
+system Finder_look(mut Finder purrSelf, query (with Pickup) purrAllPickup, World purrWorld)
+{
+    foreach (var purrRow1 in purrAllPickup)
+    {
+        purrSelf.found = purrWorld.Get<Body>(purrRow1.entity).position;
+    }
+}
+
+event(EarlySpawned) Finder_start(with Main)
+{
+    Spawn(CoinBox, Coin, Pickup, Body { position = float3(3.0, 0.0, 0.0), type = BodyType.Static }, Sphere { sensor = true });
+    Spawn(Finder, Transform);
+}

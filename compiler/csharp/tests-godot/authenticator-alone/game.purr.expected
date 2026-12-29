@@ -1,0 +1,21 @@
+settings
+{
+}
+
+scene Main { }
+
+component Mover
+{
+    float Speed = 1.0;
+}
+
+event(EarlySpawned) Mover_Setup(with Main)
+{
+    Spawn(Mover { Speed = 4.0 }, Transform);
+}
+
+[Tick]
+system Mover_Move(mut Transform transform, Mover mover, Time time)
+{
+    transform.localPosition += float3(1, 0, 0) * mover.Speed * time.delta;
+}

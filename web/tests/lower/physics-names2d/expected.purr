@@ -1,0 +1,76 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box2D;
+settings
+{
+    title = "physics-names2d";
+    rightHanded = true;
+}
+
+scene Main { }
+
+event Hit
+{
+    int damage = 1;
+}
+
+component Circle
+{
+    int radius = 1;
+}
+
+component Box
+{
+    int size = 3;
+}
+
+component Ball
+{
+    int bumps;
+    int near;
+}
+
+component Level { }
+
+component Marble { }
+
+event(Box2D.Hit h) Ball_bump(with Ball)
+{
+    if (h.speed > 0.0)
+    {
+        this.Send(Hit { damage = 2 });
+    }
+}
+
+event(Hit h) Ball_hit(mut Ball purrSelf)
+{
+    purrSelf.bumps += h.damage;
+}
+
+[Tick]
+system Ball_look(mut Ball purrSelf, Physics purrPhysics)
+{
+    purrSelf.near = purrOverlapCircle2D(purrPhysics, Box2D.Circle { radius = 2.0 }, float2(0, 0), 0.0, false, QueryFilter { category = -1 }).count;
+}
+
+event(EarlySpawned) Ball_start(with Main)
+{
+    purrAttachParts_Level(Spawn(Level, Body { type = BodyType.Static }, Box2D.Box { size = float2(2.5, 0.5), offset = float2(1.5, 0.5) }));
+    Spawn(Marble, Ball, Body, Box2D.Circle);
+    Spawn(Circle, Transform);
+    Spawn(Box, Transform);
+}
+
+Entity<Level> purrAttachParts_Level(Entity<Level> owner)
+{
+    Spawn(Part { of = owner }, Box2D.Box { size = float2(0.5, 1.0), offset = float2(0.5, 1.25) });
+    Spawn(Part { of = owner }, Box2D.Box { size = float2(0.5, 1.0), offset = float2(2.5, 1.25) });
+    Spawn(Part { of = owner }, Chain { points = [float2(0.0, 0.0), float2(3.0, 0.0), float2(3.0, 2.0), float2(2.0, 2.0), float2(2.0, 1.0), float2(1.0, 1.0), float2(1.0, 2.0), float2(0.0, 2.0)], loop = true });
+    return owner;
+}
+
+List<Entity> purrOverlapCircle2D(Physics physics, Box2D.Circle shape, float2 at, float angle, bool includeSensors, QueryFilter filter)
+{
+    if (physics.Overlap(shape, at, angle, out var found, includeSensors, filter)) return found;
+    return [];
+}

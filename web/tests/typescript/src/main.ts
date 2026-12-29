@@ -397,6 +397,9 @@ try {
     check("the next inner iteration reads the previous write", Board.sum === 25, String(Board.sum));
     ball.countSeats();
     await frames("the nested helper visited both seats", () => sim.entities(Board)[0]?.score === 17);
+    Ball.addSum(-5);
+    await frames("the static command ran", () => Board.sum === 20);
+    check("a static @command is called on its class", Board.sum === 20, String(Board.sum));
     check("a helper on another entity sees seats in spawn order", Board.order === 12, String(Board.order));
     check("the outer query sees the nested helper's writes", Board.observed === 1417, String(Board.observed));
     const board = sim.entities(Board)[0]!;

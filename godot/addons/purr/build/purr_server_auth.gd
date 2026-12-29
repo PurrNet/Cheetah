@@ -38,7 +38,7 @@ func publish(server: String, release: bool, system: String, purr: String) -> boo
 	if _system == "linux" and not (PurrTargets.here() == "linux" and Engine.get_architecture_name() == "x86_64"):
 		_purr = purr
 	var stem := ProjectSettings.globalize_path(server)
-	var path := PurrAuthentication.named()
+	var path := script_asked()
 	if path == "":
 		return _csharp(stem, release) and (not FileAccess.file_exists(stem + ".authenticator") or _tried(stem, purr, "dotnet"))
 	var why := PurrAuthentication.problem(path)
@@ -323,11 +323,27 @@ func _csharp(stem: String, release: bool) -> bool:
 	return true
 
 
+## Whether a class of the game's C# checks who joins: `[assembly: Settings(authenticator = ...)]` names it. It goes before a
+## script Project Settings names, as the attribute's other settings do before theirs
+static func in_csharp() -> bool:
+	return ClassDB.class_exists(&"CSharpScript") and names_authenticator("res://")
+
+
+## The script that checks who joins, by its path: the one Project Settings names, "" for none or where a C# class does
+static func script_asked() -> String:
+	var path := PurrAuthentication.named()
+	return path if path == "" or not in_csharp() else ""
+
+
+## C# that names an authenticator, but in a comment
+const NAMES := "(?m)^(?:(?!(?<!:)//).)*\\bauthenticator\\s*=\\s*typeof\\b"
+
+
 # Whether any of the game's C# names an authenticator at all: without one its C# isn't built again
 # (A static var keeping the RegEx, read here, would tie this script to itself and leak it at exit: it's made per look)
 static func names_authenticator(dir: String, naming: RegEx = null) -> bool:
 	if naming == null:
-		naming = RegEx.create_from_string("\\bauthenticator\\s*=\\s*typeof\\b")
+		naming = RegEx.create_from_string(NAMES)
 	for file in DirAccess.get_files_at(dir):
 		if file.get_extension() == "cs" and naming.search(FileAccess.get_file_as_string(dir.path_join(file))):
 			return true
