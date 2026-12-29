@@ -23,6 +23,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { FIELDS, writer } from "../generate.mjs";
 import * as objects from "../named.mjs";
+import { purrcSaid } from "../purrc_said.mjs";
 
 const web = join(dirname(fileURLToPath(import.meta.url)), "../../../web");
 const IMPORT = 'import { Events, Match, on, Quat, Simulated, simulate, Vec2, Vec3, type f32, type i32 } from "@purrnet/cheetah";\n';
@@ -206,7 +207,7 @@ export default async function typescript(options) {
             writeFileSync(join(game, "game.purr.map"), lowered.map);
             const { said, ended } = await play(options.purr, game);
             const leaks = new Map();
-            for (const [, name, message] of said.matchAll(/(\w+)\.ts\(\d+,\d+\): error: (.*)/g)) if (!leaks.has(name)) leaks.set(name, { leak: message });
+            for (const [, name, message] of purrcSaid(said).matchAll(/(\w+)\.ts\(\d+,\d+\): error: (.*)/g)) if (!leaks.has(name)) leaks.set(name, { leak: message });
             if (leaks.size) {
                 without([...leaks]);
                 continue;

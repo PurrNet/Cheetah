@@ -27,6 +27,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FIELDS, writer } from "../../generate.mjs";
+import { purrcSaid } from "../../purrc_said.mjs";
 import * as handed from "./handed.mjs";
 import * as objects from "../../named.mjs";
 
@@ -294,7 +295,7 @@ export function csharp(options, { engine, print }) {
             const at = readFileSync(join(game, "game.purr.map"), "utf8").split("\n").map(l => l.split("\t")).filter(l => l.length > 2)
                 .map(l => [Number(l[0]), of.get(basename(l[1], ".cs"))]);
             const leaks = new Map();
-            for (const [, path, line, message] of run.said.matchAll(/^(.*?\.(?:cs|purr))[:(](\d+)[:,]\d+\)?: error: (.*)$/gm)) {
+            for (const [, path, line, message] of purrcSaid(run.said).matchAll(/^(.*?\.(?:cs|purr))[:(](\d+)[:,]\d+\)?: error: (.*)$/gm)) {
                 const name = path.endsWith(".cs") ? of.get(basename(path.replaceAll("\\", "/"), ".cs")) : at.filter(([l]) => l <= Number(line)).pop()?.[1];
                 if (left.some(c => c.name === name) && !leaks.has(name)) leaks.set(name, { leak: message });
             }

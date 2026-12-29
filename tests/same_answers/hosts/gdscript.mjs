@@ -9,6 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FIELDS, writer } from "../generate.mjs";
 import * as objects from "../named.mjs";
+import { purrcSaid } from "../purrc_said.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -130,7 +131,7 @@ export default function gdscript(options) {
                 { encoding: "utf8", timeout: 300000, maxBuffer: 1 << 28, env: { ...process.env, PURR_HIDDEN: "1" } });
             const said = (run.stdout + run.stderr).replace(/\r/g, "");
             const leaks = new Map();
-            for (const [, name, message] of said.matchAll(/(\w+)\.gd\(\d+,\d+\): error: (.*)/g)) if (!leaks.has(name)) leaks.set(name, message);
+            for (const [, name, message] of purrcSaid(said).matchAll(/(\w+)\.gd\(\d+,\d+\): error: (.*)/g)) if (!leaks.has(name)) leaks.set(name, message);
             if (leaks.size) {
                 for (const [name, leak] of leaks) answers.set(name, { leak });
                 left = left.filter(c => !leaks.has(c.name));

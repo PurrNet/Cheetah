@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FIELDS, generate, smaller, writer } from "./generate.mjs";
+import { purrcSaid } from "./purrc_said.mjs";
 import { judge, readCases } from "./run.mjs";
 
 const binary = { "*": 12, "/": 12, "%": 12, "+": 11, "-": 11, "<<": 10, ">>": 10, "<": 9, ">": 9, "<=": 9, ">=": 9,
@@ -97,4 +98,10 @@ test("what is judged", () => {
     assert.equal(judge(differs, ["1"], ["2"]), null);
     assert.match(judge(differs, ["1"], ["1"]), /no longer/);
     assert.throws(() => readCases("### A: maybe\nx", "f.txt"), /f\.txt/);
+});
+
+test("what purrc says of Purr written wrong is the error's own words", () => {
+    const said = "gate.gd(7,2): error: PUR0002: Cheetah made this line into Purr that doesn't compile\r\n    7 | \tspeed = absf(speed)\r\n      | \t^\r\n"
+        + "      = note: game.purr:35:23: Math has no function 'Abz'\r\n      = note: its Purr: a = Math.Abz(a);\r\ngate.gd(9,1): error: this can't change\r\n   9 | x\r\n";
+    assert.equal(purrcSaid(said), "gate.gd(7,2): error: PUR0002: game.purr:35:23: Math has no function 'Abz' | its Purr: a = Math.Abz(a);\ngate.gd(9,1): error: this can't change\n   9 | x\n");
 });

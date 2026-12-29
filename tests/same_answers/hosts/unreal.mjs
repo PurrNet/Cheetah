@@ -15,6 +15,7 @@ import { availableParallelism } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FIELDS, writer } from "../generate.mjs";
+import { purrcSaid } from "../purrc_said.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 // The programs of one executable, and how often a class in the match may be left out before what remains is run
@@ -200,7 +201,7 @@ export default function unreal(options) {
                 + "prefab Class_ASimulatedActor { ASimulatedActor; Transform; }\n" + left.map(c => `prefab Class_A${c.name} { ASimulatedActor; A${c.name}; Transform; }\n`).join(""));
             const played = await run(options.purr, ["run", game, "--frames", "4"], 300);
             const leaks = new Map();
-            for (const [, path, message] of played.said.matchAll(/^(.+?)(?:\(\d+,\d+\)|:\d+:\d+): error: (.*)$/gm)) {
+            for (const [, path, message] of purrcSaid(played.said).matchAll(/^(.+?)(?:\(\d+,\d+\)|:\d+:\d+): error: (.*)$/gm)) {
                 const name = basename(path.replaceAll("\\", "/"), ".cpp");
                 if (!known.has(name)) throw Error(`an error of no program: ${path}: ${message}`);
                 if (!leaks.has(name)) leaks.set(name, message);
