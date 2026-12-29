@@ -312,6 +312,10 @@ or a height map in a scene code instantiates (PGD0088: use a convex shape on wha
 code (PGD0015; PGC0003 in C#: scale a node it's under). A game has 2D physics or 3D, not both (PGD0091 in GDScript,
 PGC0002 in C#).
 
+**Left out, each with a warning** (PGD0092): a `StaticBody3D`'s **Constant Linear** or **Angular Velocity** (a conveyor belt)
+and an `Area3D`'s **Gravity** or **Damp Space Override**: keep what enters and leaves a `SimulatedArea3D` in a list, and push
+each from its tick. A body an `AnimationPlayer` moves stays where the scene has it: move it from its own script's tick.
+
 ### A body under a node that moves
 
 As in Godot, a `StaticBody3D`, an `AnimatableBody3D` and an `Area3D` go with the node they're under, at any depth: a wall
