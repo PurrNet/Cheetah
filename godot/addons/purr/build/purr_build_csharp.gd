@@ -444,7 +444,8 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	_navigation = PurrBuildNavigation.new()
 	var classes_met := {}   # the classes the nodes of the match's scenes are, with those they extend
 	_navigation.walks = typeof(idents_root) == TYPE_DICTIONARY and idents_root.get("navigation_agents", false)
-	_navigation.grounds = typeof(idents_root) == TYPE_DICTIONARY and idents_root.get("navigation_ground", false)
+	for by: Variant in idents_root.get("navigation_ground", []) if typeof(idents_root) == TYPE_DICTIONARY else []:
+		_navigation.grounds[by if by != null else ""] = true
 	_navigation.asked = _navigation.walks or typeof(idents_root) == TYPE_DICTIONARY and not idents_root.get("navigation", []).is_empty()
 	_navigation.classes_on = _classes_on
 	for ident: Dictionary in ident_list.filter(func(one: Variant) -> bool: return typeof(one) == TYPE_DICTIONARY):

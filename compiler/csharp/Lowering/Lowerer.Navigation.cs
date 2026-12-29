@@ -167,7 +167,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (IsSetGround(method))
             {
-                setsGround = true;
+                groundBy.Add(NavigationAsker(call));
                 var on = ArgumentFor(call, method, 0);
                 string entity = code != null && SelfEntity(on, code) ? OwnEntity(call) : OrNone(on, EntityText(on));
                 return "Navigation.SetGround(" + entity + ", " + Expression(ArgumentFor(call, method, 1)) + ")";
@@ -196,7 +196,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // ---- The ground code gives an object ----
 
-        bool setsGround; // The game's code gives an object ground, so a call that asks the baked NavMeshes may walk that alone
+        readonly List<INamedTypeSymbol> groundBy = new List<INamedTypeSymbol>(); // Whose code gives an object ground (NavigationAsker), so a call that asks the baked NavMeshes may walk that alone
 
         static bool IsSetGround(IMethodSymbol method) => method.Name == "SetGround" && IsNavigationType(method.ContainingType);
 
@@ -280,8 +280,8 @@ namespace PurrNet.Cheetah.CSharp
             var json = new StringBuilder();
             if (asksForAgents)
                 json.Append(",\n  \"navigation_agents\": true"); // The match's agents walk them (Unity.Agents)
-            if (setsGround)
-                json.Append(",\n  \"navigation_ground\": true"); // ...or the ground the code makes, so one that isn't baked is no fault
+            if (groundBy.Count > 0)
+                json.Append(",\n  \"navigation_ground\": [").Append(string.Join(", ", groundBy.Select(BakedFor).Distinct().OrderBy(by => by, StringComparer.Ordinal).Select(by => by == "" ? "null" : Json(by)))).Append("]"); // ...or the ground the code makes, so one that isn't baked is no fault
             if (navigationAsks.Count == 0)
                 return json.ToString();
             json.Append(",\n  \"navigation\": [");
@@ -289,12 +289,15 @@ namespace PurrNet.Cheetah.CSharp
             {
                 var ask = navigationAsks[i];
                 var span = ask.At.GetLocation().GetLineSpan();
-                bool scenes = ask.By != null && !madeInCode.Any(made => IsUnder(made, ask.By));
+                string by = BakedFor(ask.By);
                 json.Append(i == 0 ? "\n" : ",\n").Append("    { \"agent\": ").Append(ask.Agent == null ? "null" : Json(ask.Agent)).Append(", \"said\": ").Append(Json(ask.Said))
                     .Append(", \"file\": ").Append(Json(path(span.Path))).Append(", \"line\": ").Append((span.StartLinePosition.Line + 1).ToString(CultureInfo.InvariantCulture))
-                    .Append(", \"class\": ").Append(scenes ? Json(Qualified(ask.By)) : "null").Append(" }");
+                    .Append(", \"class\": ").Append(by == "" ? "null" : Json(by)).Append(" }");
             }
             return json.Append("\n  ]").ToString();
         }
+
+        // The class a scene of the match has to have for this one's code to run, "" where it runs whatever the scenes have
+        string BakedFor(INamedTypeSymbol asker) => asker == null || madeInCode.Any(made => IsUnder(made, asker)) ? "" : Qualified(asker);
     }
 }

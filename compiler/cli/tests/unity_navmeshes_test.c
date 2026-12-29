@@ -367,7 +367,10 @@ PURR_TEST(unity_navmeshes_asked_for_an_agent_type_there_is_none_for)
     sys_remove(SCRATCH "/Assets/Island.prefab.meta");
     PURR_CHECK(!bake_saying(&s, said, sizeof said));
     PURR_CHECK(has(said, "Assets/Thing.cs:5: error: Navigation.FindPath asks a baked NavMesh, and the match has none. Add a NavMeshSurface to a scene or "
-                         "prefab of the match, press Bake on it and save, or make one in code with NavMesh.FromMesh\n"));
+                         "prefab of the match, press Bake on it and save, or give an object ground made in code with Navigation.SetGround\n"));
+    unity_sources_free(&s);
+    make_project(none, FACTS(FIND "], \"navigation_ground\": [\"Raft\"], \"unused\": [")); // Which such a call walks too
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
     unity_sources_free(&s);
     make_project(unseen, FACTS(ASK("Navigation.For(\\\"Large\\\").FindPath", "\"Large\"", "9")));
     PURR_CHECK(bake_saying(&s, said, sizeof said) && lacks(said, "error"));
@@ -497,7 +500,7 @@ PURR_TEST(unity_agents_that_cant_walk)
     unity_sources_free(&s);
     // Any agent walks the ground the game's code makes
     static const char *const alone[] = {OBJECT(11, "Troll") AGENT(11, 2, "1", "  m_AgentTypeID: -1372625422\n"), NULL};
-    make_project(alone, AGENTS(", \"navigation_ground\": true"));
+    make_project(alone, AGENTS(", \"navigation_ground\": [\"Raft\"]"));
     PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
     unity_sources_free(&s);
     make_project(alone, AGENTS(""));
@@ -515,7 +518,7 @@ PURR_TEST(unity_agents_a_class_needs)
     static const char needs[] =
         "{\"version\": 1, \"assembly\": \"Game\", \"identities\": [{\"name\": \"Thing\", \"class\": \"Thing\", "
         "\"file\": \"Assets/Thing.cs\", \"line\": 1, \"fields\": [], \"requires\": [\"Navigation.Agent\"], \"methods\": [], \"commands\": []}], "
-        "\"navigation_agents\": true, \"navigation_ground\": true}\n";
+        "\"navigation_agents\": true, \"navigation_ground\": [null]}\n";
     static const char *const without[] = {
         OBJECT(11, "Bare") SIMULATED(11, 2),
         OBJECT(12, "Unitys") SIMULATED(12, 2) "--- !u!195 &1203\nNavMeshAgent:\n  m_GameObject: {fileID: 1200}\n  m_Enabled: 1\n  m_Speed: 3.5\n",

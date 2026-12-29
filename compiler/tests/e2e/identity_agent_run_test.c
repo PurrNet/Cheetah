@@ -1,6 +1,6 @@
 // The package's PurrNavMeshAgent in a game written in C# (compiler/csharp/tests/identity-agent, whose lowered Purr this is),
 // run with the Navigation package at 50 ticks a second on ground its code makes: one that chases by its own class, one whose
-// class moves it, and three another object sends through its references.
+// class moves it, three another object sends through its references, and one kept in the tick that makes it.
 
 #include <math.h>
 #include <stdio.h>
@@ -21,6 +21,7 @@ static purr_world world;
     }
 FIND(Chaser)
 FIND(Cart)
+FIND(Den)
 FIND(Island)
 FIND(Prey)
 FIND(Shepherd)
@@ -127,6 +128,27 @@ PURR_TEST(identity_agent_run_through_references)
     PURR_CHECK(purr_get_Navigation_Agent(&world, s.dog).speed == 6 && purr_get_Navigation_Agent(&world, s.dog).way.route.any);
     ticks(250);
     PURR_CHECK(near(at(s.dog), 1, 0, 1, 0.01f) && near(at(sheep), 1, 0, 1, 0.01f));
+    purr_world_free(&world);
+}
+
+// The agent of an object made this tick is kept in a field: null until the tick ends, and told where to go from the next one
+PURR_TEST(identity_agent_run_kept_as_its_made)
+{
+    start();
+    const purr_entity one = find_Den();
+    Den d = purr_get_Den(&world, one);
+    d.opens = true;
+    PURR_REQUIRE(purr_set_Den(&world, one, d));
+    ticks(1);
+    d = purr_get_Den(&world, one);
+    PURR_CHECK(!d.hunts);
+    PURR_REQUIRE(purr_has_Navigation_Agent(&world, d.wolf));
+    ticks(1);
+    const purr_entity wolf = d.wolf;
+    d = purr_get_Den(&world, one);
+    PURR_CHECK(d.hunts && d.wolf.birth == wolf.birth && purr_get_Navigation_Agent(&world, wolf).speed == 6);
+    ticks(250);
+    PURR_CHECK(near(at(wolf), 9, 0, 8, 0.01f));
     purr_world_free(&world);
 }
 

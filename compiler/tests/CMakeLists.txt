@@ -1159,11 +1159,14 @@ if(NOT PURR_TOOLS_ONLY)
         "${CMAKE_CURRENT_BINARY_DIR}/identity_car_run/game.purr"
         PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
     target_link_libraries(purrc_e2e_identity_car_run PRIVATE purr_box3d)
-    # ...and the package's PurrNavMeshAgent: one that chases by its own object's class, one its class moves, and three another
-    # object sends through its references, on ground the game's code makes (compiler/csharp/tests/identity-agent)
-    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-agent/identity-agent.purr.expected"
-        "${CMAKE_CURRENT_BINARY_DIR}/identity_agent_run/game.purr" COPYONLY)
+    # ...and the package's PurrNavMeshAgent: one that chases by its own object's class, one its class moves, three another
+    # object sends through its references, and one whose maker keeps it in the tick that makes it, on ground the game's code makes (compiler/csharp/tests/identity-agent)
+    foreach(file identity-agent.purr.expected objects.tprefab)
+        string(REPLACE "identity-agent.purr.expected" "game.purr" to "${file}")
+        configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-agent/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_agent_run/${to}" COPYONLY)
+    endforeach()
     purr_e2e_test(identity_agent_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_agent_run/game.purr"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_agent_run/objects.tprefab" e2e/identity_agent_run_scene.purr
         PACKAGES Navigation "${PROJECT_SOURCE_DIR}/packages/navigation/navigation.purr"
         "${PROJECT_SOURCE_DIR}/packages/navigation/walker.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/agent.purr"
         "${PROJECT_SOURCE_DIR}/packages/navigation/follower.purr"

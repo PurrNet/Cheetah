@@ -111,7 +111,7 @@ static void navmeshes_facts_read(const json *facts)
     }
     const json *agents = json_get(facts, "navigation_agents"), *ground = json_get(facts, "navigation_ground");
     if (agents && agents->kind == JSON_TRUE) navmeshes_asked = agents_asked = true;
-    if (ground && ground->kind == JSON_TRUE) navmeshes.ground = true;
+    if (ground && ground->kind == JSON_ARRAY && ground->count) navmeshes.ground = true; // Whose code does, which its scenes and prefabs may all have
 }
 
 // ---------------------------------------------------------------------------
@@ -579,8 +579,8 @@ static char *navmeshes_take(char **wanted)
     }
     free(*wanted);
     *wanted = t.s;
-    // While one is still to be exported, which agent type it's for isn't known
-    for (int i = 0; i < navmeshes.ask_count && !missing; i++) {
+    // While one is still to be exported, which agent type it's for isn't known. Ground the code makes is any's
+    for (int i = 0; i < navmeshes.ask_count && !missing && !navmeshes.ground; i++) {
         const navmesh_ask *a = &navmeshes.asks[i];
         sb problem = {0}, fix = {0};
         if (!a->agent && agents.count) continue;

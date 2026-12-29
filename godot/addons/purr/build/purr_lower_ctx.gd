@@ -7659,9 +7659,7 @@ func _navigation_call(e: Dictionary, name: String) -> Array:
 		err(e, "PGD0022", "`Navigation.%s(%s[, mask])` takes %d or %d arguments." % [name, takes[1], takes[0], takes[0] + 1])
 		return ["", ""]
 	var mask: String = args[takes[0]][0] if args.size() > takes[0] else "-1"
-	# (a static function's callers may be any)
-	var whose: String = fclass if lower._classes.has(fclass) and not lower._find_func_any(fclass, fname).get("static", false) else ""
-	var ask := {"agent": "", "said": "Navigation." + name, "at": "%s:%d:%d" % [lower._file.trim_prefix("res://"), e.get("line", 0), e.get("col", 1)], "class": whose}
+	var ask := {"agent": "", "said": "Navigation." + name, "at": "%s:%d:%d" % [lower._file.trim_prefix("res://"), e.get("line", 0), e.get("col", 1)], "class": _navigates()}
 	if not planning and not lower.navigation_asks.has(ask):   # (an ancestor's function is lowered for each class that has it)
 		lower.navigation_asks.append(ask)
 	match name:
@@ -7677,6 +7675,11 @@ func _navigation_call(e: Dictionary, name: String) -> Array:
 	return ["Godot.NavBakedNearest(%s, %s)" % [args[0][0], mask], "Navigation.NearestPoint"]
 
 
+# Whose code a navigation call is: "" for a static function, whose callers may be any
+func _navigates() -> String:
+	return fclass if lower._classes.has(fclass) and not lower._find_func_any(fclass, fname).get("static", false) else ""
+
+
 # `Navigation.set_ground(self, mesh)`: what the code's agents and `Navigation.find_path` walk is then not only what's baked
 func _set_ground(e: Dictionary, args: Array) -> Array:
 	if args.size() != 2 or not (args[0][1] == "Entity" or args[0][1].begins_with("Entity:")) or args[1][1] != "Navigation.NavMesh":
@@ -7685,7 +7688,7 @@ func _set_ground(e: Dictionary, args: Array) -> Array:
 	if _flat_node(args[0][1]):
 		err(e, "PGD0022", "`Navigation.set_ground` is for a 3D node, as ground lies across x and z with y up. For a 2D game keep the mesh in a field, and ask that one: `ground.find_path(from, to, corners)`.")
 		return ["", ""]
-	lower.navigation.grounds = true
+	lower.navigation.grounds[_navigates()] = true
 	return ["Navigation.SetGround(%s, %s)" % [args[0][0], args[1][0]], "void"]
 
 

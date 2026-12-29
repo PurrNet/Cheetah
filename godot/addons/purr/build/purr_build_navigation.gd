@@ -27,8 +27,9 @@ const AGENT := "Navigation.Follower"
 var asked := false
 ## Whether it asks an agent the way: a match whose code doesn't has none of those
 var walks := false
-## Whether it gives a node ground it makes (`Navigation.set_ground`), which an agent walks as it does a baked one
-var grounds := false
+## The classes whose code gives a node ground it makes (`Navigation.set_ground`), which an agent walks as it does a baked one: ""
+## where any may run it, as `write`'s asks say
+var grounds := {}
 ## The simulated classes whose code has a node's own agent, each with how it is said to, and which of them a node of the
 ## match is, as [node]: what `settle` holds the scenes to
 var askers := {}
@@ -282,6 +283,9 @@ func write(source: String, host: String, asks: Array, on: Dictionary) -> String:
 	var held := asks.filter(func(ask: Dictionary) -> bool: return ask["class"] == "" or on.has(ask["class"])).map(
 		func(ask: Dictionary) -> Dictionary: return {"said": ask.said, "agent": ask.agent, "at": ask.at, "anyone": ask["class"] == ""})
 	var walkers := _walkers.keys().filter(func(key: String) -> bool: return _walkers[key].has("used"))
-	if not walkers.is_empty() and not grounds:
+	if not walkers.is_empty():
 		held.append({"said": "%s is a PurrNavigationAgent3D that" % _walkers[walkers[0]].said, "agent": "", "at": walkers[0].get_slice("|", 0), "anyone": false, "walks": true})
-	return PurrBuildBaked.write(source, FILE, host, "navmeshes", {"meshes": keys.map(_mesh), "asks": held} if asked else {}, ["asks"])
+	var its := {"meshes": keys.map(_mesh), "asks": held}
+	if grounds.keys().any(func(by: String) -> bool: return by == "" or on.has(by)):
+		its["ground"] = true
+	return PurrBuildBaked.write(source, FILE, host, "navmeshes", its if asked else {}, ["asks"])

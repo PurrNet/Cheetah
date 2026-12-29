@@ -341,7 +341,12 @@ func _ground_of_code() -> void:
 	var makes := _script("extends SimulatedIdentity\n\nvar ready_ := false" + TICKS + "\tif not ready_:\n\t\tready_ = true\n\t\tvar floor_ := Geometry.MeshData.new()\n\t\tNavigation.set_ground(self, Navigation.NavMesh.from_mesh(floor_))\n")
 	_case("ground code gives a node, for who walks", _lower(_root([_node(Node3D.new(), "Floor", makes, []), _node(Node3D.new(), "Guard", s, [_agent()])]), [makes, s]),
 		["Navigation.SetGround(this, Navigation.FromMesh("])
-	_held("...so no baked one has to be there", written.meshes.is_empty() and written.asks.is_empty(), written)
+	_held("...so no baked one has to be there", written.meshes.is_empty() and written.get("ground", false), written)
+	var asks := _script(ASKS)
+	_case("...and for who asks a path over it", _lower(_root([_node(Node3D.new(), "Floor", makes, []), _node(Node3D.new(), "Asker", asks, [])]), [makes, asks]), ["Navigation.BakedPath(\"\", "])
+	_held("...with none baked", written.meshes.is_empty() and written.get("ground", false), written)
+	_case("ground of a script the match has no node of", _lower(_root([_region("Ground"), _node(Node3D.new(), "Asker", asks, [])]), [makes, asks]), [])
+	_held("...is none", written.asks.size() == 1 and not written.has("ground"), written)
 	s = _script("extends SimulatedIdentity" + TICKS + "\tNavigation.set_ground(self)\n")
 	_case("ground with no mesh", _lower(_root([]), [s]), [], ["PGD0022 `Navigation.set_ground(node, mesh)` takes a simulated node and a `Navigation.NavMesh`"])
 	s = _script("extends SimulatedIdentity2D" + TICKS + "\tNavigation.set_ground(self, Navigation.NavMesh.from_mesh(Geometry.MeshData.new()))\n")

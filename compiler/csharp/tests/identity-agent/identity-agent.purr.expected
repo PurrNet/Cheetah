@@ -101,6 +101,27 @@ system Chaser_Tune(mut Chaser chaser, mut Navigation.Agent agent)
     agent.enabled = true;
 }
 
+component Den
+{
+    Prefab wolfPrefab;
+    float3 prey;
+    bool opens;
+    Entity<Navigation.Agent> wolf;
+    bool hunts;
+}
+
+[Tick]
+system Den_Hunt(Transform transform, mut Den den, mut World world)
+{
+    if (!den.opens) return;
+    if (world.Has<Navigation.Agent>(den.wolf)) den.hunts = AgentSetDestination(world, den.wolf, den.prey);
+    else
+    {
+        var made = Spawn(den.wolfPrefab, Transform { localPosition = transform.position, localRotation = quaternion.identity });
+        den.wolf = Entity<Navigation.Agent>(made);
+    }
+}
+
 component Island
 {
     float drift;
