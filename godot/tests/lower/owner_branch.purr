@@ -19,7 +19,7 @@ event(PlayerJoined purrEvent) ArenaOwner__on_joined(with ArenaOwner, World world
         e__owner = purrEvent.player;
         e__owned = true;
     }
-    Godot.Scenes.SpawnPawnUnder(world, this, 0, e__position, e__rotation, e, e__owned, e__owner);
+    Godot.Scenes.SpawnPawnUnder(this, 0, e__position, e__rotation, e, e__owned, e__owner);
     Pawn plain = Godot.Scenes.Pawn(0, out var plain__position, out var plain__rotation);
     mut PlayerID plain__owner = default;
     mut bool plain__owned = false;
@@ -30,7 +30,7 @@ event(PlayerJoined purrEvent) ArenaOwner__on_joined(with ArenaOwner, World world
         plain__owner = default;
         plain__owned = false;
     }
-    Godot.Scenes.SpawnPawnUnder(world, this, 0, plain__position, plain__rotation, plain, plain__owned, plain__owner);
+    Godot.Scenes.SpawnPawnUnder(this, 0, plain__position, plain__rotation, plain, plain__owned, plain__owner);
 }
 
 component Pawn
@@ -68,7 +68,7 @@ namespace Godot.Scenes
         return default;
     }
     // Under another node, where that has it
-    Entity SpawnPawnUnder(World world, Entity above, int scene, float3 position, quaternion rotation, Pawn value, bool owned, PlayerID owner)
+    Entity SpawnPawnUnder(Entity above, int scene, float3 position, quaternion rotation, Pawn value, bool owned, PlayerID owner) given (World world)
     {
         if (scene == 0)
         {

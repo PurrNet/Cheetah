@@ -25,6 +25,7 @@ class AStreamed : public ASimulatedActor
 	GENERATED_BODY()
 public:
 	UPROPERTY() int32 Began = -1; // The tick it came into the match at: an Actor that shows it has it
+	UPROPERTY(EditAnywhere) TObjectPtr<AActor> Post; // One of the level's own beside it, of no simulated class
 
 	ON(Spawned) void Came();
 	ON(Destroyed) void Gone();

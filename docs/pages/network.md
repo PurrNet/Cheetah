@@ -545,8 +545,9 @@ Opened**), with the **Room**, or from **On Failed**, with the **Message** and th
   can be open without a room code: `result.room` is empty then, and `result.message` says why.
 - **From a menu scene**, name the level: `await Session.JoinAsync(code, scene: "Race")`. The menu stays if it fails
   ([A menu before the match](scenes.md#a-menu-before-the-match)).
-- **From the match's own scene**, a join that works loads the scene again, and the menu in it with it. So write in the menu
-  after a failure only, or keep it with `DontDestroyOnLoad`.
+- **From the match's own scene**, a join that works keeps the scene, and the menu in it. If the host is in another scene,
+  that one is loaded and the menu goes: check that it's still there (`if (this == null) return;`) before you write in it,
+  or keep it with `DontDestroyOnLoad`.
 :::
 
 :::godot
@@ -873,6 +874,7 @@ These are fields of `PurrEmbedStatus` in `PurrNet.Cheetah.Unity`.
 | `player` | This machine's match player number, zero if unassigned |
 | `server`, `open` | Nonzero when this machine runs the server and when the match accepts joins, respectively. Solo play has `server != 0` and `open == 0` |
 | `verifiedTick`, `predictedTick` | Ticks confirmed by the server and ticks run locally including prediction |
+| `joinProgress` | How far this machine is on its way into the match, 0 to 1: 1 once it's in |
 | `delayTicks`, `pingMs` | Local input delay in ticks and network round trip in milliseconds |
 | `sentBytes`, `receivedBytes` | Bytes sent and received by the session |
 | `againTicks` | Predicted ticks run again after a correction or wrong guess |

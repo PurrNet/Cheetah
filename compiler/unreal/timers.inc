@@ -252,7 +252,7 @@ static value set_timer(lowering *l, const expr *call, const bool next)
     if (!next && !timer_handle(l, call, true, &handle)) return lost(l);
     const expr *who = made_of ? made_of->args.items[0] : args[object], *what = made_of ? made_of->args.items[1] : args[object + 1];
     value on = lower_expr(l, who);
-    if (on.type->kind == K_BAD || too_early(l, on, who->at)) return lost(l);
+    if (on.type->kind == K_BAD) return lost(l);
     if (on.type->kind != K_OBJECT || !on.type->of || !on.type->of->simulated) {
         SAY(l, who->at, "PUE0019: a timer of the match's calls a method of a simulated object: this, one of its components, or another Actor");
         return lost(l);
@@ -315,7 +315,7 @@ static value clear_timers(lowering *l, const expr *call)
     if (!takes(l, call, 1, 1)) return lost(l);
     const expr *who = call->args.items[0];
     value on = lower_expr(l, who);
-    if (on.type->kind == K_BAD || too_early(l, on, who->at)) return lost(l);
+    if (on.type->kind == K_BAD) return lost(l);
     if (on.type->kind != K_OBJECT || !on.type->of || !on.type->of->simulated) {
         SAY(l, who->at, "PUE0019: ClearAllTimersForObject takes a simulated object: this, one of its components, or another Actor");
         return lost(l);

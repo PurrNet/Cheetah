@@ -1,13 +1,32 @@
 // The WebRTC gateway of PurrLay's relay, as a page: for tests whose players are in the same browser (web_rooms.mjs), what
 // gateway.c is for desktop's. It answers the offers the relay hands it at /gateway, and is each player at the relay's
 // /webrtc, every message with its channel's kind of delivery before it (purrlay_local.mjs). A channel that closes ends the
-// player's connection, and the relay's closing it ends the player's.
+// player's connection, and the relay's closing it ends the player's. It tells its page 'gateway ready' once this browser's
+// WebRTC runs: the first use of it in a browser that just started can take longer than a player waits, and a relay's runs.
 export const gatewayPage = relay => `<!doctype html>
 <meta charset="utf-8">
 <title>Gateway</title>
 <script>
   const relay = ${JSON.stringify(relay)};
   const control = new WebSocket(relay + '/gateway');
+  const listening = new Promise(done => { control.onopen = done; });
+  const gathered = pc => new Promise(done => {
+    if (pc.iceGatheringState === 'complete') return done();
+    pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') done(); };
+  });
+  (async () => { // Two ends of a connection, both here
+    const ends = [new RTCPeerConnection(), new RTCPeerConnection()];
+    const open = new Promise(done => { ends[0].createDataChannel('first').onopen = done; });
+    for (const [from, to] of [[0, 1], [1, 0]]) {
+      await ends[from].setLocalDescription();
+      await gathered(ends[from]);
+      await ends[to].setRemoteDescription(ends[from].localDescription);
+    }
+    await open;
+    ends.forEach(end => end.close());
+    await listening;
+    parent.postMessage({ who: 'gateway', line: 'gateway ready' }, '*');
+  })();
   control.onmessage = async ({ data }) => {
     const { id, sdp } = JSON.parse(data);
     const pc = new RTCPeerConnection();
@@ -39,9 +58,7 @@ export const gatewayPage = relay => `<!doctype html>
     pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') ws.close(); };
     await pc.setRemoteDescription({ type: 'offer', sdp });
     await pc.setLocalDescription(await pc.createAnswer());
-    if (pc.iceGatheringState !== 'complete') await new Promise(done => {
-      pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') done(); };
-    });
+    await gathered(pc);
     control.send(JSON.stringify({ id, signal: { description: pc.localDescription } }));
     control.send(JSON.stringify({ id, done: true }));
   };

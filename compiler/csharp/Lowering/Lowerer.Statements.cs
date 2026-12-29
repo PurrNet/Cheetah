@@ -18,6 +18,9 @@ namespace PurrNet.Cheetah.CSharp
         void Statement(StatementSyntax s, int depth)
         {
             From(s);
+            // A line of a scene that is being made, in a branch of one line (Godot.Nodes)
+            if (GodotSpawnLine(s, depth))
+                return;
             // The contacts a touch's handler reads, asked before the first statement that reads them (Lowerer.Touches.cs)
             TouchedAsk(s, depth);
             // A get-or-add form's `map[key] = list;`: the slot is the list already (Lowerer.Collections.Slots.cs)
@@ -283,6 +286,8 @@ namespace PurrNet.Cheetah.CSharp
         // that go before it (Lowerer.Ahead.cs).
         string Simple(StatementSyntax s, List<string> before)
         {
+            if (IsGodotSpawnLine(s)) // A Spawn, or nothing (Godot.Nodes)
+                return null;
             if (IsRaise(s)) // A raise the simulation's code subscribes to is more than one line (Identity.Events)
                 return null;
             if (IsShown(s))
@@ -308,6 +313,8 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
             switch (s)
             {
+                case ExpressionStatementSyntax e when KeptLine(e.Expression) is string kept: // (Identity.Statics)
+                    return kept;
                 case ExpressionStatementSyntax e when IsCollectionStatement(e.Expression) || IsCapacitySet(e.Expression) || Strip(e.Expression) is InvocationExpressionSyntax whole && IsWholeArrayCall(model.GetSymbolInfo(whole).Symbol as IMethodSymbol):
                     return null;
                 case ReturnStatementSyntax r when IsLoopReturn(r):

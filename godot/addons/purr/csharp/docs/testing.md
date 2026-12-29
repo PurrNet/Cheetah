@@ -366,7 +366,9 @@ when predicting other players' moves. Investigate a rise in `resyncs` in a full-
 | `Purr.status` keys | Meaning |
 |---|---|
 | `state`, `player` | 0 offline, 1 connecting, 2 playing. Player numbers start at 1, with 0 for no player. |
+| `join_progress` | How far this machine is on its way into the match, 0 to 1: 1 once it's in. |
 | `server`, `open`, `room` | Whether this machine hosts, whether others can join it, and the room code or address (empty if unavailable). Solo play counts as hosting. |
+| `match` | Which match this machine is in, or was in last: another number once one is started, joined or taken over. |
 | `verified_tick`, `predicted_tick` | Ticks confirmed by the server and ticks simulated here including prediction. Subtract the first from the second to get the current lead. |
 | `delay_ticks`, `ping_ms` | Delay applied to local input in ticks and round-trip time to the server in milliseconds. |
 | `again_ticks` | Total predicted ticks rerun this match after a wrong prediction. A single correction can rerun several ticks. |

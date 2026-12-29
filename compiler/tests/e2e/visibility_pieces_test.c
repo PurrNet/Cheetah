@@ -74,7 +74,7 @@ static changes changes_of(const purr_world *w, const purr_world *base, const uin
     changes c = {0};
     uint32_t changed = 0;
     purr_writer plan = {0}, now = {0}, was = {0};
-    if (!purr_game_api.client_changes(w, base, w, player(p), NULL, NULL, &plan, &now, &was, &changed)) {
+    if (!purr_game_api.client_changes(w, base, w, player(p), NULL, NULL, &plan, &now, &was, &changed, NULL)) {
         free(plan.data);
         free(now.data);
         free(was.data);

@@ -306,6 +306,25 @@ await profiler.read('location.reload()');
 await says('...plays once it is loaded again', "document.readyState === 'complete' && document.querySelector('canvas')");
 await new Promise(next => setTimeout(next, 1500));
 check('...and nothing failed', !devSaid.some(text => text.includes('PWB0005')) && await profiler.read(covered) === 0 && await player.read(covered) === 0, devSaid.join('\n'));
+// ...nor where its game begins to come down as the page already goes: an edit loads a page again as it gives it its game
+let turn = 'waits', modules = 0;
+server.middlewares.stack.unshift({ route: '', handle: (req, res, next) => {
+    if (turn === 'waits' && /\/purr-[0-9a-f]+\.js(\?|$)/.test(req.url)) { // Until the page is asked to go
+        modules++;
+        void eventually('the page to go', () => turn !== 'waits').then(() => setTimeout(next, 100), next);
+    } else if (turn === 'goes' && req.headers['sec-fetch-dest'] === 'document') { // ...which it does once its game comes down
+        void eventually('its game to come down', () => held > 0).then(() => { turn = 'gone', holds = false; setTimeout(next, 300); }, next);
+    } else next();
+} });
+devSaid.length = held = 0, holds = true;
+await profiler.go(site);
+await until('a page with no game yet', () => modules > 0);
+turn = 'goes';
+await profiler.read('location.reload()');
+await until('the page to be loaded again as its game came down', () => turn === 'gone');
+await says('...plays once it is loaded again, as its game began to come down', "document.readyState === 'complete' && document.querySelector('canvas')");
+await new Promise(next => setTimeout(next, 2500));
+check('...and that is no failure', !devSaid.some(text => text.includes('PWB0005')) && await profiler.read(covered) === 0, devSaid.join('\n'));
 await profiler.read("dispatchEvent(new CustomEvent('purr:failure', { detail: new Error('PWB0005: on purpose') }))");
 await says('the page whose game fails shows it', `${covered} === 1`);
 await new Promise(next => setTimeout(next, 500));

@@ -114,6 +114,7 @@ typedef struct lay_room {
     char balancer[256], project[128], relay[320], build[65], ticket[65];
     uint8_t simulation[32];
     uint32_t players, tick_rate;
+    int32_t late; // How it joins a match under way, as the relay takes it (say_hello)
     lay_region regions[REGIONS_MOST];
     uint32_t region_count, region; // `region`: the one asked for the room
     uint32_t answers;              // How many of them have answered
@@ -759,9 +760,11 @@ static void say_hello(lay_room *r)
     char hello[768], token[65];
     int n = snprintf(hello, sizeof hello,
                      "{\"protocol\":2,\"room\":\"%s\",\"build\":\"%s\",\"create\":%s,\"recovery\":3,\"capacity\":%u,"
-                     "\"inline\":%u,\"rate\":%u,\"snapshotBytes\":%u,\"worlds\":1,\"ready\":1,\"omit\":1%s",
+                     "\"inline\":%u,\"rate\":%u,\"snapshotBytes\":%u,\"worlds\":1,\"ready\":1,\"omit\":1,"
+                     "\"late\":%d%s",
                      r->code, r->build, r->create ? "true" : "false", (unsigned)r->players,
-                     (unsigned)INPUT_MOST, (unsigned)r->tick_rate, (unsigned)PURR_CONSENSUS_SNAPSHOT_BYTES, MARGIN(r->hears));
+                     (unsigned)INPUT_MOST, (unsigned)r->tick_rate, (unsigned)PURR_CONSENSUS_SNAPSHOT_BYTES,
+                     (int)r->late, MARGIN(r->hears));
     if (r->ticket[0]) n += snprintf(hello + n, sizeof hello - (size_t)n, ",\"batch\":1,\"ticket\":\"%s\"", r->ticket);
     if (r->claims) {
         to_hex(token, r->token);
@@ -1130,6 +1133,8 @@ bool purr_platform_consensus_begin(const purr_consensus_room *want, purr_transpo
     r->hears = want->early;
     r->players = want->players < PLAYERS_MOST ? want->players : PLAYERS_MOST;
     r->tick_rate = want->tick_rate;
+    // The relay's: the seconds it may take to run every tick since the start, 0 for no such time, -1 for as long as it takes
+    r->late = want->late_join == PURR_LATE_JOIN_NEVER ? 0 : want->late_join ? want->late_join : PURR_LATE_JOIN_DEFAULT;
     r->began = lay_now();
     memcpy(r->simulation, want->simulation, 32);
     to_hex(r->build, want->simulation);

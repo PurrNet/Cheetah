@@ -33,6 +33,8 @@ export default defineConfig({
 | `title` | `package.json`'s `name` | The game's name |
 | `mode` | `"debug"` for `vite dev`, `"distribution"` for `vite build` | `"debug"`, `"release"` (optimized, keeps names) or `"distribution"` (optimized and smallest) |
 | `timeout` | `5` | Seconds a silent player stays in the match before they're dropped, and that players wait for a silent host. A whole number from 2 to 3600 |
+| `lateJoiners` | `"checked"` | How a player who joins a [Consensus](https://purrnet.github.io/Cheetah/consensus.html?engine=web#late-joiners) match under way gets its state. `"checked"`: their page plays every tick since the start itself, so a cheater can't give them a false one, and takes a player's copy only if that would take longer than `lateJoinLimit`. `"always-checked"` never takes a copy. `"never-checked"` takes one right away, for the fastest joins |
+| `lateJoinLimit` | `20` | With `"checked"`, how many seconds that may take, from 1 to 3600 |
 | `maxRewind` | `0` (off) | Seconds of collider history for lag compensation (`{ rewind: true }` on bodies and queries) |
 | `prediction` | `"rollback"` | How clients keep up. `"rollback"` guesses other players' inputs and runs ticks again when a guess was wrong. `"delay"` never guesses, and delays input until it reaches the host in time. `"owned"` predicts what this player owns (and its children), and shows everything else from the host's confirmed ticks |
 | `predictionRange` | everything is predicted | With `"rollback"`, how far from this player's entities a client predicts, in world units. Entities farther away show their last confirmed state |

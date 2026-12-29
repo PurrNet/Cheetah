@@ -3,7 +3,7 @@ extends SimulatedIdentity
 
 # Constants no match holds, without the `_` that says only this machine uses them, and one with it read by simulated code
 
-const SPARKS := preload("res://sparks.tscn")
+const SPARKS := preload("res://sparks.tres")
 const MIXED := [1, "two"]
 const _ICON := preload("res://icon.png")
 

@@ -27,6 +27,10 @@ SimulatedIdentity2D: only Godot's
 ISimulatedNode: only Godot's
 Events.JointBroke: Godot's Joint3D Joint
 
+## A player's object has it as its base in Unity, for `Player.TryGetPlayer`; a Godot script's base is its node's class, and
+## Match.TryGetPlayer<Player> is in both
+SimulatedPlayerIdentity<1>: only Unity's
+
 ## PurrNet's in Unity, the addon's in Godot, which has no PurrNet
 PlayerID: only Godot's
 

@@ -486,7 +486,7 @@ static uint64_t flaky_hash(const void *world)
     const uint64_t hash = purr_game_api.hash_world(world);
     if (!break_hash) return hash;
     break_hash = false;
-    return hash ^ 1u;
+    return ~hash;
 }
 
 PURR_TEST(net_join_big_world_sent_again_is_caught_up_with_too)

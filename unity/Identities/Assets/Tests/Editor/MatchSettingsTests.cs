@@ -28,12 +28,13 @@ namespace Identities.EditorTests
             var own = PurrMatchValues.Default;
             own.maxPlayers = 8;
             own.timeout = 30;
+            own.lateJoiners = PurrMatchLateJoiners.AlwaysChecked;
             PurrMatchSettings.Own = own;
             Assert.IsTrue(PurrMatchSettings.InCode);
             Assert.AreEqual(1, PurrMatchSettings.Values.maxPlayers, "the attribute's");
             Assert.AreEqual(5, PurrMatchSettings.Values.timeout, "what the attribute leaves out is the default");
             Assert.IsTrue(PurrMatchSettings.Values.propagateOwnership);
-            CollectionAssert.AreEqual(new[] { "Max players (8)", "Timeout (30)" }, PurrMatchSettings.Own.Set(), "what the page has that does nothing");
+            CollectionAssert.AreEqual(new[] { "Max players (8)", "Timeout (30)", "Late joiners (Always Checked)" }, PurrMatchSettings.Own.Set(), "what the page has that does nothing");
         }
 
         [Test]
@@ -65,11 +66,11 @@ namespace Identities.EditorTests
         {
             PurrMatchSettings.Own = new PurrMatchValues
             {
-                maxPlayers = 0, timeout = 10, hostMigration = true, maxRewind = 0.25f,
+                maxPlayers = 0, timeout = 10, lateJoiners = PurrMatchLateJoiners.NeverChecked, lateJoinLimit = 5000, hostMigration = true, maxRewind = 0.25f,
                 prediction = PurrMatchPrediction.Owned, predictionRange = 40.5f, authenticator = "Game.SteamAuth",
             };
             var text = File.ReadAllText(Kept).Replace("\r\n", "\n");
-            foreach (var line in new[] { "maxPlayers: 1", "timeout: 10", "hostMigration: 1", "propagateOwnership: 0", "maxRewind: 0.25", "prediction: 2", "predictionRange: 40.5", "earlyInputs: 0", "authenticator: Game.SteamAuth" })
+            foreach (var line in new[] { "maxPlayers: 1", "timeout: 10", "lateJoiners: 2", "lateJoinLimit: 3600", "hostMigration: 1", "propagateOwnership: 0", "maxRewind: 0.25", "prediction: 2", "predictionRange: 40.5", "earlyInputs: 0", "authenticator: Game.SteamAuth" })
                 StringAssert.Contains($"\n  {line}\n", text);
         }
 

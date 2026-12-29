@@ -25,6 +25,11 @@ const PROPAGATE_OWNERSHIP := "cheetah/propagate_ownership"
 const MAX_PLAYERS := "cheetah/max_players"
 ## Project Settings > Cheetah > Timeout: seconds a silent player stays in the match (PurrLower.DEFAULT_TIMEOUT by default)
 const TIMEOUT := "cheetah/timeout"
+## Project Settings > Cheetah > Late Joiners: how a player joins a Consensus match under way, one of PurrLower.LATE_JOINERS
+const LATE_JOINERS := "cheetah/late_joiners"
+## Project Settings > Cheetah > Late Join Limit: the seconds that may take with Checked (PurrLower.DEFAULT_LATE_JOIN_LIMIT
+## by default)
+const LATE_JOIN_LIMIT := "cheetah/late_join_limit"
 ## Project Settings > Cheetah > Max Rewind: historical collider query window in seconds (0 disables history)
 const MAX_REWIND := "cheetah/max_rewind"
 ## Project Settings > Cheetah > Prediction: how clients keep up with the match, one of PurrLower.PREDICTIONS
@@ -662,6 +667,8 @@ static func _project_settings(lower: PurrLower) -> void:
 	lower.propagate_ownership = ProjectSettings.get_setting(PurrBuild.PROPAGATE_OWNERSHIP, true)
 	lower.max_players = maxi(int(ProjectSettings.get_setting(PurrBuild.MAX_PLAYERS, PurrLower.DEFAULT_MAX_PLAYERS)), 1)
 	lower.timeout = int(ProjectSettings.get_setting(PurrBuild.TIMEOUT, PurrLower.DEFAULT_TIMEOUT))
+	lower.late_joiners = int(ProjectSettings.get_setting(PurrBuild.LATE_JOINERS, 0))
+	lower.late_join_limit = int(ProjectSettings.get_setting(PurrBuild.LATE_JOIN_LIMIT, PurrLower.DEFAULT_LATE_JOIN_LIMIT))
 	lower.max_rewind = float(ProjectSettings.get_setting(PurrBuild.MAX_REWIND, 0.0))
 	lower.prediction = int(ProjectSettings.get_setting(PurrBuild.PREDICTION, 0))
 	lower.early_inputs = ProjectSettings.get_setting(PurrBuild.EARLY_INPUTS, true)
@@ -1113,6 +1120,8 @@ func _animated(root: Node, node: Node, d: Dictionary, field: String) -> Dictiona
 # What Godot does of a body or an area that the match doesn't, and that a game would only find by playing it: said, as a
 # warning, since the rest of the node is as it should be
 func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
+	for said in PurrBuildAnimator.never_taken(node):
+		_warn(root, said)
 	if not (node is CollisionObject3D or node is CollisionObject2D):
 		return
 	var path := str(root.get_path_to(node))
@@ -1125,6 +1134,12 @@ func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
 	if (node is Area3D or node is Area2D) and (node.gravity_space_override != Area3D.SPACE_OVERRIDE_DISABLED
 			or node.linear_damp_space_override != Area3D.SPACE_OVERRIDE_DISABLED or node.angular_damp_space_override != Area3D.SPACE_OVERRIDE_DISABLED):
 		_warn(root, "%s has a Gravity or Damp Space Override, which the match doesn't apply: what's inside falls as it does everywhere. Set it to Disabled and make it a SimulatedArea%s: keep what enters and leaves it in a list, and push each from its tick." % [path, dim])
+	if node is CharacterBody3D or node is CharacterBody2D:
+		var left_out := _unplayed_of_character(node)
+		if not left_out.is_empty():
+			var one := left_out.size() == 1
+			_warn(root, "%s's %s nothing in the match. Set %s back to Godot's default, and change its velocity in its script instead." % [path,
+				left_out[0] + " does" if one else ", ".join(left_out.slice(0, -1)) + " and " + left_out[-1] + " do", "it" if one else "each"])
 	if d.is_empty() or d.has("bone") or not d.get("body", {}).get("type", "") in ["Static", "Kinematic", "Area"]:
 		return
 	var moved := _animations_move(root)
@@ -1133,6 +1148,8 @@ func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
 	var at := node
 	while at != null:
 		if moved.has(at):
+			if at is Node2D and PurrBuildAnimator.is_bone_2d(root, at):   # the match plays that one
+				return
 			if at == node or not (at is CollisionObject3D or at is CollisionObject2D):   # (what goes with a body that's said needs no word of its own)
 				_warn(root, "%s is moved by the animations of %s%s, which the match doesn't play: in the match it stays where the scene has it. Move it from the tick of a script that extends Simulated%s%s." % [
 					path, moved[at], "" if at == node else " with %s" % root.get_path_to(at), "Area" if node is Area3D or node is Area2D else "AnimatableBody", dim])
@@ -1140,6 +1157,19 @@ func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
 		if at == root or at.get("top_level"):
 			return
 		at = at.get_parent()
+
+
+# A character's settings that aren't Godot's defaults and that the match moves it without. In Floating none of them counts
+static func _unplayed_of_character(node: Node) -> Array[String]:
+	var out: Array[String] = []
+	if node.motion_mode == CharacterBody3D.MOTION_MODE_FLOATING:
+		return out
+	for one: Array in [["Constant Speed", node.floor_constant_speed], ["Block On Wall", not node.floor_block_on_wall],
+			["Slide On Ceiling", not node.slide_on_ceiling], ["Wall Min Slide Angle", absf(node.wall_min_slide_angle - deg_to_rad(15.0)) > 0.001],
+			["Platform Floor Layers", node.platform_floor_layers != 0xFFFFFFFF], ["Platform Wall Layers", node.platform_wall_layers != 0]]:
+		if one[1]:
+			out.append(one[0])
+	return out
 
 
 func _warn(root: Node, message: String) -> void:
@@ -1496,6 +1526,12 @@ static func _joint(root: Node, j: Joint3D) -> Dictionary:
 	var t := _world_of(root, j)
 	var d := {"kind": "", "a": _joint_end(root, j, j.node_a), "b": _joint_end(root, j, j.node_b),
 		"position": t.origin, "rotation": t.basis.get_rotation_quaternion(), "collide": not j.exclude_nodes_from_collision}
+	# A joint of one body, whichever slot it's in: GodotPhysics takes it for A, Jolt for B
+	if (d.a == "") != (d.b == ""):
+		var jolt := str(ProjectSettings.get_setting("physics/3d/physics_engine", "")).containsn("jolt")
+		var body: String = d.a + d.b
+		d.a = "" if jolt else body
+		d.b = body if jolt else ""
 	if j is PinJoint3D:
 		d.kind = "Pin"
 	elif j is HingeJoint3D:
@@ -1677,6 +1713,7 @@ static func _body(node: Node) -> Dictionary:
 				"stop_on_slope": cb.floor_stop_on_slope,
 				"floating": cb.motion_mode == CharacterBody3D.MOTION_MODE_FLOATING,
 				"wall_min_slide": cb.wall_min_slide_angle,
+				"on_leave": cb.platform_on_leave,
 			}
 		}
 	elif node is AnimatableBody3D:

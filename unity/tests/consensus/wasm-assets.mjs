@@ -58,7 +58,7 @@ function compile(out, build, refused = false) {
     });
     if (result.error) throw result.error;
     assert.equal(result.status, refused ? 1 : 0, result.stdout + result.stderr);
-    if (refused) assert.match(result.stderr, /no replay file was written|error:/);
+    if (refused) assert.match(result.stderr, /nothing was written|error:/);
 }
 
 function refuses(build) {

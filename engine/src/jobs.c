@@ -268,6 +268,7 @@ static uint32_t pieces_for(const uint32_t chunks, const uint64_t work, const uin
 
 static PURR_THREAD_LOCAL task_context *running;
 PURR_THREAD_LOCAL purr_queue *purr_task_queue;
+PURR_THREAD_LOCAL purr_made_run *purr_made_now;
 PURR_THREAD_LOCAL purr_gather *purr_task_gather;
 
 // A done system's tasks' logs, while its `done` runs (purr_gathered)

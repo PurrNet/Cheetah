@@ -17,4 +17,3 @@ func _step(_delta: float) -> void:
 	total += anyone.worth()
 	keeper._mend()
 	keeper.vanish()
-	keeper.history.append(1)

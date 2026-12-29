@@ -121,9 +121,12 @@ public partial class RunnerTests
         Begin(PurrHostingMode.ProjectDefault, Key, alone: true);
         yield return Until(() => LobbyView.ticks >= 60, "alone");
         Assert.AreEqual("Race", Playing(), "alone");
+        var plain = new GameObject("Plain"); // In Race, which stays as it is
         Session.Open();
         yield return Until(() => InRoom(runner), "in the room");
         Assert.AreEqual("Race", Playing(), "in the room");
+        Assert.IsTrue(plain != null, "the room loaded the scene again");
+        Assert.AreEqual(1, SceneManager.sceneCount);
     }
 
     // In the room's match, having been in none of this machine's own on the way

@@ -1,0 +1,68 @@
+// The puck's Blueprint: a body 1 meter wide that no gravity pulls
+prefab Class_APuck
+{
+    ASimulatedActor;
+    APuck;
+    UnrealLifeSpan;
+    Transform;
+    Box3D.Body { mass = 10, gravityScale = 0 };
+    Box3D.Target;
+    Box3D.Box { size = float3(100, 100, 100), density = 0.001 };
+}
+
+// ...and the post's, as PurrBodies.cpp writes one of two shapes whose channels code changes
+prefab Class_APost
+{
+    ASimulatedActor;
+    APost;
+    UnrealLifeSpan;
+    Transform;
+    Box3D.Body { };
+    Box3D.Target;
+    Box3D.Box { size = float3(100, 100, 100), density = 0.001 };
+    Box3D.CollisionFilter { category = 32, mask = 0x400000003FFFFFFF };
+    UnrealShapes;
+    PurrParts;
+}
+
+// ...and the wagon's, each of what stands under it an entity of its own
+prefab Class_AWagon
+{
+    ASimulatedActor;
+    AWagon { Front = PurrWheel0, Side = PurrShape0, Hitch = PurrConstraint0 };
+    UnrealLifeSpan;
+    Transform;
+    Box3D.Body { mass = 100, gravityScale = 0 };
+    Box3D.Target;
+    Box3D.Box { size = float3(100, 100, 100), density = 0.001 };
+    Box3D.CollisionFilter { category = 32, mask = 0x400000003FFFFFFF };
+    UnrealShapes;
+    PurrParts { Which = 1 };
+    entity PurrWheel0 { Box3D.Part { of = this.root }; Box3D.Wheel { center = float3(100, 0, 0), rotation = quaternion(0.5, 0.5, 0.5, 0.5), radius = 35, mass = 20, dampingRate = 2500, suspensionDistance = 30, spring = 35000, damper = 4500, targetPosition = 0.5, substepSpeed = 500, category = 2, mask = 3 }; UPurrWheelComponent { Which = 1 }; }
+    entity PurrShape0 { UPrimitiveComponent { Which = 1 }; }
+    entity PurrConstraint0 { Box3D.Body { type = Box3D.BodyType.Static }; UPhysicsConstraintComponent { Which = 1, Slerps = true }; }
+}
+
+component PurrParts { int Which; }
+
+event(EarlySpawned) PurrAddParts(mut World world, PurrParts parts)
+{
+    if (parts.Which == 1)
+    {
+        Entity side = Spawn(Box3D.Part { of = this }, Box3D.Box { size = float3(100, 100, 100), offset = float3(0, 200, 0), density = 0.001 },
+            Box3D.CollisionFilter { category = 32, mask = 0x400000003FFFFFFF }, UnrealPiece { Which = 1, mask = 0x400000003FFFFFFF, density = 0.001 });
+        world.Edit<UnrealShapes>(this, its) { its.all.Add(side); }
+        return;
+    }
+    Entity part0 = Spawn(Box3D.Part { of = this }, Box3D.Box { size = float3(100, 100, 100), offset = float3(0, 0, 100), density = 0.001 },
+        Box3D.CollisionFilter { category = 32, mask = 0x400000003FFFFFFF });
+    world.Edit<UnrealShapes>(this, its) { its.all.Add(part0); }
+}
+
+// The floor stops every kind but pawns
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(-3500, 0, -500) }, Box3D.Box { size = float3(3000, 1000, 1000), density = 0.001 },
+        Box3D.CollisionFilter { category = 1, mask = 0x400000003FFFFFFB });
+    Spawn(ASimulatedActor, AThrower { Kind = Class_APuck, PostKind = Class_APost, WagonKind = Class_AWagon }, Transform { });
+}

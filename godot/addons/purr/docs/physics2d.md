@@ -196,17 +196,19 @@ func _move(delta: float) -> void:
 It moves as a 3D character does ([A character](physics.md)): its one rectangle, circle or capsule is cast along
 `velocity * delta` and slid along what it met, up to **Max Slides** times; a floor, a wall or a ceiling by **Floor Max
 Angle** against **Up Direction**; put back down within **Floor Snap Length**; carried by what it stands on, and keeping
-that speed as it jumps off (`get_platform_velocity()`). `get_gravity()` is the project's 2D gravity, whatever an area
+that speed as it jumps off (`get_platform_velocity()`), or not, by **Platform On Leave**. `get_gravity()` is the project's 2D gravity, whatever an area
 sets. `is_on_floor()`, `is_on_wall()`, `is_on_ceiling()` and their `_only` forms, `get_floor_normal()`,
 `get_wall_normal()`, `get_slide_collision_count()`, `get_slide_collision(i)`,
 `get_last_slide_collision()` (a `KinematicCollision2D`), `get_real_velocity()`, `get_last_motion()` and
 `move_and_collide(motion)` work as in Godot, `move_and_collide(motion, true)` and `test_move(from, motion)` try a move
-without making it, and so does **Floating** motion mode. It pushes the bodies it walks into.
+without making it, and so does **Floating** motion mode. As in Godot, it doesn't push the bodies it walks into: give what
+it slid into an impulse, as [in 3D](physics.md#moving-platforms-and-pushing-crates).
 
 A collision's `get_collider_velocity`, `get_depth`, shapes and ids, and `move_and_collide`'s margin and recovery, are
 refused (PGD0093), as are `move_and_slide()` and the others on another class, and a character whose shape isn't one
-rectangle, circle or capsule. **Platform On Leave** and the platforms' **Floor** and **Wall Layers** are Godot's
-defaults, whatever the node says.
+rectangle, circle or capsule. **Constant Speed**, **Block On Wall**, **Slide On Ceiling**, **Wall Min Slide Angle** (but in
+Floating) and the platforms' **Floor** and **Wall Layers** do nothing in the match; the build warns where one isn't Godot's
+default (PGD0092).
 
 ## Hitting what a player saw
 

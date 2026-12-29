@@ -131,7 +131,7 @@ PURR_TEST(identity_agent_run_through_references)
     purr_world_free(&world);
 }
 
-// The agent of an object made this tick is kept in a field: null until the tick ends, and told where to go from the next one
+// The agent of an object made this tick is kept in a field, and told where to go from the next one on
 PURR_TEST(identity_agent_run_kept_as_its_made)
 {
     start();
@@ -179,6 +179,29 @@ PURR_TEST(identity_agent_run_sent_as_its_made)
     printf("    the one sent at %.2f %.2f, the one at rest at %.2f %.2f\n", (double)at(sent).x, (double)at(sent).z, (double)at(resting).x, (double)at(resting).z);
     PURR_CHECK(fabsf(at(sent).x - 9) < 1.01f && fabsf(at(sent).z - 8) < 1.01f);
     PURR_CHECK(near(at(resting), 1, 0, 1, 0.01f));
+    purr_world_free(&world);
+}
+
+// ...and two are asked as they're made: how far one has to go, right after it's sent at a speed code works out, and where the
+// other stands once it's warped, and sent back
+PURR_TEST(identity_agent_run_asked_as_its_made)
+{
+    start();
+    const purr_entity one = find_Den();
+    Den d = purr_get_Den(&world, one);
+    d.asks = true;
+    PURR_REQUIRE(purr_set_Den(&world, one, d));
+    ticks(1);
+    d = purr_get_Den(&world, one);
+    printf("    %.2f m to go, and %.2f m back from %.2f %.2f %.2f\n", (double)d.left, (double)d.back, (double)d.stands.x, (double)d.stands.y, (double)d.stands.z);
+    PURR_CHECK(d.way && d.left > 13 && d.left < 16 && d.lands && near(d.stands, 9, 0, 8, 0.01f) && fabsf(d.back - d.left) < 0.1f);
+    PURR_REQUIRE(purr_has_Navigation_Agent(&world, d.asked) && purr_has_Navigation_Agent(&world, d.put));
+    const Navigation_Agent a = purr_get_Navigation_Agent(&world, d.asked);
+    PURR_CHECK(a.speed == 8 && a.way.route.any);
+    ticks(1);
+    PURR_CHECK(near(at(d.put), 9, 0, 8, 0.3f));
+    ticks(250);
+    PURR_CHECK(near(at(d.asked), 9, 0, 8, 0.01f) && near(at(d.put), 1, 0, 1, 0.01f));
     purr_world_free(&world);
 }
 

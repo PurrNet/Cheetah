@@ -28,6 +28,8 @@ var pendulum_low := 99.0
 var floats: CharacterBody3D
 var floats_at: Array[Vector3] = []
 var drifts_at := {}
+# The Doors that Godot moves
+var doors: Node3D
 
 
 func is_pendulum(n: Node) -> bool:
@@ -37,6 +39,19 @@ func is_pendulum(n: Node) -> bool:
 func _initialize() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	Session.start()
+
+
+# The Doors again, Godot's alone, 100 m over them: each joint's limits and motor, with its body as Node A, as Node B, and
+# on a wall both ways
+func _own_doors(scene: Node) -> void:
+	doors = Node3D.new()
+	doors.position = (scene.get_node("Doors") as Node3D).position + Vector3.UP * 100.0
+	for n in scene.get_node("Doors").get_children():
+		var own := n.duplicate()
+		if own is RigidBody3D:
+			own.freeze = false
+		doors.add_child(own)
+	root.add_child(doors)
 
 
 # A room like the Drifter's that is Godot's alone, 100 m over it
@@ -79,6 +94,7 @@ func _process(_delta: float) -> bool:
 	# The bobs every frame: as far from their joints as they began, as low as they got
 	if scene != null and floats == null and tick == 0:
 		_float_room(scene)
+		_own_doors(scene)
 	if scene != null and tick > 0:
 		drifts_at[tick] = (scene.get_node("Drifter") as Node3D).global_position
 	if scene != null and tick > 2:
@@ -198,6 +214,11 @@ func _process(_delta: float) -> bool:
 		var ghost := scene.get_node("Ghost") as Node3D
 		if ghost.global_position.y > -1.0:
 			failures.append("the Ghost (layer 2, mask 2) should fall through the floor (layer 1, mask 1), and is at y %.3f" % ghost.global_position.y)
+		# A floor's own mask holds nothing up
+		for n in ["Skipped", "SkippedMover", "Unasked", "Kept"]:
+			var y := (scene.get_node(n) as Node3D).global_position.y
+			if (absf(y - 1.0) < 0.1) != (n == "Kept"):
+				failures.append("%s should %s its floor, and is at y %.3f" % [n, "rest on" if n == "Kept" else "fall past", y])
 		var lander := scene.get_node("Lander") as Node3D
 		if absf(lander.global_position.y - 0.5) > 0.05:
 			failures.append("the Lander (layer 4, mask 1) should rest on the floor at y 0.5, its mask having the floor's layer, and is at %.3f" % lander.global_position.y)
@@ -277,6 +298,13 @@ func _process(_delta: float) -> bool:
 			failures.append("the match should hold the 6 entities made under the kept pendulum's root (the freed one's going with it), and holds %d under %d roots: %s" % [parted.size(), roots.size(), parted.map(func(e): return "%s at %s" % [e.components.keys(), e.components.get("GodotPart")])])
 		if drift > 0.05:
 			failures.append("the bobs should stay 1.5 from their joints, and one strayed %.3f from that" % drift)
+		for own in doors.get_children():
+			if own is RigidBody3D:
+				var door := scene.get_node("Doors/" + own.name) as Node3D
+				# A motor pushes Godot's hinge some way past its limit
+				var angles := [rad_to_deg(own.rotation.z), rad_to_deg(door.rotation.z)]
+				if absf(angles[0] - angles[1]) > 15.0 or own.position.distance_to(door.position) > 0.3:
+					failures.append("%s should end where Godot's own does, %.1f degrees at %s, and is %.1f degrees at %s" % [own.name, angles[0], own.position, angles[1], door.position])
 		if lowest.get("Bob", 99.0) > 3.6 or lowest.get("Swing", 99.0) > 3.6:
 			failures.append("the bobs should swing down below their joints to y 3.5, and got as low as %s" % lowest)
 		if off_plane > 0.01:

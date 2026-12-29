@@ -37,16 +37,24 @@
       "views": [{ "method": "Shows", "kind": "view", "takes": ["own"], "line": 82 }] },
     { "name": "Den", "class": "Den", "file": "Den.cs", "line": 7, "transform": true,
       "fields": [
-        { "name": "wolfPrefab", "key": "wolfPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Den.cs", "line": 25 }, "shape": 6 },
+        { "name": "wolfPrefab", "key": "wolfPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Den.cs", "line": 27 }, "shape": 6 },
         { "name": "prey", "key": "prey", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "opens", "key": "opens", "kind": "state", "serialized": true, "shape": 1 },
         { "name": "sends", "key": "sends", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "asks", "key": "asks", "kind": "state", "serialized": true, "shape": 1 },
         { "name": "wolf", "key": "wolf", "kind": "state", "serialized": true, "shape": 7 },
         { "name": "sent", "key": "sent", "kind": "state", "serialized": true, "shape": 7 },
-        { "name": "hunts", "key": "hunts", "kind": "state", "serialized": true, "shape": 1 }
+        { "name": "asked", "key": "asked", "kind": "state", "serialized": true, "shape": 7 },
+        { "name": "put", "key": "put", "kind": "state", "serialized": true, "shape": 7 },
+        { "name": "hunts", "key": "hunts", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "way", "key": "way", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "lands", "key": "lands", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "left", "key": "left", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "back", "key": "back", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "stands", "key": "stands", "kind": "state", "serialized": true, "shape": 0 }
       ],
       "requires": [],
-      "methods": [{ "purr": "Den_Hunt", "method": "Hunt", "kind": "simulate", "line": 17 }, { "purr": "Den_Send", "method": "Send", "kind": "simulate", "line": 31 }],
+      "methods": [{ "purr": "Den_Hunt", "method": "Hunt", "kind": "simulate", "line": 19 }, { "purr": "Den_Send", "method": "Send", "kind": "simulate", "line": 33 }, { "purr": "Den_Ask", "method": "Ask", "kind": "simulate", "line": 51 }],
       "commands": [] },
     { "name": "Island", "class": "Island", "file": "Island.cs", "line": 7, "transform": true,
       "fields": [

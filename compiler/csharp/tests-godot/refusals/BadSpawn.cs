@@ -1,7 +1,7 @@
 using Godot;
 using PurrNet.Cheetah;
 
-// What a node code makes can't be given before it is in the match
+// What a node code makes can't be given, and what its spawn can't be written with
 public partial class BadSpawn : SimulatedIdentity
 {
     [Export] public PackedScene CrateScene;
@@ -11,25 +11,13 @@ public partial class BadSpawn : SimulatedIdentity
     {
         var crate = CrateScene.Instantiate<BadSlides>();
         crate.Velocity = Vector3.One;
-        crate.Position = Position + crate.Velocity * 1.5f; // expect: PGC0003
         crate.Scale = Vector3.One; // expect: PGC0003
-        crate.CollisionLayer = 2; // expect: PGC0003
+        crate.Position = Position + crate.Velocity * 1.5f;
+        crate.Scale = Vector3.One; // expect: PCS0510
         AddSibling(crate);
     }
 
     public bool Skip;
-    public int Joined;
-
-    [Simulate]
-    void CountJoined()
-    {
-        var crate = CrateScene.Instantiate<BadSlides>();
-        var speed = Vector3.One;
-        crate.Velocity = speed;
-        Joined++; // expect: PCS0200
-        crate.Position = Position;
-        AddSibling(crate);
-    }
 
     [Simulate]
     void OtherScene()
@@ -41,22 +29,6 @@ public partial class BadSpawn : SimulatedIdentity
             var second = other.CrateScene.Instantiate() as BadSlides; // expect: PGC0003
             AddChild(second);
         }
-    }
-
-    [Simulate]
-    void AttachComponent()
-    {
-        var crate = CrateScene.Instantiate<BadSlides>();
-        crate.AddComponent(new Visibility()); // expect: PCS0200
-        AddSibling(crate);
-    }
-
-    [Simulate]
-    void Interrupted()
-    {
-        var crate = CrateScene.Instantiate<BadSlides>();
-        if (Skip) return;
-        AddSibling(crate); // expect: PCS0200
     }
 
     [Export] public PackedScene OtherCrate;

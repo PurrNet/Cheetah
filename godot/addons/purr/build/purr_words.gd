@@ -34,7 +34,7 @@ const GENERIC := {
 
 # What every match declares: a game's own in the global namespace can't be named so
 const ENGINE := {
-	"World": true, "Time": true, "ViewTime": true, "Random": true, "Owner": true, "Prediction": true, "IOError": true, "Vertex": true, "Vertex3": true,
+	"World": true, "Time": true, "ViewTime": true, "Random": true, "Owner": true, "Prediction": true, "LateJoiners": true, "IOError": true, "Vertex": true, "Vertex3": true,
 	"WorkerPriority": true, "SessionState": true, "DisconnectReason": true, "Session": true, "Connected": true, "Disconnected": true,
 	"EarlySpawned": true, "Destroyed": true, "PlayerJoined": true, "PlayerLeft": true, "Forgotten": true, "Shown": true, "Hidden": true, "Spawned": true,
 	"WebRequest": true, "WebResponse": true, "BakedFrame": true, "BakedClip": true, "BakedPoses": true, "BakedFader": true, "BakedVertex": true,

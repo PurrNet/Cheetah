@@ -107,7 +107,7 @@ try {
             import purr from "@purrnet/vite";
             export default ({ command, mode }) => ({
                 plugins: [command === "build" && mode === "production" && Promise.resolve([purr({
-                    title: "Lantern Trade", tickRate: 30, maxPlayers: 4, timeout: 12, maxRewind: 0.5, predictionRange: 40, earlyInputs: false, hostMigration: true, propagateOwnership: false,
+                    title: "Lantern Trade", tickRate: 30, maxPlayers: 4, timeout: 12, lateJoinLimit: 60, maxRewind: 0.5, predictionRange: 40, earlyInputs: false, hostMigration: true, propagateOwnership: false,
                     authenticator: "./auth.mjs"
                 })])]
             });
@@ -122,6 +122,7 @@ try {
         assert.match(text, /tickRate = 30;/);
         assert.match(text, /maxPlayers = 4;/);
         assert.match(text, /timeout = 12;/);
+        assert.match(text, /lateJoinLimit = 60;/);
         await assert.rejects(buildDedicatedServer({ ...options, timeout: 1 }), /timeout must be a whole number of seconds from 2 to 3600/);
         assert.match(text, /maxRewind = 0\.5;/);
         assert.match(text, /predictionRange = 40;/);

@@ -45,11 +45,11 @@ event(Spawned) Spawner__begin(Spawner spawner, World world)
 {
     mut Enemy first = Godot.Scenes.Enemy(0, out var first__position, out var first__rotation);
     first.health = 9;
-    Godot.Scenes.SpawnEnemyUnder(world, world.Parent(this), 0, first__position, first__rotation, first, false, default);
+    Godot.Scenes.SpawnEnemyUnder(world.Parent(this), 0, first__position, first__rotation, first, false, default);
     Enemy second = Godot.Scenes.Enemy(1, out var second__position, out var second__rotation);
-    Godot.Scenes.SpawnEnemyUnder(world, this, 1, second__position, second__rotation, second, false, default);
+    Godot.Scenes.SpawnEnemyUnder(this, 1, second__position, second__rotation, second, false, default);
     Ghost third = Godot.Scenes.Ghost(spawner.scenes[0], out var third__position, out var third__rotation);
-    Godot.Scenes.SpawnGhostUnder(world, world.Parent(this), spawner.scenes[0], third__position, third__rotation, third, false, default);
+    Godot.Scenes.SpawnGhostUnder(world.Parent(this), spawner.scenes[0], third__position, third__rotation, third, false, default);
 }
 
 event(EarlySpawned) FillMain(with Main)
@@ -93,7 +93,7 @@ namespace Godot.Scenes
         return default;
     }
     // Under another node, where that has it
-    Entity SpawnEnemyUnder(World world, Entity above, int scene, float3 position, quaternion rotation, Enemy value, bool owned, PlayerID owner)
+    Entity SpawnEnemyUnder(Entity above, int scene, float3 position, quaternion rotation, Enemy value, bool owned, PlayerID owner) given (World world)
     {
         if (scene == 0)
         {
@@ -132,7 +132,7 @@ namespace Godot.Scenes
         return default;
     }
     // Under another node, where that has it
-    Entity SpawnGhostUnder(World world, Entity above, int scene, float3 position, quaternion rotation, Ghost value, bool owned, PlayerID owner)
+    Entity SpawnGhostUnder(Entity above, int scene, float3 position, quaternion rotation, Ghost value, bool owned, PlayerID owner) given (World world)
     {
         if (scene == 0)
         {

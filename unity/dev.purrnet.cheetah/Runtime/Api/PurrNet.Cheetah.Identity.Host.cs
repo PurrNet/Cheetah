@@ -280,6 +280,10 @@ namespace PurrNet.Cheetah
         // shown. What a class's fields hold of this machine's is read off it (ActionSampling)
         internal virtual SimulatedIdentity Mine(Type type) => null;
 
+        // Every instance of a simulated class whose GameObject shows an entity, in any order, kept while no other comes
+        // to show one: who owns each, and whether it still shows one, is asked of each (Players, SimulatedPlayerIdentity.cs)
+        internal virtual SimulatedIdentity[] ShownOf(Type type) => Array.Empty<SimulatedIdentity>();
+
         // ...the place of `entity`'s owner, shown through a GameObject or not (0 for none, or an entity the frame hasn't)
         internal virtual uint OwnerPlace(Entity entity) => 0;
 

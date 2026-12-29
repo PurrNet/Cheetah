@@ -55,7 +55,7 @@ public:
 	ON(Poke) void Take(const FPoke& P);
 	ON(Bell) void Ring(const FBell& B);
 	void Nudge(const FVector& By);
-	int32 Spend(int32 Cost) { Poked -= Cost; return Poked; } // Changes the Mark, and says what is left
+	UFUNCTION(BlueprintCallable, Category = "Mark") int32 Spend(int32 Cost) { Poked -= Cost; return Poked; } // Changes the Mark, and says what is left
 };
 
 UCLASS()

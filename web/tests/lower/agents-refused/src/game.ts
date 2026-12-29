@@ -37,10 +37,7 @@ export class Crate extends Simulated {
     @simulate far(sender: Dog) {
         for (const one of Movable.findAll()) if (one.crate !== this) one.agent.resetPath();
         const made = Movable.spawn({});
-        made.agent.speed = 3; // expect: PTS0002 includes: This spawn is queued
-        made.agent.setDestination(Vec3.zero); // expect: PTS0002 includes: Send it in Movable.spawn({ agent: { destination: ... } }) instead
-        made.agent.isStopped = true; // expect: PTS0002 includes: Set it in Movable.spawn({ agent: { isStopped: ... } }) instead
-        made.agent.warp(Vec3.zero); // expect: PTS0002 includes: Call it once Movable is there
+        made.agent.remainingDistance = 2; // expect: PTS0010 PTS0002 // expect: PTS0002 includes: PurrNavMeshAgent.remainingDistance is read-only
         Movable.spawn({ body: { type: "dynamic" } }); // expect: PTS0004 includes: is a dynamic Body, which the physics moves
         Movable.spawn({ body: { type: "dynamic" }, agent: { updatePosition: false } });
     }

@@ -74,7 +74,7 @@ system Dog_chase(mut Dog purrSelf, mut Navigation.Agent agent, World purrWorld)
             Navigation.ResetPath(agent);
         }
     }
-    purrSelf.arrived = agent.way.route.any && !false && Navigation.Remaining(agent) <= agent.stoppingDistance;
+    purrSelf.arrived = agent.way.route.any && !Navigation.PathPending(agent) && Navigation.Remaining(agent) <= agent.stoppingDistance;
     purrSelf.way = Navigation.StatusOf(agent);
     purrSelf.left = Navigation.Remaining(agent);
     purrSelf.turns = Navigation.CornersOf(agent).count;
@@ -173,6 +173,36 @@ system Kennel_call(mut Kennel purrSelf, Transform purrTransform, query (with Dog
     }
 }
 
+/// One's as it's made: set, sent, asked how far it has to go and put elsewhere, by any name it has.
+[Tick]
+system Kennel_makes(mut Kennel purrSelf, Transform purrTransform, mut World purrWorld)
+{
+    Entity<DogEntity> made = Spawn(DogEntity, Dog, Transform { localPosition = purrTransform.localPosition }, Navigation.Agent { speed = 5.0, stoppingDistance = 1.5, way = Navigation.Walker { mask = 7 } });
+    float purrValue1 = purrSelf.out + 1;
+    purrWorld.Edit<Navigation.Agent>(Entity<Navigation.Agent>(made), purrEdit1)
+    {
+        purrEdit1.speed = purrValue1;
+    }
+    if (purrAgent_setDestination(purrWorld, Entity<Navigation.Agent>(made), purrSelf.near))
+    {
+        float purrValue2 = Navigation.Remaining(purrWorld.Get<Navigation.Agent>(Entity<Navigation.Agent>(made)));
+        purrWorld.Edit<Dog>(made, purrEdit2)
+        {
+            purrEdit2.left = purrValue2;
+        }
+    }
+    Entity<Navigation.Agent> agent = Entity<Navigation.Agent>(Spawn(Cart, Prey, Body { type = BodyType.Kinematic }, Box, Navigation.Agent { sent = purrSelf.near }));
+    purrSelf.sees = Navigation.PathPending(purrWorld.Get<Navigation.Agent>(agent));
+    purrWorld.Edit<Navigation.Agent>(agent, purrEdit3)
+    {
+        purrEdit3.stopped = true;
+    }
+    if (purrAgent_warp(purrWorld, agent, float3(0, 0, 0)))
+    {
+        purrSelf.near = purrAgent_nextPosition(purrWorld, agent);
+    }
+}
+
 [Tick]
 system Kennel_looks(mut Kennel purrSelf, Transform purrTransform)
 {
@@ -222,6 +252,11 @@ void purrAgent_move(mut World world, Entity<Navigation.Agent> entity, float3 to)
     }
 }
 
+float3 purrAgent_nextPosition(World world, Entity<Navigation.Agent> entity)
+{
+    return Navigation.NextPosition(world.Get<Navigation.Agent>(entity), entity);
+}
+
 void purrAgent_resetPath(mut World world, Entity<Navigation.Agent> entity)
 {
     world.Edit<Navigation.Agent>(entity, agent)
@@ -259,4 +294,14 @@ void purrAgent_set_destination(mut World world, Entity<Navigation.Agent> entity,
 float3 purrAgent_steeringTarget(World world, Entity<Navigation.Agent> entity)
 {
     return Navigation.SteeringTarget(world.Get<Navigation.Agent>(entity), entity);
+}
+
+bool purrAgent_warp(mut World world, Entity<Navigation.Agent> entity, float3 to)
+{
+    mut bool said = default;
+    world.Edit<Navigation.Agent>(entity, agent)
+    {
+        said = Navigation.Warp(agent, entity, to);
+    }
+    return said;
 }

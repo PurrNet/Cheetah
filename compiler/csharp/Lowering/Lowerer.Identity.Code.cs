@@ -408,6 +408,10 @@ namespace PurrNet.Cheetah.CSharp
         {
             for (int i = 0; i < statements.Count; i++)
             {
+                // A line of a scene that is being made (Godot.Nodes)
+                From(statements[i]);
+                if (GodotSpawnLine(statements[i], depth))
+                    continue;
                 // A shown line is no statement of the simulation's (Identity.Shown)
                 if (IsShown(statements[i]))
                 {
@@ -418,8 +422,6 @@ namespace PurrNet.Cheetah.CSharp
                 if (rest == null)
                 {
                     int written = code == null ? 0 : Made(statements, i, depth);
-                    if (written == 0 && code != null)
-                        written = GodotSpawnStatements(statements, i, depth);
                     if (written == 0 && code != null)
                         written = GodotPhysicsQueryStatement(statements, i, depth);
                     // Several statements written as one thing (a Spawn's lines)
@@ -450,6 +452,8 @@ namespace PurrNet.Cheetah.CSharp
             var api = ApiOf(method);
             var receiver = ReceiverOf(call);
             var arguments = call.ArgumentList.Arguments;
+            if (PlayerCall(call, method) is string player) // (Identity.Players)
+                return player;
             // A prefab is no entity: nothing is asked of it (Identity.Prefabs); what is made from one is
             if (prefabs.Count > 0 && receiver != null && IsPrefabValue(receiver, model))
                 return NotAnEntity(call, receiver);
@@ -642,8 +646,10 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // The call is a statement of its own: its value goes nowhere.
-        static bool IsStatementCall(InvocationExpressionSyntax call) =>
-            call.Parent is ExpressionStatementSyntax || call.Parent is ArrowExpressionClauseSyntax || call.Parent is LambdaExpressionSyntax;
+        bool IsStatementCall(InvocationExpressionSyntax call) =>
+            call.Parent is ExpressionStatementSyntax
+            || call.Parent is ArrowExpressionClauseSyntax { Parent: not null } arrow && model.GetDeclaredSymbol(arrow.Parent) is IMethodSymbol { ReturnsVoid: true }
+            || call.Parent is LambdaExpressionSyntax lambda && model.GetSymbolInfo(lambda).Symbol is IMethodSymbol { ReturnsVoid: true };
 
         // Unity's Destroy: of the GameObject, the entity; of a component, that component.
         string DestroyObject(InvocationExpressionSyntax call)

@@ -11,7 +11,8 @@
 
 static const char usage[] = "usage: purr unreal <Source folder>... -o <folder> [--title <name>] [--level <the open level's name>] [--physics] [--attached] [--animator] [--life-spans] [--centered] [--gravity <cm/s2>]\n"
                             "                   [--library <folder>] [--library-class <name>]...\n"
-                            "                   [--tick-rate <1 to 1000>] [--max-players <1 to 65536>] [--timeout <2 to 3600>] [--host-migration] [--owners-alone] [--max-rewind <seconds>]\n"
+                            "                   [--tick-rate <1 to 1000>] [--max-players <1 to 65536>] [--timeout <2 to 3600>]\n"
+                            "                   [--late-joiners <always, never or 1 to 3600 seconds>] [--host-migration] [--owners-alone] [--max-rewind <seconds>]\n"
                             "                   [--prediction <rollback, delay or owned>] [--prediction-range <cm>] [--no-early-inputs]\n"
                             "                   [--object-channels <number>,<number>...] [--project <the .uproject's folder>]\n"
                             "       purr unreal --shared <the .uproject's folder>\n";
@@ -140,7 +141,7 @@ int purr_unreal(const int argc, char **argv)
 {
     if (argc == 4 && strcmp(argv[2], "--shared") == 0) return unreal_shared(argv[3], NULL) ? 0 : 1;
     const char *out = NULL, *project = NULL;
-    unreal_game game = {.title = "Game", .level = "Main", .gravity = -980, .tick_rate = 60, .max_players = 16, .timeout = 5, .objects = 0xE7};
+    unreal_game game = {.title = "Game", .level = "Main", .gravity = -980, .tick_rate = 60, .max_players = 16, .timeout = 5, .late_join_limit = 20, .objects = 0xE7};
     found f = {0}, library = {0};
     VEC(const char *) folders = {0};
     for (int i = 2; i < argc; i++) {
@@ -163,6 +164,16 @@ int purr_unreal(const int argc, char **argv)
             if (!whole_of("--max-players", argv[++i], 1, 65536, &game.max_players)) return 2;
         } else if (strcmp(argv[i], "--timeout") == 0 && i + 1 < argc) {
             if (!whole_of("--timeout", argv[++i], 2, 3600, &game.timeout)) return 2;
+        } else if (strcmp(argv[i], "--late-joiners") == 0 && i + 1 < argc) {
+            const char *said = argv[++i];
+            game.late_joiners = strcmp(said, "always") == 0 ? "AlwaysChecked" : strcmp(said, "never") == 0 ? "NeverChecked" : NULL;
+            char *end;
+            const long seconds = strtol(said, &end, 10);
+            if (!game.late_joiners && (end == said || *end || seconds < 1 || seconds > 3600)) {
+                say_error("--late-joiners takes always, never, or a whole number of seconds from 1 to 3600, not '%s'", said);
+                return 2;
+            }
+            game.late_join_limit = game.late_joiners ? 20 : (int)seconds;
         } else if (strcmp(argv[i], "--max-rewind") == 0 && i + 1 < argc) {
             char *end;
             game.max_rewind = strtof(argv[++i], &end);

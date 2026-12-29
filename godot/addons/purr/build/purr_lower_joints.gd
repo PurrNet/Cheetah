@@ -50,6 +50,8 @@ static func lines(lower, j: Dictionary, bodies: Dictionary, root := "") -> Packe
 	return _lines_2d(lower, j, ends, root) if flat else _lines_3d(lower, j, ends, root)
 
 
+# Godot's 3D angles about an axis are B's to A the other way round from Box3D's: a limit, a motor and a spring's rest turn
+# over. Its distances are Box3D's, and so are its 2D angles.
 static func _lines_3d(lower, j: Dictionary, ends: Array, root: String) -> PackedStringArray:
 	var d: Dictionary = j.joint
 	var at: Vector3 = d.position
@@ -62,9 +64,9 @@ static func _lines_3d(lower, j: Dictionary, ends: Array, root: String) -> Packed
 			if d.limit:
 				if _crossed(lower, j, "limit", d.lower, d.upper):
 					return []
-				settings.append("enableLimit = true, lowerAngle = %s, upperAngle = %s" % [lower._float(d.lower), lower._float(d.upper)])
+				settings.append("enableLimit = true, lowerAngle = %s, upperAngle = %s" % [lower._float(-d.upper), lower._float(-d.lower)])
 			if d.motor:
-				settings.append("enableMotor = true, motorSpeed = %s, maxMotorTorque = %s" % [lower._float(d.speed), lower._float(d.torque)])
+				settings.append("enableMotor = true, motorSpeed = %s, maxMotorTorque = %s" % [lower._float(-d.speed), lower._float(d.torque)])
 		"Slider":
 			if d.lower < d.upper:
 				settings.append("enableLimit = true, lowerTranslation = %s, upperTranslation = %s" % [lower._float(d.lower), lower._float(d.upper)])
@@ -176,7 +178,7 @@ static func _joint(j: Dictionary, out: PackedStringArray, box: String, names: Ar
 
 
 static func _part(root: String) -> String:
-	return "" if root == "" else ", GodotPart { root = %s, node = -1 }" % root
+	return "" if root == "" else ", GodotPart { root = %s, node = -1, holder = %s }" % [root, root]
 
 
 # A Generic6DOFJoint3D as the Box3D joint its free axes make: [kind, the frame's turn, settings, the components beside
@@ -213,16 +215,16 @@ static func _six_dof(lower, j: Dictionary, ends: Array) -> Array:
 	var axis: int = moving[0] if lin else turning[0]
 	var a: Dictionary = d.linear[axis] if lin else d.angular[axis]
 	if a.limit:
-		settings.append(("enableLimit = true, lowerTranslation = %s, upperTranslation = %s" if lin else "enableLimit = true, lowerAngle = %s, upperAngle = %s") % [lower._float(a.lower), lower._float(a.upper)])
+		settings.append(("enableLimit = true, lowerTranslation = %s, upperTranslation = %s" if lin else "enableLimit = true, lowerAngle = %s, upperAngle = %s") % [lower._float(a.lower if lin else -a.upper), lower._float(a.upper if lin else -a.lower)])
 	var drive := []
 	if a.spring and a.stiffness > 0.0:
 		if not ends.any(func(e: Dictionary) -> bool: return e.get("node", {}).get("body", {}).get("type", "") == "Dynamic"):
 			lower._error(0, 0, "PGD0075", "%s has a spring but joins no moving body. Connect it to a RigidBody3D." % j.path)
 			return []
-		settings.append("%s = %s" % ["targetTranslation" if lin else "targetAngle", lower._float(a.rest)])
+		settings.append("%s = %s" % ["targetTranslation" if lin else "targetAngle", lower._float(a.rest if lin else -a.rest)])
 		drive.append("Box3D.JointDrive { stiffness = %s, damping = %s }" % [lower._float(a.stiffness), lower._float(a.damping)])
 	if a.motor:
-		settings.append("enableMotor = true, motorSpeed = %s, %s = %s" % [lower._float(a.speed), "maxMotorForce" if lin else "maxMotorTorque", lower._float(a.force)])
+		settings.append("enableMotor = true, motorSpeed = %s, %s = %s" % [lower._float(a.speed if lin else -a.speed), "maxMotorForce" if lin else "maxMotorTorque", lower._float(a.force)])
 	return ["PrismaticJoint" if lin else "RevoluteJoint", (AXIS_TO_X if lin else AXIS_TO_Z)[axis], settings, drive]
 
 

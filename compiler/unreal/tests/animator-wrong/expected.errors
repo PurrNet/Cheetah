@@ -32,9 +32,10 @@ Wrong.h:30:13: error: PUE0007: a UPurrAnimatorComponent has no SetVector
 Wrong.h:31:42: error: PUE0005: this is FString, and float goes here
    31 | 		Animator->SetFloat(TEXT("Speed"), TEXT("fast"));
       | 		                                       ^
-Wrong.h:32:3: error: PUE0005: this can't be changed
+Wrong.h:32:3: error: PUE0005: a pointer to an animator names the one its Actor has, and can't be set to another's in simulated code
    32 | 		Animator = nullptr;
       | 		^
+      = note: keep the Actor in a TObjectPtr to its class, and use the one it has from there: Dancer->Animator->SetBool(TEXT("Running"), true)
 Wrong.h:33:41: error: PUE0005: there's no float == FString in simulated code
    33 | 		if (Animator->GetFloat(TEXT("Speed")) == TEXT("fast")) Swing++;
       | 		                                      ^

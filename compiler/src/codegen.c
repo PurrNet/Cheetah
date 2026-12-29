@@ -1,6 +1,8 @@
 #include "codegen.h"
+#include "host_words.h"
 #include "say.h"
 #include "purity.h"
+#include "made.h"
 #include "find.h"
 #include "build_code.h"
 #include "builtins.h"
@@ -462,6 +464,7 @@ typedef struct gen {
     // walked up once for the row (decl.row_walk; check.c, settle_position_walks): `purr_above` is the row's
     // purr_above_row, and each ask marked for it (expr.row_walk) goes by it
     bool row_above;
+    const expr *made_plain; // A call that can be of a just spawned entity, being written as any other is (made_codegen.inc)
     // ...and the rows function being written has what a run of such rows keeps, `purr_run_here` (purr_above_run),
     // which each call of the system's code is handed (gen_rows_function, gen_system_args)
     bool row_run;
@@ -2783,6 +2786,8 @@ static void gen_entity_through(gen *g, sb *o, const expr *entity, const decl *th
 static void gen_expected_entity(gen *g, sb *o, const expr *entity);
 static void gen_nowhere(gen *g, sb *o, const char *at);
 static void previous_wants(gen *g, const decl *comp, int lane); // previous_codegen.inc
+static bool gen_made(gen *g, sb *o, const expr *e); // made_codegen.inc
+static void gen_made_ask(gen *g, sb *o, const expr *e, const char *at);
 static const char *place_where(const gen *g, const expr *e);
 
 // ---------------------------------------------------------------------------
@@ -4755,6 +4760,14 @@ static void gen_binary(gen *g, sb *o, const tok_kind op, expr *l, expr *r, const
         return;
     }
 
+    if (lt.kind == TY_ENTITY && op != T_EQ && op != T_NE) {
+        sb_put(o, "(purr_entity_compare(");
+        gen_expr(g, o, l);
+        sb_put(o, ", ");
+        gen_expr(g, o, r);
+        sb_printf(o, ") %s 0)", c_op(op));
+        return;
+    }
     if (lt.kind == TY_ENTITY || lt.kind == TY_LOCAL_ENTITY || lt.kind == TY_PLAYER) {
         const char *fn = lt.kind == TY_PLAYER ? "purr_player_equal(" : "purr_entity_equal(";
         if (op == T_NE) sb_put(o, "!");
@@ -6085,6 +6098,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         sb_put(o, e->hoisted); // Already ran, or was read, before the statement (see hoist_ordered)
         return;
     }
+    if (e->made && gen_made(g, o, e)) return;
     if (e->fold && g->rows_task == e->fold_loop) { // A fold's field in a task of its loop's rows: the run's partial (gen_row_steps)
         sb_printf(o, "purr_f%d", e->fold - 1);
         return;
@@ -10055,7 +10069,7 @@ static void gen_world_edit(gen *g, const expr *e)
     // lanes read before written and scattering only written lanes.
     const qmut_entry *qmut = NULL;
     if (!place && !own && !through_tested(g, e) && g->qrow_mut_count > 0 && g->qrow_arch >= 0 && !d->is_local
-        && !d->has_preparation_state && comp_lanes(d) > 0 && !sharded(g)
+        && !d->has_preparation_state && comp_lanes(d) > 0 && !sharded(g) && !e->made
         && e->args.count >= 1 && e->args.items[0]->kind == E_MEMBER
         && e->args.items[0]->object && e->args.items[0]->object->kind == E_NAME
         && str_eq(e->args.items[0]->object->name, g->qrow_var) && str_eq(e->args.items[0]->member, g->qrow_entity)
@@ -10126,6 +10140,12 @@ static void gen_world_edit(gen *g, const expr *e)
         line(g, o, "}");
         return;
     }
+    // One the code has just spawned has no row: its component is among what the Spawn was queued with, and is changed there
+    const char *const bound = value, *new_at = NULL;
+    if (e->made && !place) {
+        value = made_up(g, "edit_found");
+        new_at = made_up(g, "edit_made");
+    }
     if (tested) {
         line(g, o, "%s *const %s = purr_at_%s(%s, %s) ? purr_world_edit_%s_at(%s, purr_bindings, %s, %s, &%s) : NULL;", name, value,
              type_cname(tested), world, place, name, world, entity, place, row);
@@ -10134,6 +10154,14 @@ static void gen_world_edit(gen *g, const expr *e)
     } else {
         line(g, o, "%s *const %s = purr_world_edit_%s%s(%s, purr_bindings, %s, &%s);", name, value, name, own ? own_name.data : "", world,
              entity, row);
+    }
+    if (new_at) {
+        indent(g, o);
+        sb_printf(o, "%s *const %s = %s ? NULL : ", name, new_at, value);
+        gen_made_ask(g, o, e, entity);
+        sb_put(o, ";\n");
+        line(g, o, "%s *const %s = %s ? %s : %s;", name, bound, value, value, new_at);
+        value = bound;
     }
     line(g, o, "if (%s) {", value);
     g->indent++;
@@ -10149,6 +10177,7 @@ static void gen_world_edit(gen *g, const expr *e)
     line(g, o, "(void)%s; (void)%s;", owner_name(g, binding, "entity"), owner_name(g, binding, "world"));
     sb store = {0};
     if (place) sb_printf(&store, "(void)purr_store_%s_at(%s, %s, %s);", name, world, place, value);
+    else if (new_at) sb_printf(&store, "if (!%s) (void)purr_store_%s(%s, %s, %s);", new_at, name, world, entity, value);
     else sb_printf(&store, "(void)purr_store_%s(%s, %s, %s);", name, world, entity, value);
     const gen_open open = {.cleanup = store.data};
     vec_push(g->containers, open);
@@ -11280,6 +11309,15 @@ static void gen_stmt_now(gen *g, const stmt *s)
             sb_printf(o, "const %s purr_value = ", name);
             gen_value_of(g, o, set->args.items[1], (type){TY_COMPONENT, (decl *)d});
             sb_put(o, ";\n");
+            if (set->made) { // Into what the entity will start with, where the code has just spawned it (made_codegen.inc)
+                indent(g, o);
+                sb_printf(o, "%s *const purr_new = ", name);
+                gen_made_ask(g, o, set, "purr_to");
+                sb_put(o, ";\n");
+                line(g, o, "if (purr_new) purr_made_put_%s(purr_new, purr_value);", name);
+                line(g, o, "else {");
+                g->indent++;
+            }
             // (From a log whose run is by share, the entity is where its row found it: gather_codegen.inc. An
             // Entity<T>'s T is asked of that place, as its own helper asks it of the place it looks up.)
             const char *place = gather_place(g, set);
@@ -11304,6 +11342,10 @@ static void gen_stmt_now(gen *g, const stmt *s)
                 line(g, o, "purr_world_set_%s_at(%s, purr_bindings, purr_to, %s, purr_value);", name, world, place);
             } else {
                 line(g, o, "purr_world_set_%s%s(%s, purr_bindings, purr_to, purr_value);", name, own ? own_name.data : "", world);
+            }
+            if (set->made) {
+                g->indent--;
+                line(g, o, "}");
             }
             g->indent--;
             line(g, o, "}");
@@ -16724,6 +16766,7 @@ static void gen_query_scene(gen *g, const param *selection, const char *w, const
 }
 
 #include "hierarchy_codegen.inc"
+#include "made_codegen.inc"
 static int shard_singleton(const program *prog, const decl *d); // shard_codegen.inc
 #include "visibility_codegen.inc"
 
@@ -20422,6 +20465,7 @@ static const char *par_stays_why(const program *prog, const decl *sys, const stm
     }
     if (sys->is_local && !sys->is_view) return "a local handler's loops stay on its thread";
     if (sys->is_view && prog->shard_state) return "a sharded game's views stay on the frame's thread";
+    if (sees_made_in(sys, loop->then_stmt)) return "its steps look at entities the code has just spawned, which wait in its own thread's queue";
     stmt_list locals = {0};
     outer_locals_stmt(loop->then_stmt, loop->then_stmt, loop, &locals);
     for (int i = 0; i < locals.count; i++) {
@@ -21816,6 +21860,7 @@ static bool expr_reaches_component(const expr *e, const decl *comp, const bool r
         for (int i = 0; e->method && i < e->method->world_uses.count; i++) {
             if (e->method->world_uses.items[i].component == comp && reads_held(&e->method->world_uses.items[i])) return true;
         }
+        if (made_look_reads(e, comp)) return true;
     } else if (e->call == CALL_WORLD) {
         if ((str_eq_c(e->name, "Set") || str_eq_c(e->name, "Edit")) && e->type_decl == comp) return true;
     }
@@ -23106,6 +23151,7 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
         return;
     }
     gen_world_bindings(g, sys, "NULL");
+    gen_made_run(g, sys, sys->is_view || sys->is_local);
     // Its cause (what its spawns' and sends' identities are made from) is two hashes of its entity: worked out
     // after the tests its code starts with, which can't spawn or send, so a row they turn away pays none of it.
     // And not at all where nothing in its code may take one (causal_inside): `caused`, held to the C at the end.
@@ -25430,6 +25476,12 @@ static void gen_routine(gen *g, const decl *m)
     }
 }
 
+// Whether a task of `fn` in that world can have its `d` from an entity the code that starts it has just spawned
+static bool task_starts_made(const decl *fn, const decl *d, const bool local)
+{
+    return fn->made_started && d->made_looked && (d->is_local || !local);
+}
+
 // A task's code for one world (gen_task_resume) as a function: from where it
 // stopped until it waits, or ends. It returns PURR_TASK_DONE when it ended,
 // with its value in its frame, PURR_TASK_GONE when what it needs is gone, or
@@ -25475,6 +25527,7 @@ static void gen_task_resume(gen *g, task_info *ti, const bool local)
     sb_put(o, ")\n{\n");
     g->indent = 1;
     gen_world_bindings(g, fn, from ? "purr_from" : "NULL");
+    gen_made_run(g, fn, local);
     line(g, o, "purr_causal_context purr_causal = {(uint64_t)purr_f->purr_cause_path, (uint8_t *)purr_f + offsetof(%s, purr_cause_count0), %uu, 0u, {0}, NULL};", type_cname(ti->frame), causal_room(fn));
     line(g, o, "(void)purr_causal;");
     line(g, o, "(void)purr_w;");
@@ -25567,12 +25620,21 @@ static void gen_task_resume(gen *g, task_info *ti, const bool local)
         if (p->type.kind != TY_COMPONENT || (p->mode != PARAM_READ && p->mode != PARAM_MUT)) continue;
         const decl *d = p->type.decl;
         if (!d->is_local && local) sb_put(o, "    if (!purr_w) return PURR_TASK_GONE;\n");
-        sb_printf(o, "    %s purr_c%d;\n    if (!purr_load_%s(%s, purr_this, &purr_c%d)) return PURR_TASK_GONE;\n", type_cname(d), i,
-                  type_cname(d), d->is_local ? "purr_l" : "purr_w", i);
+        const char *world = d->is_local ? "purr_l" : "purr_w";
+        const bool made = task_starts_made(fn, d, local);
+        sb_printf(o, "    %s purr_c%d;\n", type_cname(d), i);
+        if (made) { // One that starts for what its caller has just spawned has it where the Spawn waits (made.h)
+            sb_printf(o, "    %s *const purr_new%d = purr_made_at_%s(%s%s, purr_this);\n    if (!purr_new%d && ", type_cname(d), i, type_cname(d), world,
+                      d->made_by && takes_world_bindings(d->made_by) ? ", NULL" : "", i);
+        } else sb_put(o, "    if (");
+        sb_printf(o, "!purr_load_%s(%s, purr_this, &purr_c%d)) return PURR_TASK_GONE;\n", type_cname(d), world, i);
         if (p->mode == PARAM_READ && world_sets_component(fn, d) && type_has_list(p->type)) {
-            sb_printf(o, "    purr_c%d = purr_copy_%s(purr_c%d);\n", i, type_cname(d), i);
+            sb_put(o, "    ");
+            if (made) sb_printf(o, "if (!purr_new%d) ", i);
+            sb_printf(o, "purr_c%d = purr_copy_%s(purr_c%d);\n", i, type_cname(d), i);
         }
-        sb_printf(&body, ", &purr_c%d", i);
+        if (made) sb_printf(&body, ", purr_new%d ? purr_new%d : &purr_c%d", i, i, i);
+        else sb_printf(&body, ", &purr_c%d", i);
         if (has_fields_ptr(p)) sb_printf(&body, ", purr_lf%d", i);
     }
     // The local fields of the entity's components, once it has them all: its own row, made as it first goes on
@@ -25592,7 +25654,9 @@ static void gen_task_resume(gen *g, task_info *ti, const bool local)
         const param *p = &fn->params.items[i];
         if (p->type.kind != TY_COMPONENT || p->mode != PARAM_MUT) continue;
         if (!p->type.decl->is_local && local) continue; // A local task's `mut` of the match's writes its local fields alone
-        sb_printf(o, "    purr_store_%s(%s, purr_this, &purr_c%d);\n", type_cname(p->type.decl), p->type.decl->is_local ? "purr_l" : "purr_w",
+        sb_put(o, "    ");
+        if (task_starts_made(fn, p->type.decl, local)) sb_printf(o, "if (!purr_new%d) ", i);
+        sb_printf(o, "purr_store_%s(%s, purr_this, &purr_c%d);\n", type_cname(p->type.decl), p->type.decl->is_local ? "purr_l" : "purr_w",
                   i);
     }
     sb_put(o, "    return purr_r;\n}\n\n");
@@ -33002,15 +33066,44 @@ static void want_levels(gen *g)
     mesh_lod_make_wanted();
 }
 
-static void note_watched(void *user, const char *path)
+static void note_path(char ***paths, int *count, const char *path)
 {
-    game_info *info = user;
-    info->asset_paths = realloc(info->asset_paths, sizeof(char *) * (size_t)(info->asset_count + 1));
-    if (!info->asset_paths) abort();
+    *paths = realloc(*paths, sizeof(char *) * (size_t)(*count + 1));
+    if (!*paths) abort();
     char *copy = malloc(strlen(path) + 1);
     if (!copy) abort();
     strcpy(copy, path);
-    info->asset_paths[info->asset_count++] = copy;
+    (*paths)[(*count)++] = copy;
+}
+
+static void note_watched(void *user, const char *path)
+{
+    game_info *info = user;
+    note_path(&info->asset_paths, &info->asset_count, path);
+}
+
+// The files the game is made of besides its code (game_info.read_files): of every asset it declares, before a server's or a
+// release's pack leaves any out, as its Purr doesn't compile without them.
+static void note_read(const program *prog, game_info *info)
+{
+    for (int i = 0; i < prog->assets.count; i++) {
+        const decl *d = prog->assets.items[i];
+        for (int k = 0; d->asset && k < d->asset->count; k++) {
+            const asset_match *m = &d->asset->items[k];
+            if (m->built || !m->abs || !d->unit) continue; // What build code made is of the assets it reads
+            const bool fetched = asset_path_is_url(m->key, strlen(m->key));
+            note_path(&info->read_files, &info->read_count, fetched ? "" : d->unit->src->path);
+            note_path(&info->read_files, &info->read_count, m->abs);
+            for (int s = 0; s < m->side_count; s++) {
+                note_path(&info->read_files, &info->read_count, d->unit->src->path);
+                note_path(&info->read_files, &info->read_count, m->sides[s]);
+            }
+        }
+    }
+    for (int i = 0; i < prog->tweak_files.count; i++) {
+        note_path(&info->read_files, &info->read_count, "");
+        note_path(&info->read_files, &info->read_count, prog->tweak_files.items[i]);
+    }
 }
 
 // The pack of the game's assets, as the files `opts` asks for: the file the
@@ -37138,6 +37231,9 @@ static void gen_game_api(gen *g)
     // Its settings: here rather than in the header, so they don't change the game's hash
     if (prog->tick_rate) sb_printf(o, "    .tick_rate = %uu,\n", (unsigned)prog->tick_rate);
     if (prog->timeout) sb_printf(o, "    .timeout = %uu,\n", (unsigned)prog->timeout);
+    if (prog->late_join == PURR_LATE_JOIN_ALWAYS) sb_put(o, "    .late_join = PURR_LATE_JOIN_ALWAYS,\n");
+    else if (prog->late_join == PURR_LATE_JOIN_NEVER) sb_put(o, "    .late_join = PURR_LATE_JOIN_NEVER,\n");
+    else if (prog->late_join) sb_printf(o, "    .late_join = %d,\n", prog->late_join);
     if (prog->max_rewind > 0.0f) sb_printf(o, "    .max_rewind = %.9ef,\n", (double)prog->max_rewind);
     if (prog->host_migration) sb_put(o, "    .host_migration = true,\n");
     if (prog->delay_prediction) sb_put(o, "    .prediction = PURR_PREDICTION_DELAY,\n");
@@ -38096,6 +38192,7 @@ bool codegen(program *prog, const codegen_options *opts)
     const int declared_assets = prog->assets.count;
     decl **declared = reported ? arena_alloc(sizeof *declared * (size_t)(declared_assets ? declared_assets : 1)) : NULL;
     if (declared && declared_assets) memcpy(declared, prog->assets.items, sizeof *declared * (size_t)declared_assets);
+    if (opts->info && opts->list_read) note_read(prog, opts->info);
     if (opts->strip_unused_assets) program_strip_unused_assets(prog);
     order_arrays(prog);
     if (opts->info) {
@@ -38192,7 +38289,7 @@ bool codegen(program *prog, const codegen_options *opts)
     // Every declaration's places: its own that the match can follow; then, with every declaration's counted (a
     // function may come after its caller), those of the functions written into it; then its own that only local
     // code hears (heard_only), after all of those; then such places of the functions written into it
-    causal_copies.count = 0;
+    memset(&causal_copies, 0, sizeof causal_copies); // Its room was the arena's of the program before
     for (int i = 0; i < prog->decls.count; i++) {
         decl *d = prog->decls.items[i];
         causal_numbering = d;
@@ -38295,6 +38392,13 @@ bool codegen(program *prog, const codegen_options *opts)
     char simulation[65];
     for (int i = 0; i < 32; i++) snprintf(simulation + i * 2, 3, "%02x", g.simulation[i]);
     if (opts->info) memcpy(opts->info->simulation, simulation, sizeof simulation);
+    if (opts->simulation) { // Built again: the match it was
+        for (int i = 0; i < 32; i++) {
+            const char pair[3] = {opts->simulation[2 * i], opts->simulation[2 * i + 1], '\0'};
+            g.simulation[i] = (uint8_t)strtoul(pair, NULL, 16);
+        }
+        snprintf(simulation, sizeof simulation, "%s", opts->simulation);
+    }
 
     // Compatibility describes the complete client program. A server changes
     // only what is loaded, after the identity and public types are fixed.
@@ -38391,6 +38495,7 @@ bool codegen(program *prog, const codegen_options *opts)
     gen_moves(&g);
     gen_command_recorders(&g);
     gen_prefab_recorders(&g);
+    gen_made_helpers(&g);
     gen_dispatch_prototypes(&g);
     gen_apply(&g, false);
     gen_apply(&g, true);

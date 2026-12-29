@@ -196,7 +196,7 @@ static void gen_client_changes(gen *g)
                   "    // (A player's world has no groups: what it holds is what the player may have, but what its own ticks hid from it)\n"
                   "    const bool client = w->purr_visibility_state.client != 0;\n"
                   "    const Audience base = !client ? purr_visibility_base_at(w, e, loc, &policy, &has_policy, walk, groups)\n"
-                  "        : purr_visibility_client_hidden(w, e) ? (Audience){0} : PURR_AUDIENCE_ALL;\n"
+                  "        : purr_visibility_client_hidden_at(w, e, loc, walk) ? (Audience){0} : PURR_AUDIENCE_ALL;\n"
                   "    if (!purr_audience_contains(base, recipient)) return;\n");
         sb_printf(o, "    uint64_t mask = 0, terms[%d];\n", n ? n : 1);
         for (int k = 0; k < n; k++) {
@@ -435,19 +435,21 @@ static void gen_client_changes(gen *g)
               "    while (bytes < 8u && (named * of) >> (8u * bytes - 16u)) bytes++;\n"
               "    purr_write_u8(plan, (uint8_t)(0x50u | bytes));\n    purr_write_varint(plan, c->records);\n"
               "    uint64_t birth = 0;\n"
-              "    for (uint32_t i = 0; i < c->now.count; i++) {\n        if (!c->kind[i]) continue;\n"
-              "        const uint8_t kind = c->kind[i];\n        const uint32_t archetype = c->now.items[i].archetype;\n"
-              "        uint32_t run = 0, end = i;\n"
-              "        for (uint32_t k = i; k < c->now.count; k++) {\n            if (!c->kind[k]) continue;\n"
-              "            if (c->kind[k] != kind || c->now.items[k].archetype != archetype) break;\n            run++;\n            end = k;\n        }\n"
-              "        purr_write_varint64(plan, (uint64_t)run << 1 | (kind == 1u));\n        purr_write_varint(plan, archetype);\n"
-              "        for (uint32_t k = i; k <= end; k++) {\n            if (!c->kind[k]) continue;\n"
-              "            const purr_entity e = c->now.items[k].e;\n"
-              "            if (kind == 1u) { purr_client_put_name(plan, e, bytes); continue; }\n"
-              "            // (A birth is many entities' at once, so it's said where it's another than the last new one's)\n"
-              "            purr_write_u8(plan, e.birth != birth);\n            if (e.birth != birth) purr_write_u64(plan, e.birth);\n"
-              "            birth = e.birth;\n            purr_write_u64(plan, e.lineage);\n        }\n"
-              "        i = end;\n    }\n"
+              "    // Changed (`kind == 1`) records first so they align one-for-one with `was`, then newly visible (`kind == 2`).\n"
+              "    for (uint8_t want = 1u; want <= 2u; want++) {\n"
+              "        for (uint32_t i = 0; i < c->now.count; i++) {\n            if (c->kind[i] != want) continue;\n"
+              "            const uint32_t archetype = c->now.items[i].archetype;\n"
+              "            uint32_t run = 0, end = i;\n"
+              "            for (uint32_t k = i; k < c->now.count; k++) {\n                if (c->kind[k] != want) continue;\n"
+              "                if (c->now.items[k].archetype != archetype) break;\n                run++;\n                end = k;\n            }\n"
+              "            purr_write_varint64(plan, (uint64_t)run << 1 | (want == 1u));\n            purr_write_varint(plan, archetype);\n"
+              "            for (uint32_t k = i; k <= end; k++) {\n                if (c->kind[k] != want) continue;\n"
+              "                const purr_entity e = c->now.items[k].e;\n"
+              "                if (want == 1u) { purr_client_put_name(plan, e, bytes); continue; }\n"
+              "                // (A birth is a small clock value shared by many entities: 0 repeats the last, else birth + 1)\n"
+              "                purr_write_varint64(plan, e.birth == birth ? 0u : e.birth + 1u);\n"
+              "                birth = e.birth;\n                purr_write_u64(plan, e.lineage);\n            }\n"
+              "            i = end;\n        }\n    }\n"
               "    purr_write_varint(plan, c->gone);\n"
               "    for (uint32_t i = 0; i < c->was.count; i++) if (!c->left[i]) purr_client_put_name(plan, c->was.items[i].e, bytes);\n}\n\n");
     sb_put(o, "PURR_HELPER uint64_t purr_client_rows_of(const purr_world *w)\n{\n    uint64_t rows = 1u;\n    (void)w;\n");
@@ -455,7 +457,7 @@ static void gen_client_changes(gen *g)
     sb_put(o, "    return rows;\n}\n\n");
     sb_put(o, "static bool purr_client_changes_work(const void *world, const void *before, const void *lineage, const purr_player_id recipient,\n"
               "                                     const purr_client_sums *own, uint8_t *apart, purr_writer *plan_out, purr_writer *now_out,\n"
-              "                                     purr_writer *was_out, uint32_t *changed_size, const bool walk, bool *found)\n{\n"
+              "                                     purr_writer *was_out, uint32_t *changed_size, purr_writer *ends_out, const bool walk, bool *found)\n{\n"
               "    const purr_world *w = world, *b = before;\n    purr_client_compared c;\n    *found = false;\n"
               "    if (own && (!own->count || own->count > PURR_CLIENT_GROUPS_MOST || (own->count & (own->count - 1u)))) return false;\n"
               "    if (w->purr_visibility_state.client || b->purr_visibility_state.client) return false;\n"
@@ -468,23 +470,33 @@ static void gen_client_changes(gen *g)
               "        purr_client_compared_keep(&c, apart, sums.count);\n    }\n"
               "    // Into the caller's writers, from their starts, in the room they have\n"
               "    purr_writer plan = *plan_out, nw = *now_out, ws = *was_out;\n"
-              "    plan.size = nw.size = ws.size = 0;\n    plan.overflow = nw.overflow = ws.overflow = false;\n"
-              "    plan.grows = nw.grows = ws.grows = true;\n"
+              "    purr_writer en = ends_out ? *ends_out : (purr_writer){0};\n"
+              "    plan.size = nw.size = ws.size = en.size = 0;\n    plan.overflow = nw.overflow = ws.overflow = en.overflow = false;\n"
+              "    plan.grows = nw.grows = ws.grows = en.grows = true;\n"
               "    purr_client_put_plan(&plan, &c, purr_client_rows_of(b));\n"
+              "    if (ends_out) purr_write_u32(&en, c.records);\n"
               "    uint32_t changed = 0;\n");
     if (handles) sb_put(o, "    purr_client_handles noted = {0}, had = {0};\n    purr_client_noting = &noted;\n");
     sb_put(o, "    purr_client_put_shared(&nw, w, recipient);\n"
-              "    for (uint32_t i = 0; i < c.now.count; i++) {\n        if (!c.kind[i]) continue;\n        const uint32_t at = nw.size;\n"
-              "        purr_client_put_record(&nw, w, c.now.items[i].e, c.now.items[i].archetype, c.now.items[i].row, recipient);\n"
-              "        if (c.kind[i] == 1u) changed += nw.size - at;\n    }\n");
+              "    if (ends_out) purr_write_u32(&en, nw.size);\n"
+              "    for (uint8_t want = 1u; want <= 2u; want++) {\n"
+              "        for (uint32_t i = 0; i < c.now.count; i++) {\n            if (c.kind[i] != want) continue;\n"
+              "            const uint32_t at = nw.size;\n"
+              "            purr_client_put_record(&nw, w, c.now.items[i].e, c.now.items[i].archetype, c.now.items[i].row, recipient);\n"
+              "            if (want == 1u) changed += nw.size - at;\n"
+              "            if (ends_out) { purr_write_u32(&en, nw.size); purr_write_u32(&en, c.now.items[i].archetype); purr_write_u8(&en, want == 1u); }\n"
+              "        }\n    }\n");
     if (prog->hierarchy[0]) sb_put(o, "    purr_client_put_hierarchy(&nw, w, recipient);\n");
     if (waits) sb_put(o, "    purr_client_waits_put(&purr_client_wait_game_of, w, &c.waits, recipient, &nw, w->Time.tick, false);\n");
     if (handles) sb_put(o, "    purr_client_noting = &had;\n");
     sb_put(o, ""
               "    purr_text_use((purr_heaps *)&b->heap, NULL);\n"
               "    purr_client_put_shared(&ws, b, recipient);\n"
-              "    for (uint32_t i = 0; i < c.now.count; i++) {\n        if (c.kind[i] != 1u) continue;\n        const purr_client_seen *h = &c.was.items[c.match[i]];\n"
-              "        purr_client_put_record(&ws, b, h->e, h->archetype, h->row, recipient);\n    }\n");
+              "    if (ends_out) purr_write_u32(&en, ws.size);\n"
+              "    for (uint32_t i = 0; i < c.now.count; i++) {\n        if (c.kind[i] != 1u) continue;\n"
+              "        const purr_client_seen *h = &c.was.items[c.match[i]];\n"
+              "        purr_client_put_record(&ws, b, h->e, h->archetype, h->row, recipient);\n"
+              "        if (ends_out) purr_write_u32(&en, ws.size);\n    }\n");
     if (prog->hierarchy[0]) sb_put(o, "    purr_client_put_hierarchy(&ws, b, recipient);\n");
     if (handles) {
         sb_put(o, "    purr_client_noting = NULL;\n    purr_client_handles known = purr_client_known_ended(b, recipient, &had);\n"
@@ -497,15 +509,16 @@ static void gen_client_changes(gen *g)
               "    purr_text_use((purr_heaps *)&w->heap, NULL);\n"
               "    purr_client_compared_free(&c);\n"
               "    *plan_out = plan;\n    *now_out = nw;\n    *was_out = ws;\n"
-              "    if (plan.overflow || nw.overflow || ws.overflow) purr_out_of_memory();\n"
+              "    if (ends_out) *ends_out = en;\n"
+              "    if (plan.overflow || nw.overflow || ws.overflow || en.overflow) purr_out_of_memory();\n"
               "    if (changed_size) *changed_size = changed;\n    return true;\n}\n\n");
     // PURR_CLIENT_SPANS_CHECK works a repair from the rows written down out again from every row, and stops the program
     // where a byte differs, as it does a tick's hashes
     sb_put(o, "static bool purr_game_client_changes(const void *world, const void *before, const void *lineage, const purr_player_id recipient,\n"
               "                                     const purr_client_sums *own, uint8_t *apart, purr_writer *plan, purr_writer *now,\n"
-              "                                     purr_writer *was, uint32_t *changed_size)\n{\n"
+              "                                     purr_writer *was, uint32_t *changed_size, purr_writer *ends)\n{\n"
               "    bool found = false;\n"
-              "    const bool made = purr_client_changes_work(world, before, lineage, recipient, own, apart, plan, now, was, changed_size, false, &found);\n"
+              "    const bool made = purr_client_changes_work(world, before, lineage, recipient, own, apart, plan, now, was, changed_size, ends, false, &found);\n"
               "#ifdef PURR_CLIENT_COUNTS\n    if (made) __atomic_add_fetch(&purr_client_counts[found ? 24 : 25], 1u, __ATOMIC_RELAXED);\n#endif\n"
               "#ifdef PURR_CLIENT_CHANGES_STATS\n    if (made) __atomic_add_fetch(&purr_client_changes_stats[found ? 0 : 1], 1u, __ATOMIC_RELAXED);\n#endif\n"
               "#ifdef PURR_CLIENT_SPANS_CHECK\n"
@@ -513,7 +526,7 @@ static void gen_client_changes(gen *g)
               "        uint32_t changed_all = 0;\n        purr_writer plan_all = {0}, now_all = {0}, was_all = {0};\n        bool again = false;\n"
               "        uint8_t apart_all[PURR_CLIENT_GROUPS_MOST / 8u];\n"
               "        const bool all = purr_client_changes_work(world, before, lineage, recipient, own, apart_all, &plan_all, &now_all, &was_all,\n"
-              "                                                  &changed_all, true, &again);\n"
+              "                                                  &changed_all, NULL, true, &again);\n"
               "        if (!all || plan_all.size != plan->size || memcmp(plan_all.data, plan->data, plan->size) != 0 || now_all.size != now->size\n"
               "            || memcmp(now_all.data, now->data, now->size) != 0 || was_all.size != was->size\n"
               "            || memcmp(was_all.data, was->data, was->size) != 0 || (changed_size && changed_all != *changed_size)) {\n"
@@ -570,8 +583,8 @@ static void gen_client_changes(gen *g)
               "        for (uint64_t i = run >> 1; i-- > 0; count++) {\n"
               "            items[count].archetype = archetype;\n            items[count].had = had;\n"
               "            if (had) {\n                for (uint32_t k = 0; k < bytes; k++) names[count] |= (uint64_t)purr_read_u8(&p) << (8u * k);\n                continue;\n            }\n"
-              "            const uint8_t another = purr_read_u8(&p);\n            if (another > 1u) ok = false;\n"
-              "            if (another) birth = purr_read_u64(&p);\n"
+              "            const uint64_t next_birth = purr_read_varint64(&p);\n"
+              "            if (next_birth) birth = next_birth - 1u;\n"
               "            items[count].e.birth = birth;\n            items[count].e.lineage = purr_read_u64(&p);\n"
               "            if (p.failed || purr_entity_is_null(items[count].e)) ok = false;\n        }\n    }\n"
               "    if (ok) *gone = purr_read_varint(&p);\n"
@@ -583,19 +596,27 @@ static void gen_client_changes(gen *g)
 
     // `was` again, from the world it confirmed
     sb_put(o, "static uint8_t *purr_game_client_changes_base(const void *world, const purr_player_id recipient, const uint8_t *plan,\n"
-              "                                             const uint32_t plan_size, uint32_t *size)\n{\n"
+              "                                             const uint32_t plan_size, uint32_t *size, purr_writer *ends_out)\n{\n"
               "    const purr_world *w = world;\n    purr_text_use((purr_heaps *)&w->heap, NULL);\n"
               "    uint32_t records = 0, gone = 0;\n"
               "    purr_client_planned *planned = purr_client_read_plan(w, plan, plan_size, &records, &gone);\n"
               "    if (!planned) return NULL;\n"
-              "    purr_writer ws = {.grows = true};\n    purr_client_put_shared(&ws, w, recipient);\n"
-              "    for (uint32_t i = 0; i < records; i++) {\n        if (!planned[i].had) continue;\n"
+              "    purr_writer ws = {.grows = true};\n"
+              "    purr_writer en = ends_out ? *ends_out : (purr_writer){0};\n"
+              "    en.size = 0; en.overflow = false; en.grows = true;\n"
+              "    purr_client_put_shared(&ws, w, recipient);\n"
+              "    if (ends_out) { purr_write_u32(&en, records); purr_write_u32(&en, ws.size); }\n"
+              "    for (uint32_t i = 0; i < records; i++) {\n"
+              "        if (ends_out) { purr_write_u32(&en, planned[i].archetype); purr_write_u8(&en, planned[i].had ? 1u : 0u); }\n"
+              "        if (!planned[i].had) continue;\n"
               "        const purr_location loc = purr_entity_location(&w->entities, planned[i].e);\n"
-              "        purr_client_put_record(&ws, w, planned[i].e, loc.archetype, loc.row, recipient);\n    }\n"
+              "        purr_client_put_record(&ws, w, planned[i].e, loc.archetype, loc.row, recipient);\n"
+              "        if (ends_out) purr_write_u32(&en, ws.size);\n    }\n"
               "    free(planned);\n");
     if (prog->hierarchy[0]) sb_put(o, "    purr_client_put_hierarchy(&ws, w, recipient);\n");
     sb_put(o, ""
-              "    if (ws.overflow) purr_out_of_memory();\n    *size = ws.size;\n"
+              "    if (ends_out) *ends_out = en;\n"
+              "    if (ws.overflow || en.overflow) purr_out_of_memory();\n    *size = ws.size;\n"
               "    if (!ws.data) ws.data = calloc(1, 1);\n    return ws.data;\n}\n\n");
 
     // Taking an entity out of a recipient's world with nothing happening to it: what it held in the heap goes
@@ -816,8 +837,10 @@ static void gen_client_changes(gen *g)
     sb_put(o, "    purr_writer plan = {.grows = true}, now = {.grows = true}, was = {.grows = true};\n"
               "    purr_client_put_plan(&plan, &c, UINT32_MAX); // (Read here, so its names can be long)\n"
               "    purr_text_use((purr_heaps *)&b->heap, NULL);\n    purr_client_put_shared(&now, b, recipient);\n"
-              "    for (uint32_t i = 0; i < c.now.count; i++) {\n"
-              "        if (c.kind[i]) purr_client_put_record(&now, b, c.now.items[i].e, c.now.items[i].archetype, c.now.items[i].row, recipient);\n    }\n");
+              "    for (uint8_t want = 1u; want <= 2u; want++) {\n"
+              "        for (uint32_t i = 0; i < c.now.count; i++) {\n"
+              "            if (c.kind[i] == want) purr_client_put_record(&now, b, c.now.items[i].e, c.now.items[i].archetype, c.now.items[i].row, recipient);\n"
+              "        }\n    }\n");
     if (waits) sb_put(o, "    purr_client_waits_put(&purr_client_wait_game_of, b, &c.waits, recipient, &now, b->Time.tick, false);\n");
     if (handles) sb_put(o, "    purr_client_noting = NULL;\n    purr_client_waits_note_over(&purr_client_wait_game_of, &c.waits, &noted);\n"
                            "    purr_client_put_ended(&now, b, recipient, &noted, NULL);\n    purr_client_handles_free(&noted);\n");

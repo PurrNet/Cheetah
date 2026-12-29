@@ -496,9 +496,9 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // GameObject, and an object of Unity's that is no Transform (a place the simulation has), no physics (the
-        // simulation's own) and no simulated class (a prefab of one is always a spawn).
+        // simulation's own), no other component of the packages' and no simulated class (a prefab of one is always a spawn).
         static bool IsEffectType(ITypeSymbol type) =>
-            type is INamedTypeSymbol named && (named.Name == "GameObject" && IsUnity(named) || IsUnityObject(named) && !IsEntityObject(named) && !IsPhysics(named));
+            type is INamedTypeSymbol named && (named.Name == "GameObject" && IsUnity(named) || IsUnityObject(named) && !IsPrefabType(named) && !IsPhysics(named));
 
         // A use of what an effect made, in a statement of its own, that asks Unity's alone: Unity's `Destroy` of it
         // (`Destroy(fx)`, `Destroy(fx, 2f)`, `Destroy(fx.gameObject, 2f)`), or a member of Unity's read, set or called
@@ -526,7 +526,7 @@ namespace PurrNet.Cheetah.CSharp
             // ...or a component of Unity's it has, kept in a local of its own (`var particles = fx.GetComponent<ParticleSystem>();`),
             // which is Unity's object as any such local is: what the lines after do with it is a shown line's or refused
             if (at != value && up is EqualsValueClauseSyntax first && first.Parent is VariableDeclaratorSyntax declarator
-                && m.GetDeclaredSymbol(declarator) is ILocalSymbol part && IsUnityObject(part.Type) && !IsEntityObject(part.Type) && !IsPhysics(part.Type))
+                && m.GetDeclaredSymbol(declarator) is ILocalSymbol part && IsUnityObject(part.Type) && !IsPrefabType(part.Type) && !IsPhysics(part.Type))
                 return true;
             return up is ArgumentSyntax argument && argument.Parent is ArgumentListSyntax list && list.Arguments[0] == argument && list.Parent is InvocationExpressionSyntax destroy
                 && m.GetSymbolInfo(destroy).Symbol is IMethodSymbol d && d.Name == "Destroy" && d.IsStatic && IsUnity(d.ContainingType) && d.ContainingType.Name == "Object"

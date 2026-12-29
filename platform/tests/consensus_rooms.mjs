@@ -180,6 +180,36 @@ test('a relay that takes no batches gets each message', { batches: false }, asyn
     check(!lay.batched && lay.plain > 0, `${lay.batched} batches, ${lay.plain} inputs`);
 });
 
+// How a machine joins a match under way is its own to say, whatever opened the room: from the game's settings (20 seconds
+// unless they say), its start's arguments, or as the game says it before a join
+test('each player says how it joins, and how far it is', {}, async (lay, player) => {
+    const a = player('opener', [...mode, '--late-joiners', 'never', '--host'], ['in', 'progress:100', 'players:4', 'players:1', 'leave', 'progress:0']);
+    const [, code] = await a.line(/^room (\w{6})/);
+    const rest = ['in', 'progress:100', 'players:4', 'wait:300', 'leave', 'progress:0'];
+    const b = player('said', [...mode, '--late-joiners', 'always', '--join', code], rest);
+    await b.line(/^room/);
+    const c = player('set', mode, ['late:90', 'join:' + code, ...rest]);
+    await c.line(/^room/);
+    const d = player('unsaid', [...mode, '--late-joiners', 'maybe', '--join', code], rest);
+    await Promise.all([a, b, c, d].map(p => p.done()));
+    check(lay.lates.join() === '0,-1,90,20', `the relay heard ${lay.lates}`);
+    check(d.lines.some(l => /--late-joiners ignored; it takes always, never, or the whole seconds from 1 to 3600.*'maybe'/.test(l)), 'no word of what it takes');
+    check([a, b, c, d].every(p => p.lines.includes('progress 100, never back')), 'how far a join is went back');
+});
+
+for (const [why, says] of [[1, /^This match has gone on too long to check from its start \(Late Joiners is Always Checked\)/], [2, /^This machine is too slow to join this match/],
+    [3, /^The game's code was changed while this match was played/], [4, /disagree on its world/], [5, /couldn't give this machine the match's world/]]) {
+    test(`a player who can't be let in hears why (${why})`, { refuses: why }, async (lay, player) => {
+        const a = player('opener', [...mode, '--host'], ['in', 'ticks:30', 'stay']);
+        const [, code] = await a.line(/^room (\w{6})/);
+        await a.line(/^did ticks/);
+        const b = player('joiner', mode, ['late:-1', 'join:' + code, 'gone', 'progress:0']);
+        const [, said] = await b.line(/^gone \d+, server \d: (.*)/);
+        check(says.test(said), `it said "${said}"`);
+        await b.done();
+    });
+}
+
 test('a tick longer than a message comes in parts', { piece: 40 }, async (lay, player) => {
     const a = player('opener', [...mode, '--host'], ['in', 'players:2', 'hold', 'held:30', 'bumps:1', 'players:1', 'leave']);
     const [, code] = await a.line(/^room (\w{6})/);

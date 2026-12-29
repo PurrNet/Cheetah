@@ -28,11 +28,11 @@ namespace Game
     {
         if (spawner.Done) return;
         spawner.Done = true;
-        Entity<Projectile> shot = Spawn(GodotScene0_Game_Projectile(), Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(this) });
+        Entity<Projectile> shot = Spawn(GodotScene0_Game_Projectile(), Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(this) }); // @spawn 0 Game.Projectile
         shot.SetParent(world.Parent(this), false);
         mut Projectile fastProjectile = GodotScene0_Game_Projectile();
         fastProjectile.Speed = 40.0;
-        Entity<Projectile> fast = Spawn(fastProjectile, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(this) });
+        Entity<Projectile> fast = Spawn(fastProjectile, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(this) }); // @spawn 0 Game.Projectile
         fast.SetParent(world.Parent(this), false);
     }
 }

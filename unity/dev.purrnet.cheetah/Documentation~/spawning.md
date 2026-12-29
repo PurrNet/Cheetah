@@ -31,8 +31,7 @@ public class Arena : SimulatedIdentity
     [On<Events.PlayerJoined>]
     void Join(Events.PlayerJoined e)
     {
-        foreach (var body in FindAll<Player>())
-            if (body.owner == e.player) return;          // they still have theirs
+        if (Match.TryGetPlayer<Player>(e.player, out _)) return;   // they still have theirs
 
         var player = Instantiate(playerPrefab, new Vector3(joined * 4, 1, 0), Quaternion.identity);
         player.number = joined;                          // its values: the lines right after Instantiate
@@ -42,14 +41,29 @@ public class Arena : SimulatedIdentity
 }
 ```
 
-`Instantiate` takes a prefab set in the Inspector (`public Player playerPrefab;`, or a `GameObject` field). The lines
-right after it that set the new object's fields and its transform are what it is made with; a line of something else
-between them is an error that says so. Its `[On<Events.EarlySpawned>]` and `[On<Events.Spawned>]` methods run at the
-end of the tick, after those lines (Unity runs `Awake` inside `Instantiate`, before them).
+`Instantiate` takes a prefab set in the Inspector: a `GameObject` field, or one of a component on the prefab's root (`public
+Player playerPrefab;`, `public PurrRigidbody puckPrefab;`), which gives back the new object's. For the rest of its run, the
+code that made an object can use it as any other: its fields, its methods, its transform, its body and its children. All of
+that is part of the spawn:
 
-You can read a saved struct field here (`island.stock = saved.stock;`). If a value needs a helper you wrote,
-compute it before `Instantiate` and assign the local afterwards. A call such as `island.seed = MakeSeed(x, z);`
-ends the initializer sequence, so PCS0524 can also appear on the field assignments that follow.
+```csharp
+public class Rink : SimulatedIdentity
+{
+    public GameObject puckPrefab;
+    public PurrRigidbody puck;
+
+    [On<Events.EarlySpawned>]
+    void Begin()
+    {
+        var spawnedPuck = Instantiate(puckPrefab, transform.position, Quaternion.identity);
+        puck = spawnedPuck.GetComponent<PurrRigidbody>();
+        puck.isKinematic = true;
+    }
+}
+```
+
+Its `[On<Events.EarlySpawned>]` and `[On<Events.Spawned>]` methods run at the end of the tick, after those lines (Unity
+runs `Awake` inside `Instantiate`, before them), so a field that they set still has the prefab's value until then.
 
 An object of the match can't be copied: `Instantiate` of one is refused (PCS0523). Instantiate a prefab asset.
 
@@ -225,6 +239,51 @@ simulated code reads that player's input too, with nothing to write.
 
 To give each child its own owner instead, turn off **Project Settings > PurrNet Cheetah > Match > Propagate ownership**,
 or write `[assembly: Settings(propagateOwnership = false)]` ([A game's settings](settings.md)).
+
+### A player's own object
+
+Give the object that stands for a player the base `SimulatedPlayerIdentity<T>`, and you can get it from the player. A
+command gets the one of whoever sent it:
+
+```csharp
+public class Player : SimulatedPlayerIdentity<Player>
+{
+    public int coins = 100;
+}
+```
+
+The shop then takes the buyer's coins:
+
+```csharp
+public class Shop : SimulatedIdentity
+{
+    public int sold;
+
+    [Command]
+    public void Buy(int price, [Sender] Player buyer = null)   // a button calls shop.Buy(5)
+    {
+        if (buyer == null || buyer.coins < price) return;
+        buyer.coins -= price;
+        sold++;
+    }
+}
+```
+
+| To get | Write | Where |
+|---|---|---|
+| Who sent a command | `[Sender] Player buyer = null` | A `[Command]`, last |
+| A player's | `Player.TryGetPlayer(id, out var player)` | Anywhere |
+| Everyone's, the oldest first | `Player.allPlayers` | Anywhere |
+| This machine's | `Player.TryGetLocal(out var player)` | A `[View]`, an `[On<T>, Local]` or plain C# |
+
+For a class with another base, write `Match.TryGetPlayer<Mover>(id, out var mover)`, `Match.AllPlayers<Mover>()` and
+`Match.TryGetLocalPlayer<Mover>(out var mover)`. `[Sender]` takes any simulated class.
+
+- There is nothing to register: it's the object of that class the player owns now. Give it to someone else, and it's
+  theirs.
+- A player with none gives `null` (or `false`): before their object is spawned, and after it's destroyed. Test it.
+- If a player owns several of the class, you get the oldest, the same one on every machine.
+- An object that is turned off still counts.
 
 A player takes or hands back an object by sending a command: see [Commands](commands.md).
 

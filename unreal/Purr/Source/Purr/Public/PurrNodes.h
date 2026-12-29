@@ -165,7 +165,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match|Traces", meta = (AdvancedDisplay = "Past,ActorsToIgnore", DefaultToSelf = "Ignore", AutoCreateRefTerm = "ActorsToIgnore", DeterminesOutputType = "Class", DynamicOutputParam = "Found"))
 	static bool MatchCapsuleOverlapActors(FVector Location, float Radius, float HalfHeight, TSubclassOf<ASimulatedActor> Class, AActor* Ignore, const TArray<AActor*>& ActorsToIgnore, TArray<ASimulatedActor*>& Found, FMatchRewind Past) { return Match::CapsuleOverlapActors(Found, Location, Radius, HalfHeight, Ignore); }
 
-	/** Puts an Actor in the match, at this tick's end. The nodes right after it can set its variables. */
+	/** Puts an Actor in the match, at this tick's end. The nodes right after it can use it as any other Actor. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match", meta = (DeterminesOutputType = "Class"))
 	static ASimulatedActor* MatchSpawn(TSubclassOf<ASimulatedActor> Class, FVector Location, FRotator Rotation) { return Match::Spawn(Class, Location, Rotation); }
 

@@ -1,0 +1,10 @@
+// expect: 'by' is none of those: this function takes it, or one it calls asks for it
+component Heat
+{
+    int degrees;
+}
+[Made] void Warm(mut Heat heat, int by)
+{
+    heat.degrees = by;
+}
+scene Main { }

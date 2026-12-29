@@ -13,10 +13,14 @@ namespace PurrNet.Cheetah.Editor
     // The API's Prediction, which this assembly doesn't reference, in its order
     enum PurrMatchPrediction { Rollback, Delay, Owned }
 
+    // ...and its LateJoiners
+    enum PurrMatchLateJoiners { Checked, AlwaysChecked, NeverChecked }
+
     // The match's settings, with the values of a game that sets none
     struct PurrMatchValues
     {
-        public int maxPlayers, timeout;
+        public int maxPlayers, timeout, lateJoinLimit;
+        public PurrMatchLateJoiners lateJoiners;
         public bool hostMigration, propagateOwnership;
         public float maxRewind;
         public PurrMatchPrediction prediction;
@@ -26,7 +30,7 @@ namespace PurrNet.Cheetah.Editor
 
         public static PurrMatchValues Default => new PurrMatchValues
         {
-            maxPlayers = 16, timeout = PurrRunner.DefaultTimeout, propagateOwnership = true, earlyInputs = true,
+            maxPlayers = 16, timeout = PurrRunner.DefaultTimeout, lateJoinLimit = PurrRunner.DefaultLateJoinLimit, propagateOwnership = true, earlyInputs = true,
             authenticator = "",
         };
 
@@ -37,6 +41,8 @@ namespace PurrNet.Cheetah.Editor
             var set = new List<string>();
             if (maxPlayers != none.maxPlayers) set.Add($"Max players ({maxPlayers})");
             if (timeout != none.timeout) set.Add($"Timeout ({timeout})");
+            if (lateJoiners != none.lateJoiners) set.Add($"Late joiners ({ObjectNames.NicifyVariableName(lateJoiners.ToString())})");
+            if (lateJoinLimit != none.lateJoinLimit) set.Add($"Late join limit ({lateJoinLimit})");
             if (hostMigration != none.hostMigration) set.Add("Host migration (on)");
             if (propagateOwnership != none.propagateOwnership) set.Add("Propagate ownership (off)");
             if (maxRewind != none.maxRewind) set.Add($"Max rewind ({maxRewind})");
@@ -61,6 +67,8 @@ namespace PurrNet.Cheetah.Editor
 
         [SerializeField] int maxPlayers = 16;
         [SerializeField] int timeout = PurrRunner.DefaultTimeout;
+        [SerializeField] PurrMatchLateJoiners lateJoiners;
+        [SerializeField] int lateJoinLimit = PurrRunner.DefaultLateJoinLimit;
         [SerializeField] bool hostMigration;
         [SerializeField] bool propagateOwnership = true;
         [SerializeField] float maxRewind;
@@ -79,7 +87,7 @@ namespace PurrNet.Cheetah.Editor
             get
             {
                 var now = EditorApplication.timeSinceStartup;
-                if (read >= 0 && now - looked < 1) return instance; // Asked each frame of a match (PurrAuthentication.Project)
+                if (read >= 0 && now - looked < 1) return instance;
                 looked = now;
                 var written = Written();
                 if (written != read) DestroyImmediate(instance); // `instance` loads the file where there is none
@@ -96,7 +104,8 @@ namespace PurrNet.Cheetah.Editor
                 var one = Current;
                 return new PurrMatchValues
                 {
-                    maxPlayers = one.maxPlayers, timeout = one.timeout, hostMigration = one.hostMigration,
+                    maxPlayers = one.maxPlayers, timeout = one.timeout, lateJoiners = one.lateJoiners,
+                    lateJoinLimit = one.lateJoinLimit, hostMigration = one.hostMigration,
                     propagateOwnership = one.propagateOwnership, maxRewind = one.maxRewind, prediction = one.prediction,
                     predictionRange = one.predictionRange, earlyInputs = one.earlyInputs, authenticator = one.authenticator ?? "",
                 };
@@ -115,6 +124,8 @@ namespace PurrNet.Cheetah.Editor
         {
             maxPlayers = Mathf.Clamp(value.maxPlayers, 1, 65536);
             timeout = Mathf.Clamp(value.timeout, PurrRunner.LeastTimeout, PurrRunner.MostTimeout);
+            lateJoiners = value.lateJoiners;
+            lateJoinLimit = Mathf.Clamp(value.lateJoinLimit, 1, PurrRunner.MostLateJoinLimit);
             hostMigration = value.hostMigration;
             propagateOwnership = value.propagateOwnership;
             maxRewind = Mathf.Max(0, value.maxRewind);
@@ -129,7 +140,12 @@ namespace PurrNet.Cheetah.Editor
         [InitializeOnLoadMethod]
         static void Hook()
         {
-            PurrAuthentication.FindProject = () => Own.authenticator;
+            // A match asks each frame, and looking at the file makes garbage: playing goes by what it said as play began
+            PurrAuthentication.FindProject = () => (Application.isPlaying && read >= 0 ? instance : Current).authenticator ?? "";
+            EditorApplication.playModeStateChanged += state =>
+            {
+                if (state == PlayModeStateChange.ExitingEditMode) _ = Current;
+            };
         }
 
         // ---- The game's [assembly: Settings(...)] ----
@@ -172,6 +188,8 @@ namespace PurrNet.Cheetah.Editor
                 var values = PurrMatchValues.Default;
                 if (Said(said, "maxPlayers", out int players)) values.maxPlayers = players;
                 if (Said(said, "timeout", out int seconds)) values.timeout = seconds;
+                if (Said(said, "lateJoiners", out int joins)) values.lateJoiners = (PurrMatchLateJoiners)joins;
+                if (Said(said, "lateJoinLimit", out int limit)) values.lateJoinLimit = limit;
                 if (Said(said, "hostMigration", out bool migrates)) values.hostMigration = migrates;
                 if (Said(said, "propagateOwnership", out bool propagates)) values.propagateOwnership = propagates;
                 if (Said(said, "maxRewind", out float rewind)) values.maxRewind = rewind;
@@ -283,6 +301,8 @@ namespace PurrNet.Cheetah.Editor
     {
         static readonly GUIContent maxPlayers = new GUIContent("Max players", "The most players in a match, from 1 to 65536. Network traffic grows with the square of it. Players need builds with the same value to play together.");
         static readonly GUIContent timeout = new GUIContent("Timeout", "How many seconds a player can go silent before they're dropped from the match, and how long players wait for a silent host. A PurrRunner can override it. On PurrNet, its transport's own timeout is used instead.");
+        static readonly GUIContent lateJoiners = new GUIContent("Late joiners", "How a player who joins a Consensus match under way gets its state.\n\nChecked: their machine plays every tick since the start itself, so a cheater can't give them a false one. If that would take longer than the limit, they take a player's copy instead.\n\nAlways Checked: they never take a copy, however long the join takes.\n\nNever Checked: they take a player's copy right away, for the fastest joins.\n\nA PurrRunner can have its own.");
+        static readonly GUIContent lateJoinLimit = new GUIContent("Late join limit", "With Checked, how many seconds a joining player's machine may take to play the match from its start. If it would take longer, they take a player's copy of the match instead.");
         static readonly GUIContent hostMigration = new GUIContent("Host migration", "When the host leaves or stops responding, another player's machine takes over the match. It can only restore what that player could see, so leave it off in a game that hides state from players.");
         static readonly GUIContent propagateOwnership = new GUIContent("Propagate ownership", "Giving an object an owner, or taking it away, does the same for its children. Turn it off to give each child its own.");
         static readonly GUIContent maxRewind = new GUIContent("Max rewind", "How many seconds back physics queries can look, for lag compensation. 0 keeps no collider history.");
@@ -310,6 +330,9 @@ namespace PurrNet.Cheetah.Editor
         {
             now.maxPlayers = EditorGUILayout.DelayedIntField(maxPlayers, now.maxPlayers);
             now.timeout = EditorGUILayout.DelayedIntField(timeout, now.timeout);
+            now.lateJoiners = (PurrMatchLateJoiners)EditorGUILayout.EnumPopup(lateJoiners, now.lateJoiners);
+            if (now.lateJoiners == PurrMatchLateJoiners.Checked)
+                using (new EditorGUI.IndentLevelScope()) now.lateJoinLimit = EditorGUILayout.DelayedIntField(lateJoinLimit, now.lateJoinLimit);
             now.hostMigration = EditorGUILayout.Toggle(hostMigration, now.hostMigration);
             now.propagateOwnership = EditorGUILayout.Toggle(propagateOwnership, now.propagateOwnership);
             now.maxRewind = EditorGUILayout.DelayedFloatField(maxRewind, now.maxRewind);

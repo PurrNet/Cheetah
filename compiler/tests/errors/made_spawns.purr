@@ -1,0 +1,19 @@
+// expect: a [Made] function can't spawn, send, add, remove or destroy
+component Heat
+{
+    int degrees;
+}
+void More()
+{
+    Spawn(Heat { });
+}
+[Made] void Warm(mut Heat heat)
+{
+    heat.degrees = 20;
+    More();
+}
+event(EarlySpawned) Start(mut Heat heat)
+{
+    Warm(heat);
+}
+scene Main { }

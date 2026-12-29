@@ -200,9 +200,10 @@ func _register(built: String, platform: String, replay: Dictionary) -> void:
 		return
 	var publisher := DisplayServer.get_name() == "headless" and OS.get_environment(PurrRegistration.PUBLISHER) != ""
 	var said := PurrRegistration.register(str(replay.purr), PackedStringArray([built, "--platform", platform, "--project", project]) + replay.args, publisher)
-	if said.word == "replay":
-		_warn(said.why)
-	elif said.word != "":
+	if said.word == "" or said.word == "replay":   # Its rooms open
+		if said.why != "":
+			_warn(said.why)
+	else:
 		_warn("this export isn't registered for Consensus, so Session.open() will be refused in it. %s If the game doesn't use Consensus, set Project Settings > Cheetah > Hosting Mode to the mode it uses." % said.why)
 
 

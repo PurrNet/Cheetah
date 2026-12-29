@@ -115,6 +115,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/FileHelper.h"
+#include "PurrTouch.h"
 #include "Landscape.h"
 #include "LandscapeProxy.h"
 #include "PhysicsEngine/BodySetup.h"
@@ -1635,7 +1636,7 @@ static void CheckCameras(UGameInstance* Game, UPurrMatch* Match, UWorld* World)
 		TEXT("the screen is what the camera fills, and what's behind it has no pixel"));
 	auto Touch = [&](ETouchType::Type How)
 	{
-		Held.Player->PlayerInput->InputTouch(FTouchId(INPUTDEVICEID_NONE, ETouchIndex::Touch2), How, FVector2D(1000, 250), How == ETouchType::Ended ? 0.0f : 1.0f, 0);
+		SayTouch(*Held.Player->PlayerInput, ETouchIndex::Touch2, How, FVector2D(1000, 250), How == ETouchType::Ended ? 0.0f : 1.0f);
 		Held.Player->PlayerInput->ProcessInputStack({}, 1.0f / 60.0f, false);
 		Frames(10);
 		UE_LOG(LogTemp, Display, TEXT("PURR_TEST      a finger at %.0f %.0f, down %d, over something %d, tapped %d"), Read<double>(Gazer, TEXT("TouchX")), Read<double>(Gazer, TEXT("TouchY")), Read<bool>(Gazer, TEXT("Touching")), Read<bool>(Gazer, TEXT("HitTouch")), Read<int32>(Gazer, TEXT("Taps")));
@@ -4529,12 +4530,15 @@ void CheckBlueprints(UGameInstance* Game, UWorld* World, const FString& Only, co
 	Check(Wait->bHasCompilerMessage && Wait->ErrorType == EMessageSeverity::Error && Wait->ErrorMsg.Contains(TEXT("Type the function's name in Function Name")), TEXT("and says so on the node"));
 	Wait->BreakAllNodeLinks();
 	Brain.Compile();
-	UEdGraphNode* Early = Brain.Call(AActor::StaticClass(), TEXT("K2_DestroyActor"));
+	UEdGraphNode* Early = Brain.Call(AMark::StaticClass(), TEXT("Spend")); // Its own function, before its On Early Spawned
 	Brain.Wire(Keep, TEXT("Output_Get"), Early, TEXT("self"));
 	Brain.Then(Poke, Early);
 	Brain.Compile();
 	Check(!FPurrBuild::Build(World) && Early->bHasCompilerMessage && Early->ErrorMsg.Contains(TEXT("spawns at the end of the tick")), TEXT("what purr refuses is said on its node too"));
 	Early->BreakAllNodeLinks();
+	Early = Brain.Call(AActor::StaticClass(), TEXT("K2_AddActorWorldOffset")); // What any Actor has, it has at once
+	Brain.Wire(Keep, TEXT("Output_Get"), Early, TEXT("self"));
+	Brain.Then(Poke, Early);
 	Brain.Compile();
 	Check(FPurrBuild::Build(World) && !Early->bHasCompilerMessage && !Wait->bHasCompilerMessage, TEXT("which is taken back when it's mended"));
 }

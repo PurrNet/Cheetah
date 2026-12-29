@@ -58,6 +58,9 @@ component Character3D
 #if PACKAGE_NAMED_MovesBy
     bool off; // None of its shapes is on: it goes through everything (shapes.purr)
 #endif
+#if PACKAGE_NAMED_onLeave
+    int onLeave; // Platform On Leave: 0 adds the speed of what it stood on, 1 leaves out how fast that went down, 2 adds nothing
+#endif
 #if PACKAGE_NAMED_floating
     bool floating; // Motion Mode's Floating: no floor and no ceiling, all it meets is a wall
     float wallMinSlide;
@@ -414,6 +417,53 @@ bool MoveFloating(Box3D.Physics physics, mut Box3D.Body body, mut Character3D ch
 }
 #endif
 
+// How far off a wall it stays that it walked into: straight back, since a slope's own normal would lift it off its floor
+float3 Beside(Character3D character, float3 n, float gap)
+{
+    float3 back = n - character.up * Math.Dot(n, character.up);
+    return back * (gap / Math.Max(Math.LengthSq(back), 0.1));
+}
+
+// Off a wall, or a slope too steep for a floor: where the move goes into it, neither goes on nor up it (Block On Wall), and
+// what it pulls down goes down along it
+void Block(mut Character3D character, float3 n, mut float3 motion, float3 rest, bool jumping)
+{
+    float3 up = character.up;
+    float3 across = motion - up * Math.Dot(motion, up);
+    float upDot = Math.Dot(n, up);
+    float into = Math.Dot(character.velocity, n);
+    if (Math.Dot(across, n) >= 0.0)
+    {
+        motion = rest - n * Math.Dot(rest, n);
+        if (upDot < 0.0 && into < 0.0) character.velocity -= n * into;
+        return;
+    }
+    float3 out = Math.Normalize(n - up * upDot);
+    motion = rest - out * Math.Dot(rest, out);
+    float rises = Math.Dot(character.velocity, up);
+    if (jumping)
+    {
+        // Going up, it keeps as much of its way across as goes along the slope
+        if (into >= 0.0) return;
+        float3 along = character.velocity - n * into;
+        float3 kept = along - up * Math.Dot(along, up);
+        character.velocity = up * rises;
+        if (Math.Dot(kept, across) > 0.0) character.velocity += kept;
+        return;
+    }
+    float against = Math.Dot(character.velocity, out);
+    if (against < 0.0) character.velocity -= out * against;
+}
+
+float3 Kept(Character3D character) // The speed of what it stood on that it leaves with
+{
+#if PACKAGE_NAMED_onLeave
+    if (character.onLeave == 2) return default;
+    if (character.onLeave == 1) return character.floorVelocity - character.up * Math.Min(Math.Dot(character.floorVelocity, character.up), 0.0);
+#endif
+    return character.floorVelocity;
+}
+
 bool MoveAndSlide(Box3D.Physics physics, mut Box3D.Body body, mut Character3D character, float dt)
 {
 #if PACKAGE_NAMED_floating
@@ -522,8 +572,10 @@ bool MoveAndSlide(Box3D.Physics physics, mut Box3D.Body body, mut Character3D ch
             break;
         }
         mut float3 rest = motion * (1.0 - hit.fraction);
-        Slid(physics, body, character, at, motion, skin, hit, n, motion * hit.fraction + n * skin, rest);
-        at += motion * hit.fraction + n * skin;
+        bool walked = wasOnFloor && !jumping && Math.Abs(upDot) < floorCos && Math.Dot(motion - character.up * Math.Dot(motion, character.up), n) < 0.0;
+        float3 travel = motion * hit.fraction + (walked ? Beside(character, n, skin) : n * skin);
+        Slid(physics, body, character, at, motion, skin, hit, n, travel, rest);
+        at += travel;
         if (upDot >= floorCos)
         {
             character.onFloor = true;
@@ -539,10 +591,15 @@ bool MoveAndSlide(Box3D.Physics physics, mut Box3D.Body body, mut Character3D ch
         {
             character.onWall = true;
             character.wallNormal = n;
+            Block(character, n, motion, rest, jumping);
+            continue;
         }
         motion = rest - n * Math.Dot(rest, n);
         float into = Math.Dot(character.velocity, n);
-        if (into < 0.0) character.velocity -= n * into;
+        if (into >= 0.0) continue;
+        // On a floor it keeps its speed across, whatever the slope
+        if (upDot >= floorCos && !jumping) character.velocity -= character.up * Math.Dot(character.velocity, character.up);
+        else character.velocity -= n * into;
     }
     if (!character.onFloor && Math.Dot(character.velocity, character.up) <= 0.0)
     {
@@ -602,10 +659,10 @@ bool MoveAndSlide(Box3D.Physics physics, mut Box3D.Body body, mut Character3D ch
     // Sliding uphill changes this step's displacement, not the next step's jump speed.
     if (character.onFloor && !jumping && Math.Dot(character.velocity, character.up) > 0.0) character.velocity -= character.up * Math.Dot(character.velocity, character.up);
     body.velocity = (at - body.position) / dt;
-    // It jumps or walks off with the speed of what it stood on (Platform On Leave: Add Velocity)
+    // It jumps or walks off with the speed of what it stood on, or what Platform On Leave leaves of it
     if (wasOnFloor && !character.onFloor)
     {
-        character.velocity += character.floorVelocity;
+        character.velocity += Kept(character);
         float3 inherited = character.floorVelocity * dt;
         if (Math.LengthSq(inherited) >= 0.00000001)
             body.velocity += character.floorVelocity * Travel(physics, body, character, at, inherited, default);

@@ -284,7 +284,7 @@ func _instantiated() -> void:
 	var crate := _script("class_name CaseCrate\nextends SimulatedRigidBody3D" + TICKS + "\t$Side.disabled = true\n")
 	var maker := _maker("CaseCrate", _node(RigidBody3D.new(), "CaseCrate", crate, [_shape("Side", BoxShape3D.new()), _shape("Top", BoxShape3D.new())]))
 	_case("the shapes of a scene code instantiates", _lower(_root([maker[0]]), [crate, maker[1]]), [
-		"var root_shape_0 = Spawn(Box3D.Part { of = root }", "Godot.CollisionShape {  }, GodotPart { root = root, node = 0 }", "root.Send(", "godot_shape_0 = root_shape_0"])
+		"var root_shape_0 = Spawn(Box3D.Part { of = root }", "Godot.CollisionShape {  }, GodotPart { root = root, node = 0, holder = root }", "Godot.Links.Put0(root_shape_0) at root;"])
 
 
 func _layers() -> void:
@@ -293,7 +293,7 @@ func _layers() -> void:
 	var wall := _node(StaticBody3D.new(), "Wall", {}, [_shape("CollisionShape3D", BoxShape3D.new())])
 	wall.collision_layer = 2
 	_case("a mask code sets reaches a body's parts, and what a character's moves meet", _lower(_root([body, wall]), [s]), [
-		"Box3D.FiltersAsBody", "character.meets = layers.mask;", "Godot.SetFilter(filter, layers.layer, layers.mask, false);"])
+		"Box3D.FiltersAsBody", "character.meets = layers.mask;", "Godot.SetFilter(filter, layers.layer, 0, false);"])
 
 
 func _early() -> void:

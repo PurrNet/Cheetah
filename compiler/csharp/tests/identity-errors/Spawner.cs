@@ -1,9 +1,8 @@
 using PurrNet.Cheetah;
 using UnityEngine;
 
-// An entity is made at the end of the tick: past the lines that set what it is made with, there is none yet, and the
-// same where it is reached through another name it was given before: a field (`kept = made; kept.Blew += ...`), or a
-// local of one of its components (`var viewer = made.GetComponent<PurrChunkViewer>(); viewer.radius = ...`)
+// An object this code has just spawned, reached through another name it was given (`kept = made; kept.left = 2;`): the
+// thread it costs is said the same, and not where the line is one of those right after the Spawn
 public class Spawner : SimulatedIdentity
 {
     public Fuse fusePrefab;
@@ -16,7 +15,8 @@ public class Spawner : SimulatedIdentity
         var made = Instantiate(fusePrefab);
         made.left = 5;
         kept = made;
-        kept.left = 2; // expect: PCS0524
+        kept.left = 2; // expect: PCS0906
+        blown = kept.left; // expect: PCS0902
     }
 
     [Simulate]
@@ -24,7 +24,7 @@ public class Spawner : SimulatedIdentity
     {
         var made = Instantiate(fusePrefab);
         kept = made;
-        kept.Blew += OnBlew; // expect: PCS0524
+        kept.Blew += OnBlew; // expect: PCS0906
     }
 
     void OnBlew() => blown += 1;
@@ -34,7 +34,7 @@ public class Spawner : SimulatedIdentity
     {
         var made = Instantiate(fusePrefab);
         made.left = 1;
-        made.GetComponent<PurrChunkViewer>().radius = new Vector3Int(1, 0, 1); // expect: PCS0524
+        made.GetComponent<PurrChunkViewer>().radius = new Vector3Int(1, 0, 1);
     }
 
     [Simulate]
@@ -43,7 +43,7 @@ public class Spawner : SimulatedIdentity
         var made = Instantiate(fusePrefab);
         made.left = 1;
         var viewer = made.GetComponent<PurrChunkViewer>();
-        viewer.radius = new Vector3Int(1, 0, 1); // expect: PCS0524
+        viewer.radius = new Vector3Int(1, 0, 1);
     }
 
     // ...and once the field is given something else, it names that

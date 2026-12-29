@@ -109,6 +109,7 @@ typedef struct consensus_missed {
     uint32_t done, stop;   // The leading thread has returned; and it's to return after the tick it's in (atomic)
     bool led;              // It was handed them, and they weren't taken back
     bool failed;           // One couldn't be run, or came to another world than the room's: whoever has `by` says so
+    bool differs;          // ...the latter
     bool rested;           // As of this update: every tick that's here has run, and what they left to prepare is prepared
     bool preparing;        // It isn't, as of this update: a part of it is made an update
     uint64_t until;        // When an update that runs them itself is to go on, by the program's clock. 0: once none is left
@@ -150,6 +151,9 @@ typedef struct consensus_client {
     // Its scene preparation may also take several frames and stays private.
     uint8_t prefix[32], chain[32];
     uint32_t history, replayed; // Its ticks when it was last told, and the first that didn't come yet
+    double told_at;             // When that was
+    double behind;              // How many ticks it had to run as it began to, for how far it is (consensus_joined_part)...
+    float join_from;            // ...past what it had done before: a world that came, or a start that was given up
     uint32_t asked;             // The first tick it didn't ask for
     // Length-prefixed samples have no assigned tick until the relay replies.
     uint8_t opening[5 + (CONSENSUS_LEAD + 1) * (1 + CONSENSUS_INLINE)];
@@ -375,9 +379,29 @@ static void consensus_already_ended(purr_client *c)
     go_offline(c, PURR_DISCONNECT_ENDED);
 }
 
-static bool consensus_disputed(purr_client *c)
+// Why a player can't be in a match that's under way: the relay's reason, 0 for one from before it gave any
+enum {CONSENSUS_REFUSED_DISAGREE, CONSENSUS_REFUSED_GONE, CONSENSUS_REFUSED_SLOW, CONSENSUS_REFUSED_CHANGED,
+      CONSENSUS_REFUSED_SPLIT, CONSENSUS_REFUSED_RESTARTS, CONSENSUS_REFUSED_OLD, CONSENSUS_REFUSED_DIFFERS,
+      CONSENSUS_REFUSALS};
+
+static bool consensus_refused(purr_client *c, const uint32_t why)
 {
-    copy_message(c->message, "Players disagree on this match's history. Join a new room.", PURR_MESSAGE_BYTES - 1u);
+    static const char *const words[CONSENSUS_REFUSALS] = {
+        "Players disagree on this match's history. Join a new room.",
+        "This match has gone on too long to check from its start (Late Joiners is Always Checked). Join a newer match.",
+        "This machine is too slow to join this match: it ran the ticks it missed for 30 seconds and came no closer. Join a "
+        "newer match.",
+        "The game's code was changed while this match was played, so it can't be checked from its start (Late Joiners is "
+        "Always Checked). Open a new room.",
+        "The players in this match disagree on its world, and it has gone on too long to work out whose is right. Join a new "
+        "room.",
+        "The other players couldn't give this machine the match's world. Join again, or join another room.",
+        "This relay is older than the game and gave it another player's world, which it doesn't take (Late Joiners is "
+        "Always Checked). Update the relay, or join a match that has just started.",
+        "The players in this match have another world than its inputs lead to on this machine. They changed theirs, or the "
+        "game's code isn't deterministic. Join another room.",
+    };
+    copy_message(c->message, words[why < CONSENSUS_REFUSALS ? why : 0u], PURR_MESSAGE_BYTES - 1u);
     go_offline(c, PURR_DISCONNECT_FAILED);
     return true;
 }
@@ -496,6 +520,7 @@ static bool consensus_extend(purr_client *c, purr_reader *r)
         (handoff == CONSENSUS_READY && room->handoff == CONSENSUS_READY) ||
         (handoff == CONSENSUS_LIVE && room->opening_size && room->handoff != CONSENSUS_READY)) return false;
     room->history = history;
+    room->told_at = c->now;
     memcpy(room->prefix, digest, sizeof room->prefix);
     room->handoff = handoff;
     room->asked = handoff == CONSENSUS_MORE ? room->replayed + CONSENSUS_REPLAY_BATCH : history;
@@ -673,7 +698,7 @@ static bool consensus_prepare(purr_client *c)
 // ---- The ticks a joining player missed ----
 
 static purr_client *consensus_runner(const purr_game *game, uint32_t rate, void *world);
-static bool consensus_step(purr_client *c, const pending_frame *f, uint64_t *computed);
+static int consensus_step(purr_client *c, const pending_frame *f, uint64_t *computed);
 
 // Runs the ticks that wait, on whichever thread has them
 static void consensus_missed_run(void *context)
@@ -688,7 +713,9 @@ static void consensus_missed_run(void *context)
         if (consensus_prepares(m->by)) break; // The updates have that made
         const consensus_waiting *w = &m->ring[tick % (sizeof m->ring / sizeof *m->ring)];
         const pending_frame frame = {.tick = tick, .size = w->size, .data = w->data, .has_report = w->has_report};
-        m->failed = !consensus_step(m->by, &frame, NULL);
+        const int stepped = consensus_step(m->by, &frame, NULL);
+        m->differs = !stepped;
+        m->failed = stepped != 1;
         __atomic_store_n(&m->ran, tick + 1u, __ATOMIC_RELEASE);
     }
     __atomic_store_n(&m->done, 1u, __ATOMIC_RELEASE);
@@ -732,16 +759,36 @@ static void consensus_rest(purr_client *c)
     consensus_missed_back(m, true);
 }
 
+// How many ticks the match is past the ones that ran here
+static double consensus_behind(const purr_client *c)
+{
+    const consensus_client *room = c->consensus;
+    const uint32_t ran = __atomic_load_n(&room->missed->ran, __ATOMIC_ACQUIRE);
+    return (double)room->history - ran + (c->now - room->told_at) * c->tick_rate;
+}
+
+// How far a join is, 0 to 1: by how much of what it was behind is made up, which goes evenly though the match goes on
+static float consensus_joined_part(const purr_client *c)
+{
+    const consensus_client *room = c->consensus;
+    if (!room->replay || !room->missed) return 0.0f;
+    double part = 0.0;
+    if (room->snapshot.bytes) part = 0.5 * room->snapshot.offset / room->snapshot.size;
+    else if (room->behind > 0.0) part = 1.0 - consensus_behind(c) / room->behind;
+    return room->join_from + (1.0f - room->join_from) * (part > 0.0 ? (float)part : 0.0f);
+}
+
 // The ticks from `replay` on, as it is now, are the ones to run
 static void consensus_missed_from(purr_client *c)
 {
-    const consensus_client *room = c->consensus;
+    consensus_client *room = c->consensus;
     consensus_missed *m = room->missed;
     consensus_client *by = m->by->consensus;
     by->seeded = room->seeded;
     by->ended = room->ended;
     by->changed = room->changed;
     by->replayed = m->added = m->ran = m->grown = m->before = room->replayed;
+    room->behind = consensus_behind(c);
 }
 
 // Before the first message of them, with `replay` there
@@ -853,7 +900,8 @@ static bool consensus_catch_up(purr_client *c, const uint64_t began, const bool 
             consensus_missed_run(m);
         }
         if (!m->led && m->failed) {
-            consensus_invalid(c);
+            if (m->differs) consensus_refused(c, CONSENSUS_REFUSED_DIFFERS);
+            else consensus_invalid(c);
             return false;
         }
         if (!m->rested) c->last_heard = c->now; // The room waits for this machine
@@ -1034,6 +1082,7 @@ static bool consensus_chunk(purr_client *c, purr_reader *r)
         return true;
     }
     if (!consensus_restore(c)) return consensus_reseed(c);
+    room->join_from = c->join_progress;
     free(s->bytes);
     *s = (consensus_snapshot){0};
     return consensus_prefix_holds(room);
@@ -1063,6 +1112,7 @@ static bool consensus_again(purr_client *c, purr_reader *r)
     consensus_unseed(room);
     room->active = room->seen = 0;
     room->history = room->replayed = room->asked = 0;
+    room->join_from = c->join_progress;
     room->handoff = CONSENSUS_MORE;
     room->opening_size = 0;
     room->pulling = room->ended = room->compact = room->changed = false;
@@ -1146,6 +1196,7 @@ static bool consensus_welcome(purr_client *c, purr_reader *r)
     room->players = players;
     room->limit = ticks;
     room->history = history;
+    room->told_at = c->now;
     room->seed = seed;
     if (history || room->paged) {
         const uint8_t *prefix = purr_read_bytes(r, 32);
@@ -1155,6 +1206,9 @@ static bool consensus_welcome(purr_client *c, purr_reader *r)
     }
     const uint32_t boundary = room->paged ? purr_read_u32(r) : 0;
     if (r->failed || (boundary && !consensus_checkpoint(room, r, boundary))) return false;
+    // This machine's own to say, whatever the relay and whoever opened the room do
+    if (room->snapshot.bytes && late_join_of(c->desc.game, c->desc.late_join) == PURR_LATE_JOIN_ALWAYS)
+        return consensus_refused(c, CONSENSUS_REFUSED_OLD);
     // A relay of longer inputs says how long, last; one that omits unchanged inputs says 1 after it, and 3 in a room
     // whose players hear each other's inputs early. An older one says nothing and takes CONSENSUS_PLAIN_INLINE.
     if (r->at < r->size) room->inline_size = purr_read_u8(r);
@@ -1199,15 +1253,17 @@ static bool consensus_welcome(purr_client *c, purr_reader *r)
 
 // Use the same decoder, simulation and hashes as live verification, without
 // the prediction ring, event log or a frame allocation for each old tick.
-static bool consensus_step(purr_client *c, const pending_frame *f, uint64_t *computed)
+// 1, 0 where it came to another world than the room's, and -1 for one that can't be run.
+static int consensus_step(purr_client *c, const pending_frame *f, uint64_t *computed)
 {
     consensus_client *room = c->consensus;
     if (!room->ended) {
-        if (apply_frame_to(c, room->replay, f, false, computed) != 1) return false;
+        const int applied = apply_frame_to(c, room->replay, f, false, computed);
+        if (applied != 1) return applied;
         room->ended = c->game->ended && c->game->ended(room->replay);
     }
     ++room->replayed;
-    return true;
+    return 1;
 }
 
 static bool consensus_input(purr_client *c, const uint8_t *bytes, uint32_t n)
@@ -1705,7 +1761,7 @@ static bool consensus_frame(purr_client *c, purr_reader *r, const bool historica
     consensus_client *room = c->consensus;
     const uint8_t report = historical && room->paged ? purr_read_u8(r) : 0;
     const uint64_t hash = historical && room->paged ? purr_read_u64(r) : 0;
-    if (!r->failed && report == 2) return consensus_disputed(c);
+    if (!r->failed && report == 2) return consensus_refused(c, CONSENSUS_REFUSED_DISAGREE);
     if (report > 1 || (!report && hash)) return false;
     const uint32_t start = r->at;
     pending_frame frame;
@@ -1872,7 +1928,7 @@ int purr_consensus_playback_next(purr_consensus_playback *play, uint64_t *hash)
         while (!consensus_prepare(c)) {}
         const bool ran = !room->ended;
         purr_engine_of(c->game)->ticks_settle(); // As in server_tick
-        const bool stepped = consensus_step(c, &frame, hash);
+        const bool stepped = consensus_step(c, &frame, hash) == 1;
         free(kept);
         if (!stepped) break;
         if (ran) {
@@ -2151,8 +2207,8 @@ static bool consensus_receive(purr_client *c, const uint8_t *data, uint32_t size
         // The relay starts this player over from another world, or tells them why it can't. Either comes
         // whenever it does: a world that passes through has readers saying how far they got, not asking.
         if (type == 0x80) return consensus_again(c, &r);
-        if ((type == 0x88 || type == 0x89) && size == 1) {
-            if (type == 0x89) return consensus_disputed(c);
+        if (type == 0x89 && size <= 2) return consensus_refused(c, size == 2 ? data[1] : CONSENSUS_REFUSED_DISAGREE);
+        if (type == 0x88 && size == 1) {
             consensus_already_ended(c);
             return true;
         }

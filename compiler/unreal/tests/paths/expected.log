@@ -53,5 +53,7 @@
 15 arrives, 0 a second, there, at 267 350 90, tick 100
 16 goes (1750 290 0) (1450 290 0) at 1750 290 90, tick 100
 16 arrives, 0 a second, there, at 1513 290 90, tick 132
+17 goes (100 900 0) (400 900 0) at 100 900 91, tick 150
+17 arrives, 0 a second, there, at 348 900 90, tick 186
 Error: the Purr Path Following of entity Entity(0000000000000001:91a4a1ab3acecdf0) has no way to (700, 500, 0): its feet are at (-5000, -5000, -10.6111145), and the nearest ground for the agent default is at (-500, -1200, 20). Put the Actor on the ground
 Error: the Purr Path Following of entity Entity(0000000000000001:f50d79e32b5b0dd6) has no way to (700, 500, 0): its feet are at (1200, 500, 1.9999924), and the nearest ground for the agent small is at (500, -800, 20). Put the Actor on the ground

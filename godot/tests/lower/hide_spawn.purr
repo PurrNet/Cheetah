@@ -17,7 +17,7 @@ event(PlayerJoined e) HideArena__on_joined(with HideArena, World world)
     Audience audience = Audience.Only(e.player);
     body__group = Visibility.CreateGroup(audience);
     body__grouped = true;
-    var body__ent = Godot.Scenes.SpawnHideArenaUnder(world, this, 0, body__position, body__rotation, body, false, default);
+    var body__ent = Godot.Scenes.SpawnHideArenaUnder(this, 0, body__position, body__rotation, body, false, default);
     if (body__grouped) body__ent.PatchVisibility(Visibility { group = body__group });
     HideArena other = Godot.Scenes.HideArena(0, out var other__position, out var other__rotation);
     mut VisibilityGroup other__group = default;
@@ -28,7 +28,7 @@ event(PlayerJoined e) HideArena__on_joined(with HideArena, World world)
         other__group = Visibility.CreateGroup(later);
         other__grouped = true;
     }
-    var other__ent = Godot.Scenes.SpawnHideArenaUnder(world, this, 0, other__position, other__rotation, other, false, default);
+    var other__ent = Godot.Scenes.SpawnHideArenaUnder(this, 0, other__position, other__rotation, other, false, default);
     if (other__grouped) other__ent.PatchVisibility(Visibility { group = other__group });
 }
 
@@ -62,7 +62,7 @@ namespace Godot.Scenes
         return default;
     }
     // Under another node, where that has it
-    Entity SpawnHideArenaUnder(World world, Entity above, int scene, float3 position, quaternion rotation, HideArena value, bool owned, PlayerID owner)
+    Entity SpawnHideArenaUnder(Entity above, int scene, float3 position, quaternion rotation, HideArena value, bool owned, PlayerID owner) given (World world)
     {
         if (scene == 0)
         {

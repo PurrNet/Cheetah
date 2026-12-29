@@ -1,0 +1,14 @@
+// expect: 'Heat' already has a [Made] function, 'Warm'
+component Heat
+{
+    int degrees;
+}
+[Made] void Warm(mut Heat heat)
+{
+    heat.degrees = 20;
+}
+[Made] void Cool(mut Heat heat)
+{
+    heat.degrees = 0;
+}
+scene Main { }

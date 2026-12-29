@@ -86,6 +86,7 @@ async function runCase({ name, way, options, run }, last) {
     let result = 'ok';
     try {
         await running.run({ players, log }, () => run(purrlay, way, carrier));
+        if (purrlay.hellos.some(h => h.hosting !== h.keepAlive)) throw new Error(`not only every host promised to keep alive: ${JSON.stringify(purrlay.hellos)}`);
         // A player whose WebRTC doesn't work goes over a WebSocket: only the relay knows
         const said = purrlay.hellos.map(h => h.webrtc);
         if (way === 'WebRTC' && !options.webrtc && said.includes(false)) throw new Error('someone was on a WebSocket');
@@ -219,9 +220,9 @@ test('a match on PurrLay changes hands when its host leaves', {}, async purrlay 
 // The host's machine loses its power or its network: its connection never closes, and PurrLay counts it as there. Its players
 // lose it after 5 seconds and are refused its room, then have it once PurrLay gives it up: refused first, or, with a PurrLay
 // that waits less than they do, at once.
-// PurrLay gives up a host on WebRTC only once its gateway misses it, longer than they wait for a host elsewhere (ROOM_TIMEOUT).
-for (const [silence, way] of [[8000, 'WebSocket'], [3000, 'WebSocket'], [23000, 'WebRTC']])
-test(`a match on PurrLay goes on without a host that vanished${silence < 5000 ? ', given up already' : ''}`, { silence, gone: silence }, async purrlay => {
+// A PurrLay may wait longer than they do for a host elsewhere (ROOM_TIMEOUT) too.
+for (const [silence, way] of [[8000, 'WebSocket'], [3000, 'WebSocket'], [8000, 'WebRTC'], [3000, 'WebRTC'], [23000, 'WebRTC']])
+test(`a match on PurrLay goes on without a host that vanished${silence < 5000 ? ', given up already' : silence > 20000 ? ', given up late' : ''}`, { silence }, async purrlay => {
     const env = { PURR_RELAY: purrlay.url };
     const host = player(['handover-host'], 'host', env);
     const code = (await within(host.line(/^room /), 15, 'hosting')).split(' ')[1];
@@ -236,6 +237,14 @@ test(`a match on PurrLay goes on without a host that vanished${silence < 5000 ? 
     if (room?.generation !== 1) throw new Error(`the room's generation is ${room?.generation}, not 1`);
     if (!!room.refusedAt !== silence > 5000) throw new Error(`a player was ${room.refusedAt ? '' : 'never '}refused the room`);
 }, [way]);
+
+// It promised to, so that a player can have its room once it says nothing more
+test('a host alone in its room keeps telling PurrLay it is there', {}, async purrlay => {
+    const host = player(['host'], 'host', { PURR_RELAY: purrlay.url });
+    const code = (await within(host.line(/^room /), 15, 'hosting')).split(' ')[1];
+    const after = await purrlay.spoke(code);
+    if (after > 13000) throw new Error(`it said something ${after / 1000} s after it was let in, and counts as lost after 15`);
+}, ['WebRTC', 'WebSocket']);
 
 // The host's game hangs, and its connection to the relay goes on by itself: it lets the room go, for its players
 test('a match on PurrLay goes on without a host that hangs', {}, async purrlay => {

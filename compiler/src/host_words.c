@@ -129,16 +129,6 @@ static const char *const texts[HW_COUNT][COLUMNS] = {
         [DIAG_HOST_PURR] = "'%.*s' is checked and guessed from its own fields, and this needs %s",
         [HOST_ANY] = "'%.*s' is checked and guessed from its own fields, and this needs %s",
     },
-    [HW_GIVEN_SPAWNED] = {
-        [DIAG_HOST_PURR] = "'%.*s' finds nothing here: its entity is there once the tick ends, when the Spawn is made",
-        [HOST_ANY] = "'%.*s' finds nothing here: what it's called on is spawned at the end of the tick",
-    },
-    [HW_GIVEN_SPAWNED_NOTE] = {
-        [DIAG_HOST_PURR] = "give its components their values in the Spawn, or call it in its own 'event(EarlySpawned)'",
-        [HOST_ANY] = "set its fields where it's spawned, or call it later",
-        [DIAG_HOST_WEB] = "set its fields in spawn({ ... }), or call it in a later tick",
-        [DIAG_HOST_GODOT] = "set its variables where it's made, or call it in a later tick",
-    },
     [HW_GIVEN_OWNERS] = {
         [DIAG_HOST_PURR] = "'%.*s' takes %s, which here is the owner's of this code's own entity, not of the one it's 'at'",
         [HOST_ANY] = "'%.*s' uses %s, and here that is the player who owns this, not the one who owns what it's called on",
@@ -213,6 +203,10 @@ static const char *const texts[HW_COUNT][COLUMNS] = {
     [HW_MISSED_GAVE] = {
         [DIAG_HOST_PURR] = "%s gave no %s here (one spawned this tick is there once the tick ends), so %s. %s",
         [HOST_ANY] = "%s gave no %s here (one spawned this tick is there once the tick ends), so %s. %s",
+    },
+    [HW_MISSED_MADE] = {
+        [DIAG_HOST_PURR] = "The prefab '%s' has no %s, so setting it on the new entity did nothing. Add %s to it, or remove the line that sets it.",
+        [HOST_ANY] = "The prefab '%s' has no %s, so setting it on the new object did nothing. Add a %s to it, or remove the line that sets it.",
     },
     [HW_MISSED_NOUN] = {
         [DIAG_HOST_PURR] = "entity",
@@ -294,6 +288,7 @@ static const struct {
     {DIAG_HOST_UNITY, "Box3D.Body", "PurrRigidbody"},
     {DIAG_HOST_UNITY, "Box3D.Wheel", "PurrWheelCollider"},
     {DIAG_HOST_UNITY, "Box3D.Car", "PurrCar"},
+    {DIAG_HOST_UNITY, "Box3D.MeshCollider", "PurrMeshCollider"},
     {DIAG_HOST_UNITY, "Box3D.CharacterController", "PurrCharacterController"},
     {DIAG_HOST_UNITY, "Box3D.Joint", "PurrJoint"},
     {DIAG_HOST_UNITY, "Box3D.RevoluteJoint", "PurrHingeJoint"},

@@ -1,7 +1,7 @@
-// The PurrRigidbody of an object, kept on the line after the one that makes it. The object is there once the tick ends,
-// and so is the body the field names: compiler/tests/e2e/identity_made_bodies_run_test.c ticks the Purr this lowers to,
-// with objects.tprefab for what Unity's bake writes of the prefabs, and holds what each field names from then on. The
-// Puck has a body of 2 kilograms; the Sign has none, and the field that keeps the Sign's is null.
+// The PurrRigidbody of an object, kept on the line after the one that makes it. The field names its body from that line
+// on: compiler/tests/e2e/identity_made_bodies_run_test.c ticks the Purr this lowers to, with objects.tprefab for what
+// Unity's bake writes of the prefabs, and holds what each field names in that tick and after it. The Puck has a body of
+// 2 kilograms; the Sign has none, and the field that keeps the Sign's is null.
 
 using PurrNet.Cheetah;
 using UnityEngine;
@@ -72,7 +72,7 @@ public class Faceoff : SimulatedIdentity
         signThere = sign != null;
         if (ticks == 3)
         {
-            mass = puck.mass; // expect: PCS0902 PCS0938
+            mass = puck.mass; // expect: PCS0938
             puck.isKinematic = true;
             direct.linearVelocity = Vector3.right; // expect: PCS0938
         }

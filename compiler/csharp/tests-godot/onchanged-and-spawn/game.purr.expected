@@ -42,9 +42,9 @@ system Spawner_Tick(mut Spawner spawner)
     if (spawner.Spawned == 0)
     {
         float angle = 0.5;
-        Entity<Drone> drone = Spawn(Drone { Heat = 2.0 }, Transform { localPosition = float3(Math.Cos(angle), 0.0, Math.Sin(angle)), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = this });
+        Entity<Drone> drone = Spawn(Drone { Heat = 2.0 }, Transform { localPosition = float3(Math.Cos(angle), 0.0, Math.Sin(angle)), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = this }); // @spawn 0 Drone
         drone.SetParent(this, false);
-        Entity<Drone> child = Spawn(Drone, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = drone });
+        Entity<Drone> child = Spawn(Drone, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = drone }); // @spawn 0 Drone
         child.SetParent(drone, false);
         spawner.Spawned = 1;
     }

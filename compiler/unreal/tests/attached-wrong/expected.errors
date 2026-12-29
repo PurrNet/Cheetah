@@ -79,10 +79,6 @@ Wrong.h:53:33: error: PUE0005: what's attached goes in a TArray of a simulated A
 Wrong.h:55:37: error: PUE0005: write true or false here
    55 | 		Seat->GetAttachedActors(On, Seat->bFar);
       | 		                                  ^
-Wrong.h:58:9: error: PUE0010: this Actor spawns at the end of the tick, so its place in the level can't be worked out here yet
-   58 | 		Made->AttachToActor(Seat, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
-      | 		      ^
-      = note: write this line right after its Match::Spawn, which then spawns it there
 Wrong.h:68:4: error: PUE0010: what it's attached to changes as the tick ends, so after the line that changes it SetActorLocation would go by what it was attached to before
    68 | 			SetActorLocation(To);
       | 			^

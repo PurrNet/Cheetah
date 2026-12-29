@@ -31,8 +31,10 @@ static void check_allowed(const purr_heap *h)
     // worker's own, a snapshot being read) is none of the schedule's
     int id = -1;
     const purr_heaps *match = purr_world_heaps_checked;
-    for (uint32_t slot = 0; match && match->all && slot < purr_heap_count; slot++) {
-        if (h == &match->all[slot]) id = purr_heap_ids[slot];
+    // (Another thread may be making them: purr_heaps_make)
+    const purr_heap *all = match ? __atomic_load_n(&match->all, __ATOMIC_ACQUIRE) : NULL;
+    for (uint32_t slot = 0; all && slot < purr_heap_count; slot++) {
+        if (h == &all[slot]) id = purr_heap_ids[slot];
     }
     if (id < 0) return;
     for (uint32_t i = 0; i < allowed_count; i++) {

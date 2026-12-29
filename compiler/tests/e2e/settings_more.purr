@@ -12,4 +12,5 @@ settings
     ticksAlongsideViews = PROFILED;
     maxPlayers = SEATS;
     timeout = 12;
+    lateJoinLimit = SEATS * 15;
 }

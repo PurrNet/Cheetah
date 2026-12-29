@@ -25,7 +25,7 @@ event(Chunks.ChunkLoading purrHeard) ChunkVault__fill(with ChunkVault, mut World
         a__group = chunk.group;
         a__grouped = true;
     }
-    var a__ent = Godot.Scenes.SpawnChunkVaultUnder(world, this, 0, a__position, a__rotation, a, false, default);
+    var a__ent = Godot.Scenes.SpawnChunkVaultUnder(this, 0, a__position, a__rotation, a, false, default);
     if (a__grouped) a__ent.PatchVisibility(Visibility { group = a__group });
     ChunkVault b = Godot.Scenes.ChunkVault(0, out var b__position, out var b__rotation);
     mut VisibilityGroup b__group = default;
@@ -34,7 +34,7 @@ event(Chunks.ChunkLoading purrHeard) ChunkVault__fill(with ChunkVault, mut World
     b__grouped = true;
     b__group = group;
     b__grouped = true;
-    var b__ent = Godot.Scenes.SpawnChunkVaultUnder(world, this, 0, b__position, b__rotation, b, false, default);
+    var b__ent = Entity<ChunkVault>(Godot.Scenes.SpawnChunkVaultUnder(this, 0, b__position, b__rotation, b, false, default));
     if (b__grouped) b__ent.PatchVisibility(Visibility { group = b__group });
     b__ent.PatchVisibility(Visibility { group = chunk.group });
 }
@@ -69,7 +69,7 @@ namespace Godot.Scenes
         return default;
     }
     // Under another node, where that has it
-    Entity SpawnChunkVaultUnder(World world, Entity above, int scene, float3 position, quaternion rotation, ChunkVault value, bool owned, PlayerID owner)
+    Entity SpawnChunkVaultUnder(Entity above, int scene, float3 position, quaternion rotation, ChunkVault value, bool owned, PlayerID owner) given (World world)
     {
         if (scene == 0)
         {

@@ -89,6 +89,82 @@ func faults(node: Node3D, code: String, words: Array) -> void:
 	node.free()
 
 
+# Called by a clip's method keys, as Godot plays them
+class Heard extends Node3D:
+	var at := 0
+	var steps := []
+
+	func step() -> void:
+		steps.append(at)
+
+
+# Where a clip as baked has the bone, and which of its events it passes, against Godot's own AnimationTree, a tick at a time
+func as_godot(what: String, loop: int, settings: Dictionary, enabled := true, length := 1.0) -> void:
+	var a := animation(length)
+	a.loop_mode = loop as Animation.LoopMode
+	a.track_set_enabled(0, enabled)
+	var key := a.add_track(Animation.TYPE_METHOD)
+	a.track_set_path(key, ".")
+	a.track_insert_key(key, 0.31, {"method": &"step", "args": []})
+	a.track_set_enabled(key, enabled)
+	var state := plays("walk")
+	for s: String in settings:
+		state.set(s, settings[s])
+	var guard := object({"Walk": state}, {"walk": a}, {}, Heard.new())
+	connect_(guard, "Start", "Walk", {"advance_mode": 2})
+	var d := PurrBuildAnimator.describe(guard)
+	check(d.faults.is_empty() and d.clips.size() == 1, "%s: no fault: %s" % [what, d.faults])
+	var clip: Dictionary = d.clips[0]
+	var tree := guard.get_child(2) as AnimationTree
+	tree.anim_player = ^"../AnimationPlayer"
+	tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	tree.callback_mode_method = AnimationMixer.ANIMATION_CALLBACK_MODE_METHOD_IMMEDIATE
+	root.add_child(guard)
+	tree.active = true
+	var steps := []
+	for tick in 260:
+		guard.at = tick
+		tree.advance(1.0 / 60.0)   # The first is where it starts
+		var time := tick / 60.0
+		var godot: float = (guard.get_child(0) as Skeleton3D).get_bone_pose_position(0).x
+		var here := time
+		if clip.loop:
+			here = fposmod(time, clip.length)
+			if clip.length - here < 0.0001:
+				here = 0.0
+		var ours := 0.0
+		if clip.has("bytes"):
+			var frame: float = clampf(here / clip.length, 0.0, 1.0) * (clip.frames - 1)
+			var low := int(frame + 0.0001)
+			var high: int = mini(low + 1, clip.frames - 1)
+			ours = lerpf(clip.bytes.decode_float(24 + low * 40), clip.bytes.decode_float(24 + high * 40), maxf(frame - low, 0.0))
+		# (where it jumps from its end to its start, one of the two is a hair's breadth on the other side)
+		if absf(ours - godot) > 0.002 and not (absf(ours - godot) > 0.98 and minf(ours, godot) < 0.001):
+			check(false, "%s: at tick %d the bone is at %.3f in Godot, and at %.3f in the match" % [what, tick, godot, ours])
+			break
+		for e: Dictionary in clip.events:
+			var passed := func(t: float) -> int: return floori((t - e.time) / clip.length + 0.00001) if clip.loop else (0 if t >= e.time - 0.00001 else -1)
+			for i: int in passed.call(time) - passed.call(time - 1.0 / 60.0):
+				if time - e.time > -0.00001:
+					steps.append(tick)
+	check(steps.size() == guard.steps.size() and range(steps.size()).all(func(i: int) -> bool: return absi(steps[i] - guard.steps[i]) <= 1),
+		"%s: its key is met at ticks %s in Godot, and %s in the match" % [what, guard.steps, steps])
+	guard.free()
+
+
+func played() -> void:
+	for loop in 3:
+		as_godot("loop %d" % loop, loop, {})
+		as_godot("loop %d, backward" % loop, loop, {"play_mode": 1})
+		for offset: float in [0.5, 0.2, -0.25]:
+			for timeline: float in [1.0, 0.7, 2.0]:
+				for more: Dictionary in [{"stretch_time_scale": false}, {"stretch_time_scale": true}, {"stretch_time_scale": false, "play_mode": 1}]:
+					as_godot("a timeline of %s, offset %s, loop %d, %s" % [timeline, offset, loop, more], 0,
+						more.merged({"use_custom_timeline": true, "timeline_length": timeline, "start_offset": offset, "loop_mode": loop}))
+	as_godot("back and forth, of no whole frames", 2, {}, true, LENGTH)
+	as_godot("tracks switched off", 1, {}, false)
+
+
 # A skeleton is bound by the names it's given, again when they're another controller's, of as many bones or not
 func bones_bind() -> void:
 	var runner := PurrRunner.new()
@@ -173,6 +249,18 @@ func _initialize() -> void:
 	guard.free()
 	faults(object({"Move": space}, {"walk": animation(1.0)}), "PGD0204", ["BlendSpace2D `Move`", "Blend Parameters", "move_x,move_y"])
 
+	# A transition left at Enabled is for travel(): Godot never takes it by itself, and one with a condition is said
+	guard = object({"Idle": plays("idle"), "Walk": plays("idle"), "Jump": plays("idle")}, {"idle": animation(1.0)})
+	connect_(guard, "Start", "Idle", {"advance_mode": 2})
+	connect_(guard, "Idle", "Walk")
+	connect_(guard, "Walk", "Idle", {"switch_mode": 2})
+	connect_(guard, "Idle", "Jump", {"advance_condition": "go"})
+	d = PurrBuildAnimator.describe(guard)
+	check(d.faults.is_empty() and d.controller.states.all(func(s: Dictionary) -> bool: return s.transitions.is_empty()), "none of them is taken: %s" % [d.controller.states])
+	var idle := PurrBuildAnimator.never_taken(guard)
+	check(idle.size() == 1 and "Idle to Jump" in idle[0] and "Advance Mode" in idle[0] and "Auto" in idle[0], "the one with a condition is said: %s" % [idle])
+	guard.free()
+
 	# What the match can't play or read is an error, never left out
 	faults(object({"Walk": plays("wlak")}, {"walk": animation(1.0)}), "PGD0204", ["`Walk`", "`wlak`", "AnimationPlayer"])
 	faults(object({"Shoot": AnimationNodeBlendTree.new()}, {}), "PGD0204", ["`Shoot`", "AnimationNodeBlendTree", "BlendSpace1D"])
@@ -245,6 +333,8 @@ func _initialize() -> void:
 	check(PurrBuildAnimator.describe(guard).is_empty(), "a tree with no PurrAnimator isn't the match's")
 	guard.free()
 	bones_bind()
+	await process_frame   # (a tree plays from the first frame on)
+	played()
 	if not failed:
 		print("passed: what the bake takes of an AnimationTree, and what it refuses")
 	quit(1 if failed else 0)

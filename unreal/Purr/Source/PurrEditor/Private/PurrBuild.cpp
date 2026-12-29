@@ -1777,6 +1777,14 @@ bool FPurrBuildRun::Start(const FString& InPurr, UWorld* InLevel, const FString&
 	const FString Library = IPluginManager::Get().FindPlugin(TEXT("Purr"))->GetBaseDir() / TEXT("Source/Purr/Simulated"); // What is simulated C++ of the plugin's own
 	const UPurrSettings& Game = *GetDefault<UPurrSettings>(); // Held to what purr takes, as DefaultGame.ini may say anything
 	FString Flags = FString::Printf(TEXT(" --tick-rate %d --max-players %d --timeout %d"), FMath::Clamp(Game.TickRate, 1, 1000), FMath::Clamp(Game.MaxPlayers, 1, 65536), FMath::Clamp(Game.Timeout, 2, 3600));
+	if (Game.LateJoiners != EPurrLateJoiners::Checked)
+	{
+		Flags += Game.LateJoiners == EPurrLateJoiners::AlwaysChecked ? TEXT(" --late-joiners always") : TEXT(" --late-joiners never");
+	}
+	else
+	{
+		Flags += FString::Printf(TEXT(" --late-joiners %d"), FMath::Clamp(Game.LateJoinLimit, 1, 3600));
+	}
 	if (Game.bHostMigration && Game.HostingMode == EPurrHostingMode::PlayerHosted)
 	{
 		Flags += TEXT(" --host-migration");

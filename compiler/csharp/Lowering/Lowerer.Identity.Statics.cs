@@ -77,6 +77,8 @@ namespace PurrNet.Cheetah.CSharp
         readonly Dictionary<ISymbol, OneOf> ones = new Dictionary<ISymbol, OneOf>(SymbolEqualityComparer.Default);
         // `Destroy(gameObject)` under such a static's guard, in `Awake`: the simulation destroys the entity itself
         readonly HashSet<SyntaxNode> guardDestroys = new HashSet<SyntaxNode>();
+        // The messages whose `DontDestroyOnLoad(gameObject)` is in the handler written for such a static (Identity.Woken)
+        readonly HashSet<SyntaxNode> oneHolders = new HashSet<SyntaxNode>();
 
         static readonly HashSet<string> BirthMessages = new HashSet<string>(StringComparer.Ordinal) { "Awake", "OnEnable", "Start" };
         static readonly HashSet<string> DeathMessages = new HashSet<string>(StringComparer.Ordinal) { "OnDisable", "OnDestroy" };
@@ -280,8 +282,9 @@ namespace PurrNet.Cheetah.CSharp
                 }
             }
             ones[symbol] = one;
-            // What the guard destroys is an entity, which only the simulation can: it keeps the static for that alone
-            if (one.Destroys)
+            // What the guard destroys is an entity, which only the simulation can: it keeps the static for that alone. So it
+            // does for the entity that a guard has the message keep across scene loads
+            if (one.Destroys || one.First && wakes.Under<ExpressionStatementSyntax>().Any(line => KeepsAcrossScenes(line.Expression, woke)))
                 RecordOf(owner).Kept.Add(symbol);
         }
 
@@ -304,7 +307,7 @@ namespace PurrNet.Cheetah.CSharp
             string message = holder.Identifier.ValueText;
             // `DontDestroyOnLoad(gameObject);` beside it: Unity keeps the object, and the match its entity (Scene.Keep)
             var holderModel = ModelOf(holder.SyntaxTree);
-            var keeps = holder.Under<ExpressionStatementSyntax>().FirstOrDefault(line => KeepsAcrossScenes(line.Expression, holderModel));
+            var keeps = FollowedKeep(holder, holderModel);
             Line(0, $"// `{symbol.Name} = this;` in `{owner.Name}`'s `{message}`, which Unity runs on each machine for plain C#: what it means to the simulation, as a `{owner.Name}` is made"
                 + (one.Destroys ? ", with its guard" : ""));
             // Where Unity runs the line among the object's own moments: an `Awake`'s before the class's [On<T>] methods of
@@ -333,7 +336,20 @@ namespace PurrNet.Cheetah.CSharp
             else
                 Line(1, one.First ? $"if (!world.Has<{type}>({held})) {held} = this;" : $"{held} = this;");
             if (keeps != null)
-                Line(1, "Scene.Keep(this, " + Quote(KeepWords(keeps, owner.Name)) + ");");
+            {
+                oneHolders.Add(holder);
+                // Under a guard that destroys nothing, only the one that is `Instance` is kept
+                var guard = one.At.Ancestors().OfType<IfStatementSyntax>().FirstOrDefault();
+                bool only = one.First && !one.Destroys && (guard == null || guard.Span.Contains(keeps.Span));
+                if (only)
+                {
+                    Line(1, $"if ({held} == this)");
+                    Line(1, "{");
+                }
+                WokenKeep(owner, holder, keeps, holderModel, only ? 2 : 1);
+                if (only)
+                    Line(1, "}");
+            }
             Line(0, "}");
         }
 
@@ -910,7 +926,7 @@ namespace PurrNet.Cheetah.CSharp
             cls ??= code?.Identity?.Name ?? "This object";
             return IsGodotHost
                 ? $"{cls} ({where}) keeps itself with `Reparent(GetTree().Root)`, but it isn't at the top of its scene: it is under another node. Only a node at the top of its scene is kept when the scene changes, so this one stays in its scene. Keep the node at the top that it's under instead, or make this one a child of the scene's root."
-                : $"{cls} ({where}) keeps its object with `DontDestroyOnLoad(gameObject)`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene is kept across scene loads, so this one stays in its scene. Keep the object at the top that it's under instead, or move this one to the top of the scene.";
+                : $"{cls} ({where}) keeps its object with `DontDestroyOnLoad(gameObject)`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene is kept across scene loads, so this one stays in its scene. Keep the object at the top that it's under instead, move this one to the top of the scene, or call `transform.SetParent(null)` before it.";
         }
 
         // The identity's facts' `keeps`: where its code first keeps its own object across scene loads. The bake refuses the
@@ -936,10 +952,19 @@ namespace PurrNet.Cheetah.CSharp
 
         bool KeepsAcrossScenes(ExpressionSyntax line, int depth)
         {
-            if (code?.Identity == null || !KeepsAcrossScenes(line, model))
+            if (!(KeptLine(line) is string kept))
                 return false;
-            Line(depth, "Scene.Keep(" + OwnEntity(line) + ", " + Quote(KeepWords(line)) + ");");
+            Line(depth, kept);
             return true;
+        }
+
+        // ...as the line the match runs for it, or null
+        string KeptLine(ExpressionSyntax line)
+        {
+            if (code?.Identity == null || !KeepsAcrossScenes(line, model))
+                return null;
+            sceneChanges = true;
+            return "Scene.Keep(" + OwnEntity(line) + ", " + Quote(KeepWords(line)) + ");";
         }
 
         // An [On<T>] method that does nothing but keep a registry (`[On<Events.Destroyed>] void Gone() { All.Remove(this); }`):

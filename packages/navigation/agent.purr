@@ -482,10 +482,14 @@ List<float3> CornersOf(Agent agent)
 // Where it's going: the ground nearest what it was given, or as near that as its path comes. Where it stands with nowhere to go
 float3 Destination(Agent agent, Entity self) given (World purrWorld)
 {
+    if (agent.sent is float3 to) return to;
     if (!agent.way.wants) return PositionOf(agent, self);
     if (!agent.way.route.any) return agent.way.destination;
     return agent.way.route.status == PathStatus.Complete ? OutOf(agent.way, agent.way.route.goal) : PathEnd(agent, self);
 }
+
+// Whether its path is still to be found: one spawned with a place to go has it once the tick ends, and any other at once
+bool PathPending(Agent agent) { return agent.sent != null; }
 
 // Where it stands on the ground: its object's feet, but where it doesn't move that (updatePosition)
 float3 PositionOf(Agent agent, Entity self) given (World purrWorld) { return agent.way.placed ? agent.way.position : FeetOf(agent, self); }

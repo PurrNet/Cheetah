@@ -62,6 +62,11 @@ const sim = await Simulation.load(game, { scene, start: true, timeTravel: { keep
 sim.correctionSmoothing = -1;
 check("a correction smoothing that can't be is said by the match itself", told.some(line => line.includes("can't be -1, so it stays 0.5")));
 sim.correctionSmoothing = 1;
+refused("a limit for late joiners that have none", "PWB0010", () => { sim.lateJoinLimit = 60; }, "lateJoiners is the game's own setting");
+sim.lateJoiners = "checked";
+sim.lateJoinLimit = 60;
+sim.lateJoiners = "always-checked";
+check("how late joiners get the match, set while it runs", sim.lateJoiners === "always-checked" && sim.lateJoinLimit === 60);
 check("independent result survives starting a match", await pending === 14.25);
 const models: Group[] = [];
 let given: unknown = null;
