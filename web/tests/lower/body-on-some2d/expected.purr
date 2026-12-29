@@ -1,0 +1,66 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box2D;
+settings
+{
+    title = "body-on-some2d";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Tag
+{
+    int id;
+}
+
+component Marked
+{
+    float3 was;
+}
+
+component Stone
+{
+    int weight = 1;
+}
+
+component Sign
+{
+    string text = "here";
+}
+
+component Finder
+{
+    float3 found;
+}
+
+component Rock { }
+
+[Tick]
+system Marked_mark(mut Marked purrSelf, World purrWorld)
+{
+    purrSelf.was = purrReadPosition(purrWorld, this);
+}
+
+[Tick]
+system Finder_look(mut Finder purrSelf, query (with Marked) purrAllMarked, World purrWorld)
+{
+    foreach (var purrRow1 in purrAllMarked)
+    {
+        purrSelf.found = purrReadPosition(purrWorld, purrRow1.entity);
+    }
+}
+
+event(EarlySpawned) Finder_start(with Main)
+{
+    Spawn(Rock, Stone, Marked, Body { position = float2(float3(1.0, 0.0, 0.0).x, float3(1.0, 0.0, 0.0).y), type = BodyType.Static }, Box);
+    Spawn(Sign, Marked, Transform { localPosition = float3(10.0, 0.0, 0.0) });
+    Spawn(Finder, Transform);
+}
+
+float3 purrReadPosition(World world, Entity entity)
+{
+    Expected(entity);
+    if (world.TryGet<Body>(entity, out var body)) return float3(body.position.x, body.position.y, 0.0);
+    return world.Get<Transform>(entity).localPosition;
+}
