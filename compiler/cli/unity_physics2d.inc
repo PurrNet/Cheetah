@@ -2288,6 +2288,25 @@ static bool has_collider(const node *n, const char *name)
     return false;
 }
 
+// The kinds of collider the object has, by each name a field may ask for one by (collider_named): how many, into `names`
+static int colliders_had(const node *n, const char *names[COLLIDER_NAMES])
+{
+    static const char *const others[] = {"Collider", "Collider2D", "PlatformEffector2D", "CustomCollider2D"};
+    _Static_assert(sizeof others / sizeof others[0] + PHYSICS_TERRAIN - PHYSICS_BOX + 1 + sizeof physics2d_kinds / sizeof physics2d_kinds[0] <= COLLIDER_NAMES,
+                   "COLLIDER_NAMES has room for them all");
+    int count = 0;
+    for (size_t i = 0; i < sizeof others / sizeof others[0]; i++) {
+        if (has_collider(n, others[i])) names[count++] = others[i];
+    }
+    for (int k = PHYSICS_BOX; k <= PHYSICS_TERRAIN; k++) {
+        if (has_collider(n, physics_keys[k])) names[count++] = physics_keys[k];
+    }
+    for (int k = 0; k < PHYSICS2D_KINDS; k++) {
+        if (has_collider(n, physics_keys[physics2d_kinds[k]])) names[count++] = physics_keys[physics2d_kinds[k]];
+    }
+    return count;
+}
+
 // The value of a field set to the collider `part` of the object `n`, where that isn't the object's entity (then false,
 // and it is written as any reference to the object is): the part it is baked as (physics_part_name), or none where the
 // simulation hasn't it, so that a change of it is said and no other collider of the object's takes it

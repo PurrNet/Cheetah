@@ -1685,6 +1685,13 @@ namespace PurrNet.Cheetah.CSharp
                 shape.Type = "Entity";
                 shape.Of = Qualified(through.OriginalDefinition);
             }
+            else if (prefab != null && IsPrefabPart(type))
+            {
+                // A prefab by a component of its root's: `public PurrRigidbody puckPrefab;`
+                shape.Form = "prefab";
+                shape.Type = IsPrefabComponent(type) ? "Prefab<" + ComponentName(type) + ">" : "Prefab";
+                shape.Of = type.Name;
+            }
             else if (IsUnityJoint(type) || IsJoint2D(type))
             {
                 // A joint the code keeps: the entity of the joint, which the code gives it (Unity.Physics.Joints.Code)

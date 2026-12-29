@@ -1,5 +1,2 @@
-14:11 `made` isn't in the match before it's added. Move this line after `add_child(made)`.
-24:7 `made` spawns at the end of the tick, and its own `early_spawned` runs then, so `healed()` can't be called on it yet. Set its fields here (`made.speed = 5.0`), and call `healed()` in its script's `#@on(early_spawned)` function.
-26:9 `made` spawns at the end of the tick, and its own `early_spawned` runs then, so `healed()` can't be called on it yet. Set its fields here (`made.speed = 5.0`), and call `healed()` in its script's `#@on(early_spawned)` function.
-28:7 `made` spawns at the end of the tick, and its own `early_spawned` runs then, so `healed()` can't be called on it yet. Set its fields here (`made.speed = 5.0`), and call `healed()` in its script's `#@on(early_spawned)` function.
-35:2 `made` isn't in the match before it's added. Move this line after `add_child(made)`.
+13:11 `made` isn't in the match before it's added. Move this line after `add_child(made)`.
+22:2 `made` isn't in the match before it's added. Move this line after `add_child(made)`.

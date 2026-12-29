@@ -1,36 +1,4 @@
-Wagon.h:53:3: error: PUE0005: a pointer to a body names the one its Actor has, and can't be set to another's in simulated code
-   53 | 		Theirs = Made->FindComponentByClass<UPurrBodyComponent>();
+Wagon.h:32:3: error: PUE0005: a pointer to a body names the one its Actor has, and can't be set to another's in simulated code
+   32 | 		Theirs = Made->FindComponentByClass<UPurrBodyComponent>();
       | 		^
       = note: keep the Actor in a TObjectPtr to its class, and use the one it has from there: Puck->Body->SetPhysicsLinearVelocity(Velocity)
-Wagon.h:54:9: error: PUE0010: this Actor spawns at the end of the tick, and its own ON(EarlySpawned) runs then, so Go can't be called on it yet
-   54 | 		Made->Go();
-      | 		      ^
-      = note: here, set its fields (Bullet->Speed = 5), its location, its body's velocity and the rest of what Unreal says of it, and call Go in its ON(EarlySpawned) method, or here once an FMatchTask has waited: co_await Match::NextTick() (in a Blueprint, after a Delay Until Next Tick)
-Wagon.h:55:14: error: PUE0010: this Actor spawns at the end of the tick, and its own ON(EarlySpawned) runs then, so Left can't be called on it yet
-   55 | 		Hp = Made->Left();
-      | 		           ^
-      = note: here, set its fields (Bullet->Speed = 5), its location, its body's velocity and the rest of what Unreal says of it, and call Left in its ON(EarlySpawned) method, or here once an FMatchTask has waited: co_await Match::NextTick() (in a Blueprint, after a Delay Until Next Tick)
-Wagon.h:57:10: error: PUE0010: this Actor spawns at the end of the tick, and its own ON(EarlySpawned) runs then, so Go can't be called on it yet
-   57 | 		Wagon->Go();
-      | 		       ^
-      = note: here, set its fields (Bullet->Speed = 5), its location, its body's velocity and the rest of what Unreal says of it, and call Go in its ON(EarlySpawned) method, or here once an FMatchTask has waited: co_await Match::NextTick() (in a Blueprint, after a Delay Until Next Tick)
-Wagon.h:58:9: error: PUE0010: this Actor's wheels, colliders and constraints spawn with it at the end of the tick, so Front can't be used here yet
-   58 | 		Made->Front->SetDriveTorque(5);
-      | 		      ^
-      = note: use it in the Actor's own ON(EarlySpawned) method, or here once an FMatchTask has waited: co_await Match::NextTick() (in a Blueprint, after a Delay Until Next Tick)
-Wagon.h:59:38: error: PUE0010: this Actor's wheels, colliders and constraints spawn with it at the end of the tick, so FindComponentByClass can't be used here yet
-   59 | 		UPurrWheelComponent* Wheel = Made->FindComponentByClass<UPurrWheelComponent>();
-      | 		                                   ^
-      = note: use it in the Actor's own ON(EarlySpawned) method, or here once an FMatchTask has waited: co_await Match::NextTick() (in a Blueprint, after a Delay Until Next Tick)
-Wagon.h:60:46: error: PUE0010: this Actor spawns at the end of the tick, and its own ON(EarlySpawned) runs then, so Ring can't be called on it yet
-   60 | 		if (IRung* Rung = Cast<IRung>(Made)) Rung->Ring();
-      | 		                                           ^
-      = note: here, set its fields (Bullet->Speed = 5), its location, its body's velocity and the rest of what Unreal says of it, and call Ring in its ON(EarlySpawned) method, or here once an FMatchTask has waited: co_await Match::NextTick() (in a Blueprint, after a Delay Until Next Tick)
-Wagon.h:62:9: error: PUE0010: this Actor spawns at the end of the tick, and its own ON(EarlySpawned) runs then, so Go can't be called on it yet
-   62 | 		Same->Go();
-      | 		      ^
-      = note: here, set its fields (Bullet->Speed = 5), its location, its body's velocity and the rest of what Unreal says of it, and call Go in its ON(EarlySpawned) method, or here once an FMatchTask has waited: co_await Match::NextTick() (in a Blueprint, after a Delay Until Next Tick)
-Wagon.h:72:9: error: PUE0010: this Actor spawns at the end of the tick, and its own ON(EarlySpawned) runs then, so Go can't be called on it yet
-   72 | 		Made->Go();
-      | 		      ^
-      = note: here, set its fields (Bullet->Speed = 5), its location, its body's velocity and the rest of what Unreal says of it, and call Go in its ON(EarlySpawned) method, or here once an FMatchTask has waited: co_await Match::NextTick() (in a Blueprint, after a Delay Until Next Tick)

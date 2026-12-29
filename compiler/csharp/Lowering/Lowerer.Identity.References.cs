@@ -380,13 +380,20 @@ namespace PurrNet.Cheetah.CSharp
                         if (unitys && set.Component != null && set.Symbol != null && !setWhereMade.ContainsKey(set.Symbol))
                             setWhereMade[set.Symbol] = set.At;
                     }
-                    // ...and what a line further down sets of it (SetsMade)
+                    // ...and what a line further down sets of it
                     if (unitys && named is ILocalSymbol)
                         foreach (var set in list.Skip(i + count).SelectMany(s => s.DescendantNodes()).OfType<AssignmentExpressionSyntax>())
                             if (set.IsKind(SyntaxKind.SimpleAssignmentExpression) && Strip(set.Left) is MemberAccessExpressionSyntax target && Strip(target.Expression) is IdentifierNameSyntax of
                                 && model.GetSymbolInfo(of).Symbol is ILocalSymbol local && (Same(local, named) || aliases.Any(a => Same(a.Local, local)))
                                 && model.GetSymbolInfo(target).Symbol is ISymbol field && IsIdentity(field.ContainingType) && !setWhereMade.ContainsKey(field))
                                 setWhereMade[field] = set.FirstAncestorOrSelf<StatementSyntax>();
+                    // ...and what the lines after read and call of it, which its `Awake` hasn't run for yet
+                    if (unitys && named is ILocalSymbol)
+                        foreach (var asked in list.Skip(i + 1).SelectMany(s => s.DescendantNodes()).OfType<MemberAccessExpressionSyntax>())
+                            if (Strip(asked.Expression) is IdentifierNameSyntax on && model.GetSymbolInfo(on).Symbol is ILocalSymbol local && (Same(local, named) || aliases.Any(a => Same(a.Local, local)))
+                                && !skipped.Contains(asked) && !(asked.Parent is AssignmentExpressionSyntax whole && whole.Left == asked && whole.IsKind(SyntaxKind.SimpleAssignmentExpression))
+                                && model.GetSymbolInfo(asked).Symbol is ISymbol { IsStatic: false } member && IsIdentity(member.ContainingType) && !askedWhereMade.ContainsKey(member.OriginalDefinition))
+                                askedWhereMade[member.OriginalDefinition] = asked.FirstAncestorOrSelf<StatementSyntax>();
                 }
             }
             model = saved;
@@ -953,8 +960,6 @@ namespace PurrNet.Cheetah.CSharp
             var edit = EditingOf(held);
             if (edit != null)
                 return edit.Name;
-            if (JustMade(held, at))
-                return "default";
             ReadsNow(held, at);
             // Every read is written where the C# has it: purrc makes equal ones one, where nothing between them can change it
             return TheWorld(at) + (held.Previous ? ".GetPrevious<" : ".Get<") + TypeText(held) + ">(" + EntityOf(held, at) + ")";
@@ -995,8 +1000,6 @@ namespace PurrNet.Cheetah.CSharp
             // A component the code holds is there
             if (held.Kind != Hold.Reference || EditingOf(held) != null)
                 return present ? "true" : "false";
-            if (JustMade(held, e))
-                return "default";
             if (code != null && !held.Previous)
                 ReadsWhatItChanges(e, held, true);
             string has = TheWorld(e) + (held.Previous ? ".HasPrevious<" : ".Has<") + TypeText(held) + ">(" + EntityOf(held, e) + ")";
@@ -1248,7 +1251,7 @@ namespace PurrNet.Cheetah.CSharp
         // stands for, so it is `Maybe(entity)`, and purrc says nothing where there is none.
         void Edit(Held held, ExpressionSyntax statement, int depth, Action<int> block, bool asked)
         {
-            if (JustMade(held, statement) || ParallelEditRefused(statement, TypeText(held)))
+            if (ParallelEditRefused(statement, TypeText(held)))
                 return;
             string entity = EntityOf(held, statement);
             var edit = new Editing { Of = held, Key = KeyOf(held), Name = EditName(held), Entity = entity, Reads = ChangesBeside(held, statement) };

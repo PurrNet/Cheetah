@@ -25,9 +25,7 @@ func _tick(_delta: float) -> void:
 	ticks += 1
 	living = Duel.alive(foe) and foe is Duel.Player
 	Duel.harden(foe, 0.25)
-	var stats := foe.stats
-	stats.armor += 0.25
-	foe.stats = stats
+	foe.stats.armor += 0.25
 	armor = foe.stats.armor
 	healed = Duel.heal(mate, 1, Duel.Team.Red)
 	count = Simulated.find_all(Duel.Player).size()
@@ -39,8 +37,9 @@ func _tick(_delta: float) -> void:
 	if ticks == 3:
 		var made := bullet.instantiate() as PlacedBullet
 		add_child(made)
+		made.shield.left += 4.0   # (from the 900 its scene has)
 		var shield := made.shield
-		shield.left += 10.0   # (from the 900 its scene has)
+		shield.left += 6.0
 	struck.emit(foe, foe.stats, all)
 
 

@@ -1,2 +1,2 @@
-6:7 start its name with `_`. For a scene the match makes, write `var sparks: PackedScene = preload(...)`
+6:7 start its name with `_`.
 7:7 If only this machine uses `MIXED`, start its name with `_`

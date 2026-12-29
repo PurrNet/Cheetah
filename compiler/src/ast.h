@@ -392,6 +392,7 @@ typedef struct field {
     // ...and code reads where the entity it names is, which kept those entities' Transforms and no other's: what
     // writes the match from outside its code puts no entity with none in it (embed_codegen.inc)
     bool places;
+    bool names_part;     // Some prefab's text has it name an entity of its own tree: a just spawned one's names another (made.c)
     bool form_run, form_asked; // purrMachine_<Name> or purrTree_<Name>: code runs it, or only restarts, resets or reads it
     struct prefab_numbers *last_numbers; // This field's last checked numeric initializer (prefab_check.inc)
     double precision;     // [Precision], on a TrackedTransform: the metres of a step; 0 for its default
@@ -999,6 +1000,7 @@ typedef struct decl {
     struct decl *made_by; // ...and the [Made] function that says what it starts as, which such a look runs first (made.h)
     bool made_in;         // Code: a run that looks at what it spawned gets to it (made.h)
     bool sees_made;       // ...and it makes such a call, itself or in what it calls
+    bool made_started;    // Async functions: one can start for an entity the code that starts it has just spawned (made.h)
     bool made_run;        // Systems, views, handlers and async functions: such a call can find what their runs spawned, so each says where its Spawns start
     bool rows_held;       // Components: some loop's rows are read after code that holds one has changed it. Code: such a loop is in it, or in what it calls (held_rows.inc)
     bool above_read;      // Transform: some code reads where an entity is by the walk up from it, which takes each one's (hierarchy_codegen.inc)

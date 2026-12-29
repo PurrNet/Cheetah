@@ -20,6 +20,8 @@
 //
 // - expr.made: a World call that looks in the queue where its entity has no row
 // - decl.made_looked: a component such a call asks for
+// - decl.made_started: an async function a run can start for one. Its first step, up to where it waits, is the run's: it has
+//   the entity's components from where the Spawn waits
 // - decl.made_run: a system, a view, a handler or an async function whose runs say where their Spawns start
 // - decl.made_in: code such a run gets to, itself among it. decl.sees_made: ...that makes such a call, itself or in what it
 //   calls. The queue is the run's thread's, so its loops that do go on that thread, and a system that does puts none of
@@ -29,7 +31,8 @@
 // that (decl.made_by), the EarlySpawned handler calls it, and a look at the component runs it first, so both find the same.
 //
 // A handle it loses track of finds nothing, as one of an entity that's gone. So it follows more than can happen, never
-// less: a field is made where any such field may be.
+// less: a field is made where any such field may be. What a prefab puts under an entity is made with it, so a field its
+// text names one in (field.names_part) gives a made one, of a made entity.
 void find_made(program *prog);
 
 // Whether a call can run the [Made] function of what it looks at, and that takes `comp` of other entities

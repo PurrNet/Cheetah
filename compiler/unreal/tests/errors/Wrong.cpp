@@ -12,9 +12,6 @@ void AWrong::Run()
 	FString Name = 5;
 	Facing = Facing / 2.0f;
 	float Yaw = Facing.Quaternion().Yaw;
-	AWrong* Made = Match::Spawn<AWrong>(FVector::ZeroVector);
-	Made->Health += 1;
-	Made->Change();
 	Match::Spawn<APlain>(FVector::ZeroVector);
 	Match::Send(Health);
 	Match::Send(FPing{1});
@@ -39,7 +36,7 @@ void AWrong::Run()
 	Match::Spawn<UHeart>(FVector::ZeroVector);
 	FindComponentByClass<ULamp>();
 	View([this] { Flash = 1; });
-	Next = Made;
+	Next = Match::Spawn<AWrong>(FVector::ZeroVector);
 	Next->Health += 1;
 	if (Health > 0 && Match::MoveCapsule(FVector(1, 0, 0)).bFloor) Health = 1;
 	while (Match::MoveCapsule(FVector(0, 0, -1)).bFloor) Health--;

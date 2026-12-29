@@ -25476,6 +25476,12 @@ static void gen_routine(gen *g, const decl *m)
     }
 }
 
+// Whether a task of `fn` in that world can have its `d` from an entity the code that starts it has just spawned
+static bool task_starts_made(const decl *fn, const decl *d, const bool local)
+{
+    return fn->made_started && d->made_looked && (d->is_local || !local);
+}
+
 // A task's code for one world (gen_task_resume) as a function: from where it
 // stopped until it waits, or ends. It returns PURR_TASK_DONE when it ended,
 // with its value in its frame, PURR_TASK_GONE when what it needs is gone, or
@@ -25614,12 +25620,21 @@ static void gen_task_resume(gen *g, task_info *ti, const bool local)
         if (p->type.kind != TY_COMPONENT || (p->mode != PARAM_READ && p->mode != PARAM_MUT)) continue;
         const decl *d = p->type.decl;
         if (!d->is_local && local) sb_put(o, "    if (!purr_w) return PURR_TASK_GONE;\n");
-        sb_printf(o, "    %s purr_c%d;\n    if (!purr_load_%s(%s, purr_this, &purr_c%d)) return PURR_TASK_GONE;\n", type_cname(d), i,
-                  type_cname(d), d->is_local ? "purr_l" : "purr_w", i);
+        const char *world = d->is_local ? "purr_l" : "purr_w";
+        const bool made = task_starts_made(fn, d, local);
+        sb_printf(o, "    %s purr_c%d;\n", type_cname(d), i);
+        if (made) { // One that starts for what its caller has just spawned has it where the Spawn waits (made.h)
+            sb_printf(o, "    %s *const purr_new%d = purr_made_at_%s(%s%s, purr_this);\n    if (!purr_new%d && ", type_cname(d), i, type_cname(d), world,
+                      d->made_by && takes_world_bindings(d->made_by) ? ", NULL" : "", i);
+        } else sb_put(o, "    if (");
+        sb_printf(o, "!purr_load_%s(%s, purr_this, &purr_c%d)) return PURR_TASK_GONE;\n", type_cname(d), world, i);
         if (p->mode == PARAM_READ && world_sets_component(fn, d) && type_has_list(p->type)) {
-            sb_printf(o, "    purr_c%d = purr_copy_%s(purr_c%d);\n", i, type_cname(d), i);
+            sb_put(o, "    ");
+            if (made) sb_printf(o, "if (!purr_new%d) ", i);
+            sb_printf(o, "purr_c%d = purr_copy_%s(purr_c%d);\n", i, type_cname(d), i);
         }
-        sb_printf(&body, ", &purr_c%d", i);
+        if (made) sb_printf(&body, ", purr_new%d ? purr_new%d : &purr_c%d", i, i, i);
+        else sb_printf(&body, ", &purr_c%d", i);
         if (has_fields_ptr(p)) sb_printf(&body, ", purr_lf%d", i);
     }
     // The local fields of the entity's components, once it has them all: its own row, made as it first goes on
@@ -25639,7 +25654,9 @@ static void gen_task_resume(gen *g, task_info *ti, const bool local)
         const param *p = &fn->params.items[i];
         if (p->type.kind != TY_COMPONENT || p->mode != PARAM_MUT) continue;
         if (!p->type.decl->is_local && local) continue; // A local task's `mut` of the match's writes its local fields alone
-        sb_printf(o, "    purr_store_%s(%s, purr_this, &purr_c%d);\n", type_cname(p->type.decl), p->type.decl->is_local ? "purr_l" : "purr_w",
+        sb_put(o, "    ");
+        if (task_starts_made(fn, p->type.decl, local)) sb_printf(o, "if (!purr_new%d) ", i);
+        sb_printf(o, "purr_store_%s(%s, purr_this, &purr_c%d);\n", type_cname(p->type.decl), p->type.decl->is_local ? "purr_l" : "purr_w",
                   i);
     }
     sb_put(o, "    return purr_r;\n}\n\n");

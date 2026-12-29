@@ -79,11 +79,12 @@ var code: Array = []
 var awaits := false
 var _at_call := ""       # the last call for another node, `Enemy_hit(2) at self.target`: an expression has it in parentheses
 var _spawns := {}        # local: {cls, scene, position, rotation, owner, line, col, done (added), made (its Spawn is written), spawns} (PurrLowerMade)
-var just_made := {}      # what this tick has just made, by the entity's text here: its local's name (PurrLowerMade.called_early)
+var just_made := {}      # what this tick has just made, by the entity's text here: its local's name (PurrLowerMade.placed_late)
 var _queries := {}       # a PhysicsRayQueryParameters3D local: {exclude (itself), areas}
 var _rays := {}          # a hit's local: {line (its cast's), read (whether a field of it is)}
 var _ahead: Array = []   # lines the statement being lowered needs written before it: {text, line} (block, _put_ahead)
 var aliases := {}        # a local that names an object of a data class where it is: that place (PurrLowerData)
+var _editing := {}   # the field of another node whose part the line being lowered changes (_part_edited)
 var _put_backs := [[]]   # what each call or assignment being lowered took out to change, to put back after it (_taken_out)
 var _names := {}         # the locals named so far for what is taken out or kept ahead: how many asked for each (_named_once)
 var _unread := false     # the call being lowered is a statement: nothing reads what it gives
@@ -136,6 +137,8 @@ func _const(cls: String, name: String) -> Array:
 			return []   # among the class's statics
 		if lower.shown_const(k, owner_cls):
 			return []
+		if PurrLower.scene_const(k):
+			return expr(k.value)
 		var t: String = k.type
 		if t == "":
 			t = expr(k.value)[1]
@@ -144,12 +147,16 @@ func _const(cls: String, name: String) -> Array:
 		var k: Dictionary = lower._systems[cls].consts[name]
 		if lower.shown_const(k, cls):
 			return []
+		if PurrLower.scene_const(k):
+			return expr(k.value)
 		var t: String = k.type
 		if t == "":
 			t = expr(k.value)[1]
 		return ["%s_%s" % [cls, name], _const_type(t, cls)]
 	if lower.input_named(cls).get("consts", {}).has(name):
 		var k: Dictionary = lower.input_named(cls).consts[name]
+		if PurrLower.scene_const(k):
+			return expr(k.value)
 		return ["%s_%s" % [cls, name], k.type if k.type != "" else expr(k.value)[1]]
 	return []
 
@@ -407,7 +414,7 @@ func _block(stmts: Array, depth: int) -> Array:
 				var spawned := _spawn_assign(s, pad, out)
 				if spawned or _pixel_kept(s):
 					continue
-				if _angles_assign(s, pad, out) or _other_assign(s, pad, out):
+				if _angles_assign(s, pad, out) or _other_assign(s, pad, out) or _part_edited(s, pad, depth, out):
 					continue
 				_own_place = ""
 				var t := expr(s.target, true)
@@ -458,7 +465,7 @@ func _block(stmts: Array, depth: int) -> Array:
 					continue
 				out.append({"text": pad + _changed(t[0], t[1], s.op, v), "line": s.line})
 			"expr":
-				if _spawn_call(s, pad, out) or _layer_call(s, pad, out) or PurrLowerOff.stated(self, s, pad, out) or PurrLowerShape.stated(self, s, pad, out):
+				if _spawn_call(s, pad, out) or _layer_call(s, pad, out) or PurrLowerOff.stated(self, s, pad, out) or PurrLowerShape.stated(self, s, pad, out) or _part_edited(s, pad, depth, out):
 					continue
 				_unread = s.e.k == "call"
 				var r := expr(s.e)
@@ -2369,6 +2376,8 @@ func _spawn_call(s: Dictionary, pad: String, out: Array) -> bool:
 		var sp: Dictionary = _spawns[e.args[0].id]
 		if not sp.made:   # its Spawn comes after the lines right below that say what it's made with (PurrLowerMade.after)
 			sp.parent = _added_under(e, name, sp.cls)
+		else:
+			PurrLowerMade.added_late(self, sp, e, name, pad, out)
 		sp.done = true
 		return true
 	return false
@@ -3407,13 +3416,14 @@ func _player_number(e: Dictionary, r: Array) -> Array:
 	return ["Godot.NumberOf(%s, %s)" % [r[0], lower.nobody.written(nobody_key(e))], "int"]
 
 
-# `other.hp -= 1` of a node held in a variable, a parameter or a field, typed with a simulated class: its component
-# edited through the World where it is, `world.Edit<Target>(other, edited) { edited.hp -= 1; }`. Nothing happens
-# when it's gone, as GDScript's would fail on a freed node.
+# `other.hp -= 1` of a node held in a variable, a parameter or a field, or that anything else gives (`other.target.hp`,
+# `all[0].hp`, `nearest().hp`), typed with a simulated class: its component edited through the World where it is,
+# `world.Edit<Target>(other, edited) { edited.hp -= 1; }`. Nothing happens when it's gone, as GDScript's would fail on a
+# freed node.
 func _other_assign(s: Dictionary, pad: String, out: Array) -> bool:
 	var t: Dictionary = s.target
 	var part := ""   # One axis of it, `other.position.y = v`
-	if t.k == "attr" and t.obj.k == "attr" and t.name in ["x", "y", "z", "w"]:
+	if t.k == "attr" and t.obj.k == "attr" and t.name in ["x", "y", "z", "w"] and not _quietly(t.obj)[1].begins_with("Entity"):
 		part = "." + t.name
 		t = t.obj
 	if t.k != "attr":
@@ -3427,6 +3437,15 @@ func _other_assign(s: Dictionary, pad: String, out: Array) -> bool:
 		o = expr(holder)
 		if o[0] == "":
 			return true
+	elif holder.k in ["attr", "index", "call"]:
+		if not _sets_of(_quietly(holder)[1], t.name):
+			return false
+		id = _gd_text(holder)
+		o = expr(holder)
+		if o[0] == "":
+			return true
+		if _runs_code(holder):   # once, however often the edit names it
+			o = [_kept_ahead(holder, o[0], o[1], "node"), o[1]]
 	elif holder.k != "name" or holder.id == "self":
 		return false
 	else:
@@ -3547,6 +3566,70 @@ func _changing(helper: Dictionary) -> String:
 		body = "mut %s result = default;\n        %s\n        return result;" % [gives, body]
 	lower._extra_helpers[called] = "    %s %s(mut World world, %s)\n    {\n        %s\n    }" % [gives if gives != "" else "void", called, ", ".join(takes), body]
 	return called
+
+
+# A line that changes a part of another node's field, `other.bag.append(3)` or `other.bag[0] = 3`: lowered as it is, inside
+# the edit of that node's component, where the field is `edited.bag` (_attr). What it reads of the World is worked out first
+func _part_edited(s: Dictionary, pad: String, depth: int, out: Array) -> bool:
+	if not _editing.is_empty() or s.k == "expr" and not (s.e.k == "call" and s.e.callee.k == "attr" and s.e.callee.name in PurrLower.MUTATING_METHODS):
+		return false
+	var place: Dictionary = s.target if s.k == "assign" else s.e.callee.obj
+	var field := place
+	while field.k in ["attr", "index", "paren"]:
+		if field.k == "attr":
+			var type: String = _quietly(field.obj)[1]
+			if type.begins_with("Entity:") and lower.declaring(type.substr(7), "fields", field.name) != "":
+				break
+		field = field.e if field.k == "paren" else field.obj
+	if field.k != "attr" or is_same(field, place) and s.k == "assign":
+		return false
+	var o := expr(field.obj)
+	if o[0] == "" or o[0] == me():
+		return o[0] == ""
+	if _runs_code(field.obj):
+		o = [_kept_ahead(field.obj, o[0], o[1], "node"), o[1]]
+	var first := func(e: Dictionary) -> Dictionary:
+		var r := _quietly(e) if e.k != "lambda" else ["", ""]
+		if not ("world." in r[0] or "(world" in r[0] or ") at " in r[0]):
+			return e
+		r = expr(e)
+		return _raw(e, _kept_ahead(e, r[0], r[1], "given"), r[1])
+	var now := _indexed_first(place, field, first)
+	if s.k == "assign":
+		s = s.merged({"target": now, "value": first.call(s.value)}, true)
+	else:
+		s = s.merged({"e": s.e.merged({"callee": s.e.callee.merged({"obj": now}, true), "args": s.e.args.map(first)}, true)}, true)
+	_editing = {"line": field.line, "col": field.col, "name": field.name}
+	var lines := block([s], depth)
+	_editing = {}
+	needs.world = 2
+	if not lines.is_empty():
+		out.append({"text": "%sworld.Edit<%s>(%s, edited)" % [pad, lower.declaring(o[1].substr(7), "fields", field.name), o[0]], "line": s.line})
+		out.append({"text": pad + "{", "line": s.line})
+		out.append_array(lines.map(func(l: Dictionary) -> Dictionary: return l.merged({"text": "    " + l.text}, true)))
+		out.append({"text": pad + "}", "line": s.line})
+	return true
+
+
+# The place `e` with each index past `field` as `first` gives it
+func _indexed_first(e: Dictionary, field: Dictionary, first: Callable) -> Dictionary:
+	if is_same(e, field):
+		return e
+	if e.k == "paren":
+		return e.merged({"e": _indexed_first(e.e, field, first)}, true)
+	var its := {"obj": _indexed_first(e.obj, field, first)}
+	if e.k == "index":
+		its["index"] = first.call(e.index)
+	return e.merged(its, true)
+
+
+# Whether another node of this type has what `name` says for code to set: its place, its body's, its layers or a field
+func _sets_of(type: String, name: String) -> bool:
+	if not type.begins_with("Entity"):
+		return false
+	return name in ["global_position", "position", "quaternion", "rotation", "scale"] or _flat_node(type) and PLACES_2D.has(name) \
+		or not _other_body(type, name).is_empty() or _other_layer(type, name) != "" \
+		or type.begins_with("Entity:") and lower.declaring(type.substr(7), "fields", name) != ""
 
 
 # Another node's component edited where it is: `change` with each %s one of `values`. A value that reads the World is
@@ -4453,7 +4536,7 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			# A field its class inherits: the ancestor's component, through the World
 			needs.world = maxi(needs.world, 1)
 			return ["world.Get<%s>(%s.entity).%s" % [owner, obj.id, name], lower.field_ctx_type(lower._classes[owner].fields[name], owner)]
-	var o := expr(obj, target)
+	var o := expr(obj, target and not _quietly(obj)[1].begins_with("Entity"))   # (what's set is another node's, and this only names that)
 	if o[1] == "":
 		return ["", ""]
 	if o[1].begins_with("Entity:") and lower.has_property(o[1].substr(7), name):
@@ -4566,15 +4649,18 @@ func _attr(e: Dictionary, target: bool) -> Array:
 		var other: String = o[1].substr(7) if o[1].begins_with("Entity:") and PurrLower.moving_body(o[1].substr(7)) == "" else ""
 		var owner := lower.declaring(other, "fields", name)   # its class or the ancestor that declares it
 		if owner != "":
-			if target:
-				if lower.shared_components.has(owner):
-					err(e, "PGD0060", "To change part of `%s` here, take it, change it and put it back: `var changed := node.%s`, then `node.%s = changed`. A function in %s that takes it as `mut` can change it in place." % [name, name, name,
-						lower.shared_components[owner].file.trim_prefix("res://")])
-					return ["", ""]
-				err(e, "PGD0060", "To change part of `%s` now, define a public simulated helper on `%s` and call it here. You can also replace the whole field (`node.%s = ...`) or change it in that node's signal handler." % [name, owner, name])
-				return ["", ""]
-			needs.world = maxi(needs.world, 1)
-			return ["world.Get<%s>(%s).%s" % [owner, o[0], name], lower.field_ctx_type(lower._classes[owner].fields[name], owner)]
+			var its := lower.field_ctx_type(lower._classes[owner].fields[name], owner)
+			if target and _editing == {"line": e.line, "col": e.col, "name": name}:
+				return ["edited." + name, its]
+			needs.world = 2 if target else maxi(needs.world, 1)
+			var held := "world.Get<%s>(%s).%s" % [owner, o[0], name]
+			if target:   # `other.bag.pop_back()` in a line that reads what it gives: taken out, changed and put back
+				var taken := _named_once("out__%d_%d_%d" % [e.line, e.col, _ahead.size()])
+				var take := {"text": "mut %s %s = %s;" % [lower.purr_of_ctx(its), taken, held], "line": e.line}
+				_ahead.append(take)
+				_put_backs.back().append({"take": take, "back": "world.Edit<%s>(%s, edited) { edited.%s = %s; }" % [owner, o[0], name, taken]})
+				return [taken, its]
+			return [held, its]
 		if other == "" and e.has("obj") and PurrLowerAgent.godots(_gd_text(e.obj)) != "":
 			err(e, PurrLowerAgent.CODE, PurrLowerAgent.godots(_gd_text(e.obj)))
 		elif other == "":
@@ -5284,8 +5370,6 @@ func _called(e: Dictionary) -> Array:
 				return ["", ""]
 		if o[1].begins_with("Entity:") and PurrLower.moving_body(o[1].substr(7)) == "":
 			var target: String = o[1].substr(7)
-			if PurrLowerMade.called_early(self, e, o[0], target, name):
-				return ["", ""]
 			var call := _other_call(e, o[0], target, name, texts, args)
 			if not call.is_empty():
 				return call

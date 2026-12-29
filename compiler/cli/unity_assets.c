@@ -3252,6 +3252,8 @@ static const char *purr_twin_of(const char *unitys)
 static bool has_component(const node *n, const char *name);
 static bool collider_named(const char *name);
 static bool has_collider(const node *n, const char *name);
+#define COLLIDER_NAMES 64
+static int colliders_had(const node *n, const char *names[COLLIDER_NAMES]);
 static bool has_implementer(const node *n, const char *name);
 static bool emitted_entity(const node *n);
 static bool in_match(const node *n); // On, or kept off (unity_active.inc)
@@ -3789,11 +3791,14 @@ static void keep_root(asset *a, node **roots, const int count)
     if (count != 1) return;
     const node *n = roots[0];
     a->root = 1;
-    a->root_has = grab(sizeof *a->root_has * (size_t)(n->owned_count + n->component_count + 1));
+    const char *colliders[COLLIDER_NAMES];
+    const int collider_count = colliders_had(n, colliders);
+    a->root_has = grab(sizeof *a->root_has * (size_t)(n->owned_count + n->component_count + collider_count + 1));
     for (int i = 0; i < n->owned_count; i++) {
         if (!n->owned[i].removed) a->root_has[a->root_has_count++] = dup(n->owned[i].component->name);
     }
     for (int i = 0; i < n->component_count; i++) a->root_has[a->root_has_count++] = dup(n->components[i].type);
+    for (int i = 0; i < collider_count; i++) a->root_has[a->root_has_count++] = dup(colliders[i]);
     a->root_ids = grab(sizeof *a->root_ids * (size_t)(n->id_count + 1));
     for (int i = 0; i < n->id_count; i++) {
         if (strcmp(n->ids[i].guid, a->guid) == 0) a->root_ids[a->root_id_count++] = n->ids[i].file_id;
@@ -4445,7 +4450,7 @@ static char *asset_name(const char *path);
 //   an asset that isn't a prefab, or isn't in the project;
 //   a prefab none of whose objects is an entity: an effect, which the simulation doesn't make;
 //   an object inside a prefab, which Unity would copy alone, where the simulation makes a prefab whole;
-//   a prefab whose root hasn't the class the field's C# type is (`s->of`).
+//   a prefab whose root hasn't the class or the component the field's C# type is (`s->of`).
 static bool put_prefab(emitter *e, const node *n, const owned *o, const map_shape *s, const char *path, const char *v, text *t)
 {
     const long k = v[0] == '@' ? strtol(v + 1, NULL, 10) : -1;

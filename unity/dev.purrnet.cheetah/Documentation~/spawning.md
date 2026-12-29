@@ -41,9 +41,10 @@ public class Arena : SimulatedIdentity
 }
 ```
 
-`Instantiate` takes a prefab set in the Inspector (`public Player playerPrefab;`, or a `GameObject` field). For the rest
-of its run, the code that made an object can set its fields, its transform and its body, and keep it or its body in a
-field. All of that is part of the spawn:
+`Instantiate` takes a prefab set in the Inspector: a `GameObject` field, or one of a component on the prefab's root (`public
+Player playerPrefab;`, `public PurrRigidbody puckPrefab;`), which gives back the new object's. For the rest of its run, the
+code that made an object can use it as any other: its fields, its methods, its transform, its body and its children. All of
+that is part of the spawn:
 
 ```csharp
 public class Rink : SimulatedIdentity
@@ -62,8 +63,7 @@ public class Rink : SimulatedIdentity
 ```
 
 Its `[On<Events.EarlySpawned>]` and `[On<Events.Spawned>]` methods run at the end of the tick, after those lines (Unity
-runs `Awake` inside `Instantiate`, before them). Until then its fields can't be read and its methods can't be called
-(PCS0524).
+runs `Awake` inside `Instantiate`, before them), so a field that they set still has the prefab's value until then.
 
 An object of the match can't be copied: `Instantiate` of one is refused (PCS0523). Instantiate a prefab asset.
 

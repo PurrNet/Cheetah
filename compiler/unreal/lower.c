@@ -1711,25 +1711,6 @@ static void say_no_constraint(lowering *l, loc at, str n);
 static void say_no_collider(lowering *l, loc at, str n);
 static void say_no_scene(lowering *l, loc at, const type *t, str n);
 
-// An Actor is as any other from the line that spawns it on, but its own methods' code runs once it's in the match, after
-// its ON(EarlySpawned), and what's under it comes with it
-static bool too_early(lowering *l, const value v, const loc at, const str n)
-{
-    if (!v.fresh) return false;
-    SAY(l, at, "PUE0010: this Actor spawns at the end of the tick, and its own ON(EarlySpawned) runs then, so " STR_FMT " can't be called on it yet", STR_ARG(n));
-    NOTE(l, "here, set its fields (Bullet->Speed = 5), its location, its body's velocity and the rest of what Unreal says of it, "
-            "and call " STR_FMT " in its ON(EarlySpawned) method, or here once an FMatchTask has waited: co_await Match::NextTick() (in a Blueprint, after a Delay Until Next Tick)", STR_ARG(n));
-    return true;
-}
-
-static bool under_too_early(lowering *l, const value v, const loc at, const str n)
-{
-    if (!v.fresh) return false;
-    SAY(l, at, "PUE0010: this Actor's wheels, colliders and constraints spawn with it at the end of the tick, so " STR_FMT " can't be used here yet", STR_ARG(n));
-    NOTE(l, "use it in the Actor's own ON(EarlySpawned) method, or here once an FMatchTask has waited: co_await Match::NextTick() (in a Blueprint, after a Delay Until Next Tick)");
-    return true;
-}
-
 // cameras.inc
 static int touch_of(lowering *l, const expr *e, bool at);
 static const type t_camera = {.kind = K_NATIVE, .name = {"FPlayerCamera", 13}}, t_rewind = {.kind = K_NATIVE, .name = {"FMatchRewind", 12}},
@@ -1874,7 +1855,6 @@ static value lower_member(lowering *l, const expr *e)
             return (value){.s = (char *)(uintptr_t)who, .entity = (char *)(uintptr_t)who, .type = &t_animator, .of = t->of, .simple = true};
         }
         if (f && is_part(f)) return (value){.s = a.s, .type = f->type, .simple = a.simple, .fresh = a.fresh, .chosen = a.chosen};
-        if (f && (is_apart(f->type) || (f->type->kind == K_LIST && is_apart(f->type->item))) && under_too_early(l, a, e->at, n)) return lost(l);
         if (f && holds_constraint(f->type)) use_constraints(l);
         if (f) asks(l, f);
         if (f && !f->constant && unheld(f->type)) {
@@ -4012,7 +3992,6 @@ static value lower_call(lowering *l, const expr *e)
             if (script_interface_call(l, e, n, on, &v)) return v;
             const methods all = methods_named(l, of, n);
             if (all.count) {
-                if (too_early(l, on, e->at, n)) return lost(l);
                 method *const m = pick(l, &all, e, NULL);
                 if (says_executes(l, e, m)) return lost(l);
                 return call_method(l, e, m, own && !l->within ? NULL : &on, of);
@@ -4026,7 +4005,6 @@ static value lower_call(lowering *l, const expr *e)
                 if (l->said) suggest_note(&near);
                 return lost(l);
             }
-            if (((e->type && e->type->of && e->type->of->apart) || str_eq_c(n, "GetComponents")) && under_too_early(l, on, e->at, n)) return lost(l);
             if (entity_call(l, e, n, t->of, own ? NULL : on.s, on.simple, &v)) {
                 v.fresh = on.fresh && v.type->kind == K_OBJECT;
                 return v;

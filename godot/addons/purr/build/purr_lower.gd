@@ -3061,9 +3061,16 @@ func _expr_const(e: Dictionary, type: String, cls := "") -> String:
 ## keeps plain values in a table the match only reads, and text isn't one
 func const_list_of(t: String, cls: String) -> String:
 	var g := parse_generic(_ctx_type(t, cls)) if t.begins_with("Array[") or PACKED_ARRAYS.has(t) else []
-	if g.size() != 2 or g[1] == "String" or not (TYPES.has(g[1]) or g[1].begins_with("Enum:")):
+	if g.size() != 2 or g[1] == "String" or not (TYPES.has(g[1]) or g[1].begins_with("Enum:") or g[1] == "PackedScene"):
 		return ""
 	return purr_of_ctx(g[1])
+
+
+## Whether a constant is a scene, `const BULLET := preload("res://bullet.tscn")`: its number is written where its name is
+static func scene_const(k: Dictionary) -> bool:
+	var e: Variant = k.value
+	return e != null and e.k == "call" and e.callee.k == "name" and e.callee.id in ["preload", "load"] and e.args.size() == 1 and e.args[0].k == "str" \
+			and (str(e.args[0].text).ends_with(".tscn") or str(e.args[0].text).ends_with(".scn"))
 
 
 ## Whether a constant is this machine's: its name starts with `_` and it's nothing the match holds, `const _SPARKS :=
@@ -3085,7 +3092,7 @@ func _mixed(e: Variant) -> bool:
 # elsewhere as `<Class>.NAME`
 func _consts(c: Dictionary) -> void:
 	for k in c.consts:
-		if k.get("in_match", false) or shown_const(k, c.name):
+		if k.get("in_match", false) or shown_const(k, c.name) or scene_const(k):
 			continue
 		var t: String = k.type   # inferred in _declare where it wasn't written
 		var held := const_list_of(t, c.name)
@@ -3103,7 +3110,7 @@ func _consts(c: Dictionary) -> void:
 			elif k.value != null and k.value.k == "dictionary":
 				_error(k.line, k.col, "PGD0031", "A constant dictionary goes in a simulated node's or component's script, with keys of one type and values of one: `const %s: Dictionary[int, int] = {1: 50}`." % k.name)
 			elif k.value != null and k.value.k == "call" and k.value.callee.k == "name" and k.value.callee.id in ["preload", "load"]:
-				_error(k.line, k.col, "PGD0031", "`%s` holds a Resource, which a constant of the match can't. If only this machine uses it, start its name with `_`. For a scene the match makes, write `var %s: PackedScene = preload(...)`." % [k.name, k.name.to_lower()])
+				_error(k.line, k.col, "PGD0031", "`%s` holds a Resource, which a constant of the match can't. If only this machine uses it, start its name with `_`." % k.name)
 			else:
 				_error(k.line, k.col, "PGD0031", "Give `%s` a supported constant type (%s)." % [k.name, ", ".join(TYPES.keys())])
 			continue
@@ -4654,16 +4661,19 @@ func _links(n: Dictionary, names: Dictionary, scene := "") -> Array:
 				var held := paths.map(func(p): return names[p] if p != "" else "default")
 				given.append([name, "[%s]" % ", ".join(held) if links[name] is Array else held[0]])
 			if not given.is_empty():
-				out.append(link_line(names[n.path], c, given))
+				out.append(link_line(names[n.path], c, given, scene != ""))
 	return out
 
 
 ## The line that gives the entity in the variable `on` the nodes in the fields of its component `cls`, `given` as
 ## [field, its value] each, a list's in brackets, and the field's type where it says a class (C#'s
 ## `Entity<LinkedGun>`), which the event's field has too. One event and handler for every component with the same slots
-## (link_handlers): it leaves a slot alone that code already filled.
-func link_line(on: String, cls: String, given: Array) -> String:
-	return "%s.Send(%s { %s });" % [on, _link_event(cls, given), ", ".join(given.map(func(g): return "%s = %s" % [word(g[0]), g[1]]))]
+## (link_handlers): it leaves a slot alone that code already filled. `now`: in a scene that code makes, whose fields the
+## code that made it can use in its next line: a function called on the entity, and no event.
+func link_line(on: String, cls: String, given: Array, now := false) -> String:
+	if now:
+		return "Godot.Links.Put%d(%s) at %s;" % [_link_handler(cls, given, "put").id, ", ".join(given.map(func(g): return g[1])), on]
+	return "%s.Send(Godot.Links.Set%d { %s });" % [on, _link_handler(cls, given, "event").id, ", ".join(given.map(func(g): return "%s = %s" % [word(g[0]), g[1]]))]
 
 
 ## The events and handlers link_line's lines need, as Purr
@@ -4671,24 +4681,26 @@ func link_handlers() -> Array:
 	return _link_handlers.values().map(func(handler: Dictionary) -> String: return handler.code)
 
 
-func _link_event(cls: String, given: Array) -> String:
-	var key := cls + ":" + ",".join(given.map(func(g): return g[0]))
+# What fills the slots `given` of a component of class `cls`: Set<id>, an event, or Put<id>, a function (`how`)
+func _link_handler(cls: String, given: Array, how: String) -> Dictionary:
+	var key := how + ":" + cls + ":" + ",".join(given.map(func(g): return g[0]))
 	if _link_handlers.has(key):
-		return _link_handlers[key].name
+		return _link_handlers[key]
 	var id := _link_handlers.size()
-	var event_name := "Godot.Links.Set%d" % id
 	var fields := PackedStringArray()
 	var body := PackedStringArray()
 	for g in given:
 		var field: String = g[0]
 		var many: bool = g[1].begins_with("[")
-		fields.append("%s %s;" % [g[2] if g.size() > 2 else "List<Entity>" if many else "Entity", word(field)])
+		fields.append("%s %s" % [g[2] if g.size() > 2 else "List<Entity>" if many else "Entity", word(field)])
 		var unset := "linked.%s.count == 0" % field if many else "linked.%s == default" % field
-		body.append("    if (%s) linked.%s = e.%s;" % [unset, field, field])
-	var code := "\nnamespace Godot.Links { event Set%d { %s } }\nevent(%s e) Godot_Link%d(mut %s linked)\n{\n%s\n}" % [
-		id, " ".join(fields), event_name, id, cls, "\n".join(body)]
-	_link_handlers[key] = {"name": event_name, "code": code}
-	return event_name
+		body.append("    if (%s) linked.%s = %s;" % [unset, field, "e." + field if how == "event" else word(field)])
+	var code := "\nnamespace Godot.Links { event Set%d { %s; } }\nevent(Godot.Links.Set%d e) Godot_Link%d(mut %s linked)\n{\n%s\n}" % [
+		id, "; ".join(fields), id, id, cls, "\n".join(body)]
+	if how == "put":
+		code = "\nnamespace Godot.Links\n{\n    void Put%d(%s) given (mut %s linked)\n    {\n    %s\n    }\n}" % [id, ", ".join(fields), cls, "\n    ".join(body)]
+	_link_handlers[key] = {"id": id, "code": code}
+	return _link_handlers[key]
 
 
 # A node's number in GodotSource and GodotFixed, the same in every build while its path is: so a build while the game
@@ -5829,7 +5841,7 @@ func _scenes_code() -> void:
 			if put.contains("at, turn"):
 				_put_under = true
 				put = "        Godot_PutUnder(world, above, position, rotation, out var at, out var turn);\n" + put
-			_emit("    // Under another node, where that has it\n    Entity Spawn%sUnder(World world, Entity above, int scene, %s, %s value, bool owned, PlayerID owner)\n    {\n%s\n        return Spawn%s(scene, position, rotation, value, owned, owner);\n    }" % [
+			_emit("    // Under another node, where that has it\n    Entity Spawn%sUnder(Entity above, int scene, %s, %s value, bool owned, PlayerID owner) given (World world)\n    {\n%s\n        return Spawn%s(scene, position, rotation, value, owned, owner);\n    }" % [
 				cls, place, cls, put, cls], "", 0)
 	_emit("}", "", 0)
 	if _put_under:

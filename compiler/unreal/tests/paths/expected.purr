@@ -47,6 +47,11 @@ component ABoss
     float3 Goal = float3(0);
 }
 
+component ANest
+{
+    Prefab<AChaser> Kind;
+}
+
 component ARaft
 {
 }
@@ -234,6 +239,17 @@ system ABoss_Order(ABoss self, Time purrTime, World purrWorld)
     {
         Debug.Log($"{purrWorld.Get<AChaser>(self.Minion).Lane} goes, as its boss sees");
     }
+}
+
+[Tick]
+system ANest_Hatch(ANest self, Time purrTime)
+{
+    if (purrTime.tick != 150)
+    {
+        return;
+    }
+    Entity Made = Spawn(self.Kind, AChaser { Lane = 17, GoAt = 1000 }, UPurrPathFollowing { AcceptanceRadius = 20 }, Transform { localPosition = float3(100, 900, 91) });
+    AChaser_Ask(float3(400, 900, 0)) at Made;
 }
 
 event(Spawned) ARaft_Build(with ARaft)

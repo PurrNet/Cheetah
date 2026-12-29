@@ -18,18 +18,6 @@ public partial class BadSpawn : SimulatedIdentity
     }
 
     public bool Skip;
-    public int Joined;
-
-    [Simulate]
-    void CountJoined()
-    {
-        var crate = CrateScene.Instantiate<BadSlides>();
-        var speed = Vector3.One;
-        crate.Velocity = speed;
-        Joined++; // expect: PCS0200
-        crate.Position = Position;
-        AddSibling(crate);
-    }
 
     [Simulate]
     void OtherScene()
@@ -41,22 +29,6 @@ public partial class BadSpawn : SimulatedIdentity
             var second = other.CrateScene.Instantiate() as BadSlides; // expect: PGC0003
             AddChild(second);
         }
-    }
-
-    [Simulate]
-    void AttachComponent()
-    {
-        var crate = CrateScene.Instantiate<BadSlides>();
-        crate.AddComponent(new Visibility()); // expect: PCS0200
-        AddSibling(crate);
-    }
-
-    [Simulate]
-    void Interrupted()
-    {
-        var crate = CrateScene.Instantiate<BadSlides>();
-        if (Skip) return;
-        AddSibling(crate); // expect: PCS0200
     }
 
     [Export] public PackedScene OtherCrate;

@@ -50,12 +50,9 @@ public:
 how it's turned (`Match::Spawn<ABullet>(At, GetActorRotation())`), or an `FTransform`. A Blueprint graph spawns with
 **Match Spawn**. A Blueprint's Details, and what a class's constructor sets, are what the Actor starts with.
 
-For the rest of its run, the code that spawned an Actor can keep it in a field, and read and set its fields, its place, its
-owner and its body (`Puck->Body->SetPhysicsLinearVelocity(Aim * 1200)`). All of that is part of the spawn.
-
-Its own methods can't be called before its `ON(EarlySpawned)` has run, at the end of the tick, and its wheels, colliders and
-constraints can't be used before that either (PUE0010). `co_await Match::NextTick();`, or a Blueprint's **Delay Until Next
-Tick**, waits for it.
+For the rest of its run, the code that spawned an Actor can use it as any other: its fields, its methods, its place, its
+owner, its body (`Puck->Body->SetPhysicsLinearVelocity(Aim * 1200)`) and its wheels, colliders and constraints. All of that
+is part of the spawn. Its own `ON(EarlySpawned)` runs at the end of the tick, after those lines.
 
 ## Removing it when they leave
 

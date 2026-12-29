@@ -2293,6 +2293,17 @@ static void given_refuse(checker *c, given_code *code)
             diag_note("make '" STR_FMT "' a function", STR_ARG(d->name));
             return;
         }
+        const given_need *reads = NULL; // Its own World, which only reads, where what it calls changes something through it
+        for (int k = 0; need->kind == GIVEN_WORLD && k < code->needs.count; k++)
+            if (code->needs.items[k].kind == GIVEN_WORLD && code->needs.items[k].fixed) reads = &code->needs.items[k];
+        if (reads) {
+            diag_error(need->at, "'" STR_FMT "' changes a component of the entity it's called at, and the World of '" STR_FMT "' only reads",
+                       STR_ARG(need->asks->name), STR_ARG(d->name));
+            diag_note("write 'mut World " STR_FMT "', which whoever calls '" STR_FMT "' passes, or 'given (World " STR_FMT ")' after its parameters",
+                      STR_ARG(reads->as.name), STR_ARG(d->name), STR_ARG(reads->as.name));
+            code->needs.items[i].refused = code->code->params.items[reads->place].given_refused = true;
+            return;
+        }
         // A player's input, or what they saw: only code of one entity that's over by the tick's end has its owner's. A
         // machine's own code reads its own devices whenever it runs
         const bool seen = given_is_view_time(need);

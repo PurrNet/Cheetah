@@ -20,6 +20,7 @@ func _tick(_delta: float) -> void:
 	Duel.harden(foe, 1.5)
 	left = Duel.heal(foe, 2, Duel.Team.Red) + Simulated.find_all(Duel.Player).size()
 	foe.health -= 1
+	foe.stats.armor += 1.0
 	for one: Duel.Player in Simulated.find_all(DuelPlayer):
 		all.append(one)
 	struck.emit(foe, foe.stats)
@@ -247,7 +248,7 @@ func _simulated() -> void:
 		"Godot.Shared_Duel_Harden(world, placedFighter.foe, 1.5);", "Godot.CountDuel_Player(everyDuel_Player)",
 		"world.Edit<Duel.Player>(given_p, edited_p) { Duel.Harden(edited_p, given_by); }",
 		"world.Edit<Duel.Player>(given_p, edited_p) { result = Duel.Heal(edited_p, given_by, given_side); }",
-		"world.Edit<Duel.Player>(placedFighter.foe, edited) { edited.health -= 1; }", "query (with Duel.Player) everyDuel_Player",
+		"world.Edit<Duel.Player>(placedFighter.foe, edited) { edited.health -= 1; }", "edited.stats.armor += 1.0;", "query (with Duel.Player) everyDuel_Player",
 		"system PlacedTank__tick(mut PlacedTank placedTank, mut Duel.Player duel_Player)", "duel_Player.stats.armor += 0.5;",
 		"Duel.Player { health = 100, team = Duel.Team(1), stats = Duel.Stats { armor = 7.0", "PlacedTank { fuel = 33 }",
 		"local event(Changed<Duel.Player.health> heard) PurrEmbed_Changed_Duel_Player_health_PlacedCalls(with Duel.Player)"])
@@ -262,10 +263,6 @@ func _simulated() -> void:
 
 
 func _refused() -> void:
-	var part := {"path": "res://placed_fighter.gd", "text": FIGHTER.replace("foe.health -= 1", "foe.stats.armor = 1.0")}
-	var lower := _lower(Node3D.new(), [part])
-	_check("a part of another node's field says what to write", lower.errors.size() == 1 and lower.errors[0].message
-		== "To change part of `stats` here, take it, change it and put it back: `var changed := node.stats`, then `node.stats = changed`. A function in Duel.purr that takes it as `mut` can change it in place.", lower.errors)
 	var root := Node3D.new()
 	root.name = "Main"
 	var menu := Node.new()

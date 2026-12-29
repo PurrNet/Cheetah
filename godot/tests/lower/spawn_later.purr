@@ -20,7 +20,7 @@ system SpawnLater__after(mut SpawnLater spawnLater, Transform transform, mut Wor
     made__position = float3(0, 1, 0);
     made__position = Godot.PlaceUnder(world, this, transform.localPosition);
     made.hp = 5;
-    mut Entity<SpawnLater> made__ent = Entity<SpawnLater>(Godot.Scenes.SpawnSpawnLaterUnder(world, this, 0, made__position, made__rotation, made, false, default));
+    mut Entity<SpawnLater> made__ent = Entity<SpawnLater>(Godot.Scenes.SpawnSpawnLaterUnder(this, 0, made__position, made__rotation, made, false, default));
     spawnLater.seen = world.Get<SpawnLater>(made__ent).hp;
     spawnLater.target = made__ent;
     world.Edit<SpawnLater>(spawnLater.target, edited) { edited.hp += 1; }
@@ -38,7 +38,7 @@ system SpawnLater__before(mut SpawnLater spawnLater, mut World world)
 {
     mut SpawnLater made = Godot.Scenes.SpawnLater(0, out mut var made__position, out var made__rotation);
     made__position = float3(0, 1, 0);
-    mut Entity<SpawnLater> made__ent = Entity<SpawnLater>(Godot.Scenes.SpawnSpawnLaterUnder(world, world.Parent(this), 0, made__position, made__rotation, made, false, default));
+    mut Entity<SpawnLater> made__ent = Entity<SpawnLater>(Godot.Scenes.SpawnSpawnLaterUnder(world.Parent(this), 0, made__position, made__rotation, made, false, default));
     spawnLater.target = made__ent;
     { var given0 = world.Get<SpawnLater>(spawnLater.target).hp + 1; world.Edit<SpawnLater>(made__ent, edited) { edited.hp = given0; } }
     Godot.SetLocalPositionOf(world, made__ent, float3(0, -1, 0));
@@ -54,12 +54,12 @@ system SpawnLater__in_blocks(mut SpawnLater spawnLater, mut World world, query (
     if (spawnLater.hp > 3)
     {
         made.hp = 9;
-        made__ent = Entity<SpawnLater>(Godot.Scenes.SpawnSpawnLaterUnder(world, this, 0, made__position, made__rotation, made, false, default));
+        made__ent = Entity<SpawnLater>(Godot.Scenes.SpawnSpawnLaterUnder(this, 0, made__position, made__rotation, made, false, default));
     }
     else
     {
         made.hp = 1;
-        made__ent = Entity<SpawnLater>(Godot.Scenes.SpawnSpawnLaterUnder(world, world.Parent(this), 0, made__position, made__rotation, made, false, default));
+        made__ent = Entity<SpawnLater>(Godot.Scenes.SpawnSpawnLaterUnder(world.Parent(this), 0, made__position, made__rotation, made, false, default));
         spawnLater.target = made__ent;
     }
     spawnLater.seen = world.Get<SpawnLater>(made__ent).hp;
@@ -67,7 +67,7 @@ system SpawnLater__in_blocks(mut SpawnLater spawnLater, mut World world, query (
     {
         SpawnLater each = Godot.Scenes.SpawnLater(0, out mut var each__position, out var each__rotation);
         each__position.x = i;
-        Godot.Scenes.SpawnSpawnLaterUnder(world, this, 0, each__position, each__rotation, each, false, default);
+        Godot.Scenes.SpawnSpawnLaterUnder(this, 0, each__position, each__rotation, each, false, default);
     }
     foreach (var each in everySpawnLater)
     {
@@ -85,14 +85,45 @@ system SpawnLater__in_blocks(mut SpawnLater spawnLater, mut World world, query (
 async event(Spawned) SpawnLater__waits(with SpawnLater, World world)
 {
     SpawnLater made = Godot.Scenes.SpawnLater(0, out var made__position, out var made__rotation);
-    var made__ent = Entity<SpawnLater>(Godot.Scenes.SpawnSpawnLaterUnder(world, this, 0, made__position, made__rotation, made, false, default));
+    var made__ent = Entity<SpawnLater>(Godot.Scenes.SpawnSpawnLaterUnder(this, 0, made__position, made__rotation, made, false, default));
     await Wait.Steps(1);
     SpawnLater_healed(3) at made__ent;
+}
+
+[Tick]
+system SpawnLater__called(mut SpawnLater spawnLater, World world)
+{
+    SpawnLater made = Godot.Scenes.SpawnLater(0, out var made__position, out var made__rotation);
+    var made__ent = Entity<SpawnLater>(Godot.Scenes.SpawnSpawnLaterUnder(this, 0, made__position, made__rotation, made, false, default));
+    SpawnLater_healed(1) at made__ent;
+    SpawnLater_healed(3) at made__ent;
+    spawnLater.target = made__ent;
+    SpawnLater_healed(3) at spawnLater.target;
+    Entity kept = made__ent;
+    SpawnLater_healed(3) at kept;
+    spawnLater.seen = (SpawnLater_grown(2) at made__ent) + world.Get<SpawnLater>(kept).hp;
+}
+
+[Tick]
+system SpawnLater__found_after(SpawnLater spawnLater, mut World world)
+{
+    SpawnLater made = Godot.Scenes.SpawnLater(0, out mut var made__position, out mut var made__rotation);
+    made__position.y = 3.0;
+    mut Entity<SpawnLater> made__ent = Entity<SpawnLater>(Godot.Scenes.SpawnSpawnLater(0, made__position, made__rotation, made, false, default));
+    { mut var turned_93_7 = Godot.Euler(Godot.RotationOf(world, made__ent)); turned_93_7.y = 0.5; Godot.SetRotationOf(world, made__ent, quaternion.Euler(turned_93_7)); }
+    Entity under = spawnLater.target;
+    made__ent.SetParent(under, false);
 }
 
 void SpawnLater_healed(int by) given (mut SpawnLater spawnLater)
 {
     spawnLater.hp += by;
+}
+
+int SpawnLater_grown(int by) given (mut SpawnLater spawnLater)
+{
+    spawnLater.hp += by;
+    return spawnLater.hp;
 }
 
 void SpawnLater_heal_one(Entity other) given (mut World world, Entity me)
@@ -130,7 +161,7 @@ namespace Godot.Scenes
         return default;
     }
     // Under another node, where that has it
-    Entity SpawnSpawnLaterUnder(World world, Entity above, int scene, float3 position, quaternion rotation, SpawnLater value, bool owned, PlayerID owner)
+    Entity SpawnSpawnLaterUnder(Entity above, int scene, float3 position, quaternion rotation, SpawnLater value, bool owned, PlayerID owner) given (World world)
     {
         if (scene == 0)
         {
@@ -165,6 +196,12 @@ namespace Godot
         if (world.TryGet<Transform>(e, out var t)) return t.localPosition;
         return default;
     }
+    quaternion RotationOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Transform>(e, out var t)) return t.localRotation;
+        return quaternion.identity;
+    }
     void SetPositionOf(mut World world, Entity e, float3 v)
     {
         world.Edit<Transform>(e, t) { t.position = v; }
@@ -172,6 +209,10 @@ namespace Godot
     void SetLocalPositionOf(mut World world, Entity e, float3 v)
     {
         world.Edit<Transform>(e, t) { t.localPosition = v; }
+    }
+    void SetRotationOf(mut World world, Entity e, quaternion v)
+    {
+        world.Edit<Transform>(e, t) { t.localRotation = v; }
     }
     float3 PlaceUnder(World world, Entity above, float3 at) // A place in the world, as a node under another has it
     {

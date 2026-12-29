@@ -288,6 +288,7 @@ static const struct {
     {DIAG_HOST_UNITY, "Box3D.Body", "PurrRigidbody"},
     {DIAG_HOST_UNITY, "Box3D.Wheel", "PurrWheelCollider"},
     {DIAG_HOST_UNITY, "Box3D.Car", "PurrCar"},
+    {DIAG_HOST_UNITY, "Box3D.MeshCollider", "PurrMeshCollider"},
     {DIAG_HOST_UNITY, "Box3D.CharacterController", "PurrCharacterController"},
     {DIAG_HOST_UNITY, "Box3D.Joint", "PurrJoint"},
     {DIAG_HOST_UNITY, "Box3D.RevoluteJoint", "PurrHingeJoint"},

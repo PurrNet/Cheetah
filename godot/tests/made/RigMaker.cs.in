@@ -16,6 +16,7 @@ public partial class RigMaker : SimulatedIdentity
     public Vector3 Pushed;
     public Vector3 Stood;
     public Vector3 Walked;
+    public Vector3 Launched;
     public int Layer;
 
     [Simulate]
@@ -98,6 +99,14 @@ public partial class RigMaker : SimulatedIdentity
         h.Velocity = new Vector3(1, 0, 0);
         h.Velocity += new Vector3(1, 0, 0);
         Walked = h.Velocity;
+        // By its own class's method, before it's added and after, with another line between
+        var k = Crate.Instantiate<RigCrate>();
+        k.Position = new Vector3(0, 45, 0);
+        k.Kind = Layer + 3;
+        Layer++;
+        k.Launch(new Vector3(1, 0, 0));
+        AddSibling(k);
+        Launched = k.Launch(new Vector3(1, 0, 0));
         // A few, put once they're added
         for (int i = 0; i < 3; i++)
         {

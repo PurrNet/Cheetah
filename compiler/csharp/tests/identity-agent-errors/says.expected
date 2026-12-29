@@ -4,3 +4,4 @@ PCS0533 `new PurrNavMeshAgent()` isn't supported in simulated code >> Add the Pu
 PCS0515 is the agent from the start of the tick, which has no place in the world >> Drop `.Previous()` for the current value.
 PCS0533 Set `agent.destination` in its own statement
 PCS0553 changes the match's agent, which a view can't do
+PCS0523 is Unity's own navigation, which every machine would work out differently >> write `PurrNavMeshAgent` here

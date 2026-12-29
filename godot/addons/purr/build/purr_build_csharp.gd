@@ -833,7 +833,7 @@ func _spawners(nodes: Array, file: String, scenes: Array, resolved: Array) -> Di
 
 
 # What spawns a scene for a player spawner: its root as the code that makes one spawns it (Lowerer.Godot.Nodes.cs,
-# GodotSpawnStatements); the rest of it follows by its GodotScene, as theirs does
+# GodotMake); the rest of it follows by its GodotScene, as theirs does
 static func _spawned_root(i: int, s: Dictionary, turns := false) -> String:
 	var parts := _values({"chain_comps": s.root.get("chain_comps", []), "animator": s.root.get("animator", false), "animator_desc": s.root.get("animator_desc", {})})
 	var type: String = s.body.get("type", "")

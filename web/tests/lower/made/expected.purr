@@ -35,6 +35,8 @@ component Thrower
     float3 place;
     float torque;
     int later;
+    int struck;
+    Entity<Mark> grown;
 }
 
 component Puck { }
@@ -53,6 +55,25 @@ event(EarlySpawned) PuckState_begin(mut PuckState purrSelf, Body body)
 void PuckState_hit() given (mut PuckState purrSelf)
 {
     purrSelf.hits += 1;
+}
+
+int PuckState_struck(int by) given (mut PuckState purrSelf)
+{
+    purrSelf.hits += by;
+    return purrSelf.hits;
+}
+
+/// It moves itself, and spawns another beside it.
+Entity<Mark> Mark_grow(int by) given (mut Mark purrSelf, mut Transform purrTransform, Entity<Mark> purrEntity, mut World purrWorld)
+{
+    purrSelf.hp += by;
+    purrTransform.localPosition = float3(purrTransform.localPosition.x + 1.0, 0.0, 0.0);
+    Entity<Mark> beside = Spawn(Mark { hp = purrSelf.hp }, Transform);
+    purrWorld.Edit<Mark>(beside, purrEdit1)
+    {
+        purrEdit1.next = purrEntity;
+    }
+    return beside;
 }
 
 [Tick]
@@ -138,6 +159,12 @@ system Thrower_go(mut Thrower purrSelf, mut World purrWorld)
     {
         purrEdit15.hp = 90;
     }
+    Entity<Puck> fifth = Spawn(Puck, PuckState { number = 5 }, Body { position = float3(0.0, 80.0, 0.0), mass = 10.0, gravityScale = 0.0 }, Box { size = float3(1.0, 1.0, 1.0) });
+    PuckState_hit() at Entity<PuckState>(fifth);
+    Entity<PuckState> its = Entity<PuckState>(fifth);
+    purrSelf.struck = (PuckState_struck(2) at its) * 10 + purrWorld.Get<Mark>((Mark_grow(1) at Spawn(Mark { hp = 60 }, Transform))).hp;
+    purrSelf.grown = (Mark_grow(2) at Spawn(Mark { hp = 70 }, Transform));
+    Mark_grow(3) at purrSelf.grown;
 }
 
 void Thrower_stop(Entity<PuckState> puck) given (mut World purrWorld)

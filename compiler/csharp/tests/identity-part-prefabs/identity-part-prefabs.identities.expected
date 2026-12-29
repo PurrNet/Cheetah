@@ -1,0 +1,62 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Level", "class": "Level", "file": "Level.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "court", "key": "court", "kind": "prefab", "serialized": true, "spawned": { "file": "Level.cs", "line": 10 }, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Level_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 10 }],
+      "commands": [] },
+    { "name": "Puck", "class": "Puck", "file": "Puck.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "health", "key": "health", "kind": "state", "serialized": true, "shape": 1, "default": "10" }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Rink", "class": "Rink", "file": "Rink.cs", "line": 9, "transform": true,
+      "fields": [
+        { "name": "puckPrefab", "key": "puckPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Rink.cs", "line": 24 }, "shape": 2 },
+        { "name": "spares", "key": "spares", "kind": "prefab", "serialized": true, "spawned": { "file": "Rink.cs", "line": 53 }, "shape": 3 },
+        { "name": "discPrefab", "key": "discPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Rink.cs", "line": 77 }, "shape": 4 },
+        { "name": "cratePrefab", "key": "cratePrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Rink.cs", "line": 98 }, "shape": 5 },
+        { "name": "wolfPrefab", "key": "wolfPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Rink.cs", "line": 87 }, "shape": 6 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "puck", "key": "puck", "kind": "state", "serialized": true, "shape": 7 },
+        { "name": "shot", "key": "shot", "kind": "state", "serialized": true, "shape": 7 },
+        { "name": "starts", "key": "starts", "kind": "state", "serialized": true, "shape": 8 },
+        { "name": "whole", "key": "whole", "kind": "state", "serialized": true, "shape": 9 },
+        { "name": "thrown", "key": "thrown", "kind": "state", "serialized": true, "shape": 10, "default": "[]" },
+        { "name": "disc", "key": "disc", "kind": "state", "serialized": true, "shape": 11 },
+        { "name": "wolf", "key": "wolf", "kind": "state", "serialized": true, "shape": 12 },
+        { "name": "crate", "key": "crate", "kind": "state", "serialized": true, "shape": 13 },
+        { "name": "crateAt", "key": "crateAt", "kind": "state", "serialized": true, "shape": 8 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Rink_Place", "method": "Place", "kind": "simulate", "line": 21 }, { "purr": "Rink_Shoot", "method": "Shoot", "kind": "simulate", "line": 33 }, { "purr": "Rink_Pick", "method": "Pick", "kind": "simulate", "line": 49 }, { "purr": "Rink_Under", "method": "Under", "kind": "simulate", "line": 65 }, { "purr": "Rink_Slide", "method": "Slide", "kind": "simulate", "line": 74 }, { "purr": "Rink_Send", "method": "Send", "kind": "simulate", "line": 84 }, { "purr": "Rink_Stack", "method": "Stack", "kind": "simulate", "line": 95 }, { "purr": "Rink_Count", "method": "Count", "kind": "simulate", "line": 104 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "number", "type": "int" },
+    { "form": "prefab", "type": "Prefab<Box3D.Body>", "of": "PurrRigidbody" },
+    { "form": "list", "type": "List<Prefab<Box3D.Body>>", "element": 2 },
+    { "form": "prefab", "type": "Prefab<Box2D.Body>", "of": "PurrRigidbody2D" },
+    { "form": "prefab", "type": "Prefab", "of": "BoxCollider" },
+    { "form": "prefab", "type": "Prefab<Navigation.Agent>", "of": "PurrNavMeshAgent" },
+    { "form": "entity", "type": "Entity", "of": "PurrRigidbody" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "entity", "type": "Entity" },
+    { "form": "list", "type": "List<Entity>", "element": 7 },
+    { "form": "entity", "type": "Entity", "of": "PurrRigidbody2D" },
+    { "form": "entity", "type": "Entity", "of": "PurrNavMeshAgent" },
+    { "form": "entity", "type": "Entity", "of": "BoxCollider" }
+  ],
+  "enums": [],
+  "sizesEveryCollider": true,
+  "namesColliderParts": true,
+  "setsParents": true,
+  "changes": [
+    { "class": "Rink", "method": "Throw", "file": "Rink.cs", "line": 56 }
+  ],
+  "navigation_agents": true }

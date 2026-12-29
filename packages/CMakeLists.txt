@@ -1325,6 +1325,26 @@ foreach(dimension 2 3)
     target_link_libraries(purr_box${dimension}d_unity_made_csharp PRIVATE purr_box${dimension}d)
     add_test(NAME purr_box${dimension}d_unity_made_csharp COMMAND purr_box${dimension}d_unity_made_csharp)
 endforeach()
+# ...and two more of Unity's C#: one that reads and calls an object it has just spawned (compiler/csharp/tests/
+# identity-made-uses), and one whose prefabs are held by a body, a collider or an agent of theirs (identity-part-prefabs)
+foreach(made made_uses part_prefabs)
+    string(REPLACE "_" "-" made_csharp "identity-${made}")
+    set(made_from "${PROJECT_SOURCE_DIR}/compiler/csharp/tests/${made_csharp}")
+    set(made_to "${CMAKE_CURRENT_BINARY_DIR}/unity_made_csharp/${made}")
+    configure_file("${made_from}/${made_csharp}.purr.expected" "${made_to}/game.purr" COPYONLY)
+    configure_file("${made_from}/objects.tprefab" "${made_to}/objects.tprefab" COPYONLY)
+    purr_add_game(purr_unity_${made}
+        SOURCES box3d/bridge.c box2d/bridge.c "${made_to}/game.purr" "${made_to}/objects.tprefab"
+            "${PROJECT_SOURCE_DIR}/compiler/tests/e2e/identity_purr_joints2d_run_scene.purr"
+        NAME game
+        PACKAGES Box3D box3d/box3d.purr "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box3D.purr"
+            Box2D box2d/box2d.purr "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box2D.purr"
+            Navigation navigation/navigation.purr navigation/walker.purr navigation/agent.purr Geometry geometry/geometry.purr
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/unity_${made}_test.c)
+    target_include_directories(purr_unity_${made} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_link_libraries(purr_unity_${made} PRIVATE purr_box3d purr_box2d)
+    add_test(NAME purr_unity_${made} COMMAND purr_unity_${made})
+endforeach()
 # ...and in a game with bodies under bodies, each of which goes its own way (box3d/test/unity_nested.purr and box2d's)
 foreach(dimension 2 3)
     purr_add_game(purr_box${dimension}d_unity_nested
