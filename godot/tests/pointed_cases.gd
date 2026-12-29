@@ -222,6 +222,11 @@ func _unplayed() -> void:
 		lower = _lower(_root([made.call("Area", "Moon", {"gravity_space_override": 3}), made.call("Area", "Mud", {"linear_damp_space_override": 1}),
 			made.call("Area", "Door")]), [])
 		_says("%s: an area's Space Override" % d, ["PGD0092 Moon has a Gravity or Damp Space Override, which the match doesn't apply", "PGD0092 Mud has "])
+		lower = _lower(_root([made.call("CharacterBody", "Hero", {"platform_on_leave": 2, "floor_snap_length": 0.5}), made.call("CharacterBody", "Fast", {"floor_constant_speed": true}),
+			made.call("CharacterBody", "Odd", {"floor_block_on_wall": false, "slide_on_ceiling": false, "wall_min_slide_angle": 1.0, "platform_floor_layers": 1, "platform_wall_layers": 1}),
+			made.call("CharacterBody", "Ship", {"motion_mode": 1, "wall_min_slide_angle": 1.0, "slide_on_ceiling": false})]), [])
+		_says("%s: a character's settings the match hasn't, and not those it has" % d, ["PGD0092 Fast's Constant Speed does nothing in the match.",
+			"PGD0092 Odd's Block On Wall, Slide On Ceiling, Wall Min Slide Angle, Platform Floor Layers and Platform Wall Layers do nothing in the match."])
 		_lower(_root([made.call("AnimatableBody", "Lift", {}, [made.call("AnimatableBody", "Rail")]), made.call("StaticBody", "Wall"), _player("Lift:position")]), [])
 		_says("%s: a body an animation moves, once for what goes with it" % d, ["PGD0092 Lift is moved by the animations of Player, which the match doesn't play"])
 		_lower(_root([made.call("AnimatableBody", "Lift"), made.call("RigidBody", "Ball"), _player("Lift:visible")]), [])
