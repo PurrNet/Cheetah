@@ -166,6 +166,22 @@ namespace PurrNet.Cheetah
             public Vector3 Force;
             public Vector3 Torque;
         }
+
+        /// <summary>The path of this node's <see cref="PurrNavigationAgent3D"/> changed: it was given somewhere to go, or strayed from the way there. Like <c>path_changed</c>, in the match.</summary>
+        public struct PathChanged : IEvent { }
+
+        /// <summary>This node's <see cref="PurrNavigationAgent3D"/> came near enough to a corner of its path to go for the next. Like <c>waypoint_reached</c>, in the match.</summary>
+        public struct WaypointReached : IEvent
+        {
+            /// <summary>The corner, on the ground.</summary>
+            public Vector3 Position;
+        }
+
+        /// <summary>This node came as near to the target of its <see cref="PurrNavigationAgent3D"/> as <c>TargetDesiredDistance</c>. Like <c>target_reached</c>, in the match.</summary>
+        public struct TargetReached : IEvent { }
+
+        /// <summary>This node came to the target of its <see cref="PurrNavigationAgent3D"/>, or as near as can be walked. Like <c>navigation_finished</c>, in the match.</summary>
+        public struct NavigationFinished : IEvent { }
     }
 
     namespace Builtins

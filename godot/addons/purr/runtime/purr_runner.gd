@@ -1068,8 +1068,11 @@ func want_event(event_name: String) -> void:
 
 # An event some class hears, by the match's own name for it: C# says Events.Hit2D by its type's
 func _hear_also(event_name: String) -> void:
-	var physics = CSHARP_CONTACTS.find_key(event_name.trim_prefix("PurrNet.Cheetah.Events+")) if event_name.begins_with("PurrNet.Cheetah.Events+") else null
-	var heard: String = physics if physics != null else event_name
+	var heard := event_name
+	if event_name.begins_with("PurrNet.Cheetah.Events+"):
+		for names: Dictionary in [CSHARP_CONTACTS, CSHARP_AGENT]:
+			var its = names.find_key(event_name.trim_prefix("PurrNet.Cheetah.Events+"))
+			heard = its if its != null else heard
 	if not _extra_events.has(heard):
 		_extra_events.append(heard)
 
@@ -2806,6 +2809,8 @@ const CSHARP_CONTACTS := {"Box2D.Touched": "Touched2D", "Box2D.Parted": "Parted2
 # What the match tells a node's PurrNavigationAgent3D, in GDScript or C#, as its signals
 const AGENT_SIGNALS := {"Navigation.PathChanged": "path_changed", "Navigation.WaypointReached": "waypoint_reached",
 	"Navigation.TargetReached": "target_reached", "Navigation.PathFinished": "navigation_finished"}
+const CSHARP_AGENT := {"Navigation.PathChanged": "PathChanged", "Navigation.WaypointReached": "WaypointReached",
+	"Navigation.TargetReached": "TargetReached", "Navigation.PathFinished": "NavigationFinished"}
 const WORLD_SIGNALS := {"PlayerJoined": "player_joined", "PlayerLeft": "player_left"}   # Simulated's
 const ENTITY_SIGNALS := {"Spawned": "spawned", "Destroyed": "destroyed", "Shown": "shown", "Hidden": "hidden"}   # the simulated bases'
 
@@ -2925,6 +2930,9 @@ func _raise_step(events: Array) -> void:
 				cs_fields = {"Other": other, "Trigger": fields.get("sensor", false)}
 			else:
 				cs_fields = {"Other": _node_of(fields.get("other", {})), "Point": fields.get("point"), "Normal": fields.get("normal"), "Speed": fields.get("speed")}
+		elif CSHARP_AGENT.has(ename):
+			cs_name = CSHARP_AGENT[ename]
+			cs_fields = {"Position": _convert_val(fields.position)} if fields.has("position") else {}
 		if dispatch:
 			node.call(&"_PurrDispatchEvent", cs_name, cs_fields, predicted, verified)
 		# ...and on its C# SimulatedComponent children, whose entity it is

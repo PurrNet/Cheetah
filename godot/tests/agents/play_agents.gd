@@ -169,8 +169,9 @@ func _same(name: String, walker: Node, twin: Twin) -> void:
 
 
 func _refused() -> void:
-	_check(heard.errors.size() == 2 and "target_position" in heard.errors[0] and "path_max_distance" in heard.errors[1]
-			and heard.errors.all(func(said: String) -> bool: return "Fine's PurrNavigationAgent3D" in said and "send a command" in said),
+	_check(heard.errors.size() == 2 and ("target_position" in heard.errors[0] or "TargetPosition" in heard.errors[0])
+			and ("path_max_distance" in heard.errors[1] or "PathMaxDistance" in heard.errors[1])
+			and heard.errors.all(func(said: String) -> bool: return "Fine's PurrNavigationAgent3D" in said and ("send a command" in said or "[Command]" in said)),
 			"a plain script's changes of an agent said %s" % [heard.errors])
 
 
@@ -191,7 +192,11 @@ func _bodies() -> void:
 	var rider := current_scene.get_node("Rider")
 	var raft: Vector3 = current_scene.get_node("Raft").position
 	_check(raft.distance_to(Vector3(102, 5, 40)) < 0.01, "Raft is at %s" % raft)
-	_check(_of(rider, "arrivals") >= 18 and _of(rider, "off") < 0.01, "Rider was there %d times, and up to %.3f m off the deck" % [_of(rider, "arrivals"), _of(rider, "off")])
+	# ...and one that code made
+	var riders := current_scene.get_children().filter(func(n: Node) -> bool: return n == rider or "Crew" in n.name or n.scene_file_path.ends_with("crew.tscn"))
+	_check(riders.size() == 2, "there are %d riders" % riders.size())
+	for one: Node in riders:
+		_check(_of(one, "arrivals") >= 18 and _of(one, "off") < 0.01, "%s was there %d times, and up to %.3f m off the deck" % [one.name, _of(one, "arrivals"), _of(one, "off")])
 
 
 func _done(why := "") -> bool:

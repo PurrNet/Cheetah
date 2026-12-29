@@ -649,7 +649,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	navigation.classes_on = _classes_on
 	for cls: String in _classes:
 		for field: String in _classes[cls].agents:
-			navigation.askers[cls] = "`%s`" % field
+			navigation.askers[cls] = "whose `%s` is a PurrNavigationAgent3D" % field
 	_scene(scene)
 	_levels()
 	_scenes_code()
@@ -1271,6 +1271,9 @@ func _type_error(line: int, col: int, code: String, what: String, gd_type: Strin
 		return
 	if instead(what, gd_type) != "":
 		_error(line, col, code, instead(what, gd_type))
+		return
+	if PurrLowerAgent.godots(gd_type) != "":
+		_error(line, col, PurrLowerAgent.CODE, PurrLowerAgent.godots(gd_type))
 		return
 	var named: Array = _inputs.keys().filter(func(own): return RegEx.create_from_string("\\b%s\\b" % own).search(gd_type) != null)
 	if not named.is_empty():
@@ -6549,6 +6552,9 @@ func _bind_system_params(ctx: RefCounted, sys: Dictionary, f: Dictionary, start_
 			ctx.sys_params[p.name] = {"kind": "agent", "cls": "", "base": "", "mode": 0}
 			ctx.sys_param_order.append(p.name)
 			ctx.locals[p.name] = PurrLowerAgent.TYPE
+		elif PurrLowerAgent.godots(p.type) != "":
+			_error(p.line, p.col, PurrLowerAgent.CODE, PurrLowerAgent.godots(p.type))
+			return false
 		else:
 			_error(p.line, p.col, "PGD0098", "`%s` cannot take `%s`. Use a simulated component, body, `PurrAnimator`, `PurrNavigationAgent3D` or `delta: float`." % [f.name, p.name + (": " + p.type if p.type != "" else "")])
 			return false

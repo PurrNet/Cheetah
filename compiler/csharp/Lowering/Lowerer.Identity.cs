@@ -247,7 +247,7 @@ namespace PurrNet.Cheetah.CSharp
             if (IsAgent(type))
             {
                 asksForAgents = true;
-                return AgentComponent;
+                return AgentOf(type).Component;
             }
             if (IsPurrMeshCollider(type))
             {
@@ -1536,8 +1536,8 @@ namespace PurrNet.Cheetah.CSharp
                 return CarDriveEnum;
             if (IsPurrAnimator(symbol as ITypeSymbol))
                 return AnimatorComponent;
-            if (IsAgent(symbol as ITypeSymbol))
-                return AgentComponent;
+            if (AgentOf(symbol as ITypeSymbol) is AgentWords agent)
+                return agent.Component;
             if (IsPurrMeshCollider(symbol as ITypeSymbol))
                 return MeshColliderComponent;
             if (IsPurrChunkViewer(symbol as ITypeSymbol))

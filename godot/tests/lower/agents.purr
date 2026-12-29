@@ -34,7 +34,7 @@ event(Spawned) Enemy__start(with Enemy, mut Navigation.Follower pathAgent)
     pathAgent.heightOffset -= 0.25;
     Navigation.SetMask(pathAgent.way, 3);
     Navigation.SetMask(pathAgent.way, pathAgent.way.mask | (1 << 4));
-    Navigation.SetMask(pathAgent.way, false ? pathAgent.way.mask | (1 << (2 - 1)) : pathAgent.way.mask & ~(1 << (2 - 1)));
+    Navigation.SetWalks(pathAgent.way, 2, false);
 }
 
 [Tick]
@@ -46,7 +46,7 @@ system Enemy__look(mut Enemy enemy, mut Navigation.Follower pathAgent)
         enemy.corner = Navigation.LastPlace(pathAgent, this);
     }
     enemy.way = Navigation.PathOf(pathAgent, this);
-    if (Navigation.CornerOf(pathAgent, this) < enemy.way.count && ((pathAgent.way.mask & (1 << (2 - 1))) != 0))
+    if (Navigation.CornerOf(pathAgent, this) < enemy.way.count && Navigation.Walks(pathAgent.way, 2))
     {
         enemy.corner = enemy.way[Godot.At(Navigation.CornerOf(pathAgent, this), enemy.way.count)];
     }

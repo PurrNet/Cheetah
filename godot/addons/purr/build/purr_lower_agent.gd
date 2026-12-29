@@ -38,6 +38,19 @@ const AVOIDS: Array[String] = ["avoidance_enabled", "velocity", "max_speed", "ra
 	"get_avoidance_mask_value", "set_avoidance_mask_value"]
 
 
+## What code is told that names one of Godot's own navigation classes, `written`: the match's words for it. "" for any other
+static func godots(written: String) -> String:
+	var its := RegEx.create_from_string("(?<![.\\w])Navigation(Agent|Server|Region|Obstacle|Link|Path)\\w*").search(written)
+	if its == null:
+		return ""
+	var name := its.get_string()
+	return "Simulated code can't use Godot's own navigation (`%s`), which every machine would work out differently. " % name \
+		+ ("The match's is 3D: for a 2D game, keep a `Navigation.NavMesh` that code makes in a field, and ask it with `ground.find_path(from, to, corners)`." if name.ends_with("2D")
+			else "Put a PurrNavigationAgent3D, which has the same members, under this node in its place, and write `PurrNavigationAgent3D` here." if name == "NavigationAgent3D"
+			else "The match's agents don't go around obstacles. Bake the NavigationRegion3D around what doesn't move." if name == "NavigationObstacle3D"
+			else "Ask the baked regions with `Navigation.find_path(position, goal, corners)`, `Navigation.nearest` or `Navigation.raycast`, or have a PurrNavigationAgent3D tell the way.")
+
+
 ## Whether `e` names one: the class's own field of it or a static function's parameter
 static func named(ctx: RefCounted, e: Dictionary) -> bool:
 	while e.k == "paren":
@@ -140,10 +153,9 @@ static func call_on(ctx: RefCounted, e: Dictionary, a: String, name: String) -> 
 			ctx.err(e, CODE, "`%s()` of a PurrNavigationAgent3D takes %s." % [name, "a layer's number, from 1 to 32" + ("" if count == 1 else ", and whether it walks there")])
 			return ["", ""]
 		_uses(ctx, a, count == 2)
-		var bit := "(1 << (%s - 1))" % of[0][0]
 		if count == 1:
-			return ["((%s.way.mask & %s) != 0)" % [a, bit], "bool"]
-		return ["Navigation.SetMask(%s.way, %s ? %s.way.mask | %s : %s.way.mask & ~%s)" % [a, of[1][0], a, bit, a, bit], "void"]
+			return ["Navigation.Walks(%s.way, %s)" % [a, of[0][0]], "bool"]
+		return ["Navigation.SetWalks(%s.way, %s, %s)" % [a, of[0][0], of[1][0]], "void"]
 	if name == "is_target_reached":
 		_uses(ctx, a, false)
 		return [a + ".reached", "bool"]

@@ -432,13 +432,13 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     AssignmentExpressionSyntax set => set.Left,
                     InvocationExpressionSyntax call when model.GetSymbolInfo(call).Symbol is IMethodSymbol called
-                        && (IsPurrController(called.ContainingType) || ChangesAgent(called) || called.ReturnsVoid && (!IsWheel(called.ContainingType) || ChangesWheel(called))) => call.Expression,
+                        && (IsPurrController(called.ContainingType) || TellsAgent(called) || called.ReturnsVoid && (!IsWheel(called.ContainingType) || ChangesWheel(called))) => call.Expression,
                     _ => null,
                 };
                 if (!(Strip(target) is MemberAccessExpressionSyntax member) || member.Name.Identifier.Text == "wheelMesh" || !(model.GetSymbolInfo(Strip(member.Expression)).Symbol is IParameterSymbol p)
                     || !bodies.Any(b => SymbolEqualityComparer.Default.Equals(b, p)))
                     continue;
-                if (IsGodotHost && (node is InvocationExpressionSyntax
+                if (IsGodotHost && !IsAgent(p.Type) && (node is InvocationExpressionSyntax
                     ? !(member.Name.Identifier.Text is "ApplyCentralImpulse" or "ApplyImpulse" or "ApplyTorqueImpulse"
                         or "ApplyCentralForce" or "ApplyForce" or "ApplyTorque" or "MoveAndSlide" or "SetCollisionLayerValue" or "SetCollisionMaskValue")
                     : !(member.Name.Identifier.Text is "LinearVelocity" or "AngularVelocity" or "Velocity" or "Position"

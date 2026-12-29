@@ -252,14 +252,14 @@ system Shepherd_Counts(mut Shepherd shepherd, query (with Navigation.Agent) ever
 }
 
 // SetDestination of another entity's agent, and what it says
-bool AgentSetDestination(mut World world, Entity<Navigation.Agent> entity, float3 to)
+bool AgentSetDestination(mut World world, Entity entity, float3 target)
 {
-    mut bool did = false;
+    mut bool said = default;
     world.Edit<Navigation.Agent>(entity, agent)
     {
-        did = Navigation.SetDestination(agent, entity, to);
+        said = Navigation.SetDestination(agent, entity, target);
     }
-    return did;
+    return said;
 }
 
 // Unity's FindObjectsOfType<NavMeshAgent>(): every entity that has an agent, in the order the simulation keeps its

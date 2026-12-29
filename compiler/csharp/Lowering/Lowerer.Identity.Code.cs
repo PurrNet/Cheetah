@@ -248,7 +248,7 @@ namespace PurrNet.Cheetah.CSharp
                     return kind;
                 if (GamesObject(owner) is INamedTypeSymbol games)
                     return RefuseAt(m, "PCS0510", $"`{owner.Name}.{symbol.Name}` can't be read here. " + GamesObjectAdvice(games));
-                return RefuseAt(m, "PCS0510", NavigationWords(owner, $"`{owner.Name}.{symbol.Name}`")
+                return RefuseAt(m, "PCS0510", AgentSignalWords(m, symbol) ?? NavigationWords(owner, $"`{owner.Name}.{symbol.Name}`")
                     ?? InputActionWords(owner, $"`{owner.Name}.{symbol.Name}` is part of")
                         ?? $"`{owner.Name}.{symbol.Name}` is a {(IsGodotHost ? "Godot" : "Unity")} API and isn't available in simulated code. {PlainInstead}");
             }

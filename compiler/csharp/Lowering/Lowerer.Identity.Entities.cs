@@ -554,7 +554,9 @@ namespace PurrNet.Cheetah.CSharp
                 if (search != null)
                     NotAComponent(call, search.TypeArguments[0], search.Name);
                 else
-                    Report(loop.Expression, "PCS0525", $"`FindAll<{type}>()` only finds identities. Derive `{type}` from SimulatedIdentity.");
+                    Report(loop.Expression, "PCS0525", $"`FindAll<{type}>()` only finds identities. " + (call != null && IsKeptBody(((IMethodSymbol)model.GetSymbolInfo(call).Symbol).TypeArguments[0])
+                        ? $"Find the class of the objects that have one, and ask each for its own: `foreach (var enemy in FindAll<Enemy>()) {{ var one = enemy.GetComponent<{type}>(); ... }}`."
+                        : $"Derive `{type}` from SimulatedIdentity."));
                 return;
             }
             if (search != null)

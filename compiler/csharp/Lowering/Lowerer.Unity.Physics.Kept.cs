@@ -24,7 +24,7 @@ namespace PurrNet.Cheetah.CSharp
     {
         // The types of the bodies the code keeps and reaches as above, each its package's Body (ComponentName):
         // PurrRigidbody2D's member lowering asks BodyHeld where it asks BoundOf (Rigidbody2DOn, as RigidbodyOn does), and
-        // its own members and helpers are Unity.Physics2D.Kept's. A PurrWheelCollider, a PurrAnimator, a PurrNavMeshAgent and a
+        // its own members and helpers are Unity.Physics2D.Kept's. A PurrWheelCollider, a PurrAnimator, an engine's agent and a
         // CharacterController (Unity's or PurrCharacterController) are kept and reached the same way.
         static bool IsKeptBody(ITypeSymbol type) => IsMovedBody(type) || IsKeptAlone(type);
 
@@ -127,15 +127,15 @@ namespace PurrNet.Cheetah.CSharp
             if (!(Strip(e) is InvocationExpressionSyntax call) || !(m.GetSymbolInfo(call).Symbol is IMethodSymbol get)
                 || get.TypeArguments.Length != 1 || !SymbolEqualityComparer.Default.Equals(get.TypeArguments[0], type))
                 return false;
-            bool isGodotAnim = IsGodot(get.ContainingType) && (get.Name == "GetNode" || get.Name == "GetNodeOrNull") && IsPurrAnimator(type);
-            if (ApiOf(get) != Api.GetComponent && !isGodotAnim)
+            bool isGodotPart = IsGodot(get.ContainingType) && (get.Name == "GetNode" || get.Name == "GetNodeOrNull") && (IsPurrAnimator(type) || IsAgent(type)); // A child node that is a part of its entity
+            if (ApiOf(get) != Api.GetComponent && !isGodotPart)
                 return false;
             for (var receiver = ReceiverOf(call); receiver != null;)
             {
                 receiver = Strip(receiver);
                 if (receiver is ThisExpressionSyntax || receiver is BaseExpressionSyntax)
                     return true;
-                if (isGodotAnim || !(m.GetSymbolInfo(receiver).Symbol is IPropertySymbol p) || !IsUnity(p.ContainingType) || p.Name != "gameObject" && p.Name != "transform")
+                if (isGodotPart || !(m.GetSymbolInfo(receiver).Symbol is IPropertySymbol p) || !IsUnity(p.ContainingType) || p.Name != "gameObject" && p.Name != "transform")
                     return false;
                 receiver = ReceiverOf(receiver);
             }

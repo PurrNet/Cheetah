@@ -1,5 +1,5 @@
-## How rig.tscn was made: ground baked round walls, a pool of mud, a ledge no one can get to, who walks it, and a raft whose
-## ground code makes. Run again in a project with the addon and this folder at res://tests/agents, and commit what it writes:
+## How rig.tscn and crew.tscn were made: ground baked round walls, a pool of mud, a ledge no one can get to, who walks it, and a
+## raft whose ground code makes, with a rider in the scene and one that code makes. Run again in a project with the addon and this folder at res://tests/agents, and commit what it writes:
 ##   godot --headless --path <project> --script res://tests/agents/make_rig.gd
 ## (without the unique_id that a newer Godot gives each node)
 extends SceneTree
@@ -10,6 +10,7 @@ var _root: Node3D
 
 
 func _initialize() -> void:
+	_crew()
 	_root = Node3D.new()
 	_root.name = "Rig"
 	var ground := NavigationMeshSourceGeometryData3D.new()
@@ -48,6 +49,7 @@ func _initialize() -> void:
 	raft.position = Vector3(100, 5, 40)
 	raft.rotation.y = PI / 2
 	raft.sync_to_physics = false
+	raft.crew = load(HERE + "crew.tscn")
 	_shape(raft, Vector3(8, 1, 8))
 	var rider := _add(Node3D.new(), "Rider", _root)
 	rider.set_script(load(HERE + "rider.gd"))
@@ -65,6 +67,18 @@ func _initialize() -> void:
 	ResourceSaver.save(packed, HERE + "rig.tscn")
 	_root.free()
 	quit()
+
+
+# One more rider, which code makes: its agent is its root's
+func _crew() -> void:
+	_root = Node3D.new()
+	_root.name = "Crew"
+	_root.set_script(load(HERE + "rider.gd"))
+	_agent(_root, {"target_desired_distance": 0.2, "path_desired_distance": 0.2, "navigation_layers": 0xffffffff})
+	var packed := PackedScene.new()
+	packed.pack(_root)
+	ResourceSaver.save(packed, HERE + "crew.tscn")
+	_root.free()
 
 
 func _add(node: Node, name: String, under: Node) -> Node:

@@ -305,10 +305,10 @@ func _agents() -> void:
 		["Navigation.Follower { way = Navigation.Walker { mask = -2147483646 }, pathDesired = 0.5, targetDesired = 2.0, heightOffset = -0.25 }"])
 	var walker := _script("extends SimulatedCharacterBody3D\n\n@onready var agent: PurrNavigationAgent3D = $PurrNavigationAgent3D" + TICKS + "\tvelocity = agent.get_next_path_position() - position\n\tmove_and_slide()\n")
 	var body := _node(CharacterBody3D.new(), "Walker", walker, [_shape("Shape", CapsuleShape3D.new()), _agent()])
-	_case("a body's", _lower(_root([_region("Ground"), body]), [walker]), ["Navigation.NextPlace(pathAgent, this, body.position)", "Navigation.Follower {"])
+	_case("a body's", _lower(_root([_region("Ground"), body]), [walker]), ["Navigation.NextPlace(pathAgent, this)", "Navigation.Follower {"])
 	var part := _script(ASKS_WAY.replace("SimulatedIdentity", "SimulatedComponent").replace("$PurrNavigationAgent3D", "$\"../PurrNavigationAgent3D\"").replace("position = agent.get", "var _at := agent.get"))
 	_case("one that a component of the node asks", _lower(_root([_region("Ground"), _node(Node3D.new(), "Guard", idles, [_agent(), _node(Node.new(), "Legs", part, [])])]), [part, idles]),
-		["Navigation.Follower {", "Navigation.NextPlace(pathAgent, this, Godot.PositionOf(world, this))"])
+		["Navigation.Follower {", "Navigation.NextPlace(pathAgent, this)"])
 	var made := _script("class_name CaseNavScout\n" + ASKS_WAY)
 	var path := _save("Scout", _node(Node3D.new(), "Scout", made, [_agent({"path_desired_distance": 0.25})]))
 	var maker := _script("extends SimulatedIdentity\n\n@export var scout: PackedScene\nvar seen := 0\n")

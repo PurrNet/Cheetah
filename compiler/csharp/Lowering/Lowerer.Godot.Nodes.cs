@@ -832,6 +832,13 @@ namespace PurrNet.Cheetah.CSharp
 
         // ---- Godot calls on nodes (QueueFree, Apply*, CharacterBody2D, Layers, Queries, Input, Authority) ----
 
+        // What any Godot node has, asked of a child node that is a part of the one above it in the match, a PurrAnimator or an
+        // agent: said, null for any other type
+        string GodotPartRefused(ExpressionSyntax at, ITypeSymbol type, ExpressionSyntax receiver) =>
+            !IsPurrAnimator(type) && !IsAgent(type) ? null
+                : RefuseAt(at, "PGC0003", $"`{Brief(at)}` asks for a node that the match doesn't have: `{receiver}` is a part of the simulated node above it, and is there as long as that is. Ask that node instead"
+                    + (at is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "QueueFree" } } } } ? ", which frees both: `QueueFree()`." : "."));
+
         string GodotNodeCall(InvocationExpressionSyntax call, IMethodSymbol method)
         {
             if (!IsGodotHost || method == null) return null;
@@ -842,6 +849,8 @@ namespace PurrNet.Cheetah.CSharp
             var receiver = ReceiverOf(call);
             bool self = code != null && SelfEntity(receiver, code);
 
+            if (receiver != null && IsGodot(owner) && GodotPartRefused(call, model.GetTypeInfo(receiver).Type, receiver) is string part)
+                return part;
             if (GodotProcessCall(call, method) is string turned)
                 return turned;
             if (receiver != null && code != null && IsGodot(owner) && IsGodotWheel(model.GetTypeInfo(receiver).Type)
@@ -1480,13 +1489,26 @@ namespace PurrNet.Cheetah.CSharp
 
         // Godot exposes uint masks. A signed 32-bit value widened to long must not set our private filter bits.
         // `(uint)layers` is how C# gives them an int, whose bits these are.
-        string GodotLayerBits(ExpressionSyntax value)
+        string GodotLayerBits(ExpressionSyntax value) => $"long({Expression(GodotLayersGiven(value))}) & 0xFFFFFFFFL";
+
+        // ...and in the int that NavigationLayers are
+        string GodotLayerInt(ExpressionSyntax value)
+        {
+            value = GodotLayersGiven(value);
+            return model.GetTypeInfo(value).Type?.SpecialType == SpecialType.System_Int32 || Strip(value) is LiteralExpressionSyntax ? Expression(value) : $"int({Expression(value)})";
+        }
+
+        ExpressionSyntax GodotLayersGiven(ExpressionSyntax value)
         {
             while (Strip(value) is CastExpressionSyntax cast && model.GetTypeInfo(cast.Type).Type?.SpecialType == SpecialType.System_UInt32
                 && model.GetTypeInfo(cast.Expression).Type?.SpecialType is SpecialType.System_Int32 or SpecialType.System_Int64 or SpecialType.System_UInt32)
                 value = cast.Expression;
-            return $"long({Expression(value)}) & 0xFFFFFFFFL";
+            return value;
         }
+
+        // A property whose uint is the bits of layers: a body's, or an agent's
+        static bool IsGodotLayers(ISymbol symbol) => symbol is IPropertySymbol layers
+            && (layers.Name is "CollisionLayer" or "CollisionMask" && IsGodot(layers.ContainingType) || layers.Name == "NavigationLayers" && IsAgent(layers.ContainingType));
 
         // Layers, and layers kept, added, flipped or left out by their bits: the same bits as an int's
         bool IsGodotLayerBits(ExpressionSyntax value) => Strip(value) switch
@@ -1494,7 +1516,7 @@ namespace PurrNet.Cheetah.CSharp
             BinaryExpressionSyntax { RawKind: (int)SyntaxKind.BitwiseAndExpression or (int)SyntaxKind.BitwiseOrExpression or (int)SyntaxKind.ExclusiveOrExpression } both =>
                 IsGodotLayerBits(both.Left) && (IsGodotLayerBits(both.Right) || model.GetConstantValue(both.Right).HasValue) || model.GetConstantValue(both.Left).HasValue && IsGodotLayerBits(both.Right),
             PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.BitwiseNotExpression } not => IsGodotLayerBits(not.Operand),
-            var one => model.GetSymbolInfo(one).Symbol is IPropertySymbol { Name: "CollisionLayer" or "CollisionMask" } layers && IsGodot(layers.ContainingType),
+            var one => IsGodotLayers(model.GetSymbolInfo(one).Symbol),
         };
 
         // `(int)(CollisionLayer >> 1)`: the simulation has no uint, whose sum or shift isn't an int's
@@ -1502,11 +1524,10 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (!IsGodotHost || from?.SpecialType != SpecialType.System_UInt32)
                 return null;
-            var layers = cast.Expression.DescendantNodesAndSelf().OfType<ExpressionSyntax>().FirstOrDefault(e => e is not ParenthesizedExpressionSyntax &&
-                model.GetSymbolInfo(e).Symbol is IPropertySymbol { Name: "CollisionLayer" or "CollisionMask" } p && IsGodot(p.ContainingType));
+            var layers = cast.Expression.DescendantNodesAndSelf().OfType<ExpressionSyntax>().FirstOrDefault(e => e is not ParenthesizedExpressionSyntax && IsGodotLayers(model.GetSymbolInfo(e).Symbol));
             if (layers == null)
                 return null;
-            string name = model.GetSymbolInfo(layers).Symbol.Name, on = layers is MemberAccessExpressionSyntax of ? of.Expression + "." : "";
+            string name = model.GetSymbolInfo(layers).Symbol.Name.Replace("Layers", "Layer"), on = layers is MemberAccessExpressionSyntax of ? of.Expression + "." : "";
             Report(cast, "PCS0300", $"`{layers}` is a `uint`, which can't be cast in simulated code. Use it as it is, `({layers} & 2) != 0`, or ask for one layer: `{on}Get{name}Value(2)`.");
             return "0";
         }

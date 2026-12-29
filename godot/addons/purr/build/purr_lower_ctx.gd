@@ -3714,6 +3714,9 @@ func _name(e: Dictionary, target: bool) -> Array:
 	if PurrLower.INSTEAD.has(id):
 		err(e, "PGD0018", lower.instead("This", id), id)
 		return ["", ""]
+	if PurrLowerAgent.godots(id) != "":
+		err(e, PurrLowerAgent.CODE, PurrLowerAgent.godots(id), id)
+		return ["", ""]
 	err(e, "PGD0018", "Unknown simulation value `%s`. Declare a field or read local values in a view." % id, id)
 	return ["", ""]
 
@@ -4466,7 +4469,9 @@ func _attr(e: Dictionary, target: bool) -> Array:
 				return ["", ""]
 			needs.world = maxi(needs.world, 1)
 			return ["world.Get<%s>(%s).%s" % [owner, o[0], name], lower.field_ctx_type(lower._classes[owner].fields[name], owner)]
-		if other == "":
+		if other == "" and e.has("obj") and PurrLowerAgent.godots(_gd_text(e.obj)) != "":
+			err(e, PurrLowerAgent.CODE, PurrLowerAgent.godots(_gd_text(e.obj)))
+		elif other == "":
 			err(e, "PGD0060", "Can't read `%s` without the node's class. Write `(node as Target).%s` or type the variable (`var t: Target`)." % [name, name], _godots(name))
 		else:
 			err(e, "PGD0060", "%s has no simulated field `%s`. Fields starting with `_` are local." % [other, name])
@@ -4653,6 +4658,9 @@ func _called(e: Dictionary) -> Array:
 		if callee.name == "size":
 			return ["%s.count" % callee.obj.id, "int"]
 		err(e, "PGD0089", "Shape query results support `size()`, `is_empty()` and `for r in %s:`." % callee.obj.id)
+		return ["", ""]
+	if callee.k == "attr" and callee.obj.k == "name" and PurrLowerAgent.godots(callee.obj.id) != "":
+		err(e, PurrLowerAgent.CODE, PurrLowerAgent.godots(callee.obj.id))
 		return ["", ""]
 	if callee.k == "attr" and callee.obj.k == "name" and sys_params.has(callee.obj.id):
 		if sys_params[callee.obj.id].kind == "animator":

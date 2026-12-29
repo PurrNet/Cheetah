@@ -304,6 +304,14 @@ void SetMask(mut Walker way, int mask)
     way.route = default;
 }
 
+// A layer of its mask by its number, from 1 to 32: whether it walks there, and has it walk there or not
+bool Walks(Walker way, int layer) { return (way.mask & (1 << (layer - 1))) != 0; }
+void SetWalks(mut Walker way, int layer, bool walks)
+{
+    int bit = 1 << (layer - 1);
+    SetMask(way, walks ? way.mask | bit : way.mask & ~bit);
+}
+
 // ...and whose NavMeshes: it's put on theirs
 void SetType(mut Walker way, string type)
 {

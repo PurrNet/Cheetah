@@ -20,13 +20,16 @@ const UNREAD: Array[String] = ["PGD0206", "PGC0097"]
 ## The most areas a NavMesh has (packages/navigation)
 const AREAS := 32
 
+## An agent's component
+const AGENT := "Navigation.Follower"
+
 ## Whether simulated code asks a baked NavMesh, itself or by an agent: a match whose code doesn't has none of them
 var asked := false
 ## Whether it asks an agent the way: a match whose code doesn't has none of those
 var walks := false
 ## Whether it gives a node ground it makes (`Navigation.set_ground`), which an agent walks as it does a baked one
 var grounds := false
-## The simulated classes whose code has a node's own agent, each with how it names that, and which of them a node of the
+## The simulated classes whose code has a node's own agent, each with how it is said to, and which of them a node of the
 ## match is, as [node]: what `settle` holds the scenes to
 var askers := {}
 var classes_on: Callable
@@ -37,7 +40,7 @@ var _of := {}        # "<scene>|<a node's path, "" for the scene's own>": [[regi
 var _used := {}      # the keys of what is in the match
 var _agents := {}    # scene: {a node's path: its agent, as `_agent` says it}
 var _walkers := {}   # "<scene>|<a node's path>" as in _of: its agent, of each that is in the match
-var _lacking := {}   # the same: [the node, its class, how that names the agent it hasn't got]
+var _lacking := {}   # the same: [the node, its class, how that is said to have the agent it hasn't got]
 
 
 ## Finds the regions of the scene at `path`. `world`: where a node is, with the scene's root's own place (PurrBuild._world_of)
@@ -91,7 +94,8 @@ static func _agent(root: Node, node: Node) -> Dictionary:
 		var value := float(PurrBuildAnimator._read_prop(node, one[0], one[1], one[3]))
 		if value != one[3]:
 			its.append("%s = %s" % [one[2], PurrLower._float(value)])
-	return {"said": _said(root, node), "row": "Navigation.Follower { %s }" % ", ".join(its), "placed": node.get_parent() is Node3D}
+	return {"said": _said(root, node), "row": "%s { %s }" % [AGENT, ", ".join(its)], "placed": node.get_parent() is Node3D,
+		"script": (node.get_script() as Script).resource_path}
 
 
 static func _rigid(at: Transform3D) -> Transform3D:
@@ -181,16 +185,21 @@ static func _name(key: String) -> String:
 
 ## What's wrong with the regions the match has, as the build's diagnostics; `csharp`: a C# game's
 func problems(csharp: bool) -> Array:
+	var ours := "res://addons/purr/csharp/PurrNavigationAgent3D.cs" if csharp else "res://addons/purr/runtime/purr_navigation_agent_3d.gd"
 	var out := []
 	var say := func(severity: String, key: String, message: String) -> void:
 		var one := {"file": key.get_slice("|", 0), "line": 0, "col": 0, "severity": severity, "code": UNREAD[1 if csharp else 0], "message": message, "notes": []}
 		if not out.has(one):
 			out.append(one)
 	for key: String in _lacking:
-		say.call("error", key, "%s has the class %s, whose %s is a PurrNavigationAgent3D, and none is right under it, so that code would never run for it. Add one to it." % _lacking[key])
+		say.call("error", key, "%s has the class %s, %s, and none is right under it, so that code would never run for it. Add one to it." % _lacking[key])
 	for path: String in _agents:
 		for under: String in _agents[path]:
 			var its: Dictionary = _agents[path][under]
+			if its.script != ours:
+				say.call("error", path, "%s has the script %s, which this game's %s can't use. Attach %s to it in its place, and set its fields again." % [
+					its.said, its.script, "C#" if csharp else "GDScript", ours])
+				continue
 			if its.has("second"):
 				say.call("error", path, "%s and %s are PurrNavigationAgent3Ds of one node, and a node has one in the match. Remove one of them." % [its.said, its.second])
 			var in_match := _walkers.values().any(func(one: Dictionary) -> bool: return is_same(one, its))
