@@ -13,7 +13,7 @@ export {
 export type PhysicsDim = 2 | 3;
 
 /** The physics packages' names that the texts below and SUPPORT have. */
-const NAMES = /(?<![\w.])(Body|BodySettings|BodyType|Box|Capsule|CharacterController|Circle|CollisionFilter|FiltersAsBody|Part|Physics|PhysicsStages|Polygon|QueryFilter|RayHit|Segment|Sphere)\b/g;
+const NAMES = /(?<![\w.])(Body|BodySettings|BodyType|Box|Capsule|Chain|CharacterController|Circle|CollisionFilter|FiltersAsBody|Part|Physics|PhysicsStages|Polygon|QueryFilter|RayHit|Segment|Sphere)\b/g;
 
 /** A line of a text the lowering has whole, its physics packages' names marked as those it writes are. */
 export function markPhysics(line: string): string {
@@ -61,17 +61,27 @@ export const TILES = [
     "",
     "component PurrTile { Entity<PurrTiles> of; }",
     "",
-    "[Stage(PhysicsStages.Step, 0)]",
-    "system PurrTilesSwitch(PurrTile tile, Box box, mut World world)",
-    "{",
-    "    bool off = world.TryGet<PurrTiles>(tile.of, out var tiles) && tiles.off;",
-    "    if (box.off == off) return;",
-    "    world.Edit<Box>(this, its)",
-    "    {",
-    "        its.off = off;",
-    "    }",
-    "}",
+    ...tilesSwitch("PurrTilesSwitch", "Box box"),
 ];
+
+/** ...and the outlines about them, where they have one. */
+export const TILE_OUTLINES = tilesSwitch("PurrTilesSwitchOutline", "Chain chain");
+
+function tilesSwitch(system: string, shape: string): string[] {
+    const [type, name] = shape.split(" ");
+    return [
+        "[Stage(PhysicsStages.Step, 0)]",
+        `system ${system}(PurrTile tile, ${shape}, mut World world)`,
+        "{",
+        "    bool off = world.TryGet<PurrTiles>(tile.of, out var tiles) && tiles.off;",
+        `    if (${name}.off == off) return;`,
+        `    world.Edit<${type}>(this, its)`,
+        "    {",
+        "        its.off = off;",
+        "    }",
+        "}",
+    ];
+}
 
 export function physicsComponentSpec(dim: PhysicsDim, tsName: string): PhysicsCompSpec | undefined {
     return (dim === 3 ? PHYSICS3D_COMPONENTS : PHYSICS2D_COMPONENTS)[tsName];
@@ -173,4 +183,68 @@ export function mergeTilemapCells(columns: number, rows: number, solid: readonly
         }
     }
     return rects;
+}
+
+/**
+ * The outlines of the solid cells, each a loop of grid corners with the solid on its left (as Box2D's chains want it):
+ * counterclockwise about an island, clockwise about a hole. Cells that meet at a corner alone are apart.
+ */
+export function outlineTilemapCells(columns: number, rows: number, solid: readonly boolean[]): (readonly [number, number])[][] {
+    const at = (c: number, r: number) => c >= 0 && c < columns && r >= 0 && r < rows && solid[r * columns + c]!;
+    // The sides of a cell, by the way they go: right along its bottom, up its right, left along its top, down its left
+    const STEP = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+    const corner = (c: number, r: number, side: number) => [c + (side === 1 || side === 2 ? 1 : 0), r + (side >= 2 ? 1 : 0)] as const;
+    const open = (c: number, r: number, side: number) => at(c, r) && !at(c + [0, 1, 0, -1][side]!, r + [-1, 0, 1, 0][side]!);
+    const seen = new Uint8Array(columns * rows * 4);
+    const loops: (readonly [number, number])[][] = [];
+    for (let start = 0; start < seen.length; start++) {
+        let side = start % 4;
+        let c = (start >> 2) % columns;
+        let r = Math.floor((start >> 2) / columns);
+        if (seen[start] || !open(c, r, side)) continue;
+        const loop: (readonly [number, number])[] = [];
+        let from = -1; // The way the side before went
+        while (!seen[(r * columns + c) * 4 + side]) {
+            seen[(r * columns + c) * 4 + side] = 1;
+            if (side !== from) loop.push(corner(c, r, side));
+            from = side;
+            const [dx, dy] = STEP[side]!;
+            const left = (side + 1) % 4;
+            if (open(c, r, left)) side = left; // Round this cell's corner
+            else if (open(c + dx, r + dy, side)) { c += dx; r += dy; } // On along the next cell
+            else { // Into the cell that stands in the way
+                side = (side + 3) % 4;
+                c += dx + STEP[side]![0];
+                r += dy + STEP[side]![1];
+            }
+        }
+        if (from === start % 4) loop.shift(); // It began in the middle of a side
+        loops.push(loop);
+    }
+    return loops;
+}
+
+/** How much of a tile the boxes inside an outline keep from it. */
+const INSET = 0.25;
+
+/**
+ * The solid of the cells with INSET of a tile taken off all round, as few boxes, in tiles: between neighbours there is no
+ * gap, so all of the inside is solid.
+ */
+export function insideTilemapCells(columns: number, rows: number, solid: readonly boolean[]): { x: number; y: number; w: number; h: number }[] {
+    // A finer grid: a cell's middle at each even place, and at each odd one what joins it to the next
+    const wide = columns * 2 - 1;
+    const high = rows * 2 - 1;
+    const fine: boolean[] = [];
+    for (let y = 0; y < high; y++) {
+        for (let x = 0; x < wide; x++) {
+            const [c, r, right, up] = [x >> 1, y >> 1, (x + 1) >> 1, (y + 1) >> 1];
+            fine.push(solid[r * columns + c]! && solid[r * columns + right]! && solid[up * columns + c]! && solid[up * columns + right]!);
+        }
+    }
+    const from = (i: number) => (i % 2 ? (i + 1) / 2 - INSET : i / 2 + INSET);
+    return mergeTilemapCells(wide, high, fine).map(m => {
+        const [x, y] = [from(m.col), from(m.row)];
+        return { x, y, w: from(m.col + m.w) - x, h: from(m.row + m.h) - y };
+    });
 }

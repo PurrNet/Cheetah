@@ -17,7 +17,7 @@ import {
     type SimPlain, type SimStruct, type SimTreeNode,
 } from "./model.js";
 import { loadsOf, opensRooms, type Load } from "./loads.js";
-import { markPhysics, PACKAGE, TILES } from "./physics.js";
+import { markPhysics, PACKAGE, TILE_OUTLINES, TILES } from "./physics.js";
 import { Out, type Origin } from "./out.js";
 import { Tree, type Dispatch, type Picked, type Region, type Variant } from "./tree.js";
 import { Helpers, MATCH_CLOCKS } from "./helpers.js";
@@ -656,6 +656,8 @@ class Writer {
         }
     }
 
+    private tileOutlines = false;
+
     /** Attaches extra compound / tilemap `Part` shapes to a spawned `defineEntity`. */
     private attachPartsFunction(ent: SimEntity): void {
         const out = this.out;
@@ -675,6 +677,11 @@ class Writer {
         }, dummyMethod, new Out(), this.problems);
         const { params, lines } = helper.compileEntityParts(ent);
         if (!lines.length) return;
+        if (!this.tileOutlines && lines.some(line => line.includes(`${PACKAGE}Chain {`) && line.includes(" PurrTile {"))) {
+            this.tileOutlines = true;
+            out.blank();
+            for (const line of TILE_OUTLINES) out.line(0, markPhysics(line), ent.node.name);
+        }
         out.blank();
         out.line(0, `Entity<${ent.name}> purrAttachParts_${ent.name}(${[`Entity<${ent.name}> owner`, ...params].join(", ")})`, ent.node.name);
         out.line(0, "{", null);
