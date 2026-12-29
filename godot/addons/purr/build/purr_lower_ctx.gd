@@ -4898,6 +4898,8 @@ func _called(e: Dictionary) -> Array:
 		texts.append(a[0])
 	var joined := ", ".join(texts)
 	if callee.k == "name":
+		if args.is_empty() and _EMPTY.has(name):
+			return [_EMPTY[name], name]
 		match name:
 			"PackedInt32Array", "PackedFloat32Array", "PackedVector2Array", "PackedVector3Array", "PackedColorArray" when args.size() == 1:
 				return [joined, PurrLower.PACKED_ARRAYS[name][1]]
@@ -7333,6 +7335,11 @@ func _sum(e: Dictionary, name: String, sum: Array, on: String, type: String, arg
 				return args[0] if args.size() == 1 else ["int(%s)" % PurrLowerMath.written(sum, on, args, lower), "int"]
 			gives = "float"
 	return [PurrLowerMath.written(sum, on, args, lower), gives]
+
+
+# What Godot makes of a type's name with nothing in its brackets
+const _EMPTY := {"Vector2": "float2(0.0, 0.0)", "Vector3": "float3(0.0, 0.0, 0.0)", "Vector4": "float4(0.0, 0.0, 0.0, 0.0)",
+	"Vector2i": "int2(0, 0)", "Vector3i": "int3(0, 0, 0)", "Color": "Color(0.0, 0.0, 0.0, 1.0)", "Quaternion": "quaternion.identity"}
 
 
 func _bad_arity(e: Dictionary, fn: String, want: int) -> Array:
