@@ -1133,9 +1133,9 @@ namespace PurrNet.Cheetah.CSharp
                 return NewQueueOrStack(creation, type, args);
             // From one of another kind: a set's keys, a dictionary's keys, a queue (Lowerer.Collections.Methods.cs)
             if (CollectionFrom(creation, type, args) is string converted)
-                return converted;
+                return CollectionAnd(creation, type, converted);
             if (args.Count == 1 && model.GetTypeInfo(args[0].Expression).Type is ITypeSymbol from && IsShared(from) && !IsQueue(from) && !IsStack(from))
-                return Expression(args[0].Expression);
+                return CollectionAnd(creation, type, Expression(args[0].Expression));
             // A capacity is .NET's memory to plan, which the simulation's collections keep themselves: it says nothing
             if (args.Count == 1 && model.GetTypeInfo(args[0].Expression).Type?.SpecialType == SpecialType.System_Int32)
                 args = default;
@@ -1144,6 +1144,12 @@ namespace PurrNet.Cheetah.CSharp
                 Report(creation, "PCS0143", $"`{creation}` can't take these arguments. Use `new {type.Name}<...>()`, add items with `{{ a, b }}`, or copy another {CollectionKind(type)}.");
                 return "[]";
             }
+            return CollectionOf(creation, type);
+        }
+
+        // What a new collection's braces list: `{ a, b }`, `{ { key, value }, ... }`, `{ [key] = value, ... }`
+        string CollectionOf(BaseObjectCreationExpressionSyntax creation, INamedTypeSymbol type)
+        {
             var inits = creation.Initializer?.Expressions ?? default;
             if (inits.Count == 0)
                 return "[]";

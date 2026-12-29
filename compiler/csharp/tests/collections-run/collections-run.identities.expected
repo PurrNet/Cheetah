@@ -1,6 +1,6 @@
 { "version": 1, "assembly": "Game",
   "identities": [
-    { "name": "Stock", "class": "Stock", "file": "Stock.cs", "line": 15, "transform": false,
+    { "name": "Stock", "class": "Stock", "file": "Stock.cs", "line": 16, "transform": false,
       "fields": [
         { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "orders", "key": "orders", "kind": "state", "serialized": true, "shape": 1, "default": "Queue<int> { }" },
@@ -94,10 +94,26 @@
         { "name": "tally", "key": "tally", "kind": "state", "serialized": true, "shape": 5, "default": "[]" },
         { "name": "tallyByHand", "key": "tallyByHand", "kind": "state", "serialized": true, "shape": 2, "default": "[0, 0, 0, 0, 0]" },
         { "name": "tallied", "key": "tallied", "kind": "state", "serialized": true, "shape": 0 },
-        { "name": "talliedByHand", "key": "talliedByHand", "kind": "state", "serialized": true, "shape": 0 }
+        { "name": "talliedByHand", "key": "talliedByHand", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "path", "key": "path", "kind": "state", "serialized": true, "shape": 2, "default": "[1]" },
+        { "name": "pathByHand", "key": "pathByHand", "kind": "state", "serialized": true, "shape": 2, "default": "[1]" },
+        { "name": "both", "key": "both", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "bothByHand", "key": "bothByHand", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "answered", "key": "answered", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "answeredByHand", "key": "answeredByHand", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "bothSeen", "key": "bothSeen", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "bothSeenByHand", "key": "bothSeenByHand", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "bothItems", "key": "bothItems", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "bothItemsByHand", "key": "bothItemsByHand", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "bothPrices", "key": "bothPrices", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "bothPricesByHand", "key": "bothPricesByHand", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "pathHash", "key": "pathHash", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "pathHashByHand", "key": "pathHashByHand", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "stayed", "key": "stayed", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "stayedByHand", "key": "stayedByHand", "kind": "state", "serialized": true, "shape": 0 }
       ],
       "requires": [],
-      "methods": [{ "purr": "Stock_Count", "method": "Count", "kind": "simulate", "line": 20 }, { "purr": "Stock_Orders", "method": "Orders", "kind": "simulate", "line": 91 }, { "purr": "Stock_Undo", "method": "Undo", "kind": "simulate", "line": 135 }, { "purr": "Stock_Items", "method": "Items", "kind": "simulate", "line": 191 }, { "purr": "Stock_Prices", "method": "Prices", "kind": "simulate", "line": 292 }, { "purr": "Stock_Seen", "method": "Seen", "kind": "simulate", "line": 350 }, { "purr": "Stock_Group", "method": "Group", "kind": "simulate", "line": 445 }],
+      "methods": [{ "purr": "Stock_Count", "method": "Count", "kind": "simulate", "line": 21 }, { "purr": "Stock_Orders", "method": "Orders", "kind": "simulate", "line": 92 }, { "purr": "Stock_Undo", "method": "Undo", "kind": "simulate", "line": 136 }, { "purr": "Stock_Items", "method": "Items", "kind": "simulate", "line": 192 }, { "purr": "Stock_Prices", "method": "Prices", "kind": "simulate", "line": 293 }, { "purr": "Stock_Seen", "method": "Seen", "kind": "simulate", "line": 351 }, { "purr": "Stock_Group", "method": "Group", "kind": "simulate", "line": 446 }, { "purr": "Stock_Both", "method": "Both", "kind": "simulate", "line": 492 }],
       "commands": [] }
   ],
   "shapes": [
