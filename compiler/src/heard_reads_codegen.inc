@@ -122,7 +122,8 @@ static const char *heard_member_path(const void *member, const char *name, const
 
 static bool heard_container(const type t)
 {
-    return t.kind == TY_STRING || t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET || t.kind == TY_GRID;
+    return t.kind == TY_STRING || t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET || t.kind == TY_GRID
+        || (t.kind == TY_STRUCT && t.decl && t.decl->is_shared);
 }
 
 static bool heard_access(heard_walk *w, const expr *e, const char *path)

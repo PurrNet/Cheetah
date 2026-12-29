@@ -121,17 +121,18 @@ static void collect_shard_codecs(gen *g)
 {
     const program *prog = g->prog;
     if (!sharded(g)) return;
+    static const char who[] = "another server of the match";
     for (int i = 0; i < prog->components.count; i++) {
         const decl *d = prog->components.items[i];
-        if (!d->is_local) client_codec_type(&g->value_codec, (type){TY_COMPONENT, (decl *)d});
+        if (!d->is_local) sent_codec(g, (type){TY_COMPONENT, (decl *)d}, who);
     }
     for (int i = 0; i < prog->singletons.count; i++) {
         const decl *d = prog->singletons.items[i];
-        if (shard_shares(prog, d)) client_codec_type(&g->value_codec, (type){TY_SINGLETON, (decl *)d});
+        if (shard_shares(prog, d)) sent_codec(g, (type){TY_SINGLETON, (decl *)d}, who);
     }
     for (int i = 0; i < prog->events.count; i++) {
         const decl *d = prog->events.items[i];
-        if (!d->is_local && is_queued(prog, d)) client_codec_type(&g->value_codec, (type){TY_EVENT, (decl *)d});
+        if (!d->is_local && is_queued(prog, d)) sent_codec(g, (type){TY_EVENT, (decl *)d}, who);
     }
 }
 

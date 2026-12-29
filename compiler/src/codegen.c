@@ -39015,7 +39015,7 @@ bool codegen(program *prog, const codegen_options *opts)
     // walk of all the code, to its codecs), and the pack with the fingerprints of the assets the match depends on
     codegen_sides sides = {.g = &g};
     build_threads_each(2u, 0u, codegen_side, &sides);
-    if (sides.failed) {
+    if (sides.failed || diag_error_count()) {
         free(g.pack_bytes);
         return false;
     }

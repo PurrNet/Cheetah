@@ -24,6 +24,7 @@ static bool wait_type_tells(const type t, const int depth)
 {
     if (t.kind == TY_RESIDENT || t.kind == TY_LOCAL_ENTITY || t.kind == TY_ACTION || t.kind == TY_WORLD || t.kind == TY_QUERY || depth > 16) return false;
     if (!t.decl || t.kind == TY_ENUM || t.kind == TY_ENTITY) return true;
+    if (t.decl->is_shared) return false; // Where the object is among the match's own
     if (t.decl->task_handle) return !t.decl->task_local;
     if (depth && (t.kind == TY_OPTIONAL || t.kind == TY_FAILABLE)) return false;
     if (t.decl->array_of && !wait_type_tells((type){TY_RECORD, t.decl->array_of}, depth + 1)) return false;

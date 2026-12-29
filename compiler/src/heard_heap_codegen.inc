@@ -7,6 +7,29 @@ static type heard_path_type(const heap_path *p)
     return (type){TY_STRING, NULL};
 }
 
+static bool path_keeps(const heap_path *p)
+{
+    return p->shared || (p->list && decl_has_shared(p->list)) || (p->map && decl_has_shared(p->map))
+        || (p->grid && decl_has_shared(p->grid)) || (p->array && decl_has_shared(p->array));
+}
+
+// The handlers of `event` that read the object at `path` of `value`, which their record of it can't have
+static bool heard_refused(const gen *g, const decl *event, const decl *value, const heap_path *path)
+{
+    if (!path_keeps(path)) return false;
+    for (int i = 0; i < event->listeners.count; i++) {
+        const decl *h = event->listeners.items[i];
+        for (int k = 0; k < h->params.count; k++) {
+            const param *p = &h->params.items[k];
+            if (p->type.decl != value || !heard_reads(g, p, path->path)) continue;
+            sb what = {0};
+            sb_printf(&what, STR_FMT ".%s", STR_ARG(p->name), path->path);
+            refuse_kept(p->at, what.data, "a local handler");
+        }
+    }
+    return true;
+}
+
 static uint64_t heard_field_readers(const gen *g, const decl *event, const decl *value, const char *path)
 {
     uint64_t readers = 0;
@@ -73,14 +96,15 @@ static void collect_heard_codecs(gen *g)
 {
     const program *prog = g->prog;
     if (prog->visibility_state) {
+        static const char who[] = "a player in a match that hides things";
         for (int i = 0; i < prog->singletons.count; i++) {
             const decl *d = prog->singletons.items[i];
             if (!d->is_local && d != prog->visibility_state && d != prog->hierarchy[0])
-                client_codec_type(&g->value_codec, (type){TY_SINGLETON, (decl *)d});
+                sent_codec(g, (type){TY_SINGLETON, (decl *)d}, who);
         }
         for (int i = 0; i < prog->components.count; i++) {
             const decl *d = prog->components.items[i];
-            if (!d->is_local) client_codec_type(&g->value_codec, (type){TY_COMPONENT, (decl *)d});
+            if (!d->is_local) sent_codec(g, (type){TY_COMPONENT, (decl *)d}, who);
         }
         if (prog->input) client_codec_type(&g->value_codec, (type){TY_INPUT, prog->input});
     }
@@ -95,6 +119,7 @@ static void collect_heard_codecs(gen *g)
             for (int k = 0; k < values.count; k++) {
                 path_list paths = {0}; text_paths(values.items[k], "", &paths);
                 for (int i = 0; i < paths.count; i++) if (heard_field_readers(g, event, values.items[k], paths.items[i].path)) {
+                    if (heard_refused(g, event, values.items[k], &paths.items[i])) continue;
                     client_codec_type(&g->value_codec, heard_path_type(&paths.items[i]));
                     g->heard_heap = true;
                 }
@@ -108,6 +133,10 @@ static void collect_heard_codecs(gen *g)
             if (!param_binding(p)) continue;
             path_list paths = {0}; text_paths(p->type.decl, "", &paths);
             for (int i = 0; i < paths.count; i++) if (heard_query_reads(g, q, k, paths.items[i].path)) {
+                if (path_keeps(&paths.items[i])) {
+                    refuse_kept(p->at, paths.items[i].path, "a local handler");
+                    continue;
+                }
                 client_codec_type(&g->value_codec, heard_path_type(&paths.items[i]));
                 g->heard_heap = true;
             }

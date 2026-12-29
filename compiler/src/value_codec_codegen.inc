@@ -17,6 +17,29 @@ static int client_codec_type(client_codec *codec, const type t)
     return id;
 }
 
+// A value local code or a player's machine is given a copy of, at `at`, has an object in it that the match has in another
+// place too, and a copy can't have one yet: `what` is it, and `who` it can't be given to
+static void refuse_kept(const loc at, const char *what, const char *who)
+{
+    diag_error(at, "'%s' is an object the match has in another place too, and %s can't be given one of those yet", what, who);
+    diag_note("give it one of its own with '.Copy()', or keep the index of the one it means");
+}
+
+// The codec of a component, a singleton or an event that `who` is sent
+static void sent_codec(gen *g, const type t, const char *who)
+{
+    bool kept = false;
+    for (int i = 0; i < t.decl->fields.count; i++) {
+        const field *f = &t.decl->fields.items[i];
+        if (!type_has_shared(f->type)) continue;
+        sb what = {0};
+        sb_printf(&what, STR_FMT "." STR_FMT, STR_ARG(t.decl->name), STR_ARG(f->name));
+        refuse_kept(f->at, what.data, who);
+        kept = true;
+    }
+    if (!kept) client_codec_type(&g->value_codec, t);
+}
+
 static int client_codec_id(const client_codec *codec, const type t)
 {
     for (int i = 0; i < codec->count; i++) {
