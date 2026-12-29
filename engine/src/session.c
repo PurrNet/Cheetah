@@ -12827,6 +12827,16 @@ void purr_session_close(purr_session *s)
     s->open = false;
 }
 
+void purr_session_unopen(purr_session *s, const char *message)
+{
+    if (!s->server || !s->server->desc.transports[1].send) return;
+    purr_session_kick_all(s, message);
+    purr_session_close(s);
+    const purr_transport was = s->server->desc.transports[1];
+    s->server->desc.transports[1] = (purr_transport){0};
+    if (was.close) was.close(was.self);
+}
+
 bool purr_session_kick(purr_session *s, const purr_player_id player, const char *message)
 {
     settle(s);

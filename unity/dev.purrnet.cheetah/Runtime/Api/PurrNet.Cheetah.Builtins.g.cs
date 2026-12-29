@@ -683,9 +683,9 @@ namespace PurrNet.Cheetah
 
         /// <summary>
         /// Lets others join this machine's match with a room code of your own, like <c>Session.Open(code:
-        /// "K7QF2M")</c>. A code has 6 letters and digits, without I, O, 0 and 1. If another room has it, the room
-        /// doesn't open and the player is told to use another code. Codes people choose are easier to guess than random
-        /// ones.
+        /// "K7QF2M")</c>. A code has 6 letters and digits, without I, O, 0 and 1. With Purr Transport, it's the room's
+        /// name: up to 63 letters, digits, spaces and symbols. If another room has it, the room doesn't open and the
+        /// player is told to use another code. Codes people choose are easier to guess than random ones.
         /// </summary>
         public static void Open(string code) => PlainCSharp.Ask(PlainCSharp.Open, "Session.Open", code, PlainCSharp.NoPort);
 

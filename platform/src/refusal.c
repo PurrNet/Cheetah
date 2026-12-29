@@ -149,6 +149,10 @@ void purr_refusal_text(char out[PURR_REFUSAL_BYTES], const purr_front front, con
         SAY("%s: the game's own network names its matches, so it takes no room code. Set the name where that network is set up, "
             "and open without a code.", call);
         break;
+    case PURR_REFUSED_NETWORK_CODE:
+        SAY("%s: \"%.32s\" can't be this match's code. Use up to 63 characters: the letters A to Z, digits, spaces and "
+            "symbols.", call, request->text);
+        break;
     case PURR_REFUSED_FULL:
         SAY("%s: the match this machine runs has no player's place left, so this machine's player can't join it. Try again "
             "once somebody leaves.", call);
