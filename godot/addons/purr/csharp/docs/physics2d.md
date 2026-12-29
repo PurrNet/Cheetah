@@ -46,7 +46,7 @@ public partial class Jumper : SimulatedRigidBody2D
 | **Linear** and **Angular Damp**, Combine or Replace | The project's default (0.1 and 1) plus the body's, or the body's |
 | **Linear** and **Angular Velocity**, **Gravity Scale**, **Lock Rotation**, **Continuous CD**, **Can Sleep** off, **Sleeping** | What it starts at, the same scale, no turn, swept against every body, never sleeps, starts asleep |
 | A `PhysicsMaterial`'s **Friction** and **Bounce** (with none, a friction of 1) | The same, on each shape |
-| A `TileMapLayer` whose TileSet has a physics layer | A static body of that layer and mask. Tiles whose one polygon is the whole square are merged into as few boxes as rows and columns allow; every other tile's polygons are their own, turned and flipped as the cell is |
+| A `TileMapLayer` whose TileSet has a physics layer | A static body of that layer and mask. Tiles whose one polygon is the whole square are one surface, so nothing catches on the seams between tiles that lie flat; every other tile's polygons are their own, turned and flipped as the cell is |
 | **One Way Collision**, on a shape or a tile's polygon | A one-way shape (One-way platforms, below) |
 | **Collision Layer** and **Collision Mask** | The same, met by Godot's rule, as in [3D](physics.md) |
 
@@ -250,8 +250,8 @@ Tick **Rewind** in the Inspector of each body that can be shot (or set `Rewind =
 - **Damping** slows a body by `v / (1 + c dt)` where Godot's slows it by `v (1 - c dt)`, and the physics takes four
   steps a tick.
 - **A body's center of mass is where its shapes are**, as Godot's Auto.
-- **A `TileMapLayer`'s tiles are merged only where a tile's one polygon is its whole square**, in a square TileSet;
-  isometric and hexagonal sets' tiles are each their own. Whole-square one-way tiles are merged along a row only.
+- **A `TileMapLayer`'s tiles are one surface only where a tile's one polygon is its whole square**, in a square TileSet;
+  slopes and isometric and hexagonal sets' tiles are each their own. Whole-square one-way tiles are merged along a row.
 - **A 2D node's `hidden` signal** is sent as the entity goes, as the 3D bases' is; Godot also sends it as the node is
   hidden.
 - **The runner freezes each `RigidBody2D` it shows** and sets each node's place from its body.
