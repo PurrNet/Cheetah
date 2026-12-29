@@ -296,6 +296,10 @@ void CheckPlay(UGameInstance* Game, UWorld* World)
 	Check(Match->GetCorrectionSmoothing() == 1, TEXT("corrections are as soft as the settings say"));
 	Match->SetCorrectionSmoothing(0.5f);
 	Check(Match->GetCorrectionSmoothing() == 0.5f, TEXT("until the game says otherwise"));
+	Check(Match->GetLateJoiners() == EPurrLateJoiners::Checked && Match->GetLateJoinLimit() == 20, TEXT("late joiners are as the settings say"));
+	Match->SetLateJoinLimit(60);
+	Match->SetLateJoiners(EPurrLateJoiners::AlwaysChecked);
+	Check(Match->GetLateJoiners() == EPurrLateJoiners::AlwaysChecked && Match->GetLateJoinLimit() == 60, TEXT("until the game says otherwise, too"));
 	Frames(60);
 	const int32 Shown = Match->GetTick();
 	Check(!Match->GetSeparateThread(), TEXT("the simulation runs on the game's thread"));

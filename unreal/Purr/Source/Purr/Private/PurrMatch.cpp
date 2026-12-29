@@ -200,6 +200,7 @@ bool UPurrMatch::Load(const FString& Folder)
 	}
 	SetDesyncCheck(GetDefault<UPurrSettings>()->bDesyncCheck);
 	Native().correction_smoothing(Match, GetCorrectionSmoothing());
+	SayLateJoin();
 	bChecksJoins = !GetDefault<UPurrSettings>()->Authenticator.IsNull();
 	if (bChecksJoins)
 	{
@@ -395,6 +396,47 @@ void UPurrMatch::SetCorrectionSmoothing(float Smoothing)
 float UPurrMatch::GetCorrectionSmoothing() const
 {
 	return CorrectionSmoothing.Get(GetDefault<UPurrSettings>()->CorrectionSmoothing);
+}
+
+void UPurrMatch::SetLateJoiners(EPurrLateJoiners How)
+{
+	LateJoiners = How;
+	SayLateJoin();
+}
+
+EPurrLateJoiners UPurrMatch::GetLateJoiners() const
+{
+	return LateJoiners.Get(GetDefault<UPurrSettings>()->LateJoiners);
+}
+
+void UPurrMatch::SetLateJoinLimit(int32 Seconds)
+{
+	if (Seconds < 1 || Seconds > 3600)
+	{
+		UE_LOG(LogPurr, Error, TEXT("SetLateJoinLimit takes 1 to 3600 seconds, not %d. For no limit, call SetLateJoiners with AlwaysChecked."), Seconds);
+		return;
+	}
+	if (GetLateJoiners() != EPurrLateJoiners::Checked)
+	{
+		UE_LOG(LogPurr, Error, TEXT("SetLateJoinLimit is only used with Late Joiners at Checked, and it's %s. Call SetLateJoiners with Checked first."), GetLateJoiners() == EPurrLateJoiners::AlwaysChecked ? TEXT("Always Checked") : TEXT("Never Checked"));
+		return;
+	}
+	LateJoinLimit = Seconds;
+	SayLateJoin();
+}
+
+int32 UPurrMatch::GetLateJoinLimit() const
+{
+	return LateJoinLimit.Get(FMath::Clamp(GetDefault<UPurrSettings>()->LateJoinLimit, 1, 3600));
+}
+
+void UPurrMatch::SayLateJoin()
+{
+	if (Match && (LateJoiners.IsSet() || LateJoinLimit.IsSet())) // Else the build's own, which has the settings
+	{
+		const EPurrLateJoiners How = GetLateJoiners();
+		Native().late_join(Match, How == EPurrLateJoiners::Checked ? GetLateJoinLimit() : How == EPurrLateJoiners::AlwaysChecked ? -1 : -2); // As purr_embed_late_join takes it
+	}
 }
 
 void UPurrMatch::SetSeparateThread(bool bOn)
@@ -1744,6 +1786,7 @@ FPurrStatus UPurrMatch::ReadStatus() const
 	Out.PingMs = int32(Now.ping_ms);
 	Out.Tick = int32(Now.predicted_tick);
 	Out.AheadTicks = int32(Now.ahead_ticks);
+	Out.JoinProgress = Now.join_progress;
 	Out.DelayTicks = int32(Now.delay_ticks);
 	Out.Desyncs = Now.resyncs;
 	Out.SentRate = Now.sent_rate;
@@ -1782,6 +1825,11 @@ TArray<FPlayerID> UPurrMatch::GetPlayers() const
 EPurrSessionState UPurrMatch::GetState() const
 {
 	return EPurrSessionState(StatusNow().state);
+}
+
+float UPurrMatch::GetJoinProgress() const
+{
+	return StatusNow().join_progress;
 }
 
 int32 UPurrMatch::GetPing() const

@@ -845,6 +845,13 @@ void purr_embed_timeout(purr_embed *e, const uint32_t seconds)
     if (purr_run_session) purr_session_set_timeout(purr_run_session, purr_run_settings.timeout);
 }
 
+void purr_embed_late_join(purr_embed *e, const int32_t how)
+{
+    if (!here(e)) return;
+    purr_run_settings.late_join = how < PURR_LATE_JOIN_NEVER ? 0 : how > PURR_LATE_JOIN_MOST ? PURR_LATE_JOIN_MOST : how;
+    if (purr_run_session) purr_session_set_late_join(purr_run_session, purr_run_settings.late_join);
+}
+
 void purr_embed_tick_rate(purr_embed *e, const uint32_t rate)
 {
     if (!here(e)) return;
@@ -918,7 +925,7 @@ bool purr_embed_consensus_room(purr_embed *e, const uint32_t serial, const char 
         return true;
     }
     purr_consensus_room want = {.route = &to, .players = purr_game_players(game), .tick_rate = purr_run_rate(),
-                                .registers = purr_run_registers};
+                                .registers = purr_run_registers, .late_join = purr_run_late_join()};
     memcpy(want.simulation, purr_game_simulation(game), 32);
     if (!purr_platform_consensus_begin(&want, &network.room, &network.relay)) return false;
     network.carried = true;
@@ -1032,7 +1039,7 @@ const uint8_t *purr_embed_network_out(purr_embed *e, uint32_t *size)
     return network.out;
 }
 
-// --tick-rate <n>, --timeout <n>, --seed <n>, --data-dir <folder>, --network <bytes> [--says-lost], --hosting <consensus|player|dedicated|single>, --region <name>, --room <code>, joined network conditions, a sharded game's --shards <n>
+// --tick-rate <n>, --timeout <n>, --late-joiners <always|never|n>, --seed <n>, --data-dir <folder>, --network <bytes> [--says-lost], --hosting <consensus|player|dedicated|single>, --region <name>, --room <code>, joined network conditions, a sharded game's --shards <n>
 // and --shard-width <w> from `desc`'s command line, as purr/run.h and purr run
 // read them, but a bad one is left out with a line saying so: the program Purr
 // is inside of goes on.
@@ -1114,6 +1121,18 @@ static void embed_options(const purr_embed_desc *desc)
             } else {
                 problem("purr: --timeout ignored; it takes a whole number of seconds from %u to %u, not '%s'",
                         PURR_TIMEOUT_LEAST, PURR_TIMEOUT_MOST, value);
+            }
+            i++;
+        } else if (strcmp(arg, "--late-joiners") == 0) {
+            char *end = NULL;
+            const unsigned long seconds = strtoul(value, &end, 10);
+            if (strcmp(value, "always") == 0) purr_run_settings.late_join = PURR_LATE_JOIN_ALWAYS;
+            else if (strcmp(value, "never") == 0) purr_run_settings.late_join = PURR_LATE_JOIN_NEVER;
+            else if (end != value && !*end && value[0] >= '0' && value[0] <= '9' && seconds >= 1ul && seconds <= PURR_LATE_JOIN_MOST) {
+                purr_run_settings.late_join = (int32_t)seconds;
+            } else {
+                problem("purr: --late-joiners ignored; it takes always, never, or the whole seconds from 1 to %d a joining player "
+                        "may take to check the match, not '%s'", PURR_LATE_JOIN_MOST, value);
             }
             i++;
         } else if (strcmp(arg, "--tick-rate") == 0) {
@@ -3390,6 +3409,7 @@ void purr_embed_status_of(const purr_embed *e, purr_embed_status *out)
         .received_rate = measured ? rates.received_rate : 0u,
         .again_rate = measured ? rates.again_rate : 0u,
         .ahead_ticks = c->predicted_tick > c->verified_tick ? c->predicted_tick - c->verified_tick : 0u,
+        .join_progress = c->join_progress,
         .consensus = purr_run_consensus_room == CONSENSUS_OPENING || purr_run_room_first ? 1u
                    : purr_run_consensus_room == CONSENSUS_IN || (purr_run_supplied_consensus && purr_run_network.on) ? 2u : 0u,
     };

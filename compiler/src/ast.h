@@ -2529,6 +2529,7 @@ typedef struct program {
     decl *view_time;
     uint32_t max_players;      // maxPlayers, or 0 where it isn't set: PURR_PLAYERS_DEFAULT
     uint32_t timeout;          // timeout, in seconds, or 0 where it isn't set: PURR_TIMEOUT_DEFAULT
+    int late_join;             // lateJoiners and lateJoinLimit as purr_game.late_join has them, or 0 where neither is set
     const expr *title;         // title, the text it's set to, or NULL
     const expr *app_id;        // appId, likewise
     const expr *version;       // version, likewise
@@ -2546,6 +2547,7 @@ typedef struct program {
     bool debug_views;          // debugViews: hosts show their debug views when asked
     bool ticks_alongside;      // ticksAlongsideViews: the host's ticks run beside the frames that draw
     decl *prediction;          // The built-in enum Prediction
+    decl *late_joiners;        // The built-in enum LateJoiners
     // Shards (`settings { shards = true; reach = 64; }`)
     VEC(uint16_t) heap_ids; // The ids of the match's heaps, ascending from 0, the match's own: its slots (purr/heap.h)
     bool shards;

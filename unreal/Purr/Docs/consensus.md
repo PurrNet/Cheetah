@@ -6,6 +6,40 @@ In a Consensus room, **every player is a client**. The relay runs the clock and 
 same set of inputs for everyone. Each machine predicts its own actions, then corrects its simulation if
 the agreed inputs differ. The person who created the room can leave and everyone else can keep playing.
 
+## Late joiners
+
+Someone who joins a match under way has to get its state from somewhere. If another player simply sent theirs, a cheater
+could send a changed one. So the late joiner's machine plays the match again from its start, in the background and much
+faster than it was played, and gets the right one by itself. In a long match that takes a while. You choose what matters
+more:
+
+| Late Joiners | What a late joiner does | Good for |
+|---|---|---|
+| **Checked**, the default | Plays the match from its start. If that would take longer than the **Late Join Limit**, 20 seconds unless you change it, takes a player's copy instead. If two or more players have the same state, takes that right away | Most games |
+| **Always Checked** | Plays the match from its start, however long it takes. Never takes a copy | Competitive games |
+| **Never Checked** | Takes a player's copy right away | The fastest joins, among friends |
+
+Each player's own game decides, so a cheater who opens the room can't loosen it for the others.
+
+Set it in **Project Settings > Plugins > PurrNet Cheetah**. Code can change it before a join.
+
+For example, a game can always check its ranked matches, and show how far the join is:
+
+```cpp
+UPurrMatch* Match = GetGameInstance()->GetSubsystem<UPurrMatch>(); // Blueprint nodes too
+Match->SetLateJoiners(EPurrLateJoiners::AlwaysChecked);
+Match->Join(Code);
+
+// Each frame: 0 to 1, and 1 once this player is in
+Bar->SetPercent(Match->GetJoinProgress());
+```
+
+With **Always Checked**, a join can fail, and the player [is told why](who-joins.md#show-why-a-join-failed):
+
+- **The match has gone on too long.** The relay keeps a match's inputs for hours, not forever: about two and a half hours
+  for 16 players who aim all the time, and many more with fewer players or with keys alone.
+- **Their machine is too slow** to ever catch up with the match.
+
 ## Watch a match again
 
 purrnet.dev can play a room's match again, on your project's **Matches** page. It needs a build of the same simulation, made

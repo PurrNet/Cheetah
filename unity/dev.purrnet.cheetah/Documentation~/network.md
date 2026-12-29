@@ -337,6 +337,7 @@ These are fields of `PurrEmbedStatus` in `PurrNet.Cheetah.Unity`.
 | `player` | This machine's match player number, zero if unassigned |
 | `server`, `open` | Nonzero when this machine runs the server and when the match accepts joins, respectively. Solo play has `server != 0` and `open == 0` |
 | `verifiedTick`, `predictedTick` | Ticks confirmed by the server and ticks run locally including prediction |
+| `joinProgress` | How far this machine is on its way into the match, 0 to 1: 1 once it's in |
 | `delayTicks`, `pingMs` | Local input delay in ticks and network round trip in milliseconds |
 | `sentBytes`, `receivedBytes` | Bytes sent and received by the session |
 | `againTicks` | Predicted ticks run again after a correction or wrong guess |

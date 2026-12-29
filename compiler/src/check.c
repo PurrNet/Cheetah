@@ -18408,9 +18408,16 @@ static void check_startup(checker *c)
     prog->by_name.first = prog->by_c_name.first = prog->in_folders.first = NULL;
 }
 
+decl *setting_enum(const program *prog, const setting *s)
+{
+    return s->kind != TY_ENUM ? NULL : strcmp(s->name, "lateJoiners") == 0 ? prog->late_joiners : prog->prediction;
+}
+
 static void check_settings(checker *c)
 {
     program *prog = c->prog;
+    int64_t late_joiners = 0; // LateJoiners.Checked
+    loc late_limit_at = {0};
     for (int b = 0; b < prog->settings.count; b++) {
         const decl *block = prog->settings.items[b];
         c->unit = block->unit;
@@ -18428,8 +18435,7 @@ static void check_settings(checker *c)
                           STR_ARG(f->name));
                 continue;
             }
-            // An enum setting is one of the engine's enums: `prediction` a Prediction
-            f->type = (type){s->kind, s->kind == TY_ENUM ? prog->prediction : NULL};
+            f->type = (type){s->kind, setting_enum(prog, s)};
             const field *other = set_before(prog, b, i);
             if (other) {
                 diag_error(f->at, "'" STR_FMT "' is set twice", STR_ARG(f->name));
@@ -18495,6 +18501,24 @@ static void check_settings(checker *c)
                     diag_error(value->at, "timeout must be 2 to 3600 seconds, not %lld", (long long)seconds);
                 } else {
                     prog->timeout = (uint32_t)seconds;
+                }
+            } else if (str_eq_c(f->name, "lateJoiners")) {
+                if (!fold_int(value, &late_joiners) || late_joiners < 0 || late_joiners > 2) {
+                    late_joiners = 0;
+                    diag_error(value->at, "lateJoiners must be 'LateJoiners.Checked', 'LateJoiners.AlwaysChecked' or "
+                               "'LateJoiners.NeverChecked'");
+                }
+            } else if (str_eq_c(f->name, "lateJoinLimit")) {
+                int64_t seconds;
+                if (!fold_int(value, &seconds)) {
+                    diag_error(value->at, "lateJoinLimit must be a constant whole number of seconds, like 'lateJoinLimit = 60;'");
+                } else if (seconds < 1 || seconds > PURR_LATE_JOIN_MOST) {
+                    diag_error(value->at, "lateJoinLimit must be 1 to %d seconds, not %lld", PURR_LATE_JOIN_MOST, (long long)seconds);
+                    if (seconds < 1) diag_note("to take a player's copy of the match right away, set 'lateJoiners = LateJoiners.NeverChecked;'");
+                    else diag_note("for no time limit, set 'lateJoiners = LateJoiners.AlwaysChecked;'");
+                } else {
+                    prog->late_join = (int)seconds;
+                    late_limit_at = f->at;
                 }
             } else if (str_eq_c(f->name, "hostMigration")) {
                 const expr *known = bool_literal(value);
@@ -18593,6 +18617,12 @@ static void check_settings(checker *c)
         diag_error(prog->shard_range_at, "reach needs 'shards = true;'");
     }
     if (prog->shards && prog->shard_range > 0.0) ensure_shards(prog);
+    if (late_joiners && late_limit_at.line) {
+        diag_error(late_limit_at, "lateJoinLimit needs 'lateJoiners = LateJoiners.Checked;': %s",
+                   late_joiners == 1 ? "LateJoiners.AlwaysChecked has no time limit" : "LateJoiners.NeverChecked checks nothing");
+        diag_note("remove one of the two");
+    }
+    if (late_joiners) prog->late_join = late_joiners == 1 ? PURR_LATE_JOIN_ALWAYS : PURR_LATE_JOIN_NEVER;
     if (prog->predict_range > 0.0 && prog->owned_prediction) {
         diag_error(prog->predict_range_at, "predictionRange needs 'prediction = Prediction.Rollback;': "
                    "Prediction.Owned ignores it");
@@ -22865,6 +22895,18 @@ static void add_builtins(program *prog)
     vec_push(prediction->members, owned_member);
     prog->prediction = prediction;
 
+    // enum LateJoiners: how a player joins a Consensus match under way, the `lateJoiners` setting
+    decl *late_joiners = NEW(decl);
+    late_joiners->kind = DECL_ENUM;
+    late_joiners->name = str_from("LateJoiners");
+    late_joiners->builtin = true;
+    static const char *const late_joiner_names[] = {"Checked", "AlwaysChecked", "NeverChecked"};
+    for (int i = 0; i < (int)(sizeof late_joiner_names / sizeof late_joiner_names[0]); i++) {
+        const enum_member m = {str_from(late_joiner_names[i]), {0, 0, 0}, NULL, i};
+        vec_push(late_joiners->members, m);
+    }
+    prog->late_joiners = late_joiners;
+
     static const char *const io_errors[] = {"None", "NotFound", "AlreadyExists", "AccessDenied", "InvalidPath", "NotDirectory",
                                             "DirectoryNotEmpty", "OutOfSpace", "StorageUnavailable", "InvalidData", "Failed",
                                             "TimedOut"};
@@ -23017,6 +23059,7 @@ static void add_builtins(program *prog)
     vec_push(decls, visibility_group);
     vec_push(decls, visibility_component);
     vec_push(decls, prediction);
+    vec_push(decls, late_joiners);
     vec_push(decls, io_error);
     vec_push(decls, vertex);
     vec_push(decls, vertex3);

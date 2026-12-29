@@ -486,6 +486,7 @@ typedef struct purr_game {
 #define PURR_TIMEOUT_LEAST 2u // An update counts a second of silence at most, so one long frame alone is never a timeout
 #define PURR_TIMEOUT_MOST 3600u
     uint32_t timeout;    // timeout: seconds a machine waits for a silent one, unless its desc says. Each machine's own
+    int32_t late_join;   // lateJoiners and lateJoinLimit (purr/player.h's PURR_LATE_JOIN_), 0 for PURR_LATE_JOIN_DEFAULT. Each machine's own
     const char *title;   // title: the game's name, unless the host says
     const char *app_id;  // appId: stable identity for this game's local saves
     bool host_migration; // Whole-world games only: another machine can take over a room's match.
@@ -969,6 +970,7 @@ typedef struct purr_client_desc {
     // (purr_game.tick_rate), or else 60. One it joins says its own, which this client then runs at.
     uint32_t tick_rate;
     uint32_t timeout; // Seconds of the server's silence before it gives up; 0 for the game's (purr_game.timeout), or else 5
+    int32_t late_join; // How it joins a Consensus match under way; 0 for the game's (purr_game.late_join)
     // Ticks its inputs wait at the server at the least, before their tick
     // runs: 0 on the server's machine, 1 or more over a network. The server
     // says how long they waited, and the client keeps the least of that at
@@ -1020,6 +1022,9 @@ typedef struct purr_client_desc {
 
 typedef struct purr_client_status {
     purr_session_state state;
+    // How far it is on its way into the match, 0 to 1, for a loading bar: the world as it comes, and in a Consensus room
+    // the ticks before this player came as they're run. It never goes back while one join lasts. 1 once connected
+    float join_progress;
     purr_disconnect_reason reason; // Once it's offline again
     purr_player_id player;         // This machine's player, once connected
     // The network's round trip to the server: from when this machine sent to
@@ -1159,6 +1164,7 @@ typedef struct purr_session_desc {
     const purr_game *game;
     uint32_t tick_rate; // The matches it starts: 0 for the game's at the time (purr_game.tick_rate), or else 60
     uint32_t timeout;   // Seconds it waits for a silent machine: 0 for the game's (purr_game.timeout), or else 5
+    int32_t late_join;  // How it joins a Consensus match under way: 0 for the game's (purr_game.late_join)
     purr_sample_fn sample;
     void *user;
     const purr_jobs *jobs;    // Threads to run ticks on (purr/jobs.h), or NULL: this one
@@ -1334,6 +1340,10 @@ void purr_session_set_timeout(purr_session *s, uint32_t seconds);
 // ...and what that comes to in the match it is in: 0 on a network that says itself when a connection is lost
 // (purr_transport.says_lost), where silence drops nobody.
 uint32_t purr_session_timeout(const purr_session *s);
+// How this machine joins a Consensus match under way (0: the game's), from its next join on...
+void purr_session_set_late_join(purr_session *s, int32_t late_join);
+// ...and what that comes to: seconds, or PURR_LATE_JOIN_ALWAYS or _NEVER. The room's adapter tells the relay.
+int32_t purr_session_late_join(const purr_session *s);
 // A match in a consensus room on `network` (PurrLay's relay): the supplied adapter owns admission and provides
 // ordered decisions. This entry point bypasses the server datagram handshake. A player who comes late starts from
 // another player's world: one the relay keeps a copy of, of up to PURR_CONSENSUS_SNAPSHOT_BYTES, or one it passes on

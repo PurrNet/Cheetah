@@ -23,7 +23,7 @@ typedef struct purr_embed purr_embed;
 
 // What another language binds against: a change to anything here that it lays
 // out or calls changes the number, and purr_embed_abi says it.
-#define PURR_EMBED_ABI 69u
+#define PURR_EMBED_ABI 70u
 uint32_t purr_embed_abi(void);
 
 typedef struct purr_embed_desc {
@@ -174,11 +174,15 @@ typedef struct purr_embed_status {
     uint32_t received_rate;
     uint32_t again_rate;     // Ticks a second
     uint32_t ahead_ticks;    // Ticks this machine has run past the last confirmed one
+    // How far this machine is on its way into the match, 0 to 1, for a loading bar (purr_client_status): it never goes
+    // back while one join lasts, and is 1 in the match
+    float join_progress;
+    uint8_t purr_pad_end[4];
 } purr_embed_status;
 
 #define PURR_EMBED_RATE_SECONDS 0.25
 
-_Static_assert(sizeof(purr_embed_status) == 60 + PURR_NETWORK_ADDRESS_BYTES + PURR_MESSAGE_BYTES + 28,
+_Static_assert(sizeof(purr_embed_status) == 60 + PURR_NETWORK_ADDRESS_BYTES + PURR_MESSAGE_BYTES + 36,
                "purr_embed_status has no padding the compiler adds");
 
 // Starts the game, and the match its command line asks for or Main's, as
@@ -995,6 +999,12 @@ void purr_embed_tick_rate(purr_embed *e, uint32_t rate);
 // setting), at once, in a match that runs too. The command line's `--timeout <n>` (purr_embed_desc.argv) says the same
 // from the start.
 void purr_embed_timeout(purr_embed *e, uint32_t seconds);
+
+// How this machine joins a Consensus match under way, from its next join on: the seconds (1 to 3600) it may take to run
+// every tick since the start itself before one player's copy of the world will do, -1 to run them all however long that
+// takes, -2 for a copy right away, 0 for the game's lateJoiners and lateJoinLimit. The command line's
+// `--late-joiners <always|never|seconds>` (purr_embed_desc.argv) says the same from the start.
+void purr_embed_late_join(purr_embed *e, int32_t how);
 
 // Whether the supplied network watches its connections and says each one it loses (purr_embed_network_peer with false,
 // purr_embed_network_failed): then nobody in a match on it is dropped for silence, however long, and its own timeout
