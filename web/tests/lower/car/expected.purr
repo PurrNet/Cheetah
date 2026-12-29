@@ -4,6 +4,7 @@ using Box3D;
 settings
 {
     title = "car";
+    rightHanded = true;
 }
 
 scene Main { }

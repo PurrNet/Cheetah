@@ -66,6 +66,18 @@ func _process(_delta: float) -> bool:
 	_near(failures, "a RectangleShape2D cast down onto the floor goes this much of the way", probe.dropped, 0.47, 0.002)
 	if probe.crowd != 2:
 		failures.append("a circle of radius 60 around the resting crate should overlap the crate and the floor (2 bodies, not the Zone, an area), and overlapped %d" % probe.crowd)
+	# What every input carries of the canvas, in the game's pixels
+	var camera := scene.get_node("Camera") as Camera2D
+	var size := root.get_visible_rect().size
+	var up := Vector2.UP.rotated(camera.rotation)
+	if not probe.flat:
+		failures.append("a 2D match's PlayerCamera is orthographic, and it says it isn't")
+	_near(failures, "the player's camera is where the Camera2D is, x", probe.eye.x, camera.position.x, 0.02)
+	_near(failures, "...and y", probe.eye.y, camera.position.y, 0.02)
+	_near(failures, "...its up is the screen's, x", probe.above.x, up.x, 0.0001)
+	_near(failures, "...and y", probe.above.y, up.y, 0.0001)
+	_near(failures, "...as tall as what the screen shows", probe.tall, size.y / camera.zoom.y, 0.2)
+	_near(failures, "...in the screen's shape", probe.shape, size.x / size.y, 0.001)
 	return _end(failures)
 
 

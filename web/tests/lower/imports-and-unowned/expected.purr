@@ -3,6 +3,7 @@
 settings
 {
     title = "imports-and-unowned";
+    rightHanded = true;
 }
 
 scene Main { }

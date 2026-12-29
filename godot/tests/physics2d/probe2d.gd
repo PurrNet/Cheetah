@@ -3,7 +3,7 @@ extends SimulatedAnimatableBody2D
 
 # Test-only: the rig's queries (rig2d.tscn), each tick, which play_physics2d.gd reads: a ray down at the crate, one at
 # the TileMapLayer's platform, one with a mask of layer 2 (which nothing is on), a rectangle cast down onto the floor
-# and a circle around the crate at rest
+# and a circle around the crate at rest. And what the player's camera shows: the rig's Camera2D, moved, turned and zoomed
 
 var crate_top := 0.0
 var tile_top := 0.0
@@ -11,12 +11,23 @@ var blind := true
 var up := 0.0
 var dropped := -1.0
 var crowd := -1
+var eye := Vector3.ZERO
+var above := Vector3.ZERO
+var tall := 0.0
+var shape := 0.0
+var flat := false
 
 
 #@simulate
 func _step(_delta: float) -> void:
 	# Keep parity with the unscaled twin while making the riders and platforms wait for the match's step.
 	Match.time_scale = 1.0
+	var seen := PlayerCamera.of(1)
+	eye = seen.position
+	above = seen.rotation * Vector3.UP
+	tall = seen.size
+	shape = seen.aspect
+	flat = seen.orthographic
 	var space := get_world_2d().direct_space_state
 	var down := space.intersect_ray(PhysicsRayQueryParameters2D.create(Vector2(-300.0, -1000.0), Vector2(-300.0, 1000.0)))
 	if down:

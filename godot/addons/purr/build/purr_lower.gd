@@ -592,14 +592,15 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_cur_class = ""
 	_find_workers(scripts, ordered, system_scripts)
 	_emit("// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.", "", 0)
-	_emit("settings { title = \"%s\"; tickRate = %d; maxPlayers = %d;%s%s%s%s%s }" % [_escape(title),
+	_emit("settings { title = \"%s\"; tickRate = %d; maxPlayers = %d;%s%s%s%s%s%s }" % [_escape(title),
 		tick_rate(),
 		maxi(max_players, 1),
 		" hostMigration = true;" if host_migration else "",
 		"" if propagate_ownership else " propagateOwnership = false;",
 		(" timeout = %d;" % clampi(timeout, 2, 3600)) if timeout != DEFAULT_TIMEOUT else "",
 		(" maxRewind = %s;" % _float(max_rewind)) if max_rewind > 0.0 else "",
-		prediction_setting(prediction)], "", 0)
+		prediction_setting(prediction),
+		world_settings(flat_places)], "", 0)
 	_emit("scene Main { }", "", 0)
 	_emit("component GodotSource { int node; } // Which node of the main scene an entity stands for", "", 0)
 	_emit("component GodotScene { int scene; } // Which scene an entity code instantiated stands for", "", 0)
@@ -5847,6 +5848,17 @@ static func _float3(v: Vector3) -> String:
 static func _quat(q: Quaternion) -> String:
 	return "quaternion(%s, %s, %s, %s)" % [_float(q.x), _float(q.y), _float(q.z), _float(q.w)]
 
+
+
+# Godot's world, which a replay of the match is shown by: its z goes the other way than Unity's, and in 2D its y goes down,
+# in pixels
+static func world_settings(is_flat: bool) -> String:
+	return " yDown = true; meter = %d;" % int(PIXELS_PER_METER) if is_flat else " rightHanded = true;"
+
+
+# How many pixels a meter is in the match, 0 for one in 3D: what the runner says the player's view of a 2D one by
+static func pixels(is_flat: bool) -> int:
+	return int(PIXELS_PER_METER) if is_flat else 0
 
 
 # What the game's settings say of its prediction: nothing where it's rollback, which it is by default

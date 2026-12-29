@@ -88,6 +88,7 @@ if (browser) run("...and drawn by PixiJS 3D's renderers, with a 2D HUD over them
 ]);
 run('the oldest version of each renderer (tests/oldest.mjs)', process.execPath, [join(web, 'tests', 'oldest.mjs')]);
 run('taps shorter than a frame (tests/input.mjs)', process.execPath, [join(web, 'tests', 'input.mjs')]);
+run('a page that never says its camera (tests/camera_missing.mjs)', process.execPath, [join(web, 'tests', 'camera_missing.mjs')]);
 run("purr-relay's copy of the relay (tests/relay_copy.mjs)", process.execPath, [join(web, 'tests', 'relay_copy.mjs')]);
 run('time travel & inspect (tests/time_travel.mjs)', process.execPath, [join(web, 'tests', 'time_travel.mjs')]);
 run('a project lowered again as it changes (tests/relower.mjs)', process.execPath, [join(web, 'tests', 'relower.mjs')]);

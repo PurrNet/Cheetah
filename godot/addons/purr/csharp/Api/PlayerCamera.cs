@@ -1,5 +1,5 @@
-// What each player's camera sees, as their input says: the runner sends this machine's current Camera3D in every
-// input, whatever the game reads, so simulated code reads any player's. The simulation's
+// What each player's camera sees, as their input says: the runner sends this machine's current Camera3D, or a 2D
+// match's canvas, in every input, whatever the game reads, so simulated code reads any player's. The simulation's
 // PurrPlayerCamera, by Godot's names.
 
 using System;
@@ -39,7 +39,8 @@ namespace PurrNet.Cheetah
 
         /// <summary>
         /// The player's camera as their input in this tick says. A player who isn't in the match gives the host's.
-        /// Zeros before their first input, and where their viewport has no current Camera3D.
+        /// Zeros before their first input, and where their viewport has no current Camera3D. In a 2D match it's what
+        /// their viewport shows of the canvas: Position is its middle and Size its height, in pixels.
         /// </summary>
         public static PlayerCamera Of(PlayerID player) => throw PlainCSharp.Simulated("PlayerCamera.Of");
     }

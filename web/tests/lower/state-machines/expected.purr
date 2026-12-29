@@ -3,6 +3,7 @@
 settings
 {
     title = "state-machines";
+    rightHanded = true;
 }
 
 scene Main { }

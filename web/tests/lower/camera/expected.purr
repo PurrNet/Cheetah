@@ -3,6 +3,7 @@
 settings
 {
     title = "camera";
+    rightHanded = true;
 }
 
 scene Main { }

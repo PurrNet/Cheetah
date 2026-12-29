@@ -650,6 +650,7 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 			_system_signals[sig] = {}
 	_of_csharp = data.get("host", "") == "godot-csharp"
 	_turns = data.get("turns", false)
+	_pixels = float(data.get("pixels", 0))
 	_load_screen(data.get("screen", {}))
 	_collect_watched_classes()
 
@@ -918,12 +919,16 @@ func _load_screen(screen: Dictionary) -> void:
 # Each frame before the match's: this machine's current Camera3D, which every input carries, as
 # the platform wants one said on every engine: metres, and the degrees its turn has in YXZ order as one looking along its
 # +z (Godot's looks along its -z: its basis times half a turn about its own y); the vertical field of view and half the
-# orthogonal view's height, converted where the camera keeps its width. With no current camera the last one's is kept
+# orthogonal view's height, converted where the camera keeps its width. With no current camera the last one's is kept.
+# A 2D match has its canvas's view instead
 func _sample_camera(viewport: Viewport, size: Vector2) -> void:
 	if schema != _camera_schema:
 		_camera_schema = schema
 		_camera_sent = schema != null and schema.type_named("PurrCameraNow") >= 0
 	if not _camera_sent:
+		return
+	if _pixels > 0.0:
+		_sample_canvas(viewport, size)
 		return
 	var cam := viewport.get_camera_3d()
 	if cam == null:
@@ -938,6 +943,22 @@ func _sample_camera(viewport: Viewport, size: Vector2) -> void:
 		height = height / aspect
 	simulation.player_camera(p.x, p.y, p.z, rad_to_deg(turned.x), rad_to_deg(turned.y), rad_to_deg(turned.z), fov, aspect,
 			cam.near, cam.far, height, cam.projection == Camera3D.PROJECTION_ORTHOGONAL)
+
+
+## How many pixels a metre of the match is, 0 for one in 3D (godot.json's `pixels`)
+var _pixels := 0.0
+
+# A 2D match's camera is its canvas, wherever a Camera2D or the game's own code has put it: an orthogonal view from ten
+# metres in front of the game along +z, whose up is the screen's (y goes down, so one that isn't turned is half a turn round)
+func _sample_canvas(viewport: Viewport, size: Vector2) -> void:
+	var seen := viewport.get_canvas_transform().affine_inverse()
+	var middle := seen * (size * 0.5) / _pixels
+	var up := seen.basis_xform(Vector2(0.0, size.y * -0.5)) / _pixels
+	var right := seen.basis_xform(Vector2(size.x * 0.5, 0.0)) / _pixels
+	if up.is_zero_approx():
+		return
+	simulation.player_camera(middle.x, middle.y, -10.0, 0.0, 0.0, rad_to_deg(atan2(-up.x, up.y)), 0.0, right.length() / up.length(),
+			0.0, 20.0, up.length(), true)
 
 
 # Half a turn about y: a camera looking along its -z as one looking along its +z, up still its +y

@@ -3,6 +3,7 @@
 settings
 {
     title = "plain-families-more";
+    rightHanded = true;
 }
 
 scene Main { }

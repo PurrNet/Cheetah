@@ -317,8 +317,9 @@ static void gen_replay_play(gen *g)
     sb_put(o, "\n");
     for (int i = 0; i < read.count; i++) gen_play_reader(g, read.items[i]);
 
-    sb_printf(&schema, "{\"version\":1,\"players\":%u,\"tickRate\":%u,\"input\":",
-              (unsigned)(prog->max_players ? prog->max_players : PURR_PLAYERS_DEFAULT), (unsigned)(prog->tick_rate ? prog->tick_rate : 60u));
+    sb_printf(&schema, "{\"version\":1,\"players\":%u,\"tickRate\":%u,\"world\":{\"meter\":%.9g,\"zUp\":%s,\"rightHanded\":%s,\"yDown\":%s},\"input\":",
+              (unsigned)(prog->max_players ? prog->max_players : PURR_PLAYERS_DEFAULT), (unsigned)(prog->tick_rate ? prog->tick_rate : 60u),
+              (double)prog->meter, prog->z_up ? "true" : "false", prog->right_handed ? "true" : "false", prog->y_down ? "true" : "false");
     if (input) {
         gen_play_let_go(g, input);
         sb_printf(o, "bool purr_play_read_input(purr_play_reader *p, void *input)\n{\n    %s *in = input;\n    (void)in;\n", type_cname(input));

@@ -3,6 +3,7 @@
 settings
 {
     title = "inherit";
+    rightHanded = true;
 }
 
 scene Main { }

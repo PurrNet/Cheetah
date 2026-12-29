@@ -3,6 +3,7 @@
 settings
 {
     title = "inputs-several";
+    rightHanded = true;
 }
 
 scene Main { }

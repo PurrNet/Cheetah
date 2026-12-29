@@ -18368,8 +18368,9 @@ static void check_settings(checker *c)
                 const expr *known = bool_literal(value);
                 if (!known) diag_error(value->at, "propagateOwnership must be true or false");
                 else prog->owners_alone = !known->bool_value;
-            } else if (str_eq_c(f->name, "zUp")) { // Read as written, before the program is checked (compile.c, read_frame)
-                if (value->kind != E_BOOL) diag_error(value->at, "zUp must be written as true or false");
+            } else if (str_eq_c(f->name, "zUp") || str_eq_c(f->name, "rightHanded") || str_eq_c(f->name, "yDown")) {
+                // Read as written, before the program is checked (compile.c, read_frame)
+                if (value->kind != E_BOOL) diag_error(value->at, STR_FMT " must be written as true or false", STR_ARG(f->name));
             } else if (str_eq_c(f->name, "meter")) {
                 float units;
                 if ((value->kind != E_INT && value->kind != E_FLOAT) || !setting_float(value, &units, 0) || !(units > 0.0f) || units - units != 0.0f) {

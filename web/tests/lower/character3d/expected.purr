@@ -4,6 +4,7 @@ using Box3D;
 settings
 {
     title = "character3d";
+    rightHanded = true;
 }
 
 scene Main { }
