@@ -406,9 +406,10 @@ PURR_TEST(unity_kept_packages_follow_the_assets)
     PURR_CHECK(sys_exists(KEPT "/packages.kept"));
     char *scene = sys_read_file(ASSETS "/Level.unity", NULL);
     PURR_REQUIRE(scene);
-    char *animated = malloc(strlen(scene) + 256);
+    const size_t size = strlen(scene) + 256;
+    char *animated = malloc(size);
     PURR_REQUIRE(animated);
-    sprintf(animated, "%s--- !u!114 &990001\nMonoBehaviour:\n  m_Script: {fileID: 11500000, guid: " PURR_ANIMATOR_GUID ", type: 3}\n", scene);
+    snprintf(animated, size, "%s--- !u!114 &990001\nMonoBehaviour:\n  m_Script: {fileID: 11500000, guid: " PURR_ANIMATOR_GUID ", type: 3}\n", scene);
     PURR_CHECK(sys_write_text(ASSETS "/Level.unity", animated));
     PURR_CHECK(asks_for("animator"));
     PURR_CHECK(asks_for("animator"));
