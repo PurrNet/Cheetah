@@ -38191,7 +38191,7 @@ bool codegen(program *prog, const codegen_options *opts)
     // Every declaration's places: its own that the match can follow; then, with every declaration's counted (a
     // function may come after its caller), those of the functions written into it; then its own that only local
     // code hears (heard_only), after all of those; then such places of the functions written into it
-    causal_copies.count = 0;
+    memset(&causal_copies, 0, sizeof causal_copies); // Its room was the arena's of the program before
     for (int i = 0; i < prog->decls.count; i++) {
         decl *d = prog->decls.items[i];
         causal_numbering = d;
