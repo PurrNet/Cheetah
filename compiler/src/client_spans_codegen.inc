@@ -58,6 +58,7 @@
 // where they differ, and PURR_CLIENT_MEMO_OFF keeps nothing.
 
 static int client_deniable(const gen *g, int a, int *out); // client_state_codegen.inc
+static void gen_input_walk(gen *g, int a, const char *prefix, bool kept);
 static bool client_codec_heapy(const program *prog, type t, int depth);
 static int client_part_of(const gen *g, int a, int component);
 
@@ -1795,24 +1796,7 @@ static void gen_client_hash_rows(gen *g, int *deniable, int *parts)
     // Each input slot's audience: every row's, which are kept, so this only reads them
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (arch_local(g, a)) continue;
-        const int n = client_deniable(g, a, deniable);
-        sb_printf(o, "    for (uint32_t row = 0; row < rows%d; row++) {\n", a);
-        sb_printf(o, "        if (purr_row_gone(%s)) continue;\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
-        if (arch_stores(g, a, prog->owner->index)) {
-            sb_printf(o, "        %s owner;\n        memset(&owner, 0, sizeof owner);\n        (void)purr_load_%s_at(w, (purr_location){%du, row}, &owner);\n"
-                         "        const int32_t owner_index = purr_player_index(owner.player);\n",
-                      type_cname(prog->owner), type_cname(prog->owner), a);
-            sb_put(o, "        const uint32_t slot = owner_index >= 0 && (uint32_t)owner_index < PURR_GAME_PLAYERS ? (uint32_t)owner_index : PURR_GAME_PLAYERS;\n");
-        } else sb_put(o, "        const uint32_t slot = PURR_GAME_PLAYERS;\n");
-        // (a slot nobody may have already stays so: the rest of an archetype of unowned rows changes nothing)
-        sb_printf(o, "        slot_found[slot] = true;\n"
-                     "        if (memcmp(&slot_audience[slot], &(Audience){0}, sizeof(Audience)) == 0) %s;\n"
-                     "        slot_audience[slot] = purr_audience_intersect(slot_audience[slot], audience%d[row]);\n",
-                  arch_stores(g, a, prog->owner->index) ? "continue" : "break", a);
-        for (int k = 0; k < n; k++) {
-            sb_printf(o, "        slot_audience[slot] = purr_audience_intersect(slot_audience[slot], denied%d[row * %du + %du]);\n", a, (unsigned)n, (unsigned)k);
-        }
-        sb_put(o, "    }\n");
+        gen_input_walk(g, a, "slot_", true);
     }
 }
 

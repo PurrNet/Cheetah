@@ -257,35 +257,182 @@ static void gen_client_hierarchy_codec(gen *g)
     sb_put(o, "    free(colors);\n    return valid;\n}\n\n");
 }
 
+// The components of archetype `a` a recipient can be denied while it has the
+// entity (visibility.Set<T>), in component order: bit k of a mask is the k-th
+static int client_deniable(const gen *g, const int a, int *out)
+{
+    int n = 0;
+    for (int c = 0; c < g->prog->components.count; c++) {
+        if (arch_stores(g, a, c) && g->prog->components.items[c]->visibility_optional) out[n++] = c;
+    }
+    return n;
+}
+
+// What an entity of archetype `a` has to do with the input of the player who owns it, or with the server's where nobody
+// does (program.input_works, settle_inputs in visibility_check.inc)
+typedef struct input_rows {
+    bool takes;       // Some of its rows are run for with that input...
+    const char *took; // ...those this says, or every one (NULL)
+    bool whole;       // A player who can't see one isn't told the input...
+    const char *held; // ...of those this says, or every one (NULL)
+    comp_mask uses;   // ...nor one who lacks one of these that it has
+} input_rows;
+
+// Which rows of archetype `a` have the sparse components `code` needs, as C: added to `said`, a test for each code that
+// runs for some of them, or true where it runs for them all
+static bool input_rows_of(const gen *g, const int a, const decl *code, sb *said)
+{
+    sb row = {0};
+    for (int c = 0; c < g->prog->components.count; c++) {
+        if (!mask_has(code->need_mask, c) || !comp_sparse(g, c)) continue;
+        sb_printf(&row, "%s%s", row.len ? " && " : "(", presence_cell(g, "w", a, c, "row", false));
+    }
+    if (!row.len) return true;
+    sb_put(&row, ")");
+    if (!said->len || !strstr(said->data, row.data)) sb_printf(said, "%s%s", said->len ? " || " : "", row.data);
+    return false;
+}
+
+static input_rows client_input_rows(const gen *g, const int a)
+{
+    const program *prog = g->prog;
+    input_rows of = {.uses = prog->input_uses};
+    bool every_took = false, every_held = false;
+    sb took = {0}, held = {0};
+    for (int i = 0; i < prog->input_works.count; i++) {
+        const input_work *w = &prog->input_works.items[i];
+        if (!w->code) {
+            // (What was made with one may have had it taken off since)
+            const comp_mask with = w->changed ? w->with : mask_andnot(w->with, prog->removed_mask);
+            if (mask_subset(with, mask_or(prog->archetypes.items[a], prog->possible.items[a]))) of.whole = every_held = true;
+            continue;
+        }
+        if (!filters_admit(prog, w->code, a)) continue;
+        of.whole = true;
+        every_held |= input_rows_of(g, a, w->code, &held);
+        if (!w->takes) continue;
+        of.takes = true;
+        every_took |= input_rows_of(g, a, w->code, &took);
+        of.uses = mask_or(of.uses, w->own);
+    }
+    if (prog->input_hides) { // All a player owns counts
+        of.takes = of.whole = every_took = every_held = true;
+        for (int c = 0; c < prog->components.count; c++) of.uses = mask_or(of.uses, mask_bit(c));
+    }
+    comp_mask uses = mask_none();
+    for (int c = 0; c < prog->components.count; c++) {
+        if (mask_has(of.uses, c) && arch_stores(g, a, c) && prog->components.items[c]->visibility_optional) uses = mask_or(uses, mask_bit(c));
+    }
+    of.uses = uses;
+    of.took = every_took || !of.takes ? NULL : took.data;
+    of.held = every_held || !of.whole ? NULL : held.data;
+    return of;
+}
+
+// Something reads any player's camera: who sees anything of a player's is told their input (short of what's held back),
+// whatever takes it
+static bool input_told_by_sight(const program *prog)
+{
+    return prog->input_cameras && !prog->input_hides;
+}
+
+// Whether the server's input is one to tell before any row is looked at
+static const char *server_input_found(const program *prog)
+{
+    return !prog->input_hides && (prog->input_cameras || prog->input_of_server) ? "true" : "false";
+}
+
+// Archetype `a`'s part of who is told each slot's input: into <prefix>audience, who sees all that slot's input has to do
+// with, <prefix>found, whether there's any of it, and <prefix>seen, who sees anything of that player's
+// (input_told_by_sight). `kept`: who may have each row, and each component of it, is worked out already, in the hashes'
+// audience<a> and denied<a>. The one place that says it for the masks and the hashes, which have to agree
+static void gen_input_walk(gen *g, const int a, const char *prefix, const bool kept)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    const input_rows of = client_input_rows(g, a);
+    const bool owned = arch_stores(g, a, prog->owner->index), all = input_told_by_sight(prog) && owned;
+    if (!of.takes && !of.whole && !mask_any(of.uses) && !all) return; // Nothing of an input's
+    sb_printf(o, "    for (uint32_t row = 0; row < w->%s.count; row++) {\n", arch_name(g, a));
+    sb_printf(o, "        if (purr_row_gone(%s)) continue; // A hole (purr_table_remove)\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
+    if (owned) {
+        sb_printf(o, "        %s owner;\n        memset(&owner, 0, sizeof owner);\n        (void)purr_load_%s_at(w, (purr_location){%du, row}, &owner);\n"
+                     "        const int32_t owner_index = purr_player_index(owner.player);\n", type_cname(prog->owner), type_cname(prog->owner), a);
+        sb_put(o, "        const uint32_t slot = owner_index >= 0 && (uint32_t)owner_index < PURR_GAME_PLAYERS ? (uint32_t)owner_index : PURR_GAME_PLAYERS;\n");
+    } else sb_put(o, "        const uint32_t slot = PURR_GAME_PLAYERS;\n");
+    if (of.took) sb_printf(o, "        if (%s) %sfound[slot] = true;\n", of.took, prefix);
+    else if (of.takes) sb_printf(o, "        %sfound[slot] = true;\n", prefix);
+    // (A slot nobody may have already stays so: the rest of an archetype of unowned rows changes nothing)
+    sb_printf(o, "        if (memcmp(&%saudience[slot], &(Audience){0}, sizeof(Audience)) == 0) %s;\n", prefix, owned ? "continue" : "break");
+    const bool some = of.whole && of.held; // (Rows that hold nothing back are passed by where that's all they're for)
+    if (some && !all && !mask_any(of.uses)) sb_printf(o, "        if (!(%s)) continue;\n", of.held);
+    if (kept) {
+        if (of.whole || all) sb_printf(o, "        const Audience base = audience%d[row];\n", a);
+    } else {
+        sb_printf(o, "        const purr_entity e = *%s;\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
+        sb_printf(o, "        Visibility policy = {0};\n        bool has_policy = false;\n        int64_t groups[2];\n"
+                     "        const Audience base = purr_visibility_base_at(w, e, (purr_location){%du, row}, &policy, &has_policy, &walk, groups);\n", a);
+    }
+    if (all) sb_printf(o, "        %sseen[slot] = purr_audience_unite(%sseen[slot], base);\n", prefix, prefix);
+    if (of.whole) {
+        if (some && (all || mask_any(of.uses))) sb_printf(o, "        if (%s) ", of.held);
+        else sb_put(o, "        ");
+        sb_printf(o, "%saudience[slot] = purr_audience_intersect(%saudience[slot], base);\n", prefix, prefix);
+    }
+    int *deniable = arena_alloc(sizeof *deniable * ((size_t)prog->components.count + 1u));
+    const int n = client_deniable(g, a, deniable);
+    for (int k = 0; k < n; k++) {
+        const int c = deniable[k];
+        if (!mask_has(of.uses, c)) continue;
+        if (kept) {
+            sb_printf(o, "        %saudience[slot] = purr_audience_intersect(%saudience[slot], denied%d[row * %du + %du]);\n",
+                      prefix, prefix, a, (unsigned)n, (unsigned)k);
+        } else {
+            sb_printf(o, "        if (%s) %saudience[slot] = purr_audience_intersect(%saudience[slot], purr_visibility_denied_at(w, &policy, has_policy, base, %du));\n",
+                      comp_sparse(g, c) ? presence_cell(g, "w", a, c, "row", false) : "true", prefix, prefix, (unsigned)c);
+        }
+    }
+    sb_put(o, "    }\n");
+}
+
+// A player's input is told to who sees all of that player's it has to do with, and some of it
 static void gen_client_input_filter(gen *g)
 {
     const program *prog = g->prog;
     if (!prog->input) return;
     sb *o = &g->c;
+    const bool sees = input_told_by_sight(prog);
     sb_put(o, "PURR_HELPER void purr_client_input_mask(const purr_world *w, purr_player_id recipient, bool allowed[PURR_GAME_PLAYERS + 1u])\n{\n"
               "    for (uint32_t slot = 0; slot <= PURR_GAME_PLAYERS; slot++) allowed[slot] = true;\n"
               "    if (w->purr_visibility_state.client) return;\n"
               "    purr_text_use((purr_heaps *)&w->heap, NULL);\n"
               "    bool found[PURR_GAME_PLAYERS + 1u] = {0};\n");
+    sb_printf(o, "    found[PURR_GAME_PLAYERS] = %s;\n", server_input_found(prog));
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (arch_local(g, a)) continue;
+        const input_rows rows = client_input_rows(g, a), *of = &rows;
+        const bool owned = arch_stores(g, a, prog->owner->index);
+        if (!of->takes && !of->whole && !mask_any(of->uses) && !(sees && owned)) continue; // Nothing of an input's
         sb_printf(o, "    for (uint32_t row = 0; row < w->%s.count; row++) {\n", arch_name(g, a));
         sb_printf(o, "        if (purr_row_gone(%s)) continue; // A hole (purr_table_remove)\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
         sb_printf(o, "        const purr_entity e = *%s;\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
-        if (arch_stores(g, a, prog->owner->index)) {
+        if (owned) {
             sb_printf(o, "        const %s owner = purr_get_%s(w, e);\n", type_cname(prog->owner), type_cname(prog->owner));
             sb_put(o, "        const int32_t owner_index = purr_player_index(owner.player);\n"
                       "        const uint32_t slot = owner_index >= 0 && (uint32_t)owner_index < PURR_GAME_PLAYERS ? (uint32_t)owner_index : PURR_GAME_PLAYERS;\n");
         } else sb_put(o, "        const uint32_t slot = PURR_GAME_PLAYERS;\n");
-        sb_put(o, "        found[slot] = true;\n"
-                  "        if (slot == (uint32_t)purr_player_index(recipient) || !allowed[slot]) continue;\n"
-                  "        if (!purr_visibility_entity(w, e, recipient)) { allowed[slot] = false; continue; }\n");
+        if (sees) sb_put(o, "        found[slot] = found[slot] || purr_visibility_entity(w, e, recipient);\n");
+        else if (of->took) sb_printf(o, "        if (%s) found[slot] = true;\n", of->took);
+        else if (of->takes) sb_put(o, "        found[slot] = true;\n");
+        if (of->whole || mask_any(of->uses)) sb_put(o, "        if (slot == (uint32_t)purr_player_index(recipient) || !allowed[slot]) continue;\n");
+        if (of->whole) {
+            sb_printf(o, "        if (%s%s%s!purr_visibility_entity(w, e, recipient)) { allowed[slot] = false; continue; }\n",
+                      of->held ? "(" : "", of->held ? of->held : "", of->held ? ") && " : "");
+        }
         for (int c = 0; c < prog->components.count; c++) {
-            if (!arch_stores(g, a, c)) continue;
-            const decl *d = prog->components.items[c];
-            if (!d->visibility_optional) continue;
+            if (!mask_has(of->uses, c)) continue;
             sb_printf(o, "        if (purr_has_%s(w, e) && !purr_visibility_component(w, e, %du, recipient)) allowed[slot] = false;\n",
-                      type_cname(d), c);
+                      type_cname(prog->components.items[c]), c);
         }
         sb_put(o, "    }\n");
     }
@@ -310,45 +457,26 @@ static void gen_client_input_filter(gen *g)
               "    purr_text_use((purr_heaps *)&w->heap, NULL);\n"
               "    // On the heap: an audience of the most players a game takes is 8 KiB\n"
               "    Audience *audience = malloc((size_t)slots * sizeof *audience);\n    bool *found = malloc(slots);\n"
-              "    if (!audience || !found) purr_out_of_memory();\n"
-              "    for (uint32_t slot = 0; slot < slots; slot++) {\n        audience[slot] = PURR_AUDIENCE_ALL;\n        found[slot] = false;\n    }\n"
-              "    // Each row where it is, the directory through one view; and a slot nobody may have already is left alone (a\n"
-              "    // world of chunks each a few players have withholds the server's slot after two of them)\n"
-              "    static const Audience nobody = {0};\n"
-              "    purr_visibility_walk walk = {0};\n    purr_map_view_none(&walk.groups);\n");
-    for (int a = 0; a < prog->archetypes.count; a++) {
-        if (arch_local(g, a)) continue;
-        const bool owned = arch_stores(g, a, prog->owner->index);
-        sb_printf(o, "    for (uint32_t row = 0; row < w->%s.count; row++) {\n", arch_name(g, a));
-        sb_printf(o, "        if (purr_row_gone(%s)) continue; // A hole (purr_table_remove)\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
-        sb_printf(o, "        const purr_entity e = *%s;\n        const purr_location loc = {%du, row};\n",
-                  arch_cell(g, "w", a, 0, "purr_entity", "row", false), a);
-        if (owned) {
-            sb_printf(o, "        %s owner;\n        memset(&owner, 0, sizeof owner);\n        (void)purr_load_%s_at(w, loc, &owner);\n"
-                         "        const int32_t owner_index = purr_player_index(owner.player);\n", type_cname(prog->owner), type_cname(prog->owner));
-            sb_put(o, "        const uint32_t slot = owner_index >= 0 && (uint32_t)owner_index < PURR_GAME_PLAYERS ? (uint32_t)owner_index : PURR_GAME_PLAYERS;\n");
-        } else sb_put(o, "        const uint32_t slot = PURR_GAME_PLAYERS;\n");
-        sb_printf(o, "        found[slot] = true;\n"
-                     "        if (memcmp(&audience[slot], &nobody, sizeof nobody) == 0) %s;\n"
-                     "        Visibility policy = {0};\n        bool has_policy = false;\n        int64_t groups[2];\n"
-                     "        const Audience base = purr_visibility_base_at(w, e, loc, &policy, &has_policy, &walk, groups);\n"
-                     "        audience[slot] = purr_audience_intersect(audience[slot], base);\n",
-                  owned ? "continue" : "break");
-        for (int c = 0; c < prog->components.count; c++) {
-            if (!arch_stores(g, a, c)) continue;
-            const decl *d = prog->components.items[c];
-            if (!d->visibility_optional) continue;
-            sb_printf(o, "        if (%s) audience[slot] = purr_audience_intersect(audience[slot], purr_visibility_denied_at(w, &policy, has_policy, base, %du));\n",
-                      comp_sparse(g, c) ? presence_cell(g, "w", a, c, "row", false) : "true", (unsigned)c);
-        }
-        sb_put(o, "    }\n");
+              "    if (!audience || !found) purr_out_of_memory();\n");
+    if (sees) {
+        sb_put(o, "    // Who sees anything of each slot's owner's\n"
+                  "    Audience *seen = malloc((size_t)slots * sizeof *seen);\n    if (!seen) purr_out_of_memory();\n"
+                  "    memset(seen, 0, (size_t)slots * sizeof *seen);\n    seen[PURR_GAME_PLAYERS] = PURR_AUDIENCE_ALL;\n");
     }
-    sb_put(o, "    for (uint32_t i = 0; i < count; i++) {\n"
-              "        const int32_t own = purr_player_index(recipients[i]);\n"
-              "        for (uint32_t slot = 0; slot < slots; slot++)\n"
-              "            allowed[(size_t)i * slots + slot] = (own >= 0 && slot == (uint32_t)own)\n"
-              "                || (found[slot] && purr_audience_contains(audience[slot], recipients[i]));\n    }\n"
-              "    free(audience);\n    free(found);\n}\n\n");
+    sb_put(o, "    for (uint32_t slot = 0; slot < slots; slot++) {\n        audience[slot] = PURR_AUDIENCE_ALL;\n        found[slot] = false;\n    }\n");
+    sb_printf(o, "    found[PURR_GAME_PLAYERS] = %s;\n", server_input_found(prog));
+    sb_put(o, "    // Each row where it is, the directory through one view\n"
+              "    purr_visibility_walk walk = {0};\n    purr_map_view_none(&walk.groups);\n    (void)walk;\n");
+    for (int a = 0; a < prog->archetypes.count; a++) {
+        if (!arch_local(g, a)) gen_input_walk(g, a, "", false);
+    }
+    sb_printf(o, "    for (uint32_t i = 0; i < count; i++) {\n"
+                 "        const int32_t own = purr_player_index(recipients[i]);\n"
+                 "        for (uint32_t slot = 0; slot < slots; slot++)\n"
+                 "            allowed[(size_t)i * slots + slot] = (own >= 0 && slot == (uint32_t)own)\n"
+                 "                || (%s && purr_audience_contains(audience[slot], recipients[i]));\n    }\n"
+                 "    free(audience);\n    free(found);\n%s}\n\n",
+              sees ? "purr_audience_contains(seen[slot], recipients[i])" : "found[slot]", sees ? "    free(seen);\n" : "");
     sb_printf(o, "static void purr_game_filter_client_inputs(const void *world, purr_player_id recipient, void *all_slots)\n{\n"
                  "    %s *inputs = all_slots;\n"
                  "    bool allowed[PURR_GAME_PLAYERS + 1u];\n"
@@ -357,17 +485,6 @@ static void gen_client_input_filter(gen *g)
                  "        if (!allowed[slot]) inputs[slot] = ", type_cname(prog->input));
     gen_value(g, o, prog->input, NULL, 0);
     sb_put(o, ";\n    }\n}\n\n");
-}
-
-// The components of archetype `a` a recipient can be denied while it has the
-// entity (visibility.Set<T>), in component order: bit k of a mask is the k-th
-static int client_deniable(const gen *g, const int a, int *out)
-{
-    int n = 0;
-    for (int c = 0; c < g->prog->components.count; c++) {
-        if (arch_stores(g, a, c) && g->prog->components.items[c]->visibility_optional) out[n++] = c;
-    }
-    return n;
 }
 
 // The projection hash of the singletons, as a tree (purr_client_hv<id>): a
@@ -1299,6 +1416,11 @@ static void gen_client_hashes(gen *g)
                   "    if (!slot_audience || !slot_found || !slot_hash) purr_out_of_memory();\n"
                   "    for (uint32_t slot = 0; slot <= PURR_GAME_PLAYERS; slot++) {\n"
                   "        slot_audience[slot] = PURR_AUDIENCE_ALL;\n        slot_found[slot] = false;\n    }\n");
+        sb_printf(o, "    slot_found[PURR_GAME_PLAYERS] = %s;\n", server_input_found(prog));
+        if (input_told_by_sight(prog)) {
+            sb_put(o, "    Audience *slot_seen = calloc(PURR_GAME_PLAYERS + 1u, sizeof *slot_seen);\n    if (!slot_seen) purr_out_of_memory();\n"
+                      "    slot_seen[PURR_GAME_PLAYERS] = PURR_AUDIENCE_ALL;\n");
+        }
     }
     if (heapy) {
         sb_put(o, "    // What the rows came to last time, with the world's memo: its own, or nothing kept where it has none\n"
@@ -1347,17 +1469,8 @@ static void gen_client_hashes(gen *g)
                          "            : purr_visibility_denied_at(w, &policy, has_policy, audience%d[row], %du);\n",
                       a, (unsigned)n, (unsigned)k, k, a, (unsigned)deniable[k]);
         }
-        if (prog->input) {
-            if (arch_stores(g, a, prog->owner->index)) {
-                sb_printf(o, "        const int32_t owner_index = purr_player_index(purr_get_%s(w, e).player);\n", type_cname(prog->owner));
-                sb_put(o, "        const uint32_t slot = owner_index >= 0 && (uint32_t)owner_index < PURR_GAME_PLAYERS ? (uint32_t)owner_index : PURR_GAME_PLAYERS;\n");
-            } else sb_put(o, "        const uint32_t slot = PURR_GAME_PLAYERS;\n");
-            sb_printf(o, "        slot_found[slot] = true;\n        slot_audience[slot] = purr_audience_intersect(slot_audience[slot], audience%d[row]);\n", a);
-            for (int k = 0; k < n; k++) {
-                sb_printf(o, "        slot_audience[slot] = purr_audience_intersect(slot_audience[slot], denied%d[row * %du + %du]);\n", a, (unsigned)n, (unsigned)k);
-            }
-        }
         sb_put(o, "    }\n");
+        if (prog->input) gen_input_walk(g, a, "slot_", true);
     }
     if (prog->input) {
         const int input = client_codec_id(&codec, (type){TY_INPUT, prog->input});
@@ -1449,7 +1562,9 @@ static void gen_client_hashes(gen *g)
                   input, input);
         sb_put(o, "                if (scratch.overflow) purr_out_of_memory();\n                h = purr_hash(scratch.data, scratch.size);\n"
                   "            } else {\n"
-                  "                h = client || (slot_found[slot] && purr_audience_contains(slot_audience[slot], recipient)) ? slot_hash[slot] : none_hash;\n"
+                  "                h = client || (");
+        sb_put(o, input_told_by_sight(prog) ? "purr_audience_contains(slot_seen[slot], recipient)" : "slot_found[slot]");
+        sb_put(o, " && purr_audience_contains(slot_audience[slot], recipient)) ? slot_hash[slot] : none_hash;\n"
                   "            }\n"
                   "            inputs += purr_client_mix(h + 0x94d049bb133111ebull * (slot + 1u));\n        }\n"
                   "        out[i] = purr_client_mix(out[i] ^ inputs);\n");
@@ -1469,6 +1584,7 @@ static void gen_client_hashes(gen *g)
         if (client_deniable(g, a, deniable)) sb_printf(o, "    free(denied%d);\n    free(terms%d);\n", a, a);
     }
     if (prog->input) sb_put(o, "    free(slot_audience);\n    free(slot_found);\n    free(slot_hash);\n");
+    if (prog->input && input_told_by_sight(prog)) sb_put(o, "    free(slot_seen);\n");
     if (heapy) sb_put(o, "    if (own) {\n        purr_client_kept_free(own);\n        free(own);\n    }\n"
                          "    PURR_CLIENT_MARK(4);\n    purr_client_memo_done(hs->memo, hs->heaps);\n    free(hs->out.data);\n    free(hs->reach);\n"
                          "#ifdef PURR_CLIENT_COUNTS\n    purr_client_counting = false;\n#endif\n");

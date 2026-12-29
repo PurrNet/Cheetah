@@ -42,6 +42,14 @@ static void gen_visibility(gen *g)
         sb_printf(o, "    a.%s &= b.%s;\n", name, name);
     }
     sb_put(o, "    return a;\n}\n\n");
+    if (prog->input_cameras) { // (gen_client_input_filter)
+        sb_put(o, "PURR_HELPER Audience purr_audience_unite(Audience a, Audience b)\n{\n");
+        for (int i = 0; i < prog->audience->fields.count; i++) {
+            const char *name = str_to_cstr(prog->audience->fields.items[i].name);
+            sb_printf(o, "    a.%s |= b.%s;\n", name, name);
+        }
+        sb_put(o, "    return a;\n}\n\n");
+    }
     sb_put(o, "PURR_HELPER bool purr_audience_equal(Audience a, Audience b)\n{\n    return ");
     for (int i = 0; i < prog->audience->fields.count; i++) {
         const char *name = str_to_cstr(prog->audience->fields.items[i].name);
