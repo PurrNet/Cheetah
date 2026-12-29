@@ -68,8 +68,10 @@ namespace PurrNet.Cheetah.CSharp
         public LoweringResult(string purr, IReadOnlyList<LoweringDiagnostic> diagnostics, IReadOnlyDictionary<int, Location> sources,
             IReadOnlyCollection<string> identityNames = null, Func<Func<string, string>, string> identities = null, bool hasCSharpError = false,
             IReadOnlyDictionary<string, string> classNames = null, IReadOnlyDictionary<string, string> saidNames = null,
-            bool godotUsesPhysics = false, bool godotIs2D = false, Func<Func<string, string>, string> godotPrefabs = null, string godotScreen = null)
+            bool godotUsesPhysics = false, bool godotIs2D = false, Func<Func<string, string>, string> godotPrefabs = null, string godotScreen = null,
+            IReadOnlyList<KeyValuePair<Location, string>> nothing = null)
         {
+            Nothing = nothing ?? Array.Empty<KeyValuePair<Location, string>>();
             GodotScreen = godotScreen;
             Purr = purr;
             Diagnostics = diagnostics;
@@ -146,6 +148,9 @@ namespace PurrNet.Cheetah.CSharp
         // is said of the C# that wrote it. Null at the first line after the game's own code: what follows (the
         // functions written once for every call, the declarations) no line of C# wrote.
         public IReadOnlyDictionary<int, Location> Sources { get; }
+
+        // Each statement of the simulated code that gave no Purr, and why it is right to (Lowerer.Lost.cs)
+        public IReadOnlyList<KeyValuePair<Location, string>> Nothing { get; }
 
         // The C# a Purr line came from: its own, or the nearest line before it that has one; null where none did.
         public Location SourceOf(int purrLine)
@@ -243,7 +248,8 @@ namespace PurrNet.Cheetah.CSharp
                 godotUsesPhysics: lowerer.godotHas3D || lowerer.godotHas2D || lowerer.usesPurrMeshCollider,
                 godotIs2D: lowerer.godotHas2D,
                 godotPrefabs: failed ? (Func<Func<string, string>, string>)null : lowerer.GodotPrefabsFile,
-                godotScreen: lowerer.IsGodotHost && !failed ? lowerer.GodotScreenSampler() : null);
+                godotScreen: lowerer.IsGodotHost && !failed ? lowerer.GodotScreenSampler() : null,
+                nothing: lowerer.nothing.Select(n => sent == null ? n : new KeyValuePair<Location, string>(sent.Back(n.Key), n.Value)).Distinct().ToList());
         }
 
         // Told of each step as it ends: where the time goes (purr-cs --lowering-times)
@@ -608,6 +614,8 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (depth == 0 && devWord.Length > 0)
                 text = DevLine(text);
+            if (!string.IsNullOrWhiteSpace(text) && text != ";")
+                wrote++; // (Lowerer.Lost.cs)
             // An Edit's block is written after what it reads through the World (Identity.References)
             if (capture != null)
             {

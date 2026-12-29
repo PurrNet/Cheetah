@@ -1556,10 +1556,15 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (!IsCapacitySet(s.Expression))
                 return false;
-            var value = ((AssignmentExpressionSyntax)s.Expression).Right;
-            if (!Calm(value))
-                ExpressionStatement(value, depth);
-            return true;
+            RoomAsked(((AssignmentExpressionSyntax)s.Expression).Right, depth);
+            return Nothing(KeepsRoom);
+        }
+
+        // How much room a collection is asked to have is nothing to the match, but what working it out changes is done
+        void RoomAsked(ExpressionSyntax size, int depth)
+        {
+            if (!Calm(size))
+                Line(depth, "_ = " + Expression(size) + ";");
         }
     }
 }

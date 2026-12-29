@@ -445,7 +445,7 @@ namespace PurrNet.Cheetah.CSharp
         bool JointStatement(StatementSyntax s, int depth)
         {
             if (jointFolded.Contains(s))
-                return true;
+                return Nothing("it's written with the joint made before it");
             if (code == null || !(MadeJoint(s, model) is (ISymbol target, InvocationExpressionSyntax call, IMethodSymbol method)))
                 return false;
             string kind = JointMaking(call, method);

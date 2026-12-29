@@ -270,6 +270,7 @@ namespace PurrNet.Cheetah.CSharp
                 foreach (var line in hoisted)
                     Line(depth, line);
                 borrows[local] = place;
+                Because(AnotherName);
             }
         }
 

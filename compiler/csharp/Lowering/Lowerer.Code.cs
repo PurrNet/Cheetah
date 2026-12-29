@@ -710,7 +710,7 @@ namespace PurrNet.Cheetah.CSharp
                 Line(depth + 1, "mut " + TypeName(p.Type, syntax) + " " + local + " = " + p.Name + ";");
                 renamed[p] = local;
             }
-            BodyOf(syntax, depth);
+            WholeBody(syntax, depth + 1, () => BodyOf(syntax, depth));
             foreach (var p in copied)
                 renamed.Remove(p);
             Line(depth, "}");
@@ -753,7 +753,9 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
-        void ExpressionBody(ExpressionSyntax expression, bool returns, int depth)
+        void ExpressionBody(ExpressionSyntax expression, bool returns, int depth) => Told(expression, depth, () => ExpressionWritten(expression, returns, depth));
+
+        void ExpressionWritten(ExpressionSyntax expression, bool returns, int depth)
         {
             From(expression);
             if (returns && MaybeReturn(expression, depth))

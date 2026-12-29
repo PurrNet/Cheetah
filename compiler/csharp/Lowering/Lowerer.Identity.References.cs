@@ -1312,11 +1312,13 @@ namespace PurrNet.Cheetah.CSharp
 
         void Replay(List<Captured> lines, int shallower)
         {
+            int counted = wrote; // ...as they were first written (Lowerer.Lost.cs)
             foreach (var line in lines)
             {
                 here = line.Here ?? here;
                 Line(line.Depth - shallower, line.Text);
             }
+            wrote = counted;
         }
 
         // `x.Previous()`: what is under it names the entity as the tick started, which no block changes.

@@ -343,7 +343,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 BodyTestLine(s, depth);
                 CopiesTested(s, depth);
-                return true;
+                return Nothing("it says which objects the method runs for, which is written with its parameters", true);
             }
             // A joint made, and the lines right after it that set it (Unity.Physics.Joints.Code)
             if (JointStatement(s, depth))
@@ -355,12 +355,12 @@ namespace PurrNet.Cheetah.CSharp
                 case LocalDeclarationStatementSyntax d when d.Declaration.Variables.Count == 1 && model.GetDeclaredSymbol(d.Declaration.Variables[0]) is ILocalSymbol local:
                     // `var body = GetComponent<Body>();` names a component the method is handed, and `var t = transform;` its Transform
                     if (code.Aliases.ContainsKey(local) || code.TransformAliases.Contains(local))
-                        return true;
+                        return Nothing(AnotherName);
                     if (code.Lookups.TryGetValue(local, out var declared) && declared.Declarator != null)
                     {
                         // One the code changes is edited where its test is; one it reads is looked up here
                         if (declared.EditIf != null || declared.EditRest != null)
-                            return true;
+                            return Nothing("it's looked up where it's tested");
                         if (declared.Refused != null)
                             WriteRefused(declared);
                         NotAFilter(declared.Call, declared.Type);
@@ -420,17 +420,18 @@ namespace PurrNet.Cheetah.CSharp
                 var rest = code == null ? null : code.Lookups.Values.FirstOrDefault(l => l.EditRest == statements[i]);
                 if (rest == null)
                 {
-                    int written = code == null ? 0 : Made(statements, i, depth);
-                    if (written == 0 && code != null)
-                        written = GodotPhysicsQueryStatement(statements, i, depth);
                     // Several statements written as one thing (a Spawn's lines)
-                    if (written > 0)
-                        i += written - 1;
-                    else
+                    int at = i, written = code == null ? 0 : Together(statements, at, depth, () =>
+                        Made(statements, at, depth) is int made && made > 0 ? made
+                        : GodotPhysicsQueryStatement(statements, at, depth));
+                    if (written == 0)
                         Statement(statements[i], depth);
+                    else
+                        i += written - 1;
                     continue;
                 }
                 From(statements[i]);
+                outside.Add(statements[i]);
                 NotAFilter(rest.Call, rest.Type, written: true);
                 EditHead(rest, depth);
                 Line(depth, "{");

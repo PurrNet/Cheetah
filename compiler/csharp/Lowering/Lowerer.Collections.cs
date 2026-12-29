@@ -194,9 +194,14 @@ namespace PurrNet.Cheetah.CSharp
             var method = (IMethodSymbol)model.GetSymbolInfo(call).Symbol;
             var receiver = ((MemberAccessExpressionSyntax)call.Expression).Expression;
             var args = call.ArgumentList.Arguments;
-            // .NET's own memory, which the simulation's collections keep themselves
-            if (method.Name is "TrimExcess" or "EnsureCapacity")
-                return true;
+            // .NET's own memory, which the simulation's collections keep themselves. What it is called on and handed is
+            // worked out where that may do something
+            if (method.Name is "TrimExcess" or "EnsureCapacity" && Calm(receiver))
+            {
+                foreach (var argument in args)
+                    RoomAsked(argument.Expression, depth);
+                return Nothing(KeepsRoom);
+            }
             if (!IsPlace(receiver) || !Calm(receiver))
             {
                 RefuseAt(receiver, "PCS0551", $"`{method.Name}` can't run on `{Short(receiver)}` directly. Store it in a local first.");

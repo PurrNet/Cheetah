@@ -40,6 +40,7 @@ namespace PurrNet.Cheetah.CSharp
         readonly HashSet<ISymbol> godotOverlapLists = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
         // `var f = space.CastMotion(query);`: `f[0]` and `f[1]` are its fraction
         readonly HashSet<ISymbol> godotCastMotions = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+        const string InTheCast = "it's written where the query is cast";
         // How many methods that make a query are being written where they are called, whose locals need names of their own there
         int godotQueryCalls;
 
@@ -113,7 +114,10 @@ namespace PurrNet.Cheetah.CSharp
             var type = of.Type;
             // `var space = GetWorld3D().DirectSpaceState;`: Purr passes `physics` (or `physics.Rewind(...)`) where it is cast on
             if (IsGodotSpace(type) || type.Name is "World3D" or "World2D" && IsGodot(type))
+            {
+                Because(AnotherName);
                 return 1;
+            }
             if (IsGodotTransform(type))
             {
                 From(statement);
@@ -128,7 +132,10 @@ namespace PurrNet.Cheetah.CSharp
             if (init is BaseObjectCreationExpressionSyntax creation && model.GetTypeInfo(creation).Type is ITypeSymbol shape && GodotQueryShapeSizes.ContainsKey(shape.Name) && IsGodot(shape))
             {
                 From(statement);
+                int had = wrote;
                 godotQueryShapes[of] = GodotQueryShapeMade(creation, shape, GodotQueryLocal(name), depth, GodotSetLater(of));
+                if (wrote == had)
+                    Because(InTheCast);
                 return 1;
             }
             if (IsGodotQuery(type))
@@ -206,6 +213,7 @@ namespace PurrNet.Cheetah.CSharp
                 case "To" when query.Ray: Line(depth, query.Name + "_to" + op + Expression(set.Right) + ";"); return;
                 case "Motion" when !query.Ray:
                     if (query.Moves) Line(depth, query.Name + "_motion" + op + Expression(set.Right) + ";");
+                    else Because("only `CastMotion` moves the query's shape, and nothing calls it");
                     return;
                 case "CollisionMask" when plain == "": Line(depth, query.Name + "_mask = " + GodotQueryMask(set.Right) + ";"); return;
                 case "CollisionMask":
@@ -236,6 +244,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             // In a method that makes the query, written where it is called, it is made with it
             if (godotQueryCalls > 0) at = null;
+            if (at != null) Because(name is "CollideWithBodies" or "Margin" or "HitBackFaces" ? "the match's queries are always so" : InTheCast);
             string what = query.Ray ? "ray" : "shape query";
             object constant = model.GetConstantValue(value).Value;
             switch (name)

@@ -43,7 +43,10 @@ namespace PurrNet.Cheetah.CSharp
         void LocalFunctionStatement(LocalFunctionStatementSyntax lf)
         {
             if (model.GetDeclaredSymbol(lf) is IMethodSymbol local)
+            {
                 Lifted(local);
+                Because("it's a function, which is written on its own");
+            }
         }
 
         // A call of one: its captures first, then its own arguments.
@@ -273,7 +276,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (lf.ExpressionBody != null)
                     ExpressionBody(lf.ExpressionBody.Expression, !local.ReturnsVoid, 1);
                 else if (lf.Body != null)
-                    Statements(lf.Body.Statements, 1);
+                    WholeBody(lf.Body, 1, () => Statements(lf.Body.Statements, 1));
                 Line(0, "}");
             }
             finally

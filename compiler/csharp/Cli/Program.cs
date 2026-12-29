@@ -712,6 +712,14 @@ static partial class Program
         else if (CheckErrors(trees, result.Diagnostics.Where(d => !d.IsHint).Concat(hints).ToList(), home) != 0 || contradicted)
             return 1;
 
+        // Every line is in the match, or says why it's not (Lowerer.Lost.cs): what purrc makes PUR0001 of
+        if ((expect != null || expectPurrc != null) && Lowerer.LostLines(result).ToList() is var lost && lost.Count > 0)
+        {
+            foreach (var at in lost)
+                Console.Error.WriteLine($"purr-cs: {Path.GetFileName(at?.GetLineSpan().Path)}({at?.GetLineSpan().StartLinePosition.Line + 1}): this line gave no Purr, no error and no reason: {at?.SourceTree?.GetText().Lines[at.GetLineSpan().StartLinePosition.Line].ToString().Trim()}");
+            return 1;
+        }
+
         // The map leaves out nothing the C# declared: purrc would say such a one is of the C# above it
         if (expect != null && LineMap.Unplaced(result).ToList() is var unplaced && unplaced.Count > 0)
         {

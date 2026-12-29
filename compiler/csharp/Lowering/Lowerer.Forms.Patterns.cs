@@ -122,7 +122,12 @@ namespace PurrNet.Cheetah.CSharp
                 Line(inner, "}");
                 first = false;
             }
-            if (!closed && fallback != null && SectionBody(fallback).Count > 0)
+            if (fallback != null && SectionBody(fallback).Count == 0)
+                CaseEnds(fallback);
+            else if (fallback != null && closed)
+                foreach (var never in fallback.Statements)
+                    LeftOut(never, "a case before it takes every value");
+            else if (fallback != null)
             {
                 if (!first)
                     Line(inner, "else");
@@ -158,8 +163,16 @@ namespace PurrNet.Cheetah.CSharp
             return statements;
         }
 
+        void CaseEnds(SwitchSectionSyntax section)
+        {
+            var whole = section.Statements.Count == 1 && section.Statements[0] is BlockSyntax only ? only.Statements : section.Statements;
+            if (whole.Count > 0 && whole.Last() is BreakStatementSyntax ends)
+                LeftOut(ends, "its case ends there anyway");
+        }
+
         void SectionStatements(SwitchSectionSyntax section, int depth)
         {
+            CaseEnds(section);
             // What a case's one pattern names is a local of its block, as the value tested
             if (section.Labels.Count == 1 && section.Labels[0] is CasePatternSwitchLabelSyntax label)
                 foreach (var designation in label.Pattern.DescendantNodesAndSelf().OfType<SingleVariableDesignationSyntax>())
