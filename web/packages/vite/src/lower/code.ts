@@ -615,7 +615,7 @@ export class Code {
                     const { templateSpans } = up.parent;
                     before.push(...templateSpans.slice(0, templateSpans.indexOf(up)).map(s => s.expression));
                 } else if (ts.isElementAccessExpression(up) && at === up.argumentExpression) before.push(up.expression);
-                else if (ts.isArrayLiteralExpression(up)) before.push(...up.elements.slice(0, up.elements.indexOf(at as ts.Expression)));
+                else if (ts.isArrayLiteralExpression(up)) before.push(...up.elements.slice(0, up.elements.indexOf(at as ts.Expression)).map(e => ts.isSpreadElement(e) ? e.expression : e));
                 else if (ts.isObjectLiteralExpression(up)) {
                     for (const p of up.properties.slice(0, up.properties.indexOf(at as ts.ObjectLiteralElementLike))) {
                         if (ts.isPropertyAssignment(p)) before.push(p.initializer);
@@ -2941,20 +2941,20 @@ export class Code {
             `parts${isVector(value.type) ? `, like \`\${${node.getText()}.x}\`` : ""}.`);
     }
 
-    /** `[1, 2]`, `[]` where the list's type is known, and `[...items]`: a copy of a list. */
+    /** `[1, 2]`, `[]` where the list's type is known, `[...items]`, a copy of a list, and `[...items, 3]`. */
     private listLiteral(node: ts.ArrayLiteralExpression, want?: PType): Value {
         const only = node.elements.length === 1 ? node.elements[0]! : null;
         if (only && ts.isSpreadElement(only)) {
             const copied = this.expression(only.expression, want);
             if (copied.type.k !== "list") {
-                throw this.refuse("PTS0002", only, `[...] can only copy a list, and this is ${spoken(copied.type)}`);
+                throw this.refuse("PTS0002", only, `[...] can only copy a list, and this is ${spoken(copied.type)}. Loop over it, and push what it has.`);
             }
             return { code: copied.code, type: copied.type }; // The match copies a list wherever it's put
         }
         for (const e of node.elements) {
-            if (ts.isSpreadElement(e)) throw this.refuse("PTS0002", e, "[...items] can only copy a whole list. Add other items with push.");
             if (ts.isOmittedExpression(e)) throw this.refuse("PTS0002", e, "A list can't have empty places. Give each one a value.");
         }
+        if (node.elements.some(ts.isSpreadElement)) return this.listJoined(node, want);
         const by = this.readBy(node);
         if (by) return this.listRead(node, by, want?.k === "list" ? want.of : undefined);
         const type = want?.k === "list" ? want : null;
@@ -2962,6 +2962,32 @@ export class Code {
             throw this.refuse("PTS0001", node, "Give this list a type, like const scores: i32[] = [1, 2]");
         }
         return { code: `[${node.elements.map(e => this.stored(e, type.of)).join(", ")}]`, type };
+    }
+
+    /** `[...items, 3]`: a new list of all of them, in the order they're written, which `[...items]` alone gives the type of. */
+    private listJoined(node: ts.ArrayLiteralExpression, want?: PType): Value {
+        const spread = (e: ts.SpreadElement): Value & { type: { k: "list" } } => {
+            const value = this.expression(e.expression, want);
+            if (value.type.k === "list") return value as Value & { type: { k: "list" } };
+            throw this.refuse("PTS0002", e, `[...] can only copy a list, and this is ${spoken(value.type)}. Loop over it, and push what it has.`);
+        };
+        const type = want?.k === "list" ? want : spread(node.elements.find(ts.isSpreadElement)!).type;
+        const parts: string[] = [];
+        let run: string[] = [];
+        const ended = (): void => {
+            if (run.length) parts.push(`[${run.join(", ")}]`);
+            run = [];
+        };
+        for (const e of node.elements) {
+            if (ts.isSpreadElement(e)) {
+                const value = spread(e);
+                ended();
+                parts.push(this.coerce(value, type, e.expression));
+            } else run.push(this.stored(e, type.of));
+        }
+        ended();
+        this.support.add("purrJoined");
+        return { code: parts.reduce((all, more) => `purrJoined<${purrType(type.of)}>(${all}, ${more})`), type };
     }
 
     /** What reads a list where it's written: `[1, 2].includes(x)`, `[a, b][i]`, `for (const x of [a, b])`. Null for one put in a place. */
@@ -3254,12 +3280,12 @@ export class Code {
         }
     }
 
-    /** The list whose structs `node`'s list has too, in TypeScript: `[...cells]` and `cells.filter(...)` of `cells`. */
+    /** The list whose structs `node`'s list has too, in TypeScript: `[...cells]`, `[...cells, more]` and `cells.filter(...)` of `cells`. */
     private sharedFrom(node: ts.Expression): string | null {
         const e = skipOuter(node);
         if (ts.isArrayLiteralExpression(e)) {
-            const only = e.elements.length === 1 ? e.elements[0]! : null;
-            return only && ts.isSpreadElement(only) ? this.sharedFrom(only.expression) ?? only.expression.getText() : null;
+            const spread = e.elements.find(ts.isSpreadElement);
+            return spread ? this.sharedFrom(spread.expression) ?? spread.expression.getText() : null;
         }
         if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === "filter") {
             const from = e.expression.expression;
@@ -3299,7 +3325,7 @@ export class Code {
         case "push":
             if (!args.length) throw this.refuse("PTS0002", node!, "push needs a value");
             for (const a of args) {
-                if (ts.isSpreadElement(a)) throw this.refuse("PTS0002", a, "push(...items) isn't supported. Push each item in a loop.");
+                if (ts.isSpreadElement(a)) throw this.refuse("PTS0002", a, "push(...items) isn't supported. Push each item in a loop, or make a new list: items = [...items, ...more].");
                 lines.push(`${list}.Add(${this.stored(a, of)});`);
             }
             break;
@@ -7613,6 +7639,15 @@ export const SUPPORT: Readonly<Record<string, readonly string[]>> = {
         "    int from = start < 0 ? Math.Max(count + start, 0) : Math.Min(start, count);",
         "    int to = end < 0 ? Math.Max(count + end, 0) : Math.Min(end, count);",
         "    return text.Substring(from, Math.Max(to - from, 0));",
+        "}",
+    ],
+    purrJoined: [
+        "/// TypeScript's [...all, ...more].",
+        "List<purrItem> purrJoined<purrItem>(List<purrItem> all, List<purrItem> more)",
+        "{",
+        "    mut List<purrItem> joined = all;",
+        "    foreach (var item in more) joined.Add(item);",
+        "    return joined;",
         "}",
     ],
     purrInside: [
