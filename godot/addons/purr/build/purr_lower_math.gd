@@ -8,6 +8,7 @@ extends RefCounted
 # the Purr: {0}, {1} its values, {s} the vector it's called on
 const GLOBALS := {
 	"round": [1, "", "Godot.Round({0})"], "roundf": [1, "float", "Godot.Round({0})"], "roundi": [1, "int", "int(Godot.Round({0}))"],
+	"acos": [1, "float", "Math.Acos(Math.Clamp({0}, -1.0, 1.0))"], "asin": [1, "float", "Math.Asin(Math.Clamp({0}, -1.0, 1.0))"],
 	"fmod": [2, "float", "Godot.FMod({0}, {1})"], "fposmod": [2, "float", "Godot.FPosMod({0}, {1})"],
 	"posmod": [2, "int", "Godot.PosMod({0}, {1})"], "wrapf": [3, "float", "Godot.Wrap({0}, {1}, {2})"],
 	"wrapi": [3, "int", "Godot.WrapInt({0}, {1}, {2})"], "pingpong": [2, "float", "Godot.PingPong({0}, {1})"],
