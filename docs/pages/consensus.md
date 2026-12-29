@@ -316,16 +316,15 @@ export class Peer extends Simulated {
         for (const peer of Peer.findAll()) if (peer.owner === e.player) peer.destroy();
     }
 
-    // The first to give a fingerprint keeps it: nobody else can have that certificate
-    @command @withOwnership connectsWith(fingerprint: string) {
-        for (const peer of Peer.findAll()) if (peer !== this && peer.fingerprint === fingerprint) return;
-        this.fingerprint = fingerprint;
-    }
+    @command @withOwnership connectsWith(fingerprint: string) { this.fingerprint = fingerprint; }
 }
 ```
 
-The page makes each connection for one player's `Peer`, and uses it only while that `Peer` is there and has the fingerprint
-the connection proved:
+A player could give another's fingerprint there, and pass your offer on to them. So each page also names its channel after
+the room, itself and the player it's for. The name goes through the connection, where nobody between the two can change it.
+
+The page makes each connection for one player's `Peer`, and uses it only once the other page's channel has the right name,
+and while that `Peer` is there and has the fingerprint the connection proved:
 
 ```ts web file=main.ts project=unverified
 import { type PlayerID, Session, Simulation } from "@purrnet/cheetah";
@@ -333,15 +332,13 @@ import { game } from "./game/game.js";
 import { Peer } from "./peer.js";
 
 const sim = await Simulation.load(game);
-interface Link { room: string; peer: Peer; connection: RTCPeerConnection; channel: RTCDataChannel; proven: boolean }
+interface Link { room: string; peer: Peer; connection: RTCPeerConnection; channel: RTCDataChannel; named: boolean; proven: boolean }
 const links = new Set<Link>();
 
-// "" for a description that names no fingerprint, or more than one: it could prove either. Also for one that isn't written
-// as browsers do, by SHA-256: a certificate has others too, and another player could give one of those as theirs
+// "" for a description that names no fingerprint, or more than one: it could prove either
 function fingerprintOf(description: RTCSessionDescriptionInit | null) {
     const named = new Set((description?.sdp?.match(/^a=fingerprint:.*$/gim) ?? []).map(line => line.trim().toLowerCase()));
-    const [one = ""] = named;
-    return named.size === 1 && /^a=fingerprint:sha-256 [0-9a-f]{2}(:[0-9a-f]{2}){31}$/.test(one) ? one : "";
+    return named.size === 1 ? [...named][0]! : "";
 }
 
 // This page's certificate, and its fingerprint as an offer says it
@@ -353,14 +350,15 @@ probe.close();
 
 function drop(link: Link) {
     links.delete(link);
-    link.channel.onmessage = link.channel.onclose = null;
+    link.named = false;
+    link.connection.ondatachannel = link.channel.onclose = null;
     link.connection.close();
 }
 
-// Whether the room says that it's theirs. Once it was and no longer is, it's over for good
+// Whether both the other page and the room say that it's theirs. Once it was and no longer is, it's over for good
 function isTheirs(link: Link) {
     const { peer, connection } = link, proves = fingerprintOf(connection.currentRemoteDescription);
-    const theirs = peer.alive && proves !== "" && proves === peer.fingerprint;
+    const theirs = link.named && peer.alive && proves !== "" && proves === peer.fingerprint;
     if (theirs) link.proven = true;
     else if (link.proven || !peer.alive) drop(link);
     return theirs;
@@ -383,21 +381,27 @@ sim.onInput(({ tick, input }) => {                      // each of your inputs, 
 });
 
 // A connection to `player`, whom Session.players has. Both pages call it, and your game passes on the offer, the answer and
-// the candidates. It closes when either leaves the room: whoever takes the seat next needs another
+// the candidates, only between players in the same room. It closes when either leaves the room: whoever takes the seat next
+// needs another
 export function connectTo(player: PlayerID): RTCPeerConnection | null {
     const peer = sim.entities(Peer).find(peer => peer.owner === player);
-    if (!Session.room || !peer || peer.isOwner) return null;
+    const { room } = Session, me = sim.status.player;
+    if (!room || !peer || peer.isOwner) return null;
     const connection = new RTCPeerConnection({ certificates: [certificate] });
-    const channel = connection.createDataChannel("inputs", { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 });
-    const link: Link = { room: Session.room, peer, connection, channel, proven: false };
+    const channel = connection.createDataChannel(`${room} ${me} ${player}`, { ordered: false, maxRetransmits: 0 });
+    const link: Link = { room, peer, connection, channel, named: false, proven: false };
     links.add(link);
-    channel.binaryType = "arraybuffer";
     channel.onclose = () => drop(link);
-    channel.onmessage = ({ data }: MessageEvent<unknown>) => {
-        if (!(data instanceof ArrayBuffer) || data.byteLength < 5 || data.byteLength > 258) return;   // a tick, and 1 to 254 bytes
-        if (!isTheirs(link)) return;
-        const tick = new DataView(data).getUint32(0);
-        sim.addUnverifiedInput({ player, tick, input: new Uint8Array(data, 4) });
+    connection.ondatachannel = ({ channel: theirs }) => {   // each page sends on its own channel, and hears the other's
+        if (theirs.label !== `${room} ${player} ${me}`) return drop(link);
+        link.named = true;
+        theirs.binaryType = "arraybuffer";
+        theirs.onmessage = ({ data }: MessageEvent<unknown>) => {
+            if (!(data instanceof ArrayBuffer) || data.byteLength < 5 || data.byteLength > 258) return;   // a tick, and 1 to 254 bytes
+            if (!isTheirs(link)) return;
+            const tick = new DataView(data).getUint32(0);
+            sim.addUnverifiedInput({ player, tick, input: new Uint8Array(data, 4) });
+        };
     };
     return connection;
 }
@@ -411,9 +415,6 @@ does: the page corrects itself once the tick closes. So the channel needs neithe
 - A player whose inputs keep differing from the closed ticks isn't listened to for the next 300 ticks.
 - Make sure whose connection it is each time you use it, as above, so that nobody can send inputs in another player's name.
   Don't believe a `PlayerID` the other side names.
-- A fingerprint belongs to the first who gives it, and this page keeps its certificate until it's loaded again. So someone
-  who was in a room with a player before could give theirs first in the next one. Where that matters, load the page
-  again between rooms.
 - Hold on to the player's `Peer`, not only to their `PlayerID`. That's a seat, and when someone else takes it between two
   frames, the page hears no `Session.onPlayerLeft`.
 - A page that fell behind takes no such inputs and gives out none until it has played every closed tick in which a player
