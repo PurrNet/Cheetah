@@ -281,7 +281,8 @@ try {
     assert.deepEqual([ana.now.calls[cy.now.player], eve.now.calls[dee.now.player], ana.now.got.rooms, eve.now.got.rooms], [...calls, 0, 0], sees());
     const [ours, theirs] = [ana.now.names.rooms, eve.now.named.rooms === ana.now.names.rooms && ana.now.named.rooms].map(name => name.split(' '));
     assert.deepEqual([theirs[0], theirs[2], theirs[3]], [ours[0], ours[3], ours[2]], 'only the match has another name: ' + sees());
-    assert.notEqual(theirs[1], ours[1]);
+    // Both of a match's rolls are in it whole: added up in a 32-bit float, they would come to the first one
+    assert.equal(new Set([ours, theirs].flatMap(name => name[1].split('/'))).size, 4, sees());
     step('a connection between two matches of one code is not used');
 } finally {
     await shown.stop();

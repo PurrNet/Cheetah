@@ -94,9 +94,9 @@ export class Peer extends Simulated {
     fingerprint = "";
     stay: i32 = 0;                  // which of the match's joins this is: a seat can go to someone else
     static joins: i32 = 0;
-    static match = 0;               // tells it from another match of the same code. A roll has 24 bits, so two
+    static match = "";              // tells it from another match of the same code. A roll has 24 bits, so two
 
-    @on(Events.Started) static started() { Peer.match = Math.random() + Math.random() / 0x1000000; }
+    @on(Events.Started) static started() { Peer.match = `${Math.random()}/${Math.random()}`; }
 
     @on(Events.PlayerJoined) static joined(e: Events.PlayerJoined) {
         Peer.joins += 1;
