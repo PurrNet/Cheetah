@@ -63,8 +63,8 @@ export function ownName(checker: ts.TypeChecker, symbol: ts.Symbol | undefined):
     return symbol.name;
 }
 
-/** A file's text names what the lowering reads: a base of the framework's or a defined entity. */
-export const SIMULATED_TEXT = /\b(Simulated|Input|MatchEvent|defineEntity)\b|@(?:command|native)\b/;
+/** A file's text names what the lowering reads: a base of the framework's, a defined entity or an animator controller. */
+export const SIMULATED_TEXT = /\b(Simulated|Input|MatchEvent|defineEntity|AnimatorController)\b|@(?:command|native)\b/;
 
 /**
  * A file the lowering reads: one SIMULATED_TEXT finds, or one whose top-level class extends a simulated class of
