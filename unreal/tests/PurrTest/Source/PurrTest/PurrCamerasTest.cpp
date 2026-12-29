@@ -5,7 +5,10 @@
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "EnhancedPlayerInput.h"
+#include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
+#include "GenericPlatform/GenericApplication.h"
+#include "Misc/EngineVersionComparison.h"
 #include "Settings/LevelEditorPlaySettings.h"
 
 FScreen::FScreen(UGameInstance* InGame, UWorld* World, FIntPoint Pixels) : Size(Pixels), Game(InGame)
@@ -14,7 +17,13 @@ FScreen::FScreen(UGameInstance* InGame, UWorld* World, FIntPoint Pixels) : Size(
 	ULevelEditorPlaySettings* Play = GetMutableDefault<ULevelEditorPlaySettings>();
 	Emulated = Play->DeviceToEmulate;
 	Play->DeviceToEmulate = TEXT("PurrTest");
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
+	FSlateApplication::Create(MakeShared<GenericApplication>(nullptr)); // A viewport is made with a Slate there: this one has no windows
 	Viewport = NewObject<UPointedViewport>(GEngine);
+	FSlateApplication::Shutdown();
+#else
+	Viewport = NewObject<UPointedViewport>(GEngine);
+#endif
 	Viewport->AddToRoot();
 	Viewport->Viewport = &Size;
 	Game->GetWorldContext()->GameViewport = Viewport;
