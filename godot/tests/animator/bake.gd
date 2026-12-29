@@ -249,6 +249,18 @@ func _initialize() -> void:
 	guard.free()
 	faults(object({"Move": space}, {"walk": animation(1.0)}), "PGD0204", ["BlendSpace2D `Move`", "Blend Parameters", "move_x,move_y"])
 
+	# A transition left at Enabled is for travel(): Godot never takes it by itself, and one with a condition is said
+	guard = object({"Idle": plays("idle"), "Walk": plays("idle"), "Jump": plays("idle")}, {"idle": animation(1.0)})
+	connect_(guard, "Start", "Idle", {"advance_mode": 2})
+	connect_(guard, "Idle", "Walk")
+	connect_(guard, "Walk", "Idle", {"switch_mode": 2})
+	connect_(guard, "Idle", "Jump", {"advance_condition": "go"})
+	d = PurrBuildAnimator.describe(guard)
+	check(d.faults.is_empty() and d.controller.states.all(func(s: Dictionary) -> bool: return s.transitions.is_empty()), "none of them is taken: %s" % [d.controller.states])
+	var idle := PurrBuildAnimator.never_taken(guard)
+	check(idle.size() == 1 and "Idle to Jump" in idle[0] and "Advance Mode" in idle[0] and "Auto" in idle[0], "the one with a condition is said: %s" % [idle])
+	guard.free()
+
 	# What the match can't play or read is an error, never left out
 	faults(object({"Walk": plays("wlak")}, {"walk": animation(1.0)}), "PGD0204", ["`Walk`", "`wlak`", "AnimationPlayer"])
 	faults(object({"Shoot": AnimationNodeBlendTree.new()}, {}), "PGD0204", ["`Shoot`", "AnimationNodeBlendTree", "BlendSpace1D"])
