@@ -1262,7 +1262,7 @@ namespace PurrNet.Cheetah.CSharp
         // For each identity: its component, where its class is, its fields (the simulation's, this machine's and
         // Unity's own) as Unity serializes them, the components its entities need, whether its code reaches the
         // Transform, and the methods the simulation runs under their Purr names. Shapes and enums are as
-        // dev.purrnet.cheetah.generated's components.json has them.
+        // purr's components.json has them (compiler/cli/unity_code.h).
         string IdentitiesFile(Func<string, string> path)
         {
             var shapes = new List<Shape>();
