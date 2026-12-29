@@ -131,6 +131,7 @@ const page = `<!doctype html>
       if (data.line !== 'migrated -2') log.push('the relay never said the match ended');
       report(data.line === 'migrated -2');
     }
+    if (data.line === 'gateway ready') host();
     const room = /^room ([0-9A-Z]{6})$/.exec(data.line);
     if (room && data.who === 'host') hostCode = room[1];
     // The joiner's page is the host's invite, as a friend would open it: the host's page without its query, and
@@ -193,12 +194,12 @@ const page = `<!doctype html>
     }
     if (data.line === 'account given' && ++accounts.given === Object.keys(playing).length) report(false);
   });
-  if (${JSON.stringify(webrtc)}) {
+  const host = () => player('host', ended ? 'end-host' : handover ? 'handover-host' : 'host');
+  if (${JSON.stringify(webrtc)}) { // It says when it's ready
     const gateway = document.createElement('iframe');
     gateway.src = 'gateway.html';
     document.body.append(gateway);
-  }
-  player('host', ended ? 'end-host' : handover ? 'handover-host' : 'host');
+  } else host();
 </script>
 `;
 
