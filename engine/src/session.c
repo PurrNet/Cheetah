@@ -305,6 +305,7 @@ enum { WELCOME_REWIND = 4, WELCOME_CUT = 8, WELCOME_EDIT = 16 };
 // when the number was fixed; piece and chunk indices are varints.
 #define PART_ROOM 200u
 #define CHUNK (PURR_NET_MTU - PART_ROOM) // Bytes of a part at the most (1,000): what room for one is sized by
+#define FRAME_HASH_KEPT 4u               // Of a tick's 8 bytes of hash, those that stay on the server (same_half)
 #define FRAME_MOST (256u * CHUNK)        // Bytes of a projected tick before it goes as a repair in its place
 #define CHUNKS_PER_UPDATE 64u
 // Which chunks a player has past the first it lacks, as a CLIENT says them: this many words of 64 at most, and
@@ -1027,6 +1028,14 @@ static void take_own_journals(purr_event_log *came, const own_run *own, const ui
 // world it's loaded into
 #define CLIENT_STATE_ROOM 4u
 
+// Whether a hash is the one a tick was sent with, which is its upper half (FRAME_HASH_KEPT): every tick's goes twice to
+// every player, and four bytes tell a world that came out otherwise as well. One in four billion of those has the same
+// half, and is told by the next tick's, which is of the whole world again
+static bool same_half(const uint64_t a, const uint64_t b)
+{
+    return (a ^ b) >> 32 == 0;
+}
+
 // `own`: this machine's run of the ticks the repair goes over, where it said what that came to, or NULL.
 // `has_frame_hash`/`known_hash`: the authoritative projection hash from frame `to_tick - 1`, if already received.
 static bool unpack_client_state(const purr_game *g, void *world, const void *base, const own_run *own,
@@ -1111,7 +1120,7 @@ static bool unpack_client_state(const purr_game *g, void *world, const void *bas
             g->copy_world(world, apart ? own->world : base);
             ok = (!apart || g->client_changes_back(world, base, player, apart, own->sums.count))
                 && g->apply_client_changes(world, plan, plan_size, now, now_size, was, was_size)
-                && g->client_hash(world, player) == hash;
+                && (has_hash ? g->client_hash(world, player) == hash : same_half(g->client_hash(world, player), hash));
         }
         if (ok && apart) take_own_journals(&journal, own, alike);
         free(now);
@@ -6386,6 +6395,12 @@ static void send_downloads(purr_server *s, connection *c)
     }
 }
 
+// A tick's bytes as they're sent: without the lower half of its hash
+static uint32_t frame_sent_size(const stored_frame *f)
+{
+    return f->size - FRAME_HASH_KEPT;
+}
+
 // A piece's own bytes in a SERVER: how many ticks before the packet's its
 // tick is, its frame's size, and which piece of it, when it has several.
 static uint32_t piece_header(const purr_server *s, const uint32_t part, const uint32_t tick, const uint32_t size)
@@ -6514,7 +6529,7 @@ static void send_frames(purr_server *s, connection *c)
         const stored_frame *f = &frames[tick % s->w.history];
         if (frame_said_had(c, tick) || f->tick != tick || !f->data) continue;
         const int goes = frame_goes(s, c, tick, &c->frame_sent[tick % s->w.history], again);
-        if (goes != FRAME_STAYS && goes != FRAME_COPY) needed += frame_pieces_bytes(s, part, tick, f->size);
+        if (goes != FRAME_STAYS && goes != FRAME_COPY) needed += frame_pieces_bytes(s, part, tick, frame_sent_size(f));
     }
     uint32_t room = needed <= limit ? limit - needed : 0u;
     if (room > FRAME_COPIES_ROOM(limit)) room = FRAME_COPIES_ROOM(limit);
@@ -6527,7 +6542,7 @@ static void send_frames(purr_server *s, connection *c)
         const stored_frame *f = &frames[tick % s->w.history];
         if (frame_said_had(c, tick) || f->tick != tick || !f->data) continue;
         if (frame_goes(s, c, tick, &c->frame_sent[tick % s->w.history], again) != FRAME_COPY) continue;
-        const uint32_t bytes = frame_pieces_bytes(s, part, tick, f->size);
+        const uint32_t bytes = frame_pieces_bytes(s, part, tick, frame_sent_size(f));
         if (bytes > room) continue;
         room -= bytes;
         copying |= 1ull << i;
@@ -6545,13 +6560,13 @@ static void send_frames(purr_server *s, connection *c)
         if (goes == FRAME_LOST && !mark->lost && mark->sends >= c->frame_copies && c->frame_copies < FRAME_COPIES_MOST) {
             c->frame_copies++;
         }
-        const uint32_t count = (f->size + part - 1u) / part;
+        const uint32_t total = frame_sent_size(f), count = (total + part - 1u) / part;
         uint32_t k = sent ? mark->next : 0u;
         for (; k < count && packets < PACKETS_PER_UPDATE; k++) {
             const uint32_t from = k * part;
-            const uint32_t size = f->size - from < part ? f->size - from : part;
+            const uint32_t size = total - from < part ? total - from : part;
             const uint32_t extra = pieces == 2u ? 1u : 0u;
-            if (w.size + extra + piece_header(s, part, tick, f->size) + size > limit || pieces == 255u) {
+            if (w.size + extra + piece_header(s, part, tick, total) + size > limit || pieces == 255u) {
                 finish_server_packet(s, &meta, pieces);
                 send_packet(t, c->address, &w, &s->traffic);
                 c->servers_sent++;
@@ -6567,9 +6582,9 @@ static void send_frames(purr_server *s, connection *c)
                 s->packet[meta.flags_at] |= (uint8_t)(3u << SERVER_PIECES_SHIFT);
             }
             purr_write_varint(&w, s->tick - tick);
-            purr_write_varint(&w, f->size);
+            purr_write_varint(&w, total);
             if (count > 1) purr_write_varint(&w, k);
-            purr_write_bytes(&w, f->data + from, size);
+            purr_write_bytes(&w, f->data + FRAME_HASH_KEPT + from, size);
             pieces++;
         }
         const uint8_t sends = sent ? mark->sends : 0u;
@@ -8745,7 +8760,8 @@ static void on_server(purr_client *c, purr_reader *r)
         const uint32_t count = (total + c->part - 1u) / c->part;
         // No frame is bigger than what the game's inputs can make (frame_capacity)
         const uint32_t most = c->game->client_state ? FRAME_MOST : frame_capacity(c->game);
-        if (r->failed || total == 0 || total > most) return; // Where the next piece starts is lost
+        // (Half its hash and which parts it has, at the least)
+        if (r->failed || total <= 8u - FRAME_HASH_KEPT || total > most - FRAME_HASH_KEPT) return; // Where the next piece starts is lost
         const uint32_t index = count > 1 ? purr_read_varint(r) : 0u;
         if (index >= count) return;
         const uint32_t from = index * c->part;
@@ -8757,12 +8773,13 @@ static void on_server(purr_client *c, purr_reader *r)
         pending_frame *f = &c->frames[tick % c->w.history];
         if (f->tick != tick || !f->data) {
             drop_frame(f);
-            *f = (pending_frame){.tick = tick, .size = total, .pieces = count, .data = calloc((size_t)total + count, 1)};
+            *f = (pending_frame){.tick = tick, .size = FRAME_HASH_KEPT + total, .pieces = count,
+                                 .data = calloc((size_t)FRAME_HASH_KEPT + total + count, 1)}; // (Zeros where the lower half was)
             if (!f->data) continue;
         }
-        if (f->size != total || f->data[total + index]) continue;
-        memcpy(f->data + from, bytes, size);
-        f->data[total + index] = 1;
+        if (f->size != FRAME_HASH_KEPT + total || f->data[f->size + index]) continue;
+        memcpy(f->data + FRAME_HASH_KEPT + from, bytes, size);
+        f->data[f->size + index] = 1;
         f->had++;
     }
 }
@@ -9021,7 +9038,7 @@ static void client_receive(purr_client *c)
 }
 
 // The downloads a frame's commands name (see dispatch_commands): read once
-// its pieces are all there, by the same steps apply_frame takes
+// its pieces are all there, by the same steps apply_frame_to takes
 static void read_frame_names(const purr_client *c, pending_frame *f)
 {
     f->read = true;
@@ -9231,14 +9248,23 @@ static bool world_kept(const purr_client *c, const uint32_t tick)
     return !(tick >= c->skipped_from && tick < c->skipped_to);
 }
 
+// The hash a frame says the world has after its tick: its upper half, from a server (same_half).
+static uint64_t frame_hash(const pending_frame *f)
+{
+    purr_reader r = {f->data, f->size, 0, false};
+    return purr_read_u64(&r);
+}
+
 // The tick a client just confirmed, to its session's recorder: the record a server's journal has of it, made of the
 // frame this machine was sent, which in a game that hides nothing is the server's own (purr_replay runs it again)
-static void client_journal(purr_client *c, const uint32_t tick, const pending_frame *f)
+// With the whole hash, `hash`, which the server had too
+static void client_journal(purr_client *c, const uint32_t tick, const pending_frame *f, const uint64_t hash)
 {
     purr_writer w = {.grows = true};
     purr_write_u32(&w, tick);
     purr_write_u32(&w, f->size);
-    purr_write_bytes(&w, f->data, f->size);
+    purr_write_u64(&w, c->consensus ? frame_hash(f) : hash);
+    purr_write_bytes(&w, f->data + 8, f->size - 8u);
     purr_write_u32(&w, f->name_count);
     for (uint32_t i = 0; i < f->name_count; i++) {
         const download *d = download_by_number(c, f->names[i]); // Whole, or its frame wasn't complete
@@ -9449,13 +9475,6 @@ static bool journal_known(purr_client *c, pending_frame *f)
     return true;
 }
 
-// The hash a frame says the world has after its tick.
-static uint64_t frame_hash(const pending_frame *f)
-{
-    purr_reader r = {f->data, f->size, 0, false};
-    return purr_read_u64(&r);
-}
-
 static void consensus_retain(purr_client *c, uint32_t boundary, uint64_t hash);
 static uint64_t consensus_hash(const purr_client *c, uint64_t actual);
 static bool consensus_changes(const purr_client *c);
@@ -9493,7 +9512,7 @@ static inline bool check_endpoint(purr_client *c, const pending_frame *f, uint64
 #else
     (void)f;
 #endif
-    return actual == expected;
+    return same_half(actual, expected);
 }
 
 // Runs an authenticated frame on `world`: -1 for malformed data, 0 for a
@@ -9614,18 +9633,13 @@ static int apply_frame_to(purr_client *c, void *world, const pending_frame *f, c
     else g->tick(world, c->desc.jobs);
     const uint64_t actual = g->client_hash ? g->client_hash(world, purr_player_from_index(c->player))
                                           : hash_of(g, world, c->desc.jobs);
+    if (computed) *computed = actual;
     // Historical consensus ticks are hashed as usual but never reported.
     // The relay accepts reports only from players live at that boundary.
     if (c->consensus && !record) {
-        if (computed) *computed = actual;
         return !f->has_report || hash == consensus_hash(c, actual);
     }
     return check_endpoint(c, f, hash, actual);
-}
-
-static bool apply_frame(purr_client *c, void *world, const pending_frame *f)
-{
-    return apply_frame_to(c, world, f, true, NULL) > 0;
 }
 
 static void catch_up_room(purr_client *c);
@@ -10450,7 +10464,8 @@ static void load_snapshot(purr_client *c)
         // A repair for ticks it isn't at is left; one that doesn't give the server's world was built on a world of
         // this machine's that isn't the server's
         const bool late = !c->loaded || tick <= from || tick > c->server_tick;
-        const bool differs = !late && has_frame && g->client_hash(world, purr_player_from_index(c->player)) != frame_hash(frame);
+        const bool differs = !late && has_frame
+            && !same_half(g->client_hash(world, purr_player_from_index(c->player)), frame_hash(frame));
         if (late || differs) {
             free_world(g, world);
             free(world);
@@ -11034,11 +11049,12 @@ static void play_through(purr_client *c, const uint32_t minimum)
             c->input_spare_until = c->now + EARLY_KEEP;
         }
         bool ok;
+        uint64_t hash = 0;
         if (predicted) {
-            const uint64_t actual = c->game->client_hash
+            hash = c->game->client_hash
                 ? c->game->client_hash(world_at(c, tick + 1u), purr_player_from_index(c->player))
                 : hash_of(c->game, world_at(c, tick + 1u), c->desc.jobs);
-            ok = check_endpoint(c, f, frame_hash(f), actual);
+            ok = check_endpoint(c, f, frame_hash(f), hash);
         } else {
             // A tick it had predicted runs again here, with what the server says: a host's profile counts it so, as it
             // does the predicted ones after it (predict_from)
@@ -11052,7 +11068,7 @@ static void play_through(purr_client *c, const uint32_t minimum)
             c->game->copy_world(world_at(c, tick + 1u), world_at(c, tick));
             if (tick + 1u == c->skipped_from && c->skipped_from < c->skipped_to) c->skipped_from++;
             if (profile) profile->again = true;
-            ok = apply_frame(c, world_at(c, tick + 1u), f);
+            ok = apply_frame_to(c, world_at(c, tick + 1u), f, true, &hash) > 0;
             if (profile) profile->again = false;
             finish_view_rewrite(c, tick + 1u);
             if (profile) profile_rollback(c, profile, rollback_began);
@@ -11083,7 +11099,7 @@ static void play_through(purr_client *c, const uint32_t minimum)
         }
         if (c->game->tick_client_events) hear_authoritative_events(c, &f->events, tick);
         hear_visibility_tick(c, world_at(c, tick + 1u), world_at(c, tick), f, tick);
-        if (c->journal) client_journal(c, tick, f);
+        if (c->journal) client_journal(c, tick, f, hash);
         drop_frame(f);
         purr_hearing_confirm(&c->hearing, tick); // What it sent is certain now
         c->verified++;

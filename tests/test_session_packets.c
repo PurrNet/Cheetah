@@ -1020,12 +1020,12 @@ PURR_TEST(session_frames_further_copies_take_a_quarter_of_a_datagram_at_most)
     PURR_CHECK(seen->datagrams == 1);
     frames_update(&p, seen, 1);
     PURR_CHECK(seen->datagrams == 1);
-    PURR_CHECK(seen->pieces >= 15 && seen->pieces <= 30);
+    PURR_CHECK(seen->pieces >= 25 && seen->pieces <= 44); // Seven bytes each: where it is, its size, half its hash and its parts
     PURR_CHECK(seen->counts[made - 3u] == 3 && seen->counts[made - 12u] == 3); // The newest first
     PURR_CHECK(seen->counts[made - 50u] == 2);
     for (uint32_t i = 0; i < 6; i++) {
         frames_update(&p, seen, 1);
-        PURR_CHECK(seen->datagrams == 1 && seen->pieces <= 30);
+        PURR_CHECK(seen->datagrams == 1 && seen->pieces <= 44);
     }
     for (uint32_t t = made - 55u; t + 2 < made; t++) PURR_CHECK(seen->counts[t] == 3);
     for (uint32_t t = base + 64u; t + 75u < made; t++) PURR_CHECK(seen->counts[t] == 2); // Too old
