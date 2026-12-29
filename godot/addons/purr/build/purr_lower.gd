@@ -4238,7 +4238,7 @@ func _on_a_body(n: Dictionary, scene_file: String) -> void:
 	for c: String in _classes[cls].chain:
 		if not _place_asked.has(c):
 			continue
-		var at: Dictionary = _place_lines.get(c, {"file": _classes[c].file, "line": 0, "col": 0})
+		var at: Dictionary = _place_lines.get(c, {"file": _classes.get(c, {}).get("file", ""), "line": 0, "col": 0})
 		var native: String = body.get("native_class", "")
 		var own := "Simulated" + native
 		var first: String = _classes[cls].chain[0]   # what extends the simulated base itself
