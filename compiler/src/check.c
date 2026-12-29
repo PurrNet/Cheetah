@@ -13291,7 +13291,8 @@ static type check_coalesce(checker *c, expr *e)
     const type r = check_expr_want_any(c, e->rhs, value.kind == TY_VOID ? T_ERR : value, false);
     c->short_circuit_depth--;
     c->short_circuit_side = outer_side;
-    if (l.kind == TY_ERROR || r.kind == TY_ERROR) return T_ERR;
+    if (l.kind == TY_ERROR) return T_ERR;
+    // Said before the right side's own error: `default`, `null` and [a, b] have no type to take here, and say nothing
     if (!is_wrapped(l)) {
         diag_error(e->at, "'?\?' needs a call that can fail or a T?, and %s is %s", wrapped_what(e->lhs),
                    type_name(l));
@@ -13302,6 +13303,7 @@ static type check_coalesce(checker *c, expr *e)
         diag_note("ignore its error with '!', or handle it with 'is %s'", pattern_example(wrapped_error(l), true));
         return T_ERR;
     }
+    if (r.kind == TY_ERROR) return T_ERR;
     if (r.kind == TY_VOID) {
         diag_error(e->rhs->at, "this has no value to fall back to");
         return T_ERR;
