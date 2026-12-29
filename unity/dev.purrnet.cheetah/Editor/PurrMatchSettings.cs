@@ -83,7 +83,7 @@ namespace PurrNet.Cheetah.Editor
             get
             {
                 var now = EditorApplication.timeSinceStartup;
-                if (read >= 0 && now - looked < 1) return instance; // Asked each frame of a match (PurrAuthentication.Project)
+                if (read >= 0 && now - looked < 1) return instance;
                 looked = now;
                 var written = Written();
                 if (written != read) DestroyImmediate(instance); // `instance` loads the file where there is none
@@ -135,7 +135,12 @@ namespace PurrNet.Cheetah.Editor
         [InitializeOnLoadMethod]
         static void Hook()
         {
-            PurrAuthentication.FindProject = () => Own.authenticator;
+            // A match asks each frame, and looking at the file makes garbage: playing goes by what it said as play began
+            PurrAuthentication.FindProject = () => (Application.isPlaying && read >= 0 ? instance : Current).authenticator ?? "";
+            EditorApplication.playModeStateChanged += state =>
+            {
+                if (state == PlayModeStateChange.ExitingEditMode) _ = Current;
+            };
         }
 
         // ---- The game's [assembly: Settings(...)] ----
