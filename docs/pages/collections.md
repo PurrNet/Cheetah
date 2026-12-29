@@ -229,7 +229,7 @@ with that said.
 
 **A list of your own class** works as you'd write it: an element you loop over, index, sort out or look for is the one
 in the list, and changing it changes the list's. An object is in one place at a time: to move it to another list, take it
-out of the first, then add it.
+out of the first and add it, in either order: `chest.Add(bag[0]); bag.RemoveAt(0);`.
 
 ```csharp unity file=Threats.cs allow=PCS0916
 using System;
@@ -310,19 +310,20 @@ public partial class Threats : SimulatedIdentity
 ```
 
 A dictionary's values work the same way: `foreach (var pair in stocks) pair.Value.count--;`, a loop over `stocks.Values`,
-and `if (stocks.TryGetValue(id, out var stock)) stock.count--;` change the one in the dictionary.
+and `if (stocks.TryGetValue(id, out var stock)) stock.count--;` change the one in the dictionary. To make one that is missing,
+put it there before anything else looks: `if (!stocks.TryGetValue(id, out var stock)) { stock = new Stock(); stocks[id] = stock; }`.
 
 So do `All.Find(...)?.Anger ?? 0`, `if (All.Find(...) is { } threat)`, and a method of yours that returns one of a list's
 objects or `null`.
 
 A list you pick from another like `top` holds the same objects, as in C#. Finish with it before you remove from or sort
-the one it came from.
+the one it came from. `buffs = buffs.Where(b => b.left > 0).ToList();` keeps those that are left.
 
 A method of yours may keep what it's handed (`void Take(Item item) { items.Add(item); }`, `bag.Take(new Item())`), where the
 caller made it or takes it out of the list it was in.
 
-The object is kept in the list, not shared: one stored in two places, or a field that is `null` until it's given one,
-is refused, with what to write.
+The object is kept in the list, not shared: one stored in two places, of a class the match changes, is refused, and so is a
+field that is `null` until it's given one, each with what to write.
 :::
 
 :::godot
@@ -361,11 +362,13 @@ func _use(_delta: float) -> void:
 		held = slots.pop_back()     # moved out of the array
 ```
 
-`slots[i]`, a loop's variable and `var slot := slots[i]` are the object in the array, as in Godot. Another script writes
+`slots[i]`, a loop's variable and `var slot := slots[i]` are the object in the array, as in Godot, and `var tags := slot.tags` is
+the object's own array. To get one from a dictionary or make it, put the new one there before anything else looks:
+`var slot: Slot = by_id.get(id)`, `if slot == null:`, `slot = Slot.new()`, `by_id[id] = slot`. Another script writes
 `Backpack.Slot`. `_process` and views read the same objects off the node, each with its fields and functions.
 
-An object the match changes is in one place at a time. To put it in a second, take it out of the first or make another with
-`Slot.new()`. One that nothing changes after `new()`, like a price, can be in many.
+An object the match changes is in one place at a time. To put it in a second, take it out of the first, on the line before or the
+line after (`chest.append(slots[0])`, `slots.remove_at(0)`), or make another with `Slot.new()`. One that nothing changes after `new()`, like a price, can be in many.
 :::
 
 :::godot
@@ -433,9 +436,14 @@ naming `i32`). A list holds numbers, booleans, strings, `Vec2`s, `Vec3`s, `Quat`
 The methods that take a function take it written there, `items.filter(x => x > 3)`, and none makes a call for each item.
 `forEach`, `concat` and `slice(a, b)` of a list are refused (`PTS0002`): write a `for...of`.
 
-**A list, a map or a set is copied where TypeScript would share it.** One put whole in a variable, a field or a
-return is a new one (`[]`, `new Map<K, V>()`, a call's) or a copy you write (`[...this.items]`, `new Map(m)`,
-`new Set(s)`). One handed to a method is read there, never changed.
+**A list, a map, a set or an object is in one place at a time.** A variable names the one that is there, as in TypeScript:
+`const hand = this.hand; hand.push(card);`, `const slot = this.bag[0]!; slot.count += 1;`. Give a second place a new one (`[]`,
+`new Map<K, V>()`), a copy (`[...this.items]`, `new Map(m)`, `{ ...slot }`), or the one that the first gives up on the next line:
+`this.chest.push(slot); this.bag.splice(0, 1);`. One that nothing changes, like a price, can be in many. One handed to a method
+is read there, never changed.
+
+To get one from a map or make it, put the new one there before anything else looks:
+`let row = this.rows.get(id); if (!row) { row = []; this.rows.set(id, row); } row.push(1);`.
 :::
 
 :::unreal
@@ -489,10 +497,12 @@ empty array's `pop()` returns `undefined`.
 `items[items.length] = x` adds `x`, as `items.push(x)` does. A write further on does nothing, where JavaScript makes the
 list longer and leaves holes in it.
 
-An object you take from a list or a map (`find`, `filter`, `get`, a loop's) or give to a method is a copy in the match,
-where in TypeScript it is the one in the list. Reading it after a line that may have changed that one is an error
-(`PTS0002`): read what you need of it before that line, or look in the list again after it. An `await` is such a line
-where any of your simulated code changes the one in the list, as that may run while the method waits.
+An object you take from a list or a map (`[i]`, `find`, `get`, a loop's) is the one in it. Changing it after a line that may
+have moved it, such as a `sort`, is an error (`PTS0002`): do that before the line, or look in the list again after it. An
+`await` is such a line where any of your simulated code moves what is in the list, as that may run while the method waits.
+
+A `filter`'s list, and what you give to a method, hold copies: read what you need of them before a line that changes the one
+in the list, or it's an error too.
 :::
 
 :::unreal
@@ -554,7 +564,9 @@ match's is, so `Sort` and `StableSort` are the same there.
 | You write | Why | Write instead |
 |---|---|---|
 | `var pick = c ? xs : ys; pick.Add(2);` | in C# `pick` is one of the two lists; in the simulation a local is a copy | `if (c) xs.Add(2); else ys.Add(2);` |
-| `team.items = items; items.Add(3);` (PCS0402) | in C# both names hold one list; in the simulation each field keeps its own | `team.items = new List<int>(items);` for a copy, or change the one you read |
+| `team.items = items; items.Add(3);` (PCS0402) | in C# both fields hold one list; in the simulation each keeps its own | `team.items = new List<int>(items);` for a copy, or give the first a new one on the next line: `items = new List<int>();` |
+| `equipped = bag[0];`, `openShop = shops[1];` while it stays in the list (PCS0534, PCS0536) | in C# one object is in both; in the simulation each place has its own | its index or its id: `equippedAt = 0;`, then `bag[equippedAt]` |
+| `item.count++` after `bag.RemoveAt(0)` or `bag.Sort(...)`, where `var item = bag[1]` (PCS0536) | another item may be there by then | change it before that line, or read `bag[i]` again after it |
 | `kept = new List<Bag>(bags); bags[0].items.Add(3);` of a struct with a list in it, or `bags.Where(...).ToList()`, `kept.AddRange(bags)` (PCS0401) | in C# the bags of both lists hold the same `items`; in the simulation each bag keeps its own | a copy of each with its list, `foreach (var bag in bags) kept.Add(new Bag { n = bag.n, items = new List<int>(bag.items) });`, or their indexes |
 | `items == other` of two lists or arrays (PCS0155) | in C# it asks whether both are the same object, and a list in the simulation is a value | compare what they hold: `items.SequenceEqual(other)` |
 | `points.Contains(p)`, `IndexOf`, `Remove` of a struct of yours (PCS0156) | the simulation has no comparison of its own for your struct | `points.Any(one => one.id == p.id)`, `FindIndex`, `RemoveAll` |
@@ -576,11 +588,11 @@ match's is, so `Sort` and `StableSort` are the same there.
 | a function of several lines inside `items.filter(...)` and the like | the call becomes a loop around one value | a function of your script, by its name: `items.filter(is_heavy)`, or one a local keeps |
 | `step = func(n: int) -> int: return n * 3` of a local that keeps another (`PGD0127`), `var step: Callable` in the script (`PGD0005`) | the match's state holds values, not functions | a local for each function, or a field that says which, and an `if` or a `match` where you call it |
 | `sort()` of an `Array` that isn't of `int`, `float` or `String` | the match orders numbers and text by itself | `items.sort_custom(func(a: Item, b: Item) -> bool: return a.weight < b.weight)` |
-| `last = hand`, then `hand.append(3)`; `var pick := a if c else b`, then `pick.append(3)` (`PGD0124`) | in Godot both names hold one array or dictionary; the match keeps one in each field | one name for it, or a copy: `last = hand.duplicate()` |
+| `last = hand`, then `hand.append(3)`; `var pick := a if c else b`, then `pick.append(3)` (`PGD0124`) | in Godot both names hold one array or dictionary; the match keeps one in each field | one name for it, a copy, `last = hand.duplicate()`, or a new one on the next line: `hand = []` |
 | `get_hand().append(3)`, where the function returns a field (`PGD0124`) | the match gives the caller a copy | `hand.append(3)` |
-| `other.append(slots[0])` of a data class the match changes (`PGD0124`) | the object would be in two places | `other.append(slots.pop_front())`, or a new one |
-| `low = slots.filter(...)`, `all = slots + more` of one the match changes (`PGD0124`) | both arrays would hold the same objects | their indexes in the second array, or a loop over the first where you need them |
-| `slot.count` after `slots.remove_at(0)`, where `var slot := slots[0]` (`PGD0125`) | the array has moved on | read what you need first, or name `slots[i]` again |
+| `equipped = slots[0]`, `other.append(slots[0])` of a data class the match changes, while it stays there (`PGD0124`) | the object would be in two places | its index or its id, `equipped_at = 0`, then `slots[equipped_at]`; or move it: `other.append(slots.pop_front())` |
+| `low = slots.filter(...)`, `all = slots + more` of one the match changes (`PGD0124`) | both arrays would hold the same objects | `slots = slots.filter(...)`, a local you only read, or their indexes in the second array |
+| `slot.count += 1` after `slots.remove_at(0)` or a sort, where `var slot := slots[1]` (`PGD0125`) | another object may be there by then | change it before that line, or name `slots[i]` again |
 | `a == b`, `slots.has(slot)` of data classes (`PGD0126`) | it would ask whether they are one object | compare a field that tells them apart: `a.item == b.item` |
 | a data class that `extends` another, or has a `signal` or a `static` (`PGD0123`) | it holds values | a field of the other class, and the rest in the script around it |
 | a command parameter that is an `Array[String]`, a `PackedStringArray`, a `Dictionary` or a nested `Array` (`PGD0055`) | a command carries plain values, `String`, nodes and `Array`s of plain values | send each text in a command of its own, or a number that stands for it |
@@ -589,8 +601,10 @@ match's is, so `Sort` and `StableSort` are the same there.
 :::web
 | You write | Why | Write instead |
 |---|---|---|
-| `const pick = this.items; pick.push(2);` | in TypeScript `pick` is the field; in the match it would be a copy | `this.items.push(2);`, or copy it on purpose: `const pick = [...this.items];` |
-| `this.low = this.slots.filter(s => s.count < 2); this.slots[0]!.count++;`, or `[...this.slots]`, `{ ...bag }` with a list in it (`PTS0002`) | in TypeScript both hold the same objects; in the match each has its own | a copy of each, `.map(s => ({ ...s }))`, their indexes, or a `Simulated` class, whose objects are the same ones everywhere |
+| `const pick = c ? this.items : this.more; pick.push(2);` (`PTS0002`) | in TypeScript `pick` is one of the two lists; in the match it would be a copy | `if (c) this.items.push(2); else this.more.push(2);` |
+| `this.last = this.hand; this.hand.push(3);` (`PTS0002`) | in TypeScript both fields hold one list; in the match each keeps its own | a copy, `this.last = [...this.hand];`, or a new one on the next line: `this.hand = [];` |
+| `this.equipped = this.bag[0]!;` of an object the match changes, while it stays there (`PTS0002`) | the object would be in two places | its place or its id: `this.equippedAt = 0;`, then `this.bag[this.equippedAt]!` |
+| `this.low = this.slots.filter(s => s.count < 2); this.slots[0]!.count++;`, or `[...this.slots]`, `{ ...bag }` with a list in it (`PTS0002`) | in TypeScript both hold the same objects; in the match each has its own | `this.slots = this.slots.filter(...)`, a variable you only read, a copy of each, `.map(s => ({ ...s }))`, their indexes, or a `Simulated` class, whose objects are the same ones everywhere |
 | `items.push(...more)`, `const n = items.push(x)` | `push` takes values one at a time, and gives nothing back | `this.items = [...this.items, ...more];`, or push each in a loop, on a line of its own |
 | `items.splice(i, 2)`, `items.splice(i, 1, x)` | `splice` takes one out or puts one in | one `splice` for each |
 | `items.sort()` of a list that isn't of text | it would sort numbers as text | `items.sort((a, b) => a - b)` |

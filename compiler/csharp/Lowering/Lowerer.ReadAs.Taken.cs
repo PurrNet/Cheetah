@@ -25,7 +25,7 @@ namespace PurrNet.Cheetah.CSharp
     public sealed partial class Lowerer
     {
         static SentMessages TakenOutOfLists(Reading reading) =>
-            DataPass(reading, n => n is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Remove" or "RemoveAt" } } }, (planner, member, change) => planner.TakenOut(member, change), changed: false);
+            DataPass(reading, n => n is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Remove" or "RemoveAt" or "RemoveAll" or "Find" or "First" or "FirstOrDefault" } } }, (planner, member, change) => planner.TakenOut(member, change), changed: false);
 
         void TakenOut(MethodDeclarationSyntax member, Action<Rewrite> change)
         {
@@ -52,11 +52,14 @@ namespace PurrNet.Cheetah.CSharp
         void TakenAt(MethodDeclarationSyntax member, ExpressionStatementSyntax s, Action<Rewrite> change)
         {
             var list = RemovedFrom(s, out var argument);
-            if (list == null)
-                return;
-            ILocalSymbol named = null;
+            var named = list != null ? null : member.Under<VariableDeclaratorSyntax>().Where(v => v.Span.End < s.SpanStart).Select(v => model.GetDeclaredSymbol(v) as ILocalSymbol).FirstOrDefault(found => RemovedByTest(found, s));
             string says = null;
-            if (argument is IdentifierNameSyntax id && model.GetSymbolInfo(id).Symbol is ILocalSymbol local && IsDataClass(local.Type))
+            if (list == null)
+            {
+                if (named == null)
+                    return;
+            }
+            else if (argument is IdentifierNameSyntax id && model.GetSymbolInfo(id).Symbol is ILocalSymbol local && IsDataClass(local.Type))
             {
                 named = local;
                 if (BoundTo(local) is ElementAccessExpressionSyntax place && !Reassigned(local) && FoundList(local, model) == null)
@@ -78,6 +81,10 @@ namespace PurrNet.Cheetah.CSharp
                     && BoundTo(l) is ElementAccessExpressionSyntax place && place.ArgumentList.Arguments.Count == 1 && SamePlace(place.Expression, list) && SamePlace(place.ArgumentList.Arguments[0].Expression, argument));
                 if (named == null || !IsChanged(named.Type))
                     return;
+                // (`var it = items[at]; at++; items.RemoveAt(at);`: another one)
+                var names = Strip(list) is MemberAccessExpressionSyntax through ? through.Name as IdentifierNameSyntax : list as IdentifierNameSyntax ?? list.Under<IdentifierNameSyntax>().FirstOrDefault();
+                if (names == null || Unsteady("it", "", new List<IdentifierNameSyntax> { names }, named.DeclaringSyntaxReferences[0].GetSyntax(), BoundTo(named), DataEvents(member)) != null)
+                    return;
             }
             if (named == null)
                 return;
@@ -86,6 +93,31 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             foreach (var r in changes)
                 change(r);
+        }
+
+        // `var it = items.Find(i => i.id == id); if (it != null) { items.RemoveAll(i => i.id == id); spare.Add(it); }`, or
+        // `items = items.Where(i => i.id != id).ToList();`: whether a local names one the line takes out, found by the same test.
+        bool RemovedByTest(ILocalSymbol local, ExpressionStatementSyntax s)
+        {
+            if (local == null || !IsDataClass(local.Type) || !(s.Expression is InvocationExpressionSyntax || s.Expression is AssignmentExpressionSyntax) || Reassigned(local) || !(local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax v)
+                || !(Strip(v.Initializer?.Value) is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Find" or "First" or "FirstOrDefault" } } } } call) || !(LambdaOf(call) is LambdaExpressionSyntax { ExpressionBody: { } asked } found))
+                return false;
+            ExpressionSyntax list = null;
+            LambdaExpressionSyntax test = null;
+            bool rest = s.Expression is AssignmentExpressionSyntax;
+            if (s.Expression is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "RemoveAll" } } } on } removes)
+                (list, test) = (Strip(on.Expression), LambdaOf(removes) as LambdaExpressionSyntax);
+            else if (s.Expression is AssignmentExpressionSyntax set && set.IsKind(SyntaxKind.SimpleAssignmentExpression)
+                && (CopiedList(Strip(set.Right)) ?? Strip(set.Right)) is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Where" or "FindAll" } } } from } kept && SamePlace(from.Expression, set.Left))
+                (list, test) = (Strip(set.Left), LambdaOf(kept) as LambdaExpressionSyntax);
+            if (test?.ExpressionBody == null || !IsCollection(model.GetTypeInfo(list).Type, "List") || PickedOf(model.GetTypeInfo(list).Type) is not INamedTypeSymbol type
+                || !(FoundList(local, model) is ExpressionSyntax of) || !SamePlace(of, list) || !SameTest(asked, found, test.ExpressionBody, test, rest))
+                return false;
+            // (Nothing in between makes the test say another thing of it)
+            var events = DataEvents(s.Ancestors().OfType<MemberDeclarationSyntax>().First()).Where(e => e.Node.SpanStart > v.Span.End && e.Node.SpanStart < s.SpanStart).ToList();
+            var tests = new PutObject();
+            Asks(tests, found);
+            return !events.Any(e => MayChange(e, type)) && tests.Tests.All(t => Holds(t, new List<StatementSyntax>(), events));
         }
 
         // The removal of a named element, with the names after it one of its own. False where that can't be said, or there

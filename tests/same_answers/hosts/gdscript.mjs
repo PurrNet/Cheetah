@@ -8,6 +8,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FIELDS, writer } from "../generate.mjs";
+import * as objects from "../named.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -155,5 +156,6 @@ export default function gdscript(options) {
         source,
         host: async list => new Map(Object.entries(ask("run", list))),
         match,
+        also: [{ made: (seed, count) => objects.named(seed, count, { without: ["find", "seek", "sorted"] }), source: objects.gdscript, smaller: body => objects.smaller(body), refusable: 0.8 }],
     };
 }

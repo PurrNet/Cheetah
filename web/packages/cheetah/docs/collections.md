@@ -50,9 +50,14 @@ naming `i32`). A list holds numbers, booleans, strings, `Vec2`s, `Vec3`s, `Quat`
 The methods that take a function take it written there, `items.filter(x => x > 3)`, and none makes a call for each item.
 `forEach`, `concat` and `slice(a, b)` of a list are refused (`PTS0002`): write a `for...of`.
 
-**A list, a map or a set is copied where TypeScript would share it.** One put whole in a variable, a field or a
-return is a new one (`[]`, `new Map<K, V>()`, a call's) or a copy you write (`[...this.items]`, `new Map(m)`,
-`new Set(s)`). One handed to a method is read there, never changed.
+**A list, a map, a set or an object is in one place at a time.** A variable names the one that is there, as in TypeScript:
+`const hand = this.hand; hand.push(card);`, `const slot = this.bag[0]!; slot.count += 1;`. Give a second place a new one (`[]`,
+`new Map<K, V>()`), a copy (`[...this.items]`, `new Map(m)`, `{ ...slot }`), or the one that the first gives up on the next line:
+`this.chest.push(slot); this.bag.splice(0, 1);`. One that nothing changes, like a price, can be in many. One handed to a method
+is read there, never changed.
+
+To get one from a map or make it, put the new one there before anything else looks:
+`let row = this.rows.get(id); if (!row) { row = []; this.rows.set(id, row); } row.push(1);`.
 
 ## Where it differs
 
@@ -71,10 +76,12 @@ empty array's `pop()` returns `undefined`.
 `items[items.length] = x` adds `x`, as `items.push(x)` does. A write further on does nothing, where JavaScript makes the
 list longer and leaves holes in it.
 
-An object you take from a list or a map (`find`, `filter`, `get`, a loop's) or give to a method is a copy in the match,
-where in TypeScript it is the one in the list. Reading it after a line that may have changed that one is an error
-(`PTS0002`): read what you need of it before that line, or look in the list again after it. An `await` is such a line
-where any of your simulated code changes the one in the list, as that may run while the method waits.
+An object you take from a list or a map (`[i]`, `find`, `get`, a loop's) is the one in it. Changing it after a line that may
+have moved it, such as a `sort`, is an error (`PTS0002`): do that before the line, or look in the list again after it. An
+`await` is such a line where any of your simulated code moves what is in the list, as that may run while the method waits.
+
+A `filter`'s list, and what you give to a method, hold copies: read what you need of them before a line that changes the one
+in the list, or it's an error too.
 
 **Order.** A map and a set go through their keys in the order they were added, always, on every machine.
 
@@ -94,8 +101,10 @@ emoji is one character here, two units there).
 
 | You write | Why | Write instead |
 |---|---|---|
-| `const pick = this.items; pick.push(2);` | in TypeScript `pick` is the field; in the match it would be a copy | `this.items.push(2);`, or copy it on purpose: `const pick = [...this.items];` |
-| `this.low = this.slots.filter(s => s.count < 2); this.slots[0]!.count++;`, or `[...this.slots]`, `{ ...bag }` with a list in it (`PTS0002`) | in TypeScript both hold the same objects; in the match each has its own | a copy of each, `.map(s => ({ ...s }))`, their indexes, or a `Simulated` class, whose objects are the same ones everywhere |
+| `const pick = c ? this.items : this.more; pick.push(2);` (`PTS0002`) | in TypeScript `pick` is one of the two lists; in the match it would be a copy | `if (c) this.items.push(2); else this.more.push(2);` |
+| `this.last = this.hand; this.hand.push(3);` (`PTS0002`) | in TypeScript both fields hold one list; in the match each keeps its own | a copy, `this.last = [...this.hand];`, or a new one on the next line: `this.hand = [];` |
+| `this.equipped = this.bag[0]!;` of an object the match changes, while it stays there (`PTS0002`) | the object would be in two places | its place or its id: `this.equippedAt = 0;`, then `this.bag[this.equippedAt]!` |
+| `this.low = this.slots.filter(s => s.count < 2); this.slots[0]!.count++;`, or `[...this.slots]`, `{ ...bag }` with a list in it (`PTS0002`) | in TypeScript both hold the same objects; in the match each has its own | `this.slots = this.slots.filter(...)`, a variable you only read, a copy of each, `.map(s => ({ ...s }))`, their indexes, or a `Simulated` class, whose objects are the same ones everywhere |
 | `items.push(...more)`, `const n = items.push(x)` | `push` takes values one at a time, and gives nothing back | `this.items = [...this.items, ...more];`, or push each in a loop, on a line of its own |
 | `items.splice(i, 2)`, `items.splice(i, 1, x)` | `splice` takes one out or puts one in | one `splice` for each |
 | `items.sort()` of a list that isn't of text | it would sort numbers as text | `items.sort((a, b) => a - b)` |

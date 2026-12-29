@@ -26,7 +26,7 @@ export class Fox extends Simulated {
         this.mind = this.other; // expect: PTS0002
     }
     @simulate alias() {
-        const mind = this.mind; // expect: PTS0002
+        const mind = this.mind;
         mind.go(1);
     }
     @simulate copy() {
@@ -38,7 +38,7 @@ export class Fox extends Simulated {
     }
     @simulate held() {
         const mind = this.named.get("a")!;
-        mind.go(2); // expect: PTS0002
+        mind.go(2);
     }
     @simulate order() {
         if (this.mind.is(1) && this.minds[0]!.go(1)) this.busy = new Busy(1); // expect: PTS0002

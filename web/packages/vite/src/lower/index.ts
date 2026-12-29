@@ -461,7 +461,7 @@ class Writer {
         private readonly problems: Problem[],
         private readonly settings: Settings,
     ) {
-        this.sharing = new Sharing(checker, classes, helpers);
+        this.sharing = new Sharing(checker, classes, helpers, helpers.sources);
     }
 
     write(): Out {

@@ -357,6 +357,45 @@ namespace PurrNet.Cheetah.CSharp
             Line(depth, "foreach (var " + item + " in " + source + ") " + on + "." + verb + "(" + item + ");");
         }
 
+        // ---- A loop whose body gives the place another list ----
+
+        // `foreach (var foe in foes) { ...; foes = foes.Where(f => f.hp > 0).ToList(); }`: C# goes on over the list it began
+        // with, which the simulation keeps in a local. False for any other loop. (One that changes its elements is DataLoop's)
+        bool LoopOverOld(ForEachStatementSyntax fe, int depth)
+        {
+            var place = LoopStart(fe);
+            if (dataTaken.ContainsKey(place) || GivenOther(fe, place) is not SyntaxNode given)
+                return false;
+            // (The old one's own elements, changed: once the place has another, they are nowhere)
+            if (model.GetDeclaredSymbol(fe) is ILocalSymbol each && (IsShared(each.Type) && RowChanged(fe, place, each) || MapValue(place) is ITypeSymbol value && DataEvents(fe.Statement).Any(e => MayChangeValue(e, value, each))))
+            {
+                RefuseAt(given, HoldsChanged(each.Type) ? "PCS0536" : "PCS0403", $"`{Brief(given)}` gives `{place}` another {(IsCollection(model.GetTypeInfo(place).Type, "Dictionary") ? "dictionary" : "list")} while `foreach` is looping over it and changing what is in it. Do that after the loop.");
+                return true;
+            }
+            string local = LoopLocal(fe);
+            Line(depth, "{");
+            Line(depth + 1, TypeName(model.GetTypeInfo(place).Type, place) + " " + local + " = " + Expression(place) + ";");
+            dataTaken[place] = local;
+            Statement(fe, depth + 1);
+            dataTaken.Remove(place);
+            Line(depth, "}");
+            return true;
+        }
+
+        // The list or dictionary a loop goes over, or a chain on: `foes` of `foes.Where(...)`, `byId` of `byId.Values`.
+        ExpressionSyntax LoopStart(ForEachStatementSyntax fe)
+        {
+            var place = Strip(fe.Expression);
+            while (place is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax on } call && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && IsLinq(method) && method.ReducedFrom != null)
+                place = Strip(on.Expression);
+            return place is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Keys" or "Values" } } } part && model.GetSymbolInfo(part).Symbol is IPropertySymbol view && IsCollection(view.ContainingType, "Dictionary")
+                ? Strip(part.Expression) : place;
+        }
+
+        // The line in a loop's body that gives the place it goes over another list, where the loop goes on after it. Null for none.
+        SyntaxNode GivenOther(CommonForEachStatementSyntax loop, ExpressionSyntax place) =>
+            !IsPlace(place) || !IsShared(model.GetTypeInfo(place).Type) ? null : GivenAnother(place, DataEvents(loop.Statement)).FirstOrDefault(e => LoopEnds(e.Node, loop) == null)?.Node;
+
         // ---- Loops over a queue, a stack, a dictionary's keys and its values ----
 
         bool CollectionForeach(ForEachStatementSyntax fe, int depth)

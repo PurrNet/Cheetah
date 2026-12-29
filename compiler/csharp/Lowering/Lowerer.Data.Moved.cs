@@ -4,11 +4,12 @@
 //     spare.AddRange(items); items.Clear();
 //     var t = items[i]; items[i] = items[j]; items[j] = t;
 //     items = items.Where(i => i.count > 0).ToList();
+//     last = hand; hand = new List<int>();
 //
 // In C# there is one object all along, and here a value is copied. The two come to the same where the place it is
-// copied from is given up on the very next line, so that nothing can tell: then what is stored is no second place
-// for it (PCS0534), and a local taken so is a value of the code's own, as one made with `new` is. Lines further apart
-// are read as these (Lowerer.ReadAs.Taken.cs).
+// copied from is given up before anything can tell, on the next line or further on (Lowerer.Data.GivenUp.cs): then what
+// is stored is no second place for it (PCS0534), and a local taken so is a value of the code's own, as one made with
+// `new` is. One that is changed in between is read as taken out later (Lowerer.ReadAs.Taken.cs).
 
 using System.Collections.Generic;
 using System.Linq;
@@ -32,14 +33,39 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // Whether a statement takes away what a place holds, so that no more is there: the element removed or another put
-        // over it, the list emptied or given another, those a `Where` finds removed by the same test.
-        bool Vacates(StatementSyntax s, ExpressionSyntax place)
+        // over it, the list it is in emptied or given another, those a `Where` finds removed by the same test. `by`: the
+        // local that names it.
+        bool Vacates(StatementSyntax s, ExpressionSyntax place, ILocalSymbol by = null)
         {
             place = Strip(place);
-            if (!(s is ExpressionStatementSyntax line))
+            if (!(s is ExpressionStatementSyntax line) || !OnlyOne(place))
                 return false;
+            // `var item = bag[0]; chest.Add(item); bag[0] = new Item();`
+            var held = place;
+            if (place is IdentifierNameSyntax one && RemovedByTest(model.GetSymbolInfo(one).Symbol as ILocalSymbol, line)) // (Lowerer.ReadAs.Taken.cs)
+                return true;
+            if (place is IdentifierNameSyntax name && model.GetSymbolInfo(name).Symbol is ILocalSymbol local)
+                held = FoundList(local, model) == null && !Reassigned(local) && BoundTo(local) is ExpressionSyntax bound && IsPlace(bound) && !(model.GetSymbolInfo(bound).Symbol is ILocalSymbol) ? bound : null;
+            // `foreach (var item in bag) { if (item.count < 3) low.Add(item); else keep.Add(item); } bag = keep;` (ToldBefore says of which)
+            if (KeptFrom(line, out _, out bool unknown) is ExpressionSyntax rested && (SamePlace(rested, FirstOf(place)) || held != null && InListOf(rested, held)) && !NamedElsewhere(rested, line, by))
+                return true;
+            if (unknown)
+                return false;
+            // `var dead = foes.Where(f => f.hp <= 0).ToList(); foes.RemoveAll(f => f.hp <= 0);`, or `foes = foes.Where(f => f.hp > 0).ToList();`
+            if (FirstOf(place) is ExpressionSyntax all && all != place && IsPlace(all) && !(line.Expression is AssignmentExpressionSyntax { Right: InvocationExpressionSyntax }) && !(line.Expression is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "RemoveAll" } } } }))
+                return Vacates(s, all, by);
+            if (place is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Where" or "FindAll" } } } from } where)
+                return LambdaOf(where) is LambdaExpressionSyntax { ExpressionBody: { } picked } first && Calm(picked) && (line.Expression is AssignmentExpressionSyntax rest
+                    ? rest.IsKind(SyntaxKind.SimpleAssignmentExpression) && SamePlace(rest.Left, from.Expression) && (CopiedList(Strip(rest.Right)) ?? Strip(rest.Right)) is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Where" or "FindAll" } } } again } kept
+                        && SamePlace(again.Expression, from.Expression) && LambdaOf(kept) is LambdaExpressionSyntax { ExpressionBody: { } left } second && SameTest(picked, first, left, second, true)
+                    : line.Expression is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "RemoveAll" } } } taking } removes && SamePlace(taking.Expression, from.Expression)
+                        && LambdaOf(removes) is LambdaExpressionSyntax { ExpressionBody: { } gone } third && SameTest(picked, first, gone, third, false));
             if (line.Expression is AssignmentExpressionSyntax set)
-                return set.IsKind(SyntaxKind.SimpleAssignmentExpression) && !(place is IdentifierNameSyntax local && model.GetSymbolInfo(local).Symbol is ILocalSymbol) && IsPlace(place) && Calm(place) && IsPlainIndex(place) && SamePlace(set.Left, place);
+            {
+                if (!set.IsKind(SyntaxKind.SimpleAssignmentExpression) || held == null || !IsPlace(held) || !Calm(held) || !IsPlainIndex(held) || ChangedFirst(set, held))
+                    return false;
+                return SamePlace(set.Left, held) ? held == place || IsMade(set.Right) : IsMade(set.Right) && InListOf(set.Left, held) && !NamedElsewhere(set.Left, line, by);
+            }
             if (!(line.Expression is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax on } call) || !(model.GetSymbolInfo(call).Symbol is IMethodSymbol method)
                 || method.ContainingType?.ContainingNamespace?.ToDisplayString() != "System.Collections.Generic")
                 return false;
@@ -47,7 +73,7 @@ namespace PurrNet.Cheetah.CSharp
             switch (method.Name)
             {
                 case "Clear":
-                    return SamePlace(on.Expression, place);
+                    return SamePlace(on.Expression, place) || held != null && Calm(held) && IsPlainIndex(held) && InListOf(on.Expression, held);
                 case "Remove" when arguments.Count == 1 && place is IdentifierNameSyntax && IsCollection(method.ContainingType, "List"):
                     return SamePlace(arguments[0].Expression, place);
                 case "RemoveAt" or "Remove" when arguments.Count == 1:
@@ -57,13 +83,45 @@ namespace PurrNet.Cheetah.CSharp
                     return (method.Name == "RemoveAt" || IsCollection(method.ContainingType, "Dictionary")) && place is ElementAccessExpressionSyntax element && element.ArgumentList.Arguments.Count == 1
                         && Calm(element) && IsPlainIndex(element.ArgumentList.Arguments[0].Expression) && SamePlace(on.Expression, element.Expression) && SamePlace(arguments[0].Expression, element.ArgumentList.Arguments[0].Expression);
                 }
-                case "RemoveAll" when arguments.Count == 1:
-                {
-                    return place is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Where" or "FindAll" } } } from } where && where.ArgumentList.Arguments.Count == 1
-                        && SamePlace(from.Expression, on.Expression) && SyntaxFactory.AreEquivalent(where.ArgumentList.Arguments[0].Expression, arguments[0].Expression);
-                }
             }
             return false;
+        }
+
+        // Whether what is at a place is there alone, and not in a list that this one was made of: `var all = bag.ToList(); all.RemoveAt(0);`.
+        bool OnlyOne(ExpressionSyntax place)
+        {
+            if (!HoldsChanged(model.GetTypeInfo(place).Type) || !(RootOf(FirstOf(place)) is ILocalSymbol list) || !IsShared(list.Type) || IsTakenOut(list))
+                return true;
+            return BoundTo(list) is ExpressionSyntax made && (IsMade(made) && !CopiesList(made) || MakesNew(made)) && (!(list.DeclaringSyntaxReferences[0].GetSyntax() is VariableDeclaratorSyntax v) || PickOf(list, v) == null);
+        }
+
+        // Whether `place` is an element of `list`, or in one: `bag` of `bag[0]`.
+        bool InListOf(ExpressionSyntax list, ExpressionSyntax place) =>
+            !(model.GetSymbolInfo(Strip(list)).Symbol is ILocalSymbol or IParameterSymbol) && Chain(place).OfType<ElementAccessExpressionSyntax>().Any(at => SamePlace(at.Expression, list));
+
+        // Whether a local but `by` may still have the list that `line` puts another in place of: `var old = bag;`.
+        bool NamedElsewhere(ExpressionSyntax list, StatementSyntax line, ILocalSymbol by)
+        {
+            var field = model.GetSymbolInfo(Strip(list)).Symbol;
+            bool names(ExpressionSyntax of) => ChainThrough(of).Any(part => Same(model.GetSymbolInfo(part).Symbol, field));
+            if (field == null || line.Ancestors().OfType<ForEachStatementSyntax>().Any(loop => names(loop.Expression)))
+                return true;
+            return line.Ancestors().OfType<MemberDeclarationSyntax>().First().Under<IdentifierNameSyntax>().Any(use => model.GetSymbolInfo(use).Symbol is ILocalSymbol local && !Same(local, by)
+                && local.DeclaringSyntaxReferences[0].GetSyntax() is SyntaxNode declared && declared.SpanStart < line.SpanStart
+                && (use.SpanStart > line.Span.End || line.Ancestors().Any(loop => IsLoop(loop) && !loop.Span.Contains(declared.Span)))
+                && names(FoundList(local, model) ?? use));
+        }
+
+        // Whether what a place is given is worked out by code that changes what is there first: `held = Next();`, whose
+        // `Next` does `held.count++`.
+        bool ChangedFirst(AssignmentExpressionSyntax set, ExpressionSyntax place)
+        {
+            if (!set.Right.DescendantNodesAndSelf().Any(n => n is InvocationExpressionSyntax || n is AwaitExpressionSyntax || n is SimpleNameSyntax))
+                return false;
+            StudyData();
+            var data = DataIn(model.GetTypeInfo(place).Type).ToList();
+            var names = new HashSet<ISymbol>(ChainThrough(place).Select(part => model.GetSymbolInfo(part).Symbol).Where(s => s != null), SymbolEqualityComparer.Default);
+            return DataEvents(set.Parent).Any(e => e.Node != set && (data.Any(type => MayChange(e, type)) || KnownOf(e) is not DataEvent known || known.Whole.Concat(known.Grown).Any(names.Contains)));
         }
 
         // A local that is given what a place holds as the place is given up: from then on the only one that has it.
@@ -72,11 +130,14 @@ namespace PurrNet.Cheetah.CSharp
             if (dataTakenOut.TryGetValue(local, out bool known))
                 return known;
             var declared = local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
-            bool taken = false;
+            bool taken = dataTakenOut[local] = false; // (asked again as what else names its list is looked for)
+            // The dead of a list, which is left with the others: its own list, of objects nothing else has
+            if (PickedOf(local.Type) != null && declared is VariableDeclaratorSyntax { Initializer: EqualsValueClauseSyntax { Value: ExpressionSyntax list }, Parent: VariableDeclarationSyntax { Variables: { Count: 1 }, Parent: LocalDeclarationStatementSyntax made } })
+                taken = (CopiedList(Strip(list)) ?? (Strip(list) is InvocationExpressionSyntax ? Strip(list) : null)) is ExpressionSyntax picked && GivenUp(list, picked, local) != null;
             if (IsDataClass(local.Type))
             {
                 if (declared is VariableDeclaratorSyntax { Initializer: EqualsValueClauseSyntax { Value: ExpressionSyntax value }, Parent: VariableDeclarationSyntax { Variables: { Count: 1 }, Parent: LocalDeclarationStatementSyntax line } })
-                    taken = IsPlace(Strip(value)) && NextLine(line) is StatementSyntax next && Vacates(next, value);
+                    taken = IsPlace(Strip(value)) && GivenUp(value, value, local) != null;
                 // `line.TryDequeue(out var q)`, `byId.Remove(id, out var gone)`
                 else if (declared is SingleVariableDesignationSyntax)
                     taken = declared.Ancestors().OfType<InvocationExpressionSyntax>().FirstOrDefault() is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol method
@@ -119,16 +180,18 @@ namespace PurrNet.Cheetah.CSharp
             return line.Expression is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax on } && (reads(on.Expression) || on.Name.Identifier.ValueText is "Insert" or "InsertRange" && list != null && SamePlace(on.Expression, list));
         }
 
-        // `foreach (var item in loot) bag.Add(item); loot.Clear();`: each is stored once, and none is left.
+        // `foreach (var foe in dead) graves.Add(foe);`, where `dead` is a list of this code's own that nothing names again.
         bool EmptiedAfter(ExpressionSyntax value, ExpressionStatementSyntax line)
         {
             if (!(Strip(value) is IdentifierNameSyntax id) || !(model.GetSymbolInfo(id).Symbol is ILocalSymbol each) || !(each.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is ForEachStatementSyntax loop)
-                || line.Ancestors().First(IsLoop) != loop || !IsPlace(loop.Expression) || !Calm(loop.Expression) || !IsPlainIndex(loop.Expression) || !IsCollection(model.GetTypeInfo(loop.Expression).Type, "List")
-                || !(NextLine(loop) is ExpressionStatementSyntax { Expression: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Clear" } } } } } next) || !Vacates(next, loop.Expression))
+                || line.Ancestors().First(IsLoop) != loop || !(OwnedLocal(loop.Expression) is ILocalSymbol list) || loop.Ancestors().Any(around => IsLoop(around) && !around.Span.Contains(list.DeclaringSyntaxReferences[0].Span)))
                 return false;
-            // (One left before the end leaves the rest where they are, and the loop's line is not the last then)
-            return !loop.Statement.DescendantNodesAndSelf().Any(n => n is ReturnStatementSyntax || n is GotoStatementSyntax || n is AwaitExpressionSyntax || n is YieldStatementSyntax)
-                && !loop.Statement.Under<IdentifierNameSyntax>().Any(use => use != id && use.SpanStart > line.SpanStart && Same(model.GetSymbolInfo(use).Symbol, each) && !RunsApart(line, use));
+            var (put, type) = (PutOf(value), ((INamedTypeSymbol)each.Type).OriginalDefinition);
+            return !loop.Statement.Under<IdentifierNameSyntax>().Any(use => use != id && use.SpanStart > line.SpanStart && Same(model.GetSymbolInfo(use).Symbol, each) && !RunsApart(line, use))
+                && !loop.Ancestors().OfType<MemberDeclarationSyntax>().First().Under<IdentifierNameSyntax>().Any(use => use.SpanStart > loop.Expression.Span.End && model.GetSymbolInfo(use).Symbol is ILocalSymbol named && !Same(named, each)
+                    && (Same(OwnedLocal(use), list) || IsPartOf(named, list)))
+                // (One changed by another name is one that an earlier turn may have stored)
+                && !DataEvents(loop.Statement).Any(e => MayChange(e, type) && !line.Span.Contains(e.Node.Span) && !(!e.Reaches && PickTarget(e.Node) is ExpressionSyntax target && NamesIt(target, put)));
         }
 
         // Whether a line that stores what a place holds does nothing else to it: a method that is handed it may change it
@@ -166,25 +229,53 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
-        // Whether what is stored is handed over: the place it is in is given up on the next line, and a local that names
-        // it is not named again.
+        // Whether what is stored is handed over: the place it is in is given up after it, and a local that names it is not
+        // named again.
         bool HandedOver(ExpressionSyntax value)
         {
             if (!(value.FirstAncestorOrSelf<StatementSyntax>() is ExpressionStatementSyntax line) || !StoresOnly(value))
                 return false;
             if (EmptiedAfter(value, line))
                 return true;
-            if (!(NextLine(line) is StatementSyntax next))
-                return false;
             // (`spare = items;` is the one list by two names, which a `Clear` empties for both: only a copy keeps them)
             bool copied = value.Parent is ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "AddRange" or "InsertRange" } } } } } };
             var place = Strip(value);
             for (; CopiedList(place) is ExpressionSyntax of; copied = true)
                 place = of;
-            if (!copied && next is ExpressionStatementSyntax { Expression: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Clear" } } } } } || !Vacates(next, place) || Shifts(line, place))
+            var local = Strip(value) is IdentifierNameSyntax id ? model.GetSymbolInfo(id).Symbol as ILocalSymbol : null;
+            if (GivenUp(value, place, local) is not StatementSyntax next || Shifts(line, place))
                 return false;
-            return !(Strip(value) is IdentifierNameSyntax id && model.GetSymbolInfo(id).Symbol is ILocalSymbol local)
-                || !line.Ancestors().OfType<MemberDeclarationSyntax>().First().Under<IdentifierNameSyntax>().Any(use => use.SpanStart > next.Span.End && use.Identifier.ValueText == local.Name && Same(model.GetSymbolInfo(use).Symbol, local));
+            // (`spare = items; items = items.Where(...).ToList();`: those kept are in both)
+            if (next is ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax given } && model.GetTypeInfo(place).Type is ITypeSymbol list && IsShared(list) && (HoldsChanged(list) || Shares(Within(list, 1)))
+                && model.GetSymbolInfo(place).Symbol is ISymbol of0 && given.Right.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(name => Same(model.GetSymbolInfo(name).Symbol, of0)))
+                return false;
+            if (!copied && next is ExpressionStatementSyntax { Expression: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Clear" } } } on } } && SamePlace(on.Expression, place))
+                return false;
+            return local == null || !line.Ancestors().OfType<MemberDeclarationSyntax>().First().Under<IdentifierNameSyntax>().Any(use => use.SpanStart > next.Span.End && use.Identifier.ValueText == local.Name && Same(model.GetSymbolInfo(use).Symbol, local));
+        }
+
+        // `new List<Item>(items)`: another list of the same objects, as `items.ToList()` is.
+        bool CopiesList(ExpressionSyntax made) => made is BaseObjectCreationExpressionSyntax && CopiedList(made) is ExpressionSyntax of && PickedOf(model.GetTypeInfo(made).Type) != null && PickedOf(model.GetTypeInfo(of).Type) != null;
+
+        // ...where it is only read as what `ToList()` gives is: a local's (one whose elements are changed is read as a list
+        // of their places: Lowerer.ReadAs.Picked.cs), what a loop goes through, a chain's start, what a method is handed.
+        bool ReadsCopy(BaseObjectCreationExpressionSyntax copy)
+        {
+            if (!CopiesList(copy))
+                return false;
+            SyntaxNode at = copy;
+            while (at.Parent is ParenthesizedExpressionSyntax)
+                at = at.Parent;
+            return at.Parent switch
+            {
+                EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Parent: LocalDeclarationStatementSyntax _ } } } => true,
+                ForEachStatementSyntax loop => loop.Expression == at,
+                MemberAccessExpressionSyntax on => on.Expression == at,
+                ArgumentSyntax { Parent: { Parent: InvocationExpressionSyntax call } } => model.GetSymbolInfo(call).Symbol is IMethodSymbol method && method.DeclaringSyntaxReferences.Length > 0,
+                ArgumentSyntax { Parent: { Parent: BaseObjectCreationExpressionSyntax again } } => ReadsCopy(again),
+                AssignmentExpressionSyntax set => set.Right == at && OfItself(Strip(set.Left), copy),
+                _ => false,
+            };
         }
 
         // What a refused store is told where it could be a move.
@@ -205,7 +296,7 @@ namespace PurrNet.Cheetah.CSharp
             value = Strip(value);
             if (!IsPlace(list) || !Calm(list) || !IsPlainIndex(list) || PickedOf(model.GetTypeInfo(list).Type) == null)
                 return false;
-            if (value is IdentifierNameSyntax id && model.GetSymbolInfo(id).Symbol is ILocalSymbol local && BoundTo(local) is InvocationExpressionSyntax made)
+            if (value is IdentifierNameSyntax id && model.GetSymbolInfo(id).Symbol is ILocalSymbol local && BoundTo(local) is ExpressionSyntax made && (made is InvocationExpressionSyntax || CopiesList(made)))
             {
                 var scope = id.Ancestors().OfType<MemberDeclarationSyntax>().First();
                 var line = id.FirstAncestorOrSelf<StatementSyntax>();
@@ -221,7 +312,7 @@ namespace PurrNet.Cheetah.CSharp
             if (value is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Expression: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Select" } } } } select } }
                 && LambdaOf(select) is LambdaExpressionSyntax { ExpressionBody: ElementAccessExpressionSyntax at } && SamePlace(at.Expression, list))
                 return true;
-            return value is InvocationExpressionSyntax && PickChain(new Pick { Source = Strip(list) }, value, out _);
+            return (value is InvocationExpressionSyntax || value is BaseObjectCreationExpressionSyntax) && PickChain(new Pick { Source = Strip(list) }, value, out _);
         }
 
         // `(items[i], items[j]) = (items[j], items[i]);`: the same places on both sides, each once. Any other tuple's
