@@ -18486,7 +18486,7 @@ static void check_settings(checker *c)
                 if (!fold_int(value, &rate)) {
                     diag_error_rule(value->at, "tickRate must be a constant int, like 'tickRate = 30;'");
                 } else if (rate < 1 || rate > 1000) {
-                    diag_error(value->at, "tickRate must be 1 to 1000 ticks a second, not %lld", (long long)rate);
+                    diag_error_rule(value->at, "tickRate must be 1 to 1000 ticks a second, not %lld", (long long)rate);
                 } else {
                     prog->tick_rate = (uint32_t)rate;
                 }
@@ -18508,7 +18508,7 @@ static void check_settings(checker *c)
                 if (!fold_int(value, &seconds)) {
                     diag_error_rule(value->at, "timeout must be a constant whole number of seconds, like 'timeout = 10;'");
                 } else if (seconds < 2 || seconds > 3600) {
-                    diag_error(value->at, "timeout must be 2 to 3600 seconds, not %lld", (long long)seconds);
+                    diag_error_rule(value->at, "timeout must be 2 to 3600 seconds, not %lld", (long long)seconds);
                 } else {
                     prog->timeout = (uint32_t)seconds;
                 }
@@ -18521,9 +18521,9 @@ static void check_settings(checker *c)
             } else if (str_eq_c(f->name, "lateJoinLimit")) {
                 int64_t seconds;
                 if (!fold_int(value, &seconds)) {
-                    diag_error(value->at, "lateJoinLimit must be a constant whole number of seconds, like 'lateJoinLimit = 60;'");
+                    diag_error_rule(value->at, "lateJoinLimit must be a constant whole number of seconds, like 'lateJoinLimit = 60;'");
                 } else if (seconds < 1 || seconds > PURR_LATE_JOIN_MOST) {
-                    diag_error(value->at, "lateJoinLimit must be 1 to %d seconds, not %lld", PURR_LATE_JOIN_MOST, (long long)seconds);
+                    diag_error_rule(value->at, "lateJoinLimit must be 1 to %d seconds, not %lld", PURR_LATE_JOIN_MOST, (long long)seconds);
                     if (seconds < 1) diag_note("to take a player's copy of the match right away, set 'lateJoiners = LateJoiners.NeverChecked;'");
                     else diag_note("for no time limit, set 'lateJoiners = LateJoiners.AlwaysChecked;'");
                 } else {
@@ -18641,7 +18641,7 @@ static void check_settings(checker *c)
     }
     if (prog->delay_prediction || prog->owned_prediction) prog->late_inputs = true; // They have no use for the others' early
     if (late_joiners && late_limit_at.line) {
-        diag_error(late_limit_at, "lateJoinLimit needs 'lateJoiners = LateJoiners.Checked;': %s",
+        diag_error_rule(late_limit_at, "lateJoinLimit needs 'lateJoiners = LateJoiners.Checked;': %s",
                    late_joiners == 1 ? "LateJoiners.AlwaysChecked has no time limit" : "LateJoiners.NeverChecked checks nothing");
         diag_note("remove one of the two");
     }
