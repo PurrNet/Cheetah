@@ -456,7 +456,7 @@ PURR_TEST(unity_csharp_lowered_is_the_games)
     sys_remove_tree(PURR_UNITY_SCRATCH);
 }
 
-// The game's own components (dev.purrnet.cheetah.generated's, as its components.json says how they're serialized), from
+// The game's own components (dev.purrnet.cheetah.generated's, as components.json says how they're serialized), from
 // tests/unity_components, written as Unity writes them: a prefab's fields of each shape (a struct holding an entity,
 // a set, a char, an array, a list of structs among them), a field the component no longer has and a component the
 // game no longer has, both left out; and a scene's instance of it changing fields (an element of each list, a color's
@@ -1253,8 +1253,8 @@ PURR_TEST(unity_simulated_class_enum_member_renamed_since_the_last_build)
         "\"key\": \"size\", \"formerly\": [], \"kind\": \"state\", \"serialized\": true, \"lowered\": true, "
         "\"shape\": 0, \"default\": \"Mode.Idle\"}], \"requires\": [], \"methods\": [], \"commands\": []}], "
         "\"shapes\": [{\"form\": \"enum\", \"type\": \"Mode\", \"enum\": \"Mode\"}], " MODE("Hunt") "}\n", true, "4");
-    PURR_REQUIRE(sys_mkdirs(PURR_UNITY_SCRATCH "/Packages/dev.purrnet.cheetah.generated"));
-    sys_write_text(PURR_UNITY_SCRATCH "/Packages/dev.purrnet.cheetah.generated/components.json",
+    PURR_REQUIRE(sys_mkdirs(PURR_UNITY_SCRATCH "/" UNITY_RECORDS_FOLDER));
+    sys_write_text(PURR_UNITY_SCRATCH "/" UNITY_COMPONENTS_FILE,
                    "{\"components\": [], \"shapes\": [], " MODE("Chase") "}\n");
 #undef MODE
     unity_sources s;

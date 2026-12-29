@@ -1,0 +1,77 @@
+// A Sanitize that changes what players send in every way it can: one field by another, a field by itself, so that running
+// it again changes it again, and with MOVES by the movement in it, or by adding some. A tick that has an input has what
+// Sanitize makes of it, whatever the ticks before had. With HIDDEN the match hides state, so each machine is sent its own
+// part of it: player 1's runner is theirs alone to see.
+
+settings { maxPlayers = 3; }
+
+input Controls
+{
+    int gear;
+    bool boost;
+    int extra; // Long to send, so an input that changed little goes as what differs
+    int count;
+#if MOVES
+    bool autoStep;
+    bool fire;
+    [Accumulate] int steps;
+    [Accumulate] int turn;
+#endif
+
+    Sanitize()
+    {
+        if (gear == 0) boost = false;
+        count = count * 2;
+#if MOVES
+        if (autoStep) steps = 1;
+        if (turn > 0) fire = false;
+#endif
+    }
+}
+
+component Runner
+{
+    int ticks;
+    int boosts;
+    int extras;
+    int counted;
+    int steps;
+    int turned;
+    int shots;
+}
+
+scene Main { }
+
+singleton Seats
+{
+    Entity[3] runners;
+}
+
+event(PlayerJoined joined) Join(World world, mut Seats seats)
+{
+    for (var i = 0; i < 3; i++)
+        if (joined.player == PlayerID(i) && !world.Exists(seats.runners[i])) seats.runners[i] = Seat(joined.player);
+}
+
+Entity Seat(PlayerID player)
+{
+#if HIDDEN
+    var group = Visibility.CreateGroup(player == PlayerID(1) ? Audience.Only(player) : Audience.All);
+    return Spawn(Runner { }, Owner { player = player }, Visibility { group = group });
+#else
+    return Spawn(Runner { }, Owner { player = player });
+#endif
+}
+
+system Run(Controls input, mut Runner runner, with Owner)
+{
+    runner.ticks += 1;
+    if (input.boost) runner.boosts += 1;
+    runner.extras += input.extra;
+    runner.counted += input.count;
+#if MOVES
+    runner.steps += input.steps;
+    runner.turned += input.turn;
+    if (input.fire) runner.shots += 1;
+#endif
+}

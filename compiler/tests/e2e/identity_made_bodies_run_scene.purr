@@ -1,0 +1,5 @@
+// The Rink of compiler/csharp/tests/identity-made-bodies/objects.tprefab, made as the scene loads
+event(EarlySpawned) Fill(with Main)
+{
+    Spawn(Rink);
+}

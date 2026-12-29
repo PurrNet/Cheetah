@@ -481,9 +481,7 @@ namespace PurrNet.Cheetah.Editor
         {
             if (name == null || BuildCache(name)) return false;
             path = path.Replace('\\', '/');
-            if (!path.EndsWith("/", StringComparison.Ordinal)) return LibrarySource(name) || Array.Exists(packageReads, read => read.Has(path));
-            // (A checkout's .git loses folders at any git command)
-            return !("/" + name.Replace('\\', '/')).Contains("/.") && Array.Exists(packageReads, read => read.In(path));
+            return LibrarySource(name) || Array.Exists(packageReads, read => path.EndsWith("/", StringComparison.Ordinal) ? read.In(path) : read.Has(path));
         }
 
         static void LibraryChanged(string name, string path, bool gone)
@@ -912,8 +910,7 @@ namespace PurrNet.Cheetah.Editor
             Array.Sort(files, StringComparer.Ordinal);
             foreach (var file in files)
             {
-                // Only files Unity compiles or resolves as a package need a refresh/compile: schema.json and
-                // components.json are purr's own records and must not trigger a Unity refresh or domain reload.
+                // Only files Unity compiles or resolves as a package need a refresh/compile
                 if (!file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
                     && !file.EndsWith(".asmdef", StringComparison.OrdinalIgnoreCase)
                     && !string.Equals(Path.GetFileName(file), "package.json", StringComparison.OrdinalIgnoreCase))

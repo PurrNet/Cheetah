@@ -8,6 +8,7 @@ compiler/cli/tests/unity_*/** text=auto eol=lf
 # `  speed: 6\n` is no other text on a checkout with core.autocrlf
 unity/*/Assets/** text=auto eol=lf
 unity/*/Packages/** text=auto eol=lf
+unity/*/Library/** text=auto eol=lf
 unity/*/ProjectSettings/** text=auto eol=lf
 unity/tests/*/project/Assets/** text=auto eol=lf
 unity/tests/*/project/Packages/** text=auto eol=lf

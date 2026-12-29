@@ -1,0 +1,84 @@
+<!-- Auto generated from 'C:/Users/blenm/.t3/worktrees/PurrNet-Framework/be8e9d2a-1b6b691e3288ae22/unity/dev.purrnet.cheetah/Runtime/PurrNet.Cheetah.Runtime.asmdef' -->
+<Project Sdk="Unity.Sdk">
+  <PropertyGroup>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+    <EnableUnityEngineReferences>true</EnableUnityEngineReferences>
+    <AssemblyName>PurrNet.Cheetah.Runtime</AssemblyName>
+    <RootNamespace>PurrNet.Cheetah.Unity</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <CompilerResponseFile>$(SolutionDir)Library/MSBuild/ResponseFiles/PurrNet.Cheetah.Runtime.rsp</CompilerResponseFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="**/*.cs" Exclude="Api/**;CSharp/**;Components/**;Transports/**;**/.*" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(DesignTimeBuild)' == 'true'">
+    <None Include="**/*.uxml" Exclude="Api/**;CSharp/**;Components/**;Transports/**" />
+    <None Include="**/*.uss" Exclude="Api/**;CSharp/**;Components/**;Transports/**" />
+    <None Include="**/*.shader" Exclude="Api/**;CSharp/**;Components/**;Transports/**" />
+    <None Include="**/*.compute" Exclude="Api/**;CSharp/**;Components/**;Transports/**" />
+    <None Include="**/*.cginc" Exclude="Api/**;CSharp/**;Components/**;Transports/**" />
+    <None Include="**/*.hlsl" Exclude="Api/**;CSharp/**;Components/**;Transports/**" />
+    <None Include="**/*.glslinc" Exclude="Api/**;CSharp/**;Components/**;Transports/**" />
+    <None Include="**/*.template" Exclude="Api/**;CSharp/**;Components/**;Transports/**" />
+    <None Include="**/*.raytrace" Exclude="Api/**;CSharp/**;Components/**;Transports/**" />
+    <None Include="**/*.urtshader" Exclude="Api/**;CSharp/**;Components/**;Transports/**" />
+    <None Include="**/*.asmdef" Exclude="Api/**;CSharp/**;Components/**;Transports/**" />
+    <None Include="**/*.txt" Exclude="Api/**;CSharp/**;Components/**;Transports/**" />
+    <None Include="**/*.xml" Exclude="Api/**;CSharp/**;Components/**;Transports/**" />
+    <None Include="**/*.fnt" Exclude="Api/**;CSharp/**;Components/**;Transports/**" />
+    <None Include="**/*.cd" Exclude="Api/**;CSharp/**;Components/**;Transports/**" />
+    <None Include="**/*.asmref" Exclude="Api/**;CSharp/**;Components/**;Transports/**" />
+    <None Include="**/*.rsp" Exclude="Api/**;CSharp/**;Components/**;Transports/**" />
+    <None Include="**/*.java" Exclude="Api/**;CSharp/**;Components/**;Transports/**" />
+    <None Include="**/*.cpp" Exclude="Api/**;CSharp/**;Components/**;Transports/**" />
+    <None Include="**/*.c" Exclude="Api/**;CSharp/**;Components/**;Transports/**" />
+    <None Include="**/*.mm" Exclude="Api/**;CSharp/**;Components/**;Transports/**" />
+    <None Include="**/*.m" Exclude="Api/**;CSharp/**;Components/**;Transports/**" />
+    <None Include="**/*.h" Exclude="Api/**;CSharp/**;Components/**;Transports/**" />
+  </ItemGroup>
+  <ItemGroup>
+    <UpmProjectReference Include="Unity.InputSystem.gen.csproj" />
+    <UpmProjectReference Include="PurrNet.Runtime.gen.csproj" />
+    <UpmProjectReference Include="UnityEngine.UI.gen.csproj" />
+    <UpmProjectReference Include="UnityEditor.UI.gen.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="nunit.framework.dll" />
+    <Reference Include="Mono.Cecil.dll" />
+  </ItemGroup>
+  <ItemGroup>
+    <UnityVersionDefine Include="com.unity.inputsystem">
+      <Expression>1.0.0</Expression>
+      <Define>PURR_INPUT_SYSTEM</Define>
+    </UnityVersionDefine>
+    <UnityVersionDefine Include="com.unity.modules.physics">
+      <Expression>1.0.0</Expression>
+      <Define>PURR_UNITY_PHYSICS</Define>
+    </UnityVersionDefine>
+    <UnityVersionDefine Include="com.unity.modules.physics2d">
+      <Expression>1.0.0</Expression>
+      <Define>PURR_UNITY_PHYSICS2D</Define>
+    </UnityVersionDefine>
+    <UnityVersionDefine Include="com.unity.modules.terrainphysics">
+      <Expression>1.0.0</Expression>
+      <Define>PURR_UNITY_TERRAIN_PHYSICS</Define>
+    </UnityVersionDefine>
+    <UnityVersionDefine Include="com.unity.modules.unitywebrequest">
+      <Expression>1.0.0</Expression>
+      <Define>PURR_UNITY_WEB_REQUEST</Define>
+    </UnityVersionDefine>
+    <UnityVersionDefine Include="com.unity.modules.uielementscontrols">
+      <Expression>1.0.0</Expression>
+      <Define>PURR_UI_CONTROLS</Define>
+    </UnityVersionDefine>
+    <UnityVersionDefine Include="dev.purrnet.purrnet">
+      <Expression>1.26.0</Expression>
+      <Define>PURR_PURRNET</Define>
+    </UnityVersionDefine>
+    <UnityVersionDefine Include="dev.purrnet.purrnet">
+      <Expression></Expression>
+      <Define>PURR_HAS_PLAYER_ID</Define>
+    </UnityVersionDefine>
+  </ItemGroup>
+</Project>

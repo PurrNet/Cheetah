@@ -86,8 +86,12 @@ typedef struct consensus_client {
     uint64_t active, seen; // A bit a seat
     uint32_t sent, uploaded;
     uint32_t received[CONSENSUS_PLAYERS], applied[CONSENSUS_PLAYERS];
+    // Each player's last input as it was sent, never as the world has it: the game's Sanitize may have made another of it.
+    // 0 bytes for one this machine never had, as after a checkpoint's world.
     uint8_t held[CONSENSUS_PLAYERS][CONSENSUS_INLINE];
     uint8_t sizes[CONSENSUS_PLAYERS];
+    uint64_t stands;  // Whose held input, given again, would leave the world as it is: the same one needn't be
+    uint64_t settled; // Whose held input came since the last checkpoint: everyone has it, who joined from there too
     // Raw wire bytes of each slot's last accepted input, for compact decisions (same_mask).
     uint8_t prev_wire[CONSENSUS_PLAYERS][CONSENSUS_INLINE];
     uint8_t prev_len[CONSENSUS_PLAYERS];
@@ -277,6 +281,13 @@ static void consensus_forget_builds(consensus_client *room)
     room->ready = 0;
     room->rebuilt = UINT64_MAX;
     memset(room->rebuilt_from, 0, sizeof room->rebuilt_from);
+}
+
+// No player's last input is known
+static void consensus_forget_inputs(consensus_client *room)
+{
+    memset(room->sizes, 0, sizeof room->sizes);
+    room->stands = room->settled = 0;
 }
 
 // The hash of a world as the room compares it. After a change of build the running one is part of it: a machine with
@@ -634,8 +645,9 @@ static bool consensus_checkpoint(consensus_client *room, purr_reader *r, uint32_
     return s->bytes != NULL;
 }
 
-// What a world says of the room's players: their held inputs, and the commands of theirs it applied. Applied sequences
-// can lag wire sequences after rejected commands. The held samples are authoritative until the next change.
+// What a world says of the room's players: the commands of theirs it applied. Applied sequences can lag wire sequences
+// after rejected commands. Of their inputs it has only what Sanitize made, not what they sent, so none is held: the next
+// of each goes to the world, whatever it is.
 static bool consensus_players_of(purr_client *c, const void *world)
 {
     const purr_game *g = c->game;
@@ -645,14 +657,8 @@ static bool consensus_players_of(purr_client *c, const void *world)
             room->applied[p] = g->command_sequence(world, purr_player_from_index((int32_t)p), 0);
             if (room->applied[p] > room->received[p]) return false;
         }
-        if (g->set_input && (room->active & consensus_bit(p))) {
-            if (!g->world_input) return false;
-            g->world_input(world, p, c->input);
-            const uint32_t n = g->write_input(c->input, room->held[p], CONSENSUS_INLINE);
-            if (!n || n > CONSENSUS_INLINE || n > g->max_input_bytes) return false;
-            room->sizes[p] = (uint8_t)n;
-        }
     }
+    consensus_forget_inputs(room);
     return true;
 }
 
@@ -695,7 +701,7 @@ static bool consensus_reseed(purr_client *c)
     memset(room->chain, 0, sizeof room->chain);
     memset(room->received, 0, sizeof room->received);
     memset(room->applied, 0, sizeof room->applied);
-    memset(room->sizes, 0, sizeof room->sizes);
+    consensus_forget_inputs(room);
     memset(room->prev_len, 0, sizeof room->prev_len);
     room->active = room->seen = 0;
     room->ended = room->changed = false;
@@ -771,7 +777,7 @@ static bool consensus_again(purr_client *c, purr_reader *r)
     memset(room->prefix, 0, sizeof room->prefix);
     memset(room->received, 0, sizeof room->received);
     memset(room->applied, 0, sizeof room->applied);
-    memset(room->sizes, 0, sizeof room->sizes);
+    consensus_forget_inputs(room);
     memset(room->prev_len, 0, sizeof room->prev_len);
     memset(room->past_sizes, 0, sizeof room->past_sizes);
     room->last_delta_offset = 0;
@@ -951,7 +957,7 @@ static uint8_t *consensus_past(const purr_client *c, uint32_t tick, uint32_t pla
 }
 
 // Whether `tick`'s input can be what differs from the one held as `base` closed. Never from before the last
-// checkpoint's boundary: a player who starts there has none of those.
+// checkpoint's boundary, nor from one held since before it: a player who starts there has none of those.
 static bool consensus_reaches(const consensus_client *room, uint32_t tick, uint32_t base, uint32_t player)
 {
     return base < tick && tick - base < CONSENSUS_PAST &&
@@ -1029,16 +1035,17 @@ static uint32_t consensus_varint(purr_reader *r)
 }
 
 // A player's held input as a tick that has none of theirs leaves it: with the movement in it gone, which the tick it came
-// for had (purr_game.spend_input). Every machine does it to each one it holds, whether it was there for the tick or took
-// the world after it. False: one equal to what's left still goes to the world.
-static bool consensus_spend(purr_client *c, uint32_t player)
+// for had (purr_game.spend_input). Every machine does it to each one it holds. Where what's left isn't what the world has,
+// the next one goes to the world though it's equal to it, however many ticks have none before it comes.
+static void consensus_spend(purr_client *c, uint32_t player)
 {
     const purr_game *g = c->game;
     consensus_client *room = c->consensus;
-    if (!g->spend_input || !room->sizes[player] || !g->read_input(room->held[player], room->sizes[player], c->input)) return true;
-    const bool same = g->spend_input(c->input);
+    if (!g->spend_input || !room->sizes[player] || !g->read_input(room->held[player], room->sizes[player], c->input)) return;
+    const uint64_t bit = consensus_bit(player);
+    if (!(room->stands & bit) && g->clear_movement) g->clear_movement(c->input);
+    else if (!g->spend_input(c->input)) room->stands &= ~bit;
     room->sizes[player] = (uint8_t)g->write_input(c->input, room->held[player], CONSENSUS_INLINE);
-    return same;
 }
 
 // Validate the ordered envelope once. A malformed player payload consumes
@@ -1069,7 +1076,10 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
     uint32_t written = 0;
     for (uint32_t i = 0; i < events; i++)
         written += r->data[r->at + 2u * i] == 0 && c->game->player_numbered ? 2u : 1u;
-    if (tick % CONSENSUS_CHECKPOINT_INTERVAL == 0) consensus_forget_builds(room);
+    if (tick % CONSENSUS_CHECKPOINT_INTERVAL == 0) {
+        consensus_forget_builds(room);
+        room->settled = 0;
+    }
     uint64_t joined = 0;
     uint32_t first = CONSENSUS_PLAYERS; // Who came first of those who join: the relay says them in that order
     if (events) purr_write_varint(&w, written);
@@ -1084,6 +1094,8 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
         if (kind == 0) joined |= bit;
         room->active ^= bit;
         room->sizes[slot] = 0;
+        room->stands &= ~bit;
+        room->settled &= ~bit;
         room->prev_len[slot] = 0;
         room->ready &= ~bit;
         room->told &= ~bit;
@@ -1153,14 +1165,18 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
             consensus_spend(c, p);
             continue;
         }
-        if (consensus_spend(c, p) && room->sizes[p] == size && !memcmp(room->held[p], whole, size)) continue;
+        consensus_spend(c, p);
+        room->settled |= bit;
+        if ((room->stands & bit) && room->sizes[p] == size && !memcmp(room->held[p], whole, size)) continue;
         room->sizes[p] = (uint8_t)size;
         memcpy(room->held[p], whole, size);
+        room->stands |= bit;
         changed |= bit;
     }
-    if (room->past) {
-        memcpy(room->past_sizes[tick % CONSENSUS_PAST], room->sizes, sizeof room->sizes);
-        for (uint32_t p = 0; p < room->players; p++) memcpy(consensus_past(c, tick, p), room->held[p], room->sizes[p]);
+    for (uint32_t p = 0; room->past && p < room->players; p++) {
+        const uint8_t size = room->settled & consensus_bit(p) ? room->sizes[p] : 0;
+        room->past_sizes[tick % CONSENSUS_PAST][p] = size;
+        memcpy(consensus_past(c, tick, p), room->held[p], size);
     }
     // A bit a seat, seven to a byte, as read_players reads them
     if (changed) purr_write_varint64(&w, changed);
@@ -2148,7 +2164,6 @@ static void consensus_rebuilt(purr_client *c, const purr_game *g, const bool ano
     room->agreed = room->offers = room->takes_back = false;
     room->changed = true;
     room->ready = room->told = room->rebuilt = 0;
-    memset(room->sizes, 0, sizeof room->sizes);
     if (!consensus_players_of(c, world_at(c, c->verified))) {
         copy_message(c->message, "The game's new code can't read the players of this room. Open a new room.", PURR_MESSAGE_BYTES - 1u);
         go_offline(c, PURR_DISCONNECT_FAILED);

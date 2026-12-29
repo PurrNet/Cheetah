@@ -2781,7 +2781,7 @@ static bool write_code(const char *dir, const char *schema_text, const char *out
     jb_string(&hash, str(schema, "typesHash")); // As PurrGame.cs's: of the types these components are
     putn(&map, hash.data, hash.len);
     jb_free(&hash);
-    if (of) putf(&map, ", \"declared\": \"%s\"", of); // Beside the hash, which goes with it: two branches' meet on one line
+    if (of) putf(&map, ", \"declared\": \"%s\"", of);
     puts_(&map, ", \"components\": [");
     int mapped = 0;
     for (int i = 0; i < g.type_count; i++) {
@@ -2819,32 +2819,34 @@ static bool write_code(const char *dir, const char *schema_text, const char *out
         free(code);
         free(relative.s);
     }
-    puts_(&map, mapped ? "\n], " : "], ");
-    put_shapes(&map, &g);
-    puts_(&map, ", \"enums\": [");
-    for (int i = 0; i < g.enum_count; i++) {
-        const enumeration *e = &g.enums[i];
-        puts_(&map, i ? ",\n  " : "\n  ");
-        jbuf j = {0};
-        jb_string(&j, e->name);
-        puts_(&map, "{\"name\": ");
-        putn(&map, j.data, j.len);
-        jb_free(&j);
-        jbuf members = {0}, values = {0};
-        if (e->members) jb_json(&members, e->members);
-        else jb_put(&members, "[]");
-        if (e->values) jb_json(&values, e->values);
-        else jb_put(&values, "[]");
-        // "flags": a `flags enum`, whose value in a file may be several members' together (compiler/cli/unity_assets.c)
-        putf(&map, "%s, \"members\": %.*s, \"values\": %.*s}", enum_flags(&g, e) ? ", \"flags\": true" : "", (int)members.len, members.data,
-             (int)values.len, values.data);
-        jb_free(&members);
-        jb_free(&values);
+    if (wanted == CODE_COMPONENTS) {
+        puts_(&map, mapped ? "\n], " : "], ");
+        put_shapes(&map, &g);
+        puts_(&map, ", \"enums\": [");
+        for (int i = 0; i < g.enum_count; i++) {
+            const enumeration *e = &g.enums[i];
+            puts_(&map, i ? ",\n  " : "\n  ");
+            jbuf j = {0};
+            jb_string(&j, e->name);
+            puts_(&map, "{\"name\": ");
+            putn(&map, j.data, j.len);
+            jb_free(&j);
+            jbuf members = {0}, values = {0};
+            if (e->members) jb_json(&members, e->members);
+            else jb_put(&members, "[]");
+            if (e->values) jb_json(&values, e->values);
+            else jb_put(&values, "[]");
+            // "flags": a `flags enum`, whose value in a file may be several members' together (compiler/cli/unity_assets.c)
+            putf(&map, "%s, \"members\": %.*s, \"values\": %.*s}", enum_flags(&g, e) ? ", \"flags\": true" : "", (int)members.len, members.data,
+                 (int)values.len, values.data);
+            jb_free(&members);
+            jb_free(&values);
+        }
+        puts_(&map, g.enum_count ? "\n]}\n" : "]}\n");
+        char *map_path = path_join(dir, "components.json");
+        write_if_changed(map_path, map.s, &failed);
+        free(map_path);
     }
-    puts_(&map, g.enum_count ? "\n]}\n" : "]}\n");
-    char *map_path = path_join(dir, "components.json");
-    write_if_changed(map_path, map.s, &failed);
-    free(map_path);
     free(map.s);
     if (wanted == CODE_COMPONENTS) goto done;
     // Adding alone (a build of the declarations, which leaves out what only code gives entities, Owner among them):
@@ -2903,15 +2905,15 @@ done:
 }
 
 bool unity_code_write(const char *dir, const char *schema, const char *outline, const unity_package *packages,
-                      const int package_count, const char *of)
+                      const int package_count)
 {
-    return write_code(dir, schema, outline, packages, package_count, of, CODE_ALL);
+    return write_code(dir, schema, outline, packages, package_count, NULL, CODE_ALL);
 }
 
 bool unity_code_add(const char *dir, const char *schema, const char *outline, const unity_package *packages,
-                    const int package_count, const char *of)
+                    const int package_count)
 {
-    return write_code(dir, schema, outline, packages, package_count, of, CODE_ADDED);
+    return write_code(dir, schema, outline, packages, package_count, NULL, CODE_ADDED);
 }
 
 bool unity_code_components(const char *dir, const char *schema, const char *outline, const unity_package *packages,
