@@ -17,21 +17,21 @@ export const GROUPS = {
 
 // Each engine's names for what isn't the match's. Whole words, but for those with a * of their own
 const OUTSIDE = {
-    UI: /\b(UI|GUI\w*|HUD\w*|\w*(Label|Button|Canvas|CanvasLayer|CanvasGroup|Panel|Slider|Toggle|TextMesh|TextMeshPro\w*|TMP_\w+|RectTransform|ProgressBar|TextureRect|TextureProgress\w*|RichText\w*|Dropdown|InputField|UserWidget|Widget\w*|Tooltip|EventSystem|Cursor|Crosshair|Scoreboard)|\w*(label|button|canvas|panel|hud|tooltip|widget|crosshair)|Text|Image|RawImage|Control|AHUD|GEngine|AddOnScreenDebugMessage|SetInputMode\w*|FInputMode\w*|EMouseCursor\w*|bShowMouseCursor|mouse_mode|MouseMode\w*)\b/,
+    UI: /\b(UI|GUI\w*|HUD\w*|\w*(Label|Button|Canvas|CanvasLayer|CanvasGroup|Panel|Slider|Toggle|TextMesh|TextMeshPro\w*|TMP_\w+|RectTransform|ProgressBar|TextureRect|TextureProgress\w*|RichText\w*|Dropdown|InputField|UserWidget|Widget\w*|Tooltip|EventSystem|Cursor|Crosshair|Scoreboard)|\w*(label|button|canvas|panel|hud|tooltip|widget|crosshair)|Text|Image|RawImage|Control|AHUD|GEngine|AddOnScreenDebugMessage|SetInputMode\w*|\w*KeyMapping\w*|FInputMode\w*|EMouseCursor\w*|bShowMouseCursor|mouse_mode|MouseMode\w*)\b/,
     sound: /\b(\w*(Audio|Sound|Music|Sfx|SFX)\w*|\w*(audio|sound|music|sfx)\w*|PlayOneShot|FMOD\w*|AkAudio\w*)\b/,
     camera: /\b(\w*Camera\w*|camera\w*|\w*_camera|cam|SpringArm\w*|CineMachine\w*|Cinemachine\w*)\b/,
-    particles: /\b(\w*(Particle|Particles|ParticleSystem|Niagara|Emitter|Trail|TrailRenderer|LineRenderer|Decal|Vfx|VFX)\w*|\w*(particle|particles|emitter|emitting|trail|_fx|vfx)\w*)\b/,
-    looks: /\b(\w*(Material|Renderer|Shader|Texture|Tween|Sprite)\w*|modulate|self_modulate|tint|setTint|clearTint|lineStyle|beginPath|lineTo|strokePath|flip_[hv]|Flip[HV])\b/,
+    particles: /\b(\w*(Particle|Particles|ParticleSystem|Niagara|Emitter|Trail|TrailRenderer|LineRenderer|Decal|Vfx|VFX|FX)\w*|\w*(particle|particles|emitter|emitting|trail|_fx|vfx)\w*)\b/,
+    looks: /\b(\w*(Material|Renderer|Shader|Texture|Tween|Sprite|MeshInstance|SpotLight|PointLight|OmniLight|DirectionalLight|SkyLight)\w*|modulate|self_modulate|tint|setTint|clearTint|lineStyle|beginPath|lineTo|strokePath|flip_[hv]|Flip[HV])\b/,
     animation: /\b(\w*(Animator|AnimationPlayer|AnimationTree|AnimInstance|AnimMontage|Montage|AnimatedSprite)\w*|\w*(Anim|Animation|animator|anim|animation|animations|animated_sprite\w*)|anims|SetTrigger|SetBool|SetFloat|CrossFade)\b/,
     files: /\b(File|Directory|StreamReader|StreamWriter|PlayerPrefs|FileAccess|DirAccess|ConfigFile|ResourceSaver|USaveGame\w*|\w*SaveGame\w*|FFileHelper|localStorage|sessionStorage|JsonUtility|BinaryFormatter|user:\/\/)\b/,
-    network: /\b(UnityWebRequest|HTTPRequest|HttpClient|multiplayer|rpc\w*|Rpc\w*|NetMulticast|Replicated|ReplicatedUsing|DOREPLIFETIME\w*|GetLifetimeReplicatedProps|HasAuthority|GetLocalRole|SetReplicates\w*|bReplicates|ForceNetUpdate|MultiplayerPeer|WebSocket|socket|Photon\w*|NetworkBehaviour|OnRep_\w+|FHttp\w*|OnlineSession\w*|OnlineSubsystem\w*)\b/,
+    network: /\b(UnityWebRequest|HTTPRequest|HttpClient|multiplayer|rpc\w*|Rpc\w*|NetMulticast|Replicated|ReplicatedUsing|DOREPLIFETIME\w*|GetLifetimeReplicatedProps|HasAuthority|GetLocalRole|SetReplicates\w*|bReplicates|ForceNetUpdate|MultiplayerPeer|WebSocket|socket|Photon\w*|NetworkBehaviour|OnRep_\w+|FHttp\w*|\w*Analytics\w*|OnlineSession\w*|OnlineSubsystem\w*)\b/,
     "the page or the window": /\b(document|window|DisplayServer|Screen|get_viewport|GetViewport|ViewportClient|GameViewport|Application|URL|OpenURL|navigator|UGameUserSettings|GameUserSettings)\b/,
 };
 
 // A message that is wrong or of no use where it is said: its code, what it says, and the line it is said of. Each was seen
 const WRONG = [
     // GDScript's: whatever the type written there, and whatever the parameter is given, the advice is a number
-    { code: /^PGD0005$/, says: /Try `var \w+: int = 0`/, why: "says to make a node a number" },
+    { code: /^PGD000[35]$/, says: /(Try|for example) `var \w+: int = 0`/, why: "says to make a node a number" },
     { code: /^PGD0056$/, says: /Try `(?!_?(?:delta|dt|time|speed|amount|angle|weight|value)\b)\w+: float`/, why: "guesses float for any parameter" },
     // ...and what it doesn't know is one of the engine's own, or a field the port tool itself gave its `_`: the project compiled
     { code: /^PGD0018$/, says: /^Unknown simulation value/, why: "says to declare what is declared" },
@@ -48,6 +48,8 @@ const WRONG = [
 const OWN = [
     { code: /^(PUE0001|PGD0037)$/, says: /^expected /i, why: "can't read valid code" },
     { code: /^PGD0134$/, says: /./, why: "Godot refuses what the port tool made" },
+    { code: /^PGD0099$/, says: /^`Simulated\.view` can't capture/, why: "refuses what the port tool wrote" },
+    { only: "unity", code: /^PCS0544$/, says: /./, why: "refuses what the port tool wrote" },
     { code: /^PGD0102$/, says: /./, line: /^(?!.*class_name)/, why: "refuses a name it made itself" },
 ];
 
@@ -56,11 +58,11 @@ const STAGES = { purr: "purrc refuses what it wrote", "front end": "its own comp
 /** The rule a refusal falls under: { group, why } */
 export function groupOf(problem, frontend) {
     if (["crash", "hang", "front end", "purr", "csharp"].includes(problem.stage)) return { group: "bug", why: STAGES[problem.stage] ?? problem.stage };
-    const fits = ({ code, says, line }) => code.test(problem.code) && says.test(problem.message) && (!line || line.test(problem.text));
+    const fits = ({ code, says, line, only }) => (!only || only === frontend) && code.test(problem.code) && says.test(problem.message) && (!line || line.test(problem.text));
     for (const [group, rules] of [["bug", OWN], ["message", WRONG]]) for (const rule of rules) if (fits(rule)) return { group, why: rule.why };
     if (frontend === "godot-csharp" && /\bUnity('s)?\b/.test(problem.message)) return { group: "message", why: "speaks of Unity in Godot" };
     if (problem.code === "PUE0020") return { group: "outside", why: "network" };
-    const named = [...problem.message.split("\n")[0].matchAll(/`([^`]+)`/g)].map((one) => one[1]).join(" "), words = `${bare(problem.text)}  ${bare(named)}`;
+    const named = [...problem.message.split("\n")[0].matchAll(/`([^`]+)`|\buses (\w+)/g)].map((one) => one[1] ?? one[2]).join(" "), words = `${bare(problem.text)}  ${bare(named)}`;
     for (const [why, names] of Object.entries(OUTSIDE)) if (names.test(words)) return { group: "outside", why };
     return { group: "refused", why: "" };
 }
