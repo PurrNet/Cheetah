@@ -87,15 +87,20 @@ First, let the room say whose connection is whose. Each WebRTC connection proves
 certificate's fingerprint is in its offer or answer. So each player gives theirs in the match, where only they can:
 
 ```ts
-import { command, Events, on, Simulated, withOwnership } from "@purrnet/cheetah";
+import { command, Events, on, Simulated, withOwnership, type i32 } from "@purrnet/cheetah";
 
 // One for each player, for as long as they're in the room
 export class Peer extends Simulated {
     fingerprint = "";
-    stay = 0;   // rolled by the match, so no other stay has it, in this room or another
+    stay: i32 = 0;                  // which of the match's joins this is: a seat can go to someone else
+    static joins: i32 = 0;
+    static match = 0;               // tells it from another match of the same code. A roll has 24 bits, so two
+
+    @on(Events.Started) static started() { Peer.match = Math.random() + Math.random() / 0x1000000; }
 
     @on(Events.PlayerJoined) static joined(e: Events.PlayerJoined) {
-        Peer.spawn({ owner: e.player, stay: Math.random() });
+        Peer.joins += 1;
+        Peer.spawn({ owner: e.player, stay: Peer.joins });
     }
 
     @on(Events.PlayerLeft) static left(e: Events.PlayerLeft) {
@@ -107,7 +112,7 @@ export class Peer extends Simulated {
 ```
 
 A player could give another's fingerprint there, and pass your offer on to them. So each page also names its channel after
-its own player's stay in the room and the other's. The name goes through the connection, where nobody between the two can
+the match, its own player's stay in it and the other's. The name goes through the connection, where nobody between the two can
 change it.
 
 The page makes each connection for one player's `Peer`, and uses it only once the other page's channel has the right name,
@@ -144,9 +149,11 @@ function drop(link: Link) {
 
 // Whether both the other page and the room say that it's theirs. Once the room says it isn't, it's over for good
 function isTheirs(link: Link) {
-    const { peer, connection: { currentRemoteDescription: description } } = link;
-    if (!peer.alive || description && peer.fingerprint && fingerprintOf(description) !== peer.fingerprint) drop(link);
-    return link.named && peer.fingerprint !== "";
+    const { peer, connection } = link;
+    // One that's pending, such as a provisional answer, may be what the connection goes by already
+    const proves = [connection.currentRemoteDescription, connection.pendingRemoteDescription].flatMap(d => d ? [fingerprintOf(d)] : []);
+    if (!peer.alive || peer.fingerprint !== "" && proves.some(one => one !== peer.fingerprint)) drop(link);
+    return link.named && peer.fingerprint !== "" && proves.length > 0;
 }
 
 // Joining another room from this one says no onDisconnected
@@ -172,7 +179,8 @@ export function connectTo(player: PlayerID): RTCPeerConnection | null {
     const peer = sim.entities(Peer).find(peer => peer.owner === player);
     const mine = sim.entities(Peer).find(peer => peer.isOwner);
     if (!Session.room || !peer || !mine || peer.isOwner) return null;
-    const name = `${mine.stay} ${peer.stay}`, others = `${peer.stay} ${mine.stay}`;
+    const match = `${Session.room} ${Peer.match}`;
+    const name = `${match} ${mine.stay} ${peer.stay}`, others = `${match} ${peer.stay} ${mine.stay}`;
     const connection = new RTCPeerConnection({ certificates: [certificate] });
     const channel = connection.createDataChannel(name, { ordered: false, maxRetransmits: 0 });
     const link: Link = { room: Session.room, peer, connection, channel, named: false };

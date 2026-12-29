@@ -1,11 +1,12 @@
-// The Consensus page's own example of others' inputs over WebRTC (docs/pages/consensus.md), as it's written there: four
-// pages in frames of one page. Ana and Ben pass each other their inputs. Cy, who isn't in the room, says to be Ben, and Ana
-// closes the connection. Cy comes into the room and says to have Ben's certificate, and both ends refuse a connection that
+// The Consensus page's own example of others' inputs over WebRTC (docs/pages/consensus.md), as it's written there: five
+// pages in frames of one page. Cy, who isn't in Ana's room, says to be Ben by the right name, and Ana's page closes the
+// connection at the first message, also if his answer is a provisional one. Ana and Ben pass each other their inputs. Cy comes into the room and says to have Ben's certificate, and both ends refuse a connection that
 // Ana makes for Cy and that ends at Ben. Ben, whose page closes no connection of its own, leaves and takes his seat again
-// with the same certificate while Ana's page stands still, and only a new connection counts. Ana goes straight to Cy's room,
+// with the same certificate while Ana's page stands still, and only a new connection counts, by another name. Ana goes straight to Cy's room,
 // with no leave: the channel and an offer of the last room are over, and the connection to Cy that she makes as she hears
-// she's in is used, until he opens a second channel on it. Last, Cy and Dee, in another room, say to have the certificates
-// of Ben and Ana, and both ends refuse a connection between the two rooms. The pages pass on the offers and answers here, as
+// she's in is used, until he opens a second channel on it. Last, Eve and Dee have a room
+// of the same code and seats on another relay. Cy and Dee say to have the certificates of Eve and Ana, and both ends refuse
+// a connection between the two matches. The pages pass on the offers and answers here, as
 // the example leaves that to the game.
 //
 //   node web/tests/unverified_inputs_docs.mjs <an installed purr> <chrome or edge>   (after `npm --prefix web run build`)
@@ -24,7 +25,7 @@ const base = join(import.meta.dirname, '.out');
 mkdirSync(base, { recursive: true });
 const folder = mkdtempSync(join(base, 'unverified-docs-')), root = join(folder, 'game');
 const project = 'pk_pub_' + randomBytes(32).toString('hex');
-const lay = await createConsensus({ projects: [project] });
+const lay = await createConsensus({ projects: [project] }), other = await createConsensus({ projects: [project] });
 const step = text => console.log(`web unverified inputs of the docs: ${text}`);
 
 const page = readFileSync(join(import.meta.dirname, '../../docs/pages/consensus.md'), 'utf8');
@@ -44,12 +45,12 @@ export class Runner extends Simulated { turn: i32 = 0; @simulate step(steer: Ste
 const load = 'await Simulation.load(game)';
 assert.ok(example('main.ts').includes(load));
 writeFileSync(join(root, 'src/example.ts'), example('main.ts').replace(load,
-    `await Simulation.load(game, { relay: ${JSON.stringify(lay.url)}, region: "local", projectKey: ${JSON.stringify(project)} })`) + '\nexport { sim };\n');
+    `await Simulation.load(game, { relay: /dee|eve/.test(location.search) ? ${JSON.stringify(other.url)} : ${JSON.stringify(lay.url)}, region: "local", projectKey: ${JSON.stringify(project)} })`) + '\nexport { sim };\n');
 writeFileSync(join(root, 'src/main.ts'), `
 import { Session, type PlayerID } from "@purrnet/cheetah";
 import { Steer } from "./steer";
 const who = new URLSearchParams(location.search).get("who");
-if (!who) for (const name of ["ana", "ben", "cy", "dee"]) document.body.append(Object.assign(document.createElement("iframe"), { src: "/?who=" + name }));
+if (!who) for (const name of ["ana", "ben", "cy", "dee", "eve"]) document.body.append(Object.assign(document.createElement("iframe"), { src: "/?who=" + name }));
 else {
     // The channel the example makes for each connection, which it keeps to itself
     const channels = new WeakMap<RTCPeerConnection, RTCDataChannel>(), makes = RTCPeerConnection.prototype.createDataChannel;
@@ -70,7 +71,7 @@ else {
     // Its connections to the other pages, each by a name of its own, and the room each was made in
     const connections = new Map<string, { peer: RTCPeerConnection; channel: RTCDataChannel; room: string }>();
     const says = { room: "", player: 0, players: 0, left: 0, went: 0, kept: 0, paused: false, taken: 0,
-        calls: {} as Record<number, number>, claims: {} as Record<number, string>, named: {} as Record<string, string>,
+        calls: {} as Record<number, number>, claims: {} as Record<number, string>, names: {} as Record<string, string>, named: {} as Record<string, string>,
         got: {} as Record<string, number>, state: {} as Record<string, string>, over: {} as Record<string, boolean> };
     Session.onDisconnected(() => { says.left++; });
     Session.onPlayerLeft(() => { says.went++; });
@@ -96,6 +97,7 @@ else {
         connections.set(id, { peer, channel, room: sim.status.room });
         if (id === "copied" || id === "rooms") held.add(peer);
         says.got[id] = 0;
+        says.names[id] = channel.label;
         peer.addEventListener("datachannel", ({ channel: theirs }) => {
             says.named[id] = theirs.label;
             theirs.addEventListener("message", () => { says.got[id]!++; });
@@ -106,7 +108,7 @@ else {
         const peer = make(id, as);
         await peer.setLocalDescription();
         await settled(peer);
-        if (other !== "nobody") send(other, id, { offer: peer.localDescription!.toJSON(), as: here, name: channels.get(peer)!.label.split(" ").reverse().join(" ") });
+        if (other !== "nobody") send(other, id, { offer: peer.localDescription!.toJSON(), as: here, name: channels.get(peer)!.label.replace(/(\\S+) (\\S+)$/, "$2 $1") });
     }
     // Whom to connect to as soon as the page is in the next room, and by which id
     let greet: [string, string] | null = null;
@@ -124,7 +126,10 @@ else {
             await peer.setLocalDescription();
             await settled(peer);
             send(data.from, data.id, { answer: peer.localDescription!.toJSON() });
-        } else await connections.get(data.id)!.peer.setRemoteDescription(data.answer);
+        } else {
+            if (data.id === "provisional") data.answer.type = "pranswer";
+            await connections.get(data.id)!.peer.setRemoteDescription(data.answer);
+        }
     };
     const steer = new Steer();
     let count = 0;
@@ -140,6 +145,7 @@ else {
         for (const [id, { peer, channel }] of connections) {
             says.state[id] = channel.readyState;
             says.over[id] = closed.has(peer);
+            if (who === "cy" && (id === "forged" || id === "provisional") && channel.readyState === "open") channel.send(new Uint8Array(8));
         }
         says.room = sim.status.room;
         says.player = sim.status.player;
@@ -147,7 +153,7 @@ else {
         says.claims = Object.fromEntries(sim.entities(Peer).map(peer => [peer.owner, peer.fingerprint]));
         const order = await fetch("/result?who=" + who, { method: "POST", body: JSON.stringify(says) }).then(r => r.text());
         const [what, ...rest] = order.split(" ");
-        if (what === "open") Session.open();
+        if (what === "open") Session.open(rest[0] ? { code: rest[0] } : {});
         else if (what === "join") {
             greet = rest[1] ? [rest[1], rest[2]!] : null;
             Session.join(rest[0]!);
@@ -166,7 +172,8 @@ else {
 writeFileSync(join(root, 'index.html'), '<html><head><script>onerror = e => fetch("/result?who=error", { method: "POST", body: JSON.stringify(String(e)) });' +
     'onunhandledrejection = e => onerror(e.reason && e.reason.stack || e.reason);</script></head><body><script type="module" src="/src/main.ts"></script></body></html>');
 
-const pages = { ana: { now: null, orders: [] }, ben: { now: null, orders: [] }, cy: { now: null, orders: [] }, dee: { now: null, orders: [] } }, failures = [];
+const pages = { ana: { now: null, orders: [] }, ben: { now: null, orders: [] }, cy: { now: null, orders: [] }, dee: { now: null, orders: [] },
+    eve: { now: null, orders: [] } }, failures = [];
 async function receive(request, response) {
     const data = await posted(request), one = pages[new URL(request.url, lay.url).searchParams.get('who')];
     if (one) one.now = JSON.parse(data);
@@ -178,26 +185,32 @@ const dev = await createServer({ configFile: false, root, cacheDir: join(root, '
     plugins: [{ name: 'results', enforce: 'pre', configureServer(server) { server.middlewares.use('/result', receive); } }, purr({ title: 'Inputs', purr: exe, maxPlayers: 3 })] });
 await dev.listen();
 const shown = showPage(browser, join(folder, 'profile'), dev.resolvedUrls.local[0]);
-const { ana, ben, cy, dee } = pages;
-const sees = () => JSON.stringify({ failures, ana: ana.now, ben: ben.now, cy: cy.now, dee: dee.now }, null, 1);
+const { ana, ben, cy, dee, eve } = pages;
+const sees = () => JSON.stringify({ failures, ana: ana.now, ben: ben.now, cy: cy.now, dee: dee.now, eve: eve.now }, null, 1);
 const until = (what, test) => eventually(what, test, { every: 20, sees, wrong: () => failures.length && sees() });
 
 try {
-    await until('all loaded', () => ana.now && ben.now && cy.now && dee.now);
+    await until('all loaded', () => Object.values(pages).every(p => p.now));
     ana.orders.push('open');
     await until('ana in a room', () => ana.now.room);
     ben.orders.push('join ' + ana.now.room);
     await until('ben in it', () => [ana, ben].every(p => p.now.players === 2));
+
+    // Ana's page stands still, so that it's what arrives that closes them, and none of her own inputs
+    await until("ana has ben's fingerprint", () => ana.now.claims[ben.now.player]);
+    ana.orders.push('pause');
+    await until('ana stands still', () => ana.now.paused);
+    for (const id of ['forged', 'provisional']) {
+        ana.orders.push(`connect cy ${id} ${ben.now.player} 0`);
+        await until(`ana heard cy, and closed the ${id} one`, () => ana.now.got[id] && ana.now.over[id]);
+        assert.deepEqual([ana.now.calls, cy.now.got[id]], [{}, 0], sees());
+    }
+    ana.orders.push('pause');
+    step("another's connection in a player's name is closed, and neither heard nor told");
+
     ana.orders.push(`connect ben ben ${ben.now.player} ${ana.now.player}`);
     await until("each has the other's inputs", () => [ana, ben].every(p => p.now.taken > 60));
     step('two players predict with what they send each other');
-
-    ana.orders.push(`connect cy forged ${ben.now.player} 0`);
-    await until('ana closed the one to cy', () => ana.now.over.forged);
-    const { taken } = ana.now;
-    await until("and still has ben's", () => ana.now.taken > taken + 60);
-    assert.equal(cy.now.got.forged, 0, sees());
-    step("another's connection in a player's name is closed");
 
     // Ana's connection for Cy ends at Ben, as when Cy passes her offer on to him and his answer back
     cy.orders.push('join ' + ana.now.room);
@@ -214,7 +227,7 @@ try {
     await until('cy gone', () => !cy.now.room && [ana, ben].every(p => p.now.players === 2));
 
     // Ben's page has one certificate throughout, so only his Peer says that he left
-    const { room } = ana.now, went = ana.now.went;
+    const { room } = ana.now, went = ana.now.went, seat = ben.now.player;
     ana.orders.push('pause');
     await until('ana stands still', () => ana.now.paused);
     ben.orders.push('leave');
@@ -226,6 +239,9 @@ try {
     ana.orders.push(`connect ben again ${ben.now.player} ${ana.now.player}`);
     const since = { ana: ana.now.taken, ben: ben.now.taken };
     await until('and a new one is used', () => ana.now.taken > since.ana + 60 && ben.now.taken > since.ben + 60);
+    const [first, second] = [ana.now.names.ben, ana.now.names.again].map(name => name.split(' '));
+    assert.equal(ben.now.player, seat);
+    assert.deepEqual(first.map((part, i) => part === second[i]), [true, true, true, false], 'only his stay has another name: ' + sees());
     step(`a seat taken again needs another connection (${ana.now.went - went} times ana was told that ben left)`);
 
     ana.orders.push(`connect nobody late ${ben.now.player} 0`);
@@ -248,28 +264,30 @@ try {
     await until('ana closed a connection with a second channel', () => ana.now.over.cy);
     step('a page gets one channel from another');
 
-    // The two rooms have the same seats
-    ben.orders.push('leave');
-    await until('ben gone again', () => !ben.now.room);
-    ben.orders.push('open');
-    await until('ben in a room of his own', () => ben.now.room);
-    dee.orders.push('join ' + ben.now.room);
-    await until('dee in it', () => [ben, dee].every(p => p.now.players === 2) && ben.now.claims[ben.now.player]);
-    assert.deepEqual([ben.now.player, dee.now.player], [cy.now.player, ana.now.player], sees());
-    const [anas, bens] = [ana, ben].map(p => p.now.claims[p.now.player]);
-    cy.orders.push('claim ' + encodeURIComponent(bens));
+    // The same code and seats, joined in the same order: only the match is another
+    eve.orders.push('open ' + ana.now.room);
+    await until('eve in a room of that code', () => eve.now.room === ana.now.room);
+    dee.orders.push('join ' + eve.now.room);
+    await until('dee in it', () => [eve, dee].every(p => p.now.players === 2) && eve.now.claims[eve.now.player]);
+    assert.deepEqual([eve.now.player, dee.now.player], [cy.now.player, ana.now.player], sees());
+    const [anas, eves] = [ana, eve].map(p => p.now.claims[p.now.player]);
+    cy.orders.push('claim ' + encodeURIComponent(eves));
     dee.orders.push('claim ' + encodeURIComponent(anas));
-    await until("cy and dee say to have the others' certificates", () => ana.now.claims[cy.now.player] === bens && ben.now.claims[dee.now.player] === anas);
-    const calls = [ana.now.calls[cy.now.player], ben.now.calls[dee.now.player]];
-    ana.orders.push(`connect ben rooms ${cy.now.player} ${dee.now.player}`);
-    await until('the rooms are connected, and both refuse it', () => [ana, ben].every(p => p.now.named.rooms && p.now.over.rooms));
+    await until("cy and dee say to have the others' certificates", () => ana.now.claims[cy.now.player] === eves && eve.now.claims[dee.now.player] === anas);
+    const calls = [ana.now.calls[cy.now.player], eve.now.calls[dee.now.player]];
+    ana.orders.push(`connect eve rooms ${cy.now.player} ${dee.now.player}`);
+    await until('the matches are connected, and both refuse it', () => [ana, eve].every(p => p.now.named.rooms && p.now.over.rooms));
     await new Promise(done => setTimeout(done, 500));
-    assert.deepEqual([ana.now.calls[cy.now.player], ben.now.calls[dee.now.player], ana.now.got.rooms, ben.now.got.rooms], [...calls, 0, 0], sees());
-    step('a connection between two rooms is not used');
+    assert.deepEqual([ana.now.calls[cy.now.player], eve.now.calls[dee.now.player], ana.now.got.rooms, eve.now.got.rooms], [...calls, 0, 0], sees());
+    const [ours, theirs] = [ana.now.names.rooms, eve.now.named.rooms === ana.now.names.rooms && ana.now.named.rooms].map(name => name.split(' '));
+    assert.deepEqual([theirs[0], theirs[2], theirs[3]], [ours[0], ours[3], ours[2]], 'only the match has another name: ' + sees());
+    assert.notEqual(theirs[1], ours[1]);
+    step('a connection between two matches of one code is not used');
 } finally {
     await shown.stop();
     await dev.close();
     lay.close();
+    other.close();
     rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 step('passed');
