@@ -1774,6 +1774,40 @@ static void embed_check_places(sb *o, const type t, const char *value)
     }
 }
 
+// The same change made of a match that's between two ticks (purr_embed_game.edit_match_field), with what a tick's end
+// does of one of its own (gen_changes, purr_world_tick_on): what's watched is kept before it, the match's handlers run
+// on what changed until nothing more does, and what local ones hear is recorded as a tick's is. What those handlers
+// spawned is named by the identity clock, which the next tick's own spawns have another of.
+static void gen_embed_match_edit(gen *g)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    const bool hears = program_hears(prog), reacts = program_reacts(prog), watches = program_watches(prog);
+    sb_put(o, "static bool purr_embed_edit_match_field(void *world, int32_t type, uint32_t offset, uint64_t birth, uint64_t lineage,\n"
+              "                                        const void *value, uint32_t size, purr_event_log *events)\n{\n"
+              "    purr_world *w = world;\n    if (!w) return false;\n    (void)events;\n");
+    if (hears) sb_put(o, "    purr_event_log *const heard = purr_listening;\n    purr_listening = events;\n"
+                         "    if (events) __atomic_add_fetch(&purr_listeners, 1u, __ATOMIC_RELAXED);\n");
+    if (watches) sb_put(o, "    if (events) purr_changes_begin(w);\n");
+    if (reacts) sb_put(o, "    purr_reacts_begin(w);\n");
+    sb_put(o, "    const bool ok = purr_embed_write_match_field(world, type, offset, birth, lineage, value, size);\n");
+    if (reacts) {
+        sb_put(o, "    purr_heaps *const was[2] = {purr_world_heaps[PURR_IN_MATCH], purr_world_heaps[PURR_IN_LOCAL]};\n");
+        sb_printf(o, "    if (ok%s) {\n", prog->uses_finish ? " && !w->purr_match_finish.finished" : "");
+        if (prog->assets.count) sb_put(o, "        purr_pack_use();\n");
+        if (prog->uses_heap) sb_put(o, "        purr_text_use(&w->heap, NULL);\n");
+        sb_put(o, "        purr_react(w);\n"
+                  "        if (++w->purr_identity_clock == 0u) { fputs(\"purr: entity identity clock exhausted\\n\", stderr); abort(); }\n"
+                  "    }\n    purr_text_use(was[0], was[1]);\n");
+    }
+    if (watches) sb_put(o, "    if (ok && events) purr_changes_end(w);\n");
+    if (hears) {
+        if (g->heard_rows.count) sb_put(o, "    if (ok && events) purr_hear_rows(w, events);\n");
+        sb_put(o, "    if (events) __atomic_sub_fetch(&purr_listeners, 1u, __ATOMIC_RELAXED);\n    purr_listening = heard;\n");
+    }
+    sb_put(o, "    return ok;\n}\n\n");
+}
+
 // The writers of a game with nothing of theirs to write: the local state's (`local`), the match's (`match`)
 static void gen_embed_no_writes(gen *g, const bool local, const bool match)
 {
@@ -1797,6 +1831,7 @@ static void gen_embed_no_writes(gen *g, const bool local, const bool match)
                   "                                         const void *value, uint32_t size)\n{\n"
                   "    (void)world;\n    (void)type;\n    (void)offset;\n    (void)birth;\n    (void)lineage;\n"
                   "    (void)value;\n    (void)size;\n    return false;\n}\n\n");
+        gen_embed_match_edit(g);
     }
 }
 
@@ -1888,6 +1923,7 @@ static void gen_embed_match_writes(gen *g, const decl_list *matched)
                   prog->task_slots[0] ? "        purr_task_touch();\n" : "");
     }
     sb_put(o, "    purr_text_use(was[0], was[1]);\n    return ok;\n}\n\n");
+    gen_embed_match_edit(g);
 }
 
 #include "embed_work_codegen.inc"
@@ -2863,7 +2899,7 @@ static void gen_embed(gen *g)
                  "    %d, %s, %s, %s,\n    %d, %s, %s,\n    %d, %s,\n    %d, %s,\n    %d, %s,\n    %s,\n    %d, %s, %s,\n"
                  "    purr_embed_view, purr_embed_command, purr_embed_start, purr_embed_schema, purr_embed_defaults,\n"
                  "    %d, %s,\n    purr_embed_set_local,\n    purr_embed_write_local,\n    purr_embed_write_local_field,\n    purr_embed_read_local_field,\n    %d, %s, %s,\n    %s,\n"
-                 "    purr_embed_write_match_field,\n    %s,\n    %d,\n    %d,\n    %s, %du,\n    %d, %s, %s, %s, %s, %s, %s,\n    %s,\n    %s,\n"
+                 "    purr_embed_write_match_field,\n    purr_embed_edit_match_field,\n    %s,\n    %d,\n    %d,\n    %s, %du,\n    %d, %s, %s, %s, %s, %s, %s,\n    %s,\n    %s,\n"
                  "    %du, // The front end's words (purr_front)\n    %d, %s,\n    %d, %s,\n    %s,\n};\n",
               components, components ? "purr_embed_components" : "NULL", components ? "purr_embed_component_locals" : "NULL",
               components ? "purr_embed_component_scenes" : "NULL",

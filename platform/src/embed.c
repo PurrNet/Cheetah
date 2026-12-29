@@ -2431,6 +2431,29 @@ bool purr_embed_continue(purr_embed *e)
     return true;
 }
 
+// A debugger's change of a field, for purr_session_edit
+typedef struct match_edit {
+    uint32_t type, offset, size;
+    uint64_t birth, lineage;
+    const void *value;
+    uint32_t tick; // The tick it's of
+    bool apart;    // The frames show that tick while the match goes on behind it: they hear it too (travel.events)
+} match_edit;
+
+static void edit_match(void *user, void *world, purr_event_log *events)
+{
+    const match_edit *edit = user;
+    (void)purr_run_game->embed->edit_match_field(world, (int32_t)edit->type, edit->offset, edit->birth, edit->lineage,
+                                                 edit->value, edit->size, events);
+    if (!edit->apart || !purr_run_game->events) return;
+    for (uint32_t at = 0; at < events->size;) {
+        purr_heard *heard = (purr_heard *)(events->bytes + at);
+        at += heard->size;
+        heard->tick = edit->tick;
+        purr_event_log_copy(&travel.events, events, heard, 0); // For both kinds of handler, as a tick's shown again
+    }
+}
+
 bool purr_embed_match_field(purr_embed *e, const uint32_t type, const uint32_t offset, const uint64_t birth,
                             const uint64_t lineage, const void *value, const uint32_t size)
 {
@@ -2461,8 +2484,14 @@ bool purr_embed_match_field(purr_embed *e, const uint32_t type, const uint32_t o
     void *world = calloc(1, game->world_size);
     if (!world) purr_out_of_memory();
     game->copy_world(world, from);
-    const bool written = embed->write_match_field(world, (int32_t)type, offset, birth, lineage, value, size)
-                      && purr_session_rewind(purr_run_session, world);
+    // Tried on a copy, which the game's handlers don't run on: what's refused changes nothing. Then on the match's own,
+    // where those that watch the field do
+    bool written = embed->write_match_field(world, (int32_t)type, offset, birth, lineage, value, size);
+    if (written) {
+        game->copy_world(world, from);
+        match_edit edit = {type, offset, size, birth, lineage, value, tick, paused && travel_background()};
+        written = purr_session_edit(purr_run_session, world, edit_match, &edit);
+    }
     if (game->free_world) game->free_world(world);
     free(world);
     if (!written) return refuse(not_its);

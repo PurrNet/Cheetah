@@ -248,7 +248,7 @@ static void assets_of(const purr_game *g, uint8_t digest[32])
 // purr_client.need_snapshot, beside false and true: it asks for the world again because it found its own
 // otherwise than the server's
 enum { WORLD_DIFFERS = 2 };
-enum { WELCOME_REWIND = 4, WELCOME_CUT = 8 };
+enum { WELCOME_REWIND = 4, WELCOME_CUT = 8, WELCOME_EDIT = 16 };
 #define LACKS_BYTES 512u // The most a CLIENT says about what its world lacks: past that, it lacks the rest
 
 // The server's input is the slot after the players': how many the game takes
@@ -1541,6 +1541,7 @@ typedef struct connection {
     // knowing of the transfer (see on_client, where a CLIENT that wants nothing stops one)
     bool sending_world, welcome_heard;
     bool sending_rewind; // The server replaced even a tick a client may have confirmed
+    bool sending_edit;   // ...with a debugger's edit in it (purr_session_edit)
     uint32_t welcomed_number;
     uint16_t welcomed_said;
     // It was sent the world and needs every tick from it on, however long
@@ -2374,7 +2375,7 @@ static void drop_making(connection *c)
 static void stop_sending(purr_server *s, connection *c)
 {
     unwant_whole(s, c); // What it waited for was a part of what stops, or is asked for again by whoever stops it
-    c->sending_world = c->sending_rewind = false;
+    c->sending_world = c->sending_rewind = c->sending_edit = false;
     drop_making(c);
     drop_snapshot(s, c);
     free_world(s->game, c->hashed);
@@ -5868,7 +5869,8 @@ static void send_welcome(purr_server *s, connection *c)
     purr_write_u32(&w, c->nonce);
     purr_write_varint(&w, (uint32_t)(c - s->connections));
     purr_write_u8(&w, (c->local ? 1u : 0u) | (c->snapshot_stream ? 2u : 0u)
-                    | (c->sending_rewind ? WELCOME_REWIND : 0u) | (s->history_cut ? WELCOME_CUT : 0u));
+                    | (c->sending_rewind ? WELCOME_REWIND : 0u) | (c->sending_edit ? WELCOME_EDIT : 0u)
+                    | (s->history_cut ? WELCOME_CUT : 0u));
     purr_write_u32(&w, s->desc.tick_rate);
     purr_write_u32(&w, s->tick);
     // What it's being sent, or nothing yet (number 0): the world comes once it's written back
@@ -7230,6 +7232,7 @@ struct purr_client {
     uint32_t own_refused; // The repair_tick whose repair made against it didn't come out: it's asked for whole
     double repaired_at;   // When the last one landed, where any did (`repairs`)
     bool snapshot_stream;
+    bool snapshot_edit; // It has a debugger's edit in it (WELCOME_EDIT)
     uint32_t resyncs;
     // purr_client_keep_differences: its own world of the tick that came out otherwise (differed_tick), run on to
     // differed_mine_tick, and the server's world it's compared with once that comes
@@ -8083,6 +8086,7 @@ static bool on_welcome(purr_client *c, purr_reader *r)
     c->snapshot_number = number;
     c->snapshot_kind = kind;
     c->snapshot_stream = (flags & 2u) != 0;
+    c->snapshot_edit = (flags & WELCOME_EDIT) != 0;
     c->snapshot_size = size;
     c->chunks_had = 0;
     return true;
@@ -9827,12 +9831,16 @@ static void hand_over(purr_client *c, purr_event_log *fresh, const uint32_t tick
     purr_event_log_free(fresh);
 }
 
-// What `world` has that `had` doesn't goes out to the handlers `as` says, as
+// What a game's code records of a world against the one this machine had (purr_game.hear_arrived, hear_changed)
+typedef void (*hear_fn)(const void *world, const void *had, purr_event_log *events);
+
+// What `hear` says of `world` against `had` goes out to the handlers `as` says, as
 // shown in `tick`.
-static void hear_beyond(purr_client *c, const void *world, const void *had, const uint32_t tick, const uint8_t as)
+static void hear_beyond(purr_client *c, const hear_fn hear, const void *world, const void *had, const uint32_t tick,
+                        const uint8_t as)
 {
     purr_event_log fresh = {0};
-    c->game->hear_arrived(world, had, &fresh);
+    hear(world, had, &fresh);
     hand_over(c, &fresh, tick, as);
 }
 
@@ -9853,16 +9861,17 @@ static void hear_start(purr_client *c, const void *world, const uint32_t tick)
 
 // `world` came for `tick`, and isn't among its worlds yet. The entities in it
 // that this machine didn't have become available now: its local handlers
-// hear Shown as the world has them (purr_game.hear_arrived).
+// hear Shown as the world has them (purr_game.hear_arrived). Of a debugger's edit (WELCOME_EDIT), they hear
+// Changed of the fields it had otherwise (hear_changed).
 // Which it had: before its first world, those of the world it was made with
 // (purr_client_desc.base), if any. After, for the handlers that hear ticks as
 // this machine runs them, those of its own world at that tick, as it has heard
 // the ticks up to it; and for the handlers that hear ticks once they're
 // confirmed, those of its last confirmed world, as the ticks since never were.
-static void hear_arrived(purr_client *c, const void *world, const uint32_t tick)
+static void hear_against(purr_client *c, const hear_fn hear, const void *world, const uint32_t tick)
 {
     const purr_event_log *out = c->desc.events;
-    if (!c->game->hear_arrived || !out || !out->taken) return;
+    if (!hear || !out || !out->taken) return;
     const void *ran = c->had, *sure = c->had;
     if (c->loaded) { // Its worlds are those from `verified` to `ahead`
         uint32_t at = tick < c->verified ? c->verified : tick > c->ahead ? c->ahead : tick;
@@ -9871,11 +9880,16 @@ static void hear_arrived(purr_client *c, const void *world, const uint32_t tick)
         sure = world_at(c, c->verified);
     }
     if (ran == sure) {
-        hear_beyond(c, world, ran, tick, PURR_HEARD_PREDICTED | PURR_HEARD_VERIFIED);
+        hear_beyond(c, hear, world, ran, tick, PURR_HEARD_PREDICTED | PURR_HEARD_VERIFIED);
         return;
     }
-    hear_beyond(c, world, ran, tick, PURR_HEARD_PREDICTED);
-    hear_beyond(c, world, sure, tick, PURR_HEARD_VERIFIED);
+    hear_beyond(c, hear, world, ran, tick, PURR_HEARD_PREDICTED);
+    hear_beyond(c, hear, world, sure, tick, PURR_HEARD_VERIFIED);
+}
+
+static void hear_arrived(purr_client *c, const void *world, const uint32_t tick)
+{
+    hear_against(c, c->game->hear_arrived, world, tick);
 }
 
 static void hear_visibility_tick(purr_client *c, const void *world, const void *had,
@@ -10145,6 +10159,7 @@ static void load_snapshot(purr_client *c)
     } else {
         hear_arrived(c, world, tick); // Against its old worlds, before this one takes their place
     }
+    if (c->snapshot_edit && c->loaded) hear_against(c, g->hear_changed, world, tick);
     free(destroyed);
     hear_authoritative_events(c, &journal, UINT32_MAX);
     purr_event_log_free(&journal);
@@ -14050,6 +14065,11 @@ uint32_t purr_session_remote_players(const purr_session *s)
 
 bool purr_session_rewind(purr_session *s, const void *world)
 {
+    return purr_session_edit(s, world, NULL, NULL);
+}
+
+bool purr_session_edit(purr_session *s, const void *world, const purr_session_edit_fn edit, void *user)
+{
     purr_server *server = s ? s->server : NULL;
     if (server) settle(s);
     if (!server || !s->client || !s->client->loaded || s->shards || s->shard_client || !world) return false;
@@ -14095,6 +14115,12 @@ bool purr_session_rewind(purr_session *s, const void *world)
         free_world(g, kept);
         free(kept);
     }
+    purr_event_log sent = {0};
+    if (edit) { // What its handlers ask of the match's store is the next tick's to carry out, as a start's is
+        if (g->stored) purr_engine_of(g)->storage_bind(server->world, &server->storage);
+        edit(user, server->world, &sent);
+        if (g->stored) purr_engine_of(g)->storage_unbind(server->world);
+    }
     server->ended = g->ended && g->ended(server->world);
     // Send the jump before any frame from it. Existing transfers may still own the old pack of this tick.
     server->pack = NULL;
@@ -14103,10 +14129,14 @@ bool purr_session_rewind(purr_session *s, const void *world)
         if (!c->used || !c->greeted || mirrors(server, c)) continue;
         start_snapshot(server, c);
         c->sending_rewind = c->sending;
+        c->sending_edit = c->sending && edit;
     }
     if (s->desc.correct_views) s->desc.correct_views(s->desc.user, &(purr_view_correction){.reset = true});
     discard_view_correction(s->client);
     take_server_world(s->client, server);
+    const purr_event_log *out = s->client->desc.events;
+    if (out && out->taken) hand_over(s->client, &sent, server->tick, PURR_HEARD_PREDICTED | PURR_HEARD_VERIFIED);
+    else purr_event_log_free(&sent);
     return true;
 }
 

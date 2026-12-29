@@ -19098,6 +19098,15 @@ static bool program_reacts(const program *prog)
     return false;
 }
 
+// Whether local handlers watch some field, whether or not match code handles its change too.
+static bool hears_changes(const program *prog)
+{
+    for (int i = 0; i < prog->changed.count; i++) {
+        if (prog->changed.items[i]->listeners.count) return true;
+    }
+    return false;
+}
+
 // Where a Changed<...> event's field is in its component or singleton: its
 // first byte, through the structs it's in.
 static int watched_offset(const decl *event)
@@ -19495,6 +19504,59 @@ static void gen_hear_arrived(gen *g)
         sb_put(o, "static void purr_world_hear_arrived(const purr_world *w, const purr_world *had, purr_event_log *events)\n{\n"
                   "    purr_world_hear_availability(w, had, NULL, 0, events, false, NULL);\n}\n\n");
     }
+}
+
+// What local handlers of Changed<...> hear of a world that came in place of `had` with a debugger's edit in it
+// (purr_game.hear_changed): each field they watch that isn't the same in both, of the singletons, and of the entities
+// that have the component in both. A tick's own changes are gen_changes'.
+static void gen_hear_changed(gen *g)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    if (!hears_changes(prog)) return;
+    sb_put(o, "static void purr_world_hear_changed(const purr_world *w, const purr_world *had, purr_event_log *events)\n{\n"
+              "    if (!events || !w || !had) return;\n    purr_listening = events;\n");
+    for (int k = 0; k < prog->changed.count; k++) {
+        const decl *e = prog->changed.items[k];
+        if (!e->listeners.count) continue;
+        const char *name = type_cname(e), *of = type_cname(e->watches);
+        sb path = {0};
+        for (int n = 0; n < e->watch_path.count; n++) sb_printf(&path, ".%s", field_cname(e->watch_path.items[n]));
+        sb_printf(o, "    { // " STR_FMT "\n", STR_ARG(e->name));
+        const int runs = gen_floats(o, e->watch_path.items[e->watch_path.count - 1]->type, "        ", "purr_floats_at");
+        const bool component = e->watches->kind == DECL_COMPONENT;
+        const int tables = component ? prog->archetypes.count : 1;
+        for (int a = 0; a < tables; a++) {
+            const char *in = "        ", *now = "w->", *was = "had->", *skip = "";
+            if (component) {
+                const int c = e->watches->index;
+                if (arch_local(g, a) || !arch_stores(g, a, c)) continue;
+                sb_printf(o, "        for (uint32_t purr_row = 0; purr_row < w->%s.count; purr_row++) { // %s\n", arch_name(g, a), arch_label(g, a));
+                sb_printf(o, "            if (purr_row_gone(%s)) continue; // A hole (purr_table_remove)\n",
+                          arch_cell(g, "w", a, 0, "purr_entity", "purr_row", false));
+                sb_printf(o, "            const purr_entity purr_e = *(const purr_entity *)purr_table_get(&w->%s, %s, purr_row, 0);\n"
+                             "            %s purr_now, purr_was;\n"
+                             "            if (!purr_load_%s(w, purr_e, &purr_now) || !purr_load_%s(had, purr_e, &purr_was)) continue;\n",
+                          arch_name(g, a), arch_columns(g, a), of, of, of);
+                in = "            ";
+                now = "purr_now";
+                was = "purr_was";
+            } else skip = of;
+            sb_printf(o, "%sif (memcmp(&%s%s%s, &%s%s%s, sizeof %s%s%s) != 0", in, was, skip, path.data, now, skip, path.data, now, skip, path.data);
+            if (runs) sb_printf(o, "\n%s    && !purr_nan_same(&%s%s%s, &%s%s%s, sizeof %s%s%s, purr_floats_at, %du)",
+                                in, was, skip, path.data, now, skip, path.data, now, skip, path.data, runs);
+            sb_printf(o, ") {\n%s    %s purr_v;\n%s    memset(&purr_v, 0, sizeof purr_v);\n"
+                         "%s    memcpy(&purr_v.old, &%s%s%s, sizeof purr_v.old);\n"
+                         "%s    memcpy(&purr_v.value, &%s%s%s, sizeof purr_v.value);\n"
+                         "%s    purr_hear_%s((purr_world *)(uintptr_t)w, %s, &purr_v);\n%s}\n",
+                      in, name, in, in, was, skip, path.data, in, now, skip, path.data, in, name,
+                      component ? "purr_e" : "(purr_entity){0, 0}", in);
+            if (component) sb_put(o, "        }\n");
+        }
+        sb_put(o, "    }\n");
+    }
+    if (g->heard_rows.count) sb_put(o, "    purr_hear_rows(w, events);\n");
+    sb_put(o, "    purr_listening = NULL;\n}\n\n");
 }
 
 // ---------------------------------------------------------------------------
@@ -33756,6 +33818,7 @@ static void gen_api(gen *g)
     }
     gen_start_events(g);
     gen_hear_arrived(g);
+    gen_hear_changed(g);
     if (journals_clients(prog)) {
         sb_put(o, "// One authoritative tick, recording genuine lifecycle state separately for each permitted recipient,\n"
                   "// and into `all`, if any, everything the tick sent, as purr_world_tick_events does.\n"
@@ -36653,6 +36716,10 @@ static void gen_game_api(gen *g)
         sb_put(o, "static void purr_game_hear_arrived(const void *w, const void *had, purr_event_log *events)\n{\n"
                   "    purr_world_hear_arrived(w, had, events);\n}\n\n");
     }
+    if (hears_changes(prog)) {
+        sb_put(o, "static void purr_game_hear_changed(const void *w, const void *had, purr_event_log *events)\n{\n"
+                  "    purr_world_hear_changed(w, had, events);\n}\n\n");
+    }
     if (hears_start(prog)) {
         sb_put(o, "static void purr_game_start_events(void *w, float dt, const void *start, uint32_t seed, purr_event_log *events)\n{\n");
         if (!prog->uses_seed) sb_put(o, "    (void)seed;\n");
@@ -36922,6 +36989,7 @@ static void gen_game_api(gen *g)
     if (journals_clients(prog)) sb_put(o, "    .tick_client_events = purr_game_tick_client_events,\n    .check_client_events = purr_game_check_client_events,\n"
                                          "    .tick_own_events = purr_game_tick_own_events,\n    .client_event_same = purr_game_client_event_same,\n");
     if (hears_arrivals(prog)) sb_put(o, "    .hear_arrived = purr_game_hear_arrived,\n");
+    if (hears_changes(prog)) sb_put(o, "    .hear_changed = purr_game_hear_changed,\n");
     if (hears_start(prog)) sb_put(o, "    .start_events = purr_game_start_events,\n    .hear_start = purr_game_hear_start,\n");
     if (hears_visibility(prog)) sb_put(o, "    .hear_visibility = purr_game_hear_visibility,\n");
     sb_put(o, "    .copy_world = purr_game_copy,\n    .hash_world = purr_game_hash,\n");
