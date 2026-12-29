@@ -1800,6 +1800,14 @@ foreach(variant HIDES SHUTS BLASTS WATCHED) # ...but where they change who sees 
     add_test(NAME ${target} COMMAND ${target})
 endforeach()
 purr_e2e_test(visibility_lists) # A projection's lists read back in runs, the heap as element by element left it
+purr_e2e_test(visibility_plain_hash) # Non-heapy projection hashes and input masks past 256 players, NaNs, [Native], overrides, holes and snaps
+purr_e2e_test(visibility_route_all) # Heapy route_all_sum/route_all_seen transitions, holes, scene toggles and rollbacks
+purr_add_game(purrc_e2e_visibility_route_all_checked SOURCES e2e/visibility_route_all.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/visibility_route_all_test.c")
+target_include_directories(purrc_e2e_visibility_route_all_checked PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_compile_definitions(purrc_e2e_visibility_route_all_checked PRIVATE PURR_CLIENT_SPANS_CHECK)
+add_test(NAME purrc_e2e_visibility_route_all_checked COMMAND purrc_e2e_visibility_route_all_checked)
+purr_e2e_test(visibility_frame_reuse) # Session stored_frame inline/heap reuse, all_empty/all_full/changing masks, local events and journals
 purr_e2e_test(stable_main)
 
 purr_e2e_test(stable_async)

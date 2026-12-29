@@ -1753,6 +1753,8 @@ void purr_entity_set_snaps(purr_entities *t, purr_entity e, uint32_t snaps)
 }
 uint32_t purr_entity_snaps(const purr_entities *t, purr_entity e)
 {
+    if (!t->correction_marks)
+        return 0u;
     const uint32_t at = purr_entity_slot_index(t, e);
     return at == UINT32_MAX ? 0 : slot_of(t, at)->snaps;
 }
