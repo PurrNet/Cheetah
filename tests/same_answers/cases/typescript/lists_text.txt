@@ -62,3 +62,18 @@ export class It extends Simulated {
     go() { this.out.push("go"); }
     @on(Events.Spawned) run() { this.ready && this.go(); }
 }
+
+### ListPickedNew
+export class It extends Simulated {
+    out: string[] = []; kept: i32[] = [5];
+    total(xs: i32[]): i32 { let t: i32 = 0; for (const x of xs) t = t * 10 + x; return t; }
+    @on(Events.Spawned) run() {
+        for (let n: i32 = 0; n < 4; n += 1) {
+            const picked: i32[] = n % 2 == 0 ? [1, n] : [];
+            if (n >= 1) this.kept = n == 1 ? [8, n] : [n];
+            let looped: i32 = 0;
+            for (const x of picked) looped = looped * 10 + x;
+            this.out.push(`${this.total(picked)} ${this.total(this.kept)} ${looped} ${this.total(n < 2 ? [] : [4])}`);
+        }
+    }
+}

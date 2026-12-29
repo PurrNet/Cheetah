@@ -3193,6 +3193,7 @@ static bool equatable(const type t)
 }
 
 static type check_list_literal(checker *c, expr *e, type want, bool checked);
+static type check_conditional(checker *c, expr *e, type want, bool checked);
 static type check_read(checker *c, expr *e, bool set);
 static type check_list_method(checker *c, expr *e, type list);
 static type check_map_method(checker *c, expr *e, type map);
@@ -3243,7 +3244,7 @@ static bool fold_int(const expr *e, int64_t *out);
 
 // A list argument's ordinary elements may already be checked for overload
 // resolution, while the list itself still waits for the chosen parameter's type.
-static type check_switch_value(checker *c, expr *e, type want);
+static type check_switch_value(checker *c, expr *e, type want, bool checked);
 
 // Whether `of` is a Transform that the root of the prefab `made` spawns has only as offered (`offered Transform;`,
 // transform_kept.inc): the entity is made with it where code reaches it, which is decided once all the code is
@@ -3343,6 +3344,35 @@ static bool prefab_name(const checker *c, const expr *e)
     return c->prog->prefab_value && (e->kind == E_NAME || e->kind == E_MEMBER) && !e->enum_shorthand && prefab_named(c, e);
 }
 
+// Whether a side of `?:` is a list with no type of its own: `[a, b]`, and a `?:` or a `switch` of only such. It takes
+// the type the whole goes to, or else the other side's
+static bool untyped_list_side(const expr *side)
+{
+    if (side->kind == E_CONDITIONAL) return untyped_list_side(side->lhs) && untyped_list_side(side->rhs);
+    if (side->kind != E_SWITCH) return side->kind == E_LIST;
+    for (int i = 0; i < side->args.count; i++) {
+        if (!untyped_list_side(side->args.items[i])) return false;
+    }
+    return side->args.count > 0;
+}
+
+// Whether a `switch` expression's arm takes its type from the others, or from where the whole goes
+static bool untyped_switch(const expr *e);
+static bool untyped_arm(const expr *arm)
+{
+    return arm->kind == E_DEFAULT || arm->kind == E_NULL || arm->enum_shorthand || untyped_list_side(arm) || untyped_switch(arm);
+}
+
+// Whether every arm of a `switch` expression does, so that it has no type of its own
+static bool untyped_switch(const expr *e)
+{
+    if (e->kind != E_SWITCH) return false;
+    for (int i = 0; i < e->args.count; i++) {
+        if (!untyped_arm(e->args.items[i])) return false;
+    }
+    return e->args.count > 0;
+}
+
 static type check_expr_want_any(checker *c, expr *e, const type stored, const bool checked)
 {
     if (is_callable(stored) && !checked && (e->lambda || e->kind == E_NAME || e->kind == E_MEMBER)) {
@@ -3350,8 +3380,8 @@ static type check_expr_want_any(checker *c, expr *e, const type stored, const bo
         if (bound.kind != TY_VOID) return bound;
     }
     const type want = read_type(stored); // A field declared T? takes what a T? does
-    if (e->kind == E_SWITCH && !checked) {
-        return check_switch_value(c, e, read_type(want));
+    if (e->kind == E_SWITCH && (!checked || untyped_switch(e))) {
+        return check_switch_value(c, e, read_type(want), checked);
     }
     // As in C#, `default` of a T? is nothing.
     if (want.kind == TY_OPTIONAL && (e->kind == E_NULL || e->kind == E_DEFAULT)) {
@@ -3367,8 +3397,11 @@ static type check_expr_want_any(checker *c, expr *e, const type stored, const bo
     if (!checked && is_prefab_value(inner) && prefab_name(c, e)) return check_prefab_name(c, e, prefab_named(c, e), inner);
     if (e->kind == E_CONDITIONAL && (inner.kind == TY_ENUM ||(inner.decl && inner.decl->asset_ref_of)) && !checked) e->type_decl = inner.decl;
     if (e->kind == E_CONDITIONAL && is_prefab_value(inner) && !checked) e->wanted_of = inner.of; // cond ? Wolf : Bear
+    const bool takes_list = inner.kind == TY_LIST || inner.kind == TY_SET || inner.kind == TY_MAP || inner.kind == TY_ARRAY || inner.kind == TY_ERROR;
+    if (e->kind == E_CONDITIONAL && takes_list && (untyped_list_side(e->lhs) || untyped_list_side(e->rhs))) { // ready ? [1, 2] : []
+        return e->type = check_conditional(c, e, inner, checked);
+    }
     if (e->kind == E_LIST) {
-        const bool takes_list = inner.kind == TY_LIST || inner.kind == TY_SET || inner.kind == TY_MAP || inner.kind == TY_ARRAY || inner.kind == TY_ERROR;
         if (!takes_list) diag_error(e->at, "a list's type comes from where it goes: 'List<int> scores = [1, 2];'");
         return check_list_literal(c, e, takes_list ? inner : T_ERR, checked);
     }
@@ -5559,13 +5592,26 @@ static void check_arg_types(checker *c, expr *e, decl *m)
 }
 
 // Whether an argument takes its type from the parameter it goes to: `default`,
-// `null`, [a, b] and a grid's size. Which function a shared name means is
-// picked without it.
+// `null`, [a, b], a `?:` of two of those lists, a `switch` of only those and
+// a grid's size. Which function a shared name means is picked without it.
 static bool untyped_arg(const expr *arg)
 {
     if (arg->lambda || arg->callable_reference) return true;
     if (arg->is_out) return out_untyped(arg); // `out var health`, `out _`
-    return arg->enum_shorthand || arg->kind == E_DEFAULT || arg->kind == E_NULL || arg->kind == E_LIST || is_new_grid(arg);
+    return arg->enum_shorthand || arg->kind == E_DEFAULT || arg->kind == E_NULL || untyped_list_side(arg) || untyped_switch(arg) || is_new_grid(arg);
+}
+
+static bool check_switch_cases(checker *c, expr *e);
+
+// The condition of a `?:`
+static type check_condition(checker *c, expr *e)
+{
+    const type cond = check_expr(c, e->cond);
+    if (cond.kind != TY_ERROR && cond.kind != TY_BOOL) {
+        diag_error(e->cond->at, "the condition of '?:' must be bool, not %s", type_name(cond));
+        if (type_is_numeric(cond) && type_dim(cond) == 1) diag_note("compare it, for example 'x != 0 ? a : b'");
+    }
+    return cond;
 }
 
 // A context-typed list doesn't choose an overload, but its elements still
@@ -5573,6 +5619,25 @@ static bool untyped_arg(const expr *arg)
 // apply the chosen element type later without checking those expressions again.
 static void check_untyped_items(checker *c, expr *arg)
 {
+    if (arg->kind == E_CONDITIONAL && untyped_arg(arg)) {
+        check_condition(c, arg);
+        c->branch_depth++;
+        check_untyped_items(c, arg->lhs);
+        check_untyped_items(c, arg->rhs);
+        c->branch_depth--;
+        return;
+    }
+    if (untyped_switch(arg)) {
+        check_switch_cases(c, arg);
+        c->branch_depth++;
+        for (int i = 0; i < arg->args.count; i++) {
+            push_scope(c);
+            check_untyped_items(c, arg->args.items[i]);
+            pop_scope(c);
+        }
+        c->branch_depth--;
+        return;
+    }
     if (arg->kind != E_LIST) return;
     for (int i = 0; i < arg->args.count; i++) { // (Its elements, or a sized list's length)
         expr *item = arg->args.items[i];
@@ -5598,6 +5663,13 @@ static bool arg_fits(const expr *arg, const param *p)
     if (arg->kind == E_LIST && arg->entries) return p->mode != PARAM_MUT && inner.kind == TY_MAP;
     if (arg->kind == E_LIST && arg->sized) return p->mode != PARAM_MUT && inner.kind == TY_LIST;
     if (arg->kind == E_LIST) return p->mode != PARAM_MUT && (inner.kind == TY_LIST || inner.kind == TY_SET || inner.kind == TY_MAP || inner.kind == TY_ARRAY);
+    if (arg->kind == E_CONDITIONAL && untyped_list_side(arg)) return arg_fits(arg->lhs, p) && arg_fits(arg->rhs, p); // ready ? [1, 2] : []
+    if (untyped_switch(arg)) {
+        for (int i = 0; i < arg->args.count; i++) {
+            if (!arg_fits(arg->args.items[i], p)) return false;
+        }
+        return true;
+    }
     if (is_new_grid(arg)) return false; // Functions take no grids
     const type t = arg->type;
     if (t.kind == TY_ERROR || p->type.kind == TY_ERROR) return true;
@@ -12327,14 +12399,18 @@ static void state_given_twice(const expr *e, const int i, const int64_t number)
     else diag_error_host(label->at, HW_STATE_SAME_VALUE, STR_ARG(name), STR_ARG(other->enum_member->name));
 }
 
-// cond ? a : b. As in C#, the sides need the same type, or one that converts
-// to the other's (int to float). A side that's `default` takes the other's.
-// Constant arms use the statement switch's types and numbers. Values are checked
-// in their own scopes; only the selected arm runs, as with a conditional's side.
-static type check_switch_value(checker *c, expr *e, type want)
+// Whether a `switch` expression takes a value of `t`
+static bool switch_takes(const type t)
+{
+    return type_is_integer(t) || t.kind == TY_ENUM || t.kind == TY_CHAR;
+}
+
+// What a `switch` expression is on and its cases, false where they are none it can have. Constant arms use the
+// statement switch's types and numbers.
+static bool check_switch_cases(checker *c, expr *e)
 {
     const type value = check_expr(c, e->object);
-    const bool switchable = type_is_integer(value) || value.kind == TY_ENUM || value.kind == TY_CHAR;
+    const bool switchable = switch_takes(value);
     if (value.kind != TY_ERROR && !switchable) {
         diag_error(e->object->at, "switch works on ints, longs, chars and enums, not %s", type_name(value));
     }
@@ -12374,20 +12450,36 @@ static type check_switch_value(checker *c, expr *e, type want)
         diag_error(e->at, "a switch expression needs a final '_' arm");
         diag_note("add '_ => ...'. An enum can hold a number that none of its members has");
     }
+    return switchable && fallback;
+}
+
+// cond ? a : b. As in C#, the sides need the same type, or one that converts
+// to the other's (int to float). A side that's `default` takes the other's.
+// Values are checked
+// in their own scopes; only the selected arm runs, as with a conditional's side. `checked`: the cases and what the arms
+// hold were already (check_untyped_items)
+static type check_switch_value(checker *c, expr *e, type want, const bool checked)
+{
+    const bool cases_ok = checked ? switch_takes(e->object->type) && !e->inits.items[e->inits.count - 1].value : check_switch_cases(c, e);
     c->branch_depth++;
     const bool contextual = want.kind != TY_ERROR;
+    bool failed = false;
     // Work out the common type before giving it to default/null/list arms.
     for (int i = 0; i < e->args.count; i++) {
         expr *arm = e->args.items[i];
-        if (!contextual && (arm->kind == E_DEFAULT || arm->kind == E_NULL || arm->kind == E_LIST || arm->enum_shorthand)) continue;
+        if (!contextual && untyped_arm(arm)) continue;
         push_scope(c);
-        const type t = contextual ? check_expr_want(c, arm, want) : check_expr_any(c, arm);
+        const type t = contextual ? check_expr_want_checked(c, arm, want, checked) : check_expr_any(c, arm);
         pop_scope(c);
         if (t.kind == TY_VOID) {
             diag_error(arm->at, "a switch expression's arm must produce a value");
+            failed = true;
             continue;
         }
-        if (t.kind == TY_ERROR) continue;
+        if (t.kind == TY_ERROR) {
+            failed = true;
+            continue;
+        }
         if (want.kind == TY_ERROR) want = t;
         else if (!type_assignable(want, t)) {
             if (!contextual && type_assignable(t, want)) want = t;
@@ -12397,28 +12489,38 @@ static type check_switch_value(checker *c, expr *e, type want)
     if (!contextual) {
         for (int i = 0; i < e->args.count; i++) {
             expr *arm = e->args.items[i];
-            if (arm->kind != E_DEFAULT && arm->kind != E_NULL && arm->kind != E_LIST && !arm->enum_shorthand) continue;
+            if (!untyped_arm(arm)) continue;
             push_scope(c);
-            const type t = check_expr_want(c, arm, want);
+            // (With none that says the type, and nothing said yet, each is told that it has none)
+            const type t = want.kind == TY_ERROR && !failed && !checked ? check_expr(c, arm) : check_expr_want_checked(c, arm, want, checked);
             pop_scope(c);
             check_side(arm, t);
         }
     }
     c->branch_depth--;
-    return e->type = switchable && fallback ? want : T_ERR;
+    return e->type = cases_ok ? want : T_ERR;
 }
 
-static type check_conditional(checker *c, expr *e)
+// `want_list`: the type a list written as a side takes, TY_VOID where nothing around it says one. `checked`: the condition
+// and what the sides hold were already (check_untyped_items)
+static type check_conditional(checker *c, expr *e, const type want_list, const bool checked)
 {
-    const type cond = check_expr(c, e->cond);
-    if (cond.kind != TY_ERROR && cond.kind != TY_BOOL) {
-        diag_error(e->cond->at, "the condition of '?:' must be bool, not %s", type_name(cond));
-        if (type_is_numeric(cond) && type_dim(cond) == 1) diag_note("compare it, for example 'x != 0 ? a : b'");
-    }
+    const type cond = checked ? e->cond->type : check_condition(c, e);
+    const bool a_untyped = untyped_list_side(e->lhs);
+    const bool b_untyped = untyped_list_side(e->rhs);
     c->branch_depth++;
     type a;
     type b;
-    if (e->type_decl) {
+    if (want_list.kind != TY_VOID) { // List<int> steps = ready ? [1, 2] : []
+        a = check_expr_want_checked(c, e->lhs, want_list, checked);
+        b = check_expr_want_checked(c, e->rhs, want_list, checked);
+    } else if (a_untyped != b_untyped) { // ready ? [1, 2] : steps
+        expr *typed = a_untyped ? e->rhs : e->lhs;
+        const type said = check_expr(c, typed);
+        const type taken = check_expr_want(c, a_untyped ? e->lhs : e->rhs, said);
+        a = a_untyped ? taken : said;
+        b = a_untyped ? said : taken;
+    } else if (e->type_decl) {
         type want = {e->type_decl->asset_ref_of ? TY_STRUCT : TY_ENUM, e->type_decl};
         if (e->type_decl->prefab_value) want.of = e->wanted_of; // A Prefab<Enemy>'s two sides are each one
         a = check_expr_want(c, e->lhs, want);
@@ -12597,23 +12699,61 @@ static type items_type(const expr *list, const int from, const int step)
     return held;
 }
 
-// What is read where it's named: the list of '[1, 2].Contains(x)', '[a, b][i]' and 'foreach (var x in [a, b])'. One
-// written there has no place that says its type, so its values do. `set`: a set is read, by its Has
+// The wider of two types values have (items_type): one that says nothing gives way, and a wrong one stays
+static type wider_type(const type held, const type next)
+{
+    if (held.kind == TY_ERROR || next.kind == TY_VOID) return held;
+    if (next.kind == TY_ERROR || held.kind == TY_VOID) return next;
+    return !type_assignable(held, next) && type_assignable(next, held) ? next : held;
+}
+
+// The lists that `e` is, or that a '?:' or a 'switch' of only such picks one of
+typedef VEC(expr *) written_lists;
+static void add_written_lists(expr *e, written_lists *to)
+{
+    if (e->kind == E_CONDITIONAL) {
+        add_written_lists(e->lhs, to);
+        add_written_lists(e->rhs, to);
+    } else if (e->kind == E_SWITCH) {
+        for (int i = 0; i < e->args.count; i++) add_written_lists(e->args.items[i], to);
+    } else {
+        vec_push(*to, e);
+    }
+}
+
+// What is read where it's named: the list of '[1, 2].Contains(x)', '[a, b][i]' and 'foreach (var x in [a, b])', and one
+// of '(c ? [a, b] : [])'. One written there has no place that says its type, so its values do. `set`: a set is read, by
+// its Has
 static type check_read(checker *c, expr *e, const bool set)
 {
-    if (e->kind != E_LIST || e->sized || !e->args.count) return check_expr(c, e);
+    if (!untyped_list_side(e)) return check_expr(c, e);
+    written_lists lists = {0};
+    add_written_lists(e, &lists);
+    bool sized = false, entries = false;
+    int values = 0;
+    for (int i = 0; i < lists.count; i++) {
+        sized |= lists.items[i]->sized;
+        entries |= lists.items[i]->entries;
+        values += lists.items[i]->args.count;
+    }
+    if (sized || !values) return check_expr(c, e);
     check_untyped_items(c, e);
-    const type first = items_type(e, 0, e->entries ? 2 : 1), value = e->entries ? items_type(e, 1, 2) : first;
+    type first = T_VOID_, value = T_VOID_;
+    for (int i = 0; i < lists.count; i++) {
+        const expr *list = lists.items[i];
+        first = wider_type(first, items_type(list, 0, list->entries ? 2 : 1));
+        value = list->entries ? wider_type(value, items_type(list, 1, 2)) : entries ? value : first;
+    }
     if (first.kind == TY_ERROR || value.kind == TY_ERROR) return e->type = T_ERR;
     if (first.kind == TY_VOID || value.kind == TY_VOID) {
         diag_error(e->at, "a list's type comes from where it goes, or from its values, and these have none of their own");
         diag_note("keep it in a local first: 'List<int> scores = [default];'");
         return e->type = T_ERR;
     }
-    if ((set || e->entries) && !map_key_ok(first, e->at, !e->entries)) return e->type = T_ERR;
-    if ((!set || e->entries) && !element_ok(value, e->at, e->entries ? &first : NULL, false)) return e->type = T_ERR;
-    return check_list_literal(c, e, e->entries ? map_of(c->prog, first, value, false) : set ? map_of(c->prog, first, T_ERR, true)
-                                               : list_of(c->prog, first), true);
+    if ((set || entries) && !map_key_ok(first, e->at, !entries)) return e->type = T_ERR;
+    if ((!set || entries) && !element_ok(value, e->at, entries ? &first : NULL, false)) return e->type = T_ERR;
+    return check_expr_want_checked(c, e, entries ? map_of(c->prog, first, value, false) : set ? map_of(c->prog, first, T_ERR, true)
+                                                 : list_of(c->prog, first), true);
 }
 
 // scores.Has(k), scores.Get(k), scores.Remove(k), scores.Clear(), and a
@@ -13643,8 +13783,8 @@ static type check_expr_any_raw(checker *c, expr *e)
         note_operator_call(c, e->method, e);
         break;
     }
-    case E_CONDITIONAL: t = check_conditional(c, e); break;
-    case E_SWITCH: t = check_switch_value(c, e, T_ERR); break;
+    case E_CONDITIONAL: t = check_conditional(c, e, T_VOID_, false); break;
+    case E_SWITCH: t = check_switch_value(c, e, T_ERR, false); break;
     case E_BLOCK: // What a list's method became, checked as it was written, or a call at an entity (given.inc)
         if (e->given && e->given->gives) {
             push_scope(c);
