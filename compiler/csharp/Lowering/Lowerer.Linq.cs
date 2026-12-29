@@ -785,9 +785,9 @@ namespace PurrNet.Cheetah.CSharp
                 case "LastOrDefault" when (list || type is IArrayTypeSymbol) && IsPlace(chain.Source) && Calm(chain.Source):
                     return peek ? "" : source() + "[" + source() + ".count - 1]";
                 // A list read as a list is a copy where it is kept: the simulation's lists are values
-                case "ToList" when list && !(chain.End.Parent is ForEachStatementSyntax): return source();
+                case "ToList" when list && !(chain.End.Parent is ForEachStatementSyntax): return Copied(source());
                 // (An array with no length said is a list too: `text.Split(',').ToList()`)
-                case "ToList" when type is IArrayTypeSymbol { Rank: 1 } && !IsFixedArray(chain.Source) && !(chain.End.Parent is ForEachStatementSyntax): return source();
+                case "ToList" when type is IArrayTypeSymbol { Rank: 1 } && !IsFixedArray(chain.Source) && !(chain.End.Parent is ForEachStatementSyntax): return Copied(source());
             }
             return null;
         }

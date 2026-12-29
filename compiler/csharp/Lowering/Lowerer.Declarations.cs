@@ -124,6 +124,8 @@ namespace PurrNet.Cheetah.CSharp
                 Report(staticField.Locations[0], "PCS0020", $"`{staticField.Name}` is a mutable static field, which isn't supported in simulated code. Move it into an `ISingleton` struct.");
 
             Declare(symbol, syntax, syntax.Identifier);
+            if (!data)
+                PlainValue(symbol.Name);
             var header = new StringBuilder();
             header.Append(PassedAttributes(symbol));
             if (local)

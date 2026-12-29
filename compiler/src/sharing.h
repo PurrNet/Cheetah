@@ -34,7 +34,7 @@
 // What a function does to what it's handed, and to what it reaches itself, is worked out first and used at its calls
 // (its parameters' places are its own until a call says whose they are), until nothing new is found.
 //
-// Nothing of it changes what is compiled: `purrc --sharing <file>` writes what it found.
+// Nothing of it changes what is compiled: `purrc --sharing <file>` writes what it found, and no game.
 
 // What the pass is asked for: where to write, and which structs are plain values in the language the game is written in
 // (C#'s structs and tuples), by name with commas between them. Every other struct of the game's is an object.

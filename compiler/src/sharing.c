@@ -476,6 +476,12 @@ static void insides_alike(sharing *s, const int a, const int b)
     keep_alike(s, place_inside(s, a), place_inside(s, b));
 }
 
+// A name for one of several lists reads all of them the same way
+static void names_alike(sharing *s, const set of)
+{
+    for (int i = 1; i < of.count; i++) insides_alike(s, of.items[0], of.items[i]);
+}
+
 // ---------------------------------------------------------------------------
 // The code's state
 
@@ -649,6 +655,7 @@ static int slot_in(const ctx *c, const int id)
 static bool used(ctx *c, val *v, const use how, const loc at)
 {
     bool again = v->gone;
+    names_alike(c->s, v->to);
     if (v->gone) {
         all_twice(c->s, v->to, because(c, v->why, at));
         all_twice(c->s, v->put, because(c, v->why, at));
@@ -771,6 +778,7 @@ static void bound(ctx *c, const int slot, const int own, val v, const type t, co
     sharing *const s = c->s;
     if (v.given && v.object) all_twice(s, v.to, because(c, F_GIVEN, at));
     if (own >= 0) {
+        if (v.object) names_alike(s, set_with(v.to, own)); // One name for all it ever is
         // Another name for what the local held is all that's left of it
         each_val(c, now_put, &(moved){own, c->now.slots[slot].put});
         each_val(c, now_gone, &(meeting){first(s, own), BY_OWN, F_CHANGED});
@@ -873,6 +881,8 @@ static val inside_value(ctx *c, const val o, const use how, const loc at)
     v.made = -1;
     v.put = (set){0};
     v.to = (set){0};
+    names_alike(s, o.to);
+    if (o.own && o.made >= 0) names_alike(s, set_with(o.to, o.made));
     for (int i = 0; i < o.to.count; i++) {
         place_read(c, o.whose, o.to.items[i]);
         v.to = set_with(v.to, place_inside(s, o.to.items[i]));
@@ -1365,7 +1375,14 @@ static val call_known(ctx *c, const expr *e, const decl *d, const handed h)
     val v = f->gives;
     v.given = v.to.count > 0;
     set to = {0}, by = {0};
-    for (int i = 0; i < f->gives.to.count; i++) to = set_both(to, theirs(c, fn, h, f->gives.to.items[i]));
+    for (int i = 0; i < f->gives.to.count; i++) {
+        to = set_both(to, theirs(c, fn, h, f->gives.to.items[i]));
+        const place *p = place_at(s, f->gives.to.items[i]);
+        for (int k = 0; k < p->those.count; k++) { // What it was handed is what it gives: one nobody has a place for stays so
+            const place *one = s->places.items[p->those.items[k]];
+            if (one->kind == P_PARAM && one->code == fn && h.v[one->index].own) v.own = true;
+        }
+    }
     for (int i = 0; i < f->gives.by.count; i++) {
         by = set_both(by, theirs(c, fn, h, f->gives.by.items[i]));
         const place *root = s->places.items[s->places.items[f->gives.by.items[i]]->root];
@@ -1375,7 +1392,7 @@ static val call_known(ctx *c, const expr *e, const decl *d, const handed h)
     v.by = by;
     v.whose = whose_is(f, h, f->gives.whose);
     v.made = -1;
-    if (v.own || holder(unwrapped(e->type))) { // What's in what it gives
+    if (v.own || holder(unwrapped(e->type))) { // Whether it, and what's in it, is somewhere already
         v.made = made_place(c, e, e->type);
         alike_at_call(c, fn, h, f->result, set_with((set){0}, v.made));
     }
@@ -1795,7 +1812,7 @@ static void gives_back(ctx *c, const stmt *s)
     code *const f = c->code;
     if (c->comparing || !v.object || f->result < 0) return;
     sharing *const all = c->s;
-    used(c, &v, U_READ, s->at);
+    if (used(c, &v, U_READ, s->at)) twice(all, f->result, because(c, F_PUT_USED, s->at), 0); // Kept somewhere already
     val out = nothing;
     out.object = true;
     out.own = v.own;

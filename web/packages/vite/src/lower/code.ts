@@ -26,6 +26,12 @@ import {
     WHEEL_SUPPORT, type PhysicsSlot, type WheelMember,
 } from "./wheels.js";
 
+/**
+ * For measuring what the simulation's code shares (purrc's `--sharing`): PURR_SAY_COPIES=1 writes `[...a]` as the copy it
+ * is, which Purr says nothing of, as its values are copied wherever they are put.
+ */
+const saidCopy = globalThis.process?.env?.PURR_SAY_COPIES === "1" ? ".Copy()" : "";
+
 function localPose(name: string): boolean {
     return name === "localPosition" || name === "localRotation" || name === "localScale";
 }
@@ -3064,7 +3070,7 @@ export class Code {
             if (copied.type.k !== "list") {
                 throw this.refuse("PTS0002", only, `[...] can only copy a list, and this is ${spoken(copied.type)}. Loop over it, and push what it has.`);
             }
-            return { code: copied.code, type: copied.type }; // The match copies a list wherever it's put
+            return { code: copied.code + saidCopy, type: copied.type }; // The match copies a list wherever it's put
         }
         for (const e of node.elements) {
             if (ts.isOmittedExpression(e)) throw this.refuse("PTS0002", e, "A list can't have empty places. Give each one a value.");
@@ -3222,7 +3228,7 @@ export class Code {
         }
         case "slice":
             if (node.arguments.length) throw this.refuse("PTS0002", node, "slice can only copy a whole list here. Use [...items] or a loop.");
-            return { code: list.code, type };
+            return { code: list.code + saidCopy, type };
         case "filter": case "some": case "every": case "find": case "findIndex": case "map": case "reduce":
             return this.listFunction(list, name, node, want);
         case "push": case "pop": case "shift": case "splice": case "sort":
@@ -3854,7 +3860,7 @@ export class Code {
             throw this.refuse("PTS0002", node, `The match keeps which class ${articled(struct.said)} is of, so make one with new: new ${madeOf(struct)}(...)`);
         }
         if (only && ts.isSpreadAssignment(only)) {
-            return { code: this.coerce(this.expression(only.expression, type), type, only.expression), type }; // The match copies a struct wherever it's put
+            return { code: this.coerce(this.expression(only.expression, type), type, only.expression) + saidCopy, type }; // The match copies a struct wherever it's put
         }
         const given = new Map<string, string>();
         for (const property of node.properties) {

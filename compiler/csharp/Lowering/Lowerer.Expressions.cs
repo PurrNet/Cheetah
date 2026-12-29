@@ -1130,7 +1130,7 @@ namespace PurrNet.Cheetah.CSharp
             if (CollectionFrom(creation, type, args) is string converted)
                 return converted;
             if (args.Count == 1 && model.GetTypeInfo(args[0].Expression).Type is ITypeSymbol from && IsShared(from) && !IsQueue(from) && !IsStack(from))
-                return Expression(args[0].Expression);
+                return Copied(Expression(args[0].Expression));
             // A capacity is .NET's memory to plan, which the simulation's collections keep themselves: it says nothing
             if (args.Count == 1 && model.GetTypeInfo(args[0].Expression).Type?.SpecialType == SpecialType.System_Int32)
                 args = default;
