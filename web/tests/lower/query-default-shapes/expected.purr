@@ -1,0 +1,58 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "query-default-shapes";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Bomb
+{
+    int near;
+}
+
+component Mine { }
+
+[Tick]
+system Bomb_look(mut Bomb purrSelf, Transform purrTransform, Physics purrPhysics)
+{
+    float3 to = float3(0.0, -5.0, 0.0);
+    Sphere ball = Sphere { };
+    purrSelf.near = purrOverlapSphere3D(purrPhysics, Sphere { }, purrTransform.localPosition, quaternion.identity, false, QueryFilter { category = -1 }).count + purrOverlapBox3D(purrPhysics, Box { }, purrTransform.localPosition, quaternion.identity, false, QueryFilter { category = -1 }).count + purrOverlapSphere3D(purrPhysics, ball, purrTransform.localPosition, quaternion.identity, false, QueryFilter { category = -1 }).count + purrCastAllCapsule3D(purrPhysics, Capsule { }, purrTransform.localPosition, quaternion.identity, to, default, false, QueryFilter { category = -1 }).count;
+    if (purrCastBox3D(purrPhysics, Box { }, purrTransform.localPosition, quaternion.identity, to, default, false, true, QueryFilter { category = -1 }).entity != default)
+    {
+        purrSelf.near += 1;
+    }
+}
+
+event(EarlySpawned) Bomb_start(with Main)
+{
+    Spawn(Mine, Bomb, Transform);
+}
+
+List<RayHit> purrCastAllCapsule3D(Physics physics, Capsule shape, float3 from, quaternion rotation, float3 to, Body ignore, bool includeSensors, QueryFilter filter)
+{
+    if (physics.CastAll(shape, from, rotation, to, out var hits, ignore, includeSensors, filter)) return hits;
+    return [];
+}
+
+RayHit purrCastBox3D(Physics physics, Box shape, float3 from, quaternion rotation, float3 to, Body ignore, bool includeSensors, bool includeStart, QueryFilter filter)
+{
+    if (physics.Cast(shape, from, rotation, to, out var hit, ignore, includeSensors, includeStart, filter)) return hit;
+    return default;
+}
+
+List<Entity> purrOverlapBox3D(Physics physics, Box shape, float3 at, quaternion rotation, bool includeSensors, QueryFilter filter)
+{
+    if (physics.Overlap(shape, at, rotation, out var found, includeSensors, filter)) return found;
+    return [];
+}
+
+List<Entity> purrOverlapSphere3D(Physics physics, Sphere shape, float3 at, quaternion rotation, bool includeSensors, QueryFilter filter)
+{
+    if (physics.Overlap(shape, at, rotation, out var found, includeSensors, filter)) return found;
+    return [];
+}
