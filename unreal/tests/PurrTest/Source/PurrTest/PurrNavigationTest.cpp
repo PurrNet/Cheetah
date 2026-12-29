@@ -355,7 +355,7 @@ namespace
 		{ TEXT("to ground nobody gets to"), FVector(800, 1600, 91), FVector(0, 3500, 0) },
 		{ TEXT("to another"), FVector(500, -1500, 91), FVector(-1000, -1700, 91), true },
 		{ TEXT("into a box its ground doesn't know of"), FVector(900, -1000, 91), FVector(1800, -1000, 0) },
-		{ TEXT("as one larger than any agent"), FVector(1000, 700, 113), FVector(1500, 1700, 0), false, 120, 110 },
+		{ TEXT("as one larger than any agent, up to a wall"), FVector(700, -1700, 113), FVector(700, -90, 0), false, 120, 110 },
 	};
 	constexpr float NearOne = 150;
 	constexpr int32 Longest = 700;
