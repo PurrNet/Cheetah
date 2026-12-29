@@ -160,6 +160,9 @@ The editor builds the game each time you save a script, a prefab or a scene. A b
 the line that caused it. Until a prefab has a simulated script on it, a field that names one (`playerPrefab`) is an
 error that says so: make the prefab, and the next build has it.
 
+**Commit `Packages/dev.purrnet.cheetah.generated`** with your project. The build writes this folder, and scripts that use
+the types in it don't compile in a fresh clone without it. Don't edit it: the next build writes it again.
+
 ## 5. Play with someone
 
 ### Online, with a room code
