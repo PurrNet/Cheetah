@@ -61,7 +61,7 @@ their own, and adds the analyzer that underlines what simulated code can't run a
 :::
 
 :::unreal
-You need Unreal Engine 5.8 and its C++ build tools (on Windows, **Game development with C++** in the Visual Studio
+You need Unreal Engine 5.8 or 5.9 and its C++ build tools (on Windows, **Game development with C++** in the Visual Studio
 Installer), since a plugin comes as source.
 
 1. Close the editor. Beside your `.uproject`, make a `Plugins` folder where there is none.
