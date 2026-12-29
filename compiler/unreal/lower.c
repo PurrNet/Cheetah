@@ -2715,9 +2715,12 @@ static void put_parts(sb *out, const decl *d, const spawn *s)
     put_parts_of(out, d, s);
 }
 
+static void tell_spawns(lowering *l, const decl *d);
+
 static char *spawn_text(lowering *l, const spawn *s)
 {
     sb out = {0};
+    if (!s->chosen) tell_spawns(l, s->of); // One that's chosen is named where it's set
     sb_printf(&out, "Spawn(%s", s->chosen ? s->chosen : prefab_of(l, s->of));
     put_parts(&out, s->of, s);
     for (int i = 0; i < s->sets.count; i++) { // Its components'
@@ -3582,6 +3585,7 @@ static value static_call(lowering *l, const expr *call, const expr *f)
         if (d && d->simulated) {
             type *t = NEW(type);
             *t = (type){.kind = K_CLASS, .of = d, .name = str_from(text("TSubclassOf<" STR_FMT ">", STR_ARG(of)))};
+            tell_spawns(l, d);
             return (value){.s = prefab_of(l, d), .type = t, .simple = true, .is_constant = true};
         }
     }

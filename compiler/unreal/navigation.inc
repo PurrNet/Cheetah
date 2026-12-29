@@ -50,6 +50,15 @@ static const char *who_asks(const lowering *l)
     return loose(l->m) || l->m->is_static ? "*" : str_to_cstr(l->m->owner->name);
 }
 
+// `spawns <who> <class>`: code of who's puts one of the class in the match, or picks it for another to. By it the editor knows
+// who a level can come to have, and holds no other to its NavMeshes: the code is all the project's
+static void tell_spawns(lowering *l, const decl *d)
+{
+    if (!l->said || !l->navigates) return;
+    char *const line = text("spawns\t%s\t" STR_FMT "\n", l->m ? who_asks(l) : l->in ? str_to_cstr(l->in->name) : "*", STR_ARG(d->name));
+    if (!l->asks.data || !strstr(l->asks.data, line)) sb_put(&l->asks, line);
+}
+
 // The text `e` is as it's written, NULL where only the running game knows it: TEXT("Large"), FName(TEXT("Large")), NAME_None
 static const str *name_written(const expr *e)
 {
