@@ -3406,6 +3406,7 @@ namespace PurrNet.Cheetah.Unity
             view.Waking = false;
             view.Row = -1;
             view.runner = null;
+            if (noneOutside.Count > 0 && map?.Of(view.SourceAsset) is { scene: true }) noneOutside.Clear(); // It can be another entity's now
             view.Placed = false; // Where it goes from here isn't where the runner put it
             view.PlacedUnder = null;
             view.Posed = false;
@@ -3415,9 +3416,12 @@ namespace PurrNet.Cheetah.Unity
             // where its instance is (the runner's own scene, say), and goes with its instance to the pool
             if (PersistentSceneView(view) && (view.KeptAcross || !Stays(view.FromScene)))
             {
+                if (!view.KeptAcross && running && sceneUnloads.Contains(view.FromScene)) SayKeptAlone(view);
+                var last = view.HomeInstance;
                 strays.Remove(view);
                 ViewDestroyed?.Invoke(view);
                 Destroy(view.gameObject);
+                if (last != null) PartCame(last);
                 return;
             }
             // Its classes are told it shows none once it's asleep: their OnDisable still knows which entity it was. One
@@ -3590,13 +3594,15 @@ namespace PurrNet.Cheetah.Unity
             if (path == null) return null; // A build the map isn't of yet
             Transform found;
             UnityEngine.SceneManagement.Scene from = default; // The scene open here that it's an object of
-            var carried = false; // Made from a copy of the scene's (PurrRunner.Carried.cs)
+            var carried = false; // Made from a copy of the scene's (PurrRunner.Carried.cs), or of the prefab's part
+            var asleep = false; // A part of an instance that is yet to wake, which it isn't under
             if (a.scene)
             {
                 // A scene's own GameObject, where the scene is open
                 from = SceneOf(row, asset);
                 found = FoundInScene(from, path);
                 if (found != null && Another(found, path)) found = null;
+                if (found == null && !entity.local) found = Outside(from, path, row); // (PurrRunner.Outside.cs)
                 // One that left its scene, which this machine may never have had, or has again with another in it
                 if (!entity.local && (found == null || a.carried.Length > 0) && LeftItsScene(row, asset))
                 {
@@ -3623,17 +3629,15 @@ namespace PurrNet.Cheetah.Unity
             }
             else
             {
-                // Inside an instance of its prefab: the one made for the entity of its prefab's root above it
-                found = null;
-                for (var at = entity; at.hasParent && at.parent < (uint)packet.EntityCount;)
-                {
-                    var up = (int)at.parent;
-                    at = packet.Entity(up);
-                    if (!SourceOf(up, out var upAsset, out var upNode) || upAsset != asset || upNode != 0) continue;
-                    var instance = ViewOf(up);
-                    found = instance != null ? PartOf(instance, path) : null;
-                    break;
-                }
+                // Inside an instance of its prefab: the one made for the entity of its prefab's root above it. One the match
+                // took out from under it has none (PurrRunner.Outside.cs), nor has one put under another's in place of its own
+                var root = RootOver(row, asset);
+                var instance = root >= 0 ? ViewOf(root) : null;
+                if (root >= 0 && instance == null) return null;
+                found = instance != null ? PartOf(instance, path) : null;
+                if (root < 0 || found != null && found.TryGetComponent<PurrEntity>(out var its) && its.Row >= 0 && ReferenceEquals(its.runner, this) && its.entity.Key != entity.Key)
+                    found = Loose(entity, row, asset, a, node, out carried, out asleep);
+                if (asleep) found.gameObject.SetActive(false);
             }
             if (found == null) return null;
             var view = Ensure<PurrEntity>(found.gameObject);
@@ -3642,7 +3646,7 @@ namespace PurrNet.Cheetah.Unity
             view.FromScene = from;
             if (from.IsValid()) ShowedIn(from, path, found);
             if (carried) view.KeptAcross = true;
-            if (remade.Remove(found.gameObject) || carried)
+            if (remade.Remove(found.gameObject) || carried || asleep)
             {
                 view.Waking = true;
                 waking.Add(view);
@@ -4310,6 +4314,7 @@ namespace PurrNet.Cheetah.Unity
                 for (var node = 1; node < a.nodes.Length; node++)
                 {
                     var found = FoundInScene(scene, a.nodes[node]);
+                    if (found == null) found = Outside(scene, a.nodes[node], -1); // One its own Awake kept
                     if (found == null || !found.gameObject.activeSelf) continue;
                     if (found.TryGetComponent<PurrEntity>(out var view) && view.showing) continue;
                     found.gameObject.SetActive(false);

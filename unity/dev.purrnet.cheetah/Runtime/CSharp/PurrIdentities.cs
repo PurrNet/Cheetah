@@ -708,6 +708,7 @@ namespace PurrNet.Cheetah.Unity
             StopSwitched();
             IdentityWeave.Forget(); // ...and nothing it wrote is waiting to be sent
             PurrRunner.ViewBound = Bound;
+            PurrRunner.ClassesFit = Fit;
             PurrRunner.ViewUnbound = Unbound;
             PurrRunner.ViewDestroyed = Destroyed;
             PurrRunner.SchemaBound = Numbered;
@@ -890,6 +891,19 @@ namespace PurrNet.Cheetah.Unity
             view.GetComponents(found);
             if (found.Count == 0) return;
             Tell(view);
+        }
+
+        // How the classes on an object go with an entity (PurrRunner.ClassesFit)
+        static int Fit(PurrRunner runner, UnityEngine.Transform at, int row)
+        {
+            at.GetComponents(found);
+            var fit = found.Count == 0 ? 0 : row < 0 ? 1 : -1;
+            for (var i = 0; i < found.Count && fit < 0; i++)
+            {
+                if (IdentityWeave.Classes.TryGetValue(found[i].GetType(), out var c) && c.Schema >= 0 && runner.RowOf(c.Schema, row) >= 0) fit = 1;
+            }
+            found.Clear();
+            return fit;
         }
 
         // Each class in `found` (the ones on `view`'s GameObject) is told the entity and which classes are beside

@@ -977,6 +977,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 PlainWrites(body, m, method, name, state, named);
                 PlainDestroys(body, m, method, name);
+                PlainKeeps(body, m, method, name); // (Identity.Woken)
                 PlainStatics(body, m, method, name, statically);
                 PlainRaises(body, m, method, name);
                 PlainTurns(body, m, method); // (Identity.Active.Plain)
@@ -1365,6 +1366,7 @@ namespace PurrNet.Cheetah.CSharp
                 json.Append(TouchesKey(symbol)); // ...and the touches its handlers hear (Touches)
                 json.Append(InterfacesKey(symbol));
                 json.Append(KeepsKey(symbol, path)); // ...and whether it keeps its own object across scene loads (Identity.Statics)
+                json.Append(LeavesParentKey(symbol, path)); // ...and whether it can be out from under its parent by then (Identity.Woken)
                 json.Append(MovesSceneKey(symbol)); // ...or code moves it to another scene (Identity.Scenes)
                 json.Append(GodotShapesKey(symbol, path)); // ...and the collision shapes its code finds by path (Godot.Shapes)
                 json.Append(PlaceKey(symbol, path)); // ...and where its code has its node's own place (Godot.Nodes)

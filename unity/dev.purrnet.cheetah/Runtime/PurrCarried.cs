@@ -19,6 +19,26 @@ namespace PurrNet.Cheetah.Unity
         // What a player's build calls the copy of the object at `path` of the scene `guid`
         internal static string Key(string guid, string path) => guid + "/" + path;
 
+        // Gives `one`, a copy of `from`, the place `from` has in the world, or among what is under `root`: the match has it
+        // under nothing, and an entity with no Transform of the simulation's stays where Unity has it
+        internal static void PlaceAs(Transform one, Transform from, Transform root)
+        {
+            var at = from.position;
+            var turn = from.rotation;
+            var size = from.lossyScale;
+            if (root != null)
+            {
+                at = root.InverseTransformPoint(at);
+                turn = Quaternion.Inverse(root.rotation) * turn;
+                var over = root.lossyScale;
+                size = new Vector3(Per(size.x, over.x), Per(size.y, over.y), Per(size.z, over.z));
+            }
+            one.SetLocalPositionAndRotation(at, turn);
+            one.localScale = size;
+
+            static float Per(float size, float over) => over != 0 ? size / over : size;
+        }
+
 #if UNITY_EDITOR
         /// <summary>
         /// Copies the objects at `paths` (the map's nodes) of the scene file `scene` under `under`, which is off, so no
@@ -41,6 +61,7 @@ namespace PurrNet.Cheetah.Unity
                     if (from == null) continue;
                     var copy = Object.Instantiate(from.gameObject, under, false);
                     copy.name = from.name;
+                    PlaceAs(copy.transform, from, null);
                     made(path, copy);
                 }
             }

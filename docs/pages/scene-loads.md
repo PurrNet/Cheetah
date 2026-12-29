@@ -137,11 +137,14 @@ public class Score : SimulatedIdentity
 :::
 
 :::unity
-Put Score on a root GameObject. You can call `DontDestroyOnLoad(gameObject)` in either `EarlySpawned` or
-`Spawned`. The root and its children stay together. `DontDestroyOnLoad`
-of an object under another stops the build, naming the object and the one at the top it is under: call it on that
-one, or move the object to the top of its scene. Where the build can't know (an object made under another as the
-game runs), the Console shows the same words as an error, and the object stays in its scene.
+Put Score on a root GameObject, or call `transform.SetParent(null)` on the line before, as managers grouped under one
+prefab do. You can call `DontDestroyOnLoad(gameObject)` in `EarlySpawned`, in `Spawned` or in Unity's own `Awake`, which
+the match follows. Behind an `if` of your own in `Awake` it stops the build (PCS0532), as that could be so on one
+machine alone. What is under the object stays with it.
+
+`DontDestroyOnLoad` of an object that is still under another stops the build, naming the object and the one at the top
+it is under. Where the build can't know (an object made under another as the game runs), the Console shows the same
+words as an error, and the object stays in its scene.
 
 The kept object's `[Simulate]` method continues across loads. If it calls `LoadScene` on tick 100,
 `SceneManager.GetActiveScene()` still names the old scene for the rest of that tick. On tick 101 the

@@ -654,7 +654,7 @@ namespace PurrNet.Cheetah.CSharp
                 node = node.Parent is MemberAccessExpressionSyntax ? node.Parent.Parent : node.Parent;
             string what = said.Message.Contains("needs the match entity") ? "needs the match entity"
                 : said.Message.Contains("simulated listeners") ? "raises an event with simulated listeners"
-                : said.Id == "PCS0532" ? "destroys a simulated object" : "changes simulation state";
+                : said.Id == "PCS0532" ? said.Message.Contains("would only keep") ? "keeps a simulated object across scene loads" : "destroys a simulated object" : "changes simulation state";
             return $"{what} (`{Brief(node)}`, {PlaceOf(node)})";
         }
 
