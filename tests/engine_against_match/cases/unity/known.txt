@@ -175,7 +175,7 @@ game/root/with_body: differs: a body walks faster by root motion, by the frictio
 3d/joints/configurable_plane: differs: a ConfigurableJoint limited or free on some axes alone. The page says so
 3d/joints/configurable_hinge_limited: differs: a ConfigurableJoint's Low and High Angular X Limit are the wrong way round
 3d/joints/connected_destroyed: differs: a joint whose Connected Body is destroyed lets go, and Unity's holds to the world. The page says so
-2d/joints/target: differs: a TargetJoint2D isn't read. The page says so
+2d/joints/target: differs: a TargetJoint2D keeps its body Unity's own, and it pushes no body of the match. The build warns of it, and the page says nothing pulls the body
 2d/joints/breaks_destroy: differs: a rope breaks by its weight and not by a jerk, which breaks Unity's
 2d/joints/breaks_disable: differs: a rope breaks by its weight and not by a jerk, which breaks Unity's
 2d/joints/relative: broken: its script needs a PurrRigidbody2D, and a body with a RelativeJoint2D isn't made one

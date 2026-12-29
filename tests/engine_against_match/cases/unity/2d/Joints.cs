@@ -109,7 +109,8 @@ public class Joints2D : Cases2D
         Held<SliderJoint2D>("slider_motor", "A slider's motor lifts a box.", j => { j.autoConfigureConnectedAnchor = false; j.connectedAnchor = P(0, 5); j.autoConfigureAngle = false; j.angle = 90; j.useMotor = true; j.motor = new JointMotor2D { motorSpeed = 1, maxMotorTorque = 100 }; }, Vector2.zero, 2, 1);
         Held<FrictionJoint2D>("friction", "A box on a friction joint is hit and slows down.", j => { j.maxForce = 2; j.maxTorque = 0.5f; }, P(3, 0));
         Held<RelativeJoint2D>("relative", "A box on a RelativeJoint2D is hit.", P(3, 0));
-        Held<TargetJoint2D>("target", "A box is pulled to a TargetJoint2D's Target.");
+        Held<TargetJoint2D>("target", "A box is pulled to a TargetJoint2D's Target, where a ball is.");
+        Watch(Body(Ball("Ball", V(2, 6)), 1, 0), "place");
         foreach (var how in new[] { JointBreakAction2D.Destroy, JointBreakAction2D.Disable, JointBreakAction2D.Ignore })
             Held<DistanceJoint2D>($"breaks_{how.ToString().ToLower()}", $"A rope with a Break Force its load goes past, its Break Action {how}.", j => { j.autoConfigureConnectedAnchor = false; j.connectedAnchor = P(1, 5); j.autoConfigureDistance = false; j.distance = 2; j.maxDistanceOnly = true; j.breakForce = 30; j.breakAction = how; }, Vector2.zero, 2, 1, Place(0.4f, 6));
         Held<DistanceJoint2D>("breaks_by_weight", "A rod with a Break Force of 30 holds 1 kg, and one of 5 kg breaks.", j => { j.autoConfigureConnectedAnchor = false; j.connectedAnchor = P(0, 7); j.autoConfigureDistance = false; j.distance = 2; j.breakForce = 30; }, Vector2.zero, 2, 1);
