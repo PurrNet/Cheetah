@@ -4484,13 +4484,21 @@ func _check_unresolved_links(n: Dictionary, scene_file: String) -> void:
 			_file = was
 
 
-# The paths of the nodes in a node's slots, and in its components'
-static func _linked(n: Dictionary) -> Array:
+# The paths of the nodes in a node's slots, and in its components': those of its fields the match has, as a `_` field's is
+# this machine's
+func _linked(n: Dictionary) -> Array:
 	var out := []
 	for holder in [n] + n.get("components", []):
-		for v in holder.get("links", {}).values():
-			out.append_array((v if v is Array else [v]).filter(func(p): return p != ""))
+		var links: Dictionary = holder.get("links", {})
+		for name in links:
+			if _classes.get(holder.get("class", ""), {}).get("chain", []).any(func(c: String) -> bool: return _links_in(c, name)):
+				out.append_array((links[name] if links[name] is Array else [links[name]]).filter(func(p): return p != ""))
 	return out
+
+
+# Whether the match has field `name` of class `cls` itself, as the entity of the node it's set to
+func _links_in(cls: String, name: String) -> bool:
+	return _classes[cls].fields.has(name) and _purr_type(_classes[cls].fields[name].type, cls) in ["Entity", "List<Entity>"]
 
 
 # Queue links after all spawns so even cyclic references have handles. EarlySpawned has already run when these
@@ -4504,7 +4512,7 @@ func _links(n: Dictionary, names: Dictionary, scene := "") -> Array:
 		for c in _classes[holder["class"]].chain:
 			var given := []
 			for name in links:
-				if not _classes[c].fields.has(name) or not _purr_type(_classes[c].fields[name].type, c) in ["Entity", "List<Entity>"]:
+				if not _links_in(c, name):
 					continue
 				var paths: Array = links[name] if links[name] is Array else [links[name]]
 				var missing := paths.filter(func(p): return p != "" and not names.has(p))

@@ -95,7 +95,7 @@ func _lists() -> void:
 func _local() -> void:
 	var s := _script("extends SimulatedIdentity\n\n@export var _spot: Node3D\n" + TICKS + "\tpass\n")
 	_case("a field that starts with _ brings nothing in", _lower(_set_spot(_root([_node(Node3D.new(), "Gun", s, []),
-		_node(Marker3D.new(), "Spot", {}, [])]), "Gun", "Spot", "_spot"), [s]), [], [], ["// Spot"])
+		_node(Marker3D.new(), "Spot", {}, [])]), "Gun", "Spot", "_spot"), [s]), [], [], ["// Spot", "var node_0"])
 
 
 func _only_pointed() -> void:
