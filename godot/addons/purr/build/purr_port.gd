@@ -344,10 +344,14 @@ func _function(toks: Array, at: int) -> Dictionary:
 			round += 1
 		elif toks[i].text in [")", "]", "}"] and toks[i].k == "op":
 			round -= 1
-		elif round == 0 and toks[i].text == ":" and toks[i].k == "op":
+		elif round == 0 and (toks[i].text == ":" and toks[i].k == "op" or toks[i].k == "newline"):
 			break
 		i += 1
 	f.colon = i
+	if toks[i].k != "op":   # `@abstract func speed() -> float`, which has no body
+		f.body = i
+		f.to = i
+		return f
 	i += 1
 	f.body = i
 	if toks[i].k != "newline":
