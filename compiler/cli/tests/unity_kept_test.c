@@ -3,7 +3,7 @@
 // kind of thing a bake reads is changed here, and what comes is held to a bake with nothing kept.
 
 #if !defined(_WIN32)
-#define _POSIX_C_SOURCE 200809L // fileno, dup
+#define _DEFAULT_SOURCE // fileno, dup, and the times in struct stat under strict C
 #endif
 #include <stdio.h>
 #include <stdlib.h>
