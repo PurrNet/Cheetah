@@ -256,6 +256,21 @@ collider on an animated bone goes with its animation and with the animator's obj
   size one now and then, not every tick. The others are cheap to size.
 - A `PurrWheelCollider` stays where it was built on its car, whatever moves its object.
 
+**A level's colliders that never change can say so.** Your simulated code may move any collider, so the match looks at
+each one in every tick, which costs a little for each: a level of a few hundred feels it. Put `ImmutableColliders` (Add
+Component > PurrNet Cheetah > Immutable Colliders) on the object your walls and floors are under, and the match takes
+the scenery there once and looks at it no more. It still stops bodies, and queries and touches find it.
+
+- **It is for scenery alone.** Under it, a `PurrRigidbody`, a `PurrCharacterController` and the colliders they carry are
+  as they were. Of an object with several colliders of one kind, those after the first are still looked at.
+- **You can destroy such an object, turn it off and on (`SetActive`) and unload its scene**, as any other.
+- **You can't move, turn or resize it, or change its collider or its layer**: the match doesn't see it, and the object
+  shown may then not be where the match has its collider. For what moves (a door, a lift), use a kinematic
+  `PurrRigidbody`, or keep it out from under the component. An object whose own script does it, or one's above it, is
+  left as it was and the build says so. Code that reaches it another way (a field, a find) the build can't tell of.
+
+Unity's **Static** checkbox isn't read.
+
 **Not carried yet, and said as a warning of the object when the game is built** (the rest of the game still builds and
 plays): a `MeshCollider` that isn't **Convex** on or under a `PurrRigidbody`, a terrain's trees,
 `ArticulationBody`, `Cloth`, `ConstantForce`, and a `BoxCollider` turned under an object scaled unevenly (a parent

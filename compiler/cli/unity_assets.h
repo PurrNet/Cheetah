@@ -174,6 +174,7 @@ char *unity_csharp_saved_since(const char *assets);
 // a Rigidbody is an entity with or without a script; a collider with no Rigidbody on it or above it is a static body
 // of its own, which in a scene keeps no Transform when nothing else makes its object an entity.
 #define PURR_UNITY_ONLY_PHYSICS_GUID "7b3e9d2a4c1f4e8a9b6d5c3e2f1a0b94" // UnityOnlyPhysics.cs.meta's
+#define PURR_IMMUTABLE_COLLIDERS_GUID "bf0a1148c5d310aa399f441ac228ecf7" // ImmutableColliders.cs.meta's
 #define PURR_RIGIDBODY_GUID "f8e2000234d74842ac12187a75f5c70d"          // PurrRigidbody.cs.meta's (Runtime/Api)
 #define PURR_CHARACTER_CONTROLLER_GUID "9c4e1b7a2f6d4a8e9b3c1d5e7f8a2b4c" // PurrCharacterController.cs.meta's (Runtime/Api)
 // ...and the package's own joints, wheel and 2D body (Runtime/Api, each its .cs.meta's): Unity's require Unity's Rigidbody

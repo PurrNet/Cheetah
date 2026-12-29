@@ -158,6 +158,33 @@ static bool scenery_moves(const node *n)
     return resizes(n);
 }
 
+// Whether scenery goes with something that moves by itself: a bone it's on, or a character or a 2D body above it
+static bool scenery_carried(const node *n)
+{
+    for (const node *at = n; at; at = at->parent) {
+        if (physics_owned(at, PHYSICS_CONTROLLER) || physics_owned(at, PHYSICS_RIGIDBODY_2D)) return true;
+    }
+    return scenery_on_bone(n);
+}
+
+// The simulated class that changes a piece of scenery's collider, where one is seen to: one on its object that moves or sizes
+// that, or turns its collider off or sets its size; or one on an object above it that moves or sizes that object or what is
+// under it. NULL for none, which says nothing of code that finds the object or has it in a field
+static const map_component *scenery_changed_by(const node *n)
+{
+    for (const node *at = n; at; at = at->parent) {
+        for (int i = 0; i < at->owned_count; i++) {
+            if (at->owned[i].removed) continue;
+            const map_component *of = at->owned[i].component;
+            if (at == n && of->identity && switches_colliders(of)) return of;
+            for (const map_component *c = of; c; c = c->above) {
+                if (c->moves_transform || c->scales_transform || (at != n && c->moves_under)) return of;
+            }
+        }
+    }
+    return physics2d_needing(n, COLLIDER_SIZE_NEED);
+}
+
 // An object's place under its parent, its scale as its colliders are sized by it
 static trs part_trs(const node *n)
 {

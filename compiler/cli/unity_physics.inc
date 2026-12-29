@@ -45,6 +45,7 @@ typedef enum physics_kind {
     PHYSICS_COMPOSITE_2D, // ...and a composite's, which merges the colliders it names
     PHYSICS_2D,       // Any other of Unity's 2D physics components: its key is kept as the flat PHYSICS_TYPE
     PHYSICS_UNITY_ONLY, // The package's UnityOnlyPhysics (a MonoBehaviour of PURR_UNITY_ONLY_PHYSICS_GUID)
+    PHYSICS_IMMUTABLE, // ...and its ImmutableColliders (PURR_IMMUTABLE_COLLIDERS_GUID)
     PHYSICS_UNITYS_BODY, // A Rigidbody or a Rigidbody2D of Unity's own: Unity's physics', with what is under it; its key
                          // is kept as the flat PHYSICS_TYPE
     PHYSICS_UNITYS_WHEEL, // A WheelCollider of Unity's own, which the match hasn't: the match's is the package's
@@ -57,7 +58,7 @@ static const char *const physics_keys[PHYSICS_KINDS] = {
     "ConfigurableJoint", "ArticulationBody", "Cloth",         "ConstantForce",   "Rigidbody2D",    "BoxCollider2D",
     "CircleCollider2D", "CapsuleCollider2D", "PolygonCollider2D", "EdgeCollider2D", "HingeJoint2D", "FixedJoint2D",
     "DistanceJoint2D", "SpringJoint2D", "SliderJoint2D", "WheelJoint2D", "FrictionJoint2D", "TilemapCollider2D", "CompositeCollider2D", "Physics2D", "UnityOnlyPhysics",
-    "UnitysBody", "UnitysWheel"};
+    "ImmutableColliders", "UnitysBody", "UnitysWheel"};
 
 // The components a GameObject's slots (owned) hold them as: one of each kind (and of a collider's, more: physics_more),
 // with no fields of a shape, its values as Unity's property paths have them ("m_Size.x"), which a prefab instance's
@@ -116,6 +117,7 @@ static int physics_kind_of(const yaml_document *d)
         char guid[33];
         yaml_reference(yaml_get(d->body, "m_Script"), guid);
         if (strcmp(guid, PURR_UNITY_ONLY_PHYSICS_GUID) == 0) return PHYSICS_UNITY_ONLY;
+        if (strcmp(guid, PURR_IMMUTABLE_COLLIDERS_GUID) == 0) return PHYSICS_IMMUTABLE;
         type = purr_twin_scripted(guid);
         if (!type) return -1;
     } else if (purr_twin_named(type)) {
@@ -147,6 +149,8 @@ static bool moved_by_code(const node *n, bool scale);
 static bool bone_goes(const node *n);
 static bool physics2d_on_bone(const node *n);
 static bool scenery_moves(const node *n);
+static bool scenery_carried(const node *n);
+static const map_component *scenery_changed_by(const node *n);
 static void character_resizes(emitter *e, const node *n, int depth);
 static void wheel_resizes(emitter *e, const node *n, const node *body, int depth);
 static void body_left_at(emitter *e, const node *n, const char *package, int depth);
@@ -867,6 +871,16 @@ static bool physics_entity(const node *n)
     return physics_owned(n, PHYSICS_RIGIDBODY) || physics_owned(n, PHYSICS_CONTROLLER) || physics_owned(n, PHYSICS_WHEEL) || physics_shaped(n);
 }
 
+// The ImmutableColliders on the object or the nearest one above it, or NULL
+static const owned *physics_immutable(const node *n)
+{
+    for (const node *at = n; at; at = at->parent) {
+        const owned *o = physics_owned(at, PHYSICS_IMMUTABLE);
+        if (o) return o;
+    }
+    return NULL;
+}
+
 // Whether the object's Rigidbody is the simulation's, a Box3D.Body on its entity: what a simulated class's
 // GetComponent<Rigidbody>() reads (Lowerer.Unity.Physics.cs), so the class's need of a Box3D.Body is had
 static bool physics_has_body(const node *n)
@@ -1197,6 +1211,28 @@ static void physics_unsaid(const emitter *e, const node *n)
                                "turn on Is Kinematic");
         }
     }
+}
+
+// Scenery under an ImmutableColliders, which the package looks at no more once Box3D has it (Box3D.Immutable). Not what goes
+// with a character or a bone; nor where a script on its own object or one above it changes it, which is said: it's scenery
+// as any other then. That code somewhere may change any object's (scenery_moves) is no reason to leave one out: the
+// component says that none changes this one
+static void physics_immutable_write(emitter *e, const node *n, const int depth)
+{
+    const owned *o = physics_immutable(n);
+    if (!o || scenery_carried(n)) return;
+    const map_component *by = scenery_changed_by(n);
+    if (!by) {
+        indent(&e->out, depth);
+        puts_(&e->out, "Box3D.Immutable;\n");
+        return;
+    }
+    if (!physics_said_here(e, o)) return;
+    char what[512];
+    snprintf(what, sizeof what, "ImmutableColliders on it or above it, and %s, which moves, resizes or switches its collider",
+             by->class_name ? by->class_name : by->name);
+    physics_warn(e, n, what, "so the simulation looks at the collider every tick, as without the component. Move ImmutableColliders to the "
+                             "objects no code changes");
 }
 
 static void physics_put(text *t, const char *name, const double v)
@@ -1801,6 +1837,7 @@ static void physics_write(emitter *e, node *n, const int depth)
         indent(&e->out, depth);
         putf(&e->out, "Box3D.Body { %s };\n", values.s);
         physics_collider_only(e, n, PHYSICS_ONLY_NEED, depth);
+        physics_immutable_write(e, n, depth);
         active_body(e, n, depth, "Box3D"); // Out of the physics where its object is off (unity_active.inc)
     } else if (body && (shaped || wheel)) {
         indent(&e->out, depth);

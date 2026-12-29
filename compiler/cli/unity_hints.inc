@@ -72,6 +72,8 @@ static const hint_kind hints_named[] = {
     {"RectTransform", "simulated", "the object's position in the match, if the object is in the simulation", NULL, NULL, false, false},
     {"PurrEntity", "simulated", "puts the object in the match, with the components it lists", NULL, NULL, false, false},
     {"UnityOnlyPhysics", "unity", "keeps Unity's own physics for this object and everything under it", NULL, NULL, false, true},
+    {"ImmutableColliders", "simulated", "code never changes the colliders on this object and under it, so they cost nothing each tick", NULL, NULL,
+     false, false},
     {"PlatformEffector2D", "simulated", "a one-way platform made of the colliders with Used By Effector", NULL, NULL, false, false},
 };
 static const hint_kind hints_editorial[] = {
@@ -175,7 +177,7 @@ static void hints_answer(text *t, const char *type)
     // And whether it is physics, which a UnityOnlyPhysics on the object or above it keeps Unity's (physics_unity_only)
     bool read = kind >= 0;
     for (size_t i = 0; i < sizeof hints_named / sizeof hints_named[0]; i++) read |= strcmp(hints_named[i].type, type) == 0;
-    const bool physics = kind >= 0 && kind != PHYSICS_UNITY_ONLY && kind != PHYSICS_UNITYS_BODY;
+    const bool physics = kind >= 0 && kind != PHYSICS_UNITY_ONLY && kind != PHYSICS_IMMUTABLE && kind != PHYSICS_UNITYS_BODY;
     puts_(t, "{\"type\": ");
     put_json(t, type);
     hints_put_field(t, "word", k.word);
@@ -322,7 +324,7 @@ static bool hints_physics(const node *n)
 {
     for (int i = 0; i < n->owned_count; i++) {
         const int kind = n->owned[i].removed ? -1 : physics_kind_named(n->owned[i].component);
-        if (kind >= 0 && kind != PHYSICS_UNITY_ONLY && kind != PHYSICS_UNITYS_BODY) return true;
+        if (kind >= 0 && kind != PHYSICS_UNITY_ONLY && kind != PHYSICS_IMMUTABLE && kind != PHYSICS_UNITYS_BODY) return true;
     }
     return false;
 }

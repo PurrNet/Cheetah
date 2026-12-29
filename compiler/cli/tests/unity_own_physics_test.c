@@ -1201,6 +1201,93 @@ PURR_TEST(unity_own_physics_a_class_that_asks_for_its_rigidbody)
     free(root);
 }
 
+// An object of a prefab: `id` its fileID, its Transform's the next, under the object `parent` (0 for none) and with the
+// `kids` objects from `kid` on, a hundred apart, under it, and its components' documents, whose fileIDs go on from there
+static void level_object(char *text, const size_t size, const int id, const char *name, const int parent, const int kid, const int kids,
+                         const char *const *components)
+{
+    size_t n = strlen(text);
+    n += (size_t)snprintf(text + n, size - n, "--- !u!1 &%d\nGameObject:\n  m_Component:\n  - component: {fileID: %d}\n", id, id + 1);
+    for (int i = 0; components[i]; i++) n += (size_t)snprintf(text + n, size - n, "  - component: {fileID: %d}\n", id + 2 + i);
+    n += (size_t)snprintf(text + n, size - n, "  m_Name: %s\n  m_IsActive: 1\n--- !u!4 &%d\nTransform:\n  m_GameObject: {fileID: %d}\n"
+                          "  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n  m_LocalPosition: {x: %d, y: 0, z: 0}\n"
+                          "  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Father: {fileID: %d}\n  m_Children:%s\n", name, id + 1, id, id / 10,
+                          parent ? parent + 1 : 0, kids ? "" : " []");
+    for (int i = 0; i < kids; i++) n += (size_t)snprintf(text + n, size - n, "  - {fileID: %d}\n", kid + 100 * i + 1);
+    for (int i = 0; components[i]; i++) {
+        const char *rest = strchr(components[i], ' ') + 1; // "65 BoxCollider:...", its class number first
+        n += (size_t)snprintf(text + n, size - n, "--- !u!%.*s &%d\n%.*s  m_GameObject: {fileID: %d}\n%s", (int)(rest - 1 - components[i]),
+                              components[i], id + 2 + i, (int)(strchr(rest, '\n') + 1 - rest), rest, id, strchr(rest, '\n') + 1);
+    }
+    PURR_REQUIRE(n < size);
+}
+
+// The text of an entity of a baked file, up to the next one: whether it has `what`
+static bool entity_has(const char *text, const char *entity, const char *what)
+{
+    char head[64];
+    snprintf(head, sizeof head, "entity %s", entity);
+    const char *at = text ? strstr(text, head) : NULL;
+    if (!at) {
+        printf("    no entity %s\n", entity);
+        return false;
+    }
+    const char *next = strstr(at + 1, "entity "), *found = strstr(at, what);
+    return found && (!next || found < next);
+}
+
+// ImmutableColliders on a level's root: each static body under it is Immutable, a second collider's Part no, which is a part
+// of one, nor a PurrRigidbody's body and what's under it, nor what's under a CharacterController. A wall its own script moves, and one under that, are left as they
+// were, and that's said; that code may move any object (the facts' "movesFound") leaves none out. An object outside is as ever
+PURR_TEST(unity_own_physics_immutable_colliders)
+{
+    char *root = scratch("immutable");
+    static const char box[] = "65 BoxCollider:\n  m_Enabled: 1\n  m_Size: {x: 1, y: 1, z: 1}\n  m_Center: {x: 0, y: 0, z: 0}\n";
+    static const char marks[] = "114 MonoBehaviour:\n  m_Enabled: 1\n  m_Script: {fileID: 11500000, guid: " PURR_IMMUTABLE_COLLIDERS_GUID ", type: 3}\n";
+    static const char moves[] = "114 MonoBehaviour:\n  m_Enabled: 1\n  m_Script: {fileID: 11500000, guid: 7e57000000000000000000000000cafe, type: 3}\n";
+    static const char body[] = "114 " PURR_RIGIDBODY_YAML "  m_Mass: 2\n";
+    static char text[16384];
+    snprintf(text, sizeof text, "%%YAML 1.1\n%%TAG !u! tag:unity3d.com,2011:\n");
+    level_object(text, sizeof text, 100, "Map", 0, 200, 2, (const char *const[]){NULL});
+    level_object(text, sizeof text, 200, "Level", 100, 400, 5, (const char *const[]){marks, NULL});
+    level_object(text, sizeof text, 400, "Wall", 200, 0, 0, (const char *const[]){box, NULL});
+    level_object(text, sizeof text, 500, "Stair", 200, 0, 0, (const char *const[]){box, box, NULL});
+    level_object(text, sizeof text, 600, "Crate", 200, 1000, 1, (const char *const[]){body, box, NULL});
+    level_object(text, sizeof text, 1000, "Lid", 600, 0, 0, (const char *const[]){box, NULL});
+    level_object(text, sizeof text, 700, "Door", 200, 900, 1, (const char *const[]){moves, box, NULL});
+    level_object(text, sizeof text, 900, "Handle", 700, 0, 0, (const char *const[]){box, NULL});
+    level_object(text, sizeof text, 800, "Guard", 200, 1100, 1, (const char *const[]){"143 CharacterController:\n  m_Enabled: 1\n", NULL});
+    level_object(text, sizeof text, 1100, "Shield", 800, 0, 0, (const char *const[]){box, NULL});
+    level_object(text, sizeof text, 300, "Rock", 100, 0, 0, (const char *const[]){box, NULL});
+    put(root, "Assets/Map.prefab", text);
+    put(root, "Assets/Map.prefab.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000011\n");
+    put(root, "Assets/Scripts/Kicker.cs.meta", "fileFormatVersion: 2\nguid: 7e57000000000000000000000000cafe\n");
+    put(root, UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX,
+        "{\"version\": 1, \"assembly\": \"Game\", \"identities\": [{\"name\": \"Kicker\", \"class\": \"Game.Kicker\", "
+        "\"file\": \"Assets/Scripts/Kicker.cs\", \"line\": 4, \"fields\": [], \"requires\": [], \"movesTransform\": true, "
+        "\"methods\": [], \"commands\": []}], \"movesTransforms\": true, \"movesFound\": true, \"shapes\": [], \"enums\": []}\n");
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[8192];
+    PURR_REQUIRE(bake_saying(assets, box3d, 1, &s, said, sizeof said));
+    const char *map = text_of(&s, "Assets/Map.prefab");
+    PURR_CHECK(entity_has(map, "Wall", "Box3D.Body { type = Box3D.BodyType.Static };") && entity_has(map, "Wall", "Box3D.Immutable;"));
+    PURR_CHECK(entity_has(map, "Stair", "Box3D.Immutable;") && entity_has(map, "BoxCollider_2", "Box3D.Part;")
+               && !entity_has(map, "BoxCollider_2", "Immutable"));
+    PURR_CHECK(entity_has(map, "Crate", "Box3D.Body {") && !entity_has(map, "Crate", "Immutable") && !entity_has(map, "Lid", "Immutable"));
+    PURR_CHECK(entity_has(map, "Shield", "Box3D.Body { type = Box3D.BodyType.Static };") && !entity_has(map, "Shield", "Immutable")
+               && !entity_has(map, "Guard", "Immutable"));
+    PURR_CHECK(entity_has(map, "Door", "Box3D.Body {") && !entity_has(map, "Door", "Immutable") && !entity_has(map, "Handle", "Immutable"));
+    PURR_CHECK(entity_has(map, "Rock", "Box3D.Body {") && !entity_has(map, "Rock", "Immutable"));
+    PURR_CHECK(has(said, "Door (\"Level/Door\") has ImmutableColliders on it or above it, and Game.Kicker, which moves, resizes or switches "
+                         "its collider, so the simulation looks at the collider every tick, as without the component. Move "
+                         "ImmutableColliders to the objects no code changes\n"));
+    PURR_CHECK(has(said, "Handle (\"Level/Door/Handle\") has ImmutableColliders on it or above it, and Game.Kicker") && lacks(said, "Shield"));
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
 // A CharacterJoint swinging 120 degrees each way, and a ConfigurableJoint with Angular Y Free and Z Limited to 30: Box3D's
 // cone goes to 90 degrees (and the package refuses one past it, taking the joint away), so the first is a cone of 90,
 // said, and the second, which Unity leaves free one way, has none; both are joined

@@ -53,7 +53,7 @@ PURR_TEST(unity_kinds_answer_every_kind_the_bake_reads)
                             : (strcmp(word, "simulated") == 0 && field(a, "becomes")[0] && !field(a, "why")[0])
                                   || (strcmp(word, "left") == 0 && field(a, "why")[0] && !field(a, "becomes")[0]);
         // Physics, which a UnityOnlyPhysics keeps Unity's, is every kind of physics_kind_of's but the package's own
-        const bool physics = !keeps && strcmp(names[i], "PurrEntity") != 0
+        const bool physics = !keeps && strcmp(names[i], "PurrEntity") != 0 && strcmp(names[i], "ImmutableColliders") != 0
                              && strcmp(names[i], "Transform") != 0 && strcmp(names[i], "RectTransform") != 0;
         if (!ok || !truth(a, "read") || truth(a, "physics") != physics) printf("    %s: %s", names[i], text);
         PURR_CHECK(ok && truth(a, "read") && truth(a, "physics") == physics);
@@ -330,7 +330,7 @@ PURR_TEST(unity_kinds_and_the_record_hold_to_the_bake)
     for (int i = 0; i < count; i++) {
         const char *kind = names[i];
         if (strcmp(kind, "Transform") == 0 || strcmp(kind, "RectTransform") == 0 || strcmp(kind, "PurrEntity") == 0
-            || strcmp(kind, "UnityOnlyPhysics") == 0)
+            || strcmp(kind, "UnityOnlyPhysics") == 0 || strcmp(kind, "ImmutableColliders") == 0)
             continue; // The objects' own, and the package's, below
         char *text = unity_kinds(kind);
         char *own = malloc(strlen(text) + 1);
