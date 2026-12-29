@@ -123,8 +123,12 @@
 // the world's pages, says which of them its world lacks, and gets those.
 
 #define MAGIC 0x5449u // "TI"
-#define PROTOCOL 37u
+#define PROTOCOL 38u
 #define HEADER_CONNECTED_BIT 0x80u
+
+// CHUNK flags: bits 0..1 name a self-describing repair transfer (no WELCOME: 1 SEND_CLIENT_REPAIR,
+// 2 SEND_CLIENT_HASHES, 3 SEND_CLIENT_PATCH; 0: described by WELCOME), bit 2 is snapshot_stream.
+enum { CHUNK_REPAIR_MASK = 3u, CHUNK_REPAIR_STREAM = 4u };
 
 enum { MSG_HELLO = 1, MSG_WELCOME, MSG_REFUSE, MSG_CHUNK, MSG_CLIENT, MSG_SERVER, MSG_BYE, MSG_HANDOVER, MSG_COMMAND,
        MSG_UPLOAD, MSG_DOWNLOAD, MSG_LOCAL_INTEREST, MSG_LOCAL_DATA, MSG_SPARE, MSG_SHARE, MSG_WAIT };
@@ -533,7 +537,7 @@ enum {
     // ...of which what it says after the times, flags, the hold and the ticks owed: what a SERVER with no piece says that the last didn't
     SERVER_SAID_MOST = 5 + 5 + 5 + (1 + 5 + 5 + 8),
     PIECE_OWN_MOST = 5 + 5 + 5,
-    CHUNK_OWN = HEADER_BYTES + 4 + 4 + 2,     // The transfer's number, the chunk's index, its size
+    CHUNK_OWN = HEADER_BYTES + 1 + 4 + 5 + 5 + 4 + 2, // Flags, transfer number, optional repair tick & size, chunk index, size
     SPARE_OWN = HEADER_BYTES + 4 + 4 + 1 + 1, // The transfer's number, the block's first chunk, the stride, the group
     UPLOAD_OWN_MOST = HEADER_BYTES + 5 + 5 + 5 + 5 + 2,   // Its number, the command's sequence and size, the chunk's index and size
     DOWNLOAD_OWN_MOST = HEADER_BYTES + 5 + 5 + 5 + 2,     // Its number, the command's size, the chunk's index and size
@@ -1428,6 +1432,7 @@ typedef struct connection {
     uint16_t their_time;
     double their_arrived; // When the datagram that said so arrived, by its transport's clock
     uint32_t rtt_ms;
+    uint16_t rtt_echo;
     uint32_t limit; // The longest datagram it's sent: the lesser of what its network (its HELLO) and this server's carry
     uint32_t part;  // ...and the bytes of a part of what goes in several: limit - PART_ROOM
     // It wrote back after its hello, so it is where it said: only then does it
@@ -3915,7 +3920,11 @@ static void on_client(purr_server *s, connection *c, purr_reader *r)
         if (!c->said_run) c->said_run = purr_alloc_zeroed(1, sizeof *c->said_run);
         *c->said_run = run;
     }
-    if (echo) c->rtt_ms = millis_since(s->now, echo);
+    // Ignore a repeated echo (e.g. while a repair sends no WELCOME or SERVER) so stale timestamps don't inflate RTT.
+    if (echo && echo != c->rtt_echo) {
+        c->rtt_ms = millis_since(s->now, echo);
+        c->rtt_echo = echo;
+    }
     // What its newest CLIENT echoes, which says the ticks it has too (frames_had): never a time the server didn't say
     if (echo && newest && c->said_any && (int16_t)(uint16_t)(c->said - echo) >= 0
         && (!c->heard_any || (int16_t)(uint16_t)(echo - c->heard_said) > 0)) {
@@ -6146,7 +6155,17 @@ static void send_chunks(purr_server *s, connection *c)
         if (c->chunk_copies && c->chunk_copies[i] < UINT8_MAX) c->chunk_copies[i]++;
         purr_writer w = {s->packet, c->limit, 0, false, false};
         authenticated_header(&w, MSG_CHUNK, s->cookies[c - s->connections], c->nonce);
+        const bool repair = c->snapshot_kind >= SEND_CLIENT_REPAIR;
+        const uint8_t flags = repair
+            ? (uint8_t)((c->snapshot_kind - SEND_CLIENT_REPAIR + 1u) | (c->snapshot_stream ? CHUNK_REPAIR_STREAM : 0u))
+            : 0u;
+        purr_write_u8(&w, flags);
         purr_write_u32(&w, c->snapshot_number);
+        if (repair) {
+            purr_write_varint(&w, c->snapshot_tick);
+            purr_write_varint(&w, c->snapshot_size);
+            if (c->snapshot_tick > c->view_limit) c->view_limit = c->snapshot_tick;
+        }
         purr_write_u32(&w, i);
         purr_write_u16(&w, (uint16_t)size);
         purr_write_bytes(&w, c->snapshot + from, size);
@@ -7001,7 +7020,7 @@ void purr_server_update(purr_server *s, const double now)
                 // (it couldn't run them)
                 send_welcome(s, c);
             } else if (c->sending) {
-                send_welcome(s, c);
+                if (c->snapshot_kind < SEND_CLIENT_REPAIR || c->chunk_count == 0u) send_welcome(s, c);
                 send_chunks(s, c);
                 if (c->snapshot_kind == SEND_CLIENT_HASHES) send_frames(s, c);
             } else {
@@ -8181,6 +8200,56 @@ static bool client_windows(purr_client *c, const uint32_t tick_rate)
     return true;
 }
 
+static void begin_transfer(purr_client *c, const uint32_t tick, const uint32_t number, const uint8_t kind,
+                           const bool stream, const bool edit, const uint32_t size, const uint32_t chunks,
+                           const uint32_t cut, const bool rewind)
+{
+    if (kind != SEND_CLIENT_PATCH) {
+        drop_repair_candidate(c);
+        c->repair_candidate_started = c->now;
+    }
+    if (c->mirror && c->mirror->game == c->game) {
+        // On the server's machine the world is here already: its own is the
+        // server's as it is now, and it says it has what was sent whole
+        stop_receiving(c);
+        c->snapshot_number = number;
+        if (c->loaded) {
+            c->got_number = number;
+            return;
+        }
+        c->snapshot_tick = c->mirror->tick;
+        c->snapshot_kind = kind;
+        load_snapshot(c);
+        return;
+    }
+    stop_receiving(c);
+    if (size > purr_memory_world_most()) { // Loaded, it's no smaller than this
+        refuse_world(c);
+        return;
+    }
+    c->chunk_count = chunks;
+    if (size <= RECEIVE_AT_ONCE) c->snapshot = malloc(size ? size : 1u);
+    else c->snapshot_parts = calloc(receive_blocks(c), sizeof *c->snapshot_parts);
+    c->chunk_have = calloc(chunks ? chunks : 1u, 1);
+    if ((!c->snapshot && !c->snapshot_parts) || !c->chunk_have) {
+        stop_receiving(c);
+        return;
+    }
+    c->history_cut = cut;
+    if (rewind) {
+        c->need_snapshot = true; // Keep asking through the hash offer. The server changed the world.
+        c->journal_restart = true; // Even if it replaced the last recorded tick
+    }
+    c->receiving = true;
+    c->snapshot_tick = tick;
+    c->snapshot_number = number;
+    c->snapshot_kind = kind;
+    c->snapshot_stream = stream;
+    c->snapshot_edit = edit;
+    c->snapshot_size = size;
+    c->chunks_had = 0;
+}
+
 static bool on_welcome(purr_client *c, purr_reader *r)
 {
     const uint32_t nonce = purr_read_u32(r);
@@ -8242,50 +8311,7 @@ static bool on_welcome(purr_client *c, purr_reader *r)
     if (!wanted || number <= c->got_number || (c->receiving && number <= c->snapshot_number)) return true;
     if (kind == SEND_CLIENT_PATCH && (!c->answered || c->answered_tick != tick
         || number != c->answered_number + 1u || c->repair_candidate_target != tick)) return false;
-    if (kind != SEND_CLIENT_PATCH) {
-        drop_repair_candidate(c);
-        c->repair_candidate_started = c->now;
-    }
-    if (c->mirror && c->mirror->game == c->game) {
-        // On the server's machine the world is here already: its own is the
-        // server's as it is now, and it says it has what was sent whole
-        stop_receiving(c);
-        c->snapshot_number = number;
-        if (c->loaded) {
-            c->got_number = number;
-            return true;
-        }
-        c->snapshot_tick = c->mirror->tick;
-        c->snapshot_kind = kind;
-        load_snapshot(c);
-        return true;
-    }
-    stop_receiving(c);
-    if (size > purr_memory_world_most()) { // Loaded, it's no smaller than this
-        refuse_world(c);
-        return true;
-    }
-    c->chunk_count = chunks;
-    if (size <= RECEIVE_AT_ONCE) c->snapshot = malloc(size ? size : 1u);
-    else c->snapshot_parts = calloc(receive_blocks(c), sizeof *c->snapshot_parts);
-    c->chunk_have = calloc(chunks ? chunks : 1u, 1);
-    if ((!c->snapshot && !c->snapshot_parts) || !c->chunk_have) {
-        stop_receiving(c);
-        return true;
-    }
-    c->history_cut = cut;
-    if (rewind) {
-        c->need_snapshot = true; // Keep asking through the hash offer. The server changed the world.
-        c->journal_restart = true; // Even if it replaced the last recorded tick
-    }
-    c->receiving = true;
-    c->snapshot_tick = tick;
-    c->snapshot_number = number;
-    c->snapshot_kind = kind;
-    c->snapshot_stream = (flags & 2u) != 0;
-    c->snapshot_edit = (flags & WELCOME_EDIT) != 0;
-    c->snapshot_size = size;
-    c->chunks_had = 0;
+    begin_transfer(c, tick, number, kind, (flags & 2u) != 0, (flags & WELCOME_EDIT) != 0, size, chunks, cut, rewind);
     return true;
 }
 
@@ -8369,12 +8395,38 @@ static void take_spare(purr_client *c, const uint32_t block, const uint32_t grou
 
 static void on_chunk(purr_client *c, purr_reader *r)
 {
+    const uint8_t flags = purr_read_u8(r);
+    if (r->failed || (flags & ~(CHUNK_REPAIR_MASK | CHUNK_REPAIR_STREAM))) return;
+    const uint8_t repair_code = flags & CHUNK_REPAIR_MASK;
+    if (!repair_code && (flags & CHUNK_REPAIR_STREAM)) return;
     const uint32_t number = purr_read_u32(r);
+    const uint32_t tick = repair_code ? purr_read_varint(r) : 0u;
+    const uint32_t total_size = repair_code ? purr_read_varint(r) : 0u;
     const uint32_t index = purr_read_u32(r);
     const uint16_t size = purr_read_u16(r);
     const uint8_t *bytes = purr_read_bytes(r, size);
-    if (!bytes || r->at != r->size || !size || size > c->part) return;
-    if (!c->receiving || number != c->snapshot_number) {
+    if (!bytes || r->failed || r->at != r->size || !size || size > c->part) return;
+    if (repair_code) {
+        const uint8_t kind = (uint8_t)(SEND_CLIENT_REPAIR + repair_code - 1u);
+        const bool stream = (flags & CHUNK_REPAIR_STREAM) != 0;
+        const uint32_t chunks = chunks_of(total_size, c->part);
+        if (!c->game->client_state || !number || !total_size || tick < c->history_cut || index >= chunks) return;
+        const uint32_t from = index * c->part;
+        const uint32_t remaining = total_size - from;
+        if (size != (remaining < c->part ? remaining : c->part)) return;
+        if (number <= c->got_number || (c->receiving && number < c->snapshot_number)) return;
+        if (c->receiving && number == c->snapshot_number) {
+            if (kind != c->snapshot_kind || tick != c->snapshot_tick || total_size != c->snapshot_size
+                || stream != c->snapshot_stream) return;
+        } else {
+            if (!c->loaded || tick <= c->verified) return;
+            if (kind == SEND_CLIENT_PATCH && (!c->answered || c->answered_tick != tick
+                || number != c->answered_number + 1u || c->repair_candidate_target != tick)) return;
+            if (tick > c->server_tick) c->server_tick = tick;
+            begin_transfer(c, tick, number, kind, stream, false, total_size, chunks, c->history_cut, false);
+            if (!c->receiving) return;
+        }
+    } else if (!c->receiving || number != c->snapshot_number) {
         if (!c->game->client_state || number <= c->got_number || (c->receiving && number < c->snapshot_number)
             || number < c->early_number) return;
         if (number != c->early_number) { c->early_number = number; c->early_count = 0; }
@@ -8388,6 +8440,8 @@ static void on_chunk(purr_client *c, purr_reader *r)
         chunk->index = index;
         chunk->size = size;
         memcpy(chunk->bytes, bytes, size);
+        return;
+    } else if (c->snapshot_kind >= SEND_CLIENT_REPAIR) {
         return;
     }
     if (index >= c->chunk_count || c->chunk_have[index]) return;
@@ -8449,8 +8503,9 @@ static void take_early_chunks(purr_client *c)
     c->early_count = 0;
     for (uint32_t i = 0; i < count && c->receiving; i++) {
         const early_chunk *chunk = &c->early_chunks[i];
-        uint8_t bytes[CHUNK + 10u];
+        uint8_t bytes[CHUNK + 11u];
         purr_writer w = {bytes, sizeof bytes, 0, false, false};
+        purr_write_u8(&w, 0u);
         purr_write_u32(&w, c->early_number);
         purr_write_u32(&w, chunk->index);
         purr_write_u16(&w, chunk->size);

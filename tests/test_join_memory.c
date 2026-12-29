@@ -258,7 +258,7 @@ static uint32_t jm_welcome(uint8_t *out, const uint32_t nonce, const uint32_t nu
 {
     purr_writer w = {out, 128u, 0, false, false};
     purr_write_u16(&w, 0x5449u);
-    purr_write_u8(&w, 37u); // PROTOCOL
+    purr_write_u8(&w, 38u); // PROTOCOL
     purr_write_u8(&w, 2u);  // WELCOME
     purr_write_u32(&w, nonce);
     purr_write_varint(&w, 1);
@@ -285,6 +285,7 @@ static uint32_t jm_chunk(uint8_t *out, const uint32_t nonce, const uint32_t numb
     purr_write_u16(&w, 0x5449u);
     purr_write_u8(&w, 0x80u | 4u); // CHUNK
     purr_write_u64(&w, jm_tag(JM_COOKIE, nonce));
+    purr_write_u8(&w, 0u);
     purr_write_u32(&w, number);
     purr_write_u32(&w, index);
     purr_write_u16(&w, (uint16_t)JM_PART);
