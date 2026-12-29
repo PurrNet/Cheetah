@@ -31,18 +31,19 @@ PURR_TEST(unity_scene_repeated_prefab_roots)
 
     // Scene order differs from file order. A literal Barrier_2 takes the next generated name.
     // The last instance isn't listed, and the same root appears twice.
-    char *scene = malloc(2048 + (size_t)count * 512);
+    const size_t size = 2048 + (size_t)count * 512;
+    char *scene = malloc(size);
     PURR_REQUIRE(scene);
-    char *at = scene;
-    at += sprintf(at, "%s", HEADER);
+    char *at = scene, *const end = scene + size;
+    at += snprintf(at, (size_t)(end - at), "%s", HEADER);
     for (int i = 0; i < count; i++) {
-        at += sprintf(at, "--- !u!1001 &%d\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 0}\n", 100 + i);
-        if (i == 1) at += sprintf(at, "    m_Modifications:\n    - target: {fileID: 1, guid: " BARRIER ", type: 3}\n"
+        at += snprintf(at, (size_t)(end - at), "--- !u!1001 &%d\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 0}\n", 100 + i);
+        if (i == 1) at += snprintf(at, (size_t)(end - at), "    m_Modifications:\n    - target: {fileID: 1, guid: " BARRIER ", type: 3}\n"
                                      "      propertyPath: m_Name\n      value: Barrier_2\n      objectReference: {fileID: 0}\n");
-        at += sprintf(at, "  m_SourcePrefab: {fileID: 100100000, guid: " BARRIER ", type: 3}\n");
+        at += snprintf(at, (size_t)(end - at), "  m_SourcePrefab: {fileID: 100100000, guid: " BARRIER ", type: 3}\n");
     }
-    at += sprintf(at, "--- !u!1660057539 &9223372036854775807\nSceneRoots:\n  m_Roots:\n  - {fileID: 101}\n");
-    for (int i = 0; i < count - 1; i++) at += sprintf(at, "  - {fileID: %d}\n", 100 + i);
+    at += snprintf(at, (size_t)(end - at), "--- !u!1660057539 &9223372036854775807\nSceneRoots:\n  m_Roots:\n  - {fileID: 101}\n");
+    for (int i = 0; i < count - 1; i++) at += snprintf(at, (size_t)(end - at), "  - {fileID: %d}\n", 100 + i);
     PURR_REQUIRE(sys_write_text(ASSETS "/Track.unity", scene));
     free(scene);
 

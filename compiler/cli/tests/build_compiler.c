@@ -121,9 +121,10 @@ int main(int argc, char **argv)
     if (links) {
         // A host and its game can finish linking concurrently. Keep each
         // argument record together without serializing the actual build.
-        char *lock_path = malloc(strlen(links) + sizeof ".lock");
+        const size_t size = strlen(links) + sizeof ".lock";
+        char *lock_path = malloc(size);
         if (!lock_path) return 2;
-        sprintf(lock_path, "%s.lock", links);
+        snprintf(lock_path, size, "%s.lock", links);
         sys_lock *lock = NULL;
         const int64_t until = sys_now_ms() + 5000;
         while (!(lock = sys_lock_file(lock_path)) && sys_now_ms() < until) sys_sleep_ms(1);

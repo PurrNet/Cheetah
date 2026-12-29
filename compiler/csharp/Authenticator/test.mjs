@@ -7,7 +7,7 @@
 // With a purr, which fetches Linux' .NET once a machine, it's put beside a server for Linux too, and asked there where
 // this is Linux or Docker runs it.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -16,7 +16,8 @@ import { askOnLinux, noLinux } from "../../../tools/on_linux.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repository = join(here, "..", "..", "..");
-const folder = mkdtempSync(join(tmpdir(), "purr auth "));
+// By its real path: macOS' is a link, which the relative paths msbuild makes to the repository miss
+const folder = realpathSync(mkdtempSync(join(tmpdir(), "purr auth ")));
 const purr = process.argv.includes("--purr") ? resolve(process.argv[process.argv.indexOf("--purr") + 1]) : "";
 const env = { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: "1", DOTNET_NOLOGO: "1" };
 
