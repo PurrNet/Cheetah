@@ -90,9 +90,8 @@ When another simulated object needs the score, loop over `FindAll<Score>()` and 
 `kept` set. Guard the score's own tick with `if (!kept) return;` so a new copy waiting for destruction
 cannot also score.
 
-Keep a persistent menu or test driver on a separate plain root GameObject. If plain Unity code calls
-`DontDestroyOnLoad(gameObject)` on a root with a `SimulatedIdentity`, joining can leave the last match's
-copy beside the joined one. A scene search can then return the old score even as the match plays on.
+Keep a persistent menu or test driver on a separate plain root GameObject. One under a root with a
+`SimulatedIdentity` is hidden, and goes, with that object of the match.
 
 **Test a late join after a level change.** Give the host a point in the lobby, switch to the race,
 then connect a built player. Check the score on the guest before letting it change the match.

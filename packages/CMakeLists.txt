@@ -1054,6 +1054,10 @@ purr_add_game(purr_vehicles_pedals SOURCES box3d/bridge.c vehicles/test/pedals.p
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" vehicles/test/pedals_test.c)
 target_include_directories(purr_vehicles_pedals PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_vehicles_pedals PRIVATE purr_box3d)
+if(TARGET purr_platform)
+    target_compile_definitions(purr_vehicles_pedals PRIVATE BOX3D_TEST_JOBS)
+    target_link_libraries(purr_vehicles_pedals PRIVATE purr_platform)
+endif()
 add_test(NAME purr_vehicles_pedals COMMAND purr_vehicles_pedals)
 set_tests_properties(purr_vehicles_pedals PROPERTIES TIMEOUT 120)
 
@@ -1067,6 +1071,15 @@ target_include_directories(purr_godot_package PRIVATE "${PROJECT_SOURCE_DIR}/tes
 target_link_libraries(purr_godot_package PRIVATE purr_box2d purr_box3d)
 add_test(NAME purr_godot_package COMMAND purr_godot_package)
 set_tests_properties(purr_godot_package PROPERTIES TIMEOUT 120)
+
+# Its characters on slopes, each where Godot 4.7.2 has it
+purr_add_game(purr_godot_slopes SOURCES box2d/bridge.c box3d/bridge.c godot/test/slopes.purr NAME slopes
+    PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/character2d.purr godot/character3d.purr godot/filters.purr godot/math.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/slopes_test.c)
+target_include_directories(purr_godot_slopes PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_godot_slopes PRIVATE purr_box2d purr_box3d)
+add_test(NAME purr_godot_slopes COMMAND purr_godot_slopes)
+set_tests_properties(purr_godot_slopes PROPERTIES TIMEOUT 120)
 
 # What 1,000 of its characters cost a tick, in each dimension
 purr_add_game(purr_godot_crowd SOURCES box2d/bridge.c box3d/bridge.c godot/test/crowd.purr NAME crowd

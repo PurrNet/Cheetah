@@ -2,6 +2,7 @@
 
 #include "Editor.h"
 #include "Engine/GameInstance.h"
+#include "Engine/TargetPoint.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "FileHelpers.h"
@@ -140,7 +141,7 @@ void SaveStreamedLevel()
 		UPackage* Saved = LoadPackage(nullptr, *Name, LOAD_None);
 		const UWorld* Had = Saved ? UWorld::FindWorldInPackage(Saved) : nullptr;
 		const bool bHas = Had && Had->PersistentLevel && Had->PersistentLevel->Actors.ContainsByPredicate(
-			[](const AActor* Actor) { return Actor && Actor->IsA<AStreamed>() && Actor->GetName() == TEXT("StreamedOne"); });
+			[](const AActor* Actor) { return Actor && Actor->IsA<AStreamed>() && Actor->GetName() == TEXT("StreamedOne") && CastChecked<AStreamed>(Actor)->Post; });
 		Check(bHas, TEXT("the level the project's C++ streams is saved"));
 		return;
 	}
@@ -149,7 +150,9 @@ void SaveStreamedLevel()
 	Rooms->SetFlags(RF_Public | RF_Standalone);
 	FActorSpawnParameters Named;
 	Named.Name = TEXT("StreamedOne"); // The key the build and the plugin find it by
-	Rooms->SpawnActor<AStreamed>(AStreamed::StaticClass(), FTransform(FVector(0, 0, 50)), Named);
+	AStreamed* One = Rooms->SpawnActor<AStreamed>(AStreamed::StaticClass(), FTransform(FVector(0, 0, 50)), Named);
+	Named.Name = TEXT("StreamedPost");
+	One->Post = Rooms->SpawnActor<ATargetPoint>(ATargetPoint::StaticClass(), FTransform(FVector(300, 0, 0)), Named);
 	FSavePackageArgs Args;
 	Args.TopLevelFlags = RF_Public | RF_Standalone;
 	Check(UPackage::SavePackage(Package, Rooms, *FPackageName::LongPackageNameToFilename(Name, FPackageName::GetMapPackageExtension()), Args),
@@ -197,6 +200,34 @@ namespace
 			Found.Add(*It);
 		}
 		return Found;
+	}
+
+	bool InRoom(const UPurrMatch* Match)
+	{
+		return Match && Match->IsRunning() && !Match->IsServer() && Match->GetRoom().Len() == 6;
+	}
+
+	// The next Play's match has the classes of that folder of the test's alone, starts none by itself and has rooms: a Consensus
+	// room takes no class that hides or rewinds, as others of the project's do. PutBack: what ends that
+	bool PlaysInRooms(const TCHAR* Folder, TFunction<bool()>& PutBack)
+	{
+		const FString Alone = FPaths::ProjectIntermediateDir() / TEXT("PurrRooms") / Folder;
+		if (!IPlatformFile::GetPlatformPhysical().CopyDirectoryTree(*FPaths::ConvertRelativePathToFull(Alone), *FPaths::ConvertRelativePathToFull(FPaths::GameSourceDir() / TEXT("PurrTest") / Folder), true))
+		{
+			return false;
+		}
+		FPurrBuild::OtherSource = Alone;
+		UPurrSettings* Settings = GetMutableDefault<UPurrSettings>();
+		const TTuple<EPurrHostingMode, int32, int32> Was(Settings->HostingMode, Settings->StartServerFlags, Settings->StartClientFlags);
+		Settings->HostingMode = EPurrHostingMode::Consensus;
+		Settings->StartServerFlags = Settings->StartClientFlags = 0;
+		PutBack = [Settings, Was]
+		{
+			Tie(Settings->HostingMode, Settings->StartServerFlags, Settings->StartClientFlags) = Was;
+			FPurrBuild::OtherSource.Reset();
+			return true;
+		};
+		return true;
 	}
 }
 
@@ -255,6 +286,132 @@ bool FPurrStreamsTest::RunTest(const FString&)
 	return true;
 }
 
+// A room opened, a match alone and a room joined, one after the other in the level Play opened: Unreal keeps it and the one
+// streamed beside it, with the Actors that are in them, which show the next match's (UPurrMatch::FollowStreams)
+namespace
+{
+	struct FKeeping
+	{
+		int32 Step = 0;
+		double Until = 0;
+		int32 LoadsAt = 30;
+		bool bStarted = false;
+		FString First; // The room's code
+		TWeakObjectPtr<UWorld> World;
+		TWeakObjectPtr<AStreamed> Streamed;
+		TWeakObjectPtr<AActor> Post, Plain; // The streamed level's and the first one's, which nothing simulates
+	};
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FPurrStreamsKept, FAutomationTestBase*, Test, TSharedRef<FKeeping>, Its);
+
+bool FPurrStreamsKept::Update()
+{
+	UWorld* World = GEditor->PlayWorld;
+	UPurrMatch* Match = World && World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UPurrMatch>() : nullptr;
+	const TArray<AStreamed*> Found = World ? StreamedIn(World) : TArray<AStreamed*>();
+	const int32 Tick = Match ? Match->GetTick() : 0;
+	const bool bLate = FPlatformTime::Seconds() > Its->Until;
+	const bool bAll = Its->World.Get() == World && Its->Streamed.IsValid() && Its->Post.IsValid() && Its->Plain.IsValid();
+	if (Its->Step && !bAll) // Looked at each frame, as what goes may come again
+	{
+		Test->AddError(FString::Printf(TEXT("something went after step %d, at tick %d: the level %d, the streamed Actor %d, the plain one beside it %d, the first level's %d"),
+			Its->Step, Tick, Its->World.Get() == World, Its->Streamed.IsValid(), Its->Post.IsValid(), Its->Plain.IsValid()));
+		return true;
+	}
+	// Loaded in this match, which has moved the plain one once
+	const bool bShown = Match && Tick > Its->LoadsAt + 5 && Found.Num() == 1 && Found[0]->Post && FMath::IsNearlyEqual(Found[0]->Post->GetActorLocation().Z, 100.0, 0.01);
+	const auto Next = [&](bool bHolds, const TCHAR* What)
+	{
+		const FString Said = FString::Printf(TEXT("%s (tick %d, room '%s', %d streamed, the plain one at %.0f)"), What, Tick, Match ? *Match->GetRoom() : TEXT(""), Found.Num(),
+			Found.Num() && Found[0]->Post ? Found[0]->Post->GetActorLocation().Z : -1.0);
+		Its->Step = Test->TestTrue(Said, bHolds) ? Its->Step + 1 : MAX_int32;
+		Its->Until = FPlatformTime::Seconds() + 60;
+		return bHolds;
+	};
+	switch (Its->Step)
+	{
+	case 0:
+		if (!Its->bStarted && Match && Match->IsRunning() && World->HasBegunPlay())
+		{
+			Its->bStarted = Match->Start(FString());
+		}
+		if (!bShown && !bLate)
+		{
+			return false;
+		}
+		if (Next(bShown && Found[0]->GetName() == TEXT("StreamedOne"), TEXT("the level is streamed in")))
+		{
+			Its->World = World;
+			Its->Streamed = Found[0];
+			Its->Post = Found[0]->Post.Get();
+			for (TActorIterator<ATargetPoint> It(World); It; ++It)
+			{
+				if (*It != Found[0]->Post) Its->Plain = *It;
+			}
+			Match->Open();
+		}
+		return false;
+	case 1:
+		if (!(bShown && InRoom(Match)) && !bLate)
+		{
+			return false;
+		}
+		if (Next(bShown && InRoom(Match), TEXT("a room opened keeps both levels")))
+		{
+			Its->First = Match->GetRoom();
+			Match->Start(FString());
+		}
+		return false;
+	case 2:
+		if (!(bShown && Match->IsServer()) && !bLate)
+		{
+			return false;
+		}
+		if (Next(bShown && Match->IsServer() && Match->GetRoom().IsEmpty(), TEXT("and so does a match alone started from it")))
+		{
+			Match->Join(Its->First);
+		}
+		return false;
+	case 3:
+		if (!(bShown && InRoom(Match)) && !bLate)
+		{
+			return false;
+		}
+		Next(bShown && InRoom(Match) && Match->GetRoom() == Its->First, TEXT("and a room joined"));
+		return true;
+	default:
+		return true;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPurrStreamsKeptTest, "Purr.StreamsKept", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FPurrStreamsKeptTest::RunTest(const FString&)
+{
+	TSharedRef<FKeeping> Its = MakeShared<FKeeping>();
+	UWorld* Level = FAutomationEditorCommonUtils::CreateNewMap();
+	AStreamer* Streamer = Level->SpawnActor<AStreamer>();
+	Streamer->LoadsAt = Its->LoadsAt;
+	Streamer->UnloadsAt = MAX_int32;
+	Level->SpawnActor<ATargetPoint>();
+	if (!TestTrue(TEXT("the level is saved"), UEditorLoadingAndSavingUtils::SaveMap(Level, TEXT("/Game/PurrLevels/Court"))))
+	{
+		return false;
+	}
+	TFunction<bool()> PutBack;
+	if (!TestTrue(TEXT("its C++ is copied"), PlaysInRooms(TEXT("streams"), PutBack)))
+	{
+		return false;
+	}
+	Its->Until = FPlatformTime::Seconds() + 120;
+	ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
+	ADD_LATENT_AUTOMATION_COMMAND(FPurrStreamsKept(this, Its));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand(PutBack));
+	return true;
+}
+
 // A menu, which has no match: what it asks of one waits for the level it opens, whose match Play builds then. The match
 // that starts in a room begins in the level this one is in
 namespace
@@ -273,15 +430,11 @@ namespace
 		bool bStarted = false;        // The first level's
 		bool bAgain = false;          // ...and another in its place...
 		bool bNew = false;            // ...which has begun
+		int32 Entered = -1;           // The match that went on to the next level, by its number
 	};
 
 	const TCHAR* const Menu = TEXT("/Game/PurrLevels/Menu");
 	const TCHAR* const Hall = TEXT("/Game/PurrLevels/Hall");
-
-	bool InRoom(const UPurrMatch* Match)
-	{
-		return Match && Match->IsRunning() && !Match->IsServer() && Match->GetRoom().Len() == 6;
-	}
 }
 
 DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FPurrMenued, FAutomationTestBase*, Test, TSharedRef<FMenuing>, Its);
@@ -353,7 +506,19 @@ bool FPurrMenued::Update()
 		{
 			return false;
 		}
-		if (Next(bThere && LevelOf(World) == TEXT("Entry") && Match->IsServer(), TEXT("its simulated code opens the next level")))
+		if (Its->Entered < 0 && !bLate)
+		{
+			Its->Entered = Match->ReadStatus().Match;
+			Its->World = World;
+			Its->Tick = -20; // Ten of the next one's
+			Test->TestTrue(TEXT("Start in the level a match went on to leaves it for a new one"), Match->Start());
+			return false;
+		}
+		if (bThere && Match->ReadStatus().Match == Its->Entered && !bLate)
+		{
+			return false;
+		}
+		if (Next(bThere && World == Its->World.Get() && LevelOf(World) == TEXT("Entry") && Match->IsServer(), TEXT("its simulated code opens the next level, where a match started there begins, too")))
 		{
 			Match->Open();
 		}
@@ -546,27 +711,16 @@ bool FPurrMenusTest::RunTest(const FString&)
 	{
 		return false;
 	}
-	// A match of these levels' classes alone: a Consensus room takes none that hides or rewinds, as others of the project's do
-	const FString Alone = FPaths::ProjectIntermediateDir() / TEXT("PurrMenus");
-	if (!TestTrue(TEXT("their C++ is copied"), IPlatformFile::GetPlatformPhysical().CopyDirectoryTree(*FPaths::ConvertRelativePathToFull(Alone), *FPaths::ConvertRelativePathToFull(FPaths::GameSourceDir() / TEXT("PurrTest/levels")), true)))
+	TFunction<bool()> PutBack;
+	if (!TestTrue(TEXT("their C++ is copied"), PlaysInRooms(TEXT("levels"), PutBack)))
 	{
 		return false;
 	}
-	FPurrBuild::OtherSource = Alone;
-	UPurrSettings* Settings = GetMutableDefault<UPurrSettings>();
-	const TTuple<EPurrHostingMode, int32, int32> Was(Settings->HostingMode, Settings->StartServerFlags, Settings->StartClientFlags);
-	Settings->HostingMode = EPurrHostingMode::Consensus;
-	Settings->StartServerFlags = Settings->StartClientFlags = 0; // The menu starts and opens its matches
 	TSharedRef<FMenuing> Its = MakeShared<FMenuing>();
 	Its->Until = FPlatformTime::Seconds() + 120;
 	ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
 	ADD_LATENT_AUTOMATION_COMMAND(FPurrMenued(this, Its));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
-	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Settings, Was]
-	{
-		Tie(Settings->HostingMode, Settings->StartServerFlags, Settings->StartClientFlags) = Was;
-		FPurrBuild::OtherSource.Reset();
-		return true;
-	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand(PutBack));
 	return true;
 }

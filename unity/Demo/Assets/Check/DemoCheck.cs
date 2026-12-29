@@ -343,10 +343,9 @@ public sealed class DemoCheck : MonoBehaviour
             return bodies.Count == 2 && mine != null && theirs != null;
         }, 60, () => "the match's world to show two bodies, one of them this machine's: " + Said());
         Check(mine.number == 1 && theirs.number == 0, $"its body is the second to join (Red) and the host's the first: {mine.number} and {theirs.number}");
-        // The scene it played alone in goes (Unity's == says its panel was destroyed): a Join shows the joined match in
-        // a new instance of the scene, as PurrRunner's scenesKept says. The new panel still has the address typed.
-        yield return Until(() => before == null && SceneObjects.All<Hud>().Length == 1, 10,
-            () => "the scene it played alone in to go, as a Join shows the joined match in a new instance of it: " + Panel());
+        // A Join shows the joined match in the scene already open: the panel is the one it was, with the address typed
+        yield return Seconds(0.5f);
+        Check(before != null && hud == before && SceneObjects.All<Hud>().Length == 1, "the scene it played alone in is the joined match's, its panel with it: " + Panel());
         Check(hud.address == room, $"the panel still has the address it joined: {hud.address}");
         yield return Until(() => hud.Scores.Contains("Blue: 0 points") && hud.Scores.Contains("Red (you): 0 points"), 5, () => "its panel to count both players: " + Panel());
         Write($"players 2 mine {mine.number}");

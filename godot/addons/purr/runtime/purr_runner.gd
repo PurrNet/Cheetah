@@ -557,10 +557,12 @@ var _scene_root: Node
 var _scene_shown: Node   # the scene the match's nodes were found in, which this machine's code may leave
 var _level_nodes := {}   # what godot.json says of it: `nodes` and `components`
 ## The scenes simulated code changes to (godot.json's `levels`): how many, the one shown by
-## its number in Godot.Levels (0: the main scene), and the entity of the match's copy shown ("" before the first)
+## its number in Godot.Levels (0: the main scene), and the entity of the match's copy shown ("" before the first), with
+## the match it is of (`match` in `status`): another's entities are no copy of these
 var _levels: Array = []
 var _level := 0
 var _level_key := ""
+var _level_match := 0
 ## The match's scenes changed to by this machine's own code (get_tree().change_scene_to_file outside the match), each
 ## said once
 var _hand_changed := {}
@@ -821,10 +823,11 @@ func _index_level(scene: Node, data: Dictionary, top := "") -> void:
 
 
 # A join snapshot can contain authored nodes from a level this machine never showed. Only the kept
-# branch enters the tree: from the node, or from the one above it that comes too (`came`: the step's source ids). One
-# taken from what it lay on, by a node that was kept, comes without that.
-# Resolve it by its baked source id, even if the current level has the same path.
-func _restore_kept(source: int, came: Dictionary) -> void:
+# branch enters the tree: from the node, or from the one above it that comes too (`came`: the source ids of its copy of the
+# level in this step). One taken from what it lay on, by a node that was kept, comes without that.
+# Resolve it by its baked source id, even if the current level has the same path: that level's own nodes stay the ones
+# `_index` finds. Gives where in `_nodes` the branch's are, by source id.
+func _restore_kept(source: int, came: Dictionary) -> Dictionary:
 	for level in _levels:
 		var entries: Array = level.get("nodes", [])
 		for entry in entries:
@@ -836,18 +839,27 @@ func _restore_kept(source: int, came: Dictionary) -> void:
 				up = int(entry.get("parent", -1))
 			var top: String = entry.path
 			if top == "." or top == "":
-				return   # The level root is never a kept node (PGD0114).
+				return {}   # The level root is never a kept node (PGD0114).
 			var packed := load(level.path) as PackedScene
 			if packed == null:
-				return
+				return {}
+			var kept := {}
 			var scene := packed.instantiate()
 			var branch := scene.get_node_or_null(NodePath(top))
 			if branch != null:
+				var before := _index.duplicate()
 				_index_level(scene, level, top)
+				for id: int in _index:
+					if _index[id] != before.get(id, -1):
+						kept[id] = _index[id]
+				for id: int in kept:
+					if before.has(id) and _entry_of(_level_nodes.get("nodes", []), id) >= 0:
+						_index[id] = before[id]
 				_clear_scene_owner(branch, scene)
 				_reparent_node(branch, get_tree().root)
 			scene.free()
-			return
+			return kept
+	return {}
 
 
 # An off-tree scene keeps ownership through remove_child. Preserve owners inside the kept branch.
@@ -1895,13 +1907,15 @@ func _apply_step(step: Array) -> void:
 				_show_level(-2 - int(ls[j + 3]), "%d:%d" % [ls[j + 1], ls[j + 2]])
 			j += 8
 		has_scene = true
-	var restored := false
+	# Those born before the level shown are of an earlier one, maybe of the same scene, whose nodes have the same source ids
+	var level_birth := int(_level_key.get_slice(":", 0)) if _level_key != "" else 0
+	var restored := {}   # where the kept ones made here are in `_nodes`, by birth and source id
 	var late: Array[Node] = []
 	if spawned != null and has_scene:
 		var sc: PackedInt64Array = spawned
 		var i := 0
 		var n := sc.size()
-		var came := {}         # The source ids of the authored nodes in this step
+		var came := {}         # The source ids of the authored nodes in this step, by the birth their copy of a level has
 		var parts_came := {}   # ...and the parts of each scene code made, by its root's slot
 		while i < n:
 			if int(sc[i + 5]) >= 0:
@@ -1910,7 +1924,9 @@ func _apply_step(step: Array) -> void:
 					parts_came[root_slot] = {}
 				parts_came[root_slot][int(sc[i + 5])] = true
 			elif int(sc[i + 3]) >= 0:
-				came[int(sc[i + 3])] = true
+				if not came.has(sc[i + 1]):
+					came[sc[i + 1]] = {}
+				came[sc[i + 1]][int(sc[i + 3])] = true
 			i += 8
 		i = 0
 		while i < n:
@@ -1951,14 +1967,18 @@ func _apply_step(step: Array) -> void:
 					if node != null and not node.has_meta(&"purr_scale"):
 						_keep_scale(node, at_d)
 			elif source_node >= 0:
-				src_at = _index.get(source_node, -1)
+				var kept := birth < level_birth and _again.get(s) == null
+				src_at = restored.get(birth, {}).get(source_node, -1) if kept else _index.get(source_node, -1)
 				if src_at < 0 or not is_instance_valid(_nodes[src_at]):
-					if _again.get(s) == null:   # not one that was freed here, or one the match keeps across scenes
-						_restore_kept(source_node, came)
-						restored = true
-					else:
+					# One that was freed here, or that the level kept from the last match lost since, goes where the level has it
+					if not kept and (_again.get(s) != null or not _again.has(s) and _entry_of(_level_nodes.get("nodes", []), source_node) >= 0):
 						_make_authored(source_node)
-					src_at = _index.get(source_node, -1)
+						src_at = _index.get(source_node, -1)
+					else:   # one the match keeps across scenes
+						if not restored.has(birth):
+							restored[birth] = {}
+						restored[birth].merge(_restore_kept(source_node, came[birth]), true)
+						src_at = restored[birth].get(source_node, -1)
 					if src_at < 0 or not is_instance_valid(_nodes[src_at]):
 						continue
 				node = _nodes[src_at]
@@ -2066,9 +2086,8 @@ func _apply_step(step: Array) -> void:
 		_again.clear()
 	if spawned != null or gone_slots != null:
 		_sync_field_format()
-	if previous_level != _level_key or restored:
+	if previous_level != _level_key or not restored.is_empty():
 		_hide_unbound()
-	if previous_level != _level_key:
 		_discard_spare_copies()
 	_binding = false
 
@@ -2566,13 +2585,16 @@ func _move_survivors(old: Node, root: Node) -> void:
 # The match has a scene it didn't (get_tree().change_scene_to_file of simulated code, a reload, or a rollback past
 # one): a fresh copy of that level comes into Godot's tree, the old one goes, and a node of the old one that still stands
 # for an entity (one made in no scene's code) is kept, moved out from under it. The first copy is the scene Godot
-# started in.
+# started in. Another match (one joined, or started again) in the level already shown is shown in that copy: its plain
+# nodes stay as they are, and its own nodes show the new match.
 func _show_level(level: int, key: String) -> void:
-	if key == _level_key or level < 0 or level >= _levels.size():
+	var of_match := int(status.get("match", 0))
+	var another := _level_key == "" or of_match != _level_match
+	if (key == _level_key and not another) or level < 0 or level >= _levels.size():
 		return
-	var first := _level_key == ""
 	_level_key = key
-	if first and level == _level:
+	_level_match = of_match
+	if another and level == _level and is_instance_valid(_scene_root):
 		return
 	var path: String = _levels[level].get("path", "")
 	var packed := load(path) as PackedScene if ResourceLoader.exists(path) else null
@@ -2615,8 +2637,8 @@ func _discard_spare_copies() -> void:
 		var at: int = _index[int(entry.id)]
 		if bound.has(at) or not kept.has(_classes[at]):
 			continue
-		var node: Node = _nodes[at]
-		if node != null and node.get_parent() == _scene_root:
+		var node = _nodes[at]   # untyped: it may be freed already
+		if is_instance_valid(node) and node.get_parent() == _scene_root:
 			node.queue_free()
 
 
