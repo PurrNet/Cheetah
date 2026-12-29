@@ -576,6 +576,21 @@ func _six_dof() -> void:
 	_check("a 6DOF free to turn about X joins the body to the world with a hinge",
 		text.contains("Box3D.Joint { a = bob, b = world_Pivot") and text.contains("Box3D.RevoluteJoint")
 			and text.contains("rotationA = " + axis) and text.contains("rotationB = " + axis), text)
+	# Turning, Godot's numbers are Box3D's turned over; a joint of one body has it as A in GodotPhysics and as B in Jolt
+	joint.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_SPRING, true)
+	joint.set_param_x(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_STIFFNESS, 20.0)
+	joint.set_param_x(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_EQUILIBRIUM_POINT, 0.5)
+	joint.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_MOTOR, true)
+	joint.set_param_x(Generic6DOFJoint3D.PARAM_ANGULAR_MOTOR_TARGET_VELOCITY, 2.0)
+	var engine = ProjectSettings.get_setting("physics/3d/physics_engine")
+	for way in [["DEFAULT", "a = bob, b = world_Pivot"], ["Jolt Physics", "a = world_Pivot, b = bob"]]:
+		ProjectSettings.set_setting("physics/3d/physics_engine", way[0])
+		text = "\n".join(build._joint_lines(PurrBuild._joint(bob, joint), bodies))
+		_check("a turning spring and motor go Godot's way with the physics engine %s" % way[0],
+			text.contains(way[1]) and text.contains("targetAngle = -0.5") and text.contains("motorSpeed = -2.0"), text)
+	ProjectSettings.set_setting("physics/3d/physics_engine", engine)
+	joint.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_SPRING, false)
+	joint.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_MOTOR, false)
 	joint.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_LIMIT, true)
 	joint.set_flag_y(Generic6DOFJoint3D.FLAG_ENABLE_LINEAR_LIMIT, false)
 	joint.set_flag_y(Generic6DOFJoint3D.FLAG_ENABLE_LINEAR_SPRING, true)

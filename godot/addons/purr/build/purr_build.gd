@@ -1493,6 +1493,12 @@ static func _joint(root: Node, j: Joint3D) -> Dictionary:
 	var t := _world_of(root, j)
 	var d := {"kind": "", "a": _joint_end(root, j, j.node_a), "b": _joint_end(root, j, j.node_b),
 		"position": t.origin, "rotation": t.basis.get_rotation_quaternion(), "collide": not j.exclude_nodes_from_collision}
+	# A joint of one body, whichever slot it's in: GodotPhysics takes it for A, Jolt for B
+	if (d.a == "") != (d.b == ""):
+		var jolt := str(ProjectSettings.get_setting("physics/3d/physics_engine", "")).containsn("jolt")
+		var body: String = d.a + d.b
+		d.a = "" if jolt else body
+		d.b = body if jolt else ""
 	if j is PinJoint3D:
 		d.kind = "Pin"
 	elif j is HingeJoint3D:
