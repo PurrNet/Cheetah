@@ -4888,6 +4888,13 @@ static bool can_change(lowering *l, const expr *e, const value v)
 {
     if (sets_constraint(l, e->at, v)) return false;
     if (v.place) return true;
+    const expr *bare = e;
+    while (bare->kind == E_PAREN) bare = bare->a;
+    const local *named = v.own && v.type->kind == K_OBJECT && bare->kind == E_NAME ? find_local(l, bare->name) : NULL;
+    if (named && named->is) { // ALink* At = this; At = At->Next;, a local of its own from here on (the method is lowered again)
+        changes(l, named->slot);
+        return true;
+    }
     if (v.type->kind == K_BAD) return false;
     if (v.asset) {
         say_asset(l, e->at);
