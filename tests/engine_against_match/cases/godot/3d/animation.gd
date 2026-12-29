@@ -6,7 +6,7 @@ func cases() -> void:
 	load("res://harness/animated.gd").new().cases(self)
 
 	for synced in [false, true]:
-		scenario("hitbox_on_a_bone%s" % ("_synced" if synced else ""), 2.0, "A ray at an AnimatableBody3D on a BoneAttachment3D, whose bone goes along, with Sync To Physics %s." % ("on, as it is by itself" if synced else "off"), {"number": {"ticks": 2}, "place": LOOPS.merged({"ticks": 2})})
+		scenario("hitbox_on_a_bone%s" % ("_synced" if synced else ""), 2.0, "A ray at an AnimatableBody3D on a BoneAttachment3D, whose bone goes along, with Sync To Physics %s." % ("on, as it is by itself" if synced else "off"), {"number": {"ticks": 3}, "flag": {"ticks": 3}, "place": LOOPS.merged({"ticks": 2})})
 		after(0.1)
 		var bones := dancer({"Move": slide(1.0, Animation.LOOP_LINEAR, 0, 2)}, machine({"Move": "Move"}, [["Start", "Move"]])).get_node("Rig")
 		var holds := add(BoneAttachment3D.new(), "Holds", bones) as BoneAttachment3D

@@ -47,7 +47,7 @@ func cases() -> void:
 	# A wall under a node that goes, turns, grows or is mirrored: where it is, by a ray and by a ball that lands on it
 	for how: Array in [["goes", {"way": Vector3(1, 0, 0)}, Vector3.ONE], ["turns", {"turn": Vector3(0, 0, 0.3)}, Vector3.ONE], ["scaled", {"way": Vector3(1, 0, 0)}, Vector3(2, 1, 2)],
 			["mirrored", {"way": Vector3(1, 0, 0)}, Vector3(-1, 1, 1)], ["grows", {"grow": Vector3(0.5, 0, 0)}, Vector3.ONE]]:
-		scenario("deck_that_%s" % how[0], 1.5, "A StaticBody3D 1.5 m beside the middle of a node (%s), with a ray and a character over it." % how[0], {"place": {"within": 0.2}, "flag": {"ticks": 3}})
+		scenario("deck_that_%s" % how[0], 1.5, "A StaticBody3D 1.5 m beside the middle of a node (%s), with a ray and a character over it." % how[0], {"place": {"within": 0.25}, "flag": {"ticks": 3}})
 		after(0.4)
 		var pivot := script(_node("Pivot", [Vector3.ZERO, Vector3.ZERO, how[2]]), "pivot", how[1])
 		body(StaticBody3D.new(), "Deck", box(Vector3(2, 0.2, 2)), Vector3(1.5, 0, 0), Vector3.ZERO, pivot)

@@ -58,7 +58,7 @@ func cases() -> void:
 	# A floor under a node that goes, turns, grows or is mirrored: where it is, by a ray and by a character on it
 	for how: Array in [["goes", {"way": Vector2(50, 0)}, Vector2.ONE], ["turns", {"turn": 0.3}, Vector2.ONE], ["scaled", {"way": Vector2(50, 0)}, Vector2(2, 1)],
 			["mirrored", {"way": Vector2(50, 0)}, Vector2(-1, 1)], ["grows", {"grow": Vector2(0.5, 0)}, Vector2.ONE]]:
-		scenario("deck_that_%s" % how[0], 1.5, "A StaticBody2D 100 px beside the middle of a node (%s), with a ray and a character over it." % how[0], {"place": {"within": 10.0}, "flag": {"ticks": 3}})
+		scenario("deck_that_%s" % how[0], 1.5, "A StaticBody2D 100 px beside the middle of a node (%s), with a ray and a character over it." % how[0], {"place": {"within": 5.0}, "flag": {"ticks": 3}})
 		after(0.4)
 		var pivot := script(_node("Pivot", [Vector2.ZERO, 0.0, how[2]]), "pivot", how[1])
 		body(StaticBody2D.new(), "Deck", box(Vector2(120, 20)), Vector2(100, 0), 0.0, pivot)

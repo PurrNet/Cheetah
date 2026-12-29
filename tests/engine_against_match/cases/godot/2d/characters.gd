@@ -153,7 +153,7 @@ func _platforms() -> void:
 		scenario("rides_%s" % way[0], 2.0, "A character stands on a platform that goes %s px/s." % str(way[1]), CARRIED)
 		_platform({"way": way[1]})
 		watch(walker(Vector2(30, -53)), "place floor")
-	scenario("rides_a_turning_platform", 2.0, "A character stands 80 px from the middle of a platform that turns 0.2 radians a second.", CARRIED)
+	scenario("rides_a_turning_platform", 3.0, "A character stands 80 px from the middle of a platform that turns 0.2 radians a second.", CARRIED)
 	_platform({"turn": 0.2})
 	watch(walker(Vector2(80, -53)), "place floor")
 	scenario("walks_on_a_platform", 2.0, "A character walks on a platform that goes the other way.", CARRIED)

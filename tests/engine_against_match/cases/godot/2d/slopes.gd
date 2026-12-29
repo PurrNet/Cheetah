@@ -24,7 +24,7 @@ func cases() -> void:
 		watch(_on(degrees, 700), "place floor")
 	for degrees in [10, 25, 40]:
 		for snap in [1, 10]:
-			scenario("walks_down_slope_of_%d_snap_%d" % [degrees, snap], 3.0, "A character walks at 200 px/s down a slope of %d degrees, its Floor Snap Length %d px." % [degrees, snap], {"place": {"within": 8.0}})
+			scenario("walks_down_slope_of_%d_snap_%d" % [degrees, snap], 3.0, "A character walks at 200 px/s down a slope of %d degrees, its Floor Snap Length %d px." % [degrees, snap], {"place": {"within": 5.0}})
 			var down := _on(degrees, 1500, {"run": -200.0})
 			down.floor_snap_length = snap
 			watch(down, "place floor")
