@@ -20,6 +20,9 @@ func play(_delta: float) -> void:
 	fire(2) # lost: refused
 	shots = int(speed) # lost: gives_up
 	speed = absf(speed) # wrong: misnames
+	var other := preload("res://gate.tscn").instantiate() as Gate
+	other.open = shots
+	add_child(other) # lost: unspawned
 
 
 func fire(by: int) -> void:

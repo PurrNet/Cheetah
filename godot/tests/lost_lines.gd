@@ -17,10 +17,12 @@ const BREAKS := {
 	# A part of a statement that is left out of it
 	"half": ["\t\t\t\tif s.else_body != null:\n", "\t\t\t\tif false:\n"],
 	# A call that comes to nothing, and nobody said why
-	"refused": ["\t\t\t\"expr\":\n", "\t\t\t\"expr\":\n\t\t\t\tif s.e.k == \"call\":\n\t\t\t\t\tcontinue\n"],
+	"refused": ["\t\t\t\"expr\":\n", "\t\t\t\"expr\":\n\t\t\t\tif s.e.k == \"call\" and s.e.callee.get(\"id\", \"\") == \"fire\":\n\t\t\t\t\tcontinue\n"],
 	# ...inside a line
 	"gives_up": ["func _expr(e: Dictionary, target := false) -> Array:\n",
 		"func _expr(e: Dictionary, target := false) -> Array:\n\tif e.k == \"call\" and e.callee.k == \"name\" and e.callee.id == \"int\":\n\t\treturn [\"\", \"\"]\n"],
+	# A scene that is made and added, whose Spawn isn't written
+	"unspawned": ["\t\tPurrLowerMade.after(self, s, pad, out)\n", "\t\tpass\n"],
 	# Purr that doesn't compile
 	"misnames": ["\"absf\": \"Abs\"", "\"absf\": \"Abz\""],
 }
@@ -73,6 +75,7 @@ func _wanted(game: String, name: String) -> PackedStringArray:
 func _said(game: String, folder: String, purrc: String, packages: String) -> PackedStringArray:
 	var out := PackedStringArray()
 	var lower := PurrLower.new()
+	lower.scene_reader = func(_path: String) -> Dictionary: return {"class": "Gate", "scale": Vector3.ONE}
 	lower.lower([{"path": "res://gate.gd", "text": game}], [], {}, "Gate")
 	for e in lower.errors:
 		out.append("%s gate.gd:%d (%s)" % [e.code, e.line, e.message])
