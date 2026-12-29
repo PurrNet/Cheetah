@@ -610,7 +610,7 @@ struct FPurrMistake
 	}
 };
 static const FPurrMistake NoFunction = { TEXT("FMath::Nothing(1);"), TEXT("PUE") }; // `purr unreal` refuses it
-static const FPurrMistake NoLoop = { TEXT("break;"), TEXT("'break' must be") };     // The compiler of what that wrote does
+static const FPurrMistake NoUse = { TEXT("Match::RandRange(1, 5);"), TEXT("this expression does nothing") }; // The compiler of what that wrote does
 static const FPurrMistake NoName = { nullptr, TEXT("[BP_Wrong: Set Timer by Function Name] Type the function's name") };
 
 static FString NamedPurr; // The one this run builds with, which its environment names before any preference
@@ -675,7 +675,7 @@ bool FPurrPlayTest::RunTest(const FString&)
 	ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(1.0f));
 	ADD_LATENT_AUTOMATION_COMMAND(FPurrPlayEnded(this, FPurrPatience{ 90 }, nullptr));
-	for (const FPurrMistake* Mistake : { &NoFunction, &NoLoop, &NoName })
+	for (const FPurrMistake* Mistake : { &NoFunction, &NoUse, &NoName })
 	{
 		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Mistake] { return Mistake->Make(); }));
 		ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));

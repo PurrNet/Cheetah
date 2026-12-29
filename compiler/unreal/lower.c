@@ -4921,6 +4921,10 @@ static value lower_unary(lowering *l, const expr *e)
     if (v.type->kind == K_BAD) return lost(l);
     if (op(e, "+")) return number(v.type) && v.type->kind < K_INT ? made(v.s, &t_int) : v;
     if (!signed_only(l, v, e->at)) return lost(l);
+    if (op(e, "~") && number(v.type) && !whole(v.type)) {
+        SAY(l, e->at, "PUE0005: ~ is for whole numbers");
+        return lost(l);
+    }
     if (!number(v.type) && !vector(v.type)) {
         SAY(l, e->at, "PUE0005: there's no " STR_FMT " of " STR_FMT, STR_ARG(e->name), STR_ARG(said_name(v.type)));
         return lost(l);
@@ -5271,7 +5275,9 @@ static void lower_change(lowering *l, const expr *e)
         return;
     }
     if (e->kind != E_ASSIGN) { // ++ and --
-        if (can_change(l, e->a, to)) put_change(l, e->at, to, "", str_to_cstr(e->name));
+        if (!can_change(l, e->a, to)) return;
+        if (!number(to.type)) SAY(l, e->at, "PUE0005: there's no " STR_FMT " of " STR_FMT, STR_ARG(e->name), STR_ARG(said_name(to.type)));
+        else put_change(l, e->at, to, "", str_to_cstr(e->name));
         return;
     }
     value v = lower_for(l, e->b, to.type);
@@ -5484,6 +5490,7 @@ static void lower_local(lowering *l, const stmt *s)
         return;
     }
     if (t->kind == K_AUTO || (t->kind == K_BAD && str_eq_c(t->name, "auto"))) {
+        if (!s->e) SAY(l, s->at, "PUE0005: auto is the type of what " STR_FMT " starts as, and it starts as nothing. Give it a value, or write its type", STR_ARG(s->name));
         if (!s->e || !signed_only(l, v, s->e->at)) return;
         t = v.type->kind == K_NULL ? &bad : v.type;
     }
@@ -6126,15 +6133,29 @@ static void lower_one(lowering *l, const stmt *s)
     case S_EACH: lower_each(l, s); return;
     case S_SWITCH: {
         const value v = lower_expr(l, s->e);
+        if (v.type->kind == K_BAD) return;
+        if (!whole(v.type) && v.type->kind != K_ENUM) {
+            SAY(l, s->e->at, "PUE0005: a switch in simulated code is on a whole number or an enum, not " STR_FMT ". Write an if and an else for each case", STR_ARG(said_name(v.type)));
+            return;
+        }
         put(l, s->at, "switch (%s)", v.s);
         put(l, (loc){0}, "{");
+        VEC(const char *) cases = {0};
         const int had = l->locals.count;
         const int all = s->body->list.count;
         for (int i = 0; i < all; i++) {
             const stmt *one = s->body->list.items[i];
             l->depth++;
-            if (one->kind == S_CASE) put(l, one->at, "case %s:", as(l, lower_expr(l, one->e), v.type, one->at));
-            else if (one->kind == S_DEFAULT) put(l, one->at, "default:");
+            if (is_label(one)) {
+                const value is = one->kind == S_CASE ? lower_expr(l, one->e) : (value){.s = "", .type = v.type};
+                const char *const label = one->kind == S_CASE ? as(l, is, v.type, one->at) : is.s;
+                if (is.place || is.local || is.of)
+                    SAY(l, one->e->at, "PUE0002: a case in simulated code is a number, an enum's value or a constant of a class or a file. Compare this one in an if");
+                for (int k = 0; k < cases.count; k++)
+                    if (strcmp(cases.items[k], label) == 0) SAY(l, one->at, one->kind == S_CASE ? "PUE0005: this case is already above" : "PUE0005: this switch already has a default above");
+                vec_push(cases, label);
+                put(l, one->at, one->kind == S_CASE ? "case %s:" : "default:", label);
+            }
             l->depth++;
             // Its lines, and where they run into the next case's, those too: Purr's cases each end by themselves
             bool ends = false;

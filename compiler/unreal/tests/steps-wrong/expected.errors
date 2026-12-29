@@ -1,0 +1,30 @@
+Steps.h:25:8: error: PUE0005: there's no ++ of FVector
+   25 | 		Place++;
+      | 		     ^
+Steps.h:26:3: error: PUE0005: there's no -- of FString
+   26 | 		--Text;
+      | 		^
+Steps.h:27:6: error: PUE0005: there's no ++ of bool
+   27 | 		bOn++;
+      | 		   ^
+Steps.h:28:6: error: PUE0005: there's no ++ of EWay
+   28 | 		Way++;
+      | 		   ^
+Steps.h:29:11: error: PUE0005: ~ is for whole numbers
+   29 | 		Count = ~Speed;
+      | 		        ^
+Steps.h:30:8: error: PUE0005: auto is the type of what Later starts as, and it starts as nothing. Give it a value, or write its type
+   30 | 		auto Later;
+      | 		     ^
+Steps.h:35:11: error: PUE0005: a switch in simulated code is on a whole number or an enum, not FString. Write an if and an else for each case
+   35 | 		switch (Text)
+      | 		        ^
+Steps.h:42:3: error: PUE0005: this case is already above
+   42 | 		case 1: break;
+      | 		^
+Steps.h:44:3: error: PUE0005: this switch already has a default above
+   44 | 		default: break;
+      | 		^
+Steps.h:48:8: error: PUE0002: a case in simulated code is a number, an enum's value or a constant of a class or a file. Compare this one in an if
+   48 | 		case Count: break;
+      | 		     ^

@@ -15,6 +15,8 @@ typedef struct parser {
     bool quiet;  // ...and what can't be read isn't one: nothing says simulated code has it
     bool code;   // Simulated code is read, where an AActor is one of the match's
     bool lines;  // A statement of its own is read, whose `int32 A = 0, B = 1;` may declare several locals
+    int rounds;  // How many loops what is read is in, and with them how many switches: what a continue and a break are for
+    int inside;
     VEC(struct stmt *) more; // The locals after the first of such a line, for the block to take after it
 } parser;
 
@@ -795,6 +797,28 @@ static void no_comma(parser *p)
     diag_note("write each on a line of its own. In a for's step, change one counter there and the other at the end of the loop's body, and before each continue");
 }
 
+static stmt *parse_stmt(parser *p);
+
+// What a loop does each round
+static stmt *parse_round(parser *p)
+{
+    p->rounds++;
+    p->inside++;
+    stmt *const s = parse_stmt(p);
+    p->rounds--;
+    p->inside--;
+    return s;
+}
+
+// `break` and `continue` where there's nothing to leave or to go on with. A lambda in a loop isn't in it
+static void parse_leaves(parser *p, const tok *t, const bool goes_on)
+{
+    if (p->failed || (goes_on ? p->rounds : p->inside)) return;
+    p->failed = true;
+    diag_error(t->at, goes_on ? "PUE0001: this `continue` is in no loop" : "PUE0001: this `break` is in no loop and no switch");
+    diag_note("to end the method or the lambda here, write `return`");
+}
+
 static stmt *parse_stmt(parser *p)
 {
     while (tok_is(p->t, "[") && tok_is(p->t + 1, "[")) p->t = cpp_past(p->t); // [[fallthrough]];, [[maybe_unused]] int32 N
@@ -834,7 +858,7 @@ static stmt *parse_stmt(parser *p)
                 s->kind = S_EACH;
                 s->e = parse_expr(p);
                 need(p, ")");
-                s->body = parse_stmt(p);
+                s->body = parse_round(p);
                 return s;
             }
         }
@@ -844,7 +868,7 @@ static stmt *parse_stmt(parser *p)
         if (!tok_is(p->t, ")")) s->step = parse_expr(p);
         no_comma(p);
         need(p, ")");
-        s->body = parse_stmt(p);
+        s->body = parse_round(p);
         return s;
     }
     if (take(p, "while")) {
@@ -854,7 +878,7 @@ static stmt *parse_stmt(parser *p)
             stmt *round = new_stmt(S_IF, t);
             round->init = parse_local(p);
             need(p, ")");
-            round->body = parse_stmt(p);
+            round->body = parse_round(p);
             round->other = new_stmt(S_BREAK, t);
             s->e = node(E_BOOL, t);
             s->e->name = str_from("true");
@@ -863,12 +887,12 @@ static stmt *parse_stmt(parser *p)
         }
         s->e = parse_expr(p);
         need(p, ")");
-        s->body = parse_stmt(p);
+        s->body = parse_round(p);
         return s;
     }
     if (take(p, "do")) {
         stmt *s = new_stmt(S_DO, t);
-        s->body = parse_stmt(p);
+        s->body = parse_round(p);
         need(p, "while");
         need(p, "(");
         s->e = parse_expr(p);
@@ -881,7 +905,9 @@ static stmt *parse_stmt(parser *p)
         need(p, "(");
         s->e = parse_expr(p);
         need(p, ")");
+        p->inside++;
         s->body = parse_block(p);
+        p->inside--;
         return s;
     }
     if (take(p, "case")) {
@@ -895,9 +921,13 @@ static stmt *parse_stmt(parser *p)
         return new_stmt(S_DEFAULT, t);
     }
     stmt *s;
-    if (take(p, "break")) s = new_stmt(S_BREAK, t);
-    else if (take(p, "continue")) s = new_stmt(S_CONTINUE, t);
-    else if (take(p, "return") || take(p, "co_return")) {
+    if (take(p, "break")) {
+        s = new_stmt(S_BREAK, t);
+        parse_leaves(p, t, false);
+    } else if (take(p, "continue")) {
+        s = new_stmt(S_CONTINUE, t);
+        parse_leaves(p, t, true);
+    } else if (take(p, "return") || take(p, "co_return")) {
         s = new_stmt(S_RETURN, t);
         s->name = t->s;
         if (!tok_is(p->t, ";")) s->e = parse_expr(p);
