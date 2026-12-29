@@ -198,6 +198,11 @@ func _process(_delta: float) -> bool:
 		var ghost := scene.get_node("Ghost") as Node3D
 		if ghost.global_position.y > -1.0:
 			failures.append("the Ghost (layer 2, mask 2) should fall through the floor (layer 1, mask 1), and is at y %.3f" % ghost.global_position.y)
+		# A floor's own mask holds nothing up
+		for n in ["Skipped", "SkippedMover", "Unasked", "Kept"]:
+			var y := (scene.get_node(n) as Node3D).global_position.y
+			if (absf(y - 1.0) < 0.1) != (n == "Kept"):
+				failures.append("%s should %s its floor, and is at y %.3f" % [n, "rest on" if n == "Kept" else "fall past", y])
 		var lander := scene.get_node("Lander") as Node3D
 		if absf(lander.global_position.y - 0.5) > 0.05:
 			failures.append("the Lander (layer 4, mask 1) should rest on the floor at y 0.5, its mask having the floor's layer, and is at %.3f" % lander.global_position.y)
