@@ -71,7 +71,8 @@ curves that swap sprites.
    children. Add the `Skeleton3D` there too if the bones matter. `PurrAnimator` is a node of the addon's, in the
    **Add Child Node** dialog.
 2. Build the states in the `AnimationTree`, as a state machine (`AnimationNodeStateMachine`), with 1D and 2D blend
-   spaces if you need them. A state named `Any` holds the transitions that can start from every state.
+   spaces if you need them. Each animation plays as its node says: **Play Mode**, **Loop Mode** (Ping-Pong too) and
+   **Custom Timeline**. A state named `Any` holds the transitions that can start from every state.
 3. Transitions can use advance conditions, **Switch Mode: At End** and advance expressions that compare parameters:
    `speed > 2 and not crouched`. Anything else in an expression is an error that says what to write. Work it out in your
    script and set a parameter to it.
