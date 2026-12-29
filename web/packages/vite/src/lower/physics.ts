@@ -1,7 +1,7 @@
 // Physics3D (Box3D) and Physics2D (Box2D) component, event, query, joint and tilemap lowering metadata. What each holds
 // is written from the packages (physics_tables.ts, tools/web_physics.mjs).
 
-import type { PType } from "./model.js";
+import { PACKAGE, type PType } from "./model.js";
 import {
     JOINT_COMMON, PHYSICS2D_COMPONENTS, PHYSICS2D_EVENTS, PHYSICS2D_JOINTS, PHYSICS3D_COMPONENTS, PHYSICS3D_EVENTS, PHYSICS3D_JOINTS,
 } from "./physics_tables.js";
@@ -11,6 +11,16 @@ export {
 } from "./physics_tables.js";
 
 export type PhysicsDim = 2 | 3;
+
+/** The physics packages' names that the texts below and SUPPORT have. */
+const NAMES = /(?<![\w.])(Body|BodySettings|BodyType|Box|Capsule|CharacterController|Circle|CollisionFilter|FiltersAsBody|Part|Physics|PhysicsStages|Polygon|QueryFilter|RayHit|Segment|Sphere)\b/g;
+
+/** A line of a text the lowering has whole, its physics packages' names marked as those it writes are. */
+export function markPhysics(line: string): string {
+    return line.trimStart().startsWith("//") ? line : line.replace(NAMES, `${PACKAGE}$1`);
+}
+
+export { PACKAGE };
 
 export interface PhysicsFieldSpec {
     /** Purr field name on the target component. */
@@ -102,7 +112,7 @@ export type WordType = Extract<PType, { k: "bodyType" | "carDrive" }>;
 const ENUM_WORDS: Readonly<Record<WordType["k"], { readonly said: string; readonly list: string; readonly purr: Readonly<Record<string, string>> }>> = {
     bodyType: {
         said: "BodyType", list: '"static", "kinematic" or "dynamic"',
-        purr: { static: "BodyType.Static", kinematic: "BodyType.Kinematic", dynamic: "BodyType.Dynamic" },
+        purr: { static: `${PACKAGE}BodyType.Static`, kinematic: `${PACKAGE}BodyType.Kinematic`, dynamic: `${PACKAGE}BodyType.Dynamic` },
     },
     carDrive: {
         said: "CarDrive", list: '"rear", "front" or "all"',

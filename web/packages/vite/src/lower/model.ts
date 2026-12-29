@@ -5,6 +5,12 @@ import ts from "@typescript/typescript6";
 import { BUILTIN, ENGINE, GENERIC, LEADING, WORDS } from "./words.g.js";
 
 /** A type the match holds. */
+/**
+ * Goes before each name of the physics package's that the lowering writes, so that a game's own `Hit` or `Box` isn't
+ * taken for it: Out.settle writes the name alone, or with its package where the game has one of that name.
+ */
+export const PACKAGE = "purrPackage__";
+
 export type PType =
     | { readonly k: "shared"; readonly name: string }
     /** A struct declared in TypeScript, `type Cell = { x: i32; y: i32 }`: a value the match copies where TypeScript would share it. */
@@ -139,11 +145,11 @@ export function purrType(type: PType): string {
     case "ray": return "PurrRay";
     case "playerCamera": return "PurrPlayerCamera";
     case "input": return type.of.name;
-    case "event": return type.name;
-    case "bodyType": return "BodyType";
+    case "event": return type.physics ? PACKAGE + type.name : type.name;
+    case "bodyType": return `${PACKAGE}BodyType`;
     case "carDrive": return "Box3D.CarDrive";
-    case "rayHit": return type.wheel ? "Box3D.WheelGround" : "RayHit";
-    case "physicsComp": return type.purr;
+    case "rayHit": return type.wheel ? "Box3D.WheelGround" : `${PACKAGE}RayHit`;
+    case "physicsComp": return PACKAGE + type.purr;
     case "wheel": return "Entity<Box3D.Wheel>";
     case "defined": return `Entity<${type.of.name}>`;
     }
