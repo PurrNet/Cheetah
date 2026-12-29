@@ -1,0 +1,29 @@
+[
+ {
+  "id": "godot/dodge-the-creeps",
+  "frontend": "godot",
+  "kind": "arcade",
+  "licence": "MIT",
+  "from": "https://github.com/godotengine/godot-demo-projects",
+  "commit": "64e8cd6dd1495acf1dfa1461d632b9b18abeab0e",
+  "folder": "2d/dodge_the_creeps"
+ },
+ {
+  "id": "godot/squash-the-creeps",
+  "frontend": "godot",
+  "kind": "arcade",
+  "licence": "MIT",
+  "from": "https://github.com/godotengine/godot-demo-projects",
+  "commit": "64e8cd6dd1495acf1dfa1461d632b9b18abeab0e",
+  "folder": "3d/squash_the_creeps"
+ },
+ {
+  "id": "godot/kenney-fps",
+  "frontend": "godot",
+  "kind": "shooter",
+  "licence": "MIT",
+  "from": "https://github.com/KenneyNL/Starter-Kit-FPS",
+  "commit": "185fd2326d74a5cf858cffc616f87cf9696f9cc0",
+  "folder": "."
+ }
+]
