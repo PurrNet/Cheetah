@@ -34,6 +34,7 @@ static text bake_key(const project *p, const unity_package *packages, const int 
 {
     text t = {0};
     putf(&t, "%s\n%s\n%d %d %d %d %d\n", kept_by, p->assets, dev_kept, listeners_write, listeners_held, listeners_strict, meshes.required);
+    putf(&t, "%s\n", components_file ? components_file : UNITY_COMPONENTS_FILE);
     for (int i = 0; i < count; i++) putf(&t, "%s\t%s\n", packages[i].name, packages[i].folder);
     return t;
 }

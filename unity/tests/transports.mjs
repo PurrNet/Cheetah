@@ -8,7 +8,7 @@
 //   node unity/tests/transports.mjs --editor <Unity executable> --purr <purr command> --purrnet <PurrNet's package>
 //       --work <folder> [--limit <seconds a launch may take, 1200>] [--clean]
 //       [--only build|one|two|manager|manager-scenes|manager-identities|manager-migrate|lossy|paced|reliable|shown|menu|cost|live|live-manager|live-refused|virtual|virtual-live|cost8|relay|scene|migrate|auth|auth-manager|auth-server|auth-server-linux|auth-players|player|players|player-joins|player-hosts[,<another>...]]
-//       [--backend mono|il2cpp|coreclr] [--relay <master server>] [--relay-key <key>]
+//       [--backend mono|il2cpp|coreclr] [--relay <master server>] [--relay-key <key>] [--page]
 //
 //   --purrnet  the folder that has PurrNet's package.json (dev.purrnet.purrnet; in its repository, Assets/PurrNet).
 //              It is read and never written: the project gets a copy, in its own Packages folder
@@ -47,6 +47,8 @@
 //              the oldest Linux there is support for, where Docker runs them.
 //              `auth-players` builds --backend's player of it, its unused code stripped, and two of that player play
 //              the match, the one that hosts asking the class of the other
+//   --page     with the `auth` steps: the game has no `[assembly: Settings]`, and its settings, the class with them, are
+//              the page's (Project Settings > PurrNet Cheetah > Match). Give it a work folder of its own, or build with it
 //   --backend  mono (when not given), il2cpp or coreclr: which player the player steps build and run
 //   --relay    with --only relay, and never otherwise: the two-editor match through PurrNet's relay (Purr
 //              Transport), by the master server named, or "default" for the one PurrNet ships with;
@@ -106,7 +108,7 @@ process.on("SIGTERM", () => fail("ended"));
 const options = { limit: "1200" };
 for (let i = 2; i < process.argv.length; i++) {
     const arg = process.argv[i];
-    if (arg === "--clean") options.clean = true;
+    if (arg === "--clean" || arg === "--page") options[arg.slice(2)] = true;
     else if (["--editor", "--purr", "--purrnet", "--work", "--limit", "--only", "--backend", "--relay", "--relay-key"].includes(arg) && i + 1 < process.argv.length) options[arg.slice(2)] = process.argv[++i];
     else fail(`unknown argument ${arg}: see the top of unity/tests/transports.mjs`);
 }
@@ -135,6 +137,7 @@ if (migrates && only.some((step) => step !== "migrate" && step !== "manager-migr
 // A game that checks who joins: its settings name the tests' own authenticator, which no other step's do
 const authenticates = ["auth", "auth-manager", "auth-server", "auth-server-linux", "auth-players"].some(asked);
 if (authenticates && only.some((step) => !step.startsWith("auth") && step !== "build")) fail("--only auth / auth-manager / auth-server / auth-players runs alone or with build: its game's settings name an authenticator, which would turn every other step's players away");
+if (options.page && !authenticates) fail("--page goes with the auth steps: no other step's game has a setting it would show");
 if (asked("auth-server-linux") && noLinux()) fail(`--only auth-server-linux runs a Linux server, and ${noLinux()}: start Docker Desktop, or run it on Linux`);
 // The relay's match reaches a service outside this machine, which every other step keeps from: it runs only by
 // --only relay with --relay, and nothing registered in CTest gives either
@@ -233,7 +236,18 @@ function compose(changesHands) {
     const game =join(host, "Assets", "Game", "Game.cs");
     const text = readFileSync(game, "utf8");
     if (!/maxPlayers\s*=\s*\d+/.test(text)) fail(`${join(identities, "Assets", "Game", "Game.cs")} no longer says maxPlayers in its Settings: the match of two editors needs it to be more than 1`);
-    writeFileSync(game, text.replace(/maxPlayers\s*=\s*\d+/, (changesHands ? "maxPlayers = 16, hostMigration = true" : "maxPlayers = 16") + (authenticates ? ", authenticator = typeof(Identities.DoorAuth)" : "")));
+    if (options.page) {
+        const without = text.replace(/^\[assembly: Settings\(.*\)\]\r?\n/m, "");
+        if (without.includes("assembly: Settings")) fail(`${join(identities, "Assets", "Game", "Game.cs")} no longer has its [assembly: Settings(...)] on a line of its own: --page takes it out`);
+        writeFileSync(game, without);
+        // As Unity writes the page (PurrMatchSettings), which the navigation project has checked in
+        const page = readFileSync(join(repository, "unity", "Navigation", "ProjectSettings", "PurrCheetahMatch.asset"), "utf8");
+        const door = page.replace(/^  maxPlayers: .*$/m, "  maxPlayers: 16").replace(/^  maxRewind: .*$/m, "  maxRewind: 0").replace(/^  authenticator:.*$/m, "  authenticator: Identities.DoorAuth");
+        if (!door.includes("  maxPlayers: 16") || !door.includes("  authenticator: Identities.DoorAuth")) fail("unity/Navigation's ProjectSettings/PurrCheetahMatch.asset no longer has the settings --page writes");
+        writeFileSync(join(host, "ProjectSettings", "PurrCheetahMatch.asset"), door);
+    } else {
+        writeFileSync(game, text.replace(/maxPlayers\s*=\s*\d+/, (changesHands ? "maxPlayers = 16, hostMigration = true" : "maxPlayers = 16") + (authenticates ? ", authenticator = typeof(Identities.DoorAuth)" : "")));
+    }
     cpSync(join(added, "Assets"), join(host, "Assets"), { recursive: true });
     // The walk over every public member of the API, which PlainCallsTests.cs makes here and purr-cs over both engines' C#
     cpSync(join(repository, "compiler", "csharp", "Cli", "PlainMembers.cs"), join(host, "Assets", "Transports", "PlainMembers.cs"));
@@ -715,7 +729,7 @@ async function serverMatch(onLinux) {
     for (const stream of [server.stdout, server.stderr]) stream.on("data", (chunk) => { said += chunk; });
     live.add(server);
     try {
-        const joined = await tests(onLinux ? "auth-server-linux" : "auth-server", client, "AuthServerClient", { PURR_MATCH_SERVER: `127.0.0.1:${port}/0` });
+        const joined = await tests(onLinux ? "auth-server-linux" : "auth-server", client, "AuthServerClient", { PURR_MATCH_SERVER: "127.0.0.1/0", PURR_MATCH_PORT: String(port) });
         if (joined.said?.failed !== 0) console.error(`the server said:\n${said}`);
         return judge([joined], `the dedicated server${onLinux ? " on Linux" : ""} that asks the game's authenticator (port ${port} on 127.0.0.1)`);
     } finally {

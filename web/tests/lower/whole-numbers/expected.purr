@@ -3,6 +3,7 @@
 settings
 {
     title = "whole-numbers";
+    rightHanded = true;
 }
 
 scene Main { }

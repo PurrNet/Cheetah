@@ -1,0 +1,58 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box2D;
+settings
+{
+    title = "query-default-shapes2d";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Bomb
+{
+    int near;
+}
+
+component Mine { }
+
+[Tick]
+system Bomb_look(mut Bomb purrSelf, Physics purrPhysics)
+{
+    float2 to = float2(0.0, -5.0);
+    Circle ball = Circle { };
+    purrSelf.near = purrOverlapCircle2D(purrPhysics, Circle { }, float2(0, 0), 0.0, false, QueryFilter { category = -1 }).count + purrOverlapBox2D(purrPhysics, Box { }, float2(0, 0), 0.0, false, QueryFilter { category = -1 }).count + purrOverlapCircle2D(purrPhysics, ball, float2(0, 0), 0.0, false, QueryFilter { category = -1 }).count + purrCastAllCapsule2D(purrPhysics, Capsule { }, float2(0, 0), 0.0, to, default, false, QueryFilter { category = -1 }, 0.0).count;
+    if (purrCastBox2D(purrPhysics, Box { }, float2(0, 0), 0.0, to, default, false, QueryFilter { category = -1 }, 0.0).entity != default)
+    {
+        purrSelf.near += 1;
+    }
+}
+
+event(EarlySpawned) Bomb_start(with Main)
+{
+    Spawn(Mine, Bomb, Transform);
+}
+
+List<RayHit> purrCastAllCapsule2D(Physics physics, Capsule shape, float2 from, float angle, float2 to, Body ignore, bool includeSensors, QueryFilter filter, float skin)
+{
+    if (physics.CastAll(shape, from, angle, to, out var hits, ignore, includeSensors, filter, skin)) return hits;
+    return [];
+}
+
+RayHit purrCastBox2D(Physics physics, Box shape, float2 from, float angle, float2 to, Body ignore, bool includeSensors, QueryFilter filter, float skin)
+{
+    if (physics.Cast(shape, from, angle, to, out var hit, ignore, includeSensors, filter, skin)) return hit;
+    return default;
+}
+
+List<Entity> purrOverlapBox2D(Physics physics, Box shape, float2 at, float angle, bool includeSensors, QueryFilter filter)
+{
+    if (physics.Overlap(shape, at, angle, out var found, includeSensors, filter)) return found;
+    return [];
+}
+
+List<Entity> purrOverlapCircle2D(Physics physics, Circle shape, float2 at, float angle, bool includeSensors, QueryFilter filter)
+{
+    if (physics.Overlap(shape, at, angle, out var found, includeSensors, filter)) return found;
+    return [];
+}

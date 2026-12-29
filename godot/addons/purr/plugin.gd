@@ -91,6 +91,11 @@ func _enter_tree() -> void:
 	ProjectSettings.set_initial_value(PurrRunner.CORRECTION_SMOOTHING_SETTING, 1.0)
 	ProjectSettings.set_as_basic(PurrRunner.CORRECTION_SMOOTHING_SETTING, true)
 	ProjectSettings.add_property_info({"name": PurrRunner.CORRECTION_SMOOTHING_SETTING, "type": TYPE_FLOAT, "hint": PROPERTY_HINT_RANGE, "hint_string": "0.0,4.0,0.05,or_greater"})
+	if not ProjectSettings.has_setting(PurrRunner.SEPARATE_THREAD_SETTING):
+		ProjectSettings.set_setting(PurrRunner.SEPARATE_THREAD_SETTING, false)
+	ProjectSettings.set_initial_value(PurrRunner.SEPARATE_THREAD_SETTING, false)
+	ProjectSettings.set_as_basic(PurrRunner.SEPARATE_THREAD_SETTING, true)
+	ProjectSettings.add_property_info({"name": PurrRunner.SEPARATE_THREAD_SETTING, "type": TYPE_BOOL})
 	# The games that start a match by themselves: with none ticked, one starts once the game calls Session
 	for flags: Array in [[PurrStarts.SERVER_SETTING, PurrStarts.SERVER_DEFAULT], [PurrStarts.CLIENT_SETTING, PurrStarts.CLIENT_DEFAULT]]:
 		if not ProjectSettings.has_setting(flags[0]):
@@ -354,7 +359,8 @@ func _discard_saved_match() -> void:
 # The dedicated server Play runs on this computer (purr_local_server.gd), of the game as it was just built. True where the
 # project has none
 func _build_local_server() -> bool:
-	if not _runs_server() or (LocalServer.is_current() and PurrAuthentication.named() == ""):   # (An authenticator is beside it)
+	# (An authenticator is beside it, and no part of the game it's current with)
+	if not _runs_server() or LocalServer.is_current() and not LocalServer.has_check() and PurrAuthentication.named() == "" and not PurrServerAuth.in_csharp():
 		return true
 	var program := LocalServer.next()
 	if not _run(true, program):

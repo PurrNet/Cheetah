@@ -17,9 +17,19 @@ the one every player uses.
 | Propagate ownership | An owner given to an object is given to its children too, and taken from them with it ([Owners](spawning.md#its-children-get-the-owner-too)). Turn it off to give each child its own |
 | Authenticator | Who may join ([Who may join a match](who-joins.md)). Without one, anyone can join |
 
-:::unity godot-csharp
-One line of C#, once, in any script of the game:
+:::unity
+**Edit > Project Settings > PurrNet Cheetah > Match** has all of them but the tick rate, which is on the
+`PurrRunner` ([below](#the-tick-rate)). It is saved in `ProjectSettings/PurrCheetahMatch.asset`: commit that file.
 
+Or set them in C#, with one line in any script of the game. That line is then all its settings: a field it leaves out has
+its default, not the page's value, and the page shows what the line says.
+:::
+
+:::godot-csharp
+One line of C#, once, in any script of the game:
+:::
+
+:::unity godot-csharp
 ```csharp unity
 using PurrNet.Cheetah;
 using UnityEngine;
@@ -88,8 +98,8 @@ built with the rate of the build's scenes, and `--tick-rate <n>` starts it at an
 
 ## The timeout
 
-`[assembly: Settings(timeout = 10)]` sets it for the game. The `PurrRunner`'s Inspector shows it as **Timeout**; turn
-on **Override Timeout** there to use another. From plain C#, `PurrRunner.current.timeout = 30` changes it at once, in a
+**Timeout** in **Project Settings > PurrNet Cheetah > Match**, or `[assembly: Settings(timeout = 10)]`, sets it for the
+game. The `PurrRunner`'s Inspector shows it too; turn on **Override Timeout** there to use another. From plain C#, `PurrRunner.current.timeout = 30` changes it at once, in a
 running match too, and `0` goes back to the game's.
 
 **On PurrNet, its transport's timeout is used instead.** When the transport disconnects a player, they leave the match
@@ -110,15 +120,17 @@ app ID and version are its Player Settings, the match starts in the first simula
 :::godot-csharp
 A game with no `[assembly: Settings(...)]` takes **Project Settings > Cheetah**, as GDScript does (below): Max
 Players (16 unless you change it), Timeout, Host Migration, Propagate Ownership, Max Rewind and Prediction. It ticks at Godot's own rate, **Physics > Common >
-Physics Ticks per Second**. Once the game has the attribute, the attribute is all its settings: a field it leaves out
-has the attribute's default, not the Project Settings' value. The game's title is Godot's **Application > Config > Name**.
+Physics Ticks per Second**. Once the game has the attribute, whatever it sets, the attribute is all its settings: a
+field it leaves out has the attribute's default, not the Project Settings' value, and the tick rate is 60 unless it sets
+`tickRate`. The build warns you of each project setting that then does nothing. Only an **Authenticator** script named
+there is still asked, unless the attribute names a class. The game's title is Godot's **Application > Config > Name**.
 :::
 
 :::godot godot-csharp
 For a headless build, set `cheetah/max_players` in `project.godot` before building. For example, to allow eight
 players, put `max_players=8` under `[cheetah]`. The other keys are `cheetah/timeout` (seconds),
 `cheetah/host_migration`, `cheetah/propagate_ownership`, `cheetah/max_rewind` (seconds), `cheetah/prediction` (`0` Rollback, `1` Delay, `2` Owned),
-`cheetah/correction_smoothing`, `cheetah/authenticator`, `cheetah/debug/desync_check` and `cheetah/debug/resume_match`.
+`cheetah/correction_smoothing`, `cheetah/separate_thread`, `cheetah/authenticator`, `cheetah/debug/desync_check` and `cheetah/debug/resume_match`.
 :::
 
 :::godot
@@ -133,6 +145,7 @@ players, put `max_players=8` under `[cheetah]`. The other keys are `cheetah/time
 | **Max Rewind** | Max rewind, in seconds | `0` |
 | **Prediction** | How clients keep up. **Rollback** has little or no input delay: a client guesses others' inputs and runs ticks again when a guess was wrong. **Delay** never guesses, and delays input until it reaches the host in time. **Owned** predicts what this player owns (and its children), and shows everything else from the host's confirmed ticks | Rollback |
 | **Correction Smoothing** | How softly objects move to their right place after a wrong prediction ([Softer or sharper corrections](views.md#make-corrections-softer-or-sharper)). Each machine's own: players can differ in it | `1` |
+| **Separate Thread** | Runs the simulation on its own thread ([Run the simulation on its own thread](#run-the-simulation-on-its-own-thread)). Each machine's own | off |
 | **Authenticator** | Who may join: the script of your `MatchAuthenticator` | anyone can join |
 | **Debug > Desync Check** | Runs each tick again to find what doesn't agree ([the desync check](testing.md#find-what-doesnt-agree-the-desync-check)) | off |
 | **Debug > Resume Match** | The next Play goes on from where you stopped the last one ([go on where you stopped](testing.md#go-on-where-you-stopped)). The editor's Play only | off |
@@ -157,10 +170,11 @@ The tick rate is Godot's own, **Physics > Common > Physics Ticks per Second**, a
 | **Prediction Range** | With **Rollback**, how far from this player's Actors a client predicts, in centimeters. Actors farther away show their last confirmed state. `0` predicts everything | `0` |
 | **Correction Smoothing** | How softly Actors move to their right place after a wrong prediction ([Softer or sharper corrections](views.md#make-corrections-softer-or-sharper)) | `1` |
 | **Unreal Collision** | Simulated Actors keep Unreal's own collision, beside the match's. Turn it off for a crowd that moves ([Unreal's own collision](physics.md#unreals-own-collision)) | on |
+| **Separate Thread** | Runs the simulation on its own thread ([Run the simulation on its own thread](#run-the-simulation-on-its-own-thread)) | off |
 | **Authenticator** | Who may join: your `UMatchAuthenticator` class | anyone can join |
 | **Desync Check** | Runs each tick again to find what doesn't agree ([the desync check](testing.md#find-what-doesnt-agree-the-desync-check)) | off |
 
-**Correction Smoothing**, **Unreal Collision** and **Desync Check** are each machine's own: players can differ in them.
+**Correction Smoothing**, **Unreal Collision**, **Separate Thread** and **Desync Check** are each machine's own: players can differ in them.
 :::
 
 :::web
@@ -223,4 +237,62 @@ see them go a little too far and ease back. Your own player never does this. To 
 - **Guess less**: mark the movement in your own input with `@dontExtrapolate`
   ([Input from your own script](input.md#input-from-your-own-script)). Others then stop at once in a guess.
 - **Ease back more softly**: pass `correctionSmoothing: 2` to `Simulation.load`. They still go as far.
+:::
+
+:::unity godot godot-csharp unreal
+## Run the simulation on its own thread
+
+A tick that takes long holds up the frame it runs in. That shows most on a client, which runs several ticks again when a
+guess was wrong. With a **separate thread**, your game keeps drawing while the simulation works.
+
+It is off by default, as it has a cost: everything you see is one frame later, your own input included, and later still
+while ticks are slow. Turn it on if the profiler shows frames held up by the simulation. A game whose ticks are short
+gains nothing from it. Each player can have their own setting.
+
+```csharp unity
+using PurrNet.Cheetah.Unity;
+using UnityEngine;
+
+public class ThreadOption : MonoBehaviour
+{
+    // A toggle in your options menu calls this
+    public void Set(bool on) => PurrRunner.current.separateThread = on;
+}
+```
+
+```gdscript godot
+extends CheckButton
+
+func _ready() -> void:
+	toggled.connect(func(on: bool) -> void: Purr.separate_thread = on)
+```
+
+```csharp godot-csharp
+public partial class ThreadOption : Node
+{
+    // The toggled signal of a check button in your options menu calls this
+    public void Set(bool on) => Session.SeparateThread = on;
+}
+```
+
+```cpp unreal fragment
+GetGameInstance()->GetSubsystem<UPurrMatch>()->SetSeparateThread(true); // a Blueprint node too
+```
+:::
+
+:::unity
+The value it starts with is **Separate Thread** on the `PurrRunner`, under **Advanced Settings**. It does nothing in a web
+build.
+:::
+:::godot godot-csharp
+The value it starts with is **Project Settings > Cheetah > Separate Thread**. It does nothing in a web build.
+:::
+:::unreal
+The value it starts with is **Project Settings > Plugins > PurrNet Cheetah > Separate Thread**.
+:::
+
+:::unity godot godot-csharp unreal
+Your own scripts work as before. A command you send while a tick runs goes out right after it. Most other calls on the
+session wait for that tick, so call them only when something happens, and not every frame. A component your code reads for
+the first time can take a frame more to have its values.
 :::

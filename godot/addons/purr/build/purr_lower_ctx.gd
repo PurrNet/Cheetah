@@ -228,6 +228,8 @@ func _block(stmts: Array, depth: int) -> Array:
 		match s.k:
 			"pass":
 				pass
+			"abstract":   # an `@abstract` function's body, which never runs
+				out.append({"text": pad + "return default;", "line": s.line})
 			"loop_copy":   # the loop's number in a local its body changes (_counted_loop)
 				out.append({"text": "%smut int %s = %s;" % [pad, s.name, s.from], "line": s.line})
 			"data_alias":   # another name for an object where it is: read where a view's text names it (_view_call)

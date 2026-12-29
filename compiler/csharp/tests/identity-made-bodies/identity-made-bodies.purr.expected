@@ -1,0 +1,140 @@
+settings
+{
+    title = "The body of what a tick made, kept";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Faceoff
+{
+    Prefab puckPrefab;
+    Prefab<Disc> discPrefab;
+    Prefab signPrefab;
+    Entity<Box3D.Body> puck;
+    Entity<Box3D.Body> direct;
+    Entity<Box3D.Body> through;
+    Entity<Box3D.Body> named;
+    Entity<Box3D.Body> sign;
+    Entity<Box3D.Body> frozen;
+    Entity<Box3D.Body> thrown;
+    Entity<Box3D.Body> blank;
+    Entity<Disc> disc;
+    int ticks;
+    bool puckThere;
+    bool directThere;
+    bool throughThere;
+    bool namedThere;
+    bool signThere;
+    float mass;
+    bool heavy;
+}
+
+[Tick]
+system Faceoff_Run(mut Faceoff faceoff, mut World world)
+{
+    faceoff.ticks++;
+    if (faceoff.ticks == 1)
+    {
+        var spawned = Spawn(faceoff.puckPrefab, Transform { localPosition = float3(0, 0, 0), localRotation = quaternion.identity });
+        faceoff.puck = Entity<Box3D.Body>(spawned);
+        faceoff.direct = Entity<Box3D.Body>(Spawn(faceoff.puckPrefab, Transform { localPosition = float3(10, 0, 0), localRotation = quaternion.identity }));
+        faceoff.disc = Spawn(faceoff.discPrefab, Transform { localPosition = float3(20, 0, 0), localRotation = quaternion.identity });
+        faceoff.through = Entity<Box3D.Body>(faceoff.disc);
+        var other = Spawn(faceoff.discPrefab, Transform { localPosition = float3(30, 0, 0), localRotation = quaternion.identity }, Disc { number = 4 });
+        var body = Entity<Box3D.Body>(other);
+        faceoff.named = body;
+        var board = Spawn(faceoff.signPrefab);
+        faceoff.sign = Entity<Box3D.Body>(board);
+    }
+    if (faceoff.ticks == 2)
+    {
+        var made = Spawn(faceoff.discPrefab, Transform { localPosition = float3(40, 0, 0), localRotation = quaternion.identity }, ifPresent: Box3D.Body { type = UnityMadeKinematic(true), velocity = float3(0, 1, 0), gravityScale = UnityGravityScale(true) }, Disc { number = 5 });
+        faceoff.frozen = Entity<Box3D.Body>(made);
+        faceoff.thrown = Entity<Box3D.Body>(Spawn(faceoff.puckPrefab, Transform { localPosition = float3(50, 0, 0), localRotation = quaternion.identity }, ifPresent: Box3D.Body { velocity = float3(1, 0, 0) * faceoff.ticks, mass = UnityMass(1, faceoff.heavy ? 6 : 3) }));
+        Spawn(faceoff.discPrefab, Transform { localPosition = float3(60, 0, 0), localRotation = quaternion.identity }, Disc { number = 7 }, ifPresent: Box3D.Body { linearDamping = 0.5, type = UnityMadeKinematic(faceoff.heavy) });
+        Spawn(faceoff.discPrefab, Transform { localPosition = float3(70, 0, 0), localRotation = quaternion.identity }, ifPresent: Box3D.Body { mass = UnityMass(1, 9) });
+        faceoff.blank = Entity<Box3D.Body>(Spawn(faceoff.signPrefab, ifPresent: Box3D.Body { type = UnityMadeKinematic(true) }));
+    }
+    faceoff.puckThere = world.Has<Box3D.Body>(faceoff.puck);
+    faceoff.directThere = world.Has<Box3D.Body>(faceoff.direct);
+    faceoff.throughThere = world.Has<Box3D.Body>(faceoff.through);
+    faceoff.namedThere = world.Has<Box3D.Body>(faceoff.named);
+    faceoff.signThere = world.Has<Box3D.Body>(faceoff.sign);
+    if (faceoff.ticks == 3)
+    {
+        faceoff.mass = world.Get<Box3D.Body>(faceoff.puck).mass;
+        world.Edit<Box3D.Body>(faceoff.puck, puck)
+        {
+            UnityKinematic(puck, true);
+        }
+        world.Edit<Box3D.Body>(faceoff.direct, direct)
+        {
+            direct.velocity = float3(1, 0, 0);
+        }
+    }
+}
+
+scene Main { }
+
+component Disc
+{
+    int number;
+}
+
+// Unity's Rigidbody.useGravity as the body's gravity scale: the match's gravity, or none.
+float UnityGravityScale(bool pulled)
+{
+    if (pulled)
+    {
+        return 1;
+    }
+    return 0;
+}
+
+// Unity's Rigidbody.isKinematic as the body's type, a Rigidbody being never static. A body made kinematic
+// stops, as Unity's does, where the package's would go on at the speed it had; one that is already goes on
+// at the speed the code gives it.
+void UnityKinematic(mut Box3D.Body body, bool kinematic)
+{
+    if (!kinematic)
+    {
+        body.type = Box3D.BodyType.Dynamic;
+        return;
+    }
+    if (body.type != Box3D.BodyType.Kinematic)
+    {
+        body.velocity = float3(0, 0, 0);
+        body.angularVelocity = float3(0, 0, 0);
+    }
+    body.type = Box3D.BodyType.Kinematic;
+}
+
+// Unity's Rigidbody.isKinematic as the type a body is made with.
+Box3D.BodyType UnityMadeKinematic(bool kinematic)
+{
+    if (kinematic)
+    {
+        return Box3D.BodyType.Kinematic;
+    }
+    return Box3D.BodyType.Dynamic;
+}
+
+// Unity's Rigidbody.mass, set: kept from 1e-7 to 1e9 kilograms, as Unity keeps it (the package's 0 is what the
+// shapes' densities make it, and an infinity is the nearer end), and left as it was for a NaN, which no step
+// of a body takes.
+float UnityMass(float was, float mass)
+{
+    if (mass != mass)
+    {
+        return was;
+    }
+    if (mass < 0.0000001)
+    {
+        return 0.0000001;
+    }
+    if (mass > 1000000000)
+    {
+        return 1000000000;
+    }
+    return mass;
+}

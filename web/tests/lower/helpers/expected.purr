@@ -3,6 +3,7 @@
 settings
 {
     title = "helpers";
+    rightHanded = true;
 }
 
 scene Main { }

@@ -1,0 +1,57 @@
+<!-- Auto generated from 'C:/Users/blenm/.t3/worktrees/PurrNet-Framework/be8e9d2a-1b6b691e3288ae22/unity/dev.purrnet.cheetah/Editor/CodeGen/Unity.PurrNet.Cheetah.CodeGen.asmdef' -->
+<Project Sdk="Unity.Test.Sdk">
+  <PropertyGroup>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+    <EnableUnityEngineReferences>true</EnableUnityEngineReferences>
+    <AssemblyName>Unity.PurrNet.Cheetah.CodeGen</AssemblyName>
+    <RootNamespace>PurrNet.Cheetah.CodeGen</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsILPostProcessor>true</IsILPostProcessor>
+    <CompilerResponseFile>$(SolutionDir)Library/MSBuild/ResponseFiles/Unity.PurrNet.Cheetah.CodeGen.rsp</CompilerResponseFile>
+    <IsUnityTestAssembly>false</IsUnityTestAssembly>
+  </PropertyGroup>
+  <PropertyGroup>
+    <UnityPlatformInclude>Editor</UnityPlatformInclude>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="**/*.cs" Exclude="**/.*" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(DesignTimeBuild)' == 'true'">
+    <None Include="**/*.uxml" />
+    <None Include="**/*.uss" />
+    <None Include="**/*.shader" />
+    <None Include="**/*.compute" />
+    <None Include="**/*.cginc" />
+    <None Include="**/*.hlsl" />
+    <None Include="**/*.glslinc" />
+    <None Include="**/*.template" />
+    <None Include="**/*.raytrace" />
+    <None Include="**/*.urtshader" />
+    <None Include="**/*.asmdef" />
+    <None Include="**/*.txt" />
+    <None Include="**/*.xml" />
+    <None Include="**/*.fnt" />
+    <None Include="**/*.cd" />
+    <None Include="**/*.asmref" />
+    <None Include="**/*.rsp" />
+    <None Include="**/*.java" />
+    <None Include="**/*.cpp" />
+    <None Include="**/*.c" />
+    <None Include="**/*.mm" />
+    <None Include="**/*.m" />
+    <None Include="**/*.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <UpmProjectReference Include="UnityEngine.UI.gen.csproj" />
+    <UpmProjectReference Include="UnityEditor.UI.gen.csproj" />
+    <UpmProjectReference Include="UnityEngine.TestRunner.gen.csproj" />
+    <UpmProjectReference Include="UnityEditor.TestRunner.gen.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="Mono.Cecil.dll" />
+    <Reference Include="Mono.Cecil.Mdb.dll" />
+    <Reference Include="Mono.Cecil.Pdb.dll" />
+    <Reference Include="Mono.Cecil.Rocks.dll" />
+  </ItemGroup>
+</Project>

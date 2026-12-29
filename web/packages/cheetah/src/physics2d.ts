@@ -312,7 +312,7 @@ export namespace Physics2D {
     }
 
     /**
-     * A grid of solid tiles, merged into as few box colliders as possible at build time. Cell `(col, row)` is at index
+     * A grid of solid tiles, merged at build time: a body slides over them with no seam to catch on. Cell `(col, row)` is at index
      * `row * columns + col`, with its lowest corner at `offset + (col, row) * tileSize`. The tiles are the same for as long
      * as the entity is there; `enabled` turns them all off and on.
      */

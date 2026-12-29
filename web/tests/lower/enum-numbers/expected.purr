@@ -3,6 +3,7 @@
 settings
 {
     title = "enum-numbers";
+    rightHanded = true;
 }
 
 scene Main { }

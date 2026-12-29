@@ -297,6 +297,15 @@ void CheckPlay(UGameInstance* Game, UWorld* World)
 	Match->SetCorrectionSmoothing(0.5f);
 	Check(Match->GetCorrectionSmoothing() == 0.5f, TEXT("until the game says otherwise"));
 	Frames(60);
+	const int32 Shown = Match->GetTick();
+	Check(!Match->GetSeparateThread(), TEXT("the simulation runs on the game's thread"));
+	Match->SetSeparateThread(true);
+	Frames(60);
+	Check(Match->GetSeparateThread() && Match->GetTick() > Shown + 30, TEXT("and goes on on its own"));
+	Match->SetSeparateThread(false);
+	const int32 Then = Match->GetTick();
+	Frames(60);
+	Check(Match->GetTick() > Then + 30, TEXT("and on the game's again"));
 	GetMutableDefault<UPurrSettings>()->bDesyncCheck = false;
 	Match->Stop();
 	CheckServer(Match, World, File);

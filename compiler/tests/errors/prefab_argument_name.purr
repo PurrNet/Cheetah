@@ -1,0 +1,10 @@
+// expect: prefab root components take no argument name but 'ifPresent'. Remove the name
+component Enemy { int rank; }
+component Health { int value; }
+scene Main { }
+prefab Wolf { Enemy; Health; }
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Wolf, ifPresent: Health { value = 2 });
+    Spawn(Wolf, health: Health { value = 2 });
+}

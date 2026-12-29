@@ -2738,8 +2738,10 @@ static void script_of(out *relative, const type *t)
     puts_(relative, ".cs");
 }
 
+typedef enum code_wanted { CODE_ALL, CODE_ADDED, CODE_COMPONENTS } code_wanted; // unity_code_write, _add and _components
+
 static bool write_code(const char *dir, const char *schema_text, const char *outline_text, const unity_package *packages,
-                       const int package_count, const bool sweeps)
+                       const int package_count, const char *of, const code_wanted wanted)
 {
     // What the packages say of their components, read before the schema: JSON's trees go together
     unity_mappings mappings;
@@ -2779,6 +2781,7 @@ static bool write_code(const char *dir, const char *schema_text, const char *out
     jb_string(&hash, str(schema, "typesHash")); // As PurrGame.cs's: of the types these components are
     putn(&map, hash.data, hash.len);
     jb_free(&hash);
+    if (of) putf(&map, ", \"declared\": \"%s\"", of);
     puts_(&map, ", \"components\": [");
     int mapped = 0;
     for (int i = 0; i < g.type_count; i++) {
@@ -2796,6 +2799,11 @@ static bool write_code(const char *dir, const char *schema_text, const char *out
         k.paths[k.count++] = copy(relative.s);
         if (!singleton) puts_(&map, mapped++ ? ",\n  " : "\n  ");
         char *code = singleton ? write_singleton_component(&g, t) : write_component(&g, t, &map);
+        if (wanted == CODE_COMPONENTS) {
+            free(code);
+            free(relative.s);
+            continue;
+        }
         char *path = path_join(components, relative.s);
         write_if_changed(path, code, &failed);
         out meta = {0};
@@ -2811,32 +2819,39 @@ static bool write_code(const char *dir, const char *schema_text, const char *out
         free(code);
         free(relative.s);
     }
-    puts_(&map, mapped ? "\n], " : "], ");
-    put_shapes(&map, &g);
-    puts_(&map, ", \"enums\": [");
-    for (int i = 0; i < g.enum_count; i++) {
-        const enumeration *e = &g.enums[i];
-        puts_(&map, i ? ",\n  " : "\n  ");
-        jbuf j = {0};
-        jb_string(&j, e->name);
-        puts_(&map, "{\"name\": ");
-        putn(&map, j.data, j.len);
-        jb_free(&j);
-        jbuf members = {0}, values = {0};
-        if (e->members) jb_json(&members, e->members);
-        else jb_put(&members, "[]");
-        if (e->values) jb_json(&values, e->values);
-        else jb_put(&values, "[]");
-        // "flags": a `flags enum`, whose value in a file may be several members' together (compiler/cli/unity_assets.c)
-        putf(&map, "%s, \"members\": %.*s, \"values\": %.*s}", enum_flags(&g, e) ? ", \"flags\": true" : "", (int)members.len, members.data,
-             (int)values.len, values.data);
-        jb_free(&members);
-        jb_free(&values);
+    if (wanted == CODE_COMPONENTS) {
+        puts_(&map, mapped ? "\n], " : "], ");
+        put_shapes(&map, &g);
+        puts_(&map, ", \"enums\": [");
+        for (int i = 0; i < g.enum_count; i++) {
+            const enumeration *e = &g.enums[i];
+            puts_(&map, i ? ",\n  " : "\n  ");
+            jbuf j = {0};
+            jb_string(&j, e->name);
+            puts_(&map, "{\"name\": ");
+            putn(&map, j.data, j.len);
+            jb_free(&j);
+            jbuf members = {0}, values = {0};
+            if (e->members) jb_json(&members, e->members);
+            else jb_put(&members, "[]");
+            if (e->values) jb_json(&values, e->values);
+            else jb_put(&values, "[]");
+            // "flags": a `flags enum`, whose value in a file may be several members' together (compiler/cli/unity_assets.c)
+            putf(&map, "%s, \"members\": %.*s, \"values\": %.*s}", enum_flags(&g, e) ? ", \"flags\": true" : "", (int)members.len, members.data,
+                 (int)values.len, values.data);
+            jb_free(&members);
+            jb_free(&values);
+        }
+        puts_(&map, g.enum_count ? "\n]}\n" : "]}\n");
+        char *map_path = path_join(dir, "components.json");
+        write_if_changed(map_path, map.s, &failed);
+        free(map_path);
     }
-    puts_(&map, g.enum_count ? "\n]}\n" : "]}\n");
+    free(map.s);
+    if (wanted == CODE_COMPONENTS) goto done;
     // Adding alone (a build of the declarations, which leaves out what only code gives entities, Owner among them):
     // a type whose component script stays is that class still, so PurrGame.cs writes no struct of its name beside it
-    for (int i = 0; !sweeps && i < g.type_count; i++) {
+    for (int i = 0; wanted == CODE_ADDED && i < g.type_count; i++) {
         type *t = &g.types[i];
         if (t->component || t->base) continue;
         out relative = {0};
@@ -2869,19 +2884,16 @@ static bool write_code(const char *dir, const char *schema_text, const char *out
     free(data_meta_path);
     free(data_path);
     free(data);
-    char *map_path = path_join(dir, "components.json");
-    write_if_changed(map_path, map.s, &failed);
     // Scripts of components the game no longer has go, so Unity says Missing where they were
     const sweep s = {&k, components, ""};
-    if (sweeps) sys_list(components, sweep_entry, (void *)&s);
-    for (int i = 0; i < k.count; i++) free(k.paths[i]);
-    free(k.paths);
+    if (wanted == CODE_ALL) sys_list(components, sweep_entry, (void *)&s);
     free(meta.s);
     free(meta_path);
-    free(map_path);
-    free(map.s);
     free(types_path);
     free(types);
+done:
+    for (int i = 0; i < k.count; i++) free(k.paths[i]);
+    free(k.paths);
     free(components);
     free_trees(&g);
     free_game(&g);
@@ -2895,13 +2907,39 @@ static bool write_code(const char *dir, const char *schema_text, const char *out
 bool unity_code_write(const char *dir, const char *schema, const char *outline, const unity_package *packages,
                       const int package_count)
 {
-    return write_code(dir, schema, outline, packages, package_count, true);
+    return write_code(dir, schema, outline, packages, package_count, NULL, CODE_ALL);
 }
 
 bool unity_code_add(const char *dir, const char *schema, const char *outline, const unity_package *packages,
                     const int package_count)
 {
-    return write_code(dir, schema, outline, packages, package_count, false);
+    return write_code(dir, schema, outline, packages, package_count, NULL, CODE_ADDED);
+}
+
+bool unity_code_components(const char *dir, const char *schema, const char *outline, const unity_package *packages,
+                           const int package_count, const char *of)
+{
+    return write_code(dir, schema, outline, packages, package_count, of, CODE_COMPONENTS);
+}
+
+unity_components unity_code_read_components(const char *path)
+{
+    unity_components c = {0};
+    size_t size = 0;
+    char *text = sys_read_file(path, &size);
+    const json *map = text ? json_parse(text, size) : NULL;
+    const json *list = json_get(map, "components");
+    snprintf(c.of, sizeof c.of, "%s", str(map, "declared"));
+    for (int i = 0; list && list->kind == JSON_ARRAY && i < list->count; i++) {
+        const char *guid = str(list->items[i], "guid");
+        if (strlen(guid) != 32) continue;
+        c.guids = realloc(c.guids, sizeof *c.guids * (size_t)(c.count + 1));
+        if (!c.guids) abort();
+        memcpy(c.guids[c.count++], guid, 33);
+    }
+    if (map) json_release();
+    free(text);
+    return c;
 }
 
 // ---------------------------------------------------------------------------

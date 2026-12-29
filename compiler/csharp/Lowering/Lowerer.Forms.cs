@@ -398,6 +398,9 @@ namespace PurrNet.Cheetah.CSharp
                 case StackAllocArrayCreationExpressionSyntax _:
                 case ImplicitStackAllocArrayCreationExpressionSyntax _:
                     return "`stackalloc` isn't supported in simulated code. Use an array: `new int[n]`.";
+                // (Every other is read as the collection it makes: Lowerer.ReadAs.Listed.cs)
+                case ExpressionSyntax _ when e.RawKind == CollectionExpression:
+                    return ListedRefused(e);
                 case WithExpressionSyntax with:
                     return $"`with` isn't supported in simulated code. Copy, then change: `var copy = {with.Expression}; copy.field = ...;`";
             }

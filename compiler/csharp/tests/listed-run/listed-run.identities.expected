@@ -1,0 +1,53 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Shelf", "class": "Shelf", "file": "Shelf.cs", "line": 15, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "began", "key": "began", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "stepped", "key": "stepped", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "kept", "key": "kept", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "emptied", "key": "emptied", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "given", "key": "given", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "gaveBack", "key": "gaveBack", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "chosen", "key": "chosen", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "cast", "key": "cast", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "nested", "key": "nested", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "switched", "key": "switched", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "seenCount", "key": "seenCount", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "priced", "key": "priced", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "queued", "key": "queued", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "weighed", "key": "weighed", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "copied", "key": "copied", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "joined", "key": "joined", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "between", "key": "between", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "unique", "key": "unique", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "widened", "key": "widened", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "spreadKeys", "key": "spreadKeys", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "spreadNested", "key": "spreadNested", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "read", "key": "read", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "none", "key": "none", "kind": "state", "serialized": false, "shape": 1, "default": "[]" },
+        { "name": "costs", "key": "costs", "kind": "state", "serialized": false, "shape": 1, "default": "[4, 5, 6]" },
+        { "name": "order", "key": "order", "kind": "state", "serialized": false, "shape": 1, "default": "[]" },
+        { "name": "primes", "key": "primes", "kind": "state", "serialized": false, "shape": 1, "default": "[2, 3, 5]" },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": false, "shape": 2, "default": "[7, 7, 8]" },
+        { "name": "prices", "key": "prices", "kind": "state", "serialized": false, "shape": 3, "default": "[]" },
+        { "name": "waiting", "key": "waiting", "kind": "state", "serialized": false, "shape": 4, "default": "Queue<int> { }" },
+        { "name": "crates", "key": "crates", "kind": "state", "serialized": false, "shape": 6, "default": "[]" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Shelf_Count", "method": "Count", "kind": "simulate", "line": 83 }, { "purr": "Shelf_Set", "method": "Set", "kind": "simulate", "line": 91 }, { "purr": "Shelf_Choose", "method": "Choose", "kind": "simulate", "line": 105 }, { "purr": "Shelf_Keep", "method": "Keep", "kind": "simulate", "line": 127 }, { "purr": "Shelf_Spread", "method": "Spread", "kind": "simulate", "line": 145 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "list", "type": "List<int>", "element": 0 },
+    { "form": "set", "type": "Set<int>", "element": 0 },
+    { "form": "literal", "type": "Map<int, int>", "cs": "System.Collections.Generic.Dictionary<int, int>" },
+    { "form": "literal", "type": "Queue<int>", "cs": "System.Collections.Generic.Queue<int>" },
+    { "form": "struct", "type": "Crate", "fields": [{ "name": "weight", "key": "weight", "shape": 0 }, { "name": "marks", "key": "marks", "shape": 1 }] },
+    { "form": "list", "type": "List<Crate>", "element": 5 }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 8, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 11 }], "commands": [] }
+  ] }

@@ -128,7 +128,8 @@ export interface LoadOptions {
     readonly canvas?: HTMLElement;
     /**
      * The camera the page draws the game with, like the `THREE.PerspectiveCamera` it gives `renderer.render(scene,
-     * camera)`: what `devices.camera` asks in an input's `sample`. A page with its own renderer names it here or with
+     * camera)`: every input carries it, for `PlayerCamera.of` and for a replay seen through the player's eyes, and
+     * `devices.camera` asks it in an input's `sample`. A page with its own renderer names it here or with
      * `sim.camera(camera)`; `@purrnet/three` hears the camera its scene is drawn with and needs neither. Anything with
      * Three.js's `matrixWorld` and `projectionMatrixInverse` will do.
      */
@@ -513,7 +514,7 @@ export class Simulation implements SimulatedHost {
     /** The camera the page draws with (pageCamera): clip space to the world by columns, where it is, the way it looks. */
     private cameraToWorld: Float64Array | null = null;
     private readonly cameraPlace = new Float64Array(6);
-    /** Frames run with the camera asked of and none given, to say once that none is. */
+    /** Frames run with no camera given, to say once that none is. */
     private cameraMissing = 0;
     /** The camera the page named (load's `camera`, or `sim.camera(...)`): asked each frame, over the one drawn. */
     protected namedCamera: { readonly matrixWorld: { readonly elements: ArrayLike<number> }; readonly projectionMatrixInverse: { readonly elements: ArrayLike<number> } } | null = null;
@@ -1021,6 +1022,7 @@ export class Simulation implements SimulatedHost {
         if (this.namedCamera && (this.cameraNumber >= 0 || this.sendsCamera)) this.askNamedCamera(this.namedCamera);
         if (this.cameraNumber >= 0) this.writeCamera(width, height);
         if (this.cameraKnown && this.sendsCamera) host.ask("player_camera", ...this.playerCamera);
+        this.missCamera();
         this.framedAt = performance.now();
         host.frame(0, width, height, input);
         if (this.failure) throw this.failure;
@@ -1169,16 +1171,23 @@ export class Simulation implements SimulatedHost {
         this.cameraKnown = true;
     }
 
+    /** Says once, two seconds in, that the page hasn't said its camera, and what that leaves empty. */
+    private missCamera(): void {
+        const asked = this.cameraNumber >= 0 && !this.cameraToWorld;
+        if (!asked && (!this.sendsCamera || this.cameraKnown) || ++this.cameraMissing !== 120) return;
+        console.warn((asked ? "The game's input reads devices.camera, but the page hasn't said which camera it draws with, so " +
+                "the camera's answers are zero, PlayerCamera.of gives zeros for this player"
+            : "The page hasn't said which camera it draws with, so PlayerCamera.of gives zeros for this player") +
+            " and a replay can't show the match through their eyes. Name it: Simulation.load(game, { canvas, camera }), or " +
+            "sim.camera(camera) (again to switch cameras). With @purrnet/three's Simulation, drawing its scene with " +
+            "renderer.render(scene, camera) is enough. A page with no Three.js camera gives anything with its matrixWorld " +
+            "and projectionMatrixInverse.");
+    }
+
     /** PurrPageCamera, this frame's: the camera the page last drew with and the screen's size. */
     private writeCamera(width: number, height: number): void {
         const size = this.schema.types[this.cameraNumber]?.size ?? 0;
         if (!size) return;
-        if (!this.cameraToWorld && ++this.cameraMissing === 120) {
-            console.warn("The game's input reads devices.camera, but the page hasn't said which camera it draws with, so " +
-                "the camera's answers are zero. Name it: Simulation.load(game, { canvas, camera }), or sim.camera(camera) " +
-                "(again to switch cameras). With @purrnet/three's Simulation, drawing its scene with renderer.render(scene, " +
-                "camera) is enough.");
-        }
         const view = this.scratchOf(size);
         const offsets = this.cameraOffsets;
         const toWorld = this.cameraToWorld;
@@ -2133,9 +2142,9 @@ export class Simulation implements SimulatedHost {
     /** @internal SimulatedHost's. */
     isAlive(entity: object): boolean { return (entity as PacketEntity).alive; }
 
-    /** @internal SimulatedHost's: a simulated class's command method, called on one of its objects. */
-    sendCommand(command: Command, values: Record<string, unknown>, entity: object): void {
-        this.sendValues(command, values, entity as PacketEntity, this.boundValues);
+    /** @internal SimulatedHost's: a simulated class's command method, called on one of its objects, or a static one, on the class. */
+    sendCommand(command: Command, values: Record<string, unknown>, entity?: object): void {
+        this.sendValues(command, values, entity as PacketEntity | undefined, this.boundValues);
     }
 
     /** @internal A binding's: asks the program to include `type` in the view packet, rewriting this frame if needed. */

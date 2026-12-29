@@ -4,6 +4,7 @@ using Box3D;
 settings
 {
     title = "wheels";
+    rightHanded = true;
 }
 
 scene Main { }

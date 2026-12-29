@@ -54,6 +54,26 @@ res://gate.gd
 + 	Simulated.local(opened, _ring)
   
 
+res://mover.gd
+  line 1
+  @abstract
+  class_name Mover
+- extends Node3D
++ extends SimulatedIdentity
+  
+- var way = 1.0
++ var way := 1.0
+  
+  
+  line 11
+  
+  
+- func _physics_process(delta):
++ #@simulate
++ func _tick(delta: float):
+  	position.x += speed() * way * delta
+  
+
 res://pickup.gd   It is in one line of classes with coin.gd, and those are simulated together.
   line 1
 - class_name Pickup extends Area3D

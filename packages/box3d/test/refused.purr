@@ -11,6 +11,7 @@ component Post { }
 component Door { }
 component Loose { }
 component Quiet { }
+component Island { }
 singleton Objects { Entity crate; Entity swing; Entity crossed; Entity hinge; Entity itself; Entity gone; Entity loose; }
 singleton Request { Entity destroy; }
 
@@ -36,8 +37,12 @@ event(EarlySpawned) Setup(with Main, mut Objects objects)
         MeshCollider { vertices = [float3(0, 0, 0), float3(1, 0, 0), float3(0, 0, 1)], indices = [0, 1, 2] });
     Spawn(Body { type = BodyType.Static, position = float3(8, 0, 0) }, Field,
         HeightFieldCollider { heights = [0, 0, 0], columns = 2, rows = 2 });
+    // A mesh on nothing, as a class with no body sets it
+    Spawn(Island, MeshCollider { vertices = [float3(0, 0, 0), float3(1, 0, 0), float3(0, 0, 1)], indices = [0, 1, 2] });
     // Off, or with nothing in it yet: nothing's said
     Spawn(Body { type = BodyType.Static, position = float3(10, 0, 0) }, Quiet, Sphere { radius = -1, off = true }, MeshCollider, HullCollider);
+    Spawn(Quiet, MeshCollider);
+    Spawn(Quiet, MeshCollider { vertices = [float3(0, 0, 0), float3(1, 0, 0), float3(0, 0, 1)], indices = [0, 1, 2], off = true });
 
     var ball = SphericalJoint { enableConeLimit = true, coneAngle = 3 };
     objects.swing = Spawn(Joint { a = Fixed(20), b = Hung(20), anchorA = float3(0, -1, 0) }, ball);

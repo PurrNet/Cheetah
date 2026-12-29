@@ -31,6 +31,7 @@ namespace PurrNet.Cheetah.Unity
         [HideInInspector] public PurrHostingMode hostingMode;
         [HideInInspector] public string region = "";
         [HideInInspector] public string testRoom = ""; // The building computer's, used by a development build (PurrRunner.TestRoom)
+        [SerializeField, HideInInspector] internal string authenticator = ""; // The class Project Settings names to check who joins (PurrAuthentication.Project)
         [SerializeField, HideInInspector] internal bool telemetry; // Whether it sends any, and what it says of the project (PurrTelemetry)
         [SerializeField, HideInInspector] internal string version = "", telemetryProject = "";
         [SerializeField, HideInInspector] internal Object consolePanel, consoleStyle;
@@ -56,6 +57,7 @@ namespace PurrNet.Cheetah.Unity
         internal static PurrHostingMode HostingMode;
         internal static string Region;
         internal static string TestRoom;
+        internal static string Authenticator;
         internal static bool Telemetry;
         internal static string Version, TelemetryProject;
         static Dictionary<(string, long), Object> assetByKey; // Assets by GUID and ID, made as the first is asked for
@@ -70,6 +72,7 @@ namespace PurrNet.Cheetah.Unity
             HostingMode = hostingMode;
             Region = region;
             TestRoom = testRoom;
+            Authenticator = authenticator;
             Telemetry = telemetry;
             Version = version;
             TelemetryProject = telemetryProject;

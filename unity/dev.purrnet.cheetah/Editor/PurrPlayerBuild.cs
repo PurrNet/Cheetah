@@ -118,6 +118,8 @@ namespace PurrNet.Cheetah.Editor
             PurrToolchain.Wait(); // The package's own purr, where it is still being fetched: the build waits for it
             var purr = PurrSettings.Find(out var where);
             if (purr == null) throw new BuildFailedException("Purr: " + where);
+            PurrMatchSettings.Authenticator(out var nobody);
+            if (nobody != null) throw new BuildFailedException("Purr: " + nobody);
             var folder = FolderOf(options.target);
             Directory.CreateDirectory(folder);
             // The C# of the game's types that goes into the player, as the project has it now
@@ -362,7 +364,7 @@ namespace PurrNet.Cheetah.Editor
             var map = Path.Combine(folder, "unity.json");
             var settings = PurrProjectSettings.instance;
             return Hash128.Compute(string.Join("\n", (int)settings.Hosting, PurrProjectKey.ResolveForBuild(settings.projectKey) ?? "", settings.region ?? "", PurrRunner.TestRoom, settings.telemetry,
-                PurrTelemetryEditor.Version, PurrTelemetryEditor.Project,
+                PurrTelemetryEditor.Version, PurrTelemetryEditor.Project, PurrMatchSettings.PlayersAuthenticator,
                 File.Exists(map) ? File.ReadAllText(map) : "")).ToString();
         }
 
@@ -418,6 +420,7 @@ namespace PurrNet.Cheetah.Editor
             built.hostingMode = PurrProjectSettings.instance.Hosting;
             built.region = PurrProjectSettings.instance.region ?? "";
             built.testRoom = PurrRunner.TestRoom;
+            built.authenticator = PurrMatchSettings.PlayersAuthenticator;
             built.telemetry = PurrProjectSettings.instance.telemetry;
             built.version = PurrTelemetryEditor.Version;
             built.telemetryProject = PurrTelemetryEditor.Project;

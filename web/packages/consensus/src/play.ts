@@ -198,7 +198,7 @@ export class PlayableBuild {
 
 type Told = { seat: number; does: number } | { seat: number; input: Fields } | { seat: number; command: [string, string | null, Fields] };
 interface Column { name: string; type: string; offset: number; values?: Record<string, string> }
-interface StateType { kind: "singleton" | "input" | "component"; name: string; rowSize: number; columns: Column[]; managed: { name: string }[] }
+interface StateType { kind: "singleton" | "input" | "component"; name: string; camera?: boolean; rowSize: number; columns: Column[]; managed: { name: string }[] }
 /** The match as its state was last asked for: singletons and inputs under one key each, components by entity. */
 type Known = Map<string, Map<string, Fields>>;
 
@@ -312,7 +312,7 @@ export class PlayedMatch {
     /** The input a player had in the last tick, undefined for one who isn't in the match, or a game whose code declares none. */
     inputOf(player: number): Fields | undefined {
         this.look();
-        const input = this.types?.find(t => t.kind === "input");
+        const input = this.types?.find(t => t.kind === "input" && !t.camera); // Its own fields, not what the player sees through
         const held = input && this.known.get(`input ${input.name}`)?.get(String(player - 1));
         if (!held) return undefined;
         const names = new Map(this.controls.input.map(c => [c.field, c.name]));

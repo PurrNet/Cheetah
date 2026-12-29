@@ -3,6 +3,7 @@
 settings
 {
     title = "escaped-names";
+    rightHanded = true;
 }
 
 scene Main { }

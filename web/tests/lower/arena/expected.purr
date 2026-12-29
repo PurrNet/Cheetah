@@ -3,6 +3,7 @@
 settings
 {
     title = "arena";
+    rightHanded = true;
 }
 
 scene Main { }

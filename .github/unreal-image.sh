@@ -13,7 +13,9 @@ case "$part" in
     smoke) native=yes tests= ;;
     all) native=yes tests='editor|demo|package' ;;
     editor|demo|package) native=no tests=$part ;;
-    *) echo "There is no part $part: the parts are all, editor, demo and package" >&2; exit 2 ;;
+    play-[123]) native=no tests=editor; export PURR_UNREAL_SHARE="${part#play-}/3" ;; # The editor's part again, in four
+    pressed) native=no tests=editor; export PURR_UNREAL_SHARE=rest ;;
+    *) echo "There is no part $part: the parts are all, editor (or play-1, play-2, play-3 and pressed), demo and package" >&2; exit 2 ;;
 esac
 
 if (( EUID == 0 )); then

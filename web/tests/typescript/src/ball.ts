@@ -283,6 +283,8 @@ export class Ball extends Simulated {
         Seat.tryFirstSeat(second);
     }
 
+    @command static addSum(n: i32, _sender?: Sender) { Board.sum += n; }
+
     @command keepSeat(_sender?: Sender) {
         for (const board of Board.findAll()) for (const seat of Seat.findAll()) board.kept = seat;
     }

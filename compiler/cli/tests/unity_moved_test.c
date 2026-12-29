@@ -73,7 +73,8 @@ static char *with(const char *text, const char *from, const char *to)
     if (!out) abort();
     while (*text) {
         if (strncmp(text, from, strlen(from)) == 0) {
-            at += sprintf(at, "%s", to);
+            memcpy(at, to, strlen(to));
+            at += strlen(to);
             text += strlen(from);
         } else {
             *at++ = *text++;
@@ -129,7 +130,8 @@ static char *yard_file(const char *yard)
     static const char tail[] = "\nprefab Start\n{\n    Level { yard = Yard };\n}\n";
     char *out = malloc(strlen(yard) + sizeof head + sizeof tail);
     if (!out) abort();
-    size_t n = (size_t)sprintf(out, "%s", head);
+    size_t n = sizeof head - 1;
+    memcpy(out, head, n);
     for (const char *line = yard; *line;) {
         const char *end = strchr(line, '\n');
         const size_t length = end ? (size_t)(end + 1 - line) : strlen(line);
@@ -260,23 +262,25 @@ PURR_TEST(unity_moved_only_where_code_moves)
     free(none);
 }
 
+#define SCENE_BYTES 16384
+
 // An object of a scene, its Transform's fileID its own and one more, with `components`, each a document whose class number
 // and text are given and whose fileIDs go on from there, under the object `parent` (0 for none), with one under it (`kid`)
 static void object(char *scene, const int id, const char *name, const int parent, const int kid, const char *turn, const char *scale,
                    const char *const *components)
 {
-    char *at = scene + strlen(scene);
-    at += sprintf(at, "--- !u!1 &%d\nGameObject:\n  m_Component:\n  - component: {fileID: %d}\n", id, id + 1);
-    for (int i = 0; components[2 * i]; i++) at += sprintf(at, "  - component: {fileID: %d}\n", id + 2 + i);
-    at += sprintf(at, "  m_Layer: 0\n  m_Name: %s\n  m_TagString: Untagged\n  m_IsActive: 1\n--- !u!4 &%d\nTransform:\n"
+    char *at = scene + strlen(scene), *const end = scene + SCENE_BYTES;
+    at += snprintf(at, (size_t)(end - at), "--- !u!1 &%d\nGameObject:\n  m_Component:\n  - component: {fileID: %d}\n", id, id + 1);
+    for (int i = 0; components[2 * i]; i++) at += snprintf(at, (size_t)(end - at), "  - component: {fileID: %d}\n", id + 2 + i);
+    at += snprintf(at, (size_t)(end - at), "  m_Layer: 0\n  m_Name: %s\n  m_TagString: Untagged\n  m_IsActive: 1\n--- !u!4 &%d\nTransform:\n"
                       "  m_GameObject: {fileID: %d}\n  m_LocalRotation: %s\n  m_LocalPosition: {x: 1, y: 0, z: 0}\n  m_LocalScale: %s\n  m_Children:",
                   name, id + 1, id, turn, scale);
-    if (kid) at += sprintf(at, "\n  - {fileID: %d}\n", kid + 1);
-    else at += sprintf(at, " []\n");
-    at += sprintf(at, "  m_Father: {fileID: %d}\n", parent ? parent + 1 : 0);
+    if (kid) at += snprintf(at, (size_t)(end - at), "\n  - {fileID: %d}\n", kid + 1);
+    else at += snprintf(at, (size_t)(end - at), " []\n");
+    at += snprintf(at, (size_t)(end - at), "  m_Father: {fileID: %d}\n", parent ? parent + 1 : 0);
     for (int i = 0; components[2 * i]; i++) {
         const char *type = components[2 * i + 1], *line = strchr(type, '\n') + 1;
-        at += sprintf(at, "--- !u!%s &%d\n%.*s  m_GameObject: {fileID: %d}\n%s", components[2 * i], id + 2 + i, (int)(line - type), type, id, line);
+        at += snprintf(at, (size_t)(end - at), "--- !u!%s &%d\n%.*s  m_GameObject: {fileID: %d}\n%s", components[2 * i], id + 2 + i, (int)(line - type), type, id, line);
     }
 }
 
@@ -312,7 +316,7 @@ static bool scene_baked(const char *name, const char *test, const char *without,
     static const char *const player[] = {"114", SCRIPT(PLAYER, "  blade: {fileID: 1101}\n  swings: 0\n"), NULL};
     static const char *const walker[] = {"114", SCRIPT(WALKER, ""), box[0], box[1], NULL};
     static const char *const crane[] = {"114", SCRIPT(CRANE, ""), NULL};
-    static char scene[16384];
+    static char scene[SCENE_BYTES];
     strcpy(scene, "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n");
     object(scene, 1000, "Player", 0, 0, PLAIN, ONE, player);
     object(scene, 1100, "Blade", 0, 0, PLAIN, ONE, box);

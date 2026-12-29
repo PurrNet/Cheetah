@@ -109,6 +109,32 @@ function scene() {
 const component = name => ({ kind: 'component', name, game });
 const command = name => ({ kind: 'command', name, game, perEntity: false, texts: {} });
 
+// What purr_lookrotation_q of engine/include/purr/math.h gives: +z along the first, +y toward the second
+const LOOKS = [
+    [[0, 1, 0], [0, 1, 0], [-0.707107, 0, 0, 0.707107]],
+    [[0, -1, 0], [0, 1, 0], [0.707107, 0, 0, 0.707107]],
+    [[0, 5, 0], [0, 1, 0], [-0.707107, 0, 0, 0.707107]],
+    [[1, 0, 0], [0, 1, 0], [0, 0.707107, 0, 0.707107]],
+    [[0, 0, -1], [0, 1, 0], [0, 1, 0, 0]],
+    [[0, 0, -1], [0, 0, 1], [0, 1, 0, 0]],
+    [[1, 2, -3], [1, 2, -3], [-0.848948, 0.424474, 0, 0.314814]],
+    [[1, 2, -3], [0, 1, 0], [-0.044571, 0.948106, 0.274657, 0.153856]],
+    [[1, 2, 3], [0, 0, 0], [-0.281579, 0.140789, 0, 0.949153]],
+    [[1, 0, 0], [0, 1e-06, 0], [0, 0.707107, 0, 0.707107]],
+    [[0, 0, 0], [0, 1, 0], [0, 0, 0, 1]],
+];
+
+await test("Quat.lookRotation faces as the match's does", () => {
+    for (const [forward, up, want] of LOOKS) {
+        const q = Quat.lookRotation(new Vec3(...forward), new Vec3(...up)), got = [q.x, q.y, q.z, q.w];
+        // A rotation and its negative are the same one
+        const sign = got.reduce((sum, x, i) => sum + x * want[i], 0) < 0 ? -1 : 1;
+        assert(got.every((x, i) => Math.abs(sign * x - want[i]) < 1e-4), `lookRotation(${forward}; ${up}) is ${got}, not ${want}`);
+    }
+    const back = new Vec3(1e-9, 0, -1), q = Quat.lookRotation(back, back);
+    assert(Math.abs(Math.hypot(q.x, q.y, q.z, q.w) - 1) < 1e-6 && q.forward().distance(back) < 1e-6, `almost -z gives ${q}`);
+});
+
 await test('every kind of value the page is given is read as what it is, and sent as it was read', () => {
     const sim = scene();
     try {

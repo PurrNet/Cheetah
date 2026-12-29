@@ -1,0 +1,46 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Faceoff", "class": "Faceoff", "file": "Faceoff.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "puckPrefab", "key": "puckPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Faceoff.cs", "line": 29 }, "shape": 0 },
+        { "name": "discPrefab", "key": "discPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Faceoff.cs", "line": 34 }, "shape": 1 },
+        { "name": "signPrefab", "key": "signPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Faceoff.cs", "line": 42 }, "shape": 0 },
+        { "name": "puck", "key": "puck", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "direct", "key": "direct", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "through", "key": "through", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "named", "key": "named", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "sign", "key": "sign", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "frozen", "key": "frozen", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "thrown", "key": "thrown", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "blank", "key": "blank", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "disc", "key": "disc", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "puckThere", "key": "puckThere", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "directThere", "key": "directThere", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "throughThere", "key": "throughThere", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "namedThere", "key": "namedThere", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "signThere", "key": "signThere", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "mass", "key": "mass", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "heavy", "key": "heavy", "kind": "state", "serialized": true, "shape": 5 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Faceoff_Run", "method": "Run", "kind": "simulate", "line": 23 }],
+      "commands": [] },
+    { "name": "Disc", "class": "Disc", "file": "Game.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "number", "key": "number", "kind": "state", "serialized": true, "shape": 4 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "prefab", "type": "Prefab<Disc>", "of": "Disc" },
+    { "form": "entity", "type": "Entity", "of": "PurrRigidbody" },
+    { "form": "entity", "type": "Entity", "of": "Disc" },
+    { "form": "number", "type": "int" },
+    { "form": "bool", "type": "bool" },
+    { "form": "number", "type": "float" }
+  ],
+  "enums": [] }

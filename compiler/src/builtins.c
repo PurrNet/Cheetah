@@ -1528,6 +1528,11 @@ static const setting settings[] = {
     {"meter", TY_FLOAT, "1",
      "How many of the game's units a meter is, like 100 in Unreal's centimeters. A player's camera is sent in tenths "
      "of a millimeter by it."},
+    {"rightHanded", TY_BOOL, "false",
+     "The world's z goes the other way than Unity's, as Godot's and Three.js's do. A replay of the match is shown by it: "
+     "without it, one of a right-handed game is seen as in a mirror."},
+    {"yDown", TY_BOOL, "false",
+     "The world's y goes down, as a screen's and Godot's 2D do. A replay of the match is shown by it."},
     {"debugViews", TY_BOOL, "false",
      "Asks the host program to show its debug views. The standard host shows none."},
     {"ticksAlongsideViews", TY_BOOL, "false",
@@ -1548,7 +1553,11 @@ const setting *setting_named(const str name)
 
 bool setting_of_host(const setting *s)
 {
-    return strcmp(s->name, "zUp") == 0 || strcmp(s->name, "meter") == 0;
+    static const char *const names[] = {"zUp", "meter", "rightHanded", "yDown"};
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
+        if (strcmp(s->name, names[i]) == 0) return true;
+    }
+    return false;
 }
 
 const setting *settings_list(int *count)

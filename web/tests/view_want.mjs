@@ -864,6 +864,41 @@ try {
         } finally { sim.close(); }
     });
 
+    await test('a static command is called on its class or one below it, in the one match of its game', () => {
+        const game = makeGame('static-command', 'hash-static-command');
+        const schema = { typesHash: game.typesHash, enums: [], types: [
+            { name: 'Score', kind: 'component', size: 4, fields: [] },
+            { name: 'Score_add', kind: 'command', size: 4, fields: [{ name: 'n', type: 'int', kind: 'int', dim: 1, ref: -1, offset: 0, size: 4, element: 0 }] },
+        ] };
+        const command = { name: 'Score_add', kind: 'command', perEntity: false, game };
+        class Score extends Simulated {}
+        class Bonus extends Score {}
+        bindSimulated(Score, { game, name: 'Score', component: comp(game, 'Score'), statics: null, fields: {}, staticFields: {},
+            commands: { add: { command, values: { n: 'n' } } }, views: [], shown: [], heard: [] });
+        const sent = [], refused = (what, call, message) => assert.throws(call, e => e.code === 'PWB0013' && message.test(e.message), what);
+        const start = () => {
+            const embed = new MockEmbed({ schema, writeScene(w) { w.writeEntities(0); } }), page = embed.page();
+            page.exports().purr_page_command = (_type, b0, b1, l0, l1, at) => {
+                sent.push([b0, b1, l0, l1, new DataView(page.memory().buffer).getInt32(at, true)]);
+                return 1;
+            };
+            return Simulation.create(game, page, schema, {});
+        };
+        refused('no match', () => Score.add(5), /Score\.add needs a running match/);
+        const sim = start();
+        try {
+            Score.add(5);
+            Bonus.add(6);
+            assert.deepEqual(sent, [[0, 0, 0, 0, 5], [0, 0, 0, 0, 6]]);
+            refused('the sender', () => Score.add(5, 1), /Score\.add takes n, not 2 values.*sender\?: Sender/);
+            const other = start();
+            try {
+                refused('two matches', () => Score.add(7), /sim\.send\(Score_add/);
+                assert.equal(sent.length, 2);
+            } finally { other.close(); }
+        } finally { sim.close(); }
+    });
+
     await test('bound Simulated class includes component & heard/shown events and triggers view_again on static/owner/event-hearer reads', () => {
         const game = makeGame('simulated-game', 'hash-simulated');
         const schema = {

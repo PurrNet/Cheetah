@@ -3,6 +3,7 @@
 settings
 {
     title = "animator-controller";
+    rightHanded = true;
 }
 
 scene Main { }

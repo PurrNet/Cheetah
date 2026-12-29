@@ -63,6 +63,30 @@ them leaves. For a match on the machine of the player who opens it, put `--hosti
 - **While you develop**, leave `project_key` out and call `purr_embed_consensus_registers(e, true)` once the embed is made.
   Its rooms are for testing, last an hour, and need nothing registered. Never do this in a release.
 
+## The player's camera
+
+Every input carries the camera of the player it's from. A replay shows the match through their eyes with it, and
+simulated code reads it with `PurrPlayerCamera.Of(player)`. Say yours before each frame, or both have none:
+
+```c
+purr_embed_player_camera(e, x, y, z,                 // Where it is, in your engine's own axes, in metres
+                         pitch, yaw, roll,           // Degrees, in YXZ order, of a turn that looks along +z with +y up
+                         fov, width / height,        // The vertical field of view in degrees, and the screen's shape
+                         near_clip, far_clip, 0.0f,  // Its planes in metres; the last is half an orthographic view's height
+                         false);                     // Whether it's orthographic
+purr_embed_frame(e, seconds, &input, width, height);
+```
+
+A replay is shown in Unity's world: metres, y up, z forward, left-handed. If your engine's is another, say which in the
+game's settings, or its replays are mirrored, on their side or the wrong size:
+
+| Setting | Say it when |
+|---|---|
+| `rightHanded = true;` | Your z goes the other way, as in Godot, Three.js and OpenGL |
+| `yDown = true;` | Your y goes down, as on a screen |
+| `zUp = true;` | Your z is up and your x forward, as in Unreal |
+| `meter = 100;` | A metre is this many of your units |
+
 ## Building what you ship
 
 Link the game to a PurrNet project (free, on purrnet.dev) and build the release with its public key:

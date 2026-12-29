@@ -53,7 +53,8 @@ them, each chain one loop.
 | `T[,]` and `T[,,]` | `Length`, `GetLength`, `GetUpperBound`, `Rank`, the indexer, `foreach`, `Clone`, `Array.Clear` |
 
 A collection is made from another as in C#: `new List<int>(set)`, `new List<int>(map.Keys)`, `new HashSet<int>(list)`,
-`new Queue<int>(list)`. Setting a capacity, `EnsureCapacity` and `TrimExcess` as statements do nothing: the
+`new Queue<int>(list)`. Where your C# has them (C# 12, as in Godot with .NET 8), `[]`, `[1, 2]` and `[..items, 3]` make
+the list, array or set they go into. Setting a capacity, `EnsureCapacity` and `TrimExcess` as statements do nothing: the
 simulation plans its own memory.
 
 A method that changes a list it is handed changes your list, as in C#:
@@ -183,6 +184,7 @@ the same element .NET's does among equal ones.
 |---|---|---|
 | `var pick = c ? xs : ys; pick.Add(2);` | in C# `pick` is one of the two lists; in the simulation a local is a copy | `if (c) xs.Add(2); else ys.Add(2);` |
 | `team.items = items; items.Add(3);` (PCS0402) | in C# both names hold one list; in the simulation each field keeps its own | `team.items = new List<int>(items);` for a copy, or change the one you read |
+| `kept = new List<Bag>(bags); bags[0].items.Add(3);` of a struct with a list in it, or `bags.Where(...).ToList()`, `kept.AddRange(bags)` (PCS0401) | in C# the bags of both lists hold the same `items`; in the simulation each bag keeps its own | a copy of each with its list, `foreach (var bag in bags) kept.Add(new Bag { n = bag.n, items = new List<int>(bag.items) });`, or their indexes |
 | `items == other` of two lists or arrays (PCS0155) | in C# it asks whether both are the same object, and a list in the simulation is a value | compare what they hold: `items.SequenceEqual(other)` |
 | `points.Contains(p)`, `IndexOf`, `Remove` of a struct of yours (PCS0156) | the simulation has no comparison of its own for your struct | `points.Any(one => one.id == p.id)`, `FindIndex`, `RemoveAll` |
 | `Take(ref row[0])` where `Take`, or the rest of the line, uses `row` too (PCS0158) | the element is lent as a value and put back after the call | `var one = row[0]; Take(ref one); row[0] = one;` |

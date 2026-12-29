@@ -359,13 +359,23 @@ typedef struct purr_game {
     // server's (the slot after the last player's: purr_game_players). What
     // ticks' inputs go as deltas from.
     void (*world_input)(const void *world, uint32_t slot, void *input);
+    // Optional: passes `input` through the same repair and Sanitize that
+    // set_input runs on an incoming input, in place. NULL: the engine does not
+    // check whether what the world holds comes back the same through Sanitize,
+    // and tells inputs as they were sent.
+    void (*sanitize_input)(void *input);
     // What the game reads of an input as movement, which adds up between two inputs and goes into one tick: its
     // [Accumulate] fields, and the mouse's, the scroll wheel's, the pointer's and the fingers' movement. A tick takes
     // it out of the input of a slot it was given none for, whose other fields stay as they were, so a tick whose input
-    // came too late doesn't turn a player again by what they moved before. spend_input does the same to `input`. False:
-    // an input equal to what's left still has to be given to the world, as the game's Sanitize saw the movement and may
-    // have changed other fields by it. NULL: the game reads no movement, and a tick keeps an input as it was.
+    // came too late doesn't turn a player again by what they moved before. spend_input does the same to `input`. For one
+    // as it was sent, false: an input equal to what's left still has to be given to the world. The game's Sanitize saw the
+    // movement and may have changed other fields by it, or puts movement of its own in what it's given. NULL: the game
+    // reads no movement, and a tick keeps an input as it was.
     bool (*spend_input)(void *input);
+    // Optional, with spend_input: takes the movement out of `input` without
+    // checking Sanitize, for an input the world already holds (what a tick
+    // given none leaves it as). NULL: spend_input is used.
+    void (*clear_movement)(void *input);
     // Adds the movement in `missed` to `input`'s: what a client whose input came too late for its tick does with the
     // next one it samples, so no movement is lost and none counts twice. NULL with spend_input.
     void (*owe_input)(const void *missed, void *input);
@@ -1465,7 +1475,8 @@ float purr_session_ease_seconds(const purr_session *s);
 void purr_session_keep_differences(purr_session *s, bool on);
 bool purr_session_difference_of(purr_session *s, purr_client_difference *out);
 // Whether the match this machine runs has its ticks beside the frame from now
-// on (purr_session_desc.alongside), as a new build's settings may say.
+// on (purr_session_desc.alongside), as a new build's settings may say. Turned
+// off, the tick that runs beside this frame has ended when it returns.
 void purr_session_set_alongside(purr_session *s, bool alongside);
 // What the last tick that ran beside the frame took on its thread, in
 // nanoseconds, and how many have ended: for a host that says where a frame's
@@ -1524,6 +1535,10 @@ bool purr_session_can_reload(const purr_session *s);
 // Whether this machine is in a match with no host (purr_session_join_consensus):
 // everyone in it runs the same build.
 bool purr_session_hostless(const purr_session *s);
+// Whether this player came to such a match late and isn't in it yet: the ticks it had before are run first, on the
+// leading thread of a pool that has one (purr_jobs.lead). A host that runs whole updates on that thread runs them on
+// its own while this is true.
+bool purr_session_comes_late(const purr_session *s);
 // Asked each frame by a host that has `next` ready: true once it can take over,
 // which it then does before the next update. In a match with no host it says
 // so to the others, and that is right after the tick by which everyone in it

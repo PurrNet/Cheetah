@@ -1,0 +1,31 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Faceoff2D", "class": "Faceoff2D", "file": "Faceoff2D.cs", "line": 17, "transform": false,
+      "fields": [
+        { "name": "puckPrefab", "key": "puckPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Faceoff2D.cs", "line": 30 }, "shape": 0 },
+        { "name": "rival", "key": "rival", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "puck", "key": "puck", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "second", "key": "second", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "late", "key": "late", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "either", "key": "either", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "frozen", "key": "frozen", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 3 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Faceoff2D_Run", "method": "Run", "kind": "simulate", "line": 25 }, { "purr": "Faceoff2D_Either", "method": "Either", "kind": "simulate", "line": 50 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "entity", "type": "Entity", "of": "Faceoff2D" },
+    { "form": "entity", "type": "Entity", "of": "PurrRigidbody2D" },
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "asksBodies2D": true,
+  "changes": [
+    { "class": "Faceoff2D", "method": "Late", "file": "Faceoff2D.cs", "line": 42 }
+  ],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Faceoff2D.cs", "line": 11, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 14 }], "commands": [] }
+  ] }

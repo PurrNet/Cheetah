@@ -293,6 +293,8 @@ Or move a simulated node the deck is under, and [the deck goes with it](#a-body-
 | `CollisionShape3D` children: `BoxShape3D`, `SphereShape3D`, `CapsuleShape3D` | A box, a sphere, a capsule |
 | `ConvexPolygonShape3D`; `CylinderShape3D` | A convex hull; a cylinder as a hull of its two rims, 16 points each |
 | `ConcavePolygonShape3D`, `HeightMapShape3D` on a `StaticBody3D` | A triangle mesh; a height field |
+| `CollisionPolygon3D` | A convex hull for each convex piece of it |
+| A CSG shape with **Use Collision** on, a `GridMap` | A static body: the shape's triangles; the shapes of the grid's tiles, boxes side by side joined into one |
 | A second shape of a kind | One more part of the body |
 | The node's scale and the shape's | In the shape: a box's size by each axis, a sphere's radius by the largest, a capsule's radius by x and z and its height by y |
 | Collision Layer and Collision Mask | The same, met by Godot's rule: two meet where either one's mask has the other's layer (Layers, below) |
@@ -309,6 +311,10 @@ or a height map in a scene code instantiates (PGD0088: use a convex shape on wha
 **Constant Force** or **Constant Torque** (PGD0092: push it from its script's tick); a physics body's own `scale` set by
 code (PGD0015; PGC0003 in C#: scale a node it's under). A game has 2D physics or 3D, not both (PGD0091 in GDScript,
 PGC0002 in C#).
+
+**Left out, each with a warning** (PGD0092): a `StaticBody3D`'s **Constant Linear** or **Angular Velocity** (a conveyor belt)
+and an `Area3D`'s **Gravity** or **Damp Space Override**: keep what enters and leaves a `SimulatedArea3D` in a list, and push
+each from its tick. A body an `AnimationPlayer` moves stays where the scene has it: move it from its own script's tick.
 
 ### A body under a node that moves
 
@@ -521,6 +527,38 @@ public class Lifter : SimulatedIdentity
     }
 }
 ```
+
+An object you just made can have its body kept right away. The object is there from the end of the tick, so the field is
+`null` until then and names the body from the next tick on. It stays `null` for a prefab with no `PurrRigidbody`
+and no collider. With a collider alone it isn't `null`, so keep the bodies of prefabs that have a `PurrRigidbody`.
+
+```csharp unity
+public class Faceoff : SimulatedIdentity
+{
+    public GameObject puckPrefab;
+    public PurrRigidbody puck;
+
+    void NewPuck()
+    {
+        var made = Instantiate(puckPrefab, Vector3.up, Quaternion.identity);
+        puck = made.GetComponent<PurrRigidbody>();
+        puck.isKinematic = true;                 // what it is made with, over the prefab's
+    }
+
+    [Simulate]
+    void Run()
+    {
+        if (puck == null && Input.GetKeyDown(KeyCode.Space))
+            NewPuck();
+    }
+}
+```
+
+The lines right after `Instantiate` can set the new body's `isKinematic`, `linearVelocity`, `angularVelocity`, `mass`,
+`useGravity`, `linearDamping` and `angularDamping`. The prefab keeps its other values, and one with no body still gets none.
+Set `isKinematic` before a velocity. Of a `PurrRigidbody2D` they can set the same but `mass` and `useGravity`, and also
+`gravityScale`, `simulated` and `freezeRotation`. Anything else of a body made this tick, `AddForce` too, is an error
+(PCS0524): do it in the object's own `[On<Events.EarlySpawned>]` method, or on a later tick.
 
 ### Unity's own `Rigidbody` and joints in simulated code
 
@@ -2991,7 +3029,8 @@ public:
 ```
 
 :::unity
-`[assembly: Settings(maxRewind = 0.5f)]` keeps half a second. Tick **Rewind** on each `PurrRigidbody` or
+`[assembly: Settings(maxRewind = 0.5f)]`, or **Max rewind** in **Project Settings > PurrNet Cheetah > Match**, keeps half a
+second. Tick **Rewind** on each `PurrRigidbody` or
 `PurrCharacterController` that can be shot (or set `rb.rewind = true` in simulated code). `PurrPhysics.Rewind(out var
 world)` takes the owning player's view time; `PurrPhysics.Rewind(time, out var world)` one your input carries (a
 `ViewTime` parameter of the method). The rewound `world` asks `Raycast`, `RaycastAll`, `Linecast`, `SphereCast`,

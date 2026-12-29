@@ -97,7 +97,10 @@ export class Board extends Simulated {
             this.pieces[0]!.at.x = 4;
             this.pieces[0]!.at = { ...next };
         }
-        this.byName.set("king", { ...this.piece });
+        // A struct in a struct is the same one in the copy, until that is given its own
+        const king: BoardPiece = { ...this.piece };
+        king.at = { ...king.at };
+        this.byName.set("king", { ...king });
 
         // Statics, and a struct through helper methods
         Board.best.points = Math.max(Board.best.points, this.total);

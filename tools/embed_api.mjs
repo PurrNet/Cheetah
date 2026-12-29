@@ -33,18 +33,19 @@ const APART = {
         view_passes: "said by the schema",
     },
     page: {
-        reload_check: "a page loads no library",
+        reload_check: "a page loads no library", frame_ready: "a page's frames are its own thread's",
         profile: "a development build's alone has it (page_dev_exports)", profile_clear: "the same",
         consensus_registers: "a dev server's page alone has it, with the rest of its calls (page_share_exports)",
     },
     unity: { authenticates: "says whether it was taken" },
     unityWeb: {
         authenticates: "says whether it was taken",
-        reload_check: "a page loads no library", profile: "the editor's Profiler window reads it", profile_clear: "the same", consensus_registers: "the editor's",
+        reload_check: "a page loads no library", frame_ready: "a page's frames are its own thread's", profile: "the editor's Profiler window reads it",profile_clear: "the same", consensus_registers: "the editor's",
     },
     godot: {
         authenticates: "GDScript says yes or no, the header who", reload_check: "Godot starts a process for each Play",
         view_again: "the extension calls it itself", view_pass: "native views aren't Godot's", tick_rate: "said as a match is opened",
+        frame_ready: "it lets go of the packet before",
         network_supply: "its errors name the call", network_peer: "its errors name the call", network_self: "Godot's ids are commands",
     },
     godotWeb: {
@@ -52,7 +53,7 @@ const APART = {
     },
     unreal: {
         authenticates: "the plugin says yes or no, the header who", reload_check: "an editor's match has the newest build",
-        view_again: "`frame` calls it itself", view_pass: "native views aren't Unreal's", tick_rate: "said as a match is opened",
+        view_again: "`frame` calls it itself", frame_ready: "it opens the frame's packet", view_pass: "native views aren't Unreal's", tick_rate: "said as a match is opened",
         background: "Unreal's own pause says it", network_supply: "Unreal's matches are on purr's networks",
         network_peer: "the same", network_self: "the same",
     },

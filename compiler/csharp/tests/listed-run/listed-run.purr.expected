@@ -1,0 +1,273 @@
+settings
+{
+    title = "Listed";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Shelf);
+}
+
+component Shelf
+{
+    int ticks;
+    int began;
+    int stepped;
+    int kept;
+    int emptied;
+    int given;
+    int gaveBack;
+    int chosen;
+    int cast;
+    int nested;
+    int switched;
+    int seenCount;
+    int priced;
+    int queued;
+    int weighed;
+    int copied;
+    int joined;
+    int between;
+    int unique;
+    int widened;
+    int spreadKeys;
+    int spreadNested;
+    int read;
+    List<int> none = [];
+    List<int> costs = [4, 5, 6];
+    List<int> order = [];
+    List<int> primes = [2, 3, 5];
+    Set<int> seen = [7, 7, 8];
+    Map<int, int> prices = [];
+    Queue<int> waiting = Queue<int> { };
+    List<Crate> crates = [];
+}
+
+[Tick]
+system Shelf_Count(mut Shelf shelf)
+{
+    shelf.ticks++;
+    shelf.began = shelf.none.count * 100 + shelf.costs.count * 10 + shelf.primes.count;
+    shelf.stepped += Shelf_Steps[shelf.ticks % Shelf_Steps.count];
+}
+
+[Tick]
+system Shelf_Set(mut Shelf shelf)
+{
+    shelf.order.Add(shelf.ticks);
+    shelf.kept = Shelf_Hash(shelf.order);
+    if (shelf.order.count > 4) shelf.order = [];
+    shelf.emptied = shelf.order.count;
+    if (shelf.ticks % 3 == 0) shelf.costs = [shelf.ticks, 1];
+    else if (shelf.ticks % 3 == 1) shelf.costs = [];
+    shelf.given = Shelf_Total([shelf.ticks, 2, 3]) + Shelf_Total([]) + Shelf_Total(shelf.costs);
+    shelf.read = Shelf_Read([shelf.ticks, 4]) + Shelf_Read([]);
+    shelf.gaveBack = Shelf_Hash(Shelf_Pair(shelf.ticks)) + Shelf_Total(Shelf_Few(shelf.ticks));
+}
+
+[Tick]
+system Shelf_Choose(mut Shelf shelf)
+{
+    List<int> picked = shelf.ticks % 2 == 0 ? [1, shelf.ticks] : [];
+    shelf.chosen = Shelf_Hash(picked);
+    List<int> made = [shelf.ticks, 9];
+    shelf.cast = Shelf_Hash(made);
+    List<int>[3] rows = [[1, 2], [shelf.ticks], []];
+    shelf.nested = 0;
+    foreach (var row in rows) shelf.nested = shelf.nested * 10 + row.count + Shelf_Total(row);
+    int[3] onlyRead = [10, 20, 30];
+    shelf.nested += onlyRead[shelf.ticks % 3];
+    List<int> bySwitch = (shelf.ticks % 3) switch { 0 => [shelf.ticks], 1 => [1, 2], _ => [] };
+    shelf.switched = Shelf_Hash(bySwitch);
+    mut List<int> either = shelf.ticks % 2 == 0 ? [shelf.ticks] : [];
+    either.Add(3);
+    shelf.switched += Shelf_Hash(either);
+    foreach (int v in shelf.ticks % 2 == 0 ? [1, shelf.ticks] : []) shelf.switched += v;
+    foreach (int v in (shelf.ticks % 3) switch { 0 => [shelf.ticks], _ => [] }) shelf.switched += v * 2;
+    shelf.switched += (shelf.ticks % 2 == 0 ? [1, 2] : [shelf.ticks]).count;
+}
+
+[Tick]
+system Shelf_Keep(mut Shelf shelf)
+{
+    shelf.seen.Add(shelf.ticks % 5);
+    shelf.seenCount = shelf.seen.count;
+    if (shelf.seen.count > 5) shelf.seen = [shelf.ticks];
+    shelf.prices[shelf.ticks % 4] = shelf.ticks;
+    shelf.priced = shelf.prices.count;
+    if (shelf.prices.count == 4) shelf.prices = [];
+    shelf.waiting.Enqueue(shelf.ticks);
+    shelf.queued = shelf.waiting.Count() * 100 + shelf.waiting.Peek();
+    if (shelf.waiting.Count() == 3) shelf.waiting = Queue<int> { };
+    shelf.crates.Add(Crate { weight = shelf.ticks, marks = [shelf.ticks, 1] });
+    shelf.weighed = 0;
+    foreach (var crate in shelf.crates) shelf.weighed += crate.weight * crate.marks.count;
+    if (shelf.crates.count == 4) shelf.crates = [Crate { weight = 50, marks = [] }];
+}
+
+[Tick]
+system Shelf_Spread(mut Shelf shelf)
+{
+    mut List<int> copy = shelf.primes;
+    copy.Add(shelf.ticks);
+    shelf.copied = Shelf_Hash(copy) + shelf.primes.count;
+    mut List<int> both = [];
+    foreach (var item in shelf.primes)
+    {
+        both.Add(item);
+    }
+    both.Add(shelf.ticks);
+    both.Add(shelf.ticks + 1);
+    foreach (var item in shelf.costs)
+    {
+        both.Add(item);
+    }
+    shelf.joined = both.count * 1000 + Shelf_Total(both);
+    mut List<int> middle = [];
+    middle.Add(0);
+    foreach (var item in Shelf_Pair(shelf.ticks))
+    {
+        middle.Add(item);
+    }
+    middle.Add(9);
+    foreach (var item in shelf.ticks % 2 == 0 ? shelf.primes : shelf.order)
+    {
+        middle.Add(item);
+    }
+    middle.Add(1);
+    shelf.between = Shelf_Hash(middle);
+    mut List<int> list = [];
+    foreach (var item in shelf.primes)
+    {
+        list.Add(item);
+    }
+    list.Add(shelf.ticks);
+    shelf.primes = list;
+    if (shelf.primes.count > 6) shelf.primes = [2, 3];
+    mut Set<int> once = [];
+    foreach (var item in shelf.primes)
+    {
+        once.Add(item);
+    }
+    once.Add(2);
+    once.Add(3);
+    foreach (var item in shelf.order)
+    {
+        once.Add(item);
+    }
+    shelf.unique = once.count;
+    mut List<float> list2 = [];
+    foreach (var item in shelf.primes)
+    {
+        list2.Add(float(item));
+    }
+    mut List<float> wide = [];
+    foreach (var item in list2)
+    {
+        wide.Add(item);
+    }
+    wide.Add(0.5);
+    mut float sum = 0.0;
+    foreach (float w in wide) sum += w;
+    shelf.widened = int((sum * 2.0));
+    mut List<int> keys = [];
+    foreach (var entry in shelf.prices)
+    {
+        keys.Add(entry.key);
+    }
+    shelf.spreadKeys = keys.count;
+    mut List<int> list3 = [];
+    foreach (var item in shelf.primes)
+    {
+        list3.Add(item);
+    }
+    list3.Add(4);
+    List<List<int>> lists = [list3, []];
+    shelf.spreadNested = Shelf_Hash(lists[0]) + lists.count;
+}
+
+struct Crate
+{
+    int weight;
+    List<int> marks;
+}
+
+const List<int> Shelf_Steps = [3, 1, 2];
+
+int Shelf_Hash(List<int> values)
+{
+    mut int h = 17;
+    foreach (var v in values) h = (h * 31 + v + 1000) % 1000003;
+    return h;
+}
+
+int Shelf_Total(List<int> values)
+{
+    mut int total = 0;
+    foreach (int v in values) total += v;
+    return total;
+}
+
+int Shelf_Read(List<int> values)
+{
+    mut int total = 0;
+    foreach (int v in values) total += v;
+    return total * 10 + values.count;
+}
+
+List<int> Shelf_Pair(int a)
+{
+    return [a, a + 1];
+}
+
+List<int> Shelf_Few(int n)
+{
+    if (n % 2 == 0) return [];
+    return [n, n * 2];
+}
+
+// .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What
+// was taken is dropped once it is half of the list (and 16 at least): each element is moved once at most.
+// An empty queue gives the type's zero where .NET throws.
+[InPlace]
+struct Queue<T>
+{
+    List<T> items;
+    int head;
+
+    int Count() { return items.count - head; }
+    mut void Enqueue(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return head < items.count ? items[head] : none;
+    }
+    mut T Dequeue()
+    {
+        mut T item = default;
+        if (head >= items.count) return item;
+        item = items[head];
+        head += 1;
+        if (head == items.count)
+        {
+            items.Clear();
+            head = 0;
+        }
+        else if (head >= 16 && head * 2 >= items.count)
+        {
+            for (int i = head; i < items.count; i++) items[i - head] = items[i];
+            items.Resize(items.count - head);
+            head = 0;
+        }
+        return item;
+    }
+    mut void Clear()
+    {
+        items.Clear();
+        head = 0;
+    }
+}

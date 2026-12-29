@@ -237,8 +237,9 @@ namespace MatchTransportTests
         {
             var address = Environment.GetEnvironmentVariable("PURR_MATCH_SERVER");
             if (string.IsNullOrEmpty(address)) Assert.Ignore("PURR_MATCH_SERVER names no server: unity/tests/transports.mjs starts one");
+            var port = uint.Parse(Environment.GetEnvironmentVariable("PURR_MATCH_PORT"), CultureInfo.InvariantCulture);
             yield return Play(null, null, 300);
-            yield return Joins(() => Assert.IsTrue(runner.Request(PurrRequest.Connect, address)), () => runner.Request(PurrRequest.Leave),
+            yield return Joins(() => Assert.IsTrue(runner.Request(PurrRequest.Connect, address, port)), () => runner.Request(PurrRequest.Leave),
                 "The server couldn't check this player. Try again.", () => runner.state == PurrSessionState.Offline, "roster 1 joined 0 left", "roster 1 joined 0 left");
         }
     }

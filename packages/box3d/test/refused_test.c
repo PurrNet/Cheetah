@@ -38,6 +38,7 @@ PURR_TEST(box3d_says_what_it_cant_make_once_and_names_its_entity)
                     "tells apart. Add one off that plane, or use a box"));
     PURR_CHECK(said("purr: Box3D: the mesh of Level at (6, 9, 0) collides with nothing: its body moves, and a mesh only collides on one that "
                     "doesn't. Make the body static, or give it a convex hull"));
+    PURR_CHECK(said("purr: Box3D: the mesh of Island collides with nothing: it has no body. Give it a static one"));
     PURR_CHECK(said("purr: Box3D: the height field of Field at (8, 0, 0) collides with nothing: it's 2 by 2 and has 3 heights, not 4. Give it one for "
                     "each"));
     PURR_CHECK(said("purr: Box3D: the ball joint between Post at (20, 5, 0) and Door at (20, 4, 0) swings 90 degrees at most, where its limit is "
@@ -46,8 +47,8 @@ PURR_TEST(box3d_says_what_it_cant_make_once_and_names_its_entity)
     PURR_CHECK(said("purr: Box3D: the weld between Door at (26, 4, 0) and Door at (26, 4, 0) holds nothing: both of its ends are the same object. "
                     "Join two"));
     PURR_CHECK(said("purr: Box3D: the joint between Post and Loose holds nothing: its second end has no body. Give it one"));
-    PURR_CHECK(line_count == 8);
-    for (int i = 0; i < line_count && line_count != 8 && i < 32; i++) printf("  said: %s\n", lines[i]);
+    PURR_CHECK(line_count == 9);
+    for (int i = 0; i < line_count && line_count != 9 && i < 32; i++) printf("  said: %s\n", lines[i]);
 
     // What has one meaning is held: a cone past 90 degrees, and limits given the other way around
     PURR_CHECK(purr_has_Box3D_Joint(&w, w.Objects.swing) && purr_get_Box3D_Joint(&w, w.Objects.swing).id != 0);
@@ -60,19 +61,19 @@ PURR_TEST(box3d_says_what_it_cant_make_once_and_names_its_entity)
     purr_set_Box3D_Box(&w, w.Objects.crate, box);
     w.Request.destroy = w.Objects.gone;
     for (int i = 0; i < 4; i++) purr_world_tick(&w);
-    PURR_CHECK(line_count == 8 && !purr_has_Box3D_Joint(&w, w.Objects.gone));
+    PURR_CHECK(line_count == 9 && !purr_has_Box3D_Joint(&w, w.Objects.gone));
     // ...another reason is another line
     box.size.y = 1;
     box.friction = -1;
     purr_set_Box3D_Box(&w, w.Objects.crate, box);
     purr_world_tick(&w);
-    PURR_CHECK(line_count == 9 && said("purr: Box3D: the box of Crate at (1, 2, 3) collides with nothing: its friction is -1. Set it to 0 or more"));
+    PURR_CHECK(line_count == 10 && said("purr: Box3D: the box of Crate at (1, 2, 3) collides with nothing: its friction is -1. Set it to 0 or more"));
     // ...and put right, it's made
     box.friction = 0.5f;
     purr_set_Box3D_Box(&w, w.Objects.crate, box);
     const int32_t shapes = w.Box3D_Physics.shapes;
     purr_world_tick(&w);
-    PURR_CHECK(line_count == 9 && w.Box3D_Physics.shapes == shapes + 1);
+    PURR_CHECK(line_count == 10 && w.Box3D_Physics.shapes == shapes + 1);
     purr_world_free(&w);
 }
 

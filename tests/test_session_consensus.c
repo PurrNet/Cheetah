@@ -162,6 +162,7 @@ typedef struct room_link {
     uint64_t active, rejoined;
     uint32_t first_report, first_input, old_commands;
     uint32_t limit, pulls, cursor;
+    uint32_t next, target; // The relay's side of them: the only cursor it answers, and the ticks it said there are
     uint32_t readies, opening_count;
     uint8_t opening[6];
     bool tap;
@@ -223,6 +224,9 @@ static void room_send(void *self, purr_address to, const void *data, uint32_t si
         }
     } else if (kind == 0x15) {
         link->cursor = purr_read_u32(&r);
+        if (!link->cursor) link->next = 0; // It takes none of the world it was sent
+        PURR_CHECK(link->cursor == link->next); // Each page once and in order, or the relay doesn't answer
+        link->next += link->target - link->next < 128u ? link->target - link->next : 128u;
         link->pulls++;
     } else if (kind == 0x18) {
         link->cursor = purr_read_u32(&r);
@@ -275,6 +279,14 @@ static uint32_t room_receive(void *self, purr_address *from, void *data, uint32_
     *from = purr_loopback_address(1);
     memcpy(data, link->packet, size);
     link->size = 0;
+    const uint8_t *m = data;
+    if (size >= 56u && m[0] == 0x80 && m[1] == 3) {
+        memcpy(&link->target, m + 16, 4);
+        memcpy(&link->next, m + 52, 4);
+    } else if (size == 38u && m[0] == 0x87) { // Whose page comes unasked
+        memcpy(&link->target, m + 1, 4);
+        link->next += link->target - link->next < 128u ? link->target - link->next : 128u;
+    }
     return size;
 }
 
@@ -815,9 +827,9 @@ static void room_wait_for_preparation(bool ends)
     purr_event_log *events = purr_session_events(link.s);
     room_deliver(&link, 0.1, welcome, sizeof welcome);
     room_hidden(&link);
-    purr_session_update(link.s, 6.1); // The next packet is waiting on us.
+    purr_session_update(link.s, 6.1); // The room waits on us, which is no silence of its
     room_hidden(&link);
-    PURR_REQUIRE(!link.closes && link.queued == 1);
+    PURR_REQUIRE(!link.closes);
     purr_session_update(link.s, 6.2);
     if (ends) {
         PURR_CHECK(link.closes == 1 && purr_session_status_of(link.s).client.reason == PURR_DISCONNECT_ENDED);
@@ -1381,7 +1393,7 @@ static void room_chunks(room_link *link, uint32_t boundary, const uint8_t *bytes
         room_hidden(link);
         PURR_REQUIRE(!link->closes);
         PURR_CHECK(link->page_requests == (left > 1024 ? offset + 1024 : offset) / ROOM_PAGE);
-        PURR_CHECK(link->pulls == (left > 1024 ? 0u : 1u));
+        PURR_CHECK((link->pulls != 0) == (left <= 1024));
     }
 }
 
@@ -1689,6 +1701,7 @@ PURR_TEST(consensus_session_declines_an_oversized_world_and_keeps_playing)
     purr_session_destroy(link.s);
 }
 
+// A page of rows up to `cursor`, after which this player asks on, ahead of the next, unless it's the last one of all
 static void room_page(room_link *link, double now, const room_record *records, uint32_t count,
                       uint32_t cursor, bool final)
 {
@@ -1698,8 +1711,9 @@ static void room_page(room_link *link, double now, const room_record *records, u
     purr_session_update(link->s, now);
     room_hidden(link);
     PURR_CHECK(!link->closes && !link->queued);
-    PURR_CHECK(link->pulls == pulls + (final ? 0u : 1u));
-    if (!final) PURR_CHECK(link->cursor == cursor);
+    if (final) PURR_CHECK(link->pulls == pulls);
+    else if (cursor == link->target) PURR_CHECK(link->cursor == cursor);
+    else PURR_CHECK(link->cursor >= cursor && link->cursor < cursor + 1024u && link->cursor < link->target);
 }
 
 static uint8_t *room_pack_large(const void *world, const void *base, const uint8_t *need, uint32_t need_size,
@@ -1781,7 +1795,7 @@ PURR_TEST(consensus_session_streams_eight_mib_while_playing_and_restores_all_pag
     const uint32_t n = room_offer(hello, 3, 2, link.limit, world.tick, chain, &base);
     room_deliver(&link, 0.1, hello, n);
     room_chunks(&link, 1, packed, ROOM_MAX_WORLD, ROOM_MAX_WORLD);
-    PURR_REQUIRE(!link.closes && link.page_requests == 31 && link.pulls == 1 && link.cursor == 1);
+    PURR_REQUIRE(!link.closes && link.page_requests == 31 && link.pulls == 2 && link.cursor == 129);
     for (uint32_t cursor = 0; cursor < 480; cursor += 128) {
         const uint32_t count = 480 - cursor < 128 ? 480 - cursor : 128;
         room_page(&link, 0.12 + cursor * 0.0001, history + cursor, count, 1 + cursor + count, false);
@@ -1881,7 +1895,7 @@ PURR_TEST(consensus_session_first_guest_replays_a_long_solo_room_in_bounded_page
     link.first_report = history;
     const uint32_t size = room_offer(hello, 4, 1, link.limit, history, chain, NULL);
     room_deliver(&link, 0.1, hello, size);
-    PURR_REQUIRE(link.pulls == 1 && link.cursor == 0);
+    PURR_REQUIRE(link.pulls == 2 && link.cursor == 128);
     double now = 0.1;
     for (uint32_t cursor = 0; cursor < history; cursor += 128) {
         const uint32_t count = history - cursor < 128 ? history - cursor : 128;
@@ -1902,6 +1916,429 @@ PURR_TEST(consensus_session_first_guest_replays_a_long_solo_room_in_bounded_page
     room_seal(&link, now + 0.03, chain);
     purr_session_destroy(link.s);
 }
+
+// A game whose ticks take a while, by a clock of the test's
+static uint64_t room_clock_ns;
+static uint32_t room_costly_ticks;
+static uint32_t room_costly_turn; // How many run before somebody needs what C keeps, 0 for none who does
+
+static uint64_t room_clock(void)
+{
+    return room_clock_ns;
+}
+
+static void room_costly_tick(void *world, const purr_jobs *jobs)
+{
+    room_clock_ns += 1250000u;
+    room_costly_ticks++;
+    room_tick(world, jobs);
+    if (room_costly_turn && room_costly_ticks % room_costly_turn == 0) purr_ticks_settle();
+}
+
+static void room_costly_events(void *world, const purr_jobs *jobs, purr_event_log *events)
+{
+    (void)events;
+    room_costly_tick(world, jobs);
+}
+
+// Somebody who comes late waits to play, so an update spends 12 ms on the ticks they missed, and no more: the program's
+// frames go on. The rest of a page waits for the next.
+PURR_TEST(consensus_session_spends_most_of_a_frame_on_the_ticks_it_missed)
+{
+    enum { history = 128 };
+    room_record rows[history];
+    uint8_t hello[192], chain[32] = {0};
+    room_world world = {.seed = 87, .numbered = 1, .active = 1, .inputs = {1}};
+    const uint8_t first[] = {1, 0, 0, 0, 1, 1, 0}, same[] = {0, 1, 0};
+    for (uint32_t t = 0; t < history; t++) {
+        world.tick++;
+        world.score++;
+        rows[t] = room_next(&world, t ? same : first, t ? sizeof same : sizeof first, true, chain);
+    }
+    for (uint32_t own = 0; own < 2; own++) { // What the program allows for predicted ticks counts where it's more
+        purr_game game = room_extended();
+        game.start_events = room_old_start;
+        game.tick = room_costly_tick;
+        game.tick_events = room_costly_events;
+        room_link link = {.limit = history + 1, .first_report = history};
+        room_clock_ns = room_costly_ticks = 0;
+        link.s = purr_session_create(&(purr_session_desc){.game = &game, .sample = room_sample, .user = &link,
+                                                          .now_ns = room_clock, .resim_budget = own ? 0.02 : 0.001});
+        purr_session_join_consensus(link.s, (purr_transport){.self = &link, .send = room_send, .receive = room_receive,
+                                                             .close = room_close}, purr_loopback_address(1), NULL, 0);
+        purr_session_update(link.s, 0);
+        room_deliver(&link, 0.1, hello, room_offer(hello, 4, 1, link.limit, history, chain, NULL));
+        PURR_REQUIRE(link.pulls == 1 && !room_costly_ticks);
+        link.batch = rows;
+        link.queued = history;
+        const uint32_t each = own ? 16 : 10;
+        for (uint32_t updates = 1; link.queued; updates++) {
+            purr_session_update(link.s, 0.1 + updates / 60.0);
+            room_hidden(&link);
+            PURR_REQUIRE(!link.closes && updates < 20);
+            PURR_CHECK(room_costly_ticks == (updates * each < history ? updates * each : history));
+        }
+        PURR_CHECK(link.pulls == 2 && link.cursor == history);
+        purr_session_destroy(link.s);
+    }
+}
+
+// A pool whose leading thread goes on when the test has it (room_lead_run), or when it's waited for
+typedef struct room_lead {
+    void (*work)(void *context);
+    void *context;
+    uint32_t handed, waited;
+} room_lead;
+
+static void room_run_alone(void *self, void (*work)(void *context, uint32_t thread), void *context)
+{
+    (void)self;
+    work(context, 0);
+}
+
+static bool room_hand(void *self, void (*work)(void *context), void *context)
+{
+    room_lead *lead = self;
+    PURR_CHECK(!lead->work); // One at a time
+    lead->work = work;
+    lead->context = context;
+    lead->handed++;
+    return true;
+}
+
+static void room_lead_run(room_lead *lead)
+{
+    void (*const work)(void *) = lead->work;
+    lead->work = NULL;
+    if (work) work(lead->context);
+}
+
+static void room_wait(void *self)
+{
+    room_lead *lead = self;
+    lead->waited++;
+    room_lead_run(lead);
+}
+
+static purr_jobs room_pool(room_lead *lead)
+{
+    return (purr_jobs){.self = lead, .threads = 2, .run = room_run_alone, .lead = room_hand, .led = room_wait};
+}
+
+// A match its creator plays alone: a point a tick
+typedef struct room_solo {
+    room_record *rows;
+    uint32_t count;
+    room_world world;
+    uint8_t chain[32], hello[192];
+    uint32_t size;
+} room_solo;
+
+static room_solo room_solo_match(const uint32_t count)
+{
+    room_solo m = {.rows = calloc(count, sizeof *m.rows), .count = count,
+                   .world = {.seed = 87, .numbered = 1, .active = 1, .inputs = {1}}};
+    PURR_CHECK(m.rows);
+    const uint8_t first[] = {1, 0, 0, 0, 1, 1, 0}, same[] = {0, 1, 0};
+    for (uint32_t t = 0; t < count; t++) {
+        m.world.tick++;
+        m.world.score++;
+        m.rows[t] = room_next(&m.world, t ? same : first, t ? sizeof same : sizeof first, true, m.chain);
+    }
+    m.size = room_offer(m.hello, 4, 1, count + 1u, count, m.chain, NULL);
+    return m;
+}
+
+// Joins it with `jobs`, on a clock, up to the welcome
+static void room_come_late(room_link *link, const purr_game *game, const room_solo *m, const purr_jobs *jobs,
+                           uint64_t (*clock)(void))
+{
+    *link = (room_link){.limit = m->count + 1u, .first_report = m->count};
+    link->s = purr_session_create(&(purr_session_desc){.game = game, .sample = room_sample, .user = link, .jobs = jobs,
+                                                       .now_ns = clock});
+    purr_session_join_consensus(link->s, (purr_transport){.self = link, .send = room_send, .receive = room_receive,
+                                                          .close = room_close}, purr_loopback_address(1), NULL, 0);
+    purr_session_update(link->s, 0);
+    room_deliver(link, 0.1, m->hello, m->size);
+    room_hidden(link);
+}
+
+// An update that brings every row asked for, from the `*served`th on, after any the last one hadn't the time to read
+static void room_serve(room_link *link, const room_solo *m, uint32_t *served, const double now)
+{
+    link->batch = m->rows + *served - link->queued;
+    link->queued += link->next - *served;
+    *served = link->next;
+    purr_session_update(link->s, now);
+}
+
+// All of it ran: the relay puts the player on its clock, and the first tick with them in it comes
+static void room_let_in(room_link *link, room_solo *m, const double now, room_lead *lead)
+{
+    room_more(link, now, m->count, m->chain, 1);
+    const uint8_t join[] = {1, 0, 1, 3, 0};
+    room_world world = m->world;
+    world.numbered = world.active = 3;
+    world.tick++;
+    world.score++;
+    uint8_t chain[32];
+    memcpy(chain, m->chain, sizeof chain);
+    const room_record live = room_next(&world, join, sizeof join, false, chain);
+    room_deliver(link, now + 0.02, live.bytes, live.size);
+    if (lead) PURR_CHECK(!lead->work);
+    PURR_CHECK(!link->closes && link->reports == 1 && link->hash == room_full_hash(&world));
+    PURR_CHECK(link->changes == 1 && link->active == 3 && !link->rejoined);
+}
+
+static purr_game room_costly(void)
+{
+    purr_game game = room_extended();
+    game.start_events = room_old_start;
+    game.tick = room_costly_tick;
+    game.tick_events = room_costly_events;
+    room_clock_ns = room_costly_ticks = room_costly_turn = 0;
+    return game;
+}
+
+// With a thread to lead them, no update runs a tick this player missed, however many there are, and none waits for one
+PURR_TEST(consensus_session_runs_the_ticks_it_missed_beside_the_frames)
+{
+    room_solo m = room_solo_match(3000);
+    const purr_game game = room_costly();
+    room_lead lead = {0};
+    const purr_jobs jobs = room_pool(&lead);
+    room_link link;
+    room_come_late(&link, &game, &m, &jobs, room_clock);
+    PURR_CHECK(purr_session_comes_late(link.s));
+    uint32_t served = 0, most = 0, updates = 0;
+    while (room_costly_ticks < m.count) {
+        const uint32_t ran = room_costly_ticks;
+        room_serve(&link, &m, &served, 0.1 + ++updates / 60.0);
+        room_hidden(&link);
+        PURR_REQUIRE(!link.closes && updates < 100);
+        PURR_CHECK(room_costly_ticks == ran && !link.queued);
+        if (link.next - ran > most) most = link.next - ran;
+        PURR_CHECK(link.next - ran <= 1024u);
+        room_lead_run(&lead); // Through all of them before the next frame: it has too little to do
+    }
+    PURR_CHECK(most == 1024u && updates < 12u); // So it asks further ahead, up to eight pages
+    PURR_CHECK(lead.handed <= updates);
+    purr_session_update(link.s, 0.1 + ++updates / 60.0);
+    PURR_CHECK(link.cursor == m.count && link.next == m.count && purr_session_comes_late(link.s));
+    room_let_in(&link, &m, 0.2 + updates / 60.0, &lead);
+    PURR_CHECK(!purr_session_comes_late(link.s));
+    PURR_CHECK(room_costly_ticks == m.count + 1u && room_clock_ns == 1250000ull * room_costly_ticks);
+    purr_session_destroy(link.s);
+    free(m.rows);
+}
+
+// A game whose ticks take long is never short of any, and asks for no more than two pages ahead: the relay goes by what
+// was asked for in telling that a player is too slow to run them all
+PURR_TEST(consensus_session_asks_no_further_ahead_than_its_ticks_need)
+{
+    room_solo m = room_solo_match(2000);
+    const purr_game game = room_costly();
+    room_lead lead = {0};
+    const purr_jobs jobs = room_pool(&lead);
+    room_link link;
+    room_come_late(&link, &game, &m, &jobs, room_clock);
+    PURR_CHECK(link.pulls == 2 && link.next == 256);
+    room_costly_turn = 16; // Of a frame's time
+    uint32_t served = 0;
+    for (uint32_t updates = 1; room_costly_ticks < m.count; updates++) {
+        const uint32_t ran = room_costly_ticks;
+        room_serve(&link, &m, &served, 0.1 + updates / 60.0);
+        PURR_REQUIRE(!link.closes && updates < 500);
+        PURR_CHECK(link.next - ran <= 256u && (link.next == m.count || link.next - ran >= 128u));
+        room_lead_run(&lead);
+        PURR_CHECK(room_costly_ticks == ran + 16u); // Never short of any
+    }
+    purr_session_destroy(link.s);
+    free(m.rows);
+}
+
+// Whatever ends a join, or starts it over, with the thread on its ticks has it back first
+PURR_TEST(consensus_session_takes_its_ticks_back_before_the_join_ends_or_starts_over)
+{
+    for (uint32_t how = 0; how < 5; how++) {
+        room_solo m = room_solo_match(600);
+        const purr_game game = room_costly();
+        room_lead lead = {0};
+        const purr_jobs jobs = room_pool(&lead);
+        room_link link;
+        room_come_late(&link, &game, &m, &jobs, room_clock);
+        uint32_t served = 0;
+        room_serve(&link, &m, &served, 0.12);
+        room_lead_run(&lead);
+        room_serve(&link, &m, &served, 0.13); // Asks for more
+        room_serve(&link, &m, &served, 0.14);
+        const uint32_t ran = room_costly_ticks;
+        PURR_REQUIRE(ran == 256 && lead.work && !link.closes);
+        const uint32_t waited = lead.waited;
+        if (how == 0) {
+            purr_session_destroy(link.s);
+        } else if (how == 1) {
+            purr_session_leave(link.s);
+        } else if (how == 2 || how == 3) { // The match ended, or its players disagree on it
+            const uint8_t over = how == 2 ? 0x88 : 0x89;
+            room_deliver(&link, 0.16, &over, 1);
+            PURR_CHECK(link.closes == 1);
+            PURR_CHECK(purr_session_status_of(link.s).client.reason == (how == 2 ? PURR_DISCONNECT_ENDED : PURR_DISCONNECT_FAILED));
+        } else {
+            // From the first tick again, with none of what ran before
+            room_deliver(&link, 0.16, m.hello, m.size);
+            PURR_REQUIRE(!link.closes && link.cursor == 128 && link.next == 256);
+            room_hidden(&link);
+        }
+        // Without any more of them run: it's asked to stop, and waited for no longer than the one it's in
+        PURR_CHECK(!lead.work && lead.waited == waited + 1u && room_costly_ticks == ran);
+        if (how == 4) {
+            room_costly_ticks = served = 0;
+            for (uint32_t updates = 1; room_costly_ticks < m.count; updates++) {
+                room_serve(&link, &m, &served, 0.16 + updates / 60.0);
+                PURR_REQUIRE(!link.closes && updates < 100);
+                room_lead_run(&lead);
+            }
+            purr_session_update(link.s, 1.0);
+            room_let_in(&link, &m, 1.02, &lead);
+        }
+        if (how) purr_session_destroy(link.s);
+        free(m.rows);
+    }
+}
+
+static uint32_t room_last_point;
+
+static bool room_scored_enough(const void *world)
+{
+    return ((const room_world *)world)->score >= room_last_point;
+}
+
+// What the thread finds in a tick is this machine's to say, in the update after: a world that isn't the room's, and a
+// match that ended by its own rules
+PURR_TEST(consensus_session_says_what_its_missed_ticks_came_to)
+{
+    for (uint32_t ends = 0; ends < 2; ends++) {
+        room_solo m = room_solo_match(700);
+        purr_game game = room_costly();
+        room_last_point = 301;
+        if (ends) game.ended = room_scored_enough;
+        else m.rows[300].bytes[2] ^= 1; // Another world's hash
+        room_lead lead = {0};
+        const purr_jobs jobs = room_pool(&lead);
+        room_link link;
+        room_come_late(&link, &game, &m, &jobs, room_clock);
+        uint32_t served = 0;
+        for (uint32_t updates = 1; !link.closes; updates++) {
+            room_serve(&link, &m, &served, 0.1 + updates / 60.0);
+            PURR_REQUIRE(updates < 50);
+            if (!link.closes) room_lead_run(&lead);
+        }
+        PURR_CHECK(room_costly_ticks == 301 && !lead.work);
+        const purr_client_status status = purr_session_status_of(link.s).client;
+        PURR_CHECK(status.reason == (ends ? PURR_DISCONNECT_ENDED : PURR_DISCONNECT_FAILED));
+        if (ends) PURR_CHECK(served == m.count); // Told once the room's whole match is there, as it's the room's
+        room_hidden(&link);
+        purr_session_destroy(link.s);
+        free(m.rows);
+    }
+}
+
+// A scene that has to be prepared partway is, in the updates, and the ticks go on after it
+PURR_TEST(consensus_session_prepares_between_the_ticks_it_missed)
+{
+    room_solo m = {.rows = calloc(400, sizeof *m.rows), .count = 400,
+                   .world = {.seed = 87, .numbered = 1, .active = 1, .inputs = {1}}};
+    PURR_REQUIRE(m.rows);
+    const uint8_t first[] = {1, 0, 0, 0, 1, 1, 0}, same[] = {0, 1, 0};
+    for (uint32_t t = 0; t < m.count; t++) {
+        m.world.tick++;
+        m.world.score++;
+        m.rows[t] = room_next(&m.world, t ? same : first, t ? sizeof same : sizeof first, true, m.chain);
+        if (!t) m.world.score = 7; // room_prepare's
+    }
+    m.size = room_offer(m.hello, 4, 1, m.count + 1u, m.count, m.chain, NULL);
+    purr_game game = room_costly();
+    game.pack_world = room_pack;
+    game.unpack_world = room_unpack;
+    game.prepare_pending = room_preparing;
+    game.prepare = room_prepare;
+    room_lead lead = {0};
+    const purr_jobs jobs = room_pool(&lead);
+    room_link link;
+    room_come_late(&link, &game, &m, &jobs, room_clock);
+    uint32_t served = 0, waits = 0, updates = 0;
+    while (room_costly_ticks < m.count) {
+        room_serve(&link, &m, &served, 10.0 * ++updates); // However long it takes, the room isn't what's silent
+        room_hidden(&link);
+        PURR_REQUIRE(!link.closes && updates < 100);
+        if (!lead.work) waits++;
+        room_lead_run(&lead);
+    }
+    PURR_CHECK(waits);
+    purr_session_update(link.s, 10.0 * updates + 0.01);
+    room_let_in(&link, &m, 10.0 * updates + 0.02, &lead);
+    purr_session_destroy(link.s);
+    free(m.rows);
+}
+
+#if defined(PURR_CONSENSUS_REAL_POOL)
+#include "purr/platform.h"
+#include "purr/time.h"
+
+static uint32_t room_inside; // C's, which a tick and the program's own code share (atomic)
+
+static void room_real_tick(void *world, const purr_jobs *jobs)
+{
+    PURR_CHECK(!__atomic_exchange_n(&room_inside, 1u, __ATOMIC_SEQ_CST)); // One tick at a time
+    const uint64_t until = purr_time_now_ns() + 20000u;
+    while (purr_time_now_ns() < until) {}
+    room_tick(world, jobs);
+    __atomic_store_n(&room_inside, 0u, __ATOMIC_SEQ_CST);
+}
+
+static void room_real_events(void *world, const purr_jobs *jobs, purr_event_log *events)
+{
+    (void)events;
+    room_real_tick(world, jobs);
+}
+
+// ...with the platform's pool: whenever the thread is asked to stop, or left alone, the match is the same one
+PURR_TEST(consensus_session_joins_late_on_the_pools_own_thread)
+{
+    const purr_jobs *pool = purr_platform_jobs();
+    if (!pool || !pool->lead) return; // One core, or a page
+    purr_game game = room_extended();
+    game.start_events = room_old_start;
+    game.tick = room_real_tick;
+    game.tick_events = room_real_events;
+    room_solo m = room_solo_match(3000);
+    for (uint32_t round = 0; round < 24; round++) {
+        const bool leaves = round % 4u == 3u, asks = round % 2u;
+        room_link link;
+        room_come_late(&link, &game, &m, pool, purr_time_now_ns);
+        uint32_t served = 0, updates = 0;
+        const uint64_t began = purr_time_now_ns();
+        double now = 0.1;
+        while (link.cursor < m.count && !(leaves && updates == round)) {
+            updates++;
+            now = 0.1 + (double)(purr_time_now_ns() - began) * 1e-9;
+            room_serve(&link, &m, &served, now);
+            PURR_REQUIRE(!link.closes && now < 20.0);
+            if (asks && updates % 3u == 0) {
+                purr_ticks_settle();
+                for (uint32_t i = 0; i < 100; i++) PURR_CHECK(!__atomic_load_n(&room_inside, __ATOMIC_SEQ_CST));
+            }
+            const uint64_t frame = purr_time_now_ns() + 1000000u;
+            while (purr_time_now_ns() < frame) purr_yield();
+        }
+        if (!leaves) room_let_in(&link, &m, now + 0.01, NULL);
+        purr_session_destroy(link.s);
+        PURR_CHECK(!__atomic_load_n(&room_inside, __ATOMIC_SEQ_CST));
+    }
+    free(m.rows);
+}
+#endif
 
 // Produce a real donor checkpoint with a virtual clock. The fourth seat
 // leaves after sending five commands. Invalid commands consume relay numbers
@@ -2009,7 +2446,7 @@ PURR_TEST(consensus_session_rejoins_after_fifteen_minutes_from_a_verified_snapsh
     room_request(&link, 0.101, base.world.tick, room_full_hash(&base.world));
     PURR_CHECK(link.declines == 1 && !link.parts && !link.pulls);
     room_download(&link, &base.world);
-    PURR_REQUIRE(link.pulls == 1 && link.cursor == 54000);
+    PURR_REQUIRE(link.pulls == 2 && link.cursor == 54128);
     room_page(&link, 0.12, history, 128, 54128, false);
     room_page(&link, 0.13, history + 128, 128, 54256, false);
     room_page(&link, 0.14, history + 256, 4, 54260, false);

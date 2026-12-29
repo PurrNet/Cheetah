@@ -188,7 +188,8 @@ them, each chain one loop.
 | `T[,]` and `T[,,]` | `Length`, `GetLength`, `GetUpperBound`, `Rank`, the indexer, `foreach`, `Clone`, `Array.Clear` |
 
 A collection is made from another as in C#: `new List<int>(set)`, `new List<int>(map.Keys)`, `new HashSet<int>(list)`,
-`new Queue<int>(list)`. Setting a capacity, `EnsureCapacity` and `TrimExcess` as statements do nothing: the
+`new Queue<int>(list)`. Where your C# has them (C# 12, as in Godot with .NET 8), `[]`, `[1, 2]` and `[..items, 3]` make
+the list, array or set they go into. Setting a capacity, `EnsureCapacity` and `TrimExcess` as statements do nothing: the
 simulation plans its own memory.
 
 A method that changes a list it is handed changes your list, as in C#:
@@ -423,7 +424,7 @@ refused (`PTS0001`). A list read right where it's written needs no type: `if ([1
 
 | Collection | What works |
 |---|---|
-| `T[]` | `length`, `[i]`, `push`, `pop`, `shift`, `splice(i, 1)` (take one out), `splice(i, 0, x)` (put one in), `includes`, `indexOf`, `sort` (with a numeric comparison, or none for `string[]`), `filter`, `map`, `some`, `every`, `find`, `findIndex`, `reduce`, `length = 0`, `[...items]`, `for...of` |
+| `T[]` | `length`, `[i]`, `push`, `pop`, `shift`, `splice(i, 1)` (take one out), `splice(i, 0, x)` (put one in), `includes`, `indexOf`, `sort` (with a numeric comparison, or none for `string[]`), `filter`, `map`, `some`, `every`, `find`, `findIndex`, `reduce`, `length = 0`, `[...items]`, `[...items, 3, ...more]`, `for...of` |
 | `Map<K, V>` | `size`, `get(k) ?? d`, `set`, `has`, `delete`, `clear`, `new Map(m)`, `for (const [k, v] of map)`, `keys()` and `values()` in a `for...of` |
 | `Set<T>` | `size`, `add`, `has`, `delete`, `clear`, `new Set(s)`, `for...of` |
 
@@ -554,6 +555,7 @@ match's is, so `Sort` and `StableSort` are the same there.
 |---|---|---|
 | `var pick = c ? xs : ys; pick.Add(2);` | in C# `pick` is one of the two lists; in the simulation a local is a copy | `if (c) xs.Add(2); else ys.Add(2);` |
 | `team.items = items; items.Add(3);` (PCS0402) | in C# both names hold one list; in the simulation each field keeps its own | `team.items = new List<int>(items);` for a copy, or change the one you read |
+| `kept = new List<Bag>(bags); bags[0].items.Add(3);` of a struct with a list in it, or `bags.Where(...).ToList()`, `kept.AddRange(bags)` (PCS0401) | in C# the bags of both lists hold the same `items`; in the simulation each bag keeps its own | a copy of each with its list, `foreach (var bag in bags) kept.Add(new Bag { n = bag.n, items = new List<int>(bag.items) });`, or their indexes |
 | `items == other` of two lists or arrays (PCS0155) | in C# it asks whether both are the same object, and a list in the simulation is a value | compare what they hold: `items.SequenceEqual(other)` |
 | `points.Contains(p)`, `IndexOf`, `Remove` of a struct of yours (PCS0156) | the simulation has no comparison of its own for your struct | `points.Any(one => one.id == p.id)`, `FindIndex`, `RemoveAll` |
 | `Take(ref row[0])` where `Take`, or the rest of the line, uses `row` too (PCS0158) | the element is lent as a value and put back after the call | `var one = row[0]; Take(ref one); row[0] = one;` |
@@ -577,6 +579,7 @@ match's is, so `Sort` and `StableSort` are the same there.
 | `last = hand`, then `hand.append(3)`; `var pick := a if c else b`, then `pick.append(3)` (`PGD0124`) | in Godot both names hold one array or dictionary; the match keeps one in each field | one name for it, or a copy: `last = hand.duplicate()` |
 | `get_hand().append(3)`, where the function returns a field (`PGD0124`) | the match gives the caller a copy | `hand.append(3)` |
 | `other.append(slots[0])` of a data class the match changes (`PGD0124`) | the object would be in two places | `other.append(slots.pop_front())`, or a new one |
+| `low = slots.filter(...)`, `all = slots + more` of one the match changes (`PGD0124`) | both arrays would hold the same objects | their indexes in the second array, or a loop over the first where you need them |
 | `slot.count` after `slots.remove_at(0)`, where `var slot := slots[0]` (`PGD0125`) | the array has moved on | read what you need first, or name `slots[i]` again |
 | `a == b`, `slots.has(slot)` of data classes (`PGD0126`) | it would ask whether they are one object | compare a field that tells them apart: `a.item == b.item` |
 | a data class that `extends` another, or has a `signal` or a `static` (`PGD0123`) | it holds values | a field of the other class, and the rest in the script around it |
@@ -587,7 +590,8 @@ match's is, so `Sort` and `StableSort` are the same there.
 | You write | Why | Write instead |
 |---|---|---|
 | `const pick = this.items; pick.push(2);` | in TypeScript `pick` is the field; in the match it would be a copy | `this.items.push(2);`, or copy it on purpose: `const pick = [...this.items];` |
-| `items.push(...more)`, `const n = items.push(x)` | `push` takes values one at a time, and gives nothing back | push each in a loop, on a line of its own |
+| `this.low = this.slots.filter(s => s.count < 2); this.slots[0]!.count++;`, or `[...this.slots]`, `{ ...bag }` with a list in it (`PTS0002`) | in TypeScript both hold the same objects; in the match each has its own | a copy of each, `.map(s => ({ ...s }))`, their indexes, or a `Simulated` class, whose objects are the same ones everywhere |
+| `items.push(...more)`, `const n = items.push(x)` | `push` takes values one at a time, and gives nothing back | `this.items = [...this.items, ...more];`, or push each in a loop, on a line of its own |
 | `items.splice(i, 2)`, `items.splice(i, 1, x)` | `splice` takes one out or puts one in | one `splice` for each |
 | `items.sort()` of a list that isn't of text | it would sort numbers as text | `items.sort((a, b) => a - b)` |
 | `a === b` of lists, maps or sets | it would ask whether they are one object | compare their sizes and elements in a loop |

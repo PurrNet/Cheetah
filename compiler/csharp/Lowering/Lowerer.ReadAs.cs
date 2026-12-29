@@ -24,7 +24,7 @@ namespace PurrNet.Cheetah.CSharp
         internal static SentMessages Read(Reading reading)
         {
             SentMessages all = null;
-            foreach (var pass in new Func<Reading, SentMessages>[] { WordsAsNames, NamedAsPlaced, ExtensionsAsCalls, CallbacksAsReads, MethodsAsLambdas, CasesGoneTo, LocalFunctionsAsMethods, InterfacesAsLists, EachAsLoop, ElementsAsNumbers, ElementsAsNumbers, SearchesHanded, SearchesHanded, NoneHanded, NoneAsTests, NoneAsTests, NoneAsTests, NoneAsTests, ValuesAsPlaces, StoredAndUsed, TakenOutOfLists, ListsAsPlaces, Sent })
+            foreach (var pass in new Func<Reading, SentMessages>[] { ListedAsMade, WordsAsNames, NamedAsPlaced, ExtensionsAsCalls, CallbacksAsReads, MethodsAsLambdas, CasesGoneTo, LocalFunctionsAsMethods, InterfacesAsLists, EachAsLoop, ElementsAsNumbers, ElementsAsNumbers, SearchesHanded, SearchesHanded, NoneHanded, NoneAsTests, NoneAsTests, NoneAsTests, NoneAsTests, ValuesAsPlaces, StoredAndUsed, TakenOutOfLists, ListsAsPlaces, Sent })
             {
                 reading.Cancel.ThrowIfCancellationRequested();
                 var read = pass(reading);

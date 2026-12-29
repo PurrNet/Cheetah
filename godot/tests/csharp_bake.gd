@@ -52,6 +52,7 @@ func _initialize() -> void:
 	_filters()
 	_followed()
 	_tick_rate()
+	_settings_in_code()
 	_baked_ground()
 	quit(1 if _failed > 0 else 0)
 
@@ -128,7 +129,44 @@ func _tick_rate() -> void:
 	var own := PurrBuildCSharp.new()._emit_scene_purr("", [], [], [], [], [], "none")
 	var said := PurrBuildCSharp.new()._emit_scene_purr("settings { tickRate = 50; }\n", [], [], [], [], [], "none")
 	Engine.physics_ticks_per_second = before
-	_check("Godot's own tick rate, but where the game says one", own.contains("tickRate = 30;") and not said.contains("settings {"), own + said)
+	_check("Godot's own tick rate, but where the game says one", own.contains("tickRate = 30;") and not said.contains("tickRate"), own + said)
+
+
+# An attribute is all of a game's settings, whatever it sets (one that only names an authenticator is an empty block), and
+# what Project Settings has beside it is said
+func _settings_in_code() -> void:
+	var empty := "component A\n{\n}\n\nsettings\n{\n}\n"
+	var ticks := Engine.physics_ticks_per_second
+	Engine.physics_ticks_per_second = 60
+	var migrates: Variant = ProjectSettings.get_setting(PurrBuild.HOST_MIGRATION)   # The demo's
+	ProjectSettings.set_setting(PurrBuild.HOST_MIGRATION, false)
+	var none := PurrBuildCSharp.settings_unused("settings\n{\n}", false)
+	var had := {PurrBuild.MAX_PLAYERS: 8, PurrBuild.PROPAGATE_OWNERSHIP: false, PurrBuild.PREDICTION: 2}
+	var before := {}
+	for name: String in had:
+		before[name] = ProjectSettings.get_setting(name)
+		ProjectSettings.set_setting(name, had[name])
+	var written := PurrBuildCSharp.new()._emit_scene_purr(empty, [], [], [], [], [], "none")
+	_check("settings in code: none of the project's are written", not RegEx.create_from_string("title|tickRate|maxPlayers|propagateOwnership|prediction").search(written), written)
+	var said := PurrBuildCSharp.settings_unused("settings\n{\n}", false)
+	_check("settings in code: the project's that do nothing are said", none.is_empty() and said.size() == 1 \
+			and said[0].begins_with("Max Players (8), Propagate Ownership (off), Prediction (Owned) in Project Settings > Cheetah do nothing, because"), str(none) + str(said))
+	var agreed := PurrBuildCSharp.settings_unused("settings\n{\n    maxPlayers = 8;\n    propagateOwnership = false;\n    prediction = Prediction.Owned;\n}", false)
+	var other := PurrBuildCSharp.settings_unused("settings\n{\n    maxPlayers = 4;\n    propagateOwnership = false;\n    prediction = Prediction.Owned;\n}", false)
+	_check("settings in code: a value the code has too isn't said, and one it has otherwise is", agreed.is_empty() and other.size() == 1 \
+			and other[0].begins_with("Max Players (8) in Project Settings > Cheetah does nothing, because"), str(agreed) + str(other))
+	for name: String in had:
+		ProjectSettings.set_setting(name, before[name])
+	Engine.physics_ticks_per_second = 30
+	var slower := PurrBuildCSharp.settings_unused("settings\n{\n    maxPlayers = 4;\n}", false)
+	var same := PurrBuildCSharp.settings_unused("settings\n{\n    tickRate = 60;\n}", false)
+	Engine.physics_ticks_per_second = ticks
+	ProjectSettings.set_setting(PurrBuild.HOST_MIGRATION, migrates)
+	_check("settings in code: a match that doesn't tick at Godot's rate is said, but where the game says its own", slower.size() == 1 \
+			and slower[0].contains("60 ticks a second") and slower[0].contains("`tickRate = 30`") and same.is_empty(), str(slower) + str(same))
+	var naming := RegEx.create_from_string(PurrServerAuth.NAMES)
+	_check("an authenticator named in a comment is none", naming.search("[assembly: Settings(\n    title = \"http://a\", authenticator = typeof(A))]") != null \
+			and naming.search("// [assembly: Settings(authenticator = typeof(A))]") == null, "")
 
 
 func _static_physics() -> void:
@@ -1293,6 +1331,8 @@ func _plain_places() -> void:
 	_check("a plain node's place on a body is refused where the code has it", said.size() == 2 and said[0].begins_with("Crate.cs:12 PGD0120 ")
 		and said[0].contains("A in res://main.tscn, which has Crate, is a RigidBody3D") and said[0].contains("Make Crate extend SimulatedRigidBody3D instead of SimulatedIdentity.")
 		and said[1].contains("D in res://main.tscn, which has Sub, is a StaticBody3D") and said[1].contains("Make Crate extend SimulatedStaticBody3D"), "\n    ".join(said))
+	var based := PurrBuildCSharp.place_problems([nodes[3]], "res://main.tscn", by_name).map(func(d: Dictionary) -> String: return "%s:%d %s %s" % [d.file, d.line, d.code, d.message])
+	_check("...and where only the class under it is in the scene", based.size() == 1 and based[0].begins_with("Crate.cs:12 PGD0120 ") and based[0].contains("Make Crate extend SimulatedStaticBody3D"), "\n    ".join(based))
 	var root := Node3D.new()
 	var car := VehicleBody3D.new()
 	car.name = "Car"

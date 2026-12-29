@@ -27209,15 +27209,30 @@ static void gen_movement(gen *g)
     sb *o = &g->c;
     const movements moves = movements_of(g->prog);
     const char *name = type_cname(g->prog->input);
-    sb_printf(o, "// Takes what `in` has of movement out of it, which one tick had. Whether there was any\n"
-                 "static bool purr_input_spend(%s *in)\n{\n    bool moved = false;\n", name);
-    for (int i = 0; i < moves.count; i++) {
-        const type t = moves.items[i].type;
-        const int dim = movement_parts(t);
-        for (int k = 0; k < dim; k++) sb_printf(o, "    moved |= in->%s%s != 0;\n", moves.items[i].at, dim == 1 ? "" : parts[k]);
-        sb_printf(o, "    in->%s = (%s){0};\n", moves.items[i].at, c_type(t));
+    if (inputs_sanitize(g->prog)) {
+        sb_printf(o, "// Whether `in` has any non-zero movement bits\n"
+                     "static bool purr_input_has_movement(const %s *in)\n{\n    uint64_t any = 0;\n", name);
+        for (int i = 0; i < moves.count; i++) {
+            const type t = moves.items[i].type;
+            const int dim = movement_parts(t);
+            if (t.kind == TY_BOOL) {
+                sb_printf(o, "    any |= in->%s != false;\n", moves.items[i].at);
+                continue;
+            }
+            for (int k = 0; k < dim; k++) {
+                const char *part = dim == 1 ? "" : parts[k];
+                if (t.kind == TY_LONG) sb_printf(o, "    any |= (uint64_t)in->%s%s;\n", moves.items[i].at, part);
+                else if (type_is_int_based(t)) sb_printf(o, "    any |= (uint32_t)in->%s%s;\n", moves.items[i].at, part);
+                else if (type_is_double_based(t)) sb_printf(o, "    any |= purr_d_bits(in->%s%s);\n", moves.items[i].at, part);
+                else sb_printf(o, "    any |= purr_f_bits(in->%s%s);\n", moves.items[i].at, part);
+            }
+        }
+        sb_put(o, "    return any != 0;\n}\n\n");
     }
-    sb_put(o, "    return moved;\n}\n\n");
+    sb_printf(o, "// Takes what `in` has of movement out of it, which one tick had\n"
+                 "static void purr_input_spend(%s *in)\n{\n", name);
+    for (int i = 0; i < moves.count; i++) sb_printf(o, "    in->%s = (%s){0};\n", moves.items[i].at, c_type(moves.items[i].type));
+    sb_put(o, "}\n\n");
     sb_put(o, "// As a tick starts: who was given no input for it keeps their last, but not its movement, which the tick it came for had\n"
               "static void purr_inputs_spend(purr_world *w)\n{\n"
               "    for (uint32_t i = 0; i <= PURR_SERVER_INPUT; i++) {\n"
@@ -36836,10 +36851,24 @@ static void gen_game_api(gen *g)
         sb_printf(o, "static void purr_game_world_input(const void *w, uint32_t slot, void *input)\n{\n"
                      "    *(%s *)input = ((const purr_world *)w)->inputs[slot < PURR_SERVER_INPUT ? slot : PURR_SERVER_INPUT];\n}\n\n",
                   in);
+        if (input_needs_repair(input) || inputs_sanitize(prog)) {
+            sb_printf(o, "static void purr_game_sanitize_input(void *input)\n{\n    %s *in = input;\n    *in = ", in);
+            gen_incoming_input(g, o, "*in");
+            sb_put(o, ";\n}\n\n");
+        }
         if (input_moves(prog)) {
-            // (Sanitize saw the movement, so what it made of the rest may not be what it makes of the same without any)
+            // Sanitize saw the movement, so what it made of the rest may not be what it makes of the same without any. And
+            // it can put movement of its own in, which every tick given the input has, and one given none hasn't
             sb_put(o, "static bool purr_game_spend_input(void *input)\n{\n");
-            sb_put(o, inputs_sanitize(prog) ? "    return !purr_input_spend(input);\n}\n\n" : "    purr_input_spend(input);\n    return true;\n}\n\n");
+            if (inputs_sanitize(prog)) {
+                sb_printf(o, "    %s *in = input;\n    const bool moved = purr_input_has_movement(in);\n    purr_input_spend(in);\n"
+                             "    if (moved) return false;\n    const %s given = ", in, in);
+                gen_incoming_input(g, o, "*in");
+                sb_put(o, ";\n    return !purr_input_has_movement(&given);\n}\n\n"
+                          "static void purr_game_clear_movement(void *input)\n{\n    purr_input_spend(input);\n}\n\n");
+            } else {
+                sb_put(o, "    purr_input_spend(input);\n    return true;\n}\n\n");
+            }
             sb_printf(o, "static void purr_game_owe_input(const void *missed, void *input)\n{\n    const %s *from = missed;\n    %s *to = input;\n", in, in);
             const movements moves = movements_of(prog);
             for (int i = 0; i < moves.count; i++) {
@@ -37033,7 +37062,11 @@ static void gen_game_api(gen *g)
         sb_put(o, "    .write_input_delta_bits = purr_game_write_input_delta_bits,\n"
                   "    .read_input_delta_bits = purr_game_read_input_delta_bits,\n");
         sb_put(o, "    .world_input = purr_game_world_input,\n");
-        if (input_moves(prog)) sb_put(o, "    .spend_input = purr_game_spend_input,\n    .owe_input = purr_game_owe_input,\n");
+        if (input_needs_repair(input) || inputs_sanitize(prog)) sb_put(o, "    .sanitize_input = purr_game_sanitize_input,\n");
+        if (input_moves(prog)) {
+            sb_put(o, "    .spend_input = purr_game_spend_input,\n    .owe_input = purr_game_owe_input,\n");
+            if (inputs_sanitize(prog)) sb_put(o, "    .clear_movement = purr_game_clear_movement,\n");
+        }
         if (input_lets_go(prog)) sb_put(o, "    .let_go_inputs = purr_game_let_go_inputs,\n");
         if (input_predicts(prog)) sb_put(o, "    .predict_inputs = purr_game_predict_inputs,\n");
     }

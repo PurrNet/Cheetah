@@ -17,10 +17,11 @@ import {
     type SimPlain, type SimStruct, type SimTreeNode,
 } from "./model.js";
 import { loadsOf, opensRooms, type Load } from "./loads.js";
-import { TILES } from "./physics.js";
+import { markPhysics, PACKAGE, TILE_OUTLINES, TILES } from "./physics.js";
 import { Out, type Origin } from "./out.js";
 import { Tree, type Dispatch, type Picked, type Region, type Variant } from "./tree.js";
 import { Helpers, MATCH_CLOCKS } from "./helpers.js";
+import { Sharing } from "./sharing.js";
 import { isWheel, WHEEL_CHANGES, WHEEL_COMPONENT } from "./wheels.js";
 
 // These Match getters throw as soon as the page reads them, even without a call.
@@ -450,6 +451,7 @@ class Writer {
     private readonly attachParts = new Set<SimEntity>();
     /** The Views, as their methods were lowered. */
     readonly shown: Shown[] = [];
+    private readonly sharing: Sharing;
 
     constructor(
         private readonly checker: ts.TypeChecker,
@@ -458,7 +460,9 @@ class Writer {
         private readonly helpers: Helpers,
         private readonly problems: Problem[],
         private readonly settings: Settings,
-    ) {}
+    ) {
+        this.sharing = new Sharing(checker, classes, helpers);
+    }
 
     write(): Out {
         const out = this.out;
@@ -479,6 +483,7 @@ class Writer {
         if (this.settings.predictionRange !== undefined) out.raw(1, `predictionRange = ${this.settings.predictionRange};`);
         if (this.settings.hostMigration) out.raw(1, "hostMigration = true;");
         if (this.settings.propagateOwnership === false) out.raw(1, "propagateOwnership = false;");
+        out.raw(1, "rightHanded = true;"); // As glTF is, and every renderer the page can have: what a replay is shown by
         out.raw(0, "}");
         out.blank();
         out.raw(0, "scene Main { }");
@@ -533,7 +538,7 @@ class Writer {
         }
         for (const name of [...this.support].sort()) {
             out.blank();
-            for (const line of SUPPORT[name]!) out.line(0, line, null);
+            for (const line of SUPPORT[name]!) out.line(0, markPhysics(line), null);
         }
         for (const name of [...this.customSupport.keys()].sort()) {
             out.blank();
@@ -575,6 +580,8 @@ class Writer {
             }
         }
         this.writeStructs();
+        const declared = out.lines.flatMap(line => /^(?:component|singleton|struct|event|enum|input) @?(\w+)/.exec(line)?.[1] ?? []);
+        out.settle(`Box${this.classes.physics}D`, new Set(declared));
         return out;
     }
 
@@ -640,14 +647,16 @@ class Writer {
                 if (slot.tsName === "TilemapCollider" && !declared.has("PurrTiles")) {
                     declared.add("PurrTiles");
                     this.out.blank();
-                    for (const line of TILES) this.out.line(0, line, slot.node);
+                    for (const line of TILES) this.out.line(0, markPhysics(line), slot.node);
                 }
                 this.out.blank();
                 this.out.line(0, `/// The ${slot.key} of an entity: a ${slot.tsName} that is a part of it, on an entity of its own`, slot.node);
-                this.out.line(0, `component ${slot.part.kept} { Entity<${isWheel(slot) ? WHEEL_COMPONENT : slot.purr}> of; }`, slot.node);
+                this.out.line(0, `component ${slot.part.kept} { Entity<${isWheel(slot) ? WHEEL_COMPONENT : PACKAGE + slot.purr}> of; }`, slot.node);
             }
         }
     }
+
+    private tileOutlines = false;
 
     /** Attaches extra compound / tilemap `Part` shapes to a spawned `defineEntity`. */
     private attachPartsFunction(ent: SimEntity): void {
@@ -662,12 +671,17 @@ class Writer {
             after: [], before: [], isAbstract: false,
         };
         const helper = new Code({
-            checker: this.checker, classes: this.classes, tree: this.tree, helpers: this.helpers,
+            checker: this.checker, classes: this.classes, tree: this.tree, helpers: this.helpers, sharing: this.sharing,
             shownIndex: this.shownIndex, support: this.support, customSupport: this.customSupport, use: () => {}, useAny: () => {},
             started: plain => `${plain.struct.name} { }`, starts: () => [], make: () => "", usePicked: () => "",
         }, dummyMethod, new Out(), this.problems);
         const { params, lines } = helper.compileEntityParts(ent);
         if (!lines.length) return;
+        if (!this.tileOutlines && lines.some(line => line.includes(`${PACKAGE}Chain {`) && line.includes(" PurrTile {"))) {
+            this.tileOutlines = true;
+            out.blank();
+            for (const line of TILE_OUTLINES) out.line(0, markPhysics(line), ent.node.name);
+        }
         out.blank();
         out.line(0, `Entity<${ent.name}> purrAttachParts_${ent.name}(${[`Entity<${ent.name}> owner`, ...params].join(", ")})`, ent.node.name);
         out.line(0, "{", null);
@@ -1092,7 +1106,7 @@ class Writer {
 
     private code(method: SimMethod, out: Out, problems: Problem[] = this.problems, as?: Compile, writing = true, called?: Variant[]): Code {
         const context: Context = {
-            checker: this.checker, classes: this.classes, tree: this.tree, helpers: this.helpers,
+            checker: this.checker, classes: this.classes, tree: this.tree, helpers: this.helpers, sharing: this.sharing,
             shownIndex: this.shownIndex, support: this.support, customSupport: this.customSupport,
             started: plain => this.started(plain, this.startsOf(plain)) ?? `${plain.struct.name} { }`,
             starts: plain => this.startLines(plain),
@@ -1385,7 +1399,7 @@ class Writer {
             out.line(0, `system ${purr}(${params.join(", ")})`, method.node.name);
         } else if (method.kind === "on") {
             const event = method.event === "Started" ? "EarlySpawned"
-                : method.eventChunk && each ? method.event!.replace("Chunks.", "Chunks.Chunk") : method.event!;
+                : method.eventChunk && each ? method.event!.replace("Chunks.", "Chunks.Chunk") : `${method.eventPhysics ? PACKAGE : ""}${method.event!}`;
             if (method.changedField) {
                 out.line(0, `${method.isAsync ? "async " : ""}event(${event} purrChange) ${purr}(${params.join(", ")})`,
                          method.node.name);

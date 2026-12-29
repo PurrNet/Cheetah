@@ -2510,6 +2510,8 @@ typedef struct program {
     bool owners_alone;         // propagateOwnership = false: an owner is its entity's alone, not its children's too
     bool z_up;                 // zUp: the host's world is z up and looks along x, as Unreal's
     float meter;               // meter: how many of the game's units one is, 1 where not said
+    bool right_handed;         // rightHanded: its z goes the other way than Unity's, as Godot's and Three.js's
+    bool y_down;               // yDown: its y goes down, as Godot's 2D
     loc host_migration_at;
     bool delay_prediction;     // prediction = Prediction.Delay: clients never predict (purr_prediction)
     bool owned_prediction;     // Prediction.Owned: predict owned entities and descendants

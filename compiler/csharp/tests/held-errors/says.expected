@@ -1,0 +1,14 @@
+# What a message advises, where the advice is the point: `<ID> <text>`, a diagnostic of that id whose message has
+# the text, or `<ID> <text> >> <text>`, one that has both in that order (compiler/csharp/Cli/Program.cs,
+# CheckErrors). Shelf.cs raises each.
+
+PCS0401 `kept` would have a copy of each `Bag` in `bags` with its own `items`, and code changes one later. >> `kept.Clear(); foreach (var one in bags) kept.Add(new Bag { n = one.n, items = new List<int>(one.items) });`
+PCS0401 in `bags` >> `kept.Clear(); foreach (var one in bags.Where(b => b.n > 5)) kept.Add(
+PCS0401 each `Bag` in `bags` (by `Heavy()`) >> foreach (var one in Heavy()) kept.Add(
+PCS0401 (`List<int>`), or give each copy its own lists: `foreach (var one in bags.Take(2)) kept.Add(
+PCS0401 `kept` would have a copy of one `Bag` in `bags` >> Give the copy lists of its own: `new Bag { n = bag.n, items = new List<int>(bag.items) }`, or keep one and its index.
+PCS0401 `byId` would have a copy of each `Bag` >> indexes or keys in the other, or give each copy its own lists: `new Bag { n = one.n, items = new List<int>(one.items) }`.
+PCS0402 `shown` would have a copy of each list in `rows` >> `shown.Clear(); foreach (var one in rows) shown.Add(new List<int>(one));`
+PCS0402 `last` would have a copy of the list `counts` (by `Counts()`) >> Store a copy: `new List<int>(Counts())`.
+PCS0401 `heavy` would have a copy of each `Bag` in `bags` >> (`bags[0].items.Add(2)`) changes one. In C# both would change. Make `heavy` after that line, or use `bags` itself.
+PCS0401 `copy` would have a copy of each `Bag` in `bags` >> (`Fill(copy)`) changes one.

@@ -742,7 +742,9 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	# Emit scene.purr beside game.purr.
 	var before_emit := _errors()
 	var scene_purr := _emit_scene_purr(game_text, scene_nodes, fixed_nodes, joint_nodes, resolved_scenes, heard_events, phys_mode, levels, spawned)
+	godot_json["pixels"] = PurrLower.pixels(_flat_places(phys_mode, scene_nodes + fixed_nodes, resolved_scenes))
 	diagnostics.append_array(_navigation.problems(true))
+	_settings_unused(game_text)
 	if _errors() == before_emit:
 		for n: Dictionary in with_nested + resolved_scenes.map(func(made: Dictionary) -> Dictionary: return made.root):
 			for cls: String in _classes_on(n):
@@ -825,6 +827,7 @@ static func _spawned_root(i: int, s: Dictionary) -> String:
 var _level_text := ""
 var _src_dir := ""
 const CHANGE := "GetTree().ChangeSceneToFile"
+const DEFAULT_TICK_RATE := 60   # A match's whose settings, in code, say none (SettingsAttribute.tickRate)
 # A scene change the lowered game's text names a scene in: a path, or a PackedScene field
 static var LEVEL_CALLS := RegEx.create_from_string("Godot\\.Levels\\.(Named|FieldScene)\\(\"((?:[^\"\\\\]|\\\\.)*)\"\\)")
 
@@ -905,14 +908,68 @@ static func _level_scenes(by_path: Dictionary, by_name: Dictionary) -> Array:
 	return _build().new()._level_scenes(func(root: Node) -> Dictionary: return _simulated(root, by_path, by_name))
 
 
-# A problem of a scene change, said at the C# line it came from: the lowered game's line found in game.purr.map
+# A problem of a scene change, said at the C# line it came from
 func _level_problem(game_text: String, at: int, message: String) -> void:
-	var line := game_text.substr(0, at).count("\n") + 1
-	var place := PurrLineMap.read(_src_dir.path_join("game.purr.map")).at(line)
-	if place.is_empty():
-		place = {"file": "", "line": 0, "col": 0}
+	var place := _place(game_text, at)
 	diagnostics.append({"file": place.file, "line": place.line, "col": place.col, "severity": "error", "code": "PGC0009",
 		"message": message, "notes": []})
+
+
+# The C# line the lowered game's character `at` came from, by game.purr.map
+func _place(game_text: String, at: int) -> Dictionary:
+	var place := PurrLineMap.read(_src_dir.path_join("game.purr.map")).at(game_text.substr(0, at).count("\n") + 1)
+	return place if not place.is_empty() else {"file": "", "line": 0, "col": 0}
+
+
+# Where the game's `[assembly: Settings(...)]` was lowered to, null for a game without one. It is all of the game's
+# settings: the project's are the match's only where there is none
+static func _settings_block(game_text: String) -> RegExMatch:
+	return RegEx.create_from_string("(?ms)^settings\\b.*?\\}[ \\t]*$").search(game_text)
+
+
+# Warns of what Project Settings has for the match in a game whose settings are in code, where it does nothing
+func _settings_unused(game_text: String) -> void:
+	var block := _settings_block(game_text)
+	if block == null:
+		return
+	var place := _place(game_text, block.get_start())
+	for message in settings_unused(block.get_string(), PurrAuthentication.named() != "" and PurrServerAuth.in_csharp()):
+		diagnostics.append({"file": place.file, "line": place.line, "col": place.col, "severity": "warning", "code": "",
+			"message": message, "notes": []})
+
+
+## What to say of the project's settings that `block`, the game's own, puts out of use: the changed ones that the match
+## doesn't have. `script_unused`: a class of the game's C# checks who joins, and not the script the project's name
+static func settings_unused(block: String, script_unused: bool) -> PackedStringArray:
+	var had := PackedStringArray()
+	for one: Array in [["Max Players", _build().MAX_PLAYERS, "maxPlayers", str(PurrLower.DEFAULT_MAX_PLAYERS)], ["Timeout", _build().TIMEOUT, "timeout", str(PurrLower.DEFAULT_TIMEOUT)],
+			["Host Migration", _build().HOST_MIGRATION, "hostMigration", "false"], ["Propagate Ownership", _build().PROPAGATE_OWNERSHIP, "propagateOwnership", "true"],
+			["Max Rewind", _build().MAX_REWIND, "maxRewind", "0"], ["Prediction", _build().PREDICTION, "prediction", "Rollback"]]:
+		if not ProjectSettings.has_setting(one[1]):
+			continue
+		var value := str(ProjectSettings.get_setting(one[1]))
+		if one[0] == "Prediction":
+			value = PurrLower.PREDICTIONS[clampi(value.to_int(), 0, PurrLower.PREDICTIONS.size() - 1)]
+		var code := RegEx.create_from_string("\\b%s = ([^;]+);" % one[2]).search(block)
+		var match_has := code.get_string(1).trim_prefix("Prediction.") if code != null else one[3] as String
+		if not _same_setting(value, one[3]) and not _same_setting(value, match_has):
+			had.append("%s (%s)" % [one[0], {"true": "on", "false": "off"}.get(value, value)])
+	if script_unused:
+		had.append("Authenticator (%s)" % PurrAuthentication.named())
+	var said := PackedStringArray()
+	if not had.is_empty():
+		var one := had.size() == 1
+		said.append("%s in Project Settings > Cheetah %s nothing, because the game sets its settings in code. Set %s in `[assembly: Settings(...)]`, or reset %s in Project Settings" \
+			% [", ".join(had), "does" if one else "do", "it" if one else "them", "it" if one else "them"])
+	if PurrLower.tick_rate() != DEFAULT_TICK_RATE and not block.contains("tickRate"):
+		said.append("The match runs at %d ticks a second, and not at Godot's Physics Ticks per Second (%d), because the game sets its settings in code without a tick rate. Write `tickRate = %d` in `[assembly: Settings(...)]` for Godot's, or `tickRate = %d` to keep this one" \
+			% [DEFAULT_TICK_RATE, PurrLower.tick_rate(), PurrLower.tick_rate(), DEFAULT_TICK_RATE])
+	return said
+
+
+# Whether two settings' values, written out, are one: a number may be written in more than one way
+static func _same_setting(a: String, b: String) -> bool:
+	return a == b or a.is_valid_float() and b.is_valid_float() and is_equal_approx(a.to_float(), b.to_float())
 
 
 # Keep scenery in its original spawn order. Only local contact listeners need its node
@@ -1298,7 +1355,7 @@ func _read_scene(root: Node, by_path: Dictionary, by_name: Dictionary, shapes: A
 		if pedals != "":
 			diagnostics.append({"file": file, "line": 0, "col": 0, "severity": "error", "code": "PGD0128", "message": pedals, "notes": []})
 		if PurrLower._still(n):
-			n["scriptless_static"] = (node is StaticBody2D or node is StaticBody3D) and node.get_script() == null
+			n["scriptless_static"] = (node is StaticBody2D or node is StaticBody3D or node is CSGShape3D or node is GridMap) and node.get_script() == null
 			fixed_nodes.append(n)
 		else:
 			scene_nodes.append(n)
@@ -1333,7 +1390,7 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 	_shapes_sized = PurrLowerShape.sizes(game_text)
 	_links = PurrLower.new()
 	_link_types = _node_field_types(game_text)
-	var has_settings := RegEx.create_from_string("(?m)^settings\\b").search(game_text) != null
+	var has_settings := _settings_block(game_text) != null
 	var scene_match := RegEx.create_from_string("(?m)^scene\\s+(\\w+)").search(game_text)
 	var has_scene := scene_match != null
 	var scene_name := scene_match.get_string(1) if has_scene else "Main"
@@ -1343,6 +1400,7 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 
 	var out := PackedStringArray()
 	out.append("// Generated from the main scene and PackedScenes by Purr's Godot C# addon. Do not edit.")
+	out.append("settings {%s }" % PurrLower.world_settings(_flat_places(phys_mode, scene_nodes + fixed_nodes, resolved_scenes)))
 	if not has_settings:
 		var title: String = str(ProjectSettings.get_setting("application/config/name", "Game")).replace("\\", "\\\\").replace("\"", "\\\"")
 		var max_p := maxi(int(ProjectSettings.get_setting(_build().MAX_PLAYERS, PurrLower.DEFAULT_MAX_PLAYERS)), 1)
@@ -1755,6 +1813,12 @@ static func _body_physics(nodes: Array, scenes: Array, fixed: Array) -> String:
 			if not (n.body as Dictionary).is_empty():
 				return "2d" if n.flat else "3d"
 	return "none"
+
+
+# Whether the match is in 2D (PurrLower.flat_places): its bodies are, or with none, what's in it is, and nothing in 3D
+static func _flat_places(phys_mode: String, nodes: Array, scenes: Array) -> bool:
+	var placed := nodes + scenes
+	return phys_mode == "2d" or phys_mode == "none" and not placed.is_empty() and placed.all(func(n: Dictionary) -> bool: return n.get("flat", false))
 
 
 static func _with_nested(scene_nodes: Array, resolved_scenes: Array) -> Array:

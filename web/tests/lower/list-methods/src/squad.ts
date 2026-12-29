@@ -51,6 +51,12 @@ export class Squad extends Simulated {
         const spread = this.times.reduce((all, t) => { all.push(t + most); return all; }, [] as number[]);
         this.times = [...spread];
 
+        // ...and a new list of one and more, or of two
+        this.scores = [...this.scores, 3];
+        this.slots = [{ id: 0, weight: 1, name: "new" }, ...this.slots];
+        this.times = [0.5, 1, ...this.times, most, ...spread];
+        for (const s of [...this.scores, 4]) this.average += s;
+
         // The first that passes, which may not be there
         const hurt = this.units.find(u => u.hp < 5);
         if (hurt) hurt.heal();

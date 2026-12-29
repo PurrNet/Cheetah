@@ -51,13 +51,15 @@ A field you leave out keeps its default.
 
 A game with no `[assembly: Settings(...)]` takes **Project Settings > Cheetah**, as GDScript does (below): Max
 Players (16 unless you change it), Timeout, Host Migration, Propagate Ownership, Max Rewind and Prediction. It ticks at Godot's own rate, **Physics > Common >
-Physics Ticks per Second**. Once the game has the attribute, the attribute is all its settings: a field it leaves out
-has the attribute's default, not the Project Settings' value. The game's title is Godot's **Application > Config > Name**.
+Physics Ticks per Second**. Once the game has the attribute, whatever it sets, the attribute is all its settings: a
+field it leaves out has the attribute's default, not the Project Settings' value, and the tick rate is 60 unless it sets
+`tickRate`. The build warns you of each project setting that then does nothing. Only an **Authenticator** script named
+there is still asked, unless the attribute names a class. The game's title is Godot's **Application > Config > Name**.
 
 For a headless build, set `cheetah/max_players` in `project.godot` before building. For example, to allow eight
 players, put `max_players=8` under `[cheetah]`. The other keys are `cheetah/timeout` (seconds),
 `cheetah/host_migration`, `cheetah/propagate_ownership`, `cheetah/max_rewind` (seconds), `cheetah/prediction` (`0` Rollback, `1` Delay, `2` Owned),
-`cheetah/correction_smoothing`, `cheetah/authenticator`, `cheetah/debug/desync_check` and `cheetah/debug/resume_match`.
+`cheetah/correction_smoothing`, `cheetah/separate_thread`, `cheetah/authenticator`, `cheetah/debug/desync_check` and `cheetah/debug/resume_match`.
 
 ## Other players overshoot when they stop
 
@@ -68,3 +70,26 @@ see them go a little too far and ease back. Your own player never does this. To 
   in the past. So is everything else you don't own: a ball you push moves once the host has confirmed it.
 - **Guess less**: give your own input an `Extrapolate` method ([Input](input.md#guess-less-of-another-players-input)).
 - **Ease back more softly**: set **Correction Smoothing** to `2`. They still go as far.
+
+## Run the simulation on its own thread
+
+A tick that takes long holds up the frame it runs in. That shows most on a client, which runs several ticks again when a
+guess was wrong. With a **separate thread**, your game keeps drawing while the simulation works.
+
+It is off by default, as it has a cost: everything you see is one frame later, your own input included, and later still
+while ticks are slow. Turn it on if the profiler shows frames held up by the simulation. A game whose ticks are short
+gains nothing from it. Each player can have their own setting.
+
+```csharp
+public partial class ThreadOption : Node
+{
+    // The toggled signal of a check button in your options menu calls this
+    public void Set(bool on) => Session.SeparateThread = on;
+}
+```
+
+The value it starts with is **Project Settings > Cheetah > Separate Thread**. It does nothing in a web build.
+
+Your own scripts work as before. A command you send while a tick runs goes out right after it. Most other calls on the
+session wait for that tick, so call them only when something happens, and not every frame. A component your code reads for
+the first time can take a frame more to have its values.

@@ -4,6 +4,7 @@ using Box3D;
 settings
 {
     title = "queries";
+    rightHanded = true;
 }
 
 scene Main { }

@@ -1,0 +1,31 @@
+// Spawn(prefab, ifPresent: Component { ... }): the values are set on the root's component where the prefab has one, and
+// a prefab without it is made without it. Through a value, each prefab it can name is asked, so a component set this way
+// makes no new combination of components.
+
+component Enemy { int rank; }
+component Health { int hp = 10; int armor = 3; }
+component Maker { Prefab any; int by; }
+
+scene Main { }
+
+prefab Wolf { Enemy { rank = 1 }; Health { hp = 20 }; }
+prefab Stone { Enemy { rank = 2 }; }
+prefab Den { Maker { any = Wolf, by = 1 }; }
+prefab Quarry { Maker { any = Stone, by = 1 }; }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Den);
+    Spawn(Quarry);
+}
+
+event(EarlySpawned) Make(Maker maker)
+{
+    Spawn(maker.any, ifPresent: Health { armor = 7 }, Enemy { rank = 10 });
+}
+
+event(EarlySpawned) Named(with Main)
+{
+    Spawn(Wolf, ifPresent: Health { armor = 8 });
+    Spawn(Stone, ifPresent: Health { armor = 8 });
+}

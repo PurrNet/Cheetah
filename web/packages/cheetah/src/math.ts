@@ -152,13 +152,14 @@ export class Quat {
         return Quat.axisAngle(Vec3.up, y).mul(Quat.axisAngle(Vec3.right, x)).mul(Quat.axisAngle(Vec3.forward, z));
     }
 
-    /** The rotation that faces +z along `forward`, with +y toward `up`. */
+    /** The rotation that faces +z along `forward`, with +y toward `up`. Along `up` itself, it's the shortest turn from +z. */
     static lookRotation(forward: Vec3, up: Vec3 = Vec3.up): Quat {
         const f = forward.normalized();
-        if (f.lengthSq() === 0) return Quat.identity;
-        let r = up.cross(f);
-        if (r.length() < 1e-5) r = Math.abs(f.y) < 0.9 ? Vec3.up.cross(f) : Vec3.right.cross(f);
-        r = r.normalized();
+        if (!(f.lengthSq() > 0)) return Quat.identity;
+        const side = up.normalized().cross(f);
+        // The match's own answer there, purr_fromto_q(+z, forward) in engine/include/purr/math.h
+        if (!(side.lengthSq() >= 1e-10)) return f.x === 0 && f.y === 0 && f.z < 0 ? new Quat(0, 1, 0, 0) : Quat.shortest(f);
+        const r = side.normalized();
         const u = f.cross(r);
         const m00 = r.x, m01 = u.x, m02 = f.x, m10 = r.y, m11 = u.y, m12 = f.y, m20 = r.z, m21 = u.z, m22 = f.z;
         const trace = m00 + m11 + m22;
@@ -176,6 +177,13 @@ export class Quat {
         }
         const s = Math.sqrt(1 + m22 - m00 - m11) * 2;
         return new Quat((m02 + m20) / s, (m12 + m21) / s, s / 4, (m10 - m01) / s);
+    }
+
+    /** The shortest turn from +z to `f`, which has length 1 and isn't -z. */
+    private static shortest(f: Vec3): Quat {
+        // Near -z, 1 + f.z would round to 0 where the turn's sideways part still says which way it goes
+        const w = f.z < 0 ? Math.hypot(f.x, f.y) / Math.sqrt(2 * (1 - f.z)) : Math.sqrt((1 + f.z) / 2);
+        return new Quat(-f.y / (2 * w), f.x / (2 * w), 0, w);
     }
 
     /** Applies `q`'s rotation, then this one. */

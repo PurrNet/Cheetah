@@ -4099,7 +4099,8 @@ static void CheckLargeLevel(UWorld* World)
 	}
 }
 
-static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, const FString& Only)
+// Share: every third of them from the second is 2/3, for a run split over several machines
+static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, const FString& Only, const FString& Share)
 {
 	const TPair<const TCHAR*, TFunction<void()>> All[] = {
 		{ TEXT("LargeLevel"), [&] { CheckLargeLevel(World); } },
@@ -4189,10 +4190,16 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 	};
 	TArray<FString> Names;
 	Only.ParseIntoArray(Names, TEXT(","));
+	FString Mine, Of;
+	const bool bShared = Share.Split(TEXT("/"), &Mine, &Of);
+	int32 At = 0;
 	for (const TPair<const TCHAR*, TFunction<void()>>& One : All)
 	{
-		if (Only.IsEmpty() || Names.Remove(One.Key))
+		const bool bMine = !bShared || At % FCString::Atoi(*Of) == FCString::Atoi(*Mine) - 1;
+		At++;
+		if (Only.IsEmpty() ? bMine : Names.Remove(One.Key) > 0)
 		{
+			UE_LOG(LogTemp, Display, TEXT("PURR_TEST ran %s"), One.Key);
 			TSet<AActor*> Before;
 			for (TActorIterator<ASimulatedActor> Actor(World); Actor; ++Actor)
 			{
@@ -4216,16 +4223,21 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 	Check(Names.IsEmpty(), TEXT("each check that was asked for is one there is"));
 }
 
-void CheckBlueprints(UGameInstance* Game, UWorld* World, const FString& Only)
+void CheckBlueprints(UGameInstance* Game, UWorld* World, const FString& Only, const FString& Share)
 {
 	if (!Only.IsEmpty())
 	{
-		CheckAlso(Game, Game->GetSubsystem<UPurrMatch>(), World, Only);
+		CheckAlso(Game, Game->GetSubsystem<UPurrMatch>(), World, Only, FString());
 		return;
 	}
 	for (TActorIterator<ASimulatedActor> Actor(World); Actor; ++Actor)
 	{
 		Actor->Destroy();
+	}
+	if (!Share.IsEmpty() && !Share.StartsWith(TEXT("1/"))) // The first share's are those below
+	{
+		CheckAlso(Game, Game->GetSubsystem<UPurrMatch>(), World, Only, Share);
+		return;
 	}
 	CheckMadeEvents(Game->GetSubsystem<UPurrMatch>(), World); // First: with none of the project's C++, no Blueprint may be there that needs it
 	CheckMadeResult(Game->GetSubsystem<UPurrMatch>(), World);
@@ -4506,7 +4518,7 @@ void CheckBlueprints(UGameInstance* Game, UWorld* World, const FString& Only)
 	Other->Destroy();
 
 	// With no Blueprint of the above in the level: the project's C++ alone is nearly all the components a match may have
-	CheckAlso(Game, Match, World, FString());
+	CheckAlso(Game, Match, World, FString(), Share);
 	Actor = World->SpawnActor<AActor>(ChildClass);
 
 	// What the match can't do is said on its node, and taken back once it's mended

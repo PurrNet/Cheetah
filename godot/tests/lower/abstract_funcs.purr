@@ -1,0 +1,94 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Magnet
+{
+    Entity pulls;
+    int score = 0;
+}
+
+[Tick]
+system Magnet__pull(mut Magnet magnet, World world)
+{
+    if (world.Exists(magnet.pulls))
+    {
+        magnet.score += (Pickup_points_any() at magnet.pulls);
+        Pickup_take_any(2) at magnet.pulls;
+    }
+}
+
+component Pickup
+{
+    int taken = 0;
+}
+
+[Tick]
+system Pickup__count(mut Pickup pickup, mut Transform transform, without Coin)
+{
+    pickup.taken += Pickup_points();
+    Pickup_take(1);
+    transform.localPosition += Pickup_push(0.5);
+}
+
+int Pickup_points()
+{
+    return default;
+}
+
+float3 Pickup_push(float by)
+{
+    return default;
+}
+
+void Pickup_take(int by)
+{
+}
+
+component Coin
+{
+    int bonus = 5;
+}
+
+[Tick]
+system Coin__count(with Coin, mut Pickup pickup, mut Transform transform)
+{
+    pickup.taken += Coin_points();
+    Coin_take(1);
+    transform.localPosition += Coin_push(0.5);
+}
+
+int Coin_points() given (Coin coin)
+{
+    return coin.bonus;
+}
+
+float3 Coin_push(float by)
+{
+    return float3(by, 0, 0);
+}
+
+void Coin_take(int by) given (mut Coin coin)
+{
+    coin.bonus -= by;
+}
+
+int Pickup_points_any() given (Entity<Pickup> purrTarget) = Coin: Coin_points, Pickup_points;
+
+void Pickup_take_any(int by) given (Entity<Pickup> purrTarget) = Coin: Coin_take, Pickup_take;
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

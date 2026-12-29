@@ -13,7 +13,7 @@ import {
 import { Families, isNull, type Declared, type Runs } from "./families.js";
 import {
     ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BEHAVIOR_STATUS, BODY_TYPE, BOOL, CAR_DRIVE, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, NAV_PATH_STATUS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID,
-    articled, CARRIED, docOf, FunctionNames, problemAt, purrType, purrWord, sameType, schemaName, spoken,
+    articled, CARRIED, docOf, PACKAGE, FunctionNames, problemAt, purrType, purrWord, sameType, schemaName, spoken,
     holdsText, holdsWheel, WHEEL,
     type MethodKind, type PType, type Problem, type SimTreeNode, type SimClass, type SimEntity, type SimEntitySlot, type SimPlain, type SimStruct,
     type SimField, type SimMethod, type SimParam,
@@ -737,7 +737,13 @@ export class Classes {
         }
         if (!ts.isCallExpression(n) || !ts.isPropertyAccessExpression(n.expression)) return null;
         const plain = this.plainRuns(n.expression.name);
-        return (plain ? plain.cases.some(c => plainly(c.body)) : methods(n.expression.name.text)) ? n.expression.expression : null;
+        return (plain ? plain.cases.some(c => plainly(c.body)) : methods(n.expression.name.text) && !this.isVector(n.expression.expression)) ? n.expression.expression : null;
+    }
+
+    /** Whether TypeScript has `node` as a vector or a rotation, whose methods all give another: a Vec3's add() isn't a Set's. */
+    private isVector(node: ts.Expression): boolean {
+        const type = this.checker.getNonNullableType(this.checker.getTypeAtLocation(node));
+        return ["Vec2", "Vec3", "Quat"].includes(ownName(this.checker, type.getSymbol()) ?? "");
     }
 
     /** Whether `e`, in a plain class's method, is the object it's called on or something in it. */
@@ -983,14 +989,50 @@ export class Classes {
         }
     }
 
-    /** Which physics body dimension (if any) a Simulated class is composed with in a `defineEntity` bundle. */
-    bodyDimFor(cls: SimClass): PhysicsDim | null {
-        for (const ent of this.entities) {
-            if (ent.hasBody && ent.physics && ent.slots.some(s => s.kind === "simulated" && s.cls === cls)) {
-                return ent.physics;
+    private readonly bodies = new Map<SimClass, { readonly dim: PhysicsDim | null; readonly some: boolean }>();
+    private spawnedAlone: Set<SimClass> | null = null;
+
+    /** The bodies of `cls`'s objects, those of the classes under it too: `some` where other objects of it have none. */
+    private bodiesOf(cls: SimClass): { readonly dim: PhysicsDim | null; readonly some: boolean } {
+        const known = this.bodies.get(cls);
+        if (known) return known;
+        const under = (c: SimClass | null): boolean => !!c && (c === cls || under(c.base));
+        const on = this.entities.filter(ent => ent.slots.some(s => s.kind === "simulated" && under(s.cls)));
+        const dim = on.find(ent => ent.hasBody && ent.physics)?.physics ?? null;
+        const found = { dim, some: dim !== null && (on.some(ent => !ent.hasBody) || [...this.alone()].some(under)) };
+        this.bodies.set(cls, found);
+        return found;
+    }
+
+    /** The classes the game spawns by themselves, `Spin.spawn()`: an entity with a Transform and no body. */
+    private alone(): Set<SimClass> {
+        if (this.spawnedAlone) return this.spawnedAlone;
+        const alone = this.spawnedAlone = new Set<SimClass>();
+        const visit = (node: ts.Node): void => {
+            if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "spawn") {
+                const cls = this.classOf(this.checker.getSymbolAtLocation(node.expression.expression));
+                if (cls) alone.add(cls);
             }
-        }
-        return null;
+            node.forEachChild(visit);
+        };
+        for (const file of this.files) visit(file);
+        return alone;
+    }
+
+    /** The dimension of the physics body that objects of `cls` have, of it or of a class under it: null where none has one. */
+    bodyDimFor(cls: SimClass): PhysicsDim | null {
+        return this.bodiesOf(cls).dim;
+    }
+
+    /** Whether some objects of `cls` have a body and others don't, so that only each object says where its place is. */
+    bodyOnSome(cls: SimClass): boolean {
+        return this.bodiesOf(cls).some;
+    }
+
+    /** Whether an entity can't be under another as one of `cls`: every one has a body, or one that `cls` itself is on does. */
+    noParentFor(cls: SimClass): boolean {
+        const { dim, some } = this.bodiesOf(cls);
+        return dim !== null && (!some || this.entities.some(ent => ent.hasBody && ent.slots.some(s => s.kind === "simulated" && s.cls === cls)));
     }
 
     private scanPhysics(node: ts.Node): void {
@@ -1414,7 +1456,7 @@ export class Classes {
                                     `${written}(Stages.Physics) needs Physics3D or Physics2D, and this game uses neither`));
                                 continue;
                             }
-                            add(["PhysicsStages.Step"]);
+                            add([`${PACKAGE}PhysicsStages.Step`]);
                             continue;
                         }
                         if (stage === "Animation") {

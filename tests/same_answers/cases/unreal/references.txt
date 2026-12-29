@@ -373,3 +373,18 @@ UPROPERTY() TArray<int32> Ages;
 Ages.Add(1); Ages.Add(2);
 for (int32& Age : Ages) { Ages[0] += 1; Say(Age); }
 for (const int32 Age : Ages) { Ages[1] += 1; Say(Age); }
+
+### ListPickedNew
+// class
+UPROPERTY() TArray<int32> Kept;
+int32 Total(const TArray<int32>& Xs) { int32 T = 0; for (int32 X : Xs) T = T * 10 + X; return T; }
+// run
+Kept.Add(5);
+for (int32 N = 0; N < 4; N++)
+{
+    TArray<int32> Picked = N % 2 == 0 ? TArray<int32>{ 1, N } : TArray<int32>{};
+    Kept = N == 1 ? TArray<int32>{ 8, N } : Kept;
+    Say(Total(Picked));
+    Say(Total(Kept));
+    Say(Total(N < 2 ? TArray<int32>{} : TArray<int32>{ 4 }));
+}

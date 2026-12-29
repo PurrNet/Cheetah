@@ -360,7 +360,7 @@ namespace PurrNet.Cheetah.Editor
 
         // Unity may wait for focus before importing an external save. Let the usual build debounce
         // run while the programmer stays in the IDE. Only the editor thread may touch Unity's API.
-        static readonly Dictionary<string, FileSystemWatcher> libraries = new Dictionary<string, FileSystemWatcher>();
+        static readonly Dictionary<string, PurrFolderWatch> libraries = new Dictionary<string, PurrFolderWatch>();
         static readonly List<string> missingLibraries = new List<string>();
         static double retryLibrariesAt;
         static int libraryChanged;
@@ -442,25 +442,12 @@ namespace PurrNet.Cheetah.Editor
             foreach (var dir in roots)
             {
                 if (libraries.ContainsKey(dir)) continue;
-                FileSystemWatcher watcher = null;
                 try
                 {
-                    watcher = new FileSystemWatcher(dir)
-                    {
-                        IncludeSubdirectories = true,
-                        NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite
-                    };
-                    watcher.Changed += LibraryChanged;
-                    watcher.Created += LibraryChanged;
-                    watcher.Deleted += LibraryChanged;
-                    watcher.Renamed += LibraryChanged;
-                    watcher.Error += WatchFailed;
-                    watcher.EnableRaisingEvents = true;
-                    libraries.Add(dir, watcher);
+                    libraries.Add(dir, new PurrFolderWatch(dir, LibraryChanged, WatchFailed));
                 }
                 catch (Exception e) when (e is IOException || e is NotSupportedException || e is UnauthorizedAccessException || e is ArgumentException)
                 {
-                    watcher?.Dispose();
                     if (dir != assets)
                         Debug.LogWarning($"Purr: can't watch {dir} for package changes ({e.Message}). Use Build now after editing it.");
                 }
@@ -489,27 +476,24 @@ namespace PurrNet.Cheetah.Editor
              string.Equals(Path.GetFileName(path), "purr.packages", StringComparison.OrdinalIgnoreCase)) && !BuildCache(path);
 
         // Whether purr reads the file: `name` is its path in the folder that's watched. Also a package's C and assets,
-        // wherever the package is
+        // wherever the package is. Of a folder that's gone (it ends with '/'), whether it may have read one of its files
         static bool Reads(string name, string path)
         {
             if (name == null || BuildCache(name)) return false;
             path = path.Replace('\\', '/');
-            return LibrarySource(name) || Array.Exists(packageReads, read => read.Has(path));
+            return LibrarySource(name) || Array.Exists(packageReads, read => path.EndsWith("/", StringComparison.Ordinal) ? read.In(path) : read.Has(path));
         }
 
-        static void LibraryChanged(object sender, FileSystemEventArgs change)
+        static void LibraryChanged(string name, string path, bool gone)
         {
             // A new .purr file saved from the IDE may not be in Unity's asset index yet.
-            var source = LibrarySource(change.Name);
-            if (change.ChangeType != WatcherChangeTypes.Deleted && source
-                && change.FullPath.Replace('\\', '/').StartsWith(assetsRoot, StringComparison.OrdinalIgnoreCase))
-                savedSource = change.FullPath;
-            if (Reads(change.Name, change.FullPath) || (change is RenamedEventArgs moved && Reads(moved.OldName, moved.OldFullPath)))
-                System.Threading.Interlocked.CompareExchange(ref libraryChanged, 1, 0);
+            if (!gone && LibrarySource(name) && path.Replace('\\', '/').StartsWith(assetsRoot, StringComparison.OrdinalIgnoreCase))
+                savedSource = path;
+            if (Reads(name, path)) System.Threading.Interlocked.CompareExchange(ref libraryChanged, 1, 0);
         }
 
         // A buffer overflow drops an unknown set of edits. Invalidate once and reattach the watchers.
-        static void WatchFailed(object sender, ErrorEventArgs error)
+        static void WatchFailed()
         {
             System.Threading.Interlocked.Exchange(ref libraryChanged, 2);
         }
@@ -519,6 +503,7 @@ namespace PurrNet.Cheetah.Editor
 
         static void Update()
         {
+            foreach (var watch in libraries.Values) watch.Look();
             var changed = System.Threading.Interlocked.Exchange(ref libraryChanged, 0);
             if (changed == 2)
             {
@@ -835,9 +820,9 @@ namespace PurrNet.Cheetah.Editor
             if (PurrSaid.Kept(SessionState.GetString(ErrorsKey, "")).Exists(RefusedForLack)) SessionState.SetBool(ChangedKey, true);
         }
 
-        // The project's settings purr reads (compiler/cli/unity_physics.inc, unity_physics2d.inc, unity_input.inc and
-        // unity_assets.c), which Unity imports nothing for as they change
-        static readonly string[] settingsRead = { "DynamicsManager", "Physics2DSettings", "TagManager", "InputManager", "EditorBuildSettings" };
+        // The project's settings purr reads (compiler/cli/unity_physics.inc, unity_physics2d.inc, unity_input.inc,
+        // unity_match.inc and unity_assets.c), which Unity imports nothing for as they change
+        static readonly string[] settingsRead = { "DynamicsManager", "Physics2DSettings", "TagManager", "InputManager", "EditorBuildSettings", "PurrCheetahMatch" };
 
         // What a build is of, in a few bytes: purr itself, the project's settings, and what the compile wrote of the
         // game's C# (by what it says, so a compile that writes the same again is no change). The project's own files
@@ -925,8 +910,7 @@ namespace PurrNet.Cheetah.Editor
             Array.Sort(files, StringComparer.Ordinal);
             foreach (var file in files)
             {
-                // Only files Unity compiles or resolves as a package need a refresh/compile: schema.json and
-                // components.json are purr's own records and must not trigger a Unity refresh or domain reload.
+                // Only files Unity compiles or resolves as a package need a refresh/compile
                 if (!file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
                     && !file.EndsWith(".asmdef", StringComparison.OrdinalIgnoreCase)
                     && !string.Equals(Path.GetFileName(file), "package.json", StringComparison.OrdinalIgnoreCase))

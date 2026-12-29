@@ -4,11 +4,10 @@
 
 #include "unity_mapping.h"
 
-// The game's C# for Unity's Purr package, which purr unity writes into the project's Packages/dev.purrnet.cheetah.generated beside the
-// schema, so it never waits on Unity compiling (a project whose scripts use the game's types compiles once they're
+// The game's C# for Unity's Purr package, which purr unity writes into the project's Packages/dev.purrnet.cheetah.generated, so it never waits on Unity compiling (a project whose scripts use the game's types compiles once they're
 // there): a PurrComponent for each of the game's match components (Components/<namespaces>/<Name>.cs, a file each, as
 // Unity finds a component's script by its file's name, its .meta's GUID made from its Purr name so scenes and prefabs
-// keep it), the other types as structs laid out as the game's C lays them out (PurrGame.cs), and components.json,
+// keep it), the other types as structs laid out as the game's C lays them out (PurrGame.cs). Apart from it, components.json,
 // which the converter (unity_assets.c) reads the components' serialized fields by. A component's fields are what's
 // authored outside Play and its entity's values in Play (dev.purrnet.cheetah's PurrComponent).
 
@@ -31,6 +30,20 @@ bool unity_code_write(const char *dir, const char *schema, const char *outline, 
 // The same, but taking no component script away: from a build of the game's declarations alone (purr unity
 // --declarations), which leaves out components only its code gives entities (Owner), whose scripts then stay.
 bool unity_code_add(const char *dir, const char *schema, const char *outline, const unity_package *packages, int package_count);
+
+// How Unity saves those components, as components.json in `dir`, which says what it was written `of` (declared.h's; NULL
+// says nothing), so a build knows whether it is of the game's components as they are. False after saying what's wrong.
+bool unity_code_components(const char *dir, const char *schema, const char *outline, const unity_package *packages,
+                           int package_count, const char *of);
+
+// What a components.json says it was written of, "" where there's none, it doesn't say or doesn't read, and its
+// components' scripts. Free `guids`.
+typedef struct unity_components {
+    char of[17];
+    char (*guids)[33];
+    int count;
+} unity_components;
+unity_components unity_code_read_components(const char *path);
 
 // What became of the C# names of the game's types the last C# had (`was`, the schema it was written from) in the C#
 // of `schema` (both as unity_code_write takes them), into the record at `record` (Library/Purr/renamed.json, local to

@@ -161,7 +161,8 @@ uint32_t purr_replay_verify(void)
 // Optional pull path for the website's PURRREC writer. Only one endpoint is
 // resident, even for a long match. The worker must copy it before the
 // next call (which can grow memory). No host calls or paths, and the game's
-// own names and text only in the schema and the state (below).
+// own names and text only in the schema and the state (below). Poses, shapes and
+// cameras are in a recording's world, whatever the game's own is (purr/replay_world.h).
 typedef struct purr_replay_pose_row {
     purr_entity entity;
     purr_float3 position;
@@ -194,6 +195,29 @@ static struct {
     purr_replay_frame *frame; // `made`, or NULL: no tick to say the state of
     void *input;
 } purr_replay_now;
+
+#ifdef PURR_REPLAY_POSES
+static void purr_replay_pose_shown(purr_replay_pose_row *row)
+{
+    row->position = purr_replay_place(PURR_REPLAY_WORLD, row->position);
+    row->rotation = purr_replay_turn(PURR_REPLAY_WORLD, row->rotation);
+    row->scale = purr_replay_axes(PURR_REPLAY_WORLD, row->scale);
+}
+#ifdef PURR_REPLAY_GEOMETRY
+// A box's size and a bone's scale are along its own axes. A ball has its radius for one, and a capsule its radius and its
+// height, along its own y
+static void purr_replay_detail_shown(purr_replay_detail *d)
+{
+    enum { BOX = 1, BALL, CAPSULE, BONE };
+    const purr_replay_world world = PURR_REPLAY_WORLD;
+    d->position = purr_replay_place(world, d->position);
+    d->rotation = d->kind == CAPSULE ? purr_replay_upright(world, d->rotation) : purr_replay_turn(world, d->rotation);
+    if (d->kind == BONE) d->scale = purr_replay_axes(world, d->scale);
+    else if (d->kind == BOX) d->scale = purr_replay_size(world, d->scale);
+    else d->scale = purr_f3(d->scale.x / world.meter, d->scale.y / world.meter, 0);
+}
+#endif
+#endif
 
 static bool purr_replay_opens(void)
 {
@@ -243,10 +267,12 @@ static uint32_t purr_replay_show(uint64_t active, uint64_t rejoined)
 #ifdef PURR_REPLAY_GEOMETRY
         const int n = purr_replay_geometry(world, entities[i], posed, frame->geometry + frame->details, 4096 - frame->details);
         if (n < 0) return 0;
+        for (int k = 0; k < n; ++k) purr_replay_detail_shown(frame->geometry + frame->details + k);
         frame->details += (uint16_t)n;
 #endif
         if (!posed) continue;
         if (frame->count == sizeof frame->poses / sizeof frame->poses[0]) return 0;
+        purr_replay_pose_shown(&row);
         frame->poses[frame->count++] = row;
     }
 #endif
@@ -290,9 +316,11 @@ void purr_replay_write_inputs(purr_world *w, purr_replay_writer *o)
 }
 #endif
 
-// {u32 size; UTF-8 JSON}: {"version":1,"types":[{"kind":"singleton"|"input"|"component","name","package"?,"rowSize",
+// {u32 size; UTF-8 JSON}: {"version":1,"types":[{"kind":"singleton"|"input"|"component","name","package"?,"camera"?,"rowSize",
 // "columns":[{"name","type","offset","values"?}],"managed":[{"name"}]}]}. Columns as a recording's row types have them,
 // and "entity" (16 bytes, zeros for none) and "player" (a u32, 0 for none).
+// An input with "camera":true is no field of the game's: what the player sees through, which every input carries where
+// the game's own program says one (purr_embed_player_camera). A player has none until theirs has said it.
 __attribute__((export_name("purr_replay_schema")))
 uint32_t purr_replay_schema(void)
 {
@@ -352,8 +380,10 @@ uint32_t purr_play_error(void)
     return (uint32_t)(uintptr_t)&purr_play.error;
 }
 
-// As purr_replay_schema: {u32 size; UTF-8 JSON}: {"version":1,"players","tickRate","input":[field]|null,"commands":[{"name",
+// As purr_replay_schema: {u32 size; UTF-8 JSON}: {"version":1,"players","tickRate","world","input":[field]|null,"commands":[{"name",
 // "fields":[field]}]}, a field {"name","type","values"?,"of"?,"length"?,"fields"?,"optional"?}. Before anything has begun, too.
+// What's told is in the game's own world, a camera's place in metres. "world" is which that is, {"meter","zUp","rightHanded",
+// "yDown"} as the game's settings, for whoever makes it from what they see in a recording's (purr/replay_world.h).
 __attribute__((export_name("purr_play_schema")))
 uint32_t purr_play_schema(void)
 {

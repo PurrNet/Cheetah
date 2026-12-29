@@ -639,7 +639,8 @@ namespace PurrNet.Cheetah.Unity
             internal uint Stamp;
             internal PurrEntity[] RowViews = Array.Empty<PurrEntity>();
             internal int RowCount;
-            // Address for comparison only. A complete fill resolved every slot against this section.
+            // Where the class's rows were when a complete fill resolved every slot against them. For address
+            // arithmetic only: that section may be gone (Rebase).
             internal IntPtr RowBase;
             internal bool Moved = true;
             internal int Shown = -1, Listing = -1, Held = -1;
@@ -1229,7 +1230,7 @@ namespace PurrNet.Cheetah.Unity
             }
             var placed = stamped || Is(kept.Places, kept.PlacesSize, (byte*)entities, (long)n * 4);
             kept.Stamp = stamp; // Whichever way it goes from here (Forget says none again)
-            if (!still || !placed || kept.Moved || kept.RowBase != (IntPtr)values) kept.RowBase = IntPtr.Zero;
+            if (!still || !placed || kept.Moved) kept.RowBase = IntPtr.Zero;
             if (c.FillsHeld)
             {
                 // Looked at where the rest says nothing changed, and where the rows that did are to be told: a class
@@ -1319,6 +1320,20 @@ namespace PurrNet.Cheetah.Unity
             keptSize = (int)size;
         }
 
+        // The same rows in the same order, somewhere else in memory: another class's grew before them in the packet, or
+        // separateThread, whose packets take turns in two buffers. Every slot's row moved by as much.
+        static void Rebase(IdentityClass c, Followed kept, IntPtr values)
+        {
+            if (kept.RowBase == IntPtr.Zero || kept.RowBase == values) return;
+            var by = (long)values - (long)kept.RowBase;
+            var rows = c.Rows;
+            for (var i = 0; i < c.Count; i++)
+            {
+                if (rows[i] != IntPtr.Zero) rows[i] = (IntPtr)((long)rows[i] + by);
+            }
+            kept.RowBase = values;
+        }
+
         static void Fill(PurrRunner runner, IdentityClass c, int count)
         {
             var kept = followed[c.Index];
@@ -1328,6 +1343,7 @@ namespace PurrNet.Cheetah.Unity
             var n = runner.packet.Rows((uint)c.Schema, out var stride, out var entities, out var values);
             if (n > 0 && stride != (uint)c.Size) return;
             if (Unchanged(runner, c, kept, n, count, stride, entities, values, out var rowwise)) return;
+            Rebase(c, kept, (IntPtr)values);
             if (rowwise)
             {
                 // A class found to have changed all over is gone through whole the next few times it changes,

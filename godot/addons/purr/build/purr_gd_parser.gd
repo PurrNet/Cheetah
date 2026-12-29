@@ -21,6 +21,7 @@ var _car := false        # The script is a car's (SimulatedVehicleBody3D): what 
 var _shapes := {}        # path: the field made for a collision shape written where it's used (`$Door.disabled = true`)
 var _rays := {}          # ...and for a RayCast (`$Ground.is_colliding()`)
 var _nodeless := false   # Reading a static function, which has no node for `$` to start from
+var _abstract := false   # An `@abstract` was read, and not yet the function or class it is of
 
 
 ## {file, name, extends, extends_path, extends_line, line, fields, statics, funcs, signals, consts, bindings, commands,
@@ -65,6 +66,8 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 			_i += 1
 			if t.text.begins_with("@export"):
 				exported = true
+			if t.text == "@abstract":
+				_abstract = true
 			if t.text == "@rpc":
 				rpc_tok = t
 			_skip_parens()
@@ -73,6 +76,7 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 		elif _is(t, "class_name"):
 			_i += 1
 			c.name = _expect_ident().text
+			_abstract = false   # the class's own
 			c.line = t.line
 		elif _is(t, "extends"):
 			_i += 1
@@ -139,6 +143,7 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 				f["rpc_line"] = rpc_tok.line
 				f["rpc_col"] = rpc_tok.col
 			rpc_tok = {}
+			_abstract = false
 			c.funcs.append(f)
 		elif _is(t, "signal"):
 			_i += 1
@@ -1462,6 +1467,14 @@ func _func(has_rpc: bool, is_static := false) -> Dictionary:
 	_expect(")")
 	if _accept("->"):
 		f.ret = _type()
+	if _abstract and not _is(_peek(), ":"):
+		# `@abstract func points() -> int`: each class under this one gives it a body, so this one's never runs
+		_end_line()
+		if f.ret not in ["", "void"]:
+			f.body = [{"k": "abstract", "line": t.line, "col": t.col}]
+		f.tokens = _toks.slice(signature, _i)
+		f.guess_tokens = []
+		return f
 	_expect(":")
 	if static_view:
 		# Local code can use arbitrary Godot syntax. Keep its tokens for the read-only check.

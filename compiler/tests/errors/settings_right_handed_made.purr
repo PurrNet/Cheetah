@@ -1,0 +1,3 @@
+// expect: rightHanded must be written as true or false
+settings { rightHanded = !false; }
+scene Main { }

@@ -658,7 +658,12 @@ simulated code reads that player's input too, with nothing to write.
   one when you do, as when a player picks up a weapon.
 - A child gets an owner if it has simulated code of its own. One that is only a model or a collider needs none.
 
-:::unity godot-csharp
+:::unity
+To give each child its own owner instead, turn off **Project Settings > PurrNet Cheetah > Match > Propagate ownership**,
+or write `[assembly: Settings(propagateOwnership = false)]` ([A game's settings](settings.md)).
+:::
+
+:::godot-csharp
 To give each child its own owner instead, turn it off for the whole game with
 `[assembly: Settings(propagateOwnership = false)]` ([A game's settings](settings.md)).
 :::

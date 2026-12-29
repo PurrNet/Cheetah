@@ -221,3 +221,47 @@ public class It
         Say($"{path.Count} {path[0]} {Items()[2]} {copy.Count} {hand[1]} {by[1].Count} {by[1][0]}");
     }
 }
+
+### ListPickedNew
+public class It
+{
+    public int n;
+    public List<int> kept = new List<int> { 5 };
+    static int Total(List<int> xs) { int t = 0; foreach (var x in xs) t = t * 10 + x; return t; }
+    void Run()
+    {
+        for (n = 0; n < 4; n++)
+        {
+            List<int> picked = n % 2 == 0 ? new List<int> { 1, n } : new List<int>();
+            var said = n > 2 ? new List<int> { n } : new List<int>();
+            said.Add(7);
+            kept = n == 1 ? new List<int> { 8, n } : kept;
+            int looped = 0;
+            foreach (var x in n > 1 ? new List<int> { 2, n } : kept) looped = looped * 10 + x;
+            foreach (var x in n > 1 ? new List<int> { 3, n } : new List<int>()) looped = looped * 10 + x;
+            foreach (var x in n switch { 1 => new List<int> { 4, n }, _ => new List<int>() }) looped = looped * 10 + x;
+            Say($"{Total(picked)} {Total(said)} {Total(kept)} {looped} {Total(n < 2 ? new List<int>() : new List<int> { 4 })}");
+        }
+    }
+}
+
+### ListsInBrackets
+public class It
+{
+    public int[] none = [];
+    public List<int> kept = [5, 6,];
+    public HashSet<int> seen = [3, 3];
+    static int Total(List<int> xs) { int t = 0; foreach (var x in xs) t = t * 10 + x; return t; }
+    void Run()
+    {
+        for (int n = 0; n < 3; n++)
+        {
+            List<int> picked = n % 2 == 0 ? [1, n] : [];
+            int[] joined = [..kept, n, ..none, 9, ..picked];
+            kept = [n, ..kept];
+            none = [..none, n];
+            seen = [..seen, n];
+            Say($"{Total(picked)} {joined.Length} {joined[2]} {joined[joined.Length - 1]} {Total(kept)} {none.Length} {seen.Count} {Total([n, 4])} {Total((List<int>)[2])}");
+        }
+    }
+}

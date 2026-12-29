@@ -35,6 +35,7 @@
 #include <stdint.h>
 
 #include "unity_mapping.h"
+#include "unity_names.h"
 
 // What the package's PurrEntity.cs.meta says: how its components are found in a Unity file.
 #define PURR_UNITY_ENTITY_GUID "4f7d2c1e9a8b4b6c8d3e2f1a0b9c8d7e"
@@ -99,6 +100,15 @@ void unity_assets_set_listeners(bool write, bool held, bool strict);
 // until said otherwise. A release's has no [Dev] class: its script is one of no entity, whatever object has it, and the
 // schema names neither it nor a [Dev] command.
 void unity_assets_set_dev(bool dev);
+
+// How Unity saves the game's .purr components, which their values in the prefabs and scenes are read by: the project's
+// own UNITY_COMPONENTS_FILE, from the project's folder, which the last build wrote (unity_code.h). A build for which that
+// isn't of the game as it is names another here, "" for none; a script neither has is one of Unity's own, and no part
+// of the match. One only the project's has is still read as a component: the game has it no more, and compiling the
+// prefab that does says so. NULL, the default, is the project's.
+void unity_assets_set_components(const char *path);
+// Whether a prefab or a scene under `assets`, or an unsaved copy of one, names one of these scripts
+bool unity_assets_hold(const char *assets, const char (*scripts)[33], int count);
 
 // Where a build keeps what it reads of the project, for the next to take as it is where nothing it was read from has
 // changed (unity_kept.inc): `folder` is the build's own, and `made_by` says which purr this is.
@@ -188,6 +198,10 @@ char *unity_csharp_saved_since(const char *assets);
 // source of the game's here: with Box3D in the build, Physics' gravity and Bounce Threshold as the match starts, and
 // with Box2D, Physics 2D's.
 #define UNITY_PROJECT_PATH "Library/Purr/UnityProject.purr"
+// ...and Project Settings > PurrNet Cheetah > Match, which the package's editor saves there, a source by the file's own
+// name: a game with no [assembly: Settings] in its C# has the match's settings from it (unity_match.inc)
+#define UNITY_MATCH_FILE "PurrCheetahMatch.asset"
+#define UNITY_MATCH_PATH "ProjectSettings/" UNITY_MATCH_FILE
 
 // A MeshCollider is the Box3D package's MeshCollider of the mesh the editor exported as
 // Library/Purr/meshes/<guid>_<fileID>.mesh, each such mesh an asset of the game's in a

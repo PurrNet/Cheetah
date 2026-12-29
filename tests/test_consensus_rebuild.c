@@ -71,6 +71,12 @@ static void first_input(void *world, purr_player_id p, const void *input)
     ((first_world *)world)->inputs[purr_player_index(p)] = *(const uint8_t *)input;
 }
 
+// As a game's Sanitize() { count = count * 2; } does: run again on what it made, it makes another
+static void doubled_input(void *world, purr_player_id p, const void *input)
+{
+    ((first_world *)world)->inputs[purr_player_index(p)] = *(const uint8_t *)input * 2u;
+}
+
 static void first_get(const void *world, uint32_t slot, void *input)
 {
     *(uint8_t *)input = (uint8_t)((const first_world *)world)->inputs[slot];
@@ -380,7 +386,9 @@ static void sample(void *user, uint32_t tick, void *input)
     peer *p = user;
     const uint32_t value = 1u + (tick / 5u + p->slot * 3u) % 9u;
     const uint32_t wide = value | value << 8u;
-    if (p->wide) memcpy(input, &wide, sizeof wide);
+    // What the first player sends from the change on is what the world has of theirs as it comes
+    if (p->game->set_input == doubled_input && !p->slot) *(uint8_t *)input = p->game->simulation == same_id ? 2 : 1;
+    else if (p->wide) memcpy(input, &wide, sizeof wide);
     else *(uint8_t *)input = (uint8_t)value;
 }
 
@@ -704,6 +712,22 @@ PURR_TEST(consensus_rebuild_takes_new_code_in_at_one_tick_on_every_machine)
         }
         close_all();
     }
+}
+
+PURR_TEST(consensus_rebuild_keeps_worlds_the_same_where_sanitize_changes_its_own_result)
+{
+    purr_game before = first_game, after = same_game();
+    before.set_input = after.set_input = doubled_input;
+    memset(&room, 0, sizeof room);
+    for (uint32_t i = 0; i < 2; i++) enter(i, &before, 1, 0, 0, NULL, 0);
+    steps(100);
+    room.peers[0].next = room.peers[1].next = &after;
+    steps(100);
+    PURR_CHECK(room.peers[0].game == &after && room.peers[1].game == &after);
+    const first_world *first = verified(0), *second = verified(1);
+    PURR_CHECK(first->inputs[0] == 4u && second->inputs[0] == 4u);
+    PURR_CHECK(agreed() > 150u);
+    close_all();
 }
 
 PURR_TEST(consensus_rebuild_takes_another_data_layout_in_and_its_inputs_count_again)

@@ -560,7 +560,7 @@ namespace PurrNet.Cheetah.CSharp
 
             bool mut = allowMut && mutableLocals.Contains(local);
             // Purr's `[]` takes its type from where it goes, so a `var` holding a new list says its type.
-            bool newCollection = v.Initializer != null && (v.Initializer.Value is BaseObjectCreationExpressionSyntax || EveryValue((Strip(v.Initializer.Value) as CastExpressionSyntax)?.Expression, model) != null) && IsShared(type);
+            bool newCollection = v.Initializer != null && MakesCollection(v.Initializer.Value) && IsShared(type);
             // ...and so does one of an interface, which any class that implements it is (Identity.Interfaces)
             string typeName = d.Type.IsVar && !newCollection && !(v.Initializer?.Value is DefaultExpressionSyntax) && !IsSimulatedInterface(type) ? "var" : TypeOf(local, type, d.Type);
             string text = (mut ? "mut " : "") + typeName + " " + v.Identifier.ValueText;
@@ -568,6 +568,17 @@ namespace PurrNet.Cheetah.CSharp
                 text += " = " + Expression(v.Initializer.Value);
             return text;
         }
+
+        // `e` writes a new collection, or picks one (`c ? new List<int> { 1 } : new List<int>()`): Purr's `[1]`, which
+        // says no type of its own.
+        bool MakesCollection(ExpressionSyntax e) => Strip(e) switch
+        {
+            BaseObjectCreationExpressionSyntax _ => true,
+            ConditionalExpressionSyntax either => MakesCollection(either.WhenTrue) || MakesCollection(either.WhenFalse),
+            SwitchExpressionSyntax picks => picks.Arms.Any(arm => MakesCollection(arm.Expression)),
+            CastExpressionSyntax cast => EveryValue(cast.Expression, model) != null,
+            _ => false,
+        };
 
         // Code that runs as the match: systems, match handlers, commands, and the functions and constants they reach.
         bool IsMatchCode() => !localCode && (context == "system" || context == "event" || context == "command");

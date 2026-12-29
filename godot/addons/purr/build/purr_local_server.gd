@@ -41,6 +41,11 @@ static func is_current() -> bool:
 	return _built()[0] == _game() and FileAccess.file_exists(FOLDER.path_join(_program()))
 
 
+## Whether the last build has the game's check of who joins beside it, which the server asks
+static func has_check() -> bool:
+	return FileAccess.file_exists(FOLDER.path_join(_program().get_basename() + ".authenticator"))
+
+
 static func _built() -> PackedStringArray:
 	var said := (FileAccess.get_file_as_string(BUILT) if FileAccess.file_exists(BUILT) else "").split("\n")
 	return said if said.size() == 2 else PackedStringArray(["", ""])
@@ -112,7 +117,7 @@ func _start() -> void:
 		args.append("--local")
 	if _runner.tick_rate > 0:
 		args.append_array(["--tick-rate", str(_runner.tick_rate)])
-	if PurrAuthentication.named() == "":
+	if not has_check():
 		args.append("--anonymous")
 	_last.clear()
 	_connecting = _joins

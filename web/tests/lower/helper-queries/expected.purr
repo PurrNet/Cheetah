@@ -3,6 +3,7 @@
 settings
 {
     title = "helper-queries";
+    rightHanded = true;
 }
 
 scene Main { }

@@ -184,6 +184,7 @@ add_test(NAME purrc_e2e_entity_of_kept_all COMMAND purrc_e2e_entity_of_kept_all)
 purr_e2e_test(prefab_value)
 # ...and in a game with no prefab it can name: it makes nothing, and its components are checked and passed
 purr_e2e_test(prefab_value_none)
+purr_e2e_test(prefab_if_present)
 purr_e2e_test(prefab_value_alias)
 # Data rows read through a value of their type, and the same game written by hand as an enum and functions: one hash
 set(PURR_DATA_ROWS_HASH 234471794609232356ull)
@@ -833,6 +834,17 @@ if(NOT PURR_TOOLS_ONLY)
         "${CMAKE_CURRENT_BINARY_DIR}/identity_kept_bodies_run/game.purr"
         PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
     target_link_libraries(purrc_e2e_identity_kept_bodies_run PRIVATE purr_box3d)
+    # ...and that of an object the same tick made, kept on the line after its Instantiate: there from the next tick, and
+    # none for a prefab with no body (compiler/csharp/tests/identity-made-bodies)
+    foreach(file identity-made-bodies.purr.expected objects.tprefab)
+        string(REPLACE "identity-made-bodies.purr.expected" "game.purr" to "${file}")
+        configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-made-bodies/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_made_bodies_run/${to}" COPYONLY)
+    endforeach()
+    purr_e2e_test(identity_made_bodies_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_made_bodies_run/game.purr"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_made_bodies_run/objects.tprefab" e2e/identity_made_bodies_run_scene.purr
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+    target_link_libraries(purrc_e2e_identity_made_bodies_run PRIVATE purr_box3d)
     # ...and a method of another object that uses that object's own PurrRigidbody (kept in a field, or asked with
     # GetComponent), called through a reference and through an interface: each handed that entity's Box3D.Body
     # (compiler/csharp/tests/identity-reach-bodies)
@@ -941,6 +953,19 @@ if(NOT PURR_TOOLS_ONLY)
     purr_e2e_test(web_sweeps2d_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_sweeps2d_run/game.purr"
         PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
     target_link_libraries(purrc_e2e_web_sweeps2d_run PRIVATE purr_box2d)
+    # ...and a class whose objects have a body, all or some of them (web/tests/lower/body-under-base, body-on-some)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/body-under-base/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_body_under_base_run/game.purr" COPYONLY)
+    purr_e2e_test(web_body_under_base_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_body_under_base_run/game.purr"
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+    target_link_libraries(purrc_e2e_web_body_under_base_run PRIVATE purr_box3d)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/body-on-some/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_body_on_some_run/game.purr" COPYONLY)
+    purr_e2e_test(web_body_on_some_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_body_on_some_run/game.purr"
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+    target_link_libraries(purrc_e2e_web_body_on_some_run PRIVATE purr_box3d)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/physics-names/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_physics_names_run/game.purr" COPYONLY)
+    purr_e2e_test(web_physics_names_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_physics_names_run/game.purr"
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+    target_link_libraries(purrc_e2e_web_physics_names_run PRIVATE purr_box3d)
     # ...and its other queries (web/tests/lower/queries, queries2d)
     configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/queries/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_queries_run/game.purr" COPYONLY)
     purr_e2e_test(web_queries_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_queries_run/game.purr"
@@ -950,6 +975,10 @@ if(NOT PURR_TOOLS_ONLY)
     purr_e2e_test(web_queries2d_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_queries2d_run/game.purr"
         PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
     target_link_libraries(purrc_e2e_web_queries2d_run PRIVATE purr_box2d)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/tilemap-seams/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_seams_run/game.purr" COPYONLY)
+    purr_e2e_test(web_tilemap_seams_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_seams_run/game.purr"
+        PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
+    target_link_libraries(purrc_e2e_web_tilemap_seams_run PRIVATE purr_box2d)
     # Physics2D.IgnoreCollision from code, in Unity: a pair ignored falls through, and one said to meet again is pushed out
     # (compiler/csharp/tests/identity-ignore2d)
     configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-ignore2d/identity-ignore2d.purr.expected"
@@ -1691,6 +1720,14 @@ configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/linq-run/linq-run.cs
     "${CMAKE_CURRENT_BINARY_DIR}/linq_run/linq_run_csharp.h" COPYONLY)
 purr_e2e_test(linq_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/linq_run/game.purr")
 target_include_directories(purrc_e2e_linq_run PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/linq_run")
+# C# 12's collection expressions in a simulated class (compiler/csharp/tests/listed-run): `[]`, `[1, 2]` and
+# `[..a, b]` in every place one goes, held tick by tick to what C# gives for the same files, as above
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/listed-run/listed-run.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/listed_run/game.purr" COPYONLY)
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/listed-run/listed-run.csharp.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/listed_run/listed_run_csharp.h" COPYONLY)
+purr_e2e_test(listed_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/listed_run/game.purr")
+target_include_directories(purrc_e2e_listed_run PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/listed_run")
 # LINQ's rest in a simulated class (compiler/csharp/tests/linq-more): text in order, held tick by tick to what C#
 # gives for the same files, as above
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/linq-more/linq-more.purr.expected"
@@ -2161,6 +2198,13 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_I
     target_compile_definitions(purr_perf_arena_search PRIVATE ARENA_SEARCH=1)
     purr_add_game(purr_perf_arena EMBED SOURCES e2e/perf_arena.purr NAME game
         HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/perf_arena.c")
+    # What a game's Sanitize costs a match, on a server and in a room: with movement in the input, without, and hiding state
+    purr_add_game(purr_perf_sanitize SOURCES e2e/perf_sanitize.purr NAME game DEFINES MOVES HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/perf_sanitize.c")
+    purr_add_game(purr_perf_sanitize_plain SOURCES e2e/perf_sanitize.purr NAME game HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/perf_sanitize.c")
+    purr_add_game(purr_perf_sanitize_hidden SOURCES e2e/perf_sanitize.purr NAME game DEFINES MOVES HIDDEN HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/perf_sanitize.c")
+    target_compile_definitions(purr_perf_sanitize PRIVATE MOVES)
+    target_compile_definitions(purr_perf_sanitize_hidden PRIVATE MOVES HIDDEN)
+    set_target_properties(purr_perf_sanitize purr_perf_sanitize_plain purr_perf_sanitize_hidden PROPERTIES EXCLUDE_FROM_ALL TRUE)
     # What a use of a reference nothing tested costs where it names something: with nothing marked, as a developer's
     # build marks it, and as a release does
     foreach(name IN ITEMS untested untested_marked untested_stripped untested_marked_stripped)
@@ -3036,6 +3080,15 @@ foreach(variant HIDDEN SANITIZED) # ...in a game that hides state, and one whose
     target_compile_definitions(${target} PRIVATE ${variant})
     add_test(NAME ${target} COMMAND ${target})
 endforeach()
+purr_e2e_test(sanitize_input) # What Sanitize made of an input, on every machine: in rooms with no server and matches with one
+foreach(variant MOVES HIDDEN) # ...where it goes by movement and makes some, and in a game that hides state
+    string(TOLOWER "purrc_e2e_sanitize_input_${variant}" target)
+    purr_add_game(${target} SOURCES e2e/sanitize_input.purr NAME game DEFINES ${variant}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/sanitize_input_test.c)
+    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(${target} PRIVATE ${variant})
+    add_test(NAME ${target} COMMAND ${target})
+endforeach()
 purr_e2e_test(predict) # Per-tick custom guesses and immediate action resets
 purr_e2e_test(predict_near SOURCES e2e/predict_near.purr e2e/predict_near_c.c) # predictionRange: predicted ticks leave out what's far from the player, which ticks once confirmed
 purr_add_game(purrc_e2e_predict_near_split SPLIT_CODE SOURCES e2e/predict_near.purr e2e/predict_near_c.c NAME game
@@ -3579,6 +3632,11 @@ if(TARGET purrc_core)
     target_include_directories(purrc_lexer_tests PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     target_link_libraries(purrc_lexer_tests PRIVATE purr purrc_core)
     add_test(NAME purrc_lexer COMMAND purrc_lexer_tests)
+    # Which components a game has and what they're made of, by its files' words (src/declared.c)
+    add_executable(purrc_declared_tests declared_test.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+    target_include_directories(purrc_declared_tests PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_link_libraries(purrc_declared_tests PRIVATE purr purrc_core)
+    add_test(NAME purrc_declared COMMAND purrc_declared_tests)
     add_executable(purrc_fbx_files_tests fbx_files_test.c fbx_parity_test.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
     target_include_directories(purrc_fbx_files_tests PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     target_compile_definitions(purrc_fbx_files_tests PRIVATE FBX_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/e2e/fbx"
