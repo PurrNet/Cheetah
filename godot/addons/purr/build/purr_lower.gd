@@ -924,11 +924,16 @@ func _declare_components() -> void:
 		for f: Dictionary in of.fields:
 			(local_fields if f.has("local") else fields)[f.name] = {"name": f.name, "type": gd_of_shared(f.as), "value": null, "inferred": false,
 				"export": true, "line": f.line, "col": f.column}
-		_classes[name] = {"name": name, "file": of.file, "line": of.line, "base": "SimulatedComponent", "fields": fields,
-			"local_fields": local_fields, "animators": {}, "statics": {}, "local_statics": {}, "signals": {}, "funcs": [], "consts": {},
-			"enums": {}, "parent": "", "chain": [name], "overridden": {}, "copies": {}, "cmd_by_class": {}, "bindings": [], "commands": [],
-			"bound_sim": {}, "bound_local": {}, "cmd_names": {}, "view_calls": {}, "purr": true}
+		_classes[name] = _class_with({"name": name, "file": of.file, "line": of.line, "base": "SimulatedComponent", "fields": fields,
+			"local_fields": local_fields, "chain": [name], "purr": true})
 	_tokens[PurrGDParser.COMPONENTS] = names
+
+
+# One of _classes, with `its` own: a script's class and a .purr file's component each say what they have, and have none of the rest
+static func _class_with(its: Dictionary) -> Dictionary:
+	return its.merged({"animators": {}, "agents": {}, "statics": {}, "local_statics": {}, "signals": {}, "funcs": [], "consts": {}, "enums": {},
+		"parent": "", "overridden": {}, "copies": {}, "cmd_by_class": {}, "bindings": [], "commands": [], "bound_sim": {}, "bound_local": {},
+		"cmd_names": {}, "view_calls": {}})
 
 
 ## A type as purr tells the lowering of one (shared_type_lowered), as a script writes it
@@ -984,10 +989,9 @@ func _declare(c: Dictionary) -> void:
 	for k in c.consts:
 		consts[k.name] = k
 	var enums := _register_enums(c)
-	_classes[c.name] = {"name": c.name, "file": c.file, "line": c.line, "base": base, "fields": fields,
+	_classes[c.name] = _class_with({"name": c.name, "file": c.file, "line": c.line, "base": base, "fields": fields,
 		"local_fields": local_fields, "animators": animators, "agents": agents, "statics": statics, "local_statics": local_statics, "signals": signals,
-		"funcs": c.funcs, "consts": consts, "enums": enums, "parent": parent, "chain": chain, "overridden": {}, "copies": {}, "cmd_by_class": {},
-		"bindings": [], "commands": [], "bound_sim": {}, "bound_local": {}, "cmd_names": {}, "view_calls": {}}
+		"funcs": c.funcs, "consts": consts, "enums": enums, "parent": parent, "chain": chain})
 	# What it writes again of its ancestors': their function runs for every entity of theirs but this class's
 	for f in c.funcs:
 		f["cls"] = c.name

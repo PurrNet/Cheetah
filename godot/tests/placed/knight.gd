@@ -39,6 +39,8 @@ func _tick(_delta: float) -> void:
 	if ticks == 3:
 		var made := bullet.instantiate() as PlacedBullet
 		add_child(made)
+		var shield := made.shield
+		shield.left += 10.0   # (from the 900 its scene has)
 	struck.emit(foe, foe.stats, all)
 
 

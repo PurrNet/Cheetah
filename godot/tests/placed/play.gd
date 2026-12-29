@@ -73,7 +73,7 @@ func _wrong(knight: PlacedKnight, t: int) -> Array:
 		"a script that is one and more": tank.fuel == 3000 - t and tank.health == 600 - t and near.call(tank.stats.armor, 7.0, 0.5),
 		"a node with no script of its own moves": current_scene.get_node("Post").position.y > 1.0 and current_scene.get_node("Knight/Arm").global_position.x == 3.0,
 		"one in a scene that code made": bullets.size() == (1 if t >= 3 else 0) and bullets.all(func(b: PlacedBullet) -> bool:
-			return b.shield == b.get_node("Shield") and absf(b.shield.left - 900.0 + 0.5 * b.ticks) <= 0.501),
+			return b.shield == b.get_node("Shield") and absf(b.shield.left - 910.0 + 0.5 * b.ticks) <= 0.501),
 		"a label that reads one": current_scene.get_node("Hud").text.to_int() - foe.health in [0, 1],
 	}
 	return checks.keys().filter(func(what: String) -> bool: return not checks[what]).map(func(what: String) -> String:
