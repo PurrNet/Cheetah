@@ -1,0 +1,138 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+struct Table_Hand
+{
+    List<int> cards;
+    int worth = 0;
+}
+
+struct Table_Seat
+{
+    Table_Hand hand = Table_Hand { };
+}
+
+component Table
+{
+    List<Table_Hand> hands;
+    Map<int, Table_Hand> named;
+    List<Table_Seat> seats;
+    int got = 0;
+}
+
+[Tick]
+system Table__t(mut Table table)
+{
+    if ((table.hands.count == 0))
+    {
+        table.hands.Add(Table_Hand { });
+        table.named[3] = Table_Hand { };
+        table.seats.Add(Table_Seat { });
+    }
+    Godot.AppendAll_int(table.hands[0].cards, [4, 1, 3, 2, 9]);
+    table.hands[0].cards.Sort(a, b) { return a < b; }
+    table.got = Godot.PopBack_int(table.hands[0].cards);
+    table.got += Godot.PopFront_int(table.hands[0].cards);
+    table.got += Godot.PopAt_int(table.hands[0].cards, 1);
+    table.hands[0].cards.Sort(a__30_17, b__30_17) { return a__30_17 > b__30_17; }
+    Godot.Reverse_int(table.hands[0].cards);
+    Godot.Shuffle_int(table.hands[0].cards);
+    Godot.Fill_int(table.hands[0].cards, 7);
+    Godot.AppendAll_int(table.named[3].cards, table.hands[0].cards);
+    table.got += Godot.PopBack_int(table.named[3].cards);
+    table.named[3].cards.Sort(a, b) { return a < b; }
+    Godot.AppendAll_int(table.seats[0].hand.cards, [1, 2]);
+    table.got += Godot.PopFront_int(table.seats[0].hand.cards);
+    Godot.Reverse_int(table.seats[0].hand.cards);
+    for (mut int hand__at40 = 0; hand__at40 < table.hands.count; hand__at40++)
+    {
+        table.hands[hand__at40].cards.Sort(a, b) { return a < b; }
+        if (table.hands[hand__at40].cards.count > 1)
+        {
+            table.got += Godot.PopBack_int(table.hands[hand__at40].cards);
+        }
+    }
+    int last__at44_0 = table.hands.count - 1;
+    Godot.Reverse_int(table.hands[Godot.At(last__at44_0, table.hands.count)].cards);
+    table.got += Godot.PopBack_int(table.hands[Godot.At(last__at44_0, table.hands.count)].cards);
+    table.hands[Godot.At(last__at44_0, table.hands.count)].worth = table.got;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    void AppendAll_int(mut List<int> list, List<int> more)
+    {
+        foreach (var one in more) list.Add(one);
+    }
+    int PopBack_int(mut List<int> list)
+    {
+        if (list.count == 0) return default;
+        int last = list[list.count - 1];
+        list.RemoveAt(list.count - 1);
+        return last;
+    }
+    int PopFront_int(mut List<int> list)
+    {
+        if (list.count == 0) return default;
+        int first = list[0];
+        list.RemoveAt(0);
+        return first;
+    }
+    int PopAt_int(mut List<int> list, int at)
+    {
+        int from = at < 0 ? at + list.count : at;
+        if (from < 0 || from >= list.count) return default;
+        int taken = list[from];
+        list.RemoveAt(from);
+        return taken;
+    }
+    void Reverse_int(mut List<int> list)
+    {
+        mut int lo = 0;
+        mut int hi = list.count - 1;
+        while (lo < hi)
+        {
+            int tmp = list[lo];
+            list[lo] = list[hi];
+            list[hi] = tmp;
+            lo += 1;
+            hi -= 1;
+        }
+    }
+    void Shuffle_int(mut List<int> list)
+    {
+        for (mut int i = list.count - 1; i > 0; i--)
+        {
+            int other = Random.NextInt(0, i + 1);
+            int held = list[other];
+            list[other] = list[i];
+            list[i] = held;
+        }
+    }
+    void Fill_int(mut List<int> list, int value)
+    {
+        for (mut int i = 0; i < list.count; i++) list[i] = value;
+    }
+    int At(int index, int count) // An index below 0 counts from the end
+    {
+        return index < 0 ? index + count : index;
+    }
+}

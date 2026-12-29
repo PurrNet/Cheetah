@@ -7,6 +7,8 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("Physics.EditorTests")]
 // ...and the 2D physics project's time the export of a level's tilemaps and composites (PurrShapes2D)
 [assembly: InternalsVisibleTo("Physics2D.EditorTests")]
+// ...and the navigation project's (unity/Navigation) what an agent's own menu makes (PurrAgentMenu)
+[assembly: InternalsVisibleTo("Navigation.EditorTests")]
 // The Android build step (Editor/Android), which is compiled only while Android is the build target, asks the
 // player's build processor which CPUs purr builds for
 [assembly: InternalsVisibleTo("PurrNet.Cheetah.Editor.Android")]

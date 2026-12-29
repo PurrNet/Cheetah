@@ -18,7 +18,7 @@ Seeker.cpp:34  ASeeker::Bodies: 'Target' may have no UPurrBodyComponent here. If
 Seeker.cpp:35  ASeeker::CastOnce: This reference may have no AHealth here. If so, this read gives zeros and logs an error once. Test it before this line.
 Seeker.cpp:38  ASeeker::Stands: 'Target' may have no Actor here. If so, this read gives zeros and logs an error once. Test it first: if (!IsValid(Target)) return;
 Seeker.cpp:39  ASeeker::Stands: 'Plain' may have no Actor here. If so, this read gives zeros and logs an error once. Test it first: if (!IsValid(Plain)) return;
-Seeker.cpp:41  ASeeker::Destroys: 'Target' may have no Actor here. If so, this change does nothing and logs an error once. Test it first: if (!IsValid(Target)) return;
+Seeker.cpp:41  ASeeker::Destroys: 'Target' may have no Actor here. If so, this destroys nothing and logs an error once. Test it first: if (!IsValid(Target)) return;
 Seeker.cpp:44  ASeeker::Hides: 'Target' may have no Actor here. If so, this change does nothing and logs an error once. Test it first: if (!IsValid(Target)) return;
 Seeker.cpp:45  ASeeker::Hides: 'Spare' may have no Actor here. If so, this change does nothing and logs an error once. Test it first: if (!IsValid(Spare)) return;
 Seeker.cpp:47  ASeeker::Shows: 'Target' may have no Actor here. If so, this change does nothing and logs an error once. Test it first: if (!IsValid(Target)) return;

@@ -147,7 +147,7 @@ async function lower(name) {
         copyFileSync(rig, join(out, "rig.purr"));
         if (existsSync(baked)) copyFileSync(baked, join(out, "rig.purrbake"));
         rmSync(join(out, "c"), { recursive: true, force: true });
-        const played = await runs(resolve(installed), "run", out, "--frames", ["cars", "constraints"].includes(name) ? "480" : readFileSync(join(out, "game.purr"), "utf8").includes("Box3D.") ? "130" : { waits: "40", timers: "120", lifespans: "40", chunks: "80", animator: "130" }[name] ?? "12");
+        const played = await runs(resolve(installed), "run", out, "--frames", ["cars", "constraints", "paths"].includes(name) ? "480" : readFileSync(join(out, "game.purr"), "utf8").includes("Box3D.") ? "130" : { waits: "40", timers: "120", lifespans: "40", chunks: "80", animator: "130" }[name] ?? "12");
         if (played.code !== 0) return fail(name, played.said);
         // Each can be a Consensus room, the default, which a match that begins by calling native code can't
         const made = join(out, ".purr", "native-debug", "gen");
@@ -155,10 +155,11 @@ async function lower(name) {
             return fail(name, "  its start calls native code, so a Consensus room refuses it");
         const said = played.said.split("\n").filter((line) => !line.startsWith("purr: ")); // The rest is the game's
         // A tick goes to as many threads as it's quickest on, and a line is said by its Actor's. Whose of a class comes first
-        // is by how busy the machine is, so walks, timers and lifespans, whose lines begin with their Actor's number, are held to each one's in order
+        // is by how busy the machine is, so walks, paths, timers and lifespans, whose lines begin with their Actor's number, are held to each one's in order
         // (a crate says its walker's, and is another)
         const crate = (line) => / has a crate /.test(line);
-        if (["walks", "planes", "timers", "lifespans"].includes(name)) said.sort((a, b) => (a ? parseInt(a) : Infinity) - (b ? parseInt(b) : Infinity) || crate(a) - crate(b));
+        const whose = (line) => (/^\d/.test(line) ? parseInt(line) : Infinity); // What the engine says is nobody's
+        if (["walks", "planes", "paths", "timers", "lifespans"].includes(name)) said.sort((a, b) => whose(a) - whose(b) || crate(a) - crate(b));
         // ...and channels, collision-enabled, collision-sizes, joints, constraints, rescale, resize and tick-order by the name or the place each says first
         const of = { channels: /^\w+/, "collision-enabled": /^\w+/, "collision-sizes": /^\w+/, joints: /^\w+/, constraints: /^\w+/, rescale: /^.*/, resize: /^.*/, "tick-order": /^(the dancer)?/ }[name];
         if (of) said.sort((a, b) => (!a - !b) || (of.exec(a) ?? [""])[0].localeCompare((of.exec(b) ?? [""])[0], "en"));

@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 
 const cheetah = await import(new URL('../packages/cheetah/dist/index.js', import.meta.url).href);
-const { Audience, BehaviorTree, Chunks, Geometry, Navigation, Physics2D, Physics3D, PurrAnimator, PurrError, PurrMeshCollider, Vec3, Visibility } = cheetah;
+const { Audience, BehaviorTree, Chunks, Geometry, Navigation, Physics2D, Physics3D, PurrAnimator, PurrError, PurrMeshCollider, PurrNavMeshAgent, Vec3, Visibility } = cheetah;
 
 // What a value holds, and what declares a tree, which a class does as the page loads
 const answered = new Set(['Mesh.triangleCount', 'Mesh.clear', 'Bounds.center', 'Bounds.extents', 'NavMesh.triangleCount', 'PurrAnimator.stringToHash',
@@ -22,7 +22,7 @@ function refuses(of, on, name) {
 }
 
 const methods = object => Object.getOwnPropertyNames(object).filter(name => name !== 'constructor' && typeof Object.getOwnPropertyDescriptor(object, name).value === 'function');
-for (const [name, type] of Object.entries({ PurrAnimator, BehaviorTree, Chunks, Mesh: Geometry.Mesh, PurrMeshCollider, NavMesh: Navigation.NavMesh, Audience, Visibility })) {
+for (const [name, type] of Object.entries({ PurrAnimator, BehaviorTree, Chunks, Mesh: Geometry.Mesh, PurrMeshCollider, NavMesh: Navigation.NavMesh, Navigation, PurrNavMeshAgent, Audience, Visibility })) {
     const before = said;
     if (typeof type === 'function') for (const method of methods(type.prototype)) if (!answered.has(`${name}.${method}`)) refuses(name, Object.create(type.prototype), method);
     for (const method of methods(type)) if (!/^[A-Z]/.test(method) && !answered.has(`${name}.${method}`)) refuses(name, type, method);

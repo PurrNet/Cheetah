@@ -20,6 +20,13 @@
     "web": "the page's objects (a Three.js model, a sound, the DOM)",
     "unreal": "Unreal's objects or plain C++ (an Animation Blueprint, an audio component, a widget, a plain Actor)"
   },
+  "navigation-find-path": {
+    "unity": "`Navigation.FindPath`",
+    "godot": "`Navigation.find_path`",
+    "godot-csharp": "`Navigation.FindPath`",
+    "web": "`Navigation.findPath`",
+    "unreal": "`FMatchNavigation::FindPath`"
+  },
   "purr-animator": {
     "unity": "`PurrAnimator`",
     "godot": "`PurrAnimator`",

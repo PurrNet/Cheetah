@@ -1,12 +1,12 @@
 // A Godot 2D level in the match (packages/box2d/test/godot2d.purr): Box2D in pixels, told a
-// meter is 100 of them, with 300 crates dropped onto a level of 1,000 tiles of 64 pixels in three forms: a TileMapLayer
-// as the Godot addon builds it (its full tiles merged into 14 boxes of one static body), the same layer a box a tile,
-// and a StaticBody2D a tile. Checked: Box2D took the units, every crate comes to rest on the level in each form, the
+// meter is 100 of them, with 300 crates dropped onto a level of 1,000 tiles of 64 pixels in four forms: a TileMapLayer
+// as the Godot addon builds it (its outline and 14 boxes inside it, of one static body), the boxes alone, the same layer
+// a box a tile, and a StaticBody2D a tile. Checked: Box2D took the units, every crate comes to rest on the level in each form, the
 // merged form's world hash after 600 ticks is the pinned one (and the same on a second run), and a crate's fall is
 // Godot's free fall where it falls freely. Printed: what a tick costs in each form, the ticks while the crates fall
 // and land ("moving", ticks 20 to 140) and once every one is asleep ("at rest", 300 ticks), least / quarter / median. Nothing is checked of the times, which are the machine's.
 //
-// GODOT2D_FORM=0, 1 or 2 in the environment runs that form alone (its times; the hash is checked with form 0).
+// GODOT2D_FORM=0, 1, 2 or 3 in the environment runs that form alone (its times; the hash is checked with form 0).
 
 #include <stdint.h>
 #include <stdio.h>
@@ -25,9 +25,9 @@ float b2GetLengthUnitsPerMeter(void);
 #define MOST_TICKS 3000
 #define HASH_TICKS 600
 // The merged level's world after HASH_TICKS ticks (on one thread and many, native and web alike)
-#define MERGED_HASH 0x14ddda1f36116357ull
+#define MERGED_HASH 0x22211ed8ad6d8022ull
 
-static const char *const forms[] = {"merged", "tiles", "bodies"};
+static const char *const forms[] = {"merged", "tiles", "bodies", "outline"};
 
 static int by_size(const void *a, const void *b)
 {
@@ -146,7 +146,7 @@ PURR_TEST(box2d_godot_level_hash)
 PURR_TEST(box2d_godot_level_costs)
 {
     const char *only = getenv("GODOT2D_FORM");
-    for (int form = 0; form < 3; form++) {
+    for (int form = 0; form < 4; form++) {
         if (only && atoi(only) != form) continue;
         double t[3][3];
         PURR_CHECK(run(form, t));

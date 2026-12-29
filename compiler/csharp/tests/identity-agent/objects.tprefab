@@ -1,0 +1,10 @@
+prefab Wolf
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Navigation.Agent { speed = 6 };
+}
+prefab Lair
+{
+    offered Transform { localPosition = float3(1, 0, 1) };
+    Den { wolfPrefab = Wolf, prey = float3(9, 0, 8) };
+}

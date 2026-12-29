@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using PurrNet.Transports;
 using UnityEngine;
+#if PURR_UNITY_WEB_REQUEST
+using UnityEngine.Networking;
+#endif
 
 namespace PurrNet.Cheetah.Unity
 {
@@ -14,7 +17,7 @@ namespace PurrNet.Cheetah.Unity
     /// </summary>
     [AddComponentMenu("PurrNet Cheetah/Match Transport")]
     [DisallowMultipleComponent]
-    public unsafe class PurrMatchTransport : MonoBehaviour, IPurrNetworkSaysLost, IPurrNetworkJoins
+    public unsafe class PurrMatchTransport : MonoBehaviour, IPurrNetworkSaysLost, IPurrNetworkJoins, IPurrNetworkTakesCodes
     {
         [Tooltip("The PurrNet transport that carries the game's matches. Leave empty to use the one on this GameObject.")]
         public GenericTransport transport;
@@ -57,8 +60,14 @@ namespace PurrNet.Cheetah.Unity
         PurrRunner runner;
         PurrNetworkAsk doing;                 // What the transport was started for
         uint acted;                           // ...and the number the match gave that asking
-        ushort port;                          // Hosting: the port
+        ushort port;                          // Hosting: the port...
+        string code = "";                     // ...and the code Session.Open gave the match, "" for none
         string joined = "";                   // Joining: what Session.Join was given
+        PurrTransport borrowed;               // Purr Transport, where a match's room is in the place of its own Room Name...
+        string borrowedAs, ownRoom;           // ...by this name, and the one it had
+#if PURR_PURRNET_DISCOVERY
+        bool ownDiscovery;
+#endif
         Channel channel = Channel.Unreliable;
         bool up;                              // It listens, or the connection to the host is made...
         bool said;                            // ...and the match was told
@@ -145,6 +154,15 @@ namespace PurrNet.Cheetah.Unity
             return Channel.ReliableOrdered;
         }
 
+        // Whether all `t` sends arrives in order, whatever it's sent as: it has no other way (a WebSocket, PurrNet's
+        // Local Transport). `server`: whether players join this machine, on the lines of a Composite Transport they
+        // chose, which may differ
+        internal static bool Reliable(GenericTransport t, bool server)
+        {
+            if (t is CompositeTransport several) t = server ? null : several.clientTransport;
+            return t != null && Pick(t.transport) == Channel.ReliableOrdered;
+        }
+
         void OnEnable()
         {
             Hear(Transport);
@@ -163,6 +181,7 @@ namespace PurrNet.Cheetah.Unity
                 Flush(runner);
             }
             Halt();
+            GiveBack();
             Hear(null);
             if (runner != null && ReferenceEquals(runner.network, this)) runner.network = null;
             runner = null;
@@ -195,6 +214,7 @@ namespace PurrNet.Cheetah.Unity
             runner = from;
             if (net == null || doing == PurrNetworkAsk.Idle) return;
             if (moved) Move();
+            Asked();
             float delta = Time.unscaledDeltaTime;
             try
             {
@@ -224,7 +244,7 @@ namespace PurrNet.Cheetah.Unity
             if (down)
             {
                 down = false;
-                if (!Waits()) ended.Add(Stopped());
+                if (!Waits() && !AsksWhy()) ended.Add(Stopped());
             }
             for (var i = 0; i < ended.Count; i++)
             {
@@ -243,6 +263,7 @@ namespace PurrNet.Cheetah.Unity
         {
             Flush(from);
             Halt();
+            GiveBack();
             ended.Clear();
             acted = 0;
             runner = null;
@@ -323,6 +344,7 @@ namespace PurrNet.Cheetah.Unity
                                     message = $"The match moved to another host, but this build can't read its address ('{state.Text}'). Every player needs the same build of the game." });
                 return;
             }
+            code = ask == PurrNetworkAsk.Host && !moved ? state.Text : "";
             doing = ask;
             threw = false;
             try
@@ -372,6 +394,7 @@ namespace PurrNet.Cheetah.Unity
             moved = migrates = routes = named = false;
             nameAt = again = claimAt = 0;
             claim = null;
+            AskNoMore();
             incomingSize = 0;
             if (net == null || was == PurrNetworkAsk.Idle) return;
             try
@@ -397,6 +420,7 @@ namespace PurrNet.Cheetah.Unity
         void Say(PurrRunner from)
         {
             said = true;
+            from.NetworkReliable(acted, Reliable(heard, doing == PurrNetworkAsk.Host));
             // (For a match that changed hands, a host's address is also its word that it listens: the match is
             // taken over then, and not before)
             if (doing == PurrNetworkAsk.Host)
@@ -407,6 +431,92 @@ namespace PurrNet.Cheetah.Unity
             if (moved) from.NetworkAddress(acted, joined); // What the match is joined by now, for Session.room
             from.NetworkPeer(acted, 0, true);
         }
+
+        // ---- Purr Transport's rooms ----
+
+        // Its Room Name and Local Discovery are the project's own. A match in a room of another name, joined or opened by
+        // the game's code, has them for as long as it lasts, and the next one opened without a code finds them as they were.
+        // A name the game sets meanwhile is its own again, the same text too: ours is a string of its own, told by reference.
+        void Borrow(PurrTransport relay, string name)
+        {
+            if (!ReferenceEquals(borrowed, relay)) GiveBack();
+            if (!Borrowed(relay))
+            {
+                borrowed = relay;
+                ownRoom = relay.roomName;
+#if PURR_PURRNET_DISCOVERY
+                ownDiscovery = relay.localDiscovery;
+#endif
+            }
+            relay.roomName = borrowedAs = name == null ? null : new string(name.ToCharArray());
+        }
+
+        bool Borrowed(PurrTransport relay) => relay != null && ReferenceEquals(borrowed, relay) && ReferenceEquals(relay.roomName, borrowedAs);
+
+        void GiveBack()
+        {
+            var relay = borrowed;
+            var ours = Borrowed(relay);
+            borrowed = null;
+            if (!ours) return; // The game's code named one since
+            relay.roomName = ownRoom;
+#if PURR_PURRNET_DISCOVERY
+            relay.localDiscovery = ownDiscovery;
+#endif
+        }
+
+#if PURR_UNITY_WEB_REQUEST
+        UnityWebRequest asking; // Whether the relay has a room by the match's code
+
+        // The transport couldn't open the room the game named, and doesn't say why: its balancer is asked whether another
+        // match has that name, as the transport asks it to join one
+        bool AsksWhy()
+        {
+            if (doing != PurrNetworkAsk.Host || up || code.Length == 0 || !(heard is PurrTransport relay)) return false;
+            if (asking != null) return true;
+            try
+            {
+                var server = relay.masterServer ?? "";
+                asking = UnityWebRequest.Get((server.EndsWith("/") ? server : server + "/") + "join");
+                asking.useHttpContinue = false;
+                asking.timeout = 10;
+                asking.SetRequestHeader("name", code);
+                asking.SetRequestHeader("Cache-Control", "no-cache");
+                if (relay.hasProjectKey) asking.SetRequestHeader("project_key", relay.projectKey.Trim());
+                asking.SendWebRequest();
+                return true;
+            }
+            catch (Exception e) // An address no request can be made to, which is why the room didn't open either
+            {
+                Debug.LogException(e, this);
+                AskNoMore();
+                return false;
+            }
+        }
+
+        // Before a frame: what it said
+        void Asked()
+        {
+            if (asking == null || !asking.isDone) return;
+            var there = asking.result == UnityWebRequest.Result.Success;
+            AskNoMore();
+            ended.Add(!there ? Stopped() : new End { serial = acted, match = true, reason = PurrDisconnect.Denied,
+                message = $"Another room already has the code {code}. Open with another code, or with none for the transport's own room." });
+        }
+
+        void AskNoMore()
+        {
+            if (asking == null) return;
+            if (!asking.isDone) asking.Abort();
+            asking.Dispose();
+            asking = null;
+        }
+#else
+        // Purr Transport does nothing in a project without Unity's web requests
+        bool AsksWhy() => false;
+        void Asked() { }
+        void AskNoMore() { }
+#endif
 
         // ---- A match that changes hands (settings { hostMigration = true; }) ----
         //
@@ -541,10 +651,33 @@ namespace PurrNet.Cheetah.Unity
             return DefaultPort;
         }
 
+        // Whether matches on `t` are joined by a name the game may choose, as Purr Transport's rooms are. Session.Open then
+        // takes a code, which Listen has as Code: the name to open the match by, and what its Address says. On any other
+        // transport such an open does nothing, and says so.
+        protected virtual bool TakesCodes(GenericTransport t) => t is PurrTransport;
+
+        // The code Session.Open gave the match this machine hosts, as the game wrote it, "" for none.
+        protected string Code => code;
+
+        bool IPurrNetworkTakesCodes.TakesCodes
+        {
+            get
+            {
+                if (this == null) return false; // Destroyed
+                var t = Transport;
+                return t != null && TakesCodes(t);
+            }
+        }
+
         // Starts taking players, on `port` where the transport has ports.
         protected virtual void Listen(GenericTransport t, ushort port)
         {
-            if (t is PurrTransport relay && string.IsNullOrEmpty(relay.roomName)) relay.roomName = Guid.NewGuid().ToString("N");
+            if (t is PurrTransport relay)
+            {
+                if (code.Length > 0) Borrow(relay, code);
+                else if (!moved) GiveBack(); // (One that changed hands stays in the room it was in)
+                if (string.IsNullOrEmpty(relay.roomName)) relay.roomName = Guid.NewGuid().ToString("N");
+            }
             t.transport.Listen(port);
         }
 
@@ -555,7 +688,7 @@ namespace PurrNet.Cheetah.Unity
         {
             if (t is PurrTransport relay)
             {
-                relay.roomName = text;
+                Borrow(relay, text);
                 t.transport.Connect(null, 0);
                 return;
             }
@@ -567,7 +700,7 @@ namespace PurrNet.Cheetah.Unity
         // Flags): null where they say nothing.
         protected virtual string Toward(GenericTransport t)
         {
-            if (t is PurrTransport relay) return relay.roomName;
+            if (t is PurrTransport relay) return Borrowed(relay) ? ownRoom : relay.roomName;
             if (!(t is UDPTransport udp)) return null;
             var host = string.IsNullOrWhiteSpace(udp.address) ? "127.0.0.1" : udp.address.Trim();
             if (host.IndexOf(':') >= 0 && host[0] != '[') host = "[" + host + "]";

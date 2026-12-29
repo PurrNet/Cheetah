@@ -405,7 +405,7 @@ bake_navmesh *bake_navmesh_read(baker *b, const graph_json *is)
 {
     const bool failed = b->failed;
     b->failed = false;
-    bake_known(b, is, "a NavMesh", "name called at agent first step reach regions vertices indices areas costs entering layers");
+    bake_known(b, is, "a NavMesh", "name called at agent first radius height step reach regions vertices indices areas costs entering layers");
     bake_navmesh *mesh = NEW(bake_navmesh);
     mesh->is = is;
     mesh->name = bake_text(b, is, "name", "");
@@ -617,6 +617,13 @@ void bake_navmesh_write(baker *b, const bake_navmesh *m)
     sb_put(out, " },\n    agent = ");
     bake_put_string(out, agent_named(b->host, m->agent));
     if (m->first) sb_put(out, ", first = true");
+    static const char *const sizes[] = {"radius", "height"};
+    for (int i = 0; i < 2; i++) {
+        const double size = bake_number(b, m->is, sizes[i], 0);
+        if (!(size > 0)) continue;
+        sb_printf(out, ", %s = ", sizes[i]);
+        bake_put_float(out, size);
+    }
     const graph_json *layers = bake_list(b, m->is, "layers");
     if (layers && layers->count) {
         sb_put(out, ", layers = [");
@@ -641,11 +648,12 @@ static const char *const host_bakes[DIAG_HOST_COUNT] = {
     [DIAG_HOST_UNREAL] = "Add a Nav Mesh Bounds Volume to the match's level, choose Build > Build Paths and save",
 };
 
-bool bake_navmesh_lacks(const diag_host host, const str *agents, const int count, const str asked, sb *problem, sb *fix)
+bool bake_navmesh_lacks(const diag_host host, const str *agents, const int count, const str asked, const bool walks, sb *problem, sb *fix)
 {
     for (int i = 0; i < count; i++) {
         if (str_eq(agent_named(host, agents[i]), agent_named(host, asked))) return false;
     }
+    if (count && walks && !asked.len && host == DIAG_HOST_UNREAL) return false; // One that names none walks the ground that fits it (AgentThatFits)
     const char *const kind = host == DIAG_HOST_UNREAL ? "agent" : "agent type"; // Project Settings > Navigation System > Agents
     const char *bakes = host_bakes[host] ? host_bakes[host] : host_bakes[DIAG_HOST_PURR];
     sb named = {0};
@@ -654,18 +662,20 @@ bool bake_navmesh_lacks(const diag_host host, const str *agents, const int count
         for (int k = 0; k < i && !before; k++) before = str_eq(agents[k], agents[i]);
         if (!before) sb_printf(&named, "%s\"" STR_FMT "\"", named.len ? ", " : "", STR_ARG(agents[i]));
     }
+    const char *const does = walks ? "walks" : "asks";
     if (!count) {
-        sb_put(problem, "asks a baked NavMesh, and the match has none");
-        sb_printf(fix, "%s, or make one in code with %s", bakes, host == DIAG_HOST_GODOT ? "NavMesh.from_mesh" : host == DIAG_HOST_UNREAL ? "FMatchNavMesh::FromMesh" : "NavMesh.FromMesh");
+        sb_printf(problem, "%s a baked NavMesh, and the match has none", does);
+        sb_printf(fix, "%s, or give %s ground made in code with %s", bakes, host == DIAG_HOST_GODOT || host == DIAG_HOST_GODOT_CSHARP ? "a node" : host == DIAG_HOST_UNREAL ? "an Actor" : "an object", host == DIAG_HOST_GODOT ? "Navigation.set_ground" : host == DIAG_HOST_UNREAL ? "FMatchNavigation::SetGround" : "Navigation.SetGround");
     } else if (asked.len) {
-        sb_printf(problem, "asks the NavMesh of the %s \"" STR_FMT "\", and the match has none baked for it", kind, STR_ARG(asked));
+        sb_printf(problem, "%s the NavMesh of the %s \"" STR_FMT "\", and the match has none baked for it", does, kind, STR_ARG(asked));
         sb_printf(fix, "The match has %s. Use one of those, or bake a NavMesh for \"" STR_FMT "\"", named.data, STR_ARG(asked));
     } else {
         const int one = (int)strcspn(named.data, ",");
-        sb_printf(problem, "asks the NavMesh of the project's first %s, and the match has none baked for it", kind);
-        sb_printf(fix, "The match has %s. Name one, as in ", named.data);
-        if (host == DIAG_HOST_UNREAL) sb_printf(fix, "FMatchNavigation::For(TEXT(%.*s))", one, named.data);
-        else sb_printf(fix, "For(%.*s)", one, named.data);
+        sb_printf(problem, "%s the NavMesh of the project's first %s, and the match has none baked for it", does, kind);
+        sb_printf(fix, "The match has %s. ", named.data);
+        if (walks) sb_put(fix, "Give the agent one of those");
+        else if (host == DIAG_HOST_UNREAL) sb_printf(fix, "Name one, as in FMatchNavigation::For(TEXT(%.*s))", one, named.data);
+        else sb_printf(fix, "Name one, as in For(%.*s)", one, named.data);
         sb_printf(fix, ", or bake a NavMesh for the first %s", kind);
     }
     return true;
@@ -673,7 +683,7 @@ bool bake_navmesh_lacks(const diag_host host, const str *agents, const int count
 
 void bake_navmeshes(baker *b, const graph_json *is)
 {
-    bake_known(b, is, "'navmeshes'", "meshes asks");
+    bake_known(b, is, "'navmeshes'", "meshes asks ground");
     if (b->failed) return;
     const graph_json *meshes = bake_list(b, is, "meshes"), *asks = bake_list(b, is, "asks");
     VEC(bake_navmesh *) read = {0};
@@ -690,17 +700,20 @@ void bake_navmeshes(baker *b, const graph_json *is)
         bake_navmesh_write(b, mesh);
     }
     if (b->failed) return; // An agent type may be one of a NavMesh that wasn't read
+    if (bake_flag(b, is, "ground", false)) return; // The game's code gives objects ground it makes, which each of them walks too
     static const char *const codes[DIAG_HOST_COUNT] = {
         [DIAG_HOST_GODOT] = "PGD0205: ", [DIAG_HOST_GODOT_CSHARP] = "PGC0096: ", [DIAG_HOST_UNREAL] = "PUE0088: ",
     };
     for (int i = 0; asks && i < asks->count; i++) {
         const graph_json *one = asks->items[i];
-        bake_known(b, one, "an ask", "agent said at anyone");
+        bake_known(b, one, "an ask", "agent said at anyone walks");
+        const bool walks = bake_flag(b, one, "walks", false);
         sb problem = {0}, fix = {0};
-        if (!bake_navmesh_lacks(b->host, agents.items, agents.count, bake_text(b, one, "agent", ""), &problem, &fix)) continue;
+        if (!bake_navmesh_lacks(b->host, agents.items, agents.count, bake_text(b, one, "agent", ""), walks, &problem, &fix)) continue;
         // A function any code may call is of every match the project has, and nothing of this one may call it
         const bool maybe = bake_flag(b, one, "anyone", false);
-        (maybe ? diag_warning : diag_error)(bake_place(b, one), "%s`" STR_FMT "` %s. %s.", codes[b->host] ? codes[b->host] : "", STR_ARG(bake_text(b, one, "said", "this")), problem.data, fix.data);
+        (maybe ? diag_warning : diag_error)(bake_place(b, one), walks ? "%s" STR_FMT " %s. %s." : "%s`" STR_FMT "` %s. %s.", codes[b->host] ? codes[b->host] : "",
+                                              STR_ARG(bake_text(b, one, "said", "this")), problem.data, fix.data);
         b->failed = b->failed || !maybe;
     }
 }

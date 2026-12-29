@@ -168,6 +168,14 @@ PurrMeshCollider: 0 members, 0 cases
   RotationDegrees left out: PCS0510: `Node3D.RotationDegrees` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Scale left out: PCS0510: `Node3D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Visible left out: PCS0510: `Node3D.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+PurrNavigationAgent3D: 6 members, 52 cases
+  NavigationLayers: 4
+  PathDesiredDistance: 11
+  PathHeightOffset: 11
+  PathMaxDistance: 11
+  TargetDesiredDistance: 11
+  TargetPosition: 4
+  ProcessMode left out: PGC0014: Set `a.ProcessMode` whole, on a line of its own: `a.ProcessMode = Node.ProcessModeEnum.Disabled;`.
 RayCast3D: 13 members, 132 cases
   CollideWithAreas: 12
   CollideWithBodies: 12

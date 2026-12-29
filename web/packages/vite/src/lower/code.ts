@@ -2,10 +2,11 @@
 // what it reaches, which says the parameters of the system, handler, command or function it becomes.
 
 import ts from "@typescript/typescript6";
+import { AGENT_COMPONENT, AGENT_MEMBERS, AGENT_METHODS, AGENT_OPTIONS, AGENT_REFUSED, agentReferenced, agentText, type AgentMember } from "./agents.js";
 import type { AnimatorUse } from "./animator.js";
 import { ownName, type Classes } from "./classes.js";
 import {
-    ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BEHAVIOR_STATUS, BOOL, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, NAV_PATH_STATUS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID, WHEEL,
+    AGENT, ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BEHAVIOR_STATUS, BOOL, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, NAV_GROUND, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, NAV_PATH_STATUS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID, WHEEL,
     articled, CARRIED, heardByEach, holdsText, problemAt, purrLocal, purrType, purrWord, sameType, spoken, viewCallEvent, viewCallRoot,
     type Problem, type PType, type Shown, type SimBehaviorTree, type SimClass, type SimEntity, type SimEntitySlot, type SimMethod, type SimPlain, type SimStruct,
 } from "./model.js";
@@ -275,7 +276,7 @@ interface Local {
 
 interface ComponentParam {
     readonly tsName: string;
-    readonly kind: "simulated" | "physics" | "animator";
+    readonly kind: "simulated" | "physics" | "animator" | "agent";
     /** A collider that is a part of the entity, asked for by its name: the component that keeps it (SimParam.part). */
     readonly part?: string;
 }
@@ -1443,7 +1444,7 @@ export class Code {
             const value = this.expression(expression);
             const type = value.whole !== undefined && value.type.k === "int" ? FLOAT : value.type;
             if (!CARRIED.includes(type.k)) {
-                const like = type.k === "wheel" ? `${expression.getText()}.rpm` : type.k === "rayHit" ? `${expression.getText()}.point` : "hit.damage";
+                const like = type.k === "wheel" ? `${expression.getText()}.rpm` : type.k === "agent" ? `${expression.getText()}.velocity` : type.k === "rayHit" ? `${expression.getText()}.point` : "hit.damage";
                 throw this.refuse("PTS0001", expression, `A View can't use ${expression.getText()} (${spoken(type)}). Read the value you need from it, like ${like}.`);
             }
             let field = fields.get(value.code);
@@ -1484,7 +1485,7 @@ export class Code {
             if (!ts.isIdentifier(listed)) return false;
             let type = outerLocal(listed)?.type;
             if (listed !== e) type = type?.k === "list" ? type.of : undefined;
-            return !!type && ["physicsComp", "wheel", "animator", "rayHit", "defined"].includes(type.k);
+            return !!type && ["physicsComp", "wheel", "agent", "animator", "rayHit", "defined"].includes(type.k);
         };
         const visit = (n: ts.Node): void => {
             // A write: of the match's, or of what's copied
@@ -1811,6 +1812,7 @@ export class Code {
                 `and change that: let ${cleanLeft.text}2 = ${cleanLeft.text};`);
         }
         if (this.wheelAssignment(cleanLeft, operator, right, node, indent)) return;
+        if (this.agentAssignment(cleanLeft, operator, right, node, indent)) return;
         const target = this.target(left);
         // `this.gold += await ...`: added to what it was before the wait, as in TypeScript
         let was: Value | null = null;
@@ -2053,6 +2055,10 @@ export class Code {
                 if (!slot) throw this.refuse("PTS0002", object.name, `${ent.name} has no component ${slotKey}`);
                 if (baseVal.pendingSpawn) throw this.queuedWrite(node, baseVal.pendingSpawn, slotKey, name);
                 this.needs.world = 2;
+                if (slot.kind === "agent") {
+                    // (its members are agentAssignment's)
+                    throw this.refuse("PTS0002", node, `Can't set a field of ${object.getText()}.${name}. Assign a whole new value.`);
+                }
                 if (slot.kind === "animator") {
                     if (name === "speed" || name === "applyRootMotion") {
                         this.classes.usesAnimator = true;
@@ -2640,6 +2646,124 @@ export class Code {
         return `purrWorld.Get<${PACKAGE}Body>(${this.self()})`;
     }
 
+    // ------------------------------------------------------------------------------------------------------ agents
+
+    /** Whether TypeScript has `node` as an agent. */
+    private isAgent(node: ts.Expression): boolean {
+        if (!this.classes.usesAgent) return false;
+        const type = this.checker.getNonNullableType(this.checker.getTypeAtLocation(node));
+        return ownName(this.checker, type.getSymbol()) === "PurrNavMeshAgent";
+    }
+
+    private agentMember(name: string, node: ts.PropertyAccessExpression): AgentMember {
+        const member = Object.hasOwn(AGENT_MEMBERS, name) ? AGENT_MEMBERS[name] : undefined;
+        if (member) return member;
+        if (Object.hasOwn(AGENT_REFUSED, name)) throw this.refuse("PTS0002", node.name, `PurrNavMeshAgent.${name} ${AGENT_REFUSED[name]}`);
+        throw this.refuse("PTS0002", node.name, Object.hasOwn(AGENT_METHODS, name) ? `${name} is a method. Call it: ${node.getText()}(${AGENT_METHODS[name]!.takes?.[0] ?? ""})`
+            : `PurrNavMeshAgent has no field ${name}. It has ${Object.keys(AGENT_MEMBERS).join(", ")}.`);
+    }
+
+    /** What asks or changes the agent of the entity `code` names, in a function of its own. */
+    private agentFunction(name: string, text: string, gives: PType, changes: boolean, takes?: readonly [string, PType]): string {
+        const [fn, lines] = agentReferenced(name, text, gives, changes, takes);
+        this.customSupport.set(fn, lines);
+        this.needs.world = Math.max(this.needs.world, changes ? 2 : 1) as Access;
+        return fn;
+    }
+
+    /** `agent.speed`, `dog.agent.remainingDistance`: read of this entity's own, which the method has in hand (`Local`), or another's. */
+    private agentProperty(agent: Local | Value, node: ts.PropertyAccessExpression): Value {
+        if (this.isInput) throw this.refuse("PTS0002", node, "An input's sample can only read devices");
+        const name = node.name.text, member = this.agentMember(name, node);
+        const text = member.read ?? `{0}.${member.field}`;
+        if ("purr" in agent) {
+            if (text.includes("{0}")) this.needs.param(agent.componentParam!.tsName, 1);
+            return { code: agentText(text, agent.purr, text.includes("{1}") ? this.self() : ""), type: member.type };
+        }
+        if (text.includes("{1}")) return { code: `${this.agentFunction(name, text, member.type, false)}(purrWorld, ${agent.code})`, type: member.type };
+        if (text.includes("{0}")) this.needs.world = Math.max(this.needs.world, 1) as Access;
+        return { code: agentText(text, `purrWorld.Get<${AGENT_COMPONENT}>(${agent.code})`, ""), type: member.type };
+    }
+
+    /** `agent.speed = 5`, `dog.agent.destination = home`, `agent.areaMask |= 1 << 3`. False for what is no agent's. */
+    private agentAssignment(left: ts.Expression, operator: string, right: ts.Expression, node: ts.Node, indent: number): boolean {
+        if (!ts.isPropertyAccessExpression(left)) return false;
+        const object = skipOuter(left.expression);
+        if (!this.isAgent(object)) return false;
+        const local = ts.isIdentifier(object) ? this.find(object.text) : undefined;
+        const own = local?.componentParam?.kind === "agent" ? local : undefined;
+        const name = left.name.text, member = this.agentMember(name, left);
+        if (!member.field && !member.set) throw this.refuse("PTS0002", left.name, `PurrNavMeshAgent.${name} is read-only.`);
+        const agent = own ? null : this.receiver(object);
+        if (agent?.pendingSpawn) {
+            throw AGENT_OPTIONS.includes(name) ? this.queuedWrite(left, agent.pendingSpawn, ts.isPropertyAccessExpression(object) ? object.name.text : object.getText(), name)
+                : this.refuse("PTS0002", node, `This spawn is queued, so ${node.getText()} here has no effect. Do it once ${agent.pendingSpawn} is there, ` +
+                    "in @on(Events.Spawned) of a class on it that asks for the agent.");
+        }
+        const value = this.expression(right, member.type);
+        if (operator !== "=" && !isNumber(member.type)) {
+            throw this.refuse("PTS0002", node, `${operator} only works on numbers. For ${spoken(member.type)}, assign the result.`);
+        }
+        const whole = operator === "=" ? this.coerce(value, member.type, right) : this.changeBy(left, operator, right, member.type, value, node);
+        const change = operator.slice(0, -1);
+        if (own) this.needs.param(own.componentParam!.tsName, 2);
+        if (own && member.field) {
+            this.out.line(indent, `${own.purr}.${member.field} ${operator} ${whole};`, node);
+            return true;
+        }
+        if (own) {
+            const given = change ? `${agentText(member.read!, own.purr, this.self())} ${change} (${whole})` : whole;
+            this.out.line(indent, `${agentText(member.set!, own.purr, this.self(), given)};`, node);
+            return true;
+        }
+        if (member.set) {
+            const given = change ? `purrWorld.Get<${AGENT_COMPONENT}>(${agent!.code}).${member.read!.replace("{0}.", "")} ${change} (${whole})` : whole;
+            const fn = this.agentFunction(`set_${name}`, member.set, VOID, true, ["to", member.type]);
+            this.out.line(indent, `${fn}(purrWorld, ${agent!.code}, ${given});`, node);
+            return true;
+        }
+        // Worked out before the Edit, which has the agent to itself
+        const n = ++this.temps;
+        let given = whole;
+        if (!/^-?[\w.]+$/.test(given)) {
+            this.out.line(indent, `${purrType(member.type)} purrValue${n} = ${given};`, node);
+            given = `purrValue${n}`;
+        }
+        this.needs.world = 2;
+        this.out.line(indent, this.edit(AGENT_COMPONENT, agent!.code, `purrEdit${n}`), node);
+        this.out.line(indent, "{", null);
+        this.out.line(indent + 1, `purrEdit${n}.${member.field} ${operator} ${given};`, node);
+        this.out.line(indent, "}", null);
+        return true;
+    }
+
+    /** `agent.setDestination(goal)`, `dog.agent.warp(home)`. */
+    private agentMethod(agent: Local | Value, name: string, node: ts.CallExpression, callee: ts.PropertyAccessExpression): Value {
+        const method = Object.hasOwn(AGENT_METHODS, name) ? AGENT_METHODS[name] : undefined;
+        if (!method) {
+            throw this.refuse("PTS0002", callee.name, Object.hasOwn(AGENT_REFUSED, name) ? `PurrNavMeshAgent.${name} ${AGENT_REFUSED[name]}`
+                : Object.hasOwn(AGENT_MEMBERS, name) ? `PurrNavMeshAgent.${name} is no method. Read it: ${callee.getText()}`
+                : `PurrNavMeshAgent has no method ${name}. It has ${Object.keys(AGENT_METHODS).join(", ")}.`);
+        }
+        if (this.isInput) throw this.refuse("PTS0002", node, "An input's sample can only read devices");
+        const [given] = this.args(node, method.takes ? 1 : 0).map(a => this.typed(a, method.takes![1]));
+        if ("purr" in agent) {
+            this.needs.param(agent.componentParam!.tsName, 2);
+            return { code: agentText(method.call, agent.purr, method.call.includes("{1}") ? this.self() : "", given), type: method.gives };
+        }
+        if (agent.pendingSpawn) {
+            const object = skipOuter(callee.expression);
+            if (name === "setDestination") {
+                throw this.refuse("PTS0002", node, `This spawn is queued, so ${node.getText()} here has no effect. Send it in ${agent.pendingSpawn}.spawn({ ` +
+                    `${ts.isPropertyAccessExpression(object) ? object.name.text : object.getText()}: { destination: ... } }) instead.`);
+            }
+            throw this.refuse("PTS0002", node, `This spawn is queued, so ${node.getText()} here has no effect. Call it once ${agent.pendingSpawn} is there, ` +
+                "in @on(Events.Spawned) of a class on it that asks for the agent.");
+        }
+        const fn = this.agentFunction(name, method.call, method.gives, true, method.takes);
+        return { code: `${fn}(${["purrWorld", agent.code, ...given === undefined ? [] : [given]].join(", ")})`, type: method.gives };
+    }
+
     /** A new wheel, `Box3D.Wheel { ... }`: what defineEntity says of it, then what spawn does, a curve's or a spring's field by field. */
     private wheelComponent(ent: SimEntity, slot: PhysicsSlot, over: ReadonlyMap<string, ts.Expression> | undefined,
                            body: ReadonlyMap<string, ts.Expression>): string {
@@ -2768,7 +2892,7 @@ export class Code {
             case "text": return beside(value, op, "\"\"");
             case "struct": if (value.type.of.family) return this.isThere(value, value.type.of, names); break;
             case "rayHit": return beside({ code: `${held(value, STRENGTH["."])}.entity`, type: value.type }, op, "default");
-            case "wheel": return beside(value, op, "default");
+            case "wheel": case "agent": return beside(value, op, "default");
             case "bool": return names ? value : not(value);
             }
         }
@@ -3620,6 +3744,7 @@ export class Code {
                 `${this.ownerOf(e)}'s own. Say the copy with { ...${e.getText()}${ts.isCallExpression(e) && /\.reduce$/.test(e.expression.getText()) ? "" : "!"} }.`);
         }
         if (ts.isArrayLiteralExpression(e) || ts.isObjectLiteralExpression(e) || ts.isCallExpression(e) || ts.isNewExpression(e)) return;
+        if (ts.isPropertyAccessExpression(e) && this.isAgent(e.expression)) return; // Its corners: a new list each time they're read
         if (value.type.k === "struct" && value.type.of.plain) {
             const name = madeOf(value.type.of);
             if (e.kind === ts.SyntaxKind.NullKeyword) return;
@@ -3854,6 +3979,8 @@ export class Code {
                 this.needs.world = Math.max(this.needs.world, 1) as Access;
                 return { code: `purrWorld.Get<${local.type.purr}>(${part})`, type: local.type, part };
             }
+            // This entity's agent as a value: a reference to this entity, as any other's is
+            if (local.componentParam?.kind === "agent") return { code: `${purrType(AGENT)}(${this.self()})`, type: AGENT };
             // Another simulated class of this entity's, as a value: the reference is to this entity
             if (local.componentParam?.kind === "simulated" && local.type.k === "entity" && local.type.of) {
                 return { code: this.entityAs(local.type.of), type: local.type };
@@ -4025,6 +4152,7 @@ export class Code {
         if (ts.isIdentifier(object)) {
             const local = this.find(object.text);
             if (local?.componentParam) {
+                if (local.componentParam.kind === "agent") return this.agentProperty(local, node);
                 if (local.componentParam.kind === "animator") {
                     this.classes.usesAnimator = true;
                     this.needs.param(local.componentParam.tsName, 1);
@@ -4134,6 +4262,7 @@ export class Code {
             break;
         }
         case "wheel": return this.wheelProperty(value, node);
+        case "agent": return this.agentProperty(value, node);
         case "rayHit": {
             const dim = value.type.dim;
             if (value.type.wheel) {
@@ -4169,6 +4298,10 @@ export class Code {
             if (slot) {
                 if (slot.kind === "simulated") {
                     return { code: `Entity<${slot.cls.name}>(${value.code})`, type: { k: "entity", of: slot.cls } };
+                }
+                if (slot.kind === "agent") {
+                    return { code: `${purrType(AGENT)}(${value.code})`, type: AGENT, ownerEntity: value.code,
+                             ...(value.pendingSpawn ? { pendingSpawn: value.pendingSpawn } : {}) };
                 }
                 if (slot.kind === "animator") {
                     this.classes.usesAnimator = true;
@@ -4314,6 +4447,10 @@ export class Code {
         case "navNearest":
             if (name === "found") return { code: `${value.code}.found`, type: BOOL };
             if (name === "triangle") return { code: `${value.code}.triangle`, type: INT };
+            if (name === "point") return { code: `${value.code}.point`, type: VEC3 };
+            break;
+        case "navGround":
+            if (name === "found") return { code: `${value.code}.found`, type: BOOL };
             if (name === "point") return { code: `${value.code}.point`, type: VEC3 };
             break;
         case "animator":
@@ -4584,6 +4721,7 @@ export class Code {
             if (own === "Chunks") return this.chunksCall(name, node);
             if (own === "Audience") return this.audienceStaticCall(name, node);
             if (own === "Visibility") return this.visibilityCall(name, node);
+            if (own === "Navigation") return this.groundCall(name, node, callee);
             if (ts.isPropertyAccessExpression(object) && name === "fromMesh"
                 && ownName(this.checker, this.checker.getSymbolAtLocation(object)) === "Navigation.NavMesh") {
                 if (this.isInput) throw this.refuse("PTS0002", node, "An input's sample can only read devices");
@@ -4639,6 +4777,7 @@ export class Code {
             // Component parameter methods: crate.destroy(), controller.move(...), controller.simpleMove(...), anim.setTrigger(...)
             if (ts.isIdentifier(object)) {
                 const local = this.find(object.text);
+                if (local?.componentParam?.kind === "agent") return this.agentMethod(local, name, node, callee);
                 if (local?.componentParam?.kind === "animator") {
                     return this.animatorMethod(local.purr, local.componentParam.tsName, name, node);
                 }
@@ -4724,6 +4863,7 @@ export class Code {
             const value = this.receiver(object);
             if (value.optional && !(value.type.k === "map" || value.type.k === "list" || value.type.k === "set")) throw this.mayBeMissing(value, object);
             if (value.type.k === "wheel") return this.wheelMethod(value, name, node, callee);
+            if (value.type.k === "agent") return this.agentMethod(value, name, node, callee);
             if (value.type.k === "camera" || value.type.k === "ray") return this.cameraMethod(value, name, node);
             if (isVector(value.type) || value.type.k === "quat") return this.vectorMethod(value, name, node);
             if (value.type.k === "text") return this.textMethod(value, name, node);
@@ -5777,7 +5917,29 @@ export class Code {
             const made = isWheel(slot) ? this.wheelComponent(ent, slot, ov, bodyOptions) : this.renderPhysicsComponent(slot.dim, slot.tsName, slot.purr, merged);
             parts.push(this.keptPart(slot, slot.part.kept, made, kept));
         }
-        // 3b. PurrAnimator slots
+        // 3b. PurrNavMeshAgent and PurrAnimator slots
+        for (const slot of ent.slots) {
+            if (slot.kind !== "agent") continue;
+            const merged = new Map<string, ts.Expression>(slot.options);
+            const ov = slotOverrides.get(slot.key);
+            for (const [k, v] of ov ?? []) merged.set(k, v);
+            if (bodySlot && (ov?.has("updatePosition") || slotOverrides.get(bodySlot.key)?.has("type"))) {
+                const problem = this.classes.agentsBody(ent.name, merged, bodySlot, bodyOptions);
+                if (problem) throw this.refuse("PTS0004", ov?.get("updatePosition") ?? slotOverrides.get(bodySlot.key)!.get("type")!, problem);
+            }
+            const own: string[] = [], way: string[] = [];
+            for (const [k, expr] of merged) {
+                const member = AGENT_OPTIONS.includes(k) ? AGENT_MEMBERS[k]! : undefined;
+                if (!member) {
+                    throw this.refuse("PTS0002", expr, Object.hasOwn(AGENT_REFUSED, k) ? `PurrNavMeshAgent.${k} ${AGENT_REFUSED[k]}`
+                        : Object.hasOwn(AGENT_MEMBERS, k) ? `A new PurrNavMeshAgent takes no ${k}. Set it in a method that asks for the agent, like @on(Events.Spawned) start(agent: PurrNavMeshAgent).`
+                        : `PurrNavMeshAgent has no option ${k}. It has ${AGENT_OPTIONS.join(", ")}.`);
+                }
+                (member.way ? way : own).push(`${member.way ?? member.made ?? member.field!} = ${this.typed(expr, member.type)}`);
+            }
+            if (way.length) own.push(`way = Navigation.Walker { ${way.join(", ")} }`);
+            parts.push(own.length ? `${AGENT_COMPONENT} { ${own.join(", ")} }` : AGENT_COMPONENT);
+        }
         for (const slot of ent.slots) {
             if (slot.kind !== "animator") continue;
             this.classes.usesAnimator = true;
@@ -6525,6 +6687,45 @@ export class Code {
         throw this.refuse("PTS0002", node, `Visibility has no ${name}. Use createGroup, set, destroyGroup, setGroup, setComponent or resetComponent.`);
     }
 
+    /** `Navigation.setGround(this, mesh)`, and what's asked of the ground every object was given: findPath, nearest and raycast. */
+    private groundCall(name: string, node: ts.CallExpression, callee: ts.PropertyAccessExpression): Value {
+        if (this.isInput) throw this.refuse("PTS0002", node, "An input's sample can only read devices");
+        if (!["setGround", "findPath", "nearest", "raycast"].includes(name)) {
+            throw this.refuse("PTS0002", callee.name, `Navigation has no ${name}. Use setGround, findPath, nearest or raycast.`);
+        }
+        if (this.worker) throw this.workerCant(node, `use Navigation.${name}, which is the match's`, "Pass it a Navigation.NavMesh, and ask that.");
+        if (name === "setGround") {
+            const [on, mesh] = this.args(node, 2);
+            this.classes.laysGround = true;
+            const flat = this.flatEntity(on!);
+            if (flat) throw this.refuse("PTS0004", on!, `${flat} has a Physics2D.Body, and ground is in 3D. Give it to an entity with no body, or a Physics3D.Body.`);
+            return { code: `Navigation.SetGround(${this.entityExpr(on!)}, ${this.typed(mesh!, NAV_MESH)})`, type: VOID };
+        }
+        this.classes.groundAsks.set(node, `Navigation.${name} finds nothing`);
+        const args = this.args(node, name === "nearest" ? [1, 2] : [2, 3]), points = name === "nearest" ? 1 : 2;
+        const mask = args.length > points ? this.typed(args[points]!, INT) : "-1";
+        const given = [...args.slice(0, points).map(a => this.typed(a, VEC3)), mask].join(", ");
+        if (name === "nearest") {
+            this.support.add("purrGroundNearest");
+            return { code: `purrGroundNearest(${given})`, type: NAV_GROUND };
+        }
+        if (name === "findPath") {
+            this.support.add("PurrNavPath").add("purrGroundPath");
+            return { code: `purrGroundPath(${given})`, type: NAV_PATH };
+        }
+        this.support.add("PurrNavHit").add("purrGroundRaycast");
+        return { code: `purrGroundRaycast(${given})`, type: NAV_HIT };
+    }
+
+    /** The class or the defined entity `node` is, where a 2D body has its place; null for any other. */
+    private flatEntity(node: ts.Expression): string | null {
+        if (node.kind === ts.SyntaxKind.ThisKeyword) return this.classes.bodyDimFor(this.owner) === 2 ? this.owner.name : null;
+        const defined = this.tryDefinedExpr(node);
+        if (defined) return defined.ent.hasBody && defined.ent.physics === 2 ? defined.ent.name : null;
+        const cls = this.classes.classOf(this.checker.getNonNullableType(this.checker.getTypeAtLocation(node)).getSymbol());
+        return cls && this.classes.bodyDimFor(cls) === 2 ? cls.name : null;
+    }
+
     private navMeshMethod(value: Value, name: string, node: ts.CallExpression): Value {
         if (this.isInput) throw this.refuse("PTS0002", node, "An input's sample can only read devices");
         const r = value.code;
@@ -6547,7 +6748,7 @@ export class Code {
             const from = this.typed(args[0]!, VEC3);
             const to = this.typed(args[1]!, VEC3);
             const mask = args.length === 3 ? this.typed(args[2]!, INT) : "-1";
-            this.support.add("purrNavFindPath");
+            this.support.add("PurrNavPath").add("purrNavFindPath");
             return { code: `purrNavFindPath(${r}, ${from}, ${to}, ${mask})`, type: NAV_PATH };
         }
         case "raycast": {
@@ -6555,7 +6756,7 @@ export class Code {
             const from = this.typed(args[0]!, VEC3);
             const to = this.typed(args[1]!, VEC3);
             const mask = args.length === 3 ? this.typed(args[2]!, INT) : "-1";
-            this.support.add("purrNavRaycast");
+            this.support.add("PurrNavHit").add("purrNavRaycast");
             return { code: `purrNavRaycast(${r}, ${from}, ${to}, ${mask})`, type: NAV_HIT };
         }
         }
@@ -7167,7 +7368,7 @@ export class Code {
                 return this.beside(node, leftValue, purr, rightValue, type, BOOL);
             }
             const isEntLike = (t: PType) => t.k === "entity" || t.k === "defined";
-            const wheels = (a: Value, b: Value) => a.type.k === "wheel" && (b.type.k === "wheel" || b.code === "default");
+            const wheels = (a: Value, b: Value) => (a.type.k === "wheel" || a.type.k === "agent") && (b.type.k === a.type.k || b.code === "default");
             const same = wheels(leftValue, rightValue) || wheels(rightValue, leftValue) || (leftValue.type.k === "enum" ? sameType(leftValue.type, rightValue.type) : leftValue.type.k === rightValue.type.k)
                 || (isEntLike(leftValue.type) && (isEntLike(rightValue.type) || rightValue.code === "default"))
                 || (isEntLike(rightValue.type) && (isEntLike(leftValue.type) || leftValue.code === "default"));
@@ -7320,7 +7521,7 @@ export class Code {
     private common(a: Value, b: Value, node: ts.Node): PType {
         if (!sameType(a.type, b.type)) [a, b] = [counted(a), counted(b)];
         if (isNumber(a.type) && isNumber(b.type)) return this.arith(a, b);
-        const nothing = (of: Value, other: Value) => (["entity", "defined", "rayHit", "wheel"].includes(of.type.k) || of.type.k === "struct" && !!of.type.of.family)
+        const nothing = (of: Value, other: Value) => (["entity", "defined", "rayHit", "wheel", "agent"].includes(of.type.k) || of.type.k === "struct" && !!of.type.of.family)
             && other.code === "default";
         if (nothing(a, b)) return a.type;
         if (nothing(b, a)) return b.type;
@@ -7393,7 +7594,7 @@ export class Code {
         }
         if (type.k === "rayHit" && value.code === "default") return "default";
         if (type.k === "struct" && type.of.family && value.code === "default") return `${type.of.name} { }`;
-        if ((type.k === "defined" || type.k === "wheel") && value.code === "default") return "default";
+        if ((type.k === "defined" || type.k === "wheel" || type.k === "agent") && value.code === "default") return "default";
         if (type.k === "int") {
             if (value.type.k === "int") return value.code;
             if (value.whole !== undefined) return intText(value.whole);
@@ -7679,8 +7880,9 @@ export const SUPPORT: Readonly<Record<string, readonly string[]>> = {
         "    return PurrNavNearest { found = tri >= 0, triangle = tri, point = pt };",
         "}",
     ],
+    PurrNavHit: ["struct PurrNavHit { bool hit; float3 point; }"],
+    PurrNavPath: ["struct PurrNavPath { Navigation.PathStatus status; List<float3> corners; }"],
     purrNavFindPath: [
-        "struct PurrNavPath { Navigation.PathStatus status; List<float3> corners; }",
         "PurrNavPath purrNavFindPath(Navigation.NavMesh nav, float3 from, float3 to, int mask)",
         "{",
         "    mut List<float3> corners = [];",
@@ -7688,8 +7890,30 @@ export const SUPPORT: Readonly<Record<string, readonly string[]>> = {
         "    return PurrNavPath { status = st, corners = corners };",
         "}",
     ],
+    purrGroundNearest: [
+        "struct PurrNavGround { bool found; float3 point; }",
+        "PurrNavGround purrGroundNearest(float3 p, int mask)",
+        "{",
+        "    bool there = Navigation.BakedNearest(\"\", p, mask, out var pt);",
+        "    return PurrNavGround { found = there, point = pt };",
+        "}",
+    ],
+    purrGroundPath: [
+        "PurrNavPath purrGroundPath(float3 from, float3 to, int mask)",
+        "{",
+        "    mut List<float3> corners = [];",
+        "    Navigation.PathStatus st = Navigation.BakedPath(\"\", from, to, mask, corners);",
+        "    return PurrNavPath { status = st, corners = corners };",
+        "}",
+    ],
+    purrGroundRaycast: [
+        "PurrNavHit purrGroundRaycast(float3 from, float3 to, int mask)",
+        "{",
+        "    bool blocked = Navigation.BakedRaycast(\"\", from, to, mask, out var pt);",
+        "    return PurrNavHit { hit = blocked, point = pt };",
+        "}",
+    ],
     purrNavRaycast: [
-        "struct PurrNavHit { bool hit; float3 point; }",
         "PurrNavHit purrNavRaycast(Navigation.NavMesh nav, float3 from, float3 to, int mask)",
         "{",
         "    bool blocked = nav.Raycast(from, to, mask, out var pt);",

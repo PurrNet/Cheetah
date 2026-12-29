@@ -59,9 +59,9 @@ on:
         description: The Unreal Engine unreal-linux runs in
         default: '5.8'
         type: choice
-        options: ['5.8', '5.9']
+        options: ['5.6', '5.7', '5.8', '5.9']
       unreal_machine:
-        description: Where unreal-linux runs, one larger machine (paid) or three standard ones (free)
+        description: Where unreal-linux runs, one larger machine (paid) or several standard ones (free)
         default: larger
         type: choice
         options: [larger, standard]

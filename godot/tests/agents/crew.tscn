@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/agents/rider.gd" id="1_v6lx3"]
+[ext_resource type="Script" path="res://addons/purr/runtime/purr_navigation_agent_3d.gd" id="2_asdfd"]
+
+[node name="Crew" type="Node3D"]
+script = ExtResource("1_v6lx3")
+
+[node name="PurrNavigationAgent3D" type="Node" parent="."]
+script = ExtResource("2_asdfd")
+path_desired_distance = 0.2
+target_desired_distance = 0.2
+navigation_layers = 4294967295

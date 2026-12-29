@@ -445,6 +445,7 @@ namespace PurrNet.Cheetah.Unity
         void Say(PurrRunner from)
         {
             said = true;
+            from.NetworkReliable(acted, PurrMatchTransport.Reliable(manager.transport, doing == PurrNetworkAsk.Host));
             if (doing == PurrNetworkAsk.Host)
             {
                 from.NetworkAddress(acted, Place);

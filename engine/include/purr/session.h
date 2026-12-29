@@ -1283,6 +1283,10 @@ bool purr_session_carried_joins(const purr_session *s);
 // too, `network` closed and the match as it was, where the game's input can't
 // go on `network` (purr_session_input_fits), which stderr says.
 bool purr_session_open(purr_session *s, purr_transport network);
+// The match this machine runs can't be opened as it was asked to be, which only its network could tell, as where another
+// match has its code: that network goes, the match goes on closed to others, and whoever came by it meanwhile is sent
+// out with `message`. The next purr_session_open takes another network.
+void purr_session_unopen(purr_session *s, const char *message);
 // Associates the local player with the account verified by the game's authenticator: before opening, or before they join
 // the match this machine runs with nobody on it (purr_session_play_here).
 bool purr_session_bind_host(purr_session *s, const void *account, uint32_t size);
@@ -1398,7 +1402,7 @@ bool purr_session_host_lost(purr_session *s);
 // The room this machine met its match in is gone: the relay closed it, or
 // sent this machine away. Where the match can change hands, it waits to
 // (purr_session_host_lost) and this returns at once; so does a match on its way to
-// its next host, whose room went before this machine reached it, for 30 seconds
+// its next host, whose room went before this machine reached it, for 40 seconds
 // after the first one went. Otherwise a client that was in the match hears
 // Disconnected with _SERVER_LEFT, and one that hosted or was still joining with
 // _FAILED and `why` ("" for a sentence of the session's own), each with a

@@ -278,6 +278,9 @@ void purr_platform_room_code(char *out, size_t size);
 void purr_platform_room_invite(const char *room, char *out, size_t size);
 // The room joined turned out not to be one, or its host couldn't be reached.
 bool purr_platform_room_failed(void);
+// A game ends, and maybe no frame comes after it: waits for the relay to hear that this machine left its room, which goes
+// on in the frames after otherwise. A few milliseconds where the relay answers, a few seconds at most.
+void purr_platform_room_finish(void);
 // Why the room this machine hosts or joined last failed, as its line in the log said: "" while it hasn't, where nothing
 // is known, and on the web. A match on a port too goes on without it, so this says it while purr_platform_room_failed
 // doesn't.

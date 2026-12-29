@@ -190,7 +190,7 @@ static void link_changes(lowering *l, const char *who, const bool world)
 
 static void put_destroy(lowering *l, const loc at, const char *who)
 {
-    if (l->attaches) put(l, at, "UnrealDestroy(%s, %s);", world(l, false), who);
+    if (l->attaches) put(l, at, "%s.DestroyAlone<ASimulatedActor>();", who); // As Unreal: what's attached to it stays where it is
     else put(l, at, "%s.Destroy();", who);
 }
 
@@ -574,14 +574,6 @@ static void put_attached(lowering *l)
         "quaternion UnrealTurnOf(World world, Entity e, Transform at)",
         "{",
         "    return world.Parent(e) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(e)), at.localRotation));",
-        "}",
-        "",
-        "// As Unreal destroys one: what's attached to it is let go of, and stays where it is",
-        "void UnrealDestroy(World world, Entity e)",
-        "{",
-        "    for (var under = world.FirstChild(e); under != default; under = world.NextSibling(under))",
-        "        if (world.Has<ASimulatedActor>(under)) under.SetParent(default);",
-        "    e.Destroy();",
         "}",
         "",
     };

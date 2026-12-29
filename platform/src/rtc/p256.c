@@ -203,6 +203,11 @@ static void init(void)
     done = true;
 }
 
+void rtc_p256_prepare(void)
+{
+    init();
+}
+
 // ---------------------------------------------------------------------------
 // Points: projective (X : Y : Z), Montgomery form; (0 : 1 : 0) is infinity.
 

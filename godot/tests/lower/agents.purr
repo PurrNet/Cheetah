@@ -1,0 +1,142 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Enemy
+{
+    Entity target;
+    float speed = 4.0;
+    int arrivals = 0;
+    float3 corner = float3(0, 0, 0);
+    float left = 0.0;
+    List<float3> way;
+}
+
+[Tick]
+system Enemy__chase(Enemy enemy, mut Box3D.Body body, mut Godot.Character3D character, Time time, World world, Box3D.Physics physics, mut Navigation.Follower pathAgent)
+{
+    Navigation.SetTarget(pathAgent, Godot.LocalPositionOf(world, enemy.target));
+    if (Navigation.Finished(pathAgent, this))
+    {
+        return;
+    }
+    character.velocity = Math.Normalize((Navigation.NextPlace(pathAgent, this)) - body.position) * enemy.speed;
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+}
+
+event(Spawned) Enemy__start(with Enemy, mut Navigation.Follower pathAgent)
+{
+    pathAgent.pathDesired = 0.5;
+    pathAgent.targetDesired *= 2.0;
+    pathAgent.maxDistance = 3.0;
+    pathAgent.heightOffset -= 0.25;
+    Navigation.SetMask(pathAgent.way, 3);
+    Navigation.SetMask(pathAgent.way, pathAgent.way.mask | (1 << 4));
+    Navigation.SetWalks(pathAgent.way, 2, false);
+}
+
+[Tick]
+system Enemy__look(mut Enemy enemy, mut Navigation.Follower pathAgent)
+{
+    enemy.left = Navigation.ToTarget(pathAgent, this);
+    if (Navigation.Reachable(pathAgent, this) && !pathAgent.reached)
+    {
+        enemy.corner = Navigation.LastPlace(pathAgent, this);
+    }
+    enemy.way = Navigation.PathOf(pathAgent, this);
+    if (Navigation.CornerOf(pathAgent, this) < enemy.way.count && Navigation.Walks(pathAgent.way, 2))
+    {
+        enemy.corner = enemy.way[Godot.At(Navigation.CornerOf(pathAgent, this), enemy.way.count)];
+    }
+    if (pathAgent.way.destination.y > 2.0)
+    {
+        Navigation.SetTarget(pathAgent, float3(pathAgent.way.destination.x, 0.0, pathAgent.way.destination.z));
+        Navigation.SetTarget(pathAgent, pathAgent.way.destination + (float3(0, 1, 0)));
+    }
+}
+
+event(Navigation.PathFinished) Enemy__arrived(mut Enemy enemy)
+{
+    enemy.arrivals += 1;
+}
+
+event(Navigation.WaypointReached told) Enemy__passed(mut Enemy enemy)
+{
+    enemy.corner = told.position;
+}
+
+void Enemy_flee(float3 from) given (Box3D.Body body, mut Navigation.Follower pathAgent)
+{
+    Navigation.SetTarget(pathAgent, body.position + (body.position - from));
+}
+
+component Sheep
+{
+    float3 pasture = float3(0, 0, 0);
+    int meals = 0;
+    float3 last = float3(0, 0, 0);
+}
+
+component Boss
+{
+    int rests = 0;
+}
+
+event(Navigation.TargetReached) Boss__rest(mut Boss boss, Enemy enemy, World world, mut Navigation.Follower pathAgent)
+{
+    boss.rests += 1;
+    Navigation.SetTarget(pathAgent, float3(0, 0, 0));
+    Enemy_flee(Godot.LocalPositionOf(world, enemy.target));
+}
+
+[Tick]
+system Herd__graze(Sheep sheep, mut Navigation.Follower agent, mut Transform transform, Time time)
+{
+    Navigation.SetTarget(agent, sheep.pasture);
+    agent.pathDesired = Math.Max(agent.pathDesired, 0.5);
+    Navigation.SetTarget(agent, float3(agent.way.destination.x, agent.way.destination.y - (0.5), agent.way.destination.z));
+    transform.localPosition += Godot.LimitLength(((Navigation.NextPlace(agent, this) - transform.localPosition)), time.delta);
+}
+
+event(Navigation.TargetReached) Herd__full(mut Sheep sheep)
+{
+    sheep.meals += 1;
+}
+
+event(Navigation.WaypointReached told) Herd__step(mut Sheep sheep)
+{
+    sheep.last = told.position;
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    float3 LocalPositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Box3D.Body>(e, out var b)) return b.position;
+        if (world.TryGet<Transform>(e, out var t)) return t.localPosition;
+        return default;
+    }
+    int At(int index, int count) // An index below 0 counts from the end
+    {
+        return index < 0 ? index + count : index;
+    }
+}

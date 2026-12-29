@@ -1,7 +1,8 @@
-// A PurrRigidbody's, a PurrRigidbody2D's, a PurrWheelCollider's and a PurrCar's own fields in an Inspector in Play: what
-// the match has of the body, the wheel or the car, as the bake wrote each from them (compiler/cli/unity_physics.inc and unity_physics2d.inc,
-// which the table here is the other way round), and one changed there written into the match. A field the bake only reads
-// as it makes the body is put back where it was, and said.
+// A PurrRigidbody's, a PurrRigidbody2D's, a PurrWheelCollider's, a PurrCar's and a PurrNavMeshAgent's own fields in an
+// Inspector in Play: what the match has of the body, the wheel, the car or the agent, as the bake wrote each from them
+// (compiler/cli/unity_physics.inc, unity_physics2d.inc and unity_navmeshes.inc, which the table here is the other way
+// round), and one changed there written into the match. A field the bake only reads as it makes the object is put back
+// where it was, and said.
 
 using System;
 using System.Collections.Generic;
@@ -56,7 +57,7 @@ namespace PurrNet.Cheetah.Editor
             path = path, type = Wheel, field = "center", axis = axis, placed = true, shown = (v, had) => Get(v, axis), written = (v, now) => now,
         };
 
-        const string Wheel = "Box3D.Wheel", Car = "Box3D.Car";
+        const string Wheel = "Box3D.Wheel", Car = "Box3D.Car", Agent = "Navigation.Agent";
         static readonly string[] Driven = { "Rear", "Front", "All" }; // As PurrNet.Cheetah.CarDrive has them
         const string Body = "Box3D.Body", Locks = "Box3D.BodySettings", Body2D = "Box2D.Body";
 
@@ -137,6 +138,21 @@ namespace PurrNet.Cheetah.Editor
                 Same("m_SteerSpeed", Car, "steerSpeed"),
                 Same("m_AntiRoll", Car, "antiRoll"),
                 Same("m_Downforce", Car, "downforce"),
+            },
+            ["PurrNet.Cheetah.PurrNavMeshAgent"] = new[]
+            {
+                Same(Enabled, Agent, "enabled"),
+                Same("m_Speed", Agent, "speed"),
+                Same("m_AngularSpeed", Agent, "angularSpeed"),
+                Same("m_Acceleration", Agent, "acceleration"),
+                Same("m_StoppingDistance", Agent, "stoppingDistance"),
+                Same("m_AutoBraking", Agent, "autoBraking"),
+                Same("m_BaseOffset", Agent, "baseOffset"),
+                Same("m_Radius", Agent, "radius"),
+                Same("m_Height", Agent, "height"),
+                Same("m_WalkableMask", Agent, "way", 1), // Its Walker's mask, after its agent type (packages/navigation/walker.purr)
+                Same("m_UpdatePosition", Agent, "updatePosition"),
+                Same("m_UpdateRotation", Agent, "updateRotation"),
             },
         };
 
@@ -267,14 +283,14 @@ namespace PurrNet.Cheetah.Editor
         {
             var path = changed.currentValue.propertyPath;
             var p = new SerializedObject(one).FindProperty(path);
-            var why = "the simulation only reads it when it makes the body. Set it outside Play";
+            var why = "the simulation only reads it when it makes the object. Set it outside Play";
             var done = false;
             foreach (var setting in Settings[one.GetType().FullName])
             {
                 if (setting.path != path || p == null) continue;
                 var type = view.runner.schema.TypeIndex(setting.type);
                 var f = type >= 0 ? view.runner.schema.Type(type).Field(setting.field) : null;
-                why = "the game was built without this physics. Set it outside Play";
+                why = setting.type == Agent ? "no simulated code sends an agent anywhere, so the match has none. Set it outside Play" : "the game was built without this physics. Set it outside Play";
                 if (done = f != null && PurrInspectedEdits.Write(one, view, type, f, view.local, v =>
                 {
                     var now = Saved(p);

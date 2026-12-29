@@ -50,7 +50,10 @@ event(EarlySpawned) SecretVault_buildNav(mut SecretVault purrSelf)
     }
 }
 
+struct PurrNavHit { bool hit; float3 point; }
+
 struct PurrNavPath { Navigation.PathStatus status; List<float3> corners; }
+
 PurrNavPath purrNavFindPath(Navigation.NavMesh nav, float3 from, float3 to, int mask)
 {
     mut List<float3> corners = [];
@@ -65,7 +68,6 @@ PurrNavNearest purrNavNearest(Navigation.NavMesh nav, float3 p, int mask)
     return PurrNavNearest { found = tri >= 0, triangle = tri, point = pt };
 }
 
-struct PurrNavHit { bool hit; float3 point; }
 PurrNavHit purrNavRaycast(Navigation.NavMesh nav, float3 from, float3 to, int mask)
 {
     bool blocked = nav.Raycast(from, to, mask, out var pt);

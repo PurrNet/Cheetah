@@ -69,7 +69,7 @@ system AGun_Work(mut AGun self, Transform purrPlace, mut World purrWorld)
     }
     if (self.Ticks == 7)
     {
-        UnrealDestroy(purrWorld, self.Path[1]);
+        self.Path[1].DestroyAlone<ASimulatedActor>();
     }
     if (self.Ticks == 8)
     {
@@ -113,13 +113,5 @@ float3 UnrealOver(float3 a, float3 b) { return float3(b.x == 0 ? 0 : a.x / b.x, 
 quaternion UnrealTurnOf(World world, Entity e, Transform at)
 {
     return world.Parent(e) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(e)), at.localRotation));
-}
-
-// As Unreal destroys one: what's attached to it is let go of, and stays where it is
-void UnrealDestroy(World world, Entity e)
-{
-    for (var under = world.FirstChild(e); under != default; under = world.NextSibling(under))
-        if (world.Has<ASimulatedActor>(under)) under.SetParent(default);
-    e.Destroy();
 }
 

@@ -236,8 +236,10 @@ namespace PurrNet.Cheetah.Editor
 
         static bool Fits(Type type)
         {
+#pragma warning disable CS0618 // Unity 6000.0 has no other
             editors ??= new HashSet<string>(CompilationPipeline.GetAssemblies(AssembliesType.Editor)
-                .Where(one => (one.flags & AssemblyFlags.EditorAssembly) != 0).Select(one => one.name));
+#pragma warning restore CS0618
+                .Where(one => (one.flags & UnityEditor.Compilation.AssemblyFlags.EditorAssembly) != 0).Select(one => one.name));
             return !type.IsAbstract && !type.ContainsGenericParameters && !editors.Contains(type.Assembly.GetName().Name)
                 && type.GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null) != null;
         }

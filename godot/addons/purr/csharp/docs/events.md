@@ -110,6 +110,7 @@ leaving, bodies touching.
 | `Events.PlayerJoined`, `Events.PlayerLeft` | A player (`e.Player`) joined or left. A join says whether they [were here before](#a-player-who-comes-back): `e.Rejoined` |
 | `Events.Touched`, `Events.Parted`, `Events.Hit`; `Events.Touched2D`, `Events.Parted2D`, `Events.Hit2D` | Bodies start touching, stop, meet fast (`t.Other`, see [Physics](physics.md)) |
 | `Events.JointBroke` | A joint broke |
+| `Events.TargetReached`, `Events.NavigationFinished` | A node's [agent](navigation.md#an-agent) came to its target, or to the end of its path |
 | `Events.Disconnected` | This machine left a match or couldn't join it. `[On<T>, Local]` only (see [When a join is refused](refused-join.md)) |
 
 Godot's own `_Ready`, `_Process` and `_ExitTree` stay Godot's, on this machine; marking one `[Simulate]` or `[On<T>]`

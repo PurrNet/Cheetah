@@ -1,0 +1,153 @@
+// A list in a list's element, a map's value or an array's element, handed to a function that changes it, and sorted: the
+// same as the list taken out, changed and put back, which the second of each pair does. Past the end of a list nothing
+// happens, and a map's key is added. inner_lists_test.c
+scene Main { }
+
+struct Hand { List<int> cards; int worth; }
+struct Seat { Hand hand; string name; }
+
+singleton Kept
+{
+    List<Hand> hands;
+    Map<int, Hand> named;
+    List<Seat> seats;
+    Hand[3] fixed;
+    List<List<int>> rows;
+    List<Map<int, string>> maps;
+}
+
+singleton Taken
+{
+    List<Hand> hands;
+    Map<int, Hand> named;
+    List<Seat> seats;
+    Hand[3] fixed;
+    List<List<int>> rows;
+    List<Map<int, string>> maps;
+}
+
+singleton Said { int ticks; int wrong; int past; int nested; int own; }
+
+void Push(mut List<int> to, int n) { for (var i = 0; i < n; i++) to.Add(i * 7 % 11); }
+void PushAll(mut List<int> to, List<int> from) { foreach (var n in from) to.Add(n); }
+int Pop(mut List<int> from)
+{
+    if (from.count == 0) return -1;
+    var last = from[from.count - 1];
+    from.RemoveAt(from.count - 1);
+    return last;
+}
+void Name(mut Map<int, string> names, int key, string name) { names[key] = name; }
+int Both(int a, int b) { return a * 100 + b; }
+// Through a function's own `mut` parameter
+int Deal(mut List<Hand> hands, int from, int to)
+{
+    var card = Pop(hands[from].cards);
+    PushAll(hands[to].cards, [card, card + 1]);
+    return card;
+}
+
+system Change(mut Kept kept, mut Taken taken, mut Said said)
+{
+    said.ticks += 1;
+    var t = said.ticks;
+    if (t == 1)
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            kept.hands.Add(default); taken.hands.Add(default);
+            kept.seats.Add(default); taken.seats.Add(default);
+            kept.rows.Add([]); taken.rows.Add([]);
+            kept.maps.Add(default); taken.maps.Add(default);
+        }
+    }
+    for (var i = 0; i < 3; i++)
+    {
+        Push(kept.hands[i].cards, 20 + t);
+        mut var hand = taken.hands[i];
+        Push(hand.cards, 20 + t);
+        taken.hands[i] = hand;
+
+        Push(kept.named[i * 5].cards, 9);
+        mut var named = taken.named[i * 5];
+        Push(named.cards, 9);
+        taken.named[i * 5] = named;
+
+        PushAll(kept.seats[i].hand.cards, kept.hands[i].cards);
+        mut var seat = taken.seats[i];
+        PushAll(seat.hand.cards, taken.hands[i].cards);
+        taken.seats[i] = seat;
+
+        Push(kept.fixed[i].cards, 5);
+        mut var one = taken.fixed[i];
+        Push(one.cards, 5);
+        taken.fixed[i] = one;
+
+        // Its own list, handed over twice
+        if (t % 4 == 0) { kept.rows[i].Clear(); taken.rows[i] = []; }
+        Push(kept.rows[i], 2);
+        PushAll(kept.rows[i], kept.rows[i]);
+        mut var row = taken.rows[i];
+        Push(row, 2);
+        var same = row;
+        PushAll(row, same);
+        taken.rows[i] = row;
+
+        Name(kept.maps[i], t % 7, $"tick {t}");
+        mut var names = taken.maps[i];
+        Name(names, t % 7, $"tick {t}");
+        taken.maps[i] = names;
+    }
+    // Sorted, and one taken out as another is
+    kept.hands[1].cards.Sort(a, b) { return a < b; }
+    kept.named[5].cards.Sort(a, b) { return b < a; }
+    kept.rows[2].Sort(a, b) { return a < b; }
+    mut var sorted = taken.hands[1];
+    sorted.cards.Sort(a, b) { return a < b; }
+    taken.hands[1] = sorted;
+    mut var down = taken.named[5];
+    down.cards.Sort(a, b) { return b < a; }
+    taken.named[5] = down;
+    mut var two = taken.rows[2];
+    two.Sort(a, b) { return a < b; }
+    taken.rows[2] = two;
+
+    // Worked out in the order written, though the second adds a key, which may move the first
+    var got = Both(Pop(kept.named[0].cards), Pop(kept.named[t + 100].cards));
+    mut var first = taken.named[0];
+    if (got != Pop(first.cards) * 100 - 1) said.wrong += 1;
+    taken.named[0] = first;
+    taken.named[t + 100] = default;
+    Push(kept.hands[0].cards, Pop(kept.hands[1].cards) + Deal(kept.hands, 1, 2));
+    mut var from = taken.hands[1];
+    var a = Pop(from.cards);
+    var b = Pop(from.cards);
+    taken.hands[1] = from;
+    mut var into = taken.hands[2];
+    PushAll(into.cards, [b, b + 1]);
+    taken.hands[2] = into;
+    mut var zero = taken.hands[0];
+    Push(zero.cards, a + b);
+    taken.hands[0] = zero;
+    said.nested += got == 0 ? 0 : 1;
+
+    // Past the end, and before it, nothing is there to change
+    Push(kept.hands[3].cards, 5);
+    Push(kept.rows[-1], 5);
+    kept.hands[99].cards.Sort(p, q) { return p < q; }
+    said.past += Pop(kept.hands[3].cards) + Pop(kept.rows[-1]) + kept.hands.count;
+    // In code's own containers
+    mut List<Hand> own = [default, default];
+    for (var i = 0; i < 50; i++) Push(own[i & 1].cards, 2);
+    mut var left = 0;
+    while (Pop(own[1].cards) >= 0) left += 1;
+    said.own = left * 1000 + own[0].cards.count;
+}
+
+system Compare(Kept kept, Taken taken, mut Said said)
+{
+    if ($"{kept.hands}" != $"{taken.hands}") said.wrong += 1000;
+    if ($"{kept.named}" != $"{taken.named}") said.wrong += 10000;
+    if ($"{kept.seats}" != $"{taken.seats}" || $"{kept.fixed}" != $"{taken.fixed}") said.wrong += 100000;
+    if ($"{kept.rows}" != $"{taken.rows}" || $"{kept.maps}" != $"{taken.maps}") said.wrong += 1000000;
+}

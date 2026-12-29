@@ -5,6 +5,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import ts from "@typescript/typescript6";
+import { AGENT_COMPONENT, AGENT_METHODS } from "./agents.js";
 import { animatorAssets } from "./animator.js";
 import { Shared, editorShared } from "../shared.js";
 import { Classes, holdsSimulated, ownName } from "./classes.js";
@@ -350,6 +351,16 @@ export class Frontend {
                 visit(file);
             }
         }
+        // Nothing has ground to walk but what the game's code gives: agents and what asks for the way would find none
+        if (!classes.laysGround) {
+            const lay = "Give the object that is the ground its NavMesh when it spawns, like @on(Events.Spawned) lay() { " +
+                "Navigation.setGround(this, Navigation.NavMesh.fromMesh(floor)); }";
+            for (const ent of classes.entities) {
+                const agent = ent.slots.find(s => s.kind === "agent");
+                if (agent) problems.push(problemAt("PTS0004", agent.node, `${ent.name}'s PurrNavMeshAgent goes nowhere: the match has no ground to walk. ${lay}`));
+            }
+            for (const [node, what] of classes.groundAsks) problems.push(problemAt("PTS0004", node, `${what}: the match has no ground to walk. ${lay}`));
+        }
         // A method the classes under its own inherit is lowered for each: its mistake is one
         const once = new Set<string>();
         const each = problems.filter(p => {
@@ -421,8 +432,9 @@ function flatten(text: string | ts.DiagnosticMessageChain): string {
     return ts.flattenDiagnosticMessageText(text, "\n");
 }
 
-/** The component of its entity that a parameter asks for: a class, a body, a collider, or the one that keeps a part of it. */
+/** The component of its entity that a parameter asks for: a class, a body, a collider, an agent, or the one that keeps a part of it. */
 function asked(p: SimParam): string {
+    if (p.component === "agent") return AGENT_COMPONENT;
     return p.part ?? (p.type.k === "entity" && p.type.of ? p.type.of.name : purrType(p.type));
 }
 
@@ -1480,12 +1492,14 @@ class Writer {
         }
     }
 
-    /** The member of a wheel that `expr` is or is in (`car.frontLeft.steerAngle`, `wheel.suspensionSpring.spring`). */
-    private wheelMemberIn(expr: ts.Expression): string | null {
-        if (this.classes.physics !== 3) return null;
+    /** The member of a wheel or an agent that `expr` is or is in (`car.frontLeft.steerAngle`, `wheel.suspensionSpring.spring`). */
+    private partMemberIn(expr: ts.Expression): { name: string; of: "wheel" | "agent" } | null {
+        if (this.classes.physics !== 3 && !this.classes.usesAgent) return null;
         for (let at = expr; ts.isPropertyAccessExpression(at); at = at.expression) {
             const type = this.checker.getNonNullableType(this.checker.getTypeAtLocation(at.expression));
-            if (ownName(this.checker, type.getSymbol()) === "Physics3D.WheelCollider") return at.name.text;
+            const own = ownName(this.checker, type.getSymbol());
+            if (own === "Physics3D.WheelCollider") return { name: at.name.text, of: "wheel" };
+            if (own === "PurrNavMeshAgent") return { name: at.name.text, of: "agent" };
         }
         return null;
     }
@@ -1517,14 +1531,14 @@ class Writer {
                 node.forEachChild(visit);
                 return;
             }
-            const wheel = expr && this.wheelMemberIn(expr);
-            if (wheel) {
-                // Reached from a parameter, an object of the page's or a variable: a wheel is the match's wherever it is
+            const part = expr && this.partMemberIn(expr);
+            if (part) {
+                // Reached from a parameter, an object of the page's or a variable: a wheel or an agent is the match's wherever it is
                 if (write) {
                     this.problems.push(problemAt("PTS0009", node,
-                        `${wheel} is read-only here. Change it in @simulate or store a @local value.`));
-                } else if (WHEEL_CHANGES.has(wheel)) {
-                    this.problems.push(problemAt("PTS0007", node, `Call ${wheel} in @simulate: it changes the wheel, which is the match's.`));
+                        `${part.name} is read-only here. Change it in @simulate or store a @local value.`));
+                } else if (part.of === "wheel" ? WHEEL_CHANGES.has(part.name) : Object.hasOwn(AGENT_METHODS, part.name)) {
+                    this.problems.push(problemAt("PTS0007", node, `Call ${part.name} in @simulate: it changes the ${part.of}, which is the match's.`));
                 }
             } else if (expr && ts.isPropertyAccessExpression(expr)) {
                 let access = expr;
@@ -1650,6 +1664,8 @@ function entityBindingOf(ent: SimEntity): Binding {
         ? { key: s.key, kind: "simulated" as const, simulated: s.cls.name }
         : s.kind === "animator"
             ? { key: s.key, kind: "component" as const, componentName: "Animator.Animated" }
+        : s.kind === "agent"
+            ? { key: s.key, kind: "component" as const, componentName: AGENT_COMPONENT }
             : {
                 key: s.key, kind: "component" as const, componentName: s.part && s.tsName === "TilemapCollider" ? s.purr : s.schemaName, ...(s.part ? { part: s.part.kept } : {}),
             });

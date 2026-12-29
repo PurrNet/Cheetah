@@ -443,7 +443,14 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	var ident_list: Array = idents_root.get("identities", []) if typeof(idents_root) == TYPE_DICTIONARY else []
 	_navigation = PurrBuildNavigation.new()
 	var classes_met := {}   # the classes the nodes of the match's scenes are, with those they extend
-	_navigation.asked = typeof(idents_root) == TYPE_DICTIONARY and not idents_root.get("navigation", []).is_empty()
+	_navigation.walks = typeof(idents_root) == TYPE_DICTIONARY and idents_root.get("navigation_agents", false)
+	for by: Variant in idents_root.get("navigation_ground", []) if typeof(idents_root) == TYPE_DICTIONARY else []:
+		_navigation.grounds[by if by != null else ""] = true
+	_navigation.asked = _navigation.walks or typeof(idents_root) == TYPE_DICTIONARY and not idents_root.get("navigation", []).is_empty()
+	_navigation.classes_on = _classes_on
+	for ident: Dictionary in ident_list.filter(func(one: Variant) -> bool: return typeof(one) == TYPE_DICTIONARY):
+		if PurrBuildNavigation.AGENT in ident.get("requires", []):
+			_navigation.askers[str(ident.get("name", ""))] = "whose code uses its PurrNavigationAgent3D"
 	if ident_list.is_empty():
 		_remove_if_exists(scene_purr_path)
 		_remove_if_exists(scene_purr_path.get_base_dir().path_join(PurrBuildAnimator.FILE))
@@ -640,7 +647,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 						_navigation.read(sroot, spath, PurrBuild._world_of)
 						_build().free_instance(sroot))
 		_settle(sdesc.nodes, sdesc.fixed, sdesc.root.merged({"path": ".", "body": sdesc.body, "animator_desc": sdesc.get("animator_desc", {})}, true), moves)
-		_navigation.settle(spath, sdesc.nodes + sdesc.fixed, true)
+		_navigation.settle(spath, sdesc.nodes + sdesc.fixed, sdesc.root)
 		var parts := _parts_shown(sdesc.nodes)
 		_bind_contact_bodies(parts, sdesc.fixed, heard_events)
 		sdesc["shape_parts"] = _shapes_shown(parts, [{"path": ".", "body": sdesc.body}] + sdesc.nodes + sdesc.fixed)
@@ -1221,7 +1228,7 @@ func _root_component_links(root: Node, scene: Dictionary) -> void:
 				continue
 			var value = root.get(field)
 			for target in (value if value is Array else [value]):
-				if target is Node and target.get_parent() == root and not (target is Node2D or target is Node3D):
+				if target is Node and target.get_parent() == root and not (target is Node2D or target is Node3D) and not PurrBuildNavigation.is_agent(target):
 					var script := root.get_script() as Script
 					diagnostics.append({"file": script.resource_path if script != null else scene.path,
 						"line": 0, "col": 0, "severity": "error", "code": "",
@@ -1230,10 +1237,10 @@ func _root_component_links(root: Node, scene: Dictionary) -> void:
 					break
 
 
-# The path of the node whose entity has what `node` is in the match: a SimulatedComponent child's parent, as its
-# component is on that node's entity; any other node's own
+# The path of the node whose entity has what `node` is in the match: a SimulatedComponent child's parent and an agent's, as
+# those are components on that node's entity; any other node's own
 static func _entity_path(root: Node, node: Node, by_path: Dictionary, by_name: Dictionary) -> String:
-	if node != root and _is_component(node, by_path, by_name):
+	if node != root and (_is_component(node, by_path, by_name) or PurrBuildNavigation.is_agent(node)):
 		return str(root.get_path_to(node.get_parent()))
 	return str(root.get_path_to(node))
 
@@ -1841,9 +1848,9 @@ func _spawn_parts(idx: int, s: Dictionary) -> PackedStringArray:
 	var root_comps := _all_chain_comps({"components": s.root.get("components", [])})
 	var at_root := {"path": ".", "body": s.body, "flat": s.flat, "scale": s.get("scale", Vector2.ONE if s.flat else Vector3.ONE), "class": s.get("class", ""), "chain_comps": s.root.get("chain_comps", []),
 		"components": s.root.get("components", []), "off": s.root.get("off", {})}
-	var surfaces := _navigation.of_made(s.path)
+	var its_navigation := _navigation.of_made_root(s.path)
 	if s.nodes.is_empty() and s.fixed.is_empty() and s.joints.is_empty() and linked.is_empty() and root_comps.is_empty() and not PurrLowerShape.any(at_root) \
-			and surfaces == "":
+			and its_navigation.is_empty():
 		return PackedStringArray()
 	var flat: bool = s.flat
 	var box := "Box2D" if flat else "Box3D"
@@ -1858,8 +1865,8 @@ func _spawn_parts(idx: int, s: Dictionary) -> PackedStringArray:
 			"float3(position.x, position.y, 0.0)" if flat else "position",
 			"quaternion.AxisAngle(float3(0.0, 0.0, 1.0), rotation)" if flat else "rotation",
 			"float3(%s, %s, 1.0)" % [PurrLower._float(at_root.scale.x), PurrLower._float(at_root.scale.y)] if flat else PurrLower._float3(at_root.scale)])
-	if surfaces != "":
-		out.append("this.Add(%s);" % surfaces)
+	for its in its_navigation:
+		out.append("this.Add(%s);" % its)
 	var part := func(node: int) -> String: return "GodotPart { root = this, node = %d }" % node
 	var index := {}   # the path of each node the runner shows: its place among them, scenery's -1
 	for i in s.nodes.size():

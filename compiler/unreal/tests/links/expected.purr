@@ -1,0 +1,52 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "links"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component ALink
+{
+    Entity Next;
+    int Number = 0;
+}
+
+Entity ALink_Last() given (ALink self, Entity purrMe, World purrWorld)
+{
+    mut Entity At = purrMe;
+    while (purrWorld.Has<ALink>(purrWorld.Get<ALink>(At).Next))
+    {
+        At = purrWorld.Get<ALink>(At).Next;
+    }
+    return At;
+}
+
+int ALink_Length() given (Entity purrMe, World purrWorld)
+{
+    mut int Count = 0;
+    for (mut Entity At = purrMe; purrWorld.Has<ALink>(At); At = purrWorld.Get<ALink>(At).Next)
+    {
+        Count++;
+    }
+    return Count;
+}
+
+[Tick]
+system ALink_Count(mut ALink self, World purrWorld)
+{
+    Entity purrMe = this;
+    if (self.Number != 1)
+    {
+        return;
+    }
+    mut Entity Far = purrMe;
+    if (purrWorld.Has<ALink>(self.Next))
+    {
+        Far = self.Next;
+    }
+    self.Number = 1;
+    Debug.Log($"{ALink_Length()} long, {purrWorld.Get<ALink>(ALink_Last()).Number} last, {purrWorld.Get<ALink>(Far).Number} after");
+    self.Number = -1;
+}
+
