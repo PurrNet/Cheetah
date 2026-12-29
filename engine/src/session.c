@@ -953,32 +953,37 @@ static bool may_be_mostly_changed(const repair_made *m)
 static uint8_t *client_changes_pack(repair_made *m, uint32_t *size, bool *mostly_changed)
 {
     uint32_t packed_size = 0;
-    // (Its index of spans in kept room too: half a megabyte fresh from the system for each, as players' repairs are
-    // packed on several threads at once, had them wait on each other for it)
-    purr_writer index = read_room_take(m->rooms);
-    if (index.capacity < PURR_RECIPIENT_INDEX_BYTES) {
-        free(index.data);
-        index.data = malloc(PURR_RECIPIENT_INDEX_BYTES);
-        if (!index.data) purr_out_of_memory();
-        index.capacity = PURR_RECIPIENT_INDEX_BYTES;
-    }
-    uint8_t *packed = purr_recipient_delta_pack_raw(m->now.data, m->now.size, m->was.data, m->was.size, &packed_size,
-                                                    (uint32_t *)(void *)index.data);
-    read_room_give(m->rooms, &index);
-    if (!packed) {
-        free_repair_made(m);
-        return NULL;
-    }
-    // Record by record too, which nearly always comes out smaller: not where most of it is long runs of the same
-    // bytes, or one that's too big for it (purr_recipient_records_pack)
-    uint32_t records_size = 0;
-    uint8_t *records = purr_recipient_records_pack(m->now.data, m->now.size, m->was.data, m->was.size,
-                                                   m->ends.data, m->ends.size, &records_size);
-    const bool by_records = records && records_size + 1u < packed_size;
-    free(by_records ? packed : records);
-    if (by_records) {
-        packed = records;
-        packed_size = records_size;
+    uint8_t *packed = purr_recipient_records_pack(m->now.data, m->now.size, m->was.data, m->was.size,
+                                                  m->ends.data, m->ends.size, &packed_size);
+    bool by_records = packed != NULL;
+    // The other way too where that took little off, and the smaller is sent. Not always both: this one takes longer, and
+    // hardly ever wins otherwise
+    if (!by_records || purr_recipient_records_took_little(packed_size, m->now.size)) {
+        // (Its index of spans in kept room too: half a megabyte fresh from the system for each, as players' repairs are
+        // packed on several threads at once, had them wait on each other for it)
+        purr_writer index = read_room_take(m->rooms);
+        if (index.capacity < PURR_RECIPIENT_INDEX_BYTES) {
+            free(index.data);
+            index.data = malloc(PURR_RECIPIENT_INDEX_BYTES);
+            if (!index.data) purr_out_of_memory();
+            index.capacity = PURR_RECIPIENT_INDEX_BYTES;
+        }
+        uint32_t spans_size = 0;
+        uint8_t *spans = purr_recipient_delta_pack_raw(m->now.data, m->now.size, m->was.data, m->was.size, &spans_size,
+                                                       (uint32_t *)(void *)index.data);
+        read_room_give(m->rooms, &index);
+        if (!spans && !by_records) {
+            free_repair_made(m);
+            return NULL;
+        }
+        if (spans && (!by_records || spans_size <= packed_size + 1u)) { // (A byte more: its mode)
+            free(packed);
+            packed = spans;
+            packed_size = spans_size;
+            by_records = false;
+        } else {
+            free(spans);
+        }
     }
     *mostly_changed = packed_size > 32u * 1024u && may_be_mostly_changed(m);
     purr_write_varint(&m->env, m->plan.size);

@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "recipient_delta.h"
 #include "recipient_records.h"
 #include "purr/net.h"
 #include "purr_test.h"
@@ -241,4 +242,36 @@ PURR_TEST(recipient_records_handles_cap_eviction_and_rejects_malformed)
     free(out);
     free(packed);
     free(now.data); free(was.data); free(pe.data); free(ue.data);
+}
+
+// A list that lost its first: every byte after it moved, so record by record nearly all of it differs, and the way that
+// copies spans is the one to send. A list with one element changed takes a few bytes either way, and isn't packed twice
+PURR_TEST(recipient_records_of_a_list_that_moved_are_packed_by_spans_too)
+{
+    enum { COUNT = 200 };
+    uint32_t list[COUNT + 1u], changed[COUNT], seed = 7u;
+    for (uint32_t i = 0; i <= COUNT; i++) list[i] = seed = seed * 1664525u + 1013904223u;
+    memcpy(changed, list, sizeof changed);
+    changed[COUNT / 2u] ^= 0x55u;
+    for (uint32_t moved = 0; moved < 2u; moved++) {
+        const test_rec rec = {.arch = 3u, .had = 1u, .now = (const uint8_t *)(moved ? list + 1 : changed),
+                              .now_len = sizeof changed, .was = (const uint8_t *)list, .was_len = sizeof changed};
+        const uint8_t head[4] = {1u, 0u, 0u, 0u};
+        purr_writer now, was, pack_ends, unpack_ends;
+        build_case(head, sizeof head, head, sizeof head, &rec, 1u, NULL, 0u, NULL, 0u, &now, &was, &pack_ends, &unpack_ends);
+        uint32_t by_records = 0, by_spans = 0;
+        check_round_trip(&now, &was, &pack_ends, &unpack_ends, false, &by_records);
+        uint32_t *index = malloc(PURR_RECIPIENT_INDEX_BYTES);
+        PURR_REQUIRE(index);
+        uint8_t *spans = purr_recipient_delta_pack_raw(now.data, now.size, was.data, was.size, &by_spans, index);
+        PURR_REQUIRE(spans);
+        PURR_CHECK(purr_recipient_records_took_little(by_records, now.size) == (moved == 1u));
+        PURR_CHECK(moved ? by_spans * 4u < by_records : by_records <= by_spans + 4u); // (Few bytes either way)
+        free(spans);
+        free(index);
+        free(now.data);
+        free(was.data);
+        free(pack_ends.data);
+        free(unpack_ends.data);
+    }
 }
