@@ -180,7 +180,7 @@ func _made_scene() -> void:
 	maker.set("gun", load(path))
 	s.text += TICKS + "\tvar one := gun.instantiate() as CasePointedGun\n\tone.position = Vector3.UP\n\tget_parent().add_child(one)\n"
 	_case("a marker in a scene code makes is under its root", _lower(_root([maker]), [gun, s]),
-		["var part_0 = Spawn(Transform { localPosition = float3(0.0, 2.0, 0.0)", "part_0.SetParent(root, false);", "spot = part_0"])
+		["var part_0 = Spawn(Transform { localPosition = float3(0.0, 2.0, 0.0)", "part_0.SetParent(root, false);", "Godot.Links.Put0(part_0) at root;"])
 
 
 func _no_place() -> void:
