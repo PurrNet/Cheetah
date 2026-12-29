@@ -27205,19 +27205,13 @@ static void gen_add_movement(sb *o, const type t, const char *to, const char *fr
 // The steps of what an input has of movement (purr_game.spend_input and owe_input)
 static void gen_movement(gen *g)
 {
-    static const char *const parts[] = {".x", ".y", ".z", ".w"};
     sb *o = &g->c;
     const movements moves = movements_of(g->prog);
     const char *name = type_cname(g->prog->input);
-    sb_printf(o, "// Takes what `in` has of movement out of it, which one tick had. Whether there was any\n"
-                 "static bool purr_input_spend(%s *in)\n{\n    bool moved = false;\n", name);
-    for (int i = 0; i < moves.count; i++) {
-        const type t = moves.items[i].type;
-        const int dim = movement_parts(t);
-        for (int k = 0; k < dim; k++) sb_printf(o, "    moved |= in->%s%s != 0;\n", moves.items[i].at, dim == 1 ? "" : parts[k]);
-        sb_printf(o, "    in->%s = (%s){0};\n", moves.items[i].at, c_type(t));
-    }
-    sb_put(o, "    return moved;\n}\n\n");
+    sb_printf(o, "// Takes what `in` has of movement out of it, which one tick had\n"
+                 "static void purr_input_spend(%s *in)\n{\n", name);
+    for (int i = 0; i < moves.count; i++) sb_printf(o, "    in->%s = (%s){0};\n", moves.items[i].at, c_type(moves.items[i].type));
+    sb_put(o, "}\n\n");
     sb_put(o, "// As a tick starts: who was given no input for it keeps their last, but not its movement, which the tick it came for had\n"
               "static void purr_inputs_spend(purr_world *w)\n{\n"
               "    for (uint32_t i = 0; i <= PURR_SERVER_INPUT; i++) {\n"
@@ -36837,9 +36831,18 @@ static void gen_game_api(gen *g)
                      "    *(%s *)input = ((const purr_world *)w)->inputs[slot < PURR_SERVER_INPUT ? slot : PURR_SERVER_INPUT];\n}\n\n",
                   in);
         if (input_moves(prog)) {
-            // (Sanitize saw the movement, so what it made of the rest may not be what it makes of the same without any)
+            // Sanitize saw the movement, so what it made of the rest may not be what it makes of the same without any. And
+            // it can put movement of its own in, which every tick given the input has, and one given none hasn't
             sb_put(o, "static bool purr_game_spend_input(void *input)\n{\n");
-            sb_put(o, inputs_sanitize(prog) ? "    return !purr_input_spend(input);\n}\n\n" : "    purr_input_spend(input);\n    return true;\n}\n\n");
+            if (inputs_sanitize(prog)) {
+                sb_printf(o, "    %s *in = input, given, left;\n    memcpy(&given, in, sizeof given);\n    purr_input_spend(in);\n"
+                             "    if (memcmp(in, &given, sizeof given) != 0) return false;\n    given = ", in);
+                gen_incoming_input(g, o, "*in");
+                sb_put(o, ";\n    memcpy(&left, &given, sizeof left);\n    purr_input_spend(&left);\n"
+                          "    return memcmp(&left, &given, sizeof left) == 0;\n}\n\n");
+            } else {
+                sb_put(o, "    purr_input_spend(input);\n    return true;\n}\n\n");
+            }
             sb_printf(o, "static void purr_game_owe_input(const void *missed, void *input)\n{\n    const %s *from = missed;\n    %s *to = input;\n", in, in);
             const movements moves = movements_of(prog);
             for (int i = 0; i < moves.count; i++) {

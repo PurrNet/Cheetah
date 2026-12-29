@@ -3032,6 +3032,15 @@ foreach(variant HIDDEN SANITIZED) # ...in a game that hides state, and one whose
     target_compile_definitions(${target} PRIVATE ${variant})
     add_test(NAME ${target} COMMAND ${target})
 endforeach()
+purr_e2e_test(sanitize_input) # What Sanitize made of an input, on every machine: in rooms with no server and matches with one
+foreach(variant MOVES HIDDEN) # ...where it goes by movement and makes some, and in a game that hides state
+    string(TOLOWER "purrc_e2e_sanitize_input_${variant}" target)
+    purr_add_game(${target} SOURCES e2e/sanitize_input.purr NAME game DEFINES ${variant}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/sanitize_input_test.c)
+    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(${target} PRIVATE ${variant})
+    add_test(NAME ${target} COMMAND ${target})
+endforeach()
 purr_e2e_test(predict) # Per-tick custom guesses and immediate action resets
 purr_e2e_test(predict_near SOURCES e2e/predict_near.purr e2e/predict_near_c.c) # predictionRange: predicted ticks leave out what's far from the player, which ticks once confirmed
 purr_add_game(purrc_e2e_predict_near_split SPLIT_CODE SOURCES e2e/predict_near.purr e2e/predict_near_c.c NAME game

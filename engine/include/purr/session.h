@@ -362,9 +362,10 @@ typedef struct purr_game {
     // What the game reads of an input as movement, which adds up between two inputs and goes into one tick: its
     // [Accumulate] fields, and the mouse's, the scroll wheel's, the pointer's and the fingers' movement. A tick takes
     // it out of the input of a slot it was given none for, whose other fields stay as they were, so a tick whose input
-    // came too late doesn't turn a player again by what they moved before. spend_input does the same to `input`. False:
-    // an input equal to what's left still has to be given to the world, as the game's Sanitize saw the movement and may
-    // have changed other fields by it. NULL: the game reads no movement, and a tick keeps an input as it was.
+    // came too late doesn't turn a player again by what they moved before. spend_input does the same to `input`. For one
+    // as it was sent, false: an input equal to what's left still has to be given to the world. The game's Sanitize saw the
+    // movement and may have changed other fields by it, or puts movement of its own in what it's given. NULL: the game
+    // reads no movement, and a tick keeps an input as it was.
     bool (*spend_input)(void *input);
     // Adds the movement in `missed` to `input`'s: what a client whose input came too late for its tick does with the
     // next one it samples, so no movement is lost and none counts twice. NULL with spend_input.

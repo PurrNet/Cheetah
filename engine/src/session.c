@@ -4865,6 +4865,21 @@ typedef struct frame_inputs {
     purr_writer packed;
 } frame_inputs;
 
+// A tick's inputs as they went in, where players get projections: slots * input_size each, or NULL. A player's machine
+// passes an input through the game's Sanitize itself, as the server did: it's told the one that was sent, not what
+// Sanitize made of it, which running it again could change again.
+typedef struct given_inputs {
+    uint8_t *had;          // What the world had of each slot once the tick's joins and leaves went in...
+    uint8_t *sent;         // ...and what it was then given, for those of `given`
+    purr_player_set given;
+} given_inputs;
+
+// What a slot's input was sent as in a tick, or, given none, what the world has of it, `is`
+static const uint8_t *input_sent(const purr_game *g, const given_inputs *in, const uint32_t slot, const uint8_t *is)
+{
+    return purr_players_has(&in->given, slot) ? in->sent + (size_t)slot * g->input_size : is;
+}
+
 // Whether a slot's input `now` is what a world that had `was` comes to by itself in a tick given none: the same, or,
 // with the movement in it gone, what's left. `spent` is room for an input
 static bool input_stays(const purr_game *g, const uint8_t *was, const uint8_t *now, uint8_t *spent)
@@ -4875,12 +4890,12 @@ static bool input_stays(const purr_game *g, const uint8_t *was, const uint8_t *n
     return memcmp(spent, now, g->input_size) == 0;
 }
 
-static bool make_frame_inputs(purr_server *s, const void *before, const purr_player_id *recipients, const uint32_t count,
-                              frame_inputs *f)
+static bool make_frame_inputs(purr_server *s, const void *before, const given_inputs *in, const purr_player_id *recipients,
+                              const uint32_t count, frame_inputs *f)
 {
     const purr_game *g = s->game;
     *f = (frame_inputs){.packed = {.grows = true}};
-    if (!g->client_input_masks || !g->world_input || !g->write_input || !g->input_size || !count) return false;
+    if (!g->client_input_masks || !in->had || !count) return false;
     f->slots = s->players + 1u;
     const size_t all = (size_t)f->slots * g->input_size;
     f->before = malloc(2u * all + 2u * (size_t)g->input_size);
@@ -4896,15 +4911,16 @@ static bool make_frame_inputs(purr_server *s, const void *before, const purr_pla
     const bool packed_bits = packed_frame_inputs(g);
     for (uint32_t slot = 0; slot < f->slots; slot++) {
         uint8_t *was = f->before + (size_t)slot * g->input_size, *is = f->after + (size_t)slot * g->input_size;
-        g->world_input(before, slot, was);
+        memcpy(was, in->had + (size_t)slot * g->input_size, g->input_size);
         g->world_input(s->world, slot, is);
         f->changed[slot] = !input_stays(g, was, is, f->spent);
         f->packed_at[slot] = f->packed.size;
         f->packed_size[slot] = 0;
         if (!f->changed[slot] || packed_bits) continue;
         uint8_t *packed = s->scratch + (size_t)2u * g->input_size;
-        const uint32_t n = g->write_input_delta ? g->write_input_delta(is, was, packed, g->max_input_bytes)
-                                                : g->write_input(is, packed, g->max_input_bytes);
+        const uint8_t *sent = input_sent(g, in, slot, is);
+        const uint32_t n = g->write_input_delta ? g->write_input_delta(sent, was, packed, g->max_input_bytes)
+                                                : g->write_input(sent, packed, g->max_input_bytes);
         purr_write_bytes(&f->packed, packed, n);
         f->packed_size[slot] = n;
     }
@@ -4924,8 +4940,8 @@ static void free_frame_inputs(frame_inputs *f)
 }
 
 // A recipient's inputs of a frame (the `index`th of frame_inputs' recipients): each slot as it may have it, where it changed
-static void write_frame_inputs(purr_server *s, const frame_inputs *f, const uint32_t index, purr_player_set *mask,
-                               purr_writer *inputs, purr_bits *ib)
+static void write_frame_inputs(purr_server *s, const frame_inputs *f, const given_inputs *in, const uint32_t index,
+                               purr_player_set *mask, purr_writer *inputs, purr_bits *ib)
 {
     const purr_game *g = s->game;
     const uint8_t *was_allowed = f->allowed_before + (size_t)index * f->slots;
@@ -4937,7 +4953,7 @@ static void write_frame_inputs(purr_server *s, const frame_inputs *f, const uint
             const uint8_t *current = is_allowed[slot] ? f->after + (size_t)slot * g->input_size : f->none;
             if (input_stays(g, previous, current, f->spent)) continue;
             purr_players_add(mask, slot);
-            g->write_input_delta_bits(current, previous, ib);
+            g->write_input_delta_bits(is_allowed[slot] ? input_sent(g, in, slot, current) : current, previous, ib);
             continue;
         }
         if (was_allowed[slot] && is_allowed[slot]) {
@@ -4950,6 +4966,7 @@ static void write_frame_inputs(purr_server *s, const frame_inputs *f, const uint
         const uint8_t *previous = was_allowed[slot] ? f->before + (size_t)slot * g->input_size : f->none;
         const uint8_t *current = is_allowed[slot] ? f->after + (size_t)slot * g->input_size : f->none;
         if (input_stays(g, previous, current, f->spent)) continue;
+        if (is_allowed[slot]) current = input_sent(g, in, slot, current);
         uint8_t *packed = s->scratch + (size_t)2u * g->input_size;
         const uint32_t n = g->write_input_delta ? g->write_input_delta(current, previous, packed, g->max_input_bytes)
                                                 : g->write_input(current, packed, g->max_input_bytes);
@@ -5006,7 +5023,7 @@ static bool write_frame_commands(const ran_commands *ran, const bool *runs, cons
     return lacks;
 }
 
-static void store_client_frame(purr_server *s, connection *c, const void *before, const uint32_t tick,
+static void store_client_frame(purr_server *s, connection *c, const void *before, const given_inputs *in, const uint32_t tick,
                                 purr_event_log *events_log, const uint64_t hash, const frame_inputs *batch,
                                 const uint32_t batch_index, const uint32_t recipients, const ran_commands *ran,
                                 const bool *runs)
@@ -5038,25 +5055,28 @@ static void store_client_frame(purr_server *s, connection *c, const void *before
     purr_player_set mask = {0};
     uint8_t *all_inputs = NULL;
     size_t all_size = 0;
-    if (batch) write_frame_inputs(s, batch, batch_index, &mask, &inputs, packed_bits ? &ib : NULL);
-    else if (g->filter_client_inputs && g->world_input && g->write_input && g->input_size) {
+    if (batch) write_frame_inputs(s, batch, in, batch_index, &mask, &inputs, packed_bits ? &ib : NULL);
+    else if (g->filter_client_inputs && in->had) {
         const size_t slots = (size_t)s->players + 1u;
-        if ((size_t)g->input_size > SIZE_MAX / 2u / slots) purr_out_of_memory();
+        if ((size_t)g->input_size > SIZE_MAX / 3u / slots) purr_out_of_memory();
         all_size = slots * g->input_size;
-        all_inputs = purr_alloc(2u * all_size);
+        all_inputs = purr_alloc(3u * all_size); // Before the tick, after it, and as they're told
+        memcpy(all_inputs, in->had, all_size);
         for (uint32_t slot = 0; slot <= s->players; slot++) {
-            g->world_input(before, slot, all_inputs + (size_t)slot * g->input_size);
-            g->world_input(s->world, slot, all_inputs + all_size + (size_t)slot * g->input_size);
+            uint8_t *is = all_inputs + all_size + (size_t)slot * g->input_size;
+            g->world_input(s->world, slot, is);
+            memcpy(is + all_size, input_sent(g, in, slot, is), g->input_size);
         }
         g->filter_client_inputs(before, player, all_inputs);
         g->filter_client_inputs(s->world, player, all_inputs + all_size);
+        g->filter_client_inputs(s->world, player, all_inputs + 2u * all_size);
     }
     uint8_t *spent = s->scratch + (size_t)2u * g->input_size, *packed = spent + g->input_size;
-    for (uint32_t slot = 0; !batch && g->world_input && g->write_input && slot <= s->players; slot++) {
+    for (uint32_t slot = 0; !batch && in->had && slot <= s->players; slot++) {
         uint8_t *previous = all_inputs ? all_inputs + (size_t)slot * g->input_size : s->scratch;
         uint8_t *current = all_inputs ? previous + all_size : s->scratch + g->input_size;
         if (!all_inputs) {
-            g->world_input(before, slot, previous);
+            memcpy(previous, in->had + (size_t)slot * g->input_size, g->input_size);
             g->world_input(s->world, slot, current);
             if (g->filter_client_input) {
                 g->filter_client_input(before, player, slot, previous);
@@ -5064,6 +5084,12 @@ static void store_client_frame(purr_server *s, connection *c, const void *before
             }
         }
         if (input_stays(g, previous, current, spent)) continue;
+        if (all_inputs) {
+            current += all_size;
+        } else if (purr_players_has(&in->given, slot)) {
+            memcpy(current, input_sent(g, in, slot, current), g->input_size);
+            if (g->filter_client_input) g->filter_client_input(s->world, player, slot, current);
+        }
         if (packed_bits) {
             purr_players_add(&mask, slot);
             g->write_input_delta_bits(current, previous, &ib);
@@ -5161,6 +5187,14 @@ static bool heard_here(const purr_server *s);
 static void mirror_tick(purr_server *s, uint32_t tick, bool heard);
 static purr_client *mirrored(const purr_server *s, uint32_t tick);
 
+// The server's world isn't one the players' last inputs went into, or its code makes another of them than it did: the
+// next of each goes in though it's the same as the last
+static void forget_last_inputs(purr_server *s)
+{
+    s->server_last_size = 0;
+    for (uint32_t p = 0; p < s->players; p++) s->connections[p].last_size = 0;
+}
+
 // A tick in three parts, which server_tick runs one after another: what goes into it (tick_begin), the tick
 // itself and the world's hash after it (tick_run), and what's made of it: its frame, its player's world and the
 // others' projections (tick_end). Only tick_run may be on another thread (fly_tick), with nothing else touching
@@ -5171,6 +5205,7 @@ typedef struct ticking {
     private_journal *private;
     ran_commands ran;      // Its commands, for each player's frame, where players get projections
     void *before;          // The world before it, where players get projections
+    given_inputs inputs;   // ...and its inputs, for their frames
     uint32_t size;         // Of its frame so far, in the server's `frame`
     purr_event_log *journals;
     purr_event_log *heard;
@@ -5199,18 +5234,21 @@ static void tick_begin(purr_server *s, ticking *t)
         if (kind == EVENT_JOIN_REPLACING) purr_players_remove(&s->replaced, player);
         apply_event(g, s->world, kind, player, s->numbers[player]);
         if (kind != EVENT_NUMBER) keep_change(s, kind, player);
-        // A join and a leave change the player's input, on a client before it reads the tick's: so what a projection's
-        // inputs differ from is the changed one
-        if (before && kind != EVENT_NUMBER && g->set_input && g->world_input) {
-            g->world_input(s->world, player, s->input);
-            g->set_input(before, purr_player_from_index((int32_t)player), s->input);
-        }
         purr_write_u8(&w, kind);
         purr_write_varint(&w, player);
         if (kind == EVENT_NUMBER) purr_write_varint(&w, s->numbers[player]);
     }
     const uint8_t events = s->event_count ? FRAME_EVENTS : 0u;
     s->event_count = 0;
+    // A join and a leave change the player's input, on a client before it reads the tick's: so what a projection's
+    // inputs differ from is the changed one
+    if (before && g->set_input && g->world_input && g->write_input && g->input_size) {
+        const size_t slots = (size_t)s->players + 1u;
+        if ((size_t)g->input_size > SIZE_MAX / 2u / slots) purr_out_of_memory();
+        t->inputs.had = purr_alloc(2u * slots * g->input_size);
+        t->inputs.sent = t->inputs.had + slots * g->input_size;
+        for (uint32_t slot = 0; slot < slots; slot++) g->world_input(s->world, slot, t->inputs.had + (size_t)slot * g->input_size);
+    }
 
     // Each input that changed. One that's the same as the slot's last is left
     // out: keeping the last input is the same as setting it again, but for its
@@ -5274,6 +5312,7 @@ static void tick_begin(purr_server *s, ticking *t)
             put_input(s, &inputs, p, input, s->packed, size);
         }
         g->set_input(s->world, purr_player_from_index((int32_t)p), input);
+        if (t->inputs.sent) memcpy(t->inputs.sent + (size_t)p * g->input_size, input, g->input_size);
         purr_players_add(&mask, p);
         if (g->spend_input) c->last_size = spent_input(g, input, last);
     }
@@ -5289,9 +5328,11 @@ static void tick_begin(purr_server *s, ticking *t)
             put_input(s, &inputs, server_slot, input, server_packed, server_size);
         }
         g->set_server_input(s->world, input);
+        if (t->inputs.sent) memcpy(t->inputs.sent + (size_t)server_slot * g->input_size, input, g->input_size);
         purr_players_add(&mask, server_slot);
         if (g->spend_input) s->server_last_size = spent_input(g, input, s->server_last);
     }
+    t->inputs.given = mask;
     const bool any_input = purr_players_any(&mask);
     const bool any_late = purr_players_any(&late);
     if (any_input) write_players(&w, &mask);
@@ -5477,14 +5518,15 @@ static void tick_end(purr_server *s, ticking *t)
             free(came);
         }
         frame_inputs batch;
-        const bool batched = make_frame_inputs(s, before, recipients, count, &batch);
+        const bool batched = make_frame_inputs(s, before, &t->inputs, recipients, count, &batch);
         bool *runs = command_recipients(s, before, &t->ran, recipients, count);
         for (uint32_t i = 0; i < count; i++) {
             const uint32_t p = (uint32_t)purr_player_index(recipients[i]);
-            store_client_frame(s, &s->connections[p], before, tick, journals ? &journals[p] : NULL, hashes[i],
+            store_client_frame(s, &s->connections[p], before, &t->inputs, tick, journals ? &journals[p] : NULL, hashes[i],
                                batched ? &batch : NULL, i, count, &t->ran, runs);
         }
         free_frame_inputs(&batch);
+        free(t->inputs.had);
         free(runs);
         free_ran_commands(&t->ran);
         free(recipients);
@@ -8786,6 +8828,8 @@ static const uint8_t *own_input(const purr_client *c, const uint32_t tick, uint3
     return c->inputs + (size_t)slot * c->game->max_input_bytes;
 }
 
+static bool world_kept(const purr_client *c, uint32_t tick);
+
 // Whether a tick went as it was predicted: no one joined or left, no one
 // else's input changed, and this machine's arrived in time, as it was sent (and
 // the server's, when that's this machine's too). A tick it sampled no input
@@ -8831,13 +8875,17 @@ static bool as_predicted(const purr_client *c, const pending_frame *f)
     }
     for (uint32_t slot = 0; slot <= c->players; slot++) {
         if (!purr_players_has(&mask, slot)) {
-            // No delta means the server kept its previous value, which may
-            // differ from our sample after it rejected an old view timestamp.
-            // Check that held input too before reusing a predicted world.
+            // None means the tick had what the world was left with, which our sample
+            // may not come to: the server can have rejected an old view timestamp, and
+            // the game's Sanitize makes its own of a sample. So what the prediction had
+            // is asked of its world, but where that's not kept: then the tick runs
+            // again anyway, and only how often guesses fail goes by this.
             if (g->world_input && purr_players_has(&mine, slot)) {
                 g->world_input(world_at(c, f->tick), slot, theirs);
                 if (g->spend_input) g->spend_input(theirs);
-                if (memcmp(theirs, c->input, g->input_size) != 0) return false;
+                const bool kept = world_kept(c, f->tick + 1u);
+                if (kept) g->world_input(world_at(c, f->tick + 1u), slot, base);
+                if (memcmp(theirs, kept ? base : c->input, g->input_size) != 0) return false;
             }
             continue;
         }
@@ -13649,6 +13697,7 @@ void purr_session_set_game(purr_session *s, const purr_game *game)
         stop_recipient_comparisons(server);
         server->desc.game = game;
         server->game = game;
+        forget_last_inputs(server);
     }
     if (s->shards) purr_shards_rebuilt(s->shards, game, false);
     for (uint32_t i = 0; s->shard_client && i < purr_shard_client_room(s->shard_client); i++) {
@@ -13664,6 +13713,7 @@ void purr_session_set_game(purr_session *s, const purr_game *game)
         stop_recipient_comparisons(s->server);
         s->server->desc.game = game;
         s->server->game = game;
+        forget_last_inputs(s->server);
     }
     if (s->client) client_set_game(s->client, game);
     purr_event_log_clear(&s->heard);
@@ -13809,7 +13859,7 @@ static void commit_server(purr_server *s, const purr_game *g, server_migration *
     s->packed = m->packed;
     s->server_last = m->server_last;
     s->scratch = m->scratch;
-    s->server_last_size = 0;
+    forget_last_inputs(s);
     s->game = g;
     s->desc.game = g;
     for (uint32_t i = 0; i < s->players; i++) {
@@ -13819,7 +13869,6 @@ static void commit_server(purr_server *s, const purr_game *g, server_migration *
         c->inputs = m->inputs[i];
         m->inputs[i] = NULL;
         for (uint32_t k = 0; k < s->w.inputs; k++) c->input_tick[k] = UINT32_MAX;
-        c->last_size = 0;
         c->newest_input = s->tick;
         c->sent_input = false;
         c->waited_known = false;
@@ -14094,6 +14143,7 @@ bool purr_session_edit(purr_session *s, const void *world, const purr_session_ed
         if (removed <= server->tick - server->history_cut) server->history_cut += removed;
     }
     g->copy_world(server->world, world);
+    forget_last_inputs(server);
     for (uint32_t p = 0; p < server->players; p++) {
         if (server->connections[p].used) server->connections[p].view_start = server->tick;
     }
