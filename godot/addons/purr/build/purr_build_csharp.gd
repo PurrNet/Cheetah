@@ -1355,7 +1355,7 @@ func _read_scene(root: Node, by_path: Dictionary, by_name: Dictionary, shapes: A
 		if pedals != "":
 			diagnostics.append({"file": file, "line": 0, "col": 0, "severity": "error", "code": "PGD0128", "message": pedals, "notes": []})
 		if PurrLower._still(n):
-			n["scriptless_static"] = (node is StaticBody2D or node is StaticBody3D) and node.get_script() == null
+			n["scriptless_static"] = (node is StaticBody2D or node is StaticBody3D or node is CSGShape3D or node is GridMap) and node.get_script() == null
 			fixed_nodes.append(n)
 		else:
 			scene_nodes.append(n)
