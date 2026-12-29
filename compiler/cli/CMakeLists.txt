@@ -218,7 +218,7 @@ if(PURR_NODE AND NOT PURR_EMBED_LLVM)
     set_tests_properties(purr_cli_register PROPERTIES TIMEOUT 600 LABELS "cli;godot;unity;unreal;web")
     # purr unity's schema.json and the player's game's schema name the Unity project's simulated classes: the build's
     # own path, with a library the controlled compiler links in the game's place, which gives a schema as a game's does
-    add_library(purr_cli_unity_schema_library MODULE tests/unity_schema_library.c sys.c)
+    add_library(purr_cli_unity_schema_library SHARED tests/unity_schema_library.c sys.c)
     target_include_directories(purr_cli_unity_schema_library PRIVATE . ../src "${PROJECT_SOURCE_DIR}/engine/include")
     target_link_libraries(purr_cli_unity_schema_library PRIVATE purr_flags)
     if(NOT WIN32)
