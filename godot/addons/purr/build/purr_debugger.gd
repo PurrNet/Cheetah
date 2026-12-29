@@ -50,7 +50,8 @@ func _register(session_id: int, project: String, build: String, players: int) ->
 	var worker := Thread.new()
 	var purr := PurrBuild.find_purr()   # The editor's settings are the main thread's
 	worker.start(func() -> void:
-		var why := str(PurrRegistration.register(purr, [build, "--players", str(players), "--project", project]).why)
+		var said := PurrRegistration.register(purr, [build, "--players", str(players), "--project", project])
+		var why := str(said.why) if said.word != "" else ""
 		(func() -> void:
 			worker.wait_to_finish()
 			var session := get_session(session_id)

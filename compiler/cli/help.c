@@ -63,7 +63,12 @@ static const command_help commands[] = {
      "the file when they build a game with a PurrNet project (purr register).\n\n"
      "Name the folder, --assets, --project-packages, --define and --dev as in the\n"
      "game's build. It writes nothing if they don't make the same simulation.\n\n"
-     "Example: purr replay game --simulation <id> -o replay.prw", REPLAY},
+     "With --source, also writes what the file is made of. Given that .prs file in\n"
+     "place of a folder, it builds the replay file again with this purr, or with\n"
+     "--unpack writes the game as a folder.\n\n"
+     "Examples: purr replay game --simulation <id> -o replay.prw --source game.prs\n"
+     "          purr replay game.prs -o newer.prw\n"
+     "          purr replay game.prs --unpack game", REPLAY},
     {"register", "register <built folder | build ID> --project <key> [options]", "Register a build for Consensus rooms",
      "Tells purrnet.dev about a build, so Consensus rooms of its PurrNet project\n"
      "run it. Unity, Godot, Unreal and Vite run this when they build or play a\n"
@@ -299,6 +304,17 @@ static const argument_help arguments[] = {
      "The simulation of the built game, 64 hex digits: the first line of the\n"
      "player.simulation file purr unity --release writes, or `simulation` in purr\n"
      "web's game.js. replay checks that it built the same one.", REPLAY},
+    {"--source", "--source <file.prs>", "Also write what a replay file is made of",
+     "One file with the game's code as Purr, its scenes, its packages that don't\n"
+     "come with purr, and the files its assets name. purr replay builds the replay\n"
+     "file again from it, as a newer purr makes it. purr compiles it at once to see\n"
+     "that nothing is missing; if something is, there is no source, purr says why\n"
+     "and exits with 1, and the replay file is still there. Without -o, only this\n"
+     "file is written.", REPLAY},
+    {"--unpack", "--unpack <folder>", "Write the game a source file has as a folder",
+     "The folder is made, or is empty. For reading the game of a match that went\n"
+     "wrong.\n\n"
+     "Example: purr replay game.prs --unpack game", REPLAY},
     {"--messages", "--messages json", "Say everything as one JSON object a line",
      "For an editor or another program that runs purr. Each line on stderr is one\n"
      "of three: a `progress` (step, done, of), a `message` (severity, code, file,\n"

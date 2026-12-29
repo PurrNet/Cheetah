@@ -18,16 +18,14 @@ Which those are:
   (`Session.Leave(); Session.Start();`, or a change to the code the running match can't take) starts with them
   too. A level played from the editor while the build starts in a menu hears `Events.PlayerJoined` for the host in
   its own spawner.
-- **A match started again keeps its scenes.** When this machine starts a new match (`Session.Leave();
-  Session.Start();`, or a start after it left or was kicked) and the new match has a scene the last one had, that
-  Unity scene stays loaded. Its plain objects are the ones they were, with their fields and what your C# did to
-  them: a camera, a HUD, a menu script don't run `Awake` or `Start` again. Its simulated objects are the same
-  GameObjects, now the new match's: hidden as the old match ends, shown again with the new match's values. What the
-  old match spawned goes. A plain script that should start over with each match does that itself, in a local
-  handler of `Events.Connected`, which runs as this machine is in a match.
-- **A machine that joins** gets the match's scenes: the scene its own match had goes, and the host's are loaded.
-  The objects of a scene that goes are destroyed and those of the new one made, plain scripts in it too: a menu
-  script there starts again, and what it read from the command line (or a field) it reads again.
+- **Another match keeps the scenes you have open**, whether this machine joins it or starts it. A scene the last match
+  had and the new one has too stays loaded. Its plain objects are the ones they were, with their fields, their
+  references and what your C# did to them: a camera, a HUD, an XR rig don't run `Awake` or `Start` again. Its
+  simulated objects are the same GameObjects, now the new match's: hidden as the old match ends, shown again with the
+  new match's values. What the old match spawned goes. A plain script that should start over with each match does that
+  itself, in a local handler of `Events.Connected`, which runs as this machine is in a match.
+- **A scene the new match doesn't have goes**, with its plain objects. Join a host that went on to the next level, and
+  that level takes the place of yours. A plain object kept with `DontDestroyOnLoad` stays.
 - **A scene simulated code loads** (`SceneManager.LoadScene`, `LoadSceneAsync`, `UnloadSceneAsync`) is the match's:
   loaded on every machine at one tick ([Restarting, the next level, and scenes beside each other](scene-loads.md)).
 - **A scene you load yourself during a match** (`SceneManager.LoadScene` from plain C#, a menu's scene) is this

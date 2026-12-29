@@ -4,8 +4,11 @@
 [ext_resource type="Script" path="res://tests/repair/lamp.gd" id="lamp"]
 [ext_resource type="Script" path="res://tests/repair/health.gd" id="health"]
 
-[node name="Crate" type="Node3D"]
+[sub_resource type="BoxShape3D" id="box"]
+
+[node name="Crate" type="Node3D" node_paths=PackedStringArray("lid")]
 script = ExtResource("tower")
+lid = NodePath("Hinge/Lid")
 
 [node name="Health" type="Node" parent="."]
 script = ExtResource("health")
@@ -16,5 +19,21 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)
 [node name="Lid" type="Node3D" parent="Hinge"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
 script = ExtResource("lamp")
+
+[node name="Bolt" type="Node3D" parent="Hinge/Lid"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
+script = ExtResource("lamp")
+
+[node name="Points" type="Node" parent="Hinge/Lid"]
+script = ExtResource("health")
+
+[node name="Guard" type="StaticBody3D" parent="Hinge/Lid"]
+
+[node name="Left" type="CollisionShape3D" parent="Hinge/Lid/Guard"]
+shape = SubResource("box")
+
+[node name="Right" type="CollisionShape3D" parent="Hinge/Lid/Guard"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
+shape = SubResource("box")
 
 [node name="Handle" type="Node3D" parent="Hinge"]

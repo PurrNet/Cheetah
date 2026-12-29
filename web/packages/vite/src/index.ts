@@ -340,7 +340,7 @@ export default function purr(options: PurrOptions = {}): Plugin {
         try {
             const { word, why } = await register(await findPurr(options.purr, config.root),
                 [build, "--players", String(players), "--project", project, "--platform", "web"], config.root);
-            if (word !== "sign-in") return why;
+            if (word !== "sign-in") return word && why;
             const link = await signIn.open(problem => {
                 if (problem) logger.error(prefixed(problem), { timestamp: true });
                 else logger.info(prefixed("signed in to PurrNet. Open the room again."), { timestamp: true });
@@ -376,8 +376,8 @@ export default function purr(options: PurrOptions = {}): Plugin {
         const game = ["--platform", "web", "--replay", generated, ...(shared?.packageArgs ?? []), ...(modeFor("build") === "debug" ? ["--dev"] : [])];
         for (const project of projects) {
             const { word, why } = await register(await findPurr(options.purr, config.root), [out, "--project", project, ...game], config.root, publisher);
-            if (word) registeredBuild = null; // The next build of a `--watch` asks again
-            if (word === "replay") logger.warn(prefixed(why), { timestamp: true });
+            if (why) registeredBuild = null; // The next build of a `--watch` asks again
+            if (why && (word === "" || word === "replay")) logger.warn(prefixed(why), { timestamp: true }); // Its rooms open
             else if (word === "sign-in") {
                 unregistered("Nobody is signed in to PurrNet on this machine. Start the dev server and call Session.open() in the page once, " +
                     `which gives a link to sign in, then build again. On a build machine, set ${PUBLISHER} to the project's publisher token.`);

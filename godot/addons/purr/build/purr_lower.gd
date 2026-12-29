@@ -166,7 +166,7 @@ var _autoloads := {}     # an events autoload's name: true
 var _input_used := {}    # Godot action names the code reads: their functions are written once
 var _carries := false    # a body has a simulated node nested under it
 var carried := false     # a body goes with the node it's under (PurrLowerCarried)
-var moves := {"names": {}, "others": false, "ends": false, "under": false, "scales": false}   # what the game's own code moves (PurrLowerCarried.moves)
+var moves := {"names": {}, "others": false, "gives": false, "ends": false, "under": false, "scales": false}   # what the game's own code moves (PurrLowerCarried.moves)
 var _placing := ""       # the scene code instantiates whose nodes are being placed, "" for the match's own scenes
 var spawned_under := {}  # the classes code makes under another node (PurrLowerCtx._spawn_call)
 var _put_under := false  # one of theirs has a body, whose place is the world's (PurrLowerScene.put_under)
@@ -663,7 +663,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	if carried:
 		_emit(PurrLowerCarried.glue(flat, _carries), "", 0)
 	if _parted:
-		_emit(PARTS.replace("\r", ""), "", 0)
+		_emit(parts_code(moves.gives), "", 0)
 	if _helpers_used.has("Animate2D"):
 		_emit(animate_2d(), "", 0)
 	if _helpers_used.has("Animate3D"):
@@ -4913,17 +4913,37 @@ system Godot_FollowBody(Box%s.Body body, mut Transform transform%s)
 		"quaternion.AxisAngle(float3(0.0, 0.0, 1.0), body.angle)" if flat else "body.rotation"]
 
 
-## What stands under the root of a scene code makes: which node each is, and that it goes with the root
-const PARTS := """component GodotPart { Entity root; int node; } // Which node under the root of a scene code instantiated an entity stands for (-1: none shown)
+## GodotPart.node: which of its scene's parts it is, and the scene's number times this
+const PART_SCENE := 65536
 
-// A scene's root destroyed: what was made under it goes with it (a body is placed in the world, under no parent)
+## What stands under the root of a scene code makes: which node each is, and what it goes with where that isn't what it's
+## under in the match. `gives`: whether the game's code puts a node under another, which takes what it holds along
+static func parts_code(gives: bool) -> String:
+	var out := """// Which node under the root of a scene code instantiated an entity stands for (-1: none shown). `holder`: what it goes
+// with, where that isn't its parent
+component GodotPart { Entity root; int node; Entity holder; }
+
+// A scene's root destroyed: what goes with it does (a body is placed in the world, under no parent)
 event(Destroyed) Godot_PartsGo(with GodotScene, query (GodotPart part) parts)
 {
     foreach (var p in parts)
     {
-        if (p.part.root == this) p.entity.Destroy();
+        if (p.part.holder == this) p.entity.Destroy();
     }
 }"""
+	if gives:
+		out += """
+
+[Sparse] component GodotHolds { } // One under a scene's root that others go with, wherever code puts it
+
+event(Destroyed) Godot_HeldGo(with GodotHolds, query (GodotPart part) parts)
+{
+    foreach (var p in parts)
+    {
+        if (p.part.holder == this) p.entity.Destroy();
+    }
+}"""
+	return out.replace("\r", "")
 
 
 ## A 3D body's Godot settings (PurrBuild._body) as Box3D.Body's fields, [name, value] each, its type first: those it has
@@ -5710,7 +5730,7 @@ func _nest(i: int, info: Dictionary, scene_comps: Array = []) -> Array:
 	var shown := []   # the runner's, by GodotPart.node: {path, class, parent (its index here, -1 for the root)}
 	var at := {}      # a shown node's path: its place there
 	_parted = _parted or not nested.is_empty() or PurrLowerShape.any(info)
-	var part := func(node: int) -> String: return "GodotPart { root = root, node = %d }" % node
+	var part := func(node: int) -> String: return "GodotPart { root = root, node = %d }" % (node + i * PART_SCENE if node >= 0 else -1)
 	out.append_array(PurrLowerScene.lines(self, nested, {
 		"held": func(n: Dictionary) -> bool: return _held(n, path),
 		"values": func(n: Dictionary) -> Array: return _own_values(n) + _component_values(n, scene_comps, {"part_node": shown.size()}),

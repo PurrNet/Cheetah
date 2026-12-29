@@ -41,8 +41,8 @@ const windows = process.platform === "win32";
 
 const project = join(work, "PurrTest"), plugin = join(project, "Plugins", "Purr"), installer = join(project, "Plugins", "PurrNet"), game = join(work, "game");
 mkdirSync(project, { recursive: true });
-// Levels too that are saved an Actor a file (Purr.Whole), which the last run's would lie among
-const apart = ["PurrGround", "PurrPlain", "PurrWhole", "__ExternalActors__", "__ExternalObjects__"].map((name) => join(project, "Content", name));
+// Levels too that are saved an Actor a file (Purr.Whole), which the last run's would lie among, and the streamed one, which an older run's lacks something of
+const apart = ["PurrGround", "PurrPlain", "PurrWhole", "__ExternalActors__", "__ExternalObjects__", "PurrLevels/Rooms.umap"].map((name) => join(project, "Content", name));
 for (const folder of [join(project, "Source"), join(plugin, "Source"), join(installer, "Source"), game, ...apart]) rmSync(folder, { recursive: true, force: true });
 // With their times, so Unreal compiles again only what changed
 const copy = (from, to) => cpSync(from, to, { recursive: true, preserveTimestamps: true });
@@ -166,7 +166,10 @@ const pressed = await run("Unreal's editor", editor, whole(presses?.map((t) => "
 consensus.close();
 await site.close();
 const played = readFileSync(log, "utf8");
-const inEditor = [["Levels", "a simulated OpenLevel opens the level on this machine, and the match goes on there"], ["Menus", "a level opened from a menu has its match, in the room the menu asked for"], ["Play","Play in the editor builds the match and plays it, takes in a saved method, and ends where it can't"], ["Whole", "a World Partition nobody has loaded and Level Instances play whole"], ["Graph", "and a graph compiled while it plays"], ["Packages", "the PurrNet Packages window opens from Tools and shows what there is"],
+const inEditor = [["Levels", "a simulated OpenLevel opens the level on this machine, and the match goes on there"],
+    ["Streams", "a simulated LoadStreamLevel has Unreal load the level beside, and UnloadStreamLevel lets it go"],
+    ["StreamsKept", "a room opened or joined keeps the levels Unreal has, the streamed ones too, with what's in them"],
+    ["Menus", "a level opened from a menu has its match, in the room the menu asked for"], ["Play","Play in the editor builds the match and plays it, takes in a saved method, and ends where it can't"], ["Whole", "a World Partition nobody has loaded and Level Instances play whole"], ["Graph", "and a graph compiled while it plays"], ["Packages", "the PurrNet Packages window opens from Tools and shows what there is"],
     ["Windows", "the Match, the Profiler and the Schedule open from Tools, and say what the match does by its C++ names"],
     ["Hints", "the Outliner and the Details say what the match takes of an Actor, and what it leaves out"],
     ["Inspect", "Details in Play has a body's and a wheel's settings of the match, and greys what can't be changed"],

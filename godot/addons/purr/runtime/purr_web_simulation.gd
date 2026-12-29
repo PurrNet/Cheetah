@@ -458,6 +458,7 @@ func status() -> Dictionary:
 		"quit": s[_StatusAt.QUIT] != 0, "disconnects": s.decode_u32(_StatusAt.DISCONNECTS), "again_ticks": s.decode_u32(_StatusAt.AGAIN_TICKS),
 		"sent_rate": s.decode_u32(_StatusAt.SENT_RATE), "received_rate": s.decode_u32(_StatusAt.RECEIVED_RATE),
 		"again_rate": s.decode_u32(_StatusAt.AGAIN_RATE), "ahead_ticks": s.decode_u32(_StatusAt.AHEAD_TICKS),
+		"match": s.decode_u16(_StatusAt.MATCH),
 	}
 
 

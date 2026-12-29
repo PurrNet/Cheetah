@@ -12,6 +12,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { createServer } from "node:http";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { consensusBuilds } from "../../../platform/tests/consensus_replays.mjs";
+import { sourceFiles } from "../../../platform/tests/replay_source.mjs";
 
 const [purr, compiler, work] = process.argv.slice(2).map(path => resolve(path));
 mkdirSync(work, { recursive: true });
@@ -300,6 +301,7 @@ async function redirects() {
 }
 
 const about = "The build is registered, but its matches can't be watched on purrnet\\.dev yet\\. ";
+const without = "The build is registered and its matches can be watched, but purrnet\\.dev has no copy of the code they run, so it can't hotfix a match that breaks\\. ";
 async function replays() {
     const site = await open();
     const send = (how = {}, more = []) => register(site, [page, "--platform", "web", "--replay", game, ...more], how);
@@ -307,8 +309,11 @@ async function replays() {
     const build = site.asked[0].build;
     assert.deepEqual(site.stored(), [{ build, platform: "web", projectKey: project }]);
     const uploads = () => site.requests.filter(r => r.url.endsWith("/player")).length;
-    await quiet(send(), "it has the file already");
-    assert.equal(uploads(), 1);
+    const [{ bytes, assets, ...kept }] = site.sources();
+    assert.deepEqual([kept, site.sources().length], [{ build, platform: "web", projectKey: project }, 1], "...and its source");
+    assert.deepEqual([...sourceFiles(bytes).keys()], ["game/game.purr", "game/words.txt", "source"]);
+    await quiet(send(), "it has both files already");
+    assert.equal(uploads(), 2);
     // An answer with less than an offer in it is none: no file is built, or said to be over 0.0 MB
     const offer = { build, maxPlayers: 6, uploadToken: hex(), uploadLimit: 1 << 26, platform: "web", format: "wasm-v1", independentReplay: true, uploadsAvailable: true };
     for (const name of Object.keys(offer).slice(2)) {
@@ -317,12 +322,12 @@ async function replays() {
             await quiet(send(), `${name} ${value}`);
         }
     }
-    assert.equal(uploads(), 1);
+    assert.equal(uploads(), 2);
     site.answer(200, { body: { ...offer, uploadLimit: 100000 } });
     await says(send(), new RegExp(`^replay: ${about}The file for it, the match with the assets it reads, is \\d+\\.\\d MB, and purrnet\\.dev takes 0\\.1 MB\\. Read smaller assets in simulated code\\.\n$`), "too big");
-    assert.equal(uploads(), 1);
+    assert.equal(uploads(), 2);
 
-    const fresh = await open();
+    const fresh = await open({ sources: false }); // A website that never heard of sources is sent none
     const again = () => register(fresh, [page, "--platform", "web", "--replay", game]);
     for (const [status, pattern] of [[400, /HTTP 400/], [401, /HTTP 401/], [403, /HTTP 403/], [413, /purrnet\.dev said its file is too big\. Read smaller assets/], [422, /HTTP 422/],
         [429, /HTTP 429/], [500, /purrnet\.dev didn't take the file for it \(HTTP 500\)\. Build again to send it\./], [0, /Couldn't send the file for it: .* \(curl's error \d+\)\. Check the connection and build again\./]]) {
@@ -338,8 +343,51 @@ async function replays() {
     await quiet(again(), "another machine sent it first");
     assert.deepEqual(fresh.stored(), []);
     await quiet(again(), "and at last it's there");
-    assert.equal(fresh.stored().length, 1);
+    assert.deepEqual([fresh.stored().length, fresh.sources().length], [1, 0]);
     step("the file for watching goes where it's wanted, and why it didn't is said");
+}
+
+// A source that isn't there is no failure: the build is registered and its file sent, which is what a build is for
+async function sources() {
+    const warns = async (answer, pattern, what) => {
+        const { code, out, err } = await answer;
+        assert.deepEqual([code, out], [0, ""], `${what}: ${out}${err}`);
+        assert.match(err, pattern, what);
+    };
+    const folder = write(join(root, "sourced")), site = await open({ sourceLimit: 100000 }), before = site.requests.length;
+    const send = to => register(to, [page, "--platform", "web", "--replay", folder]);
+    await warns(send(site), new RegExp(`^purr: warning: ${without}The file for it, the game's code as Purr with the files it names, is \\d+\\.\\d MB, and purrnet\\.dev takes 0\\.1 MB\\. Make the biggest of those files smaller\\.\r?\n$`), "too big");
+    assert.deepEqual([site.stored().length, site.sources().length, site.requests.length - before], [1, 0, 2]);
+
+    // With the file for watching there, a website asks for its source alone
+    const fresh = await open(), { build, projectKey } = site.asked[0], uploads = () => fresh.requests.filter(r => r.url.endsWith("/player")).map(r => r.headers["x-purr-format"]);
+    await quiet(send(fresh), "both");
+    assert.deepEqual(uploads(), ["wasm-v1", "source-v1"], "the file it's the source of goes first");
+    const offer = { uploadToken: hex(), uploadLimit: 1 << 26, platform: "web", format: "source-v1" }, alone = source => fresh.answer(200, { body: { build, maxPlayers: 6, source } });
+    for (const [status, pattern] of [[413, /purrnet\.dev said its file is too big\. Make the biggest of those files smaller and build again\./],
+        [500, /purrnet\.dev didn't take the file for it \(HTTP 500\)\. Build again to send it\./], [0, /Couldn't send the file for it: .* \(curl's error \d+\)\./]]) {
+        alone(offer);
+        fresh.answer(status, { upload: true });
+        const said = await send(fresh);
+        await warns(said, new RegExp(`^purr: warning: ${without}`), `HTTP ${status}`);
+        assert.match(said.err, pattern);
+    }
+    alone(offer);
+    fresh.answer(409, { upload: true });
+    await quiet(send(fresh), "another machine sent it first");
+    assert.deepEqual(uploads().slice(2), Array(4).fill("source-v1"), "the file for watching isn't sent again");
+    for (const [name, value] of [["uploadToken", "short"], ["uploadLimit", 0], ["platform", "linux"], ["format", "wasm-v1"]]) {
+        alone({ ...offer, [name]: value });
+        await quiet(send(fresh), `${name} ${value}`);
+    }
+    assert.equal(uploads().length, 6);
+    // The game was changed after its build: the file for watching is there, so what's missing is its source
+    alone(offer);
+    const other = await register(fresh, [page, "--platform", "web", "--replay", folder, "--define", "FASTER"]);
+    await warns(other, new RegExp(`^purr: warning: ${without}purr couldn't put that code together\\. Fix what it says and build the game again:\r?\n`), "another build's");
+    assert.match(other.err, /is simulation [0-9a-f]{64}, not [0-9a-f]{64}, so nothing was written/);
+    assert.equal(projectKey, project);
+    step("a source goes beside its file, and one that can't is a warning");
 }
 
 async function brokenReplay() {
@@ -348,7 +396,7 @@ async function brokenReplay() {
     await says(said, new RegExp(`^replay: ${about}purr couldn't build the file they're watched with\\. Fix what it says and build the game again:\n`), "a game that doesn't compile");
     assert.match(said.out, /game\.purr:\d+:\d+: error/);
     // What the build was given is given again, or it's another simulation
-    await says(register(site, [page, "--platform", "web", "--replay", game, "--define", "FASTER"]), /is simulation [0-9a-f]{64}, not [0-9a-f]{64}, so no replay file was written/, "another build's");
+    await says(register(site, [page, "--platform", "web", "--replay", game, "--define", "FASTER"]), /is simulation [0-9a-f]{64}, not [0-9a-f]{64}, so nothing was written/, "another build's");
     const defined = await run(["web", game, "-o", join(root, "defined"), "--release", "--define", "FASTER"]);
     assert.equal(defined.code, 0, defined.out + defined.err);
     await quiet(register(site, [join(root, "defined"), "--platform", "web", "--replay", game, "--define", "FASTER"]), "what the build was given");
@@ -468,7 +516,7 @@ try {
         const { code, out, err } = await run(args);
         assert.equal(code, 0, out + err);
     }
-    await Promise.all([usage(), checks(), folders(), answers(), slow(), redirects(), replays()]);
+    await Promise.all([usage(), checks(), folders(), answers(), slow(), redirects(), replays(), sources()]);
     await brokenReplay();
     await builds();
     await asJson();

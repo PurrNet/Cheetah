@@ -282,6 +282,8 @@ if(MODE MATCHES "^(physics|aim|attributes|scenes|linked_csharp|crowd_csharp|memb
                 file(READ "${fixture}/${scene}.tscn" text)
                 string(REPLACE "/${gd}.gd" "/Repair${s}.cs" text "${text}")
                 string(REPLACE "crate_scene = " "CrateScene = " text "${text}")
+                string(REPLACE "lid = " "Lid = " text "${text}")
+                string(REPLACE "(\"lid\")" "(\"Lid\")" text "${text}")
                 file(WRITE "${fixture}/${scene}.tscn" "${text}")
             endforeach()
         endforeach()

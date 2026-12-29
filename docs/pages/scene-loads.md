@@ -155,9 +155,8 @@ When another simulated object needs the score, loop over `FindAll<Score>()` and 
 `kept` set. Guard the score's own tick with `if (!kept) return;` so a new copy waiting for destruction
 cannot also score.
 
-Keep a persistent menu or test driver on a separate plain root GameObject. If plain Unity code calls
-`DontDestroyOnLoad(gameObject)` on a root with a `SimulatedIdentity`, joining can leave the last match's
-copy beside the joined one. A scene search can then return the old score even as the match plays on.
+Keep a persistent menu or test driver on a separate plain root GameObject. One under a root with a
+`SimulatedIdentity` is hidden, and goes, with that object of the match.
 
 **Test a late join after a level change.** Give the host a point in the lobby, switch to the race,
 then connect a built player. Check the score on the guest before letting it change the match.
@@ -170,7 +169,9 @@ before reading the score. Have the guest earn a second point and check for two o
 **A player who joins after the first scene is gone has the kept object too.** Their machine makes it from a copy of the
 scene's own, in DontDestroyOnLoad, with the match's values, and doesn't load the scene or run its scripts. As when Unity
 unloads the scene, a field that names another object of that scene is null there. A field that names one of the kept
-object's children, or an asset, is set.
+object's children, or an asset, is set. A prefab the match made and kept, such as a player, is there as well, and so is
+an object of the scene that a kept one picked up, where the code names its class: `item.transform.SetParent(transform)`
+with an `Item item`. With only a `Transform` to go by, the Console says which object is missing.
 :::
 
 :::godot

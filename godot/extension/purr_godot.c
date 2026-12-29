@@ -965,6 +965,7 @@ static void m_status(purr_simulation *self, const void *const *args, void *ret)
         put_int(&d, "received_rate", s.received_rate);
         put_int(&d, "again_rate", s.again_rate);
         put_int(&d, "ahead_ticks", s.ahead_ticks);
+        put_int(&d, "match", s.match);
     }
     gd.from_type[GDEXTENSION_VARIANT_TYPE_DICTIONARY](ret, &d);
     gd.destroy[GDEXTENSION_VARIANT_TYPE_DICTIONARY](&d);

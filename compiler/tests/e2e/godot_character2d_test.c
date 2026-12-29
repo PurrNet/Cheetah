@@ -16,10 +16,10 @@ static bool near(const float x, const float y)
     return purr_abs_f(x - y) < 1.0f;
 }
 
-// Two that start at one place `x`, 20 wide: apart by the pixel they keep, one on each side of it, and on the floor
-static bool parted(const purr_float2 a, const purr_float2 b, const float x)
+// Two that start at one place `x`, 20 wide: apart by the pixel they keep, one on each side of it, and on the floor, at `y`
+static bool parted(const purr_float2 a, const purr_float2 b, const float x, const float y)
 {
-    return near(purr_abs_f(a.x - b.x), 21.0f) && near(0.5f * (a.x + b.x), x) && near(a.y, -1.0f) && near(b.y, -1.0f);
+    return near(purr_abs_f(a.x - b.x), 21.0f) && near(0.5f * (a.x + b.x), x) && purr_abs_f(a.y - y) < 0.1f && purr_abs_f(b.y - y) < 0.1f;
 }
 
 PURR_TEST(godot_csharp_character2d_moves_by_its_shape)
@@ -63,8 +63,9 @@ PURR_TEST(godot_csharp_character2d_moves_by_its_shape)
     PURR_CHECK(near(a.pressedLeft.y, -1.0f) && near(a.pressedRight.y, -1.0f));
     printf("    from one place, boxes at %g, %g and %g, %g, circles at %g, %g and %g, %g\n", (double)a.twinA.x, (double)a.twinA.y,
            (double)a.twinB.x, (double)a.twinB.y, (double)a.roundA.x, (double)a.roundA.y, (double)a.roundB.x, (double)a.roundB.y);
-    PURR_CHECK(parted(a.twinA, a.twinB, -800.0f));
-    PURR_CHECK(parted(a.roundA, a.roundB, -600.0f));
+    PURR_CHECK(parted(a.twinA, a.twinB, -800.0f, -1.0f));
+    // Box2D's cast stops half a pixel short for a box and half a pixel in for a round shape, which so rests right on it
+    PURR_CHECK(parted(a.roundA, a.roundB, -600.0f, 0.0f));
     // Flush with a wall and walking into it: out to the pixel it keeps, and never in. Between two walls: in the middle
     printf("    flush at %g, %g, at most %g in; squeezed at %g, %g\n", (double)a.flush.x, (double)a.flush.y, (double)a.flushDeepest,
            (double)a.squeezed.x, (double)a.squeezed.y);

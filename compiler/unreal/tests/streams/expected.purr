@@ -16,7 +16,10 @@ component AStreamer
 component AStreamed
 {
     int Began = -1;
+    Entity Post;
 }
+
+component PurrPlainActor { long Which; int stream; } // An Actor of the level whose class isn't simulated
 
 [Tick]
 system AStreamer_Wait(mut AStreamer self, Time purrTime, SceneLoads.Scenes purrScenes)
@@ -38,9 +41,13 @@ system AStreamer_Wait(mut AStreamer self, Time purrTime, SceneLoads.Scenes purrS
     self.bBeside = bHas;
 }
 
-event(Spawned) AStreamed_Came(mut AStreamed self, Time purrTime)
+event(Spawned) AStreamed_Came(mut AStreamed self, Time purrTime, mut World purrWorld)
 {
     self.Began = purrTime.tick;
+    if (purrWorld.Has<ASimulatedActor>(self.Post))
+    {
+        purrWorld.Edit<Transform>(self.Post, purrOther) { purrOther.position = purrOther.position + (float3(0, 0, 100)); }
+    }
     Debug.Log($"the streamed level's Actor comes at {purrTime.tick}");
 }
 

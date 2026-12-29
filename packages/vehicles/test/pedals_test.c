@@ -1,13 +1,18 @@
 // Cars driven by their pedals (vehicles.purr, DriveCar): each setting is what it says, in meters a second and degrees, on
 // any car. How fast it gets away, what it tops out at, how it stops, reverses, steers, slides and leans, and that a
-// parked one stays where it is. Native and web pin the same hash.
+// parked one stays where it is. Native and web pin the same hash. And what a car costs beside its wheels.
 
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include "pedals.h"
 #include "purr_test.h"
+
+#ifdef BOX3D_TEST_JOBS
+#include "purr/jobs.h"
+#endif
 
 // bridge.c
 void b3t_check(bool on, bool whenever);
@@ -285,3 +290,33 @@ PURR_TEST(pedals_replay)
     purr_world_free(&saved);
     purr_world_free(&w);
 }
+
+// What a hundred cars cost in a tick on one thread, parked and driven. Times are the machine's, so nothing's checked
+#ifdef BOX3D_TEST_JOBS
+PURR_TEST(pedals_cost)
+{
+    enum { CARS = 100, TICKS = 100 };
+    purr_world w = {0};
+    start(&w);
+    b3t_check(false, false); // Timed: as a match runs it
+    w.Track.cars = CARS;
+    w.Track.settings.antiRoll = 0.5f;
+    static purr_profile profile;
+    const purr_jobs alone = {.threads = 1, .profile = &profile};
+    for (int part = 0; part < 2; part++) {
+        w.Track.pedals = (Vehicles_CarPedals){.throttle = part == 0 ? 0 : 1, .steer = part == 0 ? 0 : 0.2f};
+        steps(&w, 180);
+        purr_profile_clear(&profile);
+        for (int i = 0; i < TICKS; i++) purr_world_tick_on(&w, &alone);
+        double cars = 0, wheels = 0;
+        for (uint32_t k = 0; k < profile.systems.count; k++) {
+            const char *name = profile.systems.items[k].name;
+            const double took = profile.systems.items[k].total * 1e3 / TICKS;
+            if (strstr(name, "Racers")) cars += took;
+            else if (strstr(name, "Wheel") || strstr(name, "Fit")) wheels += took;
+        }
+        printf("    %d cars %s: %.1f us a tick, beside %.1f us of their wheels\n", CARS, part == 0 ? "parked" : "driven", cars, wheels);
+    }
+    purr_world_free(&w);
+}
+#endif

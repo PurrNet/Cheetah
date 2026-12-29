@@ -233,6 +233,16 @@ typedef struct made_entry {
 
 static VEC(made_entry) made;
 
+static const made_entry *put_made(const uint8_t key[32], uint8_t *data, const size_t size)
+{
+    made_entry e = {.data = data, .size = size};
+    memcpy(e.key, key, 32);
+    arena_keep(true); // The next build of this process, whose arena is another, finds it too
+    vec_push(made, e);
+    arena_keep(false);
+    return &made.items[made.count - 1];
+}
+
 static const char *cache_folder(const codegen_options *opts)
 {
     return opts->game_folder ? opts->game_folder : opts->out_dir;
@@ -245,20 +255,15 @@ static const made_entry *find_made(const codegen_options *opts, const uint8_t ke
     }
     size_t size = 0;
     uint8_t *data = asset_cache_read(cache_folder(opts), key, &size);
-    if (!data) return NULL;
-    made_entry e = {.data = data, .size = size};
-    memcpy(e.key, key, 32);
-    vec_push(made, e);
-    return &made.items[made.count - 1];
+    return data ? put_made(key, data, size) : NULL;
 }
 
 static void keep_made(const codegen_options *opts, const uint8_t key[32], const uint8_t *data, const size_t size)
 {
-    made_entry e = {.data = malloc(size ? size : 1u), .size = size};
-    if (!e.data) abort();
-    if (size) memcpy(e.data, data, size);
-    memcpy(e.key, key, 32);
-    vec_push(made, e);
+    uint8_t *own = malloc(size ? size : 1u);
+    if (!own) abort();
+    if (size) memcpy(own, data, size);
+    put_made(key, own, size);
     // Every value has a blob's size at least, so it's never empty, which the cache refuses
     asset_cache_write(cache_folder(opts), key, data, size);
 }

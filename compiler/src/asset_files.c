@@ -602,7 +602,7 @@ static bool is_utf8(const uint8_t *s, const size_t n)
 
 typedef struct fetched {
     char *url;
-    const char *path; // The cache's file, or a temporary one; NULL when it couldn't be had
+    char *path; // The cache's file, or a temporary one; NULL when it couldn't be had
     char failed[256]; // Why, when it couldn't
 } fetched;
 
@@ -731,6 +731,18 @@ static int run_curl(const char *url, const char *out, const char *headers, const
 #endif
 }
 
+static bool use_fetched;
+
+void asset_files_use_fetched(const bool only)
+{
+    use_fetched = only;
+    for (int i = 0; i < fetches.count; i++) {
+        free(fetches.items[i].url);
+        free(fetches.items[i].path);
+    }
+    fetches.count = 0; // Another game's folder, or its server again
+}
+
 // `url`'s bytes, fetched once in this process and kept in `game_folder`'s
 // .purr/assets/urls/ by URL and ETag: the file they're in, or NULL with why.
 static const fetched *fetch_url(const char *url, const char *game_folder)
@@ -773,6 +785,11 @@ static const fetched *fetch_url(const char *url, const char *game_folder)
     snprintf(fresh, sizeof fresh, "%s/%s.new", dir, hex);
     snprintf(request_file, sizeof request_file, "%s/%s.request", dir, hex);
     const bool cached = folder_file_info(file, NULL, NULL);
+    if (use_fetched) {
+        if (cached) f->path = copy_cstr(file);
+        else snprintf(f->failed, sizeof f->failed, "the game's source has no copy of it");
+        return f;
+    }
     char *etag = cached ? read_text(etag_file) : NULL;
     if (etag && !*etag) {
         free(etag);
@@ -797,7 +814,7 @@ static const fetched *fetch_url(const char *url, const char *game_folder)
     remove(headers_file);
     if (code == 0 && status == 304 && cached) {
         remove(fresh); // Unchanged: what's cached stands
-        f->path = str_to_cstr(str_from(file));
+        f->path = copy_cstr(file);
     } else if (code == 0 && status >= 200 && status < 300 && folder_file_info(fresh, NULL, NULL)) {
         remove(file);
         if (rename(fresh, file) != 0) {
@@ -806,11 +823,11 @@ static const fetched *fetch_url(const char *url, const char *game_folder)
             char tag[512] = "";
             if (headers) header_value(headers, "ETag", tag, sizeof tag);
             write_text(etag_file, tag);
-            f->path = str_to_cstr(str_from(file));
+            f->path = copy_cstr(file);
         }
     } else if (cached) {
         remove(fresh); // The server can't be reached: the cache stands, as an offline build does
-        f->path = str_to_cstr(str_from(file));
+        f->path = copy_cstr(file);
     } else {
         remove(fresh);
         if (code == -1) snprintf(f->failed, sizeof f->failed, "curl couldn't run");
