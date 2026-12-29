@@ -1991,7 +1991,7 @@ func _apply_step(step: Array) -> void:
 				var root_slot := int(sc[i + 6])
 				if not parts_came.has(root_slot):
 					parts_came[root_slot] = {}
-				parts_came[root_slot][int(sc[i + 5]) % PART_SCENE] = true   # (its number is its scene's too)
+				parts_came[root_slot][int(sc[i + 5]) % PART_SCENE] = true
 			elif int(sc[i + 3]) >= 0:
 				if not came.has(sc[i + 1]):
 					came[sc[i + 1]] = {}

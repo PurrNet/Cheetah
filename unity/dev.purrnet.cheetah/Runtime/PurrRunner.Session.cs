@@ -170,7 +170,7 @@ namespace PurrNet.Cheetah.Unity
             menuScenes.Clear();
             if (its) NoPlayers();
             if (PlayEnds) return;
-            foreach (var done in open) done(false, PurrDisconnect.Left, "This machine's game ended first.", "");
+            foreach (var done in open) Ends(() => done(false, PurrDisconnect.Left, "This machine's game ended first.", ""));
         }
 
         // ---- A menu that gives way to the level (Session.JoinAsync(code, scene: "Race")) ----

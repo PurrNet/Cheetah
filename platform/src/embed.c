@@ -1257,7 +1257,16 @@ static void take_from(const char *dir)
 
 purr_embed *purr_embed_create(const purr_embed_desc *desc)
 {
-    if (running || !desc || (!desc->game && !desc->library_dir)) return NULL;
+    if (running) {
+        problem("purr: this program already runs a game, and runs one at a time. Stop that one first. If it was stopped "
+                "already, an error kept it from ending: restart this program (in an editor, the editor), and look in its log "
+                "for the first error after the game was stopped");
+        return NULL;
+    }
+    if (!desc || (!desc->game && !desc->library_dir)) {
+        problem("purr: there's no game to start: purr_embed_desc has neither a `game` nor a `library_dir` with a build of one");
+        return NULL;
+    }
     const purr_host_game *game = desc->game;
 #if !defined(__wasm__)
     // What's logged from here on is the other program's to show: the host's engine copy's, and each game's. (A
