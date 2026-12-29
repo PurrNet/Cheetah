@@ -734,3 +734,73 @@ static type check_list_block(checker *c, expr *e, const type list, const int whi
     e->lhs = result;
     return diag_error_count() == errors ? gives : T_ERR;
 }
+
+// The checked expression `e`, a list, a map or an array nobody has a name for yet, whose elements are plain values: the
+// same with each an object in a store, as the type `want` has it (objects_check.inc)
+static type made_again(checker *c, expr *e, const type want)
+{
+    const loc at = e->at;
+    const type plain = e->type;
+    const int depth = ++c->list_blocks;
+    sb was_text = {0}, now_text = {0}, one_text = {0};
+    sb_printf(&was_text, "purr_was%d", depth);
+    sb_printf(&now_text, "purr_now%d", depth);
+    sb_printf(&one_text, "purr_one%d", depth);
+    const str was = str_from(was_text.data), now = str_from(now_text.data), one = str_from(one_text.data);
+    expr *held = NEW(expr);
+    *held = *e;
+    moved_expr(c, e, held);
+    held->prechecked = true;
+    stmts_of all = {0}, round = {0};
+    vec_push(all, lb_local(at, was, plain, held));
+    vec_push(all, lb_local(at, now, want, lb_expr(E_DEFAULT, at)));
+    stmt *loop;
+    if (plain.kind == TY_ARRAY) {
+        loop = lb_stmt(S_FOR, at);
+        loop->init = lb_local(at, one, T_INT_, lb_int(at, 0));
+        loop->init->loop_var = true;
+        loop->cond = lb_binary(at, T_LT, lb_name(at, one), lb_int(at, plain.decl->array_length));
+        loop->step = lb_set(at, lb_name(at, one), lb_int(at, 1));
+        loop->step->op = T_PLUS_ASSIGN;
+        expr *value = lb_at(at, lb_name(at, was), one);
+        value->taken = true;
+        vec_push(round, lb_set(at, lb_at(at, lb_name(at, now), one), value));
+    } else {
+        loop = lb_stmt(S_FOREACH, at);
+        loop->name = one;
+        loop->name_at = at;
+        loop->typed = true; // (Its name is no developer's)
+        loop->value = lb_name(at, was);
+        expr *value = lb_name(at, one);
+        if (plain.kind == TY_MAP) {
+            expr *key = lb_expr(E_MEMBER, at), *part = lb_expr(E_MEMBER, at), *place = lb_expr(E_INDEX, at);
+            key->object = lb_name(at, one);
+            key->member = str_from("key");
+            part->object = value;
+            part->member = str_from("value");
+            part->taken = true;
+            place->object = lb_name(at, now);
+            place->lhs = key;
+            vec_push(round, lb_set(at, place, part));
+        } else {
+            value->taken = true;
+            vec_push(round, lb_call(at, lb_name(at, now), "Add", value));
+        }
+    }
+    loop->then_stmt = lb_block(at, &round);
+    vec_push(all, loop);
+    push_scope(c);
+    const int errors = diag_error_count();
+    for (int i = 0; i < all.count; i++) check_stmt(c, all.items[i]);
+    expr *result = lb_name(at, now);
+    check_expr_any(c, result);
+    pop_scope(c);
+    c->list_blocks--;
+    memset(e, 0, sizeof *e);
+    *e = *lb_expr(E_BLOCK, at);
+    e->end = held->end;
+    e->block = lb_block(at, &all);
+    e->lhs = result;
+    e->prechecked = true;
+    return e->type = diag_error_count() == errors ? want : T_ERR;
+}

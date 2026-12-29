@@ -1454,6 +1454,7 @@ static void shared_effects(program *prog)
     for (int i = 0; i < prog->shared_structs.count; i++) shared_every = mask_or(shared_every, mask_bit(i));
     for (int i = 0; i < prog->decls.count; i++) {
         decl *d = prog->decls.items[i];
+        if (d->kind == DECL_GENERIC_STRUCT) continue; // (Its code is each instance's own)
         for (int k = -1; k < d->methods.count; k++) {
             decl *code = k < 0 ? d : d->methods.items[k];
             code->shared_reads = code->shared_writes = code->shared_allocs = code->shared_rcs = mask_none();

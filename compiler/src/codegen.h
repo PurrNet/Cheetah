@@ -72,6 +72,8 @@ typedef struct codegen_options {
     bool no_call_merging;    // Every call as written, a pure function's repeated ones too: for comparisons.
     int objects;             // Every list, map and class of the game's languages is an object in a store: for comparisons.
     const char *object_marks; // ...or those of the places this file lists (object_marks_read)
+    const struct object_marks *marks; // ...or these: what compiling it the first time found
+    const char *objects_to;  // Where that is written, for tests: "-" for standard output
     const struct sharing_options *sharing; // If set, which places keep objects nobody else keeps is written there (sharing.h)
     bool no_cached;          // `cached` functions run every time they're called, remembering nothing: for comparisons.
     bool keep_transforms;    // Every Transform a prefab offers is kept, reached or not (transform_kept.inc): for comparisons.

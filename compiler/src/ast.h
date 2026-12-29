@@ -1742,6 +1742,7 @@ struct expr {
     bool shared_place; // A property compound operation reuses this receiver path.
     bool pure_seen;    // merge_repeats has been here: a node two places hold is gone through once
     bool of_value;     // E_LITERAL of a class's twin: its one value is a whole plain one, whose fields a new object takes
+    bool taken;        // Out of what nobody else has a name for, once: an object for a place that keeps them (made_again)
     bool copied;       // Written `a.Copy()`: the language makes a copy here, which for Purr's own values is `a` (sharing.h)
     prefab_instance *prefab;
     // A prefab as a value. A prefab's name where a Prefab or a Prefab<T> is
@@ -2458,6 +2459,8 @@ typedef struct program {
     bool calls_as_written;    // ...or is to leave it as written (purrc --no-call-merging), for comparisons
     int objects;               // Whether the lists, maps and classes of the game's languages are objects in stores (objects_check.inc)
     const struct object_marks *marks; // ...and which places keep them (objects.h)
+    bool objects_proved;       // Which are kept twice is to be found (sharing.h), and which places have to keep objects for that:
+    const struct object_marks *objects_found; // ...those, or NULL where the game is right with values alone (objects_flow.h)
     decl *object_box;          // ...PurrKept<T>, the box a collection is one in
     VEC(replaced_param) replaced_params; // The `mut` parameters whose code puts another object in them
     const char *plain_values;  // The structs that are values in their language too, by name with commas between them

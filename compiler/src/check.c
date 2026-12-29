@@ -29,6 +29,7 @@
 #include "repeats.h"
 #include "objects.h"
 #include "sharing.h"
+#include "objects_flow.h"
 #include "host_words.h"
 #include "say.h"
 
@@ -3548,6 +3549,7 @@ static type check_expr_want_checked(checker *c, expr *e, const type stored, cons
     if (is_kept(want.kind == TY_OPTIONAL ? wrapped_value(want) : want)) return check_expr_want_object(c, e, want, checked);
     type t = check_expr_want_any(c, e, want, checked);
     if (is_kept(t) && same_value(unkept(t), want.kind == TY_OPTIONAL ? wrapped_value(want) : want)) t = open_object(c, e); // What it is now
+    else if (c->prog->marks && t.decl && want.decl && t.decl != want.decl && same_but_kept(t, want)) t = plain_again(c, e, t, want);
     if (want.kind == TY_STRUCT && t.kind == TY_STRUCT && want.decl->task_handle && t.decl->task_handle
         && t.decl->task_origin && !want.decl->task_origin && same_type(want.decl->task_value, t.decl->task_value))
         note_side(t.decl->task_origin, want.decl->task_local ? TASK_LOCAL : TASK_MATCH, e->at);
@@ -5772,7 +5774,8 @@ static bool arg_fits(const expr *arg, const param *p)
     if (p->type.kind == TY_QUERY) return arg->type.kind == TY_QUERY && arg->bind == BIND_PARAM && query_fits(p, arg->param);
     if (arg->is_out != p->is_out) return false;
     if (arg->is_out) {
-        return out_untyped(arg) || arg->type.kind == TY_ERROR || p->type.kind == TY_ERROR || same_type(p->type, arg->type);
+        return out_untyped(arg) || arg->type.kind == TY_ERROR || p->type.kind == TY_ERROR || same_type(p->type, arg->type)
+            || (p->type.kind != TY_OPTIONAL && same_but_kept(p->type, arg->type));
     }
     const type inner = p->type.kind == TY_OPTIONAL ? wrapped_value(p->type) : p->type;
     if (arg->enum_shorthand) return p->mode != PARAM_MUT && inner.kind == TY_ENUM;
@@ -5956,12 +5959,29 @@ static bool infer_type(const decl *g, const type_ref *pattern, const type actual
     return true; // Its shape isn't the argument's: whether the instantiation takes it is the call's to say
 }
 
+// What of a type is kept as objects (objects_check.inc), which its name doesn't say: _kept, or by its depth, _kept1
+static void put_kept_letters(sb *out, type t)
+{
+    for (int depth = 0; t.decl && depth < 16; depth++) {
+        if (t.kind == TY_STRUCT && t.decl->is_object) {
+            sb_put(out, "kept");
+            if (depth) sb_printf(out, "%d", depth);
+            sb_put(out, "_");
+            if (!t.decl->is_box) return;
+            t = t.decl->fields.items[0].type;
+        }
+        if (t.kind != TY_LIST && t.kind != TY_MAP && t.kind != TY_ARRAY && t.kind != TY_OPTIONAL) return;
+        t = t.decl->fields.items[t.kind == TY_MAP ? 1 : 0].type;
+    }
+}
+
 // Each type argument's letters, after an underscore, as an instantiation's name in generated C goes on: _int,
 // _List_Item, _int_opt for an int?
 static void put_type_args_suffix(sb *out, const decl *d)
 {
     for (int k = 0; k < d->type_args.count; k++) {
         sb_put(out, "_");
+        put_kept_letters(out, d->type_args.items[k]);
         for (const char *text = type_name(d->type_args.items[k]); *text; text++) {
             if (isalnum((unsigned char)*text)) sb_putn(out, text, 1);
             else if (*text == '?') sb_put(out, "_opt");
@@ -6036,6 +6056,7 @@ static decl *generic_instance(checker *c, decl *g, const type *args, const loc a
     decl *d = parse_generic_instance(g);
     if (!d) return NULL;
     d->generic_of = g;
+    d->is_async = g->is_async; // (A version of a function on objects: a generic can't be)
     d->is_cached = g->is_cached;
     d->cached_at = g->cached_at;
     d->is_dev = g->is_dev; // A dev generic's instances are dev
@@ -12720,8 +12741,10 @@ static type check_conditional(checker *c, expr *e, const type want_list, const b
     const bool a_ok = check_side(e->lhs, a);
     const bool b_ok = check_side(e->rhs, b);
     if (!a_ok || !b_ok || cond.kind != TY_BOOL) return T_ERR;
+    keep_alike(c, e->lhs, &a, e->rhs, &b);
     if (type_assignable(a, b)) return a;
     if (type_assignable(b, a)) return b;
+    if (kept_apart(c, a, b, e->at)) return T_ERR;
     diag_error(e->at, "the two sides of '?:' have different types: %s and %s", type_name(a), type_name(b));
     diag_note("convert one side so both have the same type");
     return T_ERR;
@@ -13614,7 +13637,8 @@ static type check_coalesce(checker *c, expr *e)
     const char *outer_side = c->short_circuit_side;
     c->short_circuit_depth++;
     c->short_circuit_side = "on the right side of '?\?'";
-    const type r = check_expr_want_any(c, e->rhs, value.kind == TY_VOID ? T_ERR : value, false);
+    const type r = c->prog->objects && value.decl ? check_expr_want_checked(c, e->rhs, value, false)
+        : check_expr_want_any(c, e->rhs, value.kind == TY_VOID ? T_ERR : value, false);
     c->short_circuit_depth--;
     c->short_circuit_side = outer_side;
     if (l.kind == TY_ERROR) return T_ERR;
@@ -13641,6 +13665,7 @@ static type check_coalesce(checker *c, expr *e)
     } else if (type_assignable(r, value)) {
         return r; // int ?? 0.5 is a float
     }
+    if (kept_apart(c, value, is_wrapped(r) ? wrapped_value(r) : r, e->at)) return T_ERR;
     diag_error(e->rhs->at, "%s gives %s, so '?\?' needs %s too, not %s", wrapped_what(e->lhs), type_name(value),
                type_name(value), type_name(r));
     return T_ERR;
@@ -13723,6 +13748,8 @@ static type check_is(checker *c, expr *e)
         e->looks_for = IS_VALUE;
     } else if (t.kind == TY_FAILABLE && same_type(pattern, error)) {
         e->looks_for = IS_ERROR;
+    } else if (kept_apart(c, value, pattern, e->pattern_at)) {
+        return T_ERR;
     } else if (t.kind == TY_OPTIONAL) {
         diag_error(e->pattern_at, "%s is %s or nothing, so 'is' takes '%s', not %s", wrapped_what(e->lhs),
                    type_name(value), type_name(value), type_name(pattern));
@@ -17708,7 +17735,7 @@ static void check_stmt(checker *c, stmt *s)
             }
         }
         s->type = element;
-        check_reserved(s->name, s->name_at);
+        if (!s->typed) check_reserved(s->name, s->name_at);
         if (find_local(c, s->name) || find_param(c, s->name)) {
             diag_error(s->name_at, "'" STR_FMT "' is already declared", STR_ARG(s->name));
         }
@@ -28707,7 +28734,10 @@ bool check(program *prog)
     // are planned, from the code as written, and before the schedule, which goes by the code as it will run.
     // An editor reads the tree as written.
     infer_purity(prog);
-    if (prog->sharing && diag_error_count() == 0 && !prog->asset_metadata_only) settle_sharing(prog); // (From the code as written, too)
+    if (prog->sharing && diag_error_count() == 0 && !prog->asset_metadata_only) { // (From the code as written, too)
+        settle_sharing(prog);
+        if (prog->objects_proved) prog->objects_found = objects_flow(prog);
+    }
     if (diag_error_count() == 0 && !prog->asset_metadata_only && !prog->calls_as_written) {
         merge_edits(prog); // Neighbouring Edits of one entity's component too (edits.c), first: a merged call's local would part them
         order_own_tests(prog); // And a row's own tests come before its reads of other entities (own_tests.c)

@@ -18,6 +18,7 @@
 #include "bake.h"
 #include "lines_map.h"
 #include "objects.h"
+#include "sharing.h"
 #include "graph.h"
 #include "script_api.h"
 #include "unreal_api.h"
@@ -546,7 +547,9 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
     diag_reset();
     diag_phase(NULL);
     program *prog = program_new();
-    prog->objects = opts->objects;
+    prog->objects_proved = opts->objects == OBJECTS_PROVED;
+    prog->objects = prog->objects_proved ? OBJECTS_VALUES : opts->objects;
+    prog->marks = opts->marks;
     if (opts->object_marks && !(prog->marks = object_marks_read(opts->object_marks))) return false;
     prog->startup_name = opts->scene;
     compile_symbols(inputs, count, opts);
@@ -623,7 +626,8 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
         token *toks = lex(src);
         if (!toks || !parse_file(prog, src, toks, false)) return false;
     }
-    if (opts->objects) {
+    if (opts->objects) prog->plain_values = plain_values_said(texts, count);
+    if (prog->objects) {
         source *src = NEW(source);
         src->path = OBJECTS_PRELUDE_PATH;
         src->text = "shared struct PurrKept<T> { T value; }\n";
@@ -631,7 +635,6 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
         diag_add_source(src);
         token *toks = lex(src);
         if (!toks || !parse_file(prog, src, toks, false)) return false;
-        prog->plain_values = plain_values_said(texts, count);
     }
     if (scenes && !add_scene_loads(prog, scenes)) return false;
 
@@ -679,11 +682,19 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
     prog->library = opts->csharp_data || opts->bindings;
     prog->embedding = opts->embed || opts->embed_players;
     prog->calls_as_written = opts->no_call_merging;
-    prog->sharing = opts->sharing;
+    const sharing_options proof = {.values = prog->plain_values};
+    prog->sharing = prog->objects_proved ? &proof : opts->sharing;
     prog->keep_transforms = opts->keep_transforms;
     compile_progress("Checking Purr", NULL, 0, 0);
     if (!check(prog)) return false;
-    if (prog->sharing) return true; // What it found is written, which is all that was asked for
+    if (opts->sharing) return true; // What it found is written, which is all that was asked for
+    if (prog->objects_proved && opts->objects_to) object_marks_write(prog->objects_found, opts->objects_to);
+    if (prog->objects_found) { // Something is kept twice: the game again, with those places keeping objects
+        codegen_options again = *opts;
+        again.objects = OBJECTS_MARKED;
+        again.marks = prog->objects_found;
+        return compile_inputs_impl(inputs, count, &again, schedule);
+    }
     for (int i = 0; i < prog->packed_constants.count; i++) vec_push(prog->assets, prog->packed_constants.items[i]);
     // What build code makes (build_code.h): found, or made by running it and then found as the game compiles again
     if (!schedule && !opts->declarations_only && !opts->build_program && prog->build_roots.count) {
