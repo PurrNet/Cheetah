@@ -18,6 +18,7 @@ import {
 } from "./physics.js";
 import { runsAfter } from "./flow.js";
 import { isConstant, type Helpers } from "./helpers.js";
+import { returnsOf, type Halved, type Sharing } from "./sharing.js";
 import type { Dispatch, Picked, Tree, Variant } from "./tree.js";
 import {
     FRICTION_DEFAULTS, isWheel, SPRING_FIELDS, WHEEL_CHANGES, WHEEL_COMPONENT, WHEEL_HIT_FIELDS, WHEEL_MEMBERS, WHEEL_METHODS, WHEEL_REFUSED,
@@ -294,6 +295,9 @@ const MATH: Record<string, { readonly purr: string; readonly args: number; reado
 /** What to write for a remainder where the match's % has none. */
 const WHOLE_REMAINDER = "For fractional values, use a - Math.trunc(a / b) * b.";
 
+/** A component as a value: one with no option is written `Sphere { }`, as its name alone is only its type. */
+const componentValue = (made: string) => /^[\w.]+$/.test(made) ? `${made} { }` : made;
+
 /** A list's methods that change it, each a statement of its own. */
 const LIST_CHANGES = new Set(["push", "pop", "shift", "splice", "sort"]);
 /** A list's methods that take a function, as they're written: each is a block of Purr's list. */
@@ -320,6 +324,9 @@ const VECTOR_CONSTANTS: Record<string, string> = {
     "Vec3.down": "float3(0, -1, 0)", "Vec3.right": "float3(1, 0, 0)", "Vec3.left": "float3(-1, 0, 0)",
     "Vec3.forward": "float3(0, 0, 1)", "Vec3.back": "float3(0, 0, -1)", "Quat.identity": "quaternion.identity",
 };
+
+/** Vec3's constants that have length 1, as Purr writes them. */
+const UNIT_AXES: ReadonlySet<string> = new Set(["up", "down", "right", "left", "forward", "back"].map(name => VECTOR_CONSTANTS[`Vec3.${name}`]!));
 
 /** @purrnet/cheetah's names that are the match's: a worker, which has only what it is passed, uses none of them. */
 const MATCH_OWN = new Set(["Match", "Session", "Physics3D", "Physics2D", "PurrMeshCollider", "Chunks", "Audience", "Visibility",
@@ -352,6 +359,7 @@ export interface Context {
     readonly classes: Classes;
     readonly tree: Tree;
     readonly helpers: Helpers;
+    readonly sharing: Sharing;
     /** Each `View(...)` call of a class's, numbered in the order they're written. */
     readonly shownIndex: ReadonlyMap<ts.CallExpression, number>;
     /** The functions of SUPPORT the game's code calls, which the writer adds once. */
@@ -911,6 +919,8 @@ export class Code {
             }
             if (!type) type = (value.whole !== undefined || value.number && !isConst) && value.type.k === "int" ? FLOAT : value.type;
             code = this.coerce(value, type, d.initializer);
+            const init = d.initializer, name = d.name;
+            if (type.k === "struct") this.notHalved(type, () => this.ctx.sharing.halvedIn(name, init));
         } catch (err) {
             if (err instanceof Refused) {
                 // Keep the local name in scope so downstream lines don't cascade misleading PTS0003 errors.
@@ -1811,7 +1821,10 @@ export class Code {
         }
         if (target.element === "in" && holdsText(target.type, this.classes.shared.fields)) throw this.elementWhole(left, target.type);
         const value = this.expression(right, target.type);
-        if (operator === "=") this.notShared(right, value);
+        if (operator === "=") {
+            this.notShared(right, value);
+            this.notHalved(value.type, () => this.ctx.sharing.halvedBy(right.parent, right));
+        }
         if (operator === "+=" && target.type.k === "text" && !was) {
             // Text joined on: what it shows
             const joined = this.asText(value, right).code;
@@ -2145,6 +2158,7 @@ export class Code {
         }
         this.needs.world = 2;
         if (name === "position" || name === "rotation") {
+            if (this.classes.bodyOnSome(of)) return this.eitherPose(name, entity.code, node, of);
             if (this.classes.bodyDimFor(of) === 3) {
                 return { kind: "edit", component: "Body", entity: entity.code, field: name, type: name === "position" ? VEC3 : QUAT };
             }
@@ -2244,7 +2258,7 @@ export class Code {
         if (type.k !== "entity" && type.k !== "defined") {
             throw this.refuse("PTS0002", node, "A parent must be a simulated entity or null");
         }
-        if (type.k === "defined" ? type.of.hasBody : type.of && this.classes.bodyDimFor(type.of)) {
+        if (type.k === "defined" ? type.of.hasBody : type.of && this.classes.noParentFor(type.of)) {
             throw this.refuse("PTS0012", node, "An entity with a physics Body can't have a parent or local coordinates. Use one without a Body.");
         }
     }
@@ -2375,9 +2389,25 @@ export class Code {
             `${does === "Set" ? "set body.position (a Vec2) or body.angle (radians)" : "read body.angle (radians)"}.`);
     }
 
+    /** The place of an object of `of`, some of which have a body, to set. */
+    private eitherPose(name: "position" | "rotation", entity: string, node: ts.Node, of: SimClass): Target {
+        if (name === "rotation" && this.classes.physics === 2) throw this.body2dPose(node, "Set", of);
+        this.needs.world = 2;
+        return { kind: "edit", component: "Transform", entity, type: name === "position" ? VEC3 : QUAT,
+                 field: name === "rotation" ? "localRotation" : this.classes.parenting ? "position" : "localPosition", set: this.anyPose(name, "Set", node) };
+    }
+
+    /** ...to read. */
+    private eitherPoseRead(name: "position" | "rotation", entity: string, node: ts.Node, of: SimClass): Value {
+        if (name === "rotation" && this.classes.physics === 2) throw this.body2dPose(node, "Read", of);
+        this.needs.world = Math.max(this.needs.world, 1) as Access;
+        return { code: `${this.anyPose(name, "Read", node)}(purrWorld, ${entity})`, type: name === "position" ? VEC3 : QUAT };
+    }
+
     /** Pose target (`this.position` / `this.rotation`) on the current entity: Body when 3D physics-backed, else Transform. */
-    private selfPoseTarget(name: "position" | "rotation", node: ts.Node): { kind: "plain"; code: string; type: PType } {
+    private selfPoseTarget(name: "position" | "rotation", node: ts.Node): Target {
         const type = name === "position" ? VEC3 : QUAT;
+        if (!this.bodyParamName && this.classes.bodyOnSome(this.owner)) return this.eitherPose(name, this.self(), node, this.owner);
         if (this.classes.bodyDimFor(this.owner) === 2) throw this.body2dPose(node, "Set");
         if (this.bodyParamName && this.classes.physics === 3) {
             this.needs.param(this.bodyParamName, 2);
@@ -2395,6 +2425,7 @@ export class Code {
     /** Pose read (`this.position` / `this.rotation`) on the current entity: Body when physics-backed, else Transform. */
     private selfPoseRead(name: "position" | "rotation", node: ts.Node): Value {
         const type = name === "position" ? VEC3 : QUAT;
+        if (!this.bodyParamName && this.classes.bodyOnSome(this.owner)) return this.eitherPoseRead(name, this.self(), node, this.owner);
         if (this.classes.bodyDimFor(this.owner) === 2) {
             if (name === "rotation") throw this.body2dPose(node, "Read");
             let body = "purrBody";
@@ -3251,11 +3282,30 @@ export class Code {
     /** The lists whose structs a list has, itself the first: `this.cells` of `this.cells.filter(...)` and of a const of that. */
     private listsOf(node: ts.Expression): ts.Expression[] {
         const e = skipOuter(node);
-        if (ts.isCallExpression(e)) return ts.isPropertyAccessExpression(e.expression) && ["filter", "slice"].includes(e.expression.name.text) ? this.listsOf(e.expression.expression) : [];
+        if (ts.isCallExpression(e)) {
+            if (ts.isPropertyAccessExpression(e.expression) && ["filter", "slice"].includes(e.expression.name.text)) return this.listsOf(e.expression.expression);
+            return this.listsGiven(e);
+        }
         if (ts.isArrayLiteralExpression(e)) return e.elements.flatMap(x => ts.isSpreadElement(x) ? this.listsOf(x.expression) : []);
-        if (!ts.isIdentifier(e)) return ts.isPropertyAccessExpression(e) ? [e] : [];
+        if (ts.isPropertyAccessExpression(e)) return this.ctx.helpers.callees(e).length ? this.listsGiven(e) : [e];
+        if (!ts.isIdentifier(e)) return [];
         const made = this.checker.getSymbolAtLocation(e)?.valueDeclaration;
         return [e, ...made && ts.isVariableDeclaration(made) && made.initializer ? this.listsOf(made.initializer) : []];
+    }
+
+    private readonly giving = new Set<ts.Node>();
+    /** ...of what the game's own method gives: `this.cells` of `this.low()`, which returns `this.cells.filter(...)`. */
+    private listsGiven(call: ts.CallExpression | ts.PropertyAccessExpression): ts.Expression[] {
+        if (this.giving.has(call)) return [];
+        this.giving.add(call);
+        const found = this.ctx.helpers.callees(call).flatMap(method => returnsOf(method).flatMap(r => this.listsOf(r)).flatMap(place => {
+            if (!ts.isIdentifier(place)) return [place];
+            const made = this.checker.getSymbolAtLocation(place)?.valueDeclaration; // One of its own is nobody else's
+            const given = made && ts.isParameter(made) && ts.isCallExpression(call) ? call.arguments[(method as ts.MethodDeclaration).parameters.indexOf(made)] : undefined;
+            return given ? this.listsOf(given) : [];
+        }));
+        this.giving.delete(call);
+        return found;
     }
 
     /** What a place is by, whatever it's of: `this.cells`' field, a variable. */
@@ -3291,7 +3341,7 @@ export class Code {
             const from = e.expression.expression;
             return this.sharedFrom(from) ?? (ts.isCallExpression(skipOuter(from)) ? null : from.getText());
         }
-        return null;
+        return ts.isCallExpression(e) || ts.isPropertyAccessExpression(e) && this.ctx.helpers.callees(e).length ? this.listsGiven(e)[0]?.getText() ?? null : null;
     }
 
     /** A statement that changes a list where it is: push, pop, splice, sort, `length = 0`. */
@@ -3327,6 +3377,7 @@ export class Code {
             for (const a of args) {
                 if (ts.isSpreadElement(a)) throw this.refuse("PTS0002", a, "push(...items) isn't supported. Push each item in a loop, or make a new list: items = [...items, ...more].");
                 lines.push(`${list}.Add(${this.stored(a, of)});`);
+                this.notHalved(of, () => this.ctx.sharing.halvedBy(node!, a));
             }
             break;
         case "pop":
@@ -3345,6 +3396,7 @@ export class Code {
                 lines.push(`${list}.RemoveAt(${at(args[0]!)});`);
             } else if (args.length === 3 && count?.whole === 0) {
                 lines.push(`${list}.Insert(${at(args[0]!)}, ${this.stored(args[2]!, of)});`);
+                this.notHalved(of, () => this.ctx.sharing.halvedBy(node!, args[2]!));
             } else {
                 throw this.refuse("PTS0002", node!, "splice can only remove one item, items.splice(i, 1), or insert one, items.splice(i, 0, x)");
             }
@@ -3477,6 +3529,7 @@ export class Code {
             const key = this.coerce(this.expression(keyExpr!, target.type.key), target.type.key, keyExpr!);
             const valVal = this.expression(valExpr!, target.type.value);
             this.notShared(valExpr!, valVal);
+            this.notHalved(valVal.type, () => this.ctx.sharing.halvedBy(node, valExpr!));
             const val = this.coerce(valVal, target.type.value, valExpr!);
             line = `${map}[${key}] = ${val};`;
         } else if (name === "delete") {
@@ -3623,6 +3676,20 @@ export class Code {
         return this.coerce(value, type, node);
     }
 
+    /** Refuses a new list or struct of `type` with objects in it that another place has too, once anything changes one (Sharing). */
+    private notHalved(type: PType, found: () => Halved | null): void {
+        if (type.k !== "list" && type.k !== "map" && type.k !== "set" && type.k !== "struct") return;
+        const halved = found();
+        if (halved) throw this.refuse("PTS0002", halved.at, halved.said);
+    }
+
+    /** ...given as the parameter `at` of what `e`'s call may run, `bodies`. */
+    private notHalvedGiven(e: ts.Expression, type: PType, bodies: readonly ts.Node[], at: number): void {
+        let call: ts.Node = e.parent;
+        while (ts.isParenthesizedExpression(call)) call = call.parent;
+        this.notHalved(type, () => this.ctx.sharing.halvedGiven(call, e, bodies, at));
+    }
+
     /**
      * The argument `e` for the parameter `at` of what a call may run, `bodies`: where one keeps an object of a plain class
      * (`changeState(next)`), it is given up here, as it would be the same one in two places.
@@ -3631,6 +3698,7 @@ export class Code {
         const value = this.expression(e, type);
         if (type.k === "struct" && type.of.plain && bodies.some(b => this.ctx.helpers.keeps(b, at))) this.notShared(e, value);
         if (["struct", "list", "map", "set"].includes(type.k)) this.unchangedIn(e, bodies, at);
+        this.notHalvedGiven(e, type, bodies, at);
         return this.coerce(value, type, e);
     }
 
@@ -4294,6 +4362,7 @@ export class Code {
             }
             if (name === "position" || name === "rotation") {
                 this.needs.world = Math.max(this.needs.world, 1) as Access;
+                if (this.classes.bodyOnSome(cls)) return this.eitherPoseRead(name, value.code, node, cls);
                 if (this.classes.bodyDimFor(cls) === 3) {
                     return { code: `purrWorld.Get<Body>(${value.code}).${name}`, type: name === "position" ? VEC3 : QUAT };
                 }
@@ -5151,7 +5220,9 @@ export class Code {
         switch (name) {
         case "axisAngle": {
             const [axis, angle] = this.args(node, 2);
-            return { code: `quaternion.AxisAngle(${this.typed(axis!, VEC3)}, ${this.typed(angle!, FLOAT)})`, type: QUAT };
+            // Purr's takes an axis of length 1 as it is, where the page's gives any that length
+            const about = this.typed(axis!, VEC3);
+            return { code: `quaternion.AxisAngle(${UNIT_AXES.has(about) ? about : `Math.Normalize(${about})`}, ${this.typed(angle!, FLOAT)})`, type: QUAT };
         }
         case "euler": {
             const [x, y, z] = this.args(node, 3);
@@ -5254,6 +5325,7 @@ export class Code {
             if (p.type.k === "struct" && p.type.of.plain) return this.handed(from, p.type, [made], i);
             const value = this.expression(from, p.type);
             if (by.kept.has(p.name)) this.notShared(from, value);
+            if (given[i]) this.notHalvedGiven(from, p.type, [made], i);
             return this.coerce(value, p.type, from);
         });
     }
@@ -5381,8 +5453,7 @@ export class Code {
                     opts.set(p.name.text, ts.isPropertyAssignment(p) ? p.initializer : p.name);
                 }
             }
-            const rendered = this.renderPhysicsComponent(physSpec.dim, physSpec.tsName, physSpec.purr, opts);
-            const code = rendered.includes("{") ? rendered : `${rendered} { }`;
+            const code = componentValue(this.renderPhysicsComponent(physSpec.dim, physSpec.tsName, physSpec.purr, opts));
             return { code, type: { k: "physicsComp", dim: physSpec.dim, name: physSpec.tsName, purr: physSpec.purr } };
         }
         const own = ts.isIdentifier(node.expression)
@@ -5749,8 +5820,7 @@ export class Code {
     private keptPart(slot: PhysicsSlot, component: string, made: string, names: string[]): string {
         const part = `purrPart${++this.temps}`;
         names.push(part);
-        const value = /^[\w.]+$/.test(made) ? `${made} { }` : made; // One with no option: a component's name alone is no value
-        return `${component} { of = ${this.partMaker(slot)}(${value}, out var ${part}) }`;
+        return `${component} { of = ${this.partMaker(slot)}(${componentValue(made)}, out var ${part}) }`;
     }
 
     /** The function that spawns a kind of collider as a part, and hands it back twice: to the component that keeps it, and by `out`. */
@@ -5962,7 +6032,7 @@ export class Code {
                     opts.set(p.name.text, ts.isPropertyAssignment(p) ? p.initializer : p.name);
                 }
             }
-            return { purrType: spec.purr, code: this.renderPhysicsComponent(dim, spec.tsName, spec.purr, opts) };
+            return { purrType: spec.purr, code: componentValue(this.renderPhysicsComponent(dim, spec.tsName, spec.purr, opts)) };
         }
         const v = this.expression(expr);
         if (v.type.k === "physicsComp" && v.type.dim === dim && allowed.includes(v.type.purr)) {

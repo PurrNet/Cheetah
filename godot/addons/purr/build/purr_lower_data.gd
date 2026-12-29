@@ -493,6 +493,11 @@ static func _covers(a: String, b: String) -> bool:
 	return true
 
 
+# Where what a name stands for is: in more than one place for one of `a + b`
+static func _from(b: Dictionary) -> Array:
+	return [b.path] + b.get("also", [])
+
+
 func _effect(kind: String, path: String) -> void:
 	if path == "" or path.begins_with("@"):
 		return
@@ -512,14 +517,14 @@ func _moved(path: String, line: int) -> void:
 func _drop(path: String, line: int, why: String) -> void:
 	for scope in _scopes:
 		for b in scope.values():
-			if b.kind in ["alias", "shared"] and not _gone.has(b.id) and _covers(path, b.path):
+			if b.kind in ["alias", "shared"] and not _gone.has(b.id) and _from(b).any(func(from): return _covers(path, from)):
 				_gone[b.id] = {"line": line, "why": why}
 
 
 # The object at `r` is changed: its class is one whose objects show which they are
 func _written(r: Dictionary, at: Dictionary) -> void:
 	if r.cat == "shared":
-		_err(at, "PGD0124", "This changes one `filter`, `slice`, `duplicate` or `values` found, and the match hands those out as copies. Loop over the array itself and change it there: `for i in slots.size():`.")
+		_err(at, "PGD0124", "This changes one that `filter`, `slice`, `duplicate`, `values` or `+` found, and the match hands those out as copies. Loop over the array itself and change it there: `for i in slots.size():`.")
 	if _init_fn and r.via.size() == 1 and r.path.begins_with("@"):
 		return   # `_init` setting what it makes
 	for type in r.via:
@@ -527,7 +532,7 @@ func _written(r: Dictionary, at: Dictionary) -> void:
 	_effect("writes", r.path)
 	for scope in _scopes:
 		for b in scope.values():
-			if b.kind == "shared" and (_covers(r.path, b.path) or _covers(b.path, r.path)):
+			if b.kind == "shared" and _from(b).any(func(from): return _covers(r.path, from) or _covers(from, r.path)):
 				_gone[b.id] = {"line": at.get("line", 0), "why": "moved"}
 
 
@@ -812,6 +817,7 @@ func _for(s: Dictionary) -> void:
 			var b := _bind(s.name, kind, elem, slot)
 			if kind == "shared":
 				b.path = r.path + "/[]"
+				b.also = r.get("also", []).map(func(from): return from + "/[]")
 			written["s"] = s.merged({"iter": r.n, "type": type, "body": _block(s.body)}, true)
 		_scopes.pop_back())
 	_out.append(written.s)
@@ -1003,7 +1009,24 @@ func _binary(e: Dictionary) -> Dictionary:
 	elif e.op == "in" and not _held(l.t).is_empty():
 		_err(e, "PGD0126", "`in` looks for this very `%s`, and the match keeps values, which don't say which is which. Look for what tells it apart: `slots.any(func(s): return s.id == id)`." % _shown(l.t))
 	var t: String = "bool" if e.op in ["==", "!=", "<", ">", "<=", ">=", "in"] else ("float" if "float" in [l.t, r.t] else l.t)
-	return _r(e.merged({"l": l.n, "r": r.n}, true), t)
+	var both := _r(e.merged({"l": l.n, "r": r.n}, true), t)
+	if e.op == "+" and not (_held(l.t).is_empty() and _held(r.t).is_empty()):
+		_joined(both, l, r)
+	return both
+
+
+# `a + b` is a new array of the very objects `a` and `b` have, as `a.duplicate()` is
+func _joined(both: Dictionary, l: Dictionary, r: Dictionary) -> void:
+	both.t = r.t if _held(l.t).is_empty() else l.t
+	var kept := [l, r].filter(func(side): return side.cat != "fresh")
+	var from := []
+	for side in kept:
+		from.append_array(_from(side).filter(func(path): return path != ""))
+	for path in from:
+		_effect("reads", path + "/[]")
+	both.cat = "copy" if not _changes(both.t) else ("fresh" if kept.is_empty() else "shared")
+	both.path = "" if from.is_empty() else from[0]
+	both.also = from.slice(1)
 
 
 func _ternary(e: Dictionary) -> Dictionary:
@@ -1253,7 +1276,7 @@ func _given(e: Dictionary, callee: Dictionary, found: Array, on: Array, args: Ar
 					_effect(kind, here)
 					for scope in _scopes:
 						for b in scope.values():
-							if b.kind == "shared" and (_covers(here, b.path) or _covers(b.path, here)):
+							if b.kind == "shared" and _from(b).any(func(from): return _covers(here, from) or _covers(from, here)):
 								_gone[b.id] = {"line": e.line, "why": "moved"}
 				else:
 					_effect(kind, here)
@@ -1379,10 +1402,12 @@ func _of_list(e: Dictionary, o: Dictionary) -> Dictionary:
 		r.t = o.t
 		r.cat = "shared" if changed and o.cat != "fresh" else ("fresh" if changed else "copy")
 		r.path = o.path
+		r.also = o.get("also", [])
 	elif name == "values":
 		r.t = "Array[%s]" % elem
 		r.cat = "shared" if changed else "copy"
 		r.path = o.path
+		r.also = o.get("also", [])
 	elif name == "keys":
 		r.t = "Array[%s]" % g[1]
 	elif name in ["pick_random", "get_or_add"]:

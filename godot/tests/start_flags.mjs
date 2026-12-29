@@ -2,41 +2,96 @@
 // asked, in a Consensus room, Player Hosted, on Godot's own UDP and on a Dedicated Server that the first of them runs; one
 // that starts once the host left hosts. With the server flag alone a game runs the match with no player of its own, and
 // joins it as it asks, checked by the project's authenticator where it has one. With no flag no match starts until the
-// game asks, and Session.leave() leaves it in none. The balancer and the relays are this machine's.
+// game asks, and Session.leave() leaves it in none. The balancer and the relays are this machine's. The dedicated server asks
+// the game's own check of who joins, a script or a C# class, whose attribute is then all of the match's settings.
 //
 //   node godot/tests/start_flags.mjs --godot <Godot console executable> --addon <the addon> --purr <purr> --work <folder>
+//     [--csharp]     (the dedicated server alone, of a C# game, on a Godot .NET)
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createConsensus } from '../../platform/tests/consensus_local.mjs';
 import { createRelay } from '../../relay/relay.mjs';
 import { freePort, start, until as eventually } from '../../tools/test_program.mjs';
 
-const { values } = parseArgs({ options: { godot: { type: 'string' }, addon: { type: 'string' }, work: { type: 'string' }, purr: { type: 'string' } } });
+const { values } = parseArgs({ options: { godot: { type: 'string' }, addon: { type: 'string' }, work: { type: 'string' }, purr: { type: 'string' },
+    csharp: { type: 'boolean', default: false } } });
+const { csharp } = values;
 for (const needed of ['godot', 'addon', 'work', 'purr']) assert(values[needed], `--${needed} is needed`);
 const here = import.meta.dirname, work = resolve(values.work), root = join(work, 'project');
 rmSync(work, { recursive: true, force: true });
 mkdirSync(join(root, '.godot'), { recursive: true });
 mkdirSync(join(root, 'tests'));
 cpSync(values.addon, join(root, 'addons/purr'), { recursive: true });
-for (const file of ['lobby.gd', 'game.gd']) cpSync(join(here, 'rooms', file), join(root, file));
+for (const file of csharp ? ['game.gd'] : ['lobby.gd', 'game.gd']) cpSync(join(here, 'rooms', file), join(root, file));
 cpSync(join(here, 'shared_play/files.gd'), join(root, 'files.gd'));
 cpSync(join(here, 'build_game.gd'), join(root, 'tests/build_game.gd'));
 cpSync(join(here, 'build_server.gd'), join(root, 'tests/build_server.gd'));
 writeFileSync(join(root, '.godot/extension_list.cfg'), 'res://addons/purr/purr.gdextension\n');
 writeFileSync(join(root, 'main.tscn'), `[gd_scene load_steps=2 format=3]
 
-[ext_resource type="Script" path="res://lobby.gd" id="1"]
+[ext_resource type="Script" path="res://${csharp ? 'Lobby.cs' : 'lobby.gd'}" id="1"]
 
 [node name="Main" type="Node3D"]
 
 [node name="Lobby" type="Node3D" parent="."]
 script = ExtResource("1")
 `);
-writeFileSync(join(root, 'door.gd'), `extends MatchAuthenticator
+if (csharp) {
+    writeFileSync(join(root, 'Lobby.cs'), `using Godot;
+using PurrNet.Cheetah;
 
-static var word := "open"
+public partial class Lobby : SimulatedIdentity
+{
+    public int ticks, players, beats;
+
+    [Simulate]
+    void Count() => ticks += 1;
+
+    [Simulate]
+    void Beat() => beats += 1;
+
+    [On<Events.PlayerJoined>]
+    void Joined(Events.PlayerJoined e) => players += 1;
+
+    [On<Events.PlayerLeft>]
+    void Left(Events.PlayerLeft e) => players -= 1;
+}
+`);
+    writeFileSync(join(root, 'Door.cs'), `using System;
+using System.Threading.Tasks;
+using PurrNet.Cheetah;
+
+[assembly: Settings(authenticator = typeof(Door))]
+
+public class Door : MatchAuthenticator<string>
+{
+    protected override Task<string> GetClientPayload() =>
+        Task.FromResult(Environment.GetEnvironmentVariable("DOOR_WORD") + " " + Environment.ProcessId);
+
+    protected override Task<AuthenticationResult> ValidateClientPayload(string payload)
+    {
+        var said = payload.Split(' ');
+        return Task.FromResult(said[0] == "open" ? AuthenticationResult.Accept(said[1]) : AuthenticationResult.Deny($"Not with {said[0]}."));
+    }
+}
+`);
+    const sdk = readdirSync(join(dirname(values.godot), 'GodotSharp/Tools/nupkgs')).map(name => /^Godot\.NET\.Sdk\.([\d.]+)\.nupkg$/.exec(name)?.[1]).find(Boolean);
+    writeFileSync(join(root, 'StartFlags.csproj'), `<Project Sdk="Godot.NET.Sdk/${sdk}">
+  <PropertyGroup>
+    <TargetFramework>${Number(sdk.split('.')[1]) >= 8 ? 'net10.0' : 'net8.0'}</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+  <Import Project="addons/purr/csharp/PurrNet.Cheetah.Godot.props" />
+</Project>
+`);
+    const compiled = spawnSync('dotnet', ['build', join(root, 'StartFlags.csproj'), '--nologo', '-v', 'q'], { encoding: 'utf8', windowsHide: true });
+    assert.equal(compiled.status, 0, `dotnet build:\n${compiled.stdout}${compiled.stderr}`);
+} else writeFileSync(join(root, 'door.gd'), `extends MatchAuthenticator
+
+static var word := OS.get_environment("DOOR_WORD")
 
 
 func get_client_payload() -> String:
@@ -75,8 +130,12 @@ Game="*res://game.gd"
 
 region="local"
 ${cheetah}
+
+[dotnet]
+
+project/assembly_name="StartFlags"
 `);
-const step = text => console.log(`godot start flags: ${text}`);
+const step = text => console.log(`godot start flags${csharp ? ' (C#)' : ''}: ${text}`);
 
 const lay = await createConsensus({ projects: [], registered: [], unlinked: true });
 const relay = createRelay({ iceServers: [] });
@@ -87,10 +146,12 @@ const godot = (what, args, more = {}) => start(resolve(values.godot), ['--headle
 async function run(what, args) {
     const { out, why } = await godot(what, args).ended;
     assert(!why && !/SCRIPT ERROR: /.test(out), `${why ?? what}:\n${out}`);
+    return out;
 }
-const play = (...args) => {
+// A game whose player says `word` at the door, where there is one
+const play = (word = 'open') => {
     const at = join(work, `game-${++games}`);
-    return Object.assign(godot('the game', ['--max-fps', '60', ...args], { TEST_PLAY: at }), { at });
+    return Object.assign(godot('the game', ['--max-fps', '60'], { TEST_PLAY: at, DOOR_WORD: word }), { at });
 };
 const see = who => {
     try { who.seen = JSON.parse(readFileSync(who.at + '.game', 'utf8')); } catch { } // Not yet, or as it is replaced
@@ -127,11 +188,32 @@ async function meet(what, hosted) {
     return hosted ? [hosts[0], two.find(who => who !== hosts[0])] : two;
 }
 
-try {
-    write('');
-    await run('imported', ['--import']);
-    await run('built', ['--script', 'res://tests/build_game.gd']);
+// A dedicated server that Play runs on this computer, as the editor builds it (plugin.gd's _build): two join it, and the
+// game's check of who joins, where it has one, refuses the next. What the build said
+async function runsServer(cheetah, checks) {
+    const port = await freePort();
+    write(`hosting_mode=2\ntesting/server_port=${port}\n${cheetah}`);
+    const said = await run('the server built', ['--script', 'res://tests/build_server.gd']);
+    const two = [play(), play()];
+    for (const who of two) await until(who, 'Dedicated Server: two in its match', g => !g.server && g.players === 2 && g.ticks > 30 && g.problems.length === 0);
+    if (checks) {
+        const third = play('sesame');
+        await until(third, 'Dedicated Server: the wrong word is refused', g => g.left === '10 Not with sesame.' && g.state === 0 && g.players === 0, 40, g => g.frames);
+        await quit(third);
+    }
+    await quit(...two);
+    await eventually('the server ended with the game that ran it', () => !existsSync(join(root, '.godot/purr-server/running')), { seconds: 10 });
+    return said;
+}
 
+async function ownServerOfCSharp() {
+    // One player is what the project says, which the attribute replaces whatever it sets
+    const said = await runsServer('max_players=1', true);
+    assert.match(said, /Door\.cs:5:.*Max Players \(1\) in Project Settings > Cheetah does nothing, because the game sets its settings in code/);
+    step("Dedicated Server: it asks the game's C# class who joins, and the attribute that names it is all of the match's settings");
+}
+
+async function everyFlag() {
     const none = 'testing/start_server_flags=0\ntesting/start_client_flags=0';
     write(none);
     const waits = play();
@@ -232,15 +314,17 @@ try {
     await quit(guest, dedicated);
     step("the same on Godot's own UDP");
 
-    // As the editor's Play builds it (plugin.gd's _build)
-    const port = await freePort();
-    write(`hosting_mode=2\ntesting/server_port=${port}`);
-    await run('the server built', ['--script', 'res://tests/build_server.gd']);
-    const two = [play(), play()];
-    for (const who of two) await until(who, 'Dedicated Server: two in its match', g => !g.server && g.players === 2 && g.ticks > 30 && g.problems.length === 0);
-    await quit(...two);
-    await eventually('the server ended with the game that ran it', () => !existsSync(join(root, '.godot/purr-server/running')), { seconds: 10 });
+    await runsServer('', false);
     step('Dedicated Server: the first runs it on this computer, and both join it');
+    await runsServer('authenticator="res://door.gd"', true);
+    step("Dedicated Server: it asks the project's authenticator who joins");
+}
+
+try {
+    write('');
+    await run('imported', ['--import']);
+    await run('built', ['--script', 'res://tests/build_game.gd']);
+    await (csharp ? ownServerOfCSharp() : everyFlag());
 } finally {
     lay.close();
     relay.close();

@@ -474,7 +474,7 @@ func finish(res: Dictionary, lower: PurrLower, args: PackedStringArray) -> bool:
 	if code != 0 and _errors() == 0:
 		# `purr unity` is the command that builds a host's game, Godot's too: the developer is told of the build
 		_general("Purr: building the game failed (purr %s, code %d):\n%s" % [args[0], code, output.strip_edges()])
-	var authenticator := PurrAuthentication.named()
+	var authenticator := PurrServerAuth.script_asked()
 	var why := PurrAuthentication.problem(authenticator) if authenticator != "" else ""
 	if why != "":
 		_general(why)

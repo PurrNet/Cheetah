@@ -35,7 +35,7 @@ int Lister_heal() given (mut Lister purrSelf)
 }
 
 [Tick]
-system Lister_finds(mut Lister purrSelf, Body purrBody)
+system Lister_finds(mut Lister purrSelf, World purrWorld)
 {
     purrSelf.found = 0;
     if ([1, 2].Contains(purrSelf.hp))
@@ -70,7 +70,7 @@ system Lister_finds(mut Lister purrSelf, Body purrBody)
     {
         purrSelf.found += 1;
     }
-    if ([float3(0, 0, 0), float3(0, 1, 0)].Contains(purrBody.position))
+    if ([float3(0, 0, 0), float3(0, 1, 0)].Contains(purrReadPosition(purrWorld, this)))
     {
         purrSelf.found += 1;
     }
@@ -150,6 +150,13 @@ system Lister_reads(mut Lister purrSelf, mut World purrWorld)
     {
         purrSelf.found += 1;
     }
+}
+
+float3 purrReadPosition(World world, Entity entity)
+{
+    Expected(entity);
+    if (world.TryGet<Body>(entity, out var body)) return body.position;
+    return world.Get<Transform>(entity).localPosition;
 }
 
 enum Mood

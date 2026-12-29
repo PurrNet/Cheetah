@@ -262,3 +262,87 @@ func go() -> void:
 	b = a
 	b.n = 4
 	print("data_ref2 ", a.n)
+
+### sum_kept: refused PGD0124
+class Cell:
+	var hp := 3
+var a: Array[Cell] = [Cell.new()]
+var b: Array[Cell] = [Cell.new()]
+var c: Array[Cell] = []
+func go() -> void:
+	c = a + b
+	b[0].hp = 9
+	print("sum_kept ", c[1].hp)
+
+### sum_local: refused PGD0124
+class Cell:
+	var hp := 3
+var a: Array[Cell] = [Cell.new()]
+var b: Array[Cell] = [Cell.new()]
+func go() -> void:
+	var l := a + b
+	l[0].hp = 9
+	print("sum_local ", a[0].hp)
+
+### sum_returned: refused PGD0124
+class Cell:
+	var hp := 3
+var a: Array[Cell] = [Cell.new()]
+var b: Array[Cell] = [Cell.new()]
+func both() -> Array[Cell]:
+	return a + b
+func go() -> void:
+	b = both()
+	b[0].hp = 9
+	print("sum_returned ", a[0].hp)
+
+### sum_given: refused PGD0124
+class Cell:
+	var hp := 3
+var a: Array[Cell] = [Cell.new()]
+var b: Array[Cell] = [Cell.new()]
+func take(l: Array[Cell]) -> void:
+	l[0].hp = 9
+func go() -> void:
+	take(a + b)
+	print("sum_given ", a[0].hp)
+
+### sum_looped: refused PGD0125
+class Cell:
+	var hp := 3
+var a: Array[Cell] = [Cell.new()]
+var b: Array[Cell] = [Cell.new()]
+func go() -> void:
+	for c in a + b:
+		b[0].hp += 1
+		print("sum_looped ", c.hp)
+
+### sum_read
+class Cell:
+	var hp := 3
+var a: Array[Cell] = [Cell.new()]
+var b: Array[Cell] = [Cell.new()]
+func go() -> void:
+	b[0].hp = 7
+	var n := 0
+	for c in a + b:
+		n += c.hp
+	print("sum_read ", n, " ", (a + b).size(), (a + b).any(func(c): return c.hp == 7))
+
+### sum_never_changed
+class Cell:
+	var hp := 3
+var a: Array[Cell] = [Cell.new()]
+var b: Array[Cell] = [Cell.new()]
+var c: Array[Cell] = []
+func go() -> void:
+	c = a + b
+	print("sum_never_changed ", c.size(), c[1].hp)
+
+### sum_numbers
+var a: Array[int] = [1]
+var b: Array[int] = [2]
+func go() -> void:
+	b = a + b
+	a[0] = 9
+	print("sum_numbers ", b, a)

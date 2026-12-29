@@ -2142,9 +2142,9 @@ export class Simulation implements SimulatedHost {
     /** @internal SimulatedHost's. */
     isAlive(entity: object): boolean { return (entity as PacketEntity).alive; }
 
-    /** @internal SimulatedHost's: a simulated class's command method, called on one of its objects. */
-    sendCommand(command: Command, values: Record<string, unknown>, entity: object): void {
-        this.sendValues(command, values, entity as PacketEntity, this.boundValues);
+    /** @internal SimulatedHost's: a simulated class's command method, called on one of its objects, or a static one, on the class. */
+    sendCommand(command: Command, values: Record<string, unknown>, entity?: object): void {
+        this.sendValues(command, values, entity as PacketEntity | undefined, this.boundValues);
     }
 
     /** @internal A binding's: asks the program to include `type` in the view packet, rewriting this frame if needed. */

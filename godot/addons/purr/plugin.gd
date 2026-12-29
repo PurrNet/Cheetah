@@ -354,7 +354,8 @@ func _discard_saved_match() -> void:
 # The dedicated server Play runs on this computer (purr_local_server.gd), of the game as it was just built. True where the
 # project has none
 func _build_local_server() -> bool:
-	if not _runs_server() or (LocalServer.is_current() and PurrAuthentication.named() == ""):   # (An authenticator is beside it)
+	# (An authenticator is beside it, and no part of the game it's current with)
+	if not _runs_server() or LocalServer.is_current() and not LocalServer.has_check() and PurrAuthentication.named() == "" and not PurrServerAuth.in_csharp():
 		return true
 	var program := LocalServer.next()
 	if not _run(true, program):

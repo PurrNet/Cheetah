@@ -83,8 +83,8 @@ func _export_begin(features: PackedStringArray, _is_debug: bool, path: String, _
 	_ios_sources_dir = ""
 	_built = ""
 	_replay = {}
-	_authenticator = PurrAuthentication.named()
-	if ClassDB.class_exists(&"CSharpScript") and PurrServerAuth.names_authenticator("res://"):
+	_authenticator = PurrServerAuth.script_asked()
+	if PurrServerAuth.in_csharp():
 		# Without it the game would ask nobody who they are, and a preset that picks what it exports doesn't know it
 		add_file(PurrAuthentication.CSHARP, FileAccess.get_file_as_bytes(PurrAuthentication.CSHARP), false)
 	var refused := refusal(features)

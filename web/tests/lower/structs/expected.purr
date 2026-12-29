@@ -119,7 +119,9 @@ system Board_tick(Aim aim, mut Board purrSelf, mut BoardStatics purrBoardStatics
         purrSelf.pieces[0].at.x = 4;
         purrSelf.pieces[0].at = next;
     }
-    purrSelf.byName["king"] = purrSelf.piece;
+    mut Piece king = purrSelf.piece;
+    king.at = king.at;
+    purrSelf.byName["king"] = king;
     purrBoardStatics.best.points = Math.Max(purrBoardStatics.best.points, purrSelf.total);
     purrSelf.score = Board_bumped(purrSelf.score, 2);
     if (Board_near(purrSelf.home, next))

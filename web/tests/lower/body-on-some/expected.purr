@@ -1,0 +1,91 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "body-on-some";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Tag
+{
+    int id;
+}
+
+component Spin
+{
+    int turns;
+    float3 was;
+}
+
+component Finder
+{
+    float3 sum;
+}
+
+component Rock { }
+
+component Sign { }
+
+[Tick]
+system Spin_go(mut Spin purrSelf, mut World purrWorld)
+{
+    purrSelf.turns += 1;
+    purrSelf.was = purrReadPosition(purrWorld, this);
+    purrSetPosition(purrWorld, this, (purrReadPosition(purrWorld, this) + float3(0.0, 1.0, 0.0)));
+    purrSetRotation(purrWorld, this, (purrReadRotation(purrWorld, this) * quaternion.AxisAngle(float3(0, 1, 0), 0.1)));
+}
+
+[Tick]
+system Finder_look(mut Finder purrSelf, query (with Spin) purrAllSpin, World purrWorld)
+{
+    purrSelf.sum = float3(0, 0, 0);
+    foreach (var purrRow1 in purrAllSpin)
+    {
+        purrSelf.sum = (purrSelf.sum + purrReadPosition(purrWorld, purrRow1.entity));
+    }
+}
+
+event(EarlySpawned) Finder_start(with Main)
+{
+    Spawn(Rock, Spin, Body { position = float3(1.0, 0.0, 0.0), type = BodyType.Static }, Box);
+    Spawn(Sign, Spin, Tag, Transform { localPosition = float3(10.0, 0.0, 0.0) });
+    Spawn(Spin, Transform { localPosition = float3(100.0, 0.0, 0.0) });
+    Spawn(Finder, Transform);
+}
+
+float3 purrReadPosition(World world, Entity entity)
+{
+    Expected(entity);
+    if (world.TryGet<Body>(entity, out var body)) return body.position;
+    return world.Get<Transform>(entity).localPosition;
+}
+
+quaternion purrReadRotation(World world, Entity entity)
+{
+    Expected(entity);
+    if (world.TryGet<Body>(entity, out var body)) return body.rotation;
+    return world.Get<Transform>(entity).localRotation;
+}
+
+void purrSetPosition(mut World world, Entity entity, float3 value)
+{
+    if (world.Has<Body>(entity))
+    {
+        world.Edit<Body>(entity, body) { body.position = value; }
+        return;
+    }
+    world.Edit<Transform>(entity, at) { at.localPosition = value; }
+}
+
+void purrSetRotation(mut World world, Entity entity, quaternion value)
+{
+    if (world.Has<Body>(entity))
+    {
+        world.Edit<Body>(entity, body) { body.rotation = value; }
+        return;
+    }
+    world.Edit<Transform>(entity, at) { at.localRotation = value; }
+}

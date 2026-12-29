@@ -33,10 +33,8 @@ namespace PurrNet.Cheetah.CSharp
                 foreach (var setting in attribute.NamedArguments.Where(s => s.Key == "authenticator"))
                     Authenticator(setting.Value.Value as INamedTypeSymbol, attrSyntax);
                 var settings = attribute.NamedArguments.Where(s => s.Key != "authenticator").ToArray();
-                // Unity's page of the match's settings gives way to an attribute whatever it sets, so an authenticator
-                // alone is written as the block it is, an empty one (compiler/cli/unity_match.inc)
-                if (settings.Length == 0 && IsGodotHost)
-                    continue;
+                // The project's settings give way to an attribute whatever it sets, so an authenticator alone is written as
+                // the block it is, an empty one (compiler/cli/unity_match.inc, Godot's purr_build_csharp.gd)
                 From(attrSyntax);
                 Line(0, "settings");
                 Line(0, "{");

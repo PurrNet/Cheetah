@@ -51,8 +51,10 @@ A field you leave out keeps its default.
 
 A game with no `[assembly: Settings(...)]` takes **Project Settings > Cheetah**, as GDScript does (below): Max
 Players (16 unless you change it), Timeout, Host Migration, Propagate Ownership, Max Rewind and Prediction. It ticks at Godot's own rate, **Physics > Common >
-Physics Ticks per Second**. Once the game has the attribute, the attribute is all its settings: a field it leaves out
-has the attribute's default, not the Project Settings' value. The game's title is Godot's **Application > Config > Name**.
+Physics Ticks per Second**. Once the game has the attribute, whatever it sets, the attribute is all its settings: a
+field it leaves out has the attribute's default, not the Project Settings' value, and the tick rate is 60 unless it sets
+`tickRate`. The build warns you of each project setting that then does nothing. Only an **Authenticator** script named
+there is still asked, unless the attribute names a class. The game's title is Godot's **Application > Config > Name**.
 
 For a headless build, set `cheetah/max_players` in `project.godot` before building. For example, to allow eight
 players, put `max_players=8` under `[cheetah]`. The other keys are `cheetah/timeout` (seconds),
