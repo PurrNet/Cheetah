@@ -304,5 +304,10 @@ public class Queries3D : Cases3D
         Script(Body(Ball("Runner", V(-6, 0, 4)), 1, false), "Spinner", "speed", V(5, 0, 0));
         Box("Wall", V(1.5f, 0, 2), V(1, 2, 0.2f));
         Watch(Script(Thing("Turret"), "Turret"), "turn sees");
+        Scenario("queries/turret_default", 2, "The same, its local begun with default in place of null.", Turn(4, 2), Flag(3));
+        After(0.1f);
+        Script(Body(Ball("Runner", V(-6, 0, 4)), 1, false), "Spinner", "speed", V(5, 0, 0));
+        Box("Wall", V(1.5f, 0, 2), V(1, 2, 0.2f));
+        Watch(Script(Thing("Turret"), "DefaultTurret"), "turn sees");
     }
 }

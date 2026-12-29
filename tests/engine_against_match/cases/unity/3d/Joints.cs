@@ -57,7 +57,7 @@ public class Joints3D : Cases3D
 
         foreach (var (name, axis) in new[] { ("x", V(1, 0, 0)), ("y", V(0, 1, 0)), ("tilted", V(1, 1, 0)) })
         {
-            Scenario($"joints/hinge_axis_{name}", 2, $"A hinge about {axis} turned by a hit.", Place(0.15f, 2), Turn(8, 2));
+            Scenario($"joints/hinge_axis_{name}", 1, $"A hinge about {axis} turned by a hit.", Place(0.2f, 3), Turn(12, 3));
             var plate = Body(Box("Plate", V(0, 0), V(1, 1, 1)), 1, false);
             Joined<HingeJoint>(plate, V(-0.5f, 0), axis);
             Watch(Script(plate, "PointPusher", "force", V(0.5f, 1, 2), "at", V(0.5f, 0.3f, -0.5f)), "place turn");
@@ -108,13 +108,31 @@ public class Joints3D : Cases3D
         apart.autoConfigureConnectedAnchor = false;
         apart.connectedAnchor = V(0, 6);
         Watch(pulled, "place turn");
-        Scenario("joints/hinge_under_parent", 2, "A plank on a hinge under a plain parent that is turned 90 degrees and scaled 2.", Place(0.25f, 3), Turn(8, 3));
-        var parent = Thing("Parent", V(0, 0), V(0, 90, 0));
-        parent.transform.localScale = V(2, 2, 2);
-        var under = Plank();
-        under.transform.SetParent(parent.transform, false);
-        Joined<HingeJoint>(under, End, Z);
-        Watch(under, "place turn");
+        // Joined to the world, a body that isn't at (0, 0, 0) of the world's turn
+        Scenario("joints/hinge_of_a_turned_body", 2, "A plank that is turned a quarter about y in the scene, on a hinge to the world.", Place(0.3f, 3), Turn(9, 3));
+        var quarter = Plank();
+        quarter.transform.eulerAngles = V(0, 90, 0);
+        Joined<HingeJoint>(quarter, End, Z);
+        Watch(quarter, "place turn");
+        Scenario("joints/fixed_of_a_turned_body", 2, "A box that is turned (0, 30, 45), fixed to the world.", Place(0.1f, 2), Turn(4, 2));
+        quarter = Body(Box("Box", V(0, 5), V(1, 1, 1), V(0, 30, 45)));
+        Joined<FixedJoint>(quarter, V(0, 0), V(1, 0, 0));
+        Watch(quarter, "place turn");
+        Scenario("joints/configurable_of_a_turned_body", 2, "A box that is turned (0, 30, 45), held to the world by a ConfigurableJoint with every motion Locked.", Place(0.1f, 2), Turn(4, 2));
+        quarter = Body(Box("Box", V(0, 5), V(1, 1, 1), V(0, 30, 45)));
+        var all = Joined<ConfigurableJoint>(quarter, V(0, 0), V(1, 0, 0));
+        all.xMotion = all.yMotion = all.zMotion = all.angularXMotion = all.angularYMotion = all.angularZMotion = ConfigurableJointMotion.Locked;
+        Watch(quarter, "place turn");
+        foreach (var (kind, turned, scale) in new[] { ("moved", V(0, 0), V(1, 1, 1)), ("turned", V(0, 90, 0), V(1, 1, 1)), ("scaled", V(0, 0), V(2, 2, 2)), ("mirrored", V(0, 0), V(-1, 1, 1)) })
+        {
+            Scenario($"joints/hinge_under_{kind}", 2, $"A plank on a hinge under a plain parent that is {kind}.", Place(0.3f, 3), Turn(9, 3));
+            var parent = Thing("Parent", V(1, 0, 0), turned);
+            parent.transform.localScale = scale;
+            var under = Plank();
+            under.transform.SetParent(parent.transform, false);
+            Joined<HingeJoint>(under, End, Z);
+            Watch(under, "place turn");
+        }
         Scenario("joints/hinge_in_prefab", 2, "Two instances of a prefab of a post and a sign on a hinge, one turned.", Place(0.2f, 3), Turn(8, 3));
         var post = Thing("Post");
         var held2 = Body(Box("Top", V(0, 5), V(0.3f, 0.3f, 0.3f), default, post), 1, false, true);

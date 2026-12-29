@@ -51,6 +51,17 @@ public class Joints2D : Cases2D
         var plank = Body(Box("Plank", V(1, 2), P(2, 0.2f), 0, parent));
         plank.AddComponent<HingeJoint2D>().anchor = P(-1, 0);
         Watch(plank, "place turn");
+        Scenario("joints/hinge_of_a_turned_body", 2, "A plank that is turned 60 degrees in the scene, on a hinge to the world.", Place(0.3f, 3), Turn(9, 3));
+        plank = Body(Box("Plank", V(1, 5), P(2, 0.2f), 60));
+        var turnedHinge = plank.AddComponent<HingeJoint2D>();
+        turnedHinge.anchor = P(-1, 0);
+        turnedHinge.useLimits = true;
+        turnedHinge.limits = new JointAngleLimits2D { min = -90, max = 90 };
+        Watch(plank, "place turn");
+        Scenario("joints/fixed_of_a_turned_body", 2, "A box that is turned 30 degrees, fixed to the world.", Place(0.15f, 3), Turn(8, 3));
+        plank = Body(Box("Box", V(0, 5), Vector2.one, 30));
+        plank.AddComponent<FixedJoint2D>();
+        Watch(plank, "place turn");
         Scenario("joints/hinge_in_prefab", 2, "Two instances of a prefab of a post and a sign on a hinge, one turned.", Place(0.25f, 3), Turn(9, 3));
         var post = Thing("Post");
         var top = Kinematic(Box("Top", V(0, 5), P(0.3f, 0.3f), 0, post));
