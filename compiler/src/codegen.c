@@ -33002,15 +33002,44 @@ static void want_levels(gen *g)
     mesh_lod_make_wanted();
 }
 
-static void note_watched(void *user, const char *path)
+static void note_path(char ***paths, int *count, const char *path)
 {
-    game_info *info = user;
-    info->asset_paths = realloc(info->asset_paths, sizeof(char *) * (size_t)(info->asset_count + 1));
-    if (!info->asset_paths) abort();
+    *paths = realloc(*paths, sizeof(char *) * (size_t)(*count + 1));
+    if (!*paths) abort();
     char *copy = malloc(strlen(path) + 1);
     if (!copy) abort();
     strcpy(copy, path);
-    info->asset_paths[info->asset_count++] = copy;
+    (*paths)[(*count)++] = copy;
+}
+
+static void note_watched(void *user, const char *path)
+{
+    game_info *info = user;
+    note_path(&info->asset_paths, &info->asset_count, path);
+}
+
+// The files the game is made of besides its code (game_info.read_files): of every asset it declares, before a server's or a
+// release's pack leaves any out, as its Purr doesn't compile without them.
+static void note_read(const program *prog, game_info *info)
+{
+    for (int i = 0; i < prog->assets.count; i++) {
+        const decl *d = prog->assets.items[i];
+        for (int k = 0; d->asset && k < d->asset->count; k++) {
+            const asset_match *m = &d->asset->items[k];
+            if (m->built || !m->abs || !d->unit) continue; // What build code made is of the assets it reads
+            const bool fetched = asset_path_is_url(m->key, strlen(m->key));
+            note_path(&info->read_files, &info->read_count, fetched ? "" : d->unit->src->path);
+            note_path(&info->read_files, &info->read_count, m->abs);
+            for (int s = 0; s < m->side_count; s++) {
+                note_path(&info->read_files, &info->read_count, d->unit->src->path);
+                note_path(&info->read_files, &info->read_count, m->sides[s]);
+            }
+        }
+    }
+    for (int i = 0; i < prog->tweak_files.count; i++) {
+        note_path(&info->read_files, &info->read_count, "");
+        note_path(&info->read_files, &info->read_count, prog->tweak_files.items[i]);
+    }
 }
 
 // The pack of the game's assets, as the files `opts` asks for: the file the
@@ -38095,6 +38124,7 @@ bool codegen(program *prog, const codegen_options *opts)
     const int declared_assets = prog->assets.count;
     decl **declared = reported ? arena_alloc(sizeof *declared * (size_t)(declared_assets ? declared_assets : 1)) : NULL;
     if (declared && declared_assets) memcpy(declared, prog->assets.items, sizeof *declared * (size_t)declared_assets);
+    if (opts->info && opts->list_read) note_read(prog, opts->info);
     if (opts->strip_unused_assets) program_strip_unused_assets(prog);
     order_arrays(prog);
     if (opts->info) {
@@ -38191,7 +38221,7 @@ bool codegen(program *prog, const codegen_options *opts)
     // Every declaration's places: its own that the match can follow; then, with every declaration's counted (a
     // function may come after its caller), those of the functions written into it; then its own that only local
     // code hears (heard_only), after all of those; then such places of the functions written into it
-    causal_copies.count = 0;
+    memset(&causal_copies, 0, sizeof causal_copies); // Its room was the arena's of the program before
     for (int i = 0; i < prog->decls.count; i++) {
         decl *d = prog->decls.items[i];
         causal_numbering = d;
@@ -38294,6 +38324,13 @@ bool codegen(program *prog, const codegen_options *opts)
     char simulation[65];
     for (int i = 0; i < 32; i++) snprintf(simulation + i * 2, 3, "%02x", g.simulation[i]);
     if (opts->info) memcpy(opts->info->simulation, simulation, sizeof simulation);
+    if (opts->simulation) { // Built again: the match it was
+        for (int i = 0; i < 32; i++) {
+            const char pair[3] = {opts->simulation[2 * i], opts->simulation[2 * i + 1], '\0'};
+            g.simulation[i] = (uint8_t)strtoul(pair, NULL, 16);
+        }
+        snprintf(simulation, sizeof simulation, "%s", opts->simulation);
+    }
 
     // Compatibility describes the complete client program. A server changes
     // only what is loaded, after the identity and public types are fixed.
