@@ -21,12 +21,15 @@ const OUTSIDE = {
     sound: /\b(\w*(Audio|Sound|Music|Sfx|SFX)\w*|\w*(audio|sound|music|sfx)\w*|PlayOneShot|FMOD\w*|AkAudio\w*)\b/,
     camera: /\b(\w*Camera\w*|camera\w*|\w*_camera|cam|SpringArm\w*|CineMachine\w*|Cinemachine\w*)\b/,
     particles: /\b(\w*(Particle|Particles|ParticleSystem|Niagara|Emitter|Trail|TrailRenderer|LineRenderer|Decal|Vfx|VFX|FX)\w*|\w*(particle|particles|emitter|emitting|trail|_fx|vfx)\w*)\b/,
-    looks: /\b(\w*(Material|Renderer|Shader|Texture|Tween|Sprite|MeshInstance|SpotLight|PointLight|OmniLight|DirectionalLight|SkyLight)\w*|modulate|self_modulate|tint|setTint|clearTint|lineStyle|beginPath|lineTo|strokePath|flip_[hv]|Flip[HV])\b/,
-    animation: /\b(\w*(Animator|AnimationPlayer|AnimationTree|AnimInstance|AnimMontage|Montage|AnimatedSprite)\w*|\w*(Anim|Animation|animator|anim|animation|animations|animated_sprite\w*)|anims|SetTrigger|SetBool|SetFloat|CrossFade)\b/,
+    looks: /\b(\w*(Material|Renderer|Shader|Texture|Tween|Sprite|MeshInstance|SpotLight|PointLight|OmniLight|DirectionalLight|SkyLight)\w*|DrawDebug\w*|modulate|self_modulate|tint|setTint|clearTint|setFrame|setDepth|setOrigin|setAlpha|setFlip[XY]?|flip[XY]|lineStyle|beginPath|lineTo|strokePath|flip_[hv]|Flip[HV])\b/,
+    animation: /\b(\w*([aA]nimationController|Animator|AnimationPlayer|AnimationTree|AnimInstance|AnimMontage|Montage|AnimatedSprite)\w*|\w*(Anim|Animation|animator|anim|animation|animations|animated_sprite\w*)|anims|SetTrigger|SetBool|SetFloat|CrossFade)\b/,
     files: /\b(File|Directory|StreamReader|StreamWriter|PlayerPrefs|FileAccess|DirAccess|ConfigFile|ResourceSaver|USaveGame\w*|\w*SaveGame\w*|FFileHelper|localStorage|sessionStorage|JsonUtility|BinaryFormatter|user:\/\/)\b/,
     network: /\b(UnityWebRequest|HTTPRequest|HttpClient|multiplayer|rpc\w*|Rpc\w*|NetMulticast|Replicated|ReplicatedUsing|DOREPLIFETIME\w*|GetLifetimeReplicatedProps|HasAuthority|GetLocalRole|SetReplicates\w*|bReplicates|ForceNetUpdate|MultiplayerPeer|WebSocket|socket|Photon\w*|NetworkBehaviour|OnRep_\w+|FHttp\w*|\w*Analytics\w*|OnlineSession\w*|OnlineSubsystem\w*)\b/,
     "the page or the window": /\b(document|window|DisplayServer|Screen|get_viewport|GetViewport|ViewportClient|GameViewport|Application|URL|OpenURL|navigator|UGameUserSettings|GameUserSettings)\b/,
 };
+
+// A script that is one of these by its own name, a word of it: `CameraFollow`, `ui_popup`, `SaveData`
+const SCRIPTS = { UI: /^(ui|hud|gui|menu|popup|button|label|crosshairs?)$/, camera: /^camera$/, sound: /^(audio|sound|sounds|music)$/, files: /^save$/ };
 
 // A message that is wrong or of no use where it is said: its code, what it says, and the line it is said of. Each was seen
 const WRONG = [
@@ -62,10 +65,14 @@ export function groupOf(problem, frontend) {
     for (const [group, rules] of [["bug", OWN], ["message", WRONG]]) for (const rule of rules) if (fits(rule)) return { group, why: rule.why };
     if (frontend === "godot-csharp" && /\bUnity('s)?\b/.test(problem.message)) return { group: "message", why: "speaks of Unity in Godot" };
     if (problem.code === "PUE0020") return { group: "outside", why: "network" };
-    const named = [...problem.message.split("\n")[0].matchAll(/`([^`]+)`|\buses (\w+)/g)].map((one) => one[1] ?? one[2]).join(" "), words = `${bare(problem.text)}  ${bare(named)}`;
+    // What it is about, and no more: not the state a method changes too, and of TypeScript's own words the one name it lacks
+    const said = problem.message.split("\n")[0].replace(/\bchanges simulation state \(.*?, \S+ line \d+\)/, ""), lacks = /^TypeScript says: Property '(\w+)' does not exist/.exec(said)?.[1];
+    const named = [...said.matchAll(/`([^`]+)`|\buses (\w+)/g)].map((one) => one[1] ?? one[2]).join(" "), words = lacks ?? `${bare(problem.text)}  ${bare(named)}`;
     for (const [why, names] of Object.entries(OUTSIDE)) if (names.test(words)) return { group: "outside", why };
     // Godot's sprite only shows. Phaser's is where its body is too
     if (frontend?.startsWith("godot") && /\b\w*sprite\w*\b/.test(words)) return { group: "outside", why: "looks" };
+    const script = (problem.file ?? "").split("/").at(-1).split(".")[0].split(/[^A-Za-z]+|(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/).map((word) => word.toLowerCase());
+    for (const [why, words] of Object.entries(SCRIPTS)) if (script.some((word) => words.test(word))) return { group: "outside", why };
     return { group: "refused", why: "" };
 }
 

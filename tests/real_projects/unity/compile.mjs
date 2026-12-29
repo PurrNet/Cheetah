@@ -14,6 +14,7 @@ const PACKAGES = {
     "com.unity.cinemachine": "2.10.3", "com.unity.ai.navigation": "2.0.9", "com.unity.burst": "1.8.27", "com.unity.collections": "2.6.2",
     "com.unity.nuget.newtonsoft-json": "3.2.1", "com.unity.addressables": "2.6.0", "com.unity.scriptablebuildpipeline": "2.4.2",
     "com.unity.localization": "1.5.5", "com.unity.profiling.core": "1.0.2", "com.unity.searcher": "4.9.3",
+    "com.unity.visualscripting": "1.9.9",
 };
 const REGISTRY = "https://download.packages.unity.com";
 
@@ -37,7 +38,7 @@ export function editorOf(data, dotnet) {
     for (const [from, last] of [[5, 6], [2017, 4], [2018, 4], [2019, 4], [2020, 3], [2021, 3], [2022, 3], [2023, 3], [6000, minor]]) {
         for (let n = from === 5 ? 3 : from >= 6000 ? 0 : 1; n <= last; n++) defines.push(`UNITY_${from}_${n}_OR_NEWER`);
     }
-    defines.push(...("PLATFORM_ARCH_64 UNITY_64 UNITY_INCLUDE_TESTS ENABLE_AUDIO ENABLE_CACHING ENABLE_CLOTH ENABLE_PHYSICS ENABLE_UNITYEVENTS ENABLE_VR ENABLE_UNITYWEBREQUEST ENABLE_DIRECTOR " +
+    defines.push(...("PLATFORM_ARCH_64 UNITY_64 UNITY_INCLUDE_TESTS ENABLE_UNITY_COLLECTIONS_CHECKS ENABLE_AUDIO ENABLE_CACHING ENABLE_CLOTH ENABLE_PHYSICS ENABLE_UNITYEVENTS ENABLE_VR ENABLE_UNITYWEBREQUEST ENABLE_DIRECTOR " +
         "ENABLE_MANAGED_JOBS PLATFORM_SUPPORTS_MONO ENABLE_VIDEO ENABLE_NAVIGATION_OFFMESHLINK_TO_NAVMESHLINK TEXTCORE_1_0_OR_NEWER PLATFORM_STANDALONE UNITY_STANDALONE ENABLE_MONO " +
         "NET_STANDARD_2_0 NET_STANDARD NET_STANDARD_2_1 NETSTANDARD NETSTANDARD2_1 ENABLE_PROFILER DEBUG TRACE UNITY_ASSERTIONS UNITY_EDITOR UNITY_EDITOR_64 ENABLE_BURST_AOT " +
         "ENABLE_LOCALIZATION ENABLE_SPRITES ENABLE_TERRAIN ENABLE_TILEMAP ENABLE_TIMELINE ENABLE_LEGACY_INPUT_MANAGER TEXTCORE_FONT_ENGINE_1_5_OR_NEWER TEXTCORE_TEXT_ENGINE_1_5_OR_NEWER " +

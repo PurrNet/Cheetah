@@ -41,9 +41,9 @@ function lines(files) {
 // ---- The marks ----
 
 /** The lines of classes whose tick another class of the match's calls itself: it stays that class's to call */
-function driven(program, all, taken) {
+function driven(program, all) {
     const types = program.getTypeChecker(), found = new Set();
-    for (const { node, top } of taken) {
+    for (const { node, top } of all.filter((one) => one.ticks && !one.plain)) { // Whichever are chosen: a class is marked alone as it is with the rest
         const look = (inner) => {
             if (ts.isCallExpression(inner) && ts.isPropertyAccessExpression(inner.expression) && TICKS.includes(inner.expression.name.text) && inner.expression.expression.kind !== ts.SyntaxKind.SuperKeyword) {
                 const owner = types.getResolvedSignature(inner)?.declaration?.parent, name = owner?.name?.text;
@@ -58,7 +58,7 @@ function driven(program, all, taken) {
 
 function mark({ all: program, files }) {
     const all = lines(files), whole = asked.chosen.includes("."), tops = new Set(all.filter((one) => one.ticks && !one.plain && (whole || asked.chosen.includes(at(one.file.fileName)))).map((one) => one.top.name));
-    const taken = all.filter((one) => tops.has(one.top.name) && one.ticks), calledByAnother = driven(program, all, taken), edits = new Map(), ported = new Map();
+    const taken = all.filter((one) => tops.has(one.top.name) && one.ticks), calledByAnother = driven(program, all), edits = new Map(), ported = new Map();
     for (const { node, file, base, top, name } of taken) {
         const own = edits.get(file) ?? edits.set(file, []).get(file), uses = new Set(["Simulated"]), first = top.name === name;
         ported.set(at(file.fileName), whole || asked.chosen.includes(at(file.fileName)) ? "chosen" : `it is in one line of classes with ${top.name}`);

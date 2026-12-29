@@ -61,6 +61,13 @@ const compile = async (tools, folder, { order, built }, analyzer, slot = (does) 
     return errors;
 };
 
+// Unity asks to update a script older than itself, and its updater writes these types' new names: they were in UnityEngine
+const MOVED = /(?<![\w.])NavMesh(Agent|Obstacle|ObstacleShape|Path|PathStatus|Hit|Triangulation|)(?=\s*[\w.>[\](,;)])/g;
+function asUpdated(file) {
+    const text = textOf(file);
+    if (/\bNavMesh/.test(text) && !/UnityEngine\.AI\b/.test(text)) writeFileSync(file, text.replace(MOVED, "UnityEngine.AI.$&"));
+}
+
 /** `folder` made the project with nothing of the match in it yet. Its scripts, and those C# itself doesn't take here. */
 export async function prepare({ project, source, folder, tools, slot }) {
     cpSync(source, folder, { recursive: true, filter: (path) => !/[\\/]\.(git|fetched)$/.test(path) });
@@ -72,6 +79,9 @@ export async function prepare({ project, source, folder, tools, slot }) {
         rmSync(scripts, { recursive: true, force: true });
     }
     mkdirSync(join(folder, "ProjectSettings"), { recursive: true });
+    const version = join(folder, "ProjectSettings/ProjectVersion.txt"); // Unity writes it as it opens a folder, and purr knows a Unity project by it
+    if (!existsSync(version)) writeFileSync(version, `m_EditorVersion: ${tools.editor.version}f1\n`);
+    for (const file of filesOf(join(folder, "Assets"), /\.cs$/)) asUpdated(join(folder, "Assets", file));
     const found = await projectOf(tools.editor, folder, { cheetah, work: tools.work, slot });
     const at = resolve(folder).replaceAll("\\", "/");
     for (const one of found.order) one.sources = one.sources.map((path) => path.slice(at.length + 1));
@@ -136,7 +146,7 @@ export async function build({ project, folder, tools, full }) {
     rmSync(join(folder, "Library/Purr"), { recursive: true, force: true });
     cpSync(components, join(folder, "Library/Purr/csharp"), { recursive: true });
     const errors = await compile(tools, folder, { order, built }, tools.analyzer);
-    const problems = errors.map((error) => ({ ...error, severity: "error", stage: error.late ? "hang" : error.code === "PCS0999" ? "crash" : /^CS\d/.test(error.code) ? "csharp" : error.code ? "lowering" : "crash" }));
+    const problems = errors.map((error) => ({ ...error, severity: "error", stage: error.late ? "hang" : /^Compiling .* failed with /.test(error.message) ? "crash" : /^CS\d/.test(error.code) ? "csharp" : error.code ? "lowering" : "crash" }));
     if (problems.length) return { ok: false, problems };
     const words = full ? ["unity", "Assets", "-o", "Library/Purr", "--assets", "Assets", "--messages", "json", "--dev"] : ["schedule", "Assets", "--assets", "Assets", "--dev", "--messages", "json"];
     const ran = await run(tools.purr, words, { what: `purr ${words[0]}`, cwd: folder, seconds: 900 });
