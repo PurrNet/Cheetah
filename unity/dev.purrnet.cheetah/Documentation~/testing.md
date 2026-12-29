@@ -488,7 +488,7 @@ when it opens for the tests. Check other paths separately for files the test sho
 
 The editor's test hosts, and a built player of the same project, started from the test with `-batchmode -nographics`,
 joins it on this machine. Put this plain script on its **own root GameObject** in the game's first scene.
-Joining can replace the scene. Keep the bot alive through the load and have the new copy skip the join.
+Joining a host in another scene replaces this one. Keep the bot alive through that and have a new copy skip the join.
 Keep simulated identities off the bot's root and its children, or a scene search can find an old solo copy.
 The example uses a scene without a transport. For Lion's UDP Transport, use the changes below.
 With `-report`, the guest waits for its owned player, holds D and writes a verified tick and hash.

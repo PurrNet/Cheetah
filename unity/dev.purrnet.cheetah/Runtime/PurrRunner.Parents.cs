@@ -22,10 +22,48 @@ namespace PurrNet.Cheetah.Unity
         readonly Dictionary<Scene, Dictionary<string, Transform>> homesOf = new Dictionary<Scene, Dictionary<string, Transform>>();
         readonly Dictionary<Transform, Dictionary<string, Transform>> homesIn = new Dictionary<Transform, Dictionary<string, Transform>>();
 
+        // The objects of each scene a match has shown its entities through, by those paths: the next match in that scene
+        // shows its own through the same ones, whatever a script renamed them to, or moved them under or out to, since
+        readonly Dictionary<Scene, Dictionary<string, Transform>> showedIn = new Dictionary<Scene, Dictionary<string, Transform>>();
+
         Transform FoundInScene(Scene scene, string path)
         {
-            if (homesOf.Count > 0 && homesOf.TryGetValue(scene, out var homes)) return homes.TryGetValue(path, out var found) ? found : null;
-            return PurrUnityMap.FindInScene(scene, path);
+            if (showedIn.TryGetValue(scene, out var showed) && showed.TryGetValue(path, out var had) && had != null) return had;
+            Transform found;
+            if (homesOf.Count > 0 && homesOf.TryGetValue(scene, out var homes)) homes.TryGetValue(path, out found);
+            else found = PurrUnityMap.FindInScene(scene, path);
+            // (Known by another path: the next of its name, once one before it was destroyed or renamed)
+            return found != null && found.TryGetComponent<PurrEntity>(out var view) && view.Path != null && view.Path != path && view.FromScene == scene ? null : found;
+        }
+
+        void ShowedIn(Scene scene, string path, Transform found)
+        {
+            if (!showedIn.TryGetValue(scene, out var showed)) showedIn[scene] = showed = new Dictionary<string, Transform>(System.StringComparer.Ordinal);
+            showed[path] = found;
+        }
+
+        // Whether every object of a scene that a match showed something through is still there. One that a script
+        // destroyed leaves a hole for the next match, as Unity can't make a scene's object again
+        bool Whole(Scene scene)
+        {
+            if (!showedIn.TryGetValue(scene, out var showed)) return true;
+            foreach (var one in showed.Values)
+            {
+                if (one == null) return false;
+            }
+            return true;
+        }
+
+        // A scene that no match takes again: its objects that a script moved out of it (DontDestroyOnLoad) and that wait
+        // for the next match, hidden, go with it. One a match still shows is let go as its entity goes (Release)
+        void OutsideGo(Scene scene)
+        {
+            if (!showedIn.TryGetValue(scene, out var showed)) return;
+            foreach (var one in showed.Values)
+            {
+                if (one == null || one.gameObject.scene == scene) continue;
+                if (one.TryGetComponent<PurrEntity>(out var view) && ReferenceEquals(view.runner, null)) Destroy(one.gameObject);
+            }
         }
 
         Transform FoundIn(Transform instance, string path)
@@ -50,9 +88,11 @@ namespace PurrNet.Cheetah.Unity
             bool home;
             if (parent == null)
             {
-                // ...of its own: at the top of another the match moved it to (Scene.Move), it isn't home
+                // ...of its own: at the top of another the match moved it to (Scene.Move), it isn't home. Where a script
+                // put it (DontDestroyOnLoad) while the match has it in its own scene, it is
                 home = asset.scene && above == 0
-                    && (!overIs || !sceneOf.TryGetValue(new SceneRoot(packet.Entity((int)over)), out var top) || top == (view.Strayed ? view.HomeScene : moved.gameObject.scene));
+                    && (!overIs || !sceneOf.TryGetValue(new SceneRoot(packet.Entity((int)over)), out var top)
+                        || (view.Strayed ? top == view.HomeScene : top == view.FromScene || top == moved.gameObject.scene));
             }
             else
             {
@@ -225,6 +265,8 @@ namespace PurrNet.Cheetah.Unity
                 else Destroy(view.gameObject);
             }
             partless.Clear();
+            foreach (var scene in showedIn.Keys) OutsideGo(scene);
+            showedIn.Clear();
             homesOf.Clear();
             homesIn.Clear();
         }

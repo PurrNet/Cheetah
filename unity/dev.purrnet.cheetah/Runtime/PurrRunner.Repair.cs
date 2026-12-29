@@ -69,8 +69,8 @@ namespace PurrNet.Cheetah.Unity
             var scene = SceneOf(row, asset);
             if (!scene.IsValid() || !scene.isLoaded) return; // It went with its scene
             Debug.LogWarning($"Purr: something outside the match destroyed \"{lost.Path}\" of {a.path}, which the match still has. " +
-                "Nothing shows it on this machine from now on, as Unity can't make a scene's object again. Destroy it in simulated code, " +
-                "or hide it with SetActive or its renderer.", this);
+                "Nothing shows it on this machine for the rest of this match, as Unity can't make a scene's object again, and the next match " +
+                "loads the scene again rather than keep it. Destroy it in simulated code, or hide it with SetActive or its renderer.", this);
         }
 
         // Once a part of an instance was made again: what in it names an object of the prefab outside it names that one

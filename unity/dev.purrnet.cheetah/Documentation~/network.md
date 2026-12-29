@@ -215,8 +215,9 @@ public class JoinMenu : MonoBehaviour
   can be open without a room code: `result.room` is empty then, and `result.message` says why.
 - **From a menu scene**, name the level: `await Session.JoinAsync(code, scene: "Race")`. The menu stays if it fails
   ([A menu before the match](scenes.md#a-menu-before-the-match)).
-- **From the match's own scene**, a join that works loads the scene again, and the menu in it with it. So write in the menu
-  after a failure only, or keep it with `DontDestroyOnLoad`.
+- **From the match's own scene**, a join that works keeps the scene, and the menu in it. If the host is in another scene,
+  that one is loaded and the menu goes: check that it's still there (`if (this == null) return;`) before you write in it,
+  or keep it with `DontDestroyOnLoad`.
 
 ### Show who is in the match
 

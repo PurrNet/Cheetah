@@ -41,8 +41,8 @@ const windows = process.platform === "win32";
 
 const project = join(work, "PurrTest"), plugin = join(project, "Plugins", "Purr"), installer = join(project, "Plugins", "PurrNet"), game = join(work, "game");
 mkdirSync(project, { recursive: true });
-// Levels too that are saved an Actor a file (Purr.Whole), which the last run's would lie among
-const apart = ["PurrGround", "PurrPlain", "PurrWhole", "__ExternalActors__", "__ExternalObjects__"].map((name) => join(project, "Content", name));
+// Levels too that are saved an Actor a file (Purr.Whole), which the last run's would lie among, and the streamed one, which an older run's lacks something of
+const apart = ["PurrGround", "PurrPlain", "PurrWhole", "__ExternalActors__", "__ExternalObjects__", "PurrLevels/Rooms.umap"].map((name) => join(project, "Content", name));
 for (const folder of [join(project, "Source"), join(plugin, "Source"), join(installer, "Source"), game, ...apart]) rmSync(folder, { recursive: true, force: true });
 // With their times, so Unreal compiles again only what changed
 const copy = (from, to) => cpSync(from, to, { recursive: true, preserveTimestamps: true });
@@ -115,6 +115,7 @@ for (const folder of ["Purr", "PurrSource"]) rmSync(join(project, "Intermediate"
 if (plays) ended(await run("Unreal", editor, [join(project, "PurrTest.uproject"), "-run=PurrBridge", "-Play", ...only, ...quiet], log, 5400, env), log, ["Type the function's name in Function Name", "Type the level's name in Level Name","have no places by number", "which simulated code may move, and in the match", "turns as its player looks (Use Pawn Control Rotation)", "the loop is already over", "each time round a loop","its two swings differ", "has a motor that turns nothing", "both implement IDamageable", "both implement ICarried", "both implement BPI_Answers", "node 'Destroy Actor'", "It's a command", "no State Machine node named Nope", "comes back to its own State Machine node", "Step is Transient", "BP_Talk doesn't compile", "BP_Miscounts, EventGraph", "A method that returns an FMatchTask is for simulated code", "FMatchTask::IsRunning is for simulated code", "Wire a Make Array to Object Types", "Choose the simulated component's class", "Max Rewind is 0", "nothing it shoots at keeps its past", "uses the variable \"Sped\"", "AStrider hears Stumbled", "BP_TimedWrong, EventGraph", "BP_SlidesWrong, EventGraph", "BP_SlidesHere, EventGraph", "BP_SlidesNever, EventGraph", "BP_Teller, EventGraph", "BP_Wrapper, EventGraph", "BP_Idle, EventGraph", "BP_Clerk, EventGraph", "BP_Idle, Patch", "so it's sent as none", "node 'Set Shown'", "node 'Break S Item'", "has the tag Boss, which simulated code asks for, but isn't in the match", "has no Player Class", "BP_Looter, EventGraph",
     "which the match doesn't have. Point it at an Actor", "FVector can't be the player's input", "This machine sets its player's input", "A match has one result, and another graph has", "can't be the match's result with its Holder",
     "Set Match Result is for simulated code", "changed Match::Result<FRaceResult>(), which is this machine's copy", "both derive from FMatchResult", "asks a baked NavMesh, and the match has none", "asks the NavMesh of the agent \"Huge\"", "none of the match's baked ground is UNavArea_LowHeight", noServer, noBody, noWheel, noTriangles]);
+else ended(await run("Unreal", editor, [join(project, "PurrTest.uproject"), "-run=PurrBridge", "-Play", "-Share=rest", ...quiet], log, 400, env), log); // The level that the project's C++ streams
 const withKeys = plays && (args.has("--only") ? args.get("--only").split(",").includes("Packages") : !share || share.startsWith("1/"));
 for (const [ok, what] of withKeys ? site.keyChecks() : []) {
     console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
@@ -165,7 +166,10 @@ const pressed = await run("Unreal's editor", editor, whole(presses?.map((t) => "
 consensus.close();
 await site.close();
 const played = readFileSync(log, "utf8");
-const inEditor = [["Levels", "a simulated OpenLevel opens the level on this machine, and the match goes on there"], ["Menus", "a level opened from a menu has its match, in the room the menu asked for"], ["Play","Play in the editor builds the match and plays it, takes in a saved method, and ends where it can't"], ["Whole", "a World Partition nobody has loaded and Level Instances play whole"], ["Graph", "and a graph compiled while it plays"], ["Packages", "the PurrNet Packages window opens from Tools and shows what there is"],
+const inEditor = [["Levels", "a simulated OpenLevel opens the level on this machine, and the match goes on there"],
+    ["Streams", "a simulated LoadStreamLevel has Unreal load the level beside, and UnloadStreamLevel lets it go"],
+    ["StreamsKept", "a room opened or joined keeps the levels Unreal has, the streamed ones too, with what's in them"],
+    ["Menus", "a level opened from a menu has its match, in the room the menu asked for"], ["Play","Play in the editor builds the match and plays it, takes in a saved method, and ends where it can't"], ["Whole", "a World Partition nobody has loaded and Level Instances play whole"], ["Graph", "and a graph compiled while it plays"], ["Packages", "the PurrNet Packages window opens from Tools and shows what there is"],
     ["Windows", "the Match, the Profiler and the Schedule open from Tools, and say what the match does by its C++ names"],
     ["Hints", "the Outliner and the Details say what the match takes of an Actor, and what it leaves out"],
     ["Inspect", "Details in Play has a body's and a wheel's settings of the match, and greys what can't be changed"],

@@ -20,6 +20,7 @@ void AStreamer::Wait()
 void AStreamed::Came()
 {
 	Began = Match::Tick();
+	if (Post) Post->AddActorWorldOffset(FVector(0, 0, 100));
 	UE_LOG(LogTemp, Display, TEXT("the streamed level's Actor comes at %d"), Match::Tick());
 }
 
